@@ -166,3 +166,15 @@ export function summarizeEngagement(events, productEvents = [], survey = [], cut
     survey:{responses:ratings.length,average,positive:ratings.filter(e=>Number(e.rating)>=4).length}
   };
 }
+
+// Product analytics deliberately excludes low-value and duplicate events.
+const FEATURE_LABELS = Object.freeze({
+  favorite_change: 'Favorite changes', announcement_impression: 'Announcement impressions',
+  announcement_click: 'Announcement clicks', save_action: 'Save actions', game_friction: 'Gameplay friction',
+  bt_enroll: 'Together enrollments', bt_challenge: 'Together challenges', bt_random: 'Random-match requests',
+  bt_complete: 'Together completion reports', bt_rematch: 'Rematch requests',
+  bt_delete: 'Match deletions', bt_leave: 'Together departures'
+});
+export function featureEventLabel(kind) {
+  return Object.hasOwn(FEATURE_LABELS, kind) ? FEATURE_LABELS[kind] : null;
+}

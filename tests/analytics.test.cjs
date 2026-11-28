@@ -303,7 +303,11 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
       totals: { launches:3,meaningful:1,browsers:2,active_ms:25000,error_sessions:1 },
       games: [{ game:'snake',launches:2,sessions:2,meaningful:1,browsers:1,active_ms:20000,median_active_ms:10000,errors:0 }],
       sources: [{ source:'library',launches:2,meaningful:1,active_ms:20000 }],
-      ui_events: [{ kind:'favorite_change',game:'snake',surface:'library',action_name:'add',events:2,browsers:2 }],
+      ui_events: [{ kind:'favorite_change',game:'snake',surface:'library',action_name:'add',events:7,browsers:2 },
+        { kind:'announcement_impression',game:null,events:12,browsers:4 },
+        { kind:'library_action',game:'snake',events:100,browsers:2 },
+        { kind:'game_result',game:'snake',events:101,browsers:2 },
+        { kind:'bt_move',game:'chess',events:102,browsers:2 }],
       site: { visits:5,browsers:2 }
     };
     const popularityFixture = { games: [
@@ -314,6 +318,7 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
       next_school:'2026-10-30',school_returned:1 }];
     const body = req.url().includes('/rpc/analytics_game_popularity_v1') ? popularityFixture :
       req.url().includes('/rpc/analytics_rollup_v1') ? aggregateFixture :
+      req.url().includes('/rpc/analytics_together_summary') ? {all_matches:12,organic_matches:9,organic_both_played:6,organic_completed:4,organic_moves:55,organic_turn_delay_minutes:3} :
       req.url().includes('/rpc/analytics_retention_cohorts_v1') ? cohortFixture :
       req.url().includes('/rpc/my_analytics_access') ? {admin,games:[]} :
       req.url().includes('/analytics_admins') ? admin ? [{user_id:'admin-id'}] : [] : req.url().includes('/rpc/analytics_f14_events') ? flightAvailable ? flightFixture : [] : req.url().includes('/play_events') ? req.url().includes('game=eq.f-14') ? [] : fixture : req.url().includes('/profiles') ? [{id:'admin-id',handle:'Daniel'},{id:'player-id',handle:'Player Two'}] : [];
@@ -354,11 +359,16 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.click('[data-view="engagement"]');
   assert.equal(await page.$$eval('#engagement-kpis .analytics-stat', nodes => nodes.length), 7);
   assert.match(await page.$eval('#engagement-together', n => n.textContent), /Organic matches/);
+  assert.match(await page.$eval('#engagement-together-chart', n => n.textContent), /Matches completed/);
+  assert.doesNotMatch(await page.$eval('#engagement-together', n => n.textContent), /Client-reported completions|Successful client move submissions/);
   assert.match(await page.$eval('#engagement-feedback', n => n.textContent), /Responses/);
   await page.click('[data-view="history"]');
   assert.match(await page.$eval('#history-totals', n => n.textContent), /Standalone launches/);
   assert.match(await page.$eval('#history-games', n => n.textContent), /snake/i);
-  assert.match(await page.$eval('#history-ui', n => n.textContent), /favorite_change/);
+  const usage = await page.$$eval('#history-ui tbody tr', rows => rows.map(row => [...row.cells].map(c => c.textContent)));
+  assert.equal(usage.find(row => row[0] === 'Favorite changes')[4], '7');
+  assert.equal(usage.find(row => row[0] === 'Announcement impressions')[4], '12');
+  assert.equal(usage.length, 2);
   assert.match(await page.$eval('#history-cohorts', n => n.textContent), /2026-10-30/);
   await page.click('[data-view="overview"]');
   assert.equal(await page.$eval('#games-table tbody',n=>n.children.length),2);

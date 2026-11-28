@@ -1,7 +1,7 @@
 import { request, freshSession, getSession } from './backend.js';
 import { createAnnouncementAdmin } from './announcement-admin.js';
 import { ORDER } from '../games/catalog.js';
-import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins } from './analytics-data.js';
+import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
 let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
@@ -157,7 +157,7 @@ function renderPopularity() {
 }
 function renderEngagement(rows) {
   const selected = $('#person').value;
-  const products = productEvents.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
+  const products = productEvents; // Together's server summary covers all players.
   const feedback = feedbackRows.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
   const data = summarizeEngagement(rows, products, feedback, new Date(detroitMidnight(shiftDay($('#through').value, 1)) - 1));
   const percent = (numerator, denominator) => denominator ? Math.round(numerator / denominator * 100) + '%' : 'Not enough history';
@@ -193,13 +193,16 @@ function renderEngagement(rows) {
   const labels = {
     bt_enroll:'Members enrolled',bt_challenge:'Direct challenges sent',
     bt_random:'Random-match requests',
-    bt_complete:'Client-reported completions',
     bt_rematch:'Rematch requests',bt_delete:'Matches deleted',bt_leave:'Members leaving'
   };
   const counts = new Map();
   for (const e of products) if (labels[e.kind]) counts.set(e.kind,(counts.get(e.kind)||0)+1);
   for (const [kind,label] of Object.entries(labels)) multiplayer.push([label,counts.get(kind)||0]);
-  rankedChart('#engagement-together-chart', Object.entries(labels).map(([kind,label]) => ({label,count:counts.get(kind)||0})),r=>r.label,r=>r.count);
+  rankedChart('#engagement-together-chart', [
+    {label:'Matches started',count:match.organic_matches},
+    {label:'Both players moved',count:match.organic_both_played},
+    {label:'Matches completed',count:match.organic_completed}
+  ].filter(r => r.count != null),r=>r.label,r=>r.count);
   table('#engagement-together',['Measure','Value'],multiplayer);
   const sentiment = [['Responses',data.survey.responses],
     ['Positive (4 or 5)',data.survey.positive],
@@ -371,11 +374,12 @@ function renderHistory() {
   table('#history-sources', ['Launch source','Launches','Meaningful','Active time'],
     (aggregateSummary.sources || []).map(r => [r.source,r.launches,r.meaningful,duration(r.active_ms)]));
   const actions = (aggregateSummary.ui_events || [])
+    .filter(e => featureEventLabel(e.kind) && !e.kind.startsWith('bt_'))
     .sort((a,b) => b.events-a.events || a.kind.localeCompare(b.kind))
     .slice(0,100);
-  rankedChart('#history-ui-chart', actions, e => [e.kind,e.action_name].filter(Boolean).join(' · '), e => e.events);
-  table('#history-ui',['Event','Game','Surface','Action','Count','Browser IDs'], actions.map(e => [
-    e.kind, names[e.game] || e.game || '—',e.surface || '—',e.action_name || '—',e.events,e.browsers
+  rankedChart('#history-ui-chart', actions, e => [featureEventLabel(e.kind),e.action_name,names[e.game] || e.game].filter(Boolean).join(' · '), e => e.events);
+  table('#history-ui',['Feature','Game','Surface','Action','Actions / impressions','Browser IDs'], actions.map(e => [
+    featureEventLabel(e.kind), names[e.game] || e.game || '—',e.surface || '—',e.action_name || '—',e.events,e.browsers
   ]));
   stackedDays('#history-cohorts-chart',aggregateCohorts.filter(c=>c.d1_returned!=null),c=>c.first_day,c=>c.d1_returned,c=>Math.max(0,c.cohort-c.d1_returned),['D1 returned','Did not return D1']);
   table('#history-cohorts',['First play','Browsers','D1 returns','D7 returns','Next school day','School-day returns'],
@@ -522,7 +526,7 @@ async function load() {
         if (flightLoaded.length >= MAX_EVENTS) capped = true;
       }
     }
-    // Independent visit/survey events do not inflate game-session totals.
+    // Feature usage and feedback do not inflate gameplay session totals.
     const [productLoaded,feedbackLoaded,authoritativeTogether,serverRollup,serverCohorts,serverPopularity,serverInvites] = await Promise.all([
       request('/rest/v1/product_events?select=*&received_at=gte.' + start.toISOString() +
         '&received_at=lt.' + end.toISOString() + '&order=received_at.asc&limit=20000'),
@@ -548,7 +552,7 @@ async function load() {
     const allowed = new Set(cleaned);
     events = [...loaded,...flightLoaded].filter(e => allowed.has(e))
       .sort((a,b) => a.received_at.localeCompare(b.received_at) || a.id.localeCompare(b.id));
-    productEvents = productLoaded.filter(e => allowed.has(e));
+    productEvents = productLoaded.filter(e => allowed.has(e) && featureEventLabel(e.kind));
     feedbackRows = feedbackLoaded.filter(e => allowed.has(e));
     togetherSummary = authoritativeTogether;
     popularitySummary = serverPopularity;

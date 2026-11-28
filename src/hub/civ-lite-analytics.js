@@ -1,5 +1,6 @@
 import { request, freshSession, getSession } from './backend.js';
 import { getAnalyticsAccess } from './analytics-access.js';
+import { featureEventLabel } from './analytics-data.js';
 
 const GAME_NAMES = {
   ashcrown: 'Civ Lite (Ashcrown)',
@@ -114,8 +115,8 @@ function render(report) {
     ['Active time', formatTime(t.activeMs)],
     ['Avg active / session', formatTime(Number(t.activeMs) / Math.max(1, Number(t.sessions)))],
     ['Engaged sessions', formatNumber(t.engagedSessions)],
-    ['Finished sessions', formatNumber(t.endedSessions)],
-    ['Completed rounds', formatNumber(t.completedSessions)],
+    ['Ended sessions', formatNumber(t.endedSessions)],
+    ['Sessions with completion', formatNumber(t.completedSessions)],
     ['Recorded errors', formatNumber(t.errors)]
   ];
   $('#totals').replaceChildren(...metrics.map(([label, value]) => {
@@ -127,7 +128,8 @@ function render(report) {
   scopedDaily('#daily-chart',report.daily||[]);
   scopedDonut('#sources-chart',report.sources||[]);
   scopedBars('#actions-chart',report.actions||[],r=>r.label,r=>r.count);
-  scopedBars('#discovery-chart',report.discovery||[],r=>r.label,r=>r.count);
+  const features = (report.discovery || []).filter(d => featureEventLabel(d.label));
+  scopedBars('#discovery-chart',features,r=>featureEventLabel(r.label),r=>r.count);
   renderTable('#daily', ['Date','Sessions','Players','Active time','Errors'],
     (report.daily || []).map(d => [d.date,formatNumber(d.sessions),formatNumber(d.players),formatTime(d.activeMs),formatNumber(d.errors)]));
   renderTable('#sources', ['Source','Launches'],
@@ -135,7 +137,7 @@ function render(report) {
   renderTable('#actions', ['Event','Count'],
     (report.actions || []).map(d => [d.label,formatNumber(d.count)]));
   renderTable('#discovery', ['Event','Count'],
-    (report.discovery || []).map(d => [d.label,formatNumber(d.count)]));
+    features.map(d => [featureEventLabel(d.label),formatNumber(d.count)]));
 }
 function syncGames(games) {
   const select = $('#game');
