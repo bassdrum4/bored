@@ -99,7 +99,20 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
     await page.waitForFunction(()=>!document.querySelector('#together').hasAttribute('aria-busy'));
   }
   async function open(page){await page.waitForFunction(()=>document.querySelector('#hub-loading')?.hidden===true);await page.click('#together-nav');await page.waitForFunction(()=>!document.querySelector('#together').hidden);}
-  async function refresh(page){await click(page,'Refresh');}
+  // Production refreshes automatically on reconnect; there is no manual button.
+  async function refresh(page) {
+    await page.waitForFunction(() => !document.querySelector('#together').hasAttribute('aria-busy'));
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const content = document.querySelector('#together-content');
+      const reconnect = () => window.dispatchEvent(new Event('online'));
+      const cleanup = () => { observer.disconnect(); clearInterval(retry); clearTimeout(timeout); };
+      const observer = new MutationObserver(() => { cleanup(); resolve(); });
+      observer.observe(content, { childList: true });
+      const retry = setInterval(reconnect, 500);
+      const timeout = setTimeout(() => { cleanup(); reject(new Error('Together did not refresh after reconnect')); }, 10000);
+      reconnect();
+    }));
+  }
   async function frame(page,selector){
     await page.waitForFunction(selector=>document.querySelector('#frame').contentDocument?.querySelector(selector),{},selector);
     return (await page.$('#frame')).contentFrame();
