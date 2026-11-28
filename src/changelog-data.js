@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1091,
+  "count": 1092,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8caf386b","date":"2026-11-28","author":"bassdrum4","subject":"Keep analytics migration out of multiplayer-only fixture"},
   {"sha":"4797f483","date":"2026-11-28","author":"bassdrum4","subject":"Prune redundant product analytics and compact favorite events"},
   {"sha":"41f91620","date":"2026-11-28","author":"bassdrum4","subject":"Update discovery documentation and refresh test"},
   {"sha":"2fdbcbff","date":"2026-11-28","author":"bassdrum4","subject":"Simplify game library and settings"},
