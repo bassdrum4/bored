@@ -193,7 +193,7 @@ function renderEngagement(rows) {
   const labels = {
     bt_enroll:'Members enrolled',bt_challenge:'Direct challenges sent',
     bt_random:'Random-match requests',
-    bt_move:'Successful client move submissions',bt_complete:'Client-reported completions',
+    bt_complete:'Client-reported completions',
     bt_rematch:'Rematch requests',bt_delete:'Matches deleted',bt_leave:'Members leaving'
   };
   const counts = new Map();

@@ -1214,28 +1214,17 @@ const { escapeHtml, frameStandIn, injectHead, injectSeed } = createGameDocument(
 
 /* ── Wiring ───────────────────────────────────────────────────────────────── */
 
-let analyticsSearchTimer = null;
-searchInput.addEventListener('input', () => {
-  renderLibrary();
-  clearTimeout(analyticsSearchTimer);
-  analyticsSearchTimer = setTimeout(() => {
-    analytics.track('library_action', { surface: 'library', action: 'search',
-      results: visibleGames.length, category });
-  }, 700);
-});
+searchInput.addEventListener('input', renderLibrary);
 const savedSort = readStored('bored.library.sort', 'popular');
 $('#sort').value = ['popular', 'original', 'az'].includes(savedSort) ? savedSort : 'popular';
 $('#sort').addEventListener('change', () => {
   writeStored('bored.library.sort', $('#sort').value);
   renderLibrary();
-  analytics.track('library_action', { surface: 'library', action: 'sort',
-    results: visibleGames.length, category });
 });
 $('#filters').addEventListener('click', event => {
   const button = event.target.closest('[data-filter]');
   if (!button) return;
   category = button.dataset.filter;
-  analytics.track('library_action', { surface: 'library', action: 'filter', category });
   for (const el of $('#filters').children) el.setAttribute('aria-pressed', String(el === button));
   renderLibrary();
 });
@@ -1352,7 +1341,7 @@ addEventListener('message', event => {
       // Only first-party game frames may report optional, categorical events.
       // The collector discards all unrecognized fields and free-form text.
       if (event.origin === location.origin &&
-          ['game_friction','help_open','tutorial_step','save_action'].includes(event.data?.kind)) {
+          ['game_friction','save_action'].includes(event.data?.kind)) {
         analytics.track(event.data.kind, {
           game: activeSlug, surface: 'game',
           phase: event.data.phase, issue: event.data.issue,

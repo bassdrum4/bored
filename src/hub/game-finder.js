@@ -172,7 +172,6 @@ export function createGameFinder({ openGame, track = () => {} }) {
         answers.length = step + 1;
         step++;
         if (step === FINDER_QUESTIONS.length) {
-          track('library_action', { surface: 'library', action: 'click', step: 6, results: recommendGames(answers).length });
           drawResults();
         } else drawQuestion();
       });
@@ -209,7 +208,6 @@ export function createGameFinder({ openGame, track = () => {} }) {
       details.append(el('h4', '', game.name));
       details.append(el('p', 'finder-why', game.reason));
       const play = button('Play →', 'finder-play action' + (index === 0 ? ' primary-action' : ''), () => {
-        track('library_action', { surface: 'library', action: 'open', game: game.slug, position: index + 1 });
         dialog.close();
         openGame(game.slug, null, opener);
       });
@@ -237,7 +235,6 @@ export function createGameFinder({ openGame, track = () => {} }) {
   opener.addEventListener('click', () => {
     step = 0; answers = []; excluded = [];
     drawQuestion();
-    track('library_action', { surface: 'library', action: 'open' });
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute('open', '');
     body.querySelector('.finder-option')?.focus();

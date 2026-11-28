@@ -303,7 +303,7 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
       totals: { launches:3,meaningful:1,browsers:2,active_ms:25000,error_sessions:1 },
       games: [{ game:'snake',launches:2,sessions:2,meaningful:1,browsers:1,active_ms:20000,median_active_ms:10000,errors:0 }],
       sources: [{ source:'library',launches:2,meaningful:1,active_ms:20000 }],
-      ui_events: [{ kind:'library_action',game:'snake',surface:'library',action_name:null,events:2,browsers:2 }],
+      ui_events: [{ kind:'favorite_change',game:'snake',surface:'library',action_name:'add',events:2,browsers:2 }],
       site: { visits:5,browsers:2 }
     };
     const popularityFixture = { games: [
@@ -358,7 +358,7 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.click('[data-view="history"]');
   assert.match(await page.$eval('#history-totals', n => n.textContent), /Standalone launches/);
   assert.match(await page.$eval('#history-games', n => n.textContent), /snake/i);
-  assert.match(await page.$eval('#history-ui', n => n.textContent), /library_action/);
+  assert.match(await page.$eval('#history-ui', n => n.textContent), /favorite_change/);
   assert.match(await page.$eval('#history-cohorts', n => n.textContent), /2026-10-30/);
   await page.click('[data-view="overview"]');
   assert.equal(await page.$eval('#games-table tbody',n=>n.children.length),2);

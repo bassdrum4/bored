@@ -126,6 +126,8 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
   let staffBrowser = readStored(STAFF_BROWSER_KEY, false) === true;
   const canRecord = () => enabled && production && !staffBrowser;
   let run = null, last = now(), lastInput = -Infinity, pending = [], busy = false;
+  // A failed request may have reached the database. Never mutate a submitted UUID.
+  const attemptedRows = new WeakSet();
   let visitor = canRecord() ? getVisitorId() : null;
   let detach = () => {}, flushTimer = null, flushAt = 0;
   let checkedAccount = null, adminCheck = null, scopedReader = null;
@@ -263,6 +265,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
       }
       // PostgREST accepts arrays: grouping adjacent events cuts round-trips and
       // request overhead. Rows carry their own UUID, so a retry is a no-op.
+      batch.forEach(row => attemptedRows.add(row));
       const rows = prepareAnalyticsRows(batch, user);
       if (enabled && rows.length) {
         // Never send `resolution=ignore-duplicates`: it turns the insert into an
@@ -371,9 +374,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
       const finished = !!(state?.finished || state?.won || state?.solved || state?.handOver);
       if (finished && !run.finished) {
         run.everFinished = true;
-        track('game_result', { game: run.game, surface: 'game',
-          result: state?.won || state?.solved ? 'win' : 'finished' });
-        flushSoon();
+        // Session-end telemetry already carries round_finished. No separate result row.
       }
       if (run) run.finished = finished;
     }
@@ -400,9 +401,9 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
   // Product telemetry is deliberately categorical. Never send search text,
   // raw keystrokes, URLs, arbitrary game state, or announcement contents.
   function track(kind, payload = {}) {
-    const allowed = ['bt_enroll','bt_challenge','bt_random','bt_move','bt_complete','bt_rematch','bt_delete','bt_leave',
-      'library_action','favorite_change','save_action','announcement_impression','announcement_click',
-      'game_result','game_friction','help_open','tutorial_step'];
+    const allowed = ['bt_enroll','bt_challenge','bt_random','bt_complete','bt_rematch','bt_delete','bt_leave',
+      'favorite_change','save_action','announcement_impression','announcement_click',
+      'game_friction'];
     if (!canRecord() || !allowed.includes(kind)) return;
     const { game = null, match_id = null, announcement_id = null } = payload || {};
     const safeGame = typeof game === 'string' && /^[a-z0-9][a-z0-9-]{0,49}$/.test(game) ? game : null;
@@ -425,6 +426,11 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
     if (Number.isInteger(payload?.position) && payload.position >= 0 && payload.position < 100) details.position = payload.position;
     if (Number.isInteger(payload?.results) && payload.results >= 0 && payload.results <= 100) details.results = payload.results;
     if (Number.isInteger(payload?.step) && payload.step >= 0 && payload.step <= 100) details.step = payload.step;
+    if (kind === 'favorite_change') {
+      const held = !busy && pending.find(row => !attemptedRows.has(row) && row.kind === kind && row.user_id === owner() && row.game === safeGame && row.details?.action === details.action);
+      if (held && held.details.count < 999999) { held.details.count++; return; }
+      details.count = 1;
+    }
     pending.push({ _table: 'product_events', id: uuid(), user_id: owner(),
       visitor_id: visitor, kind, game: safeGame, details });
     // Keep all generated events until delivered; do not silently discard busy-session telemetry.
