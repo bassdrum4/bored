@@ -2,21 +2,23 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Only independent game documents/tests and narrowly scoped artwork qualify.
-// Shared code, catalog, CI, SQL, renames, unknown paths and failed detection
-// fall back to the full suite. No contributor identities are used for CI scope.
+// Scoped CI and trusted automerge share exactly the same path policy.
 const groups = {
-  'poke-idle': [/^src\/games\/content\/poke-idle\.html$/, /^tests\/poke-idle\.test\.cjs$/, /^src\/games\/previews\/poke-idle\.svg$/, /^src\/games\/content\/pokedoku\/sprites\/thaw-[a-z0-9-]+\.png$/],
-  'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^tests\/relic-song\.test\.cjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
+  'civ-lite': [/^src\/games\/content\/ashcrown\.html$/, /^src\/games\/previews\/ashcrown\.webp$/, /^tests\/ashcrown-browser\.test\.cjs$/],
+  'pokedoku': [/^src\/games\/content\/pokedoku\.html$/, /^src\/games\/previews\/pokedoku\.svg$/, /^tests\/pokedoku\.test\.cjs$/],
+  'poke-idle': [/^src\/games\/content\/poke-idle\.html$/, /^src\/games\/previews\/poke-idle\.svg$/, /^tests\/poke-idle\.test\.cjs$/],
+  'poke-gacha': [/^src\/games\/content\/poke-gacha\.html$/, /^src\/games\/content\/poke-gacha\/.+$/, /^docs\/poke-gacha-[^/]+\.md$/, /^src\/games\/previews\/poke-gacha\.svg$/, /^src\/hub\/(?:gacha|td|gacha-dex)\.js$/, /^scripts\/(?:economy-sim\.mjs|gacha-dex\.mjs|gacha-art\.py)$/, /^tests\/(?:gacha|poke-gacha|td)\.test\.cjs$/],
+  'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
   'shotgun-roulette': [/^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
 };
+const sharedSprites = /^src\/games\/content\/pokedoku\/sprites\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|webp|jpg|jpeg|gif)$/;
 export function classify(paths) {
   const games = new Set();
   if (!paths.length) return { full: true, games: [] };
   for (const file of paths) {
-    const game = Object.keys(groups).find(g => groups[g].some(p => p.test(file)));
-    if (!game) return { full: true, games: [] };
-    games.add(game);
+    const matches = sharedSprites.test(file) ? ['pokedoku','poke-idle','poke-gacha'] : Object.keys(groups).filter(g => groups[g].some(p => p.test(file)));
+    if (!matches.length) return { full: true, games: [] };
+    matches.forEach(game => games.add(game));
   }
   return { full: false, games: [...games].sort() };
 }

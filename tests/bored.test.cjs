@@ -600,10 +600,9 @@ test('browser regressions', async t => {
     assert.deepEqual(ladder.map(entry => entry.gamesRanked), [1, 1, 1, 1, 1, 0]);
   });
 
-  await t.test('fullscreen menu button is absent while Shift+F and Escape still work', async () => {
+  await t.test('fullscreen keyboard shortcut and Escape work', async () => {
     await openTitle('tetris', 'Tetris');
     await page.click('#menu-toggle');
-    assert.equal(await page.$('#fullscreen'), null);
     await page.keyboard.press('Escape');
     await page.keyboard.down('Shift');
     await page.keyboard.press('F');

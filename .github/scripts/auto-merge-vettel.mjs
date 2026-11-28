@@ -3,50 +3,11 @@
 import fs from 'node:fs';
 
 const VETTEL_ACCOUNT_IDS = new Set([188396997, 307236910]); // PenguinV360, penguinv360-jpg
-const allowedExact = new Set([
-  'src/games/content/ashcrown.html', // Civ Lite's actual slug
-  'src/games/content/pokedoku.html',
-  'src/games/content/poke-idle.html',
-  'src/games/content/poke-gacha.html',
-  'src/games/content/relic-song.html',
-  'src/games/previews/relic-song.webp',
-  'src/games/previews/relic-song.svg',
-  'src/hub/relic-song.js', // Relic Song-specific rewards; requires full CI
-  'tests/relic-song.test.cjs',
-  // Shotgun Roulette is sandboxed as an admin-only preview. Contributor changes
-  // to its document, preview art and own tests require the normal test job;
-  // public catalog, hub permissions and SQL are deliberately NOT allowlisted.
-  'src/games/content/shotgun-roulette.html',
-  'src/games/previews/shotgun-roulette.svg',
-  'tests/shotgun-roulette.test.cjs',
-  // The Poké Gacha engine: the dex/egg/skin wallet, the tower-defense rules and
-  // their logic tests. Nothing outside Poké Gacha imports these modules.
-  'src/hub/gacha.js',
-  'src/hub/td.js',
-  'src/hub/gacha-dex.js',
-  'scripts/economy-sim.mjs',
-  'scripts/gacha-dex.mjs',
-  'scripts/gacha-art.py',
-  'tests/gacha.test.cjs',
-  'src/games/previews/ashcrown.webp',
-  'src/games/previews/pokedoku.svg',
-  'src/games/previews/poke-idle.svg',
-  'src/games/previews/poke-gacha.svg',
-  'tests/ashcrown-browser.test.cjs',
-  'tests/pokedoku.test.cjs',
-  'tests/poke-idle.test.cjs',
-  'tests/poke-gacha.test.cjs',
-  'tests/td.test.cjs',
-]);
-const allowedGachaContent = /^src\/games\/content\/poke-gacha\/.+$/;
-const allowedGachaDocs = /^docs\/poke-gacha-[^/]+\.md$/;
-const allowedSprite = /^src\/games\/content\/pokedoku\/sprites\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|webp|jpg|jpeg|gif)$/;
+import { classify } from '../../scripts/ci-scope.mjs';
 
-export function isAllowedGameFile(filename) {
-  return allowedExact.has(filename) || allowedSprite.test(filename) ||
-    allowedGachaContent.test(filename) || allowedGachaDocs.test(filename) ||
-    /^docs\/relic-song-[^/]+\.md$/.test(filename) ||
-    /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/.test(filename);
+export function isAllowedGameFile(filename) { return !classify([filename]).full; }
+export function relevantJobsPassed(jobs) {
+  return ['scope','vettel-games'].every(name => jobs.some(job => job.name === name && job.conclusion === 'success'));
 }
 
 const log = message => console.log(message);
@@ -157,17 +118,9 @@ export async function run() {
       note(`PR #${number}: manual review required (${disallowed.slice(0, 5).map(f => f.filename).join(', ') || 'no changes'}${disallowed.length > 5 ? ', …' : ''}).`);
       continue;
     }
-    // Require the normal browser/logic suite for every auto-merge. Civ Lite
-    // additionally depends on the multiplayer/PostgreSQL suite; Pokédoku,
-    // Poké Idle and Poké Gacha do not, so an unrelated multiplayer flake must
-    // not block them.
+    // The dedicated changed-game job is independent of unrelated checks.
     const { payload: jobList } = await api(`actions/runs/${ci.id}/jobs?per_page=100`, readToken);
-    const jobs = jobList.jobs || [];
-    const jobPassed = name => jobs.some(job => job.name === name && job.conclusion === 'success');
-    const touchesCivLite = files.some(f => f.filename === 'src/games/content/ashcrown.html' ||
-      f.filename === 'src/games/previews/ashcrown.webp' ||
-      f.filename === 'tests/ashcrown-browser.test.cjs');
-    if (!jobPassed('test') || (touchesCivLite && !jobPassed('together-postgres'))) {
+    if (!relevantJobsPassed(jobList.jobs || [])) {
       note(`PR #${number}: relevant CI tests have not passed. Manual review required.`);
       continue;
     }

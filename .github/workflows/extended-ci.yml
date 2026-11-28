@@ -1,0 +1,73 @@
+name: Extended Bored checks
+
+on:
+  schedule:
+    - cron: '30 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extended:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:extended
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: extended-browser-diagnostics
+          path: test-artifacts/
+          if-no-files-found: ignore
+          retention-days: 5
+
+  extended-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: bored_test_only
+          POSTGRES_DB: bored_together_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Exercise concurrent transactions in an empty disposable database
+        env:
+          BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
+        run: node --test tests/together-postgres.test.cjs
+      - name: Live games - the room's SQL and room codes, then browsers playing against it
+        env:
+          BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
+        run: node --test tests/together-live.test.cjs tests/room-codes.test.cjs tests/live-browser.test.cjs
+      - name: Civ Lite cloud saves - the SQL, then several browsers on one account
+        env:
+          BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
+        run: node --test tests/game-saves.test.cjs tests/saves-browser.test.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: postgres-browser-diagnostics
+          path: test-artifacts/
+          if-no-files-found: ignore
+          retention-days: 5

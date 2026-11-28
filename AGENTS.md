@@ -68,7 +68,9 @@ delete rows as an analytics admin on `src/analytics.html`, or in the Supabase da
 npm ci                     # once
 npm run dev                # the site at http://localhost:3000, live from src/
 npm run games:check        # validate every catalog entry, score rule, preview and hook
-npm test                   # contracts + game, discovery and layout suites; needs CHROME_PATH
+npm test                   # required core checks; needs CHROME_PATH
+npm run test:extended      # longer game/browser suite (scheduled or manual)
+npm run test:games -- poke-idle  # independently scoped game checks
 ```
 
 There is no build. `.github/workflows/deploy.yml` regenerates `src/changelog-data.js` from full
@@ -76,8 +78,8 @@ git history, stamps `src/version.json`, then uploads `src/` as the GitHub Pages 
 Every push to `main` publishes the game files as committed, with fresh changelog/version data;
 there is no generated `index.html` and no commit back to the branch. Paths in `src/index.html` are relative (`./main.js`,
 `./styles.css`) because the site is served under `/bored/`; a root-absolute path would 404 there.
-The test suite serves `src/` through a loopback server in headless Chrome (set `CHROME_PATH` if it is
-not found) and takes several minutes; run it before committing anything that touches a game.
+The core suite serves `src/` through a loopback server in headless Chrome (set `CHROME_PATH` if it is
+not found). Run the affected game tests before committing game changes. Extended browser journeys run separately on a schedule or manually and do not gate scoped automerge.
 
 GitHub Pages is set to **Settings → Pages → Source: GitHub Actions**, which is what lets the
 workflow publish `src/`; a branch deploy can only serve the repo root or `/docs`. There is no
@@ -288,6 +290,6 @@ done. PUSH EVERYTHING WHEN DONE.
 The main module coordinates player state and delegates rendering to `src/hub/*-view.js` and
 `src/hub/*-ui.js`. Keep DOM selectors and storage keys literal when refactoring; never do blind
 identifier replacement inside strings, CSS classes, or dataset properties. New games must pass
-`npm run games:check` and the full browser suite. The scaffolder adds the high-score hook;
+`npm run games:check` and the required core checks. Run the affected game tests as well. The scaffolder adds the high-score hook;
 manual games must implement `window.__boredSnapshot()` with `{slug, metric, finished}` and a
 matching score spec. `--no-score` explicitly records an intentionally unscored game.

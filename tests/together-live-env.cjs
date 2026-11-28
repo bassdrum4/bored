@@ -37,7 +37,7 @@ async function nativeEnv() {
       if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role; end if;
     end $$;
     create schema auth; grant usage on schema auth to anon,authenticated;
-    create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);
+    create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,created_at timestamptz not null default now());
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     create table public.profiles(id uuid primary key references auth.users(id),handle text);`);
   await admin.query(fs.readFileSync(path.join(__dirname,'../scripts/bored-together.sql'),'utf8'));

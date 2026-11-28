@@ -1,18 +1,32 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-test('CI scope is narrow and fails closed on shared or unknown changes', async () => {
+test('all allowlisted games have a narrow scope and unknown/shared changes fail closed', async () => {
   const { classify, detect } = await import('../scripts/ci-scope.mjs');
-  assert.deepEqual(classify(['src/games/content/relic-song.html', 'tests/relic-song.test.cjs']), {full:false,games:['relic-song']});
-  assert.deepEqual(classify(['src/games/content/relic-song-charts/index.json','src/games/content/relic-song-charts/onix-rising-ez.json','src/games/previews/relic-song.webp']), {full:false,games:['relic-song']});
-  assert.deepEqual(classify(['src/games/content/poke-idle.html','src/games/content/pokedoku/sprites/thaw-grunt.png','tests/poke-idle.test.cjs']), {full:false,games:['poke-idle']});
+  for (const [file,game] of Object.entries({
+    'src/games/content/ashcrown.html':'civ-lite',
+    'src/games/content/pokedoku.html':'pokedoku',
+    'src/games/content/poke-idle.html':'poke-idle',
+    'src/games/content/poke-gacha/anim/1.webp':'poke-gacha',
+    'src/hub/gacha.js':'poke-gacha',
+    'scripts/gacha-dex.mjs':'poke-gacha',
+    'src/hub/relic-song.js':'relic-song',
+    'src/games/content/relic-song-charts/onix-rising-ez.json':'relic-song',
+    'src/games/content/shotgun-roulette.html':'shotgun-roulette'
+  })) assert.deepEqual(classify([file]), {full:false,games:[game]},file);
+  assert.deepEqual(classify(['src/games/content/pokedoku/sprites/shiny/1.png']), {full:false,games:['poke-gacha','poke-idle','pokedoku']});
   assert.deepEqual(classify(['src/games/content/shotgun-roulette.html','src/games/content/relic-song.html']), {full:false,games:['relic-song','shotgun-roulette']});
-  assert.equal(classify(['src/games/content/pokedoku.html']).full,true);
-  for (const file of ['src/main.js','src/hub/relic-song.js','src/hub/gacha.js','src/games/catalog.js','src/games/content/ashcrown.html','sql/relic-song.sql','.github/workflows/ci.yml','src/games/content/pokedoku/sprites/1.png','tests/together-browser.test.cjs']) {
-    assert.equal(classify(['src/games/content/relic-song.html',file]).full,true,file);
-  }
+  for (const file of ['src/main.js','src/games/catalog.js','sql/relic-song.sql','.github/workflows/ci.yml','tests/together-browser.test.cjs','src/games/content/relic-song-charts/script.js']) assert.equal(classify(['src/games/content/relic-song.html',file]).full,true,file);
   assert.equal(classify([]).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'push'}).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'pull_request',CI_BASE_SHA:'wrong'}).full,true);
+});
+test('automerge requires scoped success even when unrelated checks fail', async () => {
+  const { relevantJobsPassed } = await import('../.github/scripts/auto-merge-vettel.mjs');
+  const job = (name,conclusion='success') => ({name,conclusion});
+  assert.equal(relevantJobsPassed([job('scope'),job('vettel-games'),job('test','failure'),job('together-postgres','failure')]),true);
+  for (const result of ['failure','skipped','cancelled',null]) assert.equal(relevantJobsPassed([job('scope'),job('vettel-games',result),job('test')]),false);
+  assert.equal(relevantJobsPassed([job('scope'),job('test')]),false);
+  assert.equal(relevantJobsPassed([job('scope','failure'),job('vettel-games')]),false);
 });
 test('auto-merge permits Relic Song only in its own game scope', async () => {
   const { isAllowedGameFile } = await import('../.github/scripts/auto-merge-vettel.mjs');

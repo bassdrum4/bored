@@ -7,8 +7,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: '30 10 * * *'
 
 permissions:
   contents: read
@@ -35,44 +33,60 @@ jobs:
         run: node scripts/ci-scope.mjs
 
   test:
-    # Always run a required test job; if classification fails, run everything.
-    needs: scope
+    # Required core checks; longer browser journeys run separately.
+    needs: [scope, vettel-games]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Verify CI policy, shared hub smoke and Relic Song score contract
-        run: node --test tests/ci-scope.test.cjs tests/ci-browser-smoke.test.cjs
-      - name: Full browser and logic suite
+      - run: npm ci
+      - name: Required core checks
         if: needs.scope.result != 'success' || needs.scope.outputs.full != 'false'
-        run: |
-          npm test
-          node --test tests/relic-song.test.cjs
-      - name: Game-scoped tests plus shared contracts
+        run: npm test
+      - name: Require scoped game checks on game-only changes
+        if: needs.scope.result == 'success' && needs.scope.outputs.full == 'false' && needs.vettel-games.result != 'success'
+        run: exit 1
+      - name: Shared hub smoke on game-only changes
         if: needs.scope.result == 'success' && needs.scope.outputs.full == 'false'
-        env:
-          CHANGED_GAMES: ${{ needs.scope.outputs.games }}
-        run: |
-          npm run games:check
-          node scripts/gacha-dex.mjs --check
-          node --test tests/backend-safety.test.cjs tests/player-state.test.cjs tests/saves-bridge.test.cjs
-          for game in $CHANGED_GAMES; do
-            case "$game" in
-              poke-idle|relic-song|shotgun-roulette) node --test "tests/$game.test.cjs" || exit $? ;;
-              *) echo "Unknown scope; refusing to skip tests"; exit 1 ;;
-            esac
-          done
+        run: node --test tests/ci-browser-smoke.test.cjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: browser-diagnostics
+          path: test-artifacts/
+          if-no-files-found: ignore
+          retention-days: 5
+
+  vettel-games:
+    # Independent result: unrelated core or extended failures do not block a game-only merge.
+    needs: scope
+    if: needs.scope.result == 'success' && needs.scope.outputs.full == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Test only the changed games
+        env:
+          CHANGED_GAMES: ${{ needs.scope.outputs.games }}
+        run: npm run test:games -- $CHANGED_GAMES
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: game-browser-diagnostics
           path: test-artifacts/
           if-no-files-found: ignore
           retention-days: 5
@@ -105,18 +119,3 @@ jobs:
         env:
           BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
         run: node --test tests/together-postgres.test.cjs
-      - name: Live games - the room's SQL and room codes, then browsers playing against it
-        env:
-          BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
-        run: node --test tests/together-live.test.cjs tests/room-codes.test.cjs tests/live-browser.test.cjs
-      - name: Civ Lite cloud saves - the SQL, then several browsers on one account
-        env:
-          BT_TEST_DATABASE_URL: postgres://postgres:bored_test_only@localhost:5432/bored_together_test
-        run: node --test tests/game-saves.test.cjs tests/saves-browser.test.cjs
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: postgres-browser-diagnostics
-          path: test-artifacts/
-          if-no-files-found: ignore
-          retention-days: 5

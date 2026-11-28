@@ -18,7 +18,7 @@ async function database() {
   const db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create schema auth; grant usage on schema auth to anon,authenticated;
-    create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);
+    create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,created_at timestamptz not null default now());
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     create table public.profiles(id uuid primary key references auth.users(id),handle text);`);

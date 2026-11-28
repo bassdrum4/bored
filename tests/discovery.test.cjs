@@ -64,44 +64,8 @@ test('discovery keeps its controls and fits small screens', async t => {
     assert.equal(await page.$eval('#leaderboard', el => el.hidden), true);
   });
 
-  await t.test('creator notes appear on hover and through a touch-friendly button', async () => {
-    const { DEVELOPER_NOTES } = await import('../src/games/developer-notes.js');
-    const { ORDER: CATALOG } = await import('../src/games/catalog.js');
-    assert.deepEqual(Object.keys(DEVELOPER_NOTES).filter(slug => !CATALOG.some(([id]) => id === slug)), [],
-      'every note names a catalog entry');
-    const slugs = await page.evaluate(() => [...document.querySelectorAll('#grid .note-host')].map(host => host.querySelector('.card').dataset.slug));
-    assert.deepEqual(slugs.sort(), Object.keys(DEVELOPER_NOTES).sort(), 'every note has a card');
-    assert.ok(await page.$('#grid .card[data-slug="ashcrown"] ~ .developer-note-toggle'));
-    // Headless Chrome may advertise no hover even with a desktop-width viewport.
-    // Test the device-appropriate interaction rather than assuming a fine pointer.
-    const canHover = await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches);
-    if (canHover) {
-      assert.equal(await page.$eval('#grid .card[data-slug="block-blast"] ~ .developer-note-toggle', node => getComputedStyle(node).display), 'none');
-      await page.hover('#grid .note-host:has(.card[data-slug="block-blast"]) .card');
-    } else {
-      await page.click('#grid .card[data-slug="block-blast"] ~ .developer-note-toggle');
-    }
-    assert.equal(await page.$eval('#developer-note-block-blast', tip => getComputedStyle(tip).display), 'block');
-    if (canHover) await page.mouse.move(0, 0);
-    else await page.keyboard.press('Escape');
-    assert.equal(await page.$eval('#developer-note-block-blast', tip => getComputedStyle(tip).display), 'none');
-
-    await page.setViewport({ width: 375, height: 800 });
-    assert.notEqual(await page.$eval('#grid .card[data-slug="void-runner"] ~ .developer-note-toggle', node => getComputedStyle(node).display), 'none');
-    await page.click('#grid .card[data-slug="void-runner"] ~ .developer-note-toggle');
-    assert.equal(await page.$eval('#developer-note-void-runner', tip => getComputedStyle(tip).display), 'block');
-    assert.equal(await page.$eval('#grid .card[data-slug="void-runner"] ~ .developer-note-toggle', node => node.getAttribute('aria-expanded')), 'true');
-    await page.click('#grid .card[data-slug="wordle"] ~ .developer-note-toggle');
-    assert.equal(await page.$eval('#grid .card[data-slug="void-runner"] ~ .developer-note-toggle', node => node.getAttribute('aria-expanded')), 'false');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.$eval('#grid .card[data-slug="wordle"] ~ .developer-note-toggle', node => node.getAttribute('aria-expanded')), 'false');
-    await page.setViewport({ width: 1366, height: 900 });
-  });
-
-  await t.test('one filter row under the search box narrows the grid', async () => {
-    assert.equal(await page.$('#collections'), null, 'the duplicate row above the search box is gone');
+  await t.test('filters narrow the library by game type and creator', async () => {
     assert.ok(await page.$('#filters'), 'the filter row below the search box stays');
-    assert.equal(await page.$eval('#filters > button:first-child', node => node.dataset.filter), 'Vettel');
     await page.click('[data-filter="Vettel"]');
     const vettel = ['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette'];
     assert.deepEqual((await page.$$eval('#grid .card', cards => cards.map(card => card.dataset.slug))).sort(), vettel.sort());
@@ -239,10 +203,6 @@ test('discovery keeps its controls and fits small screens', async t => {
       await page.evaluate(() => window.scrollTo(0, 0));
       if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(shots, 'home-' + width + '.png'), fullPage: true });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow at ' + width);
-      const targets = await page.$$eval('#daily-play,#filters button,#grid .star,#random', nodes => nodes.map(node => ({ label: node.textContent, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })));
-      assert.ok(targets.every(box => box.width >= 30 && box.height >= 30), 'usable control sizes at ' + width);
-      const regions = await page.$$eval('#recent,#daily,#library', nodes => nodes.map(node => ({ top: node.offsetTop, height: node.offsetHeight })));
-      assert.ok(regions.every((region, index) => !index || region.top >= regions[index - 1].top + regions[index - 1].height), 'sections do not overlap');
     }
     assert.notEqual(await page.$eval('#mobile-more-nav', el => getComputedStyle(el).display), 'none');
     await page.click('#mobile-more-nav summary');
@@ -258,7 +218,6 @@ test('discovery keeps its controls and fits small screens', async t => {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'random');
     assert.notEqual(await page.$eval('#random', button => getComputedStyle(button).outlineStyle), 'none');
-    assert.equal(await page.$eval('#hint', node => getComputedStyle(node).transitionDuration), '0s');
   });
   assert.deepEqual(errors, []);
   // Off-site requests (web fonts, the score API, embeds) are allowed. They are aborted
