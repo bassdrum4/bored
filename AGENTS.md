@@ -55,11 +55,7 @@ scripts/setup-feedback.mjs    create the feedback table (scripts/feedback-setup.
 scripts/player-state.sql     create the per-account player_state table (SQL editor)
 ```
 
-The homepage order in `src/index.html` is the four-card game shelf, a compact Daily
-Challenge, then All Games; Leaderboard is a separate page. The one shelf shows recent
-games and favorites for returning players, or four playable starter choices to new
-visitors (popular ranking with an offline fallback). Do not bring back a second
-editorial shelf or an empty first-visit history message.
+The homepage begins with Favorites when nonempty, then up to four unpinned recent games or starter choices for new visitors, Daily Challenge, and All Games. Leaderboard is separate. Do not add an editorial shelf or empty first-visit history message.
 
 Feedback posts through `src/hub/feedback.js` with the publishable key. `feedback_entries` is
 insert-only for that key (`npm run feedback:setup`), so the page can send a note and never read

@@ -53,6 +53,7 @@ test('discovery keeps its controls and fits small screens', async t => {
     await page.evaluate(() => window.scrollTo(0,0));
     // The entry document is hand-written markup: it carries no games and no
     // inlined script, so a game is downloaded only when its card is opened.
+    assert.equal(await page.$eval('#favorites', e => e.hidden), true);
     assert.equal(await page.$eval('#recent-empty', e => e.hidden), true);
     assert.equal(await page.$$eval('#recent-list .shelf-play', cards => cards.length), 4,
       'first-time visitors should see four playable games, not an empty shelf');
@@ -139,23 +140,30 @@ test('discovery keeps its controls and fits small screens', async t => {
     });
   });
 
-  await t.test('favorites and recents share one shelf of four and survive reload', async () => {
+  await t.test('favorites remain pinned above recent games, survive reload, and can be removed', async () => {
     await page.click('[aria-label="Add Memory to favorites"]');
-    assert.equal(await page.$eval('#recent-empty', e => e.hidden), true);
-    await page.click('#recent-list [data-slug="memory"]');
+    assert.equal(await page.$eval('#favorites', e => e.hidden), false);
+    await page.click('#favorite-list [data-slug="memory"]');
     await page.waitForFunction(() => document.querySelector('#frame').contentWindow.__boredSnapshot?.().slug === 'memory');
     await page.evaluate(() => closeGame());
-    assert.equal(await page.evaluate(() => document.activeElement.closest('#recent-list')?.id), 'recent-list', 'focus follows a favorite when it becomes recent');
+    assert.equal(await page.evaluate(() => document.activeElement.closest('#favorite-list')?.id), 'favorite-list');
+    assert.equal(await page.$$eval('#recent-list [data-slug="memory"]', nodes => nodes.length), 0);
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-    assert.equal(await page.$$eval('#recent-list [data-slug="memory"]', nodes => nodes.length), 1);
-    // Five games played, four slots: the oldest drops off the shelf.
+    assert.equal(await page.$$eval('#favorite-list [data-slug="memory"]', nodes => nodes.length), 1);
     for (const slug of ['2048', 'lights-out', 'snake', 'solitaire']) {
       await page.evaluate(id => openGame(id), slug);
       await page.evaluate(() => closeGame());
     }
     assert.equal(await page.$$eval('#recent-list [data-slug]', nodes => nodes.length), 4);
-    assert.equal(await page.$$eval('#recent-list [data-slug="memory"]', nodes => nodes.length), 0);
+    assert.equal(await page.$$eval('#favorite-list [data-slug="memory"]', nodes => nodes.length), 1);
+    assert.ok(await page.evaluate(() => document.querySelector('#favorites').offsetTop < document.querySelector('#recent').offsetTop));
+    await page.click('#leaderboard-nav');
+    assert.equal(await page.$eval('#favorites', e => e.hidden), true);
+    await page.click('#home-nav');
+    assert.equal(await page.$eval('#favorites', e => e.hidden), false);
+    await page.$eval('[aria-label="Remove Memory from favorites"]', el => el.click());
+    assert.equal(await page.$eval('#favorites', e => e.hidden), true);
   });
 
   await t.test('Surprise Me respects the search, including remote games', async () => {

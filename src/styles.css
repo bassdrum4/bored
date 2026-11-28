@@ -287,7 +287,7 @@ section[id]{scroll-margin-top:20px}
 .external-preview{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font:10px var(--mono);letter-spacing:.1em;background:var(--rule);color:var(--dim)}
 .external-mark{font:48px Georgia,serif;color:var(--ink)}
 .shelf{margin:32px 0 0}
-#recent h2{font:28px/1.25 var(--display);color:var(--ink);margin:4px 0 0}
+:is(#recent,#favorites) h2{font:28px/1.25 var(--display);color:var(--ink);margin:4px 0 0}
 .shelf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 #recent-list{display:grid;gap:12px}
 .section-links{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:flex-end}
@@ -297,12 +297,12 @@ section[id]{scroll-margin-top:20px}
 .shelf-copy{display:block;padding:12px}
 .shelf-name{display:block;font:19px/1.3 var(--display)}
 .shelf-note{display:block;font:12px/1.6 var(--mono);color:var(--dim);margin-top:6px}
-#recent .shelf-play{flex-direction:row;align-items:center}
-#recent .game-preview{flex:0 0 64px;width:64px;align-self:stretch;aspect-ratio:auto;border:0;border-right:1px solid var(--rule)}
-#recent .external-preview>span:not(.external-mark){display:none}
-#recent .shelf-copy{padding:10px;min-width:0}
-#recent .shelf-name{font-size:16px}
-#recent .shelf-note{font-size:10px;margin-top:2px}
+:is(#recent,#favorites) .shelf-play{flex-direction:row;align-items:center}
+:is(#recent,#favorites) .game-preview{flex:0 0 64px;width:64px;align-self:stretch;aspect-ratio:auto;border:0;border-right:1px solid var(--rule)}
+:is(#recent,#favorites) .external-preview>span:not(.external-mark){display:none}
+:is(#recent,#favorites) .shelf-copy{padding:10px;min-width:0}
+:is(#recent,#favorites) .shelf-name{font-size:16px}
+:is(#recent,#favorites) .shelf-note{font-size:10px;margin-top:2px}
 #library{margin-top:38px;border-top:3px double var(--ink);padding-top:24px}
 .tools{margin:18px 0 12px}
 .search-row{gap:18px}
@@ -367,7 +367,7 @@ section[id]{scroll-margin-top:20px}
 }
 .shelf-entry{position:relative;min-width:0}
 .shelf-entry .shelf-play{height:100%}
-#recent .shelf-entry .shelf-copy{padding-right:42px}
+:is(#recent,#favorites) .shelf-entry .shelf-copy{padding-right:42px}
 .shelf-entry .developer-note-toggle{top:8px;right:8px;width:28px;height:28px}
 @media(max-width:600px){
   .row .developer-note-toggle{top:7px;left:45px;right:auto;width:32px;height:32px}
@@ -401,16 +401,16 @@ dialog{margin:auto}
   .preview-caption{display:none}
   .shelf{margin-top:28px}
   .section-heading{align-items:flex-start;gap:12px;margin-bottom:14px}
-  .section-heading h2,#recent h2{font-size:25px}
+  .section-heading h2,:is(#recent,#favorites) h2{font-size:25px}
   .section-aside{max-width:135px;font-size:10px}
   .shelf-grid{gap:10px}
   .shelf-name{font-size:18px}
   .shelf-note{font-size:10px}
   .shelf-copy{padding:10px}
-  #recent .game-preview{flex-basis:44px;width:44px}
-  #recent .shelf-name{font-size:15px}
-  #recent .shelf-note{font-size:9px}
-  #recent .shelf-copy{padding:8px}
+  :is(#recent,#favorites) .game-preview{flex-basis:44px;width:44px}
+  :is(#recent,#favorites) .shelf-name{font-size:15px}
+  :is(#recent,#favorites) .shelf-note{font-size:9px}
+  :is(#recent,#favorites) .shelf-copy{padding:8px}
   .search-row{flex-wrap:wrap;gap:8px}
   .search-row #q{flex-basis:60%}
   #random{padding:14px 10px;font-size:10px}
@@ -752,7 +752,7 @@ html[data-reduce-motion="true"] .invite-dot::after{opacity:.6;transform:scale(1)
 
 /* Vettel's game cards use a red rather than ink-colored hover offset. */
 .row:has(> .card:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"])):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
-#recent .shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover,.shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
+:is(#recent,#favorites) .shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover,.shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
 
 /* Settings stay in one simple column. */
 .settings-layout{display:block!important;max-width:760px;margin-inline:auto}

@@ -355,7 +355,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // Play button is rebuilt on every render) gets focus back on that same node;
     // every other game still returns to its card, as before.
     launchFocus = origin && origin.isConnected ? origin : null;
-    const shelf = from.closest?.('#recent-list, #grid');
+    const shelf = from.closest?.('#favorite-list, #recent-list, #grid');
     launchSelector = shelf ? '#' + shelf.id + ' [data-slug="' + slug + '"]' : from.id ? '#' + from.id : '';
   }
   if (activeSlug) { pollDaily(); captureBest({ leaving: true }); try { gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch {} }
@@ -391,7 +391,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     history.pushState(null, '', '#' + slug);
   }
   const from = origin || document.activeElement;
-  const launchSource = challenge ? 'daily' : from?.closest?.('#recent') ? ($('#recent').dataset.shelf === 'discover' ? 'library' : 'recent') : from?.closest?.('#leaderboard') ? 'leaderboard' : from?.id === 'random' ? 'random' : from?.closest?.('#grid') ? 'library' : 'other';
+  const launchSource = challenge ? 'daily' : from?.closest?.('#recent') ? ($('#recent').dataset.shelf === 'discover' ? 'library' : 'recent') : from?.closest?.('#leaderboard') ? 'leaderboard' : from?.id === 'random' ? 'random' : from?.closest?.('#grid, #favorites') ? 'library' : 'other';
   // F-14 now tracks its own genuine flight phases, actions, and mission
   // outcomes in Supabase. A second host session would double-count every
   // Bored-launched flight, so defer to the native game for this slug.
@@ -604,6 +604,7 @@ function closeGame({ force = false } = {}) {
   // (the leaderboard re-renders) has been replaced, so its selector is used.
   const returnTo = (launchFocus?.isConnected ? launchFocus : null) ||
     (launchSelector && $(launchSelector)) ||
+    $(`#favorite-list [data-slug="${previousSlug}"]`) ||
     $(`#recent-list [data-slug="${previousSlug}"]`) ||
     $(`#grid [data-slug="${previousSlug}"]`) || searchInput;
   launchFocus = null;
@@ -1089,7 +1090,7 @@ onScoresPosted(result => {
     renderAccount();
     renderLeaderboard();
     // The library cards carry the same board's leader, so they move with it.
-    if (!document.activeElement?.closest?.('#grid, #recent')) renderLibrary();
+    if (!document.activeElement?.closest?.('#grid, #recent, #favorites')) renderLibrary();
     return;
   }
   if (result?.optimistic) return;

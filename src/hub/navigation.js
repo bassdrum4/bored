@@ -15,7 +15,9 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     } else {
       togetherUI.close();
     }
-    for (const id of ['daily', 'recent', 'game-finder', 'library']) $(id).hidden = !isHome;
+    for (const id of ['daily', 'game-finder', 'library']) $(id).hidden = !isHome;
+    $('recent').hidden = !isHome || $('recent').dataset.shelf === 'empty';
+    $('favorites').hidden = !isHome || !$('favorite-list').children.length;
     $('leaderboard').hidden = next !== 'leaderboard';
     $('settings').hidden = next !== 'settings';
     if (!isTogether) $('together').hidden = true;

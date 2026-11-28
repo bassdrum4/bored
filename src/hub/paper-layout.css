@@ -41,8 +41,8 @@ body[data-bored-view="together"] #together-home { display: none!important; }
 
 /* Existing old-style sections stay in the same order and occupy more width. */
 #daily { margin-top: 26px; }
-#recent { margin-top: 32px; }
-#recent .shelf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:is(#recent,#favorites) { margin-top: 32px; }
+:is(#recent,#favorites) .shelf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #library { margin-top: 38px; border-top: 3px double var(--ink); padding-top: 24px; }
 .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 17px; }
 .row { min-width: 0; }
@@ -218,7 +218,7 @@ html[data-reduce-motion="true"] *::after {
   .masthead-top { gap: 12px; }
   .site-nav { gap: 10px; }
   .site-nav a:not(#together-nav) { padding: 8px 0; }
-  #recent .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(#recent,#favorites) .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {

@@ -29,13 +29,13 @@
 #account-state { min-width: 0; padding: 5px; overflow-wrap: anywhere; }
 #account.profile-panel button, #account.profile-panel a { text-align: left; padding: 9px; min-height: 34px; font: 12px/1.4 var(--mono); text-decoration: none; }
 #account.profile-panel a:hover, #account.profile-panel a:focus-visible { text-decoration: underline; background: var(--field-wash); }
-#recent { margin-top: 20px; }
-#recent .section-heading, #library .section-heading { margin-bottom: 10px; align-items: center; }
-#recent h2, #library h2 { margin-top: 0; }
-#recent .shelf-play { border-color: transparent; }
-#recent .shelf-play:hover, #recent .shelf-play:focus-visible { border-color: var(--ink); }
-#recent .game-preview { border: 0; }
-#recent .shelf-note { display: none; }
+:is(#recent,#favorites) { margin-top: 20px; }
+:is(#recent,#favorites) .section-heading, #library .section-heading { margin-bottom: 10px; align-items: center; }
+:is(#recent,#favorites) h2, #library h2 { margin-top: 0; }
+:is(#recent,#favorites) .shelf-play { border-color: transparent; }
+:is(#recent,#favorites) .shelf-play:hover, :is(#recent,#favorites) .shelf-play:focus-visible { border-color: var(--ink); }
+:is(#recent,#favorites) .game-preview { border: 0; }
+:is(#recent,#favorites) .shelf-note { display: none; }
 #daily { grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: 12px; margin-top: 18px; padding: 12px; border-top: 1px solid var(--rule); border-left: 3px solid var(--red); align-items: center; }
 #daily .daily-visual { max-width: 88px; justify-self: stretch; }
 #daily .daily-kicker { justify-content: flex-start; gap: 6px 12px; margin: 0 0 3px; }
@@ -74,7 +74,7 @@
   #daily .daily-actions { justify-self: start; }
   #daily h2 { font-size: 21px; }
   #daily-goal { font-size: 13px; }
-  #recent { margin-top: 16px; }
+  :is(#recent,#favorites) { margin-top: 16px; }
   #library { margin-top: 20px; }
   #library .section-links { gap: 5px; }
 }

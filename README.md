@@ -112,9 +112,9 @@ Browser tests should continue mocking analytics requests as defense in depth.
 
 ## Find something to play
 
-- Start with a four-card game shelf. For a new visitor, **Start playing** suggests
-  popular offline games or simple fallback picks; returning players get **Jump Back In**
-  with recent games and saved favorites. Use the Favorites filter to browse all saved games.
+- **Favorites** pins saved games at the top of the homepage whenever you star a game.
+  **Jump Back In** shows up to four other recently played games. New visitors get
+  four playable starter choices. Use the Favorites filter to manage saved games.
 - A compact **Daily challenge** follows the shelf, retaining its goal, verified
   completion and Play button.
 - **Leaderboard** is a separate view, linked in the masthead. The account strip

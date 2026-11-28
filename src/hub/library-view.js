@@ -47,7 +47,7 @@ async function loadPopularity() {
     // Preserve focus: never shuffle a card out from under a keyboard user.
     if (popularRankings.size && $('#sort').value === 'popular' &&
         !document.activeElement?.closest('#grid')) renderLibrary();
-    if (popularRankings.size && !document.activeElement?.closest('#recent')) renderRecent();
+    if (popularRankings.size && !document.activeElement?.closest('#recent, #favorites')) renderRecent();
   } catch {
     // Keep the last known order. With no cached ranks, use catalog-newest.
   }
@@ -225,13 +225,19 @@ function shelfGame(slug, note) {
   return wrapper;
 }
 
-// One shelf, four cards. Recent games come first; favorites fill whatever room
-// is left, so the row never grows into a second shelf under itself.
+// Favorites are pinned independently of the recent history.
 const SHELF_LIMIT = 4;
 
 function renderRecent() {
-  const saved = [...state.favorites].filter(slug => !state.recentGames.includes(slug));
-  const hasHistory = state.recentGames.length > 0 || state.favorites.size > 0;
+  const publicSlugs = new Set(ORDER.map(([slug]) => slug));
+  const saved = [...state.favorites].filter(slug => publicSlugs.has(slug));
+  const recent = state.recentGames.filter(slug => publicSlugs.has(slug) && !state.favorites.has(slug));
+  const hasHistory = state.recentGames.length > 0 || saved.length > 0;
+  const isHome = !document.body.dataset.boredView || ['home', 'library'].includes(document.body.dataset.boredView);
+  const favoriteList = $('#favorite-list');
+  const current = [...favoriteList.querySelectorAll('.shelf-play')].map(card => card.dataset.slug);
+  if (current.join('|') !== saved.join('|')) favoriteList.replaceChildren(...saved.map(slug => shelfGame(slug, 'Favorite')));
+  $('#favorites').hidden = !isHome || !saved.length;
   // New visitors get four playable starting points rather than an empty history shelf.
   // Rankings are aggregated, never individual player histories. Offline has a fixed fallback.
   // Every NEW-badged launch belongs here even before it has a rank.
@@ -241,18 +247,13 @@ function renderRecent() {
     popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL }
   ).slice(0, SHELF_LIMIT).map(([slug]) => slug);
   const starterGames = [...new Set([...popular, 'clicker', 'block-blast', 'quickdraw', '2048'])].slice(0, SHELF_LIMIT);
-  const shown = hasHistory
-    ? [...state.recentGames, ...saved].slice(0, SHELF_LIMIT) : starterGames;
-  $('#recent').dataset.shelf = hasHistory ? 'history' : 'discover';
+  const shown = hasHistory ? recent.slice(0, SHELF_LIMIT) : starterGames;
+  $('#recent').dataset.shelf = !shown.length ? 'empty' : hasHistory ? 'history' : 'discover';
+  $('#recent').hidden = !isHome || !shown.length;
   $('#recent-heading').textContent = hasHistory ? 'Jump Back In' : 'Start playing';
-  $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug,
-    hasHistory
-      ? (state.recentGames.includes(slug)
-        ? (state.favorites.has(slug) ? 'Favorite · Recently played' : 'Recently played')
-        : 'Favorite')
-      : (FRESH_GAMES.includes(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
-  $('#recent-empty').hidden = shown.length > 0;
-  $('#recent-empty').closest('.empty-note').hidden = shown.length > 0;
+  $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
+  $('#recent-empty').hidden = true;
+  $('#recent-empty').closest('.empty-note').hidden = true;
 }
 
 // All Games sorts independently of the welcome/history shelf; Popular uses the
