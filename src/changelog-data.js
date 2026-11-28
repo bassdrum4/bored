@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1095,
+  "count": 1096,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"aa3621bf","date":"2026-11-28","author":"bassdrum4","subject":"Separate core and extended CI; gate Vettel merges on game checks"},
   {"sha":"2dc3f0ea","date":"2026-11-28","author":"bassdrum4","subject":"Pin favorite games at the top of the Bored homepage"},
   {"sha":"70125be5","date":"2026-11-28","author":"bassdrum4","subject":"Align analytics dashboards with retained telemetry"},
   {"sha":"12d23808","date":"2026-11-28","author":"bassdrum4","subject":"Exercise automatic Together refresh in browser test"},
