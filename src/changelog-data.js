@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1093,
+  "count": 1095,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"2dc3f0ea","date":"2026-11-28","author":"bassdrum4","subject":"Pin favorite games at the top of the Bored homepage"},
+  {"sha":"70125be5","date":"2026-11-28","author":"bassdrum4","subject":"Align analytics dashboards with retained telemetry"},
   {"sha":"12d23808","date":"2026-11-28","author":"bassdrum4","subject":"Exercise automatic Together refresh in browser test"},
   {"sha":"8caf386b","date":"2026-11-28","author":"bassdrum4","subject":"Keep analytics migration out of multiplayer-only fixture"},
   {"sha":"4797f483","date":"2026-11-28","author":"bassdrum4","subject":"Prune redundant product analytics and compact favorite events"},
