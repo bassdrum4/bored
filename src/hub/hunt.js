@@ -5,12 +5,12 @@ export const ROMAN = ['','I','II','III','IV','V','VI','VII','VIII','IX','X'];
 export const STAGES = Object.freeze([
   {game:'library',event:'start',fragment:'G',next:'Among kings and queens, a knight begins with a taste for salt.'},
   {game:'chess',event:'opening',fragment:'A',next:'Far beyond the familiar fleet, a forgotten vessel awaits a pilot who has lost their way. Seek the islands where the world is never quite the same.',config:{from:57,to:40,ply:0}},
-  {game:'f-14',event:'land',fragment:'M',next:'The arena was built to contain its warriors. Beyond its eastern wall, something waits beneath the battlefield.',config:{x:10000,z:-28000}},
-  {game:'tank2',event:'land',fragment:'E',next:'Where the road rises above the earth, another path lies in its shadow. Not every racer is meant to cross the finish line.',config:{wall:.76,ledgeY:446}},
-  {game:'trackbound',event:'land',fragment:'Z',next:'Where words cross and answers meet, the darkest corner keeps a secret of its own.',config:{track:'overpass',link:3,side:1,offset:14,drop:9}},
+  {game:'f-14',event:'land',fragment:'M',next:'The battlefield hides something older than the war. Beneath a glint of gold, the earth remembers.',config:{x:10000,z:-28000}},
+  {game:'tank2',event:'land',fragment:'E',next:'Where the road rises above the earth, another path lies beyond its shadow. Only those willing to leave the road behind will find it.',config:{burialDepth:18}},
+  {game:'trackbound',event:'land',fragment:'Z',next:'Where words cross and answers meet, the darkest corner keeps a secret of its own.',config:{track:'overpass',link:3,side:1,offset:22,drop:9}},
   {game:'crossword',event:'corner',fragment:'E',next:'In a world where everything comes in pairs, one forgotten face waits alone.'},
   {game:'memory',event:'orphan',fragment:'R',next:'When the quickest hand usually wins, patience may be the only weapon that matters.'},
-  {game:'quickdraw',event:'hold',fragment:'O',next:'Three voices of the creator whisper a letter each: first the fleets at war, then the road that loops beneath the wheels, and finally the two paddles of old. Together they name what the library has lost.'},
+  {game:'quickdraw',event:'hold',fragment:'O',next:'Three notes from the creator whisper a letter each: first the fleets at war, then the winding road above the earth, and finally the two paddles of old. Together they name what the library has lost.'},
   {game:'library',event:'terminal',fragment:'0',next:'The Archive remembers nine marks. From the first to the last, they form the name that opens the forgotten door.'},
   {game:'library',event:'unlock',fragment:null,next:'You found it. I wondered how long it would take.'}
 ]);
@@ -34,12 +34,13 @@ export function installHuntFrame(config,token){
   let sent=false;
   const complete=event=>{if(sent)return;sent=true;parent.postMessage({type:'bored:hunt-found',token,game:config.game,event},'*');};
   window.__boredHunt={...config,complete,
-    // A real destructible interior wall and an exterior ledge inside the physics bounds.
-    tankLayout(world,cell){const wall=Math.floor(world.width*config.wall),ledge=Math.floor(config.ledgeY/cell);
-      for(let y=0;y<world.height;y++)for(let x=wall;x<world.width;x++){
-        const i=world.idx(x,y);world.data[i]=x<wall+3?2:(x>wall+9&&x<world.width-5&&y>=ledge&&y<ledge+7?1:0);
-      }world.dirty=true;},
-    tankTarget(world,cell){const wall=Math.floor(world.width*config.wall)*cell;return {x:wall+(world.width*cell-wall)*.55,y:config.ledgeY};},
+    // A relic inside ordinary terrain; the arena and combat are unchanged.
+    tankTarget(world,cell){
+      const x=(Math.floor(world.width/2)+.5)*cell;
+      for(let y=100;y<world.height*cell-40;y+=cell)
+        if(world.solid(x,y))return {x,y:y+config.burialDepth};
+      return null;
+    },
     trackTarget(frame){return {x:frame.p[0]+frame.x[0]*config.offset,y:frame.p[1]-config.drop,z:frame.p[2]+frame.x[2]*config.offset};}
   };
   if(config.game!=='crossword')return;

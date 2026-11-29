@@ -390,7 +390,7 @@ class TankGame {
    else if(c)t.tilt+=clamp(c.tilt-t.tilt,-dt*1.9,dt*1.9);
    if(t.y>GH+95||t.x< -90||t.x>GW+90)this.damageTank(t,100,'void');
  }
- damageTank(t,damage,cause){if(this.hunt&&cause!=='void')return;if(t.hp<=0||damage<=0)return;t.hp=Math.max(0,t.hp-damage);t.hitFlash=1;
+ damageTank(t,damage,cause){if(t.hp<=0||damage<=0)return;t.hp=Math.max(0,t.hp-damage);t.hitFlash=1;
    if(t.hp===0){this.makeDust(t.x,t.y,22);this.say(cause==='void'?'The tank has left the premises.':cause==='fall'?'Gravity has won.':'One tank, fewer than before.');this.finish(t.id===0?1:0)}
  }
  shoot(id=this.turn,kind=null,legacyReplay=false){
@@ -440,7 +440,12 @@ class TankGame {
  }
  explode(x,y,kind,owner,directTank=null,depth=0){
    const spec=WEAPONS[kind],r=spec.radius;
+    const relic=this.huntRelic,buried=relic&&this.world.solid(relic.x,relic.y);
    this.world.carve(x,y,r*.88);this.lastBlast={x,y,kind};
+    if(buried&&!this.world.solid(relic.x,relic.y)){
+      this.huntRelic=null;
+      window.__boredHunt.complete('land'); // preserve the existing hunt event/progress format
+    }
    this.effects.push({kind:'blast',x,y,age:0,life:.58,size:r});
    for(let i=0;i<Math.min(26,Math.round(r*.4));i++){
      const a=this.rng.between(0,Math.PI*2),v=this.rng.between(40,165);
@@ -472,7 +477,7 @@ class TankGame {
  finish(winner){if(this.phase==='gameover')return;this.winner=winner;this.phase='gameover';this.ai=null;this.sound('win');if(this.hooks.end)this.hooks.end(winner)}
  nextTurn(){
    if(this.phase==='gameover')return;
-   this.turn=this.hunt?0:1-this.turn;this.turnNumber++;
+   this.turn=1-this.turn;this.turnNumber++;
    const t=this.active();
    // If a weapon is out, quietly fall back to reliable ammunition.
    if(!t.inventory[t.weapon])t.weapon='standard';
@@ -588,6 +593,10 @@ class TankGame {
      if(sx>=3&&sx<ow-3)next.data[next.idx(x,y)]=old.data[old.idx(sx,y)];
    }
    this.world=next;
+    if(this.huntRelic){
+      const gx=Math.floor(this.huntRelic.x/CELL);
+      this.huntRelic.x=(3+Math.ceil((gx-3)*(w-6)/Math.max(1,ow-6))+.5)*CELL;
+    }
    const inside=v=>clamp(v,TANK_R+8,GW-TANK_R-8);
    for(const t of this.tanks){t.x=inside(t.x);if(t.attach==='left'||t.attach==='right')t.attach='air'}
    for(const p of this.projectiles)p.x=inside(p.x);
@@ -633,7 +642,7 @@ function resize(){const r=page.getBoundingClientRect(),a=arena.getBoundingClient
   // height-only scale makes it wider than the panel (the far tank cropped) or
   // narrower (the battle pushed against the left edge), and neither side
   // should be looking at a different amount of ground.
-  const fixed=!!window.__boredTogether||!!window.__boredHunt;
+  const fixed=!!window.__boredTogether;
   const scale=fixed
     ?Math.max(.3,Math.min(a.height>80?a.height/GH:1,(a.width||ONLINE_GW)/ONLINE_GW))
     :(a.height>80?a.height/GH:1);
@@ -711,7 +720,7 @@ function drawWorld(time){if(!game)return;if(game.world.dirty)makeTexture();
  ctx.translate(geo.x,geo.y);ctx.scale(geo.scale,geo.scale);
  // No decorative border: the grid is the single physical wall.
  ctx.imageSmoothingEnabled=true;ctx.drawImage(tempCanvas,0,0,GW,GH);
- if(game.hunt){const target=window.__boredHunt.tankTarget(game.world,CELL);ctx.fillStyle='#b58a43';ctx.fillRect(target.x-20,target.y-4,40,4);ctx.beginPath();ctx.moveTo(target.x,target.y-32);ctx.lineTo(target.x+7,target.y-22);ctx.lineTo(target.x,target.y-12);ctx.lineTo(target.x-7,target.y-22);ctx.closePath();ctx.fill();}
+ if(game.huntRelic){const {x,y}=game.huntRelic;ctx.save();ctx.fillStyle='#d7ad5e';ctx.strokeStyle='#81602f';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+7,y);ctx.lineTo(x,y+7);ctx.lineTo(x-7,y);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
  drawTrajectory(game.active());
  for(const d of game.drops)drawDrop(d,time);
  for(const m of game.mines)drawMine(m,time);
@@ -766,9 +775,7 @@ function setup(mode='solo',seed=null){
    $('endText').textContent=game.tanks[1-w].hp<=0?'The arena is in a somewhat different condition now.':'A conclusion has been reached.';
  }});
  if(window.__boredHunt&&!online){
-   resize();game.hunt=true;window.__boredHunt.tankLayout(game.world,CELL);
-   game.tanks[1].hp=0;game.tanks[0].x=GW*.48;const t=game.tanks[0];for(let y=100;y<GH;y+=2){if(game.world.solid(t.x,y)){t.y=y-TANK_R-2;break}}
-   game.tanks[0].hp=100;game.say('A ledge beyond the right wall.');
+   resize();game.huntRelic=window.__boredHunt.tankTarget(game.world,CELL);
  }
  window.tank2=game;makeTexture();updateHUD();resize();
 }
@@ -806,7 +813,7 @@ window.addEventListener('resize',resize);
 let hudTime=0;
 function frame(ms){const now=ms/1000,dt=lastTime?Math.min(.045,now-lastTime):0;lastTime=now;accumulator=Math.min(.1,accumulator+dt);
  let ticks=0;while(accumulator>=STEP&&ticks++<10){humanInput(STEP);if(game)game.tick(STEP);if(uiHitCooldown>0)uiHitCooldown=Math.max(0,uiHitCooldown-STEP);accumulator-=STEP}
- if(game?.hunt){const t=game.tanks[0],target=window.__boredHunt.tankTarget(game.world,CELL);if(t.hp>0&&t.grounded&&t.attach==='ground'&&Math.abs(t.x-target.x)<25&&Math.abs(t.y+TANK_R+2-target.y)<8)window.__boredHunt.complete('land');}
+
  if(game&&onlineShot&&!onlineSent)onlineFinish();
  if(game&&online)onlineWatch();
  if(game){resize();drawWorld(now);hudTime+=dt;if(hudTime>.08){updateHUD();hudTime=0}}
