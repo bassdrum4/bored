@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1121,
+  "count": 1122,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"3ac43058","date":"2026-11-28","author":"bassdrum4","subject":"Unify Bored Together game and opponent selection"},
   {"sha":"1f36f34a","date":"2026-11-28","author":"bassdrum4","subject":"Keep game inventory and scaffolding resilient as catalog grows"},
   {"sha":"4816b47e","date":"2026-11-28","author":"bassdrum4","subject":"Extend badge rendering to billiards, Risk and multiplayer status"},
   {"sha":"90c951a1","date":"2026-11-28","author":"bassdrum4","subject":"Apply account invite badges across hub and game name displays"},
