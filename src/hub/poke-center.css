@@ -124,20 +124,6 @@ html[data-theme="dark"] .pc-preview img{filter:saturate(.75) brightness(.88)}
 .pc-news-date{font:11px var(--mono);color:var(--dim)}
 .pc-news-empty{display:block!important;color:var(--dim)}
 
-/* The way in, at the top of All Games. */
-.poke-banner{display:flex;align-items:center;gap:18px;margin:4px 0 16px;padding:12px 18px 12px 14px;border:1px solid var(--rule);
-  border-left:4px solid var(--red);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
-.poke-banner:hover{border-color:var(--ink);border-left-color:var(--red)}
-.poke-banner:focus-visible{outline:2px solid var(--red);outline-offset:3px}
-.poke-banner-art{display:flex;gap:2px;flex:none}
-.poke-banner-art{align-items:flex-end;height:48px;overflow:hidden}
-.poke-banner-art img{display:block;image-rendering:pixelated}
-.poke-banner-copy{display:flex;flex-direction:column;min-width:0}
-.poke-banner-name{font:400 22px/1.2 var(--display)}
-.poke-banner-note{font:12px/1.5 var(--mono);color:var(--dim)}
-.poke-banner-go{margin-left:auto;padding:8px 14px;border:1px solid var(--ink);border-radius:8px;font:12px var(--mono)}
-.poke-banner:hover .poke-banner-go{background:var(--ink);color:var(--paper)}
-
 /* Desktop first; narrower windows stack rather than scroll sideways. */
 @media(max-width:1180px){.pc-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1100px){
@@ -149,7 +135,6 @@ html[data-theme="dark"] .pc-preview img{filter:saturate(.75) brightness(.88)}
   .pc-tiles{grid-template-columns:minmax(0,1fr)}
   .pc-trainer{grid-template-columns:minmax(0,1fr);padding:28px 18px 20px}
   .pc-head{flex-direction:column;align-items:flex-start}
-  .poke-banner-art{display:none}
 }
 @media(prefers-reduced-motion:reduce){.pc-pad .pc-sprite{animation:none}.pc-tile{transition:none}.pc-tile:hover,.pc-tile:focus-within{transform:none}}
 html[data-reduce-motion="true"] .pc-pad .pc-sprite{animation:none}

@@ -234,10 +234,10 @@ const uiState = {
 
 function loadLibrary() {
   const saved = readStored('bored.library', {}) || {};
-  const valid = list => Array.isArray(list)
-    ? [...new Set(list.filter(id => ORDER.some(([slug]) => slug === id)))]
+  const valid = (list, includeCenter = false) => Array.isArray(list)
+    ? [...new Set(list.filter(id => (includeCenter && id === 'poke-center') || ORDER.some(([slug]) => slug === id)))]
     : [];
-  favorites = new Set(valid(saved.favorites));
+  favorites = new Set(valid(saved.favorites, true));
   recentGames = valid(saved.recent).slice(0, 4);
   favoriteEvents = readStored('bored.favoriteEvents', {}) || {};
 }
@@ -346,6 +346,10 @@ const lobbyDeps = {
   openTogether: () => { closeGame({ force: true }); document.querySelector('#together-nav')?.click(); }
 };
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
+  if (slug === 'poke-center') {
+    if (!challenge && !multiplayer && !activeSlug) navigation.navigate('poke');
+    return;
+  }
   const secretZero = slug === 'game-zero';
   if (secretZero ? (readHunt() !== 10 || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
   if (!activeSlug) {
@@ -808,22 +812,23 @@ function localPlayerState() {
 // whatever happened to save last.
 function mergePlayerState(data) {
   const validSlug = id => ORDER.some(([slug]) => slug === id);
+  const validFavorite = id => id === 'poke-center' || validSlug(id);
   const library = data.library || {};
   let changed = false;
 
   const events = library.favoriteEvents || {};
   for (const [slug, event] of Object.entries(events)) {
-    if (!validSlug(slug) || !event || typeof event.saved !== 'boolean' || !Number.isFinite(event.at)) continue;
+    if (!validFavorite(slug) || !event || typeof event.saved !== 'boolean' || !Number.isFinite(event.at)) continue;
     if (!favoriteEvents[slug] || event.at >= favoriteEvents[slug].at) {
       if (!favoriteEvents[slug] || favoriteEvents[slug].at !== event.at || favoriteEvents[slug].saved !== event.saved) changed = true;
       favoriteEvents[slug] = event;
     }
   }
   const merged = new Set(
-    [...favorites, ...(Array.isArray(library.favorites) ? library.favorites : [])].filter(validSlug)
+    [...favorites, ...(Array.isArray(library.favorites) ? library.favorites : [])].filter(validFavorite)
   );
   for (const [slug, event] of Object.entries(favoriteEvents)) {
-    if (!validSlug(slug)) continue;
+    if (!validFavorite(slug)) continue;
     if (event.saved) merged.add(slug);
     else merged.delete(slug);
   }
@@ -1497,13 +1502,6 @@ initFeedback();
 initVoice();
 
 const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin') });
-$('#poke-banner-count').textContent = pokeCenter.games.length;
-$('#poke-banner-art').replaceChildren(...[1, 201, 52, 487, 648].map(num => {
-  const img = document.createElement('img');
-  img.src = './games/content/pokedoku/sprites/' + num + '.png';
-  img.alt = '';
-  return img;
-}));
 // Signing in or out, or coming back to the tab, can change what the Poké Center shows.
 const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
 window.addEventListener('bored:identity', repaintPoke);

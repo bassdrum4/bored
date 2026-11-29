@@ -49,7 +49,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     setView(next, { scroll: true });
   }
 
-  // The Poké Center has no tab of its own; its doors are the banner and links in All Games.
+  // The Poké Center has no tab of its own; its entry point is a card in the library and favorites.
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href="#poke"]');
     if (!link) return;
