@@ -750,8 +750,8 @@ const SPRITE_DIR = CONTENT_DIR + "pokedoku/sprites/";
 const ITEM_DIR = CONTENT_DIR + "shotgun-roulette/items/";
 
 /* ── Rules ────────────────────────────────────────────────────────────── */
-// shadowForce: the chance, each of Giratina's turns on Hard, that it vanishes (15%, from simShotgun tuning).
-const RULES = { hp: [2, 3, 4], maxItems: 8, minBet: 10, maxBet: 500, dailyCap: 3000, shadowForce: 0.15 };
+// shadowForce: the chance, each of Giratina's turns on Hard, that it vanishes (10%, from simShotgun tuning).
+const RULES = { hp: [2, 3, 4], maxItems: 8, minBet: 10, maxBet: 500, dailyCap: 3000, shadowForce: 0.1 };
 const MODES = {
   normal: { name: "Altered Giratina", forme: "Altered Forme", level: "Normal", pays: 1.8, sprite: 487 },
   hard: { name: "Origin Giratina", forme: "Origin Forme", level: "Hard", pays: 3, sprite: 10007 }
@@ -1071,6 +1071,7 @@ function setupRound() {
   g.prevHp = [g.s[YOU].hp, g.s[FOE].hp];
   log("Round " + g.round + ". " + hp + " HP each" + (g.round === 3 ? ", and Giratina draws 1 extra max HP from the Distortion World." : ".") +
     " You go first.", "round");
+  g.firstLoad = true;
   reload();
 }
 // 3 to 8 shells; live ones are between a third and two thirds of them (rounded
@@ -1154,9 +1155,11 @@ function reload() {
   g.spent = [];
   for (const s of g.s) s.knows = null;
   log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
-  // Both sides get 2 items a load in both modes (Pressure was dropped for balance).
+  // You get 2 items a load. You always start a load, so Giratina builds up more, like the
+  // Buckshot dealer (balance, simShotgun): 3 on the round's first load in Normal, 3 on every load in Hard.
   deal(YOU, 2);
-  deal(FOE, 2);
+  deal(FOE, g.hard || g.firstLoad ? 3 : 2);
+  g.firstLoad = false;
   // The Griseous Orb sits apart from the 8 item boxes, so it never takes one.
   if (g.hard) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
   const game = g;
