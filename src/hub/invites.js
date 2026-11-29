@@ -92,10 +92,10 @@ export async function loadMedals(force = false) {
     try {
       // Tier 0 is nothing to wear, so a row with no credit is never printed. The
       // board grows for ever, so the server drops those rows instead of the hub.
-      const rows = await request('/rest/v1/recruiter_board?select=handle,credited&credited=gte.1&limit=5000', { token: ANON_TOKEN });
+      const rows = await request('/rest/v1/recruiter_board?select=handle,credited,tier&tier=gte.1&limit=5000', { token: ANON_TOKEN });
       const next = new Map();
       for (const row of Array.isArray(rows) ? rows : []) {
-        const tier = inviteTier(row.credited);
+        const tier = Number(row.tier) || inviteTier(row.credited);
         if (!tier || !row.handle) continue;
         next.set(String(row.handle).trim().toLowerCase(), tier);
       }
