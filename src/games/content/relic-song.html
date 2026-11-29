@@ -268,6 +268,8 @@
   .thin { width: 100%; height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden }
   .thin i { display: block; height: 100%; width: 100%; transition: width .2s; background: var(--hp, #fff); box-shadow: 0 0 8px var(--hp, #fff) }
   #foecol .spr { margin-top: 10px }
+  #foecol .pair { display: flex; gap: 8px; align-items: flex-end }
+  .gym .pic.two { display: flex; width: auto; gap: 2px; align-items: center }
   #mecol .spr { margin-bottom: 2px }
   /* Sprites: their own shape at a whole-number scale, a soft glow in the tint, a slow bob. */
   .spr { opacity: .85; filter: drop-shadow(0 0 6px var(--tint)) drop-shadow(0 0 16px var(--tint)); animation: bob 2.8s ease-in-out infinite }
@@ -401,7 +403,7 @@
     <div id="combo"><b id="combo-n"></b><span id="combo-l">COMBO</span><em id="jtext"></em></div>
     <div id="score">0000000</div>
     <div id="beatdot" hidden></div>
-    <div id="foecol" hidden><div class="nm" id="boss-name"></div><div class="thin"><i id="boss-hp"></i></div><img class="spr" id="boss-img" alt=""></div>
+    <div id="foecol" hidden><div class="nm" id="boss-name"></div><div class="thin"><i id="boss-hp"></i></div><span class="pair"><img class="spr" id="boss-img2" alt="" hidden><img class="spr" id="boss-img" alt=""></span></div>
     <div id="btext"></div>
     <div id="mecol" hidden><img class="spr" id="me-img" alt=""><div class="nm" id="me-name"></div><div class="thin"><i id="me-hp"></i></div></div>
     <div id="songname"></div><div id="songlv"></div>
@@ -755,6 +757,10 @@ const idleSaves = () => ["bored.poke-idle.save", STORY_KEY].map(readJSON).filter
 // Red beaten on Mt. Silver: Story's Year 1 epilogue (or any year cleared since).
 function idleRed() { const s = readJSON(STORY_KEY), st = (s && s.story) || {}, c = st.cleared || {}; return !!(st.epilogue || c[1] || c[2] || c[3]); }
 // A shiny owned in Poké Idle: in a box, or among the lifetime shinies a prestige keeps.
+// Poké Idle's Battle Tower: the best floor cleared, in any of its saves.
+const idleTower = () => Math.max(0, ...idleSaves().map(s => Number(s.tower && s.tower.best) || 0));
+// Poké Gacha: a 10-pull (ten eggs at once) in the arcade wallet's ledger, read-only.
+const tenPulled = () => { const w = readJSON("bored.wallet"); return !!w && Object.entries(w.entries || {}).some(([id, e]) => id.startsWith("spend:") && e && e.x && Array.isArray(e.x.e) && e.x.e.length >= 10); };
 const idleShiny = () => idleSaves().some(s => Object.values(s.box || {}).some(b => b && b.shiny) || Object.keys(s.lifeShiny || {}).length > 0);
 
 /* ── The synth ─────────────────────────────────────────────────────────── */
@@ -887,7 +893,7 @@ const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
 // An instrument: wave, envelope (seconds), level, and optional vibrato, detune pair and filter,
 // echo (a delay in seconds, fed back: Psychic's dream) and tremolo ([rate, depth]: Ghost's shiver).
 // A band song's voices, where one plays differently from the others' (a shorter tail, less breath, no sustain: see below).
-const BAND_LEADS = { flow: "flowband", flute: "fluteband", voice: "voiceband", stab: "stabband" };
+const BAND_LEADS = { flow: "flowband", flute: "fluteband", voice: "voiceband", dream: "dreamband", dreamarp: "dreamarpband", drive: "driveband", stab: "stabband" };
 const INSTRUMENTS = {
   lead:    { wave: 0.25, a: 0.005, d: 0.08, s: 0.6, r: 0.06, gain: 0.30 },
   stab:    { wave: "square", a: 0.003, d: 0.12, s: 0.25, r: 0.05, gain: 0.12 },
@@ -912,6 +918,11 @@ const INSTRUMENTS = {
   fluteband:{ wave: "triangle", a: 0.06, d: 0.2, s: 0.45, r: 0.08, gain: 0.32, vib: [5.5, 9], breath: 0.008 },
   // A band song's voice (the finale's lead): the same, a little less sustain and a shorter tail.
   voiceband:{ wave: 0.25, a: 0.03, d: 0.15, s: 0.45, r: 0.08, gain: 0.26, vib: [6, 12], layer: "triangle" },
+  // A band song's Psychic voices: the same dream, without the echo (its repeats hide the next note).
+  dreamband:{ wave: 0.25, a: 0.05, d: 0.2, s: 0.45, r: 0.12, gain: 0.2, vib: [4, 10], layer: "triangle" },
+  dreamarpband:{ wave: "triangle", a: 0.002, d: 0.1, s: 0.15, r: 0.08, gain: 0.16 },
+  // A band song's Fire lead: a little less sustain.
+  driveband:{ wave: "sawtooth", a: 0.004, d: 0.1, s: 0.45, r: 0.04, gain: 0.12, detune: 12, cut: 1800 },
   // A band song's stab: no sustain (a stab, not a pad), so what's played between them is heard.
   stabband:{ wave: "square", a: 0.003, d: 0.1, s: 0, r: 0.04, gain: 0.12 },
   // A band song's bass pluck: the edge on a bass note (thump), an octave or two up, very short.
@@ -1178,6 +1189,8 @@ const KANTO_MOTIF = { lead: "e5 - - g5 a5 - b5 - | a5 - g5 - e5 - - - | d5 - e5 
 // Johto's: Lance has guarded it since the night the song shattered over the Indigo Plateau. It ends on the
 // dominant, so it hands on to the next region's.
 const JOHTO_MOTIF = { lead: "a4 - d5 - e5 - f#5 - | e5 - d5 - b4 - - - | g4 - b4 - d5 - e5 - | f#5 - e5 - - - . .", chords: "D Bm G A", key: "D" };
+// Hoenn's: Steven found it humming inside a meteorite he was studying. It ends on the dominant, to hand on.
+const HOENN_MOTIF = { lead: "d5 - g5 - a5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - g5 - a5 - | b5 - a5 - - - . .", chords: "G Em C D", key: "G" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1185,7 +1198,10 @@ const REGIONS = [
   { id: "kanto", name: "Kanto", gyms: [0, 1, 2, 3], verse: KANTO_MOTIF, champ: "Blue" },
   { id: "johto", name: "Johto", gyms: [5, 6, 7, 8], verse: JOHTO_MOTIF, champ: "Lance", after: "kanto",
     champLine: "All four bars of Johto's verse! Lance is waiting at the Indigo Plateau. He's kept the last of it safe since the night my song fell apart.",
-    done: "Two verses back, seven to go. Every one I get back, I remember a little more of how the rest goes." }
+    done: "Two verses back, seven to go. Every one I get back, I remember a little more of how the rest goes." },
+  { id: "hoenn", name: "Hoenn", gyms: [9, 10, 11, 12], verse: HOENN_MOTIF, champ: "Steven", after: "johto",
+    champLine: "All four bars of Hoenn's verse! Steven is waiting at Ever Grande. He found it humming inside a meteorite, of all places.",
+    done: "Three verses back. I'm not scared of the next ones any more. Six to go, and I'll sing every one of them with you." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 const regionOf = song => REGIONS.find(r => r.id === (song.region || (song.gym != null || song.final ? "kanto" : ""))) || null;
@@ -1757,7 +1773,212 @@ const SONGS = [
              B: { lead: "g#5 - b5 - e6 - . . | f#5 - a5 - d#6 - . . | e5 - g#5 - c#6 - . . | d#5 - f#5 - b5 - . .",
                   answer: ". . . . . . d#6 c#6 | . . . . . . c#6 b5 | . . . . . . b5 a5 | . . . . . . a5 b5", chords: "E D#m C#m B" },
              O: { lead: "d#5 - f#5 - b5 - f#5 - | e5 - - - - - . .", chords: "B E" } },
-    form: "I H A H B H A H B H O", note: "Shiny! It was there the whole time." }
+    form: "I H A H B H A H B H O", note: "Shiny! It was there the whole time." },
+  // ── Hoenn ── Band songs, each gym's in its type's style.
+  // ── Brawly, Dewford Gym (Fighting) ──
+  { id: "dewford-swell", region: "hoenn", key: "Am", band: true, gym: 9, title: "Dewford Swell", bpm: 132, bar: 4, style: "Fighting",
+    ezBusy: 99, tune: { ez: { step: 0.22 } }, drums: { k: [0], h: "off" },
+    parts: { I: { lead: "a4 - c5 - e5 - a5 - | g5 - e5 - c5 - . .", chords: "Am G" },
+             H: { lead: "a5 - g5 a5 e5 - c5 - | d5 - e5 - g5 - e5 - | f5 - e5 f5 d5 - b4 - | b4 - c5 - b4 - g#4 -", chords: "Am G Dm E" },
+             A: { lead: "e5 - e5 d5 c5 - d5 - | e5 - a4 - c5 - e5 - | d5 - d5 c5 b4 - c5 - | d5 - g4 - b4 - d5 -", chords: "Am Am G G", hint: "arp" },
+             B: { lead: "a4 - c5 - e5 - . . | g4 - b4 - d5 - . . | f4 - a4 - c5 - . . | e4 - g#4 - b4 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . e5 d5", chords: "Am G F E" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E Am" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "granite-cave-drill", region: "hoenn", key: "Dm", band: true, gym: 9, title: "Granite Cave Drill", bpm: 140, bar: 4, style: "Fighting",
+    ezBusy: 99, tune: { ez: { step: 0.2 } }, drums: { k: [0], h: "off" },
+    parts: { I: { lead: "d5 - a4 - d5 - f5 - | e5 - c#5 - a4 - . .", chords: "Dm A" },
+             H: { lead: "d5 - d5 f5 a5 - g5 f5 | e5 - f5 - g5 - e5 - | f5 - f5 e5 d5 - c5 - | a4 - c#5 - e5 - - -", chords: "Dm C Bb A" },
+             A: { lead: "a4 - a4 - d5 - a4 - | bb4 - bb4 - d5 - bb4 - | c5 - c5 - e5 - c5 - | a4 - c#5 - e5 - c#5 -", chords: "Dm Bb C A", hint: "arp" },
+             B: { lead: "d5 - f5 - a5 - . . | c5 - e5 - g5 - . . | bb4 - d5 - f5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . e5 d5 | . . . . . . g5 f5", chords: "Dm C Bb A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Hariyama: jabs out and back, slowly on EZ and HD (Hoenn's first boss: no flips); on IN its Arm Thrust, bursts of rapid shoves.
+  { id: "hariyama-shove", region: "hoenn", key: "Em", band: true, gym: 9, boss: true, title: "Hariyama Shove", bpm: 144, bar: 4, style: "Fighting",
+    ezBusy: 99, roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.2 } }, drums: { k: [0], s: [6], h: "off" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "e4 - g4 - b4 - e5 - | d5 - b4 - g4 - . .", chords: "Em G" },
+             H: { lead: "e5 - e5 - g5 e5 d5 - | e5 - b4 - d5 - e5 - | c5 - c5 - e5 c5 b4 - | b4 - a4 - b4 - - -", chords: "Em D C B" },
+             A: { lead: "g4 - a4 - b4 - g4 - | a4 - b4 - c5 - a4 - | b4 - c5 - d5 - b4 - | e5 - d5 - b4 - - -", chords: "Em Am G Em", hint: "arp" },
+             B: { lead: "e5 - g5 - b5 - . . | d5 - f#5 - a5 - . . | c5 - e5 - g5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d#5", chords: "Em D C B" },
+             C: { lead: "e5 e5 g5 - e5 e5 b4 - | d5 d5 f#5 - d5 d5 a4 - | c5 c5 e5 - c5 c5 g4 - | b4 - d#5 - f#5 - - -", chords: "Em D C B" },
+             O: { lead: "f#4 - a4 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 545, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 124, 4, (b, i) => [{ at: b, len: 0.5, kind: "snap", dx: i % 2 ? -50 : 50, diffs: ["ez", "hd"] }, { at: b + 2, len: 1, kind: "fly", dx: i % 2 ? 50 : -50, diffs: ["ez", "hd"] }]),
+           ...every(4, 124, 4, (b, i) => i % 4 === 3
+             ? every(b, b + 2, 0.25, (k, j) => ({ at: k, len: 0.08, kind: "snap", dx: j % 2 ? -28 : 28, diffs: ["in", "at"] }))
+             : [0, 2].flatMap((k, j) => [{ at: b + k, len: 0.1, kind: "snap", dx: j ? -50 : 50, diffs: ["in", "at"] }, { at: b + k + 0.5, len: 0.4, kind: "fly", dx: j ? 50 : -50, diffs: ["in", "at"] }])),
+           { at: 124, len: 2, kind: "fly", x: 640, y: 545, rot: 0 }] },
+
+  // ── Flannery, Lavaridge Gym (Fire) ──
+  { id: "lavaridge-steam", region: "hoenn", key: "G", band: true, gym: 10, title: "Lavaridge Steam", bpm: 148, bar: 4, style: "Fire",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [6], h: "all" },
+    parts: { I: { lead: "g4 - b4 - d5 - f5 - | e5 - d5 - b4 - . .", chords: "G F" },
+             H: { lead: "g5 - f5 g5 d5 - b4 - | c5 - d5 - f5 - d5 - | g5 - f5 g5 a5 - g5 - | f5 - d5 - c5 - d5 -", chords: "G F G F" },
+             A: { lead: "b4 - c5 - d5 - g4 - | a4 - b4 - c5 - f4 - | g4 - a4 - b4 - d5 - | c5 - b4 - a4 - - -", chords: "G F G C", hint: "arp" },
+             B: { lead: "g4 - b4 - d5 - . . | f4 - a4 - c5 - . . | c5 - e5 - g5 - . . | d5 - f5 - a5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . a5 g5 | . . . . . . g5 f5", chords: "G F C Dm" },
+             O: { lead: "f5 - d5 - c5 - a4 - | g4 - - - - - . .", chords: "F G" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "fallarbor-ash", region: "hoenn", key: "Cm", band: true, gym: 10, title: "Fallarbor Ash", bpm: 156, bar: 4, style: "Fire",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [6], h: "all" },
+    parts: { I: { lead: "c5 - eb5 - g5 - eb5 - | d5 - b4 - g4 - . .", chords: "Cm G" },
+             H: { lead: "c5 - eb5 - g5 f5 eb5 - | d5 - eb5 - f5 - d5 - | eb5 - f5 - g5 ab5 g5 - | f5 - d5 - b4 - - -", chords: "Cm Bb Eb G" },
+             A: { lead: "g4 - ab4 - g4 - f4 - | eb4 - f4 - g4 - c5 - | bb4 - ab4 - g4 - f4 - | g4 - b4 - d5 - - -", chords: "Cm Ab Fm G", hint: "arp" },
+             B: { lead: "c5 - eb5 - g5 - . . | bb4 - d5 - f5 - . . | ab4 - c5 - eb5 - . . | g4 - b4 - d5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . d5 c5 | . . . . . . c5 d5", chords: "Cm Bb Ab G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Torkoal: the line shimmers in the heat (a small, quick wobble), flickers somewhere new, and every other bar the
+  // Eruption: it bursts upward in jumps, then sinks back.
+  { id: "torkoal-eruption", region: "hoenn", key: "Gm", band: true, gym: 10, boss: true, title: "Torkoal Eruption", bpm: 160, bar: 4, style: "Fire",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [6], h: "all" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "g4 - bb4 - d5 - g5 - | f5 - d5 - bb4 - . .", chords: "Gm F" },
+             H: { lead: "g5 - f5 g5 bb5 - g5 - | f5 - eb5 - d5 - f5 - | eb5 - d5 eb5 g5 - eb5 - | d5 - c5 - a4 - d5 -", chords: "Gm F Eb D" },
+             A: { lead: "d5 - d5 c5 bb4 - c5 - | d5 - f5 - eb5 - d5 - | c5 - c5 bb4 a4 - bb4 - | c5 - a4 - f#4 - - -", chords: "Gm Bb F D", hint: "arp" },
+             B: { lead: "g4 - bb4 - d5 - . . | f4 - a4 - c5 - . . | eb5 - g5 - bb5 - . . | d5 - f#5 - a5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . a5 g5 | . . . . . . g5 f#5", chords: "Gm F Eb D" },
+             C: { lead: "g5 a5 bb5 - g5 a5 bb5 - | a5 bb5 c6 - a5 bb5 c6 - | bb5 - a5 - g5 - f5 - | d5 - f#5 - a5 - - -", chords: "Gm F Eb D", bassRun: "octaves" },
+             O: { lead: "a4 - c5 - f#4 - a4 - | g4 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H A H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 610, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           { at: 4, len: 120, kind: "tide", amp: 6, period: 1, tilt: 3 },
+           ...every(4, 124, 4, (b, i) => i % 2
+             ? [{ at: b, len: 0.25, kind: "snap", dy: -24 }, { at: b + 1, len: 0.25, kind: "snap", dy: -24 }, { at: b + 2, len: 0.25, kind: "snap", dy: -24 }, { at: b + 2.5, len: 1.25, kind: "fly", y: 610 }]
+             : [{ at: b - 0.25, len: 0.5, kind: "teleport", x: [500, 780, 600, 700][(i / 2) % 4] }])] },
+
+  // ── Winona, Fortree Gym (Flying) ──
+  { id: "fortree-canopy", region: "hoenn", key: "D", band: true, gym: 11, title: "Fortree Canopy", bpm: 124, bar: 4, style: "Flying",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 } }, drums: { k: [0], s: [2, 6], h: "off" },
+    parts: { I: { lead: "d5 - f#5 - a5 - f#5 - | e5 - d5 - a4 - . .", chords: "D A" },
+             H: { lead: "a5 - f#5 a5 d6 - a5 - | b5 - a5 - f#5 - e5 - | d5 - e5 f#5 a5 - b5 - | a5 - - - e5 - - -", chords: "D G D A" },
+             A: { lead: "f#5 - e5 - d5 - e5 - | f#5 - a5 - g5 - f#5 - | e5 - d5 - c#5 - d5 - | e5 - c#5 - a4 - - -", chords: "D Bm A A", hint: "arp" },
+             B: { lead: "d5 - f#5 - a5 - . . | c#5 - e5 - a5 - . . | b4 - d5 - g5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . b5 a5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . g5 f#5", chords: "D A G A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H A H B H A H O" },
+  { id: "route-119-rain", region: "hoenn", key: "F", band: true, gym: 11, title: "Route 119 Rain", bpm: 120, bar: 4, style: "Flying",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.25 } }, drums: { k: [0, 5], s: [2, 6], h: "off" },
+    parts: { I: { lead: "f5 - c5 - a4 - c5 - | f5 - a5 - c6 - . .", chords: "F C" },
+             H: { lead: "c6 - a5 - f5 a5 c6 - | bb5 - g5 - e5 - g5 - | a5 - f5 - d5 f5 a5 - | g5 - e5 - c5 - - -", chords: "F C Dm C" },
+             A: { lead: "f5 - g5 - a5 - f5 - | g5 - a5 - bb5 - g5 - | a5 - bb5 - c6 - a5 - | g5 - f5 - e5 - - -", chords: "F Gm F C", hint: "arp" },
+             B: { lead: "f5 - a5 - c6 - . . | e5 - g5 - c6 - . . | d5 - f5 - a5 - . . | c5 - e5 - g5 - . .",
+                  answer: ". . . . . . bb5 a5 | . . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5", chords: "F C Dm C" },
+             O: { lead: "g5 - e5 - c5 - e5 - | f5 - - - - - . .", chords: "C F" } },
+    form: "I H A H B H A H B H A H O" },
+  // Altaria sings (a voice for a lead): soft swooping arcs and slow glides, side to side.
+  { id: "altaria-cloudsong", region: "hoenn", key: "A", band: true, gym: 11, boss: true, title: "Altaria Cloudsong", bpm: 132, bar: 4, style: "Flying", voice: "voice",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.22 }, in: { step: 0.13 } }, drums: { k: [0, 5], s: [2, 6], h: "off" }, arpRun: "flow16", bassRun: "rootfifth",
+    parts: { I: { lead: "a4 - c#5 - e5 - a5 - | g#5 - e5 - b4 - . .", chords: "A E" },
+             H: { lead: "e5 - a5 - c#6 - b5 a5 | f#5 - a5 - b5 - a5 - | e5 - f#5 - a5 - e5 - | d5 - c#5 - b4 - - -", chords: "A D A E" },
+             A: { lead: "c#5 - d5 - e5 - c#5 - | d5 - e5 - f#5 - d5 - | e5 - f#5 - g#5 - e5 - | a5 - g#5 - e5 - - -", chords: "A D E A", hint: "arp" },
+             B: { lead: "a4 - c#5 - e5 - . . | b4 - d5 - f#5 - . . | c#5 - e5 - a5 - . . | b4 - e5 - g#5 - . .",
+                  answer: ". . . . . . a5 g#5 | . . . . . . b5 a5 | . . . . . . c#6 b5 | . . . . . . b5 a5", chords: "A Bm A E" },
+             C: { lead: "a5 - - - c#6 - b5 - | a5 - - - f#5 - e5 - | d5 - f#5 - a5 - c#6 - | b5 - - - - - . .", chords: "A F#m D E" },
+             O: { lead: "e5 - c#5 - b4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H relic C H B H C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 100, 8, (b, i) => [{ at: b, len: 4, kind: "fly", x: i % 2 ? 840 : 440, y: 585, rot: i % 2 ? 10 : -10 }, { at: b + 4, len: 4, kind: "fly", x: 640, y: 545, rot: 0 }]),
+           { at: 100, len: 4, kind: "fly", x: 640, y: 560, rot: 0 }] },
+
+  // ── Tate & Liza, Mossdeep Gym (Psychic) ──
+  { id: "mossdeep-mirror", region: "hoenn", key: "C", band: true, gym: 12, title: "Mossdeep Mirror", bpm: 108, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], m: "off" },
+    parts: { I: { lead: "c5 - e5 - g5 - b5 - | a5 - f#5 - d5 - . .", chords: "C D" },
+             H: { lead: "e5 - f#5 - g5 - b5 - | a5 - g5 - f#5 - e5 - | d5 - e5 - f#5 - a5 - | g5 - - - e5 - - -", chords: "C D D Em" },
+             A: { lead: "g5 - f#5 - e5 - d5 - | c5 - d5 - e5 - f#5 - | g5 - a5 - b5 - a5 - | g5 - e5 - c5 - - -", chords: "C D G C", hint: "arp" },
+             B: { lead: "c5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | e5 - g5 - b5 - . . | f#5 - a5 - c6 - . .",
+                  answer: ". . . . . . b5 a5 | . . . . . . c6 b5 | . . . . . . a5 g5 | . . . . . . b5 a5", chords: "C D Em D" },
+             O: { lead: "a5 - f#5 - d5 - e5 - | c5 - - - - - . .", chords: "D C" } },
+    form: "I H A H B H A H B H O" },
+  { id: "space-center-countdown", region: "hoenn", key: "E", band: true, gym: 12, title: "Space Center Countdown", bpm: 116, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], m: "off" },
+    parts: { I: { lead: "e5 - e5 - e5 - e5 - | b4 - b4 - b4 - . .", chords: "E B" },
+             H: { lead: "b5 - a#5 - g#5 - f#5 - | e5 - f#5 - g#5 - b5 - | c#6 - b5 - a#5 - g#5 - | f#5 - - - b4 - - -", chords: "E F# C#m B" },
+             A: { lead: "g#5 - g#5 - f#5 - f#5 - | e5 - e5 - d#5 - d#5 - | c#5 - c#5 - b4 - b4 - | a#4 - b4 - c#5 - d#5 -", chords: "E B C#m F#", hint: "arp" },
+             B: { lead: "e5 - g#5 - b5 - . . | f#5 - a#5 - c#6 - . . | g#5 - b5 - d#6 - . . | f#5 - a#5 - c#6 - . .",
+                  answer: ". . . . . . a#5 g#5 | . . . . . . b5 a#5 | . . . . . . c#6 b5 | . . . . . . b5 a#5", chords: "E F# G#m F#" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B E" } },
+    form: "I H A H B H A H B H O" },
+  // The eclipse: two lines, always opposite each other, circling the middle like the sun and the moon, a step each bar;
+  // the notes take turns between them.
+  { id: "solrock-lunatone-eclipse", region: "hoenn", key: "D", band: true, gym: 12, boss: true, title: "Solrock & Lunatone Eclipse", bpm: 112, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "snare"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], m: "off" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "d5 - f#5 - a5 - g#5 - | a5 - f#5 - d5 - . .", chords: "D E" },
+             H: { lead: "a5 - g#5 - f#5 - e5 - | f#5 - a5 - d6 - c#6 - | b5 - a5 - g#5 - e5 - | f#5 - - - d5 - - -", chords: "D D E D" },
+             A: { lead: "d5 - e5 - f#5 - g#5 - | a5 - b5 - a5 - f#5 - | e5 - f#5 - g#5 - b5 - | a5 - f#5 - e5 - - -", chords: "D D E A", hint: "arp" },
+             B: { lead: "d5 - f#5 - a5 - . . | e5 - g#5 - b5 - . . | f#5 - a5 - c#6 - . . | e5 - a5 - c#6 - . .",
+                  answer: ". . . . . . g#5 f#5 | . . . . . . a5 g#5 | . . . . . . b5 a5 | . . . . . . b5 a5", chords: "D E F#m A" },
+             C: { lead: "f#5 - - - a5 - - - | g#5 - - - b5 - - - | a5 - c#6 - d6 - c#6 - | a5 - - - - - . .", chords: "D E A A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.5 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 3, len: 69, kind: "mirror", of: 0, cx: 640, cy: 440, line: 1 }, { at: 3, kind: "width", w: 0.5, line: 1 }, { at: 3, kind: "speed", to: 0.6, line: 1 },
+           { at: 3, len: 1, kind: "fade", to: 1, line: 1 },
+           { at: 4, len: 64, kind: "orbit", cx: 640, cy: 440, r: 110, every: 4, step: 45, snap: 1 },
+           { at: 8, len: 60, kind: "notes", lines: [0, 1], by: "turn" }, { at: 68, len: 2, kind: "fade", to: 0, line: 1 }] },
+
+  // ── Champion Steven, Ever Grande (Steel/Psychic) ── Each section is a Hoenn gym's band; the last is Hoenn's verse.
+  // Metagross: precise quarter turns, teleports, and Meteor Mash, a heavy slam with a small shake.
+  { id: "champion-steven", region: "hoenn", key: "Em", band: true, champion: true, boss: true, at: true, title: "Meteor over Ever Grande", bpm: 128, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], q: "16", t: [5, 6, 7] }, arpRun: "up8", bassRun: "oneThree",
+    style: "Steel/Psychic", type: "Steel", art: 376, place: "Ever Grande", foe: { num: 376, name: "Steven's Metagross", types: ["Steel", "Psychic"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           ...every(4, 28, 4, (b, i) => i % 2 ? [{ at: b, len: 1, kind: "fly", rot: [90, -90][(i >> 1) % 2] }] : [{ at: b, len: 1, kind: "fly", rot: 0 }]),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 10, period: 8, tilt: 1.2 },
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           ...every(88, 120, 4, (b, i) => i % 2 ? [{ at: b - 0.25, len: 0.5, kind: "teleport", x: [520, 760, 600, 700][(i >> 1) % 4] }] : [{ at: b, len: 0.08, kind: "snap", dy: 46 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -46 }]),
+           { at: 120, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }] ,
+    parts: { I: { lead: "e5 - g5 - b5 - e5 - | d#5 - f#5 - b4 - . .", chords: "Em B" },
+             H: { lead: "e5 - e5 g5 b5 - a5 - | g5 - f#5 - e5 - d5 - | c5 - c5 e5 a5 - g5 - | f#5 - d#5 - b4 - - -", chords: "Em D C B" },
+             A: { lead: "e5 - b4 - e5 - g5 - | f#5 - d5 - f#5 - a5 - | g5 - e5 - g5 - b5 - | a5 - f#5 - d#5 - - -", chords: "Em D Em B", style: "Fighting" },
+             B: { lead: "g5 - b5 - d6 - . . | f#5 - a5 - c6 - . . | e5 - g5 - b5 - . . | d#5 - f#5 - b5 - . .",
+                  answer: ". . . . . . c6 b5 | . . . . . . b5 a5 | . . . . . . a5 g5 | . . . . . . a5 g5", chords: "G D Em B", style: "Fire" },
+             C: { lead: "b5 - - - a5 - g5 - | a5 - - - g5 - f#5 - | g5 - e5 - g5 - b5 - | a5 - - - f#5 - - -", chords: "Em D C D", style: "Flying" },
+             D: { lead: "e5 - f#5 - g5 - a5 - | b5 - c6 - d6 - b5 - | a5 - g5 - f#5 - e5 - | d#5 - f#5 - b5 - - -", chords: "Em G D B", style: "Psychic" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "It hummed when I held it. I figured it wasn't mine to keep.", after: "There. The meteorite's gone quiet. I think it was waiting for you.",
+    ps: "Meloetta: Three verses back. Six more out there." },
+
+  // ── Hoenn's hidden tracks ──
+  // Fifty floors of the Battle Tower, ten bars each: every floor the band plays faster notes (quarters, eighths,
+  // syncopation, sixteenth pickups, then sixteenth runs), and the hook comes back between floors.
+  { id: "floor-50", region: "hoenn", key: "Cm", band: true, hidden: "tower", title: "Floor 50", bpm: 132, bar: 4, style: "Steel", art: 384,
+    tune: { ez: { step: 0.22 } }, arpRun: "sparse", bassRun: "oneThree",
+    clue: "The tower keeps going. Count to fifty.",
+    parts: { I: { lead: "c5 - - - g4 - - - | c5 - eb5 - g5 - - -", chords: "Cm G" },
+             A: { lead: "c5 - - - eb5 - - - | d5 - - - bb4 - - - | ab4 - - - c5 - - - | b4 - - - g4 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [4], q: "16" } },
+             H: { lead: "c5 - eb5 - g5 - c6 - | bb5 - ab5 - g5 - f5 - | eb5 - f5 - g5 - ab5 - | g5 - - - d5 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [2, 6], q: "16" } },
+             B: { lead: "c5 - d5 - eb5 - c5 - | d5 - eb5 - f5 - d5 - | eb5 - f5 - g5 - eb5 - | f5 - g5 - ab5 - f5 - | g5 - f5 - eb5 - d5 - | b4 - c5 - d5 - - -", chords: "Cm Bb Eb F G G", drums: { k: [0, 2, 4, 6], z: [2, 6], q: "16" } },
+             C: { lead: ". c5 - eb5 . g5 - eb5 | . d5 - f5 . bb5 - f5 | . eb5 - g5 . c6 - g5 | . f5 - ab5 . c6 - ab5 | . g5 - b5 . d6 - b5 | . g5 - - . . . .", chords: "Cm Bb Eb F G G", drums: { k: [0, 3, 4, 7], z: [2, 6], q: "16" } },
+             D: { lead: "c5 d5 eb5 - g5 - eb5 - | d5 eb5 f5 - bb5 - f5 - | eb5 f5 g5 - c6 - g5 - | f5 g5 ab5 - c6 - ab5 - | g5 a5 b5 - d6 - b5 - | g5 - - - . . . .", chords: "Cm Bb Eb F G G", drums: { k: [0, 2, 3, 4, 6, 7], z: [2, 5, 6], q: "16" } },
+             E: { lead: "c5 d5 eb5 f5 g5 f5 eb5 d5 | d5 eb5 f5 g5 bb5 g5 f5 eb5 | eb5 f5 g5 ab5 c6 ab5 g5 f5 | f5 g5 ab5 bb5 c6 bb5 ab5 g5 | g5 a5 b5 c6 d6 c6 b5 a5 | c6 - - - . . . .", chords: "Cm Bb Eb F G C", burst: true, drums: { k: [0, 1, 2, 3, 4, 5, 6, 7], z: [2, 6, 7], q: "16" } },
+             O: { lead: "g5 - - - d5 - - - | eb5 - - - b4 - - - | c5 - - - g4 - - - | c5 - - - - - . .", chords: "G G Cm Cm" } },
+    form: "I A H B H C H D H E O", note: "Floor 50. The view's nice up here." },
+  // A 10-pull: the drumroll builds, and the last bar is the gold reveal, every note gold (all together).
+  { id: "ten-pull", region: "hoenn", key: "F", band: true, hidden: "tenpull", title: "Ten Pull", bpm: 130, bar: 4, style: "Fairy", art: 385,
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.25 }, in: { step: 0.13 } }, drums: { k: [0], w: "off", r: [2, 6] }, arpRun: "sway", bassRun: "oneThree",
+    clue: "Ten at once. Gold is rarer than you think.",
+    parts: { I: { lead: "f5 - a5 - c6 - a5 - | g5 - e5 - c5 - . .", chords: "F C" },
+             H: { lead: "c6 - a5 c6 f5 - a5 - | bb5 - g5 - e5 - g5 - | a5 - f5 a5 d5 - f5 - | g5 - e5 - c5 - - -", chords: "F C Dm C" },
+             A: { lead: "f5 - g5 - a5 - c6 - | d6 - c6 - bb5 - a5 - | g5 - a5 - bb5 - d6 - | c6 - bb5 - a5 - - -", chords: "F Bb Gm F", hint: "arp" },
+             B: { lead: "a5 - c6 - f5 - . . | g5 - bb5 - e5 - . . | f5 - a5 - d5 - . . | e5 - g5 - c5 - . .",
+                  answer: ". . . . . . d6 c6 | . . . . . . c6 bb5 | . . . . . . bb5 a5 | . . . . . . a5 g5", chords: "F C Dm C" },
+             // The drumroll: quarters, then eighths, then sixteenths, louder as it goes.
+             R: { lead: "c5 - - - c5 - - - | c5 - - - c5 - c5 -", chords: "C C", drums: { s: [0, 2, 4, 6], k: [0] } },
+             S: { lead: "c5 - c5 - c5 - c5 -", chords: "C", drums: { s: [0, 1, 2, 3, 4, 5, 6, 7], k: [0, 4] } },
+             T: { lead: "c5 c5 c5 c5 c5 c5 c5 c5", chords: "C", drums: { s: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5], k: [0, 4] } },
+             // The reveal: every note of the bar lands with the kick and the snare (all gold), then it rings out.
+             O: { lead: "f5 a5 c6 a5 f5 a5 c6 a5 | f5 - - - - - . .", chords: "F F", stab: "stab", drums: { k: [0, 1, 2, 3, 4, 5, 6, 7], s: [0, 1, 2, 3, 4, 5, 6, 7] } } },
+    form: "I H A H B H A H R S T O", note: "Gold!" }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -1789,7 +2010,20 @@ const GYMS = [
     leader: { before: "I have seen this battle in a vision. The ending was... unclear.", after: "So that was the ending. The song belongs with you. Take the Fog Badge." } },
   { name: "Clair", place: "Blackthorn Gym", type: "Dragon", badge: "Rising Badge", ace: 230, aceName: "Kingdra", aceTypes: ["Water", "Dragon"], style: "Dragon",
     hello: "Three bars! Clair's songs are big and proud. Her Kingdra whips up a twister: the line spins, the speed changes, and there's more than one line. I've got this. We've got this.",
-    leader: { before: "I'm the best Dragon master in the world. Well, after Lance. Don't expect mercy.", after: "...Fine. You win. The Rising Badge. Don't tell Lance I said you were good." } }
+    leader: { before: "I'm the best Dragon master in the world. Well, after Lance. Don't expect mercy.", after: "...Fine. You win. The Rising Badge. Don't tell Lance I said you were good." } },
+  // ── Hoenn ──
+  { name: "Brawly", place: "Dewford Gym", type: "Fighting", badge: "Knuckle Badge", ace: 297, aceName: "Hariyama", style: "Fighting",
+    hello: "Hoenn! Steven passed the third verse to the gym leaders to keep safe. Brawly's songs punch on every beat, and his Hariyama jabs the line, slowly at first. Then it really shoves.",
+    leader: { before: "Hey! You want to ride the big wave? Then let's see your timing!", after: "Whoa, you rode that one all the way in! The Knuckle Badge is yours, and the bar of music that came with it." } },
+  { name: "Flannery", place: "Lavaridge Gym", type: "Fire", badge: "Heat Badge", ace: 324, aceName: "Torkoal", style: "Fire",
+    hello: "One bar! Flannery's songs are hot and fast. Her Torkoal makes the line shimmer, flicker, and then erupt upward. Keep your eyes on it. I'll keep the beat.",
+    leader: { before: "I-I'm the Gym Leader now! Prepare to be scorched!", after: "Oh... I was trying too hard, wasn't I. You've earned the Heat Badge. My grandpa would like you." } },
+  { name: "Winona", place: "Fortree Gym", type: "Flying", badge: "Feather Badge", ace: 334, aceName: "Altaria", style: "Flying",
+    hello: "Two bars! Winona's songs float. Her Altaria sings too, so listen for a second voice. Its line swoops in soft arcs and glides slowly. Breathe with it.",
+    leader: { before: "My bird Pokémon and I fly as one. Can you keep up in the sky?", after: "I've never seen anyone fly that gracefully. The Feather Badge is yours." } },
+  { name: "Tate & Liza", place: "Mossdeep Gym", type: "Psychic", badge: "Mind Badge", ace: 338, ace2: 337, aceName: "Solrock & Lunatone", style: "Psychic",
+    hello: "Three bars! The twins at Mossdeep play as one. Solrock and Lunatone circle each other: two lines, always opposite, the notes split between them. You can do this. I know you can.",
+    leader: { before: "We see each other's thoughts. Can you see ours?", after: "Our combination... lost? Then the Mind Badge is yours. Both of ours." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
@@ -1921,8 +2155,9 @@ function build(song, diff = "hd") {
     // (part.drums, part.bassRun, part.arp, part.arpRun), and stabs (part.stab).
     const base = part.style ? styleOf(part.style) : style;
     // A band song can set them for all its parts at once (song.drums and so on); a part in another style keeps that style's.
+    // voice (on the song or a part) is the lead's instrument, when it isn't the style's (Altaria sings: "voice").
     const all = part.style ? {} : song;
-    const own = { ...base, drums: part.drums || all.drums || base.drums, bassRun: part.bassRun || all.bassRun || base.bassRun, arp: part.arp || all.arp || base.arp,
+    const own = { ...base, lead: part.voice || all.voice || base.lead, drums: part.drums || all.drums || base.drums, bassRun: part.bassRun || all.bassRun || base.bassRun, arp: part.arp || all.arp || base.arp,
       arpRun: part.arpRun || all.arpRun || base.arpRun, stab: part.stab || all.stab || base.stab };
     const lead = parseLine(part.lead, steps, song.id + " " + name);
     const bars = lead.length / steps;
@@ -1955,7 +2190,7 @@ function build(song, diff = "hd") {
       const m = midiOf(tok);
       if (m == null) return;
       let len = 1; while (line[i + len] === "-") len++;
-      ev.push({ b: at + i / 2, kind: "tone", inst: own.arp || "arp", midi: m + up, dur: len / 2, role: "arp" });
+      ev.push({ b: at + i / 2, kind: "tone", inst: band && BAND_LEADS[own.arp] || own.arp || "arp", midi: m + up, dur: len / 2, role: "arp" });
       if (chartOn) spot(at + i / 2, mode, 3, burst, six);
     });
     // The region's verse, quietly, under a gym song's part (hint: "arp" or "bass"), in the song's key.
@@ -1992,7 +2227,7 @@ function build(song, diff = "hd") {
           if (run === "sway" && k % 2 === 0) continue;   // off-beats only
           const idx = run === "flow16" ? [0, 1, 2, 3, 2, 1][k % 6] : run === "box" ? [0, 1, 2, 3, 4, 5, 4, 3][k % 8] : wide ? k % 6 : run === "sparse" ? [3, 2][k % 2] : k % 4;
           const b = b0 + k / per;
-          ev.push({ b, kind: "tone", inst: band && own.arp === "arp" ? "bandarp" : own.arp, midi: tones[idx] + (run === "up8" || run === "sparse" ? 12 : 0), dur: run === "sparse" ? 1.5 : 0.9 / per, role: "arp", burst });
+          ev.push({ b, kind: "tone", inst: band && (own.arp === "arp" ? "bandarp" : BAND_LEADS[own.arp]) || own.arp, midi: tones[idx] + (run === "up8" || run === "sparse" ? 12 : 0), dur: run === "sparse" ? 1.5 : 0.9 / per, role: "arp", burst });
           if (chartOn) spot(b, mode, per === 4 && k % 2 ? 1 : 2, burst, six);
           // A burst part's arpeggio is the chart's speed run (drag notes on the line).
           if (chartOn && burst && run !== "sway" && k % (per === 4 ? 2 : 1) === 0)
@@ -2718,6 +2953,8 @@ function hiddenOpen(song) {
   if (song.hidden === "snakes") return !!save.badges[4];
   if (song.hidden === "summit") return idleRed();
   if (song.hidden === "shiny") return idleShiny();
+  if (song.hidden === "tower") return idleTower() >= 50;
+  if (song.hidden === "tenpull") return tenPulled();
   return false;
 }
 const total = () => Object.values(save.best).reduce((t, b) => t + (b.score || 0), 0);
@@ -2781,7 +3018,8 @@ function drawMap() {
   reg.gyms.forEach((gi, i) => {
     const g = GYMS[gi];
     const card = el("div", "gym" + (save.badges[gi] ? " thawed" : "") + (open(gymSongs(gi)[0]) ? "" : " locked"));
-    const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(g.ace), 80); img.alt = g.aceName; pic.append(img);
+    const top = el("div", "top"), pic = el("span", "pic" + (g.ace2 ? " two" : "")), img = el("img"); pix(img, sprite(g.ace), 80); img.alt = g.aceName; pic.append(img);
+    if (g.ace2) { const img2 = el("img"); pix(img2, sprite(g.ace2), 80); img2.alt = ""; pic.append(img2); }
     const who = el("div"); who.append(el("h2", "", g.name), tipped(el("div", "dim", g.place + " · " + g.type)));
     top.append(pic, who);
     card.append(top);
@@ -3117,7 +3355,7 @@ function bossOf(song) {
   if (song.foe) return song.foe;
   if (song.final) return { num: MELOETTA, name: "Meloetta", types: FINAL.type, pirTypes: FINAL.pirouette };
   const g = GYMS[song.gym];
-  return { num: g.ace, name: g.name + "'s " + g.aceName, types: g.aceTypes || [g.type] };
+  return { num: g.ace, num2: g.ace2 || null, name: g.name + "'s " + g.aceName, types: g.aceTypes || [g.type] };
 }
 
 // The backdrop: a sprite, huge and blurred, and a tint. Aria green-teal, Pirouette orange-brown, or a gym's type.
@@ -3195,6 +3433,8 @@ function start(song, diff = pickedDiff(song), given = null) {
     P.battle = { you, youHp: BATTLE.youHp, bossMax: dmg * BATTLE.bossShare, bossHp: dmg * BATTLE.bossShare, hurt: song.final ? BATTLE.finalHurt : BATTLE.missHurt };
     pix($("#me-img"), sprite(you.num, you.shiny), 106); $("#me-name").textContent = you.name;
     pix($("#boss-img"), sprite(boss.num)); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
+    // A double battle (Tate & Liza): both aces.
+    $("#boss-img2").hidden = !boss.num2; if (boss.num2) { pix($("#boss-img2"), sprite(boss.num2)); $("#boss-img2").className = "spr"; }
     $("#boss-hp").style.width = $("#me-hp").style.width = "100%";
     // Each HP line in its Pokémon's type colour (the buddy's first type, the boss's last).
     const youTypes = you.buddy && G ? G.typesOf(you.num) : ["Psychic"];
@@ -3301,7 +3541,7 @@ function setForm(form) {
   $("#play").classList.toggle("pirouette", form === "pirouette");
   if (P.boss) backdrop(null, TINT[form], P.song.final && form === "pirouette");
   if (P.song.final) {
-    $("#boss-img").className = "spr" + (form === "pirouette" ? " pir" : "");
+    $("#boss-img").className = $("#boss-img2").className = "spr" + (form === "pirouette" ? " pir" : "");
     $("#boss-hp").style.setProperty("--hp", TYPE_COLOR[form === "pirouette" ? "Fighting" : "Psychic"]); $("#boss-name").textContent = "Meloetta · " + (form === "pirouette" ? "Pirouette Forme · " + FINAL.pirouette.join("/") : "Aria Forme · " + FINAL.type.join("/")); }
 }
 function segmentAt(beat) {

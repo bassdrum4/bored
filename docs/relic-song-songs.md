@@ -185,6 +185,14 @@ chords: D Bm G A            key: D
 **In Johto:** the same as Kanto. The strip reads "Bar 1 · Bugsy" … "The verse · Lance"; every gym
 song hints it, every boss sings it at the break, and Lance plays it whole as his last section.
 
+**Hoenn's verse** (Steven found it humming inside a meteorite he was studying). It ends on the
+dominant too:
+
+```
+lead:   d5 - g5 - a5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - g5 - a5 - | b5 - a5 - - - . .
+chords: G Em C D            key: G
+```
+
 For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
 It stays there until all nine regions are in.
 
@@ -549,7 +557,7 @@ Fill in:
      after a win (the results). Keep them short and in character.
    - **Gym numbers:** a gym's index is its badge's number (`save.badges[i]`, and the ledger's
      `rt:badge:<i>`). Kanto is 0-3; 4 is the finale's flag, never a gym (a `null` in `GYMS`); Johto
-     is 5-8; the next region continues from 9. The hub pays badges 0-39.
+     is 5-8, Hoenn 9-12; the next region continues from 13. The hub pays badges 0-39.
 3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion.
    - The champion has `champion: true`, `place`, `foe` (the boss sprite and its types), and
      `before`/`after` lines (see Champion Blue and Lance).
@@ -619,6 +627,36 @@ to the highway and back, and Hyper Beam: one long hold while the screen flashes.
   EZ 3, HD 7, IN 11.
 
 Johto pays 915 tokens for its story on EZ, and 5,540 for 100% of it.
+
+**Hoenn** (opens after Champion Lance). Gyms 9-12.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Brawly (Fighting) | 1 / 3, 1 / 3 | Hariyama Shove 3 / 5 / 9 | jabs out and back; slow on EZ/HD with no flips, Arm Thrust bursts of rapid shoves on IN |
+| Flannery (Fire) | 3 / 5, 3 / 6 | Torkoal Eruption 3 / 7 / 10 | a heat shimmer, flickers, and the Eruption: upward jumps every other bar |
+| Winona (Flying) | 2 / 6, 3 / 7 | Altaria Cloudsong 3 / 7 / 11 | soft swooping arcs and slow glides; Altaria sings (its lead is a voice, `voice: "voice"`) |
+| Tate & Liza (Psychic) | 4 / 7, 4 / 8 | Solrock & Lunatone Eclipse 3 / 8 / 11 | two mirrored lines orbiting the middle, the notes taking turns |
+
+- **Tate & Liza** are a double battle: their gym has two aces (`ace2`), and both sprites show on
+  the card and in the fight. Eclipse's EZ charts the snare with the melody (`roles`): with the kick
+  it jumped from Lv.2 to Lv.5.
+- **Champion Steven**, "Meteor over Ever Grande", is 5 / 9 / 12 / 14. His sections are each a Hoenn
+  gym's band. His line has precise quarter turns, two flips, teleports, and Meteor Mash: heavy slams
+  with a small shake.
+- **The Psychic voices and the Fire lead** have band versions (`dreamband`, `dreamarpband`,
+  `driveband`): the dream without its echo, whose repeats hid the next note, and the drive with a
+  little less sustain.
+
+**Hoenn's hidden tracks:**
+- **Floor 50:** reach floor 50 of Poké Idle's Battle Tower (its best floor, in any save). Fifty
+  bars, five floors of ten. Every floor the notes get faster (quarters, eighths, syncopation,
+  sixteenth pickups, then sixteenth runs) and the drums with them, with the hook between floors.
+  The tempo itself stays the same: a song has one BPM. EZ 2, HD 10, IN 13.
+- **Ten Pull:** do a 10-pull in Poké Gacha (ten eggs at once in the wallet's ledger). The drumroll
+  builds (quarters, eighths, then sixteenths), and the reveal bar lands every note together with the
+  kick and snare, all gold. EZ 3, HD 9, IN 11.
+
+Hoenn pays 920 tokens for its story on EZ, and 6,090 for 100% of it.
 
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
