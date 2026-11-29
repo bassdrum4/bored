@@ -265,17 +265,15 @@
   .inv-name-2 { font-style: italic; padding-bottom: .34em; background-repeat: no-repeat;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M2 6.4C22 3.1 48 3.2 70 5.1c11 1 21 .9 27-1' fill='none' stroke='%23c8d1dd' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='97' cy='4.1' r='1.3' fill='%23c8d1dd'/%3E%3C/svg%3E");
     background-position: 0 100%; background-size: 100% .34em }
-  .inv-name-3 { font-weight: 600; padding: 0 .44em .04em;
-    background-image: linear-gradient(180deg,#fff0b8,#f0c04a 38%,#e88a3a 70%,#e05a4a);
-    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent }
-  .inv-name-3::before, .inv-name-3::after { content: ""; position: absolute; bottom: .02em; width: .48em; height: .9em;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 60'%3E%3Cpath d='M21 59 C 10 55 3 45 6 34 C 8 27 12 24 11 17 C 15 21 18 22 19 16 C 20 10 24 7 26 2 C 27 8 31 10 32 15 C 33 20 30 23 29 26 C 33 24 35 20 35 16 C 39 27 38 38 33 45 C 29 52 25 56 21 59 Z' fill='%23f0c04a'/%3E%3Cpath d='M21 54 C 14 50 11 43 13 36 C 15 31 18 29 17 23 C 21 28 24 31 25 36 C 26 42 24 49 21 54 Z' fill='%23e07a5f'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: center; background-size: contain;
-    animation: inv-name-flicker 3.4s ease-in-out infinite }
+  .inv-name-3{font-weight:800;padding:0 .61em .04em;color:#970c24;-webkit-text-fill-color:currentColor;background:none;text-shadow:0 1px 0 #66091b30;cursor:help}
+.inv-name-3::before,.inv-name-3::after{content:"";position:absolute;bottom:-.02em;width:.60em;height:1.16em;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2044%2066%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23ff7450%22%2F%3E%3Cstop%20offset%3D%22.48%22%20stop-color%3D%22%23e32228%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2379000f%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M23%2064C9%2062%202%2052%204%2041%205%2033%2012%2029%2010%2018%2017%2022%2019%2029%2019%2033%2025%2025%2020%2015%2030%203%2027%2016%2039%2022%2035%2034%2040%2030%2041%2025%2040%2021%2049%2043%2040%2060%2023%2064Z%22%20fill%3D%22url(%23f)%22%2F%3E%3Cpath%20d%3D%22M23%2060C14%2057%2011%2050%2014%2043%2016%2038%2021%2036%2021%2028%2029%2035%2033%2043%2030%2050%2035%2046%2035%2042%2035%2042%2036%2052%2030%2059%2023%2060Z%22%20fill%3D%22%23ff812f%22%2F%3E%3Cpath%20d%3D%22M23%2057C19%2054%2018%2049%2023%2042%2027%2049%2028%2054%2023%2057Z%22%20fill%3D%22%23ffd18a%22%2F%3E%3Cpath%20d%3D%22M8%2013%209%208%2012%2012%2010%2016ZM35%2010%2037%205%2039%2010%2036%2014Z%22%20fill%3D%22%23ff4c37%22%2F%3E%3C%2Fsvg%3E");background-repeat:no-repeat;background-position:center bottom;background-size:contain;filter:drop-shadow(0 0 .12em #e51e3455);pointer-events:none;transform-origin:50% 100%;animation:inv-name-flicker 1.35s ease-in-out infinite}
+.inv-name-3::before{left:0;--flame-direction:1}
+.inv-name-3::after{right:0;--flame-direction:-1;animation-delay:-.63s}
+.inv-name-3{color:#f05261;text-shadow:0 0 .22em #d9163b55}
   .inv-name-3::before { left: 0 }
   .inv-name-3::after { right: 0; transform: scaleX(-1); animation-delay: 1.1s }
-  @keyframes inv-name-flicker { 0%, 100% { opacity: .84 } 50% { opacity: 1 } }
-  @media (prefers-reduced-motion: reduce) { .inv-name-3::before, .inv-name-3::after { animation: none } }
+  @keyframes inv-name-flicker{0%,100%{transform:scale(var(--flame-direction,1),.91) rotate(-3deg)}35%{transform:scale(calc(var(--flame-direction,1)*.88),1.08) rotate(4deg)}70%{transform:scale(var(--flame-direction,1),.97) rotate(-2deg)}}
+@media (prefers-reduced-motion:reduce){.inv-name-3::before,.inv-name-3::after{animation:none;transform:scaleX(var(--flame-direction,1))}}
   .empty { margin-top: 10px; color: var(--dim); font-size: 14px }
 
   /* ── Multiplayer: the room panel, the room lobby, and the square table ── */
