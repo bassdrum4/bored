@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1157,
+  "count": 1158,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7ffb6584","date":"2026-11-29","author":"Claude","subject":"Relic Song: every chart on the band model, and a timing readout on the results"},
   {"sha":"3830bb9f","date":"2026-11-29","author":"Daniel Lowe","subject":"feat: add Carston Broderick's Thornfjord","pr":403},
   {"sha":"a19c7578","date":"2026-11-29","author":"Codebuff","subject":"Measure points per minute for every scored board"},
   {"sha":"5808801b","date":"2026-11-29","author":"Daniel Lowe","subject":"Use a compact real Poké Center screenshot for the library preview"},
