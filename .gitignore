@@ -18,3 +18,6 @@ supabase/.temp/
 
 # Eaglercraft client source trees: build locally, never deployed
 eaglercraft-src/
+
+# Local headless Chrome downloaded for the ppm harness.
+.cache/
