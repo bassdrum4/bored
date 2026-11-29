@@ -176,14 +176,15 @@ chords: Em C G D            key: Em
 
 For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
 
-## Band songs (the new model, in testing)
+## Band songs (every chart)
 
 Charts used to come from the melody plus filler. Each difficulty then added its own layers to the
 music, and sounds were patched in under the filler. So many notes didn't land on anything you
 could hear.
 
-**A band song** (`band: true`; for now **Cerulean Current** and **Raichu Overload**) works like
-Phigros. The song is one full arrangement, identical on every difficulty: melody, bass, drums
+**Every chart is now a band song** (`band: true`): all of Kanto, Champion Blue, the final, The Dealer
+and Sssssssnakes. Only **"It's started. Go."** keeps its old chart (it's a joke, exempt from the
+recipe). `heat` no longer does anything on a band song. A band song works like Phigros. The song is one full arrangement, identical on every difficulty: melody, bass, drums
 (kick, snare, hats) and an arp or chord part. The chart is taken from what that arrangement
 already plays (`bandChart` in `build()`; the parts per difficulty are `BAND_ROLES`):
 
@@ -199,12 +200,29 @@ already plays (`bandChart` in `build()`; the parts per difficulty are `BAND_ROLE
   rules (spacing, jacks, chord size, two keys per hand). One that doesn't fit is left out, and
   nothing is ever added to fill a gap.
 - **Holds:** a held melody note is a hold, and its sound holds with it.
-- **Water leads:** a band song's legato lead gets a short soft attack (`attack`), so its onsets
-  are heard.
-- **Tuning a level:** write the arrangement for it, never filler. Busier drums, bass or arp in a
-  part (`drums`, `bassRun`, `arpRun`, `stab` on a part) raise HD, IN and AT.
+- **Bosses' EZ:** a boss's (and a few songs') EZ plays the kick with the melody, `roles: { ez:
+  ["lead", "kick"] }`. Line notes count less on EZ (any key), and the melody alone can't reach a
+  boss's EZ target. A song can name any difficulty's parts this way: The Dealer's snare is a tom,
+  so its HD and IN take the tom.
+- **Mixed so every charted note is heard** (`BAND_LEADS`, and the voices after `attack`):
+  - a lead that swells in or shivers (water's legato, the flute, the voice, Ghost's tremolo) gets a
+    short soft attack an octave up on each note (`attack`);
+  - the water lead, the flute and the voice have a shorter tail and less sustain, the flute less
+    breath (`flowband`, `fluteband`, `voiceband`);
+  - stabs don't sustain (`stabband`); the arp is louder with a sharp front (`bandarp`);
+  - each bass note gets a soft pluck on top (`thump`);
+  - every kick has a beater click, and every tom a stick click.
+- **Tuning a level:** write the arrangement for it, never filler. Busier drums, bass or arp raise
+  HD, IN and AT. Set them for the whole song (`drums`, `bassRun`, `arpRun`, `arp`, `stab` on the
+  song) or on one part (a part in another style keeps that style's band). EZ is tuned with
+  `ezBusy` and `tune.ez.step`; IN and AT with `tune.in.step`, `tune.at.step` and `tune.at.chord`.
+  A sixteenth arp raises IN by about four levels, so put it in one section (Vileplume's `C2`)
+  rather than the whole song. AT's toms come from a `t` in the drums.
 - **No moved break:** on IN and AT a band song doesn't move its break earlier, since the song
   stays the same song.
+
+**Meloetta's Lesson** is written note by note, but on the same rules: every note is the melody's
+own (a drag is the arp's), and a hold's sound holds with it. Every practice is 100% heard.
 
 **Can you hear every note?** `onsetCheck(song, diff)`, a test hook:
 - **The render:** a chart's music is rendered offline, and onsets are found from jumps in the
@@ -262,6 +280,19 @@ The game reads the index at start. A chart that checks out (the right song and d
 lanes in range, kinds tap/hold/drag) takes the place of the built one, and its level is still
 measured from it.
 
+**Levels after the rebuild.** Every chart was tuned to its old level. Most landed on it; these are
+one off, to be judged in play:
+
+| Chart | Was | Now |
+|---|---|---|
+| Boulder March | 2 / 3 | 2 / 4 |
+| Onix Rising | 2 / 4 / 9 | 1 / 3 / 9 (still the gentlest boss) |
+| Lightning Rod | 3 / 6 | 3 / 5 |
+| Vileplume Drift | 4 / 8 / 12 | 5 / 8 / 11 |
+| Relic Song | 4 / 10 / 13 / 15 | 3 / 10 / 13 / 15 |
+| The Dealer | 4 / 9 / 13 / 14 | 3 / 8 / 13 / 14 |
+| Sssssssnakes | 1 / 9 / 12 / 14 | 1 / 9 / 13 / 14 |
+
 ## Scoring (like Phigros)
 
 **Judgments** (windows: Perfect ±70 ms, Great ±110, Good ±150):
@@ -293,6 +324,13 @@ Perfect) show on the results and the song row, and are kept with the best.
 - **Bests:** keep their judgment counts. On the first load after this change, each stored best is
   re-ranked: from its counts if it has them, else its score under the new cutoffs (never below C
   for a clear). Tokens are never taken back.
+
+**Timing on the results.** Under the judgments:
+- **Timing:** the average offset of every pressed hit and its spread (one standard deviation),
+  e.g. "Avg 38ms late · ±45ms". A steady average far from 0 with a small spread is an offset to
+  calibrate (Options); a big spread is the chart.
+- **Early · Late:** how many of the Greats and Goods were early and how many late.
+- Drags, auto-play and misses aren't counted.
 
 ## Anti-spam
 
