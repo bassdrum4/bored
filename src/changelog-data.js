@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1147,
+  "count": 1150,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b7fb0520","date":"2026-11-29","author":"Daniel Lowe","subject":"Syntax-check Relic Song utility during scoped game CI"},
+  {"sha":"4a5a94d0","date":"2026-11-29","author":"Daniel Lowe","subject":"Cover expanded scope and fail-closed boundaries in regression tests"},
+  {"sha":"0f3e9c3e","date":"2026-11-29","author":"Daniel Lowe","subject":"Allow game-specific Relic Song tool and Roulette multiplayer tests"},
   {"sha":"7a7599df","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: analytics-view.js"},
   {"sha":"ac2f8091","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: library-view.js"},
   {"sha":"6b15e622","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: main.js"},
