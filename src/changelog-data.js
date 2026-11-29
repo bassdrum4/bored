@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1141,
+  "count": 1143,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"556a1de5","date":"2026-11-29","author":"Daniel Lowe","subject":"Make Poké Center a favoriteable collection card instead of a library banner"},
   {"sha":"ac93b548","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: rebalance for the Buckshot turn rules"},
   {"sha":"94181a7b","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: 80% paralysis, Buckshot turn rules in single player"},
   {"sha":"cfa580b6","date":"2026-11-29","author":"Claude","subject":"Relic Song: song rows on two lines, so a score never clips"},
@@ -16,6 +17,7 @@ export const CHANGELOG = [
   {"sha":"548acffc","date":"2026-11-29","author":"Daniel Lowe","subject":"Document Duck Life Flash hosting permission and local saves"},
   {"sha":"be69381c","date":"2026-11-29","author":"Daniel Lowe","subject":"Credit Duck Life creators and surface local save availability"},
   {"sha":"5519c124","date":"2026-11-29","author":"bassdrum4","subject":"Diversify Game Zero with seven new sectors and six mechanics"},
+  {"sha":"057627b0","date":"2026-11-29","author":"Claude","subject":"Add the Poké Center: one page for the Pokémon games and progress across them"},
   {"sha":"2dae38b3","date":"2026-11-28","author":"bassdrum4","subject":"Allow live notices for extended hunt"},
   {"sha":"35628812","date":"2026-11-28","author":"bassdrum4","subject":"Extend Archive hunt with three recovered transmissions"},
   {"sha":"9454983e","date":"2026-11-28","author":"bassdrum4","subject":"Refine secret clues and integrate buried fragment into normal tank matches"},
