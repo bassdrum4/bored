@@ -112,7 +112,6 @@ function decodeLevel(code,name='Custom level'){
   const blocks=a[4].map(b=>{if(!Array.isArray(b)||b.length!==5||!integer(b[0],0,width)||!integer(b[1],0,H)||!integer(b[2],10,width-b[0])||!integer(b[3],10,H-b[1])||!integer(b[4],0,5))throw Error('Invalid platform');return s(b[0],b[1],b[2],b[3],TYPES[b[4]]);});
   return l(String(name).slice(0,32),a[1],width,a[2],a[3],blocks,a[5].map(p=>e(...p)),a[6].map(p=>e(...p)));
 }
-const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY="bored.wallbound.progress.v1";
 let progress={unlocked:1,bests:{}};
 try{const saved=JSON.parse(localStorage.getItem(KEY)||"null");if(saved&&Number.isFinite(saved.unlocked)&&saved.bests&&typeof saved.bests==="object")progress={unlocked:Math.max(1,Math.min(LEVELS.length,saved.unlocked)),bests:saved.bests};}catch(_){}
@@ -179,21 +178,21 @@ function startCustom(level,id=null,test=false){
   custom={level,id,test};reset(levelIndex);
 }
 function finishCustom(){
-  const current=custom;
+  const current=custom, completedJumps=jumps;
   burst(player.x,player.y,"#ceaa59",32);beep(540,.13);
   if(current.test&&jumps>0){
-    testedCode=encodeLevel(draft);testedJumps=jumps;
+    testedCode=encodeLevel(current.level);testedJumps=jumps;
   }
   showOverlay('<h2>'+ (current.test?'Playtest cleared':'Community level cleared')+'</h2><div class="big">'+jumps+' jumps</div><p id="runStatus">'+(current.test?'Your level is ready to publish.':'')+'</p><div class="actions"><button id="customAgain">Retry</button><button id="customBack" class="primary">'+(current.test?'Back to editor':'More levels')+'</button></div>');
   $("customAgain").onclick=()=>reset(levelIndex);
   $("customBack").onclick=current.test?editorMenu:communityMenu;
-  if(current.id&&jumps>0)call("status").then(status=>status.signedIn?call("run",{id:current.id,jumps}):null).then(result=>{if(result&&custom===current&&$("runStatus"))$("runStatus").textContent="Best jump count saved.";}).catch(()=>{if(custom===current&&$("runStatus"))$("runStatus").textContent="Could not save the run.";});
+  if(current.id&&jumps>0)call("status").then(status=>status.signedIn?call("run",{id:current.id,jumps:completedJumps}):null).then(result=>{if(result&&custom===current&&$("runStatus"))$("runStatus").textContent="Best jump count saved.";}).catch(()=>{if(custom===current&&$("runStatus"))$("runStatus").textContent="Could not save the run.";});
 }
 let menuVersion=0;
 async function communityMenu(){
   const version=++menuVersion;
   showOverlay('<h2>Community levels</h2><p>Play levels made by Bored players, or build and share your own.</p><div class="communityActions"><button class="primary" id="createLevel">Create a level</button><button id="communityRefresh">Refresh</button><button id="communityClose">Back to game</button></div><div id="publicList">Loading community levels…</div>',true);
-  $("createLevel").onclick=editorMenu;$("communityRefresh").onclick=communityMenu;$("communityClose").onclick=hideOverlay;
+  $("createLevel").onclick=editorMenu;$("communityRefresh").onclick=communityMenu;$("communityClose").onclick=()=>{if(custom&&finished){custom=null;reset(returnStage);}else hideOverlay();};
   try{
     const result=await call("list");
     if(version!==menuVersion||!$("publicList"))return;
@@ -221,6 +220,7 @@ let editUndo=[];
 function editorMenu(){
   ++menuVersion;
   if(!draft)draft=loadDraft();
+  if(custom&&custom.test){custom=null;reset(returnStage);}
   showOverlay('<h2>Level editor</h2><p>Drag to draw platforms, or click to place the start, gate, rivals and treasure. Beat your level before posting.</p><div class="editorBar"><input id="editName" maxlength="32" aria-label="Level name" placeholder="Level name"><label>Width <select id="editWidth"><option value="960">Small</option><option value="1440">Wide</option><option value="1920">Huge</option></select></label><label>Tool <select id="editTool"><option value="sticky">Sticky platform</option><option value="wood">Wood</option><option value="metal">Metal</option><option value="glass">Glass</option><option value="bounce">Bounce</option><option value="spike">Spikes</option><option value="start">Start</option><option value="exit">Gate</option><option value="enemy">Rival</option><option value="treasure">Treasure</option><option value="erase">Erase</option></select></label><button id="editUndo">Undo</button><button id="editNew">New</button></div><canvas id="editCanvas" aria-label="Level editor drawing surface"></canvas><div class="editorBar"><button id="editTest" class="primary">Playtest</button><button id="editPost">Publish level</button><button id="editBack">Community levels</button></div><div id="editMsg" role="status"></div>',true);
   const c=$("editCanvas"),g=c.getContext("2d"),tool=$("editTool");
   $("editName").value=draft.name;$("editWidth").value=draft.width;
