@@ -335,15 +335,25 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
     last = now(); lastInput = -Infinity;
     run = { id: uuid(), user: owner(), game, context, active: 0, totalActive: 0, visible: 0, ready: false, interacted: false, everFinished: false, opened: now() };
     emit('start');
+    if (context.hub) ready();
     scheduleFlush();
   }
   function ready(external = false, frameConfirmed = false) {
     if (!run) return;
-    if (!external && !frameConfirmed && snapshot(run.game)?.slug !== run.game) return;
+    if (!run.context.hub && !external && !frameConfirmed && snapshot(run.game)?.slug !== run.game) return;
     if (run.ready) return;
     sample(); run.ready = true;
     run.loadMs = Math.round(now() - run.opened);
     detach();
+    if (run.context.hub) {
+      // The collection page lives in the host, not the game iframe.
+      const target = document.getElementById('poke');
+      const types = ['pointerdown', 'keydown', 'touchstart'];
+      input();
+      types.forEach(type => target?.addEventListener(type, gameInput, { passive: true }));
+      detach = () => types.forEach(type => target?.removeEventListener(type, gameInput));
+      return;
+    }
     if (external) {
       // Nothing inside the frame can be read, but the frame taking focus means the
       // player reached into the game rather than the hub around it.

@@ -6,7 +6,7 @@ import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, feature
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
 let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
-const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
+const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
 const dateTime = iso => new Date(iso).toLocaleString([], { timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // Date filters are Detroit calendar days even though timestamps are stored in UTC.
@@ -583,7 +583,7 @@ async function load() {
 const today = detroitDay(new Date());
 $('#from').value = today;
 $('#through').value = today;
-ORDER.forEach(([id, name]) => $('#game').append(new Option(name, id)));
+[...ORDER, ['poke-center', 'Poké Center']].forEach(([id, name]) => $('#game').append(new Option(name, id)));
 $('#filters-form').onsubmit = event => { event.preventDefault(); void load(); };
 $('#refresh').onclick = () => void load();
 $('#person').onchange = () => { page = 0; render(); };

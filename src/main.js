@@ -597,7 +597,7 @@ function closeGame({ force = false } = {}) {
     history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' : ''));
   }
   // Back on the Poké Center, its numbers are read again: the game may just have moved them.
-  if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); }
+  if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); startPokeAnalytics(); }
   returnToPoke = false;
   const together = activeTogether;
   activeTogether = null;
@@ -1502,14 +1502,18 @@ initFeedback();
 initVoice();
 
 const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin') });
+function startPokeAnalytics() {
+  if (activeSlug) return;
+  analytics.start('poke-center', { source: document.activeElement?.closest?.('#grid, #favorites') ? 'library' : 'other', hub: true, daily: false, external: false, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
+}
 // Signing in or out, or coming back to the tab, can change what the Poké Center shows.
 const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
 window.addEventListener('bored:identity', repaintPoke);
 addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
-  onPoke: () => pokeCenter.render({ fresh: true }),
-  onLeavePoke: () => pokeCenter.leave(),
+  onPoke: () => { pokeCenter.render({ fresh: true }); startPokeAnalytics(); },
+  onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeCenter.leave(); },
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
   // Opening Settings is the nudge's destination: land on the invite code once.
