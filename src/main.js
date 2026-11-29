@@ -42,7 +42,7 @@ import { createEnjoymentUI } from './hub/enjoyment-ui.js';
 import { createGameDocument } from './hub/game-document.js';
 import { resumeScript } from './hub/resume.js';
 import { createSavesBridge, SAVE_GAMES } from './hub/saves-bridge.js';
-import { createTracksBridge } from './hub/tracks-bridge.js';
+import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-community';
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
 import { createHubNavigation } from './hub/navigation.js';

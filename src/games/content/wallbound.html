@@ -100,7 +100,7 @@ let custom=null, draft=null, testedCode='', testedJumps=0, generation=0, returnS
 const activeLevel=()=>custom?custom.level:LEVELS[levelIndex];
 const TYPES=['sticky','wood','metal','glass','bounce','spike'];
 const DRAFT_KEY='bored.wallbound.draft.v1';
-const call=(op,payload)=>window.__boredTracks?window.__boredTracks.call(op,payload):Promise.reject(new Error('Open Sticky Ninja through Bored to use community levels.'));
+const call=(op,payload)=>window.__boredTracks?window.__boredTracks.call(op,payload):Promise.reject(new Error('The Bored launcher is out of date or this game was opened directly. Reload Bored and reopen Sticky Ninja; your draft is saved.'));
 const encodeLevel=d=>JSON.stringify([d.width,d.ideal,d.start,d.exit,d.blocks.map(b=>[b.x,b.y,b.w,b.h,TYPES.indexOf(b.type)]),d.enemies.map(p=>[p.x,p.y]),d.treasure.map(p=>[p.x,p.y])]);
 function decodeLevel(code,name='Custom level'){
   if(typeof code!=='string'||code.length>6000)throw Error('Invalid level');
@@ -183,7 +183,7 @@ function finishCustom(){
   if(current.test&&jumps>0){
     testedCode=encodeLevel(current.level);testedJumps=jumps;
   }
-  showOverlay('<h2>'+ (current.test?'Playtest cleared':'Community level cleared')+'</h2><div class="big">'+jumps+' jumps</div><p id="runStatus">'+(current.test?'Your level is ready to publish.':'')+'</p><div class="actions"><button id="customAgain">Retry</button><button id="customBack" class="primary">'+(current.test?'Back to editor':'More levels')+'</button></div>');
+  showOverlay('<h2>'+ (current.test?'Playtest cleared':'Community level cleared')+'</h2><div class="big">'+jumps+' jumps</div><p id="runStatus">'+(current.test?'Playtest passed.':'')+'</p><div class="actions"><button id="customAgain">Retry</button><button id="customBack" class="primary">'+(current.test?'Back to editor':'More levels')+'</button></div>');
   $("customAgain").onclick=()=>reset(levelIndex);
   $("customBack").onclick=current.test?editorMenu:communityMenu;
   if(current.id&&jumps>0)call("status").then(status=>status.signedIn?call("run",{id:current.id,jumps:completedJumps}):null).then(result=>{if(result&&custom===current&&$("runStatus"))$("runStatus").textContent="Best jump count saved.";}).catch(()=>{if(custom===current&&$("runStatus"))$("runStatus").textContent="Could not save the run.";});
@@ -221,11 +221,11 @@ function editorMenu(){
   ++menuVersion;
   if(!draft)draft=loadDraft();
   if(custom&&custom.test){custom=null;reset(returnStage);}
-  showOverlay('<h2>Level editor</h2><p>Drag to draw platforms, or click to place the start, gate, rivals and treasure. Beat your level before posting.</p><div class="editorBar"><input id="editName" maxlength="32" aria-label="Level name" placeholder="Level name"><label>Width <select id="editWidth"><option value="960">Small</option><option value="1440">Wide</option><option value="1920">Huge</option></select></label><label>Tool <select id="editTool"><option value="sticky">Sticky platform</option><option value="wood">Wood</option><option value="metal">Metal</option><option value="glass">Glass</option><option value="bounce">Bounce</option><option value="spike">Spikes</option><option value="start">Start</option><option value="exit">Gate</option><option value="enemy">Rival</option><option value="treasure">Treasure</option><option value="erase">Erase</option></select></label><button id="editUndo">Undo</button><button id="editNew">New</button></div><canvas id="editCanvas" aria-label="Level editor drawing surface"></canvas><div class="editorBar"><button id="editTest" class="primary">Playtest</button><button id="editPost">Publish level</button><button id="editBack">Community levels</button></div><div id="editMsg" role="status"></div>',true);
+  showOverlay('<h2>Level editor</h2><p>Drag to draw platforms, or click to place the start, gate, rivals and treasure. Playtesting is optional. Publish whenever your layout is ready.</p><div class="editorBar"><input id="editName" maxlength="32" aria-label="Level name" placeholder="Level name"><label>Width <select id="editWidth"><option value="960">Small</option><option value="1440">Wide</option><option value="1920">Huge</option></select></label><label>Tool <select id="editTool"><option value="sticky">Sticky platform</option><option value="wood">Wood</option><option value="metal">Metal</option><option value="glass">Glass</option><option value="bounce">Bounce</option><option value="spike">Spikes</option><option value="start">Start</option><option value="exit">Gate</option><option value="enemy">Rival</option><option value="treasure">Treasure</option><option value="erase">Erase</option></select></label><button id="editUndo">Undo</button><button id="editNew">New</button></div><canvas id="editCanvas" aria-label="Level editor drawing surface"></canvas><div class="editorBar"><button id="editPost" class="primary">Publish level</button><button id="editTest">Playtest</button><button id="editBack">Community levels</button></div><div id="editMsg" role="status"></div><button id="reloadBored" hidden>Reload Bored</button>',true);
   const c=$("editCanvas"),g=c.getContext("2d"),tool=$("editTool");
   $("editName").value=draft.name;$("editWidth").value=draft.width;
   let from=null,to=null;
-  function status(message){$("editMsg").textContent=message||((testedCode===encodeLevel(draft))?"Playtest passed. Ready to publish.":"Playtest required before publishing.");$("editPost").disabled=testedCode!==encodeLevel(draft);}
+  function status(message){$("editMsg").textContent=message||((testedCode===encodeLevel(draft))?"Playtest passed. Ready to publish.":"Ready to publish. Playtest is optional.");$("editPost").disabled=false;}
   function paint(){
     c.width=draft.width;c.height=H;g.fillStyle="#eee5d4";g.fillRect(0,0,c.width,H);
     g.strokeStyle="#d9cfbd";g.lineWidth=1;for(let x=0;x<c.width;x+=20){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();}for(let y=0;y<H;y+=20){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}
@@ -265,13 +265,16 @@ function editorMenu(){
   $("editNew").onclick=()=>{if(!confirm("Start a new level?"))return;remember();draft=newDraft();$("editName").value=draft.name;$("editWidth").value=draft.width;changed();};
   $("editTest").onclick=()=>{try{startCustom(decodeLevel(encodeLevel(draft),draft.name),null,true);}catch(e){status(e.message);}};
   $("editPost").onclick=async()=>{
-    if(testedCode!==encodeLevel(draft))return status("Beat this version first.");
     const name=draft.name.trim();if(!name)return status("Give your level a name.");
-    const code=encodeLevel({...draft,ideal:Math.min(1000,Math.max(1,testedJumps))});
+    const code=encodeLevel({...draft,ideal:testedCode===encodeLevel(draft)?Math.min(1000,Math.max(1,testedJumps)):draft.ideal});
+    try{decodeLevel(code,name);}catch(e){return status(e.message);}
+    storeDraft();
     $("editPost").disabled=true;
     try{await call("post",{name,code});communityMenu();}catch(e){if($("editMsg"))status(e.message);}
   };
   $("editBack").onclick=communityMenu;
+  $("reloadBored").hidden=!!window.__boredTracks;
+  $("reloadBored").onclick=()=>{storeDraft();if(parent!==window){try{parent.location.reload();return;}catch(_){}}location.href="../../#wallbound";};
   paint();status();
 }
 
