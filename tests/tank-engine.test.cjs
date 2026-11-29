@@ -317,3 +317,31 @@ test('Tank 2 remains registered and its playable document parses', async () => {
   for (const [, code] of scripts) assert.doesNotThrow(() => new (require('node:vm').Script)(code));
   // In-browser score and multiplayer wiring is covered by the shared hub browser suites.
 });
+
+test('Builder shells create persistent destructible cover without damaging tanks', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/games/content/tank2.html'), 'utf8');
+  const core = html.split('// -- CORE BEGIN --')[1].split('// -- CORE END --')[0];
+  const { TankGame, STEP, WEAPONS } = require('node:vm').runInNewContext(core + '\n;({TankGame, STEP, WEAPONS})');
+  const g = new TankGame(1729, 'local');
+  const t = g.tanks[0];
+  assert.equal(t.inventory.builder, 2);
+  assert.equal(g.selectWeapon('ricochet'), false);
+  assert.equal(g.selectWeapon('builder'), true);
+  const before = g.world.data.reduce((a,b)=>a+Number(b!==0),0);
+  const hp = g.tanks.map(t=>t.hp).join(',');
+  t.angle=90; t.power=45;
+  assert.equal(g.shoot(), true);
+  assert.equal(t.inventory.builder, 1);
+  for(let i=0;i<2000&&g.phase==='flight';i++)g.tick(STEP);
+  assert.equal(g.lastBlast.kind, 'builder');
+  assert.equal(g.tanks.map(t=>t.hp).join(','), hp);
+  assert.ok(g.world.data.reduce((a,b)=>a+Number(b!==0),0)>before);
+  const {x,y}=g.lastBlast;
+  assert.ok(g.world.carve(x,y,WEAPONS.builder.radius)>0);
+  assert.ok(g.world.dirty);
+  // A direct hull impact cannot fill the tank's collision footprint.
+  const victim=g.tanks[1];
+  g.buildCover(victim.x,victim.y);
+  assert.equal(g.world.solid(victim.x,victim.y),false);
+  assert.equal(g.world.solid(victim.x,victim.y-10),false);
+});

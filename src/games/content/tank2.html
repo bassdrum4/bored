@@ -50,7 +50,7 @@ footer{margin:12px 11px 0;border-top:1px solid var(--line);padding-top:9px;flex:
   <button class="weapon" data-weapon="heavy"><span class="weapon-top"><span class="weapon-title">Heavy</span><span class="weapon-key">2</span></span><span class="weapon-detail" data-count="heavy">2 · demolition</span></button>
   <button class="weapon" data-weapon="cluster"><span class="weapon-top"><span class="weapon-title">Cluster</span><span class="weapon-key">3</span></span><span class="weapon-detail" data-count="cluster">1 · airburst</span></button>
   <button class="weapon" data-weapon="mine"><span class="weapon-top"><span class="weapon-title">Mine</span><span class="weapon-key">4</span></span><span class="weapon-detail" data-count="mine">1 · area denial</span></button>
-  <button class="weapon" data-weapon="ricochet"><span class="weapon-top"><span class="weapon-title">Ricochet</span><span class="weapon-key">5</span></span><span class="weapon-detail" data-count="ricochet">2 · bounce ×2</span></button>
+  <button class="weapon" data-weapon="builder"><span class="weapon-top"><span class="weapon-title">Builder</span><span class="weapon-key">5</span></span><span class="weapon-detail" data-count="builder">2 · builds cover</span></button>
  </div>
 </div>
 <footer>
@@ -72,9 +72,11 @@ const WEAPONS={
  cluster:{name:'Cluster shell',speed:1.04,radius:21,damage:15,direct:2,shake:1.3},
  bomblet:{name:'Bomblet',speed:1,radius:23,damage:10,direct:0,shake:1.1},
  mine:{name:'Mine',speed:.86,radius:58,damage:30,direct:4,shake:4},
- ricochet:{name:'Ricochet',speed:1.09,radius:43,damage:24,direct:5,shake:2.8}
+ builder:{name:'Builder shell',speed:1,radius:56,damage:0,direct:0,shake:0},
+ // Historical online shots only: preserve their original physics.
+ ricochet:{name:'Legacy ricochet',speed:1.09,radius:43,damage:24,direct:5,shake:2.8}
 };
-const PICKUPS=['heavy','cluster','mine','ricochet'];
+const PICKUPS=['heavy','cluster','mine','builder'];
 const clamp=(v,low,high)=>Math.min(high,Math.max(low,v));
 const len=(x,y)=>Math.hypot(x,y);
 class Random {
@@ -117,6 +119,21 @@ class World {
    }
    if(removed)this.dirty=true;
    return removed;
+ }
+ // Fill the same dirt cells used by collision, rendering and explosions.
+ build(cx,cy,r,tanks=[]){
+   const minx=clamp(Math.floor((cx-r)/CELL),0,this.width-1),maxx=clamp(Math.ceil((cx+r)/CELL),0,this.width-1);
+   const miny=clamp(Math.floor((cy-r)/CELL),0,this.height-1),maxy=clamp(Math.ceil((cy+r)/CELL),0,this.height-1);
+   let added=0;
+   for(let gy=miny;gy<=maxy;gy++)for(let gx=minx;gx<=maxx;gx++){
+     const id=this.idx(gx,gy),x=(gx+.5)*CELL,y=(gy+.5)*CELL;
+     if(this.data[id]||(x-cx)**2+(y-cy)**2>r*r)continue;
+     // Leave room for hulls, treads and barrels.
+     if(tanks.some(t=>t.hp>0&&Math.hypot(x-t.x,y-t.y)<TANK_R+15))continue;
+     this.data[id]=1;added++;
+   }
+   if(added)this.dirty=true;
+   return added;
  }
  nearest(x,y,max=31){
    const loX=clamp(Math.floor((x-max)/CELL),0,this.width-1),hiX=clamp(Math.floor((x+max)/CELL),0,this.width-1);
@@ -168,7 +185,7 @@ function makeTank(id,world){
  const x=id===0?Math.round(GW*.16):Math.round(GW*.84);
  let y=100;
  for(let py=100;py<GH-20;py+=2){if(world.solid(x,py)){y=py-TANK_R-2;break}}
- return {id,x,y,vy:0,angle:id===0?46:134,power:67,hp:100,grounded:true,attach:'ground',tilt:0,normal:{x:0,y:-1},recoil:0,hitFlash:0,inventory:{standard:Infinity,heavy:2,cluster:1,mine:1,ricochet:2},weapon:'standard',facing:id===0?1:-1,fallMax:0};
+ return {id,x,y,vy:0,angle:id===0?46:134,power:67,hp:100,grounded:true,attach:'ground',tilt:0,normal:{x:0,y:-1},recoil:0,hitFlash:0,inventory:{standard:Infinity,heavy:2,cluster:1,mine:1,builder:2},weapon:'standard',facing:id===0?1:-1,fallMax:0};
 }
 function speedFor(power,kind){return (177+power*4.0)*(WEAPONS[kind].speed||1)}
 function newProjectile(t,kind){
@@ -225,7 +242,7 @@ class TankGame {
  active(){return this.tanks[this.turn]}
  isHuman(){return this.mode==='local'||this.turn===0}
  canAct(id){return this.phase==='aim'&&this.turn===id&&this.isHuman()}
- selectWeapon(kind){const t=this.active();if(!WEAPONS[kind]||kind==='bomblet'||!this.canAct(t.id))return false;if(!t.inventory[kind])return false;t.weapon=kind;return true}
+ selectWeapon(kind){const t=this.active();if(!WEAPONS[kind]||kind==='bomblet'||kind==='ricochet'||!this.canAct(t.id))return false;if(!t.inventory[kind])return false;t.weapon=kind;return true}
  changeAim(amount){const t=this.active();if(!this.canAct(t.id))return;t.angle=clamp(t.angle+amount,0,180)}
  changePower(amount){const t=this.active();if(!this.canAct(t.id))return;t.power=clamp(t.power+amount,25,100)}
  moveTank(t,dir,dt){
@@ -376,11 +393,12 @@ class TankGame {
  damageTank(t,damage,cause){if(t.hp<=0||damage<=0)return;t.hp=Math.max(0,t.hp-damage);t.hitFlash=1;
    if(t.hp===0){this.makeDust(t.x,t.y,22);this.say(cause==='void'?'The tank has left the premises.':cause==='fall'?'Gravity has won.':'One tank, fewer than before.');this.finish(t.id===0?1:0)}
  }
- shoot(id=this.turn,kind=null){
+ shoot(id=this.turn,kind=null,legacyReplay=false){
    if(this.phase!=='aim'||this.turn!==id)return false;
    const t=this.tanks[id],weapon=kind||t.weapon;
-   if(!WEAPONS[weapon]||weapon==='bomblet'||!t.inventory[weapon])return false;
-   if(Number.isFinite(t.inventory[weapon]))t.inventory[weapon]--;
+   const ammoKey=weapon==='ricochet'&&legacyReplay?'builder':weapon;
+   if(!WEAPONS[weapon]||weapon==='bomblet'||(weapon==='ricochet'&&!legacyReplay)||!t.inventory[ammoKey])return false;
+   if(Number.isFinite(t.inventory[ammoKey]))t.inventory[ammoKey]--;
    const p=newProjectile(t,weapon);this.projectiles.push(p);t.recoil=7;
    this.actions.push({
      turn:this.turnNumber,player:id,angle:Math.round(t.angle*100)/100,power:Math.round(t.power*100)/100,
@@ -389,7 +407,7 @@ class TankGame {
      randomState:this.rng.state
    });
    this.phase='flight';this.shotTimer=0;this.settleTimer=0;this.sound(weapon);
-   this.say(weapon==='heavy'?'A persuasive argument.':weapon==='cluster'?'That seems excessive.':weapon==='mine'?'A problem for later.':weapon==='ricochet'?'Geometry is an accomplice.':'Shell away.');
+   this.say(weapon==='heavy'?'A persuasive argument.':weapon==='cluster'?'That seems excessive.':weapon==='mine'?'A problem for later.':weapon==='builder'?'Building cover.':weapon==='ricochet'?'Geometry is an accomplice.':'Shell away.');
    return true;
  }
  ricochet(p,h){
@@ -412,6 +430,13 @@ class TankGame {
    const n=h.normal||{x:0,y:-1};const x=h.x+n.x*9,y=h.y+n.y*9;
    this.mines.push({x,y,vx:0,vy:0,owner:p.owner,age:0,armTurn:this.turnNumber+1,expires:this.turnNumber+5});
    this.effects.push({kind:'spark',x,y,age:0,life:.35,size:15});this.sound('plant');
+ }
+ buildCover(x,y){
+   const r=WEAPONS.builder.radius;
+   this.world.build(x,y,r,this.tanks);
+   this.lastBlast={x,y,kind:'builder'};
+   this.effects.push({kind:'build',x,y,age:0,life:.58,size:r});
+   this.sound('build');this.say('Cover constructed.');
  }
  explode(x,y,kind,owner,directTank=null,depth=0){
    const spec=WEAPONS[kind],r=spec.radius;
@@ -466,11 +491,11 @@ class TankGame {
      const clone={...ai,x:clamp(ai.x+dx,45,GW-45),y:ai.y};
      const floor=this.world.below(clone.x,ai.y-20,75);if(floor!==null&&Math.abs((floor-TANK_R)-ai.y)<45)clone.y=floor-TANK_R-1;
      const used=Math.abs(clone.x-ai.x);
-     const weapons=['standard',...PICKUPS.filter(w=>ai.inventory[w]>0)];
+     const weapons=['standard',...PICKUPS.filter(w=>w!=='builder'&&ai.inventory[w]>0)];
      for(const kind of weapons){
        for(let angle=15;angle<=175;angle+=6){
-         // Aim primarily toward the opponent, still allow back-bank ricochets.
-         if(angle<58&&kind!=='ricochet')continue;
+         // Aim primarily toward the opponent.
+         if(angle<58)continue;
          for(let power=34;power<=99;power+=7){
            clone.angle=angle;clone.power=power;
            const tr=traceShot(clone,kind,this.world,[clone,enemy],this.wind);
@@ -490,7 +515,6 @@ class TankGame {
              if(underDist<spec.radius*1.7)score+=10*(1-underDist/(spec.radius*1.7));
            }
            if(kind==='mine'){score=score*.64+(d<120?6:0)}
-           if(kind==='ricochet'&&tr.p.bounces===0)score-=4;
            if(kind==='heavy')score-=3; // conserve scarce supplies
            if(kind==='cluster')score-=3;
            if(used>0)score-=1.5+used*.018;
@@ -536,6 +560,7 @@ class TankGame {
          this.projectiles.splice(i,1);
          if(p.kind==='mine')this.placeMine(p,h);
          else if(p.kind==='cluster')this.splitCluster(p);
+          else if(p.kind==='builder')this.buildCover(h.x,h.y);
          else this.explode(h.x,h.y,p.kind,p.owner,h.type==='tank'?h.tank:null);
        }else{
          if(p.escaped&&this.hooks.escape)this.hooks.escape(p);
@@ -592,9 +617,10 @@ function startAudio(){if(muted)return;try{audio=audio||new (window.AudioContext|
 function noiseSound(type){if(muted||!audio)return;const now=audio.currentTime;
   const tone=(freq,rate,time,volume,wave='triangle')=>{const o=audio.createOscillator(),g=audio.createGain();o.type=wave;o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(Math.max(24,freq*rate),now+time);g.gain.setValueAtTime(Math.max(.0001,volume),now);g.gain.exponentialRampToValueAtTime(.0001,now+time);o.connect(g).connect(audio.destination);o.start(now);o.stop(now+time+.02)};
   if(type==='bounce'){tone(920,.45,.14,.055,'sine');return}if(type==='pickup'||type==='win'){tone(580,1.45,.24,.06,'sine');if(type==='win')setTimeout(()=>tone(870,1.2,.36,.06,'sine'),110);return}
+  if(type==='build'){tone(380,1.55,.22,.045,'triangle');return}
   if(type==='plant'){tone(300,.55,.14,.04);return}
   if(type==='split'){tone(740,.5,.12,.055);return}
-  if(type==='standard'||type==='heavy'||type==='cluster'||type==='mine'||type==='ricochet'){tone(type==='heavy'?165:260,.22,type==='heavy'?.32:.19,type==='heavy'?.13:.065,type==='ricochet'?'square':'triangle');return}
+  if(type==='standard'||type==='heavy'||type==='cluster'||type==='mine'||type==='builder'||type==='ricochet'){tone(type==='heavy'?165:260,.22,type==='heavy'?.32:.19,type==='heavy'?.13:.065,type==='ricochet'?'square':'triangle');return}
   tone(type==='heavyBoom'?95:155,.20,type==='heavyBoom'?.52:.32,type==='heavyBoom'?.17:.09,'sawtooth');
 }
 function resize(){const r=page.getBoundingClientRect(),a=arena.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
@@ -674,6 +700,7 @@ function drawEffects(){for(const e of game.effects){const f=e.age/e.life;ctx.sav
    ctx.strokeStyle=`rgba(177,95,65,${.55*(1-f)})`;ctx.lineWidth=(2.3-f*1.4);ctx.beginPath();ctx.arc(e.x,e.y,7+e.size*.77*f,0,Math.PI*2);ctx.stroke();
    ctx.strokeStyle=`rgba(75,68,53,${.28*(1-f)})`;ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(e.x,e.y,4+e.size*f,0,Math.PI*2);ctx.stroke();
    ctx.fillStyle=`rgba(223,158,105,${.17*(1-f)})`;ctx.beginPath();ctx.arc(e.x,e.y,6+e.size*.72*f,0,Math.PI*2);ctx.fill();
+ }else if(e.kind==='build'){ctx.strokeStyle='rgba(68,126,101,'+(1-f)+')';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.size*f,0,Math.PI*2);ctx.stroke();
  }else{ctx.strokeStyle=`rgba(212,125,72,${1-f})`;ctx.lineWidth=2*(1-f);ctx.beginPath();ctx.arc(e.x,e.y,e.size*f,0,Math.PI*2);ctx.stroke()}
  ctx.restore()}
  for(const p of game.particles){ctx.fillStyle=p.kind==='spark'?`rgba(197,117,63,${clamp(p.life/p.max,0,1)})`:`rgba(141,125,96,${clamp(p.life/p.max,0,1)})`;ctx.fillRect(p.x,p.y,p.size,p.size)}
@@ -719,7 +746,7 @@ function updateHUD(){if(!game)return;
  for(const b of document.querySelectorAll('.weapon')){
    const w=b.dataset.weapon,n=t.inventory[w];b.disabled=!game.isHuman()||game.phase!=='aim'||!n;
    b.classList.toggle('active',t.weapon===w);b.classList.toggle('green-active',t.weapon===w&&t.id===1);
-   const label=b.querySelector('[data-count]'),suffix={standard:'reliable',heavy:'demolition',cluster:'airburst',mine:'area denial',ricochet:'bounce ×2'}[w];label.textContent=(Number.isFinite(n)?n:'∞')+' · '+suffix;
+   const label=b.querySelector('[data-count]'),suffix={standard:'reliable',heavy:'demolition',cluster:'airburst',mine:'area denial',builder:'builds cover'}[w];label.textContent=(Number.isFinite(n)?n:'∞')+' · '+suffix;
  }
  $('soloBtn').classList.toggle('selected',game.mode==='solo');$('twoBtn').classList.toggle('selected',game.mode==='local');
  $('soloBtn').setAttribute('aria-pressed',game.mode==='solo');$('twoBtn').setAttribute('aria-pressed',game.mode==='local');
@@ -760,7 +787,7 @@ window.addEventListener('keydown',ev=>{
  if(code==='KeyM'&&!ev.repeat){muted=!muted;$('muteBtn').textContent=muted?'SOUND OFF':'SOUND ON';$('muteBtn').setAttribute('aria-pressed',muted);if(!muted)startAudio()}
  if(!game)return;
  if(!ev.repeat&&keys.includes(code))startAudio();
- if(!ev.repeat&&code.startsWith('Digit')){const n=Number(code.slice(5));if(n>=1&&n<=5)game.selectWeapon(['standard','heavy','cluster','mine','ricochet'][n-1])}
+ if(!ev.repeat&&code.startsWith('Digit')){const n=Number(code.slice(5));if(n>=1&&n<=5)game.selectWeapon(['standard','heavy','cluster','mine','builder'][n-1])}
  if(!ev.repeat&&((game.turn===0&&code==='Space')||(game.turn===1&&code==='Enter'&&game.mode==='local'))&&game.phase==='aim'){game.shoot()}
  pressed.add(code);
 });
@@ -819,7 +846,8 @@ function replayShot(shot, animate) {
   if (Number.isFinite(Number(shot.rng))) game.rng.state = Number(shot.rng);
   game.wind = Number(shot.wind) || 0;
   game.turn = id; game.phase = 'aim';
-  TankGame.prototype.shoot.call(game, id, t.weapon);
+  TankGame.prototype.shoot.call(game, id, t.weapon, true);
+  if(t.weapon==='ricochet')t.weapon='builder';
   // An animated shot is left to the frame loop, so the shell is watched rather
   // than teleported to its crater.
   if (animate) return;
