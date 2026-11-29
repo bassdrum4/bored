@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1119,
+  "count": 1120,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4816b47e","date":"2026-11-28","author":"bassdrum4","subject":"Extend badge rendering to billiards, Risk and multiplayer status"},
   {"sha":"90c951a1","date":"2026-11-28","author":"bassdrum4","subject":"Apply account invite badges across hub and game name displays"},
   {"sha":"746ef282","date":"2026-11-28","author":"bassdrum4","subject":"Replace native browser popups with embed-safe dialogs"},
   {"sha":"b779921f","date":"2026-11-28","author":"Daniel Lowe","subject":"Refresh stylesheet cache for aligned flames"},
