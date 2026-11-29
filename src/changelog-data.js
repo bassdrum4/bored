@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1137,
+  "count": 1138,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"036cd7bd","date":"2026-11-29","author":"bassdrum4","subject":"Unify site announcements and add chat mention previews"},
   {"sha":"548acffc","date":"2026-11-29","author":"Daniel Lowe","subject":"Document Duck Life Flash hosting permission and local saves"},
   {"sha":"be69381c","date":"2026-11-29","author":"Daniel Lowe","subject":"Credit Duck Life creators and surface local save availability"},
   {"sha":"5519c124","date":"2026-11-29","author":"bassdrum4","subject":"Diversify Game Zero with seven new sectors and six mechanics"},
