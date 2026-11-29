@@ -2,13 +2,17 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1143,
+  "count": 1147,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7a7599df","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: analytics-view.js"},
+  {"sha":"ac2f8091","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: library-view.js"},
+  {"sha":"6b15e622","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: main.js"},
+  {"sha":"09f78346","date":"2026-11-29","author":"Daniel Lowe","subject":"Include Poké Center in analytics: analytics.js"},
   {"sha":"556a1de5","date":"2026-11-29","author":"Daniel Lowe","subject":"Make Poké Center a favoriteable collection card instead of a library banner"},
   {"sha":"ac93b548","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: rebalance for the Buckshot turn rules"},
   {"sha":"94181a7b","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: 80% paralysis, Buckshot turn rules in single player"},
