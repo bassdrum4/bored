@@ -4,7 +4,7 @@ export const HUNT_KEY = 'bored.hunt.' + HUNT_ID;
 export const ROMAN = ['','I','II','III','IV','V','VI','VII','VIII','IX','X'];
 export const STAGES = Object.freeze([
   {game:'library',event:'start',fragment:'G',next:'Chess: This opening is a little salty.'},
-  {game:'chess',event:'opening',fragment:'A',next:'F-14: In Free Flight on Procedural Islands, fly from ARCHON heading due north. Eight kilometres away, a lone island has a flat landing strip. Land there.',config:{from:57,to:40,ply:0}},
+  {game:'chess',event:'opening',fragment:'A',next:'F-14: In Free Flight on Procedural Islands, fly from ARCHON heading due north. Eight kilometres away, a lone island has a flat landing strip. Press M to expand the map and find the purple dot. Land there.',config:{from:57,to:40,ply:0}},
   {game:'f-14',event:'land',fragment:'M',next:'Tank 2: The walls were never meant to keep you safe. Dig through the right wall of the arena, drive out, and land on the marked ledge below.',config:{x:10000,z:-6000}},
   {game:'tank2',event:'land',fragment:'E',next:'Trackmania: The finish line is not your destination. On Overpass, the first elevated straight has a road below its right edge. Leave the main track and land on it.',config:{wall:.76,ledgeY:446}},
   {game:'trackbound',event:'land',fragment:'Z',next:'Crossword: Not every square is supposed to be empty. Solve the little archive grid, then investigate its dark corner.',config:{track:'overpass',link:3,side:1,offset:14,drop:9}},
