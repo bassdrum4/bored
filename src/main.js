@@ -238,7 +238,7 @@ function loadLibrary() {
     ? [...new Set(list.filter(id => (includeCenter && id === 'poke-center') || ORDER.some(([slug]) => slug === id)))]
     : [];
   favorites = new Set(valid(saved.favorites, true));
-  recentGames = valid(saved.recent).slice(0, 4);
+  recentGames = valid(saved.recent, true).slice(0, 4);
   favoriteEvents = readStored('bored.favoriteEvents', {}) || {};
 }
 
@@ -347,7 +347,11 @@ const lobbyDeps = {
 };
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if (slug === 'poke-center') {
-    if (!challenge && !multiplayer && !activeSlug) navigation.navigate('poke');
+    if (!challenge && !multiplayer && !activeSlug) {
+      recentGames = [slug, ...recentGames.filter(id => id !== slug)].slice(0, 4);
+      saveLibrary(); renderRecent();
+      navigation.navigate('poke');
+    }
     return;
   }
   const secretZero = slug === 'game-zero';
@@ -837,7 +841,7 @@ function mergePlayerState(data) {
   writeStored('bored.favoriteEvents', favoriteEvents);
 
   const cloudRecent = [...new Set(
-    (Array.isArray(library.recent) ? library.recent : []).filter(validSlug)
+    (Array.isArray(library.recent) ? library.recent : []).filter(validFavorite)
   )].slice(0, 4);
   const recent = [...new Set([...recentGames, ...cloudRecent])].slice(0, 4);
   if (recent.join('|') !== recentGames.join('|')) {
