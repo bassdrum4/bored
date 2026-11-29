@@ -30,6 +30,7 @@ import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
 import { createLeaderboardView } from './hub/leaderboard-view.js';
 import { createAccountUI } from './hub/account-ui.js';
+import { frameBadgeHead } from './hub/frame-badges.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer } from './hub/together-player.js';
@@ -478,6 +479,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
         // A game with its own startup problem must not be permanently covered.
         documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
       }
+      head += frameBadgeHead(medalLookup(), document.baseURI);
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
         : sandboxed ? ANALYTICS_FRAME_BRIDGE + head
@@ -1442,6 +1444,7 @@ async function refreshMedals(force = false) {
   const stamp = await loadMedals(force);
   // Same-origin games (Civ Lite) print names themselves, so they get the map.
   window.__boredMedals = medalLookup();
+  if (activeSlug && !EXTERNS[activeSlug]) gameFrame.contentWindow?.postMessage({type:'bored:medals', tiers:window.__boredMedals}, '*');
   if (stamp === medalStamp) return;
   medalStamp = stamp;
   renderAccount();

@@ -1,3 +1,4 @@
+import { addMedal, loadMedals } from './invites.js';
 import { request, freshSession, getSession } from './backend.js';
 import { getAnalyticsAccess } from './analytics-access.js';
 const $ = s => document.querySelector(s);
@@ -26,7 +27,7 @@ function party(save) {
 }
 function details(r) {
  const panel=$('#details'); panel.replaceChildren(); panel.hidden=!r; if(!r)return;
- const title=node('h2',r.handle), close=node('button','Close'); close.onclick=()=>{selected=null;details(null);}; panel.append(title,close);
+ const title=addMedal(node('h2',r.handle),r.handle), close=node('button','Close'); close.onclick=()=>{selected=null;details(null);}; panel.append(title,close);
  for(const [label,s,fields] of [
  ['Classic',r.snapshot?.classic,[['Prestige','prestige'],['Lifetime dex','dex'],['Shinies','shinies'],['Badges','badges'],['Champions','champs'],['Furthest region','region'],['Box size','boxCount']]],
  ['Story',r.snapshot?.story,[['Year','year'],['Chapter','chapter'],['Regions liberated','liberated'],['Lifetime dex','lifeDex'],['Box size','boxCount'],['Bonded','bonded'],['Unbonded','unbonded'],['Mascot picks','picks'],['Years cleared','cleared']]]]) {
@@ -41,7 +42,7 @@ function render() {
  filtered.sort((a,b)=>{const x=get(a),y=get(b);if(x==null)return y==null?0:1;if(y==null)return -1;return direction*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}));});
  const wrap=node('div');wrap.className='analytics-table-wrap'; const table=node('table'),head=node('thead'),tr=node('tr'),body=node('tbody');
  for(const [key,label] of cols){const th=node('th'), b=node('button',label+(sort===key?(direction===1?' ↑':' ↓'):''));th.scope='col';th.setAttribute('aria-sort',sort===key?(direction===1?'ascending':'descending'):'none');b.onclick=()=>{direction=sort===key?-direction:1;sort=key;render();};th.append(b);tr.append(th);}head.append(tr);
- for(const r of filtered){const tr=node('tr');for(const [key,,get] of cols){const td=node('td'),v=get(r);if(key==='name'){const b=node('button',v);b.onclick=()=>{selected=r.user_id;details(r);$('#details').scrollIntoView({block:'nearest'});};td.append(b);}else td.textContent=v==null?'—':key==='seen'?new Date(v).toLocaleString():String(v);tr.append(td);}body.append(tr);}
+ for(const r of filtered){const tr=node('tr');for(const [key,,get] of cols){const td=node('td'),v=get(r);if(key==='name'){const b=addMedal(node('button',v),r.handle);b.onclick=()=>{selected=r.user_id;details(r);$('#details').scrollIntoView({block:'nearest'});};td.append(b);}else td.textContent=v==null?'—':key==='seen'?new Date(v).toLocaleString():String(v);tr.append(td);}body.append(tr);}
  table.append(head,body);wrap.append(table);$('#rows').replaceChildren(wrap);$('#count').textContent=filtered.length+' of '+rows.length+' reported accounts';if(!filtered.length)$('#rows').append(node('p','No matching accounts.'));
 }
 async function load() {
@@ -54,7 +55,7 @@ async function load() {
   for(let i=0;i<records.length;i+=50){const ids=records.slice(i,i+50).map(r=>r.user_id).join(',');profiles.push(...await request('/rest/v1/profiles?select=id,handle&id=in.('+encodeURIComponent(ids)+')',options));}
   if(current!==epoch||getSession()?.user?.id!==reader)return;
   const handles=new Map(profiles.map(p=>[p.id,p.handle]));rows=records.map(r=>({...r,handle:String(handles.get(r.user_id)||'Unnamed player')}));
-  render();$('#progress').hidden=false;$('#refresh').hidden=false;$('#status').textContent='Latest reported player progress';
+  await loadMedals();if(current!==epoch)return;render();$('#progress').hidden=false;$('#refresh').hidden=false;$('#status').textContent='Latest reported player progress';
  }catch(error){if(current===epoch)$('#status').textContent=error.message||'Could not load player progress.';}
 }
 $('#refresh').onclick=()=>void load();

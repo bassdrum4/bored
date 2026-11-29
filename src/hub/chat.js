@@ -1,4 +1,5 @@
 import './dialogs.js';
+import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
 const origin=(()=>{try{const u=new URL(PRESENCE_ORIGIN);return u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:'';}catch{return '';}})();
@@ -49,7 +50,7 @@ function mount(){
   function paintSuggestions(){
     suggestions.replaceChildren();
     choices.forEach((name,i)=>{
-      const option=document.createElement('div');option.id='bored-chat-option-'+i;option.setAttribute('role','option');option.setAttribute('aria-selected',String(i===selected));option.textContent='@'+name;
+      const option=document.createElement('div');option.id='bored-chat-option-'+i;option.setAttribute('role','option');option.setAttribute('aria-selected',String(i===selected));option.textContent='@'+name;addMedal(option,name);
       option.addEventListener('pointerdown',e=>e.preventDefault());option.addEventListener('click',()=>chooseMention(i));suggestions.append(option);
     });
     suggestions.hidden=!choices.length;input.setAttribute('aria-expanded',String(!!choices.length));
@@ -90,7 +91,7 @@ function mount(){
       const length=name?.length||rest.match(/^[\p{L}\p{N}_-]+/u)?.[0].length||0;
       if(!length)continue;
       body.append(document.createTextNode(text.slice(start,i)));
-      const span=document.createElement('span');span.className='bored-chat-mention';span.textContent=text.slice(i,i+1+length);body.append(span);i+=length;start=i+1;
+      const span=document.createElement('span');span.className='bored-chat-mention';span.textContent=text.slice(i,i+1+length);if(name)addMedal(span,name);body.append(span);i+=length;start=i+1;
     }
     body.append(document.createTextNode(text.slice(start)));
   }
@@ -103,7 +104,7 @@ function mount(){
     return r;
   }
   function action(label,handler){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',handler);return b;}
-  function setReply(m){replyTo=m;replyBar.replaceChildren();replyBar.hidden=!m;if(m){const s=document.createElement('span');s.textContent='Replying to '+m.handle;replyBar.append(s,action('Cancel',()=>setReply(null)));input.focus();}}
+  function setReply(m){replyTo=m;replyBar.replaceChildren();replyBar.hidden=!m;if(m){const s=document.createElement('span');s.textContent='Replying to '+m.handle;addMedal(s,m.handle);replyBar.append(s,action('Cancel',()=>setReply(null)));input.focus();}}
   async function command(payload,success){try{const jwt=await token();if(!jwt)throw Error('Sign in first.');const r=await post({...payload,jwt},AbortSignal.timeout(12000));const result=await r.json();if(success)success(result);else notice('Done.');}catch(e){notice(e.message);}}
   function draw(){
     const follow=list.scrollHeight-list.scrollTop-list.clientHeight<90;
@@ -114,10 +115,10 @@ function mount(){
       const row=document.createElement('article');row.className='bored-chat-message'+(grouped?' is-grouped':'');
       previous=m;
       const head=document.createElement('div');head.className='bored-chat-meta';
-      const name=document.createElement('strong');name.textContent=m.handle;
+      const name=document.createElement('strong');name.textContent=m.handle;addMedal(name,m.handle);
       const time=document.createElement('time');time.dateTime=new Date(m.at).toISOString();time.textContent=new Date(m.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
       if(!grouped)head.append(name);head.append(time);
-      if(m.reply){const q=document.createElement('small');q.textContent='↳ '+m.reply.handle;row.append(q);}
+      if(m.reply){const q=document.createElement('small');q.textContent='↳ '+m.reply.handle;addMedal(q,m.reply.handle);row.append(q);}
       const body=document.createElement('p');renderMessageText(body,m.text);
       const menu=document.createElement('details');menu.className='bored-chat-menu';const summary=document.createElement('summary');summary.textContent='···';summary.setAttribute('aria-label','Message options');menu.append(summary);
       if(hasIdentity()){menu.append(action('Reply',()=>{menu.open=false;setReply(m);}),action('Report',async()=>{menu.open=false;if(await BoredDialogs.confirm('Report this message to Bored moderators?'))void command({mode:'report',id:m.id},()=>notice('Report submitted.'));}));}
@@ -132,7 +133,7 @@ function mount(){
     adminBar.append(action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
       action(latestReport&&latestReport!==seenReport?'Reports •':'Reports',()=>{const reviewing=latestReport;void command({mode:'admin',action:'reports'},result=>{
         const section=document.createElement('div');section.className='bored-chat-reports';
-        for(const r of result.reports||[]){const item=document.createElement('p');item.textContent=r.handle+': '+r.message+' — '+new Date(r.created_at).toLocaleString();item.append(action('Ban 24h',()=>void command({mode:'admin',action:'ban',user:r.author,seconds:86400})),action('Unban',()=>void command({mode:'admin',action:'unban',user:r.author})));section.append(item);}
+        for(const r of result.reports||[]){const item=document.createElement('p');item.textContent=r.handle+': '+r.message+' — '+new Date(r.created_at).toLocaleString();addMedal(item,r.handle);item.append(action('Ban 24h',()=>void command({mode:'admin',action:'ban',user:r.author,seconds:86400})),action('Unban',()=>void command({mode:'admin',action:'unban',user:r.author})));section.append(item);}
         panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());
         if(!section.childNodes.length)section.textContent='No reports.';section.prepend(action('Close reports',()=>section.remove()));list.before(section);clearReport(reviewing);renderAdmin();
       });}));

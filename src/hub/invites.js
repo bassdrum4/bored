@@ -43,8 +43,8 @@ function wrapName(parent, handle, tier) {
   const walker = doc.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
   let target = null, at = -1;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const index = node.nodeValue.toLowerCase().lastIndexOf(wanted);
-    if (index >= 0) { target = node; at = index; }
+    const index = node.nodeValue.toLowerCase().indexOf(wanted);
+    if (index >= 0) { target = node; at = index; break; }
   }
   if (!target) return null;
   const span = doc.createElement('span');
@@ -74,10 +74,15 @@ export function medalLookup() {
 
 /** Dresses the printed name itself in the inviter's tier, once. */
 export function addMedal(parent, handle) {
+  if (!parent) return parent;
+  if (!handle) { delete parent.dataset.boredHandle; return parent; }
   const tier = medalFor(handle);
-  if (!parent || !tier) return parent;
-  if (parent.querySelector?.('.inv-name')) return parent;
-  wrapName(parent, handle, tier);
+  parent.dataset.boredHandle = String(handle);
+  const existing = parent.querySelector?.('.inv-name');
+  if (existing) {
+    if (!tier) existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));
+    else { existing.className = TIER_CLASS[tier]; existing.title = tierName(tier); }
+  } else if (tier) wrapName(parent, handle, tier);
   return parent;
 }
 
@@ -102,6 +107,9 @@ export async function loadMedals(force = false) {
       }
       medalTiers = next;
       medalsAt = Date.now();
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('[data-bored-handle]').forEach(el => addMedal(el, el.dataset.boredHandle));
+      }
     } catch {
       // A board with no medals on it is still a board.
     }

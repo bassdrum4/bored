@@ -895,15 +895,32 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const INVITE_MEDALS = { 1: 'Plus One', 2: 'Enabler', 3: 'Bad Influence' };
 function inviteTierFor(name) {
   try {
-    const map = window.parent && window.parent.__boredMedals;
+    const map = window.__boredMedals || (window.parent && window.parent.__boredMedals);
     return (map && map[String(name || '').trim().toLowerCase()]) || 0;
   } catch (error) { return 0; }
 }
 function inviteName(name, tier) {
   const rank = Number(tier) || 0;
   const safe = esc(name);
-  if (!(rank >= 1 && rank <= 3)) return safe;
-  return '<span class="inv-name inv-name-' + rank + '" title="' + INVITE_MEDALS[rank] + '">' + safe + '</span>';
+  const identity = ' data-bored-badge-handle="' + esc(name) + '"';
+  if (!(rank >= 1 && rank <= 3)) return '<span' + identity + '>' + safe + '</span>';
+  return '<span' + identity + ' data-bored-badge-title="1" class="inv-name inv-name-' + rank + '" title="' + INVITE_MEDALS[rank] + '">' + safe + '</span>';
+}
+
+// Only human factions can carry an account's badge; preserve fog of war.
+function factionNameHtml(f, label) {
+  if (!f || !f.human) return esc(label || '');
+  const name = f.name, text = String(label || name), at = text.indexOf(name);
+  return at < 0 ? esc(text) : esc(text.slice(0,at)) + inviteName(name, inviteTierFor(name)) + esc(text.slice(at+name.length));
+}
+function knownNameHtml(viewer, i, short) {
+  const f = pl(i), label = knownName(viewer,i,short);
+  return f && knows(viewer,i) ? factionNameHtml(f,label) : esc(label);
+}
+function badgeFactionText(el,f) {
+  el.textContent=f.name;
+  if(f.human) window.__boredBadge?.(el,f.name);
+  else {el.classList.remove('inv-name','inv-name-1','inv-name-2','inv-name-3');delete el.dataset.boredBadgeHandle;el.removeAttribute('title');}
 }
 
 // Integer hash in [0,1). Math.imul keeps every multiply inside 32 bits, so the
@@ -5865,7 +5882,7 @@ function showNews() {
   } else if (n.kind === 'meet') {
     // First contact, like Civ 6: their colors, their greeting, and what stands between you.
     const o = pl(n.other), cap = o.capital ? cityById(o.capital) : null;
-    title = CIVS[o.civ].land; sub = 'First contact · ' + esc(fullName(o)); kind = 'First contact'; art = civMedal(o.civ, o.light, o.ink);
+    title = CIVS[o.civ].land; sub = 'First contact · ' + factionNameHtml(o, fullName(o)); kind = 'First contact'; art = civMedal(o.civ, o.light, o.ink);
     text = '<p>“' + esc(CIVS[o.civ].hello) + '”</p>' +
       '<p>' + (cap && seenBy(G.viewer, cap.x, cap.y) ? 'Their capital is ' + esc(cap.name) + '. ' : '') +
       (atWar(G.viewer, o.i) ? 'You’re at war.' : 'You’re at peace.') +
@@ -5876,10 +5893,10 @@ function showNews() {
     // A soldier took one of your civilians. The war card's look, with the civilian on it.
     const name = UNITS[n.unit].name;
     title = name + ' captured'; sub = esc(knownLand(G.viewer, n.by)); kind = 'News'; art = medalArt(iconOf(n.unit), 'alert');
-    text = '<p><b>' + esc(knownName(G.viewer, n.by)) + '</b> captured your ' + esc(name.toLowerCase()) + (n.near ? ' near ' + esc(n.near) : '') + '.</p>';
+    text = '<p><b>' + knownNameHtml(G.viewer, n.by) + '</b> captured your ' + esc(name.toLowerCase()) + (n.near ? ' near ' + esc(n.near) : '') + '.</p>';
     go = '<button class="btn" data-act="news-look:' + n.at[0] + ':' + n.at[1] + '">Show me</button>';
   } else {
-    const by = n.by === undefined ? null : pl(n.by), who = by ? esc(knownName(G.viewer, by.i)) : '';
+    const by = n.by === undefined ? null : pl(n.by), who = by ? knownNameHtml(G.viewer, by.i) : '';
     kind = 'News'; art = medalArt(NEWS_ICON[n.type], 'alert');
     if (n.type === 'war') {
       title = 'War!'; sub = who + ' declares war';
@@ -5931,7 +5948,7 @@ function showMoments() {
     return '<tr><td>' + esc(def.group) + '</td><td class="n">' + mine.length + ' / ' + total + '</td><td class="n">' + def.pts + ' · ' + def.pts * 2 +
       ' first</td><td class="n"><b>' + paid + '</b></td></tr>';
   }).join('');
-  openModal(modalHead('Historic moments', esc(fullName(f)) + ' · ' + (f.eraPts || 0) + ' era points') +
+  openModal(modalHead('Historic moments', factionNameHtml(f, fullName(f)) + ' · ' + (f.eraPts || 0) + ' era points') +
     '<div class="modal-body"><div class="table-wrap"><table class="standings"><thead><tr><th>Moment</th><th class="n">Earned</th><th class="n">Worth</th>' +
     '<th class="n">Yours</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<p class="hint">Each moment pays once per player, and double to the first civ in the world to earn it. Era points count in your Score. ' +
@@ -7647,7 +7664,7 @@ const TIPS = [
   // A voyage whose home city has been burned has no port left to reach, so it is
   // neither a threat to point at nor one worth describing.
   { id: 'rival-trip', test: i => scienceOn() && G.players.find(o => o.alive && o.i !== i && o.voyage && cityById(o.voyage.city)),
-    say: (i, o) => esc(knownName(i, o.i, true)) + '’s ' + esc(PROJECTS[o.voyage.kind].name) + ' is on its way: if it gets home in ' + plural(o.voyage.left, 'turn', 'turns') +
+    say: (i, o) => knownNameHtml(i, o.i, true) + '’s ' + esc(PROJECTS[o.voyage.kind].name) + ' is on its way: if it gets home in ' + plural(o.voyage.left, 'turn', 'turns') +
       ', they win. Take ' + esc((cityById(o.voyage.city) || {}).name || 'its home city') + ' to stop it, or keep it under half HP so the trip waits.',
     at: o => { const c = cityById(o.voyage.city); return c ? [c.x, c.y] : null; } },
   { id: 'zoc', test: i => ownUnits(i).find(u => u.pinned),
@@ -7656,7 +7673,7 @@ const TIPS = [
   { id: 'closing',
     test: i => !bordersNever() && !hasTech(i, 'earlyempire') &&
       G.units.find(u => u.owner !== i && !sameTeam(i, u.owner) && pl(u.owner).alive && hasMet(i, u.owner) && !atWar(i, u.owner) && visibleTo(u.x, u.y) && tileAt(u.x, u.y).owner === i),
-    say: (i, u) => esc(knownName(i, u.owner, true)) + '’s ' + esc(UNITS[u.type].name.toLowerCase()) + ' is standing on your land. Early Empire is a cheap tech that closes your borders: ' +
+    say: (i, u) => knownNameHtml(i, u.owner, true) + '’s ' + esc(UNITS[u.type].name.toLowerCase()) + ' is standing on your land. Early Empire is a cheap tech that closes your borders: ' +
       'other civs then need an open-borders deal to come in, and stepping in without one means war. ' + pressT(true) + ' to research it.',
     at: u => [u.x, u.y],
     el: '#btn-tech', help: 'borders', helpLabel: 'How borders work' },
@@ -7664,7 +7681,7 @@ const TIPS = [
     say: () => 'Masonry lets a city build a road to another of your cities. It costs production by the hex, and units move along paved hexes at half cost. Pick one under Roads in the city panel.',
     at: () => { const c = ownCities(G.viewer)[0]; return [c.x, c.y]; } },
   { id: 'war', test: i => G.players.find(o => o.alive && atWar(i, o.i)),
-    say: (i, o) => 'You’re at war with ' + esc(knownName(i, o.i, true)) + '. Your units get +5 inside your own borders. Offer peace in the Council (D) when you want out.',
+    say: (i, o) => 'You’re at war with ' + knownNameHtml(i, o.i, true) + '. Your units get +5 inside your own borders. Offer peace in the Council (D) when you want out.',
     el: '#btn-council' },
   { id: 'starving', test: i => ownCities(i).find(c => cityYields(c).net < 0),
     say: (i, c) => esc(c.name) + ' is starving: its military units lose 10 HP a turn. Grow more food there, or disband a unit it feeds.',
@@ -7692,7 +7709,7 @@ const TIPS = [
     say: () => 'Builders improve tiles inside your borders: farms, mines, pastures and fishing boats. Each action uses one charge and happens at once.',
     at: u => [u.x, u.y] },
   { id: 'enemy-city', test: i => G.cities.find(c => c.owner !== i && !sameTeam(i, c.owner) && visibleTo(c.x, c.y)),
-    say: (i, c) => 'That’s ' + esc(c.name) + ', a city of ' + esc(knownName(i, c.owner, true)) + '’s. Cities defend at 25 + 3 per pop, up to 46. ' +
+    say: (i, c) => 'That’s ' + esc(c.name) + ', a city of ' + knownNameHtml(i, c.owner, true) + '’s. Cities defend at 25 + 3 per pop, up to 46. ' +
       'At war, hit one to 0 HP, then take it with a melee unit.',
     at: c => [c.x, c.y] },
   { id: 'hurt', test: i => ownUnits(i).find(u => isMil(u.type) && u.hp < 100),
@@ -7890,7 +7907,7 @@ function renderBar() {
   const f = viewerPlayer() || pl(G.cur);
   UI.bannerDot.style.background = f.light;
   UI.bannerDot.style.borderColor = f.ink;
-  UI.bannerName.textContent = f.name;
+  badgeFactionText(UI.bannerName,f);
   UI.bannerWho.textContent = CIVS[f.civ].land + ' · ' + (f.human ? (myTurn() ? 'your turn' : G.live && G.live.done[f.i] ? 'turn ended' : 'waiting') : 'CPU');
   // v5.1: a badge when you play on a team.
   const mates = coopOn() ? teammates(f.i) : [];
@@ -8108,13 +8125,13 @@ function realmPanel() {
   const s = scoreParts(f.i);
   const cities = ownCities(f.i), units = ownUnits(f.i);
   const inc = stockIncome(f.i);
-  let html = '<div class="side-head">' + dot(f, 14) + '<h2>' + esc(fullName(f)) + '</h2></div>' +
+  let html = '<div class="side-head">' + dot(f, 14) + '<h2>' + factionNameHtml(f, fullName(f)) + '</h2></div>' +
     '<div class="side-sub">' + (myTurn() ? 'Your turn' : 'Waiting') + ' · turn ' + G.turn +
     (G.maxTurns ? ' of ' + G.maxTurns : '') + ' · ' + MAP_TYPES[G.map].name + ' · ' + levelOf().name + '</div>' + civBlurb(f.civ);
   // v5.1: your team first, then the rest of the realm.
   const mates = coopOn() ? teammates(f.i).map(pl) : [];
   if (mates.length) {
-    html += '<p class="sec">Your team</p><div class="list">' + mates.map(o => '<div class="row">' + dot(o) + '<span class="nm">' + esc(fullName(o)) + (o.human ? '' : ' · CPU') +
+    html += '<p class="sec">Your team</p><div class="list">' + mates.map(o => '<div class="row">' + dot(o) + '<span class="nm">' + factionNameHtml(o, fullName(o)) + (o.human ? '' : ' · CPU') +
       '<small class="war-line">' + (o.alive ? plural(scoreParts(o.i).cities, 'city', 'cities') : 'out, still watching') + '</small></span>' +
       '<span class="tag peace">team</span><span class="st">' + scoreParts(o.i).total + '</span></div>').join('') + '</div>';
   }
@@ -8192,7 +8209,7 @@ function realmPanel() {
       continue;
     }
     const war = atWar(f.i, o.i);
-    html += '<div class="row">' + dot(o) + '<span class="nm">' + esc(fullName(o)) + (o.human ? '' : ' · CPU') +
+    html += '<div class="row">' + dot(o) + '<span class="nm">' + factionNameHtml(o, fullName(o)) + (o.human ? '' : ' · CPU') +
       (o.alive ? '<small class="war-line">' + esc(warLine(f.i, o)) + '</small>' : '') + '</span>' +
       (o.alive ? '<span class="tag ' + (war ? 'war' : 'peace') + '">' + (war ? 'war' : 'peace') + '</span>' : '<span class="tag">out</span>') +
       '<span class="st">' + scoreParts(o.i).total + '</span></div>';
@@ -8254,7 +8271,7 @@ function cityPanel(c) {
   const cont = continentName(tileAt(c.x, c.y));
   let html = '<div class="side-head">' + icon(c.capital ? 'crown' : 'city', 18) + '<h2>' + esc(c.name) + '</h2>' +
     (c.capital ? '<span class="tag">capital</span>' : '') + '</div>' +
-    '<div class="side-sub">' + dotFor(v, f, 9) + ' ' + esc(knownName(v, f.i, true)) + (knows(v, f.i) ? ' · ' + esc(CIVS[f.civ].land) : '') + ' · pop ' + c.pop + (cont ? ' · ' + esc(cont) : '') + '</div>' +
+    '<div class="side-sub">' + dotFor(v, f, 9) + ' ' + knownNameHtml(v, f.i, true) + (knows(v, f.i) ? ' · ' + esc(CIVS[f.civ].land) : '') + ' · pop ' + c.pop + (cont ? ' · ' + esc(cont) : '') + '</div>' +
     kv('Health', c.hp + ' / ' + cityMaxHp(c)) + meter('hp', c.hp, cityMaxHp(c)) +
     kv('Defense strength', cityStrength(c)) +
     (cityShot(c) ? kv('Shoots', cityShot(c) + ', range 2') : '');
@@ -8262,9 +8279,9 @@ function cityPanel(c) {
   if (!own) {
     const war = v !== null && atWar(v, c.owner);
     html += kv('Walls', hasWalls(c) ? 'yes' : 'no') +
-      '<p class="hint">' + (war ? 'You are at war with ' + esc(knownName(v, f.i, true)) + '. Hit the city down to 0 HP, then step in with a melee land unit to take it. Ships can batter it but can’t take it' + (civIs(v, 'norway') ? ', unless they’re Norway’s' : '') + '.'
-        : v !== null && sameTeam(v, f.i) ? esc(knownName(v, f.i, true)) + ' is on your team. Their cities are theirs to hold.'
-        : 'You are at peace with ' + esc(knownName(v, f.i, true)) + '.') + '</p>';
+      '<p class="hint">' + (war ? 'You are at war with ' + knownNameHtml(v, f.i, true) + '. Hit the city down to 0 HP, then step in with a melee land unit to take it. Ships can batter it but can’t take it' + (civIs(v, 'norway') ? ', unless they’re Norway’s' : '') + '.'
+        : v !== null && sameTeam(v, f.i) ? knownNameHtml(v, f.i, true) + ' is on your team. Their cities are theirs to hold.'
+        : 'You are at peace with ' + knownNameHtml(v, f.i, true) + '.') + '</p>';
     if (!war && canTalk() && !(v !== null && sameTeam(v, f.i))) html += '<div class="actions"><button class="act warn" data-act="war-ask:' + f.i + '">Declare war</button></div>';
     html += '<div class="actions"><button class="act" data-act="deselect">Back</button></div>';
     return html;
@@ -8307,7 +8324,7 @@ function cityPanel(c) {
     if (cityShot(c) && !c.shot && shots.length) {
       html += '<p class="sec">Shoot from the walls</p><div class="list">' + shots.map(s =>
         '<button class="row" data-act="shoot:' + c.id + ':' + s.unit.id + '">' + icon(iconOf(s.unit.type), 14) +
-        '<span class="nm">' + esc(knownName(G.viewer, s.unit.owner, true)) + ' ' + UNITS[s.unit.type].name.toLowerCase() + ' · ' + s.unit.hp + 'hp</span>' +
+        '<span class="nm">' + knownNameHtml(G.viewer, s.unit.owner, true) + ' ' + UNITS[s.unit.type].name.toLowerCase() + ' · ' + s.unit.hp + 'hp</span>' +
         '<span class="st">~' + s.dmg + (s.kills ? ' · kills' : '') + '</span></button>').join('') + '</div>';
     }
   }
@@ -8381,7 +8398,7 @@ function tilePanel(x, y) {
       ter.deep ? '1, after Navigation' : ter.water ? '1, embarked' : t.f === 'forest' ? 2 : ter.cost) +
     (t.road ? kv('Road', 'paved: ' + ROAD_STEP + ' to move along it') : '') +
     (!ter.water && (ter.def || t.f === 'forest') ? kv('Defense bonus', '+' + (ter.def + (t.f === 'forest' ? FEATURES.forest.def : 0))) : '') +
-    kv('Owner', owner ? dotFor(G.viewer, owner, 9) + ' ' + esc(knownName(G.viewer, owner.i, true)) + (worker ? ' · ' + esc(worker.name) : '') : 'nobody');
+    kv('Owner', owner ? dotFor(G.viewer, owner, 9) + ' ' + knownNameHtml(G.viewer, owner.i, true) + (worker ? ' · ' + esc(worker.name) : '') : 'nobody');
   const note = {
     horses: 'A pasture here adds 2 horses a turn to its owner’s stockpile.',
     iron: 'A mine here adds 2 iron a turn to its owner’s stockpile.',
@@ -8394,7 +8411,7 @@ function tilePanel(x, y) {
   } else if (v !== null && !G.watch && t.owner !== null && t.owner !== v && sameTeam(v, t.owner)) {
     html += '<div class="hint">Your teammate’s land: always open to you.</div>';
   } else if (v !== null && !G.watch && t.owner !== null && t.owner !== v && openBetween(v, t.owner)) {
-    html += '<div class="hint">Open to you: ' + esc(knownName(v, t.owner, true)) + ' agreed to open borders.</div>';
+    html += '<div class="hint">Open to you: ' + knownNameHtml(v, t.owner, true) + ' agreed to open borders.</div>';
   }
   if (note && (G.watch || seesFeature(t, v))) html += '<div class="hint">' + note + '</div>';
   else if (!t.f && nextToPeak(t)) html += '<div class="hint">Next to ' + esc(FEATURES.peak.name) + ': +' + SCI.peakNext + ' science.</div>';
@@ -8412,7 +8429,7 @@ function unitPanel(u) {
   const home = u.home ? cityById(u.home) : null;
   let html = '<div class="side-head">' + icon(iconOf(u.type), 18) + '<h2>' + def.name + '</h2>' +
     (isEmbarked(u) ? '<span class="tag">at sea</span>' : '') + '</div>' +
-    '<div class="side-sub">' + dotFor(v, f, 9) + ' ' + esc(knownName(v, f.i, true)) + ' · ' + esc(whereText(t)) + (cont ? ' · ' + esc(cont) : '') + '</div>';
+    '<div class="side-sub">' + dotFor(v, f, 9) + ' ' + knownNameHtml(v, f.i, true) + ' · ' + esc(whereText(t)) + (cont ? ' · ' + esc(cont) : '') + '</div>';
   const stack = unitsAt(u.x, u.y).filter(o => o.owner === u.owner);
   if (u.owner === v && stack.length > 1) {
     html += '<p class="sec">' + stack.length + ' units on this hex</p><div class="actions stack">' + stack.map(o =>
@@ -8441,8 +8458,8 @@ function unitPanel(u) {
   if (u.owner !== v) {
     const war = v !== null && atWar(v, u.owner);
     const mate = v !== null && sameTeam(v, u.owner);
-    html += '<p class="hint">' + (war ? 'You are at war with ' + esc(knownName(v, f.i, true)) + '.' : mate ? esc(knownName(v, f.i, true)) + ' is on your team.'
-      : 'You are at peace with ' + esc(knownName(v, f.i, true)) + '. Declare war before you attack.') + '</p>';
+    html += '<p class="hint">' + (war ? 'You are at war with ' + knownNameHtml(v, f.i, true) + '.' : mate ? knownNameHtml(v, f.i, true) + ' is on your team.'
+      : 'You are at peace with ' + knownNameHtml(v, f.i, true) + '. Declare war before you attack.') + '</p>';
     if (!war && !mate && canTalk()) html += '<div class="actions"><button class="act warn" data-act="war-ask:' + f.i + '">Declare war</button></div>';
     html += '<div class="actions"><button class="act" data-act="deselect">Back</button></div>';
     return html;
@@ -8851,7 +8868,7 @@ function showCouncil() {
   if (offers.length) {
     html += '<h3>Offers to you</h3>' + offers.map(o => {
       const from = pl(o.from), t = offerText(o);
-      return '<div class="council-row"><div><div class="cn">' + dot(from) + esc(from.name) + ' <span class="tag ' + t.cls + '">' + t.tag + '</span></div>' +
+      return '<div class="council-row"><div><div class="cn">' + dot(from) + factionNameHtml(from,from.name) + ' <span class="tag ' + t.cls + '">' + t.tag + '</span></div>' +
         '<div class="cd">' + t.note + '</div></div><div class="ca">' +
         (canTalk() ? '<button class="act" data-act="offer-accept:' + o.id + '">Accept</button><button class="act" data-act="offer-refuse:' + o.id + '">Refuse</button>' : '') +
         '</div></div>';
@@ -8876,7 +8893,7 @@ function showCouncil() {
   for (const o of metHere) {
     const s = scoreParts(o.i);
     if (!o.alive) {
-      html += '<div class="council-row"><div><div class="cn">' + dot(o) + esc(fullName(o)) + ' <span class="tag">out</span></div></div><div></div></div>';
+      html += '<div class="council-row"><div><div class="cn">' + dot(o) + factionNameHtml(o, fullName(o)) + ' <span class="tag">out</span></div></div><div></div></div>';
       continue;
     }
     const war = atWar(v, o.i);
@@ -8887,7 +8904,7 @@ function showCouncil() {
     const dealUntil = (G.open || []).find(d => G.turn < d.until && ((d.a === v && d.b === o.i) || (d.a === o.i && d.b === v)));
     const embassy = hasEmbassy(v, o.i), cap = embassy && o.capital ? cityById(o.capital) : null;
     const building = ownCities(v).find(d => embassyTo(d) === o.i);
-    html += '<div class="council-row"><div><div class="cn">' + dot(o) + esc(fullName(o)) +
+    html += '<div class="council-row"><div><div class="cn">' + dot(o) + factionNameHtml(o, fullName(o)) +
       ' <span class="tag ' + (war ? 'war' : 'peace') + '">' + (war ? 'at war' : 'at peace') + '</span>' +
       (dealUntil ? '<span class="tag peace">borders open to turn ' + (dealUntil.until - 1) + '</span>' : '') +
       (embassy ? '<span class="tag peace">embassy</span>' : '') +
@@ -8925,10 +8942,10 @@ function teamSection(v) {
   if (!mates.length) return '';
   let html = '<h3>Your team</h3>' + mates.map(o => {
     const s = scoreParts(o.i);
-    if (!o.alive) return '<div class="council-row"><div><div class="cn">' + dot(o) + esc(fullName(o)) + ' <span class="tag">out</span><span class="tag peace">teammate</span></div>' +
+    if (!o.alive) return '<div class="council-row"><div><div class="cn">' + dot(o) + factionNameHtml(o, fullName(o)) + ' <span class="tag">out</span><span class="tag peace">teammate</span></div>' +
       '<div class="cd">Still watching with the team’s vision.</div></div><div></div></div>';
     const stock = o.horses + ' horses, ' + o.iron + ' iron' + (hasTech(o.i, 'firearms') ? ', ' + (o.gunpowder || 0) + ' gunpowder' : '');
-    return '<div class="council-row"><div><div class="cn">' + dot(o) + esc(fullName(o)) + ' <span class="tag peace">teammate</span>' +
+    return '<div class="council-row"><div><div class="cn">' + dot(o) + factionNameHtml(o, fullName(o)) + ' <span class="tag peace">teammate</span>' +
       (o.human ? '' : '<span class="tag">CPU</span>') + '</div>' +
       '<div class="cd">' + plural(s.cities, 'city', 'cities') + ' · ' + plural(o.techs.length, 'tech', 'techs') + ' · score ' + s.total + '</div>' +
       '<div class="cd">' + esc(stock) + '</div></div><div class="ca">' +
@@ -9061,7 +9078,7 @@ function refreshTradeForm(setPrice) {
 
 function askWar(i) {
   const o = pl(i);
-  openModal(modalHead('Declare war on ' + esc(fullName(o)) + '?') +
+  openModal(modalHead('Declare war on ' + factionNameHtml(o, fullName(o)) + '?') +
     '<div class="modal-body"><p>' + WAR_NOTE + '</p></div>' +
     '<div class="modal-foot"><button class="btn" data-act="close">Stay at peace</button>' +
     '<button class="btn primary" data-act="war:' + i + '">Declare war</button></div>', true);
@@ -9384,7 +9401,7 @@ function helpKey(event) {
 function showEndModal() {
   UI.endShown = true;
   const w = G.over.winner !== null ? pl(G.over.winner) : null;
-  const rows = standings().map(({ f, s }) => '<tr><td>' + dot(f) + ' ' + esc(fullName(f)) +
+  const rows = standings().map(({ f, s }) => '<tr><td>' + dot(f) + ' ' + factionNameHtml(f, fullName(f)) +
     (f.human ? '' : ' (CPU)') + (f.alive ? '' : ' · out') +
     '</td><td class="n">' + s.cities + '</td><td class="n">' + s.pop + '</td><td class="n">' + s.tech + '</td><td class="n">' + s.era + '</td><td class="n">' + s.mil +
     '</td><td class="n"><b>' + s.total + '</b></td></tr>').join('');
@@ -9392,9 +9409,9 @@ function showEndModal() {
   const seat = G.viewer !== null && pl(G.viewer) ? G.viewer : (G.players.find(f => f.human) || { i: 0 }).i;
   const crew = coopOn() ? [seat].concat(teammates(seat)).sort((a, b) => a - b).map(pl) : [];
   const together = crew.length > 1 ? '<p class="hint" style="margin-top:0"><b>Your team:</b> ' +
-    crew.map(f => dot(f) + ' ' + esc(fullName(f)) + (f.alive ? '' : ' (out)')).join(' · ') + '</p>' : '';
+    crew.map(f => dot(f) + ' ' + factionNameHtml(f, fullName(f)) + (f.alive ? '' : ' (out)')).join(' · ') + '</p>' : '';
   const title = coopOn() && crew.length ? (w && sameTeam(w.i, seat) ? 'Your team won' : 'Your team lost')
-    : w ? esc(fullName(w)) + ' wins' : 'Game over';
+    : w ? factionNameHtml(w, fullName(w)) + ' wins' : 'Game over';
   openModal(modalHead(title, esc(G.over.why) + ' · turn ' + G.over.turn) +
     '<div class="modal-body">' + together + '<div class="table-wrap"><table class="standings"><thead><tr><th>Player</th><th class="n">Cities</th><th class="n">Pop</th>' +
     '<th class="n">Tech</th><th class="n">Era</th><th class="n">Military</th><th class="n">Score</th></tr></thead><tbody>' +
@@ -9961,15 +9978,15 @@ function askDeclareWar(u, x, y, war) {
   const o = pl(war.foe), civ = CIVS[o.civ];
   const land = knows(G.viewer, o.i) ? (THE_LANDS.includes(o.civ) ? 'the ' : '') + civ.land : UNMET;
   openModal(modalHead('Declare war on ' + esc(land) + '?') +
-    '<div class="modal-body"><p>' + esc(war.say) + ' means <b>war with ' + esc(knownName(G.viewer, o.i)) + ', starting now</b>.</p>' +
+    '<div class="modal-body"><p>' + esc(war.say) + ' means <b>war with ' + knownNameHtml(G.viewer, o.i) + ', starting now</b>.</p>' +
     '<p>' + WAR_NOTE + '</p></div>' +
     '<div class="modal-foot"><button class="btn" data-act="close">Stay at peace</button>' +
     '<button class="btn primary" data-act="order-war:' + u.id + ':' + x + ':' + y + '">Declare war and ' + war.verb + '</button></div>', true);
 }
 function askEnterWar(u, x, y) {
   const who = pl(closedOwner(u.owner, x, y));
-  openModal(modalHead('Step onto ' + esc(knownName(G.viewer, who.i, true)) + '’s land?') +
-    '<div class="modal-body"><p>Their borders are closed. Stepping onto ' + esc(knownName(G.viewer, who.i)) + '’s land means <b>war with them, starting now</b>. ' +
+  openModal(modalHead('Step onto ' + knownNameHtml(G.viewer, who.i, true) + '’s land?') +
+    '<div class="modal-body"><p>Their borders are closed. Stepping onto ' + knownNameHtml(G.viewer, who.i) + '’s land means <b>war with them, starting now</b>. ' +
     'Their units can hit yours back, and you can make peace only if they agree.</p>' +
     '<p class="hint">To pass in peace, ask for open borders in the Council first.</p></div>' +
     '<div class="modal-foot"><button class="btn" data-act="close">Stay out</button>' +
@@ -11897,6 +11914,7 @@ function liveLobbyRender(game, host) {
     remove.setAttribute('aria-label', 'Remove ' + (s.handle || 'player'));
     name.value = (s.handle || 'Player') + (mine ? ' (you)' : '');
     const seatTier = inviteTierFor(s.handle);
+    name.dataset.boredBadgeHandle=s.handle||'';
     name.classList.remove('inv-name', 'inv-name-1', 'inv-name-2', 'inv-name-3');
     if (seatTier) name.classList.add('inv-name', 'inv-name-' + seatTier);
     name.title = seatTier ? INVITE_MEDALS[seatTier] : '';

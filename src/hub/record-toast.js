@@ -1,3 +1,4 @@
+import { addMedal } from './invites.js';
 import { LB_GAMES, formatScore } from './scores.js';
 
 const seen = new Set();
@@ -19,6 +20,7 @@ export function showRecordToast(record) {
   heading.textContent = 'New #1 on ' + game.name;
   const text = document.createElement('div');
   text.textContent = record.handle + ' ? ' + formatScore(record.value, game);
+  addMedal(text, record.handle);
   content.append(heading, text);
   const close = document.createElement('button');
   close.type = 'button'; close.setAttribute('aria-label','Dismiss record announcement');

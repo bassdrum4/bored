@@ -283,6 +283,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function inviteCopy() {
     const who = invite?.inviter || 'A Bored Together member';
     $('#invite-title').textContent = who + ' invited you to ' + name(invite.game);
+    addMedal($('#invite-title'), who);
     $('#invite-blurb').textContent = who + ' would like to play ' + name(invite.game) +
       ' with you on Bored Together, the arcade\u2019s two-player side. Accept and it opens on your first move.';
     $('#invite-how').textContent = 'Joining puts your display name and email in the member list; leaving takes them out. ' +
@@ -378,7 +379,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     for (const game of inviteList) {
       const row = node('div', undefined, 'bt-person');
       const who = node('div');
-      who.append(node('strong', (game.inviter || 'A Bored Together member') + ' · ' + (game.game ? name(game.game) : 'a game')),
+      who.append(addMedal(node('strong', (game.inviter || 'A Bored Together member') + ' · ' + (game.game ? name(game.game) : 'a game')), game.inviter),
         node('span', 'would like to play ' + (game.game ? name(game.game) : 'this') + ' with you', 'bt-caption'));
       row.append(who, button(game.status === 'accepted' ? 'Finish joining' : 'Join and play', () => acceptInvite(game), true));
       panel.append(row);
@@ -514,7 +515,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         for (const person of people) {
           const row = node('div', undefined, 'bt-person');
           const who = node('div');
-          who.append(node('strong', person.handle), node('span', person.email || 'No email on this account', 'bt-caption'));
+          who.append(addMedal(node('strong', person.handle), person.handle), node('span', person.email || 'No email on this account', 'bt-caption'));
           row.append(who, button('Play', async () => {
             const match = await togetherRPC('challenge', { user_id: person.id, game: selectedGame });
             flow = null; people = null; outsiders = null; await launch(match.id);
@@ -545,6 +546,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
             const sent = await inviteRPC('send', { user_id: person.id, game: selectedGame });
             invited.set(key, true);
             status.textContent = 'Invite sent to ' + sent.handle + '. It waits for them until they join.';
+            addMedal(status, sent.handle);
             render();
           }, true));
           list.append(row);

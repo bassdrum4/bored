@@ -1,3 +1,4 @@
+import { addMedal } from './invites.js';
 import { showRecordToast } from './record-toast.js';
 import { PRESENCE_ORIGIN } from './presence-endpoint.js';
 import { backendReady, freshSession, getSession, hasIdentity, request } from './backend.js';
@@ -66,8 +67,8 @@ export function mountRenderPresence(){
     }
     summary.textContent=(counts.a+counts.g)+' online';
     status.textContent=counts.a+counts.g?'':'Nobody is online right now.';
-    function row(label,cls=''){const li=document.createElement('li');li.textContent=label;li.className=cls;list.appendChild(li);}
-    if(owner!==GUEST&&namesReady){for(const name of names)row(name);}
+    function row(label,cls='',handle=''){const li=document.createElement('li');li.textContent=label;li.className=cls;if(handle)addMedal(li,handle);list.appendChild(li);}
+    if(owner!==GUEST&&namesReady){for(const name of names)row(name,'',name);}
     else if(counts.a>0)row(counts.a+(counts.a===1?' signed-in player':' signed-in players'));
     if(counts.g>0)row(boringLabel(counts.g),'online-guests');
   }

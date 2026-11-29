@@ -3906,6 +3906,7 @@ function el(tag, className, text) {
 const INVITE_MEDALS = { 1: 'Plus One', 2: 'Enabler', 3: 'Bad Influence' };
 function inviteName(text, tier) {
   const span = el('span', '', String(text == null ? 'Bored player' : text));
+  if(window.__boredBadge)return window.__boredBadge(span,text,tier);
   const rank = Number(tier) || 0;
   if (rank >= 1 && rank <= 3) {
     span.className = 'inv-name inv-name-' + rank;

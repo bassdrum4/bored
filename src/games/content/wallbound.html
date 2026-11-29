@@ -204,8 +204,8 @@ async function communityMenu(){
       count++;
       const card=document.createElement("div");card.className="communityRow";
       const info=document.createElement("div"),title=document.createElement("strong"),by=document.createElement("small");
-      title.textContent=level.name;by.textContent="by "+String(row.handle||"Bored player")+" · "+level.enemies.length+" rivals";
-      const ranks=document.createElement("small");ranks.textContent=(row.best||[]).map(b=>String(b.handle)+": "+b.jumps+" jumps").join(" · ")||"No records yet";
+      title.textContent=level.name;const author=document.createElement("span");author.textContent=String(row.handle||"Bored player");window.__boredBadge?.(author,row.handle,row.tier);by.replaceChildren("by ",author," · "+level.enemies.length+" rivals");
+      const ranks=document.createElement("small");if(!(row.best||[]).length)ranks.textContent="No records yet";else (row.best||[]).forEach((b,i)=>{const player=document.createElement("span");player.textContent=String(b.handle);window.__boredBadge?.(player,b.handle,b.tier);ranks.append(i?" · ":"",player,": "+b.jumps+" jumps");});
       info.append(title,by,ranks);card.append(info);
       const play=document.createElement("button");play.textContent="Play";play.className="primary";play.onclick=()=>startCustom(level,row.id);card.append(play);
       if(row.mine){const remove=document.createElement("button");remove.textContent="Remove";remove.onclick=async()=>{if(!await BoredDialogs.confirm("Remove this public level and its records?"))return;remove.disabled=true;try{await call("remove",{id:row.id});communityMenu();}catch(e){remove.disabled=false;void BoredDialogs.alert(e.message);}};card.append(remove);}

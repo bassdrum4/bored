@@ -731,6 +731,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const INVITE_MEDALS = { 1: "Plus One", 2: "Enabler", 3: "Bad Influence" };
 function inviteName(text, tier) {
   const span = el("span", "", String(text == null ? "" : text));
+  if(window.__boredBadge)return window.__boredBadge(span,text,tier);
   const rank = Number(tier) || 0;
   if (rank >= 1 && rank <= 3) {
     span.className = "inv-name inv-name-" + rank;
@@ -2169,7 +2170,7 @@ function drawRoom(room) {
     }
     const isHost = s.user === room.host;
     const state = isHost ? "Host" : s.state === "ready" ? "Ready" : s.state === "invited" ? "Invited" : "Not ready";
-    li.append(buddyNode(s.handle), el("span", "", String(s.handle || "Player") + (s.seat === room.me ? " (you)" : "")),
+    li.append(buddyNode(s.handle), (() => {const label=el("span","");label.append(inviteName(s.handle || "Player",0));if(s.seat===room.me)label.append(" (you)");return label;})(),
       el("span", "state" + (isHost ? " host" : s.state === "ready" ? " ready" : ""), state));
     list.appendChild(li);
   }
@@ -2254,7 +2255,7 @@ async function openInvite() {
     const q = find.value.trim().toLowerCase();
     const shown = members.filter(m => !seated.has(m.name) && m.name.toLowerCase().includes(q)).slice(0, 40);
     list.replaceChildren(...(shown.length ? shown.map(m => {
-      const b = el("button", "mp-btn quiet", m.name);
+      const b = el("button", "mp-btn quiet");b.append(inviteName(m.name,0));
       b.type = "button";
       b.onclick = () => sendInvite(m);
       return b;
@@ -2315,9 +2316,9 @@ function mpBuildTable() {
     const pos = mpPos(i), zone = document.querySelector('.mp-zone[data-pos="' + pos + '"]'), plate = document.querySelector('.mp-plate[data-pos="' + pos + '"]');
     zone.classList.remove("vacant");
     plate.classList.remove("vacant");
-    const who = el("span", "who", M.names[i]), flags = el("span", "flags"), bolts = document.querySelector('.mp-hp[data-pos="' + pos + '"]');
+    const who = el("span", "who"), flags = el("span", "flags"), bolts = document.querySelector('.mp-hp[data-pos="' + pos + '"]');
     bolts.classList.remove("vacant");
-    plate.append(buddyNode(M.names[i]), who, flags);
+    who.append(inviteName(M.names[i],0));plate.append(buddyNode(M.names[i]), who, flags);
     plate.onclick = () => mpPlateClick(i);
     mpView[i] = { zone, plate, flags, bolts, prev: null };
   }
@@ -2416,7 +2417,7 @@ function mpRender3D(act) {
     const s = M.p[i], row = el("div", "row");
     const flags = [s.left ? "LEFT" : s.out && "OUT", s.para && "PARA", s.band && "BAND", mpOnline[i] === false && !s.left && "AWAY"].filter(Boolean);
     row.append(el("span", "mark", M.phase === "turn" && M.turn === i ? ">" : ""),
-      el(s.out ? "s" : "span", "name", (i === mpMe ? "YOU" : name).slice(0, 12).toUpperCase()),
+      (() => {const label=el(s.out ? "s" : "span","name");const n=inviteName(name,0);n.textContent=name.slice(0,12).toUpperCase();label.append(n);return label;})(),
       el("span", "hp", "ϟ".repeat(s.out ? 0 : s.hp) + "·".repeat(Math.max(0, s.max - (s.out ? 0 : s.hp)))),
       el("span", "won", "W" + M.wins[i] + (flags.length ? " " + flags.join(" ") : "")));
     return row;
@@ -2550,8 +2551,8 @@ function mpEnd() {
     // Every screen reports the winner it computed; the room ends once two agree.
     mpLive.call("finish", { winner: M.winner, why: "won" }).catch(() => { mpFinished = false; });
   }
-  $("#mp-result-title").textContent = M.winner === mpMe ? "You win the table." : M.names[M.winner] + " wins the table.";
-  $("#mp-result-text").textContent = "Rounds: " + M.names.map((name, i) => (i === mpMe ? "you" : name) + " " + M.wins[i]).join(", ") + ". No tokens at this table; the win counts on the Multiplayer board.";
+  if(M.winner===mpMe)$("#mp-result-title").textContent="You win the table.";else $("#mp-result-title").replaceChildren(inviteName(M.names[M.winner],0), " wins the table.");
+  $("#mp-result-text").replaceChildren("Rounds: ", ...M.names.flatMap((name,i)=>[i?", ":"",inviteName(name,0)," "+M.wins[i]]), ". No tokens at this table; the win counts on the Multiplayer board.");
   $("#mp-result").hidden = false;
 }
 $("#mp-result-close").onclick = () => mpLive.call("exit").catch(() => {});
