@@ -2,13 +2,18 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1150,
+  "count": 1155,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5808801b","date":"2026-11-29","author":"Daniel Lowe","subject":"Use a compact real Poké Center screenshot for the library preview"},
+  {"sha":"915d715c","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: validate-games.mjs"},
+  {"sha":"959e23a5","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: main.js"},
+  {"sha":"09c11c48","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: library-view.js"},
+  {"sha":"e439fba0","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: catalog.js"},
   {"sha":"b7fb0520","date":"2026-11-29","author":"Daniel Lowe","subject":"Syntax-check Relic Song utility during scoped game CI"},
   {"sha":"4a5a94d0","date":"2026-11-29","author":"Daniel Lowe","subject":"Cover expanded scope and fail-closed boundaries in regression tests"},
   {"sha":"0f3e9c3e","date":"2026-11-29","author":"Daniel Lowe","subject":"Allow game-specific Relic Song tool and Roulette multiplayer tests"},
