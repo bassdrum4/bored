@@ -187,7 +187,7 @@ export function renderHuntLibrary(grid,filter,category){
   else if((n===8||n===9||n===13)&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=()=>{if(n===8){completeHunt('library','terminal');showFragment(9);}else if(n===13)terminal();else showFragment(9);};}
   else if(n===9&&filter==='echo'){name='[ECHO]';detail='A returning signal.';action=()=>completeHunt('library','echo');}
   else if(n===12&&filter==='signal'){name='[SIGNAL]';detail='Decoded transmission.';action=()=>completeHunt('library','signal');}
-  else if(huntUnlocked(n)&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Restore the Archive across twelve sectors.';action=playZero;}
+  else if(huntUnlocked(n)&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Restore the Archive across nineteen sectors.';action=playZero;}
   if(!action)return;
   const row=make('div',undefined,'row'),card=make('button',undefined,'card'),art=make('span','0','preview');art.style.cssText='display:grid;place-items:center;background:#25251f;color:#bba46d;min-width:72px;font:38px monospace';
   const content=make('span',undefined,'text');content.append(make('span',name,'name'),make('span',detail,'detail'));card.type='button';if(huntUnlocked(n))card.dataset.slug='game-zero';card.append(art,content);card.onclick=action;row.append(card);grid.append(row);
