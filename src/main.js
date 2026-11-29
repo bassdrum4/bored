@@ -42,6 +42,7 @@ import { createEnjoymentUI } from './hub/enjoyment-ui.js';
 import { createGameDocument } from './hub/game-document.js';
 import { resumeScript } from './hub/resume.js';
 import { createSavesBridge, SAVE_GAMES } from './hub/saves-bridge.js';
+import { createF14Bridge } from './hub/f14-bridge.js';
 import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-community';
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
@@ -434,7 +435,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // Keep this exception narrow: all other catalog games retain the normal
     // document injection, saving and analytics bridges.
     gameFrame.removeAttribute('srcdoc');
-    gameFrame.src = external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
+    gameFrame.src = slug === 'f-14' ? external + '?bored=1&release=account-v1' : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
     showHint(external ? 'Internet required · use All games to return' :
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
@@ -1282,7 +1283,9 @@ function onFullscreenChange() {
 addEventListener('fullscreenchange', onFullscreenChange);
 addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+const f14Bridge = createF14Bridge(gameFrame, () => activeSlug === 'f-14');
 addEventListener('message', event => {
+  void f14Bridge(event);
   // The game that just closed may still send its parting save; that bridge checks its own frame and channel.
   if (closingSaves) closingSaves.message(event);
   if (!activeSlug || EXTERNS[activeSlug] || event.source !== gameFrame.contentWindow) return;
