@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1133,
+  "count": 1134,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"2dae38b3","date":"2026-11-28","author":"bassdrum4","subject":"Allow live notices for extended hunt"},
   {"sha":"35628812","date":"2026-11-28","author":"bassdrum4","subject":"Extend Archive hunt with three recovered transmissions"},
   {"sha":"9454983e","date":"2026-11-28","author":"bassdrum4","subject":"Refine secret clues and integrate buried fragment into normal tank matches"},
   {"sha":"9e687ceb","date":"2026-11-28","author":"Daniel Lowe","subject":"Make Archive hunt clues cryptic without changing progress"},
