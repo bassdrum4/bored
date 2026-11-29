@@ -772,6 +772,23 @@ const POOL_WEIGHT = { potion: 1, scope: 1, eject: 1, band: 1, wave: 0.5, trick: 
 // A paralyzed side has this chance to lose its turn.
 const PARALYSIS = 0.8;
 const YOU = 0, FOE = 1;
+// Story: the ghost ladder, one Buckshot round a stage, both sides on the same HP and the same items a load.
+// bonus "first": the opponent draws 1 extra item on the round's first load (Quick Play Normal's buff).
+// ai "dumb" guesses 50/50 every shot, like Buckshot's first dealer; "smart" plays sidePlan.
+// Balance (simStory, 40,000 tries a stage): Sableye 3 HP with no items ~84%; Spiritomb 4 HP and 5 items ~66%
+// (Grudge eats items, so a bigger hand is what keeps it fair); Dusknoir 4 HP and 3 items ~58%.
+const STAGES = [
+  { key: "sableye", name: "Sableye", sprite: 302, hp: 3, items: 0, ai: "dumb", gimmick: "prankster" },
+  { key: "spiritomb", name: "Spiritomb", sprite: 442, hp: 4, items: 5, ai: "smart", gimmick: "grudge" },
+  { key: "dusknoir", name: "Dusknoir", sprite: 477, hp: 4, items: 3, ai: "smart", gimmick: "bond" },
+  { key: "giratina", name: "Giratina", sprite: 487, hp: 5, items: 4, ai: "smart", gimmick: null, bonus: "first", noPotion: true }
+];
+// Double or Nothing: endless single rounds against Origin Giratina with Hard's buffs. Each round rolls its HP
+// (the same both sides) and its items a load; every `every` rounds survived the bank doubles, up to `doubles` times.
+const DON = { hp: [2, 5], items: [1, 4], every: 3, doubles: 4, minBet: 10, maxBet: 500 };
+const stageRules = k => ({ kind: "story", stage: k, ...STAGES[k] });
+const donRules = () => ({ kind: "don", name: "Giratina", sprite: 10007, hp: rand(DON.hp[0], DON.hp[1]), items: rand(DON.items[0], DON.items[1]),
+  ai: "smart", gimmick: null, bonus: "every", hard: true });
 
 /* ── Fit the 1280x720 stage to the frame ─────────────────────────────── */
 function fit() {
@@ -871,7 +888,9 @@ const alive = id => g && g.id === id && !g.over;
 // Items are 8 fixed boxes (null = empty), so using one never moves the others.
 const emptyBoxes = () => Array(8).fill(null);
 const fighter = name => ({ name, hp: 0, max: 0, items: emptyBoxes(), orbs: 0, band: false, para: false, waveLock: false, knows: null, hidden: false });
-const N = i => i === YOU ? "You" : "Giratina";
+// The opponent at the table: Giratina in Quick Play and Double or Nothing, a Story stage's ghost otherwise.
+const FN = () => (g && g.foeName) || "Giratina";
+const N = i => i === YOU ? "You" : FN();
 
 // Every line goes to the log; the latest one is also said over the table.
 function log(text, kind = "") {
@@ -1062,14 +1081,22 @@ function begin(mode, test, bet = 0, betId = null) {
 /* ── Shared rules: the live game and simShotgun both run these ─────────── */
 // A new round: HP for the round, both sides' items cleared (only here, not on
 // every reload). You go first every round (reload hands you the gun).
+// A Story stage or a Double or Nothing round (g.cfg) is a single round on its own HP.
 function setupRound() {
   g.round++;
-  const hp = RULES.hp[g.round - 1];
+  const c = g.cfg;
+  const hp = c ? c.hp : RULES.hp[g.round - 1];
   for (const s of g.s) Object.assign(s, { hp, max: hp, items: emptyBoxes(), orbs: 0, band: false, para: false, waveLock: false, knows: null, hidden: false });
   // Balance (simShotgun): Giratina gets +1 max HP in round 3 in both modes.
-  if (g.round === 3) { g.s[FOE].max++; g.s[FOE].hp++; }
+  const extra = !c && g.round === 3;
+  if (extra) { g.s[FOE].max++; g.s[FOE].hp++; }
+  if (c && c.foeHp) { g.s[FOE].max += c.foeHp; g.s[FOE].hp += c.foeHp; }
+  g.shadowUsed = false;
   g.prevHp = [g.s[YOU].hp, g.s[FOE].hp];
-  log("Round " + g.round + ". " + hp + " HP each" + (g.round === 3 ? ", and Giratina draws 1 extra max HP from the Distortion World." : ".") +
+  g.loads = 0;
+  g.lieAt = c && c.gimmick === "prankster" ? rand(1, 2) : 0;
+  log((c ? (c.kind === "don" ? "Round " + g.round + ". " : FN() + ". ") : "Round " + g.round + ". ") + hp + " HP each" +
+    (extra ? ", and Giratina draws 1 extra max HP from the Distortion World." : c && c.kind === "don" ? ", " + c.items + (c.items === 1 ? " item" : " items") + " a load." : ".") +
     " You go first.", "round");
   g.firstLoad = true;
   reload();
@@ -1082,9 +1109,10 @@ function rollLoad() {
   return { total, live: rand(low, high) };
 }
 // A weighted draw from the pool. A second Choice Band in the same hand is redrawn.
-function pickItem(hand) {
+// Story's last stage takes Potions out of the pool (the cord is cut).
+function pickItem(hand, noPotion = false) {
   const draw = exclude => {
-    const keys = POOL.filter(key => key !== exclude);
+    const keys = POOL.filter(key => key !== exclude && !(noPotion && key === "potion"));
     let roll = Math.random() * keys.reduce((sum, key) => sum + POOL_WEIGHT[key], 0);
     for (const key of keys) { roll -= POOL_WEIGHT[key]; if (roll < 0) return key; }
     return keys[keys.length - 1];
@@ -1100,6 +1128,17 @@ function liveChance(i) {
   return g.shells.filter(Boolean).length / g.shells.length;
 }
 const paralysisHolds = () => Math.random() < PARALYSIS;
+// Shadow Force, rolled at the start of each of Giratina's turns: Hard and Double or Nothing every turn at
+// RULES.shadowForce; cfg.shadowLow is one use a round, the first of its turns at or under that HP.
+function shadowRoll() {
+  const c = g.cfg, foe = g.s[FOE];
+  if (c && c.shadowLow) {
+    if (g.shadowUsed || foe.hp > c.shadowLow) return false;
+    return g.shadowUsed = true;
+  }
+  const chance = c && c.shadow !== undefined ? c.shadow : g.hard ? RULES.shadowForce : 0;
+  return chance > 0 && Math.random() < chance;
+}
 // Who goes next after side i fires. A blank at yourself keeps the turn; anything
 // else passes it. Once the gun is empty you always start the new load, whoever
 // fired the last shell. (Paralysis is untouched by a reload; it carries over.)
@@ -1118,8 +1157,20 @@ function shotResult(i, atSelf) {
   g.spent.push(live);
   for (const s of g.s) s.knows = null;
   const missed = live && i === YOU && !atSelf && other.hidden;
+  const before = target.hp;
   if (live && !missed) target.hp = Math.max(0, target.hp - dmg);
-  return { live, dmg, banded, missed, target };
+  // Story gimmicks, only on your live hits: Grudge (Spiritomb) crumbles one of your items at random;
+  // Destiny Bond (Dusknoir, at 1 HP when hit) takes 1 HP from you too. Both down at once is the opponent's win.
+  let grudge = null, bond = false;
+  const gim = g.cfg && g.cfg.gimmick;
+  if (gim && i === YOU && !atSelf && live && !missed) {
+    if (gim === "grudge") {
+      const held = me.items.map((key, box) => key ? box : -1).filter(box => box >= 0);
+      if (held.length) { const box = held[Math.floor(Math.random() * held.length)]; grudge = { box, key: me.items[box] }; me.items[box] = null; }
+    }
+    if (gim === "bond" && before === 1) { me.hp = Math.max(0, me.hp - 1); bond = true; }
+  }
+  return { live, dmg, banded, missed, target, grudge, bond };
 }
 
 function startRound() {
@@ -1140,11 +1191,11 @@ function give(i, key) {
 function deal(i, count) {
   const got = [], lost = [];
   for (let k = 0; k < count; k++) {
-    const key = pickItem(g.s[i].items);
+    const key = pickItem(g.s[i].items, !!(g.cfg && g.cfg.noPotion));
     (give(i, key) ? got : lost).push(ITEMS[key].name);
   }
-  if (got.length) log((i === YOU ? "You get " : "Giratina gets ") + got.join(" and ") + ".");
-  if (lost.length) log((i === YOU ? "Your" : "Giratina's") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
+  if (got.length) log((i === YOU ? "You get " : FN() + " gets ") + got.join(" and ") + ".");
+  if (lost.length) log((i === YOU ? "Your" : FN() + "'s") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
 }
 function reload() {
   // Every load starts on your turn, even one that an Eject Button emptied mid-turn.
@@ -1153,15 +1204,28 @@ function reload() {
   g.shells = shuffle(Array.from({ length: total }, (_, k) => k < live));
   g.loaded = [live, total - live];
   g.spent = [];
+  g.loads++;
   for (const s of g.s) s.knows = null;
-  log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
-  // You get 2 items a load. You always start a load, so Giratina builds up more, like the
+  // Prankster: once a Sableye stage (its first or second load) the count it calls out is wrong. The tray
+  // still shows the true shells for its usual moment, and the HUD keeps the lie: count them yourself.
+  g.lie = g.loads === g.lieAt;
+  if (g.lie) {
+    const fake = live + (live + 1 <= total - 1 && (live - 1 < 1 || Math.random() < 0.5) ? 1 : -1);
+    g.called = [fake, total - fake];
+    log(FN() + " calls it: " + fake + " live / " + (total - fake) + " blank. The shells go in shuffled.", "status");
+  } else {
+    g.called = g.loaded;
+    log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
+  }
+  // Quick Play: you get 2 items a load. You always start a load, so Giratina builds up more, like the
   // Buckshot dealer (balance, simShotgun): 3 on the round's first load in Normal, 3 on every load in Hard.
-  deal(YOU, 2);
-  deal(FOE, g.hard || g.firstLoad ? 3 : 2);
+  // Story and Double or Nothing: both get the stage's items, and the bonus on top for the opponent.
+  const c = g.cfg;
+  deal(YOU, c ? c.items : 2);
+  deal(FOE, c ? c.items + (c.bonus === "every" || (c.bonus === "first" && g.firstLoad) ? 1 : 0) : g.hard || g.firstLoad ? 3 : 2);
   g.firstLoad = false;
   // The Griseous Orb sits apart from the 8 item boxes, so it never takes one.
-  if (g.hard) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
+  if (g.hard || (c && c.orb)) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
   const game = g;
   if (!game.sim) game.loading = fx.load().then(() => { if (g === game) { game.loading = null; render(); } });
 }
@@ -1186,7 +1250,7 @@ async function beginTurn() {
     const stuck = paralysisHolds();
     log(g.turn === YOU
       ? (stuck ? "You're paralyzed! You can't move!" : "You're paralyzed... but you moved anyway!")
-      : (stuck ? "Giratina is paralyzed! It can't move!" : "Giratina is paralyzed... but it moved anyway!"), "status");
+      : (stuck ? FN() + " is paralyzed! It can't move!" : FN() + " is paralyzed... but it moved anyway!"), "status");
     render();
     await wait(1100);
     if (!alive(id)) return;
@@ -1197,8 +1261,8 @@ async function beginTurn() {
   }
   if (g.turn === FOE) {
     g.busy = true;
-    hint("Giratina is thinking...");
-    if (g.hard && Math.random() < RULES.shadowForce) {
+    hint(FN() + " is thinking...");
+    if (shadowRoll()) {
       me.hidden = true;
       log("Giratina used Shadow Force and vanished! Your shots miss until its next turn.", "status");
     }
@@ -1214,7 +1278,7 @@ async function fire(i, atSelf) {
   const id = g.id, me = g.s[i], other = g.s[1 - i];
   g.busy = true;
   g.holding = false;
-  log(i === YOU ? (atSelf ? "You point the gun at yourself..." : "You aim at Giratina...") : (atSelf ? "Giratina points the gun at itself..." : "Giratina aims at you..."), i === YOU ? "you" : "");
+  log(i === YOU ? (atSelf ? "You point the gun at yourself..." : "You aim at " + FN() + "...") : (atSelf ? FN() + " points the gun at itself..." : FN() + " aims at you..."), i === YOU ? "you" : "");
   render();
   // The gun faces whoever is being shot: toward the camera when that is you.
   await fx.aim((atSelf ? me : other) === g.s[YOU]);
@@ -1225,7 +1289,7 @@ async function fire(i, atSelf) {
   else if (missed) { fx.bang(false); log("*BANG* Live, but the shot hits empty air. Giratina is in the Distortion World.", "status"); }
   else {
     fx.bang(target === g.s[FOE]);
-    log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : "Giratina loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
+    log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : FN() + " loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
   }
   render();
   await wait(live ? 650 : 350);
@@ -1236,7 +1300,7 @@ async function fire(i, atSelf) {
   if (g.s[YOU].hp <= 0 || g.s[FOE].hp <= 0) return endRound(g.s[YOU].hp <= 0 ? FOE : YOU);
   const next = nextTurn(i, atSelf, live);
   if (!g.shells.length) log("That was the last shell. You go first on the new load.");
-  else if (next === i) log(i === YOU ? "You keep the turn." : "Giratina keeps the turn.");
+  else if (next === i) log(i === YOU ? "You keep the turn." : FN() + " keeps the turn.");
   g.turn = next;
   return beginTurn();
 }
@@ -1254,7 +1318,7 @@ function useItem(i, index) {
       break;
     case "scope":
       me.knows = g.shells[0];
-      log(mine ? "Scope Lens: the shell in the chamber is " + (g.shells[0] ? "live." : "blank.") : "Giratina used Scope Lens and peered into the chamber.", mine ? "secret" : "");
+      log(mine ? "Scope Lens: the shell in the chamber is " + (g.shells[0] ? "live." : "blank.") : FN() + " used Scope Lens and peered into the chamber.", mine ? "secret" : "");
       break;
     case "eject": {
       const shell = g.shells.shift();
@@ -1270,12 +1334,12 @@ function useItem(i, index) {
       log(N(i) + " put on a Choice Band. The next live shot does 2 damage.", mine ? "you" : "");
       break;
     case "wave":
-      if (other.para) return refuse("Giratina is already paralyzed.");
+      if (other.para) return refuse(FN() + " is already paralyzed.");
       if (me.waveLock) return refuse("You can't use Thunder Wave two turns in a row.");
       other.para = true;
       me.waveLock = true;
-      log(mine ? "You used Thunder Wave! Giratina is paralyzed! It may be unable to move!"
-               : "Giratina used Thunder Wave! You're paralyzed! You may be unable to move!", mine ? "you" : "status");
+      log(mine ? "You used Thunder Wave! " + FN() + " is paralyzed! It may be unable to move!"
+               : FN() + " used Thunder Wave! You're paralyzed! You may be unable to move!", mine ? "you" : "status");
       break;
     case "trick":
     case "orb":
@@ -1331,6 +1395,14 @@ function sidePlan(i) {
   const foeAway = i === YOU && other.hidden;
   if (has("potion") && me.hp < me.max) return { use: box("potion") };
   if (has("scope") && me.knows === null && p > 0 && p < 1) return { use: box("scope") };
+  // Destiny Bond with both on 1 HP: a live hit on Dusknoir takes you down too, so get rid of a live
+  // shell, or shoot yourself (a blank keeps the turn, a blank at Dusknoir only passes it).
+  if (i === YOU && g.cfg && g.cfg.gimmick === "bond" && other.hp === 1 && me.hp <= 1 && p > 0) {
+    if (p === 1 && has("trick")) return { use: box("trick") };
+    if (has("eject")) return { use: box("eject") };
+    if (canWave) return { use: box("wave") };
+    return { shoot: true };
+  }
   if (p === 1) {
     if (has("band") && !me.band && !foeAway) return { use: box("band") };
     if (canWave) return { use: box("wave") };
@@ -1347,7 +1419,9 @@ function sidePlan(i) {
   if (p >= 0.5 && has("band") && !me.band && !foeAway) return { use: box("band") };
   return { shoot: p < 0.5 };
 }
-const foePlan = () => sidePlan(FOE);
+// Sableye doesn't think: every shot is a coin flip between you and itself, and it has no items.
+const decide = i => i === FOE && g.cfg && g.cfg.ai === "dumb" ? { shoot: Math.random() < 0.5 } : sidePlan(i);
+const foePlan = () => decide(FOE);
 
 async function foeTurn(id) {
   await wait(900);
@@ -1376,51 +1450,124 @@ async function foeTurn(id) {
 // and it never wastes a shot on a vanished Giratina when it can help it)
 // plays full best-of-3 games against Giratina. In the console:
 //   simShotgun(10000, "normal")   simShotgun(10000, "hard")
-function simGame(mode) {
-  g = { id: ++run, mode, test: true, sim: true, hard: mode === "hard", round: 0, wins: [0, 0],
-        s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false };
-  while (g.wins[YOU] < 2 && g.wins[FOE] < 2) {
-    setupRound();
-    for (let turns = 0; turns < 1000 && g.s[YOU].hp > 0 && g.s[FOE].hp > 0; turns++) {
-      if (!g.shells.length) reload();
-      const i = g.turn, me = g.s[i];
-      if (i === FOE) me.hidden = false;
-      if (me.para) {
-        me.para = false;
-        if (paralysisHolds()) { g.turn = 1 - i; continue; }
-      }
-      if (i === FOE && g.hard && Math.random() < RULES.shadowForce) me.hidden = true;
-      let plan = null;
-      for (let step = 0; step < 12; step++) {
-        plan = sidePlan(i);
-        if (plan.use === undefined) break;
-        useItem(i, plan.use);
-        if (g.turn !== i) break;
-      }
-      // Giratina ejected the last shell: the new load is your turn.
-      if (g.turn !== i) continue;
-      if (plan.use !== undefined) plan = { shoot: liveChance(i) < 0.5 };
-      const { live } = shotResult(i, plan.shoot);
-      g.turn = nextTurn(i, plan.shoot, live);
+//   simStory(10000)               simDoN(10000)
+// The bot reads the true shell count, so Prankster's lie costs it nothing.
+// g.t adds up about how long the same game takes at the table, in seconds, from the
+// animation times above plus a player's thinking (SIM_TIME), for tokens per minute.
+const SIM_TIME = { load: 2.7, shot: 2.8, think: 2.5, item: 2.0, foeTurn: 0.9, foeItem: 1.64, stuck: 1.1, round: 2.35 };
+const simTable = (mode, cfg) => ({ id: ++run, mode, test: true, sim: true, hard: mode === "hard" || !!(cfg && cfg.hard), cfg: cfg || null,
+  foeName: cfg ? cfg.name : "Giratina", round: 0, wins: [0, 0], t: 0, loadsSeen: 0,
+  s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false });
+// One round to the end, from setupRound. Returns the winner.
+function simRound() {
+  setupRound();
+  let loads = 0;
+  const T = SIM_TIME;
+  for (let turns = 0; turns < 1000 && g.s[YOU].hp > 0 && g.s[FOE].hp > 0; turns++) {
+    if (!g.shells.length) reload();
+    const i = g.turn, me = g.s[i];
+    if (i === FOE) { me.hidden = false; g.t += T.foeTurn; }
+    if (me.para) {
+      me.para = false;
+      g.t += T.stuck;
+      if (paralysisHolds()) { g.turn = 1 - i; continue; }
     }
-    g.wins[g.s[YOU].hp <= 0 ? FOE : YOU]++;
+    if (i === FOE && shadowRoll()) me.hidden = true;
+    let plan = null;
+    for (let step = 0; step < 12; step++) {
+      plan = decide(i);
+      if (plan.use === undefined) break;
+      g.t += i === YOU ? T.item : T.foeItem;
+      useItem(i, plan.use);
+      if (g.turn !== i) break;
+    }
+    // Giratina ejected the last shell: the new load is your turn.
+    if (g.turn !== i) continue;
+    if (plan.use !== undefined) plan = { shoot: liveChance(i) < 0.5 };
+    g.t += T.shot + (i === YOU ? T.think : 0);
+    const { live } = shotResult(i, plan.shoot);
+    g.turn = nextTurn(i, plan.shoot, live);
   }
+  g.t += g.loads * T.load + T.round;
+  const winner = g.s[YOU].hp <= 0 ? FOE : YOU;
+  g.wins[winner]++;
+  return winner;
+}
+function simGame(mode) {
+  g = simTable(mode);
+  while (g.wins[YOU] < 2 && g.wins[FOE] < 2) simRound();
   return g.wins[YOU] === 2;
+}
+// Runs fn with the table set aside, and puts it back.
+function simGuard(fn) {
+  if (g && !g.over) throw new Error("Finish or leave the game at the table first.");
+  const saved = g;
+  try { return fn(); } finally { g = saved; }
 }
 window.simShotgun = (games = 10000, mode = "normal") => {
   if (!Object.hasOwn(MODES, mode)) throw new Error('mode is "normal" or "hard"');
-  if (g && !g.over) throw new Error("Finish or leave the game at the table first.");
-  const saved = g;
-  let won = 0;
-  try {
-    for (let k = 0; k < games; k++) if (simGame(mode)) won++;
-  } finally {
-    g = saved;
-  }
-  const rate = Math.round(won / games * 1000) / 10;
-  console.log("Shotgun Roulette, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + rate + "%).");
-  return { mode, games, won, rate };
+  return simGuard(() => {
+    let won = 0, secs = 0;
+    for (let k = 0; k < games; k++) { if (simGame(mode)) won++; secs += g.t; }
+    const rate = Math.round(won / games * 1000) / 10, minutes = secs / games / 60;
+    // A bet of B returns B x pays on a win: tokens per minute per 100 bet.
+    const perMin = Math.round((won / games * MODES[mode].pays - 1) * 100 / minutes * 10) / 10;
+    console.log("Shotgun Roulette, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + rate + "%), " +
+      minutes.toFixed(1) + " min a game, " + perMin + " tokens/min per 100 bet.");
+    return { mode, games, won, rate, minutes, perMin };
+  });
 };
+// Every Story stage, the bot against that stage's opponent, one round each. `tweak` tries other numbers
+// without editing STAGES, e.g. simStory(10000, [null, { items: 1 }, null, { hp: 3 }]).
+window.simStory = (games = 10000, tweak = []) => simGuard(() => STAGES.map((stage, k) => {
+  let won = 0, secs = 0;
+  for (let n = 0; n < games; n++) { g = simTable("normal", { ...stageRules(k), ...(tweak[k] || {}) }); if (simRound() === YOU) won++; secs += g.t; }
+  const rate = Math.round(won / games * 1000) / 10;
+  console.log("Story " + ["I", "II", "III", "IV"][k] + ", " + stage.name + ": the bot won " + rate + "%, " + (secs / games / 60).toFixed(1) + " min a try.");
+  return { stage: stage.name, rate, minutes: secs / games / 60 };
+}));
+// Double or Nothing: how far the bot gets (rounds survived before its first loss, up to the last double),
+// and, for each place it could cash out, the chance of getting there, the tokens back per 100 bet, and
+// tokens per minute (the time of the whole run, ended by a loss or by cashing out there).
+// opts: { every, doubles, tweak } to try other rules without editing DON.
+window.simDoN = (runs = 10000, opts = {}) => simGuard(() => {
+  const every = opts.every || DON.every, doubles = opts.doubles || DON.doubles, tweak = opts.tweak || {};
+  const last = every * doubles, reach = Array(last + 1).fill(0), timeTo = Array(last + 1).fill(0);
+  let roundWins = 0, roundsPlayed = 0;
+  // Time to sit down, bet and pick up the Orb, and to choose at each double.
+  const ENTRY = 12, CHOICE = 3;
+  const out = [];
+  for (let k = 1; k <= doubles; k++) out.push({ doubles: k, at: k * every, bank: 2 ** k, reached: 0, secs: 0 });
+  for (let n = 0; n < runs; n++) {
+    g = simTable("hard", { ...donRules(), ...tweak });
+    g.t = ENTRY;
+    let survived = 0;
+    const clock = [ENTRY];
+    while (survived < last) {
+      g.cfg = { ...donRules(), ...tweak };
+      g.round = 0;
+      roundsPlayed++;
+      if (simRound() !== YOU) break;
+      roundWins++;
+      survived++;
+      if (survived % every === 0) g.t += CHOICE;
+      clock[survived] = g.t;
+    }
+    const died = g.t;
+    for (const o of out) {
+      // Cashing out at o.at ends the run there if it got that far; otherwise the run ended at the loss.
+      if (survived >= o.at) { o.reached++; o.secs += clock[o.at]; } else o.secs += died;
+    }
+  }
+  const rows = out.map(o => {
+    const p = o.reached / runs, back = p * o.bank * 100, minutes = o.secs / runs / 60;
+    return { cashOutAt: o.bank + "x (" + o.at + " rounds)", reach: Math.round(p * 1000) / 10, return: Math.round(back), perMin: Math.round((back - 100) / minutes * 10) / 10, minutes: Math.round(minutes * 10) / 10 };
+  });
+  const roundRate = Math.round(roundWins / roundsPlayed * 1000) / 10;
+  console.log("Double or Nothing: the bot wins " + roundRate + "% of rounds.");
+  console.table(rows);
+  return { roundRate, rows };
+});
 
 /* ── Rounds and the end ───────────────────────────────────────────────── */
 async function endRound(winner) {
