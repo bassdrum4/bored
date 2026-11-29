@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1131,
+  "count": 1132,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9454983e","date":"2026-11-28","author":"bassdrum4","subject":"Refine secret clues and integrate buried fragment into normal tank matches"},
   {"sha":"9e687ceb","date":"2026-11-28","author":"Daniel Lowe","subject":"Make Archive hunt clues cryptic without changing progress"},
   {"sha":"11c1545b","date":"2026-11-28","author":"bassdrum4","subject":"Launch Game Zero as a standalone secret puzzle campaign"},
   {"sha":"1622728c","date":"2026-11-28","author":"bassdrum4","subject":"Replace archive word square with editable interlocking crossword"},
