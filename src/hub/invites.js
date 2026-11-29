@@ -5,7 +5,7 @@
 // The day count is this browser's own record. It is deliberately trusted: a
 // forged count only ever inflates its own inviter's cosmetic name, so there is
 // nothing on the server to protect by proving it.
-import { request, hasIdentity, getSession, ANON_TOKEN } from './backend.js';
+import { request, hasIdentity, getSession, getHandle, ANON_TOKEN } from './backend.js';
 import { readStored, writeStored, removeStored } from './store.js';
 import { dailyDate } from '../daily.js';
 
@@ -322,8 +322,12 @@ export async function renderInvites() {
   if (copy) copy.hidden = !info.code;
 
   const credited = Number(info.credited) || 0;
-  const tier = inviteTier(credited);
-  let progress = credited
+  await loadMedals();
+  const earned = inviteTier(credited);
+  const tier = Math.max(earned, medalFor(getHandle()));
+  let progress = tier > earned
+    ? credited + (credited === 1 ? ' person in' : ' people in') + ' · ' + tierName(tier) + ' · Developer grant.'
+    : credited
     ? credited + (credited === 1 ? ' person in' : ' people in') + ' · ' + tierName(tier) + ' · ' + nextTierNote(credited)
     : 'No credit yet. It counts once someone you invite has played on two days.';
   // Who is close matters more than a raw list of day counts: say how many
