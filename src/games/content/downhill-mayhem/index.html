@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>if(!window.BoredDialogs)document.write('<script src="../../../hub/dialogs.js"><\/script>');</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2678,8 +2679,8 @@ function initHud(){
     lastChallengeLink=challengeLink(player.finishTime);
     TRACK('challenge-copied');   // does the friend-to-friend loop actually happen
     const done=()=>{ btn.textContent='COPIED! PASTE IT ANYWHERE'; setTimeout(()=>btn.textContent='📋 CHALLENGE A FRIEND — SEND THIS RUN',2200); };
-    try{ navigator.clipboard.writeText(lastChallengeLink).then(done).catch(()=>{ prompt('Copy your challenge link:',lastChallengeLink); }); }
-    catch(_){ prompt('Copy your challenge link:',lastChallengeLink); }
+    try{ navigator.clipboard.writeText(lastChallengeLink).then(done).catch(()=>{ void BoredDialogs.prompt('Copy your challenge link:',lastChallengeLink); }); }
+    catch(_){ void BoredDialogs.prompt('Copy your challenge link:',lastChallengeLink); }
   });
   // selector rows: tap cycles forward; swapping never auto-starts a race
   const sm=document.getElementById('selMountain');

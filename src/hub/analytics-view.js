@@ -1,3 +1,4 @@
+import './dialogs.js';
 import { request, freshSession, getSession } from './backend.js';
 import { createAnnouncementAdmin } from './announcement-admin.js';
 import { ORDER } from '../games/catalog.js';
@@ -225,7 +226,7 @@ function renderEngagement(rows) {
 // Deletion is admin-only in the database too: the delete policy asks
 // is_analytics_admin(), so this button cannot remove a row for anyone else.
 async function deleteFeedback(row) {
-  if (!window.confirm('Delete this feedback? This cannot be undone.')) return;
+  if (!(await BoredDialogs.confirm('Delete this feedback? This cannot be undone.'))) return;
   try {
     const session = await freshSession();
     if (!session?.access_token) throw new Error('Sign in again to delete feedback.');

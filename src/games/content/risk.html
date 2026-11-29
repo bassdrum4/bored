@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+<script>if(!window.BoredDialogs)document.write('<script src="../../hub/dialogs.js"><\/script>');</script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Risk — Solo Command</title>
@@ -2768,21 +2769,19 @@
         return id;
       }
       // Helper: prompt-like UI flow but non-blocking: open small input then call save
-      function saveToAccountPrompt() {
+      async function saveToAccountPrompt() {
         if (!fbAuth || !fbDB) return systemAlert("Sign in to save to account");
-        const name =
-          prompt("Save name (optional):", `Turn ${state.turnIndex || 0}`) ||
-          `Turn ${state.turnIndex || 0}`;
+        const entered = await BoredDialogs.prompt("Save name (optional):", `Turn ${state.turnIndex || 0}`);
+        if (entered === null) return;
+        const name = entered || `Turn ${state.turnIndex || 0}`;
         saveToAccount(name);
       }
       // Save and mark as waiting for next player (asynchronous play helper)
       async function saveAndPassPrompt() {
         if (!fbAuth || !fbDB) return systemAlert("Sign in to save & pass");
-        const saveName =
-          prompt(
-            "Save name (optional):",
-            `Async Turn ${state.turnIndex || 0}`,
-          ) || `Async Turn ${state.turnIndex || 0}`;
+        const entered = await BoredDialogs.prompt("Save name (optional):", `Async Turn ${state.turnIndex || 0}`);
+        if (entered === null) return;
+        const saveName = entered || `Async Turn ${state.turnIndex || 0}`;
         try {
           const user = fbAuth.currentUser;
           if (!user) return systemAlert("Please sign in");
@@ -3515,15 +3514,15 @@
           updateLobbyUI(); broadcastState();
           try { if (isHost) startAIChatbotIfNeeded(); } catch(e) { wlog('startAIChatbotIfNeeded failed', e); }
       }
-      function addSpectator() {
+      async function addSpectator() {
         if (!isHost) return;
         if (state.players.length >= 12) {
           systemAlert("SPECTATOR LIMIT REACHED");
           return;
         }
-        const name =
-          prompt("Spectator name:", "SPECTATOR") ||
-          `SPECTATOR_${state.players.length}`;
+        const entered = await BoredDialogs.prompt("Spectator name:", "SPECTATOR");
+        if (entered === null || !isHost || state.players.length >= 12) return;
+        const name = entered || `SPECTATOR_${state.players.length}`;
         state.players.push({
           name: name,
           alive: false,

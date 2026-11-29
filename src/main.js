@@ -1,3 +1,4 @@
+import './hub/dialogs.js';
 import {
   ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
@@ -293,14 +294,6 @@ async function leaveFullscreen() {
   gameFrame.focus();
 }
 
-function openStandalone() {
-  try {
-    const tab = window.open(location.href, '_blank');
-    if (tab) { try { tab.opener = null; } catch {} return true; }
-  } catch {}
-  return false;
-}
-
 function fullscreenUnavailable() {
   if (!isEmbedded()) {
     showHint(/iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -308,9 +301,7 @@ function fullscreenUnavailable() {
       : 'This browser won\'t do fullscreen.');
     return;
   }
-  showHint(openStandalone()
-    ? 'Fullscreen is blocked in this embed. The arcade is open in its own tab.'
-    : 'Fullscreen is blocked in this embed. Open the arcade in its own tab.');
+  void BoredDialogs.prompt('Fullscreen is blocked in this embed. Copy this address and open it in a browser tab:', location.href);
 }
 
 async function toggleFullscreen() {
@@ -457,7 +448,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       if (SAVE_GAMES[slug] && !multiplayer) { activeSaves = createSavesBridge({ frame: gameFrame, game: slug }); html = activeSaves.document(html); }
       // Public tracks: the game asks the hub for the list and for a post, so no account or token enters the page.
       if ((slug === 'trackbound' || slug === 'wallbound') && !multiplayer) { activeTracks = createTracksBridge({ frame: gameFrame, game: slug }); html = activeTracks.document(html); }
-      let head = '<scr' + 'ipt>addEventListener("keydown",function(e){var t=e.target||{};' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:close"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
+      let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:close"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
       gameFrame.removeAttribute('src');
       // The resume helper runs before the game's own script, so a game can offer a
       // saved position while it wires itself up.

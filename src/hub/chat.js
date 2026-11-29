@@ -1,3 +1,4 @@
+import './dialogs.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
 const origin=(()=>{try{const u=new URL(PRESENCE_ORIGIN);return u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:'';}catch{return '';}})();
@@ -119,8 +120,8 @@ function mount(){
       if(m.reply){const q=document.createElement('small');q.textContent='↳ '+m.reply.handle;row.append(q);}
       const body=document.createElement('p');renderMessageText(body,m.text);
       const menu=document.createElement('details');menu.className='bored-chat-menu';const summary=document.createElement('summary');summary.textContent='···';summary.setAttribute('aria-label','Message options');menu.append(summary);
-      if(hasIdentity()){menu.append(action('Reply',()=>{menu.open=false;setReply(m);}),action('Report',()=>{menu.open=false;if(confirm('Report this message to Bored moderators?'))void command({mode:'report',id:m.id},()=>notice('Report submitted.'));}));}
-      if(hasIdentity()&&ownAuthor&&m.author===ownAuthor)menu.append(action('Delete my message',()=>{menu.open=false;if(confirm('Delete your message?'))void command({mode:'delete',id:m.id});}));
+      if(hasIdentity()){menu.append(action('Reply',()=>{menu.open=false;setReply(m);}),action('Report',async()=>{menu.open=false;if(await BoredDialogs.confirm('Report this message to Bored moderators?'))void command({mode:'report',id:m.id},()=>notice('Report submitted.'));}));}
+      if(hasIdentity()&&ownAuthor&&m.author===ownAuthor)menu.append(action('Delete my message',()=>{menu.open=false;void command({mode:'delete',id:m.id});}));
       if(admin){menu.append(action('Delete',()=>void command({mode:'admin',action:'delete',id:m.id})),action('Mute 10 min',()=>void command({mode:'admin',action:'ban',id:m.id,seconds:600})),action('Ban 24h',()=>void command({mode:'admin',action:'ban',id:m.id,seconds:86400})));}
       if(hasIdentity()||admin)head.append(menu);row.append(head,body);frag.append(row);
     }

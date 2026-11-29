@@ -1,3 +1,4 @@
+import './dialogs.js';
 import { readStored, writeStored, removeStored } from './store.js';
 
 const STORAGE_KEY = 'bored.ui.preferences';
@@ -57,8 +58,8 @@ export function initPreferences({ clearFavorites, resetAnalytics }) {
     sync();
     status.textContent = 'Default preferences restored.';
   });
-  $('settings-clear-favorites').addEventListener('click', () => {
-    if (!window.confirm('Remove all your Bored favorites? This also updates your saved favorites if you are signed in.')) return;
+  $('settings-clear-favorites').addEventListener('click', async () => {
+    if (!await BoredDialogs.confirm('Remove all your Bored favorites? This also updates your saved favorites if you are signed in.')) return;
     clearFavorites();
     status.textContent = 'Favorites cleared. Your scores and saved games are untouched.';
   });

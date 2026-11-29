@@ -25,3 +25,45 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   await page.waitForFunction(()=>document.querySelector('#player').hidden);
   assert.deepEqual(errors,[]);
 });
+
+test('in-page dialogs work when browser modals are disallowed',async t=>{
+  const executablePath=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(p=>fs.existsSync(p));
+  assert.ok(executablePath,'Set CHROME_PATH to run browser verification');
+  const site=await serve(path.join(__dirname,'../src'));
+  const browser=await puppeteer.launch({executablePath,headless:true});
+  t.after(async()=>{try{await browser.close();}finally{await site.close();}});
+  const page=await browser.newPage();
+  let nativeDialogs=0;
+  page.on('dialog',async dialog=>{nativeDialogs++;await dialog.dismiss();});
+  await page.setRequestInterception(true);
+  page.on('request',r=>r.url().startsWith(site.origin)||!/^https?:/.test(r.url())?r.continue():r.abort());
+  await page.goto(site.url,{waitUntil:'domcontentloaded'});
+  await page.evaluate(url=>{
+    const frame=document.createElement('iframe');
+    frame.id='dialog-test-frame';frame.sandbox='allow-scripts';
+    frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:99999';
+    frame.srcdoc='<body><button id="original">Open</button><script src="'+url+'hub/dialogs.js"></script></body>';
+    document.body.append(frame);
+  },site.origin+'/');
+  const frame=await (await page.waitForSelector('#dialog-test-frame')).contentFrame();
+  await frame.waitForFunction(()=>!!window.BoredDialogs);
+  await frame.evaluate(()=>{document.querySelector('#original').focus(); window.result=BoredDialogs.confirm('Remove saved items?');});
+  await frame.waitForSelector('dialog[open]');
+  await frame.click('dialog button[type="button"]');
+  assert.equal(await frame.evaluate(()=>window.result),false);
+  assert.equal(await frame.evaluate(()=>document.activeElement.id),'original');
+  await frame.evaluate(()=>{window.result=BoredDialogs.prompt('Name','Old');});
+  await frame.waitForSelector('dialog input');
+  await page.keyboard.type('New');
+  await page.keyboard.press('Enter');
+  assert.equal(await frame.evaluate(()=>window.result),'New');
+  await frame.evaluate(()=>{window.result=BoredDialogs.confirm('Continue?');});
+  await frame.waitForSelector('dialog[open]');
+  await page.keyboard.press('Escape');
+  assert.equal(await frame.evaluate(()=>window.result),false);
+  await frame.evaluate(()=>{window.result=BoredDialogs.alert('Error');});
+  await frame.waitForSelector('dialog[open]');
+  await frame.click('dialog button[type="submit"]');
+  assert.equal(await frame.evaluate(()=>window.result),true);
+  assert.equal(nativeDialogs,0);
+});

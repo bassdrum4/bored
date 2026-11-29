@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>if(!window.BoredDialogs)document.write('<script src="../../hub/dialogs.js"><\/script>');</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ticket to Ride</title>
 <style>
@@ -1065,9 +1066,9 @@ $("board").addEventListener("click", event => {
 $("deck").onclick = humanBlind;
 $("drawTickets").onclick = humanDrawTickets;
 $("rules").onclick = showRules;
-$("restart").onclick = () => {
+$("restart").onclick = async () => {
   if (state.turn === 0 && state.players.length && !state.finished) {
-    if (!window.confirm("Start a new game? The current one will be lost.")) return;
+    if (!await BoredDialogs.confirm("Start a new game? The current one will be lost.")) return;
   }
   showTitle();
 };

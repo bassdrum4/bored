@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>if(!window.BoredDialogs)document.write('<script src="../../hub/dialogs.js"><\/script>');</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Poké Gacha</title>
@@ -2601,7 +2602,7 @@ function tradeForm(form, i, step) {
     if (i === 0) trade.want = 0;
     return colUpdate();
   }
-  if (i === 2 && !step) { const h = prompt("Offer for one player (their handle), or empty for anyone:", trade.forHandle); if (h !== null) trade.forHandle = h.trim().slice(0, 40); return colUpdate(); }
+  if (i === 2 && !step) { return BoredDialogs.prompt("Offer for one player (their handle), or empty for anyone:", trade.forHandle).then(h => { if (h !== null) trade.forHandle = h.trim().slice(0, 40); colUpdate(); }); }
   if (i === 3 && !step && !form[3].off) return runTrade({ run: () => G.trades.post({ give: trade.give, want: trade.want, forHandle: trade.forHandle }) });
 }
 function tradesKey(e) {
