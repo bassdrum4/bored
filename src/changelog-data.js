@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1128,
+  "count": 1129,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1622728c","date":"2026-11-28","author":"bassdrum4","subject":"Replace archive word square with editable interlocking crossword"},
   {"sha":"961287ba","date":"2026-11-28","author":"bassdrum4","subject":"Award archive fragment for a carrier crash with Close enough message"},
   {"sha":"1b7736db","date":"2026-11-28","author":"bassdrum4","subject":"Move archive flight to carrier thirty kilometres north"},
   {"sha":"8a47fd11","date":"2026-11-28","author":"bassdrum4","subject":"Keep archive map marker undisclosed in the clue"},
