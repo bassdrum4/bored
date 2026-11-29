@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1113,
+  "count": 1116,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"60264c4d","date":"2026-11-28","author":"Daniel Lowe","subject":"Align Bad Influence flames with the lettering rather than the descenders"},
+  {"sha":"70fb6c62","date":"2026-11-28","author":"Daniel Lowe","subject":"Align Bad Influence flames with the lettering rather than the descenders"},
+  {"sha":"16919ed6","date":"2026-11-28","author":"Daniel Lowe","subject":"Align Bad Influence flames with the lettering rather than the descenders"},
   {"sha":"f847c1a2","date":"2026-11-28","author":"Daniel Lowe","subject":"Refresh cached stylesheet for crimson badge rollout"},
   {"sha":"e2774512","date":"2026-11-28","author":"Daniel Lowe","subject":"Expose badge name with username for accessible hover labels"},
   {"sha":"6b1bb98c","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
