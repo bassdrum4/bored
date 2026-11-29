@@ -6,10 +6,10 @@ test('fragments unlock sequentially; skipping, duplicates and wrong games cannot
   for(const [i,stage] of STAGES.entries()){
     assert.equal(advanceProgress(n,'wrong',stage.event),n);
     if(i+1<STAGES.length)assert.equal(advanceProgress(n,STAGES[i+1].game,STAGES[i+1].event),n);
-    n=advanceProgress(n,stage.game,stage.event);assert.equal(n,i+1);
+    n=advanceProgress(n,stage.game,stage.event);assert.equal(n,i<9?i+1:i+2);
     assert.equal(advanceProgress(n,stage.game,stage.event),n);
   }
-  assert.equal(ACCESS_KEY,'GAMEZERO0');assert.equal(normalizeProgress(11),0);
+  assert.equal(ACCESS_KEY,'GAMEZERO0XIV');assert.equal(normalizeProgress(15),0);
 });
 test('all twelve Game Zero sectors are solvable by actual legal moves',async()=>{
   const {ZERO_ROOMS,zeroRoom,zeroMove,zeroWon}=await import('../src/hub/game-zero.js');

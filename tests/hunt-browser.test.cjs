@@ -98,8 +98,13 @@ test('hunt opens, saves, accepts the chess opening and completes the local puzzl
   await page.evaluate(()=>{const q=document.querySelector('#q');q.value='nul';q.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.waitForFunction(()=>[...document.querySelectorAll('#grid button.card')].some(b=>b.textContent.includes('[NULL]')));
   const terminal=()=>page.evaluate(()=>[...document.querySelectorAll('#grid button.card')].find(b=>b.textContent.includes('[NULL]')).click());
-  await terminal();await progress(9);await dialog();await close();await terminal();await dialog();
-  await page.$eval('#hunt-dialog input',i=>i.value='GAMEZERO0');await page.$eval('#hunt-dialog form',f=>f.requestSubmit());await progress(10);await dialog();await close();
+  await terminal();await progress(9);await dialog();await close();
+  async function searchEntry(query,name){await page.evaluate(q=>{const f=document.querySelector('#q');f.value=q;f.dispatchEvent(new Event('input',{bubbles:true}));},query);await page.waitForFunction(n=>[...document.querySelectorAll('#grid button.card')].some(b=>b.textContent.includes(n)),{},name);await page.evaluate(n=>[...document.querySelectorAll('#grid button.card')].find(b=>b.textContent.includes(n)).click(),name);}
+  await searchEntry('echo','[ECHO]');await progress(11);await dialog();await close();
+  await page.evaluate(()=>[...document.querySelectorAll('#hunt-archive button')].find(b=>b.textContent==='RORRIM').click());await progress(12);await dialog();await close();
+  await searchEntry('signal','[SIGNAL]');await progress(13);await dialog();await close();
+  await searchEntry('nul','[NULL]');await dialog();
+  await page.$eval('#hunt-dialog input',i=>i.value='GAMEZERO0XIV');await page.$eval('#hunt-dialog form',f=>f.requestSubmit());await progress(14);await dialog();await close();
   await page.evaluate(()=>{const q=document.querySelector('#q');q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.waitForFunction(()=>[...document.querySelectorAll('#grid button.card')].some(b=>b.textContent.includes('Game Zero')));
   await page.evaluate(()=>[...document.querySelectorAll('#grid button.card')].find(b=>b.textContent.includes('Game Zero')).click());

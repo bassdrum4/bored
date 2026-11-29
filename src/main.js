@@ -1,6 +1,6 @@
 import './hub/dialogs.js';
 import { gameZeroHTML } from './hub/game-zero.js';
-import { initHunt, readHunt, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
+import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
 import {
   ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
@@ -345,7 +345,7 @@ const lobbyDeps = {
 };
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   const secretZero = slug === 'game-zero';
-  if (secretZero ? (readHunt() !== 10 || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
+  if (secretZero ? (!huntUnlocked() || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
   if (!activeSlug) {
     const from = origin || document.activeElement;
     // A caller that hands over the control it was launched from (the board's
@@ -1553,7 +1553,7 @@ function clearFavoriteGames() {
 // Forward, and links pasted into an already-open arcade tab.
 function syncGameFromHash() {
   const slug = location.hash.slice(1);
-  const valid = slug === 'game-zero' ? readHunt() === 10 : ORDER.some(([id]) => id === slug) || window.__boredAdminPreviewAllowed(slug);
+  const valid = slug === 'game-zero' ? huntUnlocked() : ORDER.some(([id]) => id === slug) || window.__boredAdminPreviewAllowed(slug);
   if (valid) {
     if (activeSlug !== slug) openGame(slug);
   } else if (activeSlug && !activeTogether) {
