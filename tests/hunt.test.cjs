@@ -11,19 +11,19 @@ test('fragments unlock sequentially; skipping, duplicates and wrong games cannot
   }
   assert.equal(ACCESS_KEY,'GAMEZERO0');assert.equal(normalizeProgress(11),0);
 });
-test('each Game Zero room is solvable by real legal moves',async()=>{
-  const {ROOMS,parseRoom,moveRoom,roomSolved}=await load();
-  for(const [i,rows] of ROOMS.entries()){
-    assert.ok(rows.every(r=>r.length===rows[0].length));
-    const start=parseRoom(rows),q=[start],seen=new Set();
-    let won=false;
+test('all twelve Game Zero sectors are solvable by actual legal moves',async()=>{
+  const {ZERO_ROOMS,zeroRoom,zeroMove,zeroWon}=await import('../src/hub/game-zero.js');
+  assert.equal(ZERO_ROOMS.length,12);
+  for(const [name,,rows] of ZERO_ROOMS){
+    const room=zeroRoom(rows),start=room.start,q=[start],seen=new Set();
+    assert.ok(rows.split('|').every(r=>r.length===room.w));
+    const key=s=>s.p+':'+s.cores.join(',')+':'+s.shards.join(',');
+    seen.add(key(start));let won=false;
     for(let j=0;j<q.length;j++){
-      const s=q[j],key=s.player+':'+[...s.boxes].sort((a,b)=>a-b).join(',');
-      if(seen.has(key))continue;seen.add(key);
-      if(roomSolved(s)){won=true;break;}
-      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=moveRoom(s,dx,dy);if(n!==s)q.push(n);}
+      const s=q[j];if(zeroWon(room,s)){won=true;break;}
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=zeroMove(room,s,dx,dy),k=key(n);if(!seen.has(k)){seen.add(k);q.push(n);}}
     }
-    assert.ok(won,'room '+(i+1)+' must be solvable');
+    assert.ok(won,name+' must be solvable');
   }
 });
 test('progress persists locally and cloud merge cannot roll it back',async()=>{

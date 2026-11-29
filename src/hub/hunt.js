@@ -174,32 +174,11 @@ export function renderHuntLibrary(grid,filter,category){
   let name,detail,action;
   if(n===0&&!filter){name='—';detail='An entry without a name.';action=()=>{if(completeHunt('library','start'))showFragment(1);};}
   else if((n===8||n===9)&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=()=>{if(n===8){completeHunt('library','terminal');showFragment(9);}else terminal();};}
-  else if(n===10&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Eight rooms. Discover the rules.';action=playZero;}
+  else if(n===10&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Restore the Archive across twelve sectors.';action=playZero;}
   if(!action)return;
   const row=make('div',undefined,'row'),card=make('button',undefined,'card'),art=make('span','0','preview');art.style.cssText='display:grid;place-items:center;background:#25251f;color:#bba46d;min-width:72px;font:38px monospace';
-  const content=make('span',undefined,'text');content.append(make('span',name,'name'),make('span',detail,'detail'));card.type='button';card.append(art,content);card.onclick=action;row.append(card);grid.append(row);
+  const content=make('span',undefined,'text');content.append(make('span',name,'name'),make('span',detail,'detail'));card.type='button';if(n===10)card.dataset.slug='game-zero';card.append(art,content);card.onclick=action;row.append(card);grid.append(row);
 }
 function terminal(){const d=modal('BORED RECOVERY TERMINAL');d.append(make('p',STAGES[8].next));const f=make('form'),input=make('input'),submit=make('button','Restore'),status=make('p');input.required=true;input.autocomplete='off';input.setAttribute('aria-label','Access key');submit.type='submit';f.append(input,submit,status);f.onsubmit=e=>{e.preventDefault();if(input.value.trim().toUpperCase()!==ACCESS_KEY){status.textContent='Key rejected. Check the Archive.';return;}if(completeHunt('library','unlock')){d.close();showFragment(10);}};d.append(f);}
 
-// Small, actual puzzle game. Push crates onto every target; later rooms use more crates.
-export const ROOMS=[
- ['#####','#@$.#','#####'],
- ['######','# @  #','# $  #','# .  #','######'],
- ['#######','#@    #','#  #  #','#  $. #','#######'],
- ['#######','#  .  #','#  $  #','#  #@ #','#     #','#######'],
- ['#######','#@    #','# $$  #','# ..  #','#######'],
- ['########','#  ..  #','#  $$  #','#    @ #','#      #','########'],
- ['########','#  .   #','#  $ # #','# @  $ #','#    . #','########'],
- ['#########','# .   . #','# $ # $ #','#   @   #','#   #   #','#########']
-];
-export function parseRoom(rows){const walls=new Set(),goals=new Set(),boxes=new Set();let player;const w=rows[0].length,h=rows.length;rows.forEach((r,y)=>[...r].forEach((c,x)=>{const i=y*w+x;if(c==='#')walls.add(i);if(c==='.')goals.add(i);if(c==='$')boxes.add(i);if(c==='@')player=i;}));return {w,h,walls,goals,boxes,player};}
-export function moveRoom(s,dx,dy){const x=s.player%s.w+dx,y=Math.floor(s.player/s.w)+dy;if(x<0||x>=s.w||y<0||y>=s.h)return s;const next=y*s.w+x;if(s.walls.has(next))return s;let boxes=s.boxes;if(boxes.has(next)){const bx=x+dx,by=y+dy,to=by*s.w+bx;if(bx<0||bx>=s.w||by<0||by>=s.h||s.walls.has(to)||boxes.has(to))return s;boxes=new Set(boxes);boxes.delete(next);boxes.add(to);}return {...s,boxes,player:next};}
-export const roomSolved=s=>[...s.goals].every(i=>s.boxes.has(i));
-function playZero(){if(readHunt()!==10)return;const d=modal('Game Zero');let room=0;try{room=Math.max(0,Math.min(ROOMS.length-1,Number(localStorage.getItem(HUNT_KEY+'.room'))||0));}catch{}let state=parseRoom(ROOMS[room]);const title=make('p'),board=make('div'),status=make('p'),buttons=make('div');board.style.cssText='display:grid;gap:2px;margin:12px auto;width:fit-content';buttons.style.cssText='display:flex;gap:8px;flex-wrap:wrap';d.append(title,board,status,buttons);
-  function draw(){title.textContent='ROOM '+String(room+1).padStart(2,'0')+' / '+ROOMS.length;board.style.gridTemplateColumns='repeat('+state.w+',min(8vw,36px))';board.replaceChildren();for(let i=0;i<state.w*state.h;i++){const c=make('span',i===state.player?'●':state.boxes.has(i)?'■':state.goals.has(i)?'◇':'');c.style.cssText='display:grid;place-items:center;aspect-ratio:1;background:'+(state.walls.has(i)?'#30332f':'#dedbd0')+';color:'+(state.goals.has(i)?'#9a741e':'#333')+';font:24px monospace';board.append(c);}}
-  function step(dx,dy){if(roomSolved(state))return;state=moveRoom(state,dx,dy);draw();if(roomSolved(state)){status.textContent=room===ROOMS.length-1?'All rooms recovered. Game Zero remembers you.':'Room recovered.';next.hidden=room===ROOMS.length-1;}}
-  for(const [label,dx,dy] of [['↑',0,-1],['←',-1,0],['↓',0,1],['→',1,0]]){const b=make('button',label);b.onclick=()=>step(dx,dy);buttons.append(b);}
-  const reset=make('button','Restart room');reset.onclick=()=>{state=parseRoom(ROOMS[room]);next.hidden=true;status.textContent='';draw();};buttons.append(reset);
-  const next=make('button','Next room');next.hidden=true;next.onclick=()=>{if(!roomSolved(state)||room>=ROOMS.length-1)return;room++;try{localStorage.setItem(HUNT_KEY+'.room',String(room));}catch{}reset.onclick();};buttons.append(next);
-  const key=e=>{const dir={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]}[e.key];if(dir){e.preventDefault();step(...dir);}};d.addEventListener('keydown',key);draw();d.focus();
-}
+function playZero(){if(readHunt()===10)callbacks.playZero?.();}

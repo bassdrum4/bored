@@ -1,4 +1,5 @@
 import './hub/dialogs.js';
+import { gameZeroHTML } from './hub/game-zero.js';
 import { initHunt, readHunt, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
 import {
   ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
@@ -343,7 +344,8 @@ const lobbyDeps = {
   openTogether: () => { closeGame({ force: true }); document.querySelector('#together-nav')?.click(); }
 };
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
-  if (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug)) return;
+  const secretZero = slug === 'game-zero';
+  if (secretZero ? (readHunt() !== 10 || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
   if (!activeSlug) {
     const from = origin || document.activeElement;
     // A caller that hands over the control it was launched from (the board's
@@ -391,7 +393,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   // F-14 now tracks its own genuine flight phases, actions, and mission
   // outcomes in Supabase. A second host session would double-count every
   // Bored-launched flight, so defer to the native game for this slug.
-  if (slug !== 'f-14') analytics.start(slug, { source: multiplayer ? 'together' : launchSource, daily: !!challenge, external: !!external, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
+  if (slug !== 'f-14' && !secretZero) analytics.start(slug, { source: multiplayer ? 'together' : launchSource, daily: !!challenge, external: !!external, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
   // The first time a player opens Poké Gacha, the wallet starts earning and
   // pays the capped backpay for what they had already done.
   if (slug === 'poke-gacha' && !multiplayer) {
@@ -401,12 +403,12 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if ((slug === 'poke-gacha' || slug === 'shotgun-roulette') && !multiplayer) offerBeginnerPackage();
   // Hidden admin previews are intentionally absent from ORDER. Keep them out
   // of Jump Back In, where shelfGame requires public catalog metadata.
-  if (!adminPreview) {
+  if (!adminPreview && !secretZero) {
     recentGames = [slug, ...recentGames.filter(id => id !== slug)].slice(0, 4);
     saveLibrary();
     renderRecent();
   }
-  const name = ADMIN_PREVIEWS[slug] || ORDER.find(([id]) => id === slug)[1];
+  const name = secretZero ? 'Game Zero' : ADMIN_PREVIEWS[slug] || ORDER.find(([id]) => id === slug)[1];
   gameFrame.title = name;
   $('#challenge-progress').hidden = !challenge;
   $('#hint').hidden = !!challenge;
@@ -434,7 +436,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     showHint(external ? 'Internet required · use All games to return' :
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
-    const native = NEW_GAMES.includes(slug);
+    const native = secretZero || NEW_GAMES.includes(slug);
     const paint = source => {
       // The player may have left, or opened another game, while this one was on
       // its way. Dropping the response keeps a late document from painting over
@@ -510,7 +512,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // A blank white rectangle reads as "broken" while the document is in flight.
     gameFrame.srcdoc = native ? '' : frameStandIn('Loading ' + name + '…', 'Downloading the game.');
     if (native) {
-      try { paint(nativeHTML(slug)); } catch (error) { fail(error); }
+      try { paint(secretZero ? gameZeroHTML() : nativeHTML(slug)); } catch (error) { fail(error); }
     } else loadGameDocument(slug).then(paint).catch(fail);
   }
 
@@ -583,7 +585,7 @@ function closeGame({ force = false } = {}) {
   activeSlug = null;
   activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
-  if (location.hash && (ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
+  if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   const together = activeTogether;
@@ -1415,7 +1417,7 @@ function bootStep(label, run) {
 }
 bootStep('player storage', () => activatePlayerStorage(activePlayerId() ? 'user:' + activePlayerId() : 'guest'));
 bootStep('library state', loadLibrary);
-bootStep('hunt', () => initHunt({changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
+bootStep('hunt', () => initHunt({playZero: () => openGame('game-zero'), changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
 bootStep('daily challenge', renderDaily);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
@@ -1551,7 +1553,7 @@ function clearFavoriteGames() {
 // Forward, and links pasted into an already-open arcade tab.
 function syncGameFromHash() {
   const slug = location.hash.slice(1);
-  const valid = ORDER.some(([id]) => id === slug) || window.__boredAdminPreviewAllowed(slug);
+  const valid = slug === 'game-zero' ? readHunt() === 10 : ORDER.some(([id]) => id === slug) || window.__boredAdminPreviewAllowed(slug);
   if (valid) {
     if (activeSlug !== slug) openGame(slug);
   } else if (activeSlug && !activeTogether) {
