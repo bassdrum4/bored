@@ -154,6 +154,6 @@ test('hunt discoveries go to currently connected players once and never replay',
   const duplicate=await f.post({...f.account,mode:'hunt',clue:6});
   assert.equal(duplicate.status,200);
   assert.equal((await (await f.post({...f.guest,mode:'poll'})).json()).hunt,undefined);
-  const invalid=await f.post({...f.account,mode:'hunt',clue:11});assert.equal(invalid.status,400);
+  const invalid=await f.post({...f.account,mode:'hunt',clue:14});assert.equal(invalid.status,400);
   const offline=await f.post({...f.other,mode:'hunt',clue:1});assert.equal(offline.status,400);
 });

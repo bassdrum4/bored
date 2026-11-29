@@ -12,7 +12,7 @@ export function showRecordToast(record) {
   displayToast(record.id,'New #1 on '+game.name,record.handle+' · '+formatScore(record.value,game),record.handle);
 }
 export function showHuntToast(hunt){
-  if(active||document.hidden||!hunt||typeof hunt.id!=='string'||seen.has(hunt.id)||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||hunt.clue<1||hunt.clue>10)return;
+  if(active||document.hidden||!hunt||typeof hunt.id!=='string'||seen.has(hunt.id)||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||hunt.clue<1||hunt.clue>13)return;
   displayToast(hunt.id,'Discovery',hunt.handle+' found Clue '+['','I','II','III','IV','V','VI','VII','VIII','IX','X'][hunt.clue],hunt.handle);
 }
 function displayToast(id,title,message,handle){

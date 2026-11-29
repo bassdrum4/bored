@@ -124,7 +124,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     let s=sessions.get(m.sid);
     if(s&&(s.identity.id!==identity.id||s.identity.guest!==identity.guest||s.identity.observer!==identity.observer)){reply(res,403,{t:'err'},origin);return;}
     if(m.mode==='hunt'){
-      if(!s?.connection||identity.observer||!Number.isInteger(m.clue)||m.clue<1||m.clue>10){reply(res,400,{t:'err'},origin);return;}
+      if(!s?.connection||identity.observer||!Number.isInteger(m.clue)||m.clue<1||m.clue>13){reply(res,400,{t:'err'},origin);return;}
       const key=(identity.guest?'g:':'a:')+identity.id, now=Date.now();
       const prev=huntSeen.get(key)||{mask:0,at:0};
       const bit=1<<(m.clue-1);

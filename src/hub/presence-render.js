@@ -80,7 +80,7 @@ export function mountRenderPresence(){
   window.addEventListener('bored:hunt-discovery',e=>{
     if(!eligible||!ready||visible!==true||!sid||!lastCredentials||!controller||document.hidden)return;
     const clue=e.detail;
-    if(!Number.isInteger(clue)||clue<1||clue>10)return;
+    if(!Number.isInteger(clue)||clue<1||clue>13)return;
     void fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...lastCredentials,sid,mode:'hunt',clue}),cache:'no-store'}).catch(()=>{});
   });
   function cancel(){
