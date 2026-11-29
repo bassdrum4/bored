@@ -33,12 +33,15 @@ export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
 // The NEW badge: newest first, four at most. A new game joins the front and the
 // oldest falls off. NEW_GAMES above is a different list (games built into
 // arcade.js), so do not use one for the other.
-export const FRESH_GAMES = ["duck-life-3", "relic-song", "battleship", "squaretato"];
+// Collection pages participate in release rotation without becoming playable payloads.
+export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
+export const FRESH_GAMES = ["poke-center", "duck-life-3", "relic-song", "battleship"];
 // When each game first arrived. `games:add` stamps each release here.
 // Popular promotes the FRESH_GAMES list above its weekly rankings.
 // Temporary editorial pin, expiring at midnight Detroit time November 25.
 export const FEATURED_UNTIL = Object.freeze({ crossword: '2026-11-25T05:00:00Z' });
 export const LAUNCHED = {
+  "poke-center": "2026-11-29",
   "duck-life-3": "2026-11-27",
   "relic-song": "2026-11-27",
   "battleship": "2026-11-25",
