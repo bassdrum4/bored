@@ -68,14 +68,14 @@ export function huntFrameHead(config,token){return config?'<script>('+installHun
 const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
 let callbacks={};
 export function initHunt(options){callbacks=options;renderArchive();}
-export function completeHunt(game,event){
+export function completeHunt(game,event,crashed=false){
   const old=readHunt(),next=advanceProgress(old,game,event);if(next===old)return false;
   storeHunt(next);renderArchive();callbacks.changed?.();callbacks.announce?.(next);
-  if(game!=='library')showFragment(next);
+  if(game!=='library')showFragment(next,game==='f-14'&&crashed===true);
   return true;
 }
 function modal(title){document.getElementById('hunt-dialog')?.remove();const d=make('dialog');d.id='hunt-dialog';d.style.cssText='max-width:min(540px,92vw);max-height:88vh;overflow:auto;background:#f5f2ea;color:#29251e;border:1px solid #b8ad95;border-radius:12px;padding:24px;font:15px/1.5 system-ui;z-index:2147483646';const close=make('button','Close');close.style.cssText='float:right';close.onclick=()=>d.close();d.append(close,make('h2',title));d.addEventListener('close',()=>d.remove(),{once:true});(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(d);d.showModal();return d;}
-function showFragment(n){const d=modal('Fragment '+ROMAN[n]);if(STAGES[n-1].fragment){const s=make('p',STAGES[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',STAGES[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
+function showFragment(n,crashed=false){const d=modal('Fragment '+ROMAN[n]);if(crashed)d.append(make('p','Close enough.'));if(STAGES[n-1].fragment){const s=make('p',STAGES[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',STAGES[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
 export function renderArchive(){
   const panels=document.querySelector('#settings .settings-panels');if(!panels)return;
   let panel=document.getElementById('hunt-archive');const n=readHunt();
