@@ -63,6 +63,16 @@
   .say { margin: 8px 0 12px; display: flex; gap: 14px; align-items: center; min-height: 64px }
   .say img { flex: none }
   .say p { max-width: 900px; color: var(--ink) }
+  .say button { flex: none; margin-left: auto }
+  .say button + button { margin-left: 0 }
+  /* The region switcher, by the title. A locked region still opens: its map says what unlocks it. */
+  .regions { display: flex; gap: 4px; align-self: center; margin-left: 14px }
+  .regions button { font-size: 12px; padding: 2px 10px; letter-spacing: .12em; text-transform: uppercase }
+  .regions button.lock { color: var(--faint) }
+  .regions button.on { background: var(--ink); color: var(--bg) }
+  #story .card { width: 680px }
+  #story .lines p { margin: 0 0 10px }
+  #story .lines b { font-weight: 500; color: var(--gold) }
   /* The song itself: four verses on one staff, filled in as they come back. */
   .verses { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--rule); height: 22px; margin-bottom: 10px; border-radius: 3px; overflow: hidden }
   .verses span { border-right: 1px solid var(--rule); font-size: 11px; letter-spacing: .1em; text-align: center; line-height: 20px; color: var(--dim) }
@@ -103,6 +113,7 @@
   .gym.thawed::after { opacity: 0 }
   .gym.locked > * { opacity: .4 }
   .finale { margin-top: 10px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px }
+  .finale.two { grid-template-columns: 2fr 1fr }
   /* Champion Blue's card: twice a gym's width, in gold. */
   .gym.champ { border-color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 216, 102, .35) }
   .gym.champ h2 { color: var(--gold) }
@@ -367,12 +378,12 @@
   <!-- The map: Kanto's four gyms, the finale, and the hidden tracks. -->
   <section class="screen" id="map">
     <div class="hud caps">
-      <h1 style="text-transform:none;letter-spacing:0">Relic Song</h1><span class="grow"></span>
+      <h1 style="text-transform:none;letter-spacing:0">Relic Song</h1><span class="seg regions" id="m-regions"></span><span class="grow"></span>
       <span>Tokens <b id="m-coins">—</b></span><span>Badges <b id="m-badges">0/4</b></span><span>Total <b id="m-total">0</b></span>
       <span id="m-test" hidden><b>Test mode</b></span>
       <button id="b-opts" type="button">Options</button>
     </div>
-    <div class="say"><img id="say-img" alt=""><p id="say-text"></p><button id="b-lesson" type="button" hidden>Meloetta's Lesson</button></div>
+    <div class="say"><img id="say-img" alt=""><p id="say-text"></p><button id="b-lesson" type="button" hidden>Meloetta's Lesson</button><button id="b-story" type="button">Story</button></div>
     <div class="verses" id="verses"></div>
     <div class="gyms" id="gyms"></div>
     <div class="finale" id="finale"></div>
@@ -486,6 +497,9 @@
     <div class="btns"><button id="rm-ok" type="button">OK (Enter)</button></div></div></div>
 
   <!-- The sound test: music only, for reviewing songs. -->
+  <!-- The story so far in the region on the map, to reread. -->
+  <div class="over" id="story" hidden><div class="card"><h2 id="story-title">Story</h2><div class="lines" id="story-lines"></div>
+    <div class="btns"><button id="story-ok" type="button">Close (Enter)</button></div></div></div>
   <div class="over" id="sound" hidden><div class="card"><h2>Sound test</h2>
     <div class="now"><span id="st-now" class="dim">Pick a song. Music only, no notes. Hold Shift to hear its hitsound on the beat.</span><span>Arrangement <span class="seg" id="st-diff"><button type="button" data-v="ez">EZ</button> <button type="button" data-v="hd">HD</button> <button type="button" data-v="in">IN</button> <button type="button" data-v="at">AT</button></span></span></div>
     <div class="list"><table><tbody id="st-list"></tbody></table></div>
@@ -715,7 +729,7 @@ const keepOpts = () => writeJSON(OPTS_KEY, opts);
 let save = null;
 const slotKey = () => opts.test ? TEST_KEY : SAVE_KEY;
 function loadSave() {
-  save = Object.assign({ best: {}, badges: {} }, readJSON(slotKey()) || {});
+  save = Object.assign({ best: {}, badges: {}, champs: {} }, readJSON(slotKey()) || {});
   // Phigros scoring (save.ranks 2): every stored best re-ranked once, from its judgment counts if it kept them,
   // else its score under the new cutoffs. A best that was a clear stays at least a C. Tokens are never taken back.
   if (save.ranks !== 2) {
@@ -734,6 +748,12 @@ function storyCleared() {
   return { y1: !!c[1], y2: !!c[2] };
 }
 const eggs = () => readJSON(EGG_KEY) || {};
+// Poké Idle's real saves (classic and Story), read-only, for the hidden tracks.
+const idleSaves = () => ["bored.poke-idle.save", STORY_KEY].map(readJSON).filter(s => s && typeof s === "object");
+// Red beaten on Mt. Silver: Story's Year 1 epilogue (or any year cleared since).
+function idleRed() { const s = readJSON(STORY_KEY), st = (s && s.story) || {}, c = st.cleared || {}; return !!(st.epilogue || c[1] || c[2] || c[3]); }
+// A shiny owned in Poké Idle: in a box, or among the lifetime shinies a prestige keeps.
+const idleShiny = () => idleSaves().some(s => Object.values(s.box || {}).some(b => b && b.shiny) || Object.keys(s.lifeShiny || {}).length > 0);
 
 /* ── The synth ─────────────────────────────────────────────────────────── */
 // Voices are pulse waves (12.5/25/50% duty), triangle, a sawtooth for Lt.
@@ -1001,7 +1021,15 @@ const DRUMS = {
   // The type styles' drums.
   z: w => { noise(w, 0.06, 0.16, 3200, "bandpass"); tone("click", 91, w, 0.03); tone("click", 97, w + 0.004, 0.02); },   // a metal clang
   w: w => { noise(w, 0.03, 0.05, 9500); tone("chime", 108, w, 0.02); },                                         // a sparkle
-  b: w => { noise(w, 0.08, 0.3, 900, "bandpass"); kick(w, false); }                                             // a punch: snare body on a kick
+  b: w => { noise(w, 0.08, 0.3, 900, "bandpass"); kick(w, false); },                                            // a punch: snare body on a kick
+  // The wind on a summit: a slow swell of low filtered noise over a bar, rising and falling. Never charted.
+  W: w => {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = "bandpass"; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(380, w); f.frequency.linearRampToValueAtTime(900, w + 0.9); f.frequency.linearRampToValueAtTime(420, w + 1.9);
+    g.gain.setValueAtTime(0.0001, w); g.gain.linearRampToValueAtTime(0.09, w + 0.8); g.gain.linearRampToValueAtTime(0.0001, w + 1.9);
+    s.connect(f); f.connect(g); g.connect(master); s.start(w, Math.random() * 0.5); s.stop(w + 2);
+  }
 };
 
 /* ── Writing songs ─────────────────────────────────────────────────────── */
@@ -1052,6 +1080,9 @@ const STYLES = {
               layer: { tick: "c", fast: "c", kick: "K", snare: "t", bass: "low", pluck: "low", octave: 0 } },
   plain:    { lead: "voice", bass: "bass", bassRun: "oneThree", drums: {},
               layer: { tick: "r", fast: "q", kick: "k", snare: "s", pluck: "pluck", octave: 24 } },
+  // Silent Summit: no melody, no bass. Deep drums, toms, and the wind (W) on every bar.
+  summit:   { lead: "voice", bass: "low", bassRun: "none", drums: { K: [0], W: [0] },
+              layer: { tick: "c", fast: "c", kick: "K", snare: "t", bass: "low", pluck: "low", octave: 0 } },
   // Sssssssnakes: rattles, and low plucks.
   snake:    { lead: "hiss", bass: "sqbass", bassRun: "eighths", drums: { k: [0, 8], s: [4, 12], m: "all" },
               layer: { tick: "x", fast: "x", kick: "k", snare: "s", pluck: "low", octave: 0 } }
@@ -1142,7 +1173,18 @@ const typeOf = song => song.type || (song.gym != null && GYMS[song.gym] ? GYMS[s
    song's last section (a part with motif: true). The true final Relic Song is all nine in order
    (finalVerses()). Kanto's is the finale's opening hook, so it fits the song it came from. */
 const KANTO_MOTIF = { lead: "e5 - - g5 a5 - b5 - | a5 - g5 - e5 - - - | d5 - e5 - g5 - - a5 | b5 - a5 - g5 - - -", chords: "Em C G D", key: "Em" };
-const REGIONS = [{ id: "kanto", name: "Kanto", gyms: [0, 1, 2, 3], verse: KANTO_MOTIF }];
+// Johto's: Lance has guarded it since the night the song shattered over the Indigo Plateau. It ends on the
+// dominant, so it hands on to the next region's.
+const JOHTO_MOTIF = { lead: "a4 - d5 - e5 - f#5 - | e5 - d5 - b4 - - - | g4 - b4 - d5 - e5 - | f#5 - e5 - - - . .", chords: "D Bm G A", key: "D" };
+// A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
+// opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
+// done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
+const REGIONS = [
+  { id: "kanto", name: "Kanto", gyms: [0, 1, 2, 3], verse: KANTO_MOTIF, champ: "Blue" },
+  { id: "johto", name: "Johto", gyms: [5, 6, 7, 8], verse: JOHTO_MOTIF, champ: "Lance", after: "kanto",
+    champLine: "All four bars of Johto's verse! Lance is waiting at the Indigo Plateau. He's kept the last of it safe since the night my song fell apart.",
+    done: "Two verses back, seven to go. Every one I get back, I remember a little more of how the rest goes." }
+];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 const regionOf = song => REGIONS.find(r => r.id === (song.region || (song.gym != null || song.final ? "kanto" : ""))) || null;
 const finalVerses = () => REGIONS.map(r => r.verse);
@@ -1388,7 +1430,7 @@ const SONGS = [
   // line again), the last hook a tone up, and Kanto's whole verse as the last section.
   { id: "champion-blue", region: "kanto", key: "G", band: true, champion: true, boss: true, at: true, title: "Sky Over Indigo", bpm: 128, bar: 4,
     roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], h: "off", t: [3, 5, 6, 7] }, arpRun: "sparse", bassRun: "oneThree",
-    style: "Normal/Flying", type: "Normal", art: 18, foe: { num: 18, name: "Blue's Pidgeot", types: ["Normal", "Flying"] }, line: "auto",
+    style: "Normal/Flying", type: "Normal", art: 18, place: "Indigo Plateau", foe: { num: 18, name: "Blue's Pidgeot", types: ["Normal", "Flying"] }, line: "auto",
     parts: { I: { lead: "g4 - - - d5 - - - | g4 - b4 - d5 - . .", chords: "G D" },
              H: { lead: "g4 - b4 - d5 - g5 - | f#5 - e5 - d5 - - - | e5 - c5 - a4 - d5 - | b4 - - - . . . .", chords: "G D C G" },
              A: { lead: "b4 - b4 - d5 - e5 - | d5 - b4 - a4 - - - | c5 - c5 - e5 - g5 - | f#5 - - - d5 - - -", chords: "G D C D", style: "Rock", hint: "bass" },
@@ -1499,7 +1541,176 @@ const SONGS = [
              B: { lead: "e5 - - - b4 - - - . . . . . . . . | d5 - - - a4 - - - . . . . . . . .",
                   answer: ". . . . . . . . g4 a4 b4 - a4 g4 f#4 - | . . . . . . . . f#4 g4 a4 - b4 - - -", chords: "Em D" },
              O: { lead: "b4 - - - a4 - - - g4 - - - f#4 - - - | e4 - - - - - - - - - - - - - . .", chords: "B Em" } },
-    form: "I H A H B H relic A H B H O", note: "Eight beats a bar. Count the s's in Sssssssnakes." }
+    form: "I H A H B H relic A H B H O", note: "Eight beats a bar. Count the s's in Sssssssnakes." },
+
+  // ── Johto ── Band songs (docs/relic-song-songs.md): one arrangement on every difficulty, charted from
+  // what it plays. Each gym's songs are in its type's style; its parts set the drums, bass and arp runs.
+  // ── Bugsy, Azalea Gym (Bug) ──
+  { id: "azalea-hive", region: "johto", key: "Em", band: true, gym: 5, title: "Azalea Hive", bpm: 152, bar: 4, style: "Bug",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "e5 - b4 - e5 - g5 - | b5 - a5 - g5 - . .", chords: "Em B" },
+             H: { lead: "e5 - g5 - b5 - a5 - | f#5 - e5 - d5 - - - | g5 - f#5 - a5 - b5 - | a5 - g5 - f#5 - - -", chords: "Em D Em B" },
+             A: { lead: "b4 - e5 - d5 - e5 - | c5 - b4 - a4 - - - | a4 - c5 - e5 - d5 - | b4 - g4 - b4 - - -", chords: "Em Am D G", hint: "arp" },
+             B: { lead: "e5 - g5 - b5 - . . | d5 - f#5 - a5 - . . | c5 - e5 - g5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d#5", chords: "Em D C B" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "ilex-forest-buzz", region: "johto", key: "Am", band: true, gym: 5, title: "Ilex Forest Buzz", bpm: 160, bar: 4, style: "Bug",
+    ezBusy: 99, tune: { ez: { step: 0.18 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "a4 - e5 - a5 - e5 - | c5 - d5 - e5 - . .", chords: "Am E" },
+             H: { lead: "a4 - c5 e5 a5 - g5 - | e5 - d5 c5 b4 - - - | g4 - b4 d5 g5 - f5 - | e5 - d5 - c5 - b4 -", chords: "Am Em G E" },
+             A: { lead: "c5 - e5 - d5 - c5 - | b4 - c5 - d5 - - - | e5 - f5 - e5 - d5 - | c5 - b4 - a4 - - -", chords: "Am G Dm Am", hint: "arp" },
+             B: { lead: "a4 - c5 - e5 - . . | g4 - b4 - d5 - . . | f4 - a4 - c5 - . . | e4 - g#4 - b4 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . e5 d5", chords: "Am G F E" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E Am" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Scyther: the line slashes side to side, and zig-zags in the second half. Johto's first boss, so EZ and HD
+  // only get slow snaps (no flips); IN gets the fast ones.
+  { id: "scyther-slash", region: "johto", key: "F#m", band: true, gym: 5, boss: true, title: "Scyther Slash", bpm: 164, bar: 4, style: "Bug",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f#4 - c#5 - f#5 - c#5 - | a4 - b4 - c#5 - . .", chords: "F#m C#" },
+             H: { lead: "f#5 - e5 f#5 a5 - g#5 - | f#5 - e5 - c#5 - e5 - | d5 - c#5 d5 e5 - f#5 - | e5 d5 c#5 - b4 - c#5 -", chords: "F#m A D C#" },
+             A: { lead: "a4 - b4 - c#5 - e5 - | d5 - c#5 - b4 - g#4 - | a4 - c#5 - f#5 - e5 - | d5 - c#5 - b4 - - -", chords: "D E F#m Bm", hint: "arp" },
+             B: { lead: "c#5 - f#5 - a5 - . . | b4 - e5 - g#5 - . . | a4 - d5 - f#5 - . . | g#4 - c#5 - f5 - . .",
+                  answer: ". . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d5 | . . . . . . c#5 d5", chords: "F#m E D C#" },
+             C: { lead: "f#5 e5 f#5 - a5 - f#5 - | e5 d5 e5 - g#5 - e5 - | d5 c#5 d5 - f#5 - d5 - | c#5 - f5 - g#5 - - -", chords: "F#m E D C#" },
+             O: { lead: "c#5 - b4 - a4 - g#4 - | f#4 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H A H relic C H B H A C H O", line: "auto" },
+
+  // ── Whitney, Goldenrod Gym (Normal) ──
+  { id: "goldenrod-radio", region: "johto", key: "C", band: true, gym: 6, title: "Goldenrod Radio", bpm: 118, bar: 4, style: "Normal",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "off" },
+    parts: { I: { lead: "c5 - e5 - g5 - e5 - | c5 d5 e5 - g5 - . .", chords: "C G" },
+             H: { lead: "e5 - g5 e5 c6 - g5 - | a5 g5 f5 - e5 - c5 - | f5 - a5 - g5 e5 c5 - | d5 - e5 - d5 - - -", chords: "C F C G" },
+             A: { lead: "c5 d5 e5 - c5 - e5 - | d5 e5 f5 - d5 - f5 - | e5 f5 g5 - e5 - c5 - | d5 c5 b4 - g4 - - -", chords: "C Dm C G", hint: "arp" },
+             B: { lead: "a4 - c5 - e5 - . . | b4 - d5 - f5 - . . | c5 - e5 - g5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . c6 b5 | . . . . . . a5 g5", chords: "Am G C G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G C" } },
+    form: "I H A H B H A H B H O" },
+  { id: "department-store-rush", region: "johto", key: "G", band: true, gym: 6, title: "Department Store Rush", bpm: 128, bar: 4, style: "Normal",
+    ezBusy: 99, roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.22 } }, drums: { k: [0], s: [4], h: "off" },
+    parts: { I: { lead: "g4 - b4 - d5 - g5 - | f#5 - e5 - d5 - . .", chords: "G D" },
+             H: { lead: "g5 - f#5 g5 e5 - d5 - | e5 d5 b4 - g4 - b4 - | c5 - d5 e5 g5 - e5 - | f#5 e5 d5 - a4 - - -", chords: "G Em C D" },
+             A: { lead: "b4 c5 d5 - b4 - g4 - | c5 d5 e5 - c5 - a4 - | b4 c5 d5 - g5 - f#5 - | e5 - d5 - c5 - b4 -", chords: "G Am G C", hint: "arp" },
+             B: { lead: "d5 - g5 - b5 - . . | c5 - e5 - g5 - . . | b4 - d5 - g5 - . . | a4 - d5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . . . e5 d5 | . . . . . . e5 f#5", chords: "G C G D" },
+             O: { lead: "a4 - c5 - f#5 - d5 - | g5 - - - - - . .", chords: "D G" } },
+    form: "I H A H B H A H B H A H O" },
+  // Miltank's Rollout: after the break the line rolls round and round, a little faster every bar.
+  { id: "miltank-rollout", region: "johto", key: "D", band: true, gym: 6, boss: true, title: "Miltank Rollout", bpm: 124, bar: 4, style: "Normal",
+    ezBusy: 99, roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 } }, drums: { k: [0], s: [4], h: "off" }, arpRun: "up8", bassRun: "oneThree",
+    parts: { I: { lead: "d5 - f#5 - a5 - f#5 - | d5 e5 f#5 - a5 - . .", chords: "D A" },
+             H: { lead: "d5 f#5 a5 f#5 d5 f#5 a5 - | g5 b5 a5 g5 f#5 g5 a5 - | e5 f#5 g5 a5 b5 a5 d6 - | c#6 b5 a5 g5 e5 - - -", chords: "D G Em A" },
+             A: { lead: "a4 b4 d5 b4 a4 b4 d5 - | e5 d5 b4 d5 e5 d5 b4 - | c#5 d5 e5 c#5 a4 c#5 e5 - | f#5 e5 d5 c#5 d5 - - -", chords: "D Em A D", hint: "arp" },
+             B: { lead: "f#5 - a5 - d6 - . . | e5 - g5 - c#6 - . . | d5 - f#5 - b5 - . . | c#5 - e5 - a5 - . .",
+                  answer: ". . . . . . b5 a5 | . . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 g5", chords: "D A Bm A" },
+             C: { lead: "d6 c#6 d6 b5 a5 b5 a5 - | b5 a5 b5 g5 f#5 g5 f#5 - | g5 f#5 g5 e5 d5 e5 d5 - | e5 f#5 g5 a5 b5 c#6 d6 -", chords: "Bm G Em A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H relic C H B H C H O", line: "auto" },
+
+  // ── Morty, Ecruteak Gym (Ghost) ──
+  { id: "ecruteak-lanterns", region: "johto", key: "Bm", band: true, gym: 7, title: "Ecruteak Lanterns", bpm: 96, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 4], s: [2, 6], H: [5] },
+    parts: { I: { lead: "b4 - d5 - f#5 - d5 - | b4 c#5 d5 - f#5 - . .", chords: "Bm F#" },
+             H: { lead: "f#5 e5 d5 - e5 - f#5 - | g5 f#5 e5 - c#5 - e5 - | d5 c#5 b4 - c#5 - d5 - | a#4 b4 c#5 - f#5 - - -", chords: "Bm A G F#" },
+             A: { lead: "d5 e5 f#5 - d5 - b4 - | g5 f#5 e5 - g5 - e5 - | e5 d5 c#5 - e5 - c#5 - | d5 c#5 b4 - f#4 - - -", chords: "Bm Em A Bm", hint: "bass" },
+             B: { lead: "b4 - d5 - f#5 - . . | c#5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | c#5 - e5 - f#5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . e5 c#5", chords: "Bm A D F#" },
+             O: { lead: "c#5 - a#4 - f#4 - a#4 - | b4 - - - - - . .", chords: "F# Bm" } },
+    form: "I H A H B H A H B H O" },
+  { id: "burned-tower", region: "johto", key: "Em", band: true, gym: 7, title: "Burned Tower", bpm: 104, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 4], s: [2, 6], H: [5] },
+    parts: { I: { lead: "e4 - g4 - b4 - e5 - | d#5 - b4 - f#4 - . .", chords: "Em B" },
+             H: { lead: "e5 d#5 e5 - g5 - b4 - | c5 b4 a4 - c5 - e5 - | d#5 e5 f#5 - b4 - d#5 - | e5 - b4 - g4 - - -", chords: "Em Am B Em" },
+             A: { lead: "g4 a4 b4 - g4 - e4 - | a4 b4 c5 - a4 - e5 - | d#5 c5 b4 - a4 - g4 - | f#4 g4 a4 - b4 - - -", chords: "Em Am B B", hint: "bass" },
+             B: { lead: "e4 - g4 - b4 - . . | a4 - c5 - e5 - . . | b4 - d#5 - f#5 - . . | e5 - g5 - b4 - . .",
+                  answer: ". . . . . . a4 g4 | . . . . . . d5 c5 | . . . . . . e5 d#5 | . . . . . . c5 b4", chords: "Em Am B Em" },
+             O: { lead: "b4 - d#5 - f#5 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H B H O" },
+  // Gengar: the line fades out into the dark and teleports back in, and in the last stretch notes come from both sides.
+  { id: "gengar-nightshade", region: "johto", key: "Gm", band: true, gym: 7, boss: true, title: "Gengar Nightshade", bpm: 108, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.16 }, ez: { step: 0.25 } }, drums: { K: [0, 3, 4], s: [2, 6], H: [5] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
+    parts: { I: { lead: "g4 - bb4 - d5 - g5 - | f#5 - d5 - a4 - . .", chords: "Gm D" },
+             H: { lead: "g5 f#5 g5 - bb5 - g5 - | a5 g5 f#5 - d5 - f#5 - | g5 f5 eb5 - d5 - c5 - | bb4 c5 d5 - f#5 - - -", chords: "Gm D Cm D" },
+             A: { lead: "d5 eb5 d5 - c5 - bb4 - | a4 bb4 c5 - a4 - f#4 - | g4 a4 bb4 - c5 - d5 - | eb5 d5 c5 - bb4 - a4 -", chords: "Gm D Gm Cm", hint: "bass" },
+             B: { lead: "g4 - bb4 - d5 - . . | a4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | a4 - c5 - f#5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . d5 c5", chords: "Gm F Bb D" },
+             C: { lead: "bb5 a5 g5 - a5 - f#5 - | g5 f5 eb5 - f5 - d5 - | eb5 d5 c5 - d5 - bb4 - | a4 bb4 c5 - d5 - - -", chords: "Gm Eb Cm D" },
+             O: { lead: "f#4 - a4 - d5 - a4 - | g4 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H relic C H B H O", line: "auto" },
+
+  // ── Clair, Blackthorn Gym (Dragon) ──
+  { id: "blackthorn-peaks", region: "johto", key: "Dm", band: true, gym: 8, title: "Blackthorn Peaks", bpm: 136, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0], s: [2, 6], h: "all" },
+    parts: { I: { lead: "d4 - a4 - d5 - a4 - | f4 - g4 - a4 - . .", chords: "Dm A" },
+             H: { lead: "d5 - a4 d5 f5 - e5 - | d5 c#5 d5 - a4 - - - | bb4 - d5 f5 a5 - g5 - | f5 - e5 - c#5 - e5 -", chords: "Dm A Bb A" },
+             A: { lead: "a4 bb4 a4 - g4 - f4 - | e4 f4 g4 - e4 - a4 - | d4 e4 f4 - a4 - d5 - | c#5 - a4 - e4 - - -", chords: "Dm A Dm A", hint: "arp" },
+             B: { lead: "d5 - f5 - a5 - . . | c5 - e5 - g5 - . . | bb4 - d5 - f5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . e5 d5 | . . . . . . f5 g5", chords: "Dm C Bb A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H B H A H O" },
+  { id: "dragons-den", region: "johto", key: "Cm", band: true, gym: 8, title: "Dragon's Den", bpm: 144, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0], s: [2, 6], h: "all" },
+    parts: { I: { lead: "c5 - g4 - c5 - eb5 - | g5 - f5 - eb5 - . .", chords: "Cm G" },
+             H: { lead: "c5 eb5 g5 - eb5 - g5 - | ab5 g5 f5 - c5 - f5 - | eb5 d5 c5 - b4 - d5 - | c5 - g4 - c5 - - -", chords: "Cm Fm G Cm" },
+             A: { lead: "g5 f5 eb5 - f5 - g5 - | d5 c5 b4 - d5 - g4 - | c5 d5 eb5 - f5 - g5 - | ab5 g5 f5 - d5 - b4 -", chords: "Cm G Cm G", hint: "arp" },
+             B: { lead: "eb5 - g5 - c6 - . . | d5 - f5 - bb5 - . . | c5 - eb5 - ab5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . bb5 ab5 | . . . . . . ab5 g5 | . . . . . . g5 f5 | . . . . . . f5 eb5", chords: "Cm Bb Ab G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Kingdra's Twister: the line spins, a whole turn a bar and back, its notes slow and rush, and two more lines join it.
+  { id: "kingdra-twister", region: "johto", key: "Em", band: true, gym: 8, boss: true, title: "Kingdra Twister", bpm: 146, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 4], s: [2, 6], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "b4 - e5 - g5 - b5 - | a5 - f#5 - d#5 - . .", chords: "Em B" },
+             H: { lead: "e5 g5 b5 - g5 - b5 - | c6 b5 a5 - e5 - a5 - | g5 f#5 e5 - d#5 - f#5 - | e5 - b4 - g4 - - -", chords: "Em Am B Em" },
+             A: { lead: "b4 c5 b4 - a4 - g4 - | f#4 g4 a4 - b4 - a4 - | g4 a4 b4 - e5 - g5 - | f#5 - d#5 - b4 - - -", chords: "Em D Em B", hint: "arp" },
+             B: { lead: "e5 - g5 - b5 - . . | d5 - f#5 - a5 - . . | c5 - e5 - g5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "Em D C B" },
+             C: { lead: "e5 f#5 g5 a5 b5 - g5 - | a5 g5 f#5 e5 d#5 - f#5 - | e5 f#5 g5 a5 b5 - c6 - | b5 a5 g5 - f#5 - - -", chords: "Em B Em B" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H relic C H B H C H O", line: "auto" },
+
+  // ── Champion Lance, Indigo Plateau (Dragon/Flying) ── Each section is a Johto gym's band; the last is Johto's
+  // verse. Dragonite swoops and spins, and its Hyper Beam is one long hold while the screen flashes.
+  { id: "champion-lance", region: "johto", key: "Bm", band: true, champion: true, boss: true, at: true, title: "Dragonite over the Plateau", bpm: 140, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { K: [0, 3, 4], s: [2, 6], h: "all", t: [5, 6, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Dragon/Flying", type: "Dragon", art: 149, place: "Indigo Plateau", foe: { num: 149, name: "Lance's Dragonite", types: ["Dragon", "Flying"] }, line: "auto",
+    parts: { I: { lead: "b4 - d5 - f#5 - b5 - | a#5 - f#5 - c#5 - . .", chords: "Bm F#" },
+             H: { lead: "b5 a5 f#5 - a5 - b5 - | g5 f#5 e5 - g5 - e5 - | d5 e5 f#5 - a5 - b5 - | a#5 b5 a#5 - f#5 - - -", chords: "Bm Em D F#" },
+             A: { lead: "f#5 e5 d5 - e5 - f#5 - | d5 c#5 b4 - c#5 - d5 - | e5 d5 c#5 - d5 - e5 - | f#5 - c#5 - a#4 - - -", chords: "Bm Bm A F#", style: "Bug" },
+             B: { lead: "d5 - f#5 - b5 - . . | c#5 - e5 - a5 - . . | b4 - d5 - g5 - . . | a#4 - c#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 c#5", chords: "Bm A G F#", style: "Normal" },
+             C: { lead: "b5 - - - - - - - | - - - - - - - - | g5 f#5 e5 - f#5 - g5 - | f#5 - c#5 - a#4 - - -", chords: "Bm Bm Em F#", style: "Ghost" },
+             D: { lead: "d6 c#6 b5 - a5 - b5 - | g5 f#5 e5 - f#5 - g5 - | e5 f#5 g5 - a5 - b5 - | a#5 - f#5 - c#5 - - -", chords: "Bm Em G F#", style: "Dragon" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "c#5 - a#4 - c#5 - e5 - | b4 - - - - - . .", chords: "F# Bm" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "I've guarded that verse since the night it fell. Show me you can carry it.", after: "You carried it well. The verse is yours again. Guard it the way I did.",
+    ps: "Meloetta: Two verses back. Seven more out there." },
+
+  // ── Johto's hidden tracks ──
+  // Mt. Silver's summit: no melody, only drums and the wind. Charted from the drums (song.roles).
+  { id: "silent-summit", region: "johto", key: "Am", band: true, hidden: "summit", title: "Silent Summit", bpm: 120, bar: 4, style: "summit", art: 25,
+    roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] }, tune: { ez: { step: 0.25 } }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    clue: "Somebody waits at the top of a mountain, and never says a word.",
+    roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] },
+    parts: { I: { lead: ". . . . . . . . | . . . . . . . .", chords: "Am Em", drums: { W: [0], K: [0, 2, 4, 6] } },
+             H: { lead: ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .", chords: "Am F G Em", drums: { W: [0], K: [0, 2, 3, 4, 6], s: [2, 6], t: [7] } },
+             A: { lead: ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .", chords: "Dm Am Dm E", drums: { W: [0], K: [0, 1, 2, 4, 5, 6], s: [2, 6], t: [3, 7, 7.5] } },
+             C: { lead: ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .", chords: "F C G Am", drums: { W: [0], K: [0, 2, 3, 4, 6, 7], s: [2, 6], t: [4.5, 5, 5.5, 6.5, 7, 7.5] } },
+             O: { lead: ". . . . . . . . | . . . . . . . .", chords: "E Am", drums: { W: [0], K: [0, 2, 4] } } },
+    form: "I H A H C H A H C H O", note: "Red didn't say a word. Neither did the mountain." },
+  // A shiny hunt: one note every play is shiny, and worth a bonus when it's hit.
+  { id: "shiny-hunt", region: "johto", key: "E", band: true, hidden: "shiny", title: "Shiny Hunt", bpm: 132, bar: 4, style: "Fairy", art: 130, shiny: true,
+    ezBusy: 99, roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.22 }, in: { step: 0.13 } }, drums: { k: [0], s: [2, 6], w: "off", r: [2, 6] }, arpRun: "up8", bassRun: "oneThree",
+    clue: "One in a few thousand. You'll know it when it sparkles.",
+    parts: { I: { lead: "e5 - g#5 - b5 - g#5 - | e5 f#5 g#5 - b5 - . .", chords: "E B" },
+             H: { lead: "b5 a5 g#5 - e5 - g#5 - | a5 g#5 f#5 - c#5 - f#5 - | g#5 f#5 e5 - c#5 - e5 - | d#5 e5 f#5 - b4 - - -", chords: "E A C#m B" },
+             A: { lead: "e5 f#5 g#5 - b5 - g#5 - | c#6 b5 a5 - e5 - a5 - | b5 a5 g#5 - f#5 - e5 - | f#5 g#5 a5 - b5 - - -", chords: "E A E B", hint: "arp" },
+             B: { lead: "g#5 - b5 - e6 - . . | f#5 - a5 - d#6 - . . | e5 - g#5 - c#6 - . . | d#5 - f#5 - b5 - . .",
+                  answer: ". . . . . . d#6 c#6 | . . . . . . c#6 b5 | . . . . . . b5 a5 | . . . . . . a5 b5", chords: "E D#m C#m B" },
+             O: { lead: "d#5 - f#5 - b5 - f#5 - | e5 - - - - - . .", chords: "B E" } },
+    form: "I H A H B H A H B H O", note: "Shiny! It was there the whole time." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -1515,7 +1726,23 @@ const GYMS = [
   { name: "Lt. Surge", place: "Vermilion Gym", type: "Electric", badge: "Thunder Badge", ace: 26, aceName: "Raichu", style: "electric",
     hello: "Lt. Surge plays fast. His songs come in bursts. When the line zaps somewhere new, don't look for it, listen for it." },
   { name: "Erika", place: "Celadon Gym", type: "Grass", badge: "Rainbow Badge", ace: 45, aceName: "Vileplume", style: "grass",
-    hello: "Erika hums between the beats. Her notes sit on the off-beats, and her line drifts like a leaf." }
+    hello: "Erika hums between the beats. Her notes sit on the off-beats, and her line drifts like a leaf." },
+  // 4 is not a gym: save.badges[4] is the finale's flag (written before there was a second region).
+  null,
+  // ── Johto ── Each gym's hello is Meloetta's line once the badge before it is in (the first is Johto's opening).
+  // leader: the gym leader's lines, before the boss fight (battle text) and after a win (the results).
+  { name: "Bugsy", place: "Azalea Gym", type: "Bug", badge: "Hive Badge", ace: 123, aceName: "Scyther", style: "Bug",
+    hello: "Johto! I can hear the second verse from here. Bugsy's songs skitter: short notes, quick hands. His Scyther slashes the line side to side, gently at first.",
+    leader: { before: "Did you know Scyther slashes faster than you can blink? Let's see you keep up!", after: "Whoa, you studied! The Hive Badge is yours. Your bar of music too: it kept buzzing in my notes." } },
+  { name: "Whitney", place: "Goldenrod Gym", type: "Normal", badge: "Plain Badge", ace: 241, aceName: "Miltank", style: "Normal",
+    hello: "One bar back! Whitney's songs bounce like the radio. Her Miltank rolls the line round and round, a little faster every bar. Hang on.",
+    leader: { before: "Everybody listens to me on the radio! Miltank, Rollout!", after: "Waaah! *sniff* That's not fair! ...Fine. Take the Plain Badge. And the verse. *sniff*" } },
+  { name: "Morty", place: "Ecruteak Gym", type: "Ghost", badge: "Fog Badge", ace: 94, aceName: "Gengar", style: "Ghost",
+    hello: "Two bars! Ecruteak's lanterns are lit. Morty's Gengar hides the line in the dark and brings it back somewhere else. Notes come from both sides: listen first.",
+    leader: { before: "I have seen this battle in a vision. The ending was... unclear.", after: "So that was the ending. The song belongs with you. Take the Fog Badge." } },
+  { name: "Clair", place: "Blackthorn Gym", type: "Dragon", badge: "Rising Badge", ace: 230, aceName: "Kingdra", aceTypes: ["Water", "Dragon"], style: "Dragon",
+    hello: "Three bars! Clair's songs are big and proud. Her Kingdra whips up a twister: the line spins, the speed changes, and there's more than one line. I've got this. We've got this.",
+    leader: { before: "I'm the best Dragon master in the world. Well, after Lance. Don't expect mercy.", after: "...Fine. You win. The Rising Badge. Don't tell Lance I said you were good." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
@@ -2415,15 +2642,24 @@ function diffOpen(song, diff) {
   return u.rank === "C" ? done(u.after) : !!prev && rankIndex(prev.rank) >= rankIndex(u.rank);
 }
 const cleared = song => song.diffs.some(d => bestOf(song, d));
-const badges = () => GYMS.filter((g, i) => save.badges[i]).length;
+const badges = () => GYMS.filter((g, i) => g && save.badges[i]).length;
+// A region's champion beaten (Kanto's is save.champion, from before regions), and a region open: its
+// previous region's champion beaten (Kanto always).
+const champDone = id => id === "kanto" ? !!save.champion : !!(save.champs || {})[id];
+const regionOpen = r => !!r && (opts.test || !r.after || champDone(r.after));
+const lockedWhy = r => "Beat Champion " + REGIONS.find(x => x.id === r.after).champ + " to unlock";
 const gymSongs = g => SONGS.filter(s => s.gym === g);
 function open(song) {
   if (opts.test) return true;
   if (song.hidden) return hiddenOpen(song);
-  // Champion Blue after the four badges; the finale (for now) after Blue.
-  if (song.champion) return badges() === 4;
+  // The finale (for now) after Blue. In a region that's open: a gym after the one before it, its champion
+  // after all four badges.
   if (song.final) return !!save.champion;
-  if (song.gym > 0 && !save.badges[song.gym - 1]) return false;
+  const reg = regionOf(song);
+  if (!regionOpen(reg)) return false;
+  if (song.champion) return reg.gyms.every(g => save.badges[g]);
+  const k = reg.gyms.indexOf(song.gym);
+  if (k > 0 && !save.badges[reg.gyms[k - 1]]) return false;
   const list = gymSongs(song.gym), i = list.indexOf(song);
   if (song.gym === 0 && i === 0) return lessonOk();
   return i === 0 || cleared(list[i - 1]);
@@ -2433,6 +2669,8 @@ function hiddenOpen(song) {
   if (song.hidden === "dealer") { const h = hub(); return !!(h && h.originWin); }
   if (song.hidden === "started") return storyCleared().y1;
   if (song.hidden === "snakes") return !!save.badges[4];
+  if (song.hidden === "summit") return idleRed();
+  if (song.hidden === "shiny") return idleShiny();
   return false;
 }
 const total = () => Object.values(save.best).reduce((t, b) => t + (b.score || 0), 0);
@@ -2471,60 +2709,100 @@ function songRow(song, label) {
 }
 // A line that may end in an ellipsis keeps its whole text as a tooltip.
 const tipped = n => { n.title = n.textContent; return n; };
+// The region the map shows: the one picked this session, else the newest one that's open.
+let mapRegion = null;
+const shownRegion = () => REGIONS.find(r => r.id === mapRegion) || [...REGIONS].reverse().find(regionOpen) || REGIONS[0];
 function drawMap() {
   showScreen("map");
   backdrop(MELOETTA, save.badges[4] ? TINT.pirouette : TINT.aria);
-  const h = hub();
+  const h = hub(), reg = shownRegion(), kanto = reg.id === "kanto";
   $("#m-coins").textContent = h && Number.isSafeInteger(h.chips) ? fmt(h.chips) : "—";
-  $("#m-badges").textContent = badges() + "/4";
+  $("#m-badges").textContent = badges() + "/" + GYMS.filter(Boolean).length;
   $("#m-total").textContent = fmt(total());
   $("#m-test").hidden = !opts.test;
-  // Kanto's verse: a bar from each gym leader, and Blue, who has the tune stuck in his head.
+  $("#m-regions").replaceChildren(...REGIONS.map(r => {
+    const b = el("button", (r === reg ? "on" : "") + (regionOpen(r) ? "" : " lock"), r.name);
+    b.type = "button"; if (!regionOpen(r)) b.title = lockedWhy(r);
+    b.onclick = () => { mapRegion = r.id; drawMap(); };
+    return b;
+  }));
+  // The region's verse: a bar from each gym leader, and the champion, who keeps the rest.
   const v = $("#verses"); v.replaceChildren();
-  GYMS.forEach((g, i) => v.append(el("span", save.badges[i] ? "got" : "", "Bar " + (i + 1) + " · " + g.name)));
-  v.append(el("span", save.champion ? "got" : "", "The verse · Blue"));
+  reg.gyms.forEach((g, i) => v.append(el("span", save.badges[g] ? "got" : "", "Bar " + (i + 1) + " · " + GYMS[g].name)));
+  v.append(el("span", champDone(reg.id) ? "got" : "", "The verse · " + reg.champ));
   const gyms = $("#gyms"); gyms.replaceChildren();
-  GYMS.forEach((g, i) => {
-    const card = el("div", "gym" + (save.badges[i] ? " thawed" : "") + (open(gymSongs(i)[0]) ? "" : " locked"));
+  reg.gyms.forEach((gi, i) => {
+    const g = GYMS[gi];
+    const card = el("div", "gym" + (save.badges[gi] ? " thawed" : "") + (open(gymSongs(gi)[0]) ? "" : " locked"));
     const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(g.ace), 80); img.alt = g.aceName; pic.append(img);
     const who = el("div"); who.append(el("h2", "", g.name), tipped(el("div", "dim", g.place + " · " + g.type)));
     top.append(pic, who);
     card.append(top);
-    const [s1, s2, boss] = gymSongs(i);
+    const [s1, s2, boss] = gymSongs(gi);
     card.append(songRow(s1), songRow(s2), songRow(boss, "Boss: " + boss.title));
-    card.append(el("div", "badge" + (save.badges[i] ? " got" : ""), save.badges[i] ? g.badge + " · earned · bar " + (i + 1) + " back" : g.badge + " · not earned"));
+    card.append(el("div", "badge" + (save.badges[gi] ? " got" : ""), save.badges[gi] ? g.badge + " · earned · bar " + (i + 1) + " back" : g.badge + " · not earned"));
     gyms.append(card);
   });
-  const fin = $("#finale"); fin.replaceChildren();
-  // Champion Blue: wider than a gym, in gold.
-  const blue = SONGS.find(s => s.champion);
-  const cc = el("div", "gym champ" + (save.champion ? " thawed" : "") + (open(blue) ? "" : " locked"));
-  const ctop = el("div", "top"), cpic = el("span", "pic"), cimg = el("img"); pix(cimg, sprite(blue.art), 80); cimg.alt = "Pidgeot"; cpic.append(cimg);
-  const cwho = el("div"); cwho.append(el("h2", "", "Champion Blue"), tipped(el("div", "dim", "Indigo Plateau · Normal/Flying · Kanto's verse")));
-  ctop.append(cpic, cwho); cc.append(ctop, songRow(blue, "Champion: " + blue.title));
-  cc.append(el("div", "badge" + (save.champion ? " got" : ""), save.champion ? "Kanto's verse · back" : "Blue: \u201c" + blue.before + "\u201d"));
+  const fin = $("#finale"); fin.replaceChildren(); fin.className = "finale" + (kanto ? "" : " two");
+  // The champion: wider than a gym, in gold.
+  const champ = SONGS.find(s => s.champion && s.region === reg.id), done = champDone(reg.id);
+  const cc = el("div", "gym champ" + (done ? " thawed" : "") + (open(champ) ? "" : " locked"));
+  const ctop = el("div", "top"), cpic = el("span", "pic"), cimg = el("img"); pix(cimg, sprite(champ.art), 80); cimg.alt = champ.foe.name; cpic.append(cimg);
+  const cwho = el("div"); cwho.append(el("h2", "", "Champion " + reg.champ), tipped(el("div", "dim", champ.place + " · " + champ.foe.types.join("/") + " · " + reg.name + "'s verse")));
+  ctop.append(cpic, cwho); cc.append(ctop, songRow(champ, "Champion: " + champ.title));
+  cc.append(tipped(el("div", "badge" + (done ? " got" : ""), done ? reg.name + "'s verse · back" : reg.champ + ": \u201c" + champ.before + "\u201d")));
   fin.append(cc);
-  const final = SONGS.find(s => s.final);
-  const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
-  const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
-  const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", "The whole song · Aria and Pirouette")));
-  top.append(pic, who); fc.append(top, songRow(final, "Final: " + final.title));
-  fin.append(fc);
+  if (kanto) {
+    const final = SONGS.find(s => s.final);
+    const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
+    const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
+    const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", "The whole song · Aria and Pirouette")));
+    top.append(pic, who); fc.append(top, songRow(final, "Final: " + final.title));
+    fin.append(fc);
+  }
+  // The region's hidden tracks: ??? until found, with a clue on hover.
   const hc = el("div", "gym thawed hidden-list");
   hc.append(el("h2", "", "Hidden tracks"));
-  for (const s of SONGS.filter(x => x.hidden)) {
+  for (const s of SONGS.filter(x => x.hidden && (x.region || "kanto") === reg.id)) {
     if (hiddenOpen(s)) hc.append(songRow(s));
-    else { const r = el("div", "row off"), t = el("button", "t", "???"); t.type = "button"; t.disabled = true; r.append(t, el("span", "best dim", "-")); hc.append(r); }
+    else { const r = el("div", "row off"), t = el("button", "t", "???"); t.type = "button"; t.disabled = true; if (s.clue) r.title = s.clue; r.append(t, el("span", "best dim", "-")); hc.append(r); }
   }
   fin.append(hc);
-  const next = GYMS.findIndex((g, i) => !save.badges[i]);
-  if (save.badges[4]) say("Kanto's verse, sung whole. Thank you. Eight more are out there, somewhere I haven't been yet.");
-  else if (save.champion) say("That's one verse back. Eight more out there. For now, let me sing what I have. Keep up with me, if you can.", MELOETTA, true);
-  else if (next < 0) say("All four bars! Blue has the rest of the verse stuck in his head. That Pidgey didn't stay small.");
+  const next = reg.gyms.find(g => !save.badges[g]);
+  if (!regionOpen(reg)) say(lockedWhy(reg) + " " + reg.name + ".");
+  else if (!kanto) say(done ? reg.done : next == null ? reg.champLine : GYMS[next].hello, MELOETTA, done);
+  else if (save.badges[4]) say("Kanto's verse, sung whole. Thank you. Eight more are out there, somewhere I haven't been yet.");
+  else if (save.champion) say("That's one verse back. Johto's is next: Lance has guarded it since the night it fell. Or sing what I have with me first, if you can keep up.", MELOETTA, true);
+  else if (next == null) say("All four bars! Blue has the rest of the verse stuck in his head. That Pidgey didn't stay small.");
   else if (!lessonOk()) say("I'm Meloetta. My song came apart, and Kanto's gym leaders each kept a bar of its verse. Help me win them back? First, a short lesson: Pewter Steps opens after it.");
   else if (next === 0 && !Object.keys(save.best).length) say("I'm Meloetta. My song came apart, and Kanto's gym leaders each kept a bar of its verse. Help me win them back? Hit " + opts.binds[4].map(keyName).join(" ") + " as the notes reach the line. " + GYMS[0].hello);
   else say(GYMS[next].hello);
   $("#b-lesson").hidden = lessonOk();
+}
+// The story so far in a region, to reread: Meloetta's lines up to where you are, what the leaders said after
+// their badges, and the champion's before and after.
+function storyOf(reg) {
+  const out = [], M = "Meloetta";
+  if (!regionOpen(reg)) return [[M, lockedWhy(reg) + " " + reg.name + "."]];
+  if (reg.id === "kanto") out.push([M, "My song came apart, and Kanto's gym leaders each kept a bar of its verse. Help me win them back?"]);
+  reg.gyms.forEach((g, k) => {
+    if (k && !save.badges[reg.gyms[k - 1]]) return;
+    out.push([M, GYMS[g].hello]);
+    if (save.badges[g] && GYMS[g].leader) out.push([GYMS[g].name, GYMS[g].leader.after]);
+  });
+  const champ = SONGS.find(s => s.champion && s.region === reg.id);
+  if (reg.gyms.every(g => save.badges[g])) {
+    out.push([M, reg.champLine || "All four bars! Blue has the rest of the verse stuck in his head. That Pidgey didn't stay small."]);
+    out.push([reg.champ, champ.before]);
+  }
+  if (champDone(reg.id)) out.push([reg.champ, champ.after], [M, reg.done || "That's one verse back. Eight more out there."]);
+  return out;
+}
+function storyCard() {
+  const reg = shownRegion(), box = $("#story-lines"); box.replaceChildren();
+  $("#story-title").textContent = reg.name + ": the story so far";
+  for (const [who, text] of storyOf(reg)) { const p = el("p"); p.append(el("b", "", who + ": "), text); box.append(p); }
+  $("#story").hidden = false;
 }
 
 /* ── Overlays ──────────────────────────────────────────────────────────── */
@@ -2610,6 +2888,8 @@ function bindKey(e) {
 }
 $("#b-opts").onclick = drawOpts;
 $("#b-lesson").onclick = () => lessonCard(0);
+$("#b-story").onclick = storyCard;
+$("#story-ok").onclick = () => { $("#story").hidden = true; };
 $("#o-lesson").onclick = () => { $("#opts").hidden = true; drawMap(); lessonCard(0); };
 $("#o-bosscard").onclick = () => bossCard(null);
 $("#o-sound-test").onclick = () => { $("#sound").hidden = false; drawSound(); };
@@ -2688,8 +2968,10 @@ function drawSound() {
     r.append(tipped(el("td", "", song.title)), el("td", "dim", typeOf(song) || "-"), el("td", "dim", autoHit(song)), el("td", "dim", song.bpm + " BPM"), el("td", "dim", clock(built(song, jukeArrangement(song)).seconds)), td);
     list.append(r);
   };
-  head("Kanto");
-  for (const s of SONGS.filter(s => !s.hidden && open(s))) row(s);
+  for (const r of REGIONS) {
+    const list = SONGS.filter(s => !s.hidden && (regionOf(s) || {}).id === r.id && open(s));
+    if (list.length) { head(r.name); list.forEach(row); }
+  }
   const found = SONGS.filter(s => s.hidden && hiddenOpen(s));
   if (found.length) { head("Hidden tracks"); found.forEach(row); }
   head("Type styles (demos)");
@@ -2778,16 +3060,24 @@ function yourSide(song) {
   if (song.final) return { num: MELOETTA, shiny: true, name: "Her echo (no buddy)", moves: ["Round", "Confusion", "Echoed Voice", "Hyper Voice"], buddy: false };
   return { num: MELOETTA, shiny: false, name: "Meloetta (lending her moves)", moves: ["Round", "Confusion", "Echoed Voice", "Hyper Voice"], buddy: false };
 }
+// Who talks in a boss fight: a champion (song.before/after), or a gym leader (GYMS[..].leader).
+function leaderOf(song) {
+  if (song.champion) return { who: regionOf(song).champ, before: song.before, after: song.after };
+  const g = song.boss && !song.final && song.gym != null ? GYMS[song.gym] : null;
+  return g && g.leader ? { who: g.name, ...g.leader } : null;
+}
 function bossOf(song) {
   if (song.foe) return song.foe;
   if (song.final) return { num: MELOETTA, name: "Meloetta", types: FINAL.type, pirTypes: FINAL.pirouette };
   const g = GYMS[song.gym];
-  return { num: g.ace, name: g.name + "'s " + g.aceName, types: [g.type] };
+  return { num: g.ace, name: g.name + "'s " + g.aceName, types: g.aceTypes || [g.type] };
 }
 
 // The backdrop: a sprite, huge and blurred, and a tint. Aria green-teal, Pirouette orange-brown, or a gym's type.
 const TINT = { aria: "#1d9a86", pirouette: "#c4652b", Rock: "#8c6f45", Water: "#2a62b4", Electric: "#c4a31c", Grass: "#3f8c3c",
-  dark: "#5b3f8f", dealer: "#5b3f8f", plain: "#3d6a98", snake: "#4f7d3a" };
+  Bug: "#7d8a1f", Normal: "#8a8466", Ghost: "#5b4a86", Dragon: "#5a46b0", Fighting: "#9a3d2c", Fire: "#b85a22", Flying: "#6f62b0",
+  Psychic: "#b04470", Steel: "#7c7c96", Ice: "#4f9a9a", Poison: "#7a3b7a", Ground: "#9c8445", Dark: "#5e4a3e", Fairy: "#a8667a",
+  dark: "#5b3f8f", dealer: "#5b3f8f", plain: "#3d6a98", snake: "#4f7d3a", summit: "#5d6e80" };
 const TYPE_COLOR = { Normal: "#c6c6a7", Fire: "#f08030", Water: "#6890f0", Grass: "#78c850", Electric: "#f8d030", Ice: "#98d8d8",
   Fighting: "#d0503a", Poison: "#a040a0", Ground: "#e0c068", Flying: "#a890f0", Psychic: "#f85888", Bug: "#a8b820", Rock: "#b8a038",
   Ghost: "#8a70b8", Dragon: "#7c5cf8", Dark: "#8a7060", Steel: "#b8b8d0", Fairy: "#ee99ac" };
@@ -2861,7 +3151,8 @@ function start(song, diff = pickedDiff(song), given = null) {
     const youTypes = you.buddy && G ? G.typesOf(you.num) : ["Psychic"];
     $("#me-hp").style.setProperty("--hp", TYPE_COLOR[youTypes[0]] || "#fff");
     $("#boss-hp").style.setProperty("--hp", TYPE_COLOR[boss.types[boss.types.length - 1]] || "#fff");
-    say2(song.before ? "Blue: \u201c" + song.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Set one in Poké Gacha.", song.before ? 4000 : 1500);
+    const talk = leaderOf(song);
+    say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Set one in Poké Gacha.", talk ? 4000 : 1500);
   }
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));
@@ -3368,7 +3659,8 @@ function showResult({ song, diff, s, rank, won, why }) {
   const fc = P.counts.Miss === 0, ap = fc && P.counts.Great === 0 && P.counts.Good === 0;
   $("#r-rank").textContent = won ? rank : "—";
   $("#r-badge").textContent = won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
-  $("#r-clear").textContent = won ? (song.champion ? "Blue hands back Kanto's verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
+  const talk = leaderOf(song);
+  $("#r-clear").textContent = won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
   const add = (a, b) => { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
   add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""));
@@ -3385,7 +3677,7 @@ function showResult({ song, diff, s, rank, won, why }) {
     add("Early · Late", off.filter(n => n.dt < 0).length + " · " + off.filter(n => n.dt >= 0).length + " (Great and Good)");
   }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
-  $("#r-pay").textContent = ""; $("#r-note").textContent = !won ? "" : song.after ? "Blue: \u201c" + song.after + "\u201d" : song.note || "";
+  $("#r-pay").textContent = ""; $("#r-note").textContent = !won ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
   $("#r-ps").hidden = !(won && song.ps); $("#r-ps").textContent = song.ps || "";
   if (!won) return;
   // Save the best; a boss win is the gym's badge and its verse.
@@ -3395,7 +3687,7 @@ function showResult({ song, diff, s, rank, won, why }) {
   if (better || rankUp || (fc && !(old && old.fc)) || (ap && !(old && old.ap)))
     save.best[key] = { ...(better ? { score: s, counts: { ...P.counts }, maxCombo: P.maxCombo, judged: P.judged, edge: P.edge } : old),
       rank: rankUp ? rank : old.rank, fc: fc || !!(old && old.fc), ap: ap || !!(old && old.ap) };
-  if (song.champion) save.champion = 1;
+  if (song.champion) { if (song.region === "kanto") save.champion = 1; else (save.champs = save.champs || {})[song.region] = 1; }
   else if (song.boss) save.badges[song.final ? 4 : song.gym] = 1;
   keep();
   // The finale's flag, for Poké Idle's Story Mail. Real saves only.
@@ -3828,6 +4120,7 @@ addEventListener("keydown", e => {
   if (!$("#remaster").hidden) { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") { e.preventDefault(); $("#rm-ok").click(); } return; }
   if (!$("#sound").hidden) { if (e.key === "Escape") { e.preventDefault(); $("#st-close").click(); } return; }
   // The boss card and the lesson's text boxes: Enter (or Space) goes on, Esc skips the lesson.
+  if (!$("#story").hidden) { if (e.key === "Enter" || e.key === " " || e.key === "Escape") { e.preventDefault(); $("#story-ok").click(); } return; }
   if (!$("#bosscard").hidden) { if (e.key === "Enter" || e.key === " " || e.key === "Escape") { e.preventDefault(); $("#bc-go").click(); } return; }
   if (!$("#lesson").hidden) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#l-go").click(); }
@@ -3880,7 +4173,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff) => start(SONGS.find(s => s.id === id), diff), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
+  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, roleOf, typeOf, clearPay, rankPay, payTable,
