@@ -119,7 +119,7 @@ test('the rules: turns, blanks at yourself, damage, rounds, paralysis, leaving',
   s.apply({ seq: 7, seat: 0, type: 'shoot', args: { turn: turn(), target: 2 } });
   assert.equal(m.p[2].hp, 1);
   assert.equal(m.p[1].para, false, 'paralysis is spent at the start of their turn');
-  const stuck = s.api.mpRoll(42, m.turnNo - 1) < 0.5;
+  const stuck = s.api.mpRoll(42, m.turnNo - 1) < 0.8;
   assert.equal(m.turn, stuck ? 2 : 1, 'the seeded roll decides, the same on every screen');
   // Leaving puts the seat out for good; two players left keep playing.
   s.apply({ seq: 8, seat: 2, type: 'leave', args: {} });
@@ -185,21 +185,22 @@ test('reload rule, multiplayer: a last-shell blank at yourself keeps the gun for
   assert.doesNotMatch(logs.join(' '), /already started/, 'multiplayer never says the single-player exception');
 });
 
-test('reload rule, single player: the same, except for whoever started the load that just ended', () => {
+test('turn rule, single player: you start every load and every round, like Buckshot Roulette', () => {
   const source = html.slice(html.indexOf('function nextTurn('), html.indexOf('// Resolve a shot by side i'));
-  const box = { g: null };
-  vm.runInNewContext(source + '\nthis.nextTurn = nextTurn;', box);
   const YOU = 0, FOE = 1;
-  box.g = { shells: [], loadStarter: FOE };
-  assert.equal(box.nextTurn(YOU, true, false), YOU, 'a last blank at yourself, and Giratina started the load: you keep the gun');
-  box.g = { shells: [], loadStarter: YOU };
-  assert.equal(box.nextTurn(YOU, true, false), FOE, 'you started this load too: the gun passes');
-  box.g = { shells: [], loadStarter: FOE };
-  assert.equal(box.nextTurn(YOU, true, true), FOE, 'a live last shell passes as before');
-  assert.equal(box.nextTurn(YOU, false, false), FOE, 'a last blank at Giratina passes as before');
-  box.g = { shells: [true], loadStarter: YOU };
-  assert.equal(box.nextTurn(YOU, true, false), YOU, 'mid-load, a blank at yourself always keeps the turn');
-  assert.match(html, /function reload\(\) \{\s*\/\/[^\n]*\n\s*g\.loadStarter = g\.turn;/, 'every load records who starts it');
+  const box = { g: null, YOU, FOE };
+  vm.runInNewContext(source + '\nthis.nextTurn = nextTurn;', box);
+  box.g = { shells: [] };
+  assert.equal(box.nextTurn(YOU, true, false), YOU, 'a last blank at yourself: you start the new load');
+  assert.equal(box.nextTurn(FOE, true, false), YOU, 'Giratina fired the last shell at itself: you still start');
+  assert.equal(box.nextTurn(FOE, false, true), YOU, 'a live last shell at you: you still start');
+  box.g = { shells: [true] };
+  assert.equal(box.nextTurn(YOU, true, false), YOU, 'mid-load, a blank at yourself keeps the turn');
+  assert.equal(box.nextTurn(FOE, true, false), FOE, 'the same for Giratina');
+  assert.equal(box.nextTurn(YOU, true, true), FOE, 'a live shell at yourself ends the turn');
+  assert.equal(box.nextTurn(YOU, false, false), FOE, 'shooting the other side ends the turn, blank or live');
+  assert.match(html, /function reload\(\) \{\s*\/\/[^\n]*\n\s*g\.turn = YOU;/, 'every load hands you the gun');
+  assert.doesNotMatch(html, /loadStarter|g\.round === 2 \? FOE/, 'the old reload and round-2 starter rules are gone');
 });
 
 test('host settings: the room code, one round, fixed HP, and rooms from before settings', () => {

@@ -750,8 +750,8 @@ const SPRITE_DIR = CONTENT_DIR + "pokedoku/sprites/";
 const ITEM_DIR = CONTENT_DIR + "shotgun-roulette/items/";
 
 /* ── Rules ────────────────────────────────────────────────────────────── */
-// shadowForce: the chance, each of Giratina's turns on Hard, that it vanishes (15%, from simShotgun tuning).
-const RULES = { hp: [2, 3, 4], maxItems: 8, minBet: 10, maxBet: 500, dailyCap: 3000, shadowForce: 0.15 };
+// shadowForce: the chance, each of Giratina's turns on Hard, that it vanishes (10%, from simShotgun tuning).
+const RULES = { hp: [2, 3, 4], maxItems: 8, minBet: 10, maxBet: 500, dailyCap: 3000, shadowForce: 0.1 };
 const MODES = {
   normal: { name: "Altered Giratina", forme: "Altered Forme", level: "Normal", pays: 1.8, sprite: 487 },
   hard: { name: "Origin Giratina", forme: "Origin Forme", level: "Hard", pays: 3, sprite: 10007 }
@@ -769,8 +769,8 @@ const ITEMS = {
 const POOL = ["potion", "scope", "eject", "band", "wave", "trick"];
 // Thunder Wave turns up half as often as the other items.
 const POOL_WEIGHT = { potion: 1, scope: 1, eject: 1, band: 1, wave: 0.5, trick: 1 };
-// A paralyzed side has this chance to lose its turn (Pokémon-style paralysis).
-const PARALYSIS = 0.5;
+// A paralyzed side has this chance to lose its turn.
+const PARALYSIS = 0.8;
 const YOU = 0, FOE = 1;
 
 /* ── Fit the 1280x720 stage to the frame ─────────────────────────────── */
@@ -1061,7 +1061,7 @@ function begin(mode, test, bet = 0, betId = null) {
 
 /* ── Shared rules: the live game and simShotgun both run these ─────────── */
 // A new round: HP for the round, both sides' items cleared (only here, not on
-// every reload), and the first turn: you in rounds 1 and 3, Giratina in round 2.
+// every reload). You go first every round (reload hands you the gun).
 function setupRound() {
   g.round++;
   const hp = RULES.hp[g.round - 1];
@@ -1069,9 +1069,9 @@ function setupRound() {
   // Balance (simShotgun): Giratina gets +1 max HP in round 3 in both modes.
   if (g.round === 3) { g.s[FOE].max++; g.s[FOE].hp++; }
   g.prevHp = [g.s[YOU].hp, g.s[FOE].hp];
-  g.turn = g.round === 2 ? FOE : YOU;
   log("Round " + g.round + ". " + hp + " HP each" + (g.round === 3 ? ", and Giratina draws 1 extra max HP from the Distortion World." : ".") +
-    (g.turn === FOE ? " Giratina goes first." : " You go first."), "round");
+    " You go first.", "round");
+  g.firstLoad = true;
   reload();
 }
 // 3 to 8 shells; live ones are between a third and two thirds of them (rounded
@@ -1100,13 +1100,11 @@ function liveChance(i) {
   return g.shells.filter(Boolean).length / g.shells.length;
 }
 const paralysisHolds = () => Math.random() < PARALYSIS;
-// Who goes next after side i fires. A blank at yourself keeps the turn. (Paralysis
-// is untouched by a reload; it carries over.)
-// The last shell: a blank fired at yourself lets you start the next load too, unless you
-// started the load that just ended (that would chain loads forever); otherwise the side
-// that didn't fire it starts.
+// Who goes next after side i fires. A blank at yourself keeps the turn; anything
+// else passes it. Once the gun is empty you always start the new load, whoever
+// fired the last shell. (Paralysis is untouched by a reload; it carries over.)
 function nextTurn(i, atSelf, live) {
-  if (!g.shells.length) return atSelf && !live && g.loadStarter !== i ? i : 1 - i;
+  if (!g.shells.length) return YOU;
   return atSelf && !live ? i : 1 - i;
 }
 // Resolve a shot by side i: takes the shell, applies damage, clears what anyone knew.
@@ -1149,17 +1147,19 @@ function deal(i, count) {
   if (lost.length) log((i === YOU ? "Your" : "Giratina's") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
 }
 function reload() {
-  // Whose turn the new load starts on (the reload turn rule reads it).
-  g.loadStarter = g.turn;
+  // Every load starts on your turn, even one that an Eject Button emptied mid-turn.
+  g.turn = YOU;
   const { total, live } = rollLoad();
   g.shells = shuffle(Array.from({ length: total }, (_, k) => k < live));
   g.loaded = [live, total - live];
   g.spent = [];
   for (const s of g.s) s.knows = null;
   log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
-  // Both sides get 2 items a load in both modes (Pressure was dropped for balance).
+  // You get 2 items a load. You always start a load, so Giratina builds up more, like the
+  // Buckshot dealer (balance, simShotgun): 3 on the round's first load in Normal, 3 on every load in Hard.
   deal(YOU, 2);
-  deal(FOE, 2);
+  deal(FOE, g.hard || g.firstLoad ? 3 : 2);
+  g.firstLoad = false;
   // The Griseous Orb sits apart from the 8 item boxes, so it never takes one.
   if (g.hard) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
   const game = g;
@@ -1181,7 +1181,7 @@ async function beginTurn() {
   // Shadow Force lasts until Giratina's next turn, skipped or not.
   if (g.turn === FOE) me.hidden = false;
   if (me.para) {
-    // Paralysis lasts one turn and stops it only half the time.
+    // Paralysis lasts one turn and usually stops it (PARALYSIS).
     me.para = false;
     const stuck = paralysisHolds();
     log(g.turn === YOU
@@ -1235,10 +1235,7 @@ async function fire(i, atSelf) {
   if (!alive(id)) return;
   if (g.s[YOU].hp <= 0 || g.s[FOE].hp <= 0) return endRound(g.s[YOU].hp <= 0 ? FOE : YOU);
   const next = nextTurn(i, atSelf, live);
-  if (!g.shells.length && atSelf && !live) log(next === i
-      ? (i === YOU ? "Blank! You keep the gun for the next load." : "Blank! Giratina keeps the gun for the next load.")
-      : (i === YOU ? "Blank! ...but you already started this load, the gun passes." : "Blank! ...but Giratina already started this load, the gun passes."));
-  else if (!g.shells.length) log("That was the last shell. " + (next === YOU ? "You go" : "Giratina goes") + " first on the new load.");
+  if (!g.shells.length) log("That was the last shell. You go first on the new load.");
   else if (next === i) log(i === YOU ? "You keep the turn." : "Giratina keeps the turn.");
   g.turn = next;
   return beginTurn();
@@ -1365,6 +1362,8 @@ async function foeTurn(id) {
     if (!alive(id)) return;
     useItem(FOE, plan.use);
     await wait(700);
+    // It ejected the last shell: the new load starts on your turn.
+    if (g.turn !== FOE) { if (g.loading) await g.loading; if (alive(id)) beginTurn(); return; }
   }
   if (!alive(id)) return;
   if (g.loading) await g.loading;
@@ -1396,7 +1395,10 @@ function simGame(mode) {
         plan = sidePlan(i);
         if (plan.use === undefined) break;
         useItem(i, plan.use);
+        if (g.turn !== i) break;
       }
+      // Giratina ejected the last shell: the new load is your turn.
+      if (g.turn !== i) continue;
       if (plan.use !== undefined) plan = { shoot: liveChance(i) < 0.5 };
       const { live } = shotResult(i, plan.shoot);
       g.turn = nextTurn(i, plan.shoot, live);
@@ -1891,7 +1893,7 @@ function mpStartTurn(m) {
     const s = m.p[m.turn];
     s.turns++;
     if (!s.para) break;
-    // Paralysis lasts one turn and stops it only half the time.
+    // Paralysis lasts one turn and usually stops it (PARALYSIS).
     s.para = false;
     const stuck = mpRoll(m.seed, m.turnNo) < PARALYSIS;
     mpLog(m, stuck ? mpSays(m.turn, "are paralyzed! You can't move!", "is paralyzed! They can't move!")
