@@ -8,8 +8,8 @@ const groups = {
   'pokedoku': [/^src\/games\/content\/pokedoku\.html$/, /^src\/games\/previews\/pokedoku\.svg$/, /^tests\/pokedoku\.test\.cjs$/],
   'poke-idle': [/^src\/games\/content\/poke-idle\.html$/, /^src\/games\/previews\/poke-idle\.svg$/, /^tests\/poke-idle\.test\.cjs$/],
   'poke-gacha': [/^src\/games\/content\/poke-gacha\.html$/, /^src\/games\/content\/poke-gacha\/.+$/, /^docs\/poke-gacha-[^/]+\.md$/, /^src\/games\/previews\/poke-gacha\.svg$/, /^src\/hub\/(?:gacha|td|gacha-dex)\.js$/, /^scripts\/(?:economy-sim\.mjs|gacha-dex\.mjs|gacha-art\.py)$/, /^tests\/(?:gacha|poke-gacha|td)\.test\.cjs$/],
-  'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
-  'shotgun-roulette': [/^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
+  'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^scripts\/relic-song-table\.mjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
+  'shotgun-roulette': [/^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
 };
 const sharedSprites = /^src\/games\/content\/pokedoku\/sprites\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|webp|jpg|jpeg|gif)$/;
 export function classify(paths) {

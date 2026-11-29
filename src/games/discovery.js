@@ -86,10 +86,14 @@ export const COLLECTIONS = [
 ];
 
 // Matches the developer's red-hover games, including the Civ Lite collaboration.
-export const VETTEL_GAMES = Object.freeze(['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette']);
+export const VETTEL_GAMES = Object.freeze(['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'poke-center']);
+
+// The Pokémon games: the library's Pokémon filter and the Poké Center (#poke), in the order the page shows them.
+export const POKEMON_GAMES = Object.freeze(['poke-idle', 'pokedoku', 'poke-gacha', 'shotgun-roulette', 'relic-song']);
 
 export function inCollection(slug, collection) {
   if (collection === 'vettel') return VETTEL_GAMES.includes(slug);
+  if (collection === 'pokemon') return POKEMON_GAMES.includes(slug);
   const game = DISCOVERY[slug];
   if (!game) return false;
   switch (collection) {

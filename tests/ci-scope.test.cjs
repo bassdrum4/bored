@@ -10,12 +10,16 @@ test('all allowlisted games have a narrow scope and unknown/shared changes fail 
     'src/hub/gacha.js':'poke-gacha',
     'scripts/gacha-dex.mjs':'poke-gacha',
     'src/hub/relic-song.js':'relic-song',
+    'scripts/relic-song-table.mjs':'relic-song',
     'src/games/content/relic-song-charts/onix-rising-ez.json':'relic-song',
-    'src/games/content/shotgun-roulette.html':'shotgun-roulette'
+    'src/games/content/shotgun-roulette.html':'shotgun-roulette',
+    'tests/shotgun-roulette.test.cjs':'shotgun-roulette',
+    'tests/shotgun-roulette-mp.test.cjs':'shotgun-roulette',
+    'tests/shotgun-roulette-mp-sql.test.cjs':'shotgun-roulette'
   })) assert.deepEqual(classify([file]), {full:false,games:[game]},file);
   assert.deepEqual(classify(['src/games/content/pokedoku/sprites/shiny/1.png']), {full:false,games:['poke-gacha','poke-idle','pokedoku']});
   assert.deepEqual(classify(['src/games/content/shotgun-roulette.html','src/games/content/relic-song.html']), {full:false,games:['relic-song','shotgun-roulette']});
-  for (const file of ['src/main.js','src/games/catalog.js','sql/relic-song.sql','.github/workflows/ci.yml','tests/together-browser.test.cjs','src/games/content/relic-song-charts/script.js']) assert.equal(classify(['src/games/content/relic-song.html',file]).full,true,file);
+  for (const file of ['src/main.js','src/games/catalog.js','sql/relic-song.sql','sql/shotgun-roulette-mp.sql','scripts/test-scoped-games.mjs','scripts/ci-scope.mjs','scripts/relic-song-untrusted.mjs','tests/shotgun-roulette-untrusted.test.cjs','.github/workflows/ci.yml','tests/together-browser.test.cjs','src/games/content/relic-song-charts/script.js']) assert.equal(classify(['src/games/content/relic-song.html',file]).full,true,file);
   assert.equal(classify([]).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'push'}).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'pull_request',CI_BASE_SHA:'wrong'}).full,true);
@@ -28,9 +32,9 @@ test('automerge requires scoped success even when unrelated checks fail', async 
   assert.equal(relevantJobsPassed([job('scope'),job('test')]),false);
   assert.equal(relevantJobsPassed([job('scope','failure'),job('vettel-games')]),false);
 });
-test('auto-merge permits Relic Song only in its own game scope', async () => {
+test('auto-merge permits dedicated game files but not shared or automation files', async () => {
   const { isAllowedGameFile } = await import('../.github/scripts/auto-merge-vettel.mjs');
-  for(const file of ['src/games/content/relic-song.html','tests/relic-song.test.cjs','src/games/previews/relic-song.svg','src/games/previews/relic-song.webp','src/hub/relic-song.js','src/games/content/relic-song-charts/index.json','src/games/content/relic-song-charts/onix-rising-ez.json','docs/relic-song-design.md','src/games/content/pokedoku/sprites/thaw-sleet.png']) assert.ok(isAllowedGameFile(file),file);
+  for(const file of ['src/games/content/relic-song.html','tests/relic-song.test.cjs','src/games/previews/relic-song.svg','src/games/previews/relic-song.webp','src/hub/relic-song.js','src/games/content/relic-song-charts/index.json','src/games/content/relic-song-charts/onix-rising-ez.json','docs/relic-song-design.md','scripts/relic-song-table.mjs','tests/shotgun-roulette-mp.test.cjs','tests/shotgun-roulette-mp-sql.test.cjs','src/games/content/pokedoku/sprites/thaw-sleet.png']) assert.ok(isAllowedGameFile(file),file);
   for(const file of ['src/games/content/relic-song-charts/script.js','src/games/content/relic-song-charts/nested/chart.json','src/hub/leaderboard-view.js','sql/relic-song-leaderboard.sql','src/main.js','.github/workflows/ci.yml']) assert.equal(isAllowedGameFile(file),false,file);
 });
 

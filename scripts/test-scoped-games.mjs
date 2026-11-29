@@ -14,5 +14,9 @@ if (games.includes('poke-gacha')) {
   const check = spawnSync(process.execPath, ['scripts/gacha-dex.mjs','--check'], {stdio:'inherit'});
   if (check.status !== 0) process.exit(check.status || 1);
 }
+if (games.includes('relic-song')) {
+  const check = spawnSync(process.execPath, ['--check','scripts/relic-song-table.mjs'], {stdio:'inherit'});
+  if (check.status !== 0) process.exit(check.status || 1);
+}
 const result = spawnSync(process.execPath, ['--test', ...files], {stdio:'inherit'});
 process.exit(result.status ?? 1);

@@ -1,9 +1,9 @@
 // URL-addressable views around the existing Bored game launcher. The library remains
 // directly below Jump Back In: "All Games" scrolls there instead of loading another page.
 const $ = id => document.getElementById(id);
-const PAGES = new Set(['home', 'library', 'leaderboard', 'together', 'settings']);
+const PAGES = new Set(['home', 'library', 'leaderboard', 'together', 'settings', 'poke']);
 
-export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = () => {} }) {
+export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = () => {}, onPoke = () => {}, onLeavePoke = () => {} }) {
   let view = 'home';
 
   function setView(next, { scroll = false } = {}) {
@@ -20,6 +20,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     $('favorites').hidden = !isHome || !$('favorite-list').children.length;
     $('leaderboard').hidden = next !== 'leaderboard';
     $('settings').hidden = next !== 'settings';
+    $('poke').hidden = next !== 'poke';
     if (!isTogether) $('together').hidden = true;
 
     document.body.dataset.boredView = next;
@@ -35,6 +36,8 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
   // The multiplayer badge remains controlled by the multiplayer module.
     if (next === 'leaderboard' && view !== 'leaderboard') onLeaderboard();
     if (next === 'settings' && view !== 'settings') onSettings();
+    if (next === 'poke' && view !== 'poke') onPoke();
+    if (next !== 'poke' && view === 'poke') onLeavePoke();
     view = next;
     if (!scroll || isTogether) return;
     if (next === 'library') $('library').scrollIntoView({ block: 'start' });
@@ -46,6 +49,13 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     setView(next, { scroll: true });
   }
 
+  // The Poké Center has no tab of its own; its entry point is a card in the library and favorites.
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href="#poke"]');
+    if (!link) return;
+    event.preventDefault();
+    navigate('poke');
+  });
   for (const id of ['home', 'library', 'leaderboard', 'settings']) {
     const nav = $(id + '-nav');
     if (!nav) continue;
