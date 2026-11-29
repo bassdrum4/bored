@@ -4306,7 +4306,7 @@
           .join(", ");
         return [
           `<div style="text-align:left">`,
-          `<div style="font-weight:bold;color:#ffcc00">PLAYER STATISTICS — ${p.name}</div>`,
+          `<div style="font-weight:bold;color:#ffcc00">PLAYER STATISTICS — ${riskPlayerName(p.name)}</div>`,
           `<div>Territories owned: ${territoriesOwned}</div>`,
           `<div>Continents controlled: ${continentsControlled}</div>`,
           `<div>Total armies: ${totalArmies}</div>`,
@@ -6043,7 +6043,7 @@
             const income = calculateReserves(i, false);
             return `
                 <div class="stats-row" style="${!p.alive ? "opacity:0.3" : ""}">
-                    <span style="color:${P_COLORS[i]}" class="w-16 truncate">${p.name}</span>
+                    <span style="color:${P_COLORS[i]}" class="w-16 truncate">${riskPlayerName(p.name)}</span>
                     <span class="w-8 text-center text-white">${terrs}</span>
                     <span class="w-8 text-center text-yellow-500">${riskArmyLabel(i, armies)}</span>
                     <span class="w-8 text-center text-green-400">${cards}</span>
@@ -6138,7 +6138,7 @@
           let kickBtn = "";
           if (isHost && i !== 0)
             kickBtn = ` <button onclick="kickPlayer(${i})" class=\"cyber-button text-xs py-0 px-2\">KICK</button>`;
-          listHtml += `<li style=\"color:${color}\">${p.name} ${role} ${hostTag} ${kickBtn}</li>`;
+          listHtml += `<li style=\"color:${color}\">${riskPlayerName(p.name)} ${role} ${hostTag} ${kickBtn}</li>`;
         });
         // Append MQTT-only spectators (white color)
         if (state.spectators && state.spectators.length) {
@@ -6348,6 +6348,11 @@
 // restores it and plays on. The server stores the position; it does not
 // simulate the dice, which is the same trust a saved war already uses.
 const ONLINE = (() => { try { return window.__boredTogether || null; } catch (error) { return null; } })();
+function riskPlayerName(name) {
+  const span=document.createElement('span');span.textContent=String(name||'');
+  const verified=ONLINE?.context?.players?.find(n=>String(n).toLowerCase()===String(name).toLowerCase());
+  return window.__boredBadgeHtml && verified ? window.__boredBadgeHtml(name,verified) : span.innerHTML;
+}
 let onlineSent = false;
 const onlineSeat = () => Number(ONLINE?.context?.seat) === 2 ? 2 : 1;
 function onlineWinnerIndex() {

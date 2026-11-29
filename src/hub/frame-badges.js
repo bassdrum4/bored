@@ -18,6 +18,27 @@ export function frameBadgeRuntime(initial) {
     }
     return el;
   }
+  // Use only names supplied by an account-aware game, not arbitrary page text.
+  window.__boredBadgeText = (el, text, names) => {
+    const value = String(text || '');
+    const sorted = [...new Set((names || []).filter(Boolean))].sort((a,b)=>b.length-a.length);
+    const nodes = [];
+    let start = 0, i = 0;
+    const word = c => /[\p{L}\p{N}_]/u.test(c || '');
+    while(i < value.length) {
+      const name = sorted.find(n => value.slice(i,i+n.length).toLowerCase() === n.toLowerCase() && !word(value[i-1]) && !word(value[i+n.length]));
+      if(!name){i++;continue;}
+      nodes.push(value.slice(start,i));
+      const span=document.createElement('span');span.textContent=value.slice(i,i+name.length);nodes.push(paint(span,name));
+      i+=name.length;start=i;
+    }
+    nodes.push(value.slice(start));el.replaceChildren(...nodes);return el;
+  };
+  window.__boredBadgeHtml = (text, name) => {
+    const span=document.createElement('span');span.textContent=String(text || '');
+    return name ? paint(span,name).outerHTML : span.innerHTML;
+  };
+  window.__boredBadgeTier = name => Number(tiers[key(name)]) || 0;
   window.__boredBadge = paint;
   window.__boredMedals = tiers;
   window.addEventListener('message', event => {

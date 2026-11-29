@@ -277,7 +277,7 @@ const toastsEl = document.getElementById('toasts');
 function toast(text, kind, ms){
   const t = document.createElement('div');
   t.className = 'toast' + (kind?' '+kind:'');
-  t.textContent = text;
+  if(online && window.__boredBadgeText)window.__boredBadgeText(t,text,online.context.players);else t.textContent = text;
   toastsEl.appendChild(t);
   setTimeout(()=>{ t.classList.add('out'); }, (ms||1400));
   setTimeout(()=>{ t.remove(); }, (ms||1400)+400);
@@ -1680,7 +1680,17 @@ function drawHUD(ox, oy, scale){
       ctx.font = (compact?'700 13px':'700 15px') + ' system-ui, sans-serif';
       ctx.fillStyle = '#aab6ac';
     }
-    ctx.fillText(label, tx, hudH/2-6, online ? SW/2-74 : SW);
+    const tier = online ? window.__boredBadgeTier?.(label) || 0 : 0;
+    ctx.save();
+    const maxNameWidth=online ? SW/2-74 : SW;
+    if(tier===1)ctx.fillStyle='#d5a468';
+    if(tier===2){ctx.font='italic '+ctx.font;ctx.fillStyle='#c8d1dd';}
+    if(tier===3){ctx.fillStyle='#f05261';ctx.shadowColor='#d9163b';ctx.shadowBlur=5;}
+    const width=Math.min(maxNameWidth,ctx.measureText(label).width);
+    ctx.fillText(label,tx,hudH/2-6,maxNameWidth);
+    if(tier===1||tier===2){ctx.fillRect(ch.right?tx-width:tx,hudH/2+2,width,1);}
+    if(tier===3){ctx.shadowBlur=0;ctx.font='11px system-ui';ctx.textAlign=ch.right?'right':'left';ctx.fillText('🔥',ch.right?tx-width-2:tx+width+2,hudH/2-6);}
+    ctx.restore();
     // group dots
     const g = groups[p];
     ctx.font = '600 10px system-ui, sans-serif';

@@ -2098,7 +2098,7 @@ const mpHostSeat = m => m.p.findIndex(s => !s.left);
 /* The screen. */
 const mpPos = i => MP_POS[M.n][(i - mpMe + M.n) % M.n];
 const mpCanAct = () => !!M && M.phase === "turn" && M.turn === mpMe && mpUp(M, mpMe) && !mpBusy && !mpSending && mpQueue.length === 0;
-function mpSay(text) { $("#mp-say").textContent = text; }
+function mpSay(text) { const el=$("#mp-say");if(window.__boredBadgeText&&M)window.__boredBadgeText(el,text,M.names);else el.textContent=text; }
 function mpWrite(e) {
   const box = $("#mp-log");
   box.appendChild(el("p", e.kind, e.text));
