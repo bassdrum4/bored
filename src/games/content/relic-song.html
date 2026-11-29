@@ -63,8 +63,8 @@
   .say { margin: 8px 0 12px; display: flex; gap: 14px; align-items: center; min-height: 64px }
   .say img { flex: none }
   .say p { max-width: 900px; color: var(--ink) }
-  .say button { flex: none; margin-left: auto }
-  .say button + button { margin-left: 0 }
+  .say p { flex: 1 1 auto }
+  .say button { flex: none }
   /* The region switcher, by the title. A locked region still opens: its map says what unlocks it. */
   .regions { display: flex; gap: 4px; align-self: center; margin-left: 14px }
   .regions button { font-size: 12px; padding: 2px 10px; letter-spacing: .12em; text-transform: uppercase }
@@ -208,6 +208,8 @@
   .nt { position: absolute; bottom: -5px; height: 10px; transform-origin: 50% calc(100% - 5px); will-change: transform }
   .nt .head { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 5px; background: var(--tap);
               box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .75), 0 0 10px rgba(79, 212, 255, .75) }
+  /* Shiny Hunt's one shiny note: white with a soft rose rim, so it stands out from cyan and gold. */
+  .nt.shiny .head { background: #fff; box-shadow: inset 0 0 0 2px #f3a6c8, 0 0 10px rgba(255, 255, 255, .9) }
   .nt.dbl .head { background: var(--gold); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .95), inset 0 0 0 1px #fff, 0 0 12px rgba(255, 216, 102, .8) }
   .nt.drag .head { height: 7px; bottom: 1.5px; background: #f3e27a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 0 8px rgba(243, 226, 122, .7) }
   /* A hold: head, beam and tail cap all the same width as a tap. */
@@ -1575,7 +1577,14 @@ const SONGS = [
                   answer: ". . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d5 | . . . . . . c#5 d5", chords: "F#m E D C#" },
              C: { lead: "f#5 e5 f#5 - a5 - f#5 - | e5 d5 e5 - g#5 - e5 - | d5 c#5 d5 - f#5 - d5 - | c#5 - f5 - g#5 - - -", chords: "F#m E D C#" },
              O: { lead: "c#5 - b4 - a4 - g#4 - | f#4 - - - - - . .", chords: "C# F#m" } },
-    form: "I H A H B H A H relic C H B H A C H O", line: "auto" },
+    form: "I H A H B H A H relic C H B H A C H O",
+    // After the break: slow slashes on EZ and HD (a tilt and a shove a bar, back the other way the next), no flips.
+    // On IN and AT a slash every beat, then from halfway a zig-zag on every half beat.
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 116, 4, (b, i) => ({ at: b, len: 0.5, kind: "snap", rot: i % 2 ? 10 : -10, dx: i % 2 ? -50 : 50, diffs: ["ez", "hd"] })),
+           ...every(4, 60, 1, (b, i) => ({ at: b, len: 0.12, kind: "snap", rot: i % 2 ? 12 : -12, dx: i % 2 ? -60 : 60, diffs: ["in", "at"] })),
+           ...every(60, 116, 0.5, (b, i) => ({ at: b, len: 0.1, kind: "snap", rot: 0, dx: i % 2 ? -36 : 36, diffs: ["in", "at"] })),
+           { at: 116, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }] },
 
   // ── Whitney, Goldenrod Gym (Normal) ──
   { id: "goldenrod-radio", region: "johto", key: "C", band: true, gym: 6, title: "Goldenrod Radio", bpm: 118, bar: 4, style: "Normal",
@@ -1606,7 +1615,11 @@ const SONGS = [
                   answer: ". . . . . . b5 a5 | . . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 g5", chords: "D A Bm A" },
              C: { lead: "d6 c#6 d6 b5 a5 b5 a5 - | b5 a5 b5 g5 f#5 g5 f#5 - | g5 f#5 g5 e5 d5 e5 d5 - | e5 f#5 g5 a5 b5 c#6 d6 -", chords: "Bm G Em A" },
              O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
-    form: "I H A H B H relic C H B H C H O", line: "auto" },
+    form: "I H A H B H relic C H B H C H O",
+    // Rollout: after the break the line rolls round and round in the middle, its notes slower so they stay on
+    // screen, a little faster every bar (30 degrees a beat to begin with, 165 by the end).
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           ...every(4, 104, 4, (b, i) => ({ at: b, len: 4, kind: "spin", perBeat: Math.min(165, 30 + 6 * i) }))] },
 
   // ── Morty, Ecruteak Gym (Ghost) ──
   { id: "ecruteak-lanterns", region: "johto", key: "Bm", band: true, gym: 7, title: "Ecruteak Lanterns", bpm: 96, bar: 4, style: "Ghost",
@@ -1637,7 +1650,14 @@ const SONGS = [
                   answer: ". . . . . . g5 f5 | . . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . d5 c5", chords: "Gm F Bb D" },
              C: { lead: "bb5 a5 g5 - a5 - f#5 - | g5 f5 eb5 - f5 - d5 - | eb5 d5 c5 - d5 - bb4 - | a4 bb4 c5 - d5 - - -", chords: "Gm Eb Cm D" },
              O: { lead: "f#4 - a4 - d5 - a4 - | g4 - - - - - . .", chords: "D Gm" } },
-    form: "I H A H B H relic C H B H O", line: "auto" },
+    form: "I H A H B H relic C H B H O",
+    // Nightshade: every bar the line sinks into the dark, then teleports back in somewhere else. In the last
+    // stretch it waits in the middle and its notes come from both sides, still fading in and out.
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 40, 4, (b, i) => [{ at: b, len: 1, kind: "fade", to: 0.4 }, { at: b + 2.5, len: 0.5, kind: "fade", to: 1 },
+             { at: b + 3.75, len: 0.5, kind: "teleport", x: [520, 760, 600, 700, 560][i % 5], y: [560, 540, 590, 550, 575][i % 5] }]),
+           { at: 40, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 40, len: 2, kind: "width", w: 0.55 }, { at: 40, kind: "speed", to: 0.6 },
+           { at: 44, len: 24, kind: "sides" }, ...every(44, 68, 4, b => [{ at: b, len: 1, kind: "fade", to: 0.4 }, { at: b + 2, len: 1, kind: "fade", to: 1 }])] },
 
   // ── Clair, Blackthorn Gym (Dragon) ──
   { id: "blackthorn-peaks", region: "johto", key: "Dm", band: true, gym: 8, title: "Blackthorn Peaks", bpm: 136, bar: 4, style: "Dragon",
@@ -1668,13 +1688,40 @@ const SONGS = [
                   answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "Em D C B" },
              C: { lead: "e5 f#5 g5 a5 b5 - g5 - | a5 g5 f#5 e5 d#5 - f#5 - | e5 f#5 g5 a5 b5 - c6 - | b5 a5 g5 - f#5 - - -", chords: "Em B Em B" },
              O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
-    form: "I H A H B H A H relic C H B H C H O", line: "auto" },
+    form: "I H A H B H A H relic C H B H C H O",
+    // Twister: in the middle, the line turns a whole way round a bar and back the next; its notes crawl, then rush
+    // in. A second line joins from above (the notes split between them), then a third, and they all spin.
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           ...every(4, 100, 4, (b, i) => i % 2 ? [] : [{ at: b, len: 4, kind: "spin", perBeat: (i % 4 ? -360 : 360) / 4 }]),
+           ...every(8, 96, 8, b => [{ at: b, kind: "speed", to: 0.45 }, { at: b + 2, kind: "speed", to: 1 }, { at: b + 4, kind: "speed", to: 0.6 }]),
+           { at: 31, kind: "snap", x: 640, y: 300, rot: 180, line: 1 }, { at: 31, kind: "width", w: 0.5, line: 1 }, { at: 31, kind: "speed", to: 0.6, line: 1 },
+           { at: 31, len: 1, kind: "fade", to: 1, line: 1 }, { at: 36, len: 60, kind: "tide", amp: 20, period: 8, tilt: 4, line: 1 },
+           { at: 59, kind: "snap", x: 400, y: 380, rot: 90, line: 2 }, { at: 59, kind: "width", w: 0.45, line: 2 }, { at: 59, kind: "speed", to: 0.6, line: 2 },
+           { at: 59, len: 1, kind: "fade", to: 1, line: 2 }, { at: 64, len: 32, kind: "tide", amp: 16, period: 8, tilt: 4, line: 2 },
+           { at: 36, len: 28, kind: "notes", lines: [0, 1] }, { at: 64, len: 32, kind: "notes", lines: [0, 1, 2] },
+           { at: 96, len: 2, kind: "fade", to: 0, line: 1 }, { at: 96, len: 2, kind: "fade", to: 0, line: 2 }] },
 
   // ── Champion Lance, Indigo Plateau (Dragon/Flying) ── Each section is a Johto gym's band; the last is Johto's
   // verse. Dragonite swoops and spins, and its Hyper Beam is one long hold while the screen flashes.
   { id: "champion-lance", region: "johto", key: "Bm", band: true, champion: true, boss: true, at: true, title: "Dragonite over the Plateau", bpm: 140, bar: 4,
-    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { K: [0, 3, 4], s: [2, 6], h: "all", t: [5, 6, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
-    style: "Dragon/Flying", type: "Dragon", art: 149, place: "Indigo Plateau", foe: { num: 149, name: "Lance's Dragonite", types: ["Dragon", "Flying"] }, line: "auto",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25, holdMin: 2 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { K: [0, 3, 4, 7], s: [2, 6], h: "all", t: [5, 6, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Dragon/Flying", type: "Dragon", art: 149, place: "Indigo Plateau", foe: { num: 149, name: "Lance's Dragonite", types: ["Dragon", "Flying"] },
+    // Dragonite: big swooping arcs, then a flip back to the highway (it lands flat a beat and a half early), where the
+    // line only flows. The second flip brings the line back for Hyper Beam: one long hold while the screen flashes. Then
+    // it spins in the middle, a whole turn a bar and back, to the end. The line is out for beats 0-32 and 88-152.
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 545, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 28, 4, (b, i) => [{ at: b, len: 2, kind: "fly", x: i % 2 ? 860 : 420, y: 590, rot: i % 2 ? 12 : -12 }, { at: b + 2, len: 2, kind: "fly", x: 640, y: 545, rot: 0 }]),
+           { at: 30.5, len: 1, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 30.5, len: 1, kind: "width", w: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 10, period: 8, tilt: 1.2 },
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           // Hyper Beam: the hold on beat 88, the screen flashing on every half beat and shaking as it fires.
+           { at: 88, kind: "shake" }, ...every(88, 96, 0.5, b => ({ at: b, kind: "flash" })),
+           { at: 102, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 102, len: 2, kind: "width", w: 0.55 }, { at: 102, kind: "speed", to: 0.6 },
+           ...every(104, 148, 4, (b, i) => ({ at: b, len: 4, kind: "spin", perBeat: (i % 2 ? -360 : 360) / 4 })),
+           { at: 148, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 148, len: 2, kind: "width", w: 0.8 }, { at: 148, kind: "speed", to: 1 }],
     parts: { I: { lead: "b4 - d5 - f#5 - b5 - | a#5 - f#5 - c#5 - . .", chords: "Bm F#" },
              H: { lead: "b5 a5 f#5 - a5 - b5 - | g5 f#5 e5 - g5 - e5 - | d5 e5 f#5 - a5 - b5 - | a#5 b5 a#5 - f#5 - - -", chords: "Bm Em D F#" },
              A: { lead: "f#5 e5 d5 - e5 - f#5 - | d5 c#5 b4 - c#5 - d5 - | e5 d5 c#5 - d5 - e5 - | f#5 - c#5 - a#4 - - -", chords: "Bm Bm A F#", style: "Bug" },
@@ -3129,6 +3176,8 @@ function start(song, diff = pickedDiff(song), given = null) {
   const together = new Map(), moment = n => Math.round(n.b * 1000);
   for (const n of notes) if (n.kind !== "drag") together.set(moment(n), (together.get(moment(n)) || 0) + 1);
   for (const n of notes) n.dbl = n.kind !== "drag" && together.get(moment(n)) > 1;
+  // Shiny Hunt: one tap or hold, anywhere in the song, is shiny this play.
+  if (song.shiny) { const pool = notes.filter(n => n.kind !== "drag"); if (pool.length) pool[Math.floor(Math.random() * pool.length)].shiny = true; }
   const judged = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 : 1), 0);
   const lead = 4 * B.spb + 0.6;
   P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + lead - from * B.spb, next: 0, done: false, paused: false,
@@ -3204,7 +3253,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     // on the highway's, and a line note narrows to its own while Meloetta sings (see frame).
     n.hw = { x: laneX(n.lane, L), w: n.kind === "drag" ? 90 : W - 40 };
     n.ln = n.mode === "line" ? { x: n.lx, w: n.kind === "drag" ? 90 : (L === 6 ? 110 : 150) * Math.max(0.5, n.w) } : n.hw;
-    const d = el("div", "nt" + (n.dbl ? " dbl" : "") + (n.kind === "drag" ? " drag" : "") + (n.kind === "hold" ? " hold" : ""));
+    const d = el("div", "nt" + (n.dbl ? " dbl" : "") + (n.shiny ? " shiny" : "") + (n.kind === "drag" ? " drag" : "") + (n.kind === "hold" ? " hold" : ""));
     if (n.kind === "hold") { const beam = el("div", "beam"); beam.style.height = (n.mode === "line" && B.floors ? floorAt(B.floors[n.line], n.rel + n.len) - floorAt(B.floors[n.line], n.rel) : n.len) * pxBeat + "px"; d.append(beam); }
     d.append(el("div", "head"));
     if (n.zone != null && P.zones > 1) {
@@ -3439,6 +3488,7 @@ function smashed(code, t) {
 // A hit taken back (a smash): its count, its points and its damage.
 function unjudge(n) {
   P.counts[n.hit]--; P.n--; P.points -= VALUE[n.hit];
+  if (n.shiny) P.shinyBonus = 0;
   if (P.battle && n.dmg) { P.battle.bossHp = Math.min(P.battle.bossMax, P.battle.bossHp + n.dmg); n.dmg = 0; }
   n.state = 0; n.hit = null; n.key = null; n.el.classList.remove("done");
 }
@@ -3466,6 +3516,7 @@ function release(lane, code) {
 function judge(n, j) {
   if (n.kind !== "hold") n.state = 2; else if (j === "Miss") n.state = 2;
   n.hit = j;
+  if (n.shiny && SHINY[j]) { P.shinyBonus = SHINY[j]; say2("Shiny! +" + fmt(SHINY[j])); }
   count(j);
   if (j === "Miss") n.el.classList.add("miss");
   else { burst(n, j); if (n.state === 2) n.el.classList.add("done"); hitsound(n.kind === "drag" ? 0.2 : j === "Good" ? 0.45 : 1); }
@@ -3533,8 +3584,10 @@ function battle(n, j, tail) {
 // A lane's move: the middle four lanes have one each; on six lanes S and L borrow from the far side.
 const moveOf = lane => P.battle.you.moves[((lane - (P.B.lanes - 4) / 2) % 4 + 4) % 4];
 function flinch(sel) { const i = $(sel); i.classList.remove("hurt"); void i.offsetWidth; i.classList.add("hurt"); }
+// A shiny note (Shiny Hunt): one note a play, picked at random, worth a bonus on top when it's hit.
+const SHINY = { Perfect: 10000, Great: 7500, Good: 4000 };
 function score() {
-  return scoreOf(P.counts, P.maxCombo, P.judged, P.edge);
+  return scoreOf(P.counts, P.maxCombo, P.judged, P.edge) + (P.shinyBonus || 0);
 }
 function hud() {
   $("#score").textContent = String(score()).padStart(7, "0");
@@ -3664,6 +3717,7 @@ function showResult({ song, diff, s, rank, won, why }) {
   const rows = $("#r-table"); rows.replaceChildren();
   const add = (a, b) => { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
   add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""));
+  if (song.shiny) add("Shiny note", P.shinyBonus ? "+" + fmt(P.shinyBonus) : "missed it");
   add("Accuracy", (P.n ? 100 * P.points / P.n : 0).toFixed(2) + "%");
   add("Max combo", P.maxCombo + " / " + P.judged);
   for (const j of ["Perfect", "Great", "Good", "Miss"]) add(j, P.counts[j]);
@@ -4172,7 +4226,7 @@ if (G && G.resetBoard) { try { G.resetBoard(LEDGER); } catch (error) { console.l
 window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Object.values((readJSON(SAVE_KEY) || {}).best || {}).reduce((t, b) => t + (b.score || 0), 0),
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
-window.__relicSong = { auto: false, start: (id, diff) => start(SONGS.find(s => s.id === id), diff), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
+window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
   opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
