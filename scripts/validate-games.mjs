@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
-import { ORDER, META, EXTERNS, NEW_GAMES, FRESH_GAMES, UNSCORED_GAMES, PAYLOAD_SLUGS, ADMIN_PREVIEWS } from '../src/games/catalog.js';
+import { ORDER, META, EXTERNS, NEW_GAMES, FRESH_GAMES, UNSCORED_GAMES, PAYLOAD_SLUGS, ADMIN_PREVIEWS, COLLECTION_HUBS } from '../src/games/catalog.js';
 import { DISCOVERY, PREVIEWS } from '../src/games/discovery.js';
 import { LB_GAMES, HIGH_SCORE_GAMES } from '../src/hub/scores.js';
 import { CHALLENGES, installDailyAdapter } from '../src/daily.js';
@@ -22,7 +22,8 @@ const challenges = CHALLENGES.map(game => game.slug);
 
 check(!duplicates(ids).length, 'duplicate catalog slug: ' + duplicates(ids).join(', '));
 check(!duplicates(NEW_GAMES).length && !duplicates(FRESH_GAMES).length, 'duplicate native or fresh slug');
-check(FRESH_GAMES.length <= 4, 'NEW badge must have at most four games');
+check(FRESH_GAMES.length <= 4, 'NEW badge must have at most four releases');
+for (const id of Object.keys(COLLECTION_HUBS)) check(!idSet.has(id) && !challenges.includes(id), id + ': collection hub must not be a playable game or daily challenge');
 check(!duplicates(LB_GAMES.map(game => game.id)).length, 'duplicate leaderboard score spec');
 check(!duplicates(challenges).length, 'duplicate daily challenge slug');
 
@@ -86,7 +87,7 @@ for (const [id, spec] of specs) {
   check(high.has(spec.page) || UNSCORED_GAMES.includes(spec.page), id + ': page ' + spec.page + ' has no board of its own');
   check(!!rules[id], id + ': no score rule');
 }
-for (const id of [...native, ...online, ...FRESH_GAMES, ...UNSCORED_GAMES, ...PAYLOAD_SLUGS, ...Object.keys(META), ...Object.keys(DISCOVERY), ...Object.keys(PREVIEWS), ...Object.keys(rules).map(pageOf), ...[...specs.keys()].map(pageOf), ...challenges]) {
+for (const id of [...native, ...online, ...FRESH_GAMES.filter(id => !Object.hasOwn(COLLECTION_HUBS, id)), ...UNSCORED_GAMES, ...PAYLOAD_SLUGS, ...Object.keys(META), ...Object.keys(DISCOVERY), ...Object.keys(PREVIEWS), ...Object.keys(rules).map(pageOf), ...[...specs.keys()].map(pageOf), ...challenges]) {
   check(idSet.has(id), id + ': referenced outside catalog');
 }
 check(PAYLOAD_SLUGS.length === local.length - native.size, 'document set does not match catalog');
