@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1139,
+  "count": 1141,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ac93b548","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: rebalance for the Buckshot turn rules"},
+  {"sha":"94181a7b","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: 80% paralysis, Buckshot turn rules in single player"},
   {"sha":"cfa580b6","date":"2026-11-29","author":"Claude","subject":"Relic Song: song rows on two lines, so a score never clips"},
   {"sha":"036cd7bd","date":"2026-11-29","author":"bassdrum4","subject":"Unify site announcements and add chat mention previews"},
   {"sha":"548acffc","date":"2026-11-29","author":"Daniel Lowe","subject":"Document Duck Life Flash hosting permission and local saves"},
