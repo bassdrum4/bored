@@ -38,6 +38,13 @@
   #map .hud, #result .hud { padding-left: 44px }
   .hud { display: flex; gap: 18px; align-items: baseline; border-bottom: 1px solid var(--rule); padding-bottom: 8px }
   .hud .grow { flex: 1 }
+  /* Numbers in the HUDs never clip: a title gives way (an ellipsis) before a count does. */
+  .hud > * { min-width: 0 }
+  .hud > span, .hud > button { flex: none; white-space: nowrap }
+  .hud b { font-variant-numeric: tabular-nums }
+  .hud h1, #r-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #map .hud h1 { flex: 0 1 auto }
+  #result .hud > #r-title { flex: 0 1 auto }
 
   /* ── The backdrop, behind every screen ───────────────────────────────── */
   #bg { position: absolute; inset: 0; overflow: hidden; z-index: 0; background: var(--bg) }
@@ -50,12 +57,14 @@
   @keyframes drift { from { transform: translate(0, 40px) rotate(0) } to { transform: translate(var(--dx), -760px) rotate(var(--r)) } }
 
   /* ── The map ─────────────────────────────────────────────────────────── */
+  /* Two-line rows and a long hidden list can run past the stage: the map scrolls rather than cut them off. */
+  #map { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
   #map h1 { font-size: 30px; font-weight: 300; letter-spacing: .06em }
   .say { margin: 8px 0 12px; display: flex; gap: 14px; align-items: center; min-height: 64px }
   .say img { flex: none }
   .say p { max-width: 900px; color: var(--ink) }
   /* The song itself: four verses on one staff, filled in as they come back. */
-  .verses { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--rule); height: 22px; margin-bottom: 12px; border-radius: 3px; overflow: hidden }
+  .verses { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--rule); height: 22px; margin-bottom: 10px; border-radius: 3px; overflow: hidden }
   .verses span { border-right: 1px solid var(--rule); font-size: 11px; letter-spacing: .1em; text-align: center; line-height: 20px; color: var(--dim) }
   .verses span:last-child { border-right: 0 }
   .verses span.got { background: var(--accent); color: #fff }
@@ -64,16 +73,16 @@
   /* Every card's top is the same height, so the song rows and the badge line up across cards. */
   .gym .top { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; height: 80px }
   .gym .top > div { min-width: 0 }
-  .gym .top .dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px }
+  .gym .top .dim, .gym h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .gym .top .dim { font-size: 13px }
   .gym .pic { flex: none; width: 80px; height: 80px; display: grid; place-items: center }
   .gym h2 { font-size: 19px }
-  /* A song row: the title (play), then a difficulty picker and the best rank and score. */
+  /* A song row, two lines: the title (play) with the best rank and score on the right, then the difficulty
+     picker. A long title gets an ellipsis; the score never shrinks; the picker wraps if it must. */
   .gym .row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 6px; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 4px; background: rgba(255, 255, 255, .04) }
   .gym .row:hover:not(.off) { background: rgba(255, 255, 255, .09) }
-  .gym .row .t { flex: 1 1 auto; text-align: left; border: 0; background: none; padding: 2px 0 }
-  .gyms .row .t { flex-basis: 100% }
-  .gym .row .meta { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex: 1 1 auto; font-size: 12px }
-  .gym .pick { display: flex; gap: 4px }
+  .gym .row .t { flex: 1 1 0; min-width: 0; text-align: left; border: 0; background: none; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .gym .pick { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 100%; min-width: 0 }
   .gym .pick button { padding: 0 6px; font-size: 11px; letter-spacing: .06em; border-radius: 3px; white-space: nowrap }
   .gym .pick button.on { background: rgba(255, 255, 255, .85); color: var(--bg) }
   .gym .pick button.lock { color: var(--faint); cursor: default }
@@ -82,9 +91,8 @@
   .padlock { display: inline-block; position: relative; width: 7px; height: 5px; margin: 0 4px 0 1px; background: currentColor; border-radius: 1px; vertical-align: 0 }
   .padlock::before { content: ""; position: absolute; left: 1px; top: -4px; width: 3px; height: 4px; border: 1px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0 }
   .gym .best { color: var(--gold); font-variant-numeric: tabular-nums }
-  .gym .best { min-width: 90px; text-align: right }
+  .gym .best { flex: none; white-space: nowrap; text-align: right; font-size: 12px }
   .gym .best.dim { color: var(--dim) }
-  .finale .row .meta { flex: none; gap: 16px }
   .gym .row.off .t { color: var(--faint) }
   .gym .badge { font-size: 12px; margin-top: auto; padding-top: 8px; color: var(--faint) }
   .gym .badge.got { color: var(--gold) }
@@ -94,11 +102,15 @@
                             repeating-linear-gradient(-60deg, transparent 0 14px, rgba(200, 225, 240, .08) 14px 15px), rgba(170, 205, 225, .05) }
   .gym.thawed::after { opacity: 0 }
   .gym.locked > * { opacity: .4 }
-  .finale { margin-top: 12px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px }
+  .finale { margin-top: 10px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px }
   /* Champion Blue's card: twice a gym's width, in gold. */
   .gym.champ { border-color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 216, 102, .35) }
   .gym.champ h2 { color: var(--gold) }
   .finale .gym { min-height: 0 }
+  /* The finale's cards are shorter on top (their sprites are), so the map fits the stage. */
+  .finale .gym .top { height: 68px }
+  .finale .gym .pic { height: 68px }
+  .finale .gym .badge { padding-top: 4px }
   .finale .gym .row { margin-top: 4px }
   .hidden-list h2 { font-size: 17px }
 
@@ -280,6 +292,7 @@
   #editor .ebar button, #editor select { font-size: 12px; padding: 3px 8px }
   #editor select { color: var(--ink); background: rgba(255, 255, 255, .06); border: 1px solid var(--rule); border-radius: 4px; font: inherit; font-size: 12px }
   #editor select option { background: #12151b }
+  #editor #ed-song { max-width: 240px; text-overflow: ellipsis }
   #editor .seg button.on, #editor button.on { background: var(--ink); color: var(--bg) }
   #editor .einfo { font-size: 13px; color: var(--dim); min-height: 18px }
   #editor .einfo b { color: var(--ink); font-weight: 500 }
@@ -300,7 +313,8 @@
   #sound .card h2 { margin-bottom: 4px }
   #sound .list { max-height: 520px; overflow: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule) }
   #sound table td { padding: 3px 6px; font-size: 13px; white-space: nowrap }
-  #sound table td:first-child { width: 100%; white-space: normal }
+  #sound table { font-variant-numeric: tabular-nums }
+  #sound table td:first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis }
   #sound table td:last-child { text-align: right }
   #sound tr.head td { text-align: left; padding-top: 10px; color: var(--dim); font-size: 11px; letter-spacing: .14em; text-transform: uppercase }
   #sound tr.on td:first-child { color: var(--gold) }
@@ -2398,9 +2412,8 @@ function songRow(song, label) {
   const row = el("div", "row" + (ok ? "" : " off"));
   if (!ok && song.gym === 0 && !lessonOk()) row.title = "Finish or skip Meloetta's Lesson to open it";
   const t = el("button", "t", label || song.title);
-  t.type = "button"; t.disabled = !ok;
+  t.type = "button"; t.disabled = !ok; t.title = label || song.title;
   t.onclick = () => start(song, pickedDiff(song));
-  const meta = el("span", "meta");
   const pick = el("span", "pick");
   for (const d of song.diffs) {
     // A locked one stays in the picker with a padlock, and says what opens it on hover (it isn't
@@ -2413,10 +2426,11 @@ function songRow(song, label) {
     c.onclick = () => { if (!free) return; picked[song.id] = d; drawMap(); };
     pick.append(c);
   }
-  meta.append(pick, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"));
-  row.append(t, meta);
+  row.append(t, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
   return row;
 }
+// A line that may end in an ellipsis keeps its whole text as a tooltip.
+const tipped = n => { n.title = n.textContent; return n; };
 function drawMap() {
   showScreen("map");
   backdrop(MELOETTA, save.badges[4] ? TINT.pirouette : TINT.aria);
@@ -2433,7 +2447,7 @@ function drawMap() {
   GYMS.forEach((g, i) => {
     const card = el("div", "gym" + (save.badges[i] ? " thawed" : "") + (open(gymSongs(i)[0]) ? "" : " locked"));
     const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(g.ace), 80); img.alt = g.aceName; pic.append(img);
-    const who = el("div"); who.append(el("h2", "", g.name), el("div", "dim", g.place + " · " + g.type));
+    const who = el("div"); who.append(el("h2", "", g.name), tipped(el("div", "dim", g.place + " · " + g.type)));
     top.append(pic, who);
     card.append(top);
     const [s1, s2, boss] = gymSongs(i);
@@ -2446,21 +2460,21 @@ function drawMap() {
   const blue = SONGS.find(s => s.champion);
   const cc = el("div", "gym champ" + (save.champion ? " thawed" : "") + (open(blue) ? "" : " locked"));
   const ctop = el("div", "top"), cpic = el("span", "pic"), cimg = el("img"); pix(cimg, sprite(blue.art), 80); cimg.alt = "Pidgeot"; cpic.append(cimg);
-  const cwho = el("div"); cwho.append(el("h2", "", "Champion Blue"), el("div", "dim", "Indigo Plateau · Normal/Flying · Kanto's verse"));
+  const cwho = el("div"); cwho.append(el("h2", "", "Champion Blue"), tipped(el("div", "dim", "Indigo Plateau · Normal/Flying · Kanto's verse")));
   ctop.append(cpic, cwho); cc.append(ctop, songRow(blue, "Champion: " + blue.title));
   cc.append(el("div", "badge" + (save.champion ? " got" : ""), save.champion ? "Kanto's verse · back" : "Blue: \u201c" + blue.before + "\u201d"));
   fin.append(cc);
   const final = SONGS.find(s => s.final);
   const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
   const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
-  const who = el("div"); who.append(el("h2", "", "Meloetta"), el("div", "dim", "The whole song · Aria and Pirouette"));
+  const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", "The whole song · Aria and Pirouette")));
   top.append(pic, who); fc.append(top, songRow(final, "Final: " + final.title));
   fin.append(fc);
   const hc = el("div", "gym thawed hidden-list");
   hc.append(el("h2", "", "Hidden tracks"));
   for (const s of SONGS.filter(x => x.hidden)) {
     if (hiddenOpen(s)) hc.append(songRow(s));
-    else { const r = el("div", "row off"), t = el("button", "t", "???"); t.type = "button"; t.disabled = true; const meta = el("span", "meta"); meta.append(el("span", "best dim", "-")); r.append(t, meta); hc.append(r); }
+    else { const r = el("div", "row off"), t = el("button", "t", "???"); t.type = "button"; t.disabled = true; r.append(t, el("span", "best dim", "-")); hc.append(r); }
   }
   fin.append(hc);
   const next = GYMS.findIndex((g, i) => !save.badges[i]);
@@ -2631,7 +2645,7 @@ function drawSound() {
     const r = el("tr", juke && juke.song === song ? "on" : ""), b = el("button", "play", juke && juke.song === song ? "Stop" : "Play");
     b.type = "button"; b.onclick = () => { if (juke && juke.song === song) { jukeStop(); drawSound(); } else jukePlay(song); };
     const td = el("td"); td.append(b);
-    r.append(el("td", "", song.title), el("td", "dim", typeOf(song) || "-"), el("td", "dim", autoHit(song)), el("td", "dim", song.bpm + " BPM"), el("td", "dim", clock(built(song, jukeArrangement(song)).seconds)), td);
+    r.append(tipped(el("td", "", song.title)), el("td", "dim", typeOf(song) || "-"), el("td", "dim", autoHit(song)), el("td", "dim", song.bpm + " BPM"), el("td", "dim", clock(built(song, jukeArrangement(song)).seconds)), td);
     list.append(r);
   };
   head("Kanto");
@@ -3308,7 +3322,7 @@ function finish(reachedEnd) {
 function showResult({ song, diff, s, rank, won, why }) {
   showScreen("result");
   const key = song.id + ":" + diff, old = save.best[key] || null;
-  $("#r-title").textContent = song.title + " · " + DIFF_NAME[diff];
+  $("#r-title").textContent = $("#r-title").title = song.title + " · " + DIFF_NAME[diff];
   $("#r-sub").textContent = P.test ? "Test mode: no tokens, no board" : "";
   const fc = P.counts.Miss === 0, ap = fc && P.counts.Great === 0 && P.counts.Good === 0;
   $("#r-rank").textContent = won ? rank : "—";
@@ -3518,6 +3532,7 @@ function openEditor(song = ED.song, diff = ED.diff) {
   $("#opts").hidden = true;
   showScreen("editor");
   const pickSong = $("#ed-song"); pickSong.replaceChildren(...SONGS.map(s => { const o = el("option", "", s.title); o.value = s.id; o.selected = s === song; return o; }));
+  pickSong.title = song.title;
   pickSong.onchange = () => openEditor(SONGS.find(s => s.id === pickSong.value), ED.diff);
   const dseg = $("#ed-diff"); dseg.replaceChildren(...song.diffs.map(d => { const b = el("button", "", DIFF_NAME[d]); b.type = "button"; b.dataset.v = d; return b; }));
   seg(dseg, diff, v => openEditor(ED.song, v), () => {});
