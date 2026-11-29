@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1108,
+  "count": 1111,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"6b1bb98c","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
+  {"sha":"7d9a2a45","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
+  {"sha":"577ac531","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
   {"sha":"cb31f837","date":"2026-11-28","author":"Daniel Lowe","subject":"Give Bad Influence crimson lettering and sharper animated flames"},
   {"sha":"a888b735","date":"2026-11-28","author":"Daniel Lowe","subject":"Give Bad Influence crimson lettering and sharper animated flames"},
   {"sha":"d56c2c3f","date":"2026-11-28","author":"Daniel Lowe","subject":"Give Bad Influence crimson lettering and sharper animated flames"},
