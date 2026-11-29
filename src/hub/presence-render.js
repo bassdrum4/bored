@@ -118,7 +118,7 @@ export function mountRenderPresence(){
     if(m.hunt)showHuntToast(m.hunt);
     counts={a:m.a,g:m.g};ready=true;
     if(id!==GUEST&&typeof m.report==='string')window.dispatchEvent(new CustomEvent('bored:chat-report',{detail:{account:id,report:m.report}}));
-    if(id!==GUEST&&typeof m.mention==='string')window.dispatchEvent(new CustomEvent('bored:chat-mention',{detail:{account:id,mention:m.mention}}));
+    if(id!==GUEST&&typeof m.mention==='string')window.dispatchEvent(new CustomEvent('bored:chat-mention',{detail:{account:id,mention:m.mention,detail:m.mentionDetail}}));
     if(id!==GUEST&&Array.isArray(m.n)){if(details.open){names=m.n.filter(n=>typeof n==='string'&&n.length<=160);namesReady=true;}if(chatOpen)window.dispatchEvent(new CustomEvent('bored:chat-roster',{detail:{account:id,names:m.n}}));}
     render();
   }

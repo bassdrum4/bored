@@ -74,11 +74,14 @@ test('mentions use existing presence frames and never reach guests or self',asyn
   assert.equal((await (await f.post({...f.account,mode:'poll',cursor})).json()).t,'idle');
   const pending=f.post({...f.account,mode:'poll',cursor});
   const id=randomUUID();
-  f.events.mention({text:'Hi @pEnGuIn!',author:randomUUID(),id,at:Date.now()});
+  const at=Date.now();
+  f.events.mention({text:'Hi @pEnGuIn!',handle:'Sender',author:randomUUID(),id,at});
   const frame=await (await pending).json();
   assert.equal(frame.mention,id);
+  assert.deepEqual(frame.mentionDetail,{id,at,handle:'Sender',text:'Hi @pEnGuIn!',kind:'mention'});
   const guest=await (await f.post({...f.guest,mode:'poll',cursor:g.cursor})).json();
   assert.equal(guest.mention,undefined);
+  assert.equal(guest.mentionDetail,undefined);
   assert.equal((await (await f.post({...f.account,mode:'poll',cursor:frame.cursor})).json()).t,'idle');
 });
 
@@ -105,9 +108,10 @@ test('replies notify their recipient without a mention; report alerts are admin-
   const g=await (await f.post({...f.guest,mode:'poll'})).json();
   const u=await (await f.post({...f.other,mode:'poll',watch:true})).json();
   const id=randomUUID();
-  f.events.mention({text:'Thanks!',author:randomUUID(),id,at:Date.now()},f.id);
+  f.events.mention({text:'Thanks!',handle:'Sender',author:randomUUID(),id,at:Date.now()},f.id);
   const reply=await (await f.post({...f.account,mode:'poll',cursor:a.cursor})).json();
   assert.equal(reply.mention,id);
+  assert.equal(reply.mentionDetail.kind,'reply');
   f.events.mention({text:'Self reply',author:f.id,id:randomUUID(),at:Date.now()},f.id);
   const reportMessage=randomUUID(),reporter=randomUUID();
   f.events.report(reportMessage,reporter);
@@ -118,7 +122,7 @@ test('replies notify their recipient without a mention; report alerts are admin-
   assert.equal(f.events.reportMarker(),alert.report);
   const guest=await (await f.post({...f.guest,mode:'poll'})).json();
   const other=await (await f.post({...f.other,mode:'poll',watch:true})).json();
-  for(const frame of [guest,other]){assert.equal(frame.report,undefined);assert.equal(frame.mention,undefined);}
+  for(const frame of [guest,other]){assert.equal(frame.report,undefined);assert.equal(frame.mention,undefined);assert.equal(frame.mentionDetail,undefined);}
 });
 
 test('a restart can restore the latest stored report marker without overriding a new one',async t=>{

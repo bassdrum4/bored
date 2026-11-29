@@ -539,7 +539,7 @@ dialog{margin:auto}
 #together-notice-open:hover{background:var(--red);border-color:var(--red)}
 #together-notice-close{margin-left:auto;border-color:transparent;color:var(--dim)}
 #together-notice-close:hover{border-color:var(--rule);color:var(--ink)}
-body.playing .bt-notice,.together-open .bt-notice{display:none}
+body.playing #together-notice,.together-open #together-notice{display:none}
 /* The nav becomes a fixed bottom bar at 700px; the note sits above it. */
 @media(max-width:700px){.bt-notice{left:12px;right:12px;width:auto;
   bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
@@ -755,3 +755,12 @@ html[data-reduce-motion="true"] .invite-dot::after{opacity:.6;transform:scale(1)
 .settings-layout{display:block!important;max-width:760px;margin-inline:auto}
 .settings-maintenance{margin-top:16px}
 .settings-maintenance .settings-aside{padding:0;border:0;background:none}
+
+/* Ephemeral notifications share the Together notice design, including in games. */
+.site-toast-stack{position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;flex-direction:column;gap:8px;width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;pointer-events:none}
+.site-toast-stack .site-toast{position:static;width:100%;box-sizing:border-box;flex:none;pointer-events:auto;overflow-wrap:anywhere}
+.site-toast .bt-notice-note{white-space:pre-wrap;margin-bottom:8px}
+.site-toast .bt-notice-actions{justify-content:flex-end}
+.site-toast .bt-notice-actions button{border-color:transparent;color:var(--dim)}
+body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .site-toast-stack{bottom:195px}
+@media(max-width:700px){.site-toast-stack{left:12px;right:12px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 90px)}body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .site-toast-stack{bottom:calc(243px + env(safe-area-inset-bottom,0px))}}

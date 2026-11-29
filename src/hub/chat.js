@@ -1,4 +1,5 @@
 import './dialogs.js';
+import {showMentionToast} from './record-toast.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
@@ -33,7 +34,9 @@ function mount(){
   window.addEventListener('bored:chat-mention',e=>{
     syncMentionAccount();
     if(!mentionAccount||e.detail?.account!==mentionAccount||typeof e.detail.mention!=='string')return;
-    latestMention=e.detail.mention;
+    const {mention,detail}=e.detail;
+    if(mention!==latestMention&&mention!==seenMention&&detail?.id===mention)showMentionToast(detail);
+    latestMention=mention;
     if(opened)clearMention();else paintMention(latestMention!==seenMention);
   });
   window.addEventListener('bored:chat-report',e=>{syncMentionAccount();if(mentionAccount&&e.detail?.account===mentionAccount)receiveReport(e.detail.report);});

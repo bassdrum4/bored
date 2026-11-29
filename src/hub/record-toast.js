@@ -2,43 +2,57 @@ import { addMedal } from './invites.js';
 import { LB_GAMES, formatScore } from './scores.js';
 
 const seen = new Set();
-let active, timer;
+let stack;
+const CLUES=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII'];
 export function showRecordToast(record) {
-  if (!record || typeof record.id !== 'string' || seen.has(record.id) ||
-      !Number.isFinite(record.at) || Date.now() - record.at > 20000 ||
+  if (!record || typeof record.id !== 'string' ||
+      !Number.isFinite(record.at) || Math.abs(Date.now() - record.at) > 20000 ||
       typeof record.handle !== 'string' || !Number.isFinite(record.value)) return;
   const game = LB_GAMES.find(g => g.id === record.game);
   if (!game) return;
-  displayToast(record.id,'New #1 on '+game.name,record.handle+' · '+formatScore(record.value,game),record.handle);
+  displayToast('record:'+record.id,'Leaderboard','New #1 on '+game.name,record.handle,formatScore(record.value,game));
 }
 export function showHuntToast(hunt){
-  if(active||document.hidden||!hunt||typeof hunt.id!=='string'||seen.has(hunt.id)||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||hunt.clue<1||hunt.clue>13)return;
-  displayToast(hunt.id,'Discovery',hunt.handle+' found Clue '+['','I','II','III','IV','V','VI','VII','VIII','IX','X'][hunt.clue],hunt.handle);
+  if(document.hidden||!hunt||typeof hunt.id!=='string'||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||!CLUES[hunt.clue])return;
+  displayToast('hunt:'+hunt.id,'Scavenger Hunt','Discovery',hunt.handle,'found Clue '+CLUES[hunt.clue]);
 }
-function displayToast(id,title,message,handle){
+export function showMentionToast(mention){
+  if(!mention||typeof mention.id!=='string'||!Number.isFinite(mention.at)||Math.abs(Date.now()-mention.at)>20000||typeof mention.handle!=='string'||!mention.handle||typeof mention.text!=='string')return;
+  displayToast('chat:'+mention.id,'Chat',mention.kind==='reply'?'Replied to you':'Mentioned you',mention.handle,mention.text);
+}
+function displayToast(id,category,title,handle,message){
+  if(seen.has(id))return;
   seen.add(id);
-  if (seen.size > 100) seen.delete(seen.values().next().value);
-  clearTimeout(timer); active?.remove();
-  const toast = document.createElement('aside');
-  toast.setAttribute('role', 'status');
-  toast.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;gap:12px;align-items:flex-start;max-width:calc(100vw - 32px);box-sizing:border-box;padding:13px 16px;border:1px solid #d6c6a4;border-radius:12px;background:#fff9ed;color:#29251e;box-shadow:0 6px 22px #0003;font:14px/1.4 system-ui,sans-serif;pointer-events:auto';
-  const content = document.createElement('div');
-  const heading = document.createElement('strong');
-  heading.textContent = title;
-  const text = document.createElement('div');
-  text.textContent = message;
-  addMedal(text, handle);
-  content.append(heading, text);
-  const close = document.createElement('button');
-  close.type = 'button'; close.setAttribute('aria-label','Dismiss record announcement');
-  close.textContent = '?'; close.style.cssText = 'border:0;background:none;color:inherit;font:22px/1 system-ui;cursor:pointer;padding:0 3px';
-  const dismiss = () => { clearTimeout(timer); toast.remove(); if(active===toast) active=null; };
-  close.addEventListener('click', dismiss);
-  toast.append(content, close);
-  active=toast; place(); timer=setTimeout(dismiss,5000);
+  if(seen.size>100)seen.delete(seen.values().next().value);
+  if(!stack){
+    stack=document.createElement('div');
+    stack.className='site-toast-stack';
+    place();
+  }
+  const toast=document.createElement('aside');
+  toast.className='bt-notice site-toast';
+  toast.setAttribute('role','status');
+  const eyebrow=document.createElement('p');
+  eyebrow.className='eyebrow';eyebrow.textContent=category;
+  const heading=document.createElement('p');
+  heading.className='bt-notice-title';heading.textContent=title;
+  const note=document.createElement('p');
+  note.className='bt-notice-note';
+  const sender=document.createElement('span');
+  sender.textContent=handle;addMedal(sender,handle);
+  note.append(sender,document.createTextNode(' ? '+message));
+  const actions=document.createElement('div');actions.className='bt-notice-actions';
+  const close=document.createElement('button');
+  close.type='button';close.textContent='Dismiss';
+  close.setAttribute('aria-label','Dismiss announcement');
+  actions.append(close);toast.append(eyebrow,heading,note,actions);
+  const dismiss=()=>{clearTimeout(timer);toast.remove();if(!stack.childElementCount){stack.remove();stack=null;}};
+  const timer=setTimeout(dismiss,5000);
+  close.addEventListener('click',dismiss,{once:true});
+  stack.append(toast);
 }
 function place() {
-  if(active)(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(active);
+  if(stack)(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(stack);
 }
 if(typeof document!=='undefined'){
   document.addEventListener('fullscreenchange',place);
