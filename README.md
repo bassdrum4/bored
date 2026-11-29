@@ -4,8 +4,9 @@
 or server for the hub itself. Individual games may require an internet connection. The site is the [`src/`](src/) folder itself: [`src/index.html`](src/index.html)
 loads the hub modules as plain ES modules, and the games are ordinary HTML in
 [`src/games/content/`](src/games/content). The page downloads a game the first
-time you open its card, and never before. The catalog has 63 entries: 61 local
-(57 game documents plus the 4 built-in arcade games) and 2 online extras.
+time you open its card, and never before. The public catalog combines local game
+documents, built-in games and externally hosted games. See [the catalog](src/games/catalog.js)
+for the current lineup; `npm run games:check` reports the live source-tree counts.
 
 GitHub Pages address: **https://bassdrum4.github.io/bored/**.
 There is no build: the deploy workflow publishes `src/` as written on every push
@@ -48,7 +49,7 @@ with `npm run test:rooftop`.
 | [`src/hub/store.js`](src/hub/store.js) | Safe `localStorage` helpers |
 | [`src/styles.css`](src/styles.css) | Site styles |
 | [`src/games/content/`](src/games/content) | The hand-written games, one readable HTML file each — including DEEP |
-| [`src/games/arcade.js`](src/games/arcade.js) | The four generated games: 2048, Memory, Connect Four, Aim Lab |
+| [`src/games/arcade.js`](src/games/arcade.js) | Built-in game implementations |
 | [`src/games/catalog.js`](src/games/catalog.js) | Game order, names, categories, external links, and the on-demand loader |
 | [`src/games/discovery.js`](src/games/discovery.js) | Session estimates, gameplay controls, collections, preview URLs |
 | [`src/games/previews/`](src/games/previews) | Small WebP captures of every offline game, one file each, named after the slug |
@@ -158,9 +159,7 @@ CHROME_PATH=/path/to/chrome npm run test:visual      # includes a live F-14 embe
 ```
 
 Raw captures and verification screenshots go under ignored `_build/`. Commit
-the optimized `src/games/previews/*.webp`. The previews total about 440 KB;
-images below the first screen load
-lazily. `previews:optimize` also refits the previews already on disk when there
+the optimized `src/games/previews/*.webp`. Images below the first screen load lazily. `previews:optimize` also refits the previews already on disk when there
 are no raw captures, which is how the filled cards were produced without a
 browser. No capture tooling is shipped as a runtime dependency.
 
@@ -230,7 +229,7 @@ matches the frame, so a portrait phone sees tall rooms rather than a letterbox.
 
 ## Daily challenge
 
-The featured challenge rotates through **39 of the local games**, with a distinct
+The featured challenge rotates through the eligible games in [the daily registry](src/daily.js), with a distinct
 goal for each game. Everyone gets the same game and target for a given date;
 after a full circuit, most targets change difficulty. The day is **Eastern Time**:
 `dailyDate` formats the clock in `America/Detroit`, so the challenge rolls over at
@@ -266,8 +265,8 @@ sync with the account, a streak follows the player to another device.
 Verification runs locally in the browser. It prevents accidental completion and
 checks the stated conditions; it is **not anti-cheat**, and the optional shared
 leaderboard accepts browser-submitted bests too.
-The two remote extras are excluded because the hub cannot inspect their
-cross-origin game state (and Klang is a music player).
+Externally hosted games without a supported state bridge are excluded because the hub cannot inspect their
+cross-origin game state.
 
 ## Shared leaderboard (optional)
 
@@ -328,20 +327,13 @@ For quick testing, turn off **Authentication → Providers → Email → Confirm
 otherwise players confirm by email before their first sign-in. Handles use 3–16
 letters, numbers, `_` or `-`.
 
-The board tracks a best score for **52 of the 61 local games** (plus two extra boards
-fed by other games). The original eight
-(2048, Aim Lab, Memory, Snake, Pac-Man, Void Runner, Simon, and Minesweeper) use
-their existing saved bests. Every other offline game is read from live game
-state while playing and when you leave or restart: Tetris, Breakout,
-Frogger, Space Invaders, Q*bert, Asteroids and Commanders post their running
-score, Wordle guesses (solved runs only), Poker chips, and every other game's
-displayed points, waves, levels, wins, ships or other progress metric. The nine
-unscored local games (Poké Gacha, Prism Duel, Fluid, Rooftop Snipers, Basket
-Random, 8 Ball, Sand, Eco and Krillion) stay off the board entirely: they either
-have no single score to rank or keep their own progress system, so the hub keeps
-no best for them and their cards carry no score line.
+The board tracks scores for eligible games defined in [the score registry](src/hub/scores.js)
+and [score rules](src/games/score-rules.json), including additional boards fed by
+a game. Games without a meaningful shared score are explicitly marked unscored
+in the catalog; their own progress systems remain independent. Each score adapter
+defines the metric and when a run qualifies for submission.
 Connect Four and Tank 2 count wins against the computer; Minigolf counts total
-strokes only after all nine holes are sunk. The two remote extras are excluded because the hub cannot inspect
+strokes only after all nine holes are sunk. Externally hosted games without a score bridge are excluded because the hub cannot inspect
 their cross-origin state. Scores are submitted by the browser, so this is a
 friendly board, not anti-cheat. Signing out keeps local bests intact.
 
@@ -418,10 +410,9 @@ above the grid; arrows move a cursor and Enter presses. Best of all, it is small
 one HTML file, [`src/games/content/lights-out.html`](src/games/content/lights-out.html),
 with no fonts, libraries, or images.
 
-## Original offline games (25)
+## Original games (historical)
 
-The library holds 57 game documents plus the 4 built-in arcade games; these 25
-are the originals, pulled from `https://sites.google.com/midlandps.org/vibecoding/`:
+These are the original collected games, pulled from `https://sites.google.com/midlandps.org/vibecoding/`:
 
 sumo, sand, poker, wordle, lava, volletball, solitaire, commanders, eco,
 void-runner, qbert, simon, frogger, pac-man, snake, tank, space-invaders, pong,
@@ -438,18 +429,12 @@ Games run in separate `srcdoc` iframes, keeping their CSS and JavaScript isolate
 from the hub. A storage shim in the original games provides an in-memory fallback
 where needed on `file://`.
 
-## Online extras (2)
+## Externally hosted games
 
-These use an ordinary iframe pointing to their own servers and **require internet**:
-
-- **F-14** → `https://bassdrum4.github.io/f-14-4/` — flight simulator
-- **Klang** → `https://site-c34c9896e1dc43759ac9d67d703052cd.freebuff.page/` — music player;
-  signed-out visitors may see its sign-in screen
-
+The `EXTERNS` registry in [catalog.js](src/games/catalog.js) is the current list
+of games hosted on other sites. The hub loads them in an iframe on demand.
 Their availability, sign-in requirements, and framing policies belong to the
-remote sites. They were not re-verified as part of the regression run.
-The idle hub does not contact these servers. F-14's new GitHub Pages build was
-also verified separately to load its menu and canvas inside the player.
+remote sites. Local game documents may also use online services.
 
 The original **proxy** and **jellyfish** entries remain excluded because their
 source could not be collected as self-contained pages.
@@ -470,10 +455,10 @@ The rules and daily tests run without a browser. The browser block covers
 JavaScript syntax, 2048 merge rules and undo, Connect Four wins and computer
 tactics, actual browser gameplay, Memory completion and timer cleanup, Aim Lab
 accuracy and expiration, search/filter/sort, the jump palette, saved favorites,
-Escape and focus restoration, all 61 local game boots, DEEP's seeded dungeon and boss gate, poker's
+Escape and focus restoration, local game boot coverage, DEEP's seeded dungeon and boss gate, poker's
 simulated equity, no-peeking opponents and draw discards, 8 Ball's simulated shot planning
 (pots, safeties, escapes, no avoidable fouls or scratches, a whole self-played rack),
-all 39 daily challenges, per-game goal acceptance/rejection, real Memory
+daily challenge coverage, per-game goal acceptance/rejection, real Memory
 challenge completion,
 saved results, sharing with clipboard fallback, Detroit-time rollover, 320px layouts,
 blocked storage, high-score capture, one shared board per game with the
@@ -519,8 +504,7 @@ npm test
 board only accepts games that have a `score_rules` row, so this compares the
 catalog with the table and inserts anything missing. With
 `SUPABASE_SERVICE_KEY` set (environment or `.env.local`) it writes the rows
-itself; without one it prints the SQL to paste. The test suite reads its counts
-from the catalog, so adding games never means editing assertions.
+itself; without one it prints the SQL to paste. Contract checks read their inventory from the catalog, so adding a game does not require updating fixed counts.
 
 Adding any number of games is the same loop; nothing else has to be updated.
 
@@ -563,9 +547,8 @@ gets launches, load timing, source, periodic checkpoints, closes/restarts, daily
 completions, eligible best scores and numeric/boolean snapshots. Games exposing a
 finished/won/solved/handOver flag also produce a checkpoint when it becomes true.
 Active time requires visibility, focus, a closed menu and input within 60 seconds;
-long clock gaps are capped instead of counting computer sleep as play. The two
-cross-origin extras record visible presence only. Their internal gameplay and
-errors cannot be inspected. Internal game runtime errors are counted (up to five
+long clock gaps are capped instead of counting computer sleep as play. Cross-origin games without their own instrumentation record visible presence only.
+Their internal gameplay and errors cannot be inspected by the hub. Internal game runtime errors are counted (up to five
 per session), without logging error messages or input values.
 
 Collection starts at this release; prior play duration cannot be reconstructed.

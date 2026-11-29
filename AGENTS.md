@@ -62,6 +62,18 @@ insert-only for that key (`npm run feedback:setup`), so the page can send a note
 one. The optional enjoyment rating (`src/hub/enjoyment-ui.js`) writes to the same table. Read and
 delete rows as an analytics admin on `src/analytics.html`, or in the Supabase dashboard.
 
+## Keep the repository expandable
+
+- Treat `catalog.js`, `daily.js`, and the score/discovery registries as the source of truth.
+  Derive counts, lists, and eligibility from them; do not repeat changing totals or complete
+  inventories in documentation, UI, tests, or scripts. Keep historical examples clearly labeled.
+- Register new content through the existing game contract. Prefer generic iteration over
+  per-game branches unless a game truly needs a custom adapter.
+- Tests should assert behavior and registry invariants, not exact wording, game counts,
+  or incidental ordering. Keep intentional security allowlists explicit and fail closed.
+- When a script edits multiple registries, validate every required insertion before writing
+  any file; do not silently accept a partially registered game.
+
 ## Build and verify
 
 ```bash

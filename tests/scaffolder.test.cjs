@@ -61,3 +61,17 @@ test('--no-score declares the exception without a half-wired score', t => {
   assert.match(catalog, /UNSCORED_GAMES = \["sandbox-toy"/);
   assert.equal(rules['sandbox-toy'], undefined);
 });
+
+test('a missing registry insertion point leaves every source and asset unchanged', t => {
+  const tmp = scaffoldFixture(t);
+  const catalog = path.join(tmp, 'src/games/catalog.js');
+  // Valid JS with a different declaration layout: the registry can still be imported.
+  fs.writeFileSync(catalog, fs.readFileSync(catalog, 'utf8').replace('export const META = {', 'export const META =  {'));
+  const tracked = ['src/games/catalog.js', 'src/games/discovery.js', 'src/hub/scores.js', 'src/games/score-rules.json'];
+  const before = tracked.map(file => fs.readFileSync(path.join(tmp, file)));
+  const result = run(tmp, 'missing-anchor', 'Missing Anchor', 'Arcade', 'Must not partially register');
+  assert.notEqual(result.status, 0);
+  tracked.forEach((file, i) => assert.deepEqual(fs.readFileSync(path.join(tmp, file)), before[i]));
+  assert.equal(fs.existsSync(path.join(tmp, 'src/games/content/missing-anchor.html')), false);
+  assert.equal(fs.existsSync(path.join(tmp, 'src/games/previews/missing-anchor.svg')), false);
+});

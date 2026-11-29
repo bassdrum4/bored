@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ORDER, EXTERNS, FRESH_GAMES, ADMIN_PREVIEWS } from '../src/games/catalog.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const catalogPath = join(root, 'src/games/catalog.js');
@@ -64,29 +65,19 @@ function backendSettings() {
   return { url, key };
 }
 
-// The catalog keeps its games in two formats (the ORDER literal and the
-// single-quoted unshift lines), so read only those statements: META uses the
-// same ['Category', 'blurb'] shape and must not be mistaken for a game.
+// Use the same executed registry as the hub, not a second quote-sensitive parser.
 function catalogEntries() {
-  const source = readFileSync(catalogPath, 'utf8');
-  const entries = new Map();
-  // The main ORDER literal is valid JSON. Parse it rather than using a
-  // quote-sensitive regex: a game's display name may contain apostrophes.
-  const literal = source.match(/export const ORDER = (\[[\s\S]*?\]);/);
-  if (!literal) throw new Error('catalog.js has no ORDER literal');
-  for (const [id, name] of JSON.parse(literal[1])) entries.set(id, name);
-  // Preserve the older short unshift statements for native and featured games.
-  for (const statement of source.matchAll(/ORDER\.unshift\(([\s\S]*?)\);/g)) {
-    for (const [, id, name] of statement[1].matchAll(/\[\s*["']([^"']+)["'],\s*["']([^"']+)["']\s*\]/g)) {
-      entries.set(id, name);
-    }
+  return { entries: new Map(ORDER), externals: new Set(Object.keys(EXTERNS)) };
+}
+
+// Source edits must fail before writing if any required insertion point is missing
+// or ambiguous. This avoids half-registered games after a registry refactor.
+function insertAt(source, anchor, replacement) {
+  const index = source.indexOf(anchor);
+  if (index < 0 || source.indexOf(anchor, index + anchor.length) !== -1) {
+    usage('missing or ambiguous registry insertion point: ' + anchor.trim());
   }
-  const newGames = source.match(/export const NEW_GAMES = \[([^\]]*)\]/)?.[1] || '';
-  for (const [, id] of newGames.matchAll(/'([^']+)'/g)) entries.set(id, id);
-  const externals = new Set();
-  const externBlock = source.match(/export const EXTERNS = \{([^}]*)\}/)?.[1] || '';
-  for (const [, id] of externBlock.matchAll(/"([^"]+)":/g)) externals.add(id);
-  return { entries, externals };
+  return source.slice(0, index) + replacement + source.slice(index + anchor.length);
 }
 
 async function api(path, { method = 'GET', body, key, prefer }) {
@@ -206,47 +197,41 @@ function addGame([slug, name, category, blurb], flags) {
   const { entries } = catalogEntries();
   const contentFile = join(contentDir, slug + '.html');
   const previewFile = join(previewsDir, slug + '.svg');
-  if (entries.has(slug) || existsSync(contentFile) || existsSync(previewFile)) usage('game already exists: ' + slug);
+  if (entries.has(slug) || Object.hasOwn(ADMIN_PREVIEWS, slug) || existsSync(contentFile) || existsSync(previewFile)) usage('game already exists: ' + slug);
 
-  const catalog = readFileSync(catalogPath, 'utf8');
-  const discovery = readFileSync(discoveryPath, 'utf8');
-  const scores = readFileSync(scoresPath, 'utf8');
+  const catalog = readFileSync(catalogPath, 'utf8').replace(/\r\n/g, '\n');
+  const discovery = readFileSync(discoveryPath, 'utf8').replace(/\r\n/g, '\n');
+  const scores = readFileSync(scoresPath, 'utf8').replace(/\r\n/g, '\n');
   const rules = readJson(rulesPath, {});
   const q = JSON.stringify;
-  const updatedCatalog = catalog
-    .replace('export const ORDER = [', 'export const ORDER = [[' + q(slug) + ', ' + q(name) + '], ')
-    .replace('export const META = {\n', 'export const META = {\n  ' + q(slug) + ': [' + q(category) + ', ' + q(blurb) + '],\n');
-  if (updatedCatalog === catalog) usage('could not insert game metadata into catalog.js');
-  const fresh = (catalog.match(/export const FRESH_GAMES = \[([^\]]*)\]/)?.[1] || '')
-    .match(/['"][^'"]+['"]/g)?.map(id => id.slice(1, -1)) || [];
-  const nextFresh = [slug, ...fresh.filter(id => id !== slug)].slice(0, 4);
-  let nextCatalog = updatedCatalog.replace(
-    /export const FRESH_GAMES = \[[^\]]*\]/,
-    'export const FRESH_GAMES = [' + nextFresh.map(id => q(id)).join(', ') + ']'
-  );
-  if (noScore) nextCatalog = nextCatalog.replace('export const UNSCORED_GAMES = [',
+  let nextCatalog = insertAt(catalog, 'export const ORDER = [',
+    'export const ORDER = [[' + q(slug) + ', ' + q(name) + '], ');
+  const metaAnchor = 'export const META = {\n';
+  nextCatalog = insertAt(nextCatalog, metaAnchor,
+    metaAnchor + '  ' + q(slug) + ': [' + q(category) + ', ' + q(blurb) + '],\n');
+  const freshAnchor = nextCatalog.match(/export const FRESH_GAMES = \[[^\]]*\]/)?.[0];
+  if (!freshAnchor) usage('missing fresh game registry');
+  const nextFresh = [slug, ...FRESH_GAMES.filter(id => id !== slug)].slice(0, 4);
+  nextCatalog = insertAt(nextCatalog, freshAnchor,
+    'export const FRESH_GAMES = [' + nextFresh.map(id => q(id)).join(', ') + ']');
+  if (noScore) nextCatalog = insertAt(nextCatalog, 'export const UNSCORED_GAMES = [',
     'export const UNSCORED_GAMES = [' + q(slug) + ', ');
   // Popular gives a launch a few days above the ranked games, which needs the
   // arrival date every new game is stamped with here.
   const launchedAnchor = 'export const LAUNCHED = {\n';
   if (!nextCatalog.includes(launchedAnchor)) usage('catalog.js has no LAUNCHED map; update the generator first');
-  nextCatalog = nextCatalog.replace(launchedAnchor,
+  nextCatalog = insertAt(nextCatalog, launchedAnchor,
     launchedAnchor + '  ' + q(slug) + ': ' + q(new Date().toISOString().slice(0, 10)) + ',\n');
   const discoveryAnchor = 'export const DISCOVERY = {\n';
-  const nextDiscovery = discovery.replace(discoveryAnchor,
+  const nextDiscovery = insertAt(discovery, discoveryAnchor,
     discoveryAnchor + '  ' + q(slug) + ": info('1–3 min', 'Competitive', ['Mouse', 'Touch'], { quick: true }),\n");
   const previewAnchor = 'export const PREVIEW_FALLBACKS = {';
-  const withPreview = nextDiscovery.replace(previewAnchor, previewAnchor + q(slug) + ": '.svg', ");
+  const withPreview = insertAt(nextDiscovery, previewAnchor, previewAnchor + q(slug) + ": '.svg', ");
   const scoreAnchor = 'export const HIGH_SCORE_GAMES = [\n';
   const snippet = '  highScore(' + q(slug) + ', ' + q(name) + ', ' + q(unit) +
     ', { metric: ' + q(metric) + ', when: snapshot => snapshot.finished === true' +
     (lower ? ', lower: true' : '') + ' }),\n';
-  const nextScores = noScore ? scores : scores.replace(scoreAnchor, scoreAnchor + snippet);
-  if (!nextCatalog.includes(q(slug)) || withPreview === discovery || (!noScore && nextScores === scores) ||
-      !discovery.includes(discoveryAnchor) || !discovery.includes(previewAnchor) ||
-      (noScore && !catalog.includes('export const UNSCORED_GAMES = ['))) {
-    usage('source structure changed; no files were written (update the generator first)');
-  }
+  const nextScores = noScore ? scores : insertAt(scores, scoreAnchor, scoreAnchor + snippet);
   if (!noScore) rules[slug] = {
     label: String(flags.label || (lower ? 'Fewest ' + unit : (unit === 'points' ? 'Score' : unit))),
     better: lower ? 'low' : 'high', max_value: max

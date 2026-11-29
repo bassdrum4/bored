@@ -1,5 +1,5 @@
 // Every game is a complete HTML document in `content/`. They used to be inlined
-// into the hub as base64, which made every visitor download all 28 games before
+// into the hub as base64, which made every visitor download every game before
 // they could open one. The hub now fetches a document only when its card is
 // clicked, so the first paint is the arcade shell alone.
 //
