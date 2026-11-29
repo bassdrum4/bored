@@ -270,6 +270,7 @@ function renderLibrary() {
       (!filter || [name, slug, ...meta, gameMeta(slug), ...(DISCOVERY[slug]?.inputs || [])].join(' ').toLowerCase().includes(filter)) &&
       (state.category === 'All' || (state.category === 'Favorites' ? state.favorites.has(slug) :
         state.category === 'Vettel' ? inCollection(slug, 'vettel') :
+        state.category === 'Pokemon' ? inCollection(slug, 'pokemon') :
         state.category === 'Friends' ? (Boolean(TOGETHER_GAMES[slug]) ||
           (DISCOVERY[slug]?.players || '').includes('2 local')) :
         state.category === 'Puzzle' ? ['Puzzle', 'Strategy'].includes(meta[0]) : meta[0] === state.category));

@@ -51,6 +51,7 @@ import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
 import { createHubNavigation } from './hub/navigation.js';
+import { createPokeCenter } from './hub/poke-center.js';
 import { setBo } from './hub/bo.js';
 
 // Keep the original console/test surface available from the bundled file. The
@@ -326,6 +327,7 @@ async function toggleFullscreen() {
 }
 
 let activeTogether = null;
+let returnToPoke = false;
 // Civ Lite's account saves: a bridge for the one document of Civ Lite that is open and not in a match.
 let activeSaves = null;
 // The saves bridge of the game that just closed: it still takes that game's parting save for a moment.
@@ -363,7 +365,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   closeSaves();
   closeTracks();
   if (activeLobby) { activeLobby.dispose(); activeLobby = null; }
-  $('#back span').textContent = multiplayer ? '‹ Bored Together' : '‹ All games';
+  // A game opened from the Poké Center goes back there (closeGame keeps the #poke page underneath).
+  if (!activeSlug) returnToPoke = !multiplayer && document.body.dataset.boredView === 'poke';
+  $('#back span').textContent = multiplayer ? '‹ Bored Together' : returnToPoke ? '‹ Poké Center' : '‹ All games';
   $('#restart').hidden = !!multiplayer;
   analytics.end('switch');
   closeMenu();
@@ -586,8 +590,11 @@ function closeGame({ force = false } = {}) {
   activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' : ''));
   }
+  // Back on the Poké Center, its numbers are read again: the game may just have moved them.
+  if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); }
+  returnToPoke = false;
   const together = activeTogether;
   activeTogether = null;
   if (together) together.dispose();
@@ -1391,7 +1398,11 @@ addEventListener('keydown', event => {
     // Leaving a game and leaving a page both end at the hub's home. A duel asks
     // to send the run first, and that prompt must stay on its own view.
     else if (activeSlug && OWNS_ESCAPE.has(activeSlug) && getawayLoader.hidden) gameFrame.focus();   // the game's own Esc: back into it, never out
-    else if (activeSlug && Date.now() - leftFullscreenAt > 500) { closeGame(); if (!activeSlug) navigation.goHome(); }
+    else if (activeSlug && Date.now() - leftFullscreenAt > 500) {
+      const backToPoke = returnToPoke;
+      closeGame();
+      if (!activeSlug && !backToPoke) navigation.goHome();
+    }
     else if (!activeSlug) navigation.goHome();
   } else if (activeSlug && !typing && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
     if (event.key === 'R' || event.key === 'r') { event.preventDefault(); restartGame(); }
@@ -1485,8 +1496,22 @@ void refreshMedals();
 initFeedback();
 initVoice();
 
+const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin') });
+$('#poke-banner-count').textContent = pokeCenter.games.length;
+$('#poke-banner-art').replaceChildren(...[1, 201, 52, 487, 648].map(num => {
+  const img = document.createElement('img');
+  img.src = './games/content/pokedoku/sprites/' + num + '.png';
+  img.alt = '';
+  return img;
+}));
+// Signing in or out, or coming back to the tab, can change what the Poké Center shows.
+const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
+window.addEventListener('bored:identity', repaintPoke);
+addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
+  onPoke: () => pokeCenter.render({ fresh: true }),
+  onLeavePoke: () => pokeCenter.leave(),
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
   // Opening Settings is the nudge's destination: land on the invite code once.
