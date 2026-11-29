@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1135,
+  "count": 1137,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"548acffc","date":"2026-11-29","author":"Daniel Lowe","subject":"Document Duck Life Flash hosting permission and local saves"},
+  {"sha":"be69381c","date":"2026-11-29","author":"Daniel Lowe","subject":"Credit Duck Life creators and surface local save availability"},
   {"sha":"5519c124","date":"2026-11-29","author":"bassdrum4","subject":"Diversify Game Zero with seven new sectors and six mechanics"},
   {"sha":"2dae38b3","date":"2026-11-28","author":"bassdrum4","subject":"Allow live notices for extended hunt"},
   {"sha":"35628812","date":"2026-11-28","author":"bassdrum4","subject":"Extend Archive hunt with three recovered transmissions"},
