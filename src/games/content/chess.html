@@ -498,6 +498,8 @@ function settle() {
 }
 
 function play(move) {
+  const hunt=window.__boredHunt;
+  if(hunt&&!ONLINE&&plies===hunt.ply&&move.from===hunt.from&&move.to===hunt.to)hunt.complete('opening');
   state = applyMove(state, move);
   plies += 1;
   lastMove = move;

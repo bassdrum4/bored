@@ -6,6 +6,7 @@ import { readStored, writeStored } from './store.js';
 import { backendReady, request, ANON_TOKEN } from './backend.js';
 import { popularityRanks, sortPopularGames, isFeatured, popularityCacheDay } from './popularity.js';
 import { addMedal } from './invites.js';
+import { huntNote, renderHuntLibrary, renderArchive } from './hunt.js';
 
 export function createLibraryView({ state, openGame, saveLibrary, track = () => {} }) {
 const $ = selector => document.querySelector(selector);
@@ -61,7 +62,7 @@ function closeDeveloperNotes() {
   });
 }
 function addDeveloperNote(host, slug, name) {
-  const note = DEVELOPER_NOTES[slug];
+  const note = (DEVELOPER_NOTES[slug] || '') + huntNote(slug);
   if (!note) return;
   host.classList.add('note-host');
   const id = 'developer-note-' + slug + (host.classList.contains('shelf-entry') ? '-shelf' : '');
@@ -330,7 +331,9 @@ function renderLibrary() {
     gameGrid.appendChild(row);
   }
 
-  $('#empty').hidden = state.visibleGames.length > 0;
+  renderHuntLibrary(gameGrid, filter, state.category);
+  renderArchive();
+  $('#empty').hidden = gameGrid.children.length > 0;
   $('#empty').textContent = state.category === 'Favorites' && !state.favorites.size
     ? 'No favorites yet. Tap the star on any game and it lands here.'
     : 'Nothing matches that. Try another search, or clear the filters and start over.';

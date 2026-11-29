@@ -1792,6 +1792,14 @@ function buildTrack(typeIds, meta) {
     chain.push({ id: typeIds[i], entry, exit, def, box, samples, distance: travelled, lift });
     entry = exit;
   }
+  let huntTarget=null;
+  const hunt=window.__boredHunt;
+  if(hunt&&meta?.id===hunt.track&&chain[hunt.link]){
+    const link=chain[hunt.link];const frame=liftFrame(compose(link.entry,localCurveFrame(link.def,.5)),link.lift,link.distance-(link.def.len||16)/2);
+    huntTarget=hunt.trackTarget(frame);
+    const horizontal={...FRAME0,x:[frame.x[0],0,frame.x[2]],z:[frame.z[0],0,frame.z[2]]};
+    pushBox(road,horizontal,[huntTarget.x,huntTarget.y-.6,huntTarget.z],[7.5,.6,19],[.58,.48,.28]);
+  }
   indexMesh(road);
   road.walls = indexWalls(walls);
 
@@ -1875,7 +1883,7 @@ function buildTrack(typeIds, meta) {
     blocks: typeIds.slice(),
     mesh: road, scenery, triggers, checkpoints, finish,
     spawn: spawn || FRAME0, end: entry, chain, boxes,
-    open,
+    open,huntTarget,
     // The surface the whole ribbon is made of, when it is not plain tarmac.
     grip: ice ? ICE_GRIP : 0,
     poles: 0
@@ -3244,6 +3252,7 @@ function insideZone(frame, hw, halfLen, point) {
 function finishRun() {
   race.state = 'finished';
   race.finishedAt = race.t;
+  if(world.huntTarget){showMessage('The other road still awaits.',2);return;}
   const ms = Math.round(race.t * 1000);
   race.medal = isCustom() ? null : medalFor(world.author, ms);
   // A daily ribbon is filed under its day; a campaign track under its id.
@@ -3332,6 +3341,7 @@ function stepRace(dt, override) {
     const fPrev = car.f.slice(), uPrev = car.u.slice();
     const pPrev = car.p.slice();
     stepCar(car, input, dt, world.mesh);
+    if(world.huntTarget&&car.grounded){const t=world.huntTarget;if(Math.hypot(car.p[0]-t.x,car.p[2]-t.z)<19&&Math.abs(car.p[1]-t.y)<3)window.__boredHunt.complete('land');}
     if (isFreeplay() || world.open) {
       trackTricks(dt, wasGrounded, fPrev, uPrev);
       if (isFreeplay()) freeplayGates(pPrev, dt);

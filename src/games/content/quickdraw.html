@@ -199,6 +199,10 @@ function begin() {
   const g = generation, delay = 1600 + Math.random()*2500;
   timer = setTimeout(() => {
     if(g !== generation || phase !== 'waiting') return;
+    if(window.__boredHunt&&mode==='solo'){
+      phase='draw';status.textContent='HOLD';detail.textContent='Do not fire.';signalAt=performance.now();
+      timer=setTimeout(()=>{if(g===generation&&phase==='draw'){phase='result';status.textContent='MESSAGE RECEIVED';detail.textContent='A fragment has been recovered.';startButton.hidden=false;window.__boredHunt.complete('hold');}},5000);return;
+    }
     signalAt = performance.now(); phase = 'draw'; arena.dataset.state = 'draw'; arena.classList.add('draw');
     status.textContent = 'DRAW!'; detail.textContent = 'FIRE!';
   }, delay);
@@ -236,6 +240,7 @@ function fire(side) {
   if(mode === 'solo' && side !== 0) return;
   if(phase !== 'waiting' && phase !== 'draw') return;
   const now = performance.now();
+  if(window.__boredHunt&&mode==='solo'){finish(0,true,0);return;}
   if(phase === 'waiting') finish(mode === 'solo' ? 0 : 1-side, true, 0);
   else finish(side, false, now-signalAt);
 }

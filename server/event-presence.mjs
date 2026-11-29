@@ -7,7 +7,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
   let generation=0, closed=false;
   const mentions=new Map();
   let record=null,latestReport=null;
-  const seenReports=new Set();
+  const seenReports=new Set(), huntSeen=new Map();
   const tokenKey=t=>createHash('sha256').update(t).digest('hex');
   async function profile(token){
     const key=tokenKey(token),now=Date.now(),cached=auth.get(key);
@@ -110,7 +110,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(closed||!origins.has(origin)){reply(res,403,{t:'err'},origin);return;}
     let m;
     try{m=JSON.parse(await readBody(req));}catch{reply(res,400,{t:'err'},origin);return;}
-    if(!UUID.test(m?.sid||'')||!['sse','poll','leave','hide'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
+    if(!UUID.test(m?.sid||'')||!['sse','poll','leave','hide','hunt'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
     let identity;
     if((m.t==='guest'||m.t==='observer')&&UUID.test(m.id||''))identity={guest:true,id:m.id,observer:m.t==='observer'};
     else if(m.t==='auth'&&typeof m.jwt==='string'&&m.jwt.length<=7000&&m.jwt.split('.').length===3){
@@ -123,6 +123,26 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(res.destroyed)return;
     let s=sessions.get(m.sid);
     if(s&&(s.identity.id!==identity.id||s.identity.guest!==identity.guest||s.identity.observer!==identity.observer)){reply(res,403,{t:'err'},origin);return;}
+    if(m.mode==='hunt'){
+      if(!s?.connection||identity.observer||!Number.isInteger(m.clue)||m.clue<1||m.clue>10){reply(res,400,{t:'err'},origin);return;}
+      const key=(identity.guest?'g:':'a:')+identity.id, now=Date.now();
+      const prev=huntSeen.get(key)||{mask:0,at:0};
+      const bit=1<<(m.clue-1);
+      if(!(prev.mask&bit)&&now-prev.at>=1500){
+        if(huntSeen.size>=2048&&!huntSeen.has(key))huntSeen.delete(huntSeen.keys().next().value);
+        huntSeen.set(key,{mask:prev.mask|bit,at:now});
+        const hunt={id:tokenKey(key+':'+m.clue+':'+now).slice(0,32),at:now,handle:identity.guest?'A guest':identity.name,clue:m.clue};
+        for(const target of sessions.values()){
+          const c=target.connection;
+          if(!c||target.identity.observer)continue;
+          const frame={...snapshot(target),hunt};
+          c.cursor=frame.cursor;
+          if(c.mode==='poll')detach(target,frame);
+          else if(!c.res.destroyed&&c.res.writableLength<65536)c.res.write('data: '+JSON.stringify(frame)+'\n\n');
+        }
+      }
+      reply(res,200,{t:'ok'},origin);return;
+    }
     if(m.mode==='leave'||m.mode==='hide'){
       if(s)remove(s);
       reply(res,200,{t:'ok'},origin);return;
@@ -159,6 +179,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
       }else if(now-s.at>ttlMs||(!s.identity.guest&&s.identity.expires<=now))remove(s);
     }
     for(const [key,value] of auth)if(value.until<=now)auth.delete(key);
+    for(const [key,value] of huntSeen)if(now-value.at>86400000)huntSeen.delete(key);
     for(const [id,value] of mentions)if(now-value.at>=86400000)mentions.delete(id);
   },Math.min(5000,keepaliveMs));sweep.unref?.();
   function announce(next){if(record?.id===next.id)return;record=next;flush();}

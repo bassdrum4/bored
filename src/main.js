@@ -1,4 +1,5 @@
 import './hub/dialogs.js';
+import { initHunt, readHunt, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
 import {
   ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
@@ -181,6 +182,7 @@ function element(tag, className, text) {
 /* ── State ────────────────────────────────────────────────────────────────── */
 
 let activeSlug = null;
+let activeHunt = null;
 let idleFrameOwner = null;
 // Validated via the existing Supabase analytics_admins role; never inferred from a handle.
 let adminPreviewAccess = false;
@@ -374,6 +376,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if (sandboxed) gameFrame.setAttribute('sandbox', 'allow-scripts');
   else gameFrame.removeAttribute('sandbox');
   activeSlug = previousSlug = slug;
+  activeHunt = huntConfig(slug, !challenge && !multiplayer && !adminPreview);
   idleFrameOwner = slug === 'poke-idle' ? activePlayerId() : null;
   const token = ++loadToken;
   // Opening a game is what "played today" means for invite credit. One write a
@@ -427,7 +430,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // Keep this exception narrow: all other catalog games retain the normal
     // document injection, saving and analytics bridges.
     gameFrame.removeAttribute('srcdoc');
-    gameFrame.src = slug === 'f-14' ? external + '?bored=1&release=account-v1' : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
+    gameFrame.src = slug === 'f-14' ? external + '?bored=1&release=hunt-v1' + (activeHunt ? '&hunt=' + encodeURIComponent(JSON.stringify({...activeHunt,token})) : '') : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
     showHint(external ? 'Internet required · use All games to return' :
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
@@ -480,10 +483,11 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
         documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
       }
       head += frameBadgeHead(medalLookup(), document.baseURI);
+      head += huntFrameHead(activeHunt, token);
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
         : sandboxed ? ANALYTICS_FRAME_BRIDGE + head
-        : resumeScript(slug, { online: !!multiplayer }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
+        : resumeScript(slug, { online: !!multiplayer || !!activeHunt }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
       const ownsEsc = OWNS_ESCAPE.has(slug);
       showHint(multiplayer
         ? multiplayer.mode === 'duel' ? 'One run on the same board · Esc sends it to the other player'
@@ -577,6 +581,7 @@ function closeGame({ force = false } = {}) {
   gameFrame.removeAttribute('src');
   gameFrame.srcdoc = '';
   activeSlug = null;
+  activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
     history.replaceState(null, '', location.pathname + location.search);
@@ -663,7 +668,7 @@ function syncIdleAdmin(snapshot) {
 }
 
 function captureBest({ leaving = false } = {}) {
-  if (activeTogether) return false;
+  if (activeHunt || activeTogether) return false;
   if (!activeSlug || playerPanel.hidden) return false;
   const raw = rawGameSnapshot();
   if (activeSlug === 'poke-idle') syncIdleAdmin(raw);
@@ -784,7 +789,8 @@ function localPlayerState() {
       .map(game => [cloudScoreKey(game.id), bestValue(game)])
       .filter(([, value]) => Number.isFinite(value) && value > 0)),
     daily: Object.fromEntries(daily),
-    wallet: readWallet()
+    wallet: readWallet(),
+    hunt: readHunt()
   };
 }
 
@@ -841,6 +847,7 @@ function mergePlayerState(data) {
     if (writeStored(DAILY_PREFIX + id, result)) changed = true;
   }
   if (data.wallet && mergeStoredWallet(data.wallet)) renderBuddy();
+  if (mergeHunt(data.hunt)) { renderArchive(); changed = true; }
   return changed;
 }
 
@@ -1279,6 +1286,14 @@ addEventListener('webkitfullscreenchange', onFullscreenChange);
 const f14Bridge = createF14Bridge(gameFrame, () => activeSlug === 'f-14');
 addEventListener('message', event => {
   void f14Bridge(event);
+  if (event.data?.type === 'bored:hunt-found') {
+    const m = event.data;
+    if (activeHunt && event.source === gameFrame.contentWindow && m.token === loadToken && m.game === activeSlug &&
+        (activeSlug === 'f-14' ? event.origin === 'https://bassdrum4.github.io' : event.origin === location.origin)) {
+      completeHunt(m.game, m.event);
+    }
+    return;
+  }
   // The game that just closed may still send its parting save; that bridge checks its own frame and channel.
   if (closingSaves) closingSaves.message(event);
   if (!activeSlug || EXTERNS[activeSlug] || event.source !== gameFrame.contentWindow) return;
@@ -1400,6 +1415,7 @@ function bootStep(label, run) {
 }
 bootStep('player storage', () => activatePlayerStorage(activePlayerId() ? 'user:' + activePlayerId() : 'guest'));
 bootStep('library state', loadLibrary);
+bootStep('hunt', () => initHunt({changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
 bootStep('daily challenge', renderDaily);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
@@ -1472,7 +1488,7 @@ const navigation = createHubNavigation({
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
   // Opening Settings is the nudge's destination: land on the invite code once.
-  onSettings: () => { void renderInvites(); leadToInviteCode(); }
+  onSettings: () => { renderArchive(); void renderInvites(); leadToInviteCode(); }
 });
 
 // The same footer link routes to the dashboard this account may actually use.

@@ -135,3 +135,25 @@ test('a restart can restore the latest stored report marker without overriding a
   assert.notEqual(newer,first);
   assert.equal(f.events.reportMarker(),newer);
 });
+
+test('hunt discoveries go to currently connected players once and never replay',async t=>{
+  const f=await fixture(t);
+  const guest=await (await f.post({...f.guest,mode:'poll'})).json();
+  const account=await (await f.post({...f.account,mode:'poll'})).json();
+  const g=await (await f.post({...f.guest,mode:'poll'})).json();
+  const stream=await f.post({...f.account,mode:'sse'});
+  const reader=stream.body.getReader();
+  t.after(()=>reader.cancel().catch(()=>{}));
+  await reader.read();
+  const pending=f.post({...f.guest,mode:'poll',cursor:g.cursor});
+  await new Promise(r=>setTimeout(r,15));
+  const res=await f.post({...f.account,mode:'hunt',clue:6});
+  assert.equal(res.status,200);
+  const frame=await (await pending).json();
+  assert.equal(frame.hunt.clue,6);assert.equal(frame.hunt.handle,'Penguin');
+  const duplicate=await f.post({...f.account,mode:'hunt',clue:6});
+  assert.equal(duplicate.status,200);
+  assert.equal((await (await f.post({...f.guest,mode:'poll'})).json()).hunt,undefined);
+  const invalid=await f.post({...f.account,mode:'hunt',clue:11});assert.equal(invalid.status,400);
+  const offline=await f.post({...f.other,mode:'hunt',clue:1});assert.equal(offline.status,400);
+});

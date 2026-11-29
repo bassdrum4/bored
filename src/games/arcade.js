@@ -164,9 +164,11 @@ function arcadeGame(kind) {
     board.className = 'memory';
     const symbols = ['☀', '☾', '★', '♠', '♥', '♣', '♦', '♫'];
     let deck, selected, matched, moves, locked, timer, best = read(kind);
+    const hunt=window.__boredHunt;
     window.__boredSnapshot = () => ({ slug: kind, pairs: matched.size / 2, moves });
     function drawStats() { stats.textContent = 'Moves ' + moves + ' / Pairs ' + matched.size / 2 + '/8' + (best ? ' / Best ' + best : ''); }
     function reveal(i, el) {
+      if(hunt&&deck[i]==='◇'&&matched.size===16){hunt.complete('orphan');return;}
       if (locked || matched.has(i) || selected.includes(i)) return;
       el.textContent = deck[i]; el.classList.add('flipped'); el.setAttribute('aria-label', 'Card ' + (i + 1) + ': ' + deck[i]);
       selected.push(i);
@@ -179,6 +181,7 @@ function arcadeGame(kind) {
         selected = []; drawStats();
         status.textContent = 'A match! ' + matched.size / 2 + ' of 8 pairs.';
         if (matched.size === 16) {
+          if(hunt){const orphan=deck.indexOf('◇');board.children[orphan].textContent='◇';board.children[orphan].classList.add('flipped');board.children[orphan].onclick=()=>hunt.complete('orphan');status.textContent='One card remains.';return;}
           if (!best || moves < best) { best = moves; write(kind, best); }
           status.textContent = 'All pairs found in ' + moves + ' moves. Nicely done!'; drawStats();
         }
@@ -191,7 +194,7 @@ function arcadeGame(kind) {
       }
     }
     function reset() {
-      clearTimeout(timer); deck = shuffle([...symbols, ...symbols]); selected = []; matched = new Set(); moves = 0; locked = false;
+      clearTimeout(timer); deck = shuffle([...symbols, ...symbols, ...(hunt?['◇']:[])]); selected = []; matched = new Set(); moves = 0; locked = false;
       board.replaceChildren();
       deck.forEach((_, i) => {
         const card = button('?', () => reveal(i, card), board); card.className = 'memory-card';

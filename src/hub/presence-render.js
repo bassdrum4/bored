@@ -1,5 +1,5 @@
 import { addMedal } from './invites.js';
-import { showRecordToast } from './record-toast.js';
+import { showRecordToast, showHuntToast } from './record-toast.js';
 import { PRESENCE_ORIGIN } from './presence-endpoint.js';
 import { backendReady, freshSession, getSession, hasIdentity, request } from './backend.js';
 
@@ -77,6 +77,12 @@ export function mountRenderPresence(){
     const body=JSON.stringify({...lastCredentials,sid,mode});
     void fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true,cache:'no-store'}).catch(()=>{});
   }
+  window.addEventListener('bored:hunt-discovery',e=>{
+    if(!eligible||!ready||visible!==true||!sid||!lastCredentials||!controller||document.hidden)return;
+    const clue=e.detail;
+    if(!Number.isInteger(clue)||clue<1||clue>10)return;
+    void fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...lastCredentials,sid,mode:'hunt',clue}),cache:'no-store'}).catch(()=>{});
+  });
   function cancel(){
     clearTimeout(retry);retry=0;
     const old=controller;controller=null;old?.abort();
@@ -109,6 +115,7 @@ export function mountRenderPresence(){
     cursor=m.cursor;pollFail=0;
     if(m.record)showRecordToast(m.record);
     if(visible===false)return;
+    if(m.hunt)showHuntToast(m.hunt);
     counts={a:m.a,g:m.g};ready=true;
     if(id!==GUEST&&typeof m.report==='string')window.dispatchEvent(new CustomEvent('bored:chat-report',{detail:{account:id,report:m.report}}));
     if(id!==GUEST&&typeof m.mention==='string')window.dispatchEvent(new CustomEvent('bored:chat-mention',{detail:{account:id,mention:m.mention}}));
