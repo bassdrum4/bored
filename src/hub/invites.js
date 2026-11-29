@@ -51,6 +51,7 @@ function wrapName(parent, handle, tier) {
   span.className = TIER_CLASS[tier];
   span.title = tierName(tier);
   span.textContent = target.nodeValue.slice(at, at + name.length);
+  span.setAttribute('aria-label', span.textContent + ' — ' + tierName(tier));
   const rest = target.splitText(at);
   rest.nodeValue = rest.nodeValue.slice(name.length);
   target.parentNode.insertBefore(span, rest);
