@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1104,
+  "count": 1105,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b0a659c1","date":"2026-11-28","author":"Daniel Lowe","subject":"Track founder cosmetic invite tier migration"},
   {"sha":"519efa31","date":"2026-11-28","author":"Daniel Lowe","subject":"Show granted badge separately from earned referrals in settings"},
   {"sha":"a6f067c3","date":"2026-11-28","author":"Daniel Lowe","subject":"Honor server-granted cosmetic invite medal tiers"},
   {"sha":"6fa6d379","date":"2026-11-28","author":"bassdrum4","subject":"Share Bored identity and invite badges with F-14"},
