@@ -132,7 +132,7 @@ function previewFor(slug) {
     image.height = 240;
     image.loading = 'lazy';
     image.decoding = 'async';
-    loadPreview(image, slug === POKE_CENTER ? (PREVIEWS['shotgun-roulette'] || PREVIEWS['relic-song']) : PREVIEWS[slug]);
+    loadPreview(image, slug === POKE_CENTER ? './games/previews/poke-center.webp' : PREVIEWS[slug]);
     preview.appendChild(image);
   } else {
     preview.classList.add('external-preview');
