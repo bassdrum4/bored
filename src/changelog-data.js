@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1124,
+  "count": 1125,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"31f53e49","date":"2026-11-28","author":"bassdrum4","subject":"Point archive pilots to the expanded flight map"},
   {"sha":"d52021ac","date":"2026-11-28","author":"bassdrum4","subject":"Load hunt dependency in wallet merge test"},
   {"sha":"bf99cfa1","date":"2026-11-28","author":"bassdrum4","subject":"Add sequential Game Zero scavenger hunt"},
   {"sha":"3ac43058","date":"2026-11-28","author":"bassdrum4","subject":"Unify Bored Together game and opponent selection"},
