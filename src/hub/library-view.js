@@ -132,7 +132,7 @@ function previewFor(slug) {
     image.height = 240;
     image.loading = 'lazy';
     image.decoding = 'async';
-    loadPreview(image, slug === POKE_CENTER ? './games/previews/poke-center.svg' : PREVIEWS[slug]);
+    loadPreview(image, slug === POKE_CENTER ? (PREVIEWS['shotgun-roulette'] || PREVIEWS['relic-song']) : PREVIEWS[slug]);
     preview.appendChild(image);
   } else {
     preview.classList.add('external-preview');
@@ -234,7 +234,7 @@ const SHELF_LIMIT = 4;
 function renderRecent() {
   const publicSlugs = new Set(ORDER.map(([slug]) => slug));
   const saved = [...state.favorites].filter(slug => slug === POKE_CENTER || publicSlugs.has(slug));
-  const recent = state.recentGames.filter(slug => publicSlugs.has(slug) && !state.favorites.has(slug));
+  const recent = state.recentGames.filter(slug => (slug === POKE_CENTER || publicSlugs.has(slug)) && !state.favorites.has(slug));
   const hasHistory = state.recentGames.length > 0 || saved.length > 0;
   const isHome = !document.body.dataset.boredView || ['home', 'library'].includes(document.body.dataset.boredView);
   const favoriteList = $('#favorite-list');
@@ -245,7 +245,7 @@ function renderRecent() {
   // Rankings are aggregated, never individual player histories. Offline has a fixed fallback.
   // Every NEW-badged launch belongs here even before it has a rank.
   const popular = sortPopularGames(
-    ORDER.filter(([slug]) =>
+    [[POKE_CENTER, CENTER_NAME], ...ORDER].filter(([slug]) =>
       (popularRankings.has(slug) || FRESH_GAMES.includes(slug) || isFeatured(slug, FEATURED_UNTIL))),
     popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL }
   ).slice(0, SHELF_LIMIT).map(([slug]) => slug);
@@ -281,16 +281,16 @@ function renderLibrary() {
   if (sortMode === 'az') state.visibleGames.sort((a, b) => a[1].localeCompare(b[1]));
   else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL });
 
-  // A collection hub is a library entry, not a playable game: exclude it from
-  // visibleGames (random play), recommendations, game totals and daily challenges.
+  // A collection hub participates in discovery and release order, but not
+  // the playable random pool or daily challenges.
   const entries = [...state.visibleGames];
   const showCenter = (!filter || 'poké center poke pokemon pokémon collection trainer dashboard progress vettel'.includes(filter)) &&
     (['All', 'Vettel', 'Pokemon'].includes(state.category) ||
       (state.category === 'Favorites' && state.favorites.has(POKE_CENTER)));
   if (showCenter) {
-    const index = entries.findIndex(([slug]) => inCollection(slug, 'pokemon'));
-    entries.splice(index < 0 ? entries.length : index, 0, [POKE_CENTER, CENTER_NAME]);
+    entries.unshift([POKE_CENTER, CENTER_NAME]);
     if (sortMode === 'az') entries.sort((a, b) => a[1].localeCompare(b[1]));
+    else if (sortMode === 'popular') sortPopularGames(entries, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL });
   }
   for (const [slug, name] of entries) {
     const row = element('div', 'row');
