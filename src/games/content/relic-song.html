@@ -601,6 +601,9 @@ const CHART_DIFFS = {
 };
 // A band song's chart (song.band): which of the band's parts each difficulty plays (see bandChart in build()).
 const BAND_ROLES = { ez: ["lead"], hd: ["lead", "kick", "snare"], in: ["lead", "kick", "snare", "arp", "bass"], at: ["lead", "kick", "snare", "arp", "bass", "chord", "tom"] };
+// A song can name its own (song.roles, by difficulty): a boss's EZ plays the kick with the melody, and a song with no
+// melody (Silent Summit) is charted from its drums.
+const rolesOf = (song, diff) => (song.roles && song.roles[diff]) || BAND_ROLES[diff];
 // Hand charts from the chart editor, by "<song>-<diff>" (loaded from relic-song-charts/ at start).
 const HAND_CHARTS = {};
 // Lane keys, by physical key (e.code), so they sit in the same place on any layout.
@@ -861,6 +864,8 @@ function playHit(kind, level, at = null) {
 const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
 // An instrument: wave, envelope (seconds), level, and optional vibrato, detune pair and filter,
 // echo (a delay in seconds, fed back: Psychic's dream) and tremolo ([rate, depth]: Ghost's shiver).
+// A band song's voices, where one plays differently from the others' (a shorter tail, less breath, no sustain: see below).
+const BAND_LEADS = { flow: "flowband", flute: "fluteband", voice: "voiceband", stab: "stabband" };
 const INSTRUMENTS = {
   lead:    { wave: 0.25, a: 0.005, d: 0.08, s: 0.6, r: 0.06, gain: 0.30 },
   stab:    { wave: "square", a: 0.003, d: 0.12, s: 0.25, r: 0.05, gain: 0.12 },
@@ -881,6 +886,14 @@ const INSTRUMENTS = {
   low:     { wave: "triangle", a: 0.002, d: 0.1, s: 0.15, r: 0.05, gain: 0.3 },
   // A band song's legato lead: a short soft attack on each onset, an octave up.
   attack:  { wave: 0.125, a: 0.001, d: 0.05, s: 0, r: 0.03, gain: 0.24 },
+  // A band song's flute: less breath and a shorter tail, so the drums under it are heard.
+  fluteband:{ wave: "triangle", a: 0.06, d: 0.2, s: 0.45, r: 0.08, gain: 0.32, vib: [5.5, 9], breath: 0.008 },
+  // A band song's voice (the finale's lead): the same, a little less sustain and a shorter tail.
+  voiceband:{ wave: 0.25, a: 0.03, d: 0.15, s: 0.45, r: 0.08, gain: 0.26, vib: [6, 12], layer: "triangle" },
+  // A band song's stab: no sustain (a stab, not a pad), so what's played between them is heard.
+  stabband:{ wave: "square", a: 0.003, d: 0.1, s: 0, r: 0.04, gain: 0.12 },
+  // A band song's bass pluck: the edge on a bass note (thump), an octave or two up, very short.
+  thump:   { wave: 0.25, a: 0.001, d: 0.035, s: 0, r: 0.02, gain: 0.16 },
   // A band song's arpeggio: charted on IN and AT, so it sits above the pads with a sharper front.
   bandarp: { wave: 0.125, a: 0.001, d: 0.06, s: 0.2, r: 0.03, gain: 0.3 },
   // A band song's water lead: the same voice with a short tail, so the arp between its notes is heard.
@@ -969,6 +982,8 @@ function kick(when, deep) {
   g.gain.exponentialRampToValueAtTime(0.001, when + (deep ? 0.45 : 0.22));
   o.connect(g); g.connect(master);
   o.start(when); o.stop(when + 0.5);
+  // The beater: a soft click on the front, so a kick on its own is heard over the band.
+  noise(when, 0.014, deep ? 0.26 : 0.22, 2600, "bandpass");
 }
 const DRUMS = {
   k: w => kick(w, false), K: w => kick(w, true),
@@ -976,8 +991,9 @@ const DRUMS = {
   h: w => noise(w, 0.035, 0.12, 7000),
   H: w => noise(w, 0.11, 0.14, 6000),
   m: w => noise(w, 0.05, 0.08, 4000, "bandpass"),   // a soft shaker
+  // A tom, with a stick's click on the front so it's heard under the band.
   t: w => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(140, w); o.frequency.exponentialRampToValueAtTime(70, w + 0.2);
-            g.gain.setValueAtTime(0.5, w); g.gain.exponentialRampToValueAtTime(0.001, w + 0.25); o.connect(g); g.connect(master); o.start(w); o.stop(w + 0.3); },
+            g.gain.setValueAtTime(0.5, w); g.gain.exponentialRampToValueAtTime(0.001, w + 0.25); o.connect(g); g.connect(master); o.start(w); o.stop(w + 0.3); tone("click", 62, w, 0.015); },
   r: w => tone("click", 84, w, 0.015),              // a rim tick
   q: w => noise(w, 0.02, 0.06, 8500),               // a soft closed hat, for sixteenths
   c: w => { noise(w, 0.018, 0.09, 2500, "bandpass"); noise(w + 0.012, 0.012, 0.05, 3500, "bandpass"); },   // a card riffled off the deck
@@ -1178,7 +1194,8 @@ const PETALS = [[380, 520], [640, 480], [900, 540], [520, 600], [780, 600], [300
 
 const SONGS = [
   // ── Brock, Pewter Gym (Rock) ──
-  { id: "pewter-steps", region: "kanto", key: "C", heat: { ez: 0.12, hd: 0.04 }, gym: 0, title: "Pewter Steps", bpm: 108, bar: 4, style: "Rock",
+  { id: "pewter-steps", region: "kanto", key: "C", band: true, gym: 0, title: "Pewter Steps", bpm: 108, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "all" },
     parts: { I: { lead: "c5 - - - g4 - - - | c5 - e5 - g5 - . .", chords: "C G" },
              H: { lead: "c5 - e5 - g5 - e5 - | f5 - a5 - g5 - - - | e5 - g5 - c6 - g5 - | f5 - e5 - d5 - - -", chords: "C F C G" },
              A: { lead: "a4 - c5 - e5 - - - | f5 - e5 - d5 - - - | g4 - b4 - d5 - g5 - | e5 - d5 - c5 - - -", chords: "Am F G C", hint: "arp" },
@@ -1186,22 +1203,24 @@ const SONGS = [
                   answer: ". . . . c5 d5 e5 - | . . . . d5 e5 f5 - | . . . . c5 d5 e5 - | . . . . b4 c5 d5 -", chords: "Am F C G" },
              O: { lead: "e5 - d5 - c5 - g4 - | c5 - - - - - . .", chords: "G C" } },
     form: "I H A H B H A H B H O" },
-  { id: "boulder-march", region: "kanto", key: "Gm", heat: { ez: 0.32, hd: 0.08 }, gym: 0, title: "Boulder March", bpm: 120, bar: 4, style: "Rock",
+  { id: "boulder-march", region: "kanto", key: "Gm", band: true, gym: 0, title: "Boulder March", bpm: 120, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [6], h: "all" },
     parts: { I: { lead: "g4 - - - d5 - - - | g4 - bb4 - d5 - . .", chords: "Gm D" },
              H: { lead: "g4 - g4 - bb4 - c5 - | d5 - - - c5 - bb4 - | g4 - g4 - bb4 - d5 - | f5 - - - d5 - - -", chords: "Gm Gm Eb F" },
-             A: { lead: "eb5 - d5 - c5 - bb4 - | c5 - d5 - - - . . | eb5 - f5 - g5 - f5 - | d5 - - - - - . .", chords: "Eb F Gm D", hint: "bass" },
-             B: { lead: "bb4 - d5 - . . . . | c5 - eb5 - . . . . | d5 - f5 - . . . . | d5 - - - . . . .",
-                  answer: ". . . . g4 a4 bb4 - | . . . . a4 bb4 c5 - | . . . . bb4 c5 d5 - | . . . . a4 bb4 c5 -", chords: "Gm Cm Bb D" },
+             A: { lead: "eb5 - d5 c5 bb4 - c5 - | d5 c5 bb4 - a4 - g4 - | eb5 - f5 eb5 g5 - f5 - | d5 c5 bb4 - a4 - - -", chords: "Eb F Gm D", hint: "bass" },
+             B: { lead: "bb4 - d5 - g5 - . . | c5 - eb5 - g5 - . . | d5 - f5 - bb4 - . . | d5 - f#5 - a5 - . .",
+                  answer: ". . . . . . a4 bb4 | . . . . . . bb4 c5 | . . . . . . c5 d5 | . . . . . . c5 bb4", chords: "Gm Cm Bb D" },
              O: { lead: "d5 - c5 - bb4 - a4 - | g4 - - - - - . .", chords: "D Gm" } },
     form: "I H A H B H A H B A H O" },
-  { id: "onix-rising", region: "kanto", key: "Em", heat: { ez: 0.52, hd: 0.12, in: 0.16 }, gym: 0, boss: true, title: "Onix Rising", bpm: 124, bar: 4, style: "Rock",
-    parts: { I: { lead: "e4 - - - b4 - - - | e4 - g4 - b4 - . .", chords: "Em B" },
+  { id: "onix-rising", region: "kanto", key: "Em", band: true, gym: 0, boss: true, title: "Onix Rising", bpm: 124, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "all" }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
+    parts: { I: { lead: "e4 - g4 - b4 - e5 - | d5 - b4 - g4 - . .", chords: "Em B" },
              H: { lead: "e4 - e4 - g4 - a4 - | b4 - a4 - g4 - e4 - | e4 - e4 - g4 - b4 - | d5 - - - b4 - - -", chords: "Em C D Em" },
-             A: { lead: "g4 - a4 - b4 - d5 - | e5 - - - d5 - b4 - | c5 - b4 - a4 - g4 - | a4 - - - - - . .", chords: "G D C D", hint: "arp" },
-             B: { lead: "e4 - g4 - . . . . | a4 - b4 - . . . . | g4 - e4 - . . . . | b4 - - - . . . .",
-                  answer: ". . . . b4 a4 g4 - | . . . . d5 c5 b4 - | . . . . a4 g4 a4 - | . . . . e4 f#4 g4 -", chords: "Em Am C B" },
-             C: { lead: "e5 - b4 - e5 - g5 - | f#5 - - - e5 - d5 - | c5 - d5 - e5 - g5 - | b4 - - - - - . .", chords: "Em D C B" },
-             O: { lead: "b4 - a4 - g4 - f#4 - | e4 - - - - - . .", chords: "B Em" } },
+             A: { lead: "g4 - a4 - b4 - d5 - | e5 - d5 - b4 - g4 - | c5 - b4 - a4 - g4 - | a4 - b4 - a4 - - -", chords: "G D C D", hint: "arp" },
+             B: { lead: "e4 - g4 - b4 - . . | a4 - b4 - c5 - . . | g4 - e4 - g4 - . . | b4 - a4 - . . . .",
+                  answer: ". . . . . . a4 g4 | . . . . . . b4 a4 | . . . . . . a4 g4 | . . . . e4 f#4 g4 -", chords: "Em Am C B" },
+             C: { lead: "e5 - b4 - e5 - g5 - | f#5 - e5 - d5 - b4 - | c5 - d5 - e5 - g5 - | f#5 - d#5 - b4 - a4 -", chords: "Em D C B" },
+             O: { lead: "b4 - a4 - g4 - f#4 - | e4 - g4 - e4 - . .", chords: "B Em" } },
     form: "I H A H B H A H relic C H C H O",
     // Onix stomps: on each bar's kick the line comes down with a thud, then climbs back somewhere else.
     // It's the first boss, so on EZ and HD that's all it does: slow stomps on the ground, a few degrees
@@ -1238,7 +1257,8 @@ const SONGS = [
                   drums: { k: [0], s: [4], h: "off" }, arpRun: "flow16", bassRun: "oneThree" },
              O: { lead: "e5 d5 c#5 - b4 - c#5 - | d5 - - - - - . .", chords: "A D", drums: { k: [0] }, arpRun: "sway", bassRun: "oneThree" } },
     form: "I H A H B H A H B H O" },
-  { id: "tidepool-waltz", region: "kanto", key: "A", heat: { ez: 0.44, hd: 0.28 }, gym: 1, title: "Tidepool Waltz", bpm: 116, bar: 3, style: "Water",
+  { id: "tidepool-waltz", region: "kanto", key: "A", band: true, gym: 1, title: "Tidepool Waltz", bpm: 116, bar: 3, style: "Water",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.13 }, ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: "off" },
     parts: { I: { lead: "a4 - - - e5 - | a4 - - - - -", chords: "A E" },
              H: { lead: "a4 - - - c#5 - | e5 - - - - - | f#5 - - - e5 - | c#5 - - - - -", chords: "A A D E" },
              A: { lead: "d5 - - - f#5 - | a5 - - - - - | g#5 - - - e5 - | a5 - - - - -", chords: "D D E A", hint: "bass" },
@@ -1246,13 +1266,14 @@ const SONGS = [
                   answer: ". . . . a5 g#5 | . . . . b5 a5 | . . . . g#5 f#5 | . . . . e5 -", chords: "A D E A" },
              O: { lead: "e5 - - - c#5 - | a4 - - - - -", chords: "E A" } },
     form: "I H A H B H A H B H A H B H O" },
-  { id: "starmie-undertow", region: "kanto", key: "Bm", heat: { ez: 0.76, hd: 0.32, in: 0.4 }, gym: 1, boss: true, title: "Starmie Undertow", bpm: 110, bar: 4, style: "Water",
+  { id: "starmie-undertow", region: "kanto", key: "Bm", band: true, gym: 1, boss: true, title: "Starmie Undertow", bpm: 110, bar: 4, style: "Water",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.16 }, ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: "off" }, arpRun: "up8", bassRun: "oneThree",
     parts: { I: { lead: "b4 - - - f#5 - - - | b4 - - - d5 - . .", chords: "Bm F#" },
              H: { lead: "b4 - - - d5 - f#5 - | e5 - - - - - d5 - | c#5 - - - e5 - a5 - | f#5 - - - - - . .", chords: "Bm G A F#" },
-             A: { lead: "d5 - - - e5 - f#5 - | g5 - - - - - f#5 - | e5 - - - c#5 - d5 - | b4 - - - - - . .", chords: "G A F# Bm", hint: "arp" },
-             B: { lead: "b4 - d5 - . . . . | c#5 - e5 - . . . . | d5 - f#5 - . . . . | e5 - - - . . . .",
-                  answer: ". . . . f#5 e5 d5 - | . . . . g5 f#5 e5 - | . . . . a5 g5 f#5 - | . . . . c#5 d5 e5 -", chords: "Bm A G F#" },
-             C: { lead: "f#5 - - - - - b5 - | a5 - - - - - f#5 - | g5 - - - - - e5 - | f#5 - - - - - . .", chords: "Bm A G F#" },
+             A: { lead: "d5 - e5 - f#5 - d5 - | g5 - f#5 - e5 - f#5 - | e5 - d5 - c#5 - d5 - | b4 - c#5 - d5 - - -", chords: "G A F# Bm", hint: "arp" },
+             B: { lead: "b4 - d5 - f#5 - . . | c#5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | e5 - - - c#5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . d5 e5", chords: "Bm A G F#" },
+             C: { lead: "f#5 - - - e5 - b5 - | a5 - - - g5 - f#5 - | g5 - - - f#5 - e5 - | f#5 - e5 - d5 - c#5 -", chords: "Bm A G F#" },
              O: { lead: "c#5 - - - a#4 - - - | b4 - - - - - . .", chords: "F# Bm" } },
     form: "I H A H B H relic C H C H O",
     // Starmie: in the calm it spins (a turn every eight beats, back the other way the next time),
@@ -1270,21 +1291,23 @@ const SONGS = [
            { at: 64, len: 8, kind: "tide", amp: 20, period: 8, tilt: 4 }] },
 
   // ── Lt. Surge, Vermilion Gym (Electric) ──
-  { id: "vermilion-voltage", region: "kanto", key: "Am", heat: { ez: 0.92, hd: 0.16 }, gym: 2, title: "Vermilion Voltage", bpm: 152, bar: 4, style: "Electric",
-    parts: { I: { lead: "a4 . . . e5 . . . | a4 . c5 . e5 . . .", chords: "Am E" },
+  { id: "vermilion-voltage", region: "kanto", key: "Am", band: true, gym: 2, title: "Vermilion Voltage", bpm: 152, bar: 4, style: "Electric",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "a4 . c5 . e5 . a5 . | e5 . c5 . e5 . g#5 .", chords: "Am E" },
              H: { lead: "a4 . a4 . c5 . e5 . | d5 . c5 . a4 - - - | g4 . g4 . b4 . d5 . | e5 - - - . . . .", chords: "Am Am G G" },
              A: { lead: "a5 a5 g5 e5 g5 - e5 - | d5 d5 c5 a4 c5 - - - | e5 e5 d5 b4 d5 - b4 - | a4 - - - . . . .", chords: "F G Am Am", burst: true, hint: "bass" },
-             B: { lead: "e5 . g5 . . . . . | d5 . f5 . . . . . | c5 . e5 . . . . . | a4 - - - . . . .",
-                  answer: ". . . . a5 g5 e5 . | . . . . g5 f5 d5 . | . . . . e5 d5 c5 . | . . . . e5 d5 b4 .", chords: "Am Dm F E" },
+             B: { lead: "e5 . g5 . a5 . . . | d5 . f5 . a5 . . . | c5 . e5 . g5 . . . | a4 . c5 . e5 . . .",
+                  answer: ". . . . . . g5 e5 | . . . . . . f5 d5 | . . . . . . e5 c5 | . . . . . . d5 b4", chords: "Am Dm F E" },
              O: { lead: "e5 . d5 . c5 . b4 . | a4 - - - - - . .", chords: "E Am" } },
     form: "I H A H B H A H B H A H B H O" },
-  { id: "lightning-rod", region: "kanto", key: "Em", heat: { ez: 0.64, hd: 0.16 }, gym: 2, title: "Lightning Rod", bpm: 162, bar: 4, style: "Electric",
-    parts: { I: { lead: "e5 . . . b4 . . . | e5 . g5 . b5 . . .", chords: "Em B" },
+  { id: "lightning-rod", region: "kanto", key: "Em", band: true, gym: 2, title: "Lightning Rod", bpm: 162, bar: 4, style: "Electric",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "e5 . g5 . b5 . g5 . | e5 . g5 . b5 . d#5 .", chords: "Em B" },
              H: { lead: "e5 . b4 . e5 . g5 . | f#5 . e5 . d5 . b4 . | c5 . e5 . g5 . c6 . | b5 - - - . . . .", chords: "Em Bm C B" },
              A: { lead: "e5 f#5 g5 a5 b5 a5 g5 f#5 | e5 - - - b4 - - - | c5 d5 e5 f#5 g5 f#5 e5 d5 | b4 - - - . . . .", chords: "Em Bm C B", burst: true, hint: "arp" },
-             B: { lead: "g5 . e5 . . . . . | a5 . f#5 . . . . . | b5 . g5 . . . . . | f#5 - - - . . . .",
-                  answer: ". . . . b4 c5 d5 . | . . . . c5 d5 e5 . | . . . . d5 e5 f#5 . | . . . . a4 b4 d#5 .", chords: "Em Am G B" },
-             O: { lead: "f#5 . d#5 . b4 . . . | e5 - - - - - . .", chords: "B Em" } },
+             B: { lead: "g5 . e5 . b4 . . . | a5 . f#5 . c5 . . . | b5 . g5 . d5 . . . | f#5 . d#5 . b4 . . .",
+                  answer: ". . . . . . c5 d5 | . . . . . . d5 e5 | . . . . . . e5 f#5 | . . . . . . b4 d#5", chords: "Em Am G B" },
+             O: { lead: "f#5 . d#5 . b4 . d#5 . | e5 . b4 . e5 - . .", chords: "B Em" } },
     form: "I H A H B H A H B H A H B H A H O" },
   // A band song (the new model): one arrangement on every difficulty, the chart taken from what it plays.
   { id: "raichu-overload", region: "kanto", key: "Am", band: true, at: true, gym: 2, boss: true, title: "Raichu Overload", bpm: 170, bar: 4, style: "Electric",
@@ -1313,15 +1336,17 @@ const SONGS = [
            { at: 80, len: 2, kind: "fade", to: 0, line: 1 }, { at: 80, len: 2, kind: "fade", to: 0, line: 2 }] },
 
   // ── Erika, Celadon Gym (Grass) ──
-  { id: "celadon-petals", region: "kanto", key: "F", heat: { ez: 1, hd: 0.36 }, gym: 3, title: "Celadon Petals", bpm: 92, bar: 4, style: "Grass",
+  { id: "celadon-petals", region: "kanto", key: "F", band: true, gym: 3, title: "Celadon Petals", bpm: 92, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], r: [3], m: "off" },
     parts: { I: { lead: ". f5 - - . c5 - - | . f5 - a5 . c6 - -", chords: "F C" },
              H: { lead: ". f5 - a5 . c6 - a5 | . g5 - bb5 . a5 - - | . f5 - a5 . c6 - d6 | . c6 - a5 . g5 - -", chords: "F Bb F C" },
              A: { lead: ". d5 - f5 . a5 - g5 | . f5 - e5 . f5 - - | . bb4 - d5 . f5 - e5 | . f5 - - - - . .", chords: "Dm Bb C F", hint: "arp" },
-             B: { lead: ". a5 - c6 . . . . | . g5 - bb5 . . . . | . f5 - a5 . . . . | . e5 - - . . . .",
+             B: { lead: "f5 a5 - c6 . . . . | e5 g5 - bb5 . . . . | d5 f5 - a5 . . . . | c5 e5 - g5 . . . .",
                   answer: ". . . . . d5 f5 g5 | . . . . . c5 e5 f5 | . . . . . bb4 d5 e5 | . . . . . c5 d5 e5", chords: "F Gm Dm C" },
              O: { lead: ". g5 - e5 . c5 - - | . f5 - - - - . .", chords: "C F" } },
     form: "I H A H B H A H O" },
-  { id: "gloom-garden", region: "kanto", key: "Dm", heat: { ez: 0.56, hd: 0.4 }, tune: { ez: { fillChords: 0.8, chords: 0.8 } }, gym: 3, title: "Gloom Garden Sway", bpm: 100, bar: 4, style: "Grass",
+  { id: "gloom-garden", region: "kanto", key: "Dm", band: true, gym: 3, title: "Gloom Garden Sway", bpm: 100, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 1, 3, 4, 7], s: [2, 6], r: [3], m: "off" },
     parts: { I: { lead: ". d5 - - . a4 - - | . d5 . f5 . a5 - -", chords: "Dm A" },
              H: { lead: ". a4 . d5 . f5 - e5 | . d5 . a4 . c5 - - | . bb4 . d5 . f5 - g5 | . a5 - - . . . .", chords: "Dm Am Bb A" },
              A: { lead: ". f5 . e5 . d5 - c5 | . d5 . c5 . a4 - - | . g4 . bb4 . d5 - c5 | . d5 - - . . . .", chords: "Bb F Gm Dm", hint: "bass" },
@@ -1329,15 +1354,18 @@ const SONGS = [
                   answer: ". . . . . a5 g5 f5 | . . . . . g5 f5 e5 | . . . . . f5 e5 d5 | . . . . . e5 f5 g5", chords: "Dm C Bb A" },
              O: { lead: ". e5 - c#5 . a4 - - | . d5 - - - - . .", chords: "A Dm" } },
     form: "I H A H B H A H B H O" },
-  { id: "vileplume-drift", region: "kanto", key: "F", heat: { ez: 0.64, hd: 0.44, in: 0.48 }, tune: { ez: { fillChords: 0.8, chords: 0.8 } }, gym: 3, boss: true, title: "Vileplume Drift", bpm: 104, bar: 4, style: "Grass",
+  { id: "vileplume-drift", region: "kanto", key: "F", band: true, gym: 3, boss: true, title: "Vileplume Drift", bpm: 104, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], r: [3], m: "off" }, arpRun: "up8", bassRun: "rootfifth",
     parts: { I: { lead: ". c5 - - . f5 - - | . a5 - g5 . f5 - -", chords: "F C" },
              H: { lead: ". c5 - f5 . a5 - g5 | . f5 - c5 . d5 - - | . bb4 - d5 . f5 - a5 | . g5 - - . . . .", chords: "F Dm Bb C" },
              A: { lead: ". a5 - bb5 . c6 - a5 | . g5 - f5 . g5 - - | . f5 - g5 . a5 - f5 | . e5 - - . . . .", chords: "F C Dm C", hint: "arp" },
              B: { lead: ". f5 - a5 . . . . | . e5 - g5 . . . . | . d5 - f5 . . . . | . c5 - - . . . .",
                   answer: ". . . . . c6 bb5 a5 | . . . . . bb5 a5 g5 | . . . . . a5 g5 f5 | . . . . . g5 a5 bb5", chords: "Dm C Bb C" },
              C: { lead: ". d6 - c6 . a5 - f5 | . g5 - a5 . bb5 - - | . a5 - f5 . d5 - f5 | . f5 - - - - . .", chords: "Bb F C F" },
+             // C again at the end, the petals falling faster: its arp in sixteenths.
+             C2: { lead: ". d6 - c6 . a5 - f5 | . g5 - a5 . bb5 - - | . a5 - f5 . d5 - f5 | . f5 - - - - . .", chords: "Bb F C F", arpRun: "flow16" },
              O: { lead: ". g5 - e5 . c5 - - | . f5 - - - - . .", chords: "C F" } },
-    form: "I H A H B H relic C H C H O",
+    form: "I H A H B H relic C H C2 H O",
     // Vileplume: the line falls slowly and sways like a leaf; then petals: it shrinks and three more
     // short lines fade in beside it, scatter across the screen and fade out again.
     line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 510, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 }, { at: 0, kind: "speed", to: 0.9 },
@@ -1358,15 +1386,16 @@ const SONGS = [
   // ── Champion Blue, Indigo Plateau ──
   // Each section in one of the four gyms' bands, Pidgeot's swoops on the line, two flips (line, highway,
   // line again), the last hook a tone up, and Kanto's whole verse as the last section.
-  { id: "champion-blue", region: "kanto", key: "G", heat: { ez: 0.68, hd: 0.36, in: 0.34, at: 0.28 }, tune: { ez: { step: 0.16, chords: 0.6 }, in: { step: 0.13 } }, champion: true, boss: true, at: true, title: "Sky Over Indigo", bpm: 128, bar: 4,
+  { id: "champion-blue", region: "kanto", key: "G", band: true, champion: true, boss: true, at: true, title: "Sky Over Indigo", bpm: 128, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], h: "off", t: [3, 5, 6, 7] }, arpRun: "sparse", bassRun: "oneThree",
     style: "Normal/Flying", type: "Normal", art: 18, foe: { num: 18, name: "Blue's Pidgeot", types: ["Normal", "Flying"] }, line: "auto",
     parts: { I: { lead: "g4 - - - d5 - - - | g4 - b4 - d5 - . .", chords: "G D" },
              H: { lead: "g4 - b4 - d5 - g5 - | f#5 - e5 - d5 - - - | e5 - c5 - a4 - d5 - | b4 - - - . . . .", chords: "G D C G" },
              A: { lead: "b4 - b4 - d5 - e5 - | d5 - b4 - a4 - - - | c5 - c5 - e5 - g5 - | f#5 - - - d5 - - -", chords: "G D C D", style: "Rock", hint: "bass" },
-             B: { lead: "d5 - - - b4 - . . | e5 - - - c5 - . . | d5 - - - a4 - . . | b4 - - - . . . .",
-                  answer: ". . . . . . g5 f#5 | . . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . d5 e5 f#5 -", chords: "G C D G", style: "Water" },
+             B: { lead: "d5 - b4 - d5 - . . | e5 - c5 - e5 - . . | d5 - a4 - d5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . g5 f#5 | . . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . . . a5 g5", chords: "G C D G", style: "Water" },
              C: { lead: "g5 . f#5 . d5 . b4 . | c5 . e5 . g5 . a5 . | b5 . a5 . g5 . d5 . | e5 - - - . . . .", chords: "Em C G D", style: "Electric", burst: true },
-             D: { lead: ". d5 - g5 . b5 - a5 | . g5 - d5 . e5 - - | . c5 - e5 . g5 - f#5 | . d5 - - . . . .", chords: "G Em C D", style: "Grass" },
+             D: { lead: "d5 - g5 a5 b5 - a5 - | g5 - d5 - e5 - g5 - | c5 - e5 f#5 g5 - f#5 - | d5 - e5 - f#5 - . .", chords: "G Em C D", style: "Grass" },
              E: { motif: true, lead: "", chords: "" },
              O: { lead: "d5 - - - a4 - - - | g4 - - - - - . .", chords: "D G" } },
     form: "I H A H B H relic C H flip D H flip C H^2 E O",
@@ -1376,13 +1405,14 @@ const SONGS = [
   // ── The finale: Meloetta ──
   // For now the ending, until all nine regions are in: built on Kanto's verse (the hook), with room
   // for the other eight at the break (finalVerses()).
-  { id: "relic-song", region: "kanto", key: "Em", heat: { ez: 0.44, hd: 0.32, in: 0.28, at: 0.28 }, tune: { ez: { step: 0.2 } }, gym: 4, boss: true, final: true, title: "Relic Song", bpm: 130, bar: 4, style: "relic",
+  { id: "relic-song", region: "kanto", key: "Em", band: true, gym: 4, boss: true, final: true, title: "Relic Song", bpm: 130, bar: 4, style: "relic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, at: { chord: 2, step: 0.075 } }, drums: { k: [0, 3, 4], s: [2, 6], h: "all", t: [7] }, arp: "arp", arpRun: "up8", bassRun: "octaves",
     parts: { I: { lead: "e5 - - - b4 - - - | e5 - g5 - b5 - . .", chords: "Em B" },
              H: { lead: KANTO_MOTIF.lead, chords: KANTO_MOTIF.chords },
-             B: { lead: "c6 - b5 - . . . . | a5 - e5 - . . . . | g5 - b5 - . . . . | e6 - - - . . . .",
-                  answer: ". . . . a5 g5 e5 - | . . . . c5 d5 e5 - | . . . . d6 c6 b5 - | . . . . b5 a5 g5 -", chords: "Am Em G Em" },
+             B: { lead: "c6 - b5 - a5 - . . | a5 - e5 - g5 - . . | g5 - b5 - d6 - . . | e6 - - - b5 - . .",
+                  answer: ". . . . . . g5 e5 | . . . . . . d5 e5 | . . . . . . c6 b5 | . . . . . . a5 g5", chords: "Am Em G Em" },
              C: { lead: "e5 f#5 g5 a5 b5 a5 g5 f#5 | g5 a5 b5 c6 d6 c6 b5 a5 | b5 - - - - - - - | e5 - - - . . . .", chords: "Em D C B", burst: true },
-             D: { lead: ". e5 - g5 . b5 - a5 | . g5 - e5 . d5 - - | . c5 - e5 . g5 - b5 | . a5 - - . . . .", chords: "C Em Am D" },
+             D: { lead: "e5 g5 - b5 a5 - g5 - | e5 - d5 e5 g5 - . . | c5 e5 - g5 b5 - a5 - | g5 - f#5 - a5 - . .", chords: "C Em Am D" },
              E: { lead: "e5 - - - - - - - | g5 - - - - - - - | f#5 - - - - - - - | b5 - - - - - . .", chords: "Em G D B" },
              O: { lead: "b5 - a5 - g5 - f#5 - | e5 - - - - - . .", chords: "B Em" } },
     form: "I H B H D H C H B H relic C D C H flip E B flip C D H E O",
@@ -1416,7 +1446,8 @@ const SONGS = [
   // ── Hidden tracks ──
   // Giratina's table: six chambers a bar. Taps sit on the off-beats between the chambers, chords
   // land on beats 1 and 4 every bar, and the A part fires a fast burst.
-  { id: "the-dealer", region: "kanto", key: "Cm", heat: { ez: 0.84, hd: 0.32, in: 0.32, at: 0.28 }, hidden: "dealer", title: "The Dealer", bpm: 100, bar: 6, style: "dealer", art: 10007, at: true,
+  { id: "the-dealer", region: "kanto", key: "Cm", band: true, hidden: "dealer", title: "The Dealer", bpm: 100, bar: 6, style: "dealer", art: 10007, at: true,
+    roles: { hd: ["lead", "kick", "tom"], in: ["lead", "kick", "tom", "arp", "bass"], ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, at: { chord: 2 } }, drums: { K: [0, 1, 3, 4, 6, 7, 9, 10], t: [2, 5, 8, 11, 11.5], H: [4, 10] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
     sync: true, chordAt: [0, 6], chordsAlways: true,
     // The break: the house deals, and the line becomes the cylinder, a chamber round every bar.
     verse: { lead: "c5 - - - b4 - - - g4 - - - | c4 - - - - - - - . . . .", chords: "Cm G" }, breakName: "Six chambers", breakSub: "The cylinder turns",
@@ -1442,7 +1473,7 @@ const SONGS = [
              H: { lead: "c4 - - - eb4 - - - g4 - f4 - | eb4 - - - d4 - - - c4 - - - | ab3 - - - c4 - - - eb4 - d4 - | b3 - - - - - - - . . . .", chords: "Cm Cm Ab G" },
              A: { lead: "g4 - ab4 - g4 - f4 - eb4 - d4 - | eb4 - - - - - c4 - - - . . | f4 - g4 - ab4 - bb4 - c5 - b4 - | c5 - - - - - - - . . . .", chords: "Cm Ab Fm G", burst: true },
              B: { lead: "c4 - - - . . . . . . . . | eb4 - - - . . . . . . . . | f4 - - - . . . . . . . . | g4 - - - . . . . . . . .",
-                  answer: ". . . . g4 - f4 - eb4 - . . | . . . . ab4 - g4 - f4 - . . | . . . . bb4 - ab4 - g4 - . . | . . . . b4 - c5 - d5 - . .", chords: "Cm Ab Fm G" },
+                  answer: ". . . . g4 - f4 - eb4 - . . | . . . . ab4 - g4 - f4 - . . | . . . . bb4 - ab4 - g4 - . . | . . . . b4 - c5 - d5 - . .", chords: "Cm Ab Fm G", arpRun: "flow16" },
              O: { lead: "g4 - - - f4 - - - d4 - - - | c4 - - - - - - - - - . .", chords: "G Cm" } },
     form: "I H A H B H relic H B H O", note: "Six beats a bar. The house always counts its own way." },
   // The joke: a few notes and gone. Exempt from the recipe.
@@ -1450,7 +1481,8 @@ const SONGS = [
     parts: { A: { lead: "e5 - - - g5 - - - | b5 - - - - - - - | . . . . . . . . | . . . . . . . .", chords: "Em C G D" } },
     form: "A", ps: "P.S. it was three words, not two." },
   // Eight beats a bar: one for every s in his signature (Sssssssnakes, the letters in Poké Idle's mail).
-  { id: "sssssssnakes", region: "kanto", key: "Em", heat: { ez: 0.88, hd: 0.36, in: 0.36, at: 0.395 }, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 497, at: true,
+  { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 497, at: true,
+    tune: { hd: { step: 0.13 }, ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2 } }, drums: { k: [0, 2, 3, 6, 8, 10, 11, 14], s: [4, 7, 12, 15], m: "all", t: [15] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
     // The break: a long hiss, and then the line slithers in an S for the rest of the song.
     verse: { lead: "e5 - - - d#5 - - - e5 - - - b4 - - - | e4 - - - - - - - . . . . . . . .", chords: "Em B" }, breakName: "Sssss", breakSub: "It slithers",
     line: [{ at: 0, len: 4, kind: "fly", x: 640, y: 600, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.9 },
@@ -1611,9 +1643,13 @@ function build(song, diff = "hd") {
   // up: semitones the part is moved (a key change, "H^2" in the form).
   // A part can play in another style's band (part.style: Champion Blue's sections are each a gym's).
   const addPart = (name, part, chartOn, verse, up = 0) => {
-    // A band song's part can bring its own drums, bass run and arp run (part.drums, part.bassRun, part.arpRun).
+    // A band song's part can bring its own drums, bass run, arp (a style with none can borrow one) and arp run
+    // (part.drums, part.bassRun, part.arp, part.arpRun), and stabs (part.stab).
     const base = part.style ? styleOf(part.style) : style;
-    const own = { ...base, drums: part.drums || base.drums, bassRun: part.bassRun || base.bassRun, arpRun: part.arpRun || base.arpRun, stab: part.stab || base.stab };
+    // A band song can set them for all its parts at once (song.drums and so on); a part in another style keeps that style's.
+    const all = part.style ? {} : song;
+    const own = { ...base, drums: part.drums || all.drums || base.drums, bassRun: part.bassRun || all.bassRun || base.bassRun, arp: part.arp || all.arp || base.arp,
+      arpRun: part.arpRun || all.arpRun || base.arpRun, stab: part.stab || all.stab || base.stab };
     const lead = parseLine(part.lead, steps, song.id + " " + name);
     const bars = lead.length / steps;
     const chords = part.chords.split(/\s+/);
@@ -1627,9 +1663,11 @@ function build(song, diff = "hd") {
       let len = 1;
       while (i + len < lead.length && lead[i + len] === "-") len++;
       const b = at + i / 2;
-      ev.push({ b, kind: "tone", inst: verse && !song.verse ? "voice" : band && own.lead === "flow" ? "flowband" : own.lead, midi: m, dur: len / 2, role: verse ? "verse" : "lead" });
-      // A band song's legato lead gets a short soft attack on top, so every onset is heard.
-      if (band && !verse && own.holds) ev.push({ b, kind: "tone", inst: "attack", midi: m + 12, dur: 0.05 });
+      ev.push({ b, kind: "tone", inst: verse && !song.verse ? "voice" : band && BAND_LEADS[own.lead] || own.lead, midi: m, dur: len / 2, role: verse ? "verse" : "lead" });
+      // A band song's legato lead (or one that swells in, or shivers: the flute, the voice, Ghost's tremolo, whose
+      // onsets are soft) gets a short soft attack on top, so every onset is heard.
+      const li = INSTRUMENTS[own.lead] || {};
+      if (band && !verse && (own.holds || li.trem || li.a >= 0.02)) ev.push({ b, kind: "tone", inst: "attack", midi: m + 12, dur: 0.05 });
       if (!chartOn) continue;
       if (lastPitch != null) lane += m > lastPitch ? 1 : m < lastPitch ? -1 : (b - lastBeat < 0.75 ? (lane >= 2 ? -1 : 1) : 0);
       if (lane > L - 1) lane = L - 2; if (lane < 0) lane = 1;
@@ -1669,7 +1707,7 @@ function build(song, diff = "hd") {
       if (own.bassRun === "rootfifth") for (let k = 0; k < n; k++) ev.push({ b: b0 + k, kind: "tone", inst: own.bass, role: "bass", midi: k % 2 ? bassNote + 7 : bassNote, dur: 0.9 });
       if (own.bassRun === "octaves") for (let k = 0; k < n * 2; k++) ev.push({ b: b0 + k / 2, kind: "tone", inst: own.bass, role: "bass", midi: bassNote + (k % 2 ? 12 : 0), dur: 0.35 });
       if (own.bassRun === "oneThree") for (let k = 0; k < n; k += 2) ev.push({ b: b0 + k, kind: "tone", inst: own.bass, role: "bass", midi: bassNote, dur: 1.6 });
-      if (own.stab) for (let k = 0; k < n; k += own.stabEvery || 2) for (const p of [r, t, f]) ev.push({ b: b0 + k, kind: "tone", inst: own.stab, midi: p + 12, dur: 0.45, role: "chord" });
+      if (own.stab) for (let k = 0; k < n; k += own.stabEvery || 2) for (const p of [r, t, f]) ev.push({ b: b0 + k, kind: "tone", inst: band && BAND_LEADS[own.stab] || own.stab, midi: p + 12, dur: band ? 0.25 : 0.45, role: "chord" });
       if (own.arp) {
         // The type styles add: fast16 (sixteenths straight up), wide (two octaves, airy), box (a music box
         // up and down two octaves), sparse (one high note every two beats).
@@ -1781,7 +1819,7 @@ function build(song, diff = "hd") {
   // (the melody first), each where it fits the difficulty's rules (fits(): spacing, jacks, chord size, two
   // per hand); one that doesn't fit is left out. A held melody note is a hold, and its sound holds with it.
   function bandChart() {
-    const roles = BAND_ROLES[diff], breaks = segments.filter(g => g.kind), leads = ev.filter(e => e.role === "lead");
+    const roles = rolesOf(song, diff), breaks = segments.filter(g => g.kind), leads = ev.filter(e => e.role === "lead");
     const busy = leads.length / Math.max(1, beat * spb) > (song.ezBusy || 2.2);
     const pick = [], span = {};
     for (const e of ev) {
@@ -1817,6 +1855,8 @@ function build(song, diff = "hd") {
       put({ b: e.b, lane, len: hold, mode: m, midi: e.midi });
     }
   }
+  // A band song's bass gets a soft pluck on each note (its low tone has no edge), so a charted bass note is heard.
+  if (band) for (const e of ev.filter(e => e.role === "bass")) ev.push({ b: e.b, kind: "tone", inst: "thump", midi: e.midi + 24, dur: 0.04 });
   if (band) bandChart(); else {
   // 1. The tune, in time order. A melody note that can't keep its lane moves to the nearest
   //    one that's free (a hold that fits nowhere becomes a tap); a run only fills the melody's gaps.
@@ -3081,6 +3121,7 @@ function press(lane, code, mode = P.mode) {
   // A hand on the keyboard: more separate keys within SPAM.smash than the notes due + 1, and none of them count.
   if (smashed(code, t)) { if (best) missNote(best); return; }
   if (best) {
+    best.dt = t - best.t;   // the press's timing, late positive (the results' timing readout)
     judge(best, hitWindow(best.t - t));
     P.smash.hits.push(best);
     if (best.kind === "hold") { best.state = 1; best.key = code; best.el.style.display = ""; }
@@ -3267,7 +3308,7 @@ async function renderSong(B) {
   return (RENDERS[key] = { onsets, env, step: 7 * hop / rate });
 }
 const drumRole = hit => "kK".includes(hit) ? "kick" : "sbz".includes(hit) ? "snare" : hit === "t" ? "tom" : null;
-const onPart = (B, t) => { const roles = BAND_ROLES[B.diff]; return B.ev.some(e => Math.abs(e.b * B.spb - t) <= ONSET_NEAR && roles.includes(e.kind === "drum" ? drumRole(e.hit) : e.role)); };
+const onPart = (B, t) => { const roles = rolesOf(B.song, B.diff); return B.ev.some(e => Math.abs(e.b * B.spb - t) <= ONSET_NEAR && roles.includes(e.kind === "drum" ? drumRole(e.hit) : e.role)); };
 async function onsetCheck(song, diff) {
   const B = built(song, diff), r = await renderSong(B), moments = [...new Set(B.chart.map(n => +n.b.toFixed(4)))];
   const heard = t => { let lo = 0, hi = r.onsets.length; while (lo < hi) { const m = (lo + hi) >> 1; if (r.onsets[m] < t - ONSET_NEAR) lo = m + 1; else hi = m; } return lo < r.onsets.length && r.onsets[lo] <= t + ONSET_NEAR; };
@@ -3334,6 +3375,15 @@ function showResult({ song, diff, s, rank, won, why }) {
   add("Accuracy", (P.n ? 100 * P.points / P.n : 0).toFixed(2) + "%");
   add("Max combo", P.maxCombo + " / " + P.judged);
   for (const j of ["Perfect", "Great", "Good", "Miss"]) add(j, P.counts[j]);
+  // Timing: every pressed hit's offset (late positive), its average and spread, so an offset to calibrate shows apart
+  // from a chart that's hard; and how many of the Greats and Goods were early or late.
+  const hits = P.notes.filter(n => n.dt != null && n.hit && n.hit !== "Miss");
+  if (hits.length) {
+    const ms = hits.map(n => n.dt * 1000), avg = ms.reduce((a, b) => a + b, 0) / ms.length, sd = Math.sqrt(ms.reduce((a, b) => a + (b - avg) ** 2, 0) / ms.length);
+    const off = hits.filter(n => n.hit !== "Perfect");
+    add("Timing", "Avg " + Math.abs(Math.round(avg)) + "ms " + (Math.round(avg) < 0 ? "early" : Math.round(avg) > 0 ? "late" : "on time") + " · ±" + Math.round(sd) + "ms");
+    add("Early · Late", off.filter(n => n.dt < 0).length + " · " + off.filter(n => n.dt >= 0).length + " (Great and Good)");
+  }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
   $("#r-pay").textContent = ""; $("#r-note").textContent = !won ? "" : song.after ? "Blue: \u201c" + song.after + "\u201d" : song.note || "";
   $("#r-ps").hidden = !(won && song.ps); $("#r-ps").textContent = song.ps || "";
@@ -3423,7 +3473,8 @@ function lessonPart(step) {
   for (const [b, lane, len = 0, drag = false] of p.notes) {
     const mode = b >= lineFrom - 1e-6 ? "line" : "highway", tones = chordOf(prog[Math.floor(b / n) % 4]);
     chart.push({ b, lane, len, mode, run: drag, kind: len ? "hold" : drag && mode === "line" ? "drag" : "tap" });
-    ev.push({ b, kind: "tone", inst: drag ? "pluck" : "lead", midi: [...tones, tones[0] + 12][lane] + 24, dur: len || 0.4 });
+    // Like a band song: each note is the melody's own (a drag the arp's), and a hold's sound holds with it.
+    ev.push({ b, kind: "tone", inst: drag ? "bandarp" : "lead", midi: [...tones, tones[0] + 12][lane] + 24, dur: len || 0.4 });
   }
   chart.sort((a, b) => a.b - b.b || a.lane - b.lane); ev.sort((a, b) => a.b - b.b);
   const B = { song, diff: "ez", ev, chart, segments, end, verseAt, lanes: 4, spb, seconds: end * spb, level: 1 };
@@ -3861,6 +3912,8 @@ window.__relicSong = { auto: false, start: (id, diff) => start(SONGS.find(s => s
   },
   onsetCheck: (id, diff) => onsetCheck(SONGS.find(s => s.id === id), diff),
   renderSong: B => renderSong(B),
+  // For tests and tuning: forget every built chart and render (after a song object is changed in the console).
+  rebuild: () => { for (const k in BUILT) delete BUILT[k]; for (const k in RENDERS) delete RENDERS[k]; payCache = null; },
   charts: () => SONGS.flatMap(s => s.diffs.map(d => { const b = built(s, d); return { id: s.id, title: s.title, diff: d, lanes: b.lanes, notes: b.chart.length,
     seconds: Math.round(b.seconds), level: b.level, clearPay: clearPayOf(b), rankPay: rankPay(b.level, d, "a") + rankPay(b.level, d, "s"), ...b.stats }; })) };
 }
