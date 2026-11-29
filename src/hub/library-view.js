@@ -320,7 +320,7 @@ function renderLibrary() {
       if (state.favorites.has(slug)) state.favorites.delete(slug);
       else state.favorites.add(slug);
       state.favoriteEvents[slug] = { saved: state.favorites.has(slug), at: Date.now() };
-      if (slug !== POKE_CENTER) track('favorite_change', { game: slug, surface: 'library', action: state.favorites.has(slug) ? 'add' : 'remove' });
+      track('favorite_change', { game: slug, surface: 'library', action: state.favorites.has(slug) ? 'add' : 'remove' });
       writeStored('bored.favoriteEvents', state.favoriteEvents);
       saveLibrary();
       updateStar();
