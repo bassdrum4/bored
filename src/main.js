@@ -51,6 +51,7 @@ import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
 import { createHubNavigation } from './hub/navigation.js';
+import { createPokeCenter } from './hub/poke-center.js';
 import { setBo } from './hub/bo.js';
 
 // Keep the original console/test surface available from the bundled file. The
@@ -233,10 +234,10 @@ const uiState = {
 
 function loadLibrary() {
   const saved = readStored('bored.library', {}) || {};
-  const valid = list => Array.isArray(list)
-    ? [...new Set(list.filter(id => ORDER.some(([slug]) => slug === id)))]
+  const valid = (list, includeCenter = false) => Array.isArray(list)
+    ? [...new Set(list.filter(id => (includeCenter && id === 'poke-center') || ORDER.some(([slug]) => slug === id)))]
     : [];
-  favorites = new Set(valid(saved.favorites));
+  favorites = new Set(valid(saved.favorites, true));
   recentGames = valid(saved.recent).slice(0, 4);
   favoriteEvents = readStored('bored.favoriteEvents', {}) || {};
 }
@@ -326,6 +327,7 @@ async function toggleFullscreen() {
 }
 
 let activeTogether = null;
+let returnToPoke = false;
 // Civ Lite's account saves: a bridge for the one document of Civ Lite that is open and not in a match.
 let activeSaves = null;
 // The saves bridge of the game that just closed: it still takes that game's parting save for a moment.
@@ -344,6 +346,10 @@ const lobbyDeps = {
   openTogether: () => { closeGame({ force: true }); document.querySelector('#together-nav')?.click(); }
 };
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
+  if (slug === 'poke-center') {
+    if (!challenge && !multiplayer && !activeSlug) navigation.navigate('poke');
+    return;
+  }
   const secretZero = slug === 'game-zero';
   if (secretZero ? (!huntUnlocked() || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
   if (!activeSlug) {
@@ -363,7 +369,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   closeSaves();
   closeTracks();
   if (activeLobby) { activeLobby.dispose(); activeLobby = null; }
-  $('#back span').textContent = multiplayer ? '‹ Bored Together' : '‹ All games';
+  // A game opened from the Poké Center goes back there (closeGame keeps the #poke page underneath).
+  if (!activeSlug) returnToPoke = !multiplayer && document.body.dataset.boredView === 'poke';
+  $('#back span').textContent = multiplayer ? '‹ Bored Together' : returnToPoke ? '‹ Poké Center' : '‹ All games';
   $('#restart').hidden = !!multiplayer;
   analytics.end('switch');
   closeMenu();
@@ -586,8 +594,11 @@ function closeGame({ force = false } = {}) {
   activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' : ''));
   }
+  // Back on the Poké Center, its numbers are read again: the game may just have moved them.
+  if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); }
+  returnToPoke = false;
   const together = activeTogether;
   activeTogether = null;
   if (together) together.dispose();
@@ -801,22 +812,23 @@ function localPlayerState() {
 // whatever happened to save last.
 function mergePlayerState(data) {
   const validSlug = id => ORDER.some(([slug]) => slug === id);
+  const validFavorite = id => id === 'poke-center' || validSlug(id);
   const library = data.library || {};
   let changed = false;
 
   const events = library.favoriteEvents || {};
   for (const [slug, event] of Object.entries(events)) {
-    if (!validSlug(slug) || !event || typeof event.saved !== 'boolean' || !Number.isFinite(event.at)) continue;
+    if (!validFavorite(slug) || !event || typeof event.saved !== 'boolean' || !Number.isFinite(event.at)) continue;
     if (!favoriteEvents[slug] || event.at >= favoriteEvents[slug].at) {
       if (!favoriteEvents[slug] || favoriteEvents[slug].at !== event.at || favoriteEvents[slug].saved !== event.saved) changed = true;
       favoriteEvents[slug] = event;
     }
   }
   const merged = new Set(
-    [...favorites, ...(Array.isArray(library.favorites) ? library.favorites : [])].filter(validSlug)
+    [...favorites, ...(Array.isArray(library.favorites) ? library.favorites : [])].filter(validFavorite)
   );
   for (const [slug, event] of Object.entries(favoriteEvents)) {
-    if (!validSlug(slug)) continue;
+    if (!validFavorite(slug)) continue;
     if (event.saved) merged.add(slug);
     else merged.delete(slug);
   }
@@ -1391,7 +1403,11 @@ addEventListener('keydown', event => {
     // Leaving a game and leaving a page both end at the hub's home. A duel asks
     // to send the run first, and that prompt must stay on its own view.
     else if (activeSlug && OWNS_ESCAPE.has(activeSlug) && getawayLoader.hidden) gameFrame.focus();   // the game's own Esc: back into it, never out
-    else if (activeSlug && Date.now() - leftFullscreenAt > 500) { closeGame(); if (!activeSlug) navigation.goHome(); }
+    else if (activeSlug && Date.now() - leftFullscreenAt > 500) {
+      const backToPoke = returnToPoke;
+      closeGame();
+      if (!activeSlug && !backToPoke) navigation.goHome();
+    }
     else if (!activeSlug) navigation.goHome();
   } else if (activeSlug && !typing && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
     if (event.key === 'R' || event.key === 'r') { event.preventDefault(); restartGame(); }
@@ -1485,8 +1501,15 @@ void refreshMedals();
 initFeedback();
 initVoice();
 
+const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin') });
+// Signing in or out, or coming back to the tab, can change what the Poké Center shows.
+const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
+window.addEventListener('bored:identity', repaintPoke);
+addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
+  onPoke: () => pokeCenter.render({ fresh: true }),
+  onLeavePoke: () => pokeCenter.leave(),
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
   // Opening Settings is the nudge's destination: land on the invite code once.

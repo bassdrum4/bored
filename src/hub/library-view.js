@@ -120,17 +120,19 @@ function loadPreview(image, src) {
   image.dataset.previewSrc = src;
   previewWatcher.observe(image);
 }
+const POKE_CENTER = 'poke-center';
+const CENTER_NAME = 'Poké Center';
 function previewFor(slug) {
   const preview = element('span', 'game-preview');
   preview.setAttribute('aria-hidden', 'true');
-  if (PREVIEWS[slug]) {
+  if (slug === POKE_CENTER || PREVIEWS[slug]) {
     const image = element('img');
     image.alt = '';
     image.width = 384;
     image.height = 240;
     image.loading = 'lazy';
     image.decoding = 'async';
-    loadPreview(image, PREVIEWS[slug]);
+    loadPreview(image, slug === POKE_CENTER ? './games/previews/poke-center.svg' : PREVIEWS[slug]);
     preview.appendChild(image);
   } else {
     preview.classList.add('external-preview');
@@ -210,7 +212,7 @@ function cardBest(slug) {
 }
 
 function shelfGame(slug, note) {
-  const name = ORDER.find(([id]) => id === slug)[1];
+  const name = slug === POKE_CENTER ? CENTER_NAME : ORDER.find(([id]) => id === slug)[1];
   const button = element('button', 'shelf-play');
   button.type = 'button';
   button.dataset.slug = slug;
@@ -231,7 +233,7 @@ const SHELF_LIMIT = 4;
 
 function renderRecent() {
   const publicSlugs = new Set(ORDER.map(([slug]) => slug));
-  const saved = [...state.favorites].filter(slug => publicSlugs.has(slug));
+  const saved = [...state.favorites].filter(slug => slug === POKE_CENTER || publicSlugs.has(slug));
   const recent = state.recentGames.filter(slug => publicSlugs.has(slug) && !state.favorites.has(slug));
   const hasHistory = state.recentGames.length > 0 || saved.length > 0;
   const isHome = !document.body.dataset.boredView || ['home', 'library'].includes(document.body.dataset.boredView);
@@ -270,6 +272,7 @@ function renderLibrary() {
       (!filter || [name, slug, ...meta, gameMeta(slug), ...(DISCOVERY[slug]?.inputs || [])].join(' ').toLowerCase().includes(filter)) &&
       (state.category === 'All' || (state.category === 'Favorites' ? state.favorites.has(slug) :
         state.category === 'Vettel' ? inCollection(slug, 'vettel') :
+        state.category === 'Pokemon' ? inCollection(slug, 'pokemon') :
         state.category === 'Friends' ? (Boolean(TOGETHER_GAMES[slug]) ||
           (DISCOVERY[slug]?.players || '').includes('2 local')) :
         state.category === 'Puzzle' ? ['Puzzle', 'Strategy'].includes(meta[0]) : meta[0] === state.category));
@@ -278,7 +281,18 @@ function renderLibrary() {
   if (sortMode === 'az') state.visibleGames.sort((a, b) => a[1].localeCompare(b[1]));
   else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL });
 
-  for (const [slug, name] of state.visibleGames) {
+  // A collection hub is a library entry, not a playable game: exclude it from
+  // visibleGames (random play), recommendations, game totals and daily challenges.
+  const entries = [...state.visibleGames];
+  const showCenter = (!filter || 'poké center poke pokemon pokémon collection trainer dashboard progress vettel'.includes(filter)) &&
+    (['All', 'Vettel', 'Pokemon'].includes(state.category) ||
+      (state.category === 'Favorites' && state.favorites.has(POKE_CENTER)));
+  if (showCenter) {
+    const index = entries.findIndex(([slug]) => inCollection(slug, 'pokemon'));
+    entries.splice(index < 0 ? entries.length : index, 0, [POKE_CENTER, CENTER_NAME]);
+    if (sortMode === 'az') entries.sort((a, b) => a[1].localeCompare(b[1]));
+  }
+  for (const [slug, name] of entries) {
     const row = element('div', 'row');
     const card = element('button', 'card');
     card.type = 'button';
@@ -287,7 +301,7 @@ function renderLibrary() {
     const text = element('span', 'text');
     const title = element('span', 'name', name);
     if (FRESH_GAMES.includes(slug)) title.appendChild(element('span', 'badge', 'NEW'));
-    text.append(title, element('span', 'detail', META[slug][1].replace(/\s*[^\w\s]?\s*internet required\.?$/i, '').trim()));
+    text.append(title, element('span', 'detail', (slug === POKE_CENTER ? 'Collection hub · daily activities and progress' : META[slug][1]).replace(/\s*[^\w\s]?\s*internet required\.?$/i, '').trim()));
     const best = cardBest(slug);
     if (best) text.appendChild(best);
     card.appendChild(text);
@@ -306,13 +320,13 @@ function renderLibrary() {
       if (state.favorites.has(slug)) state.favorites.delete(slug);
       else state.favorites.add(slug);
       state.favoriteEvents[slug] = { saved: state.favorites.has(slug), at: Date.now() };
-      track('favorite_change', { game: slug, surface: 'library', action: state.favorites.has(slug) ? 'add' : 'remove' });
+      if (slug !== POKE_CENTER) track('favorite_change', { game: slug, surface: 'library', action: state.favorites.has(slug) ? 'add' : 'remove' });
       writeStored('bored.favoriteEvents', state.favoriteEvents);
       saveLibrary();
       updateStar();
       renderRecent();
       if (state.category === 'Favorites') {
-        const index = state.visibleGames.findIndex(([id]) => id === slug);
+        const index = entries.findIndex(([id]) => id === slug);
         renderLibrary();
         const next = gameGrid.children[Math.min(index, gameGrid.children.length - 1)];
         (next?.querySelector('.star') || $('#filters [data-filter="Favorites"]')).focus();
@@ -337,7 +351,7 @@ function renderLibrary() {
   $('#empty').textContent = state.category === 'Favorites' && !state.favorites.size
     ? 'No favorites yet. Tap the star on any game and it lands here.'
     : 'Nothing matches that. Try another search, or clear the filters and start over.';
-  $('#results').textContent = state.visibleGames.length + ' of ' + ORDER.length + ' entries';
+  $('#results').textContent = entries.length + ' of ' + (ORDER.length + 1) + ' entries';
   $('#count').textContent = ORDER.length;
   $('#random').disabled = !state.visibleGames.length;
 }
