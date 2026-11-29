@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1101,
+  "count": 1102,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"6fa6d379","date":"2026-11-28","author":"bassdrum4","subject":"Share Bored identity and invite badges with F-14"},
   {"sha":"263a90e4","date":"2026-11-28","author":"Daniel Lowe","subject":"Make Ninja playtests optional and version the community launcher"},
   {"sha":"11395af9","date":"2026-11-28","author":"Daniel Lowe","subject":"Keep Sticky Ninja playtest verification bound to tested layout"},
   {"sha":"61bb1d0e","date":"2026-11-28","author":"Daniel Lowe","subject":"Add Sticky Ninja community levels and visual editor"},
