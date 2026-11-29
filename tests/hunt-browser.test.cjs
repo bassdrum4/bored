@@ -50,8 +50,31 @@ test('hunt opens, saves, accepts the chess opening and completes the local puzzl
   });
   console.log('track landing',landed);await progress(5);await dialog();await close();await leave();
   await page.evaluate(k=>localStorage.setItem(k,'5'),key);
-  frame=await open('crossword');await frame.waitForSelector('input[aria-label="Row 1, column 1"]');
-  await frame.evaluate(()=>{const answer='HEARTEMBERABUSERESINTREND';[...document.querySelectorAll('input[aria-label^="Row "]')].forEach((f,i)=>{f.value=answer[i];f.dispatchEvent(new Event('input'));});document.querySelector('[aria-label="Investigate the dark corner"]').click();});
+  frame=await open('crossword');await frame.waitForSelector('#archive-crossword input');
+  const cell=(r,c)=>'input[aria-label="Row '+r+', column '+c+'"]';
+  const value=(r,c)=>frame.$eval(cell(r,c),f=>f.value);
+  assert.equal(await frame.$$eval('#archive-crossword input',a=>a.length),46);
+  assert.equal(await frame.$$eval('#archive-crossword button[aria-pressed]',a=>a.length),10);
+  await page.waitForFunction(()=>document.querySelector('#getaway-loading').hidden);
+  await frame.click('[aria-label="3 Across: Warship from which aircraft take off"]');
+  await page.keyboard.type('CX');
+  assert.equal(await value(2,1),'C');assert.equal(await value(2,2),'X');
+  await page.keyboard.press('Backspace');assert.equal(await value(2,2),'');
+  await page.keyboard.type('A');assert.equal(await value(2,2),'A');
+  await page.keyboard.press('ArrowLeft');await page.keyboard.press('Delete');assert.equal(await value(2,2),'');
+  await page.keyboard.type('R');assert.equal(await value(2,2),'R');
+  await frame.click('[aria-label="1 Down: A room full of coin-operated games"]');
+  await page.keyboard.type('ARCADE');
+  assert.equal(await value(1,7),'A');assert.equal(await value(6,7),'E');
+  const rows=['######A#T','CARRIER#A','#R####C#N','#C##TRACK','#H####D##','#I##CHESS','#V#P####C','MEMORY##O','###N####R','KNIGHT##E'];
+  for(let r=0;r<rows.length;r++)for(let c=0;c<rows[r].length;c++){
+    if(rows[r][c]==='#')continue;
+    await frame.$eval(cell(r+1,c+1),f=>f.focus());await page.keyboard.type(rows[r][c]);
+  }
+  await frame.waitForSelector('[aria-label="Investigate the dark corner"]');
+  await frame.$eval(cell(2,1),f=>f.focus());await page.keyboard.press('Delete');
+  assert.equal(await frame.$eval('[aria-label="Black square"]',b=>b.disabled),true);
+  await page.keyboard.type('C');await frame.click('[aria-label="Investigate the dark corner"]');
   await progress(6);await dialog();await close();await leave();
   frame=await open('memory');await frame.waitForSelector('#board');
   await frame.evaluate(async()=>{

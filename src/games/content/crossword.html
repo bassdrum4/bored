@@ -863,7 +863,7 @@ async function boot() {
   resume.arm(savedRun);
 }
 
-boot();
+if (!window.__boredHunt) boot();
 </script>
 </body>
 </html>

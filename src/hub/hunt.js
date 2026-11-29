@@ -43,24 +43,104 @@ export function installHuntFrame(config,token){
     trackTarget(frame){return {x:frame.p[0]+frame.x[0]*config.offset,y:frame.p[1]-config.drop,z:frame.p[2]+frame.x[2]*config.offset};}
   };
   if(config.game!=='crossword')return;
-  // Fixed handcrafted word square; independent of the remote daily crossword generator.
-  const solution=['HEART','EMBER','ABUSE','RESIN','TREND'].join('');
-  const across=['Organ that pumps blood','Glowing remains of a fire','Cruel or improper treatment','Sticky tree secretion','A general direction of change'];
-  const down=['Centre of something','A coal still glowing','Misuse','Material used in some adhesives','A prevailing tendency'];
-  document.addEventListener('DOMContentLoaded',()=>{
-    const pane=document.createElement('section');pane.style.cssText='position:fixed;inset:0;z-index:10000;background:#f5f2ea;color:#29251e;overflow:auto;padding:24px;display:grid;place-content:center;font:16px/1.45 system-ui';
-    const h=document.createElement('h2');h.textContent='Archive crossword';const desc=document.createElement('p');desc.textContent='Complete the square. Then look where words cannot go.';
-    const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(6,min(10vw,44px));gap:2px;margin:0 auto';
-    const fields=[],black=[];
-    const check=()=>{if(fields.map(f=>f.value).join('')!==solution)return;const corner=black[black.length-1];corner.disabled=false;corner.style.background='#8f7138';corner.textContent='◇';corner.setAttribute('aria-label','Investigate the dark corner');desc.textContent='The dark corner has changed.';};
-    for(let r=0;r<6;r++)for(let c=0;c<6;c++){if(r===5||c===5){const b=document.createElement('button');b.disabled=true;b.style.cssText='aspect-ratio:1;background:#29251e;border:0;color:white';grid.append(b);black.push(b);b.onclick=()=>complete('corner');continue;}
-      const f=document.createElement('input');f.maxLength=1;f.autocomplete='off';f.setAttribute('aria-label','Row '+(r+1)+', column '+(c+1));f.style.cssText='aspect-ratio:1;min-width:0;text-align:center;font:bold 22px monospace;border:1px solid #b8ad95;background:white;color:#29251e';fields.push(f);grid.append(f);
-      f.oninput=()=>{f.value=f.value.toUpperCase().replace(/[^A-Z]/g,'');if(f.value)fields[fields.indexOf(f)+1]?.focus();check();};
-      f.onkeydown=e=>{const i=fields.indexOf(f),d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5}[e.key];if(d){e.preventDefault();fields[i+d]?.focus();}};
+  // Handcrafted interlocking crossword, independent of the daily generator.
+  const rows=['######A#T','CARRIER#A','#R####C#N','#C##TRACK','#H####D##','#I##CHESS','#V#P####C','MEMORY##O','###N####R','KNIGHT##E'];
+  const hints={ARCADE:'A room full of coin-operated games',TANK:'Armored military vehicle with tracks',CARRIER:'Warship from which aircraft take off',ARCHIVE:'Collection of preserved records',TRACK:'Course around which cars race',CHESS:'Board game with kings and queens',SCORE:'Points earned in a game',PONG:'Classic arcade game with two paddles',MEMORY:'Ability to recall information',KNIGHT:'Chess piece that moves in an L shape'};
+  const width=rows[0].length,height=rows.length,solution=rows.join('');
+  const white=i=>i>=0&&i<solution.length&&solution[i]!=='#';
+  const entries=[],numbers=new Map(),membership=new Map();
+  let number=0;
+  for(let i=0;i<solution.length;i++){
+    if(!white(i))continue;
+    const across=(i%width===0||!white(i-1))&&i%width<width-1&&white(i+1);
+    const down=!white(i-width)&&white(i+width);
+    if(!across&&!down)continue;
+    numbers.set(i,++number);
+    for(const [dir,starts] of [['across',across],['down',down]]){
+      if(!starts)continue;
+      const cells=[];let j=i;
+      while(white(j)){cells.push(j);if(dir==='across'&&j%width===width-1)break;j+=dir==='across'?1:width;}
+      const answer=cells.map(k=>solution[k]).join('');
+      const entry={number,dir,cells,hint:hints[answer]};entries.push(entry);
+      for(const k of cells){if(!membership.has(k))membership.set(k,{});membership.get(k)[dir]=entry;}
     }
-    const clues=document.createElement('div');clues.style.cssText='display:flex;gap:24px;flex-wrap:wrap;font-size:13px';
-    for(const [name,items] of [['Across',across],['Down',down]]){const col=document.createElement('div'),title=document.createElement('strong'),list=document.createElement('ol');title.textContent=name;for(const item of items){const li=document.createElement('li');li.textContent=item;list.append(li);}col.append(title,list);clues.append(col);}
-    pane.append(h,desc,grid,clues);document.body.append(pane);
+  }
+  document.addEventListener('DOMContentLoaded',()=>{
+    const pane=document.createElement('section');pane.id='archive-crossword';
+    pane.style.cssText='position:fixed;inset:0;z-index:10000;background:#f5f2ea;color:#29251e;overflow:auto;padding:clamp(12px,3vw,28px);font:15px/1.45 system-ui;user-select:none';
+    document.querySelector('#app')?.setAttribute('hidden','');
+    const heading=document.createElement('h2');heading.textContent='Archive crossword';
+    const desc=document.createElement('p');desc.textContent='Complete the grid. Then look where words cannot go.';desc.style.margin='4px 0 16px';
+    const content=document.createElement('div');content.style.cssText='display:flex;justify-content:center;align-items:flex-start;gap:24px;flex-wrap:wrap;max-width:850px;margin:auto';
+    const board=document.createElement('div');board.style.cssText='flex:0 1 390px;min-width:0;width:100%;max-width:390px';
+    const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat('+width+',minmax(0,1fr));gap:1px;background:#29251e;border:1px solid #29251e;width:100%';
+    const current=document.createElement('p');current.style.cssText='min-height:44px;margin:0 0 6px;font-weight:600';board.append(current,grid);
+    const fields=new Map(),clueButtons=new Map();let active=-1,dir='across',corner=null;
+    const entryAt=i=>membership.get(i)?.[dir]||membership.get(i)?.across||membership.get(i)?.down;
+    function paint(){
+      const e=entryAt(active);if(e)dir=e.dir;
+      for(const [i,f] of fields)f.style.background=i===active?'#bdd0dc':e?.cells.includes(i)?'#e4eaee':'#fffdf7';
+      for(const [clue,b] of clueButtons){b.style.background=clue===e?'#e4eaee':'transparent';b.setAttribute('aria-pressed',String(clue===e));}
+      if(e)current.textContent=e.number+' '+(e.dir==='across'?'Across':'Down')+' — '+e.hint;
+    }
+    function go(i,d=dir){const f=fields.get(i);if(!f)return;active=i;dir=d;f.focus({preventScroll:true});f.select();paint();}
+    function step(i,delta){const e=entryAt(i),j=e?.cells[e.cells.indexOf(i)+delta];if(j!==undefined)go(j,e.dir);}
+    function check(){
+      const solved=[...fields].every(([i,f])=>f.value===solution[i]);
+      corner.disabled=!solved;corner.style.background=solved?'#8f7138':'#29251e';corner.textContent=solved?'◇':'';
+      corner.setAttribute('aria-label',solved?'Investigate the dark corner':'Black square');
+      desc.textContent=solved?'The dark corner has changed.':'Complete the grid. Then look where words cannot go.';
+    }
+    function put(i,letters){
+      const e=entryAt(i);if(!e)return;let j=e.cells.indexOf(i);
+      for(const ch of letters.toUpperCase().replace(/[^A-Z]/g,'')){
+        const k=e.cells[j];if(k===undefined)break;fields.get(k).value=ch;j++;
+      }
+      go(e.cells[Math.min(j,e.cells.length-1)],e.dir);check();
+    }
+    function erase(i,back){const f=fields.get(i);if(f.value||!back)f.value='';else{step(i,-1);fields.get(active).value='';}check();}
+    function choose(e){go(e.cells.find(i=>!fields.get(i).value)??e.cells[0],e.dir);}
+    for(let i=0;i<solution.length;i++){
+      if(!white(i)){
+        if(i===0){corner=document.createElement('button');corner.type='button';corner.disabled=true;corner.setAttribute('aria-label','Black square');corner.style.cssText='aspect-ratio:1;background:#29251e;color:white;border:0;font-size:20px;padding:0';corner.onclick=()=>{if(!corner.disabled)complete('corner');};grid.append(corner);}
+        else{const block=document.createElement('div');block.style.cssText='aspect-ratio:1;background:#29251e';block.setAttribute('aria-hidden','true');grid.append(block);}
+        continue;
+      }
+      const cell=document.createElement('div');cell.style.cssText='position:relative;aspect-ratio:1;min-width:0';
+      const f=document.createElement('input');f.type='text';f.maxLength=1;f.autocomplete='off';f.autocapitalize='characters';f.spellcheck=false;
+      f.setAttribute('aria-label','Row '+(Math.floor(i/width)+1)+', column '+(i%width+1));
+      f.style.cssText='display:block;width:100%;height:100%;min-width:0;text-align:center;font:bold clamp(14px,4vw,22px) monospace;border:0;border-radius:0;padding:6px 0 0;background:#fffdf7;color:#29251e;outline:none;user-select:text';
+      fields.set(i,f);cell.append(f);grid.append(cell);
+      if(numbers.has(i)){const n=document.createElement('span');n.textContent=numbers.get(i);n.style.cssText='position:absolute;left:2px;top:0;font:10px system-ui;pointer-events:none';cell.append(n);}
+      f.onfocus=()=>{active=i;f.select();paint();};
+      f.onpointerdown=()=>{if(document.activeElement===f&&membership.get(i)?.across&&membership.get(i)?.down){dir=dir==='across'?'down':'across';paint();}};
+      f.oninput=()=>{const value=f.value.toUpperCase().replace(/[^A-Z]/g,'');if(value)put(i,value);else{f.value='';check();}};
+      f.onpaste=e=>{e.preventDefault();put(i,e.clipboardData?.getData('text')||'');};
+      f.onkeydown=e=>{
+        if(e.ctrlKey||e.metaKey||e.altKey)return;
+        const k=e.key;
+        if(/^[a-z]$/i.test(k)){e.preventDefault();put(i,k);return;}
+        if(k==='Backspace'||k==='Delete'){e.preventDefault();erase(i,k==='Backspace');return;}
+        if(k==='Enter'||k===' '){e.preventDefault();const m=membership.get(i);if(m?.across&&m?.down){dir=dir==='across'?'down':'across';paint();}return;}
+        if(k==='Tab'){e.preventDefault();const n=entries.indexOf(entryAt(i));choose(entries[(n+(e.shiftKey?-1:1)+entries.length)%entries.length]);return;}
+        const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-width,ArrowDown:width}[k];
+        if(delta){e.preventDefault();const d=Math.abs(delta)===1?'across':'down';let j=i+delta;while(j>=0&&j<solution.length&&(d==='down'||Math.floor(j/width)===Math.floor(i/width))){if(white(j)){go(j,d);return;}j+=delta;}dir=d;paint();}
+      };
+    }
+    // Do not let the normal crossword's document-wide shortcuts consume input.
+    pane.addEventListener('keydown',e=>e.stopPropagation());
+    const clues=document.createElement('div');clues.style.cssText='flex:1 1 270px;max-width:410px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:13px';
+    for(const d of ['across','down']){
+      const col=document.createElement('div'),title=document.createElement('strong');title.textContent=d==='across'?'Across':'Down';col.append(title);
+      for(const e of entries.filter(x=>x.dir===d)){
+        const b=document.createElement('button');b.type='button';b.textContent=e.number+'. '+e.hint;
+        b.setAttribute('aria-label',e.number+' '+title.textContent+': '+e.hint);
+        b.style.cssText='display:block;width:100%;text-align:left;border:0;border-radius:3px;background:transparent;color:#29251e;padding:6px 3px;margin-top:3px;font:inherit;cursor:pointer';
+        b.onclick=()=>choose(e);clueButtons.set(e,b);col.append(b);
+      }clues.append(col);
+    }
+    const help=document.createElement('p');help.textContent='Click a clue to select its word. Use arrow keys to move, Enter to switch direction, and Backspace or Delete to erase.';help.style.cssText='font-size:12px;color:#6b6558;max-width:850px;margin:12px auto 0';
+    content.append(board,clues);pane.append(heading,desc,content,help);document.body.append(pane);check();choose(entries.find(e=>e.dir==='across'));
   },{once:true});
 }
 export function huntFrameHead(config,token){return config?'<script>('+installHuntFrame.toString()+')('+JSON.stringify(config)+','+JSON.stringify(token)+');</'+'script>':'';}
