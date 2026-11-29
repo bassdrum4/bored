@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1155,
+  "count": 1156,
   "newest": "2026-11-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a19c7578","date":"2026-11-29","author":"Codebuff","subject":"Measure points per minute for every scored board"},
   {"sha":"5808801b","date":"2026-11-29","author":"Daniel Lowe","subject":"Use a compact real Poké Center screenshot for the library preview"},
   {"sha":"915d715c","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: validate-games.mjs"},
   {"sha":"959e23a5","date":"2026-11-29","author":"Daniel Lowe","subject":"Treat Poké Center as a new library release: main.js"},
