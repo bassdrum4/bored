@@ -6,13 +6,19 @@ const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-cl
 if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?:\/|$)/.test(location.pathname))mount();
 function mount(){
   let opened=false,controller=null,cursor='',mode='sse',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
-  let mentionAccount=null,latestMention='',seenMention='';
-  function paintMention(unread){button.classList.toggle('has-mention',unread);button.setAttribute('aria-label',unread?'Chat, unread mention':'Chat');}
+  let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
+  function paintMention(unread){
+    const report=Boolean(latestReport&&latestReport!==seenReport);
+    button.classList.toggle('has-mention',unread||report);
+    button.setAttribute('aria-label',report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':'Chat');
+  }
+  function receiveReport(marker){if(typeof marker!=='string')return;latestReport=marker;paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
+  function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;try{localStorage.setItem('bored.chat.report.seen.'+mentionAccount,seenReport);}catch{}paintMention(latestMention!==seenMention);}
   function syncMentionAccount(){
     const id=hasIdentity()?getSession()?.user?.id:null;
     if(id===mentionAccount)return;
-    mentionAccount=id;latestMention='';seenMention='';
-    try{if(id)seenMention=localStorage.getItem('bored.chat.mention.seen.'+id)||'';}catch{}
+    mentionAccount=id;latestMention='';seenMention='';latestReport='';seenReport='';ownAuthor='';
+    try{if(id){seenMention=localStorage.getItem('bored.chat.mention.seen.'+id)||'';seenReport=localStorage.getItem('bored.chat.report.seen.'+id)||'';}}catch{}
     paintMention(false);
   }
   function clearMention(){
@@ -28,7 +34,9 @@ function mount(){
     latestMention=e.detail.mention;
     if(opened)clearMention();else paintMention(latestMention!==seenMention);
   });
+  window.addEventListener('bored:chat-report',e=>{syncMentionAccount();if(mentionAccount&&e.detail?.account===mentionAccount)receiveReport(e.detail.report);});
   window.addEventListener('storage',e=>{
+    if(mentionAccount&&e.key==='bored.chat.report.seen.'+mentionAccount){seenReport=e.newValue||'';paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
     if(mentionAccount&&e.key==='bored.chat.mention.seen.'+mentionAccount){seenMention=e.newValue||'';paintMention(Boolean(latestMention&&latestMention!==seenMention));}
   });
   let roster=[],choices=[],selected=0,activeMention=null;
@@ -98,18 +106,21 @@ function mount(){
   async function command(payload,success){try{const jwt=await token();if(!jwt)throw Error('Sign in first.');const r=await post({...payload,jwt},AbortSignal.timeout(12000));const result=await r.json();if(success)success(result);else notice('Done.');}catch(e){notice(e.message);}}
   function draw(){
     const follow=list.scrollHeight-list.scrollTop-list.clientHeight<90;
-    const frag=document.createDocumentFragment(),now=Date.now();
+    const frag=document.createDocumentFragment(),now=Date.now();let previous=null;
     for(const [id,m] of messages){
       if(m.at<now-86400000){messages.delete(id);continue;}
-      const row=document.createElement('article');row.className='bored-chat-message';
+      const grouped=previous&&previous.author===m.author&&!m.reply&&m.at-previous.at>=0&&m.at-previous.at<=120000;
+      const row=document.createElement('article');row.className='bored-chat-message'+(grouped?' is-grouped':'');
+      previous=m;
       const head=document.createElement('div');head.className='bored-chat-meta';
       const name=document.createElement('strong');name.textContent=m.handle;
       const time=document.createElement('time');time.dateTime=new Date(m.at).toISOString();time.textContent=new Date(m.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-      head.append(name,time);
+      if(!grouped)head.append(name);head.append(time);
       if(m.reply){const q=document.createElement('small');q.textContent='↳ '+m.reply.handle;row.append(q);}
       const body=document.createElement('p');renderMessageText(body,m.text);
       const menu=document.createElement('details');menu.className='bored-chat-menu';const summary=document.createElement('summary');summary.textContent='···';summary.setAttribute('aria-label','Message options');menu.append(summary);
       if(hasIdentity()){menu.append(action('Reply',()=>{menu.open=false;setReply(m);}),action('Report',()=>{menu.open=false;if(confirm('Report this message to Bored moderators?'))void command({mode:'report',id:m.id},()=>notice('Report submitted.'));}));}
+      if(hasIdentity()&&ownAuthor&&m.author===ownAuthor)menu.append(action('Delete my message',()=>{menu.open=false;if(confirm('Delete your message?'))void command({mode:'delete',id:m.id});}));
       if(admin){menu.append(action('Delete',()=>void command({mode:'admin',action:'delete',id:m.id})),action('Mute 10 min',()=>void command({mode:'admin',action:'ban',id:m.id,seconds:600})),action('Ban 24h',()=>void command({mode:'admin',action:'ban',id:m.id,seconds:86400})));}
       if(hasIdentity()||admin)head.append(menu);row.append(head,body);frag.append(row);
     }
@@ -118,12 +129,12 @@ function mount(){
   function renderAdmin(){
     adminBar.hidden=!admin;adminBar.replaceChildren();if(!admin)return;
     adminBar.append(action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
-      action('Reports',()=>void command({mode:'admin',action:'reports'},result=>{
+      action(latestReport&&latestReport!==seenReport?'Reports •':'Reports',()=>{const reviewing=latestReport;void command({mode:'admin',action:'reports'},result=>{
         const section=document.createElement('div');section.className='bored-chat-reports';
         for(const r of result.reports||[]){const item=document.createElement('p');item.textContent=r.handle+': '+r.message+' — '+new Date(r.created_at).toLocaleString();item.append(action('Ban 24h',()=>void command({mode:'admin',action:'ban',user:r.author,seconds:86400})),action('Unban',()=>void command({mode:'admin',action:'unban',user:r.author})));section.append(item);}
         panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());
-        if(!section.childNodes.length)section.textContent='No reports.';section.prepend(action('Close reports',()=>section.remove()));list.before(section);
-      })));
+        if(!section.childNodes.length)section.textContent='No reports.';section.prepend(action('Close reports',()=>section.remove()));list.before(section);clearReport(reviewing);renderAdmin();
+      });}));
   }
   function accept(f){
     if(f.t==='idle'||f.t==='renew')return;
@@ -167,7 +178,7 @@ function mount(){
   async function restart(){
     const g=++generation;cancel();enabled=false;admin=false;updateForm();notice('Connecting…');
     try{const jwt=await token();const r=await post({mode:'status',jwt},AbortSignal.timeout(30000));const s=await r.json();if(!opened||g!==generation)return;
-      enabled=s.enabled===true;admin=s.admin===true;if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();
+      enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else{latestReport='';paintMention(latestMention!==seenMention);}if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();
       if(enabled)void connect();else notice('Chat is disabled.');
     }catch(e){if(opened&&g===generation){notice(e.message);renderAdmin();}}
   }

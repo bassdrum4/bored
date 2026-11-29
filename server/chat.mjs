@@ -29,7 +29,7 @@ export async function moderate(text,{key=process.env.OPENAI_API_KEY,fetcher=fetc
   if(typeof result?.flagged!=='boolean')throw Error('Moderation unavailable');
   return !result.flagged;
 }
-export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMention=()=>{},onlineNames=()=>[],waitMs=25000,keepaliveMs=25000}){
+export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMention=()=>{},onReport=()=>{},reportMarker=()=>null,onlineNames=()=>[],waitMs=25000,keepaliveMs=25000}){
   const messages=[],events=[],peers=new Set(),auth=new Map(),rates=new Map(),ipRates=new Map(),inflight=new Set();
   const epoch=randomUUID();let seq=0,state=null,stateAt=0,loading=null,flushTimer=null,closed=false;
   const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -92,6 +92,12 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
     events.push({seq:++seq,type,created:Date.now(),...value});prune();
     if(!flushTimer){flushTimer=setTimeout(flush,250);flushTimer.unref?.();}
   }
+  function removeMessage(i){
+    const [removed]=messages.splice(i,1);
+    // Scrub retained event payloads too, so reconnecting clients cannot retrieve deleted text.
+    for(let j=0;j<events.length;j++)if(events[j].type==='message'&&events[j].message.id===removed.id){const {seq,created}=events[j];events[j]={seq,created,type:'delete',id:removed.id};}
+    publish('delete',{id:removed.id});
+  }
   function blocked(id,s){return Date.parse(s.bans[id]||'')>Date.now();}
   async function handle(req,res){
     const origin=req.headers.origin,ip=source(req);
@@ -106,9 +112,9 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
     if(!configured)return out(503,{error:'Chat is not configured yet.'});
     let s;try{s=await control();}catch{return out(503,{error:'Chat is unavailable.'});}
     if(mode==='status'){
-      let admin=false,names;
-      if(m.jwt)try{await account(m.jwt);names=onlineNames();admin=await isAdmin(m.jwt);}catch{}
-      return out(200,{enabled:s.enabled,admin,...(names?{names}:{})});
+      let admin=false,names,author;
+      if(m.jwt)try{const a=await account(m.jwt);author=hash(a.id).slice(0,24);names=onlineNames();admin=await isAdmin(m.jwt);}catch{}
+      return out(200,{enabled:s.enabled,admin,author,...(names?{names}:{}),...(admin?{report:reportMarker()}:{})});
     }
     if(mode==='admin'){
       let a;try{a=await account(m.jwt);if(!await isAdmin(m.jwt))throw Error();}catch{return out(403,{error:'Forbidden'});}
@@ -116,24 +122,30 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
       try{
         if(m.action==='reports')return out(200,{reports:await store('reports',{})});
         if(m.action==='enable'&&typeof m.enabled==='boolean'){await store('enable',{enabled:m.enabled});state=null;await control(true);if(!state.enabled){messages.length=0;events.length=0;}publish('state',{});}
-        else if(m.action==='delete'&&UUID.test(m.id||'')){const i=messages.findIndex(x=>x.id===m.id);if(i>=0){messages.splice(i,1);publish('delete',{id:m.id});}}
+        else if(m.action==='delete'&&UUID.test(m.id||'')){const i=messages.findIndex(x=>x.id===m.id);if(i>=0)removeMessage(i);}
         else if(['ban','unban'].includes(m.action)){
           const target=messages.find(x=>x.id===m.id)?.author||m.user;
           if(!UUID.test(target||''))return out(400,{error:'Unknown user'});
           await store(m.action,{user:target,seconds:m.seconds===86400?86400:600});state=null;await control(true);
-          if(m.action==='ban')for(let i=messages.length-1;i>=0;i--)if(messages[i].author===target){const id=messages[i].id;messages.splice(i,1);publish('delete',{id});}
+          if(m.action==='ban')for(let i=messages.length-1;i>=0;i--)if(messages[i].author===target)removeMessage(i);
         }else return out(400,{error:'Invalid action'});
         return out(200,{ok:true});
       }catch{return out(503,{error:'Moderation storage unavailable'});}
     }
     if(!s.enabled)return out(403,{error:'Chat is disabled.'});
-    if(mode==='send'||mode==='report'){
+    if(['send','report','delete'].includes(mode)){
       let a;try{a=await account(m.jwt);}catch{return out(401,{error:'Sign in to participate.'});}
-      if(!rate(rates,mode+':'+a.id,mode==='send'?5:3,10000))return out(429,{error:'Slow down.'});
+      if(!rate(rates,mode+':'+a.id,mode==='send'?5:mode==='delete'?10:3,10000))return out(429,{error:'Slow down.'});
+      if(mode==='delete'){
+        const i=messages.findIndex(x=>x.id===m.id);
+        if(i<0)return out(404,{error:'Message is no longer available.'});
+        if(messages[i].author!==a.id)return out(403,{error:'You can only delete your own messages.'});
+        removeMessage(i);return out(200,{ok:true});
+      }
       if(mode==='report'){
         const msg=messages.find(x=>x.id===m.id);
         if(!msg)return out(404,{error:'Message is no longer available.'});
-        try{await store('report',{id:msg.id,reporter:a.id,author:msg.author,handle:msg.handle,text:msg.text});return out(200,{ok:true});}catch{return out(503,{error:'Report could not be saved.'});}
+        try{await store('report',{id:msg.id,reporter:a.id,author:msg.author,handle:msg.handle,text:msg.text});try{onReport(msg.id,a.id);}catch{}return out(200,{ok:true});}catch{return out(503,{error:'Report could not be saved.'});}
       }
       if(blocked(a.id,s))return out(403,{error:'You are muted in chat.'});
       const text=cleanMessage(m.text),handle=cleanMessage(a.handle);
@@ -146,7 +158,7 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
         if(!current.enabled||blocked(a.id,current))return out(403,{error:'Chat is unavailable.'});
         const parent=messages.find(x=>x.id===m.reply);
         const msg={id:randomUUID(),author:a.id,handle,text,at:Date.now(),reply:parent?{id:parent.id,handle:parent.handle}:null};
-        messages.push(msg);publish('message',{message:publicMessage(msg)});try{onMention(msg);}catch{}return out(200,{ok:true,id:msg.id});
+        messages.push(msg);publish('message',{message:publicMessage(msg)});try{onMention(msg,parent?.author);}catch{}return out(200,{ok:true,id:msg.id});
       }catch{return out(503,{error:'Moderation unavailable. Message not sent.'});}finally{inflight.delete(a.id);}
     }
     if(!['sse','poll'].includes(mode))return out(400,{error:'Invalid mode'});

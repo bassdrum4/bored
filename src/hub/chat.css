@@ -32,3 +32,7 @@
 .bored-chat-mentions [role=option] {padding:.4rem .55rem;cursor:pointer;border-radius:3px;overflow-wrap:anywhere;font-size:.85rem}
 .bored-chat-mentions [role=option]:hover,.bored-chat-mentions [aria-selected=true] {background:#4875b326}
 .bored-chat-mention {color:#285da3;background:#4875b31a;border-radius:3px;padding:0 .15em;font-weight:600}
+
+.bored-chat-message.is-grouped {padding-top:.05rem;border-top:0;margin-top:-.15rem}
+.bored-chat-message:has(+ .is-grouped) {border-bottom:0;padding-bottom:.1rem}
+.bored-chat-message.is-grouped .bored-chat-meta {min-height:1rem;opacity:.75}

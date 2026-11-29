@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { UUID } from './core.mjs';
 
 // One event protocol; both HTTP transports share the same roster and snapshots.
-export function createEventPresence({roster,verify,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000}) {
+export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000}) {
   const sessions=new Map(), auth=new Map(), pending=new Map();
   let generation=0, closed=false;
   const mentions=new Map();
-  let record=null;
+  let record=null,latestReport=null;
+  const seenReports=new Set();
   const tokenKey=t=>createHash('sha256').update(t).digest('hex');
   async function profile(token){
     const key=tokenKey(token),now=Date.now(),cached=auth.get(key);
@@ -20,7 +21,8 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
       if(!Number.isFinite(exp)||exp<=Date.now())throw Error('Expired token');
       if(auth.size>=2048)auth.delete(auth.keys().next().value);
       const until=Math.min(exp,Date.now()+authMs);
-      const verified={...value,expires:exp,until};
+      const admin=await isAdmin(token).catch(()=>false);
+      const verified={...value,admin:admin===true,expires:exp,until};
       auth.set(key,{value:verified,until});
       return verified;
     })();
@@ -33,6 +35,7 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
     if(!s.identity.guest&&s.watch)value.n=roster.names();
     const mention=!s.identity.guest&&mentions.get(s.identity.id);
     if(mention&&Date.now()-mention.at<86400000)value.mention=mention.id;
+    if(s.identity.admin&&latestReport)value.report=latestReport;
     const cursor=tokenKey(JSON.stringify(value)).slice(0,24);
     return {...value,cursor};
   }
@@ -58,7 +61,7 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
     let countsFrame,namedFrame,observerFrame;
     for(const s of sessions.values()){
       const c=s.connection;if(!c)continue;
-      const frame=s.identity.observer?(observerFrame??=snapshot(s)):!s.identity.guest&&mentions.has(s.identity.id)?snapshot(s):s.watch?(namedFrame??=snapshot(s)):(countsFrame??=snapshot(s));
+      const frame=s.identity.observer?(observerFrame??=snapshot(s)):!s.identity.guest&&(s.identity.admin||mentions.has(s.identity.id))?snapshot(s):s.watch?(namedFrame??=snapshot(s)):(countsFrame??=snapshot(s));
       if(frame.cursor===c.cursor)continue;
       c.cursor=frame.cursor;
       if(c.mode==='poll')detach(s,frame);
@@ -66,9 +69,21 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
       else c.res.write('data: '+JSON.stringify(frame)+'\n\n');
     }
   }
-  function mention(message){
+  function mark(id,message){
+    if(mentions.size>=1000&&!mentions.has(id))mentions.delete(mentions.keys().next().value);
+    mentions.set(id,{id:message.id,at:message.at});
+  }
+  const reportId=(message,reporter)=>tokenKey(message+':'+reporter).slice(0,32);
+  function rememberReport(id){if(seenReports.has(id))return false;if(seenReports.size>=1000)seenReports.delete(seenReports.values().next().value);seenReports.add(id);return true;}
+  function report(message,reporter){const id=reportId(message,reporter);if(rememberReport(id)){latestReport=id;changed();}}
+  function seedReports(rows){
+    if(!Array.isArray(rows))return;
+    for(const r of rows)if(UUID.test(r?.message_id||'')&&UUID.test(r?.reporter||'')){const id=reportId(r.message_id,r.reporter);rememberReport(id);if(!latestReport){latestReport=id;changed();}}
+  }
+  function mention(message,replyAuthor){
+    if(replyAuthor&&replyAuthor!==message.author)mark(replyAuthor,message);
     const text=message.text.normalize('NFKC').toLowerCase();
-    if(!text.includes('@'))return;
+    if(!text.includes('@')){if(replyAuthor&&replyAuthor!==message.author)changed();return;}
     const checked=new Set();
     for(const s of sessions.values()){
       const {id,name,guest}=s.identity;
@@ -83,8 +98,7 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
         if(!/[\p{L}\p{N}_@]/u.test(text.slice(0,at).slice(-1))&&!/[\p{L}\p{N}_]/u.test(text.slice(from,from+1))){matched=true;break;}
       }
       if(!matched)continue;
-      if(mentions.size>=1000&&!mentions.has(id))mentions.delete(mentions.keys().next().value);
-      mentions.set(id,{id:message.id,at:message.at});
+      mark(id,message);
     }
     changed();
   }
@@ -104,7 +118,7 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
       if(m.mode==='hide'){hideAccount(p.id);reply(res,200,{t:'off'},origin);return;}
       if(!p.visible){hideAccount(p.id);reply(res,200,{t:'off'},origin);return;}
       if(!p.handle){reply(res,401,{t:'err'},origin);return;}
-      identity={guest:false,id:p.id,name:p.handle,expires:p.expires,until:p.until};
+      identity={guest:false,id:p.id,name:p.handle,admin:p.admin,expires:p.expires,until:p.until};
     }else{reply(res,400,{t:'err'},origin);return;}
     if(res.destroyed)return;
     let s=sessions.get(m.sid);
@@ -148,5 +162,5 @@ export function createEventPresence({roster,verify,changed,hideAccount,reply,rea
     for(const [id,value] of mentions)if(now-value.at>=86400000)mentions.delete(id);
   },Math.min(5000,keepaliveMs));sweep.unref?.();
   function announce(next){if(record?.id===next.id)return;record=next;flush();}
-  return {handle,flush,evict,mention,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
+  return {handle,flush,evict,mention,report,seedReports,reportMarker:()=>latestReport,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
 }

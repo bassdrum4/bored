@@ -5,19 +5,20 @@ import {randomUUID} from 'node:crypto';
 import {createRoster} from './core.mjs';
 import {createEventPresence} from './event-presence.mjs';
 const origin='https://bassdrum4.github.io';
-async function fixture(t){
-  const roster=createRoster(), id=randomUUID();
+async function fixture(t,admin=false){
+  const roster=createRoster(), id=randomUUID(), otherId=randomUUID();
   const jwt='x.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
+  const otherJwt=jwt.replace(/^x\./,'y.');
   let checks=0,visible=true,events;
   const reply=(res,code,value)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(value));};
-  events=createEventPresence({roster,verify:async token=>{assert.equal(token,jwt);checks++;return {id,visible,handle:'Penguin'};},changed:()=>queueMicrotask(()=>events.flush()),hideAccount:who=>{visible=false;events.evict(who);},reply,readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),clientSource:()=> 'test',waitMs:100,ttlMs:2000,keepaliveMs:50,streamMs:5000});
+  events=createEventPresence({roster,verify:async token=>{assert.ok(token===jwt||token===otherJwt);checks++;return {id:token===jwt?id:otherId,visible,handle:token===jwt?'Penguin':'Other'};},isAdmin:async token=>admin&&token===jwt,changed:()=>queueMicrotask(()=>events.flush()),hideAccount:who=>{visible=false;events.evict(who);},reply,readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),clientSource:()=> 'test',waitMs:100,ttlMs:2000,keepaliveMs:50,streamMs:5000});
   const server=http.createServer((req,res)=>void events.handle(req,res));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url='http://127.0.0.1:'+server.address().port;
   t.after(()=>{events.close();server.closeAllConnections();server.close();});
   const post=(body,signal)=>fetch(url,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),signal});
   const guest={t:'guest',id:randomUUID(),sid:randomUUID()},account={t:'auth',jwt,sid:randomUUID()};
-  return {post,guest,account,roster,events,id,checks:()=>checks};
+  return {post,guest,account,other:{t:'auth',jwt:otherJwt,sid:randomUUID()},roster,events,id,checks:()=>checks};
 }
 test('SSE sends counts and roster changes; guest receives no names',async t=>{
   const f=await fixture(t),ac=new AbortController();
@@ -96,4 +97,41 @@ test('record notifications reach visible and anonymous offline players without c
   const latest=await (await f.post({...observer,mode:'poll'})).json();
   f.events.announce(record);
   assert.equal((await (await f.post({...observer,mode:'poll',cursor:latest.cursor})).json()).t,'idle');
+});
+
+test('replies notify their recipient without a mention; report alerts are admin-only',async t=>{
+  const f=await fixture(t,true);
+  const a=await (await f.post({...f.account,mode:'poll'})).json();
+  const g=await (await f.post({...f.guest,mode:'poll'})).json();
+  const u=await (await f.post({...f.other,mode:'poll',watch:true})).json();
+  const id=randomUUID();
+  f.events.mention({text:'Thanks!',author:randomUUID(),id,at:Date.now()},f.id);
+  const reply=await (await f.post({...f.account,mode:'poll',cursor:a.cursor})).json();
+  assert.equal(reply.mention,id);
+  f.events.mention({text:'Self reply',author:f.id,id:randomUUID(),at:Date.now()},f.id);
+  const reportMessage=randomUUID(),reporter=randomUUID();
+  f.events.report(reportMessage,reporter);
+  const alert=await (await f.post({...f.account,mode:'poll',cursor:reply.cursor})).json();
+  assert.equal(alert.report,f.events.reportMarker());
+  assert.equal(alert.mention,id);
+  f.events.report(reportMessage,reporter);
+  assert.equal(f.events.reportMarker(),alert.report);
+  const guest=await (await f.post({...f.guest,mode:'poll'})).json();
+  const other=await (await f.post({...f.other,mode:'poll',watch:true})).json();
+  for(const frame of [guest,other]){assert.equal(frame.report,undefined);assert.equal(frame.mention,undefined);}
+});
+
+test('a restart can restore the latest stored report marker without overriding a new one',async t=>{
+  const f=await fixture(t,true),latest={message_id:randomUUID(),reporter:randomUUID()},older={message_id:randomUUID(),reporter:randomUUID()};
+  f.events.seedReports([latest,older]);
+  const first=f.events.reportMarker();
+  assert.ok(first);
+  f.events.report(latest.message_id,latest.reporter);
+  f.events.report(older.message_id,older.reporter);
+  assert.equal(f.events.reportMarker(),first);
+  f.events.report(randomUUID(),randomUUID());
+  const newer=f.events.reportMarker();
+  f.events.seedReports([latest,older]);
+  assert.notEqual(newer,first);
+  assert.equal(f.events.reportMarker(),newer);
 });

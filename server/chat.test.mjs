@@ -21,7 +21,7 @@ test('OpenAI request is text-only and moderation fails closed',async()=>{
 async function fixture(t,configured=true){
   const uid=randomUUID(),mod=randomUUID();
   const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
-  let enabled=true,bans={},reports=[],checks=0;
+  let enabled=true,bans={},reports=[],checks=0,reportAlerts=0,notifications=[];
   const chat=createChat({configured,verify:async token=>{const id=JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub;return {id,handle:id===mod?'Admin':'Penguin'};},isAdmin:async token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub===mod,store:async(action,args)=>{
     if(action==='state')return {enabled,bans:{...bans}};
     if(action==='report')reports.push(args);
@@ -30,11 +30,11 @@ async function fixture(t,configured=true){
     if(action==='ban')bans[args.user]=new Date(Date.now()+600000).toISOString();
     if(action==='unban')delete bans[args.user];
     return {ok:true};
-  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',waitMs:500,keepaliveMs:1000});
+  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',onReport:()=>reportAlerts++,onMention:(m,parent)=>notifications.push({m,parent}),waitMs:500,keepaliveMs:1000});
   const server=http.createServer((req,res)=>void chat.handle(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{chat.close();server.closeAllConnections();server.close();});
   const post=(body,signal)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),signal});
-  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,checks:()=>checks};
+  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,notifications,reportAlerts:()=>reportAlerts,checks:()=>checks};
 }
 test('chat verifies authors, moderates before delivery, persists reports and enforces admin bans',async t=>{
   const f=await fixture(t);
@@ -85,4 +85,33 @@ test('modern chat storage sends secret only as apikey and rejects legacy credent
   for(const key of [undefined,'','sb_publishable_test','eyJ.legacy.jwt'])assert.equal(createChatStore('https://example.supabase.co',key),null);
   const denied=createChatStore('https://example.supabase.co','sb_secret_test',async()=>({ok:false}));
   await assert.rejects(denied('state',{}),/Chat storage unavailable/);
+});
+
+test('only the author may delete their messages; deletion scrubs replay but preserves reports',async t=>{
+  const f=await fixture(t);
+  const start=await (await f.post({mode:'poll'})).json();
+  const sent=await (await f.post({mode:'send',jwt:f.user,text:'hello'})).json();
+  const status=await (await f.post({mode:'status',jwt:f.user})).json();
+  const before=await (await f.post({mode:'poll',cursor:start.cursor})).json();
+  assert.equal(status.author,before.events[0].message.author);
+  assert.equal((await f.post({mode:'delete',id:sent.id})).status,401);
+  assert.equal((await f.post({mode:'delete',jwt:f.admin,id:sent.id})).status,403);
+  assert.equal((await f.post({mode:'report',jwt:f.admin,id:sent.id})).status,200);
+  assert.equal(f.reportAlerts(),1);
+  assert.equal((await f.post({mode:'delete',jwt:f.user,id:sent.id})).status,200);
+  const replay=await (await f.post({mode:'poll',cursor:start.cursor})).json();
+  assert.ok(replay.events.every(e=>e.type==='delete'&&e.id===sent.id));
+  assert.equal((await (await f.post({mode:'poll'})).json()).messages.length,0);
+  assert.equal(f.reports[0].text,'hello');
+  assert.equal((await f.post({mode:'report',jwt:f.user,id:sent.id})).status,404);
+  assert.equal(f.reportAlerts(),1);
+});
+test('reply recipient comes from the original server-side message',async t=>{
+  const f=await fixture(t);
+  const sent=await (await f.post({mode:'send',jwt:f.user,text:'hello'})).json();
+  await f.post({mode:'send',jwt:f.admin,text:'hi',reply:sent.id,replyAuthor:'fake'});
+  assert.equal(f.notifications[1].parent,f.uid);
+  assert.equal(f.notifications[1].m.reply.id,sent.id);
+  await f.post({mode:'send',jwt:f.admin,text:'another',reply:randomUUID()});
+  assert.equal(f.notifications[2].parent,undefined);
 });

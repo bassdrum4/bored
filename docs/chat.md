@@ -16,3 +16,5 @@ Only message text is submitted to OpenAI. Local checks block common profanity, l
 Before enabling for a school audience, confirm applicable school rules and consent/privacy requirements and establish a human moderation procedure. AI moderation is not a substitute for human review.
 
 The mention picker uses the existing online roster when chat is open. It filters locally as the user types and supports mouse, touch and keyboard selection. No per-keystroke network requests are made.
+
+Consecutive messages from the same author within two minutes are visually grouped, except replies. Signed-in authors can delete their own messages; the server verifies ownership and broadcasts deletion, while previously submitted reports remain. Replies use the existing mention marker and red dot (no self-notification). Successful reports set a separate, admin-only presence marker; viewing Reports clears it locally. Admin status is verified and cached with presence authentication. Report records remain in Supabase; one startup read restores the latest report marker, and closed-chat delivery uses participating presence. No extra polling or ordinary-message database writes.

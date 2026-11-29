@@ -150,7 +150,7 @@ async function presence(req,res) {
   const counts = roster.counts();
   reply(res,200,identity.guest?{t:'ok',...counts}:{t:'ok',...counts,n:roster.names()},origin);
 }
-const events = createEventPresence({roster,verify,changed,reply,readBody,origins:ORIGINS,clientSource,maxClients:MAX_CLIENTS,maxIp:MAX_IP,
+const events = createEventPresence({roster,verify,isAdmin:chatAdmin,changed,reply,readBody,origins:ORIGINS,clientSource,maxClients:MAX_CLIENTS,maxIp:MAX_IP,
   hideAccount(id){authEpoch++;authCache.clear();evict(id);}
 });
 const chatRpc=createChatStore(SUPABASE_URL,process.env.SUPABASE_SECRET_KEY);
@@ -158,7 +158,9 @@ async function chatAdmin(token){
   const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/my_analytics_access',{method:'POST',headers:{apikey:API_KEY,authorization:'Bearer '+token,'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)});
   return r.ok&&(await r.json())?.admin===true;
 }
-const chat=createChat({verify,isAdmin:chatAdmin,store:chatRpc,configured:Boolean(process.env.OPENAI_API_KEY&&chatRpc),reply,readBody,origins:ORIGINS,source:clientSource,onMention:events.mention,onlineNames:()=>roster.names()});
+const chat=createChat({verify,isAdmin:chatAdmin,store:chatRpc,configured:Boolean(process.env.OPENAI_API_KEY&&chatRpc),reply,readBody,origins:ORIGINS,source:clientSource,onMention:events.mention,onReport:events.report,reportMarker:events.reportMarker,onlineNames:()=>roster.names()});
+// Restore the last report marker once per process from already-persisted reports.
+if(chatRpc)void chatRpc('reports',{}).then(events.seedReports).catch(()=>{});
 // A database-generated, short-lived opaque record ID is the only way to publish.
 const seenRecords=new Map(); let recordBudget=12, recordBudgetAt=Date.now();
 async function recordEvent(req,res){
