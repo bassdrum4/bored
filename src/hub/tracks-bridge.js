@@ -21,7 +21,8 @@ function tracksBridge(channel) {
     call(op, payload) {
       return new Promise((resolve, reject) => {
         const id = ++serial;
-        waiting.set(id, { resolve, reject });
+        const timer = setTimeout(() => { waiting.delete(id); reject(new Error('Request timed out. Try again.')); }, 15000);
+        waiting.set(id, { resolve, reject, timer });
         parent.postMessage({ type: 'bored:tracks-call', channel, id, op, payload: payload || {} }, '*');
       });
     }
@@ -32,6 +33,7 @@ function tracksBridge(channel) {
     const task = waiting.get(m.id);
     if (!task) return;
     waiting.delete(m.id);
+    clearTimeout(task.timer);
     if (m.error) task.reject(new Error(m.error)); else task.resolve(m.result);
   });
 }
@@ -153,7 +155,39 @@ async function removeTrack(payload) {
   return { ok: true };
 }
 
-export function createTracksBridge({ frame, deps = {} }) {
+// Sticky Ninja uses the same private frame channel; only its RPCs differ.
+async function ninjaRequest(op,payload={}) {
+  const routes = {list:'wallbound_levels_list',post:'wallbound_level_post',run:'wallbound_level_run',remove:'wallbound_level_delete'};
+  let body;
+  if (op==='list') {
+    const ask = token => request('/rest/v1/rpc/'+routes.list,{method:'POST',body:{p_limit:60},token});
+    let rows;
+    try { rows=await ask(); } catch(e) { if (!getSession() || e.status!==401) throw e; rows=await ask(ANON_TOKEN); }
+    return {tracks:Array.isArray(rows)?rows:[]};
+  }
+  if (!hasIdentity()) throw refuse('Sign in to Bored first.');
+  const owner=getSession()?.user?.id;
+  if(op==='post') {
+    const name=cleanName(payload.name),code=String(payload.code||'');
+    if(code.length>6000||code.length<10) throw refuse('Invalid level.');
+    body={p_name:name,p_code:code};
+  } else {
+    const id=cleanTrackId(payload.id);
+    if(!id) throw refuse('Invalid level.');
+    body={p_id:id};
+    if(op==='run') {
+      if(!Number.isInteger(payload.jumps)||payload.jumps<1||payload.jumps>1000) throw refuse('Invalid run.');
+      body.p_jumps=payload.jumps;
+    }
+  }
+  const session=await freshSession();
+  if(!session||session.user.id!==owner) throw refuse('Sign in again.');
+  const result=await request('/rest/v1/rpc/'+routes[op],{method:'POST',body,token:session.access_token});
+  if(getSession()?.user?.id!==owner) throw refuse('Your account changed.');
+  return result;
+}
+
+export function createTracksBridge({ frame, deps = {}, game = 'trackbound' }) {
   const channel = crypto.randomUUID();
   const list = deps.list || listTracks, post = deps.post || postTrack, run = deps.run || postTrackRun;
   const remove = deps.remove || removeTrack;
@@ -165,6 +199,7 @@ export function createTracksBridge({ frame, deps = {} }) {
     // The handle travels with the status check so a post can draw its own row
     // before the write lands; it is read locally and never leaves the hub.
     if (op === 'status') return { signedIn: signedIn(), handle: signedIn() ? getHandle() : '' };
+    if (game === 'wallbound' && ['list','post','run','remove'].includes(op)) return ninjaRequest(op,payload);
     if (op === 'list') return list();
     if (op === 'post') return post(payload || {});
     if (op === 'run') return run(payload || {});

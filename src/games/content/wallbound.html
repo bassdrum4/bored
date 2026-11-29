@@ -38,6 +38,15 @@ canvas.aim{cursor:crosshair}
 footer{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:11px}
 #tip{max-width:730px}
 @media(max-width:620px){#app{padding:12px 8px}h1{font-size:24px}#subtitle{width:100%}#hud{gap:8px}#stats{gap:10px}button{padding:7px 8px}.panel{padding:14px}#grid{grid-template-columns:repeat(4,1fr)}footer{font-size:10px}}
+#communityBtn{background:#ac5546;color:white;border-color:#ac5546;font-weight:bold}#communityBtn:hover{background:#884137}
+#panel.wide{max-width:920px;text-align:left;padding:16px}
+#panel.wide h2{text-align:left}#panel.wide p{max-width:none;margin:6px 0 10px}
+.communityRow{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.communityRow>div{flex:1;min-width:0;overflow-wrap:anywhere}.communityRow small{display:block;color:var(--muted)}
+.editorBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.editorBar input,.editorBar select{font:inherit;padding:7px;border:1px solid var(--line);background:#fffdf5;max-width:100%}
+#editCanvas{width:100%;height:auto;max-height:44vh;object-fit:contain;background:#eee5d4;border:1px solid var(--line);cursor:crosshair}
+#editMsg{color:var(--red);min-height:1.4em}.communityActions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </style>
 </head>
 <body>
@@ -45,7 +54,7 @@ footer{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin
 <header><h1>Sticky Ninja</h1><span id="subtitle">A little ninja. A lot of questionable landings.</span></header>
 <div id="hud">
 <div id="stats"><span>STAGE <strong id="levelText">01 / 20</strong></span><span>JUMPS <strong id="jumpText">0</strong></span><span>IDEAL <strong id="parText">2</strong></span><span>RIVALS <strong id="enemyText">0</strong></span></div>
-<div id="tools"><button id="levelsBtn">Stages</button><button id="restartBtn" title="Restart this stage (R)">Restart ↺</button><button id="soundBtn" aria-pressed="true">Sound on</button></div>
+<div id="tools"><button id="communityBtn">Community levels</button><button id="levelsBtn">Stages</button><button id="restartBtn" title="Restart this stage (R)">Restart ↺</button><button id="soundBtn" aria-pressed="true">Sound on</button></div>
 </div>
 <div id="stage"><canvas id="game" aria-label="Sticky Ninja physics puzzle game: drag away from the ninja to aim, release to jump"></canvas>
 <div id="overlay" hidden><div class="panel" id="panel"></div></div></div>
@@ -87,6 +96,23 @@ l("The long way home",7,1350,[78,495],[1264,477],[s(0,510,200,50),s(200,510,260,
 l("Master of walls",7,1400,[75,495],[1312,477],[floor(1400),s(225,255,20,255),s(344,110,175,18,"glass"),s(565,245,22,265,"bounce"),s(694,325,145,19,"wood"),s(918,140,21,370),s(1013,325,130,18,"metal"),s(1184,375,110,18)],[e(436,80),e(756,296),e(995,295),e(1238,346),e(1315,480)],[e(633,175),e(1112,260)])
 ];
 let levelIndex=0,blocks=[],enemies=[],treasures=[],player=null,jumps=0,finished=false,cam=0,drag=null,particles=[],shade=0,last=0,acc=0,winTimer=0,soundOn=true;
+let custom=null, draft=null, testedCode='', testedJumps=0, generation=0, returnStage=0;
+const activeLevel=()=>custom?custom.level:LEVELS[levelIndex];
+const TYPES=['sticky','wood','metal','glass','bounce','spike'];
+const DRAFT_KEY='bored.wallbound.draft.v1';
+const call=(op,payload)=>window.__boredTracks?window.__boredTracks.call(op,payload):Promise.reject(new Error('Open Sticky Ninja through Bored to use community levels.'));
+const encodeLevel=d=>JSON.stringify([d.width,d.ideal,d.start,d.exit,d.blocks.map(b=>[b.x,b.y,b.w,b.h,TYPES.indexOf(b.type)]),d.enemies.map(p=>[p.x,p.y]),d.treasure.map(p=>[p.x,p.y])]);
+function decodeLevel(code,name='Custom level'){
+  if(typeof code!=='string'||code.length>6000)throw Error('Invalid level');
+  const a=JSON.parse(code);
+  const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+  if(!Array.isArray(a)||a.length!==7||![960,1440,1920].includes(a[0])||!integer(a[1],1,1000))throw Error('Invalid level');
+  const width=a[0], point=p=>Array.isArray(p)&&p.length===2&&integer(p[0],15,width-15)&&integer(p[1],15,545);
+  if(!point(a[2])||!point(a[3])||!Array.isArray(a[4])||!a[4].length||a[4].length>80||!a.slice(5).every(v=>Array.isArray(v)&&v.length<=30&&v.every(point)))throw Error('Invalid objects');
+  const blocks=a[4].map(b=>{if(!Array.isArray(b)||b.length!==5||!integer(b[0],0,width)||!integer(b[1],0,H)||!integer(b[2],10,width-b[0])||!integer(b[3],10,H-b[1])||!integer(b[4],0,5))throw Error('Invalid platform');return s(b[0],b[1],b[2],b[3],TYPES[b[4]]);});
+  return l(String(name).slice(0,32),a[1],width,a[2],a[3],blocks,a[5].map(p=>e(...p)),a[6].map(p=>e(...p)));
+}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY="bored.wallbound.progress.v1";
 let progress={unlocked:1,bests:{}};
 try{const saved=JSON.parse(localStorage.getItem(KEY)||"null");if(saved&&Number.isFinite(saved.unlocked)&&saved.bests&&typeof saved.bests==="object")progress={unlocked:Math.max(1,Math.min(LEVELS.length,saved.unlocked)),bests:saved.bests};}catch(_){}
@@ -102,24 +128,24 @@ gain.gain.setValueAtTime(volume,ac.currentTime);gain.gain.exponentialRampToValue
 osc.connect(gain).connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration);}catch(_){}}
 function burst(x,y,color,count=10){for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,v=45+Math.random()*210;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+Math.random()*.4,max:.75,color,r:2+Math.random()*3});}}
 function reset(index=levelIndex){
-levelIndex=clamp(index,0,LEVELS.length-1);
-const stage=LEVELS[levelIndex];blocks=stage.blocks.map(b=>({...b,dead:false}));
+generation++; levelIndex=clamp(index,0,LEVELS.length-1);
+const stage=activeLevel();blocks=stage.blocks.map(b=>({...b,dead:false}));
 enemies=stage.enemies.map(a=>({x:a.x,y:a.y,dead:false}));
 treasures=stage.treasure.map(a=>({x:a.x,y:a.y,taken:false}));
 player={x:stage.start[0],y:stage.start[1],vx:0,vy:0,anchored:true,angle:0,trail:[],airtime:0};
 jumps=0;finished=false;winTimer=0;drag=null;particles=[];cam=clamp(stage.start[0]-170,0,stage.width-W);shade=0;
-hideOverlay();updateHud();$("tip").textContent=levelIndex===0?"Grab the ninja and pull BACK. Release to launch into the rival.":"Eliminate every rival, then reach the gate. Fewer jumps earn more stars.";
+hideOverlay();updateHud();$("tip").textContent=!custom&&levelIndex===0?"Grab the ninja and pull BACK. Release to launch into the rival.":"Eliminate every rival, then reach the gate. Fewer jumps earn more stars.";
 }
 function remaining(){return enemies.filter(a=>!a.dead).length;}
 function updateHud(){
-$("levelText").textContent=String(levelIndex+1).padStart(2,"0")+" / "+LEVELS.length;
-$("jumpText").textContent=jumps;$("parText").textContent=LEVELS[levelIndex].ideal;
+$("levelText").textContent=custom?(custom.test?"PLAYTEST":"COMMUNITY"):String(levelIndex+1).padStart(2,"0")+" / "+LEVELS.length;
+$("jumpText").textContent=jumps;$("parText").textContent=activeLevel().ideal;
 $("enemyText").textContent=remaining();
 }
-function showOverlay(content){panel.innerHTML=content;overlay.hidden=false;}
+function showOverlay(content,wide=false){drag=null;panel.classList.toggle("wide",wide);panel.innerHTML=content;overlay.hidden=false;}
 function hideOverlay(){overlay.hidden=true;}
 function stageMenu(){
-drag=null;let buttons="";
+if(custom){custom=null;reset(returnStage);}drag=null;let buttons="";
 for(let i=0;i<LEVELS.length;i++){
 const best=progress.bests[i],stars=best?starCount(i,best):0,unlocked=i<progress.unlocked;
 buttons+='<button data-stage="'+i+'" '+(unlocked?"":"disabled")+' class="'+(i===levelIndex?"selected":"")+'">'+String(i+1).padStart(2,"0")+'<small>'+(stars?"★".repeat(stars):unlocked?"READY":"LOCKED")+"</small></button>";
@@ -133,6 +159,7 @@ function score(){return Object.entries(progress.bests).reduce((total,[i,count])=
 window.__boredSnapshot=()=>({slug:"wallbound",medals:score(),finished:score()>0,stages:Object.keys(progress.bests).length});
 function succeed(){
 if(finished)return;finished=true;player.vx=player.vy=0;player.anchored=true;
+if(custom){finishCustom();return;}
 const best=progress.bests[levelIndex];
 if(!best||jumps<best)progress.bests[levelIndex]=jumps;
 progress.unlocked=Math.max(progress.unlocked,Math.min(LEVELS.length,levelIndex+2));save();
@@ -141,14 +168,116 @@ burst(player.x,player.y,"#ceaa59",32);beep(540,.13);setTimeout(()=>beep(800,.18)
 const last=levelIndex===LEVELS.length-1;
 winTimer=.75;
 const next=last?'<button id="stageChoice" class="primary">Stage select</button>':'<button id="nextStage" class="primary">Next stage →</button>';
-showOverlay('<h2>'+(last?"Training complete":"Stage cleared")+'</h2><div class="big">'+("★".repeat(stars))+'<span style="color:#c8c3b7">'+("☆".repeat(3-stars))+'</span></div><p>'+jumps+' jumps · ideal '+LEVELS[levelIndex].ideal+'<br>Best '+progress.bests[levelIndex]+' jumps. '+(last?"You have mastered the walls.":"The next gate is open.")+'</p><div class="actions">'+next+'<button id="retry">Try for fewer</button></div>');
+showOverlay('<h2>'+(last?"Training complete":"Stage cleared")+'</h2><div class="big">'+("★".repeat(stars))+'<span style="color:#c8c3b7">'+("☆".repeat(3-stars))+'</span></div><p>'+jumps+' jumps · ideal '+activeLevel().ideal+'<br>Best '+progress.bests[levelIndex]+' jumps. '+(last?"You have mastered the walls.":"The next gate is open.")+'</p><div class="actions">'+next+'<button id="retry">Try for fewer</button></div>');
 const nxt=$("nextStage");if(nxt)nxt.onclick=()=>reset(levelIndex+1);
 const select=$("stageChoice");if(select)select.onclick=stageMenu;
 $("retry").onclick=()=>reset(levelIndex);
 }
+
+function startCustom(level,id=null,test=false){
+  if(!custom)returnStage=levelIndex;
+  custom={level,id,test};reset(levelIndex);
+}
+function finishCustom(){
+  const current=custom;
+  burst(player.x,player.y,"#ceaa59",32);beep(540,.13);
+  if(current.test&&jumps>0){
+    testedCode=encodeLevel(draft);testedJumps=jumps;
+  }
+  showOverlay('<h2>'+ (current.test?'Playtest cleared':'Community level cleared')+'</h2><div class="big">'+jumps+' jumps</div><p id="runStatus">'+(current.test?'Your level is ready to publish.':'')+'</p><div class="actions"><button id="customAgain">Retry</button><button id="customBack" class="primary">'+(current.test?'Back to editor':'More levels')+'</button></div>');
+  $("customAgain").onclick=()=>reset(levelIndex);
+  $("customBack").onclick=current.test?editorMenu:communityMenu;
+  if(current.id&&jumps>0)call("status").then(status=>status.signedIn?call("run",{id:current.id,jumps}):null).then(result=>{if(result&&custom===current&&$("runStatus"))$("runStatus").textContent="Best jump count saved.";}).catch(()=>{if(custom===current&&$("runStatus"))$("runStatus").textContent="Could not save the run.";});
+}
+let menuVersion=0;
+async function communityMenu(){
+  const version=++menuVersion;
+  showOverlay('<h2>Community levels</h2><p>Play levels made by Bored players, or build and share your own.</p><div class="communityActions"><button class="primary" id="createLevel">Create a level</button><button id="communityRefresh">Refresh</button><button id="communityClose">Back to game</button></div><div id="publicList">Loading community levels…</div>',true);
+  $("createLevel").onclick=editorMenu;$("communityRefresh").onclick=communityMenu;$("communityClose").onclick=hideOverlay;
+  try{
+    const result=await call("list");
+    if(version!==menuVersion||!$("publicList"))return;
+    const list=$("publicList");list.textContent='';
+    let count=0;
+    for(const row of result.tracks||[]){
+      let level;try{level=decodeLevel(row.code,row.name);}catch(_){continue;}
+      count++;
+      const card=document.createElement("div");card.className="communityRow";
+      const info=document.createElement("div"),title=document.createElement("strong"),by=document.createElement("small");
+      title.textContent=level.name;by.textContent="by "+String(row.handle||"Bored player")+" · "+level.enemies.length+" rivals";
+      const ranks=document.createElement("small");ranks.textContent=(row.best||[]).map(b=>String(b.handle)+": "+b.jumps+" jumps").join(" · ")||"No records yet";
+      info.append(title,by,ranks);card.append(info);
+      const play=document.createElement("button");play.textContent="Play";play.className="primary";play.onclick=()=>startCustom(level,row.id);card.append(play);
+      if(row.mine){const remove=document.createElement("button");remove.textContent="Remove";remove.onclick=async()=>{if(!confirm("Remove this public level and its records?"))return;remove.disabled=true;try{await call("remove",{id:row.id});communityMenu();}catch(e){remove.disabled=false;alert(e.message);}};card.append(remove);}
+      list.append(card);
+    }
+    if(!count)list.textContent="No public levels yet. Build the first one!";
+  }catch(e){if(version===menuVersion&&$("publicList"))$("publicList").textContent=e.message;}
+}
+function newDraft(){return l("My level",3,960,[80,495],[880,477],[floor()],[e(400,480)],[]);}
+function loadDraft(){try{const raw=JSON.parse(localStorage.getItem(DRAFT_KEY));return decodeLevel(raw.code,raw.name);}catch(_){return newDraft();}}
+function storeDraft(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify({name:draft.name,code:encodeLevel(draft)}));}catch(_){}}
+let editUndo=[];
+function editorMenu(){
+  ++menuVersion;
+  if(!draft)draft=loadDraft();
+  showOverlay('<h2>Level editor</h2><p>Drag to draw platforms, or click to place the start, gate, rivals and treasure. Beat your level before posting.</p><div class="editorBar"><input id="editName" maxlength="32" aria-label="Level name" placeholder="Level name"><label>Width <select id="editWidth"><option value="960">Small</option><option value="1440">Wide</option><option value="1920">Huge</option></select></label><label>Tool <select id="editTool"><option value="sticky">Sticky platform</option><option value="wood">Wood</option><option value="metal">Metal</option><option value="glass">Glass</option><option value="bounce">Bounce</option><option value="spike">Spikes</option><option value="start">Start</option><option value="exit">Gate</option><option value="enemy">Rival</option><option value="treasure">Treasure</option><option value="erase">Erase</option></select></label><button id="editUndo">Undo</button><button id="editNew">New</button></div><canvas id="editCanvas" aria-label="Level editor drawing surface"></canvas><div class="editorBar"><button id="editTest" class="primary">Playtest</button><button id="editPost">Publish level</button><button id="editBack">Community levels</button></div><div id="editMsg" role="status"></div>',true);
+  const c=$("editCanvas"),g=c.getContext("2d"),tool=$("editTool");
+  $("editName").value=draft.name;$("editWidth").value=draft.width;
+  let from=null,to=null;
+  function status(message){$("editMsg").textContent=message||((testedCode===encodeLevel(draft))?"Playtest passed. Ready to publish.":"Playtest required before publishing.");$("editPost").disabled=testedCode!==encodeLevel(draft);}
+  function paint(){
+    c.width=draft.width;c.height=H;g.fillStyle="#eee5d4";g.fillRect(0,0,c.width,H);
+    g.strokeStyle="#d9cfbd";g.lineWidth=1;for(let x=0;x<c.width;x+=20){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();}for(let y=0;y<H;y+=20){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}
+    const colors=["#2e333b","#aa7953","#8d9b9c","#8bc1c6","#dbb14f","#9e4b45"];
+    for(const b of draft.blocks){g.fillStyle=colors[TYPES.indexOf(b.type)];g.fillRect(b.x,b.y,b.w,b.h);g.strokeStyle="#333";g.strokeRect(b.x,b.y,b.w,b.h);}
+    function marker(p,color,label){g.fillStyle=color;g.beginPath();g.arc(p[0],p[1],15,0,7);g.fill();g.fillStyle="white";g.font="bold 14px monospace";g.textAlign="center";g.fillText(label,p[0],p[1]+5);}
+    marker(draft.start,"#263039","S");marker(draft.exit,"#8e6634","G");draft.enemies.forEach(p=>marker([p.x,p.y],"#ac5546","R"));draft.treasure.forEach(p=>marker([p.x,p.y],"#c69741","T"));
+    if(from&&to&&TYPES.includes(tool.value)){g.strokeStyle="#ac5546";g.lineWidth=3;g.strokeRect(from[0],from[1],to[0]-from[0],to[1]-from[1]);}
+  }
+  const remember=()=>{editUndo.push(JSON.stringify(draft));if(editUndo.length>40)editUndo.shift();};
+  function changed(){storeDraft();paint();status();}
+  function pos(ev){const b=c.getBoundingClientRect(),scale=Math.min(b.width/c.width,b.height/c.height),w=c.width*scale,h=c.height*scale;return [clamp(Math.round((ev.clientX-b.left-(b.width-w)/2)/scale/10)*10,0,c.width),clamp(Math.round((ev.clientY-b.top-(b.height-h)/2)/scale/10)*10,0,H)];}
+  c.onpointerdown=ev=>{ev.preventDefault();c.setPointerCapture(ev.pointerId);from=to=pos(ev);};
+  c.onpointermove=ev=>{if(from){to=pos(ev);paint();}};
+  c.onpointercancel=()=>{from=to=null;paint();};
+  c.onpointerup=ev=>{
+    if(!from)return;const p=pos(ev),t=tool.value;remember();
+    if(TYPES.includes(t)){
+      if(draft.blocks.length>=80){from=to=null;status("80 platforms maximum.");return;}
+      const x=clamp(Math.min(from[0],p[0]),0,draft.width-10),y=clamp(Math.min(from[1],p[1]),0,H-10);
+      draft.blocks.push(s(x,y,clamp(Math.abs(p[0]-from[0])||100,10,draft.width-x),clamp(Math.abs(p[1]-from[1])||20,10,H-y),t));
+    }else if(t==="erase"){
+      const close=q=>Math.hypot(q.x-p[0],q.y-p[1])<25;
+      const index=draft.blocks.findLastIndex(b=>p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h);
+      const rival=draft.enemies.findLastIndex(close),treasure=draft.treasure.findLastIndex(close);
+      if(rival>=0)draft.enemies.splice(rival,1);else if(treasure>=0)draft.treasure.splice(treasure,1);else if(index>=0)draft.blocks.splice(index,1);
+    }else{
+      const point=[clamp(p[0],15,draft.width-15),clamp(p[1],15,545)];
+      if(t==="start"||t==="exit")draft[t]=point;
+      else{const arr=t==="enemy"?draft.enemies:draft.treasure;if(arr.length<30)arr.push(e(...point));}
+    }
+    from=to=null;changed();
+  };
+  $("editName").oninput=ev=>{draft.name=ev.target.value;storeDraft();};
+  $("editWidth").onchange=ev=>{const width=Number(ev.target.value);if(draft.blocks.some(b=>b.x+b.w>width)||[draft.start,draft.exit,...draft.enemies.map(p=>[p.x,p.y]),...draft.treasure.map(p=>[p.x,p.y])].some(p=>p[0]>width-15)){ev.target.value=draft.width;status("Remove objects beyond the new edge first.");return;}remember();draft.width=width;changed();};
+  $("editUndo").onclick=()=>{if(editUndo.length){draft=JSON.parse(editUndo.pop());$("editName").value=draft.name;$("editWidth").value=draft.width;changed();}};
+  $("editNew").onclick=()=>{if(!confirm("Start a new level?"))return;remember();draft=newDraft();$("editName").value=draft.name;$("editWidth").value=draft.width;changed();};
+  $("editTest").onclick=()=>{try{startCustom(decodeLevel(encodeLevel(draft),draft.name),null,true);}catch(e){status(e.message);}};
+  $("editPost").onclick=async()=>{
+    if(testedCode!==encodeLevel(draft))return status("Beat this version first.");
+    const name=draft.name.trim();if(!name)return status("Give your level a name.");
+    const code=encodeLevel({...draft,ideal:Math.min(1000,Math.max(1,testedJumps))});
+    $("editPost").disabled=true;
+    try{await call("post",{name,code});communityMenu();}catch(e){if($("editMsg"))status(e.message);}
+  };
+  $("editBack").onclick=communityMenu;
+  paint();status();
+}
+
 function die(){
 if(player.dead||finished)return;player.dead=true;burst(player.x,player.y,"#b7574d",19);beep(120,.17,"triangle");shade=1;
-setTimeout(()=>{if(!finished)reset(levelIndex);},420);
+const g=generation;setTimeout(()=>{if(g===generation&&!finished)reset(levelIndex);},420);
 }
 function collision(x,y,b,r=R){
 const cx=clamp(x,b.x,b.x+b.w),cy=clamp(y,b.y,b.y+b.h);
@@ -206,7 +335,7 @@ continue;
 p.vx=0;p.vy=0;p.anchored=true;p.angle=0;p.trail.length=0;beep(225,.035);break;
 }
 }
-if(p.x<-90||p.x>LEVELS[levelIndex].width+90||p.y>H+110||p.y<-250){die();return;}
+if(p.x<-90||p.x>activeLevel().width+90||p.y>H+110||p.y<-250){die();return;}
 for(const t of treasures)if(!t.taken&&len(p.x-t.x,p.y-t.y)<R+13){t.taken=true;burst(t.x,t.y,"#d9aa4c",9);beep(770,.055);}
 for(const rival of enemies){
 if(rival.dead)continue;
@@ -218,10 +347,10 @@ p.vx*=.88;p.vy*=.88;updateHud();
 }else{die();return;}
 }
 }
-const door=LEVELS[levelIndex].exit;
+const door=activeLevel().exit;
 if(!remaining()&&len(p.x-door[0],p.y-door[1])<38){succeed();return;}
 if(!drag||drag.type!=="pan"){
-const target=clamp(p.x-W*.40,0,LEVELS[levelIndex].width-W);
+const target=clamp(p.x-W*.40,0,activeLevel().width-W);
 if(!p.anchored||p.x-cam<65||p.x-cam>W-70)cam+=(target-cam)*Math.min(1,dt*4);
 }
 }
@@ -242,7 +371,7 @@ if(!drag||drag.id!==ev.pointerId)return;ev.preventDefault();
 const q=pointer(ev);
 if(drag.type==="aim"){drag.x=q.x;drag.y=q.y;}
 else{const delta=(ev.clientX-(canvas.getBoundingClientRect().left+(drag.startX-drag.startCam)*canvas.getBoundingClientRect().width/W))*W/canvas.getBoundingClientRect().width;
-cam=clamp(drag.startCam-delta,0,LEVELS[levelIndex].width-W);}
+cam=clamp(drag.startCam-delta,0,activeLevel().width-W);}
 });
 function release(ev){
 if(!drag||drag.id!==ev.pointerId)return;
@@ -256,8 +385,9 @@ canvas.addEventListener("pointerup",release);
 canvas.addEventListener("pointercancel",()=>{drag=null;canvas.classList.remove("aim");});
 $("restartBtn").onclick=()=>reset(levelIndex);
 $("levelsBtn").onclick=stageMenu;
+$("communityBtn").onclick=communityMenu;
 $("soundBtn").onclick=()=>{soundOn=!soundOn;$("soundBtn").textContent="Sound "+(soundOn?"on":"off");$("soundBtn").setAttribute("aria-pressed",String(soundOn));};
-document.addEventListener("keydown",ev=>{if(ev.key.toLowerCase()==="r"&&!ev.repeat){ev.preventDefault();reset(levelIndex);}if(ev.key==="Escape"){if(overlay.hidden)stageMenu();else hideOverlay();}});
+document.addEventListener("keydown",ev=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target?.tagName||""))return;if(!overlay.hidden&&panel.classList.contains("wide"))return;if(ev.key.toLowerCase()==="r"&&!ev.repeat){ev.preventDefault();reset(levelIndex);}if(ev.key==="Escape"){if(overlay.hidden)stageMenu();else hideOverlay();}});
 function roundRect(x,y,w,h,r=6){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
 function line(a,b,c,d){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();}
 function renderBackground(){
@@ -337,7 +467,7 @@ if(b.type==="metal"){const dot=q.vx*c.nx+q.vy*c.ny;if(dot<0){q.vx-=dot*c.nx;q.vy
 hit=true;red=b.type==="spike";break;
 }
 if(i%5===0||hit){ctx.beginPath();ctx.arc(q.x,q.y,hit?5:2.5,0,7);ctx.fillStyle=red?"#b14b43":hit?"#bf8657":"#fefaf0";ctx.fill();ctx.strokeStyle="#665e52";ctx.lineWidth=.8;ctx.stroke();}
-if(hit||q.x<0||q.x>LEVELS[levelIndex].width||q.y>H+80)break;
+if(hit||q.x<0||q.x>activeLevel().width||q.y>H+80)break;
 }
 ctx.restore();
 }
@@ -349,7 +479,7 @@ renderBackground();
 ctx.save();ctx.translate(-cam,0);
 for(const b of blocks)if(!b.dead)drawBlock(b);
 for(const t of treasures)if(!t.taken){ctx.fillStyle="#ddb35e";ctx.strokeStyle="#8e6634";ctx.lineWidth=2;ctx.beginPath();ctx.arc(t.x,t.y,9+Math.sin(Date.now()/250+t.x)*1.5,0,7);ctx.fill();ctx.stroke();ctx.fillStyle="#fff0c7";ctx.fillRect(t.x-2,t.y-4,3,8);}
-drawDoor(...LEVELS[levelIndex].exit,remaining()===0);
+drawDoor(...activeLevel().exit,remaining()===0);
 for(const enemy of enemies)if(!enemy.dead)ninja(enemy.x,enemy.y,0,true);
 for(const trail of player.trail){ctx.fillStyle="rgba(95,80,68,.12)";ctx.beginPath();ctx.arc(trail[0],trail[1],3,0,7);ctx.fill();}
 if(!player.dead)ninja(player.x,player.y,player.anchored?0:player.angle);
@@ -357,8 +487,8 @@ drawTrajectory();
 for(const part of particles){ctx.globalAlpha=clamp(part.life/part.max,0,1);ctx.fillStyle=part.color;ctx.fillRect(part.x,part.y,part.r,part.r);}ctx.globalAlpha=1;
 ctx.restore();
 if(shade){ctx.fillStyle="rgba(156,57,49,"+(shade*.17)+")";ctx.fillRect(0,0,W,H);}
-ctx.fillStyle="rgba(245,241,232,.8)";ctx.fillRect(12,12,Math.min(500,LEVELS[levelIndex].name.length*9+100),31);
-ctx.fillStyle="#55514a";ctx.font="12px ui-monospace,monospace";ctx.fillText(String(levelIndex+1).padStart(2,"0")+"  /  "+LEVELS[levelIndex].name,23,33);
+ctx.fillStyle="rgba(245,241,232,.8)";ctx.fillRect(12,12,Math.min(500,activeLevel().name.length*9+100),31);
+ctx.fillStyle="#55514a";ctx.font="12px ui-monospace,monospace";ctx.fillText((custom?"COMMUNITY":String(levelIndex+1).padStart(2,"0"))+"  /  "+activeLevel().name,23,33);
 if(remaining()>0){ctx.fillStyle="#a85647";ctx.font="11px ui-monospace,monospace";ctx.textAlign="right";ctx.fillText("GATE LOCKED · "+remaining()+" RIVALS",W-18,32);ctx.textAlign="left";}
 }
 function frame(t){if(!last)last=t;acc+=Math.min(.05,(t-last)/1000);last=t;while(acc>=DT){tick(DT);acc-=DT;}render();requestAnimationFrame(frame);}
