@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1097,
+  "count": 1098,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"38b81933","date":"2026-11-28","author":"bassdrum4","subject":"Improve chat grouping, deletion and notifications"},
   {"sha":"5a869ee8","date":"2026-11-28","author":"bassdrum4","subject":"Replace Tank 2 ricochet with destructible builder cover"},
   {"sha":"aa3621bf","date":"2026-11-28","author":"bassdrum4","subject":"Separate core and extended CI; gate Vettel merges on game checks"},
   {"sha":"2dc3f0ea","date":"2026-11-28","author":"bassdrum4","subject":"Pin favorite games at the top of the Bored homepage"},
