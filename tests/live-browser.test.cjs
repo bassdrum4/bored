@@ -171,11 +171,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   // The hub has no room-code box of its own: joining by code happens on the
   // game's Multiplayer screen, so there is only one place to keep working.
   assert.equal(await ann.$$eval('#bt-join-code, #bt-join-go', b => b.length), 0, 'no duplicate Join with code on the Bored Together page');
-  await hubButton(ann, 'Start a Game');
-  // The picker renders only after the people and invitation requests complete.
-  // Selecting immediately races that asynchronous fetch on faster CI machines.
-  await waitPage(ann, () => document.querySelector('#bt-game-select'));
-  await ann.select('#bt-game-select', 'ashcrown');
+  await ann.click('#bt-game-ashcrown');
   await hubButton(ann, 'Play live instead');
   await waitPage(ann, () => document.querySelector('#bt-live-people .bt-person'));
   assert.equal(await ann.$eval('#bt-live-create', b => b.disabled), false, 'a room can be hosted with only a join code');

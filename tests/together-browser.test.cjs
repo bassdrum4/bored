@@ -144,8 +144,16 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   }
   // Pick a game, then a member from the directory; the challenge opens the
   // original game straight away with the first turn.
+  async function chooseGame(page,game){
+    await page.waitForFunction(()=>!document.querySelector('#together').hasAttribute('aria-busy'));
+    const selector='#bt-game-'+game;
+    await page.waitForSelector(selector);
+    await page.$eval(selector,button=>button.click());
+    await page.waitForSelector('.bt-start[aria-label="Choose an opponent"]');
+  }
   async function challengePlayer(page,game,handle){
-    await click(page,'Start a Game');await page.select('#bt-game-select',game);
+    await chooseGame(page,game);
+    assert.equal(await page.$('#bt-game-select'),null,'game is selected only once');
     await page.waitForSelector('#bt-people .bt-person');
     await page.$$eval('#bt-people .bt-person',(rows,handle)=>{
       const row=rows.find(r=>r.querySelector('strong').textContent===handle);
@@ -215,12 +223,12 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   const rematch=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='connect-four'&&m.status==='active'&&m.id!==first.id);
   await refresh(b);
   assert.match(await b.$eval(`[data-match-id="${rematch.id}"]`,e=>e.textContent),/Your turn/,'the rematch reaches its opponent');
-  await click(b,'Play Random');await click(b,'Find opponent');
+  await chooseGame(b,'connect-four');await click(b,'Find opponent');
   assert.match(await b.$eval('#together-content',e=>e.textContent),/Finding an opponent/);
   await b.reload();await b.waitForSelector('#bt-your-games');await click(b,'Cancel search');
   await call(db,ids[4],'enroll',{consent_version:'2026-10-26-v3'});
   await call(db,ids[4],'queue_join',{game:'connect-four'});
-  await click(b,'Play Random');await click(b,'Find opponent');await frame(b,'.connect');await exit(b);
+  await chooseGame(b,'connect-four');await click(b,'Find opponent');await frame(b,'.connect');await exit(b);
   // Pool's existing authoritative engine/Edge handler remains intact, with original controls.
   await challengePlayer(a,'8ball','BananaWizard');
   game=await frame(a,'#c');assert.equal(await game.$eval('#menu',e=>e.classList.contains('hidden')),true,'original menu bypassed for a fresh game');
@@ -368,7 +376,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   assert.ok(await embed.$eval('#player',e=>!e.hidden),'full player works within embedded site');
   await embed.$eval('#menu-toggle',button=>button.click());await embed.$eval('#back',button=>button.click());await embed.waitForFunction(()=>document.querySelector('#player').hidden);
   await a.goto(site.url+'?after-embed#together');await a.waitForSelector('#bt-your-games');
-  await click(a,'Start a Game');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
+  await chooseGame(a,'connect-four');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
   assert.ok(await a.$('#bt-people'),'polling preserves the member list');
   await click(a,'Cancel');
   // Switching identities while an original game is open closes it synchronously.
