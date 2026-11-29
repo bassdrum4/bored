@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1112,
+  "count": 1113,
   "newest": "2026-11-28",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f847c1a2","date":"2026-11-28","author":"Daniel Lowe","subject":"Refresh cached stylesheet for crimson badge rollout"},
   {"sha":"e2774512","date":"2026-11-28","author":"Daniel Lowe","subject":"Expose badge name with username for accessible hover labels"},
   {"sha":"6b1bb98c","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
   {"sha":"7d9a2a45","date":"2026-11-28","author":"Daniel Lowe","subject":"Remove legacy flame overrides and preserve badge hover labels"},
