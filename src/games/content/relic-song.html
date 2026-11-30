@@ -219,6 +219,8 @@
      pip: a small soft dot just above the bar. caps: the bar's two ends tinted, fading into it. A note near a
      border (either zone's keys count) blends the two zones' colours. */
   .nt .zone { display: none }
+  .nt .link { display: none; position: absolute; left: 100%; bottom: 4.5px; height: 1px; background: rgba(255, 255, 255, .3) }
+  .nt.ln .link { display: block }
   .hint-pip .nt.zoned .zone { display: block; position: absolute; left: 50%; bottom: 13px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; opacity: .8;
     background: var(--zc); box-shadow: 0 0 4px 1px var(--zc), 0 0 9px var(--zc) }
   .hint-pip .nt.lenient .zone { width: 6px; margin-left: -3px; background: linear-gradient(90deg, var(--zc), var(--zc2)); box-shadow: -2px 0 6px var(--zc), 2px 0 6px var(--zc2) }
@@ -2308,6 +2310,9 @@ function recipeCheck(song) {
   if (!song.key) flags.push("no key");
   const ts = TYPE_STYLES[typeOf(song)];
   if (ts && TYPE_STYLES[String(song.style).split("/")[0]] && (song.bpm < ts.bpm[0] || song.bpm > ts.bpm[1])) flags.push("BPM outside " + typeOf(song) + "'s " + ts.bpm.join("-"));
+  // The moving line's spacing rule, on every difficulty: no two notes on screen at once overlap.
+  const touching = song.line ? song.diffs.flatMap(d => overlaps(built(song, d))) : [];
+  if (touching.length) flags.push(touching.length + " overlapping line notes (" + touching[0] + ")");
   return { id: song.id, title: song.title, region: song.region || "kanto", role, type: typeOf(song), key: song.key || "", bpm: song.bpm, bars: B.end / song.bar, seconds: secs,
     hookRepeats: hooks.length, range, sameBars: most, flags };
 }
@@ -2583,7 +2588,7 @@ function build(song, diff = "hd") {
       seen.add(key);
       const m = modeAt(e.b), want = role === "kick" ? 0 : laneFor(role, e.midi);
       // A burst's arp on the line is a run of drags (hold any key in its zone through it).
-      if (role === "arp" && e.burst && m === "line") { if (!moment(e.b).length && !placed.some(o => isDrag(o) && Math.abs(o.b - e.b) < E)) put({ b: e.b, lane: want, len: 0, mode: m, run: true, midi: e.midi }); continue; }
+      if (role === "arp" && e.burst && m === "line") { if (!moment(e.b).length && !placed.some(o => isDrag(o) && Math.abs(o.b - e.b) < E)) put({ b: e.b, lane: want, len: 0, mode: m, run: true, midi: e.midi, role }); continue; }
       // Below AT the runs (arp, bass) fill the gaps between the melody and the drums, and chords stay two keys;
       // AT chords what the band plays together, a run joining in on each bar's downbeat and filling the gaps between.
       const here = moment(e.b).length;
@@ -2596,7 +2601,7 @@ function build(song, diff = "hd") {
       let lane = order.find(l => fits(e.b, l, len)), hold = len;
       if (lane == null && len) { lane = order.find(l => fits(e.b, l, 0)); hold = 0; }
       if (lane == null) continue;
-      put({ b: e.b, lane, len: hold, mode: m, midi: e.midi });
+      put({ b: e.b, lane, len: hold, mode: m, midi: e.midi, role });
     }
   }
   // A band song's bass gets a soft pluck on each note (its low tone has no edge), so a charted bass note is heard.
@@ -2718,7 +2723,8 @@ function choreograph(B, script) {
   }
   // Where a note sits across its line: its lane, a little jitter, times the line's spread.
   for (const n of ns) n.lx = ((n.lane - (L - 1) / 2) * (L === 6 ? 115 : 150) + ((n.i * 37) % 5 - 2) * 14) * n.w;
-  // On HD and up the line has key zones: each line note is moved along its line into its zone, or left out.
+  // On HD and up the line has key zones: each line note is moved along its line into its zone, or left out; on every
+  // difficulty no two line notes on screen at once overlap (see spacing below).
   if (script) zones(B);
   if (script) {
     const kept = B.chart;
@@ -2766,18 +2772,81 @@ function lenientZone(z, f, Z) {
   return null;
 }
 const hitPoint = (s, lx) => { const th = s.rot * Math.PI / 180; return { x: s.x + lx * Math.cos(th), y: s.y + lx * Math.sin(th) }; };
+/* ── Line notes never overlap ──────────────────────────────────────────── */
+// Two line notes on screen at the same time never touch. Each is a bar 10px tall (a hold, head to tail) as wide as
+// its line layout, at its place along its line and its distance to it; any two stay NOTE_GAP px apart at every
+// moment both are up (from SEEN px out until they're hit, at 1.0x), on one line or across two where they cross.
+// zones() keeps to it as it places the line notes, and overlaps() checks a built chart.
+const NOTE_GAP = 6, SEEN = 760;
+const noteW = (n, L) => n.kind === "drag" ? 90 : (L === 6 ? 110 : 150) * Math.max(0.5, n.w);
+// How much a note matters, for the spacing rule's last resort: the melody (0) is never left out, the filler goes first.
+const ROLE_RANK = ["lead", "snare", "kick", "arp", "bass", "chord", "tom"];
+const noteRank = n => n.role ? ROLE_RANK.indexOf(n.role) : n.fill ? ROLE_RANK.length : n.run ? 3 : 0;
+function spacing(B) {
+  const px = B.spb * 520, dt = 1 / 60 / B.spb, memo = new Map(), win = new Map();
+  // The lines and their floors, sampled every 1/60 s.
+  const at = (k, i, f) => { const key = (f * 4 + k) * 1e7 + i; let v = memo.get(key); if (v === undefined) memo.set(key, v = f ? floorAt(B.floors[k], i * dt) : lineAt(B.lines[k], i * dt, k)); return v; };
+  // The samples a note is up for: from SEEN px out (8 s at most) to its hit (a hold's, to its tail).
+  const up = n => {
+    let w = win.get(n);
+    if (w) return w;
+    const f0 = floorAt(B.floors[n.line], n.rel), end = n.rel + (n.kind === "hold" ? n.len : 0), stop = Math.max(0, Math.floor(n.rel / dt) - 480);
+    let i = Math.floor(n.rel / dt);
+    while (i > stop && (f0 - at(n.line, i - 1, 1)) * px <= SEEN) i--;
+    win.set(n, w = { i0: i, i1: Math.floor(end / dt), f0, f1: floorAt(B.floors[n.line], end), w: noteW(n, B.lanes) });
+    return w;
+  };
+  // Its band across the line at sample i, signed (+ is side 1's way): head to tail, 5px either side.
+  const band = (n, w, side, i) => { const f = at(n.line, i, 1), near = Math.max(0, w.f0 - f) * px - 5, far = Math.max(0, w.f1 - f) * px + 5; return side > 0 ? [near, far] : [-far, -near]; };
+  // Its box on screen at sample i (its line turned and moved), grown by half the gap.
+  const box = (n, w, lx, v, i) => {
+    const s = at(n.line, i, 0), th = s.rot * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th), ly = -(v[0] + v[1]) / 2;
+    return { x: s.x + lx * c - ly * sn, y: s.y + lx * sn + ly * c, c, s: sn, hw: w.w / 2 + NOTE_GAP / 2, hh: (v[1] - v[0]) / 2 + NOTE_GAP / 2 };
+  };
+  const reach = (b, ux, uy) => b.hw * Math.abs(b.c * ux + b.s * uy) + b.hh * Math.abs(b.c * uy - b.s * ux);
+  const apart = (a, b) => [[a.c, a.s], [-a.s, a.c], [b.c, b.s], [-b.s, b.c]].some(([ux, uy]) => Math.abs((b.x - a.x) * ux + (b.y - a.y) * uy) >= reach(a, ux, uy) + reach(b, ux, uy));
+  // Whether a (at lx, on side) and b (where it is) touch at any moment both are up.
+  const touch = (a, lx, side, b) => {
+    const wa = up(a), wb = up(b), i0 = Math.max(wa.i0, wb.i0), i1 = Math.min(wa.i1, wb.i1), same = a.line === b.line;
+    if (i0 > i1 || (same && Math.abs(lx - b.lx) >= (wa.w + wb.w) / 2 + NOTE_GAP)) return false;
+    for (let i = i0; i <= i1; i++) {
+      if (at(a.line, i, 0).a < 0.05 || at(b.line, i, 0).a < 0.05) continue;
+      const va = band(a, wa, side, i), vb = band(b, wb, b.side, i);
+      if (same ? va[0] < vb[1] + NOTE_GAP && vb[0] < va[1] + NOTE_GAP : !apart(box(a, wa, lx, va, i), box(b, wb, b.lx, vb, i))) return true;
+    }
+    return false;
+  };
+  return { up, touch, forget: n => win.delete(n) };
+}
+// Every pair of line notes that touch on screen, as text: none on a playable chart.
+function overlaps(B) {
+  if (!B.lines) return [];
+  const sp = spacing(B), ns = B.chart.filter(n => n.mode === "line" && n.rel >= 0), out = [];
+  for (let j = 0; j < ns.length; j++) {
+    const a = ns[j], end = a.rel + (a.kind === "hold" ? a.len : 0);
+    for (let k = j + 1; k < ns.length && ns[k].rel <= end + 8 / B.spb; k++)
+      if (sp.touch(a, a.lx, a.side, ns[k])) out.push(B.song.id + " " + B.diff + " beat " + a.rel.toFixed(2) + " line " + a.line + " touches beat " + ns[k].rel.toFixed(2) + " line " + ns[k].line);
+  }
+  return out;
+}
 function zones(B) {
+  if (!B.lines) return;
   const Z = ZONES[B.diff] || 1;
-  if (Z < 2 || !B.lines) return;
   const D = { ...CHART_DIFFS[B.diff], ...((B.song.tune || {})[B.diff] || {}) }, L = B.lanes, jack = D.jack / B.spb, d = 0.15 / B.spb;
   const pref = n => Z === 4 ? (L === 6 ? [0, 0, 1, 2, 3, 3][n.lane] : n.lane) : n.lane < L / 2 ? 0 : 1;
-  // Where across its zone a note goes: anywhere in it, by the music (higher notes further right, its lane where it
-  // has no pitch), with a little spread so repeats don't stack; then the rest of the zone if that spot won't do.
+  // The last note kept in each zone of each line: a jack that would land on its spot steps a little aside.
+  const last = new Map(), jacked = (n, z) => { const o = last.get(n.line * 4 + z); return o && n.b - o.b < 2 ? o : null; };
+  // Where across its zone a note goes: by the music (higher notes further right, its lane where it has no pitch), with
+  // a little spread so repeats don't stack; then the nearest spot to that which will do.
   const pitches = B.chart.filter(n => n.midi != null).map(n => n.midi), lo = Math.min(...pitches), hi = Math.max(...pitches);
-  const spots = n => {
+  const SPOTS = [];
+  for (let f = ZONE_MARGIN + 0.02; f <= 0.98 - ZONE_MARGIN + 1e-9; f += 0.02) SPOTS.push(f);
+  const spots = (n, z) => {
     const t = n.midi != null && hi > lo ? (n.midi - lo) / (hi - lo) : (n.lane + 0.5) / L, jitter = (hash(B.song.id + ":" + n.b.toFixed(3) + ":" + n.lane) - 0.5) * 0.14;
-    const first = Math.max(ZONE_MARGIN + 0.02, Math.min(0.98 - ZONE_MARGIN, 0.1 + 0.8 * t + jitter));
-    return [first, 0.5, 0.3, 0.7, 0.18, 0.82, 0.11, 0.89].filter((f, i, a) => a.indexOf(f) === i); };
+    let first = Math.max(ZONE_MARGIN + 0.02, Math.min(0.98 - ZONE_MARGIN, 0.1 + 0.8 * t + jitter));
+    const o = jacked(n, z);
+    if (o && o.zf != null && Math.abs(o.zf - first) < 0.05) first = o.zf + (o.zf < 0.5 ? 0.1 : -0.1);
+    return SPOTS.slice().sort((a, b) => Math.abs(a - first) - Math.abs(b - first)); };
   // Along the line to a spot in zone z (f: how far across its column, or down its row on a steep line), within the bar.
   const along = (s, z, f) => {
     const th = s.rot * Math.PI / 180, rows = Z === 4 && Math.abs(Math.sin(th)) > 0.866;
@@ -2787,45 +2856,117 @@ function zones(B) {
     return Math.max(-most, Math.min(most, lx));
   };
   // On screen all the way in (the readability rule's box), at 1.0x.
-  const inView = (n, lx) => {
+  const inView = (n, lx, side = n.side) => {
     const fl = B.floors[n.line];
     for (let dt = 0.04; dt <= 0.6001; dt += 0.04) {
       const r = n.rel - dt / B.spb, s = lineAt(B.lines[n.line], r, n.line), th = s.rot * Math.PI / 180;
-      const ly = -n.side * (floorAt(fl, n.rel) - floorAt(fl, r)) * B.spb * 520, x = s.x + lx * Math.cos(th) - ly * Math.sin(th), y = s.y + lx * Math.sin(th) + ly * Math.cos(th);
+      const ly = -side * (floorAt(fl, n.rel) - floorAt(fl, r)) * B.spb * 520, x = s.x + lx * Math.cos(th) - ly * Math.sin(th), y = s.y + lx * Math.sin(th) + ly * Math.cos(th);
       if (x < 14 || x > 1266 || y < 164 || y > 708) return false;
     }
     return true;
   };
+  // The places a note may take in zone z, best first: well inside it at the hit and a moment before, on screen all the way in.
+  function* places(n, z) {
+    const s = lineAt(B.lines[n.line], n.rel, n.line), was = lineAt(B.lines[n.line], n.rel - d, n.line);
+    for (const f of spots(n, z)) {
+      const lx = along(s, z, f);
+      if (lx == null) continue;
+      const now = hitPoint(s, lx), then = hitPoint(was, lx), at = zoneAt(now.x, now.y, s.rot, Z), before = zoneAt(then.x, then.y, was.rot, Z);
+      if (!at || at.k !== z || !before || before.k !== z || !inView(n, lx)) continue;
+      yield { zone: z, lx, zf: at.f, alt: lenientZone(z, at.f, Z) };
+    }
+  }
+  // With no zones (EZ): its own place, else a step along the line (a jack's first step aside), on screen all the way in.
+  function* nudges(n, home) {
+    const o = jacked(n, 0), want = o && Math.abs(o.lx - home) < 12 ? (home > 0 ? -30 : 30) : 0;
+    for (let k = 0; k <= 24; k++) {
+      const lx = home + want + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 20;
+      if (Math.abs(lx) > 520 || (lx !== home && !inView(n, lx))) continue;
+      yield { lx };
+    }
+  }
+  // The spacing rule: a note takes the first of its places that touches no note on screen with it, on its side or
+  // else the other; failing that, the less important of it and what it touches is left out (filler first, never the
+  // melody). "none" when it has no place at all.
+  const sp = spacing(B), kept = [], again = new Map();
+  const cut = o => { o.cut = true; kept.splice(kept.indexOf(o), 1); };
+  // A note already placed, moved (to another of its places, or its other side) so it touches nothing, n included; a
+  // hold that can't be is a tap, if that will do.
+  const shift = (o, n, tap) => {
+    const near = kept.filter(x => x !== o && x.rel + x.len >= o.rel - 8 / B.spb);
+    for (const q of again.get(o)()) for (const side of [o.side, -o.side]) {
+      if (side !== o.side && !inView(o, q.lx, side)) continue;
+      if (!sp.touch(o, q.lx, side, n) && !near.some(x => sp.touch(o, q.lx, side, x))) { Object.assign(o, q, { side }); return true; }
+    }
+    if (o.kind !== "hold" || tap) return false;
+    const len = o.len;
+    Object.assign(o, { kind: "tap", len: 0 }); sp.forget(o);
+    if (shift(o, n, true)) return true;
+    Object.assign(o, { kind: "hold", len }); sp.forget(o);
+    return false;
+  };
+  const settle = (n, gen) => {
+    const near = kept.filter(o => o.rel + o.len >= n.rel - 8 / B.spb), tried = [], home = { lx: n.lx, side: n.side };
+    for (const p of gen) { tried.push(p); if (!near.some(o => sp.touch(n, p.lx, n.side, o))) { Object.assign(n, p); return true; } }
+    if (!tried.length) return "none";
+    for (const p of tried) if (inView(n, p.lx, -n.side) && !near.some(o => sp.touch(n, p.lx, -n.side, o))) { Object.assign(n, p, { side: -n.side }); return true; }
+    const hits = near.filter(o => sp.touch(n, tried[0].lx, n.side, o));
+    if (hits.every(o => noteRank(o) > noteRank(n))) { hits.forEach(cut); Object.assign(n, tried[0]); return true; }
+    // The melody against the melody: the one already placed moves (in its own zone, or to its other side) so both
+    // fit, and any filler still in the way is left out.
+    if (!noteRank(n)) for (const p of tried) for (const side of [home.side, -home.side]) {
+      if (side !== home.side && !inView(n, p.lx, side)) continue;
+      const hits = near.filter(o => sp.touch(n, p.lx, side, o)), tune = hits.filter(o => !noteRank(o));
+      if (tune.length > 2) continue;
+      Object.assign(n, p, { side });
+      const back = tune.map(o => ({ o, lx: o.lx, side: o.side, zf: o.zf, alt: o.alt }));
+      if (tune.every(o => shift(o, n))) { hits.filter(o => noteRank(o)).forEach(cut); return true; }
+      for (const u of back) Object.assign(u.o, { lx: u.lx, side: u.side, zf: u.zf, alt: u.alt });
+    }
+    Object.assign(n, home);
+    return false;
+  };
   const busy = Array(Z).fill(-Infinity), keep = [], ns = B.chart;
+  B.spaced = [];
   for (let i = 0; i < ns.length;) {
     let j = i;
     while (j < ns.length && Math.abs(ns[j].b - ns[i].b) < 1e-6) j++;
-    const used = new Set();
-    for (let k = i; k < j; k++) {
-      const n = ns[k];
+    // A moment's notes, the melody first: it picks its zone and place before the rest.
+    const used = new Set(), moment = ns.slice(i, j).sort((a, b) => noteRank(a) - noteRank(b));
+    for (const n of moment) {
       if (n.mode !== "line" || n.rel < 0) { keep.push(n); continue; }
-      const s = lineAt(B.lines[n.line], n.rel, n.line), was = lineAt(B.lines[n.line], n.rel - d, n.line), p = pref(n);
-      let got = null;
-      for (const z of [...Array(Z).keys()].sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b)) {
-        if (n.kind !== "drag" && (used.has(z) || busy[z] > n.b + 1e-6)) continue;
-        for (const f of spots(n)) {
-          const lx = along(s, z, f);
-          if (lx == null) continue;
-          const now = hitPoint(s, lx), then = hitPoint(was, lx), at = zoneAt(now.x, now.y, s.rot, Z), before = zoneAt(then.x, then.y, was.rot, Z);
-          if (!at || at.k !== z || !before || before.k !== z || !inView(n, lx)) continue;
-          got = { z, lx, f: at.f }; break;
+      const home = n.lx;
+      // The zone: its lane's, or the nearest that works. A melody note that would touch another looks in the next ones too.
+      const seat = () => {
+        if (Z < 2) return settle(n, nudges(n, home));
+        let got = "none";
+        for (const z of [...Array(Z).keys()].sort((a, b) => Math.abs(a - pref(n)) - Math.abs(b - pref(n)) || a - b)) {
+          if (n.kind !== "drag" && (used.has(z) || busy[z] > n.b + 1e-6)) continue;
+          const now = settle(n, places(n, z));
+          if (now === "none") continue;
+          got = now;
+          if (got || noteRank(n) > 0) break;
         }
-        if (got) break;
-      }
-      if (!got) continue;
-      n.zone = got.z; n.lx = got.lx; n.zf = got.f; n.alt = lenientZone(got.z, got.f, Z); keep.push(n);
-      if (n.kind !== "drag") { used.add(got.z); busy[got.z] = n.b + n.len + jack; }
+        return got;
+      };
+      let got = seat();
+      // A held melody note that touches another wherever it goes is a tap instead (as when a hold fits no lane).
+      if (got === false && n.kind === "hold" && !noteRank(n)) { n.kind = "tap"; n.len = 0; sp.forget(n); got = seat(); }
+      if (got !== true) { if (got === false) B.spaced.push(n); continue; }
+      keep.push(n); kept.push(n); last.set(n.line * 4 + (n.zone || 0), n);
+      again.set(n, Z < 2 ? () => nudges(n, home) : () => places(n, n.zone));
+      if (Z >= 2 && n.kind !== "drag") { used.add(n.zone); busy[n.zone] = n.b + n.len + jack; }
     }
     i = j;
   }
-  B.left = ns.length - keep.length;
-  keep.forEach((n, k) => { n.i = k; });
-  B.chart = keep;
+  B.chart = keep.filter(n => !n.cut).sort((a, b) => a.b - b.b || a.lane - b.lane);
+  B.spaced.push(...keep.filter(n => n.cut));
+  B.left = ns.length - B.chart.length;
+  B.chart.forEach((n, k) => { n.i = k; });
+  // A chord on the line: a faint thin link from each of its notes to the next one along (on one line and side).
+  const chords = new Map();
+  for (const n of B.chart) if (n.mode === "line" && n.rel >= 0 && n.kind !== "drag") { const k = n.b.toFixed(3) + " " + n.line + " " + n.side; if (!chords.has(k)) chords.set(k, []); chords.get(k).push(n); }
+  for (const g of chords.values()) { g.sort((a, b) => a.lx - b.lx); for (let k = 0; k + 1 < g.length; k++) g[k].link = g[k + 1].lx - g[k].lx - (noteW(g[k], L) + noteW(g[k + 1], L)) / 2; }
 }
 
 /* ── A chart's level, measured from the chart ──────────────────────────── */
@@ -3658,7 +3799,7 @@ function start(song, diff = pickedDiff(song), given = null) {
   P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + lead - from * B.spb, next: 0, done: false, paused: false,
         cue: cue ? { to: cue, real: !song.lesson } : null, tips: tipsFor(song, B, notes, lead), zones: song.lesson ? 1 : ZONES[B.diff] || 1,
         counts: { Perfect: 0, Great: 0, Good: 0, Miss: 0 }, points: 0, n: 0, combo: 0, maxCombo: 0, streak: 0,
-        held: new Set(), smash: null, ghosts: [], saidTaps: -99, mode: "highway", form: "aria", seg: 0, lastBeat: -99, raf: 0, broke: false, finished: false };
+        held: new Set(), smash: null, ghosts: [], holdLog: [], saidTaps: -99, mode: "highway", form: "aria", seg: 0, lastBeat: -99, raf: 0, broke: false, finished: false };
   // The count-in: four clicks before beat 0.
   P.ev = [0, 1, 2, 3].map(k => ({ b: from + k - 4, kind: "drum", hit: "r" })).concat(from ? B.ev.filter(e => e.b >= from - 0.01) : B.ev);
   // The Thaw: the frost starts thick (1) and melts as you hit: gone after half the song's judgments, back a little on a miss.
@@ -3731,10 +3872,11 @@ function start(song, diff = pickedDiff(song), given = null) {
     // Two layouts: the highway's (wide, on the lanes) and the line's (narrower). Every note starts
     // on the highway's, and a line note narrows to its own while Meloetta sings (see frame).
     n.hw = { x: laneX(n.lane, L), w: n.kind === "drag" ? 90 : W - 40 };
-    n.ln = n.mode === "line" ? { x: n.lx, w: n.kind === "drag" ? 90 : (L === 6 ? 110 : 150) * Math.max(0.5, n.w) } : n.hw;
+    n.ln = n.mode === "line" ? { x: n.lx, w: noteW(n, L) } : n.hw;
     const d = el("div", "nt" + (n.dbl ? " dbl" : "") + (n.shiny ? " shiny" : "") + (n.kind === "drag" ? " drag" : "") + (n.kind === "hold" ? " hold" : ""));
     if (n.kind === "hold") { const beam = el("div", "beam"); beam.style.height = (n.mode === "line" && B.floors ? floorAt(B.floors[n.line], n.rel + n.len) - floorAt(B.floors[n.line], n.rel) : n.len) * pxBeat + "px"; d.append(beam); }
     d.append(el("div", "head"));
+    if (n.link) { const k = el("i", "link"); k.style.width = n.link + "px"; d.append(k); }
     if (n.zone != null && P.zones > 1) {
       d.classList.add("zoned"); if (n.alt != null) d.classList.add("lenient");
       const [a, b] = n.alt == null ? [n.zone, n.zone] : [Math.min(n.zone, n.alt), Math.max(n.zone, n.alt)];
@@ -3791,7 +3933,7 @@ function segmentAt(beat) {
   }
   return { mode, form, show };
 }
-const layout = (n, L) => { n.x = L.x; n.el.style.left = (L.x - L.w / 2) + "px"; n.el.style.width = L.w + "px"; };
+const layout = (n, L) => { n.x = L.x; n.el.style.left = (L.x - L.w / 2) + "px"; n.el.style.width = L.w + "px"; n.el.classList.toggle("ln", L !== n.hw); };
 const place = (d, s) => { d.style.transform = "translate(" + s.x + "px," + s.y + "px) rotate(" + s.rot + "deg)"; };
 
 function frame() {
@@ -3874,7 +4016,7 @@ function frame() {
     if (n.state === 0 && t - n.t > WIN.good) { judge(n, "Miss"); if (n.kind === "hold") judgeTail(n, "Miss"); continue; }
     if (n.kind === "drag" && n.state === 0 && t >= n.t - 0.01 && heldIn(n)) { judge(n, "Perfect"); continue; }
     if (n.state === 1) {   // a hold being held: the head sits on the line and the beam drains into it
-      if (t >= n.tEnd) { judgeTail(n, "Perfect"); continue; }
+      if (t >= n.tEnd) { holdLog(n, "end"); judgeTail(n, "Perfect"); continue; }
       const left = Math.max(0, ahead(n.rel + n.len));
       n.el.firstChild.style.height = left + "px";
       n.el.style.transform = n.side < 0 ? "scaleY(-1)" : "none";
@@ -3943,7 +4085,7 @@ function press(lane, code, mode = P.mode) {
     best.dt = t - best.t;   // the press's timing, late positive (the results' timing readout)
     judge(best, hitWindow(best.t - t));
     P.smash.hits.push(best);
-    if (best.kind === "hold") { best.state = 1; best.key = code; best.el.style.display = ""; }
+    if (best.kind === "hold") { best.state = 1; best.key = code; best.el.style.display = ""; holdLog(best, "start", code); }
   } else if (drag) return;
   else if (early && !after) missNote(early);
   else ghost(t);
@@ -3952,15 +4094,18 @@ const missNote = n => { judge(n, "Miss"); if (n.kind === "hold") judgeTail(n, "M
 // The keys down since the first of this burst (SPAM.smash): once they outnumber the notes due (within Good of its
 // start: drags, and the notes still waiting or hit by this burst) + 1, the burst is a smash: what it hit is taken back and missed,
 // and every press left in it misses what it goes for.
+// A hold is never part of a smash: one this burst started and that is still held is never taken back, and a key pressed
+// while it is held doesn't count toward the burst (on the line a whole hand covers a zone, and the other hand keeps playing).
 function smashed(code, t) {
   let s = P.smash;
   if (!s || t - s.t0 > SPAM.smash) s = P.smash = { t0: t, keys: new Set(), hits: [], on: false, maxCombo: P.maxCombo };
+  if (!s.on && s.hits.some(n => n.kind === "hold" && n.state === 1)) return false;
   s.keys.add(code);
   if (s.on) return true;
   const due = P.notes.filter(n => Math.abs(n.t - s.t0) <= WIN.good && (n.kind === "drag" || n.state === 0 || s.hits.includes(n))).length;
   if (s.keys.size <= due + 1) return false;
   s.on = true;
-  for (const n of s.hits) if (!n.tail) { unjudge(n); missNote(n); }
+  for (const n of s.hits) if (!n.tail && n.state !== 1) { unjudge(n); missNote(n); }
   P.maxCombo = s.maxCombo;
   return true;
 }
@@ -3984,13 +4129,25 @@ function ghost(t) {
   }
   if (t - P.saidTaps >= SPAM.say) { P.saidTaps = t; say2("Too many taps"); }
 }
-function release(lane, code) {
+function release(lane, code, why = "keyup") {
   if (!P) return;
   P.held.delete(code);
   if (lane >= 0) { const g = document.querySelectorAll("#guides .glow")[lane]; if (g) g.classList.remove("down"); }
   if (P.paused || P.done) return;
   const t = now();
-  for (const n of P.notes) if (n.state === 1 && n.key === code) judgeTail(n, t >= n.tEnd - WIN.good ? "Perfect" : "Miss");
+  for (const n of P.notes) if (n.state === 1 && n.key === code) { holdLog(n, why); judgeTail(n, t >= n.tEnd - WIN.good ? "Perfect" : "Miss"); }
+}
+// Test mode only: every line hold's life, to see what ends one before its tail (__relicSong.holdLog, and the console):
+// when it started, with which key, and what ended it (keyup, blur, a smash taking it back, its end, the song's end),
+// when, and what the line did meanwhile (its mode, and any teleport, flip, spin, snap or speed change under it).
+function holdLog(n, what, code) {
+  if (!P.test || n.mode !== "line") return;
+  const t = now();
+  if (what === "start") { n.log = { b: +n.b.toFixed(2), key: code, from: +t.toFixed(3), mode: P.mode }; P.holdLog.push(n.log); return; }
+  if (!n.log || n.log.end) return;
+  const steps = (P.B.lines || [])[n.line] || [], moves = [...new Set(steps.filter(g => g.at >= n.rel - 1e-6 && g.at <= n.rel + n.len && /teleport|flip|spin|snap|speed/.test(g.kind)).map(g => g.kind))];
+  Object.assign(n.log, { end: what, at: +t.toFixed(3), tail: +n.tEnd.toFixed(3), early: +Math.max(0, n.tEnd - t).toFixed(3), endMode: P.mode, moves });
+  if (what !== "end" && n.tEnd - t > WIN.good) console.log("Relic Song: a line hold at beat " + n.log.b + " ended " + Math.round(1000 * (n.tEnd - t)) + " ms early (" + what + ")", JSON.stringify(n.log));
 }
 function judge(n, j) {
   if (n.kind !== "hold") n.state = 2; else if (j === "Miss") n.state = 2;
@@ -4162,7 +4319,7 @@ function finish(reachedEnd) {
   if (P.finished) return;
   P.finished = true;
   // Anything left unjudged at a knock-out counts as missed.
-  for (const n of P.notes) { if (n.state === 0) { count("Miss"); if (n.kind === "hold") count("Miss"); } else if (n.state === 1) count("Miss"); n.state = 2; }
+  for (const n of P.notes) { if (n.state === 0) { count("Miss"); if (n.kind === "hold") count("Miss"); } else if (n.state === 1) { holdLog(n, "song end"); count("Miss"); } n.state = 2; }
   // A lesson practice: most of it landed, on to the next step; else the same practice again.
   if (P.song.lesson) {
     const landed = P.n ? (P.n - P.counts.Miss) / P.n : 0, again = P.given, song = P.song;
@@ -4687,7 +4844,7 @@ addEventListener("keyup", e => {
   release(laneOfKey(e.code), e.code);
 });
 // Losing the window lets go of every key, and pauses a song in play.
-addEventListener("blur", () => { if (keyHeld.size) { keyHeld.clear(); drawKeyTest(); } if (P && !P.done && !P.paused && !$("#play").hidden) { for (const code of [...P.held]) release(-1, code); pause(true); } });
+addEventListener("blur", () => { if (keyHeld.size) { keyHeld.clear(); drawKeyTest(); } if (P && !P.done && !P.paused && !$("#play").hidden) { for (const code of [...P.held]) release(-1, code, "blur"); pause(true); } });
 
 if (!opts.asked) $("#first").hidden = false;
 // Old payouts brought up to today's PAY table, once each (the hub skips anything already settled).
@@ -4710,7 +4867,7 @@ window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(
   opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
-  TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, roleOf, typeOf, clearPay, rankPay, payTable,
+  TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,
   songs: () => SONGS.map(s => { const b = built(s); return { id: s.id, seconds: Math.round(b.seconds), notes: b.chart.length, clearPay: clearPayOf(b) }; }),
   // Every chart: lanes, notes, length, level and what the level was measured from.
   // For tests: render a stretch of a chart's music offline (no speakers) and measure it: the peak, the
@@ -4739,6 +4896,7 @@ window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(
   },
   onsetCheck: (id, diff) => onsetCheck(SONGS.find(s => s.id === id), diff),
   renderSong: B => renderSong(B),
+  get holdLog() { return P ? P.holdLog : []; },
   // For tests and tuning: forget every built chart and render (after a song object is changed in the console).
   rebuild: () => { for (const k in BUILT) delete BUILT[k]; for (const k in RENDERS) delete RENDERS[k]; payCache = null; },
   charts: () => SONGS.flatMap(s => s.diffs.map(d => { const b = built(s, d); return { id: s.id, title: s.title, diff: d, lanes: b.lanes, notes: b.chart.length,

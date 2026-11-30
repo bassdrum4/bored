@@ -373,7 +373,9 @@ and `SPAM`):
   due in the Good window + 1, none of those presses count. Anything they had already hit is taken
   back (count, combo, boss damage) and missed, along with the notes the rest go for. It works the
   same for the 4 keyboard regions, Wide lanes and exact keybinds. A real chord always passes: a
-  4-key chord has 4 notes due, so it can take 5 keys.
+  4-key chord has 4 notes due, so it can take 5 keys. A hold is never part of a smash: one the
+  burst started and that is still held is never taken back, and keys pressed while it is held don't
+  count toward the burst (on the line a whole hand covers a zone while the other hand keeps playing).
 - **Ghost taps (`SPAM.ghosts`, `SPAM.span`):** one press with no note in reach does nothing. Four
   empty presses within 0.5 s break the combo (no Miss is added); in a boss fight your side also
   takes one Miss worth of damage. "Too many taps" shows in the battle text, bottom left, at most
@@ -383,7 +385,14 @@ and `SPAM`):
 auto-hits while a key is held in its zone (any key on EZ), like Phigros. A press with a drag in
 reach is for that drag: it never early-misses the tap after it and never counts as empty. A press
 within Good of a note it could have taken that's already judged (a double tap, or a late press for a
-note another key took) never early-misses either; it only counts as empty.
+note another key took) never early-misses either; it only counts as empty. Nothing but its own key
+coming up (or the song's end, or the window losing focus) ends a hold: ghost taps, smashes, line
+moves (teleport, flip, spin, speed) and the switch between highway and line all leave it attached.
+
+**Hold log (test mode only):** every line hold's life goes to `__relicSong.holdLog`: its beat, key,
+start time and mode, then what ended it (`end`, `keyup`, `blur`, `song end`), when, how early, the
+mode then, and the line moves during it. One that ends more than Good early is also printed in the
+console.
 
 ## Key zones on the moving line
 
@@ -434,6 +443,35 @@ zone: its lane's zone first, then the nearest one that works.
   zone until it ends.
 - **Left out:** a note that fits nowhere drops from the chart; the music under it still plays.
   Drags take the zone they land in, and any key held in that zone catches them.
+
+### Spacing: line notes never overlap
+
+Two line notes on screen at the same time never touch (`spacing()`, on every difficulty, EZ
+included). A note is a bar 10 px tall (a hold runs head to tail) and as wide as its line layout
+(`noteW`), at its place along its line and its distance to it. Any two stay `NOTE_GAP` (6 px)
+apart at every moment both are up: from `SEEN` (760 px) out until they're hit, sampled every
+1/60 s at 1.0x scroll. Notes on one line are checked in the line's own frame. Notes on different
+lines are checked as boxes on screen where the lines cross or pass each other.
+
+When a note would touch one already placed, the builder tries, in order:
+
+1. **Move it within its zone:** the nearest spot to its music position that keeps the zone, the 8%
+   margin, the 0.15 s border check and the on-screen rule. On EZ it steps along the line in 20 px
+   steps.
+2. **The other side of the line:** the same places, with the note coming from the other side.
+3. **Leave out the less important note** (`noteRank`): the filler goes first (fill, then tom, chord,
+   bass, arp, kick, snare), and the melody never does. A moment's notes are placed melody first.
+   When a melody note would touch another melody note, the one already placed moves instead (in
+   its own zone, or to its other side, or a hold becomes a tap). A melody hold that fits nowhere
+   becomes a tap, as on the highway.
+
+- **Chords:** a chord on one line and side stays spread across its zones, with a faint 1 px link
+  between neighbouring heads (like Phigros' chord highlight). It shows only in the line layout.
+- **Jacks:** a note that would land within 5% of a zone's width of the last note in that zone on
+  that line (within 2 beats) steps 10% aside, toward the zone's middle. On EZ it steps 30 px.
+- **Check:** `overlaps(B)` lists every touching pair in a built chart. `recipeCheck()` flags any
+  overlap on any difficulty, so `scripts/relic-song-table.mjs --strict` fails on one.
+  `B.spaced` lists the notes the rule left out.
 
 ### Leniency bands
 
