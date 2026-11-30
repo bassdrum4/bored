@@ -781,11 +781,13 @@ const STAGES = [
   { key: "sableye", name: "Sableye", sprite: 302, hp: 3, items: 0, ai: "dumb", gimmick: "prankster" },
   { key: "spiritomb", name: "Spiritomb", sprite: 442, hp: 4, items: 5, ai: "smart", gimmick: "grudge" },
   { key: "dusknoir", name: "Dusknoir", sprite: 477, hp: 4, items: 3, ai: "smart", gimmick: "bond" },
-  { key: "giratina", name: "Giratina", sprite: 487, hp: 5, items: 4, ai: "smart", gimmick: null, bonus: "first", noPotion: true }
+  // Giratina draws 1 extra max HP from the Distortion World (6 to your 5) and both sides get 3 items a load: ~41%.
+  { key: "giratina", name: "Giratina", sprite: 487, hp: 5, foeHp: 1, items: 3, ai: "smart", gimmick: null, bonus: "first", noPotion: true }
 ];
 // Double or Nothing: endless single rounds against Origin Giratina with Hard's buffs. Each round rolls its HP
 // (the same both sides) and its items a load; every `every` rounds survived the bank doubles, up to `doubles` times.
-const DON = { hp: [2, 5], items: [1, 4], every: 3, doubles: 4, minBet: 10, maxBet: 500 };
+// Every round (simDoN): ~43% cash out at 2x, ~18% at 4x, ~8% at 8x, ~3% at 16x.
+const DON = { hp: [2, 5], items: [1, 4], every: 1, doubles: 4, minBet: 10, maxBet: 500 };
 const stageRules = k => ({ kind: "story", stage: k, ...STAGES[k] });
 const donRules = () => ({ kind: "don", name: "Giratina", sprite: 10007, hp: rand(DON.hp[0], DON.hp[1]), items: rand(DON.items[0], DON.items[1]),
   ai: "smart", gimmick: null, bonus: "every", hard: true });
