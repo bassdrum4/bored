@@ -695,9 +695,11 @@ function captureBest({ leaving = false } = {}) {
   const snapshot = publicSnapshot(raw);
   if (!snapshot) return false;
   // Campaign records are separate from the ordinary (small) snapshot; do not
-  // send ghosts, course layouts or fifteen records through analytics/dailies.
+  // send ghosts, course layouts or dozens of records through analytics/dailies.
+  // The game reports its own course count, so the client's bound follows the
+  // campaign instead of a number typed into the hub.
   if (activeSlug === 'trackbound' && hasIdentity()) {
-    try { queueTrackboundCareer(gameFrame.contentWindow.__boredCareerRecords?.()); }
+    try { queueTrackboundCareer(gameFrame.contentWindow.__boredCareerRecords?.(), snapshot.campaign); }
     catch { /* The racer and the normal career score still work. */ }
   }
   // A page can feed more than one board (Poké Idle's Battle Tower); its own comes first.

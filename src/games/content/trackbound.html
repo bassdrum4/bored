@@ -5433,6 +5433,9 @@ window.__boredSnapshot = () => ({
   slug: 'trackbound',
   medals: goldCount(),
   points: careerPoints(),
+  // The hub holds the career sync and the board's ceiling to the campaign as
+  // the game reports it, so adding a chapter does not need the hub edited too.
+  campaign: CAMPAIGN.length,
   runPoints: race.points | 0,
   open: !!(world && world.open),
   finished: race.state === 'finished' && !isCustom(),

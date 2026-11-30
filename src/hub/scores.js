@@ -252,11 +252,12 @@ export const HIGH_SCORE_GAMES = [
   // so the board fills as the campaign falls rather than rewarding a single
   // lucky lap on the shortest map. The wall-free tracks rank on the clock like
   // the rest — their stunts pay in freeplay, not in the career — so medals are
-  // the ceiling: 15 tracks x 4. Sweeping all sixteen park rings once adds five,
-  // which makes 65 the whole board. Trick-earned totals above it are stale and
-  // are refused here rather than re-posted.
+  // the ceiling: four a course, and the campaign is five chapters of five, so
+  // 25 x 4. Sweeping all sixteen park rings once adds five, which makes 105 the
+  // whole board. Trick-earned totals above it are stale and are refused here
+  // rather than re-posted.
   highScore('trackbound', 'Trackmania', 'points', {
-    metric: 'points', max: 65,
+    metric: 'points', max: 105,
     when: snapshot => snapshot.finished === true
   }),
   highScore("transit-chaos", "Transit Chaos", "passengers", { metric: "delivered", when: snapshot => snapshot.finished === true }),
@@ -553,14 +554,16 @@ export function reportedValue(slug, snapshot) {
 /* ── Syncing to the shared board ───────────────────────────────────────────── */
 
 // The game keeps full campaign bests in IndexedDB. Sync only a changed set,
-// once per signed-in account. Failed uploads retry after a short backoff;
-// another device's slower times cannot overwrite better published records.
+// once per signed-in account. `campaignSize` is the game's own course count, so
+// a campaign that grows does not need this file edited too. Failed uploads
+// retry after a short backoff; another device's slower times cannot overwrite
+// better published records.
 let careerSentKey = '';
 let careerPending = null;
 let careerInFlight = false;
 let careerFailedKey = '';
 let careerRetryAfter = 0;
-export function queueTrackboundCareer(records) {
+export function queueTrackboundCareer(records, campaignSize) {
   const user = getSession()?.user?.id;
   if (!backendReady() || !user || !Array.isArray(records)) return;
   // The hub's player storage must match this account before local campaign
@@ -570,11 +573,15 @@ export function queueTrackboundCareer(records) {
   const clean = records.filter(record => record && /^[a-z0-9-]{2,30}$/.test(record.track) &&
     Number.isInteger(record.ms) && record.ms > 0 && record.ms <= 1200000 &&
     typeof record.layout === 'string' && record.layout.length > 0 && record.layout.length <= 400);
-  if (!clean.length || clean.length > 15) return;
+  // How long the campaign is belongs to the game, not to a constant here: the
+  // last fixed count (fifteen) silently stopped posting the day courses were
+  // added. Zero means the page did not say, and the server still bounds it.
+  const limit = Number.isInteger(campaignSize) && campaignSize > 0 ? campaignSize : 0;
+  if (!clean.length || (limit && clean.length > limit)) return;
   const key = user + ':' + JSON.stringify(clean);
   if (key === careerSentKey || key === careerPending?.key ||
       (key === careerFailedKey && Date.now() < careerRetryAfter)) return;
-  careerPending = { key, user, records: clean };
+  careerPending = { key, user, records: clean, complete: !limit || clean.length === limit };
   if (!careerInFlight) void flushTrackboundCareer();
 }
 
@@ -592,7 +599,7 @@ async function flushTrackboundCareer() {
         });
         careerSentKey = job.key;
         careerFailedKey = '';
-        if (job.records.length === 15 && getSession()?.user?.id === job.user)
+        if (job.complete && getSession()?.user?.id === job.user)
           postedListener({ rows: [] }); // Refresh the separate pace data, not game scores.
       } catch {
         careerFailedKey = job.key;

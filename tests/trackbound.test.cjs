@@ -306,6 +306,20 @@ test('Trackbound long campaign laps reach bronze with a clean line', () => {
   }
 });
 
+test('Trackbound career ceiling follows the campaign the game ships', async () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const { HIGH_SCORE_GAMES } = await import('../src/hub/scores.js');
+  const rules = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src/games/score-rules.json'), 'utf8'));
+  const spec = HIGH_SCORE_GAMES.find(game => game.id === 'trackbound');
+  // Four points a course (author 4 down to bronze 1) plus five for one sweep of
+  // the park's rings. A campaign that grows has to raise both ceilings with it.
+  const ceiling = T.CAMPAIGN.length * 4 + 5;
+  assert.equal(spec.max, ceiling, 'the board allows four points a course plus the park sweep');
+  assert.equal(rules.trackbound.max_value, ceiling, 'the published rule agrees with the spec');
+  assert.equal(T.snapshot().campaign, T.CAMPAIGN.length, 'the game reports its own course count');
+});
+
 test('Trackbound campaign is chaptered, and each chapter has its own light', () => {
   const page = load();
   const T = page.sandbox.__test;
