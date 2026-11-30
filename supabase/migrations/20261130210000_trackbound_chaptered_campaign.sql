@@ -28,9 +28,16 @@ on conflict (id) do update set
   name = excluded.name, author_ms = excluded.author_ms,
   ordinal = excluded.ordinal, layout = excluded.layout;
 
-update public.score_rules
-  set max_value = 105
-  where game = 'trackbound';
+-- score_rules is created outside these migrations (score-rules.json is its
+-- source, `npm run games:register` writes it), so guard rather than assume it.
+do $$
+begin
+  if to_regclass('public.score_rules') is not null then
+    update public.score_rules
+      set max_value = 105
+      where game = 'trackbound';
+  end if;
+end $$;
 
 -- Same function as 20261122000000, with the record count taken from the table
 -- so the next course added does not need this body edited again.
