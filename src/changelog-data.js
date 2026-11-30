@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1193,
+  "count": 1194,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b8da8ddc","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: split the menu into Quick Play and Story"},
   {"sha":"a9c7ced3","date":"2026-11-30","author":"bassdrum4","subject":"Fix the Bored Together tab and grant PenguinV360 Bad Influence"},
   {"sha":"c76707e8","date":"2026-11-30","author":"Codebuff","subject":"Fit the whole Duck Life strip on one row."},
   {"sha":"1943df62","date":"2026-11-30","author":"Codebuff","subject":"Keep the presence preference retry until the panel actually loads."},
