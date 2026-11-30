@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="./hub/presence.css">
 <link rel="stylesheet" href="./hub/chat.css?v=3">
 <link rel="stylesheet" href="./hub/quiet-home.css">
+<link rel="stylesheet" href="./hub/buddy-picture.css">
 <link rel="stylesheet" href="./hub/poke-center.css">
 <script>
 // Set a saved dark theme before first paint, so it never flashes paper.
@@ -88,7 +89,7 @@ try {
       </details>
       <button id="announcement-toggle" class="header-icon" type="button" aria-label="Announcements" title="Announcements" aria-haspopup="dialog" aria-controls="announcement-dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/></svg><span id="announcement-count" class="badge" hidden></span></button>
       <details id="profile-menu">
-        <summary><img id="account-buddy" alt="" width="26" height="26" hidden><span id="profile-label">Account</span><span class="invite-dot" aria-hidden="true" hidden></span></summary>
+        <summary><span id="account-buddy" hidden></span><span id="profile-label">Account</span><span class="invite-dot" aria-hidden="true" hidden></span></summary>
         <div id="account" class="profile-panel">
           <span id="account-state">Playing as a guest. </span>
           <button id="account-action" type="button">Sign in</button>

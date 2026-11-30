@@ -82,7 +82,8 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
   window.addEventListener('popstate', () => syncFromHash());
 
   function syncFromHash() {
-    const hash = location.hash.slice(1);
+    // The Poké Center's tabs are #poke/<tab>; the page is still poke.
+    const hash = location.hash.slice(1).replace(/^poke\/[a-z]+$/, 'poke');
     if (PAGES.has(hash)) setView(hash, { scroll: hash === 'library' });
     else if (hash === 'daily') {
       setView('home');

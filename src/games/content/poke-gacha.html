@@ -2182,7 +2182,10 @@ function cardUpdate() {
   const look = b ? (b.skin || (b.shiny ? "shiny" : "normal")) : "normal";
   const pic = el("div", "cell");
   if (b) pic.append(sprite(b.species, look)); else pic.append(el("div", "dim", "?"));
-  box.replaceChildren(el("div", "title", "TRAINER"), pic,
+  // The title equipped in the Poké Center's Locker, if any (G.equipped, src/hub/locker.js).
+  let titled = null;
+  try { titled = G.equipped ? G.equipped().titleName : null; } catch {}
+  box.replaceChildren(el("div", "title", titled ? titled.toUpperCase() : "TRAINER"), pic,
     el("div", "", b ? name(b.species) : "No buddy yet"),
     el("div", b && look !== "normal" ? "gold" : "dim", b ? (look === "normal" ? "Buddy" : lookName(look)) : "Pick one in the Dex"),
     (() => { const k = el("div", "klabels"); k.style.marginTop = "8px"; k.append(keyLabel("Enter", b ? "Change buddy" : "Open the Dex")); return k; })());
