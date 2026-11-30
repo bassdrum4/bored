@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1169,
+  "count": 1171,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,8 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"8853b49f","date":"2026-11-30","author":"Daniel Lowe","subject":"Expand Vettel scoped CI to game documentation and dedicated modules"},
   {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
+  {"sha":"c665dad3","date":"2026-11-30","author":"Claude","subject":"Poké Center v2: screenshots for review"},
+  {"sha":"0e5bab59","date":"2026-11-30","author":"Claude","subject":"Poké Center: tabs, a fuller trainer card, the Locker and the Secrets list"},
   {"sha":"7345ce18","date":"2026-11-30","author":"Claude","subject":"Collector: new dust rates from Dec 3, with a notice and a dust shop banner until then"},
   {"sha":"c545c5a3","date":"2026-11-30","author":"Claude","subject":"Poké Idle Story: Stark Mountain, the fourth inner-circle stronghold, and two secret-ending letters"},
   {"sha":"8171c65b","date":"2026-11-30","author":"Claude","subject":"Relic Song: Sinnoh, the fourth region"},
