@@ -23,6 +23,7 @@ import { getHandle, hasIdentity } from './backend.js';
 import { buddyPicture } from './buddy-picture.js';
 import { readSecrets } from './secrets.js';
 import { readEquipped, equip, TITLES, HATS, NOTE_SKINS, SHOWCASE_SIZE } from './locker.js';
+import { addMedal } from './invites.js';
 import { createCollection } from './poke-center-collection.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
@@ -249,7 +250,8 @@ function buddyLooks(p, species) {
   if (!own) return [];
   const out = [{ id: 'normal', name: 'Normal' }];
   if (own.shiny) out.push({ id: 'shiny', name: 'Shiny', shiny: true });
-  for (const id of (held && held.skins) || []) {
+  // A granted skin (gacha.js cfg:grant:sp) is worn by a Full Dex buddy too, not only a TD line.
+  for (const id of new Set([...((held && held.skins) || []), ...((gs && gs.granted) || [])])) {
     const skin = skinById(id);
     if (skin && skin.forms.includes(species)) out.push({ id, name: skin.name + ' (SP)', skin: id });
   }
@@ -380,6 +382,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const signed = hasIdentity();
     const name = el('h3', 'pc-name', signed ? getHandle() || 'Trainer' : 'Guest trainer');
     name.id = 'pc-trainer-name';
+    // The invite name treatment (or a personal style such as Prof Penguin), as everywhere else the hub prints it.
+    if (signed && getHandle()) addMedal(name, getHandle());
     const title = p.equipped.title && TITLES.find(t => t.id === p.equipped.title);
     const kicker = el('p', 'pc-kicker', title && p.idle.title ? title.name : 'Trainer card');
     if (title && p.idle.title) kicker.classList.add('pc-titled');

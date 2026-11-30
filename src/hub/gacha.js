@@ -13,6 +13,7 @@
 //   cfg:buddy:<uuid>    the equipped buddy; the latest one counts
 //   cfg:look:<uuid>     the look a line wears across Bored (x = { l, look }); the latest counts
 //   cfg:skill:<uuid>    the skill a line uses in tower defense (x = { l, k }, k = 0-3); the latest counts
+//   cfg:grant:sp:<id>   a grant-only SP skin given to one account (x = { sp }), written server-side by a migration
 //   gacha:cut:<line>    the one-time refund for an owned line cut from the egg roster (claimCutRefund):
 //                         g = vouchers and coins, less the candy left on it; x = { l, s, c, k }
 //                         line, its old star, the candy and the level coins it was paid for
@@ -78,7 +79,9 @@ export const SP_ODDS = 200;
    with setSkins(). Shiny UP rolls an SP skin for the line it hatches (one it
    does not own yet, at random if several); the shard shop sells any listed
    skin for a line you own, by size (SP_PRICES). With an empty list there is
-   no SP anywhere. */
+   no SP anywhere. A skin marked "grant": true is never rolled and never sold:
+   it is given to one account by a cfg:grant:sp:<id> ledger entry (written by a
+   migration), and is worn by that line, or by a Full Dex buddy it covers. */
 export const SKIN_DIR = 'games/content/poke-gacha/sp/';
 const SKIN_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // Shards for a skin covering 1, 2 or 3 forms.
@@ -90,12 +93,13 @@ const validSkin = skin => skin && SKIN_ID.test(skin.id) && validNum(skin.species
 export function setSkins(list) {
   const seen = new Set();
   SKINS = (Array.isArray(list) ? list : []).filter(skin => validSkin(skin) && !seen.has(skin.id) && seen.add(skin.id))
-    .map(({ id, species, name, forms }) => ({ id, species, name: name.trim().slice(0, 40), forms: [...new Set(forms || [species])] }));
+    .map(({ id, species, name, forms, grant }) => ({ id, species, name: name.trim().slice(0, 40), forms: [...new Set(forms || [species])], grant: grant === true }));
   return SKINS.length;
 }
 export const skinList = () => SKINS.map(skin => ({ ...skin, forms: skin.forms.slice() }));
 export const skinById = id => SKINS.find(skin => skin.id === id) || null;
-const skinsOfLine = line => SKINS.filter(skin => lineOf(skin.species) === line);
+// The skins a line can roll or buy: never a grant-only one.
+const skinsOfLine = line => SKINS.filter(skin => !skin.grant && lineOf(skin.species) === line);
 // Does this skin draw on this species?
 const skinCovers = (id, num) => !!skinById(id)?.forms.includes(num);
 /** The art file for a skin on one of its forms, relative to SKIN_DIR. */
@@ -379,6 +383,9 @@ export function gachaState(wallet, today = dailyDate()) {
   }
   // Candy and shard spends, in the order they were made.
   let buddy = null;
+  // Grant-only SP skins this account was given (cfg:grant:sp:<id>), whatever lines it owns.
+  const granted = Object.keys(entries).filter(id => id.startsWith('cfg:grant:sp:'))
+    .map(id => object(entries[id].x).sp).filter(id => typeof id === 'string' && skinById(id)?.grant);
   const spends = Object.entries(entries).filter(([id]) => id.startsWith('spend:') || id.startsWith('cfg:'))
     .sort((a, b) => a[1].at - b[1].at || (a[0] < b[0] ? -1 : 1));
   for (const [id, entry] of spends) {
@@ -387,7 +394,7 @@ export function gachaState(wallet, today = dailyDate()) {
       if (validNum(x.s)) buddy = { species: x.s, shiny: x.sh === 1, skin: typeof x.sp === 'string' ? x.sp : null, at: entry.at };
       continue;
     }
-    if (id === 'cfg:starter') continue;
+    if (id === 'cfg:starter' || id.startsWith('cfg:grant:')) continue;
     if (id.startsWith('cfg:look:')) {
       if (lines[x.l] && typeof x.look === 'string') lines[x.l].look = x.look;
       // A cut line keeps its shiny look elsewhere in Bored (Poké Idle draws every species).
@@ -405,11 +412,15 @@ export function gachaState(wallet, today = dailyDate()) {
       if (x.up === 'cost1') lines[x.l].cost = Math.max(lines[x.l].cost, 1);
       if (x.up === 'cost2') lines[x.l].cost = 2;
     }
-    if (typeof x.sp === 'string' && x.sp) {
+    if (typeof x.sp === 'string' && x.sp && !skinById(x.sp)?.grant) {
       const skin = skinById(x.sp);
       const held = skin && lines[lineOf(skin.species)];
       if (held && !held.skins.includes(skin.id)) held.skins.push(skin.id);
     }
+  }
+  for (const id of granted) {
+    const held = lines[lineOf(skinById(id).species)];
+    if (held && !held.skins.includes(id)) held.skins.push(id);
   }
   for (const l of Object.values(lines)) {
     l.candy = balance['candy:' + l.line] || 0;
@@ -430,10 +441,10 @@ export function gachaState(wallet, today = dailyDate()) {
   const full = collectorOwned(entries);
   if (buddy && !owned.has(buddy.species) && !full.has(buddy.species)) buddy = null;
   if (buddy && buddy.shiny && !owned.has(buddy.species) && !full.get(buddy.species)) buddy.shiny = false;
-  if (buddy && buddy.skin && !(lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) && skinCovers(buddy.skin, buddy.species))) buddy.skin = null;
+  if (buddy && buddy.skin && !((lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) || granted.includes(buddy.skin)) && skinCovers(buddy.skin, buddy.species))) buddy.skin = null;
   return {
     balance, eggs, hatched, owned: [...owned].sort((a, b) => a - b), lines,
-    pity: rarityCounters(pulls), dupe, buddy, pulls: pulls.length,
+    pity: rarityCounters(pulls), dupe, buddy, pulls: pulls.length, granted,
     starter: starterPick, needsStarter: !starterPick,
     banner: bannerFor(today), today,
     login: !!entries['gacha:login:' + today],
@@ -640,7 +651,7 @@ export function upgrade(wallet, line, kind, { today = dailyDate(), now = Date.no
 /** The shard shop: a listed SP skin, for a species line you own, priced by how many forms it covers. */
 export function buySp(wallet, skinId, { today = dailyDate(), now = Date.now() } = {}) {
   const skin = skinById(skinId);
-  if (!skin) return refuse(wallet, 'unknown');
+  if (!skin || skin.grant) return refuse(wallet, 'unknown');
   const state = gachaState(wallet, today);
   const held = state.lines[lineOf(skin.species)];
   if (!held) return refuse(wallet, 'not-owned');
@@ -653,10 +664,11 @@ export function buySp(wallet, skinId, { today = dailyDate(), now = Date.now() } 
 export function setBuddy(wallet, species, { shiny = false, skin = null, today = dailyDate(), now = Date.now() } = {}) {
   const state = gachaState(wallet, today);
   // Owned in tower defense, or pulled (or bought) for the Full Dex. A Full Dex buddy wears
-  // shiny only if it was pulled shiny there, and never an SP skin (skins belong to TD lines).
+  // shiny only if it was pulled shiny there, and never an SP skin (skins belong to TD lines) unless the
+  // account was granted that skin outright.
   const td = state.owned.includes(species), full = collectorOwned(mergeWallet(wallet).entries);
   if (!td && !full.has(species)) return refuse(wallet, 'not-owned');
-  const held = td ? state.lines[lineOf(species)] || {} : { shiny: full.get(species), skins: [] };
+  const held = td ? state.lines[lineOf(species)] || {} : { shiny: full.get(species), skins: state.granted };
   if (td && shiny && !held.shiny && full.get(species)) held.shiny = true;
   if ((shiny && !held.shiny) || (skin && !((held.skins || []).includes(skin) && skinCovers(skin, species)))) return refuse(wallet, 'locked');
   const next = mergeWallet(wallet);

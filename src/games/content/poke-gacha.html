@@ -1966,7 +1966,8 @@ function shopItems() {
         (cs.presets.prices[sh.presets + 1 - cs.presets.start] && sh.presets + 2 <= cs.presets.max ? cs.presets.prices[sh.presets + 1 - cs.presets.start] + " coins for the next." : "that's all of them.") });
   }
   // Lines the eggs never hatch (Mew, for now) have no way in, so their skins wait off the list.
-  for (const skin of skins().filter(skin => G.dex[G.lineOf(skin.species) - 1][9] > 0)) {
+  // A grant-only skin ("grant": true in skins.json) is given to one account and never sold.
+  for (const skin of skins().filter(skin => !skin.grant && G.dex[G.lineOf(skin.species) - 1][9] > 0)) {
     const held = S.lines[G.lineOf(skin.species)], forms = skin.forms || [skin.species];
     const owned = held && held.skins.includes(skin.id);
     const covers = forms.length > 1 ? "a set for " + forms.map(name).join(", ") : "for " + name(skin.species);
