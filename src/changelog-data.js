@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1182,
+  "count": 1183,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a1c2766c","date":"2026-11-30","author":"Daniel Lowe","subject":"Explain when Krillion.io has not supplied today's answers","pr":418},
   {"sha":"8853b49f","date":"2026-11-30","author":"Daniel Lowe","subject":"Expand Vettel scoped CI to game documentation and dedicated modules"},
   {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
   {"sha":"0b44c443","date":"2026-11-30","author":"Claude","subject":"Poké TD tests: its Collector and Quests tabs are links to the Poké Center"},
