@@ -23,6 +23,7 @@ import { readWallet, walletBalance, mergeStoredWallet, observeStoredSnapshot, ac
 import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, skinFile, mon as gachaMon } from './hub/gacha.js';
 import { tdBridge } from './hub/td.js';
 import { createRouletteBridge, rouletteWonOn, ROULETTE } from './hub/roulette.js';
+import { createMagmaBridge } from './hub/magma.js';
 import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
 import { tradesBridge } from './hub/trades.js';
@@ -63,7 +64,7 @@ if (typeof window !== 'undefined') window.dailyDate = defaultDailyDate;
 
 // Games that use Esc themselves: Bored leaves its Esc-closes-the-game shortcut out of their document (the
 // game has its own Back to Bored button, in its Menu and on its title screen). Every other game still closes on Esc.
-const OWNS_ESCAPE = new Set(['ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato']);
+const OWNS_ESCAPE = new Set(['ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm']);
 
 /* ── DOM handles ──────────────────────────────────────────────────────────── */
 
@@ -915,6 +916,8 @@ window.__boredGacha = { ...gachaBridge({ onChange: () => { requestCloudPush(); r
 window.__boredLooks = storedLooks();
 // Shotgun Roulette asks over postMessage (see the bored:roulette case below); the wallet stays here.
 const roulette = createRouletteBridge({ onChange: () => requestCloudPush(), claims });
+// Magma Storm the same way (the bored:magma case below); it shares the casino's daily cap.
+const magma = createMagmaBridge({ onChange: () => requestCloudPush(), claims });
 
 /* ── Beginner's Package ───────────────────────────────────────────────────── */
 // Once per account: 1,000 tokens and a starter of the player's choice for the
@@ -1361,6 +1364,23 @@ addEventListener('message', event => {
         }).catch(error => {
           console.warn('Shotgun Roulette request failed', error?.message);
           if (gameFrame.contentWindow === frame && activeSlug === 'shotgun-roulette') frame.postMessage({ type: 'bored:roulette-result', id, ok: false, reason: 'server' }, '*');
+        });
+      }
+      break;
+    case 'bored:magma':
+      // Magma Storm's bets, payouts and board, answered by src/hub/magma.js. Same rules as bored:roulette.
+      if (event.source === gameFrame.contentWindow && activeSlug === 'magma-storm') {
+        const frame = event.source, id = event.data.id;
+        const answer = event.data.op === 'bet' && !hasIdentity() ? Promise.resolve({ ok: false, reason: 'signin' }) : magma(event.data);
+        answer.then(async reply => {
+          if (reply && Array.isArray(reply.rows)) {
+            await loadMedals();
+            reply = { ...reply, rows: reply.rows.map(row => ({ ...row, tier: medalFor(row.handle) })) };
+          }
+          if (gameFrame.contentWindow === frame) frame.postMessage({ type: 'bored:magma-result', id, ...reply }, '*');
+        }).catch(error => {
+          console.warn('Magma Storm request failed', error?.message);
+          if (gameFrame.contentWindow === frame && activeSlug === 'magma-storm') frame.postMessage({ type: 'bored:magma-result', id, ok: false, reason: 'server' }, '*');
         });
       }
       break;

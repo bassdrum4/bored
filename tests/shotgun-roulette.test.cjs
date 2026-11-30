@@ -19,9 +19,10 @@ const daily = moduleUnderTest('src/daily.js', ['dailyDate', 'dailyStreak', 'seed
 const rewards = moduleUnderTest('src/hub/rewards.js',
   ['mergeWallet', 'walletBalance', 'spendFrom', 'grantOnce', 'readWallet', 'writeWallet'],
   { ...daily, readStored: () => null, writeStored: () => true, readStoredPrefix: () => ({}) });
+const casino = moduleUnderTest('src/hub/casino.js', ['casinoDailyNet'], rewards);
 const roulette = moduleUnderTest('src/hub/roulette.js',
   ['ROULETTE', 'rouletteGames', 'rouletteWonOn', 'rouletteStreak', 'placeRouletteBet', 'settleRouletteWin'],
-  { ...daily, ...rewards, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false });
+  { ...daily, ...rewards, ...casino, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false });
 const { placeRouletteBet, settleRouletteWin, rouletteWonOn, rouletteStreak, rouletteGames } = roulette;
 const { walletBalance, grantOnce } = rewards;
 
@@ -129,6 +130,7 @@ test('the SQL creates the board and refuses impossible scores', async () => {
     insert into auth.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
     insert into public.profiles values ('00000000-0000-0000-0000-000000000001', 'gira_fan');
   `);
+  await db.exec(fs.readFileSync(path.join(root, 'sql/casino_cap.sql'), 'utf8')); // the shared cap the submit calls
   await db.exec(fs.readFileSync(path.join(root, 'sql/shotgun_roulette.sql'), 'utf8'));
   await db.exec(fs.readFileSync(path.join(root, 'sql/shotgun_roulette.sql'), 'utf8')); // safe to run twice
   const as = uid => db.exec(`select set_config('test.uid', '${uid}', false)`);
