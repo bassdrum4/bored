@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1189,
+  "count": 1190,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c76707e8","date":"2026-11-30","author":"Codebuff","subject":"Fit the whole Duck Life strip on one row."},
   {"sha":"1943df62","date":"2026-11-30","author":"Codebuff","subject":"Keep the presence preference retry until the panel actually loads."},
   {"sha":"554aff0b","date":"2026-11-30","author":"Codebuff","subject":"Retry the presence preference read instead of stalling the panel."},
   {"sha":"5ee26324","date":"2026-11-30","author":"Codebuff","subject":"Put all five Flash Duck Life games behind one launcher."},
