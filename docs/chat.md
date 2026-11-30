@@ -4,7 +4,7 @@ Chat is a single, public, text-only room. Guests can read, verified accounts can
 
 ## Opening hours
 
-Chat is closed every day from 7:40 AM to 3:25 PM `America/Detroit`. The Chat toggle stays visible but disabled and says when chat opens, and the panel cannot be opened meanwhile. At 3:25 PM it re-enables on its own without a reload, and it closes the panel and disables the toggle again at 7:40 AM. The schedule is `src/hub/chat-hours.js` and is enforced in the browser, so it gates the panel rather than the server; the chat server itself is unchanged.
+Chat is closed on weekdays (Monday to Friday) from 7:40 AM to 3:25 PM `America/Detroit`; weekends stay open all day. The Chat toggle stays visible but disabled and says when chat opens, and the panel cannot be opened meanwhile. At 3:25 PM it re-enables on its own without a reload, and it closes the panel and disables the toggle again at 7:40 AM. The schedule is `src/hub/chat-hours.js` and is enforced in the browser, so it gates the panel rather than the server; the chat server itself is unchanged.
 
 ## Deploy and enable
 
