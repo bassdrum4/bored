@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1183,
+  "count": 1184,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4161d412","date":"2026-11-30","author":"Codebuff","subject":"Measure points per minute by playing every scored game"},
   {"sha":"a1c2766c","date":"2026-11-30","author":"Daniel Lowe","subject":"Explain when Krillion.io has not supplied today's answers","pr":418},
   {"sha":"8853b49f","date":"2026-11-30","author":"Daniel Lowe","subject":"Expand Vettel scoped CI to game documentation and dedicated modules"},
   {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
