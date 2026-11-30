@@ -4,7 +4,7 @@
 <script>if(!window.BoredDialogs)document.write('<script src="../../hub/dialogs.js"><\/script>');</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Poké Gacha</title>
+<title>Poké TD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap">
 <style>
@@ -548,7 +548,7 @@ img.mirror { scale: -1 1 }
 </head>
 <body>
 <canvas id="sky" width="640" height="384"></canvas>
-<div id="wrap" tabindex="0" aria-label="Poké Gacha. Arrow keys move, Enter picks, Backspace goes back, number keys switch screens.">
+<div id="wrap" tabindex="0" aria-label="Poké TD. Arrow keys move, Enter picks, Backspace goes back, number keys switch screens.">
   <div id="frame">
     <div id="tabs"></div>
     <div id="tutor" hidden><div id="tutor-hole"></div><div class="panel" id="tutor-box"></div></div>
@@ -629,7 +629,7 @@ img.mirror { scale: -1 1 }
       <div class="panel" id="msg" role="status"></div>
       <div class="panel" id="cut-note" hidden></div>
       <div class="panel" id="dust-note" hidden></div>
-      <div class="panel" id="off" hidden>Open Poké Gacha from the Bored arcade: your wallet, eggs and dex live on your Bored profile.</div>
+      <div class="panel" id="off" hidden>Open Poké TD from the Bored arcade: your wallet, eggs and dex live on your Bored profile.</div>
     </div>
   </div>
 </div>
@@ -2061,7 +2061,7 @@ const TROPHY_PAY = { S: "plus", M: "premium", B: "gold" };
 // Every mission, flat (the tests and the tab dot read it): label, group, have/need, reward, done.
 function questItems() {
   const login = { group: "daily", label: "Daily login", have: S.login ? 1 : 0, need: 1, reward: [[3, "regular"]], done: !!S.login,
-    about: "Open Poké Gacha each day for 3 Regular vouchers." };
+    about: "Open Poké TD each day for 3 Regular vouchers." };
   const starters = G.missions.map(m => ({ group: "starter", label: m.label.replace(" (tower defense, coming later)", ""), have: S.missions[m.id] ? 1 : 0, need: 1,
     reward: [[2, "regular"]], done: !!S.missions[m.id],
     about: m.id === "stage" && !T ? "Starter mission. Tower defense is coming in the next update." : "Starter mission: 2 Regular vouchers, once." }));
@@ -2089,7 +2089,7 @@ function trophyItems() {
     about: t.name + (t.done ? ": earned, paid 1 " : ": " + t.have + " of " + t.need + ". Pays 1 ") + TIER_NAME_OF[t.tier] + " voucher." }));
 }
 const TIER_NAME_OF = { S: "Plus", M: "Premium", B: "Gold" };
-const GAME_NAME = { "poke-idle": "Poké Idle", pokedoku: "Pokédoku", "poke-gacha": "Poké Gacha" };
+const GAME_NAME = { "poke-idle": "Poké Idle", pokedoku: "Pokédoku", "poke-gacha": "Poké TD" };
 // The rows of one sub-tab, open ones first (in their order), done ones last.
 function questRows(tab_) {
   const list = tab_ === "trophies" ? trophyItems() : questItems().filter(q => q.group === tab_);
@@ -2109,6 +2109,8 @@ function questTabCount(id) {
 }
 function questsUpdate() {
   drawBackdrop();
+  // The quest board lives in the Poké Center now (its Quests tab: the same quests, progress and rewards).
+  if (G.openCenter) return questsMoved();
   if (questsDone() !== pref.questsSeen) { pref.questsSeen = questsDone(); keep(); refreshTop(); }
   // The sub-tabs: name, done/all, and the reset clock for Daily and Weekly.
   $("#quest-tabs").replaceChildren(...QUEST_TABS.filter(([id]) => id !== "weekly" || T).map(([id, label]) => {
@@ -2137,12 +2139,23 @@ function questsUpdate() {
   const when = questTab === "daily" ? " Resets in " + clockText(resetIn(false)) + "." : questTab === "weekly" ? " Resets in " + clockText(resetIn(true)) + " (Monday)." : "";
   say((q && !q.head ? q.about : "") + when + " Left/Right: Daily, Weekly, Starter, Trophies.");
 }
+function questsMoved() {
+  if (questsDone() !== pref.questsSeen) { pref.questsSeen = questsDone(); keep(); refreshTop(); }
+  $("#quest-tabs").replaceChildren(el("span", "on", "Quests"));
+  const r = el("div", "q at"); r.dataset.row = 0;
+  r.append(el("span"), el("span", "label", "Your quests live in the Poké Center now →"));
+  r.style.cursor = "pointer";
+  r.onclick = () => G.openCenter("quests");
+  $("#quest-list").replaceChildren(r, el("p", "dim", "Daily, weekly and starter missions and trophies: the same progress and rewards, with a Go button to each game."));
+  say("Enter: open the Quests tab in the Poké Center.");
+}
 function questTabGo(d) {
   const ids = QUEST_TABS.map(([id]) => id).filter(id => id !== "weekly" || T);
   questTab = ids[(ids.indexOf(questTab) + d + ids.length) % ids.length]; questAt = 0; questsUpdate();
 }
 function questsKey(e) {
   const k = e.key;
+  if (G.openCenter) { if (k === "Enter" || k === " ") { e.preventDefault(); G.openCenter("quests"); } return; }
   if (k === "ArrowRight" || k === "ArrowLeft") { e.preventDefault(); return questTabGo(k === "ArrowRight" ? 1 : -1); }
   if (k === "Backspace") { e.preventDefault(); return go("pull"); }
   if (k === "ArrowUp" || k === "ArrowDown") {
@@ -2307,7 +2320,7 @@ function colMenu() {
     { label: menuLine({ times: "x1", label: "1 Pull" }), icon: chipIcon(), right: [el("span", "num", R.pull)], off: CS.chips < R.pull, about: R.pull + " tokens: 1 Pokémon for the Full Dex.", run: () => colPull(1) },
     { label: menuLine({ times: "x10", label: "10 Pulls" }), icon: chipIcon(), right: [el("span", "num", R.ten)], off: CS.chips < R.ten, about: R.ten + " tokens: 10 Pokémon, 1 Rare or better.", run: () => colPull(10) },
     ...claimRows(),
-    { label: "Get tokens → Casino", off: !(G.casino && G.casino.open), offSay: "The casino door needs the latest Bored.", about: "Shotgun Roulette pays tokens, up to 3,000 a day net. Its ← Poké Gacha button comes back.", run: () => { G.casino.open(); return { ok: true, quiet: true }; } },
+    { label: "Get tokens → Casino", off: !(G.casino && G.casino.open), offSay: "The casino door needs the latest Bored.", about: "Shotgun Roulette pays tokens, up to 3,000 a day net. Its ← Poké TD button comes back.", run: () => { G.casino.open(); return { ok: true, quiet: true }; } },
     { label: "Rates · history (R, H)", about: "R: rates, pity and the dust each pull pays. H: your last pulls.", run: () => { colOver = "rates"; return { ok: true, quiet: true }; } },
     { label: "Trades (K)", off: !G.trades, about: "Trade Collector mons with other players: same rarity, a dust fee, 3 a day.", run: () => { openTrades(); return { ok: true, quiet: true }; } }
   ];
@@ -2315,6 +2328,9 @@ function colMenu() {
 function colUpdate() {
   drawBackdrop();
   if (!CS) return say("The Collector needs the latest Bored. Reload the page.");
+  // The collection lives in the Poké Center now (src/hub/poke-center-collection.js): pulls, dust, the Full Dex,
+  // sets. This tab is a door to it; trades still happen here.
+  if (G.openCenter && fullMode !== "trades") return colMoved();
   titled($("#full-title"), "COLLECTOR", CS.count + "/" + CS.total);
   maybeDustNote();
   const grid = fullMode === "dex";
@@ -2371,6 +2387,22 @@ function fullDex(box) {
   const head = el("div", "title"); titled(head, colName(num).toUpperCase());
   box.replaceChildren(head, top, el("div", "sets", "Sets: " + (sets.join(" · ") || "—")), actBox);
   colSay(fullFocus === "acts" && acts[fullActAt] ? acts[fullActAt].about : "Arrows move · Enter: actions · W wishlist · / search");
+}
+// The Collector tab on a hub that has the Poké Center's Collection: a link there, and Trades.
+function colMoved() {
+  titled($("#full-title"), "COLLECTOR", CS.count + "/" + CS.total);
+  $("#scr-collector").classList.remove("grid");
+  $("#full-keys").replaceChildren(); $("#full-filters").hidden = true;
+  $("#full-rows").classList.remove("igrid");
+  colOver = null; overUpdate();
+  const menu = [{ label: "Open the Poké Center →", run: () => G.openCenter("collection") }];
+  if (G.trades) menu.push({ label: "Trades (K)", run: () => openTrades() });
+  if (colAt >= menu.length) colAt = 0;
+  rows($("#full-rows"), menu.map(m => ({ label: m.label })), colAt, (i, click) => { colAt = i; if (click) menu[i].run(); else colUpdate(); });
+  $("#full-detail").replaceChildren(el("div", "title", "POKÉ CENTER"), el("div", "gold", "Your collection lives in the Poké Center now →"),
+    el("div", "", "Pulls, dust, extras, the Full Dex and sets are in its Collection tab. Same tokens, same dust, same collection."),
+    el("div", "dim", "Trades stay here for now."));
+  colSay("Enter: open the Collection in the Poké Center. K: trades.");
 }
 // Claimable tokens (src/hub/claims.js, recorded per account): the day's tokens, and the
 // bailout while the balance is under its floor. They need an account.
@@ -2633,6 +2665,12 @@ function tradesKey(e) {
 const cycle = (list, v) => list[(list.indexOf(v) + 1) % list.length];
 function colKey(e) {
   const k = e.key, mode = m => { e.preventDefault(); fullMode = m; fullFocus = "list"; colOver = null; colUpdate(); };
+  if (G.openCenter && fullMode !== "trades") {
+    if (k === "Enter" || k === " ") { e.preventDefault(); if (colAt === 1 && G.trades) openTrades(); else G.openCenter("collection"); }
+    else if ((k === "k" || k === "K") && G.trades) { e.preventDefault(); openTrades(); }
+    else if ((k === "ArrowDown" || k === "ArrowUp") && G.trades) { e.preventDefault(); colAt = colAt ? 0 : 1; colUpdate(); }
+    return;
+  }
   if (colOver) { if (k !== "Shift") { e.preventDefault(); colOver = null; colUpdate(); } return; }
   if (k === "Backspace") { e.preventDefault(); if ((fullMode === "dex" || fullMode === "trades") && fullFocus === "acts") { fullFocus = "list"; return colUpdate(); } return fullMode === "machine" ? null : mode("machine"); }
   if (k === "p" || k === "P") return mode("machine");
@@ -4502,7 +4540,7 @@ function tutorKey(e) {
 // What each screen says on its first visit.
 const TIPS = {
   loop: () => [
-    { at: () => boxOf("#tabs"), wiki: ["eggs", "rates"], text: "Welcome to Poké Gacha. You cannot buy Pokémon: you pull eggs with vouchers, and they hatch as you play the rest of Bored. Six steps, then it is yours." },
+    { at: () => boxOf("#tabs"), wiki: ["eggs", "rates"], text: "Welcome to Poké TD. You cannot buy Pokémon: you pull eggs with vouchers, and they hatch as you play the rest of Bored. Six steps, then it is yours." },
     { at: () => tabBox("pull"), wiki: ["eggs", "vouchers"], text: "1 · Pull. One Regular egg costs 1 voucher, and your first ten eggs hatch the moment you get them. Open one now." },
     { at: () => tabBox("eggs"), wiki: ["eggs", "hatch"], text: "2 · Eggs. After those ten, an egg hatches on waves: Poké Idle catches, Pokédoku boards and battle waves all count." },
     { at: () => tabBox("story"), wiki: ["classes", "sniper"], text: "3 · Squad. New mons join your roster. Pick up to eight that beat the foes' types here, and keep a sniper for flyers." },
@@ -4516,7 +4554,7 @@ const TIPS = {
     { at: () => boxOf("#menu"), wiki: ["eggs", "pity"], text: "Pity: if 9 eggs in a row have no Rare, the 10th is one; Epic comes by the 60th, Legendary by the 413th." }
   ],
   // The first visit to the Collector: chips, pulls, the Full Dex against the TD Dex, dust, and sets.
-  collector: () => [
+  collector: () => G.openCenter ? [] : [
     { at: () => tabBox("collector"), wiki: ["eggs", "collector"], text: "The Collector is its own game inside Poké Gacha: a dex of all 1025, apart from tower defense. Nothing here joins your squad, and the green tab is the reminder." },
     { at: () => boxOf("#col-machine"), wiki: ["eggs", "collector"], text: "Tokens pay for it: claim " + (G.collector ? G.collector.chipsPerDay : 300) + " every day, plus whatever you win at the casino. Get tokens → Casino opens Shotgun Roulette; winnings are capped at 3,000 a day, net of losses." },
     { at: () => boxOf("#full-rows"), wiki: ["eggs", "collector"], text: "A pull is " + (G.collector ? G.collector.rules.pull : 60) + " tokens (10 for " + (G.collector ? G.collector.rules.ten : 600) + ", with a Rare or better). Same rates and pity as eggs, and shinies 1 in 64." },
@@ -4536,7 +4574,7 @@ const TIPS = {
     { at: () => boxOf("#squad-stage"), wiki: ["foes", "normal"], text: "These are the foes' types and traits. Pick counters: types that beat them, and snipers for flyers. Click a trait for its card." },
     { at: () => boxOf("#squad-stage"), wiki: ["foes", "shields"], text: "Foe icons in battle: a gray shield is Armored (Casters go through), a blue mark and bar is Shielded (Casters break it fast). A red shield beside a foe only means a unit is blocking it." }
   ],
-  quests: () => [{ at: () => boxOf("#quest-tabs"), wiki: ["eggs", "vouchers"], text: "Daily missions reset at midnight (Detroit time), weekly ones on Monday; the clocks count down. Rewards are paid when you finish them." }],
+  quests: () => G.openCenter ? [] : [{ at: () => boxOf("#quest-tabs"), wiki: ["eggs", "vouchers"], text: "Daily missions reset at midnight (Detroit time), weekly ones on Monday; the clocks count down. Rewards are paid when you finish them." }],
   shop: () => [{ at: () => boxOf("#scr-shop .left-panel"), wiki: ["items", "leftovers"], text: "Coins buy Regular vouchers here; shards from duplicate hatches buy SP skins. Held items are here too." }],
   wiki: () => [{ at: () => boxOf("#wiki-tabs"), wiki: ["foes", "shields"], text: "Every rule in one place. Types is the full chart: click a type to see what it hits hard and what hits it. Foes, Classes, Skills, Items, Candy and Eggs each list every entry." }]
 };
@@ -4831,7 +4869,7 @@ function refreshTop() {
   $("#tabs").replaceChildren(...shownTabs().map(([id, label], i) => {
     const t = el("div", "panel" + (tab === id && !picking ? " on" : ""));
     t.append(el("span", "", label));
-    const canPull = id === "collector" && CS && CS.chips >= G.collector.rules.pull;
+    const canPull = !G.openCenter && id === "collector" && CS && CS.chips >= G.collector.rules.pull;
     if ((id === "eggs" && ready) || (id === "quests" && fresh) || canPull) {
       const d = mapCanvas("dot", { k: C.ink, 1: C.red }); d.classList.add("alert");
       d.title = id === "eggs" ? "An egg is ready to hatch" : id === "collector" ? "You have tokens for a pull" : "New rewards since you last looked";

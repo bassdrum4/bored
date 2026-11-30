@@ -900,6 +900,8 @@ function activateProfile() {
 const claims = createClaims({ onChange: () => { requestCloudPush(); renderBuddy(); } });
 window.__boredGacha = { ...gachaBridge({ onChange: () => { requestCloudPush(); renderBuddy(); } }),
   claims,
+  // Poké TD's links to the Poké Center's Collection and Quests tabs: the game closes and the Center opens there.
+  openCenter: tab => { closeGame({ force: true }); navigation.navigate('poke'); pokeCenter.setTab(tab); },
   // Tower defense: battles, rewards and missions (src/hub/td.js).
   td: tdBridge({ onChange: () => requestCloudPush() }),
   relic: relicBridge({ onChange: () => requestCloudPush() }),
@@ -1511,7 +1513,7 @@ initVoice();
 
 // The Center's Locker and its token claim write the wallet: the account syncs and the header redraws, as after
 // any Poké Gacha action.
-const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin'), claims,
+const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin'), claims, gacha: () => window.__boredGacha,
   onWalletChange: () => { requestCloudPush(); renderBuddy(); } });
 function startPokeAnalytics() {
   if (activeSlug) return;

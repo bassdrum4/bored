@@ -179,9 +179,9 @@ export const HIGH_SCORE_GAMES = [
   highScore("poke-idle-tower", "Poké Idle: Battle Tower", "floors", { page: "poke-idle", metric: "tower", min: 1, max: 100000, when: snapshot => snapshot.finished === true }),
   // Poké Gacha: species caught (any form owned counts once) plus every stage's best stars, out of
   // 1025 species and 75 stages x 3 stars. It counts up as the account plays, so there is no finished run.
-  highScore("poke-gacha", "Poké Gacha", "points", { metric: "score", min: 1, max: 1250, when: snapshot => snapshot.score > 0 }),
+  highScore("poke-gacha", "Poké TD", "points", { metric: "score", min: 1, max: 1250, when: snapshot => snapshot.score > 0 }),
   // Poké Gacha's weekly challenge: the highest risk total won in any week (13 is every risk at once).
-  highScore("poke-gacha-weekly", "Poké Gacha: Weekly Challenge", "risk", { page: "poke-gacha", metric: "weeklyRisk", min: 1, max: 13, when: snapshot => snapshot.weeklyRisk > 0 }),
+  highScore("poke-gacha-weekly", "Poké TD: Weekly Challenge", "risk", { page: "poke-gacha", metric: "weeklyRisk", min: 1, max: 13, when: snapshot => snapshot.weeklyRisk > 0 }),
   // A finished match against the computer ranks the winning margin, so 7–1
   // beats 7–6. Local two-player games and abandoned matches never post.
   highScore("air-hockey", "Air Hockey", "goals", {

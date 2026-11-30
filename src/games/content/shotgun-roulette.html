@@ -567,7 +567,7 @@
   <div class="lobby" id="lobby">
     <main>
       <div class="corner left" style="position:static;margin:-48px 0 26px"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
-        <button class="plain" id="to-gacha" type="button">&#8592; Poké Gacha</button>
+        <button class="plain" id="to-gacha" type="button">&#8592; Poké TD</button>
         <span>Tokens: <span class="num" id="coins">0</span></span>
         <span class="claims" id="claims"></span></div>
       <h1 class="title">Shotgun Roulette</h1>
@@ -1451,7 +1451,7 @@ async function endGame(won, forfeit = false) {
       console.log("Shotgun Roulette: the arcade did not confirm this result.", reply && reply.reason);
       text = !won ? "Your bet of " + game.bet.toLocaleString("en-US") + " tokens is gone."
         : reply && reply.reason === "early" ? "That game finished too fast to pay out, so the bet is lost."
-        : "The arcade didn't confirm the payout. Check your wallet in Poké Gacha.";
+        : "The arcade didn't confirm the payout. Check your wallet in the Poké Center.";
     } else {
       setBalance(reply);
       if (won && reply.profit > 0) game.profit = reply.profit;

@@ -6,7 +6,7 @@ const GAME_NAMES = {
   ashcrown: 'Civ Lite (Ashcrown)',
   pokedoku: 'Pokédoku',
   'poke-idle': 'Poké Idle',
-  'poke-gacha': 'Poké Gacha'
+  'poke-gacha': 'Poké TD'
 };
 const gameName = game => GAME_NAMES[game] || game;
 const $ = selector => document.querySelector(selector);

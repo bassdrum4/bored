@@ -256,15 +256,99 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-note-crown i.dbl{background:linear-gradient(#f4d873,#c89a2e)}
 .pc-note-locked i{background:var(--rule);box-shadow:none}
 
-/* Collection and Quests, until they move here. */
-.pc-coming{display:grid;justify-items:start;gap:8px;padding:34px 32px;border:1px dashed var(--rule);border-radius:16px;background:var(--surface)}
-.pc-coming h3{font:400 28px/1.2 var(--display)}
-.pc-coming .pc-go{margin-top:8px}
+/* Collection and Quests: sub-tabs, as small labels under the main ones. */
+.pc-subtabs{display:flex;flex-wrap:wrap;gap:6px}
+.pc-subtab{display:inline-flex;align-items:baseline;gap:6px;padding:7px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--dim);font:12px var(--mono);cursor:pointer}
+.pc-subtab:hover{color:var(--ink);border-color:var(--ink)}
+.pc-subtab.on{color:var(--paper);background:var(--ink);border-color:var(--ink)}
+.pc-subtab.on .pc-num{color:var(--paper)}
+.pc-subtab:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.pc-clock{font-size:11px;opacity:.75}
+.pc-bar{display:block;height:6px;border-radius:3px;background:var(--surface-sunk);overflow:hidden}
+.pc-bar i{display:block;height:100%;background:var(--red)}
+.pc-col-msg{padding:10px 14px;border:1px solid var(--red);border-radius:10px;background:color-mix(in srgb,var(--red) 6%,var(--surface));font:13px/1.5 var(--mono)}
+
+/* The Collector: purse, pulls, claims, rates. */
+.pc-col-machine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 24px;align-items:center;padding:22px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-col-machine>.pc-panel-head{grid-column:1/-1;margin:0}
+.pc-col-purse{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pc-col-purse .pc-stat{padding:10px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-soft)}
+.pc-col-purse dt{font:11px/1.4 var(--mono);color:var(--dim)}
+.pc-col-purse dd{display:flex;align-items:baseline;gap:8px;font-size:22px;margin-top:4px}
+.pc-col-purse .pc-stat-note{margin:0}
+.pc-col-pulls{display:flex;gap:10px}
+.pc-col-pulls .pc-equip{padding:12px 18px;font-size:13px}
+.pc-col-claims{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.pc-col-machine>.pc-choice-hint,.pc-col-machine>.pc-col-msg{grid-column:1/-1}
+.pc-col-rates{grid-column:1/-1;font-size:14px}
+.pc-col-rates summary{cursor:pointer;font:12px var(--mono);color:var(--dim)}
+.pc-col-ratelist{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:10px 0;font:12px/1.5 var(--mono)}
+.pc-col-ratelist dt{color:var(--dim)}
+.pc-col-last{padding:16px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-col-last-row{display:flex;flex-wrap:wrap;gap:8px}
+.pc-col-got{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:8px 4px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-soft)}
+.pc-col-got.t1{border-color:color-mix(in srgb,var(--pc-doku) 55%,var(--rule))}
+.pc-col-got.t2{border-color:color-mix(in srgb,var(--pc-roulette) 60%,var(--rule))}
+.pc-col-got.t3{border-color:var(--pc-gacha);box-shadow:inset 0 0 0 1px var(--pc-gacha)}
+.pc-col-got{min-height:96px;justify-content:flex-end}
+.pc-col-got-tag{font:10px var(--mono);color:var(--dim)}
+/* The Full Dex: filters, the grid and the detail panel beside it. */
+.pc-col-dex{display:grid;gap:12px;padding:20px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-col-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.pc-filter{display:grid;gap:3px;font:10.5px var(--mono);color:var(--dim)}
+.pc-filter select{padding:6px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--surface-soft);color:var(--ink);font:12px var(--mono);max-width:170px}
+.pc-col-filters .pc-search{width:200px}
+.pc-col-dexwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.pc-col-grid{max-height:none;grid-template-columns:repeat(auto-fill,minmax(56px,1fr))}
+.pc-col-grid .pc-cell{height:56px}
+.pc-cell-img{image-rendering:pixelated;image-rendering:crisp-edges;max-width:none}
+.pc-cell.missing{background:none}
+.pc-cell-n,.pc-cell-star,.pc-cell-wish{position:absolute;font:9.5px/1 var(--mono)}
+.pc-cell-n{left:3px;bottom:3px;color:var(--dim)}
+.pc-cell-star{right:4px;top:4px;color:var(--bp-gold)}
+.pc-cell-wish{right:4px;bottom:3px;color:var(--red)}
+.pc-col-detail{position:sticky;top:12px;display:grid;gap:8px;padding:16px;border:1px solid var(--rule);border-radius:12px;background:var(--surface-soft)}
+.pc-col-detail h3{font:400 24px/1.2 var(--display)}
+.pc-col-pic{display:grid;place-items:center;height:130px;border-radius:10px;background:var(--surface)}
+.pc-col-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pc-col-pager{display:flex;align-items:center;justify-content:center;gap:14px}
+.pc-look:disabled{opacity:.4;cursor:default}
+/* Sets, the dust shop, the history. */
+.pc-col-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;padding:20px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-col-setlist{list-style:none;display:grid}
+.pc-col-setlist li{display:grid;grid-template-columns:minmax(0,1fr) 70px 64px 64px;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--rule);font-size:14px}
+.pc-col-setlist li.done{color:var(--dim)}
+.pc-col-setname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-col-setlist .pc-num{font-size:12px;text-align:right}
+.pc-col-setpay{font:11px var(--mono);color:var(--dim);text-align:right}
+.pc-col-setlist li.done .pc-col-setpay{color:var(--red)}
+.pc-col-shop,.pc-col-history{padding:20px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-col-shoplist .pc-choice{grid-template-columns:minmax(0,1fr) auto}
+.pc-col-histlist{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 24px;margin-top:10px}
+.pc-col-histlist li{display:grid;grid-template-columns:44px 32px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--rule);font-size:14px}
+.pc-col-histlist img{justify-self:center}
+
+/* Quests. */
+.pc-quests{display:grid;gap:10px;padding:20px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
+.pc-quest-group{margin:10px 0 -4px}
+.pc-quest-list{list-style:none;display:grid}
+.pc-quest{display:grid;grid-template-columns:minmax(0,1fr) 140px 170px 230px;gap:16px;align-items:center;padding:11px 0;border-top:1px solid var(--rule)}
+.pc-quest:first-child{border-top:0}
+.pc-quest-label{font-size:15px;line-height:1.35}
+.pc-quest.done .pc-quest-label{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--rule)}
+.pc-quest.off{opacity:.55}
+.pc-quest-prog{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center;font-size:12px}
+.pc-quest.done .pc-bar i{background:var(--dim)}
+.pc-quest-reward{font:12px/1.4 var(--mono);color:var(--ink)}
+.pc-quest-side{display:flex;justify-content:flex-end;gap:8px}
+.pc-quest-paid{font:12px var(--mono);color:var(--red)}
 
 /* Desktop first; narrower windows stack rather than scroll sideways. */
 @media(max-width:1180px){.pc-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1100px){
   .pc-top,.pc-lower{grid-template-columns:minmax(0,1fr)}
+  .pc-col-dexwrap,.pc-col-machine{grid-template-columns:minmax(0,1fr)}
+  .pc-quest{grid-template-columns:minmax(0,1fr) 120px;row-gap:6px}
   #pc-locker-buddy{grid-template-columns:minmax(0,1fr);row-gap:18px}
 }
 @media(max-width:700px){
