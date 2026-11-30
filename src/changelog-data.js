@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1226,
+  "count": 1227,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"308da61e","date":"2026-11-30","author":"bassdrum4","subject":"Ink Claim moves like paper.io now"},
   {"sha":"6144d6e5","date":"2026-11-30","author":"bassdrum4","subject":"Say less on the new games"},
   {"sha":"644b2c95","date":"2026-11-30","author":"bassdrum4","subject":"Give the five new games real previews and comparable boards"},
   {"sha":"e6986903","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: one pilot per Bored account, and idle tabs write nothing"},
