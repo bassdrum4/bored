@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1210,
+  "count": 1213,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,9 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
   {"sha":"5690f53d","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: the island campaign lands unscored"},
+  {"sha":"756a60c2","date":"2026-11-30","author":"Claude","subject":"Prof Penguin: personal name style and grant-only SP skin for PenguinV360"},
+  {"sha":"78066f74","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: before and after screenshots for review"},
+  {"sha":"64f9314d","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: a neater layout"},
   {"sha":"0971101a","date":"2026-11-30","author":"bassdrum4","subject":"Raise Trackbound's career ceiling with the campaign, in the hub and the board"},
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
   {"sha":"1447a8ec","date":"2026-11-30","author":"bassdrum4","subject":"Squaretato: item cards say when another copy stops paying off"},
