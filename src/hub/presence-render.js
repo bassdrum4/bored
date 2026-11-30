@@ -98,7 +98,7 @@ export function mountRenderPresence(){
   // A single failed preference read must not strand the panel on "Connecting…".
   function schedulePreferenceRetry(){
     clearTimeout(preferenceRetry);preferenceRetry=0;
-    if(!owner||!eligible||suspended||saving||reading||paused||visible!==null)return;
+    if(!owner||!eligible||suspended||saving||paused||visible!==null)return;
     const wait=Math.min(2000*2**Math.min(Math.max(preferenceFails-1,0),5),60000);
     preferenceRetry=setTimeout(()=>{preferenceRetry=0;void refreshPreference();},wait);
   }
@@ -207,10 +207,11 @@ export function mountRenderPresence(){
       void connect(id,v);
     }catch{
       if(current(id,v)&&!saving&&visible===null){
-        preferenceFails++;showPreference(null);note.textContent='Could not load online status.';
-        render();schedulePreferenceRetry();
+        preferenceFails++;showPreference(null);note.textContent='Could not load online status.';render();
       }
-    }finally{if(current(id,v))reading=false;}
+    }finally{
+      if(current(id,v)){reading=false;if(visible===null)schedulePreferenceRetry();}
+    }
   }
   function identityChanged(){
     const id=viewer();

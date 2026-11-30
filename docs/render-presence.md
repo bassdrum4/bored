@@ -42,7 +42,9 @@ transports. A per-tab session identifies a connection; abandoned sessions expire
 after approximately 90–95 seconds. Explicit leave is best effort on page exit.
 Account verification is cached for at most 18 minutes and never past JWT expiry.
 An account opt-out persists in Supabase and invalidates live Render sessions;
-if delivery fails, periodic verification provides a fallback. No guest database
+if delivery fails, periodic verification provides a fallback. A failed preference read
+is retried with backoff (and when the tab becomes visible) instead of leaving the Online
+panel stuck on "Connecting…" until a reload. No guest database
 traffic or per-event writes. The old /ws and /presence endpoints remain for
 cached clients during rollout; no changes to game realtime or Bored Together.
 
