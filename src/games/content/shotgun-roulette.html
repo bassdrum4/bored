@@ -280,12 +280,33 @@
   .lobby .status.one { max-width: none; margin-top: 10px }
   .island[hidden] { display: none }
   .story-menu h2 { margin: 2px 0 6px; font-size: 21px }
-  .lobby:has(.story-menu) .lobby-note { min-height: 1.6em }
-  .story-islands .island .pays { display: none }
-  .story-islands .island { padding: 8px 14px 10px }
-  .story-islands .island .name { font-size: 18px }
-  .story-islands .island .level { margin-top: 2px; font-size: 14px }
-  .story-islands .island .pays { margin-top: 4px; font-size: 13px }
+  /* The three lobby views: the first screen (two picks), Quick Play, Story. */
+  .view[hidden], .board-panel[hidden], .tab[hidden] { display: none }
+  .lobby[data-view="home"] { grid-template-columns: 1fr }
+  .lobby .view-back { display: block; margin: 18px 0 0; padding: 0; border: 0; background: none; color: var(--dim); font-size: 15px; cursor: pointer }
+  .lobby .view-back:hover { color: var(--ink) }
+  .view h2 { margin-top: 10px }
+  .picks { display: grid; grid-template-columns: repeat(2, 420px); gap: 28px; margin-top: 40px }
+  .pick { position: relative; display: flex; flex-direction: column; min-height: 236px; padding: 26px 28px 22px; text-align: left; cursor: pointer;
+          background: #1d1230; border: 1px solid #3a2758; border-radius: 3px; color: var(--ink) }
+  .pick:hover { border-color: var(--ink) }
+  .pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+  .pick.quick { border-top: 3px solid var(--gold) }
+  .pick.story { border-top: 3px solid #6a4686 }
+  .pick-name { font: 400 44px/1.05 var(--display); letter-spacing: -.02em }
+  .pick-tag { margin-top: 10px; font: 19px Georgia, serif; color: var(--ink) }
+  .pick-line { margin-top: auto; padding-top: 18px; font: 14px var(--mono); color: var(--dim) }
+  .pick.last { border-color: var(--gold); background: #24163a }
+  .pick.last::after { content: "Last played"; position: absolute; top: 12px; right: 14px; font: 12px var(--mono); text-transform: uppercase;
+                      letter-spacing: .08em; color: var(--gold) }
+  .story-islands { grid-template-columns: repeat(2, 1fr); gap: 18px }
+  .story-islands .island { min-height: 168px }
+  .story-islands .island .name { font-size: 24px }
+  .story-go { display: flex; gap: 10px; margin-top: 16px }
+  .go { padding: 7px 16px; border: 1px solid var(--ink); border-radius: 3px; background: none; color: var(--ink); font-size: 15px; cursor: pointer }
+  .go.primary { background: var(--ink); color: #120c0c }
+  .go[hidden] { display: none }
+  #story-note { min-height: 1.6em }
   .tabs { flex-wrap: wrap }
   .island.story { border-top: 3px solid #4a2d5e }
   .island.don { border-top: 3px solid #8f8a60 }
@@ -674,7 +695,7 @@
   </div>
   <div class="dark" id="dark" aria-live="polite"><h2 id="dark-title"></h2><p id="dark-text"></p></div>
 
-  <div class="lobby" id="lobby">
+  <div class="lobby" id="lobby" data-view="home">
     <main>
       <div class="corner left" style="position:static;margin:-48px 0 26px"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
         <button class="plain" id="to-gacha" type="button">&#8592; Poké TD</button>
@@ -683,7 +704,23 @@
       <h1 class="title">Shotgun Roulette</h1>
       <span class="reflection" aria-hidden="true">Shotgun Roulette</span>
       <p class="status one">Point a shotgun at yourself or your opponent. Some shells are live, some are blank.</p>
-      <section aria-labelledby="opponents-title">
+      <!-- The first screen: pick Quick Play or Story. The last pick is remembered (the hub's "menu" op). -->
+      <section class="view view-home" id="view-home" aria-label="Choose a mode">
+        <div class="picks">
+          <button class="pick quick" type="button" id="pick-quick" data-view="quick">
+            <span class="pick-name">Quick Play</span>
+            <span class="pick-tag">Bet tokens. Win two of three.</span>
+            <span class="pick-line" id="pick-quick-line">Bets run from 10 to 500 tokens, up to 3,000 a day.</span>
+          </button>
+          <button class="pick story" type="button" id="pick-story" data-view="story">
+            <span class="pick-name">Story</span>
+            <span class="pick-tag">Four ghosts. One table.</span>
+            <span class="pick-line" id="pick-story-line">Not started</span>
+          </button>
+        </div>
+      </section>
+      <section class="view view-quick" id="view-quick" aria-labelledby="opponents-title" hidden>
+        <button class="plain view-back" type="button" data-view="home">&#8249; Quick Play or Story</button>
         <h2 id="opponents-title">Quick Play <span class="sub">win two of three rounds</span></h2>
         <div class="bet-row">
           <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
@@ -726,29 +763,36 @@
         </div>
       </section>
       <!-- Story: the ghost ladder (one round a stage), and Double or Nothing once it's cleared. -->
-      <section aria-labelledby="story-title" class="story-menu">
+      <section class="view view-story story-menu" id="view-story" aria-labelledby="story-title" hidden>
+        <button class="plain view-back" type="button" data-view="home">&#8249; Quick Play or Story</button>
         <h2 id="story-title">Story <span class="sub" id="story-titles"></span></h2>
+        <p class="lobby-note" id="story-note" role="status" aria-live="polite"></p>
         <div class="islands story-islands" role="group" aria-labelledby="story-title">
-          <button class="island story" type="button" id="story-start">
-            <span class="name">The Distortion World</span><span class="level" id="story-level">Four ghosts, one table</span><span class="pays" id="story-pays">First clear pays up to 1,500 tokens</span>
-          </button>
-          <button class="island story" type="button" id="story-new" hidden>
-            <span class="name">Start over</span><span class="level">A new run from the path</span><span class="pays">Your save is replaced</span>
-          </button>
+          <div class="island story">
+            <span class="name">The Distortion World</span>
+            <span class="level" id="story-level">Four ghosts, one table</span>
+            <span class="pays" id="story-pays">First clear pays up to 1,500 tokens</span>
+            <div class="story-go">
+              <button class="go primary" type="button" id="story-start">New run</button>
+              <button class="go" type="button" id="story-new" hidden>New run</button>
+            </div>
+          </div>
           <button class="island don" type="button" id="don-start" disabled>
-            <span class="name">Double or Nothing</span><span class="level" id="don-level">Clear Story once to open</span><span class="pays">Bet 10–500, the bank doubles each round</span>
+            <span class="name">Double or Nothing</span>
+            <span class="level" id="don-level">Clear Story once to open</span>
+            <span class="pays" id="don-pays">Bet 10–500 tokens. The bank doubles every round you survive, up to 16 times your bet. Lose a round and it's gone.</span>
           </button>
         </div>
       </section>
     </main>
-    <section class="board-panel" aria-labelledby="lb-title">
+    <section class="board-panel" id="board-panel" aria-labelledby="lb-title" hidden>
       <h2 id="lb-title" style="margin-top:0">Leaderboard</h2>
       <div class="tabs" role="tablist" aria-label="Leaderboard mode">
-        <button class="tab" type="button" role="tab" id="tab-normal" aria-controls="board-normal" aria-selected="true">Normal</button>
-        <button class="tab" type="button" role="tab" id="tab-hard" aria-controls="board-hard" aria-selected="false">Hard</button>
-        <button class="tab" type="button" role="tab" id="tab-multiplayer" aria-controls="board-multiplayer" aria-selected="false">Multiplayer</button>
-        <button class="tab" type="button" role="tab" id="tab-story" aria-controls="board-story" aria-selected="false" title="Story – fastest clear">Story</button>
-        <button class="tab" type="button" role="tab" id="tab-don" aria-controls="board-don" aria-selected="false" title="Double or Nothing – biggest cash-out">Double or Nothing</button>
+        <button class="tab" type="button" role="tab" data-view="quick" id="tab-normal" aria-controls="board-normal" aria-selected="true">Normal</button>
+        <button class="tab" type="button" role="tab" data-view="quick" id="tab-hard" aria-controls="board-hard" aria-selected="false">Hard</button>
+        <button class="tab" type="button" role="tab" data-view="quick" id="tab-multiplayer" aria-controls="board-multiplayer" aria-selected="false">Multiplayer</button>
+        <button class="tab" type="button" role="tab" data-view="story" id="tab-story" aria-controls="board-story" aria-selected="false" title="Story – fastest clear">Fastest clear</button>
+        <button class="tab" type="button" role="tab" data-view="story" id="tab-don" aria-controls="board-don" aria-selected="false" title="Double or Nothing – biggest cash-out">Double or Nothing</button>
       </div>
       <div id="board-normal" role="tabpanel" aria-labelledby="tab-normal"></div>
       <div id="board-hard" role="tabpanel" aria-labelledby="tab-hard" hidden></div>
@@ -977,6 +1021,7 @@ function showCap(reply) {
   $("#cap-line").textContent = reply.capLeft > 0
     ? "Bets run from 10 to 500 tokens. Today you're at " + shown + " net, of a 3,000-token limit on winnings."
     : "You're 3,000 tokens up today, the daily limit. Test games are still open.";
+  $("#pick-quick-line").textContent = reply.capLeft > 0 ? "Today: " + (net > 0 ? "+" : "") + shown + " net of the 3,000 limit" : "Today: at the 3,000 limit";
 }
 // The claim buttons beside the balance: the day's tokens, and the bailout while under 10.
 // The hub records each claim on the account (src/hub/claims.js); they need an account.
@@ -2155,6 +2200,29 @@ for (const tab of tabs) tab.onclick = () => {
   $("#board-empty").hidden = boards[boardMode].length > 0;
 };
 for (const mode of ["normal", "hard", "multiplayer", "story", "don"]) { drawBoard(mode); loadBoard(mode); }
+
+/* The lobby's three views: the first screen (Quick Play or Story), then each one with its own
+   leaderboard tabs. Coming back from a table keeps the view you left from. */
+let lobbyView = "home", lastPick = null;
+function markPick() { for (const id of ["quick", "story"]) $("#pick-" + id).classList.toggle("last", lastPick === id); }
+function showView(view) {
+  lobbyView = view;
+  $("#lobby").dataset.view = view;
+  for (const v of ["home", "quick", "story"]) $("#view-" + v).hidden = v !== view;
+  $("#board-panel").hidden = view === "home";
+  if (view !== "quick") $("#mp-panel").hidden = true;
+  const shown = tabs.filter(tab => tab.dataset.view === view);
+  for (const tab of tabs) tab.hidden = tab.dataset.view !== view;
+  if (shown.length && !shown.some(tab => tab.getAttribute("aria-selected") === "true")) shown[0].click();
+  if (view === "home") return;
+  lastPick = view;
+  markPick();
+  ask("menu", { pick: view });
+  if (view === "story") storyInfo();
+}
+for (const button of document.querySelectorAll("[data-view]:not(.tab)")) button.onclick = () => showView(button.dataset.view);
+showView("home");
+ask("menu").then(reply => { if (reply && reply.ok && !lastPick) { lastPick = reply.pick; markPick(); } });
 
 /* ── Multiplayer: 2 to 4 players at one table, live, through Bored Together ──
    The hub's live bridge (window.__boredLive, src/hub/together-live.js) gives the
@@ -4720,10 +4788,12 @@ async function storyInfo() {
 function drawStoryMenu() {
   const info = ST.info || {}, save = info.save;
   const pays = info.offline ? "outside the arcade: no tokens" : info.cleared ? "replays pay no tokens" : "first clear pays up to 1,500";
-  $("#story-level").textContent = (save ? "Continue: stage " + ROMAN[save.s] + ", " + STAGES[save.s].name : "Four ghosts, one table") + " · " + pays;
-  $("#story-pays").textContent = pays;
+  $("#story-level").textContent = save ? "Saved at stage " + ROMAN[save.s] + " of IV: " + STAGES[save.s].name : info.cleared ? "Cleared. A new run starts on the path." : "Four ghosts, one table";
+  $("#story-pays").textContent = pays[0].toUpperCase() + pays.slice(1) + ".";
+  $("#story-start").textContent = save ? "Continue: stage " + ROMAN[save.s] : "New run";
   $("#story-start").title = "Story: " + pays + ".";
   $("#story-new").hidden = !save;
+  $("#pick-story-line").textContent = save ? "Stage " + ROMAN[save.s] + " saved" + (info.cleared ? " · Cleared" : "") : info.cleared ? "Cleared" : "Not started";
   $("#don-start").disabled = !info.cleared || !!info.offline;
   $("#don-level").textContent = info.offline ? "Needs the arcade" : info.cleared ? "Bet 10–500, the bank doubles each round" : "Clear Story once to open";
   $("#story-titles").textContent = (info.titles || []).length ? "Titles: " + info.titles.join(" · ") : "";
@@ -4762,7 +4832,7 @@ function storyClear() {
 async function storyExit(note) {
   toLobby();
   await storyInfo();
-  if (note) $("#lobby-note").textContent = note;
+  if (note) $("#story-note").textContent = note;
 }
 
 // One stage at the table. Resolves true (won), false (lost) or null (you left).
