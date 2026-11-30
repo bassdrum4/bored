@@ -46,6 +46,18 @@ try {
     'space-invaders': 'Space', asteroids: 'Space', breakout: 'Space', tank2: 'Digit1' };
   for (const [slug] of games) {
     if (requested.size && !requested.has(slug)) continue;
+    // Duck Life is one launcher for five Flash games, so its card is the
+    // launcher and its game strip, not one game's title screen.
+    if (slug === 'duck-life') {
+      console.log('Capturing ' + slug + ' (launcher)');
+      const launcher = await browser.newPage();
+      await launcher.setViewport({ width: 768, height: 480, deviceScaleFactor: 1 });
+      await launcher.goto(site.origin + '/games/content/duck-life/index.html');
+      await new Promise(resolve => setTimeout(resolve, 800));
+      await launcher.screenshot({ path: path.join(shots, slug + '.png') });
+      await launcher.close();
+      continue;
+    }
     console.log('Capturing ' + slug);
     const page = await freshPage(['2048', 'memory', 'connect-four', 'wordle'].includes(slug) ? 900 : 600);
     await page.evaluate(id => openGame(id), slug);
