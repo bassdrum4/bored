@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1223,
+  "count": 1224,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e6986903","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: one pilot per Bored account, and idle tabs write nothing"},
   {"sha":"0d87e25a","date":"2026-11-30","author":"bassdrum4","subject":"Remove Snow Rider"},
   {"sha":"cbfd4f02","date":"2026-11-30","author":"bassdrum4","subject":"Add six arcade games and a two-day launch shelf"},
   {"sha":"05a59f66","date":"2026-11-30","author":"bassdrum4","subject":"Keep Iron Tide's pilot in the Bored account, not a second one"},
