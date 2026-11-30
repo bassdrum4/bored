@@ -302,3 +302,86 @@ test('the story SQL keeps both boards honest', async () => {
   assert.deepEqual(don.map(r => [r.handle, r.cashout, r.rounds]), [['gira_fan', 8000, 6], ['unnamed', 400, 3]]);
   await db.close();
 });
+
+/* ── Story in a real browser (the page on its own, no arcade) ─────────────── */
+const puppeteer = require('puppeteer-core');
+const { serve } = require('./serve.cjs');
+const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(p => fs.existsSync(p));
+async function openStory(t) {
+  assert.ok(chrome, 'Set CHROME_PATH to run browser verification');
+  const site = await serve(path.join(root, 'src'));
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+  t.after(async () => { await browser.close(); await site.close(); });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(site.origin + '/games/content/shotgun-roulette.html');
+  await page.waitForFunction(() => window.__shotgunStory && document.querySelector('#story-level').textContent.length > 0);
+  return { page, errors };
+}
+
+test('Story: the lobby, a stage table with its pieces, and leaving it', async t => {
+  const { page, errors } = await openStory(t);
+  const lobby = await page.evaluate(() => ({
+    story: !!document.querySelector('#story-start'), don: document.querySelector('#don-start').disabled,
+    tabs: [...document.querySelectorAll('.tab')].map(tab => tab.id), bottom: document.querySelector('#story-start').getBoundingClientRect().bottom
+  }));
+  assert.equal(lobby.story, true);
+  assert.equal(lobby.don, true, 'Double or Nothing waits for a clear');
+  assert.ok(lobby.tabs.includes('tab-story') && lobby.tabs.includes('tab-don'));
+  assert.ok(lobby.bottom <= 720, 'the Story row fits in the frame');
+  await page.evaluate(() => { window.__shotgunStory.stage(2); });
+  await page.waitForFunction(() => window.__shotgunStory.state().stage === 2);
+  const table = await page.evaluate(() => ({
+    body: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden,
+    now: document.querySelector('#tracker .stop.now') && [...document.querySelectorAll('#tracker .stop')].indexOf(document.querySelector('#tracker .stop.now')),
+    chair: !document.querySelector('#schair').hidden, hat: !document.querySelector('#pchair').hidden,
+    foe: document.querySelector('#dealer-img').src, watcher: !document.querySelector('#watcher').hidden, label: document.querySelector('#foe-label').textContent
+  }));
+  assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir' });
+  assert.match(table.foe, /477\.png$/);
+  await page.click('#leave');
+  const back = await page.evaluate(() => ({ lobby: !document.querySelector('#lobby').hidden, story: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden }));
+  assert.deepEqual(back, { lobby: true, story: false, tracker: false });
+  assert.deepEqual(errors, []);
+});
+
+test('Story: the contract keeps the gamertag, refuses Giratina, and the chair counts', async t => {
+  const { page, errors } = await openStory(t);
+  await page.evaluate(() => { window.__signed = window.__shotgunStory.scene('contract', { name: 'LEVAS' }); });
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.__signed), 'LEVAS');
+  await page.evaluate(() => { window.__chair = 0; window.__signed = window.__shotgunStory.scene('contract', { name: 'LEVAS', onChair: n => { window.__chair = n; } }); });
+  for (let k = 0; k < 3; k++) { await page.mouse.click(80, 453); await new Promise(done => setTimeout(done, 80)); }
+  assert.equal(await page.evaluate(() => window.__chair), 3);
+  await page.keyboard.type('giratina');
+  await page.keyboard.press('Enter');
+  await new Promise(done => setTimeout(done, 300));
+  assert.equal(await page.evaluate(() => typeof window.__signed.then), 'function');
+  const pending = await page.evaluate(() => Promise.race([window.__signed, new Promise(done => setTimeout(() => done('still open'), 200))]));
+  assert.equal(pending, 'still open', 'the contract stays open after NO.');
+  await page.keyboard.type('ash7');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.__signed), 'ASH7');
+  assert.deepEqual(errors, []);
+});
+
+test('Story: every scene plays and a click skips it', async t => {
+  const { page, errors } = await openStory(t);
+  for (const name of ['revive', 'cord', 'card', 'rift', 'gate', 'transform', 'stats']) {
+    const ended = await page.evaluate(name => {
+      const opts = { name: 'LEVAS', rows: [['TIME', '1:00']] };
+      const done = window.__shotgunStory.scene(name, opts);
+      return new Promise(resolve => setTimeout(() => {
+        const canvas = document.querySelector('#cine'), r = canvas.getBoundingClientRect();
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
+        Promise.race([done.then(() => 'ended'), new Promise(ok => setTimeout(() => ok('stuck'), 4000))]).then(resolve);
+      }, 1700));
+    }, name);
+    assert.equal(ended, 'ended', name + ' ends on a click');
+  }
+  assert.deepEqual(errors, []);
+});
