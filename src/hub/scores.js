@@ -137,10 +137,6 @@ export const HIGH_SCORE_GAMES = [
     metric: "area", min: 1, max: 100,
     when: snapshot => snapshot.finished === true
   }),
-  highScore("snow-rider", "Snow Rider", "m", {
-    metric: "metres", min: 1, max: 100000,
-    when: snapshot => snapshot.finished === true
-  }),
   highScore("puzzle-box", "Puzzle Drawer", "puzzles", {
     metric: "solved", min: 1, max: 500,
     when: snapshot => snapshot.solved > 0

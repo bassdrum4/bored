@@ -259,11 +259,6 @@
     "better": "high",
     "max_value": 9999
   },
-  "snow-rider": {
-    "label": "Metres down the slope",
-    "better": "high",
-    "max_value": 100000
-  },
   "solitaire": {
     "label": "Seconds to clear all 52 cards",
     "better": "low",

@@ -6,7 +6,6 @@ const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ..
 export const DISCOVERY = {
   "water-sort": info('2–8 min', 'Relaxing', ['Mouse', 'Touch'], { quick: true }),
   "paper-io": info('1–4 min', 'Competitive', ['Keyboard', 'Mouse', 'Touch'], { quick: true }),
-  "snow-rider": info('1–5 min', 'Competitive', ['Keyboard', 'Touch'], { quick: true }),
   "puzzle-box": info('3–20 min', 'Focused', ['Keyboard', 'Mouse', 'Touch']),
   "mancala": info('5–12 min', 'Turn-based', ['Mouse', 'Touch'], { quick: true, players: '1 vs CPU or 2 local' }),
   "reversi": info('5–12 min', 'Turn-based', ['Mouse', 'Touch'], { quick: true, players: '1 vs CPU or 2 local' }),
@@ -119,7 +118,7 @@ export function inCollection(slug, collection) {
 // A newly scaffolded game starts with an SVG placeholder and is listed here
 // until a real capture replaces it. F-14 and Klang use self-hosted illustrated
 // SVG previews; Risk keeps its existing SVG preview.
-export const PREVIEW_FALLBACKS = {"thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "snow-rider": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
+export const PREVIEW_FALLBACKS = {"thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
   ORDER.filter(([slug]) => !EXTERNS[slug] || PREVIEW_FALLBACKS[slug]).map(([slug]) => [slug, previewUrl(slug)]));
