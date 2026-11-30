@@ -18,6 +18,7 @@ import { readWallet, writeWallet, walletBalance, walletTrophies, walletTrophyLis
 import { gachaState, collectorState, setBuddy, skinById, mon, lineOf } from './gacha.js';
 import { tdState, STAGES } from './td.js';
 import { rouletteGames, rouletteStreak, rouletteWonOn, ROULETTE } from './roulette.js';
+import { magmaGames, magmaStreak } from './magma.js';
 import { getHandle, hasIdentity } from './backend.js';
 import { buddyPicture } from './buddy-picture.js';
 import { readSecrets } from './secrets.js';
@@ -165,6 +166,15 @@ export function readPokeProgress(today = dailyDate()) {
     streak: Math.max(rouletteStreak(wallet, 'normal').best, rouletteStreak(wallet, 'hard').best),
     capLeft: Math.max(0, ROULETTE.dailyCap - Math.max(0, rouletteWonOn(wallet, today)))
   };
+  // Magma Storm Quick Play. Its cap is the same casino cap as Shotgun Roulette's.
+  const magmaPlayed = magmaGames(wallet);
+  const magma = {
+    present: magmaPlayed.length > 0,
+    normal: magmaPlayed.filter(g => g.mode === 'normal' && g.won).length,
+    hard: magmaPlayed.filter(g => g.mode === 'hard' && g.won).length,
+    streak: Math.max(magmaStreak(wallet, 'normal').best, magmaStreak(wallet, 'hard').best),
+    capLeft: roulette.capLeft
+  };
   const gachaOwned = gacha ? gacha.owned : [];
   const fullDex = collector ? collector.owned : [];
   const species = new Set([...idle.species, ...speciesOf(gachaOwned), ...speciesOf(fullDex)]);
@@ -178,7 +188,7 @@ export function readPokeProgress(today = dailyDate()) {
     today, active,
     wallet: { tokens: balance.chips || 0, coins: balance.coins || 0, vouchers, dust: balance.dust || 0 },
     buddy: gacha ? gacha.buddy : null,
-    idle, doku, relic, roulette, gachaState: gacha, collector, equipped, td,
+    idle, doku, relic, roulette, magma, gachaState: gacha, collector, equipped, td,
     trophyList: (() => { try { return walletTrophyList(wallet, today); } catch { return []; } })(),
     gacha: active && gacha ? {
       collection: collector ? collector.count : 0, total: collector ? collector.total : 0,
@@ -253,7 +263,8 @@ const GAME_WORDS = {
   pokedoku: /pok[eé]doku|inverse doku|shiny hunt/i,
   'poke-gacha': /pok[eé] ?gacha|pok[eé] ?td|tower defen[cs]e|team rocket|collector/i,
   'shotgun-roulette': /shotgun roulette|roulette|giratina/i,
-  'relic-song': /relic song|meloetta/i
+  'relic-song': /relic song|meloetta/i,
+  'magma-storm': /magma storm|heatran/i
 };
 // Entries that would name or point at a secret stay off this page; the full changelog still has them.
 const SPOILERS = /secret|hidden|easter|egg hunt|year 3|the thaw|penguin|dealer|origin forme/i;
@@ -283,7 +294,8 @@ const GAME_LOOK = {
   pokedoku: { accent: 'doku', type: 'Water', line: 'Three new puzzles every day.', tone: 'bright' },
   'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch a squad and hold off Team Rocket.', tone: 'bright' },
   'shotgun-roulette': { accent: 'roulette', type: 'Ghost', line: 'Bet tokens against Giratina.', tone: 'dark' },
-  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from its gyms.', tone: 'dark' }
+  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from its gyms.', tone: 'dark' },
+  'magma-storm': { accent: 'magma', type: 'Fire', line: 'Keep the fire off your shrine. Bet tokens against Heatran.', tone: 'dark' }
 };
 const DOKU_NAMES = { doku: 'Pokédoku', inverse: 'Inverse Doku', shiny: 'Shiny Hunt' };
 const DASH = '-';
@@ -506,6 +518,10 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
           ['Best rank', p.relic.rank],
           ['Hidden tracks', p.relic.present ? tracks.filter(s => s.found).length + ' of ' + tracks.length : null]];
       }
+      case 'magma-storm': return [
+        ['Wins', p.magma.present ? p.magma.normal + ' / ' + p.magma.hard : null, p.magma.present ? 'Normal / Hard' : null],
+        ['Best streak', p.magma.present ? num(p.magma.streak) : null],
+        ['Cap left today', p.magma.present ? num(p.magma.capLeft) : null, p.magma.present ? 'tokens, shared' : null]];
       default: return [];
     }
   }

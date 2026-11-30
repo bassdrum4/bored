@@ -20,6 +20,7 @@ import { readWallet, writeWallet, mergeWallet, walletBalance, spendFrom, grantOn
 import { dailyDate } from '../daily.js';
 import { request, freshSession, hasIdentity, getHandle, ANON_TOKEN } from './backend.js';
 import { recordBest } from './scores.js';
+import { casinoDailyNet } from './casino.js';
 import { storedBuddy } from './gacha.js';
 import { writeStored } from './store.js';
 
@@ -53,7 +54,7 @@ const betUnit = entry => entry && entry.g ? (entry.g.chips < 0 ? 'chips' : entry
 
 /** Net profit on one day: payouts less bets, losses included. This is what the daily cap counts. */
 export function rouletteWonOn(wallet, day) {
-  return rouletteGames(wallet).filter(game => game.day === day).reduce((total, game) => total + game.profit, 0);
+  return casinoDailyNet(wallet, day); // the shared casino cap: Shotgun Roulette + Magma Storm Quick Play (src/hub/casino.js)
 }
 
 /** Wins in a row in one mode: the current run and the best ever. */

@@ -87,7 +87,7 @@ begin
     from shotgun_roulette_scores where user_id = uid and created_at >= day_start;
   if day_rows >= 200 then raise exception 'too many games today'; end if;
   -- Net: losses earlier in the day make room, as they do in the wallet.
-  if p_coins_won > 0 and day_total + p_coins_won > 3000 then raise exception 'over the daily win cap'; end if;
+  if p_coins_won > 0 and public.casino_daily_net(uid) + p_coins_won > 3000 then raise exception 'over the daily win cap'; end if; -- shared with Magma Storm: sql/casino_cap.sql
 
   select count(*) into mode_rows from shotgun_roulette_scores where user_id = uid and mode = p_mode;
   if p_best_streak > mode_rows + 1 then raise exception 'best_streak is out of range'; end if;

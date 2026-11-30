@@ -4,6 +4,7 @@
 :root{
   --pc-idle:#2f7d6d; --pc-doku:#3b63a6; --pc-gacha:#b0841c; --pc-roulette:#6b4f94;
   --pc-relic:#4f8a3c; --pc-relic-to:#c8742c;
+  --pc-magma:#9a4a2e;
   --pc-pad:#f3e6df; --pc-pad-ring:#e7d3c9; --pc-lift:rgba(25,23,19,.12);
   /* The 18 type colours (--t-*) live in buddy-picture.css: the header and the board use them too. */
 }
@@ -109,6 +110,7 @@ body[data-bored-view="poke"] .intro-row{display:none}
 .pc-tile[data-accent="doku"]{--accent:var(--pc-doku)}
 .pc-tile[data-accent="gacha"]{--accent:var(--pc-gacha)}
 .pc-tile[data-accent="roulette"]{--accent:var(--pc-roulette)}
+.pc-tile[data-accent="magma"]{--accent:var(--pc-magma)}
 .pc-tile[data-accent="relic"]{--accent:var(--pc-relic);--accent-end:var(--pc-relic-to)}
 .pc-tile:hover,.pc-tile:focus-within{transform:translateY(-3px);border-color:color-mix(in srgb,var(--accent) 55%,var(--rule));box-shadow:0 10px 22px -12px var(--shadow)}
 /* The five previews as one set: the same 8:5 frame and top-centred crop, colour evened out by tone (bright boards

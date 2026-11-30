@@ -144,6 +144,15 @@ export const HIGH_SCORE_GAMES = [
     // Say in the console when this board posts, is refused, or has no rule yet.
     logPosts: true
   }),
+  // Magma Storm, the same board as Shotgun Roulette's: biggest profit from one real,
+  // won game. Sandboxed too, so src/hub/magma.js posts it when it pays the win.
+  // 1,000 is a 500 bet at 3x on Hard.
+  highScore("magma-storm", "Magma Storm", "tokens", {
+    metric: "profit", min: 1, max: 1000,
+    when: snapshot => snapshot.real === true && snapshot.won === true,
+    format: value => "+" + Math.round(value).toLocaleString("en-US"),
+    logPosts: true
+  }),
   // Crossword ranks the clock on the day's grid. Two archive puzzles are not
   // the same test — a random Wednesday is nothing like a Sunday — so only a
   // solved daily posts, and anything under a minute is not a solve. The clock

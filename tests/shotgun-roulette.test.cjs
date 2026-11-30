@@ -19,10 +19,11 @@ const daily = moduleUnderTest('src/daily.js', ['dailyDate', 'dailyStreak', 'seed
 const rewards = moduleUnderTest('src/hub/rewards.js',
   ['mergeWallet', 'walletBalance', 'spendFrom', 'grantOnce', 'readWallet', 'writeWallet'],
   { ...daily, readStored: () => null, writeStored: () => true, readStoredPrefix: () => ({}) });
+const casino = moduleUnderTest('src/hub/casino.js', ['casinoDailyNet'], rewards);
 const roulette = moduleUnderTest('src/hub/roulette.js',
   ['ROULETTE', 'rouletteGames', 'rouletteWonOn', 'rouletteStreak', 'placeRouletteBet', 'settleRouletteWin',
    'STORY', 'storyPayout', 'cleanStorySave', 'storyState', 'saveStory', 'finishStory', 'placeDonBet', 'cashOutDon', 'donBank', 'createRouletteBridge'],
-  { ...daily, ...rewards, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
+  { ...daily, ...rewards, ...casino, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
     getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true });
 const { placeRouletteBet, settleRouletteWin, rouletteWonOn, rouletteStreak, rouletteGames } = roulette;
 const dailyToday = () => daily.dailyDate();
@@ -132,6 +133,7 @@ test('the SQL creates the board and refuses impossible scores', async () => {
     insert into auth.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
     insert into public.profiles values ('00000000-0000-0000-0000-000000000001', 'gira_fan');
   `);
+  await db.exec(fs.readFileSync(path.join(root, 'sql/casino_cap.sql'), 'utf8')); // the shared cap the submit calls
   await db.exec(fs.readFileSync(path.join(root, 'sql/shotgun_roulette.sql'), 'utf8'));
   await db.exec(fs.readFileSync(path.join(root, 'sql/shotgun_roulette.sql'), 'utf8')); // safe to run twice
   const as = uid => db.exec(`select set_config('test.uid', '${uid}', false)`);
@@ -248,7 +250,7 @@ test('Double or Nothing doubles once a round up to 16x, pays once, and stays out
 test('the bridge counts Double or Nothing rounds itself and only after a Story clear', async () => {
   let stored = funded(1000);
   const bridge = moduleUnderTest('src/hub/roulette.js', ['createRouletteBridge'], {
-    ...daily, ...rewards, readWallet: () => stored, writeWallet: w => { stored = w; },
+    ...daily, ...rewards, ...casino, readWallet: () => stored, writeWallet: w => { stored = w; },
     request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
     getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true
   }).createRouletteBridge({ log: () => {} });
