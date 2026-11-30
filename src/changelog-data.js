@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1219,
+  "count": 1220,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"123ed2e6","date":"2026-11-30","author":"bassdrum4","subject":"Cover the Poké Center's card in the trusted scope and guard the SP grant"},
   {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
   {"sha":"5690f53d","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: the island campaign lands unscored"},
   {"sha":"756a60c2","date":"2026-11-30","author":"Claude","subject":"Prof Penguin: personal name style and grant-only SP skin for PenguinV360"},
