@@ -361,40 +361,41 @@ test('Story: the lobby, a stage table with its pieces, and leaving it', async t 
   assert.ok(lobby.bottom <= 720, 'the Story cards fit in the frame');
   await page.evaluate(() => { window.__shotgunStory.stage(2); });
   await page.waitForFunction(() => window.__shotgunStory.state().stage === 2);
-  const table = await page.evaluate(() => ({
-    body: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden,
-    now: document.querySelector('#tracker .stop.now') && [...document.querySelectorAll('#tracker .stop')].indexOf(document.querySelector('#tracker .stop.now')),
-    chair: !document.querySelector('#schair').hidden, hat: !document.querySelector('#pchair').hidden,
-    foe: document.querySelector('#dealer-img').src, watcher: !document.querySelector('#watcher').hidden, label: document.querySelector('#foe-label').textContent,
-    shoot: document.querySelector('#shoot-foe').textContent,
-    giratina: [...document.querySelectorAll('#hud button, #info, #log, #round-label')].some(node => /Giratina/.test(node.textContent)),
-    seen: (() => { const r = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
-      return r.width > f.width * 2 && getComputedStyle(document.querySelector('#watcher img')).opacity > 0.3; })(),
-    // The 3D chair when WebGL is up (the CSS chair stays hidden under it), the CSS chair when it isn't; either way one chair.
-    drawn: (() => { const on = document.body.classList.contains('chair3d-on'), css = getComputedStyle(document.querySelector('#schair')).visibility === 'visible';
-      return on !== css && on === !document.querySelector('#chair3d').hidden; })(),
-    items: [...document.querySelectorAll('#log p')].some(p => /^(You|Dusknoir): [A-Z][^:]*\.$/.test(p.textContent))
-  }));
-  assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir',
-    shoot: 'Shoot Dusknoir', giratina: false, seen: true, drawn: true, items: true });
-  assert.match(table.foe, /477\.png$/);
-  // The chair's hitbox is the 3D chair: find a point on it and click; the story chair answers.
-  await page.waitForFunction(() => window.__chair && (window.__chair.ok || document.body.classList.contains('story')));
-  const spot = await page.evaluate(() => {
-    if (!window.__chair.ok) return null;
-    const r = document.querySelector('#chair3d').getBoundingClientRect();
-    for (let fy = 0.3; fy < 0.9; fy += 0.04) for (let fx = 0.15; fx < 0.85; fx += 0.04) {
-      const e = { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
-      if (window.__chair.hits(e) && document.elementFromPoint(e.clientX, e.clientY).closest('#scene') && !document.elementFromPoint(e.clientX, e.clientY).closest('.table, button')) return [e.clientX, e.clientY];
-    }
-    return 'miss';
+  // The 3D room when WebGL is up (the multiplayer room's renderer), the flat table when it isn't: the same pieces either way.
+  const gl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl'));
+  if (gl) await page.waitForFunction(() => window.__shotgunStory.state().r3);
+  const table = await page.evaluate(() => {
+    const r3 = document.body.classList.contains('r3sp'), d = r3 ? window.__r3dbg() : null;
+    return {
+      body: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden,
+      now: document.querySelector('#tracker .stop.now') && [...document.querySelectorAll('#tracker .stop')].indexOf(document.querySelector('#tracker .stop.now')),
+      chair: !document.querySelector('#schair').hidden, hat: !document.querySelector('#pchair').hidden,
+      foe: document.querySelector('#dealer-img').src, watcher: !document.querySelector('#watcher').hidden, label: document.querySelector('#foe-label').textContent,
+      shoot: document.querySelector('#shoot-foe').textContent,
+      giratina: [...document.querySelectorAll('#hud button, #info, #log, #round-label, #sp-status')].some(node => /Giratina/.test(node.textContent)),
+      // Giratina watches from the dark behind the opponent; the chair, the rules, the tracker and the Revive machine stand in the room.
+      seen: r3 ? d.host === 'watch' && d.giratina : (() => { const w = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
+        return w.width > f.width * 2 && getComputedStyle(document.querySelector('#watcher img')).opacity > 0.3; })(),
+      props: r3 ? d.chair && !d.hat && d.rules && d.tracker && d.revive : getComputedStyle(document.querySelector('#schair')).visibility === 'visible',
+      // The web shoot buttons are gone in the 3D room: the gun and the seats are clicked instead.
+      buttons: r3 ? getComputedStyle(document.querySelector('#choices')).display : 'none',
+      items: [...document.querySelectorAll('#log p')].some(p => /^(You|Dusknoir): [A-Z][^:]*\.$/.test(p.textContent)),
+      r3
+    };
   });
-  assert.notEqual(spot, 'miss', 'the 3D chair can be hit');
-  if (spot) {
-    await page.mouse.click(spot[0], spot[1]);
+  assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir',
+    shoot: 'Shoot Dusknoir', giratina: false, seen: true, props: true, buttons: 'none', items: true, r3: gl });
+  assert.match(table.foe, /477\.png$/);
+  // The chair's hitbox is the 3D chair: click it and the story chair answers.
+  if (gl) {
+    const at = await page.evaluate(() => window.__r3points());
+    await page.mouse.click(at.chair[0], at.chair[1]);
     assert.match(await page.$eval('#caption', n => n.hidden ? '' : n.textContent), /SEAT IS TAKEN/);
+    await page.mouse.click(at.rules[0], at.rules[1]);
+    assert.equal(await page.$eval('#rules-sheet', n => !n.hidden), true, 'the rules paper opens the rules');
+    await page.evaluate(() => { document.querySelector('#rules-sheet').hidden = true; });
   }
-  await page.click('#leave');
+  await page.click(gl ? '#sp-leave' : '#leave');
   const back = await page.evaluate(() => ({ lobby: !document.querySelector('#lobby').hidden, story: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden }));
   assert.deepEqual(back, { lobby: true, story: false, tracker: false });
   assert.deepEqual((await shown()).views, ['view-story'], 'leaving a stage comes back to the Story view');
@@ -436,5 +437,143 @@ test('Story: every scene plays and a click skips it', async t => {
     }, name);
     assert.equal(ended, 'ended', name + ' ends on a click');
   }
+  assert.deepEqual(errors, []);
+});
+
+/* ── Single player in the 3D room (R3, the multiplayer room's renderer) ──────── */
+// `init` runs before the page's own scripts: no WebGL, a Poké Idle flag, a stand-in for the live room.
+async function openRoom(t, init, arg) {
+  assert.ok(chrome, 'Set CHROME_PATH to run browser verification');
+  const site = await serve(path.join(root, 'src'));
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+  t.after(async () => { await browser.close(); await site.close(); });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  page.setDefaultTimeout(30000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  if (init) await page.evaluateOnNewDocument(init, arg);
+  await page.goto(site.origin + '/games/content/shotgun-roulette.html');
+  await page.waitForFunction(() => window.__shotgunStory);
+  const gl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl'));
+  return { page, errors, gl };
+}
+const startTest = async (page, mode = 'normal') => {
+  await page.click('#pick-quick');
+  await page.click('input[name="test-mode"][value="' + mode + '"]');
+  await page.click('#test-start');
+};
+const myTurn = page => page.waitForFunction(() => window.__shotgunStory.state().mine || !document.querySelector('#result').hidden);
+
+test('3D room: a test game is played by clicking the gun, the items and the seats', async t => {
+  const { page, errors, gl } = await openRoom(t);
+  if (!gl) return t.skip('no WebGL in this browser');
+  await startTest(page);
+  await page.waitForFunction(() => window.__shotgunStory.state().r3);
+  await myTurn(page);
+  // The web buttons are gone; the room's top bar and the terminal log are up; one item line a side a load.
+  const ui = await page.evaluate(() => ({ choices: getComputedStyle(document.querySelector('#choices')).display, top: !document.querySelector('#sp-top').hidden,
+    lines: [...document.querySelectorAll('#log p')].filter(p => /^(You|Giratina): [A-Z]/.test(p.textContent)).length }));
+  assert.equal(ui.choices, 'none');
+  assert.equal(ui.top, true);
+  assert.ok(ui.lines >= 1 && ui.lines <= 2, 'one line per side per load');
+  let at = await page.evaluate(() => window.__r3points());
+  const box = at.items.findIndex(Boolean);
+  if (box >= 0) {
+    await page.mouse.move(...at.items[box]);
+    await page.waitForFunction(() => !document.querySelector('#tip').hidden);
+    await page.mouse.click(...at.items[box]);
+    await myTurn(page);
+    at = await page.evaluate(() => window.__r3points());
+  }
+  await page.mouse.click(...at.gun);
+  assert.equal(await page.evaluate(() => window.__shotgunStory.state().holding), true, 'clicking the gun picks it up');
+  await page.mouse.click(at.gun[0], at.gun[1], { button: 'right' });
+  assert.equal(await page.evaluate(() => window.__shotgunStory.state().holding), false, 'a right-click puts it down');
+  await page.mouse.click(...at.gun);
+  await page.mouse.move(...at.foe);
+  assert.equal(await page.$eval('#say', n => n.textContent), 'Shoot Giratina.');
+  await page.mouse.click(...at.foe);
+  await page.waitForFunction(() => [...document.querySelectorAll('#log p')].some(p => p.textContent === 'You aim at Giratina...'));
+  await myTurn(page);
+  if (await page.$eval('#result', n => n.hidden)) {
+    at = await page.evaluate(() => window.__r3points());
+    await page.mouse.click(...at.gun);
+    await page.mouse.click(...at.me);
+    await page.waitForFunction(() => [...document.querySelectorAll('#log p')].some(p => p.textContent === 'You point the gun at yourself...'));
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('3D room: Hard brings the Griseous Orbs; Penguin\'s hat sits on the chair and its note opens', async t => {
+  const { page, errors, gl } = await openRoom(t, () => localStorage.setItem('bored.poke-idle.roulette.v1', JSON.stringify({ hat: 1 })));
+  if (!gl) return t.skip('no WebGL in this browser');
+  await startTest(page, 'hard');
+  await page.waitForFunction(() => window.__shotgunStory.state().r3);
+  await myTurn(page);
+  const d = await page.evaluate(() => window.__r3dbg());
+  assert.ok(d.orbs >= 1, 'an orb orbits Origin Giratina');
+  assert.equal(d.chair && d.hat, true, 'the chair, with the hat on it');
+  assert.equal(d.host, null, 'nobody hosts behind the opponent in Quick Play');
+  const at = await page.evaluate(() => window.__r3points());
+  await page.mouse.click(...at.chair);
+  assert.match(await page.$eval('#pnote', n => n.hidden ? '' : n.textContent), /rematch/);
+  assert.deepEqual(errors, []);
+});
+
+test('3D room: stage IV cuts the Revive cord, then Giratina comes forward into the seat', async t => {
+  const { page, errors, gl } = await openRoom(t);
+  if (!gl) return t.skip('no WebGL in this browser');
+  await page.evaluate(() => { window.__shotgunStory.ladder(3); });
+  await page.waitForFunction(() => window.__r3dbg() && window.__r3dbg().revive);
+  assert.match(await page.$eval('#caption', n => n.textContent), /NO MORE REVIVES/);
+  await page.waitForFunction(() => window.__r3dbg().host === 'forward');
+  await page.waitForFunction(() => window.__shotgunStory.state().stage === 3 && window.__shotgunStory.state().r3);
+  const d = await page.evaluate(() => window.__r3dbg());
+  assert.equal(d.host, null, 'Giratina left the dark');
+  assert.equal(d.revive, true, 'the machine stands, its cord cut');
+  assert.deepEqual(await page.evaluate(() => window.__shotgunStory.state().hp), [5, 6]);
+  assert.deepEqual(errors, []);
+});
+
+test('3D room: a Double or Nothing round against Origin Giratina', async t => {
+  const { page, errors, gl } = await openRoom(t);
+  if (!gl) return t.skip('no WebGL in this browser');
+  await page.evaluate(() => { window.__shotgunStory.don(); });
+  await page.waitForFunction(() => window.__shotgunStory.state().r3);
+  await myTurn(page);
+  const d = await page.evaluate(() => window.__r3dbg());
+  assert.ok(d.orbs >= 1);
+  assert.equal(d.revive || d.tracker || d.host !== null, false, 'no story props at the Double or Nothing table');
+  assert.equal(await page.$eval('#don-bank', n => !n.hidden), true);
+  assert.deepEqual(errors, []);
+});
+
+test('no WebGL: the flat table and its buttons, as before', async t => {
+  const { page, errors } = await openRoom(t, () => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, opts) { return /webgl/.test(type) ? null : get.call(this, type, opts); };
+  });
+  await startTest(page);
+  await myTurn(page);
+  assert.equal(await page.evaluate(() => document.body.classList.contains('r3sp') || !document.querySelector('#sp-3d').hidden), false);
+  await page.click('#gun');
+  assert.equal(await page.$eval('#choices', n => !n.hidden), true, 'Shoot buttons on the flat table');
+  await page.click('#shoot-foe');
+  await page.waitForFunction(() => [...document.querySelectorAll('#log p')].some(p => p.textContent === 'You aim at Giratina...'));
+  assert.deepEqual(errors, []);
+});
+
+test('multiplayer keeps its room: 4 boxes a side, Origin Giratina hosting', async t => {
+  const { page, errors, gl } = await openRoom(t, () => {
+    const seats = [{ handle: 'LEVAS' }, { handle: 'Mira' }];
+    window.__boredLive = { call: async op => op === 'hello' ? { host: true, game: { status: 'active', me: 0, start: { seats, options: { seed: 4242, map: 'r1-h3-t30' } } }, actions: [] } : {}, on: () => {} };
+  });
+  if (!gl) return t.skip('no WebGL in this browser');
+  await page.waitForFunction(() => document.body.classList.contains('r3') && window.__r3dbg());
+  const d = await page.evaluate(() => window.__r3dbg());
+  assert.equal(d.host, 'host');
+  assert.equal(d.chair || d.tracker || d.revive || d.rules, false);
+  assert.equal(await page.evaluate(() => document.querySelector('#sp-3d').hidden), true);
   assert.deepEqual(errors, []);
 });
