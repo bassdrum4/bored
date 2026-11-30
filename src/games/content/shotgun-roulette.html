@@ -312,20 +312,21 @@
   .island.don { border-top: 3px solid #8f8a60 }
   .island.don:disabled { opacity: .45 }
   /* Giratina in the dark, big and barely there, behind the ghost at the table. */
-  .watcher { position: absolute; left: 50%; top: -70px; width: 660px; height: 660px; margin-left: -330px; pointer-events: none;
-             transition: transform 2.2s cubic-bezier(.4,0,.2,1), opacity 2.2s, top 2.2s; animation: bob 9s ease-in-out infinite }
+  .watcher { position: absolute; left: 50%; top: -200px; width: 960px; height: 960px; margin-left: -480px; pointer-events: none;
+             transition: transform 2.2s cubic-bezier(.4,0,.2,1), opacity 2.2s, top 2.2s; animation: watch 14s ease-in-out infinite }
   .watcher[hidden] { display: none }
-  .watcher img { width: 100%; height: 100%; object-fit: contain; opacity: .34; filter: brightness(.5) saturate(.55); transition: opacity 2.2s, filter 2.2s }
-  .watcher.forward { top: 12px; transform: scale(.5) }
-  .watcher.forward img { opacity: 1; filter: brightness(.82) }
+  /* Mostly shadow: a dark silhouette with just enough of its red and gold to read, fading out toward the table. */
+  .watcher img { width: 100%; height: 100%; object-fit: contain; opacity: .9; filter: brightness(.36) saturate(.42) contrast(1.2);
+                 -webkit-mask-image: linear-gradient(#000 40%, #0008 52%, transparent 62%); mask-image: linear-gradient(#000 40%, #0008 52%, transparent 62%);
+                 transition: opacity 2.2s, filter 2.2s }
+  @keyframes watch { 0%, 100% { transform: translate(0, 0) } 30% { transform: translate(-14px, 12px) } 65% { transform: translate(10px, 20px) } }
+  .watcher.forward { top: -303px; transform: scale(.344); animation: none }
+  .watcher.forward img { opacity: 1; filter: brightness(.82); -webkit-mask-image: none; mask-image: none }
   /* The chair beside the table in Story: empty, frosted, no hat. */
   .schair { position: absolute; left: 34px; top: 372px; width: 112px; height: 170px; z-index: 3; border: 0; background: none; padding: 0; cursor: default }
   .schair[hidden] { display: none }
-  .schair .back { position: absolute; left: 22px; top: 52px; width: 68px; height: 74px; border: 3px solid #4a3a2e; border-bottom: 0; border-radius: 6px 6px 0 0; background: #2a201a }
-  .schair .seat { position: absolute; left: 14px; top: 122px; width: 84px; height: 12px; background: #4a3a2e; border-radius: 2px }
-  .schair .legs { position: absolute; left: 20px; top: 134px; width: 72px; height: 34px; border-left: 5px solid #3a2c22; border-right: 5px solid #3a2c22 }
-  .schair .frost { position: absolute; left: 26px; top: 56px; width: 40px; height: 5px; background: #bfb38c; opacity: .55; box-shadow: 8px 14px 0 -1px #bfb38c88, 22px 34px 0 -1px #bfb38c66 }
-  .schair .frost.b { left: 18px; top: 120px; width: 60px; height: 3px; box-shadow: none; opacity: .5 }
+  .schair { left: 18px; top: 352px; width: 128px; height: 192px }
+  .schair canvas { display: block; width: 128px; height: 192px; image-rendering: pixelated }
   /* Destiny Bond's thread: faint, drifting, the same dusty purple as the haze. */
   .thread, .thread svg { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2 }
   .thread[hidden] { display: none }
@@ -579,6 +580,8 @@
 <div class="stage" id="stage">
   <div class="scene" id="scene">
     <div class="haze"></div>
+    <!-- Story: Giratina watches from the dark behind the ghost at the table, until the last stage. -->
+    <div class="watcher" id="watcher" hidden><img id="watcher-img" alt="" width="96" height="96"></div>
 
     <!-- Cables and two stage lights, drawn here: nothing borrowed. -->
     <svg class="rig" viewBox="0 0 1280 300" aria-hidden="true">
@@ -602,11 +605,9 @@
       </g>
     </svg>
 
-    <!-- Story: Giratina watches from the dark behind the ghost at the table, until the last stage. -->
-    <div class="watcher" id="watcher" hidden><img id="watcher-img" alt="" width="96" height="96"></div>
     <div class="dealer away" id="dealer"><img id="dealer-img" alt="Giratina" width="84" height="84"></div>
     <!-- Story's chair: empty and frosted, no hat. -->
-    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="frost"></span><span class="frost b"></span></button>
+    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><canvas id="schair-art" width="64" height="96"></canvas></button>
     <!-- Destiny Bond: a faint thread from Dusknoir to your seat while it sits on 1 HP. -->
     <div class="thread" id="thread" aria-hidden="true" hidden><svg viewBox="0 0 1280 720"><path id="thread-path" d="M560 190 C 470 300, 380 330, 330 470 S 250 640, 200 720"/></svg></div>
     <!-- Prof Penguin's chair and hat (placeholder art in CSS, see .pchair) -->
@@ -1266,7 +1267,7 @@ const fx = {
 function begin(mode, test, bet = 0, betId = null, cfg = null) {
   g = { id: ++run, mode, test, bet, betId, hard: mode === "hard" || !!(cfg && cfg.hard), cfg, foeName: cfg ? cfg.name : "Giratina", round: 0, wins: [0, 0],
         stats: { f: 0, e: 0, p: 0, w: 0, b: 0 },
-        s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false };
+        s: [fighter("You"), fighter(cfg ? cfg.name : "Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false };
   if (!cfg) lastStart = { mode, test, bet };
   $("#lobby").hidden = true;
   $("#hud").hidden = false;
@@ -1281,6 +1282,7 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   $("#dealer-img").src = SPRITE_DIR + (cfg ? cfg.sprite : MODES[mode].sprite) + ".png";
   $("#dealer-img").alt = g.foeName;
   $("#foe-label").textContent = g.foeName;
+  $("#shoot-foe").textContent = "Shoot " + g.foeName;
   $("#dealer").classList.remove("away", "vanished");
   if (!cfg) log(test ? "Test game against " + MODES[mode].name + ". No tokens are on the table." : "You bet " + bet.toLocaleString("en-US") + " tokens against " + MODES[mode].name + ".", "you");
   if (g.hard) log("Origin Giratina is in its own world: Shadow Force and the Griseous Orb are on.", "status");
@@ -1304,7 +1306,7 @@ function setupRound() {
   g.prevHp = [g.s[YOU].hp, g.s[FOE].hp];
   g.loads = 0;
   g.lieAt = c && c.gimmick === "prankster" ? rand(1, 2) : 0;
-  log((c ? (c.kind === "don" ? "Round " + g.round + ". " : FN() + ". ") : "Round " + g.round + ". ") + hp + " HP each" +
+  log((c ? (c.kind === "don" ? "Round " + g.round + ". " : FN() + ". ") : "Round " + g.round + ". ") + (c && c.foeHp ? "You " + hp + " HP, " + FN() + " " + (hp + c.foeHp) + " HP" : hp + " HP each") +
     (extra ? ", and Giratina draws 1 extra max HP from the Distortion World." : c && c.kind === "don" ? ", " + c.items + (c.items === 1 ? " item" : " items") + " a load." : ".") +
     " You go first.", "round");
   g.firstLoad = true;
@@ -1434,7 +1436,7 @@ function reload() {
   deal(FOE, c ? c.items + (c.bonus === "every" || (c.bonus === "first" && g.firstLoad) ? 1 : 0) : g.hard || g.firstLoad ? 3 : 2);
   g.firstLoad = false;
   // The Griseous Orb sits apart from the 8 item boxes, so it never takes one.
-  if (g.hard || (c && c.orb)) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
+  if (g.hard || (c && c.orb)) { g.s[FOE].orbs++; log(FN() + " gets a Griseous Orb."); }
   const game = g;
   if (!game.sim) game.loading = fx.load().then(() => { if (g === game) { game.loading = null; render(); storyEvent("load"); } });
 }
@@ -1474,7 +1476,7 @@ async function beginTurn() {
     hint(FN() + " is thinking...");
     if (shadowRoll()) {
       me.hidden = true;
-      log("Giratina used Shadow Force and vanished! Your shots miss until its next turn.", "status");
+      log(FN() + " used Shadow Force and vanished! Your shots miss until its next turn.", "status");
     }
     render();
     return foeTurn(id);
@@ -1498,7 +1500,7 @@ async function fire(i, atSelf) {
   if (i === YOU) g.stats.f++;
   g.stats.e++;
   if (!live) log("*click* Blank." + (banded ? " The Choice Band is wasted." : ""));
-  else if (missed) { fx.bang(false); log("*BANG* Live, but the shot hits empty air. Giratina is in the Distortion World.", "status"); }
+  else if (missed) { fx.bang(false); log("*BANG* Live, but the shot hits empty air. " + FN() + " is in the Distortion World.", "status"); }
   else {
     fx.bang(target === g.s[FOE]);
     log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : FN() + " loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
@@ -1806,11 +1808,11 @@ async function endRound(winner) {
     if (g.onEnd) g.onEnd(winner === YOU);
     return;
   }
-  log(winner === YOU ? "Giratina fainted! You take round " + g.round + "." : "You fainted. Giratina takes round " + g.round + ".", "round");
+  log(winner === YOU ? FN() + " fainted! You take round " + g.round + "." : "You fainted. " + FN() + " takes round " + g.round + ".", "round");
   render();
   const last = g.wins[winner] === 2;
-  await fx.lightsOut(winner === YOU ? "You take round " + g.round + "." : "Giratina takes round " + g.round + ".",
-    "You " + g.wins[YOU] + ", Giratina " + g.wins[FOE] + (last ? "" : ". Next round."));
+  await fx.lightsOut(winner === YOU ? "You take round " + g.round + "." : FN() + " takes round " + g.round + ".",
+    "You " + g.wins[YOU] + ", " + FN() + " " + g.wins[FOE] + (last ? "" : ". Next round."));
   if (!alive(id)) return;
   if (last) return endGame(winner === YOU);
   startRound();
@@ -2028,7 +2030,7 @@ function render() {
   if (!g || g.sim) return;
   const you = g.s[YOU], foe = g.s[FOE];
   const mine = g.turn === YOU && !g.busy && !g.over && !g.loading;
-  $("#round-label").textContent = !g.cfg ? "Round " + g.round + " of 3. You " + g.wins[YOU] + ", Giratina " + g.wins[FOE] + "."
+  $("#round-label").textContent = !g.cfg ? "Round " + g.round + " of 3. You " + g.wins[YOU] + ", " + FN() + " " + g.wins[FOE] + "."
     : g.cfg.kind === "story" ? "Stage " + ROMAN[g.cfg.stage] + " of IV. " + FN() + "." : "";
   storyRender();
   drawBolts("you", you, YOU);
@@ -2043,7 +2045,7 @@ function render() {
   // Prankster's load shows what Sableye called, not the truth: the tray was the only honest look.
   const called = g.called || g.loaded;
   info.append(el("div", "", called[0] + " live / " + called[1] + " blank loaded"), el("div", "", g.shells.length + " in the gun"));
-  const status = [flags(you) && "You: " + flags(you), flags(foe) && "Giratina: " + flags(foe)].filter(Boolean);
+  const status = [flags(you) && "You: " + flags(you), flags(foe) && FN() + ": " + flags(foe)].filter(Boolean);
   for (const line of status) info.appendChild(el("div", "", line));
   if (you.knows !== null) info.appendChild(el("div", "seen", "Scope Lens: chamber is " + (you.knows ? "live" : "blank")));
 
@@ -4818,6 +4820,80 @@ function storyTable(k) {
   $("#watcher-img").src = SPRITE_DIR + "487.png";
   watcher.hidden = k === 3 || k === "don";
 }
+// Story's empty chair: a few boxes in perspective, flat-shaded by the lamp over the table (up and to the
+// right), then snapped to a wood palette through a 4x4 Bayer dither at 64x96 and scaled 2x without
+// smoothing, so it sits in the room like the table does. Frost on the top rail and the front of the seat.
+function drawStoryChair() {
+  const canvas = $("#schair-art"), W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d");
+  const box = (x0, x1, y0, y1, z0, z1, tone) => ({ x0, x1, y0, y1, z0, z1, tone });
+  const L = .06, parts = [];
+  // Seat front faces the table (+x); the back stands on the far side (-x).
+  for (const [x, z] of [[-.46, -.46], [.46, -.46], [-.46, .46], [.46, .46]]) parts.push(box(x - L, x + L, 0, .9, z - L, z + L, 0));
+  parts.push(box(-.52, .52, .9, 1.02, -.52, .52, 1));
+  for (const z of [-.46, .46]) parts.push(box(-.52, -.4, 1.02, 2.05, z - L, z + L, 0));
+  parts.push(box(-.52, -.4, 1.78, 2.02, -.5, .5, 1));
+  parts.push(box(-.5, -.42, 1.4, 1.52, -.46, .46, 0));
+  parts.push(box(-.53, -.39, 2.02, 2.06, -.4, .3, 2));   // frost on the top rail
+  parts.push(box(-.3, .2, 1.02, 1.035, -.2, .3, 2));     // and a patch on the seat
+  const yaw = -.62, pitch = .36, dist = 6.2, scale = 34, cx = W / 2 + 2, cy = H - 10;
+  // Camera space: +z away from the camera, which sits above the chair looking down by `pitch`.
+  const turn = ([x, y, z]) => {
+    const x1 = x * Math.cos(yaw) - z * Math.sin(yaw), z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
+    return [x1, y * Math.cos(pitch) + z1 * Math.sin(pitch), -y * Math.sin(pitch) + z1 * Math.cos(pitch)];
+  };
+  const view = point => {
+    const [x, y, z] = turn(point), k = dist / (dist + z);
+    return [cx + x * scale * k, cy - y * scale * k, z];
+  };
+  const light = [.55, .75, -.37];
+  const faces = [];
+  for (const b of parts) {
+    const P = (i, j, k) => [i ? b.x1 : b.x0, j ? b.y1 : b.y0, k ? b.z1 : b.z0];
+    const sides = [
+      [[1, 0, 0], [P(1,0,0), P(1,1,0), P(1,1,1), P(1,0,1)]], [[-1, 0, 0], [P(0,0,0), P(0,0,1), P(0,1,1), P(0,1,0)]],
+      [[0, 1, 0], [P(0,1,0), P(0,1,1), P(1,1,1), P(1,1,0)]], [[0, -1, 0], [P(0,0,0), P(1,0,0), P(1,0,1), P(0,0,1)]],
+      [[0, 0, 1], [P(0,0,1), P(1,0,1), P(1,1,1), P(0,1,1)]], [[0, 0, -1], [P(0,0,0), P(0,1,0), P(1,1,0), P(1,0,0)]]
+    ];
+    for (const [n, pts] of sides) {
+      const v = pts.map(view), mid = pts.reduce((m, q) => [m[0] + q[0] / 4, m[1] + q[1] / 4, m[2] + q[2] / 4], [0, 0, 0]);
+      // Keep the faces that point toward the camera (at z = -dist in camera space).
+      const nc = turn(n), mc = turn(mid);
+      if (nc[0] * mc[0] + nc[1] * mc[1] + nc[2] * (mc[2] + dist) >= 0) continue;
+      const lit = Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
+      faces.push({ v, depth: v.reduce((sum, q) => sum + q[2], 0) / 4, lit, tone: b.tone });
+    }
+  }
+  ctx.clearRect(0, 0, W, H);
+  // A soft shadow on the floor, pushed away from the lamp.
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  ctx.beginPath();
+  [[-.7, -.6], [.55, -.6], [.55, .6], [-.7, .6]].map(([x, z]) => view([x - .25, 0, z + .1])).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.fill();
+  faces.sort((a, b) => b.depth - a.depth);
+  const base = [[112, 86, 62], [134, 104, 76], [214, 206, 170]];
+  for (const f of faces) {
+    const k = f.tone === 2 ? .7 + .3 * f.lit : .38 + .78 * f.lit, c = base[f.tone].map(v => Math.round(v * k));
+    ctx.fillStyle = "rgb(" + c + ")";
+    ctx.beginPath();
+    f.v.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Snap every opaque pixel to the room's wood and frost tones through the Bayer matrix.
+  const pal = [[24, 17, 13], [48, 36, 28], [72, 55, 42], [98, 75, 56], [126, 98, 72], [150, 120, 88], [191, 179, 140], [222, 214, 182]];
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v / 16 - .5) * 30);
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (d[i + 3] < 200) continue;
+    const n = bayer[((y & 3) << 2) | (x & 3)];
+    let best = pal[0], gap = Infinity;
+    for (const p of pal) { const e = (d[i] + n - p[0]) ** 2 + (d[i + 1] + n - p[1]) ** 2 + (d[i + 2] + n - p[2]) ** 2; if (e < gap) { gap = e; best = p; } }
+    d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+try { drawStoryChair(); } catch (error) { console.log("Shotgun Roulette: the story chair did not draw.", error); }
 function storyClear() {
   document.body.classList.remove("story");
   for (const id of ["#watcher", "#schair", "#rules-paper", "#tracker", "#thread", "#caption", "#don-panel", "#don-bank", "#rules-sheet"]) $(id).hidden = true;
