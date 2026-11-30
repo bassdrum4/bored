@@ -11,7 +11,8 @@
 // Ledger entries (src/hub/rewards.js), each written once (rt: in place of rs: for tokens):
 //   rs:clear:<song>:<diff>          the first clear of a song on a difficulty
 //   rs:rank:<song>:<diff>:<rank>    the first time the best rank reached b, a or s
-//   rs:badge:<gym>                  a gym boss's first clear, on any difficulty (gyms 0-3)
+//   rs:badge:<gym>                  a gym boss's first clear, on any difficulty (gyms 0-39: nine regions of four;
+//                                   Kanto's are 0-3, 4 is never a gym, Johto's are 5-8)
 //   rs:finale                       the final boss's first clear
 //   rs:champion:<region>            a region champion's first clear
 //   rs:lesson                       finishing Meloetta's Lesson, the tutorial (once, however often it's replayed)
@@ -57,7 +58,7 @@ function worth(table, id) {
   const m = CHART_ENTRY.exec(id);
   if (m && m[3] === 'clear' && !m[6]) return coinsIn(t.charts ? chart(m[4], m[5]).clear : (t.clear || {})[m[5]]);
   if (m && m[3] === 'rank' && m[6]) return coinsIn(t.charts ? chart(m[4], m[5])[m[6]] : Math.round(((t.rank || {})[m[6]] || 0) * ((t.mult || {})[m[5]] || 0)));
-  if (/^r[st]:badge:[0-3]$/.test(id)) return coinsIn(t.badge);
+  if (/^r[st]:badge:[1-3]?[0-9]$/.test(id)) return coinsIn(t.badge);
   if (/^r[st]:champion:[a-z0-9-]{1,32}$/.test(id)) return coinsIn(t.champion);
   if (/^r[st]:finale$/.test(id)) return coinsIn(t.finale);
   if (/^r[st]:lesson$/.test(id)) return coinsIn(t.lesson);
@@ -84,7 +85,7 @@ function settle(wallet, id, table, now) {
  * Bring old entries up to today's table: top up every rs:clear / rs:rank entry that
  * paid less (old-shape tables only), and pay the badge (and finale, and champion) for every
  * boss whose clear is already in the ledger but whose bonus isn't. `bosses` maps a boss song to
- * its gym (0-3); `final` is the finale's song; `champions` maps a champion song to its region.
+ * its gym (0-39); `final` is the finale's song; `champions` maps a champion song to its region.
  */
 export function topUpRelicSong(wallet, { table, bosses = {}, final = '', champions = {} } = {}, { now = Date.now() } = {}) {
   let next = wallet;
@@ -117,7 +118,7 @@ export function payRelicSong(wallet, { song, diff, rank, table, badge = null, fi
   const key = keyOf(table), at = key + ':' + (LEDGER.test(String(ledger)) ? ledger + ':' : '');
   const run = [['clear', at + 'clear:' + song + ':' + diff]];
   for (let k = 1; k <= r; k++) run.push(['rank', at + 'rank:' + song + ':' + diff + ':' + RELIC.ranks[k]]);
-  if (Number.isInteger(badge) && badge >= 0 && badge <= 3) run.push(['badge', key + ':badge:' + badge]);
+  if (Number.isInteger(badge) && badge >= 0 && badge <= 39) run.push(['badge', key + ':badge:' + badge]);
   if (champion && SONG.test(String(champion))) run.push(['champion', key + ':champion:' + champion]);
   if (finale) run.push(['finale', key + ':finale']);
   for (const [kind, id] of run) {

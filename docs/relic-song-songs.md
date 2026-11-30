@@ -174,7 +174,19 @@ chords: Em C G D            key: Em
 - **The final** sings `finalVerses()`: only Kanto's for now, with the other eight added there as
   their regions come.
 
+**Johto's verse** (Lance has guarded it since the night the song shattered over the Indigo Plateau).
+It ends on the dominant, so it hands on to the next region's:
+
+```
+lead:   a4 - d5 - e5 - f#5 - | e5 - d5 - b4 - - - | g4 - b4 - d5 - e5 - | f#5 - e5 - - - . .
+chords: D Bm G A            key: D
+```
+
+**In Johto:** the same as Kanto. The strip reads "Bar 1 · Bugsy" … "The verse · Lance"; every gym
+song hints it, every boss sings it at the break, and Lance plays it whole as his last section.
+
 For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
+It stays there until all nine regions are in.
 
 ## Band songs (every chart)
 
@@ -521,19 +533,36 @@ and the save is reset with them. Badges, champions, the finale and the lesson ha
 
 Fill in:
 
-1. **`REGIONS`:** `{ id, name, gyms: [gym indexes], verse: { lead, chords, key } }`. The verse is
-   4 bars and original, and should hand on to the next region's, since all nine are sung in a row
-   at the end.
-2. **`GYMS`:** one entry per gym: `name`, `place`, `type`, `badge`, `ace` (dex number), `aceName`,
-   `style` (a type, or `"Main/Second"` for a dual type), and `hello` (Meloetta's line on the map).
-3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion
-   (`champion: true`, with `foe` for the boss sprite, and `before`/`after` lines; see Champion
-   Blue).
-   Every song sets `region`, `gym`, `key`, `bpm`, `style` and `heat`, and follows the recipe.
+1. **`REGIONS`:** `{ id, name, gyms: [gym indexes], verse: { lead, chords, key }, champ, after,
+   champLine, done }`.
+   - The verse is 4 bars and original, and should hand on to the next region's, since all nine
+     are sung in a row at the end.
+   - `champ` is the champion's name; `after` is the region whose champion opens this one (Johto's
+     is `"kanto"`).
+   - `champLine` is Meloetta's line once the four badges are in; `done` is hers once the champion
+     hands the verse back.
+2. **`GYMS`:** one entry per gym: `name`, `place`, `type`, `badge`, `ace` (dex number), `aceName`
+   (and `aceTypes` if the ace isn't the gym's type alone), `style`, `hello` and `leader`.
+   - `hello` is Meloetta's line on the map while that gym is next. For every gym after the first,
+     it opens by reacting to the badge just won, so each badge has a line.
+   - `leader: { before, after }` holds the leader's lines: before the boss fight (battle text) and
+     after a win (the results). Keep them short and in character.
+   - **Gym numbers:** a gym's index is its badge's number (`save.badges[i]`, and the ledger's
+     `rt:badge:<i>`). Kanto is 0-3; 4 is the finale's flag, never a gym (a `null` in `GYMS`); Johto
+     is 5-8; the next region continues from 9. The hub pays badges 0-39.
+3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion.
+   - The champion has `champion: true`, `place`, `foe` (the boss sprite and its types), and
+     `before`/`after` lines (see Champion Blue and Lance).
+   - Every song sets `region`, `gym`, `key`, `bpm` and `style`, is a band song (`band: true`), and
+     follows the recipe.
    - Gym songs carry the verse as a `hint`.
-   - The boss has `relic` and `line: "auto"` (or its own line).
+   - The boss has `relic` and its own `line` (or `line: "auto"`).
    - The champion has 2 flips, `H^2` into its last hook, and its last section is `motif: true`.
-4. **Level targets.** Tune `heat` until the measured levels sit near `RECIPE.levels`:
+   - **Hidden tracks:** `region`, `hidden` (the unlock's name in `hiddenOpen()`) and `clue` (the
+     cryptic hint the map's ??? row shows on hover). Check that the other game really saves what
+     the unlock reads before writing it.
+4. **Level targets.** Tune the arrangement (see Band songs) until the measured levels sit near
+   `RECIPE.levels`:
 
    | Role | EZ | HD | IN | AT |
    |---|---|---|---|---|
@@ -547,8 +576,14 @@ Fill in:
    variety), run `tests/relic-song.test.cjs` (charts playable, lines readable, levels in their
    bands), and listen to it in the sound test.
 
-The map still draws Kanto's four gyms and the champion card; showing more than one region on it is
-part of adding the second region.
+**The map** shows one region at a time.
+- **The switcher** sits by the title (Kanto / Johto / …). A locked region still opens: its cards are
+  frosted, and Meloetta says "Beat Champion X to unlock" (it's also the button's tooltip).
+- **Each region** shows its verse strip, its four gyms, its champion and its hidden tracks. Kanto
+  also shows the final.
+- **The header's badges** count every region ("BADGES 5/8").
+- **Story** (by Meloetta's line) rereads the shown region's story so far: her lines up to where you
+  are, what each beaten leader said, and the champion's before and after.
 
 **Kanto's level path (the remaster).**
 
@@ -560,6 +595,30 @@ part of adding the second region.
 | Erika | 3 / 6, 4 / 7 | 4 / 8 / 12 |
 
 Champion Blue is 5 / 9 / 12 / 14, and the final 4 / 10 / 13 / 15.
+
+**Johto** (opens after Champion Blue). Each gym's songs are in its type's style; Lance's sections are
+each a Johto gym's band (Bug, Normal, Ghost, Dragon).
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Bugsy (Bug) | 1 / 3, 2 / 4 | Scyther Slash 3 / 4 / 9 | slashes; slow on EZ/HD with no flips, fast with zig-zags on IN |
+| Whitney (Normal) | 2 / 5, 3 / 6 | Miltank Rollout 3 / 7 / 10 | rolls round, a little faster every bar (the spike) |
+| Morty (Ghost) | 3 / 6, 3 / 6 | Gengar Nightshade 3 / 7 / 10 | fades into the dark and teleports back; notes from both sides |
+| Clair (Dragon) | 3 / 7, 3 / 8 | Kingdra Twister 4 / 8 / 11 | spins, crawl and rush, then a second and a third line |
+
+Champion Lance, "Dragonite over the Plateau", is 5 / 9 / 12 / 14. His line has swooping arcs, a flip
+to the highway and back, and Hyper Beam: one long hold while the screen flashes. Then he spins.
+
+**Johto's hidden tracks:**
+- **Silent Summit:** beat Red on Mt. Silver in Poké Idle's Story (the Year 1 epilogue). No melody,
+  only deep drums and the wind (`W`, never charted). It's charted from its drums (`roles`).
+  EZ 2, HD 6, IN 10.
+- **Shiny Hunt:** own any shiny in Poké Idle (a shiny in the box, or a lifetime shiny). Every play,
+  one random note is shiny (white with a rose rim). Hitting it adds a bonus on top of the score
+  (`SHINY`: Perfect +10,000, Great +7,500, Good +4,000), and the results say whether you got it.
+  EZ 3, HD 7, IN 11.
+
+Johto pays 915 tokens for its story on EZ, and 5,540 for 100% of it.
 
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
