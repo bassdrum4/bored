@@ -1162,9 +1162,9 @@ export function gachaTrophyStats(entries) {
   return { dexPct: Math.floor(100 * lines.size / ROSTER_LINES.length), epic, legend, shiny, sp };
 }
 if (typeof addAchievements === 'function' && typeof achievement === 'function') addAchievements([
-  ...[[25, 'S'], [50, 'M'], [75, 'M'], [100, 'B']].map(([n, tier]) => achievement('pg-dex-' + n, 'poke-gacha', 'Poké Gacha: Dex ' + n + '%', tier, s => s.ext.dexPct || 0, n)),
-  achievement('pg-epic', 'poke-gacha', 'Poké Gacha: first Epic', 'S', s => s.ext.epic || 0, 1),
-  achievement('pg-legend', 'poke-gacha', 'Poké Gacha: first Legendary', 'M', s => s.ext.legend || 0, 1),
-  achievement('pg-shiny', 'poke-gacha', 'Poké Gacha: first shiny', 'M', s => s.ext.shiny || 0, 1),
-  achievement('pg-sp', 'poke-gacha', 'Poké Gacha: first SP skin', 'B', s => s.ext.sp || 0, 1)
+  ...[[25, 'S'], [50, 'M'], [75, 'M'], [100, 'B']].map(([n, tier]) => achievement('pg-dex-' + n, 'poke-gacha', 'Poké TD: Dex ' + n + '%', tier, s => s.ext.dexPct || 0, n)),
+  achievement('pg-epic', 'poke-gacha', 'Poké TD: first Epic', 'S', s => s.ext.epic || 0, 1),
+  achievement('pg-legend', 'poke-gacha', 'Poké TD: first Legendary', 'M', s => s.ext.legend || 0, 1),
+  achievement('pg-shiny', 'poke-gacha', 'Poké TD: first shiny', 'M', s => s.ext.shiny || 0, 1),
+  achievement('pg-sp', 'poke-gacha', 'Poké TD: first SP skin', 'B', s => s.ext.sp || 0, 1)
 ], gachaTrophyStats);
