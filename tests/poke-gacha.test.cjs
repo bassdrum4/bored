@@ -2098,7 +2098,7 @@ test('the Collector: its own green tab with the machine, Full Dex, sets and dust
     await f.load(); document.fonts.add(f); document.querySelector('#frame').classList.remove('no-pixel'); refreshTop(); }, fs.readFileSync(process.env.FONT_FILE).toString('base64'));
   const shot = async name => { if (process.env.SHOT_DIR) await (await tab.$('#frame')).screenshot({ path: path.join(process.env.SHOT_DIR, name + '.png') }); };
   await game.evaluate(() => { const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); w.entries['test:chips'] = { at: Math.floor(Date.now() / 1000), g: { chips: 5000, dust: 1000 } };
-    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; refreshTop(); });
+    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; pref.dustNote = G.collector.state().rates.switchDay; refreshTop(); });
   // Pull keeps tower defense's three machines; the purse there is coins and shards.
   await game.evaluate(() => go('pull'));
   assert.deepEqual(await game.evaluate(() => ORDER_M), ['move', 'legend', 'shiny']);
@@ -2196,7 +2196,8 @@ test('the Collector: its own green tab with the machine, Full Dex, sets and dust
     return { out, owned: [144, 145, 146].every(n => CS.owned.includes(n)), chips: CS.chips - chips, badges: CS.badges, msg: document.querySelector('#msg').textContent };
   });
   assert.ok(birds.owned && birds.badges.includes('birds') && birds.chips >= 300);
-  assert.ok(birds.out.every(l => l === 'Buy for 150 dust'));
+  const legendPrice = await game.evaluate(() => G.collector.rules.price[3]);
+  assert.ok(birds.out.every(l => l === 'Buy for ' + legendPrice + ' dust'));
   assert.match(birds.msg, /Legendary birds \+300 tokens/);
   const buddy = await game.evaluate(() => { fullAt = 143; fullFocus = 'acts'; fullActAt = 0; colUpdate(); runFull(fullActions(144)[0]); fullFocus = 'list'; colUpdate(); return S.buddy && S.buddy.species; });
   assert.equal(buddy, 144, 'a Full Dex mon as the buddy');
@@ -2255,7 +2256,7 @@ test('Collector trades: post an offer, accept one, cancel yours, and the history
     const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); const now = Math.floor(Date.now() / 1000);
     w.entries['test:dust'] = { at: now, g: { dust: 500 } };
     w.entries['spend:col:test'] = { at: now, g: { chips: -900 }, x: { cp: [[1, 1], [1, 0], [7, 1]], n: 0, d: '2026-11-01' } };
-    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; refreshTop();
+    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; pref.dustNote = G.collector.state().rates.switchDay; refreshTop();
     const db = { offers: [{ id: 41, handle: 'misty', give: 4, want: 7, tier: 0, fee: 5, for_handle: null, mine: false }], history: [], posted: [] };
     window.__db = db;
     G.trades = { rules: { fees: [5, 15, 30, 75] }, signedIn: () => true,
@@ -2306,6 +2307,41 @@ test('the Collector tutorial: the first visit walks chips, pulls, Full Dex again
   for (const word of [/doesn't|Nothing here joins your squad/, /300 every day/, /casino/i, /A pull is 60 tokens/, /Dex tab is your tower defense squad/, /dust/, /SP shards/, /Sets/, /badge/])
     assert.match(all, word);
   assert.equal(await game.evaluate(() => !!tutor), false, 'six steps, then done');
+  assert.deepEqual(errors, []);
+});
+
+test('the dust rate change: a notice once before the switch day (Enter closes it, kept per device), a dust shop banner until then, neither after', async t => {
+  const { tab, game, errors } = await openWithMons(t);
+  // Pin the switch a few days ahead (or past) of today, whatever day the suite runs.
+  await game.evaluate(() => {
+    const real = G.collector.state.bind(G.collector);
+    window.__soon = true;
+    G.collector.state = () => { const s = real(); return { ...s, rates: { ...s.rates, switchDay: '2099-12-03', soon: window.__soon } }; };
+    const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); const now = Math.floor(Date.now() / 1000);
+    w.entries['spend:col:test'] = { at: now, g: { chips: -900 }, x: { cp: [[1, 1], [1, 0], [1, 0]], n: 0, d: '2026-11-01' } };
+    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; delete pref.dustNote; refreshTop();
+  });
+  await key(tab, '9');
+  await game.waitForFunction(() => !document.querySelector('#dust-note').hidden);
+  const shot = async name => { if (process.env.SHOT_DIR) await (await tab.$('#frame')).screenshot({ path: path.join(process.env.SHOT_DIR, name + '.png') }); };
+  await shot('dust-note');
+  const note = await game.$eval('#dust-note', n => n.textContent);
+  assert.match(note, /Dust rates are changing on December 3\. Turn your spare copies into dust now to get the old rate\./);
+  assert.match(note, /Buy price.*→/);
+  assert.match(note, /2 spare copies/);
+  await key(tab, 'Enter');
+  assert.equal(await game.$eval('#dust-note', n => n.hidden), true);
+  assert.equal(await game.evaluate(() => JSON.parse(localStorage.getItem('bored.poke-gacha.ui')).dustNote), '2099-12-03', 'kept on this device');
+  // Once: leaving and coming back does not show it again, but the dust shop banner stays.
+  await game.evaluate(() => { go('pull'); go('collector'); });
+  assert.equal(await game.$eval('#dust-note', n => n.hidden), true);
+  await key(tab, 'x');
+  assert.match(await game.$eval('#full-detail', n => n.textContent), /New dust rates on December 3/);
+  await shot('dust-shop-banner');
+  // From the switch day: no banner, no notice.
+  await game.evaluate(() => { window.__soon = false; delete pref.dustNote; refreshTop(); colUpdate(); });
+  assert.doesNotMatch(await game.$eval('#full-detail', n => n.textContent), /New dust rates/);
+  assert.equal(await game.$eval('#dust-note', n => n.hidden), true);
   assert.deepEqual(errors, []);
 });
 
