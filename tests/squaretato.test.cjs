@@ -1,7 +1,7 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');const html=read('src/games/content/squaretato.html');test('Squaretato uses a single Bored frame with a self-contained bundle',()=>{assert.match(html,/<canvas id="game"/);assert.doesNotMatch(html,/<iframe\b/);assert.doesNotMatch(html,/<script[^>]+src=/);const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new Function(code));assert.match(code,/bored\.squaretato\.save/);assert.doesNotMatch(code,/window\.(giveMoney|godMode|skipToWave|debugGame)|\.mp3/);assert.match(code,/window\.__boredSnapshot=/);assert.match(code,/touchcancel/);assert.match(code,/suspendSquaretato/);assert.match(read('src/main.js'),/OWNS_ESCAPE = new Set\([^\n]+squaretato/);});
 
 const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
-const model=new Function(code.slice(0,code.indexOf('function save()'))+';return {newRun,gain,combine,buy,canBuy,slots,survivalScore,runResult,rollShop,rollUpgrades,duration,rerollCost,getStats,price,xpNeed,difficulty,shopPrice,effectsOf,items,materialChance,regeneration,specialWaves,weaponCount:weapons.length,itemCount:items.length,characterCount:chars.length};')();
+const model=new Function(code.slice(0,code.indexOf('function save()'))+';return {newRun,gain,combine,buy,canBuy,slots,survivalScore,runResult,rollShop,rollUpgrades,duration,rerollCost,getStats,price,xpNeed,difficulty,shopPrice,effectsOf,itemText,items,materialChance,regeneration,specialWaves,weaponCount:weapons.length,itemCount:items.length,characterCount:chars.length};')();
 test('20-wave timing and fresh-run economy',()=>{let r=model.newRun(0,6);assert.equal(model.duration(1),20);assert.equal(model.duration(9),60);assert.equal(model.duration(20),90);assert.equal(r.gear.length,1);assert.equal(r.money,0);model.gain(r,16);assert.equal(r.money,16);assert.equal(r.level,2);assert.equal(r.pending,1);assert.equal(model.getStats(r).hp,16);assert.ok(model.weaponCount>=16&&model.itemCount>=40&&model.characterCount>=12)});
 test('four distinct offers, early weapons, locked price and tier combining',()=>{let r=model.newRun(0,6);for(let i=0;i<80;i++){let o=model.rollShop(r);assert.equal(o.length,4);assert.equal(o.filter(x=>x.kind==='weapon').length,2);assert.equal(new Set(o.map(x=>x.kind+':'+x.id+':'+x.tier)).size,4);o[0].locked=true;assert.equal(model.rollShop(r,o)[0],o[0])}r.gear=[{id:6,tier:1},{id:6,tier:1}];assert.ok(model.combine(r,0,1));assert.deepEqual(r.gear,[{id:6,tier:2}]);r.gear=Array.from({length:6},()=>({id:6,tier:1}));r.money=100;assert.ok(model.buy(r,{kind:'weapon',id:6,tier:1,price:10}));assert.equal(r.gear.length,6);assert.equal(r.gear[0].tier,2);assert.equal(r.money,90);assert.ok(!model.canBuy(r,{kind:'weapon',id:3,tier:1,price:10}));assert.ok(model.rerollCost(5,1)>model.rerollCost(5,0));assert.equal(new Set(model.rollUpgrades(r).map(u=>u.k)).size,4)});
 
@@ -23,6 +23,16 @@ test('deterministic simulated combat reaches reward screens without runtime erro
 });
 
 test('special items affect economy instead of only displaying stats',()=>{let r=model.newRun(0,6);r.items.push(model.items.find(x=>x.effect==='shop').id,model.items.find(x=>x.effect==='xp').id);assert.equal(model.effectsOf(r,'shop'),1);assert.ok(model.shopPrice(r,20)<model.price(20,1));model.gain(r,16);assert.equal(r.level,2);assert.ok(r.xp>0)});
+
+test('item descriptions say when another copy stops paying off',()=>{
+ const text=name=>model.itemText(model.items.find(x=>x.name===name));
+ assert.match(text('Emergency Beacon'),/does not stack/);
+ assert.match(text('Recycling Rig'),/two at most/);
+ assert.match(text('Wild Spark'),/stacks up to 5/);
+ assert.match(text('Chain Reactor'),/stacks up to 5/);
+ assert.doesNotMatch(text('Bandage'),/stack/);
+ assert.doesNotMatch(text('Bouncing Coil'),/stack/);
+});
 
 test('rank counts only completed waves, not difficulty, kills or idle play',()=>{assert.equal(model.survivalScore(0,5,999),0);assert.equal(model.survivalScore(20,5,1234),20);assert.equal(model.survivalScore(20,0,0),20);assert.equal(model.survivalScore(10000),9999);let r=model.newRun(0,6,2);r.wave=4;r.kills=200;r.history=[{wave:1},{wave:2},{wave:3}];assert.equal(model.runResult(r),3)});
 test('unique characters change inventory and derived build stats',()=>{assert.equal(model.characterCount,21);let one=model.newRun(12,6);one.money=100;assert.equal(model.slots(one),1);assert.equal(model.canBuy(one,{kind:'weapon',id:7,tier:1,price:10}),false);assert.ok(model.buy(one,{kind:'weapon',id:6,tier:1,price:10}));assert.equal(one.gear.length,1);assert.equal(one.gear[0].tier,2);let swarm=model.newRun(13,6);assert.equal(model.slots(swarm),12);let glad=model.newRun(9,1);glad.gear.push({id:2,tier:1});assert.ok(model.getStats(glad).attack>=24);let giant=model.newRun(17,3);assert.ok(model.getStats(giant).melee>=11);let shop=model.newRun(19,6);assert.ok(model.shopPrice(shop,20)<model.price(20,1))});

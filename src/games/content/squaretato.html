@@ -43,7 +43,10 @@ const tierRoll=(w,luck)=>{let r=Math.random(),boost=Math.max(0,1+luck/100);retur
 const statText=s=>Object.entries(s).map(([k,v])=>(v>0?'+':'')+v+' '+STAT[k]).join(' · ');
 const effectText={shop:'5% cheaper shop offers',reroll:'One free reroll per shop',tree:'One extra tree each wave',magnet:'25% greater pickup reach',heal:'+2 HP from healing pickups',double:'5% chance of double materials',interest:'Gain 20% of saved materials at wave start (through wave 19)',pierce:'Projectiles pierce one additional enemy',burn:'Hits can apply lingering damage',bounce:'Projectiles ricochet to another enemy',explode:'Enemies sometimes burst on death',turret:'Build an automatic turret each wave',bounty:'Critical kills may grant an extra material',xp:'+20% experience from materials',revive:'Prevent one fatal hit each wave',recycle:'35% more recycling value'};
 const effectsOf=(r,k)=>r.items.reduce((n,id)=>n+(items[id].effect===k?1:0),0);
-const itemText=x=>[statText(x.stats),effectText[x.effect]].filter(Boolean).join(' · ');
+// Effects that stop paying when they are copied, so a description can say so
+// before the player spends on a second one. Everything else adds up per copy.
+const effectLimit={burn:'stacks up to 5',explode:'stacks up to 5',bounty:'stacks up to 3',recycle:'two at most',revive:'does not stack'};
+const itemText=x=>[statText(x.stats),x.effect&&(effectText[x.effect]+(effectLimit[x.effect]?' ('+effectLimit[x.effect]+')':''))].filter(Boolean).join(' · ');
 const shopPrice=(r,base)=>Math.max(1,Math.floor(price(base,r.wave)*Math.max(.2,1-.05*effectsOf(r,'shop')-(r.cid===19?.2:0))));
 const recycleValue=(r,base)=>Math.max(1,Math.floor(shopPrice(r,base)*Math.min(.85,.25+.35*effectsOf(r,'recycle'))));
 const shopRollCost=r=>r.freeRerolls>0?0:rerollCost(r.wave,r.rerolls);
