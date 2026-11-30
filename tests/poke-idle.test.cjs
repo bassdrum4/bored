@@ -1476,6 +1476,12 @@ test('Year 3, the endgame (test save): the inner circle, Necrozma before Ultra, 
     const nec = S.box[800] && { lv: realLevel(800), cap: levelCap(), from: S.box[800].from, frozen: isFrozen(800) };
     S.box[800].forme = 'dusk'; const dusk = !!qforme(800); S.box[800].forme = 'ultra'; const ultraBefore = !!qforme(800); S.box[800].forme = '';
     const ult = play('y3-ultra'); S.box[800].forme = 'ultra'; const ultraAfter = !!qforme(800); S.box[800].forme = '';
+    const originBeforeStark = chapterOpen(CHAPTER['y3-origin']);
+    // Stark Mountain: the captain, then Heatran (caught: there's none in this Box), the Heatranite and the Batch 0001 clue.
+    const heatranDen = dungeonBosses(3).some(m => m.num === HEATRAN), dropsBefore = !storyQuestStone(formById(MEGA_HEATRAN));
+    S.box[HEATRAN] && delete S.box[HEATRAN]; delete S.stones[MEGA_HEATRAN];
+    const stark = play('y3-stark'), pumps = play('y3-heatran');
+    const heatran = { caught: !!S.box[HEATRAN], stone: !!S.stones[MEGA_HEATRAN], clue: !!S.story.clues.batch, letter: !!S.mail.got['story-y3-batch'], copy: S.story.starkCopy };
     const ori = play('y3-origin');
     const arceus = S.box[493] && { lv: realLevel(493), plates: S.plates, won: !!S.won.origin }; S.box[493].forme = 't:Fire'; const fire = qforme(493) && qforme(493).types[0]; S.box[493].forme = '';
     const termRow = chapterRows(5).find(x => x.x === 'y3-terminus').note;
@@ -1495,7 +1501,7 @@ test('Year 3, the endgame (test save): the inner circle, Necrozma before Ultra, 
     // Classic: Megalo's one flag still opens all three forms, and Story's fusion flag means nothing there.
     useSlot(KEY); S = fresh(); S.box[800] = { xp: 125, forme: 'dusk' }; S.won = { necrozma: 1 }; const classicDusk = !!qforme(800);
     const stones = [...MEWTWONITES, MEGA_RAYQUAZA, 10301].map(id => !!S.stones[id]);
-    return { stones, stonesWon, next0, originShut, originStill, cer, sky, meg, nec, dusk, ultraBefore, ult, ultraAfter, ori, arceus, fire, termRow, termCells, term, dig, tera, etBefore, dark, et, night, letter, clues, nextEnd, keptPath, classicDusk };
+    return { originBeforeStark, heatranDen, dropsBefore, stark, pumps, heatran, stones, stonesWon, next0, originShut, originStill, cer, sky, meg, nec, dusk, ultraBefore, ult, ultraAfter, ori, arceus, fire, termRow, termCells, term, dig, tera, etBefore, dark, et, night, letter, clues, nextEnd, keptPath, classicDusk };
   });
   assert.equal(got.next0, 'Next: Cerulean Cave at deep under Cerulean, in Kanto.');
   assert.deepEqual([got.originShut, got.originStill], [false, false], 'the Hall of Origin waits for all three of the inner circle');
@@ -1506,6 +1512,12 @@ test('Year 3, the endgame (test save): the inner circle, Necrozma before Ultra, 
   assert.deepEqual(got.nec, { lv: got.nec.cap, cap: got.nec.cap, from: 6, frozen: false }, 'Necrozma joins at the cap, from Alola, never frozen');
   assert.deepEqual([got.dusk, got.ultraBefore, got.ultraAfter], [true, false, true], 'the fusions first, Ultra Necrozma after the summit');
   assert.ok(got.ult.open);
+  assert.equal(got.originBeforeStark, false, 'the Hall of Origin waits for Stark Mountain too');
+  assert.deepEqual([got.heatranDen, got.dropsBefore], [false, false], 'no Heatran in Story dungeons, and no Heatranite drop in Story');
+  assert.ok(got.stark.open && got.stark.done && got.stark.q.length === 4, 'the Thaw captain\'s team');
+  assert.ok(got.pumps.done && got.pumps.post.includes('y3-heatran-after'));
+  assert.deepEqual(got.pumps.q, ['Heatran']);
+  assert.deepEqual(got.heatran, { caught: true, stone: true, clue: true, letter: true, copy: 0 }, 'Heatran caught, the Heatranite, the clue and Penguin\'s letter');
   assert.deepEqual(got.ori.q, ['Arceus'], 'a short trial');
   assert.equal(got.ori.pre[0], 'y3-origin');
   assert.deepEqual(got.arceus, { lv: got.nec.cap, plates: 17, won: true }, 'Arceus at the cap, with all 17 Plates');
@@ -1847,5 +1859,99 @@ test('portable save codes compress losslessly and accept legacy codes', async t 
     return { bad, unchanged, loaded, party: S.party };
   });
   assert.deepEqual(result, { bad: false, unchanged: true, loaded: true, party: [25] });
+  assert.deepEqual(errors, []);
+});
+
+test('Year 3, Stark Mountain: the fourth stronghold measured beside the others, the Thaw-bound copy, the two secret endings (flags off and on), the Stark look, Classic untouched, and Replay grants nothing', async t => {
+  const { tab, errors } = await openIdle(t, '2026-11-27');
+  const got = await tab.evaluate(`(${y3Ready})(), (() => {
+    const skip = () => { const ids = []; let n = 0; while (sceneNow && n++ < 60) { ids.push(sceneNow.id); endScene(); } return ids; };
+    const win = () => { const here = B; for (let n = 0; n < 20 && B === here && B.foe; n++) { B.foe.hp = 1; hit(1e12); if (B === here && !B.manual) next(); } };
+    const play = id => { const c = CHAPTER[id]; const open = chapterOpen(c); startLoc({ kind: 'chapter', r: c.r, x: id }); const pre = skip(); const q = B && B.kind === 'story' ? B.queue.map(f => f.name) : null, catchIt = B && !!B.catchIt; if (q) win(); const post = skip(); return { open, pre, q, catchIt, post, done: chDone(id) }; };
+    enter('battle');
+    // The inner circle's fights, measured the way the finales are: what share of the clock a team built on the fight needs.
+    const measure = id => {
+      delete S.story.ch[id]; runChapter(CHAPTER[id]); while (sceneNow) endScene();
+      const cap = areaCap(), typed = (m, f) => refHit(m, cap, f) * bestEff(m, f), pool = refPool(...refArea(B.r, 3), cap, 0), foes = B.queue;
+      const counter = refPick(pool, foes.map(f => ({ f, hp: 1 })), typed);
+      const need = foes.reduce((s, f) => s + bossHpFor(f, B.L, B.i) * B.tune * clockRate(f) / (counter.reduce((d, m) => d + typed(m, f), 0) * bossBoost()), 0) / (B.bossTime * refDef(counter));
+      const r = { L: B.L, need, foes: foes.map(f => f.name) }; B = null; S.story.ch[id] = 1; return r;
+    };
+    const keepHeatran = S.box[HEATRAN];
+    delete S.box[HEATRAN];
+    const tune = Object.fromEntries(['y3-cerulean', 'y3-sky', 'y3-megalo', 'y3-stark', 'y3-heatran'].map(id => [id, measure(id)]));
+    // The copy: a Heatran in the Box means a Thaw-bound one on the chains, no catch, the copy's after-scene.
+    S.box[HEATRAN] = keepHeatran || { xp: 125, from: 3 };
+    for (const id of ['y3-stark', 'y3-heatran']) delete S.story.ch[id];
+    delete S.stones[MEGA_HEATRAN]; delete S.story.clues.batch; delete S.mail.got['story-y3-batch'];
+    const box = Object.keys(S.box).length, stark = play('y3-stark'), copy = play('y3-heatran');
+    const copyGot = { box: Object.keys(S.box).length === box, stone: !!S.stones[MEGA_HEATRAN], clue: !!S.story.clues.batch, letter: !!S.mail.got['story-y3-batch'] };
+    const letter = MAIL.find(m => m.id === 'story-y3-batch').body;
+    // The secret endings, test save flags: off first.
+    const secretIds = ['story-secret-magma', 'story-secret-shotgun'];
+    for (const id of secretIds) delete S.mail.got[id];
+    S.story.titles = {}; S.story.starkLook = 0; S.story.starkWear = 0; S.story.secrets = {};
+    const off = { n: storySecrets(), mail: secretIds.map(id => !!S.mail.got[id]) };
+    // On, but the camp not visited yet: Magma Storm's comes (Stark is done), Shotgun Roulette's waits.
+    S.story.secrets = { magma: 1, shotgun: 1 }; const camp = S.story.ch['y2-sinnoh-camp']; delete S.story.ch['y2-sinnoh-camp'];
+    const early = { n: storySecrets(), mail: secretIds.map(id => !!S.mail.got[id]), titles: Object.keys(S.story.titles), look: S.story.starkLook };
+    S.story.ch['y2-sinnoh-camp'] = camp || 1;
+    const late = { n: storySecrets(), mail: secretIds.map(id => !!S.mail.got[id]), titles: Object.keys(S.story.titles), again: storySecrets() };
+    // The look: cosmetic only, a sprite and nothing else.
+    const plain = lookOf(HEATRAN), powerBefore = power(HEATRAN);
+    detail = HEATRAN; renderDetail(); const lookBtn = !!document.querySelector('#detail [data-stark]');
+    document.querySelector('#detail [data-stark]').click();
+    openTab('party'); renderParty(); const tile = document.querySelector('#party [data-n="' + HEATRAN + '"] .star');
+    const worn = { src: spriteOf(lookOf(HEATRAN), showsShiny(HEATRAN)), power: power(HEATRAN) === powerBefore, stats: lookOf(HEATRAN).atk === plain.atk, sp: !!tile && /SP/.test(tile.textContent) };
+    // The title picker.
+    openTab('story'); const pick = document.querySelector('#t-story [data-title]');
+    const titleOpts = pick ? [...pick.options].map(o => o.value) : [];
+    pick.value = 'Seat Taken'; pick.dispatchEvent(new Event('change', { bubbles: true })); const title = S.story.title;
+    const roulette = JSON.stringify(S.story.roulette || {});
+    // A real Story save reads the shared keys (and only true counts); the roulette key is never touched.
+    const real = JSON.parse(JSON.stringify(S)); delete real.test; delete real.debug; for (const id of secretIds) delete real.mail.got[id]; real.story.titles = {}; real.story.starkLook = 0;
+    localStorage.setItem(STORY_KEY, JSON.stringify(real)); localStorage.removeItem(REPLAY_KEY);
+    localStorage.setItem(ROULETTE_KEY, JSON.stringify({ hat: 1, beatOrigin: 1 })); const rouletteBefore = localStorage.getItem(ROULETTE_KEY);
+    localStorage.removeItem(SECRET_KEYS.shotgun); localStorage.setItem(SECRET_KEYS.magma, 'false');
+    useSlot(STORY_KEY); const realOff = secretIds.map(id => !!S.mail.got[id]);
+    localStorage.setItem(SECRET_KEYS.shotgun, 'true'); localStorage.setItem(SECRET_KEYS.magma, 'true');
+    useSlot(STORY_KEY); const realOn = secretIds.map(id => !!S.mail.got[id]), realTitles = Object.keys(S.story.titles || {});
+    const rouletteAfter = localStorage.getItem(ROULETTE_KEY);
+    // Replay: a fresh copy of the save, flags on: nothing granted, in the replay or back in the main save.
+    const mainOf = () => { const m = JSON.parse(localStorage.getItem(STORY_KEY)); return JSON.stringify([m.story.titles, secretIds.map(id => !!m.mail.got[id])]); }, mainBefore = mainOf();
+    startReplay(3); const replay = { replay: !!S.replay, n: storySecrets(), mail: secretIds.map(id => !!(S.mail.got || {})[id]) };
+    const mainAfter = mainOf() === mainBefore;
+    // Classic: Heatran is still a Sinnoh dungeon boss, and its stone still drops.
+    useSlot(KEY); S = fresh(); S.box[HEATRAN] = { xp: 125 };
+    const classic = { den: dungeonBosses(3).some(m => m.num === HEATRAN), quest: storyQuestStone(formById(MEGA_HEATRAN)), secrets: storySecrets(), look: lookOf(HEATRAN).img || null };
+    localStorage.removeItem(SECRET_KEYS.shotgun); localStorage.removeItem(SECRET_KEYS.magma);
+    return { tune, stark, copy, copyGot, letter, off, early, late, lookBtn, worn, titleOpts, title, roulette, realOff, realOn, realTitles, rouletteBefore, rouletteAfter, replay, mainAfter, classic };
+  })()`);
+  for (const [id, v] of Object.entries(got.tune)) console.log(`# ${id}: built team needs ${v.need.toFixed(3)} of the clock, L ${v.L}, ${v.foes.join(', ')}`);
+  const others = ['y3-cerulean', 'y3-sky', 'y3-megalo'].map(id => got.tune[id].need);
+  for (const id of ['y3-stark', 'y3-heatran']) {
+    assert.equal(got.tune[id].L, got.tune['y3-sky'].L, `${id} at the cap, like the others`);
+    assert.ok(got.tune[id].need >= Math.min(...others) * 0.9 && got.tune[id].need <= Math.max(...others) * 1.1, `${id} sits with the inner circle (${got.tune[id].need.toFixed(3)} vs ${others.map(x => x.toFixed(3))})`);
+  }
+  assert.deepEqual(got.tune['y3-stark'].foes, ['Floatzel', 'Gastrodon', 'Hippowdon', 'Bronzong']);
+  assert.ok(got.stark.done);
+  assert.deepEqual([got.copy.q, got.copy.catchIt, got.copy.done], [['Thaw-bound Heatran'], false, true], 'a Heatran in the Box: a copy, no catch');
+  assert.deepEqual(got.copy.post.slice(0, 1), ['y3-heatran-copy']);
+  assert.deepEqual(got.copyGot, { box: true, stone: true, clue: true, letter: true });
+  assert.match(got.letter, /They sold the world its own mountain back\..*Batch one\. I remember batch one\./);
+  assert.deepEqual(got.off, { n: 0, mail: [false, false] }, 'flags off: nothing');
+  assert.deepEqual(got.early, { n: 1, mail: [true, false], titles: ['Batch 0001'], look: 1 }, 'Magma Storm\'s after Stark; Shotgun Roulette\'s waits for the camp');
+  assert.deepEqual(got.late, { n: 1, mail: [true, true], titles: ['Batch 0001', 'Seat Taken'], again: 0 }, 'after the camp, once');
+  assert.ok(got.lookBtn);
+  assert.match(got.worn.src, /stark-485\.png$/);
+  assert.deepEqual([got.worn.power, got.worn.stats, got.worn.sp], [true, true, false], 'cosmetic only, and not marked SP');
+  assert.ok(got.titleOpts.includes('Batch 0001') && got.titleOpts.includes('Seat Taken'));
+  assert.equal(got.title, 'Seat Taken');
+  assert.deepEqual([got.realOff, got.realOn], [[false, false], [true, true]], 'a real save reads the shared keys: only true counts');
+  assert.deepEqual(got.realTitles, ['Batch 0001', 'Seat Taken']);
+  assert.equal(got.rouletteAfter, got.rouletteBefore, 'the Shotgun Roulette chain\'s key is untouched');
+  assert.deepEqual(got.replay, { replay: true, n: 0, mail: [false, false] }, 'Replay grants nothing');
+  assert.ok(got.mainAfter, 'and the main save is not touched by it');
+  assert.deepEqual(got.classic, { den: true, quest: false, secrets: 0, look: null }, 'Classic is unchanged');
   assert.deepEqual(errors, []);
 });
