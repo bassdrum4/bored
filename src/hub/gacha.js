@@ -34,6 +34,7 @@ import {
   mergeWallet, walletBalance, spendFrom, grantOnce, buyRegular, readWallet, writeWallet, walletTrophies, walletTrophyList, bossStreak,
   addAchievements, achievement, claimTrophies, claimDailyChips, CHIPS
 } from './rewards.js';
+import { readEquipped, TITLES } from './locker.js';
 
 // Egg tiers: 0 Common 3★, 1 Rare 4★, 2 Epic 5★, 3 Legendary 6★, 4 the banner legendary (6★).
 export const EGG_TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Banner'];
@@ -1089,6 +1090,8 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     starters: STARTERS, starterGifts: STARTER_GIFTS, freeHatches: FREE_HATCHES,
     skillsOf, skillTypesOf, lineOf, stageOf, evolutionsOf,
     state: () => gachaState(readWallet(), dailyDate()),
+    // What the Poké Center's Locker has equipped (src/hub/locker.js reads the same ledger entries); read-only here.
+    equipped: () => { const eq = readEquipped(readWallet()); return { ...eq, titleName: (TITLES.find(x => x.id === eq.title) || {}).name || null }; },
     trophies: () => walletTrophies(readWallet()),
     // Every trophy, earned or not, with its progress (have / need).
     trophyList: () => walletTrophyList(readWallet()),

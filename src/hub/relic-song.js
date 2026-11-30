@@ -31,6 +31,7 @@
 import { readWallet, writeWallet, grantOnce, walletBalance } from './rewards.js';
 import { readStored, writeStored, removeStored, readStoredPrefix } from './store.js';
 import { storedBuddy } from './gacha.js';
+import { equippedStore } from './locker.js';
 import { DEX, DEX_TYPES, DEX_CHART } from './gacha-dex.js';
 import { rouletteGames } from './roulette.js';
 import { hasIdentity } from './backend.js';
@@ -156,7 +157,11 @@ export function typeEdge(species, defend) {
 
 /* ── The bridge ────────────────────────────────────────────────────────────── */
 export function relicBridge({ onChange = () => {} } = {}) {
+  // What the player has equipped (src/hub/locker.js): the page reads `note`, its note skin, and writes it back.
+  const store = equippedStore({ onChange });
   return {
+    equipped: () => store.state(),
+    equip: (slot, value) => slot === 'note' ? store.equip('note', value) : { ok: false, reason: 'unknown' },
     // Tokens (chips; coins too, for a page from before tokens), the buddy (the one Shotgun Roulette
     // shows next to your name), and whether Origin Giratina has ever lost to you at the Roulette table.
     state: () => {
