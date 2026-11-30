@@ -4949,6 +4949,8 @@ async function boredDownload(msg){
  if(bored.acct!==acct)return false;
  if(!boredApply(got.state,got.header)){toast('The pilot in your Bored account can\'t be opened.');return false;}
  bored.row={version:Number(got.version)||0,stamp:Number(got.stamp)||Date.now(),header:got.header||{}};
+ // What just landed is now the baseline: an idle tick or a close re-uploads nothing.
+ bored.text=JSON.stringify(cloudSnapshot());bored.at=bored.row.stamp;try{store.set(BORED_AT,String(bored.at));}catch(e){}
  bored.note={v:bored.row.version,at:bored.at};boredSetNote(bored.note);
  boredClaim();bored.ask=null;bored.conflict=false;
  if(profile&&msg)toast(msg,6000);
@@ -4981,7 +4983,7 @@ async function boredPush(force,leaving){
  if(!BORED||!bored.acct||bored.state!=='ready'||bored.ask||bored.conflict||bored.foreign)return;
  if(bored.busy){bored.again=true;return;}
  const acct=bored.acct,state=boredTouch();
- if(!force&&!leaving&&bored.note&&bored.row&&bored.row.version===bored.note.v&&bored.note.at===bored.at)return;
+ if(!force&&bored.note&&bored.row&&bored.row.version===bored.note.v&&bored.note.at===bored.at)return;   // nothing new: a close or a tick writes nothing
  bored.busy=true;
  try{
   const head=boredHeader();
@@ -5016,7 +5018,7 @@ async function boredInit(){
 }
 if(BORED){
  try{BORED.on(ev=>{if(!ev||ev.event!=='account')return;if(game.state==='playing'||game.state==='docked'){toast('Your Bored account changed. Reload to sync this pilot.',8000);return;}bored.acct=null;bored.row=null;bored.note=null;bored.conflict=false;boredInit().catch(()=>{});});}catch(e){}
- try{BORED.onLeave(()=>{if(profile)boredPush(true,true).catch(()=>{});});}catch(e){}
+ try{BORED.onLeave(()=>{if(profile)boredPush(false,true).catch(()=>{});});}catch(e){}
 }
 ui.insertAdjacentHTML('beforeend',`
 <style>
@@ -5415,7 +5417,7 @@ $('ac-reg').onclick=()=>acctSubmit('register');
 for(const id of ['ac-user','ac-pass'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')acctSubmit('login');});
 $('ac-sync').onclick=async()=>{$('ac-status').textContent='Saving…';try{await serverPush(true);$('ac-status').textContent='Saved.';}catch(e){$('ac-status').textContent=e.message;}};
 $('ac-out').onclick=()=>{serverPush(true).catch(()=>{});ACCT.token='';ACCT.user='';store.set('bored.iron-tide.token','');store.set('bored.iron-tide.user','');cloud.server=false;cloud.ok=false;cloud.uid=null;cloud.status='Logged out. Your pilot is still saved in this browser.';acctChip();acctRender();$('ac-status').textContent=cloud.status;renderPilot();if(NET.on){NET.on=false;setTimeout(()=>location.reload(),400);}};
-window.addEventListener('pagehide',()=>{if(BORED){if(profile)boredPush(true,true).catch(()=>{});}else if(cloud.server&&profile)serverPush(false,true).catch(()=>{});});
+window.addEventListener('pagehide',()=>{if(BORED){if(profile)boredPush(false,true).catch(()=>{});}else if(cloud.server&&profile)serverPush(false,true).catch(()=>{});});
 function cloudRestore(s){
  try{
   if(s.career){store.set(CAREER_KEY,s.career);const c=JSON.parse(s.career);if(c&&typeof c.xp==='number'){const b=careerBlank();career={...b,...c,rep:[0,1,2,3].map(i=>+(c.rep&&c.rep[i])||0),stats:{...b.stats,...(c.stats||{})},mastery:c.mastery||{},disc:c.disc||{}};}}
