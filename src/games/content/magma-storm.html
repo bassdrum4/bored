@@ -85,6 +85,22 @@
   .choice { padding: 9px 18px; border: 1px solid var(--cream); border-radius: 2px; background: #000b; font: 17px/1.2 var(--type); letter-spacing: .06em; cursor: pointer }
   .choice.primary { background: var(--cream); color: #140c0a }
   .choice.quiet { border-color: #ffffff44; color: var(--dim) }
+  .scene2d { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer }
+  .scene2d[hidden] { display: none }
+  .scene2d canvas { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated }
+  .scene-box { z-index: 2 }
+  .scene2d .skip { top: 16px; display: block }
+  .story-sheet { z-index: 25; width: 600px }
+  .story-sheet .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; margin-top: 12px; font: 15px var(--type); letter-spacing: .06em; text-transform: uppercase }
+  .story-sheet .stats span:nth-child(even) { text-align: right; color: var(--cream) }
+  .story-sheet .stats span:nth-child(odd) { color: var(--dim) }
+  .story-sheet .titles { margin-top: 14px; color: var(--ember); text-align: center; font: 15px var(--type); letter-spacing: .12em; text-transform: uppercase }
+  .story-sheet input { width: 7ch; margin-left: 8px; padding: 5px 8px; border: 1px solid #4a2a1e; border-radius: 2px; background: #1a0f0b; color: var(--ember); font: 600 15px var(--mono) }
+  .tracker { display: flex; gap: 10px; align-items: center; font: 14px var(--type); letter-spacing: .12em; color: #6e6a64 }
+  .tracker b { font-weight: 400 }
+  .tracker b.now { color: var(--led) }
+  .tracker b.done { color: #b0aba0 }
+  .tracker canvas { width: 14px; height: 14px; image-rendering: pixelated; vertical-align: -2px }
   .flash { position: absolute; inset: 0; pointer-events: none; background: #c86a2a; opacity: 0; z-index: 4 }
   .skip { position: absolute; right: 22px; top: 52px; font: 12px var(--mono); color: #ffffff66; letter-spacing: .1em; text-transform: uppercase; pointer-events: none }
   .skip[hidden] { display: none }
@@ -113,6 +129,8 @@
   .islands.four .island { margin-top: 0 }
   .islands.two { grid-template-columns: repeat(2, 1fr); max-width: 620px; margin-top: 18px }
   .board-panel h2 { margin-top: 0 }
+  .island-stack { display: grid; gap: 8px; align-content: start }
+  .story-new { justify-self: start }
   .menu-screen .bet-row { margin-top: 22px }
   .lobby .islands.four .island, .lobby .islands.two .island { margin-top: 0 }
   .title { font: 700 54px/0.95 var(--display); letter-spacing: -.03em; color: var(--cream) }
@@ -186,6 +204,7 @@
     <div class="top">
       <button class="plain" id="leave" type="button">Leave table</button>
       <span id="mode-label"></span>
+      <span class="tracker" id="tracker" hidden aria-label="Story stages"></span>
       <span class="grow"></span>
       <span id="locker-count"></span>
     </div>
@@ -218,6 +237,19 @@
     </div>
   </div>
 
+  <!-- Story's painted scenes (intro, tunnels, revive, sunrise, the Heatranite): a small canvas, dithered like the room. -->
+  <div class="scene2d" id="scene2d" hidden>
+    <canvas id="scene-canvas" width="320" height="180"></canvas>
+    <div class="box scene-box" id="scene-box"><span id="scene-say"></span><span class="sign" id="scene-sign"></span></div>
+    <span class="skip" id="scene-skip">Click to continue</span>
+  </div>
+  <!-- Story's choices and its end: the ending choice, the stats screen, Double-Down's bank. -->
+  <div class="sheet story-sheet" id="story-sheet" hidden>
+    <h2 id="story-sheet-title"></h2>
+    <div id="story-sheet-body"></div>
+    <div class="again" id="story-sheet-buttons"></div>
+  </div>
+
   <!-- The menu: a first screen with two doors (Quick Play, Story), then a screen for each. -->
   <div class="lobby" id="lobby" hidden>
     <div class="top lobby-top"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
@@ -239,7 +271,7 @@
         <button class="door" type="button" id="door-story" data-screen="story">
           <span class="door-name">Story</span>
           <span class="door-line">Four fires. One mountain.</span>
-          <span class="door-status" id="story-status">Coming soon</span>
+          <span class="door-status" id="story-status">Not started</span>
           <span class="door-last">Last played</span>
         </button>
       </div>
@@ -294,11 +326,14 @@
         <span class="title-sub">Four fires. One mountain.</span>
         <p class="status">The Long Freeze has buried everything but Stark Mountain. Climb in with your buddy to get warm. The deeper you go, the hotter it gets.</p>
         <div class="islands two" role="group" aria-labelledby="story-title">
-          <button class="island later" type="button" id="story-start" disabled>
-            <span class="name">Stark Mountain</span><span class="level" id="story-level">Coming soon</span><span class="pays">First clear pays up to 1,500 tokens</span>
-          </button>
+          <div class="island-stack">
+            <button class="island" type="button" id="story-start">
+              <span class="name">Stark Mountain</span><span class="level" id="story-level">New run: stage I, Slugma</span><span class="pays">First clear pays up to 1,500 tokens</span>
+            </button>
+            <button class="plain story-new" type="button" id="story-new" hidden>Start a new run instead</button>
+          </div>
           <button class="island later" type="button" id="double-start" disabled>
-            <span class="name">Double-Down</span><span class="level" id="double-level">Coming soon</span><span class="pays">Clear Story once to open</span>
+            <span class="name">Double-Down</span><span class="level" id="double-level">Locked</span><span class="pays" id="double-pays">Clear Story once to open</span>
           </button>
         </div>
       </main>
@@ -342,7 +377,7 @@ const ITEMS = {
   cut: { name: "Cut", tip: "Put it in a face-down card. When that card is flipped it burns as plain fire: its item or redraw is cancelled. Not on a shrine." },
   water: { name: "Water Gun", art: "items/squirt-bottle", tip: "Put out one burned card. It goes to the graveyard and a random card from the graveyard takes its place, face down." },
   scope: { name: "Silph Scope", art: "items/silph-scope", tip: "Peek under any unburned card. Only you see it." },
-  wisp: { name: "Will-O-Wisp", art: "items/flame-orb", tip: "Burn any card on the field, even Heatran's. Not a shrine. Its item or redraw does nothing for anyone." }
+  wisp: { name: "Will-O-Wisp", art: "items/flame-orb", tip: "Burn any card on the field, even your opponent's. Not a shrine. Its item or redraw does nothing for anyone." }
 };
 const CARD_NAME = { plain: "Fire card", item: "Item card", redraw: "Redraw card", shrine: "Shrine" };
 
@@ -446,7 +481,10 @@ const MagmaRules = (function () {
     return list;
   }
 
-  // opts: { hard, rng, slots, deck, opener }
+  // opts: { hard, rng, slots, deck, opener, foeItems, youItems, ai, gimmick, noWater, storm, fizzle }
+  //   deck: { n, item, redraw, plain } (the shrines are extra); whatever doesn't fit on the board starts in the graveyard.
+  //   ai: "smart" (default) or "dumb" (Story's Slugma: any legal card, no items).
+  //   gimmick: "flamebody" (Story II, Magcargo) or "thief" (Story III, Houndoom). noWater: Story IV, no Water Guns.
   function newGame(opts = {}) {
     const rng = opts.rng || Math.random, deck = Object.assign({}, DECK, opts.deck || {});
     const n = deck.n, mid = (n - 1) / 2;
@@ -465,8 +503,11 @@ const MagmaRules = (function () {
       hard: !!opts.hard, slots: opts.slots || 6, rng,
       s: [side(), side()], turn: opts.opener == null ? YOU : opts.opener,
       phase: "items", pending: 1, over: false, winner: null, turns: 0,
-      storm: { ready: opts.storm != null ? !!opts.storm : !!opts.hard, used: false }, choice: null, events: []
+      storm: { ready: opts.storm != null ? !!opts.storm : !!opts.hard, used: false }, choice: null, events: [],
+      ai: opts.ai || "smart", gimmick: opts.gimmick || null, noWater: !!opts.noWater, stolen: false, slip: opts.slip || 0, waste: opts.waste
     };
+    // Story carries your lockers from stage to stage.
+    if (Array.isArray(opts.youItems)) for (const kind of opts.youItems.slice(0, g.slots)) if (KINDS.includes(kind) && !(g.noWater && kind === "water")) g.s[YOU].items.push(kind);
     if (opts.fizzle != null) g.fizzle = opts.fizzle;
     // Balance (simMagma, option A): Heatran starts with 1 random item in both modes.
     const start = opts.foeItems != null ? opts.foeItems : 1;
@@ -517,9 +558,10 @@ const MagmaRules = (function () {
     for (let k = 0; k < 50; k++) {
       const kind = KINDS[Math.floor(g.rng() * KINDS.length)];
       if (LIMIT[kind] != null && d[kind] >= LIMIT[kind]) continue;
+      if (g.noWater && kind === "water") continue;
       return kind;
     }
-    return g.rng() < 0.5 ? "water" : "wisp";
+    return g.noWater || g.rng() < 0.5 ? "wisp" : "water";
   }
 
   // Hand `side` a random item. Full lockers: the AI trashes its weakest; a person is asked (g.choice).
@@ -586,6 +628,7 @@ const MagmaRules = (function () {
     s.flips++;
     g.events.push({ k: "flip", side, i, t: c.t, cut: c.cut });
     if (c.t === "shrine") { lose(g, i === g.shrine[YOU] ? YOU : FOE); return true; }
+    if (side === FOE) flameBody(g, i);
     if (!c.cut) {
       if (c.t === "item") give(g, side, ask);
       else if (c.t === "redraw") { g.pending++; s.redraws++; }
@@ -598,6 +641,35 @@ const MagmaRules = (function () {
     return true;
   }
   const turnDone = g => !g.over && g.pending === 0 && !g.choice;
+
+  /* Story II, Magcargo's Flame Body: when it burns a card in the middle row, the fire runs one more
+     card along that row (its pick). That card just burns, like a Will-O-Wisp. */
+  function flameBody(g, i) {
+    if (g.gimmick !== "flamebody" || owner(g, i) !== null) return;
+    const row = [i - 1, i + 1].filter(j => j >= 0 && rowOf(g, j) === rowOf(g, i) && !g.cells[j].burned && g.cells[j].t !== "shrine");
+    if (!row.length) return;
+    // Burn the one that would help you most: a known item first, else the one nearer your side's untouched cards.
+    const p = odds(g, FOE);
+    row.sort((a, b) => belief(g, FOE, b, p).item - belief(g, FOE, a, p).item);
+    const j = row[0], c = g.cells[j];
+    c.burned = true; c.wisp = true; c.cut = false;
+    g.events.push({ k: "flamebody", i: j, t: c.t });
+  }
+  /* Story III, Houndoom's Thief: once a game, at the start of its turn, it takes one random item from your lockers. */
+  function thiefWants(g) {
+    if (g.gimmick !== "thief" || g.stolen || g.over) return false;
+    const mine = g.s[YOU].items;
+    return mine.length >= 2 || mine.includes("wisp") || (mine.length >= 1 && g.turns > 12);
+  }
+  function steal(g) {
+    const mine = g.s[YOU].items;
+    if (!mine.length || g.stolen) return false;
+    g.stolen = true;
+    const kind = mine.splice(Math.floor(g.rng() * mine.length), 1)[0];
+    if (g.s[FOE].items.length < g.slots) g.s[FOE].items.push(kind);
+    g.events.push({ k: "thief", kind });
+    return true;
+  }
 
   // What an item could be aimed at now. Every item needs a target card.
   function targets(g, side, kind) {
@@ -623,7 +695,7 @@ const MagmaRules = (function () {
     const c = g.cells[i];
     if (kind === "cut") { c.cut = true; g.events.push({ k: "cut", side, i }); }
     else if (kind === "scope") { c.seen[side] = true; g.events.push({ k: "scope", side, i, t: c.t }); }
-    else if (kind === "wisp") { c.burned = true; c.wisp = true; c.cut = false; g.events.push({ k: "wisp", side, i, t: c.t }); }
+    else if (kind === "wisp") { c.burned = true; c.wisp = true; c.cut = false; g.events.push({ k: "wisp", side, i, t: c.t }); if (side === FOE) flameBody(g, i); }
     else if (kind === "water") {
       if (side === YOU && g.hard && g.rng() < (g.fizzle != null ? g.fizzle : FIZZLE)) { g.events.push({ k: "fizzle", side, i }); return true; }
       const pick = Math.floor(g.rng() * g.grave.length), back = g.grave[pick];
@@ -683,6 +755,13 @@ const MagmaRules = (function () {
   function plan(g, side) {
     const s = g.s[side], foe = 1 - side, p = odds(g, side);
     const moves = legal(g, side);
+    // Story's Slugma doesn't think: it burns its own cards first (the worst plan there is), at random, and never touches an item.
+    if (side === FOE && g.ai === "dumb") {
+      const own = moves.filter(i => owner(g, i) === FOE);
+      const pool = own.length && g.rng() < (g.waste != null ? g.waste : 0.4) ? own : moves;
+      return { flip: pool[Math.floor(g.rng() * pool.length)] };
+    }
+
     if (g.phase === "items") {
       const slot = k => s.items.indexOf(k);
       // Will-O-Wisp: burn a card on their side. A known item is best; never a known redraw (that helps them).
@@ -728,6 +807,8 @@ const MagmaRules = (function () {
         if (best >= 0) return { use: slot("cut"), target: best };
       }
     }
+    // Story's middle opponents slip: some of the time they flip any legal card instead of the best one.
+    if (side === FOE && g.slip && g.rng() < g.slip) return { flip: moves[Math.floor(g.rng() * moves.length)] };
     let best = moves[0], bv = -Infinity;
     for (const i of moves) { const v = flipScore(g, side, i, p); if (v > bv) { bv = v; best = i; } }
     return { flip: best };
@@ -744,6 +825,7 @@ const MagmaRules = (function () {
   function botTurn(g, side) {
     startTurn(g, side);
     if (side === YOU && g.hard && wantsStorm(g)) magmaStorm(g);
+    if (side === FOE && thiefWants(g)) steal(g);
     for (let step = 0; step < 200 && !g.over && g.pending > 0; step++) {
       const m = plan(g, side);
       if (m.use != null) { if (!use(g, side, m.use, m.target)) g.phase = "flips"; continue; }
@@ -758,7 +840,7 @@ const MagmaRules = (function () {
   }
 
   return { YOU, FOE, KINDS, LIMIT, DECK, FIZZLE, newGame, legal, owner, neighbors, startTurn, flip, use, trash, targets,
-           turnDone, magmaStorm, wantsStorm, plan, odds, supply, botTurn, playOut, shuffle };
+           turnDone, magmaStorm, wantsStorm, thiefWants, steal, plan, odds, supply, botTurn, playOut, shuffle };
 })();
 
 /* ── simMagma: the same rules, no animation ─────────────────────────────
@@ -788,6 +870,55 @@ window.simMagma = (games = 10000, mode = "normal") => {
   console.log("Magma Storm, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + out.rate + "%), about " + out.minutes + " minutes a game.");
   return out;
 };
+// Story: the bot plays whole runs (lockers carry over, a loss in I-III retries the stage with a revive scene's time).
+//   simMagmaStory(4000)
+window.simMagmaStory = (runs = 2000) => {
+  const per = STAGES.map(() => ({ tries: 0, wins: 0, secs: 0 })), times = [];
+  for (let r = 0; r < runs; r++) {
+    let items = [], t = 0;
+    for (let k = 0; k < STAGES.length; k++) {
+      for (let tries = 0; tries < 50; tries++) {
+        const g = MagmaRules.playOut(MagmaRules.newGame({ ...STAGES[k].opts, youItems: items }));
+        per[k].tries++; per[k].secs += gameSeconds(g); t += gameSeconds(g);
+        if (g.winner === MagmaRules.YOU) { per[k].wins++; items = g.s[0].items.slice(); break; }
+        t += 8;
+      }
+    }
+    times.push(t);
+  }
+  times.sort((a, b) => a - b);
+  const r1 = x => Math.round(x * 10) / 10;
+  const out = { stages: per.map((p, k) => ({ stage: ROMAN[k], foe: STAGES[k].foe, rate: r1(p.wins / p.tries * 100), minutes: r1(p.secs / p.tries / 60), tries: r1(p.tries / runs) })),
+                minutes: r1(times.reduce((a, b) => a + b, 0) / runs / 60), median: r1(times[Math.floor(runs / 2)] / 60) };
+  console.table(out.stages);
+  console.log("A whole run: " + out.minutes + " min on average, " + out.median + " median.");
+  return out;
+};
+// Double-Down: for each place to cash out, how often a run gets there, tokens back per 100 bet, and per minute.
+//   simMagmaDD(20000)
+window.simMagmaDD = (runs = 5000) => {
+  const ENTRY = 15, CHOICE = 3, last = DD.every * DD.doubles;
+  const out = []; for (let k = 1; k <= DD.doubles; k++) out.push({ at: k * DD.every, bank: 2 ** k, reached: 0, secs: 0 });
+  let wins = 0, games = 0;
+  for (let r = 0; r < runs; r++) {
+    let t = ENTRY, survived = 0; const clock = [t];
+    while (survived < last) {
+      const g = MagmaRules.playOut(MagmaRules.newGame({ hard: true, deck: ddMix(), foeItems: DD.foeItems }));
+      games++; t += gameSeconds(g);
+      if (g.winner !== MagmaRules.YOU) break;
+      wins++; survived++;
+      if (survived % DD.every === 0) t += CHOICE;
+      clock[survived] = t;
+    }
+    for (const o of out) { if (survived >= o.at) { o.reached++; o.secs += clock[o.at]; } else o.secs += t; }
+  }
+  const rows = out.map(o => { const p = o.reached / runs, back = p * o.bank * 100, min = o.secs / runs / 60;
+    return { cashOutAt: o.bank + "x (" + o.at + " wins)", reach: Math.round(p * 10000) / 100, return: Math.round(back), perMin: Math.round((back - 100) / min * 10) / 10, minutes: Math.round(min * 10) / 10 }; });
+  const gameRate = Math.round(wins / games * 1000) / 10;
+  console.log("Double-Down: the bot wins " + gameRate + "% of games.");
+  console.table(rows);
+  return { gameRate, rows };
+};
 
 /* ── The chamber in 3D ────────────────────────────────────────────────────
    Three.js r149 (the copy vendored at shotgun-roulette/vendor, MIT). The room is
@@ -808,6 +939,7 @@ const R3 = { ok: false };
     lockers: { pos: [0, 2.6, 5.2], at: [0, 1.75, 9.4] }
   };
   let T = null, renderer, rt, scene, cam, post, postScene, postCam, caster, mouse;
+  let pipe, valve, chair, stranger, packs = [], cine = null, foePlaque = null;
   let n = 7, cards = [], heatran, heatranMat, lavaTex, lavaMats = [], windowLight, underLight, embers, ring = [], bin, lockerMeshes = { 0: [], 1: [] };
   let pickables = [], hover = null, onPick = () => {}, onHover = () => {}, frameNo = 0;
   const state = { view: 0, viewGoal: 0, burn: 0, burnGoal: 0, shimmer: 0.0016, flash: 0, mega: false, danger: 0, t0: performance.now() };
@@ -839,7 +971,7 @@ const R3 = { ok: false };
     g.globalAlpha = 1;
   }
   // A sprite as a texture: fetched with CORS (the frame is sandboxed), alpha forced to 0 or 1 so no fringe reaches the dither.
-  function spriteTex(url, edit) {
+  function spriteTex(url, edit, onSize) {
     const c = document.createElement("canvas"); c.width = c.height = 2;
     const t = crisp(new T.CanvasTexture(c));
     const img = new Image();
@@ -853,6 +985,7 @@ const R3 = { ok: false };
       if (edit) edit(p, c.width, c.height);
       g.putImageData(data, 0, 0);
       t.dispose(); t.needsUpdate = true;
+      if (onSize) onSize(c.width, c.height);
     };
     img.src = url;
     return t;
@@ -1002,9 +1135,16 @@ const R3 = { ok: false };
   const cellX = i => ((i % n) - (n - 1) / 2) * PX;
   const cellZ = i => (Math.floor(i / n) - (n - 1) / 2) * PZ;
 
+  let lines = null;
   function buildBoard(size) {
     for (const c of cards) { scene.remove(c.group); }
     cards = []; n = size;
+    // The shared middle row: outlined, and the split carried to both edges of the table.
+    if (lines) scene.remove(lines);
+    lines = new T.Group(); scene.add(lines);
+    const red = new T.MeshBasicMaterial({ color: 0x80281a });
+    for (const dz of [-PZ / 2, PZ / 2]) add(new T.BoxGeometry(6.6, 0.006, 0.035), red, 0, 0.003, dz, lines);
+    for (const dx of [-1, 1]) add(new T.BoxGeometry(0.035, 0.006, PZ), red, dx * (n * PX / 2 + 0.02), 0.003, 0, lines);
     pickables = pickables.filter(p => p.userData.kind !== "card");
     const side = lam({ color: 0x241c19 });
     for (let i = 0; i < n * n; i++) {
@@ -1038,6 +1178,7 @@ const R3 = { ok: false };
     const plaque = (text, x) => {
       const m = add(new T.PlaneGeometry(1.2, 0.26), new T.MeshBasicMaterial({ map: textTex(text, 64, 14, "#e0d4b4", "#3a1410", 11) }), x, 2.28, 8.62);
       m.rotation.y = Math.PI;
+      return m;
     };
     const cream = lam({ color: 0xcbbf9f }), mesh = lam({ map: canvasTex(32, 32, g => {
       g.fillStyle = "#3a2c26"; g.fillRect(0, 0, 32, 32); g.strokeStyle = "#8f8a82"; g.globalAlpha = 0.5;
@@ -1066,7 +1207,8 @@ const R3 = { ok: false };
         lid.rotation.y = Math.PI;
         lockerMeshes[side].push({ box, sprite, axe, lid, hit });
       }
-      plaque(side === 0 ? "YOU" : "HEATRAN", cx);
+      const tag = plaque(side === 0 ? "YOU" : FN().toUpperCase(), cx);
+      if (side === 1) foePlaque = tag;
     }
     // The trash bin, beside your lockers.
     bin = add(new T.CylinderGeometry(0.32, 0.27, 0.8, 10, 1, true), lam({ color: 0x6e6a64, side: T.DoubleSide }), 2.5, 0.75, 8.25);
@@ -1076,6 +1218,30 @@ const R3 = { ok: false };
     pickables.push(binHit);
     const binTag = add(new T.PlaneGeometry(0.8, 0.2), new T.MeshBasicMaterial({ map: textTex("TRASH", 48, 12, "#cbbf9f", "#241c19", 9) }), 2.5, 1.3, 8.15);
     binTag.rotation.y = Math.PI;
+    // An old rusted pipe along the wall, with a valve wheel by Heatran's lockers. Story only.
+    const rust = lam({ color: 0x5c3a2a }), rust2 = lam({ color: 0x80281a });
+    pipe = new T.Group(); scene.add(pipe);
+    const run = add(new T.CylinderGeometry(0.09, 0.09, 8.5, 8), rust, 0, 2.95, 9.25, pipe); run.rotation.z = Math.PI / 2;
+    add(new T.CylinderGeometry(0.09, 0.09, 1.4, 8), rust, -2.6, 2.25, 9.25, pipe);
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) add(new T.CylinderGeometry(0.13, 0.13, 0.12, 8), rust2, x, 2.95, 9.25, pipe).rotation.z = Math.PI / 2;
+    valve = new T.Group(); valve.position.set(-2.6, 1.5, 9.12); scene.add(valve);
+    add(new T.TorusGeometry(0.2, 0.035, 6, 14), rust2, 0, 0, 0, valve);
+    for (const a of [0, Math.PI / 2]) add(new T.BoxGeometry(0.4, 0.035, 0.035), rust2, 0, 0, 0, valve).rotation.z = a;
+    add(new T.CylinderGeometry(0.06, 0.06, 0.25, 8), rust, 0, 0, 0.12, valve).rotation.x = Math.PI / 2;
+    pipe.children.forEach(piece => { piece.userData.home = [piece.position.clone(), piece.rotation.clone()]; });
+    const valveHit = add(new T.BoxGeometry(0.6, 0.6, 0.3), new T.MeshBasicMaterial({ visible: false }), -2.6, 1.5, 9.1);
+    valveHit.userData = { kind: "valve" }; pickables.push(valveHit);
+    // Your chair, behind your seat, and a stranger for one ending.
+    const wood = lam({ color: 0x3a2c26 });
+    chair = new T.Group(); chair.position.set(0, -1.9, 5.1); scene.add(chair);
+    add(new T.BoxGeometry(1.0, 0.12, 0.9), wood, 0, 1.0, 0, chair);
+    add(new T.BoxGeometry(1.0, 1.3, 0.1), wood, 0, 1.7, 0.45, chair);
+    for (const [x, z] of [[-0.45, -0.4], [0.45, -0.4], [-0.45, 0.4], [0.45, 0.4]]) add(new T.BoxGeometry(0.08, 1.0, 0.08), wood, x, 0.5, z, chair);
+    stranger = add(new T.PlaneGeometry(1.3, 2.75), new T.MeshBasicMaterial({ map: canvasTex(18, 38, g => {
+      g.fillStyle = "#6e6a64"; g.fillRect(6, 0, 6, 7); g.fillRect(4, 7, 10, 16); g.fillRect(5, 23, 3, 15); g.fillRect(10, 23, 3, 15);
+      g.fillRect(2, 8, 3, 12); g.fillRect(13, 8, 3, 12); g.fillStyle = "#b0aba0"; g.fillRect(5, 1, 8, 2); g.fillStyle = "#a8461f"; g.fillRect(4, 10, 10, 2);
+    }), alphaTest: 0.5, side: T.DoubleSide, fog: false }), 0, -0.55, 12);
+    stranger.visible = false;
   }
   const ITEM_TEX = {};
   function itemTexture(kind) {
@@ -1099,10 +1265,6 @@ const R3 = { ok: false };
     const tableMat = lam({ map: tableTex() });
     add(new T.BoxGeometry(6.6, 0.3, 6.8), tableMat, 0, -0.15, 0.1);
     for (const [x, z] of [[-3, -3], [3, -3], [-3, 3.2], [3, 3.2]]) add(new T.BoxGeometry(0.3, 1.6, 0.3), tableMat, x, -1.1, z);
-    // The shared middle row: outlined, and the split carried to both edges of the table.
-    const red = new T.MeshBasicMaterial({ color: 0x80281a });
-    for (const dz of [-PZ / 2, PZ / 2]) add(new T.BoxGeometry(6.6, 0.006, 0.035), red, 0, 0.003, dz);
-    for (const dx of [-1, 1]) add(new T.BoxGeometry(0.035, 0.006, PZ), red, dx * (n * PX / 2 + 0.02), 0.003, 0);
 
     // Floor, walls, ceiling: stone.
     const stone = stoneTex();
@@ -1242,6 +1404,27 @@ const R3 = { ok: false };
     if (r > 0) out.push(i - g.n); if (r < g.n - 1) out.push(i + g.n); if (c > 0) out.push(i - 1); if (c < g.n - 1) out.push(i + 1);
     return out;
   }
+  // Who sits across the table: Heatran in Quick Play, a Story stage's opponent otherwise. size: its plane's width.
+  const HOSTS = { 485: 3.6, 218: 1.6, 219: 2.1, 229: 2.7 };
+  let hostId = 485;
+  R3.setHost = (sprite, mega = false, grow = 1) => {
+    hostId = sprite;
+    const w = (HOSTS[sprite] || 2.6) * grow;
+    const tex = spriteTex(SPRITE_DIR + sprite + ".png", mega ? (p, ww, hh) => cracks(p, ww, hh, false) : null, (iw, ih) => {
+      heatran.scale.set(w / 3.6, (w * ih / iw) / 2.48, 1);
+    });
+    state.mega = mega;
+    heatranMat.map = tex;
+    heatranMat.emissiveMap = mega ? heatranGlow() : null;
+    heatranMat.needsUpdate = true;
+  };
+  // The host's plane sits on the table: its bottom edge stays where Heatran's is, whatever its height.
+  const hostY = () => 1.24 * heatran.scale.y - 0.09;
+  R3.setFoeLabel = name => {
+    if (!foePlaque) return;
+    foePlaque.material.map = textTex(String(name).toUpperCase(), 64, 14, "#e0d4b4", "#3a1410", name.length > 8 ? 9 : 11);
+    foePlaque.material.needsUpdate = true;
+  };
   R3.setMega = mega => {
     state.mega = mega;
     heatranMat.map = heatranTex(mega);
@@ -1374,7 +1557,107 @@ const R3 = { ok: false };
       state.red = Math.sin(Math.PI * t);
     }).then(() => { ring.forEach(m => { m.visible = false; }); state.red = 0; });
   };
-  R3.heatranAct = () => tween(0.5, t => { heatran.position.y = 1.15 + Math.sin(Math.PI * t) * 0.18; underLight.intensity = 1.3 + Math.sin(Math.PI * t) * 1.2; });
+  // A camera shot apart from the table and the lockers (the endings). R3.cine(null) goes back.
+  R3.cine = (pos, at, seconds = 1.2) => {
+    if (!pos) { const from = cine; if (!from) return Promise.resolve(); return tween(seconds, t => { from.k = 1 - ease(t); }).then(() => { cine = null; }); }
+    cine = { pos, at, k: 0 };
+    const mine = cine;
+    return tween(seconds, t => { mine.k = ease(t); });
+  };
+  function steamAt(x, y, z, count, color = 0xb0aba0) {
+    const parts = [];
+    for (let k = 0; k < count; k++) {
+      const p = add(new T.BoxGeometry(0.08, 0.08, 0.08), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, fog: false }), x + (rnd() - 0.5) * 0.2, y, z + (rnd() - 0.5) * 0.2);
+      p.userData.v = [(rnd() - 0.5) * 0.5, 0.5 + rnd() * 1.1, (rnd() - 0.5) * 0.5];
+      parts.push(p);
+    }
+    tween(1.4, (t, dt) => { for (const p of parts) { p.position.x += p.userData.v[0] * dt; p.position.y += p.userData.v[1] * dt; p.position.z += p.userData.v[2] * dt; p.material.opacity = 0.85 * (1 - t); p.scale.setScalar(0.6 + t * 0.9); p.visible = t < 0.85; } })
+      .then(() => parts.forEach(p => scene.remove(p)));
+  }
+  // The valve turns a quarter and hisses. Nothing else happens.
+  R3.turnValve = () => {
+    const from = valve.rotation.z;
+    steamAt(-2.6, 1.7, 9.0, 12);
+    return tween(0.6, t => { valve.rotation.z = from - ease(t) * Math.PI / 2; });
+  };
+  R3.valveVisible = on => { valve.visible = pipe.visible = on; };
+  // The final showdown: every Squirt Bottle in both rows of lockers hisses, boils and is gone.
+  R3.showdown = async (mine, theirs) => {
+    await R3.look("lockers");
+    const show = [];
+    for (const [side, slots] of [[0, mine], [1, theirs]]) for (const k of slots) {
+      const L = lockerMeshes[side][k];
+      L.sprite.material.map = itemTexture("water"); L.sprite.visible = true; L.axe.visible = false;
+      show.push(L);
+    }
+    state.red = 0;
+    await tween(0.7, () => {});
+    for (const L of show) { const w = L.box.position; steamAt(w.x, w.y + 0.1, w.z - 0.25, 6); }
+    R3.shake();
+    await tween(1.8, t => {
+      state.red = Math.sin(Math.PI * Math.min(1, t * 1.4)) * 0.9;
+      for (const L of show) { L.sprite.scale.set(1 + t * 0.15, Math.max(0.02, 1 - t), 1); L.sprite.material.color.setRGB(1, 1 - t * 0.6, 1 - t * 0.8); }
+      if (t > 0.3) for (const L of show) { const w = L.box.position; if (rnd() < 0.06) steamAt(w.x, w.y + 0.15, w.z - 0.25, 2); }
+    });
+    for (const L of show) { L.sprite.visible = false; L.sprite.scale.set(1, 1, 1); L.sprite.material.color.setHex(0xffffff); }
+    state.red = 0;
+    await R3.look("field");
+  };
+  // The secret: the pipe bursts behind the lockers and Team Thaw's cartridges spill out.
+  R3.pipeBurst = async () => {
+    await R3.look("lockers");
+    await tween(0.5, () => {});
+    steamAt(-2.6, 2.3, 9.0, 30);
+    R3.shake(true); R3.flashOnce(0.5);
+    const label = canvasTex(32, 20, g => {
+      g.fillStyle = "#6e6a64"; g.fillRect(0, 0, 32, 20); g.fillStyle = "#e0d4b4"; g.fillRect(2, 2, 28, 9);
+      g.fillStyle = "#3a1410"; g.font = "bold 6px monospace"; g.fillText("THAW PACK", 3, 9); g.fillStyle = "#171211"; g.fillText("BATCH 0001", 2, 18);
+    });
+    for (let k = 0; k < 14; k++) {
+      const m = add(new T.BoxGeometry(0.32, 0.2, 0.06), [lam({ color: 0x4a3a32 }), lam({ color: 0x4a3a32 }), lam({ color: 0x4a3a32 }), lam({ color: 0x4a3a32 }), lam({ map: label }), lam({ map: label })], -2.6 + (rnd() - 0.5) * 0.6, 2.4, 9.0);
+      m.userData.v = [(rnd() - 0.5) * 2.2, rnd() * 1.6, -0.8 - rnd() * 1.4];
+      m.userData.r = [(rnd() - 0.5) * 6, (rnd() - 0.5) * 6];
+      packs.push(m);
+    }
+    await tween(1.6, (t, dt) => {
+      for (const m of packs) {
+        if (m.position.y > 0.42) { m.position.x += m.userData.v[0] * dt; m.position.y += m.userData.v[1] * dt; m.position.z += m.userData.v[2] * dt; m.userData.v[1] -= 6 * dt; m.rotation.x += m.userData.r[0] * dt; m.rotation.z += m.userData.r[1] * dt; }
+      }
+      const piece = pipe.children[1];
+      if (piece) { piece.rotation.z += dt * 2; piece.position.y -= dt * 0.6; }
+    });
+    await tween(0.9, () => {});
+  };
+  // Mega Evolution: light, cracks, a heat wave. Then it tears the pipes out of the rock.
+  R3.megaEvolve = async () => {
+    await R3.look("field");
+    R3.shake(true);
+    await tween(0.6, t => { heatran.position.y = 1.15 + Math.sin(Math.PI * t) * 0.3; });
+    await tween(0.9, t => { state.flash = Math.max(state.flash, t); heatran.scale.multiplyScalar(1); });
+    R3.setHost(485, true, 1.18);
+    R3.flashOnce(1); R3.shake(true);
+    const was = state.shimmer;
+    await tween(1.4, t => { state.heatWave = Math.sin(Math.PI * t) * 0.02; state.red = Math.sin(Math.PI * t) * 0.6; });
+    state.heatWave = 0; state.red = 0;
+    pipe.visible = false; valve.visible = false;
+    for (const m of packs) scene.remove(m);
+    packs = [];
+  };
+  // Keeper of the Flame: the empty chamber from Heatran's seat, and a stranger walking in.
+  R3.newHost = async () => {
+    heatran.visible = false;
+    stranger.visible = true; stranger.position.set(0.8, -0.55, 11);
+    await R3.cine([0, 2.4, -4.2], [0, 0.3, 6], 1.6);
+    await tween(3.2, t => { stranger.position.z = 11 - t * 4.6; stranger.position.x = 0.8 - t * 0.8; stranger.lookAt(0, -0.55, -4); });
+  };
+  R3.resetScene = () => {
+    heatran.visible = true; stranger.visible = false; cine = null; state.red = 0; state.heatWave = 0;
+    pipe.visible = valve.visible = true;
+    pipe.children.forEach(piece => { if (piece.userData.home) { piece.position.copy(piece.userData.home[0]); piece.rotation.copy(piece.userData.home[1]); } });
+    for (const m of packs) scene.remove(m);
+    packs = [];
+  };
+  R3.heatranAct = () => tween(0.5, t => { heatran.position.y = hostY() + Math.sin(Math.PI * t) * 0.18; underLight.intensity = 1.3 + Math.sin(Math.PI * t) * 1.2; });
 
   /* ── Picking ── */
   function pickAt(event) {
@@ -1386,7 +1669,8 @@ const R3 = { ok: false };
     for (const h of hits) {
       const d = h.object.userData;
       if (!d || !d.kind) continue;
-      if (looking !== (d.kind === "locker" || d.kind === "bin")) continue;
+      if (looking !== (d.kind === "locker" || d.kind === "bin" || d.kind === "valve")) continue;
+      if (d.kind === "valve" && !valve.visible) continue;
       return d;
     }
     return null;
@@ -1416,6 +1700,11 @@ const R3 = { ok: false };
       Math.sin(yaw) * 4 * (v > 0 && v < 1 ? 1 : 0) + (a.at[0] + (b.at[0] - a.at[0]) * v),
       a.at[1] + (b.at[1] - a.at[1]) * v,
       a.at[2] + (b.at[2] - a.at[2]) * v);
+    if (cine) {
+      const k = cine.k;
+      cam.position.set(cam.position.x + (cine.pos[0] - cam.position.x) * k, cam.position.y + (cine.pos[1] - cam.position.y) * k, cam.position.z + (cine.pos[2] - cam.position.z) * k);
+      look.set(look.x + (cine.at[0] - look.x) * k, look.y + (cine.at[1] - look.y) * k, look.z + (cine.at[2] - look.z) * k);
+    }
     cam.lookAt(look);
     // The burn: windows and their light brighten as the board burns.
     state.burn += (state.burnGoal - state.burn) * Math.min(1, dt * 2);
@@ -1425,7 +1714,7 @@ const R3 = { ok: false };
     windowLight.intensity = 0.45 + state.burn * 1.6;
     state.shimmer = 0.0012 + state.burn * 0.0024;
     // Heatran breathes; Mega Heatran glows hotter.
-    heatran.position.y += (1.15 + Math.sin(t * 1.3) * 0.04 - heatran.position.y) * 0.1;
+    heatran.position.y += (hostY() + Math.sin(t * 1.3) * 0.04 - heatran.position.y) * 0.1;
     const pulse = state.mega ? 0.6 + 0.4 * Math.sin(t * 3.1) : 0.25 + 0.1 * Math.sin(t * 1.7);
     if (state.mega) heatranMat.emissive.setRGB(0.9 + 0.1 * pulse, 0.55 * pulse + 0.2, 0.15); else heatranMat.emissive.setRGB(0.16 * pulse + 0.02, 0.05 * pulse, 0.02);
     underLight.intensity += ((state.mega ? 1.7 : 1.1) - underLight.intensity) * 0.05;
@@ -1448,7 +1737,7 @@ const R3 = { ok: false };
     if (f !== frameNo) { frameNo = f; sync(); }
     state.flash = Math.max(0, state.flash - dt * 1.8);
     const u = post.material.uniforms;
-    u.uTime.value = t; u.uFlash.value = state.flash; u.uHeat.value = state.shimmer; u.uRed.value = state.red || 0;
+    u.uTime.value = t; u.uFlash.value = state.flash; u.uHeat.value = state.shimmer + (state.heatWave || 0); u.uRed.value = state.red || 0;
     renderer.setRenderTarget(rt);
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
@@ -1488,8 +1777,159 @@ const R3 = { ok: false };
   };
 }
 
+/* ── Story's painted scenes ─────────────────────────────────────────────
+   Small pictures between the stages, painted at 320x180 and then dithered to the room's palette
+   (the same 18 colours and 4x4 Bayer pattern), so they sit with the 3D chamber. Sprites (the
+   opponents, your buddy) are fetched with CORS; one that can't be read is drawn as a silhouette. */
+const Scene = (() => {
+  const W = 320, H = 180;
+  const PAL = ["0a0807", "171211", "241c19", "342823", "4a3a32", "3a1410", "5c1d15", "80281a", "a8461f", "c86a2a", "d88f3e",
+               "6e6a64", "8f8a82", "b0aba0", "cbbf9f", "e0d4b4", "4f6470", "e6b766"].map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const canvas = $("#scene-canvas"), g = canvas.getContext("2d", { willReadFrequently: true });
+  const imgs = {};
+  function sprite(id) {
+    if (id == null) return null;
+    if (imgs[id] !== undefined) return imgs[id];
+    imgs[id] = null;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => { imgs[id] = img; };
+    img.src = SPRITE_DIR + id + ".png";
+    return null;
+  }
+  function dither() {
+    let data;
+    try { data = g.getImageData(0, 0, W, H); } catch { return; }
+    const p = data.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, b = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 26;
+      const r = p[i] + b, gg = p[i + 1] + b, bl = p[i + 2] + b;
+      let best = 0, bd = 1e9;
+      for (let k = 0; k < PAL.length; k++) {
+        const c = PAL[k], dr = r - c[0], dg = gg - c[1], db = bl - c[2], d = dr * dr * 1.0 + dg * dg * 1.2 + db * db * 0.7;
+        if (d < bd) { bd = d; best = k; }
+      }
+      p[i] = PAL[best][0]; p[i + 1] = PAL[best][1]; p[i + 2] = PAL[best][2];
+    }
+    g.putImageData(data, 0, 0);
+  }
+  const rnd = (k, salt = 1) => { const v = Math.sin(k * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
+  function person(x, y, s = 1, lying = false) {
+    g.fillStyle = "#0a0807";
+    if (lying) { g.fillRect(x - 14 * s, y - 4 * s, 26 * s, 6 * s); g.fillRect(x + 12 * s, y - 6 * s, 6 * s, 6 * s); return; }
+    g.fillRect(x - 2 * s, y - 20 * s, 5 * s, 5 * s); g.fillRect(x - 4 * s, y - 15 * s, 9 * s, 9 * s);
+    g.fillRect(x - 3 * s, y - 6 * s, 3 * s, 6 * s); g.fillRect(x + 1 * s, y - 6 * s, 3 * s, 6 * s);
+  }
+  function drawSprite(id, x, y, w) {
+    const img = sprite(id);
+    if (!img) { g.fillStyle = "#171211"; g.beginPath(); g.ellipse(x, y - w * 0.35, w * 0.45, w * 0.35, 0, 0, 7); g.fill(); return; }
+    const h = w * img.height / img.width;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, x - w / 2, y - h, w, h);
+  }
+  function sky(top, bottom) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, top); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+  function glow(x, y, r, color, a) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, color); gr.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1; }
+  function mountain(lit) {
+    g.fillStyle = "#241c19";
+    g.beginPath(); g.moveTo(40, 150); g.lineTo(120, 70); g.lineTo(150, 48); g.lineTo(172, 52); g.lineTo(200, 74); g.lineTo(290, 150); g.closePath(); g.fill();
+    glow(160, 52, 40 + lit * 30, "#d88f3e", 0.35 + lit * 0.45);
+    g.strokeStyle = "#a8461f"; g.globalAlpha = 0.4 + lit * 0.5;
+    for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(150 + k * 4, 52); g.lineTo(140 + k * 8 + rnd(k) * 10, 90 + rnd(k, 2) * 40); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  function snowfield(t) {
+    g.fillStyle = "#b0aba0"; g.fillRect(0, 148, W, H - 148);
+    g.fillStyle = "#cbbf9f"; for (let k = 0; k < 40; k++) g.fillRect(rnd(k) * W, 150 + rnd(k, 3) * 30, 8 + rnd(k, 5) * 20, 2);
+    g.fillStyle = "#e0d4b4";
+    for (let k = 0; k < 140; k++) { const x = (rnd(k) * W + Math.sin(t * 0.8 + k) * 6) % W, y = (rnd(k, 7) * H + t * (18 + rnd(k, 9) * 22)) % H; g.fillRect(x, y, 1, 1 + (k % 3 === 0)); }
+  }
+  function tunnel(t, heat) {
+    g.fillStyle = "#0a0807"; g.fillRect(0, 0, W, H);
+    for (let k = 9; k >= 0; k--) {
+      const f = k / 9, w = 30 + f * 300, h = 22 + f * 200, warm = (1 - f) * heat;
+      g.fillStyle = ["#171211", "#241c19", "#342823", "#3a1410", "#5c1d15"][Math.min(4, Math.floor(warm * 5 + (k % 2)))];
+      g.fillRect(160 - w / 2, 95 - h / 2, w, h);
+    }
+    glow(160, 95, 30 + heat * 30, "#d88f3e", 0.5 + heat * 0.5 + Math.sin(t * 3) * 0.05);
+    g.fillStyle = "#e6b766"; for (let k = 0; k < 20 * heat; k++) g.fillRect(150 + rnd(k) * 20, 85 + ((rnd(k, 4) * 40 - t * 12) % 40 + 40) % 40 - 10, 1, 1);
+  }
+  const SCENES = {
+    snow: (t) => { sky("#171211", "#4f6470"); mountain(0.3); snowfield(t); person(140, 160, 1); },
+    tunnel: (t, o) => { tunnel(t, o.heat || 0.5); person(150 + Math.sin(t * 4) * 0.5, 170, 1.1); drawSprite(o.buddy, 178, 172, 26); },
+    chamber: (t, o) => {
+      g.fillStyle = "#241c19"; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 3; k++) { g.fillStyle = "#80281a"; g.fillRect(70 + k * 70, 20, 40, 60); g.fillStyle = "#d88f3e"; for (let y = 0; y < 60; y += 4) g.fillRect(70 + k * 70 + ((y * 7 + Math.floor(t * 20)) % 30), 20 + y, 6, 2); g.fillStyle = "#171211"; for (let b = 0; b < 4; b++) g.fillRect(70 + k * 70 + b * 13, 20, 2, 60); }
+      glow(160, 60, 120, "#c86a2a", 0.25);
+      g.fillStyle = "#4a3a32"; g.beginPath(); g.moveTo(50, 180); g.lineTo(100, 115); g.lineTo(220, 115); g.lineTo(270, 180); g.fill();
+      drawSprite(o.foe, 160, 118, o.size || 50);
+    },
+    revive: (t, o) => {
+      tunnel(t, 0.8); g.fillStyle = "#342823"; g.fillRect(0, 150, W, 30);
+      person(140, 162, 1.2, true);
+      drawSprite(o.buddy, 196, 166, 60);
+      g.fillStyle = "#e0d4b4"; g.font = "bold 34px monospace"; g.textAlign = "center"; g.fillText("GET UP", 160, 60 + Math.sin(t * 6) * 1.5);
+    },
+    sunrise: (t, o) => {
+      const up = Math.min(1, t / 3);
+      sky("#171211", "#a8461f"); glow(250, 150 - up * 25, 70, "#e6b766", 0.6 + up * 0.3);
+      g.fillStyle = "#d88f3e"; g.beginPath(); g.arc(250, 150 - up * 25, 16, Math.PI, 0); g.fill();
+      mountain(1); snowfield(t * 0.3);
+      person(120 - t * 2, 166, 0.8); drawSprite(o.buddy, 104 - t * 2, 168, 16);
+    },
+    heatranite: (t) => {
+      g.fillStyle = "#171211"; g.fillRect(0, 0, W, H); glow(160, 70, 140, "#5c1d15", 0.5);
+      g.fillStyle = "#342823"; g.fillRect(90, 110, 140, 14); g.fillStyle = "#241c19"; g.fillRect(96, 124, 128, 56);
+      const pulse = 0.6 + 0.4 * Math.sin(t * 3);
+      glow(160, 98, 40, "#d88f3e", 0.5 * pulse + 0.3);
+      g.fillStyle = "#80281a"; g.beginPath(); g.moveTo(160, 84); g.lineTo(170, 98); g.lineTo(160, 112); g.lineTo(150, 98); g.closePath(); g.fill();
+      g.fillStyle = "#e6b766"; g.fillRect(156, 92, 3, 6); g.fillStyle = "#c86a2a"; g.fillRect(161, 99, 4, 6);
+    }
+  };
+  let timer = null, resolveNow = null, current = null;
+  function frame(name, opts, t0) {
+    const t = (performance.now() - t0) / 1000;
+    g.imageSmoothingEnabled = false;
+    SCENES[name](t, opts);
+    dither();
+  }
+  // Show a scene with a line of text. Resolves after `ms`, or on a click (opts.hit(x, y) narrows the click to a spot).
+  function play(name, opts = {}) {
+    stop();
+    $("#scene2d").hidden = false;
+    const t0 = performance.now();
+    current = { name, opts };
+    sprite(opts.buddy); sprite(opts.foe);
+    $("#scene-say").replaceChildren();
+    String(opts.say || "").split(/(\*[^*]+\*)/).forEach(part => { if (part) $("#scene-say").appendChild(part[0] === "*" ? el("span", "hot", part.slice(1, -1)) : document.createTextNode(part)); });
+    if (opts.sub) $("#scene-say").appendChild(el("span", "sub", opts.sub));
+    $("#scene-sign").textContent = opts.sign || "";
+    $("#scene-skip").textContent = opts.hit ? "" : "Click to continue";
+    frame(name, opts, t0);
+    timer = setInterval(() => frame(name, opts, t0), 90);
+    return new Promise(done => {
+      resolveNow = done;
+      if (opts.ms) setTimeout(() => { if (resolveNow === done) finish(); }, opts.ms);
+    });
+  }
+  function finish() { const done = resolveNow; resolveNow = null; if (done) done(); }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function hide() { stop(); finish(); $("#scene2d").hidden = true; }
+  $("#scene2d").addEventListener("pointerdown", event => {
+    if (!current) return;
+    if (current.opts.hit) {
+      const r = canvas.getBoundingClientRect(), x = (event.clientX - r.left) / r.width * W, y = (event.clientY - r.top) / r.height * H;
+      if (!current.opts.hit(x, y)) return;
+    }
+    finish();
+  });
+  return { play, hide };
+})();
+
 /* ── The table: one game, start to finish ─────────────────────────────── */
 const YOU = MagmaRules.YOU, FOE = MagmaRules.FOE;
+// Who sits across the table: Heatran, or a Story stage's opponent.
+const FN = () => (meta && meta.foe) || "Heatran";
 let g = null, meta = null, run = 0, busy = false, armed = null, hoverText = null, prompt = { say: "", sign: "" }, lastStart = null;
 const alive = id => meta && meta.id === id && !meta.done;
 const upper = s => String(s).toUpperCase();
@@ -1530,13 +1970,13 @@ const nextToMyShrine = i => g.shrine.length && MagmaRules.neighbors(g, g.shrine[
 /* Play out everything the rules just did, in order. */
 async function drain() {
   const events = g.events.splice(0);
-  R3.hold(events.filter(e => e.k === "flip" || e.k === "wisp" || e.k === "water").map(e => e.i));
+  R3.hold(events.filter(e => e.k === "flip" || e.k === "wisp" || e.k === "water" || e.k === "flamebody").map(e => e.i));
   for (const e of events) {
     if (e.k === "flip") {
       const face = e.t === "shrine" ? "skull" : e.cut ? "plain" : e.t;
-      const who = e.side === YOU ? "You" : "Heatran";
+      const who = e.side === YOU ? "You" : FN();
       await R3.flip(e.i, face, {});
-      if (e.t === "shrine") log(e.i === g.shrine[YOU] ? "Your shrine burns." : "Heatran's shrine burns.", "big");
+      if (e.t === "shrine") log(e.i === g.shrine[YOU] ? "Your shrine burns." : FN() + "'s shrine burns.", "big");
       else if (e.cut) log(who + " flipped a card with an axe in it. Plain fire.", e.side === YOU ? "you" : "foe");
       else if (e.t === "redraw") log(who + " flipped a redraw. Flip again.", e.side === YOU ? "you" : "foe");
       else if (e.t === "item") log(who + " flipped an item card.", e.side === YOU ? "you" : "foe");
@@ -1544,28 +1984,36 @@ async function drain() {
       if (e.t !== "shrine" && nextToMyShrine(e.i)) R3.shake();
       if (e.t === "redraw" && !e.cut && e.side === YOU) setPrompt("*Redraw.* You must flip again.", "", prompt.sign);
     } else if (e.k === "gain") {
-      log((e.side === YOU ? "You got " : "Heatran got ") + ITEMS[e.kind].name + ".", e.side === YOU ? "you" : "foe");
+      log((e.side === YOU ? "You got " : FN() + " got ") + ITEMS[e.kind].name + ".", e.side === YOU ? "you" : "foe");
       if (e.side === YOU) { setPrompt("You got *" + ITEMS[e.kind].name + "*.", ITEMS[e.kind].tip, prompt.sign); await wait(500); }
     } else if (e.k === "trash") {
-      log((e.side === YOU ? "You trashed " : "Heatran trashed ") + ITEMS[e.kind].name + ".");
+      log((e.side === YOU ? "You trashed " : FN() + " trashed ") + ITEMS[e.kind].name + ".");
     } else if (e.k === "cut") {
-      log((e.side === YOU ? "You" : "Heatran") + " used Cut. The axe sticks in the card.", e.side === YOU ? "you" : "foe");
+      log((e.side === YOU ? "You" : FN()) + " used Cut. The axe sticks in the card.", e.side === YOU ? "you" : "foe");
       await R3.cutIn(e.i);
     } else if (e.k === "scope") {
-      log(e.side === YOU ? "Silph Scope: under it, " + CARD_NAME[e.t].toLowerCase() + "." : "Heatran used Silph Scope on a card.", e.side === YOU ? "you" : "foe");
+      log(e.side === YOU ? "Silph Scope: under it, " + CARD_NAME[e.t].toLowerCase() + "." : FN() + " used Silph Scope on a card.", e.side === YOU ? "you" : "foe");
       if (e.side === YOU) setPrompt("Silph Scope: *" + CARD_NAME[e.t] + "*.", "Only you saw it. It stays marked in the corner.", prompt.sign);
       await R3.peek(e.i, e.t, e.side === YOU);
     } else if (e.k === "wisp") {
-      log((e.side === YOU ? "You" : "Heatran") + " used Will-O-Wisp. The card just burns.", e.side === YOU ? "you" : "foe");
+      log((e.side === YOU ? "You" : FN()) + " used Will-O-Wisp. The card just burns.", e.side === YOU ? "you" : "foe");
       await R3.wisp(e.i, e.side, e.t === "item" || e.t === "redraw" || e.t === "plain" ? e.t : "plain");
       if (nextToMyShrine(e.i)) R3.shake();
     } else if (e.k === "water") {
-      log((e.side === YOU ? "You" : "Heatran") + " used Water Gun. The burned card goes to the graveyard.", e.side === YOU ? "you" : "foe");
+      log((e.side === YOU ? "You" : FN()) + " used Water Gun. The burned card goes to the graveyard.", e.side === YOU ? "you" : "foe");
       await R3.water(e.i, e.side, false);
     } else if (e.k === "fizzle") {
       log("Flash Fire. Your Water Gun boils away.", "big");
       setPrompt("*Flash Fire.* The water boiled off.", "Mega Heatran's heat ate your Water Gun.", prompt.sign);
       await R3.water(e.i, YOU, true);
+    } else if (e.k === "thief") {
+      log("Houndoom used Thief. It took your " + ITEMS[e.kind].name + ".", "big");
+      setPrompt("*Thief.*", "Houndoom took your " + ITEMS[e.kind].name + ".", prompt.sign);
+      R3.shake();
+      await wait(900);
+    } else if (e.k === "flamebody") {
+      log("Flame Body. The fire runs along the middle row.", "foe");
+      await R3.flip(e.i, e.t === "item" || e.t === "redraw" ? e.t : "plain", { wisp: true });
     } else if (e.k === "storm") {
       log("Magma Storm. Flip one extra card this turn.", "big");
       setPrompt("*Magma Storm.*", "Mega Heatran forces one extra flip this turn.", prompt.sign);
@@ -1655,14 +2103,15 @@ async function foeTurn(id) {
   MagmaRules.startTurn(g, FOE);
   g.events.length = 0;
   busy = true;
-  setPrompt("Heatran studies the board.", "", "-Heatran's turn-");
+  setPrompt(FN() + " studies the board.", "", "-" + FN() + "'s turn-");
   show();
   await wait(900);
+  if (MagmaRules.thiefWants(g) && MagmaRules.steal(g)) { await R3.heatranAct(); await drain(); await wait(400); }
   for (let step = 0; step < 60 && alive(id) && !g.over && g.pending > 0; step++) {
     const m = MagmaRules.plan(g, FOE);
     if (m.use != null) {
       const kind = g.s[FOE].items[m.use];
-      setPrompt("Heatran uses *" + ITEMS[kind].name + "*.", "", prompt.sign);
+      setPrompt(FN() + " uses *" + ITEMS[kind].name + "*.", "", prompt.sign);
       await R3.heatranAct();
       if (!MagmaRules.use(g, FOE, m.use, m.target)) g.phase = "flips";
       await drain();
@@ -1670,7 +2119,7 @@ async function foeTurn(id) {
       continue;
     }
     MagmaRules.flip(g, FOE, m.flip, false);
-    setPrompt("Heatran flips a card.", "", prompt.sign);
+    setPrompt(FN() + " flips a card.", "", prompt.sign);
     await drain();
     await wait(g.pending > 0 ? 500 : 250);
   }
@@ -1678,21 +2127,30 @@ async function foeTurn(id) {
 }
 
 /* ── A game ── */
-function begin(mode, test, bet = 0, betId = null) {
+// cfg (Story and Double-Down): { kind: "story" | "dd", foe, sprite, mega, opts (for newGame), label, onEnd(won) }
+function begin(mode, test, bet = 0, betId = null, cfg = null) {
   const id = ++run;
-  g = MagmaRules.newGame({ hard: mode === "hard" });
-  g.events.length = 0;               // Heatran's starting item is in the log below instead
-  meta = { id, mode, test, bet, betId, started: Date.now(), done: false, profit: 0 };
-  lastStart = { mode, test, bet };
+  g = MagmaRules.newGame({ hard: mode === "hard", ...(cfg ? cfg.opts : {}) });
+  g.events.length = 0;               // the opponent's starting items are in the log below instead
+  meta = { id, mode, test, bet, betId, started: Date.now(), done: false, profit: 0, cfg, foe: cfg ? cfg.foe : MODES[mode].name.replace(/^Mega /, "") };
+  if (!cfg) lastStart = { mode, test, bet };
   armed = null; busy = false; hoverText = null;
   $("#log").replaceChildren();
   $("#lobby").hidden = true; $("#hud").hidden = false; $("#result").hidden = true; $("#rules").hidden = true;
-  $("#mode-label").textContent = MODES[mode].name + " · " + MODES[mode].level + (test ? " · test game" : " · bet " + bet.toLocaleString("en-US"));
-  R3.setMega(mode === "hard");
+  $("#mode-label").textContent = cfg ? cfg.label : MODES[mode].name + " · " + MODES[mode].level + (test ? " · test game" : " · bet " + bet.toLocaleString("en-US"));
+  R3.resetScene();
+  R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard");
+  R3.setFoeLabel(meta.foe);
+  $("#room").setAttribute("aria-label", "The magma chamber: the card board, " + FN() + " across the table");
+  R3.valveVisible(!!cfg && cfg.kind === "story");
+  $("#tracker").hidden = !(cfg && cfg.kind === "story");
   if (R3.viewing() === "lockers") R3.look("field");
-  log(MODES[mode].name + " takes its seat across the table.", "big");
-  log("Heatran starts with " + g.s[FOE].items.length + " item" + (g.s[FOE].items.length === 1 ? "" : "s") + " in its lockers.");
-  if (mode === "hard") log("Mega Heatran: Magma Storm once a game, Flash Fire on your Water Guns.");
+  log((cfg && cfg.mega ? "Mega " : mode === "hard" && !cfg ? "Mega " : "") + FN() + " takes its seat across the table.", "big");
+  log(FN() + " starts with " + g.s[FOE].items.length + " item" + (g.s[FOE].items.length === 1 ? "" : "s") + " in its lockers.");
+  if (g.hard) log("Mega Heatran: Magma Storm once a game, Flash Fire on your Water Guns.");
+  if (g.gimmick === "flamebody") log("Flame Body: when Magcargo burns a middle-row card, the fire runs one more along the row.");
+  if (g.gimmick === "thief") log("Houndoom knows Thief. Once a game it takes an item from your lockers.");
+  if (g.noWater) log("No Water Guns on this floor.");
   show();
   play(id);
 }
@@ -1710,13 +2168,14 @@ async function endGame(forfeit = false) {
   busy = true;
   if (!forfeit) {
     $("#skip").hidden = false;
-    if (won) { R3.flashOnce(0.9); setPrompt("Heatran's *shrine* burns.", "", ""); }
+    if (won) { R3.flashOnce(0.9); setPrompt(FN() + "'s *shrine* burns.", "", ""); }
     else { R3.shake(true); setPrompt("Your *shrine* burns.", "", ""); }
     await Promise.race([wait(1500), skipClick()]);
     setPrompt("Game set.", "", "");
     await Promise.race([wait(1300), skipClick()]);
     $("#skip").hidden = true;
   }
+  if (game.cfg) { if (!forfeit) game.cfg.onEnd(won); return; }
   const minutes = Math.max(1, Math.round((Date.now() - game.started) / 60000));
   let text;
   if (game.test) text = "Test game. No tokens moved and nothing went on the board.";
@@ -1769,10 +2228,18 @@ function toLobby() {
   meta = meta && { ...meta, done: true };
   g = null; armed = null; busy = false;
   $("#hud").hidden = true; $("#lobby").hidden = false; $("#result").hidden = true;
-  refreshCoins(); refreshStatus(); refreshRewards(); showScreen(screen);
+  refreshCoins(); refreshStatus(); refreshRewards(); showScreen(screen); refreshStory();
 }
 async function leave() {
   if (!meta || meta.done) return toLobby();
+  if (meta.cfg && meta.cfg.kind === "story") {
+    if (!confirm("Leave Story? Your run is saved at the start of this stage.")) return;
+    meta.done = true; return toLobby();
+  }
+  if (meta.cfg && meta.cfg.kind === "dd") {
+    if (!confirm("Leave Double-Down? This game counts as a loss and the bank is gone.")) return;
+    meta.done = true; if (dd) ask("dd-game", { betId: dd.betId, won: false }); dd = null; return toLobby();
+  }
   if (!meta.test && !confirm("Leave the table? Your bet of " + meta.bet + " tokens is lost.")) return;
   if (!meta.test) await endGame(true);
   toLobby();
@@ -1789,18 +2256,19 @@ function describe(h) {
   if (!h) return null;
   if (h.kind === "rules") return ["Rules", "Click to read them."];
   if (h.kind === "radio") return ["An old radio", "Only static down here."];
+  if (h.kind === "valve") return ["An old valve", "Rusted. It might still turn."];
   if (h.kind === "bin") return ["Trash", g.choice ? "Click to toss the new " + ITEMS[g.choice.kind].name + "." : "Full lockers? Toss an item here."];
   if (h.kind === "locker") {
     const kind = g.s[h.side].items[h.slot];
-    if (!kind) return [h.side === YOU ? "Empty locker" : "Heatran's locker", ""];
-    if (h.side === FOE) return ["Heatran's " + ITEMS[kind].name, ITEMS[kind].tip];
+    if (!kind) return [h.side === YOU ? "Empty locker" : FN() + "'s locker", ""];
+    if (h.side === FOE) return [FN() + "'s " + ITEMS[kind].name, ITEMS[kind].tip];
     return [ITEMS[kind].name, ITEMS[kind].tip + (g.choice ? " Click to trash it." : " Click to use it.")];
   }
   const cell = g.cells[h.i], mine = h.i === g.shrine[YOU];
-  if (cell.t === "shrine") return [mine ? "Your shrine" : "Heatran's shrine", cell.burned ? "Burned." : mine ? "Keep the fire away from it." : "Burn it and you win."];
+  if (cell.t === "shrine") return [mine ? "Your shrine" : FN() + "'s shrine", cell.burned ? "Burned." : mine ? "Keep the fire away from it." : "Burn it and you win."];
   if (cell.burned) return [cell.cut ? "Fire card" : CARD_NAME[cell.t], cell.wisp ? "Burned by Will-O-Wisp. Nothing happened." : "Burned."];
   const owner = MagmaRules.owner(g, h.i);
-  let sub = owner === FOE ? "Heatran's side." : armed ? "" : legalNow().has(h.i) ? "Click to flip over." : "Not touching the fire yet.";
+  let sub = owner === FOE ? FN() + "'s side." : armed ? "" : legalNow().has(h.i) ? "Click to flip over." : "Not touching the fire yet.";
   if (armed && MagmaRules.targets(g, YOU, armed.kind).includes(h.i)) sub = "Click to use " + ITEMS[armed.kind].name + " here.";
   if (cell.cut) sub = "An axe is stuck in it: it burns as plain fire. " + sub;
   if (cell.seen[YOU]) sub = "Your scope saw: " + CARD_NAME[cell.t].toLowerCase() + ". " + sub;
@@ -1813,6 +2281,13 @@ R3.onPick(h => {
   if (!h) { if (armed) disarm("Put it back."); return; }
   if (h.kind === "rules") { $("#rules").hidden = false; return; }
   if (h.kind === "radio") { log("The radio hisses. Somewhere far above, snow."); return; }
+  if (h.kind === "valve") {
+    if (!meta.cfg || meta.cfg.kind !== "story") return;
+    // A quarter turn. It hisses. Nothing else happens.
+    if (srun && srun.s >= 1) srun.vb |= 1 << srun.s;
+    R3.turnValve();
+    return;
+  }
   if (g.choice) {
     if (h.kind === "locker" && h.side === YOU && g.s[YOU].items[h.slot]) MagmaRules.trash(g, h.slot);
     else if (h.kind === "bin") MagmaRules.trash(g, -1);
@@ -1858,8 +2333,11 @@ $("#back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
 let screen = "home", lastDoor = null;
 const BOARD_TABS = { quick: "normal", story: "story" };
 // Boards with no games behind them yet say so, without asking the hub.
-const SOON = { multiplayer: "Multiplayer opens soon: 1v1 wins go here.", story: "Story opens soon: the fastest first clears go here.",
-               double: "Double-Down opens soon: the biggest cash-outs go here." };
+const SOON = { multiplayer: "Multiplayer opens soon: 1v1 wins go here." };
+const BOARD_COLS = {
+  story: [["Time", row => SECS(row.seconds)], ["Clears", row => String(row.clears)]],
+  double: [["Cash-out", row => row.cashout.toLocaleString("en-US")], ["Wins", row => String(row.wins)]]
+};
 function showScreen(which) {
   screen = which;
   $("#menu-home").hidden = which !== "home";
@@ -1883,6 +2361,9 @@ for (const d of ["quick", "story"]) $("#door-" + d).onclick = () => {
   showScreen(d);
 };
 $("#menu-back").onclick = () => showScreen("home");
+$("#story-start").onclick = () => startStory(false);
+$("#story-new").onclick = () => { if (!story || !story.save || confirm("Start over from stage I? Your saved run is replaced.")) startStory(true); };
+$("#double-start").onclick = () => startDoubleDown();
 for (const tab of document.querySelectorAll(".menu-screen .tab")) tab.onclick = () => loadBoard(screen, tab.dataset.board);
 function inviteName(text, tier) {
   const span = el("span", "", String(text == null ? "" : text));
@@ -1901,9 +2382,21 @@ async function loadBoard(where, mode) {
   const rows = reply && reply.ok ? reply.rows : [];
   if (BOARD_TABS[where] !== mode) return;
   empty.hidden = rows.length > 0;
-  empty.textContent = reply ? "No games yet. The first one to walk out goes here." : "The board opens inside Bored.";
+  empty.textContent = !reply ? "The board opens inside Bored." : mode === "story" ? "No clears yet. The first one out by sunrise goes here."
+    : mode === "double" ? "No cash-outs yet." : "No games yet. The first one to walk out goes here.";
   if (!rows.length) return;
   const table = el("table", "board"), head = el("tr");
+  if (BOARD_COLS[mode]) {
+    head.append(el("th", "rank", "#"), el("th", "", "Player"), ...BOARD_COLS[mode].map(([name]) => el("th", "n", name)));
+    table.appendChild(head);
+    rows.forEach((row, k) => {
+      const tr = el("tr"), who = el("td");
+      who.appendChild(inviteName(row.handle, row.tier));
+      tr.append(el("td", "rank", String(k + 1)), who, ...BOARD_COLS[mode].map(([, fn]) => el("td", "n", fn(row))));
+      table.appendChild(tr);
+    });
+    return box.appendChild(table);
+  }
   head.append(el("th", "rank", "#"), el("th", "", "Player"), el("th", "n", "Net"), el("th", "n", "Streak"));
   table.appendChild(head);
   rows.forEach((row, k) => {
@@ -1913,6 +2406,245 @@ async function loadBoard(where, mode) {
     table.appendChild(tr);
   });
   box.appendChild(table);
+}
+
+/* ── Story: four fires, one mountain ──────────────────────────────────────
+   Slugma, Magcargo, Houndoom, then Heatran. Lose stages I-III and your buddy revives you to try the
+   stage again; lose stage IV and that is an ending. Your lockers carry from stage to stage. The hub
+   keeps the save (src/hub/magma.js "story-save", after each stage) and the run's clock.
+   Balance (simMagmaStory, 6,000 runs, smart bot): I ~86%, II ~66%, III ~59%, IV ~42%; ~27 min a run. */
+const ROMAN = ["I", "II", "III", "IV"];
+const STAGES = [
+  { foe: "Slugma", sprite: 218, opts: { deck: { n: 5, item: 0, redraw: 6, plain: 19 }, ai: "dumb", waste: 0.4, foeItems: 0 },
+    teach: ["I'm Slugma. I'm warm. That's all.", "Flip a card that touches the *fire*. Up, down, left, right.", "Keep it off your *shrine*. The red card, back row."] },
+  { foe: "Magcargo", sprite: 219, opts: { deck: { n: 5, item: 12, redraw: 6, plain: 7 }, gimmick: "flamebody", slip: 0.7, foeItems: 0 },
+    teach: ["Tools now. Flip a *wrench*, keep what's under it.", "Use items *before* you flip. Your lockers are behind you.", "My shell runs hot. When I burn the middle row, it *spreads*."] },
+  { foe: "Houndoom", sprite: 229, opts: { gimmick: "thief", slip: 0.5, foeItems: 0 },
+    teach: ["Seven by seven. The whole deck.", "I take what isn't nailed down. *Once*."] },
+  { foe: "Heatran", sprite: 485, opts: { noWater: true, foeItems: 2, slip: 0.1 }, teach: [] }
+];
+const ENDINGS = { win: "Out by Sunrise", stay: "Keeper of the Flame", refuse: "Rejected", secret: "Batch 0001" };
+const SECS = sec => Math.floor(sec / 60) + ":" + String(Math.floor(sec % 60)).padStart(2, "0");
+let story = null, srun = null, dd = null;
+const newRunId = () => Array.from({ length: 12 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("");
+
+async function refreshStory() {
+  const reply = await ask("story", {}, 3000);
+  story = reply && reply.ok ? reply : { save: null, cleared: false, titles: [], buddy: null, taught: false, offline: true };
+  const save = story.save;
+  $("#story-status").textContent = save ? "Stage " + ROMAN[save.s] + " saved" : story.cleared ? "Cleared" + (story.titles.length ? " · " + story.titles.join(" · ") : "") : "Not started";
+  const start = $("#story-start"), dbl = $("#double-start");
+  start.disabled = false; start.classList.remove("later");
+  $("#story-level").textContent = save ? "Continue: stage " + ROMAN[save.s] + ", " + STAGES[save.s].foe : "New run: stage I, Slugma";
+  $("#story-new").hidden = !save;
+  dbl.disabled = !story.cleared; dbl.classList.toggle("later", !story.cleared);
+  $("#double-level").textContent = story.cleared ? "Mega Heatran, endless" : "Locked";
+  $("#double-pays").textContent = story.cleared ? "Bet 10–500. Every win doubles the bank." : "Clear Story once to open";
+}
+function drawTracker() {
+  const box = $("#tracker");
+  box.replaceChildren();
+  ROMAN.forEach((r, k) => {
+    if (k === 3) {
+      // Stage IV is a skull, drawn in pixels like everything else.
+      const c = document.createElement("canvas"); c.width = c.height = 7;
+      const x = c.getContext("2d"); x.fillStyle = srun && srun.s === 3 ? "#c23a22" : "#6e6a64";
+      [".#####.", "#######", "#.###.#", "#######", ".##.##.", ".#####.", ".#.#.#."].forEach((row, y) => [...row].forEach((ch, i) => { if (ch === "#") x.fillRect(i, y, 1, 1); }));
+      box.appendChild(c);
+    } else box.appendChild(el("b", srun && srun.s === k ? "now" : srun && srun.s > k ? "done" : "", r));
+  });
+}
+async function startStory(fresh) {
+  for (const b of document.querySelectorAll("#menu-story button")) b.disabled = true;
+  await refreshStory();
+  for (const b of document.querySelectorAll("#menu-story button")) b.disabled = false;
+  if (story.save && !fresh) srun = { ...story.save, st: { f: 0, d: 0, u: 0, ...(story.save.st || {}) }, it: (story.save.it || []).slice(), vb: story.save.vb || 0 };
+  else {
+    srun = { r: newRunId(), s: 0, rv: 0, it: [], vb: 0, tg: story.taught ? 1 : 0, st: { f: 0, d: 0, u: 0 } };
+    $("#lobby").hidden = true;
+    const buddy = story.buddy && story.buddy.species;
+    await Scene.play("snow", { say: "The *Long Freeze*. Everything is snowed in.", sub: "Stark Mountain is the only warm place left.", ms: 4200 });
+    await Scene.play("tunnel", { buddy, heat: 0.35, say: "You climb in with your buddy to get warm.", sub: "The deeper you go, the hotter it gets.", ms: 4200 });
+    if (story.offline) log("Story is offline here: nothing is saved and nothing pays out.");
+  }
+  playStage();
+}
+async function playStage() {
+  const k = srun.s, S = STAGES[k];
+  $("#lobby").hidden = true;
+  drawTracker();
+  ask("story-stage", { run: srun.r });
+  await Scene.play("chamber", { foe: S.sprite, size: [34, 46, 56, 70][k], say: "Stage " + ROMAN[k] + ". *" + S.foe + "*.", sub: ["The first chamber. Something small and hot is waiting.", "Deeper. The walls are sweating.", "Deeper. The rock glows through your boots.", "The magma chamber. The heart of the mountain."][k], ms: 3200 });
+  if (!srun.tg) for (const line of S.teach) await Scene.play("chamber", { foe: S.sprite, size: [34, 46, 56, 70][k], say: line, sign: "-" + S.foe + "-", ms: 3000 });
+  Scene.hide();
+  const items = srun.it.slice();
+  begin("normal", true, 0, null, { kind: "story", stage: k, foe: S.foe, sprite: S.sprite, opts: { ...S.opts, youItems: items },
+    label: "Story · stage " + ROMAN[k] + " · " + S.foe, onEnd: won => stageEnd(won) });
+  drawTracker();
+  if (k === 3) {
+    // The final showdown: every Squirt Bottle in both rows of lockers boils away. No water reaches this floor.
+    busy = true;
+    const kept = g.s[YOU].items.length, mine = items.filter(i => i === "water").length, theirs = g.s[FOE].items.length;
+    const slots = (from, count) => Array.from({ length: Math.max(0, Math.min(count, 6 - from)) }, (_, j) => from + j);
+    setPrompt("Heatran looks past you, at the lockers.", "", "");
+    $("#skip").hidden = false;
+    await R3.showdown(slots(kept, mine), slots(theirs, 2));
+    $("#skip").hidden = true;
+    log("Every Squirt Bottle boiled away. No Water Guns on this floor.", "big");
+    setPrompt("No water reaches *this floor*.", "", "-Heatran-");
+    await Promise.race([wait(2600), skipClick()]);
+    busy = false;
+    setPrompt("Your turn.", "Use items first if you want, then flip a card next to the fire.", "-Your turn-");
+    show();
+  }
+}
+async function stageEnd(won) {
+  const k = srun.s, you = g.s[YOU];
+  srun.st.f += you.flips; srun.st.d += you.redraws; srun.st.u += you.used;
+  if (won) {
+    // Your lockers go on with you (Water Guns too: the showdown before stage IV boils them in front of you).
+    srun.it = you.items.slice(0, 6);
+    if (k < 3) {
+      srun.s = k + 1;
+      await ask("story-save", { save: srun });
+      await Scene.play("tunnel", { buddy: story.buddy && story.buddy.species, heat: 0.45 + k * 0.2, say: "Stage " + ROMAN[k] + " cleared.", sub: "Deeper. Hotter.", ms: 3400 });
+      return playStage();
+    }
+    const secret = (srun.vb & 14) === 14;
+    if (secret) {
+      busy = true;
+      $("#skip").hidden = false;
+      setPrompt("Something gives way behind the lockers.", "", "");
+      await R3.pipeBurst();
+      setPrompt("*Thaw Pack — Batch 0001.*", "Cartridges, stamped and sealed, all over the floor.", "");
+      await wait(2400);
+      setPrompt("Heatran sees them.", "", "");
+      await wait(900);
+      await R3.megaEvolve();
+      setPrompt("*Heatran Mega Evolved.*", "It tears the pipes out of the rock.", "");
+      await wait(2600);
+      $("#skip").hidden = true;
+    }
+    await Scene.play("sunrise", { buddy: story.buddy && story.buddy.species, say: "You climb out at *sunrise*.", sub: "The mountain glows behind you. Snow everywhere else.", ms: 6000 });
+    return finishStory(secret ? "secret" : "win");
+  }
+  if (k < 3) {
+    srun.rv++;
+    await ask("story-save", { save: srun });
+    await Scene.play("revive", { buddy: story.buddy && story.buddy.species, say: "Your buddy used *Revive*.", sub: "The tunnel is hot. You're still here. Try the chamber again.", ms: 4200 });
+    return playStage();
+  }
+  // Lost to Heatran: the ending choice.
+  setPrompt("Do you fear the fire? Then *stay*.", "Keep it warm.", "-Heatran-");
+  storySheet("Heatran", [el("p", "", "“Do you fear the fire? Then stay. Keep it warm.”")], [
+    ["Stay", async () => {
+      hideSheet();
+      busy = true;
+      setPrompt("You take Heatran's seat.", "", "");
+      await R3.newHost();
+      setPrompt("The mountain has a *new host*.", "", "");
+      await wait(3200);
+      finishStory("stay");
+    }, true],
+    ["Refuse", async () => {
+      hideSheet();
+      setPrompt("", "", "-Rejected-");
+      await wait(3600);
+      finishStory("refuse");
+    }]
+  ]);
+}
+function storySheet(title, body, buttons) {
+  $("#story-sheet-title").textContent = title;
+  $("#story-sheet-body").replaceChildren(...body);
+  $("#story-sheet-buttons").replaceChildren(...buttons.map(([label, fn, primary]) => {
+    const b = el("button", "choice" + (primary ? " primary" : ""), label); b.type = "button"; b.onclick = fn; return b;
+  }));
+  $("#story-sheet").hidden = false;
+}
+const hideSheet = () => { $("#story-sheet").hidden = true; };
+async function finishStory(ending) {
+  Scene.hide();
+  const reply = await ask("story-end", { save: srun, ending }, 6000);
+  const st = srun.st, stats = el("div", "stats");
+  const row = (a, b) => stats.append(el("span", "", a), el("span", "", b));
+  row("Cards flipped", String(st.f));
+  row("Redraws suffered", String(st.d));
+  row("Items used", String(st.u));
+  row("Revives", String(srun.rv));
+  row("Time", reply && reply.ok ? SECS(reply.seconds) : "—");
+  const won = ending === "win" || ending === "secret";
+  row("Tokens", !won ? "0" : reply && reply.ok ? (reply.payout ? "+" + reply.payout.toLocaleString("en-US") : reply.early ? "0 (too fast)" : "0 (first clear already paid)") : "0 (offline)");
+  if (reply && reply.ok) setBalance(reply);
+  const body = [stats];
+  if (reply && reply.ok && reply.fresh && reply.fresh.length) body.push(el("p", "titles", "New title: " + reply.fresh.join(", ")));
+  srun = null;
+  storySheet(ENDINGS[ending], body, [["Back to the menu", () => { hideSheet(); R3.resetScene(); toLobby(); refreshStory(); }, true]]);
+}
+
+/* ── Double-Down: endless games against Mega Heatran ──────────────────────
+   Opened by clearing Story once. Bet 10-500 (outside the daily cap); every game won doubles the bank,
+   up to 4 times (16x), like Shotgun Roulette's Double or Nothing. Cash out after any win, or keep going;
+   a loss burns the bank. Each game shuffles the deck's mix a little (the same 50 cards, different ratios).
+   Mega Heatran keeps Hard's Magma Storm and Flash Fire but starts with no items here (Double-Down only).
+   Balance (simMagmaDD, 40,000 runs): ~37% a game; 36.8% of runs reach 2x, 13.5% 4x, 5.0% 8x, 1.9% 16x;
+   -4.6 (cash at 2x) to -8.0 (ride to 16x) tokens a minute per 100 bet. */
+const DD = { every: 1, doubles: 4, foeItems: 0 };
+const ddMix = () => { const item = 21 + Math.floor(Math.random() * 9), redraw = 8 + Math.floor(Math.random() * 7); return { n: 7, item, redraw, plain: 50 - item - redraw }; };
+const ddBank = (bet, wins) => Math.floor(wins / DD.every) >= 1 ? bet * 2 ** Math.min(DD.doubles, Math.floor(wins / DD.every)) : 0;
+async function startDoubleDown() {
+  if (!story || !story.cleared) return;
+  $("#lobby").hidden = true;
+  await Scene.play("heatranite", { say: "A stone is *glowing* on the ledge.", sub: "Click it.", hit: (x, y) => Math.abs(x - 160) < 26 && Math.abs(y - 98) < 26 });
+  await Scene.play("heatranite", { say: "You pick up the *Heatranite*.", sub: "Somewhere below, something answers it.", ms: 3000 });
+  Scene.hide();
+  const input = el("input"); input.type = "number"; input.min = 10; input.max = 500; input.step = 10; input.value = $("#bet").value || 50;
+  const label = el("label", "", "Your bet"); label.appendChild(input);
+  const note = el("p", "", "Endless games against Mega Heatran. Every win doubles the bank, up to 16x. Cash out after any win, or keep going. A loss burns the bank. Not part of the daily limit.");
+  const say = el("p", "titles", "");
+  storySheet("Double-Down", [note, label, say], [
+    ["Bet and descend", async () => {
+      const bet = Math.round(Number(input.value));
+      if (!(bet >= 10 && bet <= 500)) { say.textContent = "Bets run from 10 to 500 tokens."; return; }
+      const reply = await ask("dd-bet", { bet }, 6000);
+      if (!reply) { say.textContent = "The arcade didn't answer. Double-Down only works inside Bored."; return; }
+      if (!reply.ok) { say.textContent = { signin: "Sign in to bet tokens.", chips: "Not enough tokens for that bet.", locked: "Clear Story once to open Double-Down.", range: "Bets run from 10 to 500 tokens." }[reply.reason] || "The bet didn't go through."; return; }
+      setBalance(reply);
+      hideSheet();
+      dd = { betId: reply.betId, bet, wins: 0 };
+      ddGame();
+    }, true],
+    ["Back", () => { hideSheet(); toLobby(); }]
+  ]);
+}
+function ddGame() {
+  const bank = ddBank(dd.bet, dd.wins);
+  begin("hard", true, 0, null, { kind: "dd", foe: "Heatran", sprite: 485, mega: true, opts: { hard: true, deck: ddMix(), foeItems: DD.foeItems },
+    label: "Double-Down · bet " + dd.bet.toLocaleString("en-US") + " · " + dd.wins + (dd.wins === 1 ? " win" : " wins") + (bank ? " · bank " + bank.toLocaleString("en-US") : ""),
+    onEnd: won => ddEnd(won) });
+}
+async function ddEnd(won) {
+  const reply = await ask("dd-game", { betId: dd.betId, won }, 6000);
+  if (!won || (reply && reply.lost)) {
+    const lost = ddBank(dd.bet, dd.wins) || dd.bet;
+    dd = null;
+    return storySheet("The bank burns", [el("p", "", "Mega Heatran wins. " + lost.toLocaleString("en-US") + " tokens are gone.")], [["Back to the menu", () => { hideSheet(); toLobby(); }, true]]);
+  }
+  if (reply && reply.ok) dd.wins = reply.wins;
+  else if (!reply || reply.reason !== "early") dd.wins++;
+  const bank = ddBank(dd.bet, dd.wins), doubles = Math.min(DD.doubles, Math.floor(dd.wins / DD.every));
+  const text = doubles < 1 ? "One more win and the bank doubles to " + (dd.bet * 2).toLocaleString("en-US") + "."
+    : doubles >= DD.doubles ? "The bank is at 16x, " + bank.toLocaleString("en-US") + " tokens: as high as it goes."
+    : "The bank is " + bank.toLocaleString("en-US") + " tokens (" + 2 ** doubles + "x). One more win doubles it.";
+  const buttons = [["Keep going", () => { hideSheet(); ddGame(); }, doubles < 1]];
+  if (doubles >= 1) buttons.unshift(["Cash out " + bank.toLocaleString("en-US"), async () => {
+    const paid = await ask("dd-cashout", { betId: dd.betId }, 6000);
+    hideSheet();
+    dd = null;
+    if (paid && paid.ok) setBalance(paid);
+    storySheet("Cashed out", [el("p", "", paid && paid.ok ? "+" + paid.payout.toLocaleString("en-US") + " tokens." : "The arcade didn't confirm the cash-out. Check your wallet.")], [["Back to the menu", () => { hideSheet(); toLobby(); }, true]]);
+  }, true]);
+  storySheet("Win " + dd.wins, [el("p", "", text)], buttons);
 }
 
 /* ── Loading: the room gets 10 seconds, then a Retry ── */
@@ -1925,7 +2657,7 @@ async function boot() {
   if (ready === true) {
     $("#loading").hidden = true;
     $("#lobby").hidden = false;
-    refreshCoins(); refreshStatus(); refreshRewards(); showScreen("home"); loadLast();
+    refreshCoins(); refreshStatus(); refreshRewards(); showScreen("home"); loadLast(); refreshStory();
     return;
   }
   $("#loading-title").textContent = ready === "late" ? "The chamber is taking too long" : "The chamber couldn't be drawn";
@@ -1942,7 +2674,11 @@ boot();
 window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over), won: !!(g && g.over && g.winner === YOU),
   real: !!(meta && !meta.test), profit: (meta && meta.profit) || 0, flips: g ? g.s[YOU].flips : 0 });
 // For tests and the PR's screenshots: drive the table from outside.
-window.__magma = { get g() { return g; }, get meta() { return meta; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
+// Test hooks for the PR's screenshots: start Story at a stage with given valve turns, or Double-Down offline.
+const playFrom = (stage, vb = 0, items = []) => { story = story || { save: null, cleared: false, titles: [], buddy: null, taught: true, offline: true };
+  srun = { r: newRunId(), s: stage, rv: 0, it: items, vb, tg: 1, st: { f: 0, d: 0, u: 0 } }; playStage(); };
+const ddLocal = bet => { story = { ...(story || {}), cleared: true }; dd = { betId: "offline", bet, wins: 0 }; ddGame(); };
+window.__magma = { playFrom, ddLocal, get busy() { return busy; }, get g() { return g; }, get meta() { return meta; }, get srun() { return srun; }, get dd() { return dd; }, startStory, startDoubleDown, refreshStory, get story() { return story; }, set story(v) { story = v; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
 }
 </script>
 </body>
