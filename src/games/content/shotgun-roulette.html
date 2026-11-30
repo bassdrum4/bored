@@ -1984,7 +1984,7 @@ function render() {
   const you = g.s[YOU], foe = g.s[FOE];
   const mine = g.turn === YOU && !g.busy && !g.over && !g.loading;
   $("#round-label").textContent = !g.cfg ? "Round " + g.round + " of 3. You " + g.wins[YOU] + ", Giratina " + g.wins[FOE] + "."
-    : g.cfg.kind === "story" ? "Stage " + ROMAN[g.cfg.stage] + " of IV. " + FN() + "." : "Round " + (g.donRound || 1) + ".";
+    : g.cfg.kind === "story" ? "Stage " + ROMAN[g.cfg.stage] + " of IV. " + FN() + "." : "";
   storyRender();
   drawBolts("you", you, YOU);
   drawBolts("foe", foe, FOE);
@@ -4266,7 +4266,7 @@ function scenePath({ orb = false, mustOrb = false, wake = false } = {}) {
     const box = sc.orbBox;
     if (orb && box && x > box[0] - 6 && x < box[2] + 6 && y > box[1] - 6 && y < box[3] + 6 && sc.cam > ORB_Z - 2.4) { sc.took = t; return; }
     const next = Math.min(STEPS, Math.round(sc.goal) + 1);
-    if (orb && mustOrb && next > ORB_Z - 1) { sc.say = "THE ORB IS GLOWING. PICK IT UP."; sc.sayAt = t; sc.goal = ORB_Z - 1; return; }
+    if (orb && mustOrb && next > ORB_Z - 1.5) { sc.say = "THE ORB IS GLOWING. PICK IT UP."; sc.sayAt = t; sc.goal = ORB_Z - 1.5; return; }
     sc.goal = next;
   };
   sc.key = (event, t) => { if (event.key === "Enter" || event.key === " " || event.key === "ArrowUp" || event.key === "w") sc.click(-99, -99, t); };
@@ -4790,7 +4790,7 @@ async function storyStart(fresh) {
     const way = await cine.play(scenePath({ orb: !!info.cleared && !info.offline, wake: true }));
     if (way === "orb") return donRun(true);
     ST.chair = 0;
-    const name = await cine.play(sceneContract({ name: cleanTag(info.handle), onChair: n => { ST.chair = n; } }));
+    const name = await cine.play(sceneContract({ name: cleanTag(info.handle) || cleanTag(info.name), onChair: n => { ST.chair = n; } }));
     save = { r: newRun(), s: 0, rv: 0, n: name || "YOU", sec: ST.chair >= 3 ? 1 : 0, tg: ST.taught ? 1 : 0, sd: 1, st: { f: 0, e: 0, p: 0, w: 0, b: 0 } };
     await storySave(save);
   }
@@ -4881,7 +4881,8 @@ async function storyLose() {
 async function donRun(fromPath) {
   ST.busy = true;
   const info = ST.info;
-  const name = cleanTag(info.handle) || "YOU";
+  // The name signed last time, else the gamertag.
+  const name = cleanTag(info.name || info.handle) || "YOU";
   ST.save = { n: name };
   storyTable("don");
   $("#hud").hidden = true;
@@ -5000,7 +5001,7 @@ window.__shotgunStory = {
   bond: () => fx.bond(),
   hp: (side, hp) => { g.s[side].hp = hp; render(); },
   rules: () => showRules(),
-  showdown: () => showdown(),
+  showdown: () => { ST.save = ST.save || { n: "LEVAS" }; storyTable(3); $("#hud").hidden = false; return showdown(); },
   state: () => ({ busy: ST.busy, save: ST.save, info: ST.info, stage: g && g.cfg ? g.cfg.stage : null, lie: !!(g && g.lie), called: g && g.called, loaded: g && g.loaded })
 };
 

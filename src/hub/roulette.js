@@ -207,7 +207,7 @@ export function storyState(wallet) {
   const mark = entries['mark:sr:story'];
   const endings = Object.keys(STORY.endings).filter(key => entries['sr:story:end:' + key]);
   const saved = mark && mark.x ? mark.x : null;
-  return { save: saved && !saved.done ? saved : null, taught: !!(saved && saved.tg), seq: mark ? mark.v || 0 : 0,
+  return { save: saved && !saved.done ? saved : null, name: saved && NAME.test(String(saved.n || '')) ? saved.n : '', taught: !!(saved && saved.tg), seq: mark ? mark.v || 0 : 0,
            endings, cleared: !!entries['sr:story:clear'] || endings.includes('win') };
 }
 
@@ -258,7 +258,7 @@ export function finishStory(wallet, raw, ending, { add = 0, now = Date.now() } =
     next = grantOnce(next, 'sr:story:clear', { chips: payout }, { now }).wallet;
     next.entries['sr:story:clear'].x = { t: seconds, e: ending };
   }
-  next = writeSave(next, { done: 1, tg: 1, r: save.r }, now);
+  next = writeSave(next, { done: 1, tg: 1, r: save.r, n: save.n }, now);
   return { wallet: next, ok: true, payout, seconds, revives: save.rv, fresh, early, ending };
 }
 

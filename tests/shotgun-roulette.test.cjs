@@ -212,6 +212,7 @@ test('the first clear pays once, endings become titles, and Story never touches 
   const state = storyState(wallet);
   assert.equal(state.cleared, true);
   assert.equal(state.save, null, 'the run is closed');
+  assert.equal(state.name, 'LEVAS', 'the signed name is kept for Double or Nothing');
   assert.equal(state.taught, true, 'teaching is off after the first run');
   // A replay pays nothing and adds only new endings.
   wallet = saveStory(wallet, { ...save(3, { rv: 2 }), r: 'replay01' }, { add: 900 }).wallet;
