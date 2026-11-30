@@ -98,7 +98,7 @@ function readDoku(today) {
     if (match[2] === 'doku' && (!firstDoku || match[1] < firstDoku)) firstDoku = match[1];
   }
   const done = Object.fromEntries(DOKU_MODES.map(mode => [mode, object(sums[today + '-' + mode]).finished === true]));
-  return { present: Object.keys(sums).length > 0, done, streak: dailyStreak([...days], today).current, firstDoku };
+  return { present: Object.keys(sums).length > 0, done, streak: dailyStreak([...days], today).current, firstDoku, days: [...days].sort() };
 }
 
 // Relic Song: bored.relic-song.save.v2 = { best: { 'song:diff': { rank } }, badges: { 0-3 gyms, 4 the finale } };
@@ -130,7 +130,10 @@ function secretContext({ idle, doku, relic, penguin, entries, games }) {
     cleared: idle.cleared, idleAch: idle.ach, idleRed: idle.red, idleShiny: idle.anyShiny, idleTower: idle.tower,
     relicBadges: relic.allBadges, penguin, tenPull,
     originWin: hard.length ? (hard[0].at * 1000 || true) : false,
-    dokuSolved: doku.firstDoku ? Date.parse(doku.firstDoku + 'T12:00:00Z') : false
+    dokuSolved: doku.firstDoku ? Date.parse(doku.firstDoku + 'T12:00:00Z') : false,
+    // The rest read these directly (src/hub/secrets.js): the wallet ledger (Poké TD runs, Shotgun Roulette's and
+    // Magma Storm's Story endings and secrets), the days a Pokédoku daily was finished, and Pokédoku's own secrets.
+    entries, dokuDays: doku.days, dokuSecrets: object(readStored('bored.pokedoku.secrets', null))
   };
 }
 

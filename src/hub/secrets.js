@@ -1,4 +1,4 @@
-// Every secret in the Poké Center's five games, in one list. The Secrets tab and the Home count both read it,
+// Every secret in the Poké Center's games, in one list. The Secrets tab and the Home count both read it,
 // so they always agree. To add one, add an entry:
 //
 //   id       stable id; the Center remembers the day it first saw each one found (bored.poke-center.seen.v1)
@@ -13,11 +13,49 @@
 //            treated like an unfound one (name and about stay hidden).
 //   go       { game, label } for a found row that opens something
 //
-// `ctx` is what src/hub/poke-center.js reads from the games' own saves (readSecretContext there). Nothing here
-// writes a save.
+// `ctx` is what src/hub/poke-center.js reads from the games' own saves (secretContext there). Nothing here
+// writes a save. ctx.entries is the wallet ledger (src/hub/rewards.js), where Poké TD, Shotgun Roulette and
+// Magma Storm record what they need; ctx.dokuDays and ctx.dokuSecrets are Pokédoku's own saves.
+import { DEX } from './gacha-dex.js';
+
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 // A Poké Idle Story achievement: S.ach[id] is the time it was earned.
 const idleAch = id => ctx => Number(object(ctx.idleAch)[id]) || false;
+// A ledger entry's time (its `at` is in seconds), or false when it isn't there.
+const at = entry => entry ? (Number(entry.at) || 0) * 1000 || true : false;
+const ledger = id => ctx => at(object(ctx.entries)[id]);
+// The earliest ledger entry whose id matches and passes `test`, as its time.
+const firstEntry = (pattern, test = () => true) => ctx => {
+  let best = false;
+  for (const [id, entry] of Object.entries(object(ctx.entries))) {
+    if (!pattern.test(id) || !test(object(entry), id)) continue;
+    const when = at(entry);
+    if (best === false || (when !== true && (best === true || when < best))) best = when;
+  }
+  return best;
+};
+// Pokédoku's own secrets: bored.pokedoku.secrets = { <id>: ms }, written by the game.
+const dokuSecret = id => ctx => Number(object(ctx.dokuSecrets)[id]) || false;
+// Poké TD's finished battles: td:run:<uuid>, x = { st stage, s stars (0 = lost), tm species deployed }.
+const RUN = /^td:run:/;
+const won = entry => Number(object(entry.x).s) > 0 && Array.isArray(object(entry.x).tm);
+const typesOf = n => String((DEX[n - 1] || [])[1] || '').split('/').filter(Boolean);
+/** A team of `size` or more that all share one type. */
+export function oneType(team, size = 8) {
+  if (!Array.isArray(team) || team.length < size) return false;
+  return typesOf(team[0]).some(type => team.every(n => typesOf(n).includes(type)));
+}
+/** The day the player first finished a daily Pokédoku board on `days` days in a row, as ms (noon UTC that day). */
+export function dailyRun(dates, days = 7) {
+  const list = [...new Set((dates || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+  let run = 0, prev = null;
+  for (const d of list) {
+    run = prev && Date.parse(d) - Date.parse(prev) === 864e5 ? run + 1 : 1;
+    prev = d;
+    if (run >= days) return Date.parse(d + 'T12:00:00Z');
+  }
+  return false;
+}
 
 export const SECRETS = Object.freeze([
   /* ── Poké Idle ── */
@@ -43,6 +81,28 @@ export const SECRETS = Object.freeze([
     about: 'A secret achievement: Year 3 cleared with everyone.',
     hint: 'Finish the story first.', found: idleAch('sc_bonded') },
 
+  /* ── Pokédoku ── */
+  { id: 'doku-long-freeze', game: 'pokedoku', name: 'The Long Freeze',
+    about: 'A whole grid answered with Ice types, on a board where every square allows one.',
+    hint: 'Nine squares, all of them cold.', found: dokuSecret('freeze'), go: { game: 'pokedoku', label: 'Go' } },
+  { id: 'doku-penguin', game: 'pokedoku', name: 'Penguin\'s Board',
+    about: 'A hand-made board behind the code PENGUIN: Piplup\'s line and the legends that woke in the Long Freeze. Solved.',
+    hint: 'Some codes aren\'t random.', found: dokuSecret('penguin'), go: { game: 'pokedoku', label: 'Go' } },
+  { id: 'doku-the-list', game: 'pokedoku', name: 'Who Wrote the List',
+    about: 'A daily board solved seven days in a row.',
+    hint: 'The list goes in order.', found: ctx => dailyRun(ctx.dokuDays) },
+
+  /* ── Poké TD ── */
+  { id: 'td-thaw-grunt', game: 'poke-gacha', name: 'Not Every Grunt Wears an R',
+    about: 'A Team Thaw grunt in a white coat, with a melting-snowflake pin, stood in for a Rocket grunt before a stage. You caught him at it.',
+    hint: 'Not every grunt wears an R.', found: ledger('pg:secret:thaw') },
+  { id: 'td-blasting-off', game: 'poke-gacha', name: 'Blasting Off Again',
+    about: 'A stage cleared with Meowth in the squad. Jessie and James had something to say about it.',
+    hint: 'Prepare for trouble.', found: firstEntry(RUN, entry => won(entry) && entry.x.tm.includes(52)), go: { game: 'poke-gacha', label: 'Go' } },
+  { id: 'td-one-type', game: 'poke-gacha', name: 'One Type Only',
+    about: 'A stage cleared with all eight squad slots sharing one type.',
+    hint: 'Eight of a kind.', found: firstEntry(RUN, entry => won(entry) && oneType(entry.x.tm)), go: { game: 'poke-gacha', label: 'Go' } },
+
   /* ── Shotgun Roulette ── */
   { id: 'roulette-chair', game: 'shotgun-roulette', name: 'Prof Penguin\'s chair',
     about: 'An empty chair and a hat at the table, after Poké Idle\'s Year 2 camp. Click it to read the note.',
@@ -50,6 +110,29 @@ export const SECRETS = Object.freeze([
   { id: 'roulette-paid', game: 'shotgun-roulette', name: 'The note, paid', gate: 'story',
     about: 'The note under the hat changes once Prof Penguin\'s debt is paid in Poké Idle\'s Year 3.',
     hint: 'Finish the story first.', found: ctx => !!ctx.penguin.paidSeen, go: { game: 'shotgun-roulette', label: 'Go' } },
+  { id: 'roulette-seat-taken', game: 'shotgun-roulette', name: 'Seat Taken',
+    about: 'Story\'s secret ending: the chair at the table, and who it was kept for.',
+    hint: 'That seat is taken.', found: ledger('sr:story:end:secret'), go: { game: 'shotgun-roulette', label: 'Go' } },
+  { id: 'roulette-never-fell', game: 'shotgun-roulette', name: 'Never Fell',
+    about: 'Story cleared without a single Revive.',
+    hint: 'He never died at this table either.', found: ledger('sr:story:end:nofall') },
+  { id: 'roulette-house-loses', game: 'shotgun-roulette', name: 'The House Can Lose',
+    about: 'A Double or Nothing run ridden all the way to 16x, and cashed out.',
+    hint: 'Ride it all the way up.', found: firstEntry(/^srd:win:/, entry => Number(object(entry.x).r) >= 4) },
+
+  /* ── Magma Storm ── */
+  { id: 'magma-batch-0001', game: 'magma-storm', name: 'Batch 0001',
+    about: 'Story\'s secret ending.',
+    hint: 'Some valves are worth turning.', found: ledger('ms:story:end:secret'), go: { game: 'magma-storm', label: 'Go' } },
+  { id: 'magma-keeper', game: 'magma-storm', name: 'Keeper of the Flame',
+    about: 'Story\'s other ending: you took Heatran\'s deal and stayed.',
+    hint: 'Do you fear the fire?', found: ledger('ms:story:end:stay') },
+  { id: 'magma-paid-programming', game: 'magma-storm', name: 'Paid Programming',
+    about: 'The old radio on the table, tuned three times in one game: a Team Thaw ad. THAW PACKS. AVAILABLE NOW.',
+    hint: 'Someone left the radio on.', found: ledger('ms:secret:radio'), go: { game: 'magma-storm', label: 'Go' } },
+  { id: 'magma-bare-hands', game: 'magma-storm', name: 'Bare Hands',
+    about: 'Quick Play on Hard, won without using a single item.',
+    hint: 'Heatran never expected you to fight fair.', found: ledger('ms:secret:bare') },
 
   /* ── Relic Song: the hidden tracks (relic-song.html hiddenOpen) ── */
   { id: 'relic-the-dealer', game: 'relic-song', name: 'The Dealer', track: 'the-dealer',
