@@ -97,7 +97,7 @@ export const SECRETS = Object.freeze([
     about: 'A Team Thaw grunt in a white coat, with a melting-snowflake pin, stood in for a Rocket grunt before a stage. You caught him at it.',
     hint: 'Not every grunt wears an R.', found: ledger('pg:secret:thaw') },
   { id: 'td-blasting-off', game: 'poke-gacha', name: 'Blasting Off Again',
-    about: 'A stage cleared with Meowth in the squad. Jessie and James had something to say about it.',
+    about: 'A stage cleared with Meowth on the field. Jessie and James had something to say about it.',
     hint: 'Prepare for trouble.', found: firstEntry(RUN, entry => won(entry) && entry.x.tm.includes(52)), go: { game: 'poke-gacha', label: 'Go' } },
   { id: 'td-one-type', game: 'poke-gacha', name: 'One Type Only',
     about: 'A stage cleared with all eight squad slots sharing one type.',

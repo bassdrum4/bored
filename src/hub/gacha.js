@@ -1095,6 +1095,17 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     trophies: () => walletTrophies(readWallet()),
     // Every trophy, earned or not, with its progress (have / need).
     trophyList: () => walletTrophyList(readWallet()),
+    // A Poké TD secret the Poké Center lists (src/hub/secrets.js): pg:secret:<name>, written once with its time.
+    // Cosmetic: no grant. 'thaw' is the Team Thaw grunt in a stage's opening line.
+    secret: name => {
+      if (name !== 'thaw') return { ok: false, reason: 'unknown' };
+      const wallet = readWallet(), id = 'pg:secret:' + name;
+      if (wallet.entries[id]) return { ok: true, already: true };
+      wallet.entries[id] = { at: Math.floor(Date.now() / 1000) };
+      writeWallet(wallet);
+      try { onChange(); } catch {}
+      return { ok: true };
+    },
     // The Poké Idle daily boss streak (weekdays in a row), for the Trainer card.
     bossStreak: () => bossStreak(readWallet(), dailyDate()),
     pickStarter: act((w, o) => pickStarter(w, o.species, o)),
