@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1190,
+  "count": 1192,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -19,6 +19,8 @@ export const CHANGELOG = [
   {"sha":"a1c2766c","date":"2026-11-30","author":"Daniel Lowe","subject":"Explain when Krillion.io has not supplied today's answers","pr":418},
   {"sha":"8853b49f","date":"2026-11-30","author":"Daniel Lowe","subject":"Expand Vettel scoped CI to game documentation and dedicated modules"},
   {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
+  {"sha":"04866547","date":"2026-11-30","author":"Claude","subject":"Magma Storm: screenshots for the PR"},
+  {"sha":"5d2e4ce9","date":"2026-11-30","author":"Claude","subject":"Magma Storm: Quick Play against Heatran and Mega Heatran"},
   {"sha":"0b44c443","date":"2026-11-30","author":"Claude","subject":"Poké TD tests: its Collector and Quests tabs are links to the Poké Center"},
   {"sha":"ebca5ab3","date":"2026-11-30","author":"Claude","subject":"Poké Center: quest rows test, whole sprites in pull results, PR 2 screenshots"},
   {"sha":"a95f6814","date":"2026-11-30","author":"Claude","subject":"Poké Center: the Collection and Quests move in from Poké TD"},
