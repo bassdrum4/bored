@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1195,
+  "count": 1196,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0938197c","date":"2026-11-30","author":"Claude","subject":"fix(relic-song): line holds never break, line notes never overlap"},
   {"sha":"b62d6f8a","date":"2026-11-30","author":"Claude","subject":"Magma Storm: split the menu into Quick Play and Story"},
   {"sha":"b8da8ddc","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: split the menu into Quick Play and Story"},
   {"sha":"a9c7ced3","date":"2026-11-30","author":"bassdrum4","subject":"Fix the Bored Together tab and grant PenguinV360 Bad Influence"},
