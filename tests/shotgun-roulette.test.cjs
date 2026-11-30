@@ -365,9 +365,16 @@ test('Story: the lobby, a stage table with its pieces, and leaving it', async t 
     body: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden,
     now: document.querySelector('#tracker .stop.now') && [...document.querySelectorAll('#tracker .stop')].indexOf(document.querySelector('#tracker .stop.now')),
     chair: !document.querySelector('#schair').hidden, hat: !document.querySelector('#pchair').hidden,
-    foe: document.querySelector('#dealer-img').src, watcher: !document.querySelector('#watcher').hidden, label: document.querySelector('#foe-label').textContent
+    foe: document.querySelector('#dealer-img').src, watcher: !document.querySelector('#watcher').hidden, label: document.querySelector('#foe-label').textContent,
+    shoot: document.querySelector('#shoot-foe').textContent,
+    giratina: [...document.querySelectorAll('#hud button, #info, #log, #round-label')].some(node => /Giratina/.test(node.textContent)),
+    seen: (() => { const r = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
+      return r.width > f.width * 2 && getComputedStyle(document.querySelector('#watcher img')).opacity > 0.3; })(),
+    drawn: (() => { const c = document.querySelector('#schair-art'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] === 255) n++; return n > 400; })()
   }));
-  assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir' });
+  assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir',
+    shoot: 'Shoot Dusknoir', giratina: false, seen: true, drawn: true });
   assert.match(table.foe, /477\.png$/);
   await page.click('#leave');
   const back = await page.evaluate(() => ({ lobby: !document.querySelector('#lobby').hidden, story: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden }));
