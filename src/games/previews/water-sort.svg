@@ -1,6 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240">
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240" role="img" aria-label="Water Sort: seven glass vials of layered coloured liquid">
 <rect width="384" height="240" fill="#f5f2ea"/>
-<rect x="12" y="12" width="360" height="216" rx="10" fill="#fffdf7" stroke="#d8d2c4"/>
-<text x="192" y="122" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" fill="#191713">Water Sort</text>
-<text x="192" y="150" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#6b6558">play in the arcade</text>
+<rect x="10" y="10" width="364" height="220" rx="8" fill="#fffdf7" stroke="#d8d2c4"/>
+<text x="24" y="36" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.6" fill="#191713">WATER SORT</text>
+<text x="360" y="36" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">LEVEL 4 · CLEARED 12</text>
+<defs>
+<clipPath id="v1"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+<clipPath id="v2"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+<clipPath id="v3"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+<clipPath id="v4"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+<clipPath id="v5"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+<clipPath id="v6"><path d="M0 0h30v103a15 15 0 0 1-30 0z"/></clipPath>
+</defs>
+
+<!-- vials sit on a shared shelf line -->
+<g stroke="#b3aa96" stroke-width="1" fill="#f7f3e8">
+<path d="M34 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M84 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M134 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M184 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M234 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M284 74h30v103a15 15 0 0 1-30 0z"/>
+<path d="M334 74h30v103a15 15 0 0 1-30 0z"/>
+</g>
+
+<!-- vial 1: two colours -->
+<g clip-path="url(#v1)" transform="translate(34 74)">
+<rect x="0" y="88" width="30" height="31" fill="#b4553c"/>
+<rect x="0" y="62" width="30" height="26" fill="#4a5f8a"/>
+<rect x="0" y="88" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+<rect x="0" y="62" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+<!-- vial 2: mixed four -->
+<g clip-path="url(#v2)" transform="translate(84 74)">
+<rect x="0" y="88" width="30" height="31" fill="#3f6d54"/>
+<rect x="0" y="62" width="30" height="26" fill="#b08a34"/>
+<rect x="0" y="36" width="30" height="26" fill="#b4553c"/>
+<rect x="0" y="10" width="30" height="26" fill="#45767e"/>
+<rect x="0" y="88" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+<rect x="0" y="62" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+<rect x="0" y="36" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+<!-- vial 3: picked, raised and outlined -->
+<g transform="translate(134 64)">
+<rect x="-2" y="-2" width="34" height="122" rx="17" fill="none" stroke="#a8471f" stroke-width="1.5"/>
+<g clip-path="url(#v3)" transform="translate(0 10)">
+<rect x="0" y="88" width="30" height="31" fill="#7a4a72"/>
+<rect x="0" y="76" width="30" height="12" fill="#94565e"/>
+<rect x="0" y="88" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+</g>
+<!-- vial 4 -->
+<g clip-path="url(#v4)" transform="translate(184 74)">
+<rect x="0" y="88" width="30" height="31" fill="#8a6a45"/>
+<rect x="0" y="62" width="30" height="26" fill="#b4553c"/>
+<rect x="0" y="88" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+<rect x="0" y="62" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+<!-- vial 5: nearly sorted -->
+<g clip-path="url(#v5)" transform="translate(234 74)">
+<rect x="0" y="88" width="30" height="31" fill="#3f6d54"/>
+<rect x="0" y="62" width="30" height="26" fill="#3f6d54"/>
+<rect x="0" y="36" width="30" height="26" fill="#3f6d54"/>
+<rect x="0" y="10" width="30" height="26" fill="#b08a34"/>
+<rect x="0" y="36" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+<!-- vial 6 -->
+<g clip-path="url(#v6)" transform="translate(284 74)">
+<rect x="0" y="88" width="30" height="31" fill="#4a5f8a"/>
+<rect x="0" y="62" width="30" height="26" fill="#8a6a45"/>
+<rect x="0" y="88" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+<rect x="0" y="62" width="30" height="1.5" fill="#fffdf7" opacity=".55"/>
+</g>
+<!-- vial 7: empty -->
+<path d="M334 74h30v103a15 15 0 0 1-30 0z" fill="#f7f3e8"/>
+<text x="349" y="146" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#9a9384">—</text>
+
+<!-- glass highlights -->
+<g fill="#fffdf7" opacity=".34">
+<rect x="38" y="80" width="3" height="84" rx="1.5"/>
+<rect x="88" y="80" width="3" height="84" rx="1.5"/>
+<rect x="138" y="70" width="3" height="84" rx="1.5"/>
+<rect x="188" y="80" width="3" height="84" rx="1.5"/>
+<rect x="238" y="80" width="3" height="84" rx="1.5"/>
+<rect x="288" y="80" width="3" height="84" rx="1.5"/>
+</g>
+<text x="192" y="216" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">tap a vial, then tap where it pours</text>
 </svg>

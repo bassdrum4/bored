@@ -207,18 +207,22 @@ select {
 
 
   .rv-board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
-    gap: 2px; width: min(440px, 100%); aspect-ratio: 1; margin: 8px auto; padding: 5px;
-    background: var(--paper-given); border: 1px solid var(--border-hi); border-radius: 6px; }
+    gap: 2px; width: min(440px, 100%); aspect-ratio: 1; margin: 8px auto; padding: 6px;
+    background: var(--paper-given); border: 1px solid var(--border-hi); border-radius: 6px;
+    box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--border); }
   .panel .rv-cell { position: relative; width: 100%; height: 100%; min-height: 0; min-width: 0;
     padding: 0; border: 0; border-radius: 2px; background: var(--panel); cursor: default; }
   .panel .rv-cell:hover { background: var(--panel); }
   .panel .rv-cell.hint { cursor: pointer; }
   .panel .rv-cell.hint:hover { background: var(--select); }
-  .rv-cell.hint::after { content: ""; position: absolute; inset: 38%; border-radius: 50%;
-    background: var(--border-hi); }
-  .rv-disc { position: absolute; inset: 9%; border-radius: 50%; }
+  .rv-cell.hint::after { content: ""; position: absolute; inset: 40%; border-radius: 50%;
+    background: var(--accent); opacity: .38; }
+  .panel .rv-cell.hint:hover::after { opacity: .7; }
+  .rv-disc { position: absolute; inset: 8%; border-radius: 50%;
+    box-shadow: inset 0 1px 0 rgba(255,253,247,.28), inset 0 -1px 0 rgba(25,23,19,.22); }
   .rv-disc.b { background: var(--ink); }
-  .rv-disc.w { background: var(--paper-light); border: 1px solid var(--border-hi); }
+  .rv-disc.w { background: var(--paper-light); border: 1px solid var(--border-hi);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(25,23,19,.08); }
   .rv-cell.last .rv-disc { outline: 2px solid var(--accent); outline-offset: 1px; }
   .rv-cell.flip .rv-disc { animation: rv-flip .18s ease-out; }
   @keyframes rv-flip { from { transform: scaleX(.1); } to { transform: scaleX(1); } }
@@ -227,6 +231,7 @@ select {
     vertical-align: -.05em; }
   .rv-score .dot.b { background: var(--ink); }
   .rv-score .dot.w { background: var(--paper-light); border: 1px solid var(--border-hi); }
+  .rank-note { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
 </style>
 </head>
 <body class="g-reversi">
@@ -254,6 +259,7 @@ select {
       <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
       <button class="btn ghost tool-btn" id="new-btn" type="button"><span class="glyph">↻</span> new game</button>
     </div>
+    <p class="rank-note">Leaderboard: winning margin against the Hard AI.</p>
   </div>
 </main>
 <script>
@@ -1168,6 +1174,7 @@ select {
     cancelAI();
     let h;
     do { h = history.pop(); } while (mode !== "local" && history.length && h.current !== humanColor());
+    if (!h) return;
     board = h.board; current = h.current; last = h.last;
     over = false;
     flipped = [];
@@ -1214,14 +1221,22 @@ select {
   newGame();
 
   Gamekit.gridKeys(boardEl, { selector: ".rv-cell" });
-  // The hub reads the sitting's record against the computer.
-  window.__boredSnapshot = () => ({
-    slug: "reversi",
-    wins: sessionWins,
-    losses: sessionLosses,
-    cpu: mode !== "local",
-    finished: over === true
-  });
+  // The hub reads this every snapshot. `margin` is the finished game's disc
+  // spread against the computer, which is what the main board ranks.
+  window.__boredSnapshot = () => {
+    const h = humanColor();
+    const mine = board ? count(board, h) : 0, theirs = board ? count(board, 3 - h) : 0;
+    return {
+      slug: "reversi",
+      wins: sessionWins,
+      losses: sessionLosses,
+      margin: Math.max(0, mine - theirs),
+      won: over === true && mine > theirs,
+      diff: diff,
+      cpu: mode !== "local",
+      finished: over === true
+    };
+  };
 })();
 </script>
 </body>

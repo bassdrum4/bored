@@ -1,6 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240">
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240" role="img" aria-label="Puzzle Drawer: ten paper puzzles in one drawer">
 <rect width="384" height="240" fill="#f5f2ea"/>
-<rect x="12" y="12" width="360" height="216" rx="10" fill="#fffdf7" stroke="#d8d2c4"/>
-<text x="192" y="122" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" fill="#191713">Puzzle Drawer</text>
-<text x="192" y="150" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#6b6558">play in the arcade</text>
+<rect x="10" y="10" width="364" height="220" rx="8" fill="#fffdf7" stroke="#d8d2c4"/>
+<text x="24" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.6" fill="#191713">PUZZLE DRAWER</text>
+<text x="360" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">TEN PAPER PUZZLES</text>
+
+<rect x="22" y="44" width="340" height="176" rx="6" fill="#efeade" stroke="#b3aa96"/>
+<rect x="30" y="52" width="324" height="160" rx="4" fill="#f7f3e8" stroke="#d8d2c4"/>
+
+<g stroke="#d8d2c4" fill="#fffdf7">
+<rect x="38" y="60" width="56" height="68" rx="3"/>
+<rect x="102" y="60" width="56" height="68" rx="3"/>
+<rect x="166" y="60" width="56" height="68" rx="3"/>
+<rect x="230" y="60" width="56" height="68" rx="3"/>
+<rect x="294" y="60" width="56" height="68" rx="3"/>
+<rect x="38" y="136" width="56" height="68" rx="3"/>
+<rect x="102" y="136" width="56" height="68" rx="3"/>
+<rect x="166" y="136" width="56" height="68" rx="3"/>
+<rect x="230" y="136" width="56" height="68" rx="3"/>
+<rect x="294" y="136" width="56" height="68" rx="3"/>
+</g>
+
+<!-- akari -->
+<g stroke="#e6dfcd"><path d="M38 82h56M38 104h56M52 60v68M70 60v68M88 60v68"/></g>
+<g fill="#f3ddc9"><rect x="52" y="82" width="18" height="22"/><rect x="70" y="60" width="18" height="22"/></g>
+<circle cx="61" cy="93" r="4" fill="#191713"/><circle cx="79" cy="71" r="4" fill="#191713"/>
+
+<!-- nonogram -->
+<g stroke="#e6dfcd"><path d="M104 72h52M104 84h52M104 96h52M104 108h52M104 120h52M112 62v66M126 62v66M140 62v66M154 62v66"/></g>
+<g fill="#191713"><rect x="112" y="72" width="14" height="12"/><rect x="126" y="72" width="14" height="12"/><rect x="140" y="84" width="14" height="12"/><rect x="112" y="96" width="14" height="12"/><rect x="140" y="96" width="14" height="12"/><rect x="126" y="108" width="14" height="12"/><rect x="140" y="108" width="14" height="12"/></g>
+
+<!-- slitherlink -->
+<g stroke="#d8d2c4" stroke-dasharray="1 2"><path d="M168 74h52M168 90h52M168 106h52M168 122h52M180 62v66M200 62v66M220 62v66"/></g>
+<path fill="none" stroke="#a8471f" stroke-width="2" d="M180 74h20v16h20v16h-20v16h-20z"/>
+
+<!-- kakuro -->
+<g stroke="#d8d2c4"><path d="M232 72h52M232 88h52M232 104h52M232 120h52M250 62v66M270 62v66"/></g>
+<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="241" y="84" text-anchor="middle">4</text><text x="259" y="84" text-anchor="middle">2</text><text x="279" y="84" text-anchor="middle">3</text><text x="241" y="100" text-anchor="middle">1</text><text x="279" y="110" text-anchor="middle">5</text></g>
+
+<!-- hashi -->
+<g fill="#191713"><circle cx="306" cy="74" r="4"/><circle cx="338" cy="74" r="4"/><circle cx="306" cy="112" r="4"/><circle cx="338" cy="112" r="4"/></g>
+<g stroke="#191713" stroke-width="1.5"><path d="M306 74h32M306 74v38M338 74v38M310 112h28M310 112h28"/></g>
+
+<!-- nurikabe -->
+<g stroke="#e6dfcd"><path d="M38 174h56M38 192h56M38 210h56M52 136v68M70 136v68M88 136v68"/></g>
+<g fill="#191713"><rect x="52" y="174" width="18" height="18"/><rect x="70" y="192" width="18" height="18"/><rect x="38" y="174" width="14" height="18"/></g>
+<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="61" y="170" text-anchor="middle">2</text></g>
+
+<!-- tents -->
+<g stroke="#b3aa96"><path d="M112 154h8l-4-8zM132 154h8l-4-8zM112 174h8l-4-8zM132 174h8l-4-8z"/></g>
+<g fill="#191713"><path d="M146 154l6-9 6 9z"/><path d="M146 174l6-9 6 9z"/><path d="M146 194l6-9 6 9z"/></g>
+<g stroke="#d8d2c4"><path d="M102 160h48M102 180h48M102 200h48"/></g>
+
+<!-- sokoban -->
+<g stroke="#e6dfcd"><path d="M166 158h56M166 178h56M166 198h56M166 136v68M194 136v68M222 136v68"/></g>
+<g stroke="#191713"><rect x="178" y="160" width="13" height="13"/><path d="M178 166.5h13M184.5 160v13"/></g>
+<rect x="206" y="182" width="12" height="12" fill="none" stroke="#a8471f" stroke-dasharray="2 2"/>
+<circle cx="184" cy="192" r="3.5" fill="#191713"/>
+
+<!-- futoshiki -->
+<g stroke="#d8d2c4"><path d="M232 156h56M232 178h56M232 200h56M242 136v68M262 136v68M282 136v68"/></g>
+<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="252" y="170" text-anchor="middle">3</text><text x="272" y="192" text-anchor="middle">1</text><text x="252" y="214" text-anchor="middle">2</text></g>
+<path d="M259 184l4 4-4 4" fill="none" stroke="#a8471f" stroke-width="1.5"/>
+
+<!-- calcudoku -->
+<g stroke="#d8d2c4"><path d="M294 156h56M294 178h56M294 200h56M304 136v68M324 136v68M344 136v68"/></g>
+<path fill="none" stroke="#191713" d="M294 156h30v22h-30zM324 178h26v22h-26z"/>
+<g font-family="ui-monospace, monospace" font-size="7" fill="#6b6558"><text x="297" y="153">7+</text><text x="327" y="175">4×</text></g>
+<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="314" y="172" text-anchor="middle">4</text><text x="336" y="194" text-anchor="middle">3</text></g>
+
+<text x="192" y="234" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">pick a drawer, solve a board</text>
 </svg>

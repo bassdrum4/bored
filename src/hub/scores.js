@@ -128,26 +128,48 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  // Water Sort hands out a new board each level and keeps the level number, so
+  // the board counts every level sorted rather than one sitting's run: a reload
+  // is a pause, not a new attempt. Same shape as Lights Out's cleared boards.
   highScore("water-sort", "Water Sort", "levels", {
-    metric: "level", min: 1, max: 999,
-    when: snapshot => snapshot.level > 0,
-    resumable: true
+    metric: "cleared", min: 1, max: 9999,
+    when: snapshot => snapshot.cleared > 0,
+    key: 'bored.high.water-sort-levels-v2',
+    note: 'Levels sorted, all time'
   }),
-  highScore("paper-io", "Ink Claim", "% claimed", {
-    metric: "area", min: 1, max: 100,
-    when: snapshot => snapshot.finished === true
+  // Ink Claim's map is 48 x 32, so a cell count separates two runs that round to
+  // the same percentage. Only a finished run posts, like Air Hockey's margin.
+  highScore("paper-io", "Ink Claim", "cells", {
+    metric: "cells", min: 1, max: 1536,
+    when: snapshot => snapshot.finished === true,
+    key: 'bored.high.paper-io-cells-v1',
+    format: value => Math.round(value) + ' cells · ' + (value / 15.36).toFixed(1) + '%',
+    note: 'Most paper claimed in one run'
   }),
+  // Ten puzzle boards, each with its own clock. The drawer keeps an all-time
+  // solve count, which is the comparable score; one sitting resets too easily.
   highScore("puzzle-box", "Puzzle Drawer", "puzzles", {
-    metric: "solved", min: 1, max: 500,
-    when: snapshot => snapshot.solved > 0
+    metric: "solved", min: 1, max: 10000,
+    when: snapshot => snapshot.solved > 0,
+    key: 'bored.high.puzzle-box-total-v2',
+    note: 'Puzzles solved, all time'
   }),
-  highScore("mancala", "Mancala", "wins", {
-    metric: "wins", min: 1, max: 999,
-    when: snapshot => snapshot.cpu === true && snapshot.wins > 0
+  // Both board games rank the margin of a won game against the Hard AI: 26-18
+  // beats 24-23, and the easy levels are practice (the same call Solitaire makes
+  // about draw-one). The games keep their own per-difficulty W-L-D record.
+  highScore("mancala", "Mancala", "seeds", {
+    metric: "margin", min: 1, max: 48,
+    when: snapshot => snapshot.cpu === true && snapshot.diff === 'hard' &&
+      snapshot.won === true && snapshot.finished === true,
+    key: 'bored.high.mancala-margin-v1',
+    note: 'Winning margin vs the Hard AI'
   }),
-  highScore("reversi", "Reversi", "wins", {
-    metric: "wins", min: 1, max: 999,
-    when: snapshot => snapshot.cpu === true && snapshot.wins > 0
+  highScore("reversi", "Reversi", "discs", {
+    metric: "margin", min: 1, max: 64,
+    when: snapshot => snapshot.cpu === true && snapshot.diff === 'hard' &&
+      snapshot.won === true && snapshot.finished === true,
+    key: 'bored.high.reversi-margin-v1',
+    note: 'Winning margin vs the Hard AI'
   }),
   highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,

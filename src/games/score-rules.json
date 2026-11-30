@@ -124,9 +124,9 @@
     "max_value": 86400
   },
   "mancala": {
-    "label": "Computer wins in a session",
+    "label": "Winning margin vs the Hard AI",
     "better": "high",
-    "max_value": 999
+    "max_value": 48
   },
   "memory": {
     "label": "Fewest moves to finish a board",
@@ -152,9 +152,9 @@
     "max_value": 10000000
   },
   "paper-io": {
-    "label": "Share of the map claimed",
+    "label": "Paper cells claimed in one run",
     "better": "high",
-    "max_value": 100
+    "max_value": 1536
   },
   "photo-puzzle": {
     "label": "Fastest 4x4 solve",
@@ -198,9 +198,9 @@
     "max_value": 999
   },
   "puzzle-box": {
-    "label": "Puzzles solved in one sitting",
+    "label": "Puzzles solved, all time",
     "better": "high",
-    "max_value": 500
+    "max_value": 10000
   },
   "qbert": {
     "label": "Score",
@@ -219,9 +219,9 @@
     "max_value": 50000000
   },
   "reversi": {
-    "label": "Computer wins in a session",
+    "label": "Winning margin vs the Hard AI",
     "better": "high",
-    "max_value": 999
+    "max_value": 64
   },
   "risk": {
     "label": "Fewest human turns to conquer the world vs CPU",
@@ -344,9 +344,9 @@
     "max_value": 60
   },
   "water-sort": {
-    "label": "Levels sorted in one sitting",
+    "label": "Levels sorted, all time",
     "better": "high",
-    "max_value": 999
+    "max_value": 9999
   },
   "wordle": {
     "label": "Guesses to solve",

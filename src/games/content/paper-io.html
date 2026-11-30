@@ -211,7 +211,7 @@ select {
   #hud { font-size: 11px; color: var(--muted); letter-spacing: .05em; }
   #hud b { color: var(--fg); font-weight: 600; }
   #stage { position: relative; border: 1px solid var(--border-hi); background: var(--panel);
-           touch-action: none; line-height: 0; }
+           touch-action: none; line-height: 0; border-radius: 3px; overflow: hidden; }
   canvas { display: block; width: 100%; height: auto; }
   #over { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center;
           background: rgba(245, 242, 234, .94); font-size: 12px; color: var(--muted); }
@@ -226,7 +226,7 @@ select {
   <div class="panel">
     <div class="bar">
       <h1>Ink Claim</h1>
-      <p id="hud">Area <b id="area">0%</b> · Best <b id="best">0%</b></p>
+      <p id="hud">Area <b id="area">0%</b> · Cells <b id="cells">0</b> · Best <b id="best">0%</b></p>
     </div>
     <div id="stage">
       <canvas id="map" width="480" height="320" aria-label="Territory map"></canvas>
@@ -265,7 +265,8 @@ let trail = new Map();          // cell index -> owner id of the ink trail on it
 let racers = [];
 let running = false;
 let finished = false;
-let peak = 0;
+let peak = 0;         // best share of the paper this run, in percent
+let peakCells = 0;    // the same run in cells, which is what the board ranks
 let best = readBest();
 let timer = 0;
 
@@ -286,6 +287,7 @@ function start() {
   owner = new Int8Array(W * H);
   trail = new Map();
   peak = 0;
+  peakCells = 0;
   finished = false;
   running = true;
   racers = [newRacer(ME, Math.floor(W / 2), Math.floor(H / 2), 0, false)];
@@ -316,6 +318,7 @@ function start() {
 
 function updateHud() {
   $('#area').textContent = peak + '%';
+  $('#cells').textContent = String(peakCells);
   $('#best').textContent = best + '%';
 }
 
@@ -338,7 +341,7 @@ function die(racer, reason) {
     if (peak > best) { best = peak; writeBest(best); }
     $('#over').hidden = false;
     $('#over-title').textContent = reason || 'Run over';
-    $('#over-detail').textContent = 'You claimed ' + peak + '% of the map.';
+    $('#over-detail').textContent = 'You claimed ' + peak + '% of the map — ' + peakCells + ' of ' + (W * H) + ' cells.';
     updateHud();
     paint();
     return;
@@ -403,8 +406,12 @@ function move(racer) {
     claim(racer.id);
     for (const [c, id] of [...trail]) if (id === racer.id) trail.delete(c);
     if (racer.id === ME) {
-      const area = percent(ME);
-      if (area > peak) { peak = area; updateHud(); }
+      const cells = countOwner(ME);
+      if (cells > peakCells) {
+        peakCells = cells;
+        peak = Math.round((cells / (W * H)) * 100);
+        updateHud();
+      }
     }
   } else {
     owner[cell] = racer.id;
@@ -428,8 +435,17 @@ function step() {
 
 /* ── drawing ─────────────────────────────────────────────────────────────── */
 function paint() {
+  // The map is graph paper: a cream sheet with a faint grid, so claimed
+  // territory reads as ink soaking into the squares rather than as flat blocks.
   context.fillStyle = '#fffdf7';
   context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = '#eee8d9';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let x = 0; x <= W; x++) { context.moveTo(x * CELL + .5, 0); context.lineTo(x * CELL + .5, canvas.height); }
+  for (let y = 0; y <= H; y++) { context.moveTo(0, y * CELL + .5); context.lineTo(canvas.width, y * CELL + .5); }
+  context.stroke();
+
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const id = owner[index(x, y)];
@@ -438,16 +454,48 @@ function paint() {
       context.fillRect(x * CELL, y * CELL, CELL, CELL);
     }
   }
+  // A darker edge wherever ink meets paper gives each claim a drawn outline.
+  context.strokeStyle = 'rgba(25,23,19,.28)';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const id = owner[index(x, y)];
+      if (!id) continue;
+      if (!owner[index(x, y - 1)] && y > 0) { context.moveTo(x * CELL, y * CELL + .5); context.lineTo((x + 1) * CELL, y * CELL + .5); }
+      if (!owner[index(x, y + 1)] && y < H - 1) { context.moveTo(x * CELL, (y + 1) * CELL - .5); context.lineTo((x + 1) * CELL, (y + 1) * CELL - .5); }
+      if (!owner[index(x - 1, y)] && x > 0) { context.moveTo(x * CELL + .5, y * CELL); context.lineTo(x * CELL + .5, (y + 1) * CELL); }
+      if (!owner[index(x + 1, y)] && x < W - 1) { context.moveTo((x + 1) * CELL - .5, y * CELL); context.lineTo((x + 1) * CELL - .5, (y + 1) * CELL); }
+    }
+  }
+  context.stroke();
+
   for (const [cell, id] of trail) {
     const x = cell % W, y = (cell - x) / W;
     context.fillStyle = WASH[id] || 'rgba(25,23,19,.4)';
     context.fillRect(x * CELL, y * CELL, CELL, CELL);
+    context.fillStyle = FILL[id] || '#191713';
+    context.fillRect(x * CELL + 3, y * CELL + 4, CELL - 6, 2);
   }
+
+  // Racers are chevrons pointing where they are heading, not anonymous squares.
   for (const racer of racers) {
     const alive = racer.id === ME ? running || !finished : true;
     if (!alive) continue;
-    context.fillStyle = '#191713';
-    context.fillRect(racer.x * CELL + 2, racer.y * CELL + 2, CELL - 4, CELL - 4);
+    const cx = racer.x * CELL + CELL / 2, cy = racer.y * CELL + CELL / 2;
+    const [dx, dy] = [DX[racer.dir], DY[racer.dir]];
+    context.fillStyle = racer.id === ME ? '#191713' : FILL[racer.id] || '#191713';
+    context.beginPath();
+    context.moveTo(cx + dx * 4.2, cy + dy * 4.2);
+    context.lineTo(cx - dx * 3.2 - dy * 3.4, cy - dy * 3.2 + dx * 3.4);
+    context.lineTo(cx - dx * 3.2 + dy * 3.4, cy - dy * 3.2 - dx * 3.4);
+    context.closePath();
+    context.fill();
+    if (racer.id === ME) {
+      context.strokeStyle = '#fffdf7';
+      context.lineWidth = 1;
+      context.stroke();
+    }
   }
 }
 
@@ -482,6 +530,7 @@ start();
 window.__boredSnapshot = () => ({
   slug: 'paper-io',
   area: peak,
+  cells: peakCells,
   finished: finished
 });
 </script>

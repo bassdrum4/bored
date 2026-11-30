@@ -207,9 +207,10 @@ select {
 
 
   .mc-board { display: grid; grid-template-columns: 1.1fr repeat(6, 1fr) 1.1fr;
-    grid-template-rows: 1fr 1fr; gap: 5px; width: min(460px, 100%); aspect-ratio: 2.6;
-    margin: 10px auto 6px; padding: 7px; background: var(--paper-given);
-    border: 1px solid var(--border-hi); border-radius: 8px; }
+    grid-template-rows: 1fr 1fr; gap: 6px; width: min(460px, 100%); aspect-ratio: 2.6;
+    margin: 10px auto 6px; padding: 8px; background: var(--paper-given);
+    border: 1px solid var(--border-hi); border-radius: 10px;
+    box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--border); }
   .mc-store { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 2px; background: var(--panel); border: 1px solid var(--border);
     border-radius: 8px; color: var(--fg); }
@@ -219,17 +220,22 @@ select {
   .panel .mc-pit { position: relative; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 2px; width: 100%; height: 100%; min-height: 0; min-width: 0;
     padding: 2px; border: 1px solid var(--border); border-radius: 50%; background: var(--panel);
-    color: var(--fg); cursor: default; }
+    color: var(--fg); cursor: default; box-shadow: inset 0 2px 0 #fffdf7, inset 0 -2px 0 rgba(25,23,19,.06);
+    transition: background .12s ease, transform .12s ease, border-color .12s ease; }
   .panel .mc-pit:hover, .panel .mc-pit:active { background: var(--panel); }
-  .panel .mc-pit.can { cursor: pointer; border-color: var(--fg); }
-  .panel .mc-pit.can:hover { background: var(--select); }
+  .panel .mc-pit.can { cursor: pointer; border-color: var(--accent); }
+  .panel .mc-pit.can:hover { background: var(--select); transform: translateY(-1px); }
+  @media (prefers-reduced-motion: reduce) { .panel .mc-pit.can:hover { transform: none; } }
   .panel .mc-pit.hot { background: var(--select); }
   .panel .mc-pit.last { border-color: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent-2); }
-  .mc-seeds { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 80%;
+  .mc-seeds { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 82%;
     pointer-events: none; }
-  .mc-seeds i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: .8; }
-  .mc-seeds i:nth-child(2n) { opacity: .55; }
+  .mc-seeds i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .85;
+    box-shadow: inset -1px -1px 0 rgba(25,23,19,.18); }
+  .mc-seeds i:nth-child(2n) { opacity: .6; }
+  .mc-seeds i:nth-child(3n) { background: var(--accent-2); opacity: .5; }
   .mc-pit .n { font-size: clamp(.7rem, 3vw, .9rem); font-weight: 700; line-height: 1; pointer-events: none; }
+  .rank-note { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
 </style>
 </head>
 <body class="g-mancala">
@@ -256,6 +262,7 @@ select {
       <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
       <button class="btn ghost tool-btn" id="new-btn" type="button"><span class="glyph">↻</span> new game</button>
     </div>
+    <p class="rank-note">Leaderboard: winning margin against the Hard AI.</p>
   </div>
 </main>
 <script>
@@ -1287,14 +1294,21 @@ select {
   applyMode();
 
   Gamekit.gridKeys(boardEl, { selector: ".mc-pit" });
-  // The hub reads the sitting's record against the computer.
-  window.__boredSnapshot = () => ({
-    slug: "mancala",
-    wins: sessionWins,
-    losses: sessionLosses,
-    cpu: mode !== "local",
-    finished: over === true
-  });
+  // The hub reads this every snapshot. `margin` is the finished game's winning
+  // spread, which is what the main board ranks: a 26-18 win beats a 24-23 one.
+  window.__boredSnapshot = () => {
+    const mine = board ? board[STORE[me()]] : 0, theirs = board ? board[STORE[1 - me()]] : 0;
+    return {
+      slug: "mancala",
+      wins: sessionWins,
+      losses: sessionLosses,
+      margin: Math.max(0, mine - theirs),
+      won: over === true && mine > theirs,
+      diff: diff,
+      cpu: mode !== "local",
+      finished: over === true
+    };
+  };
 })();
 </script>
 </body>

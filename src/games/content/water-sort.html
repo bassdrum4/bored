@@ -212,10 +212,13 @@ select {
   #hud b { color: var(--fg); font-weight: 600; }
   #vials { display: flex; flex-wrap: wrap; gap: 8px 10px; justify-content: center; align-items: flex-end;
            min-height: 190px; padding: 10px 0 4px; }
-  .vial { position: relative; width: 44px; height: 148px; padding: 6px 5px 5px; border-radius: 4px;
+  .vial { position: relative; width: 46px; height: 152px; padding: 5px 6px 4px; border-radius: 3px 3px 18px 18px;
           border: 1px solid var(--border-hi); background: var(--panel); display: flex;
           flex-direction: column-reverse; gap: 0; cursor: pointer; min-height: 0; overflow: hidden;
           transition: transform .12s ease, border-color .12s ease; }
+  /* One glass highlight per vial, so the liquid reads as being behind glass. */
+  .vial::after { content: ""; position: absolute; left: 7px; top: 10px; bottom: 18px; width: 3px;
+                 border-radius: 2px; background: #fffdf7; opacity: .42; pointer-events: none; }
   .vial:hover { border-color: var(--fg); }
   .vial.picked { transform: translateY(-8px); border-color: var(--accent); }
   .vial.bad { animation: shake .18s linear 2; }
@@ -224,8 +227,9 @@ select {
     .vial, .vial.picked { transition: none; transform: none; }
     .vial.bad { animation: none; }
   }
-  .vial .unit { width: 100%; flex: 1 0 25%; max-height: 25%; transition: background .12s linear; }
-  .vial .unit:first-child { border-radius: 0 0 2px 2px; }
+  .vial .unit { width: 100%; flex: 1 0 25%; max-height: 25%; transition: background .12s linear;
+                box-shadow: inset 0 1px 0 rgba(255,253,247,.38); }
+  .vial .unit:first-child { border-radius: 0 0 14px 14px; }
   .vial .unit.done { }
   .vial .empty { margin: auto; color: var(--dim); font-size: 10px; letter-spacing: .06em; }
   .vial.solved { border-color: var(--accent-2); }
@@ -241,7 +245,7 @@ select {
   <div class="panel">
     <div class="bar">
       <h1>Water Sort</h1>
-      <p id="hud">Level <b id="level">1</b> · Best <b id="best">0</b> · Moves <b id="moves">0</b></p>
+      <p id="hud">Level <b id="level">1</b> · Sorted <b id="cleared">0</b> · Moves <b id="moves">0</b></p>
     </div>
     <div id="vials" role="group" aria-label="Vials"></div>
     <p id="note" aria-live="polite">Tap a vial, then tap where it pours.</p>
@@ -259,7 +263,8 @@ select {
 const COLORS = 8, CAP = 4;
 const $ = selector => document.querySelector(selector);
 const KEY_LEVEL = 'bored.water-sort.level';
-const KEY_BEST = 'bored.water-sort.best';
+// Levels sorted across every sitting, not just this one — the board ranks this.
+const KEY_CLEARED = 'bored.water-sort.cleared';
 
 const readInt = (key, fallback) => {
   try {
@@ -270,13 +275,12 @@ const readInt = (key, fallback) => {
 const writeInt = (key, value) => { try { localStorage.setItem(key, String(value)); } catch {} };
 
 let level = Math.max(1, readInt(KEY_LEVEL, 1));
-let best = readInt(KEY_BEST, 0);
+let cleared = readInt(KEY_CLEARED, 0);
 let vials = [];       // each is an array of colour ids, bottom first
 let initial = [];
 let history = [];
 let picked = -1;
 let moves = 0;
-let cleared = 0;      // levels finished this sitting
 let done = false;
 
 /* ── rules ───────────────────────────────────────────────────────────────── */
@@ -396,7 +400,7 @@ function render() {
     vialsEl.append(el);
   });
   $('#level').textContent = String(level);
-  $('#best').textContent = String(best);
+  $('#cleared').textContent = String(cleared);
   $('#moves').textContent = String(moves);
   $('#undo').disabled = !history.length || done;
 }
@@ -439,8 +443,9 @@ function tap(index) {
 function finish() {
   done = true;
   cleared++;
-  if (level > best) { best = level; writeInt(KEY_BEST, best); }
-  note('Sorted. Tap new level for board ' + (level + 1) + '.');
+  writeInt(KEY_CLEARED, cleared);
+  render();
+  note('Sorted in ' + moves + (moves === 1 ? ' pour' : ' pours') + '. Next board is level ' + (level + 1) + '.');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn ghost';
@@ -502,9 +507,9 @@ load(level);
 
 window.__boredSnapshot = () => ({
   slug: 'water-sort',
-  level: cleared,
+  cleared: cleared,
+  level: level,
   moves: moves,
-  current: level,
   finished: false
 });
 </script>

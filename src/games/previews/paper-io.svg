@@ -1,6 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240">
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240" role="img" aria-label="Ink Claim: three ink territories spreading across graph paper">
 <rect width="384" height="240" fill="#f5f2ea"/>
-<rect x="12" y="12" width="360" height="216" rx="10" fill="#fffdf7" stroke="#d8d2c4"/>
-<text x="192" y="122" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" fill="#191713">Ink Claim</text>
-<text x="192" y="150" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#6b6558">play in the arcade</text>
+<rect x="10" y="10" width="364" height="220" rx="8" fill="#fffdf7" stroke="#d8d2c4"/>
+<text x="24" y="36" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.6" fill="#191713">INK CLAIM</text>
+<text x="360" y="36" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">AREA 38% · BEST 41%</text>
+
+<g clip-path="url(#map)">
+<rect x="18" y="48" width="348" height="176" fill="#fffdf7"/>
+<g stroke="#eee8d9" stroke-width="1">
+<path d="M18 60h348M18 72h348M18 84h348M18 96h348M18 108h348M18 120h348M18 132h348M18 144h348M18 156h348M18 168h348M18 180h348M18 192h348M18 204h348M18 216h348"/>
+<path d="M30 48v176M42 48v176M54 48v176M66 48v176M78 48v176M90 48v176M102 48v176M114 48v176M126 48v176M138 48v176M150 48v176M162 48v176M174 48v176M186 48v176M198 48v176M210 48v176M222 48v176M234 48v176M246 48v176M258 48v176M270 48v176M282 48v176M294 48v176M306 48v176M318 48v176M330 48v176M342 48v176M354 48v176"/>
+</g>
+
+<!-- player's rust territory, stepped to the cell grid -->
+<path fill="#a8471f" d="M18 48h150v12h24v12h-12v12h24v12h-24v12h36v12h-36v12h12v24h-24v12h-24v-24h-12v12h-24v12h-12v-24h-12v-24h12v-12h-12v-24h12v-12h-12v-12h24v-12h-12v-12h-12z"/>
+<!-- green rival spreading from the bottom right -->
+<path fill="#3f6d54" d="M366 132v92H258v-12h-24v-12h-12v-24h12v-12h-12v-12h24v-12h-12v-12h24v12h12v-12h24v12h12v-12h24v-12h24v24h12v-12h12z"/>
+<!-- blue rival, a small claim on the right -->
+<path fill="#4a5f8a" d="M366 48v48h-24v12h-24v-12h-12v-24h12v-12h24v-12h24z"/>
+
+<!-- dashed trail leaving the rust land, closing a loop -->
+<path fill="none" stroke="#a8471f" stroke-width="2" stroke-dasharray="3 3" opacity=".85" d="M132 108h36v12h24v48h-24v12h-48v-12h-24v-36h12v-24h24z"/>
+
+<!-- the player: an ink chevron pointing right -->
+<g transform="translate(150 92)">
+<rect x="-5" y="-5" width="20" height="20" rx="2" fill="#191713"/>
+<path d="M2 0l7 5-7 5z" fill="#fffdf7"/>
+</g>
+<!-- two bots -->
+<rect x="300" y="164" width="10" height="10" fill="#191713"/>
+<rect x="54" y="188" width="10" height="10" fill="#191713"/>
+</g>
+<clipPath id="map"><rect x="18" y="48" width="348" height="176" rx="2"/></clipPath>
+
+<text x="192" y="236" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">close your loop to fill it</text>
 </svg>

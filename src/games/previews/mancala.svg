@@ -1,6 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240">
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240" role="img" aria-label="Mancala: a board with six seed pits a side and two stores">
 <rect width="384" height="240" fill="#f5f2ea"/>
-<rect x="12" y="12" width="360" height="216" rx="10" fill="#fffdf7" stroke="#d8d2c4"/>
-<text x="192" y="122" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" fill="#191713">Mancala</text>
-<text x="192" y="150" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#6b6558">play in the arcade</text>
+<rect x="10" y="10" width="364" height="220" rx="8" fill="#fffdf7" stroke="#d8d2c4"/>
+<text x="24" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.6" fill="#191713">MANCALA</text>
+<text x="360" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">YOU 26 · AI 22 · HARD</text>
+
+<rect x="22" y="44" width="340" height="172" rx="12" fill="#efeade" stroke="#b3aa96"/>
+<rect x="30" y="52" width="324" height="156" rx="9" fill="none" stroke="#d8d2c4"/>
+
+<!-- stores -->
+<rect x="30" y="56" width="34" height="152" rx="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<rect x="320" y="56" width="34" height="152" rx="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<text x="47" y="70" text-anchor="middle" font-family="ui-monospace, monospace" font-size="7" letter-spacing=".6" fill="#6b6558">YOU</text>
+<text x="337" y="70" text-anchor="middle" font-family="ui-monospace, monospace" font-size="7" letter-spacing=".6" fill="#6b6558">AI</text>
+<g fill="#a8471f">
+<circle cx="40" cy="88" r="3"/><circle cx="54" cy="88" r="3"/>
+<circle cx="40" cy="99" r="3"/><circle cx="54" cy="99" r="3"/>
+<circle cx="47" cy="93" r="3"/><circle cx="47" cy="104" r="3"/>
+<circle cx="40" cy="110" r="3"/><circle cx="54" cy="110" r="3"/>
+<circle cx="47" cy="115" r="3"/><circle cx="40" cy="121" r="3"/>
+<circle cx="54" cy="121" r="3"/><circle cx="47" cy="126" r="3"/>
+</g>
+<text x="47" y="196" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#191713">26</text>
+<g fill="#a8471f" opacity=".62">
+<circle cx="330" cy="88" r="3"/><circle cx="344" cy="88" r="3"/>
+<circle cx="330" cy="99" r="3"/><circle cx="344" cy="99" r="3"/>
+<circle cx="337" cy="93" r="3"/><circle cx="337" cy="104" r="3"/>
+<circle cx="330" cy="110" r="3"/><circle cx="344" cy="110" r="3"/>
+</g>
+<text x="337" y="196" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#191713">22</text>
+
+<!-- six pits a side -->
+<g>
+<ellipse cx="92" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="132" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="172" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="212" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="252" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="292" cy="92" rx="18" ry="17" fill="#fffdf7" stroke="#d8d2c4"/>
+<ellipse cx="92" cy="168" rx="18" ry="17" fill="#fffdf7" stroke="#b3aa96"/>
+<ellipse cx="132" cy="168" rx="18" ry="17" fill="#fffdf7" stroke="#b3aa96"/>
+<ellipse cx="172" cy="168" rx="18" ry="17" fill="#f3ddc9" stroke="#a8471f"/>
+<ellipse cx="212" cy="168" rx="18" ry="17" fill="#fffdf7" stroke="#b3aa96"/>
+<ellipse cx="252" cy="168" rx="18" ry="17" fill="#fffdf7" stroke="#b3aa96"/>
+<ellipse cx="292" cy="168" rx="18" ry="17" fill="#fffdf7" stroke="#b3aa96"/>
+</g>
+
+<!-- seeds, scattered -->
+<g fill="#a8471f">
+<circle cx="87" cy="88" r="2.6"/><circle cx="96" cy="86" r="2.6"/><circle cx="91" cy="96" r="2.6"/><circle cx="99" cy="96" r="2.6"/>
+<circle cx="127" cy="86" r="2.6"/><circle cx="137" cy="89" r="2.6"/><circle cx="131" cy="97" r="2.6"/>
+<circle cx="167" cy="87" r="2.6"/><circle cx="177" cy="90" r="2.6"/><circle cx="171" cy="97" r="2.6"/><circle cx="179" cy="96" r="2.6"/><circle cx="174" cy="92" r="2.6"/>
+<circle cx="207" cy="88" r="2.6"/><circle cx="217" cy="90" r="2.6"/><circle cx="211" cy="97" r="2.6"/>
+<circle cx="247" cy="87" r="2.6"/><circle cx="257" cy="89" r="2.6"/><circle cx="251" cy="97" r="2.6"/><circle cx="259" cy="96" r="2.6"/>
+<circle cx="287" cy="88" r="2.6"/><circle cx="297" cy="90" r="2.6"/><circle cx="291" cy="96" r="2.6"/>
+</g>
+<g fill="#a8471f">
+<circle cx="87" cy="163" r="2.6"/><circle cx="97" cy="162" r="2.6"/><circle cx="91" cy="172" r="2.6"/><circle cx="100" cy="173" r="2.6"/>
+<circle cx="127" cy="162" r="2.6"/><circle cx="137" cy="164" r="2.6"/><circle cx="131" cy="173" r="2.6"/>
+<circle cx="167" cy="160" r="2.8"/><circle cx="177" cy="163" r="2.8"/><circle cx="171" cy="171" r="2.8"/><circle cx="180" cy="170" r="2.8"/><circle cx="174" cy="175" r="2.8"/>
+<circle cx="207" cy="162" r="2.6"/><circle cx="217" cy="164" r="2.6"/><circle cx="211" cy="173" r="2.6"/>
+<circle cx="247" cy="160" r="2.6"/><circle cx="257" cy="162" r="2.6"/><circle cx="251" cy="171" r="2.6"/><circle cx="259" cy="170" r="2.6"/>
+<circle cx="287" cy="162" r="2.6"/><circle cx="297" cy="164" r="2.6"/><circle cx="291" cy="173" r="2.6"/>
+</g>
+
+<!-- pit counts -->
+<g font-family="ui-monospace, monospace" font-size="8" fill="#6b6558" text-anchor="middle" font-weight="700">
+<text x="92" y="132">4</text><text x="132" y="132">3</text><text x="172" y="132">5</text><text x="212" y="132">4</text><text x="252" y="132">2</text><text x="292" y="132">3</text>
+<text x="92" y="150">3</text><text x="132" y="150">5</text><text x="172" y="150">2</text><text x="212" y="150">4</text><text x="252" y="150">6</text><text x="292" y="150">1</text>
+</g>
+<text x="192" y="232" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">sow, capture, go again</text>
 </svg>
