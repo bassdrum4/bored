@@ -97,6 +97,7 @@
   .gym .pick button.on { background: rgba(255, 255, 255, .85); color: var(--bg) }
   .gym .pick button.lock { color: var(--faint); cursor: default }
   .gym .pick button.lock:hover { background: rgba(255, 255, 255, .06) }
+  .gym .pick button.auto { margin-left: 6px }
   /* A padlock in two strokes: a shackle over a small body. */
   .padlock { display: inline-block; position: relative; width: 7px; height: 5px; margin: 0 4px 0 1px; background: currentColor; border-radius: 1px; vertical-align: 0 }
   .padlock::before { content: ""; position: absolute; left: 1px; top: -4px; width: 3px; height: 4px; border: 1px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0 }
@@ -166,6 +167,13 @@
   #prog i { display: block; height: 100%; width: 0; background: rgba(255, 255, 255, .75) }
   #pausebtn { position: absolute; left: 66px; top: 18px; width: 30px; height: 30px; padding: 0; border: 0; background: none; z-index: 6; display: flex; gap: 6px; justify-content: center; align-items: center }
   #pausebtn i { width: 5px; height: 20px; background: var(--ink); border-radius: 1px }
+  /* Autoplay (test mode): the label under the combo, the watch controls under the pause button, a seek bar on the progress bar. */
+  #combo small { display: block; font-size: 11px; letter-spacing: .3em; color: var(--dim); margin-top: 2px }
+  #watch { position: absolute; left: 66px; top: 58px; display: flex; gap: 4px; z-index: 6 }
+  #watch button { padding: 0 6px; font-size: 11px; letter-spacing: .06em; border-radius: 3px; white-space: nowrap }
+  #watch button.on { background: rgba(255, 255, 255, .85); color: var(--bg) }
+  #prog.seek { cursor: pointer }
+  #prog.seek::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px }
   #combo { position: absolute; left: 50%; top: 14px; width: 300px; margin-left: -150px; text-align: center; z-index: 6; pointer-events: none }
   #combo b { display: block; font: 300 54px/1 var(--sans); letter-spacing: .02em }
   #combo span { font-size: 12px; letter-spacing: .3em; color: var(--dim) }
@@ -405,7 +413,9 @@
     <div id="lines"></div>
     <div id="keys"></div>
     <button id="pausebtn" type="button" aria-label="Pause"><i></i><i></i></button>
-    <div id="combo"><b id="combo-n"></b><span id="combo-l">COMBO</span><em id="jtext"></em></div>
+    <div id="combo"><b id="combo-n"></b><span id="combo-l">COMBO</span><em id="jtext"></em><small id="autolab" hidden>AUTOPLAY</small></div>
+    <div id="watch" hidden><button type="button" data-rate="0.5">0.5x</button><button type="button" data-rate="0.75">0.75x</button><button type="button" data-rate="1">1x</button>
+      <button type="button" id="w-break">Jump to break</button><button type="button" id="w-flip">Jump to 2nd flip</button></div>
     <div id="score">0000000</div>
     <div id="beatdot" hidden></div>
     <div id="foecol" hidden><div class="nm" id="boss-name"></div><div class="thin"><i id="boss-hp"></i></div><span class="pair"><img class="spr" id="boss-img2" alt="" hidden><img class="spr" id="boss-img" alt=""></span></div>
@@ -416,7 +426,7 @@
     <div id="tip"></div><div id="cue" hidden>Any key! Watch the line.</div><div id="zonegrid"></div>
     <div id="whiteflash"></div><div id="hitflash"></div>
     <div class="over" id="pausebox" hidden><div class="card"><h2>Paused</h2><p class="dim">The music waits with you.</p>
-      <div class="btns"><button id="b-quit" type="button">Back to the map</button><button id="b-retry" type="button">Retry (R)</button><button id="b-resume" type="button">Resume (Esc)</button></div></div></div>
+      <div class="btns"><button id="b-auto" type="button" hidden>Autoplay: off</button><button id="b-quit" type="button">Back to the map</button><button id="b-retry" type="button">Retry (R)</button><button id="b-resume" type="button">Resume (Esc)</button></div></div></div>
   </section>
 
   <section class="screen" id="result" hidden>
@@ -3366,6 +3376,13 @@ function songRow(song, label) {
     c.onclick = () => { if (!free) return; picked[song.id] = d; drawMap(); };
     pick.append(c);
   }
+  // Test mode: Autoplay, for watching a perfect run (one switch for every row).
+  if (opts.test) {
+    const a = el("button", "auto" + (autoplay ? " on" : ""), "Autoplay");
+    a.type = "button"; a.disabled = !ok; a.title = "Test mode: the game plays the song itself, every note Perfect";
+    a.onclick = () => { autoplay = !autoplay; drawMap(); };
+    pick.append(a);
+  }
   row.append(t, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
   return row;
 }
@@ -3795,8 +3812,9 @@ function start(song, diff = pickedDiff(song), given = null) {
   // Shiny Hunt: one tap or hold, anywhere in the song, is shiny this play.
   if (song.shiny) { const pool = notes.filter(n => n.kind !== "drag"); if (pool.length) pool[Math.floor(Math.random() * pool.length)].shiny = true; }
   const judged = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 : 1), 0);
-  const lead = 4 * B.spb + 0.6;
-  P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + lead - from * B.spb, next: 0, done: false, paused: false,
+  const lead = 4 * B.spb + 0.6, auto = !!opts.test && autoplay && !song.lesson, rate = auto ? watchRate : 1;
+  P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + (lead - from * B.spb) / rate, next: 0, done: false, paused: false,
+        auto, watched: auto, rate, autoKeys: new Map(),
         cue: cue ? { to: cue, real: !song.lesson } : null, tips: tipsFor(song, B, notes, lead), zones: song.lesson ? 1 : ZONES[B.diff] || 1,
         counts: { Perfect: 0, Great: 0, Good: 0, Miss: 0 }, points: 0, n: 0, combo: 0, maxCombo: 0, streak: 0,
         held: new Set(), smash: null, ghosts: [], holdLog: [], saidTaps: -99, mode: "highway", form: "aria", seg: 0, lastBeat: -99, raf: 0, broke: false, finished: false };
@@ -3889,6 +3907,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     layout(n, n.morphed ? n.ln : n.hw);
   }
   $("#relicfx").className = ""; $("#pausebox").hidden = true;
+  watchBar();
   showScreen("play");
   hud();
   setForm("aria");
@@ -3897,7 +3916,7 @@ function start(song, diff = pickedDiff(song), given = null) {
 }
 const pxPerSec = () => 520 * opts.speed / 10;
 // The song clock: seconds from beat 0, with the player's offset. Notes, judgments and the line all read this.
-const now = () => ctx.currentTime - P.start - opts.offset / 1000;
+const now = () => (ctx.currentTime - P.start) * P.rate - opts.offset / 1000;
 
 // Look ahead a quarter second on the audio clock and schedule what falls in it.
 function scheduler() {
@@ -3905,10 +3924,10 @@ function scheduler() {
   if (!P.paused) {
     const horizon = ctx.currentTime + 0.25;
     while (P.next < P.ev.length) {
-      const e = P.ev[P.next], when = P.start + e.b * P.B.spb;
+      const e = P.ev[P.next], when = P.start + e.b * P.B.spb / P.rate;
       if (when > horizon) break;
       if (when >= ctx.currentTime - 0.02) {
-        if (e.kind === "tone") tone(e.inst, e.midi, when, e.dur * P.B.spb * 0.95);
+        if (e.kind === "tone") tone(e.inst, e.midi, when, e.dur * P.B.spb * 0.95 / P.rate);
         else DRUMS[e.hit](when);
       }
       P.next++;
@@ -4006,6 +4025,7 @@ function frame() {
     if (P.mode === "line") P.held.add("auto"); else P.held.delete("auto");
     for (const n of P.notes) { if (n.t > t) break; if (n.state === 0 && n.kind !== "drag" && n.mode === P.mode) { judge(n, "Perfect"); if (n.kind === "hold") { n.state = 1; n.key = "auto"; } } }
   }
+  if (P.auto) autoStep(t);
   // Notes: place the ones in view, miss the ones that passed.
   for (const n of P.notes) {
     if (n.state === 2) continue;
@@ -4237,6 +4257,7 @@ function pause(on) {
   if (!P || P.done) return;
   P.paused = on;
   $("#pausebox").hidden = !on;
+  $("#b-auto").hidden = !P.test || !!P.song.lesson; $("#b-auto").textContent = "Autoplay: " + (P.auto ? "on" : "off");
   if (on) ctx.suspend(); else ctx.resume();
 }
 function stop() {
@@ -4252,7 +4273,86 @@ function cut() {
   master = ctx.createGain(); master.connect(ctx.destination); setVolume();
   if (ctx.state === "suspended") ctx.resume();
 }
-function retry() { const s = P && P.song, d = P && P.B.diff, g = P && P.given; stop(); if (s) start(s, d, g); }
+function retry() { const s = P && P.song, d = P && P.B.diff, g = P && P.given; stop(); if (s) start(s, d, g && g.watch ? { ...g, from: 0 } : g); }
+
+/* ── Autoplay (test mode) ──────────────────────────────────────────────── */
+// The game plays itself, every note Perfect, through the real press() and release() (so the key glows, bursts,
+// hitsounds, combo, HP and battle all show as in a real run): each note pressed on time with a key that takes it (its
+// lane's on the highway, one from its zone on the line), in chart order so a chord's keys each find their own note,
+// holds held to their ends, drags under a key held in their zone. Never a smash, a ghost tap or an early miss.
+let autoplay = false, watchRate = 1;
+const AUTO_KEYS = [...KEY_COLUMNS.flat(), "Space"].filter(c => !RESERVED_KEYS.includes(c));
+// A free key that takes n: its lane's (or with Wide lanes one of its region), or one of its zone (any line key on EZ).
+const autoKey = n => n.mode === "highway" ? [P.keys[n.lane], ...AUTO_KEYS].find(c => c && laneOfKey(c) === n.lane && !P.held.has(c))
+  : [...AUTO_KEYS, ...P.keys].find(c => lineKey(c) && (P.zones < 2 || keyRegion(c, P.zones) === n.zone) && !P.held.has(c));
+// A key down and up the way the keyboard's are.
+function autoDown(code, up) {
+  const lane = laneOfKey(code), mode = pressMode();
+  P.autoKeys.set(code, up);
+  press(mode === "line" ? -1 : lane, code, mode);
+}
+const autoUp = code => { P.autoKeys.delete(code); release(laneOfKey(code), code); };
+function autoStep(t) {
+  for (const [code, up] of P.autoKeys) if (t >= up) autoUp(code);
+  // On time to within half a frame: a press 8 ms before its note reads as 0-8 ms either way.
+  const soon = 0.008, zoneOf = n => P.zones < 2 ? 0 : n.zone;
+  for (const n of P.notes) {
+    if (n.t - t > soon) break;
+    if (n.state !== 0 || n.pressed) continue;
+    if (n.kind === "drag") {
+      // A drag needs a key held in its zone; a held auto key there just stays down a little longer. A tap of that zone
+      // due within Good catches it too (its key goes down first), so no press of the drag's takes that tap early.
+      const mine = [...P.autoKeys.keys()].find(c => n.mode !== "line" || P.zones < 2 || zoneTakes(n, c));
+      if (mine) { P.autoKeys.set(mine, Math.max(P.autoKeys.get(mine), n.t + 0.12)); continue; }
+      if (P.notes.some(o => o.state === 0 && o.kind !== "drag" && o.mode === "line" && zoneOf(o) === zoneOf(n) && o.t - t <= WIN.good - 0.03)) continue;
+      const code = autoKey(n);
+      if (code) autoDown(code, n.t + 0.12);
+      continue;
+    }
+    // A lane key still down from the last tap comes up first.
+    if (n.mode === "highway" && P.autoKeys.has(P.keys[n.lane]) && !autoKey(n)) autoUp(P.keys[n.lane]);
+    const code = autoKey(n);
+    if (code) { n.pressed = true; autoDown(code, n.kind === "hold" ? n.tEnd + 0.01 : t + 0.05); }
+  }
+}
+// Autoplay on or off mid-song (the pause menu). A run it ever played is never saved.
+function setAuto(on) {
+  if (!P) return;
+  if (!on) { for (const code of [...P.autoKeys.keys()]) autoUp(code); setRate(1); }
+  P.auto = autoplay = on;
+  if (on) { P.watched = true; setRate(watchRate); }
+  watchBar(); pause(P.paused);
+}
+// Watch speed: music and notes together. The song keeps its place; what was already queued is cut and queued again.
+function setRate(r) {
+  if (!P || P.rate === r) return;
+  const t = (ctx.currentTime - P.start) * P.rate;
+  P.rate = r; P.start = ctx.currentTime - t / r;
+  try { master.disconnect(); } catch {}
+  master = ctx.createGain(); master.connect(ctx.destination); setVolume();
+  P.next = P.ev.findIndex(e => e.b * P.B.spb >= t - 0.02);
+  if (P.next < 0) P.next = P.ev.length;
+}
+// Play again from a beat (the jumps and the seek bar), Autoplay still on.
+function watchFrom(beat) {
+  const s = P.song, d = P.B.diff, g = P.given;
+  stop(); start(s, d, { ...(g || {}), watch: true, from: Math.max(0, Math.floor(beat)) });
+}
+// The breaks to jump to: the Relic Song break, and a champion's or the finale's second flip.
+const breakAt = B => (B.segments.find(g => g.kind === "relic") || {}).from;
+const flipAt = (song, B) => song.champion || song.final ? (B.segments.filter(g => g.kind === "flip")[1] || {}).from : undefined;
+function watchBar() {
+  $("#autolab").hidden = $("#watch").hidden = !P.auto;
+  $("#prog").classList.toggle("seek", P.auto);
+  $("#watch").querySelectorAll("[data-rate]").forEach(b => b.classList.toggle("on", Number(b.dataset.rate) === P.rate));
+  $("#w-break").hidden = breakAt(P.B) == null;
+  $("#w-flip").hidden = flipAt(P.song, P.B) == null;
+}
+$("#watch").querySelectorAll("[data-rate]").forEach(b => { b.onclick = () => { b.blur(); watchRate = Number(b.dataset.rate); setRate(watchRate); watchBar(); }; });
+$("#w-break").onclick = e => { e.currentTarget.blur(); watchFrom(breakAt(P.B)); };
+$("#w-flip").onclick = e => { e.currentTarget.blur(); watchFrom(flipAt(P.song, P.B)); };
+$("#prog").onclick = e => { if (!P || !P.auto) return; const r = e.currentTarget.getBoundingClientRect(); watchFrom((e.clientX - r.left) / r.width * P.B.seconds / P.B.spb); };
+$("#b-auto").onclick = () => setAuto(!P.auto);
 
 /* ── Can you hear every note? ──────────────────────────────────────────── */
 // A chart's music, rendered offline (the same synth, no speakers), and where its onsets are: frames of 3 ms,
@@ -4347,10 +4447,10 @@ function showResult({ song, diff, s, rank, won, why }) {
   $("#r-title").textContent = $("#r-title").title = song.title + " · " + DIFF_NAME[diff];
   $("#r-sub").textContent = P.test ? "Test mode: no tokens, no board" : "";
   const fc = P.counts.Miss === 0, ap = fc && P.counts.Great === 0 && P.counts.Good === 0;
-  $("#r-rank").textContent = won ? rank : "—";
-  $("#r-badge").textContent = won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
+  $("#r-rank").textContent = P.watched ? "Autoplay" : won ? rank : "—";
+  $("#r-badge").textContent = P.watched ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
-  $("#r-clear").textContent = won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
+  $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
   const add = (a, b) => { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
   add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""));
@@ -4368,8 +4468,10 @@ function showResult({ song, diff, s, rank, won, why }) {
     add("Early · Late", off.filter(n => n.dt < 0).length + " · " + off.filter(n => n.dt >= 0).length + " (Great and Good)");
   }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
-  $("#r-pay").textContent = ""; $("#r-note").textContent = !won ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
-  $("#r-ps").hidden = !(won && song.ps); $("#r-ps").textContent = song.ps || "";
+  $("#r-pay").textContent = ""; $("#r-note").textContent = !won || P.watched ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
+  $("#r-ps").hidden = !(won && song.ps) || P.watched; $("#r-ps").textContent = song.ps || "";
+  // Autoplay: nothing saved, paid, posted or unlocked.
+  if (P.watched) { $("#r-pay").textContent = "Autoplay: no tokens, no saves, no board."; return; }
   if (!won) return;
   // Save the best; a boss win is the gym's badge and its verse.
   const better = !old || s > old.score;
@@ -4397,7 +4499,7 @@ function showResult({ song, diff, s, rank, won, why }) {
     else $("#r-pay").textContent = "No tokens this time: this song and rank have already paid.";
   } else $("#r-pay").textContent = "Open Relic Song from the arcade to earn tokens and post scores.";
 }
-$("#r-retry").onclick = () => { if (P) start(P.song, P.B.diff, P.given); };
+$("#r-retry").onclick = () => { if (P) start(P.song, P.B.diff, P.given && P.given.watch ? { ...P.given, from: 0 } : P.given); };
 $("#r-map").onclick = () => { if (P && P.given && P.given.editor) openEditor(); else drawMap(); };
 $("#b-resume").onclick = () => pause(false);
 $("#pausebtn").onclick = e => { e.currentTarget.blur(); pause(true); };
@@ -4822,6 +4924,8 @@ addEventListener("keydown", e => {
   if (!$("#play").hidden && P && !P.done) {
     if (e.key === "Escape") { e.preventDefault(); pause(!P.paused); return; }
     if (P.paused) { if (e.code === "KeyR" && !e.shiftKey) retry(); return; }
+    // Autoplay plays every key itself; R starts the song again.
+    if (P.auto) { if (e.code === "KeyR" && !e.shiftKey) { e.preventDefault(); retry(); } return; }
     if (e.repeat) { e.preventDefault(); return; }
     const lane = laneOfKey(e.code), mode = pressMode();
     // The highway wants its lane keys; on the moving line any bound key plays (either row).
@@ -4840,11 +4944,11 @@ addEventListener("keyup", e => {
   if (!$("#editor").hidden) { if (ED.rec) edRecord(e.code, false); return; }
   if (!$("#kbd").hidden) { kbdHeld.delete(e.code); drawKbd(); return; }
   if (!$("#opts").hidden) keyTest(e, false);
-  if (!P || P.done) return;
+  if (!P || P.done || P.auto) return;
   release(laneOfKey(e.code), e.code);
 });
 // Losing the window lets go of every key, and pauses a song in play.
-addEventListener("blur", () => { if (keyHeld.size) { keyHeld.clear(); drawKeyTest(); } if (P && !P.done && !P.paused && !$("#play").hidden) { for (const code of [...P.held]) release(-1, code, "blur"); pause(true); } });
+addEventListener("blur", () => { if (keyHeld.size) { keyHeld.clear(); drawKeyTest(); } if (P && !P.done && !P.paused && !$("#play").hidden) { if (!P.auto) for (const code of [...P.held]) release(-1, code, "blur"); pause(true); } });
 
 if (!opts.asked) $("#first").hidden = false;
 // Old payouts brought up to today's PAY table, once each (the hub skips anything already settled).
