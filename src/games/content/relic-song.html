@@ -3680,7 +3680,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     $("#me-hp").style.setProperty("--hp", TYPE_COLOR[youTypes[0]] || "#fff");
     $("#boss-hp").style.setProperty("--hp", TYPE_COLOR[boss.types[boss.types.length - 1]] || "#fff");
     const talk = leaderOf(song);
-    say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Set one in Poké Gacha.", talk ? 4000 : 1500);
+    say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Pick one in the Poké Center's Locker.", talk ? 4000 : 1500);
   }
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));

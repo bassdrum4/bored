@@ -14,7 +14,7 @@ import { PREVIEWS, POKEMON_GAMES } from '../games/discovery.js';
 import { CHANGELOG } from '../changelog-data.js';
 import { dailyDate, dailyStreak } from '../daily.js';
 import { readStored, writeStored, readStoredPrefix } from './store.js';
-import { readWallet, writeWallet, walletBalance, walletTrophies, DOKU_MODES } from './rewards.js';
+import { readWallet, writeWallet, walletBalance, walletTrophies, walletTrophyList, DOKU_MODES } from './rewards.js';
 import { gachaState, collectorState, setBuddy, skinById, mon, lineOf } from './gacha.js';
 import { tdState, STAGES } from './td.js';
 import { rouletteGames, rouletteStreak, rouletteWonOn, ROULETTE } from './roulette.js';
@@ -22,6 +22,7 @@ import { getHandle, hasIdentity } from './backend.js';
 import { buddyPicture } from './buddy-picture.js';
 import { readSecrets } from './secrets.js';
 import { readEquipped, equip, TITLES, HATS, NOTE_SKINS, SHOWCASE_SIZE } from './locker.js';
+import { createCollection } from './poke-center-collection.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
 const SEEN_KEY = 'bored.poke-center.seen.v1', PREFS_KEY = 'bored.poke-center.prefs.v1';
@@ -177,7 +178,8 @@ export function readPokeProgress(today = dailyDate()) {
     today, active,
     wallet: { tokens: balance.chips || 0, coins: balance.coins || 0, vouchers, dust: balance.dust || 0 },
     buddy: gacha ? gacha.buddy : null,
-    idle, doku, relic, roulette, gachaState: gacha, collector, equipped,
+    idle, doku, relic, roulette, gachaState: gacha, collector, equipped, td,
+    trophyList: (() => { try { return walletTrophyList(wallet, today); } catch { return []; } })(),
     gacha: active && gacha ? {
       collection: collector ? collector.count : 0, total: collector ? collector.total : 0,
       stages: stagesCleared, stageTotal: STAGES.length, badges: td ? td.badges.length : 0,
@@ -279,7 +281,7 @@ function lastUpdate(slug) {
 const GAME_LOOK = {
   'poke-idle': { accent: 'idle', type: 'Grass', line: 'Idle battles, a Pokédex and a three-year Story.', tone: 'bright' },
   pokedoku: { accent: 'doku', type: 'Water', line: 'Three new puzzles every day.', tone: 'bright' },
-  'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch eggs, then hold off Team Rocket.', tone: 'bright' },
+  'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch a squad and hold off Team Rocket.', tone: 'bright' },
   'shotgun-roulette': { accent: 'roulette', type: 'Ghost', line: 'Bet tokens against Giratina.', tone: 'dark' },
   'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from its gyms.', tone: 'dark' }
 };
@@ -331,7 +333,7 @@ function panelHead(text, note, id) {
 }
 const nameOfSpecies = n => mon(n)?.name || '#' + n;
 
-export function createPokeCenter({ openGame, signIn, claims = null, onWalletChange = () => {} }) {
+export function createPokeCenter({ openGame, signIn, claims = null, gacha = null, onWalletChange = () => {} }) {
   const root = document.getElementById('poke');
   const games = POKEMON_GAMES.filter(slug => ORDER.some(([id]) => id === slug));
   const nameOf = slug => ORDER.find(([id]) => id === slug)?.[1] || slug;
@@ -339,6 +341,9 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
   // The Locker's selection in its picker, kept while the page re-renders.
   let picked = null, filter = '', claiming = false, notice = '';
   const prefs = () => ({ hints: true, ...object(readStored(PREFS_KEY, null)) });
+  // Collection and Quests (src/hub/poke-center-collection.js); `view` keeps their filters and picks between renders.
+  const tabs = createCollection({ gacha: typeof gacha === 'function' ? gacha() : gacha, claims, openGame, signIn, nameOf, view: {},
+    render: () => render(), setTab: (...a) => setTab(...a) });
 
   // Writes go through the ledger, then the hub syncs the account and redraws the header (main.js).
   function commit(result) {
@@ -369,7 +374,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
     who.append(kicker, name);
     const line = el('p', 'pc-buddy-line');
     if (buddy) line.append(el('span', '', (p.buddy.shiny ? 'Shiny ' : '') + buddy.name + (p.buddy.skin ? ' (SP)' : '') + ' is with you'), ...buddy.types.map(typeChip));
-    else line.append(el('span', '', 'Get a Pokémon in Poké Gacha, then pick it as your buddy in the Locker.'));
+    else line.append(el('span', '', 'Pull one in the Collection, then pick it as your buddy in the Locker.'));
     who.append(line);
     const wallet = el('dl', 'pc-wallet');
     wallet.append(stat('Tokens', num(p.wallet.tokens)), stat('Coins', num(p.wallet.coins)), stat('Vouchers', num(p.wallet.vouchers)), stat('Dust', num(p.wallet.dust)));
@@ -419,8 +424,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
     if (p.idle.hat) add('cosmetic', 'Golden top hat', 'Poké Idle Story');
     if (p.idle.prestige > 0) add('rank', 'Prestige ' + p.idle.prestige, 'Poké Idle');
     if (p.relic.badges) add('rank', p.relic.badges + (p.relic.badges === 1 ? ' gym badge' : ' gym badges'), 'Relic Song');
-    if (p.gacha && p.gacha.badges) add('rank', p.gacha.badges + ' TD ' + (p.gacha.badges === 1 ? 'badge' : 'badges'), 'Poké Gacha tower defense');
-    if (p.gacha && p.gacha.skins) add('cosmetic', p.gacha.skins === 1 ? '1 SP skin' : p.gacha.skins + ' SP skins', 'Poké Gacha');
+    if (p.gacha && p.gacha.badges) add('rank', p.gacha.badges + ' TD ' + (p.gacha.badges === 1 ? 'badge' : 'badges'), 'Poké TD');
+    if (p.gacha && p.gacha.skins) add('cosmetic', p.gacha.skins === 1 ? '1 SP skin' : p.gacha.skins + ' SP skins', 'Poké TD');
     const sets = p.collector ? p.collector.sets.filter(s => s.claimed) : [];
     for (const s of sets.slice(0, 4)) add('set', s.name, 'Collector set');
     if (sets.length > 4) add('set', '+' + (sets.length - 4) + ' more sets');
@@ -752,7 +757,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
         cell.onclick = () => { picked = o.species; drawGrid(); drawPicked(); };
         return cell;
       }));
-      if (!list.length) grid.append(el('p', 'pc-empty', owned.length ? 'None of yours match.' : 'No Pokémon yet. Pull some in Poké Gacha (the Collector) or hatch eggs in Poké TD.'));
+      if (!list.length) grid.append(el('p', 'pc-empty', owned.length ? 'None of yours match.' : 'No Pokémon yet. Pull some in the Collection tab or hatch eggs in Poké TD.'));
       if (list.length > 240) grid.append(el('p', 'pc-empty', 'Showing 240 of ' + list.length + '. Type a name to find the rest.'));
     }
     function drawPicked() {
@@ -811,19 +816,6 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
     }));
     out.push(lockerSection('looks', 'Other looks', 'Poké Idle special editions', el('p', 'pc-choice-hint', 'These are worn on the Pokémon in Poké Idle\'s box: switch them there.'), looks));
     return out;
-  }
-
-  /* ── Collection and Quests: next update ── */
-
-  function comingTab(which) {
-    const box = el('section', 'pc-coming');
-    box.append(el('h3', '', which === 'collection' ? 'Collection' : 'Quests'),
-      el('p', '', 'Coming in the next update.'),
-      el('p', 'pc-choice-hint', which === 'collection' ? 'Your collection, pulls and dust are still in Poké Gacha\'s Collector for now.' : 'The quest board is still in Poké Gacha for now.'));
-    const g = button('pc-go', 'Open Poké Gacha ›', null, 'Open Poké Gacha');
-    g.onclick = () => openGame('poke-gacha', null, g);
-    box.append(g);
-    return [box];
   }
 
   /* ── Tabs ── */
@@ -888,7 +880,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, onWalletChan
     panel.id = 'pc-panel-' + tab;
     panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-labelledby', 'pc-tab-' + tab);
-    const content = tab === 'secrets' ? secretsTab(p) : tab === 'locker' ? lockerTab(p) : tab === 'home' ? home(p) : comingTab(tab);
+    const content = tab === 'secrets' ? secretsTab(p) : tab === 'locker' ? lockerTab(p) : tab === 'collection' ? tabs.collectionTab(p) : tab === 'quests' ? tabs.questsTab(p) : home(p);
     panel.append(...content);
     panel.dataset.tab = tab;
     root.dataset.tab = tab;
