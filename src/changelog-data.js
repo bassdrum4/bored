@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1197,
+  "count": 1198,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1318cee6","date":"2026-11-30","author":"Codebuff","subject":"Resume a saved Duck Life 3 duck instead of replaying the intro."},
   {"sha":"86158410","date":"2026-11-30","author":"Codebuff","subject":"Show the Duck Life launcher on its card and only claim progress the games wrote."},
   {"sha":"0938197c","date":"2026-11-30","author":"Claude","subject":"fix(relic-song): line holds never break, line notes never overlap"},
   {"sha":"b62d6f8a","date":"2026-11-30","author":"Claude","subject":"Magma Storm: split the menu into Quick Play and Story"},
