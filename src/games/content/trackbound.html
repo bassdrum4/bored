@@ -90,6 +90,32 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 .list .med i.bronze{background:#b07a4a;border-color:#b07a4a}
 .list .time{color:var(--dim);font-size:11px;min-width:58px;text-align:right}
 .list .empty{padding:8px 2px;color:var(--dim);font-size:11px}
+/* The campaign is read as chapters: the rail on the left says which five, and
+   the list on the right is those five. Nothing is hidden — a chapter is a
+   page, not a filter. */
+.campaignBody{display:grid;grid-template-columns:minmax(146px,.78fr) minmax(230px,1.22fr);
+  gap:14px;align-items:start;padding-top:4px}
+.chapterRail{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
+.chapterRail button{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:baseline;
+  gap:7px;width:100%;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:7px 5px;
+  text-align:left;background:none;font-weight:500}
+.chapterRail button:hover{background:var(--paper);color:var(--ink)}
+.chapterRail button.active{background:#f8ecd8;box-shadow:inset 3px 0 0 var(--accent)}
+.chapterRail b{color:var(--dim);font-size:10px;font-weight:600}
+.chapterRail strong{display:block;font-size:12px;font-weight:600;letter-spacing:.01em}
+.chapterRail .note{display:block;color:var(--dim);font-size:9.5px;letter-spacing:0;line-height:1.3;
+  margin-top:1px}
+.chapterRail i{font-style:normal;color:var(--dim);font-size:10px;font-variant-numeric:tabular-nums}
+.chapterRail button.active strong{color:#995007}
+.campaignBody .list{max-height:min(38vh,270px)}
+@media(max-width:560px){
+  .campaignBody{grid-template-columns:1fr;gap:7px}
+  .chapterRail{flex-direction:row;overflow-x:auto;border-top:0;border-bottom:1px solid var(--rule);
+    scrollbar-width:thin}
+  .chapterRail button{flex:1 0 auto;width:auto;grid-template-columns:12px auto;border-bottom:0;
+    padding:6px 8px}
+  .chapterRail .note,.chapterRail i{display:none}
+}
 .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .keys{margin:0;font-size:11px}
 .keys div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
@@ -198,19 +224,25 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 #customTrackList li span,#publicTrackList li span{flex:1;font-size:11px}
 
 /* A clear first choice, then one scrollable library. No second campaign column. */
-#screenMenu .menuPanel{width:min(100%,670px);padding:18px 20px}
-.menuModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 12px}
-.menuModes button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:70px;padding:12px;text-align:left;border:1px solid var(--rule);background:var(--paper)}
+/* The home screen is a sheet of paper, not a window over the road: the menu is
+   opaque and nothing is drawn behind it. Modes are one segmented row rather
+   than three cards, because the library below is the choice to make. */
+#screenMenu{background:var(--paper)}
+#screenMenu .menuPanel{width:min(100%,720px);padding:18px 20px}
+.menuModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 0}
+.menuModes button{display:flex;align-items:center;justify-content:center;min-height:38px;padding:9px 8px;
+  text-align:center;border:1px solid var(--rule);background:var(--paper)}
 .menuModes button:hover{border-color:var(--accent);color:var(--ink);background:#f1e9d8}
-.menuModes strong{font-size:12px;font-weight:700;letter-spacing:.015em}
-.menuModes span{color:var(--dim);font-size:10px;line-height:1.35;letter-spacing:0;font-weight:400}
+.menuModes strong{font-size:11.5px;font-weight:700;letter-spacing:.04em}
+.menuDaily{margin:7px 0 12px;padding-left:9px;border-left:2px solid var(--rule);
+  color:var(--dim);font-size:10px;letter-spacing:.04em}
 .menuTabs{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;border-bottom:1px solid var(--rule);padding-bottom:6px}
 .menuTabs button{border:1px solid var(--rule);border-radius:5px;padding:12px 5px;color:var(--dim);font-size:12px;background:var(--paper)}
 .menuTabs #menuPublicTab{font-weight:700;color:var(--ink);border-color:var(--accent)}
 .menuTabs button.active{border-color:var(--accent);color:var(--ink);background:#f1e9d8;box-shadow:inset 0 -2px var(--accent)}
 .menuTabs button:hover{background:transparent;color:var(--accent)}
 .menuLibrary{padding-top:4px}
-.menuLibrary .list{max-height:min(37vh,290px);min-height:85px;overflow-y:auto;scrollbar-width:thin}
+.menuLibrary .list{max-height:min(44vh,340px);min-height:85px;overflow-y:auto;scrollbar-width:thin}
 .menuLibrary .list button{padding:6px 6px}
 .menuLibraryIntro{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:var(--dim);padding:5px 0}
 .menuFooter{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:9px}
@@ -223,9 +255,8 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 #customTrackList li span,#publicTrackList li span{overflow-wrap:anywhere}
 @media(max-width:540px){
   #screenMenu .menuPanel{padding:13px}
-  .menuModes{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .menuModes button:last-child{grid-column:span 2;min-height:50px}
-  .menuModes button{min-height:62px;padding:9px}
+  .menuModes button{min-height:34px;padding:7px 5px}
+  .menuModes strong{font-size:10.5px;letter-spacing:.02em}
   .menuLibrary .list{max-height:31vh}
   .menuFooter{flex-direction:column;gap:5px}
   .menuHelp summary,.menuHelp p{text-align:left}
@@ -286,26 +317,19 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
           <p>Pick a track. Beat your time. Repeat.</p>
         </header>
         <nav class="menuModes" aria-label="Race modes">
-          <button id="btnDaily" type="button">
-            <strong>Daily track</strong>
-            <span id="dailyNote">A new course each day</span>
-          </button>
-          <button id="btnFreeplay" type="button">
-            <strong>Stunt park</strong>
-            <span>Explore, jump, collect rings</span>
-          </button>
-          <button id="btnEditor" type="button">
-            <strong>Track editor</strong>
-            <span>Build and post a course</span>
-          </button>
+          <button id="btnDaily" type="button"><strong>Daily track</strong></button>
+          <button id="btnFreeplay" type="button"><strong>Stunt park</strong></button>
+          <button id="btnEditor" type="button"><strong>Track editor</strong></button>
         </nav>
+        <p id="dailyNote" class="menuDaily">A new course each day</p>
         <div class="menuTabs" role="group" aria-label="Track library">
           <button id="menuPublicTab" type="button" class="quiet" aria-pressed="false">Public tracks</button>
           <button id="menuCampaignTab" type="button" class="active" aria-pressed="true">Campaign · 15</button>
           <button id="menuCustomTab" type="button" class="quiet" aria-pressed="false">My tracks · 0</button>
         </div>
-        <div id="menuCampaignPanel" class="menuLibrary">
-          <ol id="trackList" class="list"></ol>
+        <div id="menuCampaignPanel" class="menuLibrary campaignBody">
+          <div id="chapterRail" class="chapterRail" role="group" aria-label="Chapters"></div>
+          <ol id="trackList" class="list campaignCourses"></ol>
         </div>
         <div id="menuCustomPanel" class="menuLibrary" hidden>
           <div class="menuLibraryIntro">
@@ -668,11 +692,12 @@ const PALETTE = {
   horizonSand: [0.61, 0.59, 0.50]
 };
 
-/* Three times of day over one sky shader. A preset moves the sky, the sun and
-   the fog together, and leaves the road, the kerbs and the car alone: the
-   world is relit rather than repainted, so the surfaces keep the identities
-   they were built with. `day` is the original palette and is what the menu and
-   the first course open on. */
+/* Five lights over one sky shader. A preset moves the sky, the sun and the fog
+   together, and leaves the road, the kerbs and the car alone: the world is
+   relit rather than repainted, so the surfaces keep the identities they were
+   built with. `day` is the original palette and is what the menu and the first
+   course open on; the rest are the campaign's chapters, one light each, so a
+   new chapter does not look like the last one seen through a different lens. */
 const SKIES = [
   { skyTop: [0.42, 0.55, 0.64], skyHorizon: [0.88, 0.87, 0.79], skyLow: [0.55, 0.53, 0.46],
     fog: [0.84, 0.84, 0.78], ground: [0.51, 0.52, 0.55],
@@ -685,7 +710,13 @@ const SKIES = [
     sun: norm([-0.3, 0.92, 0.3]), sunColor: [0.74, 0.75, 0.73] },
   { skyTop: [0.32, 0.43, 0.56], skyHorizon: [0.90, 0.82, 0.68], skyLow: [0.47, 0.45, 0.43],
     fog: [0.86, 0.81, 0.72], ground: [0.50, 0.47, 0.47],
-    sun: norm([-0.74, 0.24, 0.42]), sunColor: [1.0, 0.84, 0.62] }
+    sun: norm([-0.74, 0.24, 0.42]), sunColor: [1.0, 0.84, 0.62] },
+  // Overcast: a pale, flat light with the horizon almost the colour of the fog.
+  // It is the Distance chapter's light, and it is what lets the frozen courses
+  // read as frozen rather than as blue-tinted tarmac.
+  { skyTop: [0.52, 0.60, 0.68], skyHorizon: [0.93, 0.94, 0.94], skyLow: [0.60, 0.63, 0.66],
+    fog: [0.90, 0.91, 0.92], ground: [0.56, 0.59, 0.62],
+    sun: norm([-0.18, 0.90, 0.35]), sunColor: [0.88, 0.90, 0.94] }
 ];
 
 function applySky(index) {
@@ -700,12 +731,16 @@ function applySky(index) {
   PALETTE.sunColor = sky.sunColor;
 }
 
-// Which sky a course runs under: the campaign walks the four in order, so a
-// chapter looks different from the one before it; the generated courses take
-// one from their seed, which stays the same for the same daily ribbon.
+// Which sky a course runs under: the campaign is chaptered, one light per
+// chapter, so five courses share a sky and the next five change it; the
+// generated courses take one from their seed, which stays the same for the same
+// daily ribbon.
 function skyFor(selection) {
   if (!selection) return 0;
-  if (selection.kind === 'campaign') return selection.index | 0;
+  if (selection.kind === 'campaign') {
+    const entry = CAMPAIGN[clamp(selection.index | 0, 0, CAMPAIGN.length - 1)];
+    return entry ? entry.chapter : 0;
+  }
   if (selection.kind === 'daily') {
     const seed = (window.__boredSeed && window.__boredSeed.seed) || 1;
     return 1 + (seed >>> 0) % (SKIES.length - 1);
@@ -1920,84 +1955,153 @@ function trackFolds(track) {
 }
 
 /* ── the campaign ─────────────────────────────────────────────────────────── */
+/* The campaign is chaptered, five courses to a chapter, and the menu list reads
+   straight down this array: a chapter header sits wherever the chapter number
+   changes, so the array order *is* the chapter order. A chapter is also a light
+   — skyFor() gives a campaign run the sky of its chapter — so each five opens
+   under its own sun instead of repeating a sky every fourth course. */
+const CHAPTERS = [
+  { name: 'Paddock', note: 'tarmac · rhythm · clean lines' },
+  { name: 'Quarry', note: 'dirt · narrow lanes · loose grip' },
+  { name: 'Air', note: 'kickers · drops · a full loop' },
+  { name: 'Heights', note: 'wall rides · tunnels · climbs' },
+  { name: 'Distance', note: 'long laps · thin ice' }
+];
+
 const CAMPAIGN = [
-  { id: 'paddock', name: 'Paddock', author: 14350,
+  // 1 · Paddock. The school: flat tarmac, nothing taller than a kerb, and every
+  // corner taken before it arrives. Chicane is the chapter's one new idea — the
+  // left-right flick — and Banked introduces the wide banked turn, which no
+  // other campaign course uses.
+  { id: 'paddock', name: 'Paddock', author: 14350, chapter: 0,
     blocks: ['start', 'sprint', 'curveR', 'straight', 'curveR', 'straight', 'checkpoint',
       'curveL', 'sprint', 'curveL', 'straight', 'curveR', 'checkpoint', 'curveL',
       'sprint', 'straight', 'finish'] },
-  { id: 'slipstream', name: 'Slipstream', author: 13550,
+  { id: 'chicane', name: 'Chicane', author: 14700, chapter: 0,
+    blocks: ['start', 'sprint', 'curveR', 'curveL', 'sprint', 'straight', 'checkpoint',
+      'curveL', 'curveR', 'boost', 'straight', 'sprint', 'curveR', 'straight', 'checkpoint',
+      'curveL', 'sprint', 'finish'] },
+  { id: 'slipstream', name: 'Slipstream', author: 13550, chapter: 0,
     blocks: ['start', 'sprint', 'sprint', 'boost', 'curveL', 'sprint', 'straight', 'checkpoint',
       'curveR', 'sprint', 'curveR', 'boost', 'straight', 'checkpoint', 'curveL', 'sprint',
       'straight', 'finish'] },
-  { id: 'switchback', name: 'Switchback', author: 16500,
+  { id: 'switchback', name: 'Switchback', author: 16500, chapter: 0,
     blocks: ['start', 'straight', 'curveL', 'straight', 'hairpinR', 'straight', 'checkpoint',
       'curveR', 'sprint', 'wallL', 'hairpinR', 'straight', 'curveL', 'checkpoint', 'straight',
       'curveR', 'sprint', 'finish'] },
-  { id: 'overpass', name: 'Overpass', author: 17529, open: true,
-    blocks: ['start', 'sprint', 'up', 'straight', 'curveR', 'straight', 'down', 'checkpoint',
-      'straight', 'curveL', 'up', 'sprint', 'curveR', 'down', 'checkpoint', 'straight',
-      'curveL', 'sprint', 'finish'] },
-  { id: 'vertigo', name: 'Vertigo', author: 14900,
-    blocks: ['start', 'sprint', 'boost', 'straight', 'wallR', 'straight', 'checkpoint', 'curveR',
-      'sprint', 'boost', 'straight', 'wallR', 'straight', 'curveL', 'checkpoint', 'wallL',
-      'sprint', 'curveL', 'straight', 'finish'] },
-  { id: 'dustbowl', name: 'Dust Bowl', author: 10750,
+  // Three banked turns and no wall to lean on: the surface does the work.
+  { id: 'banked', name: 'Banked', author: 10850, chapter: 0,
+    blocks: ['start', 'straight', 'bowlR', 'sprint', 'checkpoint', 'straight', 'bowlL', 'boost',
+      'sprint', 'straight', 'checkpoint', 'bowlR', 'straight', 'sprint', 'finish'] },
+
+  // 2 · Quarry. Grip is the subject: dirt that slides, lanes too narrow for two,
+  // and roller crests that take the wheels off the road for a moment.
+  { id: 'dustbowl', name: 'Dust Bowl', author: 10750, chapter: 1,
     blocks: ['start', 'straight', 'dirt', 'straight', 'curveR', 'narrow', 'checkpoint', 'straight',
       'curveL', 'dirt', 'narrow', 'checkpoint', 'curveL', 'dirt', 'straight', 'finish'] },
-  { id: 'kicker', name: 'Kicker', author: 20701, open: true,
-    blocks: ['start', 'sprint', 'kicker', 'curveR', 'sprint', 'down', 'checkpoint', 'straight',
-      'curveL', 'sprint', 'kicker2', 'boost', 'straight', 'checkpoint', 'curveL', 'sprint',
+  // A bore through the hill: narrow the whole way, half of it roofed.
+  { id: 'causeway', name: 'Causeway', author: 10350, chapter: 1,
+    blocks: ['start', 'sprint', 'narrow', 'straight', 'narrow+curveR', 'checkpoint', 'tunnel+narrow',
+      'sprint', 'narrow', 'curveL', 'straight', 'checkpoint', 'narrow+curveR', 'boost',
       'straight', 'finish'] },
-  { id: 'grandloop', name: 'Grand Loop', author: 18900, open: true,
-    blocks: ['start', 'sprint', 'straight', 'curveR', 'up', 'straight', 'down', 'checkpoint',
-      'curveL', 'sprint', 'boost', 'straight', 'wallL', 'straight', 'wallL', 'straight',
-      'checkpoint', 'curveR', 'dirt', 'straight', 'curveL', 'sprint', 'curveR', 'straight',
-      'finish'] },
-  // The rest of the campaign: longer routes that mix the first eight pieces
-  // with the new ones (ice, tunnels, rollers and the steeper dive), so a lap is
-  // not just more of the same road. Author times use the same clean-line
-  // benchmark, so a medal means the same thing here as it does on Paddock.
-  { id: 'serpentine', name: 'Serpentine', author: 25592,
-    blocks: ['start', 'sprint', 'curveR', 'tunnel', 'curveL', 'hairpinR', 'straight',
-      'checkpoint', 'sprint', 'boost', 'wallL', 'straight', 'curveL', 'curveR', 'whoops',
-      'hairpinL', 'checkpoint', 'sprint', 'curveR', 'straight', 'curveL', 'narrow', 'curveR',
-      'checkpoint', 'sprint', 'boost', 'straight', 'finish'] },
-  { id: 'highline', name: 'Highline', author: 25920,
-    blocks: ['start', 'sprint', 'up', 'curveL', 'up', 'whoops', 'down', 'boost', 'straight',
-      'checkpoint', 'straight', 'curveR', 'boost', 'up', 'sprint', 'straight', 'curveL',
-      'straight', 'checkpoint', 'curveR', 'boost', 'straight', 'tunnel', 'down', 'curveL',
-      'sprint', 'finish'] },
-  { id: 'foundry', name: 'Foundry', author: 20033,
+  // Loose dirt, a whoops, then the same corner again with grip: the chapter in
+  // one lap.
+  { id: 'tailings', name: 'Tailings', author: 13850, chapter: 1,
+    blocks: ['start', 'sprint', 'dirt', 'straight', 'curveR+dirt', 'checkpoint', 'whoops', 'sprint',
+      'narrow', 'curveL', 'dirt', 'straight', 'checkpoint', 'sprint', 'narrow+dirt', 'curveR',
+      'straight', 'finish'] },
+  { id: 'foundry', name: 'Foundry', author: 20033, chapter: 1,
     blocks: ['start', 'tunnel', 'boost', 'narrow', 'curveR', 'straight', 'narrow',
       'checkpoint', 'ice', 'boost', 'hairpinL', 'straight', 'curveR', 'narrow', 'boost',
       'checkpoint', 'curveL', 'straight', 'curveR', 'sprint', 'boost', 'narrow', 'checkpoint',
       'tunnel', 'curveL', 'sprint', 'finish'] },
-  { id: 'horizon', name: 'Horizon', author: 21750,
+  { id: 'serpentine', name: 'Serpentine', author: 25592, chapter: 1,
+    blocks: ['start', 'sprint', 'curveR', 'tunnel', 'curveL', 'hairpinR', 'straight',
+      'checkpoint', 'sprint', 'boost', 'wallL', 'straight', 'curveL', 'curveR', 'whoops',
+      'hairpinL', 'checkpoint', 'sprint', 'curveR', 'straight', 'curveL', 'narrow', 'curveR',
+      'checkpoint', 'sprint', 'boost', 'straight', 'finish'] },
+
+  // 3 · Air. The car spends more of this chapter off the road than on it:
+  // kickers, a course that only ever descends, and a loop — twice, in Loophole.
+  { id: 'kicker', name: 'Kicker', author: 20701, chapter: 2, open: true,
+    blocks: ['start', 'sprint', 'kicker', 'curveR', 'sprint', 'down', 'checkpoint', 'straight',
+      'curveL', 'sprint', 'kicker2', 'boost', 'straight', 'checkpoint', 'curveL', 'sprint',
+      'straight', 'finish'] },
+  // Kicker into a crest into a launch, then straight back down: the park's wave
+  // pieces, timed.
+  { id: 'skydrop', name: 'Skydrop', author: 13550, chapter: 2,
+    blocks: ['start', 'sprint', 'kicker', 'straight', 'down', 'up', 'checkpoint', 'sprint', 'crest',
+      'down', 'straight', 'boost', 'launch', 'checkpoint', 'down', 'sprint', 'finish'] },
+  { id: 'downdraft', name: 'Downdraft', author: 14000, chapter: 2,
+    blocks: ['start', 'sprint', 'down', 'curveR', 'boost', 'loop', 'checkpoint',
+      'straight', 'down', 'wallR', 'curveL', 'checkpoint', 'kicker', 'straight', 'sprint',
+      'finish'] },
+  { id: 'grandloop', name: 'Grand Loop', author: 18900, chapter: 2, open: true,
+    blocks: ['start', 'sprint', 'straight', 'curveR', 'up', 'straight', 'down', 'checkpoint',
+      'curveL', 'sprint', 'boost', 'straight', 'wallL', 'straight', 'wallL', 'straight',
+      'checkpoint', 'curveR', 'dirt', 'straight', 'curveL', 'sprint', 'curveR', 'straight',
+      'finish'] },
+  // Two loops with a bend between them, so the second has to be entered from a
+  // turn rather than a straight.
+  { id: 'loophole', name: 'Loophole', author: 17250, chapter: 2,
+    blocks: ['start', 'sprint', 'boost', 'loop', 'straight', 'checkpoint', 'sprint', 'curveR',
+      'loop', 'boost', 'checkpoint', 'straight', 'finish'] },
+
+  // 4 · Heights. Walls and roofs: the chapter is about holding a line while the
+  // road is doing something other than lying flat.
+  { id: 'vertigo', name: 'Vertigo', author: 14900, chapter: 3,
+    blocks: ['start', 'sprint', 'boost', 'straight', 'wallR', 'straight', 'checkpoint', 'curveR',
+      'sprint', 'boost', 'straight', 'wallR', 'straight', 'curveL', 'checkpoint', 'wallL',
+      'sprint', 'curveL', 'straight', 'finish'] },
+  // Tunnels at both ends of a climb, with a wall ride at the top where the road
+  // is narrowest in the air.
+  { id: 'aqueduct', name: 'Aqueduct', author: 15700, chapter: 3,
+    blocks: ['start', 'sprint', 'tunnel', 'up', 'straight', 'wallR', 'checkpoint', 'up', 'sprint',
+      'tunnel', 'curveL', 'down', 'wallL', 'checkpoint', 'sprint', 'straight', 'finish'] },
+  // A hairpin under a wall ride, then the same pair again going up and coming
+  // down: the tightest course in the campaign.
+  { id: 'tower', name: 'Tower', author: 15050, chapter: 3,
+    blocks: ['start', 'sprint', 'curveR', 'wallL', 'straight', 'checkpoint', 'hairpinL', 'sprint',
+      'wallR', 'up', 'checkpoint', 'curveL', 'down', 'wallR', 'sprint', 'finish'] },
+  { id: 'overpass', name: 'Overpass', author: 17529, chapter: 3, open: true,
+    blocks: ['start', 'sprint', 'up', 'straight', 'curveR', 'straight', 'down', 'checkpoint',
+      'straight', 'curveL', 'up', 'sprint', 'curveR', 'down', 'checkpoint', 'straight',
+      'curveL', 'sprint', 'finish'] },
+  { id: 'highline', name: 'Highline', author: 25920, chapter: 3,
+    blocks: ['start', 'sprint', 'up', 'curveL', 'up', 'whoops', 'down', 'boost', 'straight',
+      'checkpoint', 'straight', 'curveR', 'boost', 'up', 'sprint', 'straight', 'curveL',
+      'straight', 'checkpoint', 'curveR', 'boost', 'straight', 'tunnel', 'down', 'curveL',
+      'sprint', 'finish'] },
+
+  // 5 · Distance. The long laps, and the cold ones: two frozen courses at
+  // opposite ends of the chapter, and a course built to be driven flat out for
+  // half a minute.
+  { id: 'coldstore', name: 'Cold Store', author: 20000, chapter: 4, ice: true,
+    blocks: ['start', 'sprint', 'curveL', 'ice', 'straight', 'sprint', 'curveR', 'checkpoint',
+      'sprint', 'boost', 'ice', 'curveL', 'straight', 'sprint', 'curveR', 'checkpoint',
+      'ice', 'straight', 'finish'] },
+  // The whole course is ice (`ice: true`), so every piece of it — start,
+  // checkpoints and finish included — takes the frozen grip and paint.
+  { id: 'whiteout', name: 'Whiteout', author: 17050, chapter: 4, ice: true,
+    blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'checkpoint', 'straight', 'curveL',
+      'boost', 'sprint', 'straight', 'curveR', 'checkpoint', 'straight', 'sprint', 'curveL',
+      'straight', 'finish'] },
+  { id: 'meridian', name: 'Meridian', author: 22600, chapter: 4,
+    blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'boost', 'checkpoint', 'tunnel',
+      'straight', 'curveL', 'sprint', 'hairpinR', 'checkpoint', 'straight', 'sprint', 'up',
+      'curveR', 'down', 'checkpoint', 'straight', 'curveL', 'sprint', 'whoops', 'straight',
+      'finish'] },
+  { id: 'horizon', name: 'Horizon', author: 21750, chapter: 4,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'ice', 'curveL', 'checkpoint', 'boost',
       'straight', 'curveR', 'up', 'tunnel', 'straight', 'curveL', 'checkpoint', 'straight',
       'straight', 'curveL', 'sprint', 'wallR', 'straight', 'checkpoint', 'curveR', 'hairpinL',
       'straight', 'curveR', 'boost', 'sprint', 'checkpoint', 'straight', 'curveL', 'finish'] },
-  { id: 'longway', name: 'The Long Way', author: 30852,
+  { id: 'longway', name: 'The Long Way', author: 30852, chapter: 4,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'curveL', 'checkpoint',
       'tunnel', 'straight', 'curveR', 'hairpinL', 'sprint', 'checkpoint', 'boost', 'straight',
       'curveL', 'up', 'straight', 'down', 'curveR', 'checkpoint', 'wallL', 'straight', 'wallR',
       'curveL', 'checkpoint', 'ice', 'straight', 'boost', 'loop', 'straight', 'curveR',
-      'sprint', 'finish'] },
-  // The last two are routes the campaign does not otherwise have. Cold Store is
-  // a whole frozen course — `ice` gives every piece of road the ice paint and
-  // the ice grip, not just the blocks called Ice — so the line has to be set
-  // before the corner instead of during it. Downdraft starts on a drop and never
-  // climbs back: the loop sits in the descent and the wall ride comes out below
-  // it. Both were driven by the suite's centreline bot and checked against
-  // trackFolds, so neither is a track that cannot be finished.
-  { id: 'coldstore', name: 'Cold Store', author: 20000, ice: true,
-    blocks: ['start', 'sprint', 'curveL', 'ice', 'straight', 'sprint', 'curveR', 'checkpoint',
-      'sprint', 'boost', 'ice', 'curveL', 'straight', 'sprint', 'curveR', 'checkpoint',
-      'ice', 'straight', 'finish'] },
-  { id: 'downdraft', name: 'Downdraft', author: 14000,
-    blocks: ['start', 'sprint', 'down', 'curveR', 'boost', 'loop', 'checkpoint',
-      'straight', 'down', 'wallR', 'curveL', 'checkpoint', 'kicker', 'straight', 'sprint',
-      'finish'] }
+      'sprint', 'finish'] }
 ];
 
 const MEDALS = [
@@ -2018,7 +2122,7 @@ function medalFor(author, ms) {
 /* A medal is worth points, so the career adds up instead of counting golds and
    throwing the rest away: author 4, gold 3, silver 2, bronze 1 across the
    campaign. Every track is ranked on the clock, the wall-free ones included, so
-   a career can hold 15 x 4 = 60 at most from medals. The park's stunts pay in
+   a career total is four points a course, however many courses the campaign has. The park's stunts pay in
    freeplay, where a run has no finish line to be timed against; the one career
    point the park can add is five for sweeping all sixteen rings, and only the
    first sweep counts. */
@@ -3001,7 +3105,8 @@ function useTrack(track) {
   rebuildRender();
   paintBest();
   paintMedals();
-  $('barTrack').textContent = track.name + ' · ' +
+  const chapter = current.kind === 'campaign' ? CHAPTERS[(CAMPAIGN[current.index] || {}).chapter] : null;
+  $('barTrack').textContent = (chapter ? chapter.name + ' · ' : '') + track.name + ' · ' +
     (isFreeplay() ? 'stunt park' : track.blocks.length + ' blocks');
   $('btnMenu').hidden = false;
   setScreens();
@@ -5025,6 +5130,35 @@ async function postPublicTrack() {
 }
 
 let menuLibraryTab = 'campaign';
+// Which chapter the campaign panel has open. The rail on the left picks it; a
+// fresh session opens on the first chapter that still has an unmedalled course,
+// so a player coming back is put where they left off instead of at course one.
+let menuChapter = null;
+function firstOpenChapter() {
+  const open = CAMPAIGN.find(entry => !saved.medals[entry.id]);
+  return open ? (open.chapter | 0) : Math.max(0, CHAPTERS.length - 1);
+}
+function refreshChapterRail(storedMedals) {
+  const rail = $('chapterRail');
+  if (!rail) return;
+  rail.replaceChildren();
+  CHAPTERS.forEach((meta, chapter) => {
+    const courses = CAMPAIGN.filter(entry => (entry.chapter | 0) === chapter);
+    const points = courses.reduce((total, entry) => total + medalPoints(storedMedals[entry.id]), 0);
+    const button = el('button');
+    button.type = 'button';
+    button.className = chapter === menuChapter ? 'active' : '';
+    button.setAttribute('aria-pressed', String(chapter === menuChapter));
+    button.appendChild(el('b', '', String(chapter + 1)));
+    const label = el('span');
+    label.appendChild(el('strong', '', meta.name));
+    label.appendChild(el('span', 'note', meta.note));
+    button.appendChild(label);
+    button.appendChild(el('i', '', points + '/' + courses.length * 4));
+    button.addEventListener('click', () => { menuChapter = chapter; refreshMenu(); });
+    rail.appendChild(button);
+  });
+}
 function showMenuLibrary(tab) {
   menuLibraryTab = tab === 'custom' || tab === 'public' ? tab : 'campaign';
   const panels = { campaign: 'menuCampaignPanel', custom: 'menuCustomPanel', public: 'menuPublicPanel' };
@@ -5045,9 +5179,14 @@ function refreshMenu() {
   refreshCustomList();
   showMenuLibrary(menuLibraryTab);
   if (menuLibraryTab === 'public' && !publicTracks && !publicBusy) void refreshPublicList();
+  if (menuChapter === null) menuChapter = firstOpenChapter();
+  refreshChapterRail(storedMedals);
   const list = $('trackList');
   list.replaceChildren();
+  // Only the open chapter is listed: the rail already says which five, so the
+  // panel is never a scroll through twenty-five names to reach course nineteen.
   CAMPAIGN.forEach((entry, index) => {
+    if ((entry.chapter | 0) !== menuChapter) return;
     const li = el('li');
     const button = el('button');
     button.type = 'button';
@@ -5135,6 +5274,9 @@ function openMenu() {
   mode = 'menu';
   paused = false;
   race.state = 'menu';
+  // A campaign course is still built so the medal rail, the snapshot and the
+  // hub hand-off keep a valid world, but the menu is drawn as paper and the
+  // frame loop skips the camera while it is up, so none of it is on screen.
   const entry = CAMPAIGN[0];
   applySky(0);
   world = buildTrack(entry.blocks, entry);
@@ -5238,8 +5380,12 @@ function tick(now) {
     paintHud();
     audioTick(car, race.state === 'running');
   }
-  updateCamera(dt || 1 / 60);
-  drawScene(dt || 1 / 60);
+  // Nothing is drawn under the home screen: the loop keeps running so a race
+  // starts without a hitch, but the camera and the frame are idle.
+  if (mode !== 'menu') {
+    updateCamera(dt || 1 / 60);
+    drawScene(dt || 1 / 60);
+  }
   requestAnimationFrame(tick);
 }
 
@@ -5422,7 +5568,7 @@ $('resMenu').addEventListener('click', () => openMenu());
 
 /* ── test surface: the suite drives the real functions, not copies ────────── */
 window.__test = {
-  CAMPAIGN, BLOCKS, CAR, MEDALS, HITBOX, GROUND_Y,
+  CAMPAIGN, CHAPTERS, BLOCKS, CAR, MEDALS, HITBOX, GROUND_Y, skyFor,
   buildTrack, trackFolds, raycast, stepCar, collideWalls, makeCar, stepRace, compose, localCurveFrame,
   medalTimes, medalFor, dailyTrack, ghostAt, goldCount, centerline, nearestCenterline,
   car: () => car,

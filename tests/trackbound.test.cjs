@@ -306,6 +306,44 @@ test('Trackbound long campaign laps reach bronze with a clean line', () => {
   }
 });
 
+test('Trackbound campaign is chaptered, and each chapter has its own light', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const numbers = T.CAMPAIGN.map(entry => entry.chapter);
+  assert.ok(numbers.every(n => Number.isInteger(n) && n >= 0), 'every course names its chapter');
+  assert.equal(numbers[0], 0, 'the campaign opens on the first chapter');
+  for (let i = 1; i < numbers.length; i++) {
+    assert.ok(numbers[i] === numbers[i - 1] || numbers[i] === numbers[i - 1] + 1,
+      'chapters are listed one after another, never interleaved');
+  }
+  const first = numbers.filter(n => n === 0).length;
+  for (const chapter of new Set(numbers)) {
+    assert.equal(numbers.filter(n => n === chapter).length, first,
+      'chapter ' + chapter + ' holds the same number of courses as the first');
+  }
+  assert.equal(new Set(numbers).size, T.CHAPTERS.length, 'one chapter name for every chapter in the list');
+  const skies = new Set(T.CAMPAIGN.map((entry, index) => T.skyFor({ kind: 'campaign', index })));
+  assert.equal(skies.size, T.CHAPTERS.length, 'a new chapter does not reuse the light of an old one');
+});
+
+test('Trackbound newer campaign courses finish and medal at bronze', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  // Courses added with the chapters: banked turns, a roofed narrow bore, the
+  // park's wave pieces, a second loop, a frozen lap and a long mixed one.
+  for (const id of ['chicane', 'banked', 'causeway', 'tailings', 'skydrop', 'loophole',
+    'aqueduct', 'tower', 'whiteout', 'meridian']) {
+    const index = T.CAMPAIGN.findIndex(entry => entry.id === id);
+    assert.ok(index >= 0, id + ' is still in the campaign');
+    const lap = autopilot(page, index, { lookahead: 20, brakeSpeed: 42, brakeAngle: 0.32, liftAngle: 0.22 });
+    assert.equal(lap.race.state, 'finished', id + ' can be finished');
+    assert.ok(lap.world().author >= 8000, id + ' has a sane author time');
+    const bronze = lap.medalTimes(lap.world().author).find(medal => medal.id === 'bronze').ms;
+    assert.ok(lap.snapshot().timeMs <= bronze,
+      id + ' medals at ' + lap.snapshot().timeMs + 'ms (bronze ' + bronze + 'ms)');
+  }
+});
+
 test('Trackbound daily medals come from the ribbon, not a flat 32 seconds', () => {
   const page = load();
   const T = page.sandbox.__test;
@@ -347,7 +385,7 @@ test('Trackbound wall rides bank the surface without rolling the exit', () => {
 test('Trackbound shares only current official campaign records, never ghosts', async () => {
   const probe = load();
   const entries = probe.sandbox.__test.CAMPAIGN;
-  assert.equal(entries.length, 15, 'pace compares the fixed fifteen-track career');
+  assert.ok(entries.length >= 8, 'pace compares the whole official campaign, however long it is');
   const bests = Object.fromEntries(entries.map((entry, i) => [entry.id, {
     ms: 12000 + i * 100, layout: probe.sandbox.__test.layoutOf(entry.blocks),
     ghost: [[0, 0, 0], [1, 1, 1]]
@@ -358,7 +396,7 @@ test('Trackbound shares only current official campaign records, never ghosts', a
   const page = load({ idb: storage });
   await page.flush(); await page.flush();
   const records = page.sandbox.__boredCareerRecords();
-  assert.equal(records.length, 14, 'only current official layouts qualify');
+  assert.equal(records.length, entries.length - 1, 'only current official layouts qualify');
   assert.equal(records.some(record => record.track === entries[1].id), false);
   assert.equal(records.some(record => record.track === 'community-track'), false);
   assert.equal(records[0].ms, 12000);
