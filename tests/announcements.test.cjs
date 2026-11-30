@@ -114,7 +114,7 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   const userId = '11111111-1111-4111-8111-111111111111';
   const posts = [{
     id: 'poll-1', title: 'Which mode?', body: 'Pick one.', kind: 'poll',
-    options: ['More of this', 'Fewer games'], audience: 'everyone', recipient_id: null,
+    options: ['More of this', 'Fewer games', 'Other (write-in)'], audience: 'everyone', recipient_id: null,
     priority: 'normal', link_url: null, active: true,
     published_at: new Date(Date.now() - 5000).toISOString(),
     created_at: new Date().toISOString(), expires_at: null
@@ -172,6 +172,12 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   assert.equal(await page.$eval('#announcement-list .announcement-chosen .announcement-result-label',
     node => node.textContent), 'More of this');
 
+  await page.$eval('#announcement-list .announcement-option', buttons => buttons.find(button => button.textContent === 'Other (write-in)').click());
+  await page.type('#announcement-list .announcement-card:first-child textarea', 'A different mode');
+  await page.click('#announcement-list .announcement-card:first-child .announcement-submit');
+  await page.waitForFunction(() => document.getElementById('announcement-status').textContent === 'Vote recorded.' && document.querySelector('#announcement-list .announcement-chosen .announcement-result-label')?.textContent === 'Other (write-in)');
+  assert.equal(voted.p_choice, 'Other (write-in)');
+  assert.equal(voted.p_answer, 'A different mode');
   const question = '#announcement-list .announcement-card:nth-child(2)';
   await page.type(question + ' textarea', 'A fishing game');
   await page.click(question + ' .announcement-submit');
@@ -321,10 +327,12 @@ test('admin poll composer previews, validates, publishes and resets choices', as
   assert.match(await page.$eval('#announcement-admin-status', n => n.textContent), /Fill in every choice/);
   assert.equal(await page.evaluate(() => window.published), undefined);
   await page.click('#announcement-options .announcement-choice-row:last-child button');
+  await page.click('#announcement-write-in');
   await page.click('#announcement-send');
   await page.waitForFunction(() => window.published && document.querySelector('#announcement-kind').value === 'message');
   const published = await page.evaluate(() => window.published[0]);
-  assert.deepEqual(published.options, ['Sponsors','Ads','Both']);
+  assert.deepEqual(published.options, ['Sponsors','Ads','Both','Other (write-in)']);
+  assert.equal(await page.$eval('#announcement-write-in', n => n.checked), false);
   assert.equal(published.body, 'Choose one answer.');
   assert.equal(published.audience, 'everyone');
   assert.equal(await page.$$eval('#announcement-options input', nodes => nodes.length), 2);
