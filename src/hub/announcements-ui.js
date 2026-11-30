@@ -41,9 +41,10 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     const saved = readStored(guestVoteKey, {});
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   }
-  function rememberGuestVote(id, choice) {
+  const WRITE_IN = 'Other (write-in)';
+  function rememberGuestVote(id, choice, answer) {
     const saved = guestVotes();
-    if (choice) saved[id] = choice;
+    if (choice) saved[id] = answer ? { choice, answer } : choice;
     else delete saved[id];
     writeStored(guestVoteKey, saved);
   }
@@ -127,7 +128,34 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     const mine = myResponses.get(item.id);
 
     if (answerKind(item) === 'poll') {
-      form.append(wirePoll(item, pollList(item, mine), status));
+      const list = pollList(item, mine);
+      const open = pollOptions(item).includes(WRITE_IN);
+      let editor = null;
+      if (open) {
+        editor = make('div', undefined, 'announcement-response');
+        editor.hidden = mine?.choice !== WRITE_IN;
+        const label = make('label', 'Your other answer (visible to admins only)', 'announcement-response-label');
+        const input = make('textarea');
+        input.rows = 2;
+        input.maxLength = 1000;
+        input.placeholder = 'Type your answer…';
+        input.value = mine?.choice === WRITE_IN ? mine.answer || '' : '';
+        label.append(input);
+        const send = make('button', mine?.choice === WRITE_IN ? 'Update vote' : 'Submit vote', 'announcement-submit');
+        send.type = 'submit';
+        editor.append(label, send);
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (editor.hidden || send.disabled) return;
+          const answer = input.value.trim();
+          if (!answer) { status.textContent = 'Write an answer first.'; return; }
+          const buttons = [...list.querySelectorAll('button'), send];
+          buttons.forEach(button => button.disabled = true);
+          if (!(await respond(item, { choice: WRITE_IN, answer }, status))) buttons.forEach(button => button.disabled = false);
+        };
+      }
+      form.append(wirePoll(item, list, status, editor));
+      if (editor) form.append(editor);
       if (mine) form.append(pollTally(item, mine));
       form.append(status);
       return form;
@@ -160,14 +188,21 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     };
     return form;
   }
-  function wirePoll(item, list, status) {
+  function wirePoll(item, list, status, editor) {
     const buttons = [...list.querySelectorAll('button')];
     for (const button of buttons) {
       button.onclick = async () => {
         if (button.disabled) return;
-        for (const other of buttons) other.disabled = true;
+        if (button.textContent === WRITE_IN && editor) {
+          editor.hidden = false;
+          editor.querySelector('textarea').focus();
+          reserveBannerSpace($('announcement-banner'));
+          return;
+        }
+        const controls = [...buttons, ...(editor ? editor.querySelectorAll('button') : [])];
+        for (const other of controls) other.disabled = true;
         if (!(await respond(item, { choice: button.textContent }, status))) {
-          for (const other of buttons) other.disabled = false;
+          for (const other of controls) other.disabled = false;
         }
       };
     }
@@ -323,7 +358,7 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
         choice,
         answer: result?.answer || payload.answer || null
       });
-      if (guest) rememberGuestVote(item.id, choice);
+      if (guest) rememberGuestVote(item.id, choice, payload.answer);
       if (payload.choice) await loadTally(item.id);
       await acknowledge(item);
       render();
@@ -365,7 +400,7 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
         }
         personalLoadedFor = who;
       } else if (!who) {
-        for (const [id, choice] of Object.entries(guestVotes())) myResponses.set(id, { choice });
+        for (const [id, vote] of Object.entries(guestVotes())) myResponses.set(id, typeof vote === 'string' ? { choice: vote } : vote);
       }
       $('announcement-status').textContent = '';
       render();
