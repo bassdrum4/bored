@@ -128,6 +128,15 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  // Magma Storm, the same board as Shotgun Roulette's: biggest profit from one real,
+  // won game. Sandboxed too, so src/hub/magma.js posts it when it pays the win.
+  // 1,000 is a 500 bet at 3x on Hard.
+  highScore("magma-storm", "Magma Storm", "tokens", {
+    metric: "profit", min: 1, max: 1000,
+    when: snapshot => snapshot.real === true && snapshot.won === true,
+    format: value => "+" + Math.round(value).toLocaleString("en-US"),
+    logPosts: true
+  }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,
     when: snapshot => snapshot.real === true && snapshot.finished === true }),
   highScore('squaretato', 'Squaretato', 'survival', { metric: 'score', min: 1, max: 50059999, when: snapshot => snapshot.scoreReady === true, format: value => Math.floor(value / 100000) + ' waves · D' + Math.floor(value % 100000 / 10000) + ' · ' + (value % 10000).toLocaleString('en-US') + ' kills' }),

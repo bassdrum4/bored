@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Magma Storm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,700&amp;display=swap" media="print" onload="this.media='all'">
+<style>
+  /* The magma chamber under Stark Mountain. A fixed 1280x720 stage scaled to the
+     frame. The room is one WebGL canvas drawn at 640x360 and dithered to the
+     palette below; the text panels sit over it. */
+  :root { --char: #0a0807; --soot: #171211; --ash: #8f8a82; --cream: #e0d4b4; --dim: #a39a8c; --ember: #c86a2a;
+          --blood: #80281a; --led: #c23a22; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+          --type: "Courier New", Courier, ui-monospace, monospace; --display: "Fraunces", Georgia, "Times New Roman", serif }
+  * { margin: 0; padding: 0; box-sizing: border-box }
+  html, body { height: 100%; overflow: hidden; background: #000; color-scheme: dark }
+  body { color: var(--cream); font: 17px/1.5 Georgia, "Times New Roman", serif }
+  button { font: inherit; color: inherit; touch-action: manipulation }
+  button:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px }
+  #startup-error { position: fixed; inset: 0; z-index: 10000; display: grid; place-content: center; gap: 12px;
+    padding: 24px; text-align: center; background: var(--char); color: var(--cream); font: 15px/1.5 var(--mono) }
+  #startup-error[hidden] { display: none }
+  #startup-error button { justify-self: center; padding: 8px 14px; background: var(--char); border: 1px solid var(--ember) }
+
+  .stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: var(--char) }
+  #room { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; display: block }
+  #room.shake { animation: shake .42s }
+  #room.quake { animation: shake .3s 4 }
+  @keyframes shake { 15% { transform: translate(-9px, 5px) } 30% { transform: translate(8px, -6px) } 45% { transform: translate(-6px, 3px) }
+                     60% { transform: translate(4px, -2px) } 80% { transform: translate(-2px, 1px) } }
+
+  /* Loading: up to 10 s for the room, then a way to try again. */
+  .loading { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; gap: 14px; text-align: center; background: var(--char);
+             font: 15px/1.6 var(--type); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+  .loading[hidden] { display: none }
+  .loading b { color: var(--cream); font-weight: 400; font-size: 18px }
+  .loading button { justify-self: center; padding: 7px 16px; border: 1px solid var(--led); background: none; color: var(--cream); cursor: pointer; letter-spacing: .12em }
+
+  /* The text box under the board, like a fire-tower tote board. */
+  .hud { position: absolute; inset: 0; pointer-events: none }
+  .hud[hidden] { display: none }
+  .hud > * { pointer-events: auto }
+  .box { position: absolute; left: 50%; bottom: 14px; width: 620px; margin-left: -310px; min-height: 92px; padding: 10px 18px 8px;
+         background: #070505; border: 2px solid #3a1612; outline: 1px solid #000; text-align: center; pointer-events: none;
+         font: 19px/1.35 var(--type); letter-spacing: .08em; text-transform: uppercase; color: var(--cream) }
+  .box .hot { color: var(--led) }
+  .box .sub { display: block; font-size: 16px; color: var(--dim); text-transform: none; letter-spacing: .04em }
+  .sign { display: block; margin-top: 6px; font: 700 20px/1 var(--mono); letter-spacing: .32em; color: var(--led);
+          text-shadow: 0 0 0 transparent; opacity: .9 }
+  .sign:empty { display: none }
+  .side-tag { position: absolute; bottom: 52px; font: 22px/1 var(--type); letter-spacing: .1em; text-transform: uppercase; color: #b8ab92;
+              background: none; border: 0; cursor: pointer; padding: 10px 14px; opacity: .78 }
+  .side-tag:hover { opacity: 1; color: var(--cream) }
+  .side-tag:disabled { opacity: .3; cursor: default }
+  .side-tag.left { left: 18px }
+  .side-tag.right { right: 18px }
+  .top { position: absolute; top: 14px; left: 18px; right: 18px; display: flex; gap: 10px; align-items: center; font: 14px var(--mono);
+         color: var(--dim); pointer-events: none }
+  .top > * { pointer-events: auto }
+  .top .grow { flex: 1 }
+  .plain { padding: 5px 11px; border: 1px solid #ffffff2e; border-radius: 2px; background: #000a; cursor: pointer; font: 14px var(--mono); color: var(--dim) }
+  .plain:hover { border-color: var(--cream); color: var(--cream) }
+  .num { color: var(--ember); font-weight: 600 }
+
+  /* The log: a small amber CRT in the corner. */
+  .crt { position: absolute; left: 18px; top: 52px; width: 286px; height: 150px; padding: 8px 10px; overflow-y: auto; background: #0c0805e8;
+         border: 1px solid #3a2a1c; border-radius: 3px; font: 12px/1.45 var(--mono); color: #c99a5a; text-transform: uppercase; letter-spacing: .03em;
+         box-shadow: inset 0 0 18px #000; scrollbar-width: thin }
+  .crt p { color: #9c7444 }
+  .crt p.you { color: #d9b27a }
+  .crt p.foe { color: #c97a52 }
+  .crt p.big { color: #e8c08a }
+  .crt p:last-child { color: #f0cf98 }
+
+  /* Rules sheet, the result, and the dark between big moments. */
+  .sheet { position: absolute; left: 50%; top: 50%; width: 560px; transform: translate(-50%, -50%); padding: 22px 28px 20px; background: #0b0807f4;
+           border: 1px solid #5a2a1c; border-radius: 2px; font: 16px/1.5 var(--type); color: var(--cream); z-index: 5 }
+  .sheet[hidden] { display: none }
+  .sheet h2 { font: 400 26px/1.2 var(--type); letter-spacing: .14em; text-transform: uppercase; text-align: center; margin-bottom: 12px }
+  .sheet p, .sheet li { margin-top: 8px; color: #d2c6a8 }
+  .sheet ul { padding-left: 1.2em }
+  .sheet .again { display: flex; justify-content: center; gap: 10px; margin-top: 18px }
+  .choice { padding: 9px 18px; border: 1px solid var(--cream); border-radius: 2px; background: #000b; font: 17px/1.2 var(--type); letter-spacing: .06em; cursor: pointer }
+  .choice.primary { background: var(--cream); color: #140c0a }
+  .choice.quiet { border-color: #ffffff44; color: var(--dim) }
+  .flash { position: absolute; inset: 0; pointer-events: none; background: #c86a2a; opacity: 0; z-index: 4 }
+  .skip { position: absolute; right: 22px; top: 52px; font: 12px var(--mono); color: #ffffff66; letter-spacing: .1em; text-transform: uppercase; pointer-events: none }
+  .skip[hidden] { display: none }
+
+  /* The menu, over the chamber with the lights down. */
+  .lobby { position: absolute; inset: 0; z-index: 10; display: grid; grid-template-columns: 1fr 360px; gap: 44px; padding: 44px 72px 20px;
+           background: linear-gradient(90deg, #0a0807f6 0, #0a0807dc 62%, #0a0807f2 100%); overflow-y: auto }
+  .lobby[hidden] { display: none }
+  .lobby .top { position: static; margin: -34px 0 22px; padding: 0 }
+  .title { font: 700 54px/0.95 var(--display); letter-spacing: -.03em; color: var(--cream) }
+  .title-sub { display: block; margin-top: 6px; font: 14px var(--type); letter-spacing: .3em; text-transform: uppercase; color: var(--led) }
+  .status { max-width: 50ch; margin-top: 16px; color: var(--dim) }
+  .lobby h2 { font: 400 22px/1.25 var(--display); margin: 14px 0 8px }
+  .bet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 14px; color: var(--dim); font-size: 15px }
+  .bet-row label { color: var(--cream) }
+  .bet-row input { width: 7ch; margin-left: 8px; padding: 5px 8px; border: 1px solid #4a2a1e; border-radius: 2px; background: #1a0f0b;
+                   color: var(--ember); font: 600 15px var(--mono) }
+  .lobby-note { min-height: 1.5em; margin: 0 0 8px; font-size: 15px; color: var(--ember) }
+  .islands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start }
+  .island { display: block; text-align: left; padding: 13px 15px 15px; background: #1c110d; border: 1px solid #4a2a1e; border-radius: 2px; cursor: pointer }
+  .island:hover:not(:disabled) { border-color: var(--cream) }
+  .island:disabled { cursor: not-allowed; opacity: .5 }
+  .island.hard { margin-top: 14px; border-top: 3px solid var(--ember) }
+  .island.test { margin-top: 28px; background: none; border-style: dashed }
+  .island.later { background: none; border-style: dotted; cursor: default }
+  .island .name { display: block; font: 400 21px/1.25 var(--display) }
+  .island .level { display: block; margin-top: 4px; color: var(--dim); font-size: 15px }
+  .island.hard .level { color: var(--ember) }
+  .island .pays { display: block; margin-top: 10px; font-size: 14px; color: var(--dim) }
+  .island-test-start { all: unset; display: block; cursor: pointer }
+  .test-pick { display: flex; gap: 14px; margin-top: 10px; font-size: 14px; color: var(--dim) }
+  .test-pick label { display: flex; align-items: center; gap: 5px; cursor: pointer }
+  .test-pick input { accent-color: var(--ember) }
+  .story-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; max-width: 520px }
+  .story-row .island { padding: 9px 15px 10px }
+  .claims { display: flex; gap: 8px; align-items: center }
+  .claims .plain.claim { border-color: var(--ember); color: var(--ember) }
+  .claims .plain:disabled { opacity: .5; cursor: default }
+  .board-panel { border-left: 1px solid #4a2a1e; padding-left: 30px }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px }
+  .tab { min-height: 32px; padding: 4px 14px; border: 1px solid #4a2a1e; border-radius: 2px; background: none; color: var(--dim); font-size: 15px; cursor: pointer }
+  .tab[aria-selected="true"] { background: var(--cream); border-color: var(--cream); color: #140c0a }
+  .board { width: 100%; border-collapse: collapse; font-size: 14px }
+  .board th { text-align: left; font-weight: 400; color: var(--dim); padding: 0 0 6px; border-bottom: 1px solid var(--cream) }
+  .board td { padding: 6px 0; border-bottom: 1px solid #3a2218; color: var(--dim) }
+  .board .n { text-align: right; font-family: var(--mono); font-size: 12px }
+  .board .rank { width: 3ch; font-family: var(--mono); font-size: 12px }
+  .empty { color: var(--dim); font-size: 14px }
+  .inv-name { position: relative; display: inline-block; padding: 0 .04em .16em; line-height: 1.15 }
+</style>
+</head>
+<body>
+<div id="startup-error" role="alert" hidden>
+  <strong>Magma Storm could not start.</strong>
+  <span>Return to Bored and open the game again.</span>
+  <button type="button" id="startup-back">Back to Bored</button>
+</div>
+<script>
+  // Independent of the game script: a startup exception must not strand the player on black.
+  document.getElementById('startup-back').onclick = function () {
+    if (parent === window) location.reload();
+    else parent.postMessage({type:'bored:close'}, '*');
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof window.__boredSnapshot !== 'function') document.getElementById('startup-error').hidden = false;
+  }, {once:true});
+</script>
+<div class="stage" id="stage">
+  <canvas id="room" width="640" height="360" aria-label="The magma chamber: the card board, Heatran across the table"></canvas>
+  <div class="flash" id="flash"></div>
+
+  <div class="loading" id="loading" role="status" aria-live="polite">
+    <b id="loading-title">Climbing down to the chamber</b>
+    <span id="loading-text">Lighting the room...</span>
+    <button type="button" id="loading-retry" hidden>Retry</button>
+    <button type="button" id="loading-back" class="plain" hidden>Back to Bored</button>
+  </div>
+
+  <div class="hud" id="hud" hidden>
+    <div class="top">
+      <button class="plain" id="leave" type="button">Leave table</button>
+      <span id="mode-label"></span>
+      <span class="grow"></span>
+      <span id="locker-count"></span>
+    </div>
+    <div class="crt" id="log" role="log" aria-label="What happened"></div>
+    <span class="skip" id="skip" hidden>Click to skip</span>
+    <button class="side-tag left" id="to-lockers" type="button">&lt; Lockers</button>
+    <button class="side-tag right" id="rules-tag" type="button">Rules &gt;</button>
+    <div class="box" id="box" role="status" aria-live="polite"><span id="say"></span><span class="sign" id="sign"></span></div>
+
+    <div class="sheet" id="rules" hidden>
+      <h2>Rules</h2>
+      <ul>
+        <li>Each turn, spread the fire by flipping a card next to it. Up, down, left or right. Never diagonal.</li>
+        <li>Only flip cards on <b>your</b> side of the field, or in the shared middle row.</li>
+        <li>Before you flip, use as many items as you like. After you flip, no more items this turn.</li>
+        <li>Under a card: plain fire, fire with a tool (you get an item), or fire with &#8635; (you must flip again).</li>
+        <li>Keep the fire away from your shrine. If your shrine is the only card you can flip, you flip it, and you lose.</li>
+      </ul>
+      <div class="again"><button class="choice primary" id="rules-close" type="button">Back to the table</button></div>
+    </div>
+
+    <div class="sheet" id="result" hidden>
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <p id="result-stats"></p>
+      <div class="again">
+        <button class="choice primary" id="again" type="button">Play again</button>
+        <button class="choice" id="to-lobby" type="button">Back to the menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="lobby" id="lobby" hidden>
+    <main>
+      <div class="top"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
+        <span>Tokens: <span class="num" id="coins">0</span></span>
+        <span class="claims" id="claims"></span></div>
+      <h1 class="title">Magma Storm</h1>
+      <span class="title-sub">Stark Mountain &middot; the magma chamber</span>
+      <p class="status">Heatran keeps the only warm room left. Take turns spreading the fire across the cards. Keep it off your shrine; the last shrine standing wins.</p>
+      <section aria-labelledby="quick-title">
+        <h2 id="quick-title">Quick Play</h2>
+        <div class="bet-row">
+          <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
+          <span id="cap-line">Bets run from 10 to 500 tokens. The casino's 3,000-token daily limit on winnings is shared with Shotgun Roulette.</span>
+        </div>
+        <p class="lobby-note" id="lobby-note" role="status" aria-live="polite">Test Game is free and needs no tokens.</p>
+        <div class="islands" role="group" aria-labelledby="quick-title">
+          <button class="island normal" type="button" data-mode="normal">
+            <span class="name">Heatran</span><span class="level">Normal</span><span class="pays">A win pays 1.8 times your bet</span>
+          </button>
+          <button class="island hard" type="button" data-mode="hard">
+            <span class="name">Mega Heatran</span><span class="level">Hard</span><span class="pays">A win pays 3 times your bet</span>
+          </button>
+          <div class="island test">
+            <button class="island-test-start" id="test-start" type="button">
+              <span class="name">Test Game (no tokens)</span>
+              <span class="level">The full game. No bet, no payout, no leaderboard.</span>
+            </button>
+            <div class="test-pick" role="radiogroup" aria-label="Test game difficulty">
+              <label><input type="radio" name="test-mode" value="normal" checked> Normal</label>
+              <label><input type="radio" name="test-mode" value="hard"> Hard</label>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="story-title">
+        <h2 id="story-title">Story</h2>
+        <div class="story-row">
+          <button class="island later" type="button" id="story-start" disabled>
+            <span class="name">Story</span><span class="level">Not open yet</span>
+          </button>
+          <button class="island later" type="button" id="double-start" disabled>
+            <span class="name">Double-Down</span><span class="level">Locked</span>
+          </button>
+        </div>
+      </section>
+    </main>
+    <section class="board-panel" aria-labelledby="lb-title">
+      <h2 id="lb-title" style="margin-top:0">Leaderboard</h2>
+      <div class="tabs" role="tablist" aria-label="Leaderboard mode">
+        <button class="tab" type="button" role="tab" id="tab-normal" aria-selected="true">Normal</button>
+        <button class="tab" type="button" role="tab" id="tab-hard" aria-selected="false">Hard</button>
+      </div>
+      <div id="board-rows"></div>
+      <p class="empty" id="board-empty">No games yet. The first one to walk out goes here.</p>
+    </section>
+  </div>
+</div>
+<script>
+/* Magma Storm. You and Heatran take turns spreading fire across a 7x7 board of
+   face-down cards; the one whose shrine has to burn loses. The rules engine
+   (MagmaRules) is pure and shared with simMagma; everything after it only
+   animates what it decides.
+   The frame is sandboxed, so chips and the leaderboard go through the hub with
+   postMessage ("bored:magma" requests, "bored:magma-result" replies), answered by
+   src/hub/magma.js, which enforces the bet range, payouts and the casino's shared
+   daily cap. Test games never send a chip or board request.
+   Art: Heatran from the shared Poké sprite set (pokedoku/sprites/485.png), the
+   Squirt Bottle, Silph Scope and Flame Orb from pokedoku/sprites/items, Three.js
+   from shotgun-roulette/vendor. Everything else is drawn here. */
+{
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const CONTENT_DIR = /\/games\/content\/[^/]+\.html([?#].*)?$/.test(document.baseURI) ? "" : "games/content/";
+const SPRITE_DIR = CONTENT_DIR + "pokedoku/sprites/";
+const THREE_URL = CONTENT_DIR + "shotgun-roulette/vendor/three.min.js";
+
+const MODES = {
+  normal: { name: "Heatran", level: "Normal", pays: 1.8 },
+  hard: { name: "Mega Heatran", level: "Hard", pays: 3 }
+};
+const ITEMS = {
+  cut: { name: "Cut", tip: "Put it in a face-down card. When that card is flipped it burns as plain fire: its item or redraw is cancelled. Not on a shrine." },
+  water: { name: "Water Gun", art: "items/squirt-bottle", tip: "Put out one burned card. It goes to the graveyard and a random card from the graveyard takes its place, face down." },
+  scope: { name: "Silph Scope", art: "items/silph-scope", tip: "Peek under any unburned card. Only you see it." },
+  wisp: { name: "Will-O-Wisp", art: "items/flame-orb", tip: "Burn any card on the field, even Heatran's. Not a shrine. Its item or redraw does nothing for anyone." }
+};
+const CARD_NAME = { plain: "Fire card", item: "Item card", redraw: "Redraw card", shrine: "Shrine" };
+
+/* ── Fit the 1280x720 stage to the frame ─────────────────────────────── */
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720), stage = $("#stage");
+  stage.style.transform = "scale(" + s + ")";
+  stage.style.left = Math.max(0, (innerWidth - 1280 * s) / 2) + "px";
+  stage.style.top = Math.max(0, (innerHeight - 720 * s) / 2) + "px";
+}
+addEventListener("resize", fit);
+fit();
+
+/* ── The hub: wallet, bets and the board, over postMessage ───────────── */
+let coins = null, seq = 0;
+const pending = new Map();
+function ask(op, data = {}, timeout = 2500) {
+  return new Promise(resolve => {
+    const id = ++seq;
+    const timer = setTimeout(() => { pending.delete(id); resolve(null); }, timeout);
+    pending.set(id, reply => { clearTimeout(timer); resolve(reply); });
+    parent.postMessage({ type: "bored:magma", op, id, ...data }, "*");
+  });
+}
+addEventListener("message", event => {
+  if (event.source !== parent) return;
+  const data = event.data || {};
+  if (data.type === "bored:admin-preview-wallet") setCoins(Number.isSafeInteger(data.chips) ? data.chips : data.coins);
+  if (data.type === "bored:magma-result" && pending.has(data.id)) {
+    const done = pending.get(data.id);
+    pending.delete(data.id);
+    done(data);
+  }
+});
+const setBalance = reply => { if (reply && Number.isSafeInteger(reply.chips)) setCoins(reply.chips); };
+function setCoins(value) {
+  if (!Number.isSafeInteger(value) || value < 0) return;
+  coins = value;
+  $("#coins").textContent = value.toLocaleString("en-US");
+}
+const refreshCoins = () => parent.postMessage({ type: "bored:admin-preview-wallet-request" }, "*");
+async function refreshStatus() {
+  const reply = await ask("status");
+  if (!reply || !reply.ok) return;
+  setBalance(reply);
+  showCap(reply);
+}
+function showCap(reply) {
+  if (!Number.isSafeInteger(reply.wonToday)) return;
+  const net = reply.wonToday, shown = (net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US");
+  $("#cap-line").textContent = reply.capLeft > 0
+    ? "Bets run from 10 to 500 tokens. Today the casino has you at " + shown + " net, of a 3,000-token limit shared with Shotgun Roulette."
+    : "You're 3,000 tokens up at the casino today, the daily limit. Test games are still open.";
+}
+const CLAIM_SAY = { signin: "Sign in to claim tokens.", claimed: "Already claimed today.", balance: "The bailout is only for a balance under 10.",
+  server: "The claim didn't go through. Try again in a moment." };
+async function refreshRewards() {
+  const box = $("#claims"), reply = await ask("rewards");
+  if (!reply || !reply.ok) { box.replaceChildren(); return; }
+  setBalance(reply);
+  const button = (label, kind, off, title) => {
+    const b = el("button", "plain" + (off ? "" : " claim"), label);
+    b.type = "button"; b.disabled = off; b.title = title;
+    if (!off) b.onclick = () => claimTokens(kind);
+    return b;
+  };
+  const d = reply.daily, bail = reply.bailout, rows = [];
+  if (!reply.signedIn) rows.push(button("Claim " + d.amount + " daily tokens", "daily", true, "Sign in to claim tokens."));
+  else {
+    rows.push(d.claimed ? button("Daily tokens claimed", "daily", true, d.amount + " more tomorrow.")
+      : button("Claim " + d.amount + " daily tokens", "daily", false, "Free once a day."));
+    if (bail.open) rows.push(button("Bailout: " + bail.amount + " tokens", "bailout", false, "Under " + bail.below + " tokens: " + bail.amount + " free, once a day."));
+  }
+  box.replaceChildren(...rows);
+}
+async function claimTokens(kind) {
+  for (const b of document.querySelectorAll("#claims button")) b.disabled = true;
+  const reply = await ask("claim", { kind }, 6000);
+  if (reply) setBalance(reply);
+  note(!reply ? "The arcade didn't answer. Try again." : reply.ok ? "+" + reply.tokens.toLocaleString("en-US") + " tokens." : CLAIM_SAY[reply.reason] || "The claim didn't go through.");
+  refreshRewards();
+}
+const note = text => { $("#lobby-note").textContent = text; };
+/* ── Magma Storm rules: the live table and simMagma both run these ─────────
+   Pure state in, state out; nothing here touches the page. Every random draw
+   comes from g.rng so a test can seed it. Events go on g.events for the table
+   to animate, in order; the simulator ignores them. */
+const MagmaRules = (function () {
+  const YOU = 0, FOE = 1;
+  const KINDS = ["cut", "water", "scope", "wisp"];
+  // Fair limits, both sides, every mode: draws of these past the cap are rerolled.
+  const LIMIT = { cut: 2, scope: 2 };
+  const DECK = { n: 7, item: 25, redraw: 11, plain: 14 };
+  // Mega Heatran: Flash Fire makes your Water Gun fizzle this often.
+  const FIZZLE = 0.25;
+
+  function shuffle(list, rng) {
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    return list;
+  }
+
+  // opts: { hard, rng, slots, deck, opener }
+  function newGame(opts = {}) {
+    const rng = opts.rng || Math.random, deck = Object.assign({}, DECK, opts.deck || {});
+    const n = deck.n, mid = (n - 1) / 2;
+    const pile = [];
+    for (const t of ["item", "redraw", "plain"]) for (let k = 0; k < deck[t]; k++) pile.push(t);
+    shuffle(pile, rng);
+    const shrine = [(n - 1) * n + mid, mid];          // [yours, Heatran's]
+    const cells = [];
+    for (let i = 0; i < n * n; i++) {
+      const t = i === shrine[YOU] || i === shrine[FOE] ? "shrine" : pile.pop();
+      cells.push({ t, burned: false, cut: false, seen: [false, false], wisp: false });
+    }
+    const side = () => ({ items: [], drawn: { cut: 0, scope: 0 }, used: 0, flips: 0, redraws: 0, gained: 0 });
+    const g = {
+      n, mid, deck, cells, shrine, grave: pile.map(t => ({ t, known: false })),
+      hard: !!opts.hard, slots: opts.slots || 6, rng,
+      s: [side(), side()], turn: opts.opener == null ? YOU : opts.opener,
+      phase: "items", pending: 1, over: false, winner: null, turns: 0,
+      storm: { ready: opts.storm != null ? !!opts.storm : !!opts.hard, used: false }, choice: null, events: []
+    };
+    if (opts.fizzle != null) g.fizzle = opts.fizzle;
+    // Balance (simMagma, option A): Heatran starts with 1 random item in both modes.
+    const start = opts.foeItems != null ? opts.foeItems : 1;
+    for (let k = 0; k < start; k++) give(g, FOE, null);
+    return g;
+  }
+
+  const rowOf = (g, i) => Math.floor(i / g.n), colOf = (g, i) => i % g.n;
+  // Which side owns a card: YOU below the middle row, FOE above, null = the shared middle row.
+  function owner(g, i) { const r = rowOf(g, i); return r === g.mid ? null : r > g.mid ? YOU : FOE; }
+  const inRegion = (g, side, i) => { const o = owner(g, i); return o === null || o === side; };
+  function neighbors(g, i) {
+    const r = rowOf(g, i), c = colOf(g, i), out = [];
+    if (r > 0) out.push(i - g.n);
+    if (r < g.n - 1) out.push(i + g.n);
+    if (c > 0) out.push(i - 1);
+    if (c < g.n - 1) out.push(i + 1);
+    return out;
+  }
+  const touchesFire = (g, i) => neighbors(g, i).some(j => g.cells[j].burned);
+  const anyBurned = g => g.cells.some(c => c.burned);
+
+  /* The cards `side` may flip now. The opening flip is the center. A card must touch
+     fire (no diagonals); your own shrine only counts when it is the only one left. If
+     a Water Gun ever leaves your side with no card touching fire, the fire jumps:
+     any face-down card on your side is legal. */
+  function legal(g, side) {
+    const center = g.mid * g.n + g.mid;
+    if (!anyBurned(g)) return g.cells[center].burned ? [] : [center];
+    const mine = g.shrine[side];
+    let list = [];
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i];
+      if (c.burned || i === mine || c.t === "shrine" || !inRegion(g, side, i)) continue;
+      if (touchesFire(g, i)) list.push(i);
+    }
+    if (list.length) return list;
+    if (touchesFire(g, mine)) return [mine];
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i];
+      if (!c.burned && i !== mine && c.t !== "shrine" && inRegion(g, side, i)) list.push(i);
+    }
+    return list.length ? list : [mine];
+  }
+
+  function pickKind(g, side) {
+    const d = g.s[side].drawn;
+    for (let k = 0; k < 50; k++) {
+      const kind = KINDS[Math.floor(g.rng() * KINDS.length)];
+      if (LIMIT[kind] != null && d[kind] >= LIMIT[kind]) continue;
+      return kind;
+    }
+    return g.rng() < 0.5 ? "water" : "wisp";
+  }
+
+  // Hand `side` a random item. Full lockers: the AI trashes its weakest; a person is asked (g.choice).
+  function give(g, side, ask) {
+    const kind = pickKind(g, side), s = g.s[side];
+    if (LIMIT[kind] != null) s.drawn[kind]++;
+    s.gained++;
+    g.events.push({ k: "gain", side, kind });
+    if (s.items.length < g.slots) { s.items.push(kind); return kind; }
+    if (ask) { g.choice = { side, kind }; return kind; }
+    const all = [...s.items, kind];
+    let worst = all.length - 1;
+    for (let k = 0; k < all.length; k++) if (KEEP[all[k]] < KEEP[all[worst]]) worst = k;
+    if (worst < s.items.length) { g.events.push({ k: "trash", side, kind: s.items[worst] }); s.items.splice(worst, 1, kind); }
+    else g.events.push({ k: "trash", side, kind });
+    return kind;
+  }
+  const KEEP = { wisp: 4, water: 3, cut: 2, scope: 1 };
+  // A person's answer to a full locker: slot index to trash, or -1 to throw the new item away.
+  function trash(g, slot) {
+    const c = g.choice;
+    if (!c) return false;
+    const s = g.s[c.side];
+    if (slot >= 0 && slot < s.items.length) { g.events.push({ k: "trash", side: c.side, kind: s.items[slot] }); s.items.splice(slot, 1, c.kind); }
+    else g.events.push({ k: "trash", side: c.side, kind: c.kind });
+    g.choice = null;
+    return true;
+  }
+
+  function lose(g, side) {
+    g.over = true;
+    g.winner = 1 - side;
+    g.events.push({ k: "over", winner: g.winner, loser: side });
+  }
+
+  // Start `side`'s turn. A forced extra flip (Magma Storm) adds to pending.
+  function startTurn(g, side) {
+    g.turn = side;
+    g.phase = "items";
+    g.pending = 1;
+    g.turns++;
+    g.events.push({ k: "turn", side });
+  }
+
+  // Mega Heatran, once a game: you must flip one more card this turn.
+  function magmaStorm(g) {
+    if (!g.storm.ready || g.storm.used || g.turn !== YOU || g.phase !== "items") return false;
+    g.storm.used = true;
+    g.pending++;
+    g.events.push({ k: "storm" });
+    return true;
+  }
+
+  /* Flip card i for `side`. Returns false if it is not legal. Burns it and applies
+     its effect (an item, or one more flip) unless a Cut sits in it. Flipping a shrine
+     ends the game: that shrine's owner loses. */
+  function flip(g, side, i, ask) {
+    if (g.over || g.turn !== side || g.pending < 1 || g.choice) return false;
+    if (!legal(g, side).includes(i)) return false;
+    const c = g.cells[i], s = g.s[side];
+    g.phase = "flips";
+    g.pending--;
+    c.burned = true;
+    s.flips++;
+    g.events.push({ k: "flip", side, i, t: c.t, cut: c.cut });
+    if (c.t === "shrine") { lose(g, i === g.shrine[YOU] ? YOU : FOE); return true; }
+    if (!c.cut) {
+      if (c.t === "item") give(g, side, ask);
+      else if (c.t === "redraw") { g.pending++; s.redraws++; }
+    }
+    if (g.pending > 0) {
+      // A redraw (or Magma Storm) when only your own shrine is left: the rules make you flip it.
+      const next = legal(g, side);
+      if (next.length === 1 && next[0] === g.shrine[side] && !g.choice) g.events.push({ k: "forced", side });
+    }
+    return true;
+  }
+  const turnDone = g => !g.over && g.pending === 0 && !g.choice;
+
+  // What an item could be aimed at now. Every item needs a target card.
+  function targets(g, side, kind) {
+    const out = [];
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i];
+      if (kind === "cut" && !c.burned && !c.cut && c.t !== "shrine") out.push(i);
+      else if (kind === "water" && c.burned && c.t !== "shrine") out.push(i);
+      else if (kind === "scope" && !c.burned && !c.seen[side]) out.push(i);
+      else if (kind === "wisp" && !c.burned && c.t !== "shrine") out.push(i);
+    }
+    return out;
+  }
+
+  /* Use the item in locker `slot` on card i. Items never end a turn, and only go
+     before the first flip. Returns false (nothing used) if it can't be done. */
+  function use(g, side, slot, i) {
+    if (g.over || g.turn !== side || g.phase !== "items" || g.choice) return false;
+    const s = g.s[side], kind = s.items[slot];
+    if (!kind || !targets(g, side, kind).includes(i)) return false;
+    s.items.splice(slot, 1);
+    s.used++;
+    const c = g.cells[i];
+    if (kind === "cut") { c.cut = true; g.events.push({ k: "cut", side, i }); }
+    else if (kind === "scope") { c.seen[side] = true; g.events.push({ k: "scope", side, i, t: c.t }); }
+    else if (kind === "wisp") { c.burned = true; c.wisp = true; c.cut = false; g.events.push({ k: "wisp", side, i, t: c.t }); }
+    else if (kind === "water") {
+      if (side === YOU && g.hard && g.rng() < (g.fizzle != null ? g.fizzle : FIZZLE)) { g.events.push({ k: "fizzle", side, i }); return true; }
+      const pick = Math.floor(g.rng() * g.grave.length), back = g.grave[pick];
+      g.grave[pick] = { t: c.t, known: true };      // the burned card goes face up into the graveyard
+      g.events.push({ k: "water", side, i, out: c.t });
+      c.t = back.t; c.burned = false; c.cut = false; c.wisp = false; c.seen = [false, false];
+    }
+    return true;
+  }
+
+  /* ── Heatran: counts cards ─────────────────────────────────────────────
+     It knows the deck, sees every burned card, the face-up graveyard, its own
+     Silph Scope peeks and every Cut. From that, the odds of what's under each
+     card it hasn't seen. The smart bot in simMagma is the same mind in your seat. */
+  function odds(g, side) {
+    const total = { item: g.deck.item, redraw: g.deck.redraw, plain: g.deck.plain };
+    let unknown = 0;
+    const sub = t => { if (t in total) total[t]--; };
+    for (const c of g.cells) { if (c.t === "shrine") continue; if (c.burned || c.seen[side]) sub(c.t); else unknown++; }
+    for (const x of g.grave) { if (x.known) sub(x.t); else unknown++; }
+    const n = Math.max(1, unknown);
+    return { item: Math.max(0, total.item) / n, redraw: Math.max(0, total.redraw) / n, plain: Math.max(0, total.plain) / n };
+  }
+  // What `side` believes card i is: a known type, or the odds.
+  function belief(g, side, i, p) {
+    const c = g.cells[i];
+    if (c.cut) return { item: 0, redraw: 0, plain: 1 };
+    if (c.seen[side]) return { item: +(c.t === "item"), redraw: +(c.t === "redraw"), plain: +(c.t === "plain") };
+    return p;
+  }
+  // Face-down cards `side` can still burn on its own: its rows plus the shared row.
+  function supply(g, side) {
+    let own = 0, shared = 0;
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i];
+      if (c.burned || c.t === "shrine") continue;
+      const o = owner(g, i);
+      if (o === side) own++; else if (o === null) shared++;
+    }
+    return { own, shared };
+  }
+
+  const V_ITEM = 0.85;
+  function flipScore(g, side, i, p) {
+    const b = belief(g, side, i, p), sup = supply(g, side);
+    // A shared card costs both of you; one of yours only costs you.
+    let v = owner(g, i) === null ? 1 : 0;
+    const redrawCost = sup.shared > 1 ? 0.4 : 1;
+    v += b.item * V_ITEM - b.redraw * redrawCost;
+    // Keep the fire away from your own shrine when it's otherwise even.
+    const sr = rowOf(g, g.shrine[side]), sc = colOf(g, g.shrine[side]);
+    v += (Math.abs(rowOf(g, i) - sr) + Math.abs(colOf(g, i) - sc)) * 0.01;
+    return v;
+  }
+
+  // One decision for `side`: { use, target } or { flip }.
+  function plan(g, side) {
+    const s = g.s[side], foe = 1 - side, p = odds(g, side);
+    const moves = legal(g, side);
+    if (g.phase === "items") {
+      const slot = k => s.items.indexOf(k);
+      // Will-O-Wisp: burn a card on their side. A known item is best; never a known redraw (that helps them).
+      if (slot("wisp") >= 0) {
+        let best = -1, bv = -Infinity;
+        for (const i of targets(g, side, "wisp")) {
+          const o = owner(g, i);
+          if (o !== foe) continue;
+          const b = belief(g, side, i, p);
+          const v = 1 + b.item * V_ITEM - b.redraw;
+          if (v > bv) { bv = v; best = i; }
+        }
+        if (best >= 0 && bv > 0.2) return { use: slot("wisp"), target: best };
+      }
+      // Water Gun: put a card back on your own side (one more card before your shrine).
+      if (slot("water") >= 0) {
+        const own = targets(g, side, "water").filter(i => owner(g, i) === side);
+        if (own.length) {
+          // Furthest from your shrine first: keeps the fire's path long.
+          own.sort((a, b) => flipScore(g, side, b, p) - flipScore(g, side, a, p));
+          return { use: slot("water"), target: own[0] };
+        }
+      }
+      // Silph Scope: look under a card you might flip, when there's a real choice.
+      if (slot("scope") >= 0) {
+        const unseen = moves.filter(i => !g.cells[i].seen[side] && !g.cells[i].cut && g.cells[i].t !== "shrine");
+        if (unseen.length >= 2 || (unseen.length && moves.length === unseen.length && g.pending > 1)) {
+          unseen.sort((a, b) => (owner(g, a) === null) - (owner(g, b) === null));
+          return { use: slot("scope"), target: unseen[unseen.length - 1] };
+        }
+      }
+      // Cut: a redraw you know is on your side, else a card they'll flip soon.
+      if (slot("cut") >= 0) {
+        const all = targets(g, side, "cut");
+        const mineRedraw = all.find(i => g.cells[i].seen[side] && g.cells[i].t === "redraw" && inRegion(g, side, i));
+        if (mineRedraw != null) return { use: slot("cut"), target: mineRedraw };
+        const theirs = legal(g, foe).filter(i => owner(g, i) === foe && all.includes(i));
+        let best = -1, bv = 0.05;
+        for (const i of theirs) {
+          const b = belief(g, side, i, p), v = b.item * V_ITEM - b.redraw;
+          if (v > bv) { bv = v; best = i; }
+        }
+        if (best >= 0) return { use: slot("cut"), target: best };
+      }
+    }
+    let best = moves[0], bv = -Infinity;
+    for (const i of moves) { const v = flipScore(g, side, i, p); if (v > bv) { bv = v; best = i; } }
+    return { flip: best };
+  }
+
+  // Mega Heatran times Magma Storm for when you're thin.
+  function wantsStorm(g) {
+    if (!g.storm.ready || g.storm.used) return false;
+    const sup = supply(g, YOU);
+    return sup.own + sup.shared <= 9;
+  }
+
+  /* One whole turn for a bot seat, no animation (the simulator and tests use it). */
+  function botTurn(g, side) {
+    startTurn(g, side);
+    if (side === YOU && g.hard && wantsStorm(g)) magmaStorm(g);
+    for (let step = 0; step < 200 && !g.over && g.pending > 0; step++) {
+      const m = plan(g, side);
+      if (m.use != null) { if (!use(g, side, m.use, m.target)) g.phase = "flips"; continue; }
+      if (!flip(g, side, m.flip, false)) throw new Error("bot picked an illegal flip");
+    }
+  }
+
+  function playOut(g, maxTurns = 400) {
+    let side = g.turn;
+    for (let t = 0; t < maxTurns && !g.over; t++) { botTurn(g, side); side = 1 - side; g.events.length = 0; }
+    return g;
+  }
+
+  return { YOU, FOE, KINDS, LIMIT, DECK, FIZZLE, newGame, legal, owner, neighbors, startTurn, flip, use, trash, targets,
+           turnDone, magmaStorm, wantsStorm, plan, odds, supply, botTurn, playOut, shuffle };
+})();
+
+/* ── simMagma: the same rules, no animation ─────────────────────────────
+   A smart bot (Heatran's own card-counting mind, in your seat) against Heatran.
+   Run it in the console:   simMagma(20000, "normal")   simMagma(20000, "hard")
+   Minutes are an estimate from the table's own pacing: PACE below is how long
+   the live game spends on each thing, plus a person's thinking time per turn. */
+const PACE = { youTurn: 9, foeTurn: 2.2, flip: 1.1, item: 2.6, lockerTrip: 1.4, intro: 6, end: 4 };
+function gameSeconds(g) {
+  const you = g.s[0], foe = g.s[1];
+  const yourTurns = Math.ceil(g.turns / 2), foeTurns = Math.floor(g.turns / 2);
+  return PACE.intro + PACE.end + yourTurns * PACE.youTurn + foeTurns * PACE.foeTurn +
+    (you.flips + foe.flips) * PACE.flip + (you.used + foe.used) * PACE.item + you.used * PACE.lockerTrip;
+}
+window.simMagma = (games = 10000, mode = "normal") => {
+  if (!Object.hasOwn(MODES, mode)) throw new Error('mode is "normal" or "hard"');
+  let won = 0, turns = 0, seconds = 0, flips = 0, redraws = 0, used = 0;
+  for (let k = 0; k < games; k++) {
+    const g = MagmaRules.playOut(MagmaRules.newGame({ hard: mode === "hard" }));
+    if (g.winner === MagmaRules.YOU) won++;
+    turns += g.turns; seconds += gameSeconds(g);
+    flips += g.s[0].flips; redraws += g.s[0].redraws; used += g.s[0].used;
+  }
+  const r = x => Math.round(x * 10) / 10;
+  const out = { mode, games, won, rate: r(won / games * 100), turns: r(turns / games), minutes: r(seconds / games / 60),
+                yourFlips: r(flips / games), yourRedraws: r(redraws / games), yourItems: r(used / games) };
+  console.log("Magma Storm, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + out.rate + "%), about " + out.minutes + " minutes a game.");
+  return out;
+};
+
+/* ── The chamber in 3D ────────────────────────────────────────────────────
+   Three.js r149 (the copy vendored at shotgun-roulette/vendor, MIT). The room is
+   drawn at 640x360 into a render target; a post pass maps every pixel to the
+   chamber's palette with 4x4 Bayer dithering, a vignette, grain and a little heat
+   shimmer, and the canvas is scaled up nearest-neighbour. Every model and texture
+   is made here (boxes, cylinders, canvas-painted pixel maps); the only images are
+   Heatran and the item sprites, drawn as alpha-tested planes (no fringe). */
+const R3 = { ok: false };
+{
+  const W = 640, H = 360;
+  // Charcoal, dark red, orange, ash grey, dusty cream, and one muted slate so the Squirt Bottle still reads as water.
+  const PAL = ["0a0807", "171211", "241c19", "342823", "4a3a32", "3a1410", "5c1d15", "80281a",
+               "a8461f", "c86a2a", "d88f3e", "6e6a64", "8f8a82", "b0aba0", "cbbf9f", "e0d4b4", "4f6470", "e6b766"];
+  const CW = 0.46, CD = 0.62, PX = 0.54, PZ = 0.70;            // card size and pitch
+  const VIEW = {
+    field: { pos: [0, 4.9, 6.0], at: [0, 0, 0.2] },
+    lockers: { pos: [0, 2.6, 5.2], at: [0, 1.75, 9.4] }
+  };
+  let T = null, renderer, rt, scene, cam, post, postScene, postCam, caster, mouse;
+  let n = 7, cards = [], heatran, heatranMat, lavaTex, lavaMats = [], windowLight, underLight, embers, ring = [], bin, lockerMeshes = { 0: [], 1: [] };
+  let pickables = [], hover = null, onPick = () => {}, onHover = () => {}, frameNo = 0;
+  const state = { view: 0, viewGoal: 0, burn: 0, burnGoal: 0, shimmer: 0.0016, flash: 0, mega: false, danger: 0, t0: performance.now() };
+  const tweens = [];
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const now = () => performance.now() / 1000;
+
+  function loadThree() {
+    return new Promise(resolve => {
+      if (window.THREE) return resolve(window.THREE);
+      const s = document.createElement("script");
+      s.src = THREE_URL;
+      s.onload = () => resolve(window.THREE || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+  }
+  const crisp = t => { t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false; return t; };
+  function paint(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); return c; }
+  const canvasTex = (w, h, draw) => crisp(new T.CanvasTexture(paint(w, h, draw)));
+  function speckle(g, w, h, colors, count, size, alpha) {
+    for (let k = 0; k < count; k++) {
+      g.globalAlpha = alpha * (0.4 + rnd() * 0.6);
+      g.fillStyle = colors[Math.floor(rnd() * colors.length)];
+      const s = 1 + rnd() * size;
+      g.fillRect(rnd() * w, rnd() * h, s, s * (0.5 + rnd()));
+    }
+    g.globalAlpha = 1;
+  }
+  // A sprite as a texture: fetched with CORS (the frame is sandboxed), alpha forced to 0 or 1 so no fringe reaches the dither.
+  function spriteTex(url, edit) {
+    const c = document.createElement("canvas"); c.width = c.height = 2;
+    const t = crisp(new T.CanvasTexture(c));
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const data = g.getImageData(0, 0, c.width, c.height), p = data.data;
+      for (let i = 3; i < p.length; i += 4) p[i] = p[i] < 128 ? 0 : 255;
+      if (edit) edit(p, c.width, c.height);
+      g.putImageData(data, 0, 0);
+      t.dispose(); t.needsUpdate = true;
+    };
+    img.src = url;
+    return t;
+  }
+
+  /* Pixel icons for the cards, drawn from little grids (one character per pixel). */
+  const ICON = {
+    tree: ["......#.......", "..#...#...#...", "...#..#..#..#.", "#..#.##.#..#..", ".#..###.#.#...", "..#..####..#..", "...#..###.#...",
+           "....#.###.....", ".....####.....", "......##......", "......##......", "......##......", ".....####.....", "....######...."],
+    fire: ["......r.......", ".....rr...r...", "....rrr..rr...", "...rrorr.rrr..", "..rroorrrrorr.", "..roooorroorr.", ".rrooyoooooorr",
+           ".rooyyyooyoorr", ".rooyyyyyyyoor", ".rooyyyyyyyoor", "..rooyyyyyoorr", "..rroooooooor.", "...rrooooorr..", ".....rrrrr...."],
+    wrench: ["......##", ".....#.#", "....###.", "...##...", "..##....", ".##.....", "###.....", "#.#....."],
+    redraw: [".#####..", "#.....#.", "#......#", "#....###", "#.....#.", "#.......", ".#......", "..####.."],
+    shrine: ["##########", ".########.", "..#....#..", "##########", "..#....#..", "..#....#..", "..#....#..", ".###..###."],
+    skull: ["..######..", ".########.", "##########", "#..####..#", "#..####..#", "##########", ".###..###.", "..######..", "..#.##.#..", "..######.."],
+    flame: ["..r..", ".rr..", ".ror.", "royor", ".ror."],
+    eye: ["..###..", ".#...#.", "#..#..#", ".#...#.", "..###.."]
+  };
+  function icon(g, rows, x, y, s, colors) {
+    for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c];
+      if (ch === "." || !colors[ch]) continue;
+      g.fillStyle = colors[ch];
+      g.fillRect(x + c * s, y + r * s, s, s);
+    }
+  }
+  const FIRE = { r: "#a8461f", o: "#c86a2a", y: "#e6b766" };
+  const DARK = "#241c19";
+  // Every card face is 36x48. face: "back" | "plain" | "item" | "redraw" | "shrine" | "skull"; extra: { flames, peek, wisp }
+  function drawFace(g, face, extra = {}) {
+    g.clearRect(0, 0, 36, 48);
+    if (face === "back") {
+      g.fillStyle = "#cbbf9f"; g.fillRect(0, 0, 36, 48);
+      g.fillStyle = "#0a0807"; g.fillRect(2, 2, 32, 44);
+      icon(g, ICON.tree, 4, 9, 2, { "#": "#8f8a82" });
+      if (extra.flames) {
+        const off = extra.flames % 2;
+        icon(g, ICON.flame, 3 + off, 34 - off, 2, FIRE);
+        icon(g, ICON.flame, 13 - off, 33 + off, 2, FIRE);
+        icon(g, ICON.flame, 23 + off, 34, 2, FIRE);
+      }
+      if (extra.peek) {                         // what your Silph Scope saw, as a cream badge in the corner
+        g.fillStyle = "#e0d4b4"; g.fillRect(18, 2, 16, 16);
+        icon(g, ICON.flame, 21, 5, 2, FIRE);
+        if (extra.peek === "item") icon(g, ICON.wrench, 22, 6, 1, { "#": DARK });
+        if (extra.peek === "redraw") icon(g, ICON.redraw, 22, 6, 1, { "#": DARK });
+      }
+    } else if (face === "shrine" || face === "skull") {
+      g.fillStyle = "#3a1410"; g.fillRect(0, 0, 36, 48);
+      g.fillStyle = "#80281a"; g.fillRect(2, 2, 32, 44);
+      if (face === "shrine") icon(g, ICON.shrine, 8, 16, 2, { "#": "#241c19" });
+      else icon(g, ICON.skull, 8, 14, 2, { "#": "#171211" });
+    } else {
+      g.fillStyle = "#342823"; g.fillRect(0, 0, 36, 48);
+      g.fillStyle = extra.wisp ? "#b0aba0" : "#e0d4b4"; g.fillRect(2, 2, 32, 44);
+      icon(g, ICON.fire, 4, 9, 2, FIRE);
+      // The tool and the arrow are big and dark, so the three burned kinds read apart from across the table.
+      if (face === "item") icon(g, ICON.wrench, 6, 13, 3, { "#": DARK });
+      if (face === "redraw") icon(g, ICON.redraw, 6, 13, 3, { "#": DARK });
+    }
+  }
+
+  function tableTex() {
+    const S = 256;
+    return canvasTex(S, S, g => {
+      g.fillStyle = "#4a3a32"; g.fillRect(0, 0, S, S);
+      speckle(g, S, S, ["#342823", "#5a463a", "#3e302a", "#6b5a4c"], 1600, 6, 0.4);
+      g.strokeStyle = "#2a201b"; g.globalAlpha = 0.5;
+      for (let k = 0; k < 14; k++) { g.beginPath(); g.moveTo(0, rnd() * S); g.bezierCurveTo(S * .3, rnd() * S, S * .6, rnd() * S, S, rnd() * S); g.stroke(); }
+      g.globalAlpha = 1;
+    });
+  }
+  function stoneTex(base = "#2a201c") {
+    const S = 256;
+    return canvasTex(S, S, g => {
+      g.fillStyle = base; g.fillRect(0, 0, S, S);
+      speckle(g, S, S, ["#1a1412", "#3a2c26", "#241c19", "#46362e"], 1400, 10, 0.5);
+      g.strokeStyle = "#110c0a"; g.lineWidth = 2;
+      for (let y = 0; y < S; y += 32) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke();
+        for (let x = (y / 32) % 2 ? 0 : 32; x < S; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); }
+      }
+    });
+  }
+  // The lava falling past the windows: scrolled every frame.
+  function lavaTexture() {
+    const t = canvasTex(64, 128, (g, w, h) => {
+      g.fillStyle = "#5c1d15"; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 2) {
+        const hot = 0.5 + 0.5 * Math.sin(x * 0.37) * Math.sin(x * 0.11 + 2);
+        for (let y = 0; y < h; y++) {
+          const v = hot + 0.35 * Math.sin(y * 0.19 + x) + (rnd() - 0.5) * 0.3;
+          g.fillStyle = v > 0.95 ? "#e6b766" : v > 0.6 ? "#d88f3e" : v > 0.25 ? "#a8461f" : "#80281a";
+          g.fillRect(x, y, 2, 1);
+        }
+      }
+    });
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    return t;
+  }
+  function textTex(text, w, h, color = "#cbbf9f", bg = null, size = 12) {
+    return canvasTex(w, h, g => {
+      if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+      g.fillStyle = color; g.font = "bold " + size + "px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(text, w / 2, h / 2 + 1);
+    });
+  }
+  function rulesTex() {
+    return canvasTex(64, 80, g => {
+      g.fillStyle = "#e0d4b4"; g.fillRect(0, 0, 64, 80);
+      g.fillStyle = "#171211"; g.font = "bold 11px monospace"; g.textAlign = "center"; g.fillText("RULES", 32, 14);
+      g.fillStyle = "#6e6a64";
+      for (let y = 24; y < 74; y += 6) g.fillRect(8, y, 30 + rnd() * 18, 2);
+    });
+  }
+  // Heatran's sprite, and for Mega Heatran the same sprite cracked with glowing orange seams.
+  // `glow` keeps only the crack pixels (the rest black): Mega Heatran's emissive map, so only the seams burn.
+  function cracks(p, w, h, glow) {
+    let s = 99;
+    const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const hit = new Set();
+    for (let k = 0; k < 16; k++) {
+      let x = Math.floor(r() * w), y = Math.floor(r() * h * 0.8);
+      for (let step = 0; step < 10; step++) {
+        const i = (y * w + x) * 4;
+        if (p[i + 3]) { hit.add(i); p[i] = 232; p[i + 1] = 150 + Math.floor(r() * 40); p[i + 2] = 70; }
+        x += Math.floor(r() * 3) - 1; y += 1;
+        if (x < 0 || x >= w || y >= h) break;
+      }
+    }
+    if (glow) for (let i = 0; i < p.length; i += 4) if (!hit.has(i)) { p[i] = p[i + 1] = p[i + 2] = 0; }
+  }
+  const heatranTex = mega => spriteTex(SPRITE_DIR + "485.png", mega ? (p, w, h) => cracks(p, w, h, false) : null);
+  const heatranGlow = () => spriteTex(SPRITE_DIR + "485.png", (p, w, h) => cracks(p, w, h, true));
+
+  /* ── Models ── */
+  const lam = opts => new T.MeshLambertMaterial(opts);
+  function add(geo, mat, x, y, z, parent = scene) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
+  function axeModel(scale = 1) {
+    const g = new T.Group();
+    const handle = add(new T.CylinderGeometry(0.018 * scale, 0.022 * scale, 0.46 * scale, 6), lam({ color: 0x9a7650 }), 0, 0.23 * scale, 0, g);
+    const head = add(new T.BoxGeometry(0.15 * scale, 0.1 * scale, 0.03 * scale), lam({ color: 0x80281a }), 0.055 * scale, 0.4 * scale, 0, g);
+    add(new T.BoxGeometry(0.03 * scale, 0.11 * scale, 0.031 * scale), lam({ color: 0xcbbf9f }), 0.135 * scale, 0.4 * scale, 0, g);
+    handle.userData.part = head.userData.part = true;
+    return g;
+  }
+  const cellX = i => ((i % n) - (n - 1) / 2) * PX;
+  const cellZ = i => (Math.floor(i / n) - (n - 1) / 2) * PZ;
+
+  function buildBoard(size) {
+    for (const c of cards) { scene.remove(c.group); }
+    cards = []; n = size;
+    pickables = pickables.filter(p => p.userData.kind !== "card");
+    const side = lam({ color: 0x241c19 });
+    for (let i = 0; i < n * n; i++) {
+      const group = new T.Group();
+      group.position.set(cellX(i), 0.012, cellZ(i));
+      scene.add(group);
+      const frame = add(new T.PlaneGeometry(CW + 0.07, CD + 0.07), new T.MeshBasicMaterial({ color: 0x80281a }), 0, -0.004, 0, group);
+      frame.rotation.x = -Math.PI / 2; frame.visible = false;
+      const canvas = paint(36, 48, () => {}), back = crisp(new T.CanvasTexture(canvas));
+      const under = paint(36, 48, () => {}), underTex = crisp(new T.CanvasTexture(under));
+      const top = lam({ map: back }), bottom = lam({ map: underTex });
+      const pivot = new T.Group(); group.add(pivot);
+      const mesh = add(new T.BoxGeometry(CW, 0.014, CD), [side, side, top, bottom, side, side], 0, 0, 0, pivot);
+      mesh.userData = { kind: "card", i };
+      pickables.push(mesh);
+      // A soft red under the shrine when the fire is next to it.
+      cards.push({ group, pivot, mesh, frame, canvas, back, under, underTex, top, key: "", axe: null, glow: 0 });
+    }
+  }
+  function setFace(c, face, extra) {
+    const key = face + JSON.stringify(extra || {});
+    if (c.key === key) return;
+    c.key = key;
+    drawFace(c.canvas.getContext("2d"), face, extra);
+    c.back.needsUpdate = true;
+  }
+
+  function buildLockers() {
+    const wall = add(new T.PlaneGeometry(14, 7), lam({ map: stoneTex("#2e221d") }), 0, 2.2, 9.4);
+    wall.rotation.y = Math.PI;
+    const plaque = (text, x) => {
+      const m = add(new T.PlaneGeometry(1.2, 0.26), new T.MeshBasicMaterial({ map: textTex(text, 64, 14, "#e0d4b4", "#3a1410", 11) }), x, 2.28, 8.62);
+      m.rotation.y = Math.PI;
+    };
+    const cream = lam({ color: 0xcbbf9f }), mesh = lam({ map: canvasTex(32, 32, g => {
+      g.fillStyle = "#3a2c26"; g.fillRect(0, 0, 32, 32); g.strokeStyle = "#8f8a82"; g.globalAlpha = 0.5;
+      for (let k = -32; k < 64; k += 6) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 32, 32); g.stroke(); g.beginPath(); g.moveTo(k + 32, 0); g.lineTo(k, 32); g.stroke(); }
+    }) });
+    const S = 0.62;
+    for (const side of [0, 1]) {
+      const cx = side === 0 ? 1.15 : -1.15;          // turned around, +x is on your left
+      for (let k = 0; k < 6; k++) {
+        const x = cx + ((k % 3) - 1) * (S + 0.04), y = 1.2 + (1 - Math.floor(k / 3)) * (S + 0.04), z = 8.7;
+        const box = new T.Group(); box.position.set(x, y, z); scene.add(box);
+        // Frame, mesh back, and a sprite plane in the middle.
+        add(new T.BoxGeometry(S, 0.04, S * 0.9), cream, 0, -S / 2, 0, box);
+        add(new T.BoxGeometry(S, 0.04, S * 0.9), cream, 0, S / 2, 0, box);
+        add(new T.BoxGeometry(0.04, S, S * 0.9), cream, -S / 2, 0, 0, box);
+        add(new T.BoxGeometry(0.04, S, S * 0.9), cream, S / 2, 0, 0, box);
+        const backPanel = add(new T.PlaneGeometry(S, S), mesh, 0, 0, S * 0.42, box); backPanel.rotation.y = Math.PI;
+        const hit = add(new T.PlaneGeometry(S, S), new T.MeshBasicMaterial({ visible: false }), 0, 0, -S * 0.46, box);
+        hit.rotation.y = Math.PI;
+        hit.userData = { kind: "locker", side, slot: k };
+        pickables.push(hit);
+        const sprite = add(new T.PlaneGeometry(0.4, 0.4), new T.MeshBasicMaterial({ alphaTest: 0.5, transparent: false, color: 0xffffff }), 0, -0.02, 0.05, box);
+        sprite.rotation.y = Math.PI; sprite.visible = false;
+        const axe = axeModel(0.95); axe.position.set(-0.04, -0.24, 0.05); axe.rotation.z = -0.55; axe.visible = false; box.add(axe);
+        const lid = add(new T.PlaneGeometry(S * 0.96, S * 0.96), new T.MeshBasicMaterial({ color: 0xe0d4b4, transparent: true, opacity: 0 }), 0, 0, -S * 0.45, box);
+        lid.rotation.y = Math.PI;
+        lockerMeshes[side].push({ box, sprite, axe, lid, hit });
+      }
+      plaque(side === 0 ? "YOU" : "HEATRAN", cx);
+    }
+    // The trash bin, beside your lockers.
+    bin = add(new T.CylinderGeometry(0.32, 0.27, 0.8, 10, 1, true), lam({ color: 0x6e6a64, side: T.DoubleSide }), 2.5, 0.75, 8.25);
+    add(new T.CircleGeometry(0.27, 10), lam({ color: 0x171211 }), 2.5, 0.37, 8.25).rotation.x = -Math.PI / 2;
+    const binHit = add(new T.BoxGeometry(0.7, 0.9, 0.7), new T.MeshBasicMaterial({ visible: false }), 2.5, 0.8, 8.25);
+    binHit.userData = { kind: "bin" };
+    pickables.push(binHit);
+    const binTag = add(new T.PlaneGeometry(0.8, 0.2), new T.MeshBasicMaterial({ map: textTex("TRASH", 48, 12, "#cbbf9f", "#241c19", 9) }), 2.5, 1.3, 8.15);
+    binTag.rotation.y = Math.PI;
+  }
+  const ITEM_TEX = {};
+  function itemTexture(kind) {
+    if (!ITEM_TEX[kind]) ITEM_TEX[kind] = spriteTex(SPRITE_DIR + ITEMS[kind].art + ".png");
+    return ITEM_TEX[kind];
+  }
+
+  function build() {
+    scene = new T.Scene();
+    scene.background = new T.Color(0x0a0807);
+    scene.fog = new T.Fog(0x0a0807, 9, 19);
+    cam = new T.PerspectiveCamera(54, W / H, 0.1, 40);
+    scene.add(new T.AmbientLight(0x8a7a6a, 0.5));
+    const hemi = new T.HemisphereLight(0x8a5a3a, 0x1a0c08, 0.45); scene.add(hemi);
+    const lamp = new T.PointLight(0xe8dcc0, 1.0, 12, 1.5); lamp.position.set(0, 4.4, 1.0); scene.add(lamp);
+    windowLight = new T.PointLight(0xd8702a, 0.6, 16, 1.4); windowLight.position.set(0, 2, -4.8); scene.add(windowLight);
+    underLight = new T.PointLight(0xc8501e, 1.1, 3.6, 1.8); underLight.position.set(0, -0.15, -3.35); scene.add(underLight);
+    const back = new T.PointLight(0xb8a088, 0.55, 9, 2); back.position.set(0, 3.2, 6.6); scene.add(back);
+
+    // The table and its legs.
+    const tableMat = lam({ map: tableTex() });
+    add(new T.BoxGeometry(6.6, 0.3, 6.8), tableMat, 0, -0.15, 0.1);
+    for (const [x, z] of [[-3, -3], [3, -3], [-3, 3.2], [3, 3.2]]) add(new T.BoxGeometry(0.3, 1.6, 0.3), tableMat, x, -1.1, z);
+    // The shared middle row: outlined, and the split carried to both edges of the table.
+    const red = new T.MeshBasicMaterial({ color: 0x80281a });
+    for (const dz of [-PZ / 2, PZ / 2]) add(new T.BoxGeometry(6.6, 0.006, 0.035), red, 0, 0.003, dz);
+    for (const dx of [-1, 1]) add(new T.BoxGeometry(0.035, 0.006, PZ), red, dx * (n * PX / 2 + 0.02), 0.003, 0);
+
+    // Floor, walls, ceiling: stone.
+    const stone = stoneTex();
+    stone.wrapS = stone.wrapT = T.RepeatWrapping; stone.repeat.set(4, 2);
+    const floor = add(new T.PlaneGeometry(16, 22), lam({ map: stone }), 0, -1.9, 1.5); floor.rotation.x = -Math.PI / 2;
+    const wallMat = lam({ map: stoneTex("#2a201c") });
+    for (const x of [-5.6, 5.6]) { const w = add(new T.PlaneGeometry(22, 8), wallMat, x, 1.6, 1.5); w.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; }
+    // Back wall, cut into three windows onto falling lava (behind bars).
+    lavaTex = lavaTexture();
+    // Three windows behind Heatran (y 0.1 to 3.1), and two on each side wall, onto falling lava behind bars.
+    const wallZ = -5.6, bars = new T.MeshLambertMaterial({ color: 0x171211 });
+    for (const x of [-4.4, 4.4]) add(new T.PlaneGeometry(2.4, 9), wallMat, x, 1.6, wallZ);
+    add(new T.PlaneGeometry(6.4, 3), wallMat, 0, 4.6, wallZ);
+    add(new T.PlaneGeometry(6.4, 2.2), wallMat, 0, -1.0, wallZ);
+    for (const x of [-1, 1]) add(new T.BoxGeometry(0.45, 3.0, 0.45), wallMat, x * 1.05, 1.6, wallZ);
+    const lavaWindow = (x, y, z, w, h, rot) => {
+      const mat = new T.MeshBasicMaterial({ map: lavaTex, color: 0x6a4a3a, fog: false });
+      lavaMats.push(mat);
+      const grp = new T.Group(); grp.position.set(x, y, z); grp.rotation.y = rot; scene.add(grp);
+      add(new T.PlaneGeometry(w, h), mat, 0, 0, -0.5, grp);
+      for (let b = -2; b <= 2; b++) add(new T.BoxGeometry(0.035, h, 0.035), bars, b * w / 5, 0, -0.08, grp);
+      for (let b = 0; b < 6; b++) add(new T.BoxGeometry(w, 0.035, 0.035), bars, 0, -h / 2 + 0.2 + b * (h - 0.4) / 5, -0.08, grp);
+      add(new T.BoxGeometry(w + 0.1, 0.12, 0.3), bars, 0, -h / 2, 0, grp);
+    };
+    for (let k = 0; k < 3; k++) lavaWindow((k - 1) * 2.1, 1.6, wallZ, 1.65, 3.0, 0);
+    for (const x of [-5.55, 5.55]) for (const z of [-3.2, 0.4]) lavaWindow(x, 1.7, z, 2.4, 2.6, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+    // The rules sheet and the radio, on your left.
+    const sheet = add(new T.PlaneGeometry(0.8, 1.0), lam({ map: rulesTex() }), -2.55, 0.006, 1.6);
+    sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = 0.25;
+    sheet.userData = { kind: "rules" }; pickables.push(sheet);
+    const radio = new T.Group(); radio.position.set(-2.6, 0.22, -0.9); radio.rotation.y = 0.4; scene.add(radio);
+    const body = add(new T.BoxGeometry(0.9, 0.44, 0.34), lam({ color: 0x6e6a64 }), 0, 0, 0, radio);
+    add(new T.BoxGeometry(0.36, 0.3, 0.02), lam({ map: canvasTex(16, 12, g => { g.fillStyle = "#241c19"; g.fillRect(0, 0, 16, 12); g.fillStyle = "#4a3a32"; for (let y = 1; y < 12; y += 2) g.fillRect(1, y, 14, 1); }) }), -0.2, 0, 0.175, radio);
+    add(new T.BoxGeometry(0.3, 0.14, 0.02), lam({ color: 0xcbbf9f }), 0.22, 0.06, 0.175, radio);
+    add(new T.CylinderGeometry(0.012, 0.012, 0.6, 4), lam({ color: 0x8f8a82 }), 0.35, 0.5, -0.1, radio).rotation.z = -0.4;
+    body.userData = { kind: "radio" }; pickables.push(body);
+
+    // Heatran, across the table, lit from below by the lava.
+    heatranMat = lam({ map: heatranTex(false), alphaTest: 0.5, emissive: 0x3a1410, side: T.DoubleSide });
+    heatran = add(new T.PlaneGeometry(3.6, 2.48), heatranMat, 0, 1.15, -3.95);
+    heatran.rotation.x = -0.18;
+    // Embers drifting up.
+    const count = 140, pts = new Float32Array(count * 3);
+    for (let k = 0; k < count; k++) pts.set([rnd() * 11 - 5.5, rnd() * 5 - 1.5, rnd() * 10 - 6], k * 3);
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+    embers = new T.Points(geo, new T.PointsMaterial({ color: 0xd88f3e, size: 2, sizeAttenuation: false, fog: false }));
+    scene.add(embers);
+    // The lava ring for Magma Storm, hidden until it's needed.
+    const ringMat = new T.MeshBasicMaterial({ color: 0xd88f3e, fog: false });
+    for (let k = 0; k < 36; k++) { const m = add(new T.BoxGeometry(0.22, 0.12, 0.22), ringMat, 0, -1, 0); m.visible = false; ring.push(m); }
+
+    buildBoard(7);
+    buildLockers();
+
+    post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+      uniforms: { tScene: { value: rt.texture }, uPal: { value: PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) },
+                  uRes: { value: new T.Vector2(W, H) }, uTime: { value: 0 }, uFlash: { value: 0 }, uHeat: { value: 0.0016 }, uRed: { value: 0 } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: [
+        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec2 uRes; uniform float uTime, uFlash, uHeat, uRed; varying vec2 vUv;",
+        "float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }",
+        "float bayer(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }",
+        "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
+        "void main(){",
+        // Heat shimmer: a slow sideways wobble, strongest at the top of the frame (the lava windows).
+        "  vec2 uv = vUv; uv.x += sin(uv.y * 70.0 + uTime * 2.6) * uHeat * smoothstep(0.35, 1.0, uv.y);",
+        "  vec2 px = floor(uv * uRes);",
+        "  vec3 c = texture2D(tScene, uv).rgb;",
+        "  c += uFlash * vec3(0.62, 0.36, 0.16);",
+        "  c = mix(c, vec3(0.42, 0.1, 0.06), uRed * 0.45);",
+        "  float d = length((vUv - 0.5) * vec2(1.0, 0.8));",
+        "  c *= mix(0.08, 1.0, smoothstep(0.74, 0.24, d));",
+        "  c += (hash(px + fract(uTime) * 91.0) - 0.5) * 0.04;",
+        "  c += (bayer(px) - 0.5) * 0.09;",
+        "  vec3 best = uPal[0]; float bd = 99.0;",
+        "  for (int i = 0; i < 18; i++) { vec3 e = (c - uPal[i]) * vec3(1.0, 1.1, 0.8); float dd = dot(e, e); if (dd < bd) { bd = dd; best = uPal[i]; } }",
+        "  gl_FragColor = vec4(best, 1.0);",
+        "}"
+      ].join("\n"),
+      depthTest: false, depthWrite: false
+    }));
+    post.frustumCulled = false;
+  }
+
+  /* ── Drawing what the game says ── */
+  let view = null;                               // { g, you, legal: Set, targets: Set|null, mode }
+  R3.show = v => { view = v; sync(); };
+  function sync() {
+    if (!view || !cards.length) return;
+    const { g } = view;
+    if (g.n !== n) buildBoard(g.n);
+    const near = g.shrine[0];
+    let fireNext = false;
+    for (let i = 0; i < g.cells.length; i++) {
+      const cell = g.cells[i], c = cards[i];
+      if (c.busy) continue;
+      if (cell.t === "shrine" && !cell.burned) setFace(c, "shrine");
+      else if (cell.t === "shrine") setFace(c, "skull");
+      else if (cell.burned) setFace(c, cell.cut ? "plain" : cell.t, { wisp: cell.wisp });
+      else setFace(c, "back", { flames: view.legal.has(i) ? 1 + (frameNo % 2) : 0, peek: cell.seen[0] ? cell.t : null });
+      // Borders: white on what you're pointing at and may act on, red on the cards next to a shrine.
+      const nextToShrine = g.shrine.some(s => s !== i && neighborsOf(g, s).includes(i));
+      const act = view.targets ? view.targets.has(i) : view.legal.has(i);
+      if (hover && hover.kind === "card" && hover.i === i && act) { c.frame.visible = true; c.frame.material.color.setHex(0xe0d4b4); }
+      else if (nextToShrine && !cell.burned) { c.frame.visible = true; c.frame.material.color.setHex(0x80281a); }
+      else if (cell.t === "shrine") { c.frame.visible = true; c.frame.material.color.setHex(0x3a1410); }
+      else c.frame.visible = false;
+      // The axe stays stuck in the card until it's flipped or burned.
+      if (cell.cut && !cell.burned && !c.axe) {
+        c.axe = axeModel(1.8);
+        c.axe.position.set(-0.06, 0.0, 0.04); c.axe.rotation.set(-0.5, 0.3, 0.75);
+        c.group.add(c.axe);
+      }
+      if ((!cell.cut || cell.burned) && c.axe && !c.axeBusy) { c.group.remove(c.axe); c.axe = null; }
+    }
+    for (const s of neighborsOf(g, near)) if (g.cells[s].burned) fireNext = true;
+    state.danger = fireNext && !g.cells[near].burned ? 1 : 0;
+    state.burnGoal = g.cells.filter(c => c.burned).length / g.cells.length;
+    // Lockers: your items lit, Heatran's greyed.
+    for (const side of [0, 1]) {
+      const items = g.s[side].items, list = lockerMeshes[side];
+      for (let k = 0; k < list.length; k++) {
+        const L = list[k], kind = items[k];
+        L.box.visible = k < g.slots;
+        L.sprite.visible = !!kind && kind !== "cut";
+        L.axe.visible = kind === "cut";
+        if (kind && kind !== "cut") L.sprite.material.map = itemTexture(kind);
+        L.sprite.material.color.setHex(side === 1 ? 0x6e6a64 : 0xffffff);
+        const lit = view.armed && view.armed.side === side && view.armed.slot === k;
+        const hov = hover && hover.kind === "locker" && hover.side === side && hover.slot === k && side === 0 && kind;
+        L.lid.material.opacity = lit ? 0.35 : hov ? 0.18 : 0;
+      }
+    }
+  }
+  function neighborsOf(g, i) {
+    const r = Math.floor(i / g.n), c = i % g.n, out = [];
+    if (r > 0) out.push(i - g.n); if (r < g.n - 1) out.push(i + g.n); if (c > 0) out.push(i - 1); if (c < g.n - 1) out.push(i + 1);
+    return out;
+  }
+  R3.setMega = mega => {
+    state.mega = mega;
+    heatranMat.map = heatranTex(mega);
+    heatranMat.emissiveMap = mega ? heatranGlow() : null;
+    heatranMat.needsUpdate = true;
+  };
+
+  /* ── Animation helpers (all return promises; skip() finishes them at once) ── */
+  let skipping = false;
+  R3.skip = () => { skipping = true; setTimeout(() => { skipping = false; }, 50); };
+  function tween(seconds, step) {
+    return new Promise(done => tweens.push({ start: now(), seconds, step, done }));
+  }
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  R3.look = which => {
+    const goal = which === "lockers" ? 1 : 0, from = state.view;
+    return tween(0.55, t => { state.view = from + (goal - from) * ease(t); });
+  };
+  R3.viewing = () => state.view > 0.5 ? "lockers" : "field";
+  // Keep these cards showing what they show now until their animation plays.
+  R3.hold = list => { for (const i of list) if (cards[i]) cards[i].busy = true; };
+  // Flip a card face up (or, for a Water Gun, face down). face: the face it lands on.
+  R3.flip = (i, face, extra, down = false) => {
+    const c = cards[i];
+    if (!c) return Promise.resolve();
+    c.busy = true;
+    drawFace(c.under.getContext("2d"), face, extra || {});
+    c.underTex.needsUpdate = true;
+    if (c.axe) c.axeBusy = true;
+    return tween(0.5, t => {
+      c.pivot.rotation.x = Math.PI * ease(t) * (down ? -1 : 1);
+      c.pivot.position.y = Math.sin(Math.PI * t) * 0.32;
+      if (c.axe) { c.axe.position.y = 0.4 * t; c.axe.visible = t < 0.6; }
+    }).then(() => {
+      c.pivot.rotation.x = 0; c.pivot.position.y = 0;
+      c.key = ""; c.busy = false; c.axeBusy = false;
+      burst(i, down ? 0x8f8a82 : 0xd88f3e, down ? 10 : 16);
+      sync();
+    });
+  };
+  // Silph Scope: the card lifts and tips its face toward whoever looked.
+  R3.peek = (i, face, mine) => {
+    const c = cards[i];
+    c.busy = true;
+    drawFace(c.under.getContext("2d"), mine ? face : "back", {});
+    c.underTex.needsUpdate = true;
+    const tip = mine ? -2.2 : 0.7;
+    return tween(1.5, t => {
+      const k = t < 0.25 ? ease(t / 0.25) : t > 0.75 ? ease((1 - t) / 0.25) : 1;
+      c.pivot.position.y = 0.45 * k;
+      c.pivot.rotation.x = tip * k;
+    }).then(() => { c.pivot.rotation.x = 0; c.pivot.position.y = 0; c.busy = false; c.key = ""; sync(); });
+  };
+  // Cut: the axe drops into the card and sticks.
+  R3.cutIn = i => {
+    const c = cards[i];
+    const axe = axeModel(1.8);
+    c.axe = axe; c.axeBusy = true;
+    axe.rotation.set(-0.5, 0.3, 0.75);
+    c.group.add(axe);
+    return tween(0.45, t => { axe.position.set(-0.06, 1.4 * (1 - t * t), 0.04); }).then(() => {
+      axe.position.set(-0.06, 0, 0.04); c.axeBusy = false; burst(i, 0x8f8a82, 8); R3.shake(); sync();
+    });
+  };
+  // Will-O-Wisp: an orb from the user's side of the table to the card, then it burns.
+  R3.wisp = (i, side, face) => {
+    const orb = add(new T.PlaneGeometry(0.42, 0.42), new T.MeshBasicMaterial({ map: itemTexture("wisp"), alphaTest: 0.5, fog: false }), 0, 1, 0);
+    const from = side === 0 ? [0, 1.6, 3.4] : [0, 1.4, -3.3], to = [cellX(i), 0.2, cellZ(i)];
+    return tween(0.6, t => {
+      const e = ease(t);
+      orb.position.set(from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e + Math.sin(Math.PI * t) * 0.8, from[2] + (to[2] - from[2]) * e);
+      orb.lookAt(cam.position);
+    }).then(() => { scene.remove(orb); R3.flashOnce(0.35); return R3.flip(i, face, { wisp: true }); });
+  };
+  // Water Gun: a stream of drops, steam, and the card turns back over.
+  R3.water = (i, side, fizzle) => {
+    const from = side === 0 ? [0.6, 1.2, 3.2] : [0.6, 1.2, -3.0], to = [cellX(i), 0.1, cellZ(i)];
+    const drops = [];
+    for (let k = 0; k < 14; k++) drops.push(add(new T.BoxGeometry(0.05, 0.05, 0.05), new T.MeshBasicMaterial({ color: 0x4f6470, fog: false }), ...from));
+    return tween(0.7, t => {
+      drops.forEach((d, k) => {
+        const u = Math.min(1, Math.max(0, t * 1.6 - k * 0.04));
+        d.position.set(from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u + Math.sin(Math.PI * u) * 0.5, from[2] + (to[2] - from[2]) * u);
+        d.visible = u > 0 && u < 1;
+      });
+    }).then(() => {
+      drops.forEach(d => scene.remove(d));
+      steam(i, fizzle ? 26 : 14);
+      if (fizzle) return tween(0.8, () => {});
+      return R3.flip(i, "back", {}, true);
+    });
+  };
+  function burst(i, color, count) {
+    const parts = [];
+    for (let k = 0; k < count; k++) {
+      const p = add(new T.BoxGeometry(0.05, 0.05, 0.05), new T.MeshBasicMaterial({ color, fog: false }), cellX(i), 0.05, cellZ(i));
+      p.userData.v = [(rnd() - 0.5) * 1.4, 0.8 + rnd() * 1.4, (rnd() - 0.5) * 1.4];
+      parts.push(p);
+    }
+    tween(0.55, (t, dt) => { for (const p of parts) { p.position.x += p.userData.v[0] * dt; p.position.y += p.userData.v[1] * dt; p.position.z += p.userData.v[2] * dt; p.userData.v[1] -= 3 * dt; } })
+      .then(() => parts.forEach(p => scene.remove(p)));
+  }
+  function steam(i, count) {
+    const parts = [];
+    for (let k = 0; k < count; k++) {
+      const p = add(new T.BoxGeometry(0.09, 0.09, 0.09), new T.MeshBasicMaterial({ color: 0xb0aba0, transparent: true, opacity: 0.8, fog: false }), cellX(i) + (rnd() - 0.5) * 0.3, 0.05, cellZ(i) + (rnd() - 0.5) * 0.3);
+      p.userData.v = [(rnd() - 0.5) * 0.3, 0.6 + rnd() * 0.8, (rnd() - 0.5) * 0.3];
+      parts.push(p);
+    }
+    tween(1.1, (t, dt) => { for (const p of parts) { p.position.x += p.userData.v[0] * dt; p.position.y += p.userData.v[1] * dt; p.position.z += p.userData.v[2] * dt; p.material.opacity = 0.8 * (1 - t); p.scale.setScalar(1 + t * 2); } })
+      .then(() => parts.forEach(p => scene.remove(p)));
+  }
+  R3.shake = (big = false) => {
+    const room = $("#room"), cls = big ? "quake" : "shake";
+    room.classList.remove(cls); void room.offsetWidth; room.classList.add(cls);
+  };
+  R3.flashOnce = (amount = 0.6) => { state.flash = Math.max(state.flash, amount); };
+  // Magma Storm: lava rises in a ring around the board, the room goes red, everything shakes.
+  R3.storm = () => {
+    const R = n * PX * 0.62 + 0.6;
+    ring.forEach(m => { m.visible = true; });
+    R3.shake(true); R3.flashOnce(0.8);
+    return tween(2.2, t => {
+      ring.forEach((m, k) => {
+        const a = k / ring.length * Math.PI * 2 + t * 2.5;
+        const rise = Math.sin(Math.PI * Math.min(1, t * 1.25));
+        m.position.set(Math.cos(a) * R, -0.2 + rise * (0.35 + 0.25 * Math.sin(k * 1.7 + t * 9)), Math.sin(a) * R * 1.12);
+        m.scale.setScalar(0.6 + rise);
+      });
+      state.red = Math.sin(Math.PI * t);
+    }).then(() => { ring.forEach(m => { m.visible = false; }); state.red = 0; });
+  };
+  R3.heatranAct = () => tween(0.5, t => { heatran.position.y = 1.15 + Math.sin(Math.PI * t) * 0.18; underLight.intensity = 1.3 + Math.sin(Math.PI * t) * 1.2; });
+
+  /* ── Picking ── */
+  function pickAt(event) {
+    const r = $("#room").getBoundingClientRect();
+    mouse.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
+    caster.setFromCamera(mouse, cam);
+    const hits = caster.intersectObjects(pickables, false);
+    const looking = state.view > 0.5;
+    for (const h of hits) {
+      const d = h.object.userData;
+      if (!d || !d.kind) continue;
+      if (looking !== (d.kind === "locker" || d.kind === "bin")) continue;
+      return d;
+    }
+    return null;
+  }
+  R3.onPick = fn => { onPick = fn; };
+  R3.onHover = fn => { onHover = fn; };
+  function same(a, b) { return a === b || (a && b && a.kind === b.kind && a.i === b.i && a.side === b.side && a.slot === b.slot); }
+
+  /* ── The frame loop ── */
+  let last = now();
+  function frame() {
+    if (!R3.ok) return;
+    requestAnimationFrame(frame);
+    const t = now(), dt = Math.min(0.05, t - last);
+    last = t;
+    for (let k = tweens.length - 1; k >= 0; k--) {
+      const tw = tweens[k], u = skipping ? 1 : Math.min(1, (t - tw.start) / tw.seconds);
+      tw.step(u, dt);
+      if (u >= 1) { tweens.splice(k, 1); tw.done(); }
+    }
+    // The camera, between the table and the locker wall behind you.
+    const a = VIEW.field, b = VIEW.lockers, v = state.view;
+    const yaw = v * Math.PI;
+    cam.position.set(a.pos[0] + (b.pos[0] - a.pos[0]) * v, a.pos[1] + (b.pos[1] - a.pos[1]) * v, a.pos[2] + (b.pos[2] - a.pos[2]) * v);
+    // Turn around through the side rather than flipping over the top.
+    const look = new T.Vector3(
+      Math.sin(yaw) * 4 * (v > 0 && v < 1 ? 1 : 0) + (a.at[0] + (b.at[0] - a.at[0]) * v),
+      a.at[1] + (b.at[1] - a.at[1]) * v,
+      a.at[2] + (b.at[2] - a.at[2]) * v);
+    cam.lookAt(look);
+    // The burn: windows and their light brighten as the board burns.
+    state.burn += (state.burnGoal - state.burn) * Math.min(1, dt * 2);
+    const glow = 0.35 + state.burn * 1.1;
+    for (const m of lavaMats) m.color.setRGB(Math.min(1, 0.42 + glow * 0.45), Math.min(1, 0.3 + glow * 0.4), Math.min(1, 0.26 + glow * 0.3));
+    lavaTex.offset.y = (t * 0.22) % 1;
+    windowLight.intensity = 0.45 + state.burn * 1.6;
+    state.shimmer = 0.0012 + state.burn * 0.0024;
+    // Heatran breathes; Mega Heatran glows hotter.
+    heatran.position.y += (1.15 + Math.sin(t * 1.3) * 0.04 - heatran.position.y) * 0.1;
+    const pulse = state.mega ? 0.6 + 0.4 * Math.sin(t * 3.1) : 0.25 + 0.1 * Math.sin(t * 1.7);
+    if (state.mega) heatranMat.emissive.setRGB(0.9 + 0.1 * pulse, 0.55 * pulse + 0.2, 0.15); else heatranMat.emissive.setRGB(0.16 * pulse + 0.02, 0.05 * pulse, 0.02);
+    underLight.intensity += ((state.mega ? 1.7 : 1.1) - underLight.intensity) * 0.05;
+    // Your shrine glows red when the fire is right next to it.
+    if (view && cards.length) {
+      const c = cards[view.g.shrine[0]];
+      c.top.emissive.setRGB(state.danger * (0.28 + 0.22 * Math.sin(t * 5)), 0, 0);
+    }
+    // Embers rise and loop.
+    const pos = embers.geometry.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      let y = pos.getY(k) + dt * (0.25 + (k % 7) * 0.05);
+      if (y > 4) y = -1.4;
+      pos.setY(k, y);
+      pos.setX(k, pos.getX(k) + Math.sin(t + k) * dt * 0.08);
+    }
+    pos.needsUpdate = true;
+    // Flames on the legal cards flicker (two frames).
+    const f = Math.floor(t * 4);
+    if (f !== frameNo) { frameNo = f; sync(); }
+    state.flash = Math.max(0, state.flash - dt * 1.8);
+    const u = post.material.uniforms;
+    u.uTime.value = t; u.uFlash.value = state.flash; u.uHeat.value = state.shimmer; u.uRed.value = state.red || 0;
+    renderer.setRenderTarget(rt);
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(null);
+    renderer.render(postScene, postCam);
+  }
+
+  R3.start = async () => {
+    try {
+      T = await loadThree();
+      if (!T) return false;
+      const canvas = $("#room");
+      renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      rt = new T.WebGLRenderTarget(W, H, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+      build();
+      postScene = new T.Scene(); postScene.add(post);
+      postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      caster = new T.Raycaster(); mouse = new T.Vector2();
+      canvas.style.width = "1280px"; canvas.style.height = "720px";
+      canvas.addEventListener("pointermove", event => {
+        const h = pickAt(event);
+        if (!same(h, hover)) { hover = h; sync(); onHover(h); }
+        canvas.style.cursor = h ? "pointer" : "default";
+      });
+      canvas.addEventListener("pointerleave", () => { hover = null; sync(); onHover(null); });
+      canvas.addEventListener("pointerdown", event => { if (event.button === 0) onPick(pickAt(event)); });
+      canvas.addEventListener("contextmenu", event => event.preventDefault());
+      R3.ok = true;
+      requestAnimationFrame(frame);
+      return true;
+    } catch (error) {
+      console.log("Magma Storm: the chamber could not be drawn here.", error);
+      R3.ok = false;
+      return false;
+    }
+  };
+}
+
+/* ── The table: one game, start to finish ─────────────────────────────── */
+const YOU = MagmaRules.YOU, FOE = MagmaRules.FOE;
+let g = null, meta = null, run = 0, busy = false, armed = null, hoverText = null, prompt = { say: "", sign: "" }, lastStart = null;
+const alive = id => meta && meta.id === id && !meta.done;
+const upper = s => String(s).toUpperCase();
+
+function log(text, cls = "") {
+  const box = $("#log"), line = el("p", cls, upper(text));
+  box.appendChild(line);
+  while (box.children.length > 60) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+// The text box: one short line (words in *stars* go red), a smaller line under it, and the turn sign.
+function paintBox(main, sub) {
+  const say = $("#say");
+  say.replaceChildren();
+  String(main || "").split(/(\*[^*]+\*)/).forEach(part => {
+    if (!part) return;
+    say.appendChild(part[0] === "*" ? el("span", "hot", part.slice(1, -1)) : document.createTextNode(part));
+  });
+  if (sub) say.appendChild(el("span", "sub", sub));
+}
+function setPrompt(main, sub = "", sign = prompt.sign) {
+  prompt = { say: main, sub, sign };
+  $("#sign").textContent = sign;
+  if (!hoverText) paintBox(main, sub);
+}
+function legalNow() {
+  if (!g || g.over || busy || g.turn !== YOU || g.pending < 1 || g.choice || armed) return new Set();
+  return new Set(MagmaRules.legal(g, YOU));
+}
+function show() {
+  if (!g) return;
+  R3.show({ g, legal: legalNow(), targets: armed ? new Set(MagmaRules.targets(g, YOU, armed.kind)) : null, armed: armed ? { side: YOU, slot: armed.slot } : null });
+  $("#locker-count").textContent = g.s[YOU].items.length + " / " + g.slots + " lockers";
+  $("#to-lockers").textContent = R3.viewing() === "lockers" ? "Field >" : "< Lockers";
+}
+const nextToMyShrine = i => g.shrine.length && MagmaRules.neighbors(g, g.shrine[YOU]).includes(i);
+
+/* Play out everything the rules just did, in order. */
+async function drain() {
+  const events = g.events.splice(0);
+  R3.hold(events.filter(e => e.k === "flip" || e.k === "wisp" || e.k === "water").map(e => e.i));
+  for (const e of events) {
+    if (e.k === "flip") {
+      const face = e.t === "shrine" ? "skull" : e.cut ? "plain" : e.t;
+      const who = e.side === YOU ? "You" : "Heatran";
+      await R3.flip(e.i, face, {});
+      if (e.t === "shrine") log(e.i === g.shrine[YOU] ? "Your shrine burns." : "Heatran's shrine burns.", "big");
+      else if (e.cut) log(who + " flipped a card with an axe in it. Plain fire.", e.side === YOU ? "you" : "foe");
+      else if (e.t === "redraw") log(who + " flipped a redraw. Flip again.", e.side === YOU ? "you" : "foe");
+      else if (e.t === "item") log(who + " flipped an item card.", e.side === YOU ? "you" : "foe");
+      else log(who + " flipped plain fire.", e.side === YOU ? "you" : "foe");
+      if (e.t !== "shrine" && nextToMyShrine(e.i)) R3.shake();
+      if (e.t === "redraw" && !e.cut && e.side === YOU) setPrompt("*Redraw.* You must flip again.", "", prompt.sign);
+    } else if (e.k === "gain") {
+      log((e.side === YOU ? "You got " : "Heatran got ") + ITEMS[e.kind].name + ".", e.side === YOU ? "you" : "foe");
+      if (e.side === YOU) { setPrompt("You got *" + ITEMS[e.kind].name + "*.", ITEMS[e.kind].tip, prompt.sign); await wait(500); }
+    } else if (e.k === "trash") {
+      log((e.side === YOU ? "You trashed " : "Heatran trashed ") + ITEMS[e.kind].name + ".");
+    } else if (e.k === "cut") {
+      log((e.side === YOU ? "You" : "Heatran") + " used Cut. The axe sticks in the card.", e.side === YOU ? "you" : "foe");
+      await R3.cutIn(e.i);
+    } else if (e.k === "scope") {
+      log(e.side === YOU ? "Silph Scope: under it, " + CARD_NAME[e.t].toLowerCase() + "." : "Heatran used Silph Scope on a card.", e.side === YOU ? "you" : "foe");
+      if (e.side === YOU) setPrompt("Silph Scope: *" + CARD_NAME[e.t] + "*.", "Only you saw it. It stays marked in the corner.", prompt.sign);
+      await R3.peek(e.i, e.t, e.side === YOU);
+    } else if (e.k === "wisp") {
+      log((e.side === YOU ? "You" : "Heatran") + " used Will-O-Wisp. The card just burns.", e.side === YOU ? "you" : "foe");
+      await R3.wisp(e.i, e.side, e.t === "item" || e.t === "redraw" || e.t === "plain" ? e.t : "plain");
+      if (nextToMyShrine(e.i)) R3.shake();
+    } else if (e.k === "water") {
+      log((e.side === YOU ? "You" : "Heatran") + " used Water Gun. The burned card goes to the graveyard.", e.side === YOU ? "you" : "foe");
+      await R3.water(e.i, e.side, false);
+    } else if (e.k === "fizzle") {
+      log("Flash Fire. Your Water Gun boils away.", "big");
+      setPrompt("*Flash Fire.* The water boiled off.", "Mega Heatran's heat ate your Water Gun.", prompt.sign);
+      await R3.water(e.i, YOU, true);
+    } else if (e.k === "storm") {
+      log("Magma Storm. Flip one extra card this turn.", "big");
+      setPrompt("*Magma Storm.*", "Mega Heatran forces one extra flip this turn.", prompt.sign);
+      $("#skip").hidden = false;
+      await R3.storm();
+      $("#skip").hidden = true;
+    }
+    show();
+  }
+}
+
+/* ── Your turn ── */
+let turnDone = null;
+async function yourTurn(id) {
+  MagmaRules.startTurn(g, YOU);
+  g.events.length = 0;
+  const first = !g.cells.some(c => c.burned);
+  if (!first && g.hard && MagmaRules.wantsStorm(g)) { MagmaRules.magmaStorm(g); busy = true; await drain(); busy = false; }
+  if (!alive(id)) return;
+  if (first) setPrompt("A *fire* starts here.", "Flip the center card to light it.", "-Your turn-");
+  else setPrompt(g.pending > 1 ? "Your turn. Flip *" + g.pending + "* cards." : "Your turn.", "Use items first if you want, then flip a card next to the fire.", "-Your turn-");
+  forcedCheck();
+  show();
+  await new Promise(done => { turnDone = done; });
+}
+function forcedCheck() {
+  const list = MagmaRules.legal(g, YOU);
+  if (g.pending > 0 && list.length === 1 && list[0] === g.shrine[YOU] && g.cells.some(c => c.burned))
+    setPrompt("Your *shrine* is the only card you can flip.", "The fire has nowhere else to go.", prompt.sign);
+}
+async function youFlip(i) {
+  const id = meta.id;
+  if (busy || !MagmaRules.flip(g, YOU, i, true)) return;
+  busy = true;
+  hoverText = null;
+  await drain();
+  busy = false;
+  if (!alive(id)) return;
+  if (g.choice) return lockersFull();
+  afterYourFlip();
+}
+function afterYourFlip() {
+  if (g.over || MagmaRules.turnDone(g)) { show(); const done = turnDone; turnDone = null; if (done) done(); return; }
+  if (g.pending > 0) { forcedCheck(); if (!/shrine/i.test(prompt.say)) setPrompt(g.pending > 1 ? "Flip *" + g.pending + "* more." : "*Flip again.*", "Items wait until your next turn.", prompt.sign); }
+  show();
+}
+async function lockersFull() {
+  setPrompt("*Lockers full.*", "Click an item to trash it, or the bin to toss the new " + ITEMS[g.choice.kind].name + ".", prompt.sign);
+  show();
+  if (R3.viewing() !== "lockers") await R3.look("lockers");
+  show();
+}
+async function arm(slot) {
+  const kind = g.s[YOU].items[slot];
+  if (!kind) return;
+  if (g.turn !== YOU || g.over) return setPrompt(ITEMS[kind].name, "Wait for your turn.", prompt.sign);
+  if (g.phase !== "items") return setPrompt(ITEMS[kind].name, "You've flipped this turn. Items wait for your next turn.", prompt.sign);
+  if (!MagmaRules.targets(g, YOU, kind).length) return setPrompt(ITEMS[kind].name, "There's nothing to use it on right now.", prompt.sign);
+  armed = { slot, kind };
+  setPrompt("*" + ITEMS[kind].name + ".* Pick a card.", ITEMS[kind].tip + " Right-click or Esc to put it back.", prompt.sign);
+  show();
+  await R3.look("field");
+  show();
+}
+function disarm(text) {
+  if (!armed) return;
+  armed = null;
+  setPrompt(text || "Your turn.", "Use items first if you want, then flip a card next to the fire.", prompt.sign);
+  show();
+}
+async function useOn(i) {
+  const id = meta.id, { slot } = armed;
+  if (!MagmaRules.targets(g, YOU, armed.kind).includes(i)) return;
+  armed = null;
+  if (!MagmaRules.use(g, YOU, slot, i)) return show();
+  busy = true;
+  await drain();
+  busy = false;
+  if (!alive(id)) return;
+  if (!g.over) setPrompt("Your turn.", "More items, or flip a card next to the fire.", prompt.sign);
+  forcedCheck();
+  show();
+}
+
+/* ── Heatran's turn ── */
+async function foeTurn(id) {
+  MagmaRules.startTurn(g, FOE);
+  g.events.length = 0;
+  busy = true;
+  setPrompt("Heatran studies the board.", "", "-Heatran's turn-");
+  show();
+  await wait(900);
+  for (let step = 0; step < 60 && alive(id) && !g.over && g.pending > 0; step++) {
+    const m = MagmaRules.plan(g, FOE);
+    if (m.use != null) {
+      const kind = g.s[FOE].items[m.use];
+      setPrompt("Heatran uses *" + ITEMS[kind].name + "*.", "", prompt.sign);
+      await R3.heatranAct();
+      if (!MagmaRules.use(g, FOE, m.use, m.target)) g.phase = "flips";
+      await drain();
+      await wait(350);
+      continue;
+    }
+    MagmaRules.flip(g, FOE, m.flip, false);
+    setPrompt("Heatran flips a card.", "", prompt.sign);
+    await drain();
+    await wait(g.pending > 0 ? 500 : 250);
+  }
+  busy = false;
+}
+
+/* ── A game ── */
+function begin(mode, test, bet = 0, betId = null) {
+  const id = ++run;
+  g = MagmaRules.newGame({ hard: mode === "hard" });
+  g.events.length = 0;               // Heatran's starting item is in the log below instead
+  meta = { id, mode, test, bet, betId, started: Date.now(), done: false, profit: 0 };
+  lastStart = { mode, test, bet };
+  armed = null; busy = false; hoverText = null;
+  $("#log").replaceChildren();
+  $("#lobby").hidden = true; $("#hud").hidden = false; $("#result").hidden = true; $("#rules").hidden = true;
+  $("#mode-label").textContent = MODES[mode].name + " · " + MODES[mode].level + (test ? " · test game" : " · bet " + bet.toLocaleString("en-US"));
+  R3.setMega(mode === "hard");
+  if (R3.viewing() === "lockers") R3.look("field");
+  log(MODES[mode].name + " takes its seat across the table.", "big");
+  log("Heatran starts with " + g.s[FOE].items.length + " item" + (g.s[FOE].items.length === 1 ? "" : "s") + " in its lockers.");
+  if (mode === "hard") log("Mega Heatran: Magma Storm once a game, Flash Fire on your Water Guns.");
+  show();
+  play(id);
+}
+async function play(id) {
+  while (alive(id) && !g.over) {
+    await yourTurn(id);
+    if (!alive(id) || g.over) break;
+    await foeTurn(id);
+  }
+  if (alive(id)) endGame();
+}
+async function endGame(forfeit = false) {
+  const game = meta, won = !forfeit && g.winner === YOU;
+  game.done = true;
+  busy = true;
+  if (!forfeit) {
+    $("#skip").hidden = false;
+    if (won) { R3.flashOnce(0.9); setPrompt("Heatran's *shrine* burns.", "", ""); }
+    else { R3.shake(true); setPrompt("Your *shrine* burns.", "", ""); }
+    await Promise.race([wait(1500), skipClick()]);
+    setPrompt("Game set.", "", "");
+    await Promise.race([wait(1300), skipClick()]);
+    $("#skip").hidden = true;
+  }
+  const minutes = Math.max(1, Math.round((Date.now() - game.started) / 60000));
+  let text;
+  if (game.test) text = "Test game. No tokens moved and nothing went on the board.";
+  else {
+    const reply = await ask("settle", { betId: game.betId, mode: game.mode, won, forfeit }, 6000);
+    if (reply) showCap(reply);
+    if (!reply || !reply.ok) {
+      text = !won ? "Your bet of " + game.bet.toLocaleString("en-US") + " tokens is gone."
+        : reply && reply.reason === "early" ? "That game finished too fast to pay out, so the bet is lost."
+        : reply && reply.reason === "cap" ? "You're already 3,000 up at the casino today, so this win can't pay out."
+        : "The arcade didn't confirm the payout. Check your wallet in Poké Gacha.";
+    } else {
+      setBalance(reply);
+      if (won && reply.profit > 0) game.profit = reply.profit;
+      text = won ? "You win " + (reply.payout || 0).toLocaleString("en-US") + " tokens" + (reply.capped ? ", trimmed to stay under the casino's 3,000-token daily limit." : ".")
+        : "Your bet of " + game.bet.toLocaleString("en-US") + " tokens is gone.";
+      if (reply.streak != null) text += " " + MODES[game.mode].level + " win streak: " + reply.streak + ".";
+    }
+    refreshCoins();
+  }
+  if (forfeit) return;
+  const you = g.s[YOU];
+  $("#result-title").textContent = won ? "You beat " + MODES[game.mode].name + "." : MODES[game.mode].name + " wins.";
+  $("#result-text").textContent = text;
+  $("#result-stats").textContent = "Cards flipped " + you.flips + " · redraws " + you.redraws + " · items used " + you.used + " · about " + minutes + " min";
+  $("#again").textContent = game.test ? "Play another test game" : "Play again, bet " + game.bet.toLocaleString("en-US");
+  $("#result").hidden = false;
+  $("#again").focus();
+}
+let skipWaiter = null;
+const skipClick = () => new Promise(done => { skipWaiter = done; });
+
+async function startReal(mode, bet) {
+  if (!Number.isInteger(bet) || bet < 10 || bet > 500) return note("Bets run from 10 to 500 tokens.");
+  for (const b of document.querySelectorAll(".island")) b.disabled = true;
+  note("Placing your bet...");
+  const reply = await ask("bet", { mode, bet }, 6000);
+  for (const b of document.querySelectorAll(".island:not(.later)")) b.disabled = false;
+  if (!reply) return note("The arcade didn't answer. Real bets only work inside Bored; Test Game works anywhere.");
+  if (!reply.ok) {
+    if (reply) { setBalance(reply); showCap(reply); }
+    return note({ signin: "Sign in to bet tokens. Test Game is open.", chips: "Not enough tokens for that bet.", cap: "You're 3,000 tokens up at the casino today, the daily limit. Come back tomorrow, or play a test game.",
+                  range: "Bets run from 10 to 500 tokens." }[reply.reason] || "The bet didn't go through.");
+  }
+  setBalance(reply);
+  note("");
+  begin(mode, false, bet, reply.betId);
+}
+function toLobby() {
+  meta = meta && { ...meta, done: true };
+  g = null; armed = null; busy = false;
+  $("#hud").hidden = true; $("#lobby").hidden = false; $("#result").hidden = true;
+  refreshCoins(); refreshStatus(); refreshRewards(); loadBoard(boardMode);
+}
+async function leave() {
+  if (!meta || meta.done) return toLobby();
+  if (!meta.test && !confirm("Leave the table? Your bet of " + meta.bet + " tokens is lost.")) return;
+  if (!meta.test) await endGame(true);
+  toLobby();
+}
+
+/* ── Input ── */
+R3.onHover(h => {
+  if (!g) return;
+  hoverText = describe(h);
+  if (hoverText) paintBox(hoverText[0], hoverText[1]); else paintBox(prompt.say, prompt.sub);
+  show();
+});
+function describe(h) {
+  if (!h) return null;
+  if (h.kind === "rules") return ["Rules", "Click to read them."];
+  if (h.kind === "radio") return ["An old radio", "Only static down here."];
+  if (h.kind === "bin") return ["Trash", g.choice ? "Click to toss the new " + ITEMS[g.choice.kind].name + "." : "Full lockers? Toss an item here."];
+  if (h.kind === "locker") {
+    const kind = g.s[h.side].items[h.slot];
+    if (!kind) return [h.side === YOU ? "Empty locker" : "Heatran's locker", ""];
+    if (h.side === FOE) return ["Heatran's " + ITEMS[kind].name, ITEMS[kind].tip];
+    return [ITEMS[kind].name, ITEMS[kind].tip + (g.choice ? " Click to trash it." : " Click to use it.")];
+  }
+  const cell = g.cells[h.i], mine = h.i === g.shrine[YOU];
+  if (cell.t === "shrine") return [mine ? "Your shrine" : "Heatran's shrine", cell.burned ? "Burned." : mine ? "Keep the fire away from it." : "Burn it and you win."];
+  if (cell.burned) return [cell.cut ? "Fire card" : CARD_NAME[cell.t], cell.wisp ? "Burned by Will-O-Wisp. Nothing happened." : "Burned."];
+  const owner = MagmaRules.owner(g, h.i);
+  let sub = owner === FOE ? "Heatran's side." : armed ? "" : legalNow().has(h.i) ? "Click to flip over." : "Not touching the fire yet.";
+  if (armed && MagmaRules.targets(g, YOU, armed.kind).includes(h.i)) sub = "Click to use " + ITEMS[armed.kind].name + " here.";
+  if (cell.cut) sub = "An axe is stuck in it: it burns as plain fire. " + sub;
+  if (cell.seen[YOU]) sub = "Your scope saw: " + CARD_NAME[cell.t].toLowerCase() + ". " + sub;
+  return ["Ash card", sub.trim()];
+}
+R3.onPick(h => {
+  if (skipWaiter && busy) { const s = skipWaiter; skipWaiter = null; R3.skip(); s(); return; }
+  if (busy) { R3.skip(); return; }
+  if (!g || g.over || !meta || meta.done) return;
+  if (!h) { if (armed) disarm("Put it back."); return; }
+  if (h.kind === "rules") { $("#rules").hidden = false; return; }
+  if (h.kind === "radio") { log("The radio hisses. Somewhere far above, snow."); return; }
+  if (g.choice) {
+    if (h.kind === "locker" && h.side === YOU && g.s[YOU].items[h.slot]) MagmaRules.trash(g, h.slot);
+    else if (h.kind === "bin") MagmaRules.trash(g, -1);
+    else return;
+    drain().then(async () => { await R3.look("field"); afterYourFlip(); });
+    return;
+  }
+  if (h.kind === "locker") { if (h.side === YOU) arm(h.slot); return; }
+  if (h.kind === "card") {
+    if (armed) return useOn(h.i);
+    if (legalNow().has(h.i)) youFlip(h.i);
+  }
+});
+async function toggleLockers() {
+  if (!g || busy) return;
+  if (g.choice && R3.viewing() === "lockers") return;
+  if (armed) disarm("Put it back.");
+  await R3.look(R3.viewing() === "lockers" ? "field" : "lockers");
+  show();
+}
+$("#to-lockers").onclick = toggleLockers;
+$("#rules-tag").onclick = () => { $("#rules").hidden = false; };
+$("#rules-close").onclick = () => { $("#rules").hidden = true; };
+$("#leave").onclick = leave;
+$("#again").onclick = () => { $("#result").hidden = true; if (!lastStart || lastStart.test) begin(lastStart ? lastStart.mode : "normal", true); else startReal(lastStart.mode, lastStart.bet).then(() => { if (!meta || meta.done) toLobby(); }); };
+$("#to-lobby").onclick = toLobby;
+$("#room").addEventListener("contextmenu", () => { if (armed) disarm("Put it back."); });
+addEventListener("keydown", event => {
+  if ($("#hud").hidden) return;
+  if (event.key === "Tab") { event.preventDefault(); toggleLockers(); }
+  else if (event.key === "Escape") {
+    if (!$("#rules").hidden) $("#rules").hidden = true;
+    else if (armed) disarm("Put it back.");
+  } else if (event.key === " " || event.key === "Enter") { if (busy) { R3.skip(); if (skipWaiter) { const s = skipWaiter; skipWaiter = null; s(); } } }
+});
+
+/* ── The menu and its board ── */
+for (const b of document.querySelectorAll(".island[data-mode]")) b.onclick = () => startReal(b.dataset.mode, Math.round(Number($("#bet").value)));
+$("#test-start").onclick = () => begin(document.querySelector('input[name="test-mode"]:checked').value, true);
+$("#back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
+let boardMode = "normal";
+for (const mode of ["normal", "hard"]) $("#tab-" + mode).onclick = () => loadBoard(mode);
+function inviteName(text, tier) {
+  const span = el("span", "", String(text == null ? "" : text));
+  if (window.__boredBadge) return window.__boredBadge(span, text, tier);
+  return span;
+}
+async function loadBoard(mode) {
+  boardMode = mode;
+  for (const m of ["normal", "hard"]) $("#tab-" + m).setAttribute("aria-selected", String(m === mode));
+  const reply = await ask("board", { mode });
+  const rows = reply && reply.ok ? reply.rows : [];
+  if (boardMode !== mode) return;
+  const box = $("#board-rows");
+  box.replaceChildren();
+  $("#board-empty").hidden = rows.length > 0;
+  $("#board-empty").textContent = reply ? "No games yet. The first one to walk out goes here." : "The board opens inside Bored.";
+  if (!rows.length) return;
+  const table = el("table", "board"), head = el("tr");
+  head.append(el("th", "rank", "#"), el("th", "", "Player"), el("th", "n", "Net"), el("th", "n", "Streak"));
+  table.appendChild(head);
+  rows.forEach((row, k) => {
+    const tr = el("tr"), who = el("td");
+    who.appendChild(inviteName(row.handle, row.tier));
+    tr.append(el("td", "rank", String(k + 1)), who, el("td", "n", (row.coins_won > 0 ? "+" : "") + row.coins_won.toLocaleString("en-US")), el("td", "n", String(row.best_streak)));
+    table.appendChild(tr);
+  });
+  box.appendChild(table);
+}
+
+/* ── Loading: the room gets 10 seconds, then a Retry ── */
+async function boot() {
+  $("#loading").hidden = false;
+  $("#loading-retry").hidden = $("#loading-back").hidden = true;
+  $("#loading-title").textContent = "Climbing down to the chamber";
+  $("#loading-text").textContent = "Lighting the room...";
+  const ready = R3.ok ? true : await Promise.race([R3.start(), wait(10000).then(() => "late")]);
+  if (ready === true) {
+    $("#loading").hidden = true;
+    $("#lobby").hidden = false;
+    refreshCoins(); refreshStatus(); refreshRewards(); loadBoard("normal");
+    return;
+  }
+  $("#loading-title").textContent = ready === "late" ? "The chamber is taking too long" : "The chamber couldn't be drawn";
+  $("#loading-text").textContent = ready === "late" ? "The room didn't load in 10 seconds. Check your connection and try again."
+    : "This browser couldn't start WebGL, which the room needs. Try again, or come back in another browser.";
+  $("#loading-retry").hidden = $("#loading-back").hidden = false;
+}
+$("#loading-retry").onclick = boot;
+$("#loading-back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
+boot();
+
+// The hub reads this. The board ranks `profit` from a real, won game; the frame is
+// sandboxed, so src/hub/magma.js records the same value when it pays the win.
+window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over), won: !!(g && g.over && g.winner === YOU),
+  real: !!(meta && !meta.test), profit: (meta && meta.profit) || 0, flips: g ? g.s[YOU].flips : 0 });
+// For tests and the PR's screenshots: drive the table from outside.
+window.__magma = { get g() { return g; }, get meta() { return meta; }, begin, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
+}
+</script>
+</body>
+</html>

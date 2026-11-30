@@ -4,6 +4,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "magma-storm": info('5–15 min', 'Competitive', ['Mouse', 'Keyboard']),
   "thornfjord": info("10–30 min", "Focused", ["Keyboard", "Mouse", "Touch"]),
   "duck-life-3": info("10-30 min", "Focused", ["Keyboard", "Mouse"]),
   "relic-song": info("2–30 min", "Focused", ["Keyboard"]),
@@ -90,7 +91,7 @@ export const COLLECTIONS = [
 export const VETTEL_GAMES = Object.freeze(['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'poke-center']);
 
 // The Pokémon games: the library's Pokémon filter and the Poké Center (#poke), in the order the page shows them.
-export const POKEMON_GAMES = Object.freeze(['poke-idle', 'pokedoku', 'poke-gacha', 'shotgun-roulette', 'relic-song']);
+export const POKEMON_GAMES = Object.freeze(['poke-idle', 'pokedoku', 'poke-gacha', 'shotgun-roulette', 'relic-song', 'magma-storm']);
 
 export function inCollection(slug, collection) {
   if (collection === 'vettel') return VETTEL_GAMES.includes(slug);

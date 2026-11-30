@@ -13,6 +13,7 @@ import { readWallet, walletBalance, walletTrophies, DOKU_MODES } from './rewards
 import { gachaState, collectorState, storedBuddy, SKIN_DIR, skinFile, mon } from './gacha.js';
 import { tdState, STAGES } from './td.js';
 import { rouletteGames, rouletteStreak, rouletteWonOn, ROULETTE } from './roulette.js';
+import { magmaGames, magmaStreak } from './magma.js';
 import { getHandle, hasIdentity } from './backend.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
@@ -108,6 +109,15 @@ export function readPokeProgress(today = dailyDate()) {
     streak: Math.max(rouletteStreak(wallet, 'normal').best, rouletteStreak(wallet, 'hard').best),
     capLeft: Math.max(0, ROULETTE.dailyCap - Math.max(0, rouletteWonOn(wallet, today)))
   };
+  // Magma Storm Quick Play. Its cap is the same casino cap as Shotgun Roulette's.
+  const magmaPlayed = magmaGames(wallet);
+  const magma = {
+    present: magmaPlayed.length > 0,
+    normal: magmaPlayed.filter(g => g.mode === 'normal' && g.won).length,
+    hard: magmaPlayed.filter(g => g.mode === 'hard' && g.won).length,
+    streak: Math.max(magmaStreak(wallet, 'normal').best, magmaStreak(wallet, 'hard').best),
+    capLeft: roulette.capLeft
+  };
   const gachaOwned = gacha ? gacha.owned : [];
   const fullDex = collector ? collector.owned : [];
   const species = new Set([...idle.species, ...speciesOf(gachaOwned), ...speciesOf(fullDex)]);
@@ -128,7 +138,7 @@ export function readPokeProgress(today = dailyDate()) {
       skins > 0 && { kind: 'cosmetic', text: skins === 1 ? '1 SP skin' : skins + ' SP skins' },
       collector && collector.badges.length > 0 && { kind: 'rank', text: collector.badges.length + (collector.badges.length === 1 ? ' Collector set' : ' Collector sets') }
     ].filter(Boolean),
-    idle, doku, relic, roulette,
+    idle, doku, relic, roulette, magma,
     gacha: active && gacha ? {
       collection: collector ? collector.count : 0, total: collector ? collector.total : 0,
       stages: stagesCleared, stageTotal: STAGES.length, badges: td ? td.badges.length : 0,
@@ -155,7 +165,8 @@ const GAME_WORDS = {
   pokedoku: /pok[eé]doku|inverse doku|shiny hunt/i,
   'poke-gacha': /pok[eé] ?gacha|tower defen[cs]e|team rocket|collector/i,
   'shotgun-roulette': /shotgun roulette|roulette|giratina/i,
-  'relic-song': /relic song|meloetta/i
+  'relic-song': /relic song|meloetta/i,
+  'magma-storm': /magma storm|heatran/i
 };
 // Entries that would name or point at a secret stay off this page; the full changelog still has them.
 const SPOILERS = /secret|hidden|easter|egg hunt|year 3|the thaw|penguin|dealer|origin forme/i;
@@ -184,7 +195,8 @@ const GAME_LOOK = {
   pokedoku: { accent: 'doku', type: 'Water', line: 'Three new puzzles every day.' },
   'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch eggs, then hold off Team Rocket.' },
   'shotgun-roulette': { accent: 'roulette', type: 'Ghost', line: 'Bet tokens against Giratina.' },
-  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from Kanto\'s gyms.' }
+  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from Kanto\'s gyms.' },
+  'magma-storm': { accent: 'magma', type: 'Fire', line: 'Keep the fire off your shrine. Bet tokens against Heatran.' }
 };
 const DOKU_NAMES = { doku: 'Pokédoku', inverse: 'Inverse Doku', shiny: 'Shiny Hunt' };
 const DASH = '-';
@@ -331,6 +343,10 @@ export function createPokeCenter({ openGame, signIn }) {
         ['Badges', p.relic.badges === null ? null : p.relic.badges + ' of 4'],
         ['Best rank', p.relic.rank],
         ['Hidden tracks', p.relic.present ? p.relic.hidden.filter(Boolean).length + ' of ' + p.relic.hidden.length : null]];
+      case 'magma-storm': return [
+        ['Wins', p.magma.present ? p.magma.normal + ' / ' + p.magma.hard : null, p.magma.present ? 'Normal / Hard' : null],
+        ['Best streak', p.magma.present ? num(p.magma.streak) : null],
+        ['Cap left today', p.magma.present ? num(p.magma.capLeft) : null, p.magma.present ? 'tokens, shared' : null]];
       default: return [];
     }
   }
