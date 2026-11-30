@@ -1,11 +1,11 @@
 // Add a note here using its exact game slug from catalog.js.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
-  "water-sort": "Written from scratch. The board is built backwards from a finished one, so it can never deal you a game that is already lost.",
-  "paper-io": "Territory-trail capture, the paper.io idea. My own code and no borrowed art — plain paper and ink.",
-  "puzzle-box": "Ten puzzles from Tejas Wavde's open-source collection (wavde/games, MIT). Each one stays its own page so it keeps its own generator and solver.",
-  "mancala": "A port of Tejas Wavde's MIT mancala. His Kalah AI is the hard part; I only changed the colours.",
-  "reversi": "Also from wavde/games (MIT): his reversi, in the arcade's paper and ink.",
+  "water-sort": "Wrote this one myself. The board is a solved one mixed by undoing pours, so it can't deal you a board that's already lost.",
+  "paper-io": "The paper.io idea, my own code, no borrowed art. Felt like it should be on paper.",
+  "puzzle-box": "Ten puzzles from Tejas Wavde's open-source set (wavde/games, MIT). They stay separate pages so each keeps its own generator.",
+  "mancala": "Tejas's mancala (MIT). His Kalah AI does the work, I mostly changed the colours.",
+  "reversi": "Tejas's reversi too (MIT), in the arcade's paper and ink.",
   "thornfjord": "Enter Carston Broderick! This horn player, actor, mad scientist, full-ride-scholarship-winner-to-Michigan-State, and person is my friend! He makes great games",
   'sudoku': "For my friend, russell",
   'crossword': "For Elizabeth, who has the same name as my sister",

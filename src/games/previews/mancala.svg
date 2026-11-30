@@ -63,10 +63,4 @@
 <circle cx="287" cy="162" r="2.6"/><circle cx="297" cy="164" r="2.6"/><circle cx="291" cy="173" r="2.6"/>
 </g>
 
-<!-- pit counts -->
-<g font-family="ui-monospace, monospace" font-size="8" fill="#6b6558" text-anchor="middle" font-weight="700">
-<text x="92" y="132">4</text><text x="132" y="132">3</text><text x="172" y="132">5</text><text x="212" y="132">4</text><text x="252" y="132">2</text><text x="292" y="132">3</text>
-<text x="92" y="150">3</text><text x="132" y="150">5</text><text x="172" y="150">2</text><text x="212" y="150">4</text><text x="252" y="150">6</text><text x="292" y="150">1</text>
-</g>
-<text x="192" y="232" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">sow, capture, go again</text>
 </svg>

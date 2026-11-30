@@ -216,7 +216,7 @@ select {
           border: 1px solid var(--border-hi); background: var(--panel); display: flex;
           flex-direction: column-reverse; gap: 0; cursor: pointer; min-height: 0; overflow: hidden;
           transition: transform .12s ease, border-color .12s ease; }
-  /* One glass highlight per vial, so the liquid reads as being behind glass. */
+  /* Glass highlight down each vial. */
   .vial::after { content: ""; position: absolute; left: 7px; top: 10px; bottom: 18px; width: 3px;
                  border-radius: 2px; background: #fffdf7; opacity: .42; pointer-events: none; }
   .vial:hover { border-color: var(--fg); }
@@ -263,7 +263,7 @@ select {
 const COLORS = 8, CAP = 4;
 const $ = selector => document.querySelector(selector);
 const KEY_LEVEL = 'bored.water-sort.level';
-// Levels sorted across every sitting, not just this one — the board ranks this.
+// Levels sorted across every visit; the board ranks this.
 const KEY_CLEARED = 'bored.water-sort.cleared';
 
 const readInt = (key, fallback) => {
@@ -445,7 +445,7 @@ function finish() {
   cleared++;
   writeInt(KEY_CLEARED, cleared);
   render();
-  note('Sorted in ' + moves + (moves === 1 ? ' pour' : ' pours') + '. Next board is level ' + (level + 1) + '.');
+  note('Sorted in ' + moves + (moves === 1 ? ' pour' : ' pours') + '. Next one is level ' + (level + 1) + '.');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn ghost';

@@ -94,8 +94,8 @@ export const LAUNCHED = {
 };
 export const META = {
   "water-sort": ["Puzzle", "Pour the top colour, four to a vial. Every board is solvable, and they get crowded."],
-  "paper-io": ["Arcade", "Claim paper by closing loops. Cut off, or get cut."],
-  "puzzle-box": ["Puzzle", "Ten paper puzzles in one drawer: akari, nonograms, slitherlink and more."],
+  "paper-io": ["Arcade", "Claim paper by closing loops, and keep anyone from crossing your ink."],
+  "puzzle-box": ["Puzzle", "Ten paper puzzles: akari, nonograms, slitherlink, kakuro and the rest."],
   "mancala": ["Strategy", "Sow seeds and chain extra turns. Kalah rules, three AI levels."],
   "reversi": ["Strategy", "Outflank and flip. Three AI levels, or two players."],
   "iron-tide": ["Strategy", "A 3D island campaign: tanks, gunboats and planes, trenches and craters, one war map to take."],

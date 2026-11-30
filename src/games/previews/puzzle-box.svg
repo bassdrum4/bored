@@ -2,7 +2,7 @@
 <rect width="384" height="240" fill="#f5f2ea"/>
 <rect x="10" y="10" width="364" height="220" rx="8" fill="#fffdf7" stroke="#d8d2c4"/>
 <text x="24" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.6" fill="#191713">PUZZLE DRAWER</text>
-<text x="360" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">TEN PAPER PUZZLES</text>
+<text x="360" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".6" fill="#6b6558">AKARI · NONOGRAM · SLITHERLINK</text>
 
 <rect x="22" y="44" width="340" height="176" rx="6" fill="#efeade" stroke="#b3aa96"/>
 <rect x="30" y="52" width="324" height="160" rx="4" fill="#f7f3e8" stroke="#d8d2c4"/>
@@ -59,7 +59,7 @@
 
 <!-- futoshiki -->
 <g stroke="#d8d2c4"><path d="M232 156h56M232 178h56M232 200h56M242 136v68M262 136v68M282 136v68"/></g>
-<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="252" y="170" text-anchor="middle">3</text><text x="272" y="192" text-anchor="middle">1</text><text x="252" y="214" text-anchor="middle">2</text></g>
+<g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="252" y="170" text-anchor="middle">3</text><text x="272" y="192" text-anchor="middle">1</text><text x="252" y="196" text-anchor="middle">2</text></g>
 <path d="M259 184l4 4-4 4" fill="none" stroke="#a8471f" stroke-width="1.5"/>
 
 <!-- calcudoku -->
@@ -68,5 +68,4 @@
 <g font-family="ui-monospace, monospace" font-size="7" fill="#6b6558"><text x="297" y="153">7+</text><text x="327" y="175">4×</text></g>
 <g font-family="ui-monospace, monospace" font-size="9" fill="#191713"><text x="314" y="172" text-anchor="middle">4</text><text x="336" y="194" text-anchor="middle">3</text></g>
 
-<text x="192" y="234" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".4" fill="#6b6558">pick a drawer, solve a board</text>
 </svg>

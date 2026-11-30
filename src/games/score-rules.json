@@ -124,7 +124,7 @@
     "max_value": 86400
   },
   "mancala": {
-    "label": "Winning margin vs the Hard AI",
+    "label": "Win margin on Hard",
     "better": "high",
     "max_value": 48
   },
@@ -198,7 +198,7 @@
     "max_value": 999
   },
   "puzzle-box": {
-    "label": "Puzzles solved, all time",
+    "label": "Puzzles solved in total",
     "better": "high",
     "max_value": 10000
   },
@@ -219,7 +219,7 @@
     "max_value": 50000000
   },
   "reversi": {
-    "label": "Winning margin vs the Hard AI",
+    "label": "Win margin on Hard",
     "better": "high",
     "max_value": 64
   },
@@ -344,7 +344,7 @@
     "max_value": 60
   },
   "water-sort": {
-    "label": "Levels sorted, all time",
+    "label": "Levels sorted in total",
     "better": "high",
     "max_value": 9999
   },

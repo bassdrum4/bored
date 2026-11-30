@@ -128,48 +128,47 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
-  // Water Sort hands out a new board each level and keeps the level number, so
-  // the board counts every level sorted rather than one sitting's run: a reload
-  // is a pause, not a new attempt. Same shape as Lights Out's cleared boards.
+  // Water Sort keeps the level number between visits, so the board counts every
+  // level sorted. A reload is a pause, not a restart; Lights Out's boards work
+  // the same way.
   highScore("water-sort", "Water Sort", "levels", {
     metric: "cleared", min: 1, max: 9999,
     when: snapshot => snapshot.cleared > 0,
     key: 'bored.high.water-sort-levels-v2',
-    note: 'Levels sorted, all time'
+    note: 'Levels sorted in total'
   }),
-  // Ink Claim's map is 48 x 32, so a cell count separates two runs that round to
-  // the same percentage. Only a finished run posts, like Air Hockey's margin.
+  // The map is 48 x 32, so cells separate two runs that round to the same
+  // percentage. Only a finished run posts, like Air Hockey.
   highScore("paper-io", "Ink Claim", "cells", {
     metric: "cells", min: 1, max: 1536,
     when: snapshot => snapshot.finished === true,
     key: 'bored.high.paper-io-cells-v1',
     format: value => Math.round(value) + ' cells · ' + (value / 15.36).toFixed(1) + '%',
-    note: 'Most paper claimed in one run'
+    note: 'Cells of paper claimed in a finished run'
   }),
-  // Ten puzzle boards, each with its own clock. The drawer keeps an all-time
-  // solve count, which is the comparable score; one sitting resets too easily.
+  // The drawer keeps a count of every puzzle solved, so closing it does not
+  // throw the score away.
   highScore("puzzle-box", "Puzzle Drawer", "puzzles", {
     metric: "solved", min: 1, max: 10000,
     when: snapshot => snapshot.solved > 0,
     key: 'bored.high.puzzle-box-total-v2',
-    note: 'Puzzles solved, all time'
+    note: 'Puzzles solved in total'
   }),
-  // Both board games rank the margin of a won game against the Hard AI: 26-18
-  // beats 24-23, and the easy levels are practice (the same call Solitaire makes
-  // about draw-one). The games keep their own per-difficulty W-L-D record.
+  // Both rank the margin of a won game on Hard: 26-18 beats 24-23. Easy and
+  // medium are practice, the same call Solitaire makes about draw-one.
   highScore("mancala", "Mancala", "seeds", {
     metric: "margin", min: 1, max: 48,
     when: snapshot => snapshot.cpu === true && snapshot.diff === 'hard' &&
       snapshot.won === true && snapshot.finished === true,
     key: 'bored.high.mancala-margin-v1',
-    note: 'Winning margin vs the Hard AI'
+    note: 'Win margin on Hard'
   }),
   highScore("reversi", "Reversi", "discs", {
     metric: "margin", min: 1, max: 64,
     when: snapshot => snapshot.cpu === true && snapshot.diff === 'hard' &&
       snapshot.won === true && snapshot.finished === true,
     key: 'bored.high.reversi-margin-v1',
-    note: 'Winning margin vs the Hard AI'
+    note: 'Win margin on Hard'
   }),
   highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,

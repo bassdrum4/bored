@@ -341,7 +341,7 @@ function die(racer, reason) {
     if (peak > best) { best = peak; writeBest(best); }
     $('#over').hidden = false;
     $('#over-title').textContent = reason || 'Run over';
-    $('#over-detail').textContent = 'You claimed ' + peak + '% of the map — ' + peakCells + ' of ' + (W * H) + ' cells.';
+    $('#over-detail').textContent = peak + '% of the map. ' + peakCells + ' cells.';
     updateHud();
     paint();
     return;
@@ -435,8 +435,8 @@ function step() {
 
 /* ── drawing ─────────────────────────────────────────────────────────────── */
 function paint() {
-  // The map is graph paper: a cream sheet with a faint grid, so claimed
-  // territory reads as ink soaking into the squares rather than as flat blocks.
+  // Graph paper: a faint grid under the ink, so a claim looks like it soaked
+  // into the sheet.
   context.fillStyle = '#fffdf7';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.strokeStyle = '#eee8d9';
@@ -454,7 +454,7 @@ function paint() {
       context.fillRect(x * CELL, y * CELL, CELL, CELL);
     }
   }
-  // A darker edge wherever ink meets paper gives each claim a drawn outline.
+  // A thin edge where ink meets paper.
   context.strokeStyle = 'rgba(25,23,19,.28)';
   context.lineWidth = 1;
   context.beginPath();
@@ -478,7 +478,7 @@ function paint() {
     context.fillRect(x * CELL + 3, y * CELL + 4, CELL - 6, 2);
   }
 
-  // Racers are chevrons pointing where they are heading, not anonymous squares.
+  // Racers point where they are heading.
   for (const racer of racers) {
     const alive = racer.id === ME ? running || !finished : true;
     if (!alive) continue;

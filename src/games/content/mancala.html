@@ -262,7 +262,7 @@ select {
       <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
       <button class="btn ghost tool-btn" id="new-btn" type="button"><span class="glyph">↻</span> new game</button>
     </div>
-    <p class="rank-note">Leaderboard: winning margin against the Hard AI.</p>
+    <p class="rank-note">The board ranks your win margin on Hard.</p>
   </div>
 </main>
 <script>
@@ -1294,8 +1294,7 @@ select {
   applyMode();
 
   Gamekit.gridKeys(boardEl, { selector: ".mc-pit" });
-  // The hub reads this every snapshot. `margin` is the finished game's winning
-  // spread, which is what the main board ranks: a 26-18 win beats a 24-23 one.
+  // The board ranks `margin`, the winning spread of a finished game.
   window.__boredSnapshot = () => {
     const mine = board ? board[STORE[me()]] : 0, theirs = board ? board[STORE[1 - me()]] : 0;
     return {

@@ -234,13 +234,13 @@ select {
 <body>
 <header>
   <h1>Puzzle Drawer</h1>
-  <p id="hud">Solved <b id="solved">0</b> this sitting · <b id="alltime">0</b> all-time</p>
+  <p id="hud">Solved <b id="solved">0</b> this sitting · <b id="alltime">0</b> total</p>
 </header>
 <nav id="picker" aria-label="Choose a puzzle"></nav>
 <main>
   <div id="intro">
-    <strong>Ten puzzles, one drawer.</strong>
-    <span>Pick one above. Each has easy, medium and hard boards,<br>a new board on demand, and its own clock.</span>
+    <strong>Ten puzzles.</strong>
+    <span>Pick one above. Easy, medium or hard, New for a fresh board,<br>and a clock on every one.</span>
   </div>
   <iframe id="pane" title="Puzzle" hidden></iframe>
 </main>
@@ -261,8 +261,7 @@ const PUZZLES = [
   ['futoshiki', 'Futoshiki'],
   ['calcudoku', 'Calcudoku']
 ];
-// A 16x16 mark per puzzle, drawn in the arcade's ink: the picker reads as a
-// shelf of boards rather than a row of words.
+// A 16x16 mark per puzzle, so the picker is boards, not just names.
 const GLYPHS = {
   akari: '<circle cx="8" cy="9" r="2.4"/><path d="M8 2.4v2.2M8 13.4v-1.8M2.4 9h2.2M13.4 9h-1.8M4.2 5.2l1.4 1.4M11.8 5.2l-1.4 1.4"/>',
   nonogram: '<rect x="2.8" y="2.8" width="4.2" height="4.2"/><rect x="9" y="2.8" width="4.2" height="4.2" class="solid"/><rect x="2.8" y="9" width="4.2" height="4.2" class="solid"/><rect x="9" y="9" width="4.2" height="4.2"/>',
@@ -281,8 +280,7 @@ const picker = $('#picker');
 const pane = $('#pane');
 const intro = $('#intro');
 
-// Solved counts survive a reload. The main board ranks the all-time total, so
-// leaving the drawer part-way through does not throw a run away.
+// Solved counts survive a reload; the board ranks the total.
 function readSolved() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -361,8 +359,7 @@ window.addEventListener('message', event => {
 
 hud();
 
-// The hub reads this: the all-time solve count is the score, the sitting count
-  // and the number of different puzzles cleared are context for the player.
+// The hub reads this: the score is every puzzle ever solved.
 window.__boredSnapshot = () => ({
   slug: 'puzzle-box',
   solved: lifetime(),
