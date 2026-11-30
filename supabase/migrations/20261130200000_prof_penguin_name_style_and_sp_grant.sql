@@ -31,21 +31,28 @@ having count(r.credited_at)>0 or p.id in ('cc308bd5-433f-46ca-b0b0-71cfd705161d'
 --    currency (no `g`) and is not a spend:/hatch: id, so it pays no trophy or achievement.
 --    Updating the row also bumps updated_at (player_state_touch), which makes an open tab's
 --    next conditional save re-read and merge instead of overwriting.
-insert into public.player_state (user_id, data)
-values ('da33b6a3-0eae-48b9-9bd0-82d49f36c8c6'::uuid,
-        jsonb_build_object('wallet', jsonb_build_object('v', 1, 'entries', jsonb_build_object(
-          'cfg:grant:sp:prof-penguin',
-          jsonb_build_object('at', extract(epoch from now())::bigint, 'x', jsonb_build_object('sp', 'prof-penguin'))))))
-on conflict (user_id) do update
-set data = jsonb_set(
-  coalesce(public.player_state.data, '{}'::jsonb),
-  '{wallet}',
-  case when jsonb_typeof(public.player_state.data->'wallet') = 'object'
-       then public.player_state.data->'wallet' else '{"v":1}'::jsonb end
-  || jsonb_build_object('entries',
-       case when jsonb_typeof(public.player_state.data#>'{wallet,entries}') = 'object'
-            then public.player_state.data#>'{wallet,entries}' else '{}'::jsonb end
-       || jsonb_build_object('cfg:grant:sp:prof-penguin',
-            coalesce(public.player_state.data#>'{wallet,entries,cfg:grant:sp:prof-penguin}',
-                     jsonb_build_object('at', extract(epoch from now())::bigint, 'x', jsonb_build_object('sp', 'prof-penguin'))))),
-  true);
+-- player_state is created outside these migrations (scripts/player-state.sql), so
+-- guard rather than assume it, as the score_rule migrations do.
+do $$
+begin
+  if to_regclass('public.player_state') is not null then
+    insert into public.player_state (user_id, data)
+    values ('da33b6a3-0eae-48b9-9bd0-82d49f36c8c6'::uuid,
+            jsonb_build_object('wallet', jsonb_build_object('v', 1, 'entries', jsonb_build_object(
+              'cfg:grant:sp:prof-penguin',
+              jsonb_build_object('at', extract(epoch from now())::bigint, 'x', jsonb_build_object('sp', 'prof-penguin'))))))
+    on conflict (user_id) do update
+    set data = jsonb_set(
+      coalesce(public.player_state.data, '{}'::jsonb),
+      '{wallet}',
+      case when jsonb_typeof(public.player_state.data->'wallet') = 'object'
+           then public.player_state.data->'wallet' else '{"v":1}'::jsonb end
+      || jsonb_build_object('entries',
+           case when jsonb_typeof(public.player_state.data#>'{wallet,entries}') = 'object'
+                then public.player_state.data#>'{wallet,entries}' else '{}'::jsonb end
+           || jsonb_build_object('cfg:grant:sp:prof-penguin',
+                coalesce(public.player_state.data#>'{wallet,entries,cfg:grant:sp:prof-penguin}',
+                         jsonb_build_object('at', extract(epoch from now())::bigint, 'x', jsonb_build_object('sp', 'prof-penguin'))))),
+      true);
+  end if;
+end $$;

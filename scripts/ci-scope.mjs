@@ -10,7 +10,7 @@ const groups = {
   'poke-gacha': [/^src\/games\/content\/poke-gacha\.html$/, /^src\/games\/content\/poke-gacha\/.+$/, /^docs\/poke-gacha-[^/]+\.md$/, /^src\/games\/previews\/poke-gacha\.svg$/, /^src\/hub\/(?:gacha|td|gacha-dex)\.js$/, /^scripts\/(?:economy-sim\.mjs|gacha-dex\.mjs|gacha-art\.py)$/, /^tests\/(?:gacha|poke-gacha|td)\.test\.cjs$/],
   'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^scripts\/relic-song-table\.mjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
   'shotgun-roulette': [/^src\/hub\/roulette\.js$/, /^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
-  'poke-center': [/^src\/hub\/(?:poke-center(?:-collection)?|locker|secrets)\.js$/, /^src\/hub\/poke-center\.css$/, /^tests\/poke-center\.test\.cjs$/],
+  'poke-center': [/^src\/hub\/(?:poke-center(?:-collection)?|locker|secrets)\.js$/, /^src\/hub\/poke-center\.css$/, /^src\/games\/previews\/poke-center\.(?:svg|webp)$/, /^tests\/poke-center\.test\.cjs$/],
   'magma-storm': [/^src\/games\/content\/magma-storm\.html$/, /^src\/games\/previews\/magma-storm\.(?:svg|webp)$/, /^src\/hub\/magma\.js$/, /^tests\/magma-storm\.test\.cjs$/],
 };
 // Documentation assets must be non-executable and belong to a known game.

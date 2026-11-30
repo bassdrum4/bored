@@ -29,6 +29,8 @@ test('all allowlisted games have a narrow scope and unknown/shared changes fail 
     'src/hub/roulette.js':'shotgun-roulette',
     'src/hub/poke-center-collection.js':'poke-center',
     'src/hub/poke-center.css':'poke-center',
+    'src/games/previews/poke-center.webp':'poke-center',
+    'src/games/previews/poke-center.svg':'poke-center',
     'src/hub/locker.js':'poke-center',
     'src/hub/secrets.js':'poke-center',
     'src/games/content/magma-storm.html':'magma-storm',
@@ -51,7 +53,7 @@ test('automerge requires scoped success even when unrelated checks fail', async 
 });
 test('auto-merge permits dedicated game files but not shared or automation files', async () => {
   const { isAllowedGameFile } = await import('../.github/scripts/auto-merge-vettel.mjs');
-  for(const file of ['src/games/content/relic-song.html','tests/relic-song.test.cjs','src/games/previews/relic-song.svg','src/games/previews/relic-song.webp','src/hub/relic-song.js','src/games/content/relic-song-charts/index.json','src/games/content/relic-song-charts/onix-rising-ez.json','docs/relic-song-design.md','scripts/relic-song-table.mjs','tests/shotgun-roulette-mp.test.cjs','tests/shotgun-roulette-mp-sql.test.cjs','src/games/content/pokedoku/sprites/thaw-sleet.png']) assert.ok(isAllowedGameFile(file),file);
+  for(const file of ['src/games/content/relic-song.html','tests/relic-song.test.cjs','src/games/previews/relic-song.svg','src/games/previews/relic-song.webp','src/games/previews/poke-center.webp','src/hub/relic-song.js','src/games/content/relic-song-charts/index.json','src/games/content/relic-song-charts/onix-rising-ez.json','docs/relic-song-design.md','scripts/relic-song-table.mjs','tests/shotgun-roulette-mp.test.cjs','tests/shotgun-roulette-mp-sql.test.cjs','src/games/content/pokedoku/sprites/thaw-sleet.png']) assert.ok(isAllowedGameFile(file),file);
   for(const file of ['src/games/content/relic-song-charts/script.js','src/games/content/relic-song-charts/nested/chart.json','src/hub/leaderboard-view.js','sql/relic-song-leaderboard.sql','src/main.js','.github/workflows/ci.yml']) assert.equal(isAllowedGameFile(file),false,file);
 });
 
