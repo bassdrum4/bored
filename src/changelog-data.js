@@ -2,13 +2,17 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1158,
-  "newest": "2026-11-29",
+  "count": 1163,
+  "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8171c65b","date":"2026-11-30","author":"Claude","subject":"Relic Song: Sinnoh, the fourth region"},
+  {"sha":"8a0dc4f3","date":"2026-11-29","author":"Claude","subject":"Relic Song: Hoenn, the third region"},
+  {"sha":"6bf69c2c","date":"2026-11-29","author":"Claude","subject":"Relic Song: Johto, the second region"},
+  {"sha":"3ecb39c1","date":"2026-11-29","author":"Claude","subject":"WIP Relic Song: Johto (engine, 15 band songs tuned); lines, story, shiny note, docs still to come"},
   {"sha":"7ffb6584","date":"2026-11-29","author":"Claude","subject":"Relic Song: every chart on the band model, and a timing readout on the results"},
   {"sha":"3830bb9f","date":"2026-11-29","author":"Daniel Lowe","subject":"feat: add Carston Broderick's Thornfjord","pr":403},
   {"sha":"a19c7578","date":"2026-11-29","author":"Codebuff","subject":"Measure points per minute for every scored board"},
@@ -27,6 +31,7 @@ export const CHANGELOG = [
   {"sha":"556a1de5","date":"2026-11-29","author":"Daniel Lowe","subject":"Make Poké Center a favoriteable collection card instead of a library banner"},
   {"sha":"ac93b548","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: rebalance for the Buckshot turn rules"},
   {"sha":"94181a7b","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: 80% paralysis, Buckshot turn rules in single player"},
+  {"sha":"67d312dd","date":"2026-11-29","author":"Claude","subject":"WIP Relic Song: Johto (engine, 15 band songs tuned); lines, story, shiny note, docs still to come"},
   {"sha":"cfa580b6","date":"2026-11-29","author":"Claude","subject":"Relic Song: song rows on two lines, so a score never clips"},
   {"sha":"036cd7bd","date":"2026-11-29","author":"bassdrum4","subject":"Unify site announcements and add chat mention previews"},
   {"sha":"548acffc","date":"2026-11-29","author":"Daniel Lowe","subject":"Document Duck Life Flash hosting permission and local saves"},
