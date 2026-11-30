@@ -18,9 +18,11 @@
 // so a loss makes room again and a run of wins cannot pass the cap by losing in between.
 import { readWallet, writeWallet, mergeWallet, walletBalance, spendFrom, grantOnce } from './rewards.js';
 import { dailyDate } from '../daily.js';
-import { request, freshSession, hasIdentity, ANON_TOKEN } from './backend.js';
+import { request, freshSession, hasIdentity, getHandle, ANON_TOKEN } from './backend.js';
 import { recordBest } from './scores.js';
 import { casinoDailyNet } from './casino.js';
+import { storedBuddy } from './gacha.js';
+import { writeStored } from './store.js';
 
 export const ROULETTE = Object.freeze({
   min: 10, max: 500, dailyCap: 3000,
@@ -128,6 +130,23 @@ export async function rouletteBoard(mode) {
       games: Math.max(0, Math.trunc(Number(row.games)) || 0)
     }));
   }
+  // Story: each player's fastest clear. Double or Nothing: each player's biggest cash-out (sql/shotgun_roulette_story.sql).
+  if (mode === 'story') {
+    const rows = await request('/rest/v1/rpc/shotgun_roulette_story_top', { method: 'POST', token: ANON_TOKEN, body: {} });
+    return (Array.isArray(rows) ? rows : []).slice(0, 10).map(row => ({
+      handle: String(row.handle || '').slice(0, 40),
+      seconds: Math.max(0, Math.trunc(Number(row.seconds)) || 0),
+      clears: Math.max(0, Math.trunc(Number(row.clears)) || 0)
+    }));
+  }
+  if (mode === 'don') {
+    const rows = await request('/rest/v1/rpc/shotgun_roulette_don_top', { method: 'POST', token: ANON_TOKEN, body: {} });
+    return (Array.isArray(rows) ? rows : []).slice(0, 10).map(row => ({
+      handle: String(row.handle || '').slice(0, 40),
+      cashout: Math.max(0, Math.trunc(Number(row.cashout)) || 0),
+      rounds: Math.max(0, Math.trunc(Number(row.rounds)) || 0)
+    }));
+  }
   if (!Object.hasOwn(ROULETTE.pays, mode)) return [];
   const rows = await request('/rest/v1/rpc/shotgun_roulette_top', { method: 'POST', token: ANON_TOKEN, body: { p_mode: mode } });
   return (Array.isArray(rows) ? rows : []).slice(0, 10).map(row => ({
@@ -135,6 +154,147 @@ export async function rouletteBoard(mode) {
     coins_won: Math.trunc(Number(row.coins_won)) || 0,
     best_streak: Math.max(0, Math.trunc(Number(row.best_streak)) || 0)
   }));
+}
+
+/* ── Story Mode and Double or Nothing ─────────────────────────────────────────
+   Ledger entries, all in the wallet, so they follow the account like any spend:
+     mark:sr:story               the Story save (x), the latest one wins (v counts up)
+     sr:story:clear              the first clear's payout, once per account (x = { t, e })
+     sr:story:end:<ending>       an ending reached, which is also its title: win, nofall, stay, secret
+     spend:srd:<day>:<token>     a Double or Nothing entry bet (x = { b })
+     srd:win:<day>:<token>       its cash-out, written once (x = { r: rounds })
+   None of these match BET_ID, so neither Story nor Double or Nothing counts toward the daily cap.
+   The run's time is the hub's own clock (story-stage starts it, the next save or the end stops it),
+   never a number the frame sends. */
+export const STORY = Object.freeze({
+  // First clear: 1,500 tokens at 12 minutes or less, down a straight line to 500 at 35 minutes or more.
+  pay: Object.freeze({ most: 1500, least: 500, fast: 12 * 60, slow: 35 * 60 }),
+  // A clear faster than this is not a real run: no payout and no board.
+  minSeconds: 150,
+  // One stage's clock stops counting after this, so a tab left open does not add hours.
+  stageMaxSeconds: 30 * 60,
+  endings: Object.freeze({ win: 'Distortion Survivor', nofall: 'Never Fell', stay: 'Stays Forever', secret: 'Seat Taken' }),
+  // The flag Poké Idle reads (its easter egg chain); same storage helper and format as bored.poke-idle.roulette.v1.
+  secretKey: 'bored.shotgun.secretEnding'
+});
+export const DON_RULES = Object.freeze({ min: 10, max: 500, doubles: 4, minRoundMs: 8000 });
+const DON_ID = /^spend:srd:(\d{4}-\d{2}-\d{2}):([a-z0-9-]{6,40})$/;
+const RUN_ID = /^[a-z0-9]{6,40}$/;
+const NAME = /^[A-Z0-9]{1,12}$/;
+const STAT_KEYS = ['f', 'e', 'p', 'w', 'b'];
+
+/** Tokens for a first clear in `seconds`, in steps of 10. */
+export function storyPayout(seconds) {
+  const { most, least, fast, slow } = STORY.pay;
+  const t = Math.max(fast, Math.min(slow, Number(seconds) || 0));
+  return Math.round((most - (most - least) * (t - fast) / (slow - fast)) / 10) * 10;
+}
+
+/** A save as the frame may set it: anything else is dropped. Time (t) is the hub's and is kept apart. */
+export function cleanStorySave(raw) {
+  const x = raw && typeof raw === 'object' ? raw : {};
+  const int = (v, hi) => Math.max(0, Math.min(hi, Math.trunc(Number(v)) || 0));
+  const run = String(x.r || '');
+  if (!RUN_ID.test(run)) return null;
+  const stats = {};
+  for (const key of STAT_KEYS) stats[key] = int(x.st && x.st[key], 99999);
+  return { r: run, s: int(x.s, 3), rv: int(x.rv, 999), n: NAME.test(String(x.n || '')) ? String(x.n) : '', sec: x.sec ? 1 : 0,
+           tg: x.tg ? 1 : 0, sd: x.sd ? 1 : 0, st: stats };
+}
+
+/** What Story knows from the wallet: the save, the endings reached, and whether it was ever cleared. */
+export function storyState(wallet) {
+  const entries = mergeWallet(wallet).entries;
+  const mark = entries['mark:sr:story'];
+  const endings = Object.keys(STORY.endings).filter(key => entries['sr:story:end:' + key]);
+  const saved = mark && mark.x ? mark.x : null;
+  return { save: saved && !saved.done ? saved : null, name: saved && NAME.test(String(saved.n || '')) ? saved.n : '', taught: !!(saved && saved.tg), seq: mark ? mark.v || 0 : 0,
+           endings, cleared: !!entries['sr:story:clear'] || endings.includes('win') };
+}
+
+// The next save over the last: the latest v wins when two devices merge.
+function writeSave(wallet, x, now) {
+  const next = mergeWallet(wallet);
+  const held = next.entries['mark:sr:story'];
+  next.entries['mark:sr:story'] = { at: Math.floor(now / 1000), v: ((held && held.v) || 0) + 1, x };
+  return next;
+}
+
+/** Keep the frame's save, with the hub's time for the run: `add` seconds on top of what that run had. */
+export function saveStory(wallet, raw, { add = 0, now = Date.now() } = {}) {
+  const save = cleanStorySave(raw);
+  if (!save) return { wallet: mergeWallet(wallet), ok: false, reason: 'save' };
+  const held = storyState(wallet);
+  const before = held.save && held.save.r === save.r ? Number(held.save.t) || 0 : 0;
+  save.t = Math.min(36000, before + Math.max(0, Math.round(add)));
+  // Teaching is only for the first run: once any run has ended, it stays off.
+  if (held.taught) save.tg = 1;
+  return { wallet: writeSave(wallet, save, now), ok: true, save };
+}
+
+/**
+ * The end of a run. win/secret pay the first clear once (by the hub's time) and every ending is
+ * recorded once. The save closes, so Story starts a new run next time, with teaching off.
+ */
+export function finishStory(wallet, raw, ending, { add = 0, now = Date.now() } = {}) {
+  if (!['win', 'secret', 'stay'].includes(ending)) return { wallet: mergeWallet(wallet), ok: false, reason: 'ending' };
+  const kept = saveStory(wallet, raw, { add, now });
+  if (!kept.ok) return kept;
+  const { save } = kept;
+  if (save.s !== 3) return { wallet: mergeWallet(wallet), ok: false, reason: 'stage' };
+  let next = kept.wallet;
+  const won = ending !== 'stay', seconds = save.t;
+  const early = won && seconds < STORY.minSeconds;
+  const reached = won ? ['win', ...(save.rv === 0 ? ['nofall'] : []), ...(ending === 'secret' ? ['secret'] : [])] : ['stay'];
+  const fresh = [];
+  for (const key of reached) {
+    const id = 'sr:story:end:' + key;
+    if (next.entries[id]) continue;
+    next.entries[id] = { at: Math.floor(now / 1000), x: { t: seconds } };
+    fresh.push(key);
+  }
+  let payout = 0;
+  if (won && !early && !next.entries['sr:story:clear']) {
+    payout = storyPayout(seconds);
+    next = grantOnce(next, 'sr:story:clear', { chips: payout }, { now }).wallet;
+    next.entries['sr:story:clear'].x = { t: seconds, e: ending };
+  }
+  next = writeSave(next, { done: 1, tg: 1, r: save.r, n: save.n }, now);
+  return { wallet: next, ok: true, payout, seconds, revives: save.rv, fresh, early, ending };
+}
+
+/** Take a Double or Nothing entry bet (the bank). Not checked against, and never counted toward, the daily cap. */
+export function placeDonBet(wallet, amount, { today = dailyDate(), now = Date.now(), token } = {}) {
+  const next = mergeWallet(wallet), bet = Number(amount);
+  if (!Number.isInteger(bet) || bet < DON_RULES.min || bet > DON_RULES.max) return { wallet: next, ok: false, reason: 'range' };
+  if (!/^[a-z0-9-]{6,40}$/.test(String(token || ''))) return { wallet: next, ok: false, reason: 'token' };
+  const spent = spendFrom(next, { chips: bet }, { id: 'srd:' + today + ':' + token, now, x: { b: bet } });
+  return spent.ok ? { wallet: spent.wallet, ok: true, betId: spent.id } : { wallet: spent.wallet, ok: false, reason: 'chips' };
+}
+
+/** The bank after `rounds` survived: it doubles each round, at most DON_RULES.doubles times. */
+export const donBank = (bet, rounds) => rounds >= 1 ? bet * 2 ** Math.min(rounds, DON_RULES.doubles) : 0;
+
+/** Cash out once: the bank for the rounds the hub counted. */
+export function cashOutDon(wallet, betId, rounds, { now = Date.now() } = {}) {
+  const next = mergeWallet(wallet);
+  const match = String(betId || '').match(DON_ID), entry = match && next.entries[betId];
+  if (!entry || !entry.g || !(entry.g.chips < 0)) return { wallet: next, ok: false, reason: 'bet' };
+  if (!(rounds >= 1)) return { wallet: next, ok: false, reason: 'rounds' };
+  const bet = -entry.g.chips, payout = donBank(bet, rounds);
+  const winId = 'srd:win:' + match[1] + ':' + match[2];
+  const paid = grantOnce(next, winId, { chips: payout }, { now });
+  if (!paid.changed) return { wallet: next, ok: false, reason: 'settled' };
+  paid.wallet.entries[winId].x = { r: rounds };
+  return { wallet: paid.wallet, ok: true, bet, payout, profit: payout - bet };
+}
+
+async function postRpc(fn, body) {
+  if (!hasIdentity()) return { ok: false, reason: 'signin' };
+  const session = await freshSession();
+  if (!session) return { ok: false, reason: 'signin' };
+  await request('/rest/v1/rpc/' + fn, { method: 'POST', token: session.access_token, body });
+  return { ok: true };
 }
 
 /* ── The bridge the hub's message handler calls ───────────────────────────── */
@@ -147,6 +307,16 @@ export async function rouletteBoard(mode) {
 // the bailout and the Beginner's Package, the same claims the Collector shows.
 export function createRouletteBridge({ onChange = () => {}, claims = null, log = (...args) => console.log(...args) } = {}) {
   const open = new Map();
+  // Story's clock for the stage being played ({ run, at }), and the open Double or Nothing runs.
+  let storyClock = null;
+  const donOpen = new Map();
+  const clockSeconds = run => {
+    if (!storyClock || storyClock.run !== run) return 0;
+    const secs = Math.min(STORY.stageMaxSeconds, (Date.now() - storyClock.at) / 1000);
+    storyClock = null;
+    return secs;
+  };
+  const changed = () => { try { onChange(); } catch {} };
   const chips = () => walletBalance(readWallet()).chips || 0;
   // `coins` repeats the chip balance for a page from before chips; it is the same number.
   const status = () => {
@@ -220,6 +390,80 @@ export function createRouletteBridge({ onChange = () => {}, claims = null, log =
           .then(result => { if (!result.ok) log('Shotgun Roulette: score not posted (' + result.reason + ').'); })
           .catch(error => log('Shotgun Roulette: score not posted.', error.message));
         return { ok: !reason, reason, payout, profit, capped, streak: streak.current, best: streak.best, ...status() };
+      }
+
+      // Story: the save, the endings (titles), the gamertag and buddy for the contract and the scenes.
+      case 'story': {
+        const state = storyState(readWallet());
+        let buddy = null;
+        try { const b = storedBuddy(); if (b && Number.isInteger(b.species)) buddy = { species: b.species, shiny: !!b.shiny }; } catch {}
+        return { ok: true, ...state, titles: state.endings.map(key => STORY.endings[key]), handle: String(getHandle() || '').slice(0, 40),
+                 buddy, signedIn: hasIdentity(), ...status() };
+      }
+      // A stage starts: the hub's clock for the run runs until the next save.
+      case 'story-stage': {
+        const run = String(data.run || '');
+        if (!RUN_ID.test(run)) return { ok: false, reason: 'save' };
+        storyClock = { run, at: Date.now() };
+        return { ok: true };
+      }
+      case 'story-save': {
+        const run = data.save && String(data.save.r || '');
+        const kept = saveStory(readWallet(), data.save, { add: clockSeconds(run) });
+        if (!kept.ok) return { ok: false, reason: kept.reason };
+        writeWallet(kept.wallet);
+        changed();
+        return { ok: true, save: kept.save };
+      }
+      case 'story-end': {
+        const run = data.save && String(data.save.r || '');
+        const done = finishStory(readWallet(), data.save, data.ending, { add: clockSeconds(run) });
+        if (!done.ok) return { ok: false, reason: done.reason, ...status() };
+        writeWallet(done.wallet);
+        changed();
+        // The secret ending is shared with Poké Idle, the same way as its own Shotgun Roulette flags. Never cleared.
+        if (data.ending === 'secret') writeStored(STORY.secretKey, true);
+        if (data.ending !== 'stay' && !done.early) {
+          postRpc('submit_shotgun_roulette_story', { p_seconds: Math.round(done.seconds), p_revives: done.revives })
+            .then(result => { if (!result.ok) log('Shotgun Roulette: story time not posted (' + result.reason + ').'); })
+            .catch(error => log('Shotgun Roulette: story time not posted.', error.message));
+        }
+        const state = storyState(readWallet());
+        return { ok: true, payout: done.payout, seconds: Math.round(done.seconds), early: done.early, fresh: done.fresh.map(key => STORY.endings[key]),
+                 titles: state.endings.map(key => STORY.endings[key]), ...status() };
+      }
+
+      // Double or Nothing: the entry bet, each round as it ends, and the cash-out. Only Story's clear opens it.
+      case 'don-bet': {
+        if (!storyState(readWallet()).cleared) return { ok: false, reason: 'locked', ...status() };
+        const placed = placeDonBet(readWallet(), data.bet, { token: token() });
+        if (!placed.ok) return { ok: false, reason: placed.reason, ...status() };
+        writeWallet(placed.wallet);
+        changed();
+        donOpen.set(placed.betId, { bet: Number(data.bet), rounds: 0, last: Date.now() });
+        return { ok: true, betId: placed.betId, bank: Number(data.bet), ...status() };
+      }
+      case 'don-round': {
+        const run = donOpen.get(data.betId);
+        if (!run) return { ok: false, reason: 'bet' };
+        if (data.won !== true) { donOpen.delete(data.betId); return { ok: true, lost: true, rounds: run.rounds, bank: 0 }; }
+        if (Date.now() - run.last < DON_RULES.minRoundMs) return { ok: false, reason: 'early', rounds: run.rounds, bank: donBank(run.bet, run.rounds) };
+        run.rounds++;
+        run.last = Date.now();
+        return { ok: true, rounds: run.rounds, bank: donBank(run.bet, run.rounds) };
+      }
+      case 'don-cashout': {
+        const run = donOpen.get(data.betId);
+        if (!run) return { ok: false, reason: 'bet', ...status() };
+        const paid = cashOutDon(readWallet(), data.betId, run.rounds);
+        if (!paid.ok) return { ok: false, reason: paid.reason, ...status() };
+        donOpen.delete(data.betId);
+        writeWallet(paid.wallet);
+        changed();
+        postRpc('submit_shotgun_roulette_don', { p_bet: paid.bet, p_cashout: paid.payout, p_rounds: run.rounds })
+          .then(result => { if (!result.ok) log('Shotgun Roulette: cash-out not posted (' + result.reason + ').'); })
+          .catch(error => log('Shotgun Roulette: cash-out not posted.', error.message));
+        return { ok: true, payout: paid.payout, rounds: run.rounds, ...status() };
       }
 
       // The buddies of the players at a multiplayer table, by display name, from the public

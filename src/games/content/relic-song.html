@@ -727,6 +727,9 @@ const opts = Object.assign({ asked: 0, lesson: 0, tips: {}, sound: 1, vol: 70, o
 }
 if (!opts.tips || typeof opts.tips !== "object") opts.tips = {};
 const keepOpts = () => writeJSON(OPTS_KEY, opts);
+// The note skin is shared with the Poké Center's Locker (the arcade's equipped store, src/hub/locker.js): when the
+// arcade has one, it wins, and picking one in Options writes it back there, so the two always agree.
+try { const eq = G && G.equipped ? G.equipped() : null; if (eq && typeof eq.note === "string" && eq.note !== opts.skin) { opts.skin = eq.note; keepOpts(); } } catch {}
 // The remaster's reset: an old save goes, and the map says why, once (opts.remastered 1 until it's read, then 2).
 {
   const old = OLD_SAVES.filter(k => readJSON(k));
@@ -3356,7 +3359,7 @@ function drawOpts() {
   for (const s of SKINS) {
     const b = el("button", s.id === skin() ? "on" : "", s.ok() ? s.name : "???"); b.type = "button"; b.disabled = !s.ok();
     if (!s.ok()) locked.push(s.why);
-    b.onclick = () => { opts.skin = s.id; keepOpts(); drawOpts(); };
+    b.onclick = () => { opts.skin = s.id; keepOpts(); try { if (G && G.equip) G.equip("note", s.id); } catch {} drawOpts(); };
     box.append(b, " ");
   }
   $("#o-tips").textContent = "Reset tips";
@@ -3677,7 +3680,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     $("#me-hp").style.setProperty("--hp", TYPE_COLOR[youTypes[0]] || "#fff");
     $("#boss-hp").style.setProperty("--hp", TYPE_COLOR[boss.types[boss.types.length - 1]] || "#fff");
     const talk = leaderOf(song);
-    say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Set one in Poké Gacha.", talk ? 4000 : 1500);
+    say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Pick one in the Poké Center's Locker.", talk ? 4000 : 1500);
   }
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));

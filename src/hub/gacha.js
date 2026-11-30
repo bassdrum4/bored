@@ -34,6 +34,7 @@ import {
   mergeWallet, walletBalance, spendFrom, grantOnce, buyRegular, readWallet, writeWallet, walletTrophies, walletTrophyList, bossStreak,
   addAchievements, achievement, claimTrophies, claimDailyChips, CHIPS
 } from './rewards.js';
+import { readEquipped, TITLES } from './locker.js';
 
 // Egg tiers: 0 Common 3★, 1 Rare 4★, 2 Epic 5★, 3 Legendary 6★, 4 the banner legendary (6★).
 export const EGG_TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Banner'];
@@ -772,8 +773,12 @@ export function rewardState(wallet, today = dailyDate()) {
    within its tier.
 
    Pacing, simulated with 10-pulls, extras turned into dust and dust spent on the cheapest
-   missing species, sets paying chips as they complete: about 110 days to 1025 at 1000 chips a
-   day, 180 at 600, 360 on login chips alone.
+   missing species, sets paying chips as they complete, no wishlist: about 120 days to 1025 at
+   1000 chips a day, 400 on login chips alone (300 a day). Before COLLECTOR_SWITCH the rates
+   were COLLECTOR_OLD: one spare copy bought one missing species, so buying beat pulling and the
+   Full Dex took 67 and 221 days. Now a buy is about 4.5 spare copies of its tier, and pulls pay
+   twice the dust. Dust already held is never touched; only what the next pull, dusting or buy
+   pays or costs changes on the switch day. collectorRules(today) gives the rates for a day.
 
    Shards from dust are 40 dust each, at most 50 a week. With every shard source over 16 weeks
    (TD duplicates, the coin shop's 50, the weekly challenge's 50) and all dust going to shards,
@@ -786,9 +791,10 @@ export const COLLECTOR = Object.freeze({
   // 60 tokens a pull, 600 for ten (was 100 and 900).
   pull: 60, ten: 600, batch: 10,
   rates: [204, 44, 7, 1],
-  pullDust: [5, 10, 25, 50],
-  extra: [10, 25, 60, 150],
-  price: [10, 25, 60, 150],
+  // Dust per pull, per extra copy turned into dust, and the price of a missing species, by tier.
+  pullDust: [10, 20, 50, 120],
+  extra: [5, 10, 25, 60],
+  price: [22, 45, 110, 270],
   // "Buy all cheap missing" buys these tiers (Common, Rare), cheapest first.
   cheap: [0, 1],
   shards: { dust: 400, shards: 10, perWeek: 50 },
@@ -796,6 +802,12 @@ export const COLLECTOR = Object.freeze({
   history: 30
 });
 export const COL_TIERS = ['Common', 'Rare', 'Epic', 'Legendary'];
+// The dust rates before the switch day (the Detroit day COLLECTOR's rates start). The Collector
+// shows a notice and a dust shop banner until then, so spare copies can be dusted at the old rate.
+export const COLLECTOR_SWITCH = '2026-12-03';
+export const COLLECTOR_OLD = Object.freeze({ ...COLLECTOR, pullDust: [5, 10, 25, 50], extra: [10, 25, 60, 150], price: [10, 25, 60, 150] });
+/** The Collector's rates on a day: COLLECTOR_OLD before COLLECTOR_SWITCH, COLLECTOR from it. */
+export function collectorRules(today = dailyDate()) { return today < COLLECTOR_SWITCH ? COLLECTOR_OLD : COLLECTOR; }
 const ULTRA_BEASTS = [793, 794, 795, 796, 797, 798, 799, 803, 804, 805, 806];
 const PARADOX = [984, 985, 986, 987, 988, 989, 990, 991, 992, 993, 994, 995, 1005, 1006, 1009, 1010, 1020, 1021, 1022, 1023];
 const bstOf = row => row[2] + row[3] + row[4] + row[5] + row[6] + row[7];
@@ -909,8 +921,9 @@ export function collectorState(wallet, today = dailyDate()) {
   const counts = collectorCounts(entries), owned = new Map([...counts].map(([n, c]) => [n, c.shiny]));
   const bought = Object.keys(entries).filter(id => COL_BUY.test(id)).length;
   // Extra copies (beyond the one kept) and what turning them all into dust would pay.
+  const rules = collectorRules(today);
   let extras = 0, extraDust = 0;
-  for (const [num, c] of counts) if (c.n > 1) { extras += c.n - 1; extraDust += (c.n - 1) * COLLECTOR.extra[colTier(num)]; }
+  for (const [num, c] of counts) if (c.n > 1) { extras += c.n - 1; extraDust += (c.n - 1) * rules.extra[colTier(num)]; }
   const monday = mondayOfDay(today);
   let shardsWeek = 0;
   for (const id of Object.keys(entries)) if (id.startsWith('spend:cdust:' + monday + ':')) shardsWeek += COLLECTOR.shards.shards;
@@ -929,7 +942,9 @@ export function collectorState(wallet, today = dailyDate()) {
     history: pulls.slice(-COLLECTOR.history).reverse(),
     shop: { monday, shardsWeek, shardsLeft: Math.max(0, COLLECTOR.shards.perWeek - shardsWeek) },
     sets, badges: sets.filter(s => s.claimed).map(s => s.id),
-    active: !!entries.on, login: !!entries['chips:login:' + today]
+    active: !!entries.on, login: !!entries['chips:login:' + today],
+    // Until the switch day: the old rates still apply, and the new ones are shown beside them.
+    rates: { switchDay: COLLECTOR_SWITCH, soon: today < COLLECTOR_SWITCH, now: rules, next: COLLECTOR }
   };
 }
 
@@ -966,7 +981,7 @@ export function pullCollector(wallet, { count = 1, today = dailyDate(), now = Da
     if (!has) flags |= 1;
     else if (shiny && !hadShiny) flags |= 4;
     if (wish.has(species) && !has) flags |= 8;
-    dust += COLLECTOR.pullDust[tier];
+    dust += collectorRules(today).pullDust[tier];
     held.set(species, hadShiny || shiny);
     return [species, flags];
   });
@@ -982,7 +997,7 @@ export function buyCollectorMon(wallet, species, { today = dailyDate(), now = Da
   const state = collectorState(wallet, today);
   if (!state.active) return refuse(wallet, 'inactive');
   if (state.owned.includes(species)) return refuse(wallet, 'owned');
-  const price = COLLECTOR.price[colTier(species)];
+  const price = collectorRules(today).price[colTier(species)];
   const merged = mergeWallet(wallet);
   let slot = 0;
   while (merged.entries['spend:cbuy:' + species + (slot ? ':' + slot : '')]) slot++;
@@ -997,14 +1012,14 @@ export function buyCheapMissing(wallet, { today = dailyDate(), now = Date.now() 
   if (!state.active) return refuse(wallet, 'inactive');
   const have = new Set(state.owned), pools = colPools();
   let next = mergeWallet(wallet), dust = state.dust;
-  const bought = [];
+  const bought = [], price = collectorRules(today).price;
   for (const tier of COLLECTOR.cheap) for (const num of pools[tier]) {
-    if (have.has(num) || dust < COLLECTOR.price[tier]) continue;
+    if (have.has(num) || dust < price[tier]) continue;
     let slot = 0;
     while (next.entries['spend:cbuy:' + num + (slot ? ':' + slot : '')]) slot++;
-    const r = spendFrom(next, { dust: COLLECTOR.price[tier] }, { id: 'cbuy:' + num + (slot ? ':' + slot : ''), now, x: { cb: num } });
+    const r = spendFrom(next, { dust: price[tier] }, { id: 'cbuy:' + num + (slot ? ':' + slot : ''), now, x: { cb: num } });
     if (!r.ok) break;
-    next = r.wallet; dust -= COLLECTOR.price[tier]; bought.push(num);
+    next = r.wallet; dust -= price[tier]; bought.push(num);
   }
   if (!bought.length) return refuse(wallet, 'dust');
   const paid = claimCollectorSets(next, { today, now });
@@ -1016,9 +1031,10 @@ export function dustExtras(wallet, { species = null, today = dailyDate(), now = 
   const pairs = [...counts].filter(([num, c]) => c.n > 1 && (species == null || num === species)).map(([num, c]) => [num, c.n - 1]);
   if (!pairs.length) return refuse(wallet, 'none');
   let next = mergeWallet(wallet), dust = 0;
+  const extra = collectorRules(today).extra;
   // A few entries if there are many species, so each stays within the ledger's payload limit.
   for (let i = 0; i < pairs.length; i += 100) {
-    const part = pairs.slice(i, i + 100), gain = part.reduce((t, [num, k]) => t + k * COLLECTOR.extra[colTier(num)], 0);
+    const part = pairs.slice(i, i + 100), gain = part.reduce((t, [num, k]) => t + k * extra[colTier(num)], 0);
     next.entries['spend:cdx:' + uuid()] = { at: seconds(now), g: { dust: gain }, x: { dx: part } };
     dust += gain;
   }
@@ -1074,6 +1090,8 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     starters: STARTERS, starterGifts: STARTER_GIFTS, freeHatches: FREE_HATCHES,
     skillsOf, skillTypesOf, lineOf, stageOf, evolutionsOf,
     state: () => gachaState(readWallet(), dailyDate()),
+    // What the Poké Center's Locker has equipped (src/hub/locker.js reads the same ledger entries); read-only here.
+    equipped: () => { const eq = readEquipped(readWallet()); return { ...eq, titleName: (TITLES.find(x => x.id === eq.title) || {}).name || null }; },
     trophies: () => walletTrophies(readWallet()),
     // Every trophy, earned or not, with its progress (have / need).
     trophyList: () => walletTrophyList(readWallet()),
@@ -1109,7 +1127,8 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     cutRefund: CUT_REFUND, cutCandy: CUT_CANDY, isCut,
     // The Collector: its own machine, Full Dex, dust shop and sets, paid in casino chips.
     collector: {
-      rules: COLLECTOR, tiers: COL_TIERS, chipsPerDay: CHIPS.login, tierOf: colTier, sets: () => collectorSets(),
+      // Today's rates (the old ones until COLLECTOR_SWITCH); state().rates has both until then.
+      get rules() { return collectorRules(dailyDate()); }, tiers: COL_TIERS, chipsPerDay: CHIPS.login, tierOf: colTier, sets: () => collectorSets(),
       state: () => collectorState(readWallet(), dailyDate()),
       pull: act((w, o) => pullCollector(w, o)),
       buy: act((w, o) => buyCollectorMon(w, o.species, o)),
@@ -1159,9 +1178,9 @@ export function gachaTrophyStats(entries) {
   return { dexPct: Math.floor(100 * lines.size / ROSTER_LINES.length), epic, legend, shiny, sp };
 }
 if (typeof addAchievements === 'function' && typeof achievement === 'function') addAchievements([
-  ...[[25, 'S'], [50, 'M'], [75, 'M'], [100, 'B']].map(([n, tier]) => achievement('pg-dex-' + n, 'poke-gacha', 'Poké Gacha: Dex ' + n + '%', tier, s => s.ext.dexPct || 0, n)),
-  achievement('pg-epic', 'poke-gacha', 'Poké Gacha: first Epic', 'S', s => s.ext.epic || 0, 1),
-  achievement('pg-legend', 'poke-gacha', 'Poké Gacha: first Legendary', 'M', s => s.ext.legend || 0, 1),
-  achievement('pg-shiny', 'poke-gacha', 'Poké Gacha: first shiny', 'M', s => s.ext.shiny || 0, 1),
-  achievement('pg-sp', 'poke-gacha', 'Poké Gacha: first SP skin', 'B', s => s.ext.sp || 0, 1)
+  ...[[25, 'S'], [50, 'M'], [75, 'M'], [100, 'B']].map(([n, tier]) => achievement('pg-dex-' + n, 'poke-gacha', 'Poké TD: Dex ' + n + '%', tier, s => s.ext.dexPct || 0, n)),
+  achievement('pg-epic', 'poke-gacha', 'Poké TD: first Epic', 'S', s => s.ext.epic || 0, 1),
+  achievement('pg-legend', 'poke-gacha', 'Poké TD: first Legendary', 'M', s => s.ext.legend || 0, 1),
+  achievement('pg-shiny', 'poke-gacha', 'Poké TD: first shiny', 'M', s => s.ext.shiny || 0, 1),
+  achievement('pg-sp', 'poke-gacha', 'Poké TD: first SP skin', 'B', s => s.ext.sp || 0, 1)
 ], gachaTrophyStats);

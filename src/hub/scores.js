@@ -124,24 +124,14 @@ const LEGACY_GAMES = [
 const highScore = (id, name, unit, extra = {}) => ({
   id, name, unit, key: 'bored.high.' + id,
   ...extra,
-  read: () => readNumber(extra.key || ('bored.high.' + id))
+  read: extra.read || (() => readNumber(extra.key || ('bored.high.' + id)))
 });
 
 export const HIGH_SCORE_GAMES = [
   highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
-  highScore("thornfjord-endless", "Thornfjord: Endless", "nights", { page: "thornfjord", metric: "nights", min: 1, max: 999, when: snapshot => snapshot.nights > 0 }),
-  // Magma Storm, the same board as Shotgun Roulette's: biggest profit from one real,
-  // won game. Sandboxed too, so src/hub/magma.js posts it when it pays the win.
-  // 1,000 is a 500 bet at 3x on Hard.
-  highScore("magma-storm", "Magma Storm", "tokens", {
-    metric: "profit", min: 1, max: 1000,
-    when: snapshot => snapshot.real === true && snapshot.won === true,
-    format: value => "+" + Math.round(value).toLocaleString("en-US"),
-    logPosts: true
-  }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,
     when: snapshot => snapshot.real === true && snapshot.finished === true }),
-  highScore('squaretato', 'Squaretato', 'survival', { metric: 'score', min: 1, max: 50059999, when: snapshot => snapshot.scoreReady === true, format: value => Math.floor(value / 100000) + ' waves · D' + Math.floor(value % 100000 / 10000) + ' · ' + (value % 10000).toLocaleString('en-US') + ' kills' }),
+  highScore('squaretato', 'Squaretato', 'waves', { metric: 'score', min: 1, max: 9999, key: 'bored.high.squaretato-waves-v3', read: () => Math.max(readNumber('bored.high.squaretato-waves-v3') || 0, Math.floor((readNumber('bored.high.squaretato') || 0) / 100000)), when: snapshot => snapshot.scoreReady === true }),
   highScore("ballistic-chickens", "Ballistic Chickens", "m", { metric: "meters", when: snapshot => snapshot.finished === true }),
   // Biggest single-game profit (chips won minus the bet) from a real game that
   // was won, either mode. The game is sandboxed, so src/hub/roulette.js posts it
@@ -152,6 +142,15 @@ export const HIGH_SCORE_GAMES = [
     when: snapshot => snapshot.real === true && snapshot.won === true,
     format: value => "+" + Math.round(value).toLocaleString("en-US"),
     // Say in the console when this board posts, is refused, or has no rule yet.
+    logPosts: true
+  }),
+  // Magma Storm, the same board as Shotgun Roulette's: biggest profit from one real,
+  // won game. Sandboxed too, so src/hub/magma.js posts it when it pays the win.
+  // 1,000 is a 500 bet at 3x on Hard.
+  highScore("magma-storm", "Magma Storm", "tokens", {
+    metric: "profit", min: 1, max: 1000,
+    when: snapshot => snapshot.real === true && snapshot.won === true,
+    format: value => "+" + Math.round(value).toLocaleString("en-US"),
     logPosts: true
   }),
   // Crossword ranks the clock on the day's grid. Two archive puzzles are not
@@ -189,9 +188,9 @@ export const HIGH_SCORE_GAMES = [
   highScore("poke-idle-tower", "Poké Idle: Battle Tower", "floors", { page: "poke-idle", metric: "tower", min: 1, max: 100000, when: snapshot => snapshot.finished === true }),
   // Poké Gacha: species caught (any form owned counts once) plus every stage's best stars, out of
   // 1025 species and 75 stages x 3 stars. It counts up as the account plays, so there is no finished run.
-  highScore("poke-gacha", "Poké Gacha", "points", { metric: "score", min: 1, max: 1250, when: snapshot => snapshot.score > 0 }),
+  highScore("poke-gacha", "Poké TD", "points", { metric: "score", min: 1, max: 1250, when: snapshot => snapshot.score > 0 }),
   // Poké Gacha's weekly challenge: the highest risk total won in any week (13 is every risk at once).
-  highScore("poke-gacha-weekly", "Poké Gacha: Weekly Challenge", "risk", { page: "poke-gacha", metric: "weeklyRisk", min: 1, max: 13, when: snapshot => snapshot.weeklyRisk > 0 }),
+  highScore("poke-gacha-weekly", "Poké TD: Weekly Challenge", "risk", { page: "poke-gacha", metric: "weeklyRisk", min: 1, max: 13, when: snapshot => snapshot.weeklyRisk > 0 }),
   // A finished match against the computer ranks the winning margin, so 7–1
   // beats 7–6. Local two-player games and abandoned matches never post.
   highScore("air-hockey", "Air Hockey", "goals", {

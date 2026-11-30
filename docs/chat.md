@@ -2,6 +2,10 @@
 
 Chat is a single, public, text-only room. Guests can read, verified accounts can send. No ordinary messages are stored in Supabase. Render keeps up to 200 messages for at most 24 hours, and reconnects retrieve at most 50 messages. Restarting the server clears history. Chat subscribes only when the panel is open; it uses its own on-demand SSE/long-poll request on the existing Render service so opting out of presence does not opt a user out of chat. No WebSockets, typing indicators or media uploads. Case-insensitive @display-name mentions notify participating online accounts through their existing presence stream; the red dot clears on opening chat and read state is browser-local. No extra polling, database writes or offline delivery. The latest mention marker is bounded, in-memory, and expires after 24 hours or a server restart.
 
+## Opening hours
+
+Chat is closed every day from 7:40 AM to 3:25 PM `America/Detroit`. The Chat toggle stays visible but disabled and says when chat opens, and the panel cannot be opened meanwhile. At 3:25 PM it re-enables on its own without a reload, and it closes the panel and disables the toggle again at 7:40 AM. The schedule is `src/hub/chat-hours.js` and is enforced in the browser, so it gates the panel rather than the server; the chat server itself is unchanged.
+
 ## Deploy and enable
 
 1. Apply `scripts/site-chat.sql` to the Bored Supabase project if the migration is not already applied.

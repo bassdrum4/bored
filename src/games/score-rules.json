@@ -158,7 +158,7 @@
     "max_value": 1250
   },
   "poke-gacha-weekly": {
-    "label": "Highest risk won in a Poké Gacha weekly challenge",
+    "label": "Highest risk won in a Poké TD weekly challenge",
     "better": "high",
     "max_value": 13
   },
@@ -251,10 +251,10 @@
     "max_value": 10000000
   },
   "squaretato": {
-    "label": "Waves cleared, then Danger level, then kills (survival score)",
+    "label": "Waves cleared in one run",
     "better": "high",
     "min_value": 1,
-    "max_value": 50059999
+    "max_value": 9999
   },
   "sudoku": {
     "label": "Seconds to solve a puzzle",
@@ -286,11 +286,6 @@
     "label": "Highest campaign level won, then stars (1–15)",
     "better": "high",
     "max_value": 15
-  },
-  "thornfjord-endless": {
-    "label": "Nights survived on the standard Endless map (Normal)",
-    "better": "high",
-    "max_value": 999
   },
   "ticket-to-ride": {
     "label": "Victory points in a finished game vs CPU",

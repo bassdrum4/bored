@@ -224,3 +224,23 @@ test('the hint is spent once and the sounding follows the finished dive', async 
   assert.equal(sounding.body.dist.length, 71);
   assert.equal(sounding.body.population, 0);
 });
+
+
+test('missing upstream reveal is explained and a later retry can start', async () => {
+  const { createRevealRun } = await import('../src/games/content/krillion/reveal-run.mjs');
+  let unavailable = true, starts = 0;
+  const api = createRevealRun({ call: async path => {
+    if (path === 'today') return { date };
+    if (path.startsWith('reveal?date=')) {
+      if (unavailable) throw Object.assign(new Error('Not found'), { status: 404 });
+      return reveal;
+    }
+    if (path === 'start') { starts++; return { runId: 'test', prompts }; }
+    throw new Error('Unexpected request ' + path);
+  } });
+  await assert.rejects(api('start'), error => error.status === 404 && /Krillion\.io/.test(error.message));
+  assert.equal(starts, 0);
+  unavailable = false;
+  assert.equal((await api('start')).runId, 'test');
+  assert.equal(starts, 1);
+});

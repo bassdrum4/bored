@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ppm bench</title>
+<style>
+  body { font: 13px ui-monospace, monospace; margin: 8px; }
+  #lanes { display: flex; flex-direction: column; gap: 6px; }
+  #status { position: fixed; right: 8px; top: 8px; background: #fff; padding: 4px; }
+  iframe { transform-origin: top left; }
+</style>
+<div id="lanes"></div>
+<pre id="status">loading</pre>
+<script type="module" src="./bench.js"></script>

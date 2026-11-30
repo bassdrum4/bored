@@ -20,7 +20,9 @@ import {
 } from './hub/scores.js';
 import { pullPlayerState, pushPlayerState, cloudScoreKey } from './hub/cloud.js';
 import { readWallet, walletBalance, mergeStoredWallet, observeStoredSnapshot, activateStoredWallet } from './hub/rewards.js';
-import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, skinFile, mon as gachaMon } from './hub/gacha.js';
+import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, mon as gachaMon } from './hub/gacha.js';
+import { buddyPicture } from './hub/buddy-picture.js';
+import { readEquipped, equippedStore } from './hub/locker.js';
 import { tdBridge } from './hub/td.js';
 import { createRouletteBridge, rouletteWonOn, ROULETTE } from './hub/roulette.js';
 import { createMagmaBridge } from './hub/magma.js';
@@ -599,7 +601,7 @@ function closeGame({ force = false } = {}) {
   activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
-    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' : ''));
+    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' + pokeCenter.tabHash() : ''));
   }
   // Back on the Poké Center, its numbers are read again: the game may just have moved them.
   if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); startPokeAnalytics(); }
@@ -899,6 +901,8 @@ function activateProfile() {
 const claims = createClaims({ onChange: () => { requestCloudPush(); renderBuddy(); } });
 window.__boredGacha = { ...gachaBridge({ onChange: () => { requestCloudPush(); renderBuddy(); } }),
   claims,
+  // Poké TD's links to the Poké Center's Collection and Quests tabs: the game closes and the Center opens there.
+  openCenter: tab => { closeGame({ force: true }); navigation.navigate('poke'); pokeCenter.setTab(tab); },
   // Tower defense: battles, rewards and missions (src/hub/td.js).
   td: tdBridge({ onChange: () => requestCloudPush() }),
   relic: relicBridge({ onChange: () => requestCloudPush() }),
@@ -987,19 +991,21 @@ fetch('./' + SKIN_DIR + 'skins.json', { cache: 'no-store' })
   .then(list => { setSkins(list); renderBuddy(); })
   .catch(() => {});
 
-// The equipped buddy sits beside the player's name in the header.
+// The equipped buddy sits beside the player's name in the header: the same picture as the Poké Center's
+// trainer card (src/hub/buddy-picture.js), with the golden top hat when it's equipped.
 function renderBuddy() {
-  const img = $('#account-buddy');
-  if (!img) return;
+  const box = $('#account-buddy');
+  if (!box) return;
   const buddy = storedBuddy();
   const species = buddy && gachaMon(buddy.species);
   try { syncBuddy(); } catch {}
-  img.hidden = !species;
-  if (!species) { img.removeAttribute('src'); return; }
-  img.src = buddy.skin ? './' + SKIN_DIR + skinFile(buddy.skin, buddy.species)
-    : './games/content/pokedoku/sprites/' + (buddy.shiny ? 'shiny/' : '') + buddy.species + '.png';
-  img.alt = 'Buddy: ' + (buddy.shiny ? 'shiny ' : '') + species.name;
-  img.title = img.alt + (buddy.skin ? ' (SP)' : '');
+  box.hidden = !species;
+  if (!species) { box.replaceChildren(); return; }
+  let hat = false;
+  try { hat = readEquipped(readWallet()).hat === 'golden-top-hat' && !!readStored('bored.poke-idle.story', null)?.story?.hatOwned; } catch {}
+  const label = 'Buddy: ' + (buddy.shiny ? 'shiny ' : '') + species.name + (buddy.skin ? ' (SP)' : '');
+  box.replaceChildren(buddyPicture(buddy, { px: 30, hat }));
+  box.title = label;
 }
 
 // A signed-in player's buddy is also public on the leaderboard (set_buddy, see
@@ -1525,7 +1531,10 @@ void refreshMedals();
 initFeedback();
 initVoice();
 
-const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin') });
+// The Center's Locker and its token claim write the wallet: the account syncs and the header redraws, as after
+// any Poké Gacha action.
+const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin'), claims, gacha: () => window.__boredGacha,
+  onWalletChange: () => { requestCloudPush(); renderBuddy(); } });
 function startPokeAnalytics() {
   if (activeSlug) return;
   analytics.start('poke-center', { source: document.activeElement?.closest?.('#grid, #favorites') ? 'library' : 'other', hub: true, daily: false, external: false, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
@@ -1536,7 +1545,7 @@ window.addEventListener('bored:identity', repaintPoke);
 addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
-  onPoke: () => { pokeCenter.render({ fresh: true }); startPokeAnalytics(); },
+  onPoke: () => { pokeCenter.fromHash(); pokeCenter.render({ fresh: true }); startPokeAnalytics(); },
   onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeCenter.leave(); },
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
@@ -1611,6 +1620,12 @@ function syncGameFromHash() {
     closeGame();
   }
   navigation.syncFromHash();
+  // Back and Forward between the Poké Center's tabs (#poke/<tab>) stay on the page and switch the tab.
+  if (!activeSlug && document.body.dataset.boredView === 'poke') {
+    const before = pokeCenter.tab;
+    pokeCenter.fromHash();
+    if (pokeCenter.tab !== before) pokeCenter.render();
+  }
 }
 addEventListener('hashchange', syncGameFromHash);
 addEventListener('popstate', syncGameFromHash);

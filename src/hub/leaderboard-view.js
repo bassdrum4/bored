@@ -2,6 +2,7 @@ import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_T
 import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore } from './scores.js';
 import { dailyDate, dailyStreak } from '../daily.js';
 import { addMedal, loadMedals } from './invites.js';
+import { buddyPicture } from './buddy-picture.js';
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
 const $ = selector => document.querySelector(selector);
 function element(tag, className, text) {
@@ -315,25 +316,17 @@ function inList(handles) {
   return 'in.(' + handles.map(h => '"' + String(h).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"').join(',') + ')';
 }
 
-// The player's picture: their Poké Gacha buddy, the same art as the header's,
-// in a circle. A player with no buddy, or a sprite that fails to load (an SP
-// skin the species no longer wears falls back to the plain sprite first), gets
-// the default: their initial in an empty circle.
+// The player's picture: their Poké Gacha buddy, drawn by the same component as the
+// header's and the Poké Center's (src/hub/buddy-picture.js). A player with no buddy,
+// or a sprite that fails to load (an SP skin the species no longer wears falls back
+// to the plain sprite first), gets the default: their initial in an empty circle.
 function avatar(key, name) {
-  const box = document.createElement('span');
-  box.className = 'lb-avatar';
+  const buddy = state.buddies?.map.get(key) || null;
+  const box = buddyPicture(buddy, { px: 28, name });
+  box.classList.add('lb-avatar');
+  if (!buddy) box.classList.add('none');
   box.setAttribute('aria-hidden', 'true');
-  const initial = () => { box.replaceChildren(); box.classList.add('none'); box.textContent = (Array.from(String(name || '?').trim())[0] || '?').toUpperCase(); };
-  const buddy = state.buddies?.map.get(key);
-  if (!buddy) { initial(); return box; }
-  const plain = './games/content/pokedoku/sprites/' + (buddy.shiny ? 'shiny/' : '') + buddy.species + '.png';
-  const img = document.createElement('img');
-  img.alt = '';
-  img.decoding = 'async';
-  // SP art is one file per skin and form: sp/<skin>-<species>.png (gacha.js skinFile).
-  img.src = buddy.skin ? './games/content/poke-gacha/sp/' + buddy.skin + '-' + buddy.species + '.png' : plain;
-  img.onerror = () => { if (buddy.skin && !img.src.endsWith(plain.slice(1))) img.src = plain; else initial(); };
-  box.append(img);
+  box.removeAttribute('role'); box.removeAttribute('aria-label'); box.removeAttribute('title');
   return box;
 }
 

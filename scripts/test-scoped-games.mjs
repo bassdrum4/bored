@@ -6,6 +6,8 @@ const groups = {
   'poke-gacha': ['tests/gacha.test.cjs','tests/td.test.cjs','tests/poke-gacha.test.cjs'],
   'relic-song': ['tests/relic-song.test.cjs'],
   'shotgun-roulette': ['tests/shotgun-roulette.test.cjs','tests/shotgun-roulette-mp.test.cjs','tests/shotgun-roulette-mp-sql.test.cjs'],
+  'poke-center': ['tests/poke-center.test.cjs','tests/gacha.test.cjs','tests/td.test.cjs','tests/relic-song.test.cjs','tests/poke-gacha.test.cjs'],
+  'magma-storm': ['tests/magma-storm.test.cjs','tests/shotgun-roulette.test.cjs'],
 };
 const games = process.argv.slice(2);
 if (!games.length || games.some(game => !Object.hasOwn(groups, game))) throw new Error('Unknown or empty game scope');

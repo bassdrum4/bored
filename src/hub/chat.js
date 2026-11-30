@@ -3,6 +3,7 @@ import {showMentionToast} from './record-toast.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
+import {chatClosed,chatHoursChangeIn,CHAT_HOURS} from './chat-hours.js';
 const origin=(()=>{try{const u=new URL(PRESENCE_ORIGIN);return u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:'';}catch{return '';}})();
 const $=id=>document.getElementById(id);
 const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
@@ -10,10 +11,21 @@ if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?
 function mount(){
   let opened=false,controller=null,cursor='',mode='sse',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
+  let hoursClosed=false,hoursTimer=null;
   function paintMention(unread){
     const report=Boolean(latestReport&&latestReport!==seenReport);
-    button.classList.toggle('has-mention',unread||report);
-    button.setAttribute('aria-label',report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':'Chat');
+    button.classList.toggle('has-mention',!hoursClosed&&(unread||report));
+    const label=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':'Chat';
+    button.setAttribute('aria-label',label);
+  }
+  function syncHours(){
+    clearTimeout(hoursTimer);
+    hoursClosed=chatClosed();
+    button.hidden=false;button.disabled=hoursClosed;
+    button.title=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:'Chat';
+    if(hoursClosed&&opened)setOpen(false);
+    paintMention(latestMention!==seenMention);
+    hoursTimer=setTimeout(syncHours,chatHoursChangeIn());
   }
   function receiveReport(marker){if(typeof marker!=='string')return;latestReport=marker;paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
   function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;try{localStorage.setItem('bored.chat.report.seen.'+mentionAccount,seenReport);}catch{}paintMention(latestMention!==seenMention);}
@@ -31,6 +43,8 @@ function mount(){
     paintMention(false);
   }
   syncMentionAccount();
+  syncHours();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHours();});
   window.addEventListener('bored:chat-mention',e=>{
     syncMentionAccount();
     if(!mentionAccount||e.detail?.account!==mentionAccount||typeof e.detail.mention!=='string')return;
@@ -187,7 +201,7 @@ function mount(){
       if(enabled)void connect();else notice('Chat is disabled.');
     }catch(e){if(opened&&g===generation){notice(e.message);renderAdmin();}}
   }
-  function setOpen(value){opened=value;panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));if(!value){hideSuggestions();roster=[];}button.setAttribute('aria-expanded',String(value));if(value){clearMention();mode='sse';failures=0;void restart();}else{generation++;cancel();enabled=false;updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());button.focus();}}
+  function setOpen(value){if(value&&chatClosed())return;opened=value;panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));if(!value){hideSuggestions();roster=[];}button.setAttribute('aria-expanded',String(value));if(value){clearMention();mode='sse';failures=0;void restart();}else{generation++;cancel();enabled=false;updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());button.focus();}}
   button.hidden=false;button.addEventListener('click',()=>setOpen(!opened));close.addEventListener('click',()=>setOpen(false));
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}});
   form.addEventListener('submit',async e=>{
@@ -197,5 +211,5 @@ function mount(){
     catch(err){notice(err.message);}finally{posting=false;updateForm();if(opened)input.focus();}
   });
   window.addEventListener('bored:identity',()=>{syncMentionAccount();setRoster([]);hideSuggestions();if(opened){messages.clear();cursor='';setReply(null);void restart();}});
-  window.addEventListener('pagehide',()=>{cancel();opened=false;generation++;panel.hidden=true;button.setAttribute('aria-expanded','false');});
+  window.addEventListener('pagehide',()=>{clearTimeout(hoursTimer);cancel();opened=false;generation++;panel.hidden=true;button.setAttribute('aria-expanded','false');});
 }

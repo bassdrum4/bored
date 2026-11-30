@@ -233,7 +233,7 @@ export const STAGES = [
     after: ['Giovanni: ...Ha. Ha ha. You have beaten me.', 'Giovanni: Team Rocket is finished. I will go, and train alone, until I am worthy of a rematch.'],
     // Shown once, the first time 6-6 is cleared.
     ending: ['Team Rocket is gone from Kanto. The routes are quiet again.', 'Your squad rests. The eggs keep hatching, and the weekly challenge still runs.',
-      'Thanks for playing the Poké Gacha story.'] }
+      'Thanks for playing the Poké TD story.'] }
 ];
 /* ── Part 2: the Gym Challenge (opens after 6-6) ─────────────────────────
    Eight gym leaders, the Elite Four and a Champion, picked best-of across the regions so their
@@ -1029,12 +1029,12 @@ export function tdTrophyStats(entries) {
   return out;
 }
 if (typeof addAchievements === 'function' && typeof achievement === 'function') addAchievements([
-  ...CHAPTERS.filter(c => c.id <= 6).map(c => achievement('pg-ch' + c.id, 'poke-gacha', 'Poké Gacha: clear chapter ' + c.id, c.id === 6 ? 'B' : 'S', s => s.ext['ch' + c.id] || 0, c.stages.length)),
-  ...CHAPTERS.filter(c => c.id <= 6).map(c => achievement('pg-star' + c.id, 'poke-gacha', 'Poké Gacha: 3-star chapter ' + c.id, 'M', s => s.ext['star' + c.id] || 0, c.stages.length)),
-  achievement('pg-risk13', 'poke-gacha', 'Poké Gacha: weekly challenge at risk ' + MAX_RISK, 'B', s => s.ext.risk || 0, MAX_RISK),
-  achievement('pg-badge1', 'poke-gacha', 'Poké Gacha: first badge', 'S', s => s.ext.badges || 0, 1),
-  achievement('pg-badge4', 'poke-gacha', 'Poké Gacha: 4 badges', 'M', s => s.ext.badges || 0, 4),
-  achievement('pg-badge8', 'poke-gacha', 'Poké Gacha: all 8 badges', 'B', s => s.ext.badges || 0, 8),
-  achievement('pg-e4', 'poke-gacha', 'Poké Gacha: beat the Elite Four', 'B', s => s.ext.e4 || 0, 4),
-  achievement('pg-champion', 'poke-gacha', 'Poké Gacha: Champion', 'B', s => s.ext.champion || 0, 1)
+  ...CHAPTERS.filter(c => c.id <= 6).map(c => achievement('pg-ch' + c.id, 'poke-gacha', 'Poké TD: clear chapter ' + c.id, c.id === 6 ? 'B' : 'S', s => s.ext['ch' + c.id] || 0, c.stages.length)),
+  ...CHAPTERS.filter(c => c.id <= 6).map(c => achievement('pg-star' + c.id, 'poke-gacha', 'Poké TD: 3-star chapter ' + c.id, 'M', s => s.ext['star' + c.id] || 0, c.stages.length)),
+  achievement('pg-risk13', 'poke-gacha', 'Poké TD: weekly challenge at risk ' + MAX_RISK, 'B', s => s.ext.risk || 0, MAX_RISK),
+  achievement('pg-badge1', 'poke-gacha', 'Poké TD: first badge', 'S', s => s.ext.badges || 0, 1),
+  achievement('pg-badge4', 'poke-gacha', 'Poké TD: 4 badges', 'M', s => s.ext.badges || 0, 4),
+  achievement('pg-badge8', 'poke-gacha', 'Poké TD: all 8 badges', 'B', s => s.ext.badges || 0, 8),
+  achievement('pg-e4', 'poke-gacha', 'Poké TD: beat the Elite Four', 'B', s => s.ext.e4 || 0, 4),
+  achievement('pg-champion', 'poke-gacha', 'Poké TD: Champion', 'B', s => s.ext.champion || 0, 1)
 ], tdTrophyStats);

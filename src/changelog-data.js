@@ -2,15 +2,34 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1166,
+  "count": 1185,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a3910b80","date":"2026-11-30","author":"Codebuff","subject":"Close chat during school hours and reopen it on a timer."},
+  {"sha":"4161d412","date":"2026-11-30","author":"Codebuff","subject":"Measure points per minute by playing every scored game"},
+  {"sha":"a1c2766c","date":"2026-11-30","author":"Daniel Lowe","subject":"Explain when Krillion.io has not supplied today's answers","pr":418},
+  {"sha":"8853b49f","date":"2026-11-30","author":"Daniel Lowe","subject":"Expand Vettel scoped CI to game documentation and dedicated modules"},
+  {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
+  {"sha":"0b44c443","date":"2026-11-30","author":"Claude","subject":"Poké TD tests: its Collector and Quests tabs are links to the Poké Center"},
+  {"sha":"ebca5ab3","date":"2026-11-30","author":"Claude","subject":"Poké Center: quest rows test, whole sprites in pull results, PR 2 screenshots"},
+  {"sha":"a95f6814","date":"2026-11-30","author":"Claude","subject":"Poké Center: the Collection and Quests move in from Poké TD"},
+  {"sha":"5319683f","date":"2026-11-30","author":"Claude","subject":"Poké Gacha is now Poké TD"},
+  {"sha":"c665dad3","date":"2026-11-30","author":"Claude","subject":"Poké Center v2: screenshots for review"},
+  {"sha":"c91af9b7","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: keep the signed name for Double or Nothing, PR screenshots"},
+  {"sha":"778ec954","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: browser tests for the lobby, the stage table, the contract and the scenes"},
+  {"sha":"8bc57e8d","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: scenes through the dither pass, the ladder, Double or Nothing, boards"},
+  {"sha":"0537cb5c","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: markup and styles"},
+  {"sha":"6815d972","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: hub side of Story Mode and Double or Nothing (save, first-clear payout, titles, secret flag, cash-out, boards) and its SQL"},
+  {"sha":"4d2aa5b9","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: final story and Double or Nothing balance (Giratina 6 HP vs 5 with 3 items; the bank doubles every round)"},
+  {"sha":"0e5bab59","date":"2026-11-30","author":"Claude","subject":"Poké Center: tabs, a fuller trainer card, the Locker and the Secrets list"},
+  {"sha":"7345ce18","date":"2026-11-30","author":"Claude","subject":"Collector: new dust rates from Dec 3, with a notice and a dust shop banner until then"},
   {"sha":"c545c5a3","date":"2026-11-30","author":"Claude","subject":"Poké Idle Story: Stark Mountain, the fourth inner-circle stronghold, and two secret-ending letters"},
   {"sha":"8171c65b","date":"2026-11-30","author":"Claude","subject":"Relic Song: Sinnoh, the fourth region"},
+  {"sha":"771e4b4f","date":"2026-11-29","author":"Claude","subject":"Shotgun Roulette: story stage and Double or Nothing rules in the shared engine, with simStory and simDoN"},
   {"sha":"011f0449","date":"2026-11-29","author":"Daniel Lowe","subject":"feat: add Thornfjord campaign and endless leaderboards","pr":409},
   {"sha":"36fb27b8","date":"2026-11-29","author":"Daniel Lowe","subject":"Support Other write-in poll choices","pr":408},
   {"sha":"8a0dc4f3","date":"2026-11-29","author":"Claude","subject":"Relic Song: Hoenn, the third region"},
