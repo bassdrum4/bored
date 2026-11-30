@@ -48,6 +48,7 @@ export function mountRenderPresence(){
   let observerId='';
   let retry=0,pollFail=0,pollMode=false,controller=null,sid='',cursor='',lastCredentials=null;
   let counts=null,names=[],namesReady=false,reading=false,chatOpen=false;
+  let preferenceRetry=0,preferenceFails=0;
   const current=(id,v)=>!suspended&&owner===id&&epoch===v&&viewer()===id;
   async function account(id,action='get',args={}){
     const s=await freshSession();
@@ -62,7 +63,8 @@ export function mountRenderPresence(){
       summary.textContent=visible===false?'Appear offline':'Online';
       status.textContent=visible===false?'You are hidden. Turn online status back on in Settings to see the list.':
         paused?'Online status paused.':!endpoint?'Presence server not connected yet.':
-        pollFail>=3?'Online status is unavailable.':'Connecting…';
+        pollFail>=3?'Online status is unavailable.':
+        preferenceFails>=3?'Could not load online status.':'Connecting…';
       return;
     }
     summary.textContent=(counts.a+counts.g)+' online';
@@ -88,9 +90,17 @@ export function mountRenderPresence(){
     const old=controller;controller=null;old?.abort();
   }
   function stop(){
+    clearTimeout(preferenceRetry);preferenceRetry=0;
     cancel();notify('leave');
     sid='';cursor='';lastCredentials=null;pollFail=0;pollMode=false;
     ready=false;counts=null;names=[];namesReady=false;
+  }
+  // A single failed preference read must not strand the panel on "Connecting…".
+  function schedulePreferenceRetry(){
+    clearTimeout(preferenceRetry);preferenceRetry=0;
+    if(!owner||!eligible||suspended||saving||reading||paused||visible!==null)return;
+    const wait=Math.min(2000*2**Math.min(Math.max(preferenceFails-1,0),5),60000);
+    preferenceRetry=setTimeout(()=>{preferenceRetry=0;void refreshPreference();},wait);
   }
   function showPreference(value){
     visible=value;setting.checked=value===true;setting.disabled=!eligible||saving||value===null;
@@ -181,6 +191,7 @@ export function mountRenderPresence(){
   }
   async function refreshPreference(){
     if(!owner||!eligible||suspended||saving||reading||paused)return;
+    clearTimeout(preferenceRetry);preferenceRetry=0;
     const id=owner,v=epoch;
     if(id===GUEST){
       const value=guestVisible();showPreference(value);
@@ -191,16 +202,20 @@ export function mountRenderPresence(){
     try{
       const p=await account(id);
       if(!current(id,v)||saving)return;
+      preferenceFails=0;
       showPreference(p.visible);note.textContent=p.visible?'':'Online status is off.';
       void connect(id,v);
     }catch{
-      if(current(id,v)&&!saving){showPreference(null);note.textContent='Could not load online status.';}
+      if(current(id,v)&&!saving&&visible===null){
+        preferenceFails++;showPreference(null);note.textContent='Could not load online status.';
+        render();schedulePreferenceRetry();
+      }
     }finally{if(current(id,v))reading=false;}
   }
   function identityChanged(){
     const id=viewer();
     if(id===owner&&!suspended)return;
-    epoch++;stop();owner=id;visible=null;paused=saving=reading=false;
+    epoch++;stop();owner=id;visible=null;paused=saving=reading=false;preferenceFails=0;
     details.hidden=!eligible;details.open=false;
     setting.checked=false;setting.disabled=true;
     note.textContent=eligible?'Loading online status…':'Online status is available on the live site.';
@@ -259,6 +274,7 @@ export function mountRenderPresence(){
     if(visible===null)void refreshPreference();
     else if(visible!==null)reconnect();
   });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible===null&&!paused)void refreshPreference();});
   window.addEventListener('pagehide',()=>{suspended=true;epoch++;stop();owner=null;});
   window.addEventListener('pageshow',e=>{if(e.persisted){suspended=false;identityChanged();}});
   identityChanged();
