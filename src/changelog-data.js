@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1213,
+  "count": 1219,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -12,8 +12,14 @@ export const CHANGELOG = [
   {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
   {"sha":"5690f53d","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: the island campaign lands unscored"},
   {"sha":"756a60c2","date":"2026-11-30","author":"Claude","subject":"Prof Penguin: personal name style and grant-only SP skin for PenguinV360"},
+  {"sha":"2bbad1f6","date":"2026-11-30","author":"Daniel Lowe","subject":"Replace Basket Random with authorized GameDistribution embed"},
   {"sha":"78066f74","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: before and after screenshots for review"},
   {"sha":"64f9314d","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: a neater layout"},
+  {"sha":"3b7fceed","date":"2026-11-30","author":"Claude","subject":"Poké Center: Secrets tab screenshot for review"},
+  {"sha":"6a646b32","date":"2026-11-30","author":"Claude","subject":"Poké Center tests: the new secrets' found() checks"},
+  {"sha":"ea75e63a","date":"2026-11-30","author":"Claude","subject":"Magma Storm: the old radio finds a station, and Bare Hands"},
+  {"sha":"a37e31a1","date":"2026-11-30","author":"Claude","subject":"Poké TD: a Team Thaw grunt now and then, and Jessie & James after a Meowth clear"},
+  {"sha":"1076bfee","date":"2026-11-30","author":"Claude","subject":"Poké Center secrets: Pokédoku, Poké TD, Magma Storm and Shotgun Roulette Story"},
   {"sha":"0971101a","date":"2026-11-30","author":"bassdrum4","subject":"Raise Trackbound's career ceiling with the campaign, in the hub and the board"},
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
   {"sha":"1447a8ec","date":"2026-11-30","author":"bassdrum4","subject":"Squaretato: item cards say when another copy stops paying off"},
