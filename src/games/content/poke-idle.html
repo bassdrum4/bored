@@ -2592,10 +2592,12 @@ const ACH = [
 ];
 // Side quests in the order you'd take them on: by tier, weakest first (Tier 4 up to the Darkest Day's Tier 0), then by
 // generation. A collection goal (Plates, Zygarde Cells, Wishing Pieces) sits just before its quest; Red comes first.
+// questRank is shared with the wiki's Side quests pages (wikiQuestRank).
+const QUEST_BASE = { red: [5, 1], tower: [5, 8], wormhole: [4, 6], areazero: [4, 8], darkest: [0, 7] };
+const questRank = (id, step = 1) => { const [t, r] = QUEST[id] ? [QUEST[id].tier, QUEST[id].r] : QUEST_BASE[id] || [5, 9]; return (5 - t) * 100 + r * 10 + step; };
 {
-  const base = { red: [5, 1], wormhole: [4, 6], areazero: [4, 8], darkest: [0, 7] }, before = { zygarde100: "terminus", plates: "origin", pieces: "darkest" };
-  const place = id => QUEST[id] ? [QUEST[id].tier, QUEST[id].r] : base[id] || [5, 9];
-  const rank = a => { const [t, r] = place(before[a.id] || a.id); return (5 - t) * 100 + r * 10 + (before[a.id] ? 0 : 1); };
+  const before = { zygarde100: "terminus", plates: "origin", pieces: "darkest" };
+  const rank = a => questRank(before[a.id] || a.id, before[a.id] ? 0 : 1);
   const at = ACH.map((a, i) => a.group === "Side quests" ? i : -1).filter(i => i >= 0), sorted = at.map(i => ACH[i]).sort((a, b) => rank(a) - rank(b));
   at.forEach((i, j) => { ACH[i] = sorted[j]; });
 }
@@ -2998,7 +3000,27 @@ $("#mail").onclick = e => {
 // and the section you're reading marked as you scroll. Numbers are read from the constants above, so the text
 // can't drift from the game. Searching a name also finds Pokémon, each with an entry of its own.
 const pct = x => Math.round(x * 100) + "%";
-function wikiSections() {
+// The wiki's groups, in this order, each once. Pages keep their order inside a group, except Side quests: the order
+// you'd take them on, as in Achievements (questRank: by tier, weakest first, then by generation), with Prof Penguin's
+// Lab last. A page in a group not listed here goes after these, its group in order of first appearance.
+const WIKI_GROUPS = ["Basics", "Stats and levels", "Bosses", "Side quests", "Endgame", "Story Mode", "Items", "Megas and Gigantamax", "Collection"];
+// Side quests pages that aren't quests themselves: where each sits (a quest id and a step after it).
+const WIKI_QUEST_AT = { silver: ["red", 5], rival: ["red", 6], tower: ["tower", 5], cells: ["terminus", 0], trips: ["wormhole", 5] };
+// A tie (same tier and region) goes the way Achievements has it.
+const wikiQuestRank = id => { if (id === "final") return Infinity; const [q, k] = WIKI_QUEST_AT[id] || [id, 5], at = ACH.findIndex(a => a.id === q); return questRank(q, k) * 1000 + (at < 0 ? 999 : at); };
+function wikiOrder(secs) {
+  const groupAt = g => { const i = WIKI_GROUPS.indexOf(g); return i >= 0 ? i : WIKI_GROUPS.length + secs.findIndex(s => s.group === g); };
+  return secs.map((s, i) => ({ s, i })).sort((a, b) => groupAt(a.s.group) - groupAt(b.s.group)
+    || (a.s.group === "Side quests" ? wikiQuestRank(a.s.id) - wikiQuestRank(b.s.id) : 0) || a.i - b.i).map(x => x.s);
+}
+// Pages by group name (not by runs next to each other): [[group, pages], ...] in first-appearance order.
+function wikiGroups(secs) {
+  const by = new Map();
+  for (const s of secs) { if (!by.has(s.group)) by.set(s.group, []); by.get(s.group).push(s); }
+  return [...by];
+}
+function wikiSections() { return wikiOrder(wikiPages()); }
+function wikiPages() {
   const ballRows = BALLS.map(b => `<li>${b.name}: $${fmt(b.price)}${b.id === "master" ? " (and one from each Champion the first time), always catches" : `, catch rate × ${b.mult}${b.add ? " + " + pct(b.add) : ""}`}</li>`).join("");
   return [
     { id: "idea", group: "Basics", title: "The idea", html: `<p>Your party of up to 6 fights wild Pokémon on its own. You build the team, catch what you beat, train up, take 36 gyms and 9 Champions across nine regions, and fill the Pokédex.</p>` },
@@ -3041,7 +3063,7 @@ function wikiSections() {
       <p><b>The break</b>: then your party is free for ${FINAL_BREAK}s. Load a saved team in Party & Box, or press Start phase 2.</p>
       <p><b>Phase 2</b>: his real team, picked against the party you bring when the break ends. Giratina in its Origin Forme leads, unless 3 or more of your party hit it 2× or harder. Then Tier 1 to 3 Pokémon your party hurts least (one Mega and one Gigantamax at most; his Arceus takes whichever Plate suits him), and last his own Mega Empoleon (Water/Steel, Tier 0, HP ${PROF_EMPOLEON.hp}, Def and Sp. Def ${PROF_EMPOLEON.def}). It's set so the best six of every tier, counting every matchup as even, only just win: cover many types so he can't counter all of you.</p>
       <p>Win the first time for his Mega Empoleon, a special edition (SP) of Empoleon: Water/Steel, Tier 1, total ${SPECIALS[PROF_SP].bst}. It's a permanent Mega: no Mega Stone, and it doesn't take your Mega slot. He also leaves you a letter, and the title screen remembers the day you beat the game.</p>` },
-    ...(HOF_READY ? [{ id: "hof", group: "Side quests", title: "Hall of Fame", html: `<p>Once you've beaten Prof Penguin, the Hall of Fame opens right under his Lab in every list. ${RIVAL_NAME}, the first trainer ever to graduate, waits there with ${HOF_TEAM().map(f => f.name).join(", ")}, in one gauntlet at your level cap, no ticket.</p>
+    ...(HOF_READY ? [{ id: "hof", group: "Endgame", title: "Hall of Fame", html: `<p>Once you've beaten Prof Penguin, the Hall of Fame opens right under his Lab in every list. ${RIVAL_NAME}, the first trainer ever to graduate, waits there with ${HOF_TEAM().map(f => f.name).join(", ")}, in one gauntlet at your level cap, no ticket.</p>
       <p>The ace is a Mega Hydrapple nobody else has: ${HOF_ACE.types.join("/")}, HP ${HOF_ACE.hp}, Attack ${HOF_ACE.atk}, Defense ${HOF_ACE.def}, Sp. Atk ${HOF_ACE.spa}, Sp. Def ${HOF_ACE.spd}, Speed ${HOF_ACE.spe} (${HOF_ACE.bst}). Gigantamax Sandaconda has a Gigantamax's doubled HP.</p>
       <p>It's set the way Prof Penguin's phase 2 is: the best six of every tier (Eternamax, one Mega, one Gigantamax), with every matchup counted as 1×, at the cap with a quarter of your Protein, would need ${pct(HOF_USE)} of the clock idling, where his phase 2 needs ${pct(FINAL_USE)}. It's harder than his phase 2: you know the team ahead, so bring one built on its weaknesses (Ice hits half of it four times over). Even the best of those, with a quarter of your Protein, only just wins idling; more Protein or a few taps give you room.</p>
       <p>Win the first time for the SP Mega Hydrapple: ${SPECIALS[HOF_SP].types.join("/")}, Tier 2, total ${SPECIALS[HOF_SP].bst}, a permanent Mega that doesn't take your Mega slot. A prestige resets the Hall of Fame; the SP comes with you.</p>` }] : []),
@@ -3072,7 +3094,7 @@ function wikiSections() {
       <ul>${RIVALS.map(x => `<li><b>${REGIONS[x.r].name}</b> (after ${REGIONS[x.r].champ}): ${x.team.map(m => m.name).join(", ")}, at Lv ${Math.min(100, champLevel(x.r) + CAP_OVER)}.</li>`).join("")}</ul>
       <p>Each one uses that Champion's rules: your party is held to the Champion's level cap, the clock starts at ${CHAMP_TIME}s and moves with the team's Attack and Speed (−20% to +20%) and your party's bulk, and the fight is set against the best six that region offers. It's a little harder: that team, with a quarter of your Protein (see Tiers), needs ${pct(RIVAL_USE)} of the clock idling where a Champion needs ${pct(BOSS_USE)}. A little more Protein, or a few taps, makes up the difference.</p>
       <p>The first win of each pays ${RIVAL_PAY}× a Champion's base pay (a Champion's first win pays 30×), and the Galar fight a Master Ball too. A letter from ${RIVAL_NAME} follows each one. Rematches pay what a Champion rematch does. Each is an achievement in the Rival group. A prestige resets the fights, so the first-win prizes come again.</p>` },
-    { id: "prestige", group: "Side quests", title: "Prestige", html: `<p>Once you've beaten Prof Penguin, the title screen's save card has a Prestige button. It asks first, with the list below. Prestige starts your journey over from Kanto Route 1 with a new starter, for bonuses that last. One prestige for each win over Prof Penguin, so beat him again to go again.</p>
+    { id: "prestige", group: "Endgame", title: "Prestige", html: `<p>Once you've beaten Prof Penguin, the title screen's save card has a Prestige button. It asks first, with the list below. Prestige starts your journey over from Kanto Route 1 with a new starter, for bonuses that last. One prestige for each win over Prof Penguin, so beat him again to go again.</p>
       <p><b>Bonuses</b>: XP ×${PRESTIGE_XP} from Prestige 1 on. Shinies ×2 a prestige, up to ×${PRESTIGE_SHINY_MAX}: 1 in 4096, then ${[1, 2, 3].map(p => "1 in " + 4096 / prestigeShiny(p)).join(", ")}. The Shiny Charm's ×3 stacks on top once you win it again: at P3, 3 in 512. Your prestige shows as P1, P2 ... on the title screen, its save card and the Party header.</p>
       <p><b>Resets</b>: ${PRESTIGE_RESETS.join("; ")}.</p>
       <p><b>Stays</b>: ${PRESTIGE_STAYS.join("; ")}.</p>
@@ -3204,11 +3226,8 @@ function wikiList() {
     return;
   }
   const { secs, mons } = wikiMatches(wikiQuery.guide);
-  let html = "", group = null;
-  for (const s of secs) {
-    if (s.group !== group) { group = s.group; html += `<div class="wiki-label">${esc(group)}</div>`; }
-    html += `<button class="wiki-link${s.id === wikiCur ? " on" : ""}" type="button" data-wiki="${s.id}">${esc(s.title)}</button>`;
-  }
+  let html = "";
+  for (const [group, pages] of wikiGroups(secs)) html += `<div class="wiki-label">${esc(group)}</div>` + pages.map(s => `<button class="wiki-link${s.id === wikiCur ? " on" : ""}" type="button" data-wiki="${s.id}">${esc(s.title)}</button>`).join("");
   if (mons.length) html += `<div class="wiki-label">In the Pokédex</div>` + mons.map(m => `<button class="wiki-link" type="button" data-wpk="${m.num}">${esc(m.name)}</button>`).join("");
   $("#wiki-list").innerHTML = html || '<p class="wiki-none">Nothing in the wiki mentions that.</p>';
 }
@@ -3226,11 +3245,8 @@ function renderWiki() {
     return;
   }
   const secs = wikiSections();
-  let text = "", group = null;
-  for (const s of secs) {
-    if (s.group !== group) { group = s.group; text += `<h2>${esc(group)}</h2>`; }
-    text += `<section class="wiki-sec" id="wiki-${s.id}"><h3 tabindex="-1">${esc(s.title)}</h3>${s.html}</section>`;
-  }
+  let text = "";
+  for (const [group, pages] of wikiGroups(secs)) text += `<h2>${esc(group)}</h2>` + pages.map(s => `<section class="wiki-sec" id="wiki-${s.id}"><h3 tabindex="-1">${esc(s.title)}</h3>${s.html}</section>`).join("");
   $("#wiki-text").innerHTML = text;
   if (!wikiCur) wikiCur = secs[0].id;
   wikiList();

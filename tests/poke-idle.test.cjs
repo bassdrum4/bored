@@ -1955,3 +1955,41 @@ test('Year 3, Stark Mountain: the fourth stronghold measured beside the others, 
   assert.deepEqual(got.classic, { den: true, quest: false, secrets: 0, look: null }, 'Classic is unchanged');
   assert.deepEqual(errors, []);
 });
+
+// The wiki's contents: one heading per group, in a fixed order, in Classic, in Story and with the Hall of Fame on.
+const wikiNav = () => {
+  const read = () => {
+    wikiMode = 'guide'; wikiQuery.guide = ''; openTab('wiki'); renderWiki();
+    const labels = [...document.querySelectorAll('#wiki-list .wiki-label')].map(x => x.textContent);
+    const heads = [...document.querySelectorAll('#wiki-text > h2')].map(x => x.textContent);
+    const pages = wikiSections(), side = pages.filter(s => s.group === 'Side quests').map(s => s.id);
+    return { labels, heads, groupOf: Object.fromEntries(pages.map(s => [s.id, s.group])), side,
+      // The side quests the wiki and Achievements share, in each one's order.
+      shared: { wiki: side.filter(id => ACH.some(a => a.id === id && a.group === 'Side quests')), ach: ACH.filter(a => a.group === 'Side quests' && side.includes(a.id)).map(a => a.id) },
+      rivals: pages.filter(s => s.id === 'rival').length, order: WIKI_GROUPS };
+  };
+  useSlot(KEY); S = S || fresh(); const classic = read();
+  useSlot(TEST_STORY_KEY, testStoryAccount()); const story = read();
+  return { classic, story };
+};
+for (const hof of [false, true]) test(`the wiki's contents: each group once, in a fixed order; Side quests in the Achievements order with Prof Penguin's Lab last; Prestige under Endgame${hof ? ' (Hall of Fame on)' : ''}`, async t => {
+  const { tab, errors } = await openIdle(t, '2026-11-30', { hof });
+  const got = await tab.evaluate(`(${wikiNav})()`);
+  for (const [mode, v] of Object.entries(got)) {
+    assert.equal(new Set(v.labels).size, v.labels.length, `${mode}: a group heading repeats in the nav: ${v.labels.join(' | ')}`);
+    assert.equal(new Set(v.heads).size, v.heads.length, `${mode}: a group heading repeats on the page: ${v.heads.join(' | ')}`);
+    assert.deepEqual(v.heads, v.labels, `${mode}: the page and the nav agree`);
+    const known = v.labels.filter(g => v.order.includes(g));
+    assert.deepEqual(known, v.order.filter(g => known.includes(g)), `${mode}: groups in the fixed order`);
+    assert.equal(v.side.at(-1), 'final', `${mode}: Prof Penguin's Lab is last in Side quests`);
+    assert.deepEqual(v.side.slice(0, 2), ['silver', 'rival'], `${mode}: Mt. Silver, then the rival`);
+    assert.deepEqual(v.shared.wiki, v.shared.ach, `${mode}: the shared side quests are in the Achievements order`);
+    assert.equal(v.rivals, 1);
+    assert.equal(v.groupOf.prestige, 'Endgame');
+    assert.equal(v.groupOf.tiers, 'Bosses');
+    assert.equal(v.groupOf.hof, hof ? 'Endgame' : undefined);
+    assert.ok(v.side.indexOf('cells') === v.side.indexOf('terminus') - 1, `${mode}: Zygarde Cells just before Terminus Cave`);
+  }
+  assert.ok(got.story.labels.includes('Story Mode') && got.classic.labels.includes('Story Mode'));
+  assert.deepEqual(errors, []);
+});
