@@ -16,6 +16,7 @@ import { dailyDate } from '../daily.js';
 import { request, freshSession, hasIdentity, ANON_TOKEN } from './backend.js';
 import { recordBest } from './scores.js';
 import { casinoDailyNet, CASINO_CAP } from './casino.js';
+import { readStored, writeStored } from './store.js';
 
 export const MAGMA = Object.freeze({
   min: 10, max: 500, dailyCap: CASINO_CAP,
@@ -24,6 +25,7 @@ export const MAGMA = Object.freeze({
   // minutes; the fastest possible one (every card a redraw into your shrine) is still over a minute of animation.
   minGameMs: 60000
 });
+const MENU_KEY = 'bored.magma-storm.menu';
 const BET_ID = /^spend:ms:(\d{4}-\d{2}-\d{2}):(normal|hard):([a-z0-9-]{6,40})$/;
 const betUnit = entry => entry && entry.g ? (entry.g.chips < 0 ? 'chips' : entry.g.coins < 0 ? 'coins' : null) : null;
 
@@ -174,6 +176,13 @@ export function createMagmaBridge({ onChange = () => {}, claims = null, log = (.
           .then(result => { if (!result.ok) log('Magma Storm: score not posted (' + result.reason + ').'); })
           .catch(error => log('Magma Storm: score not posted.', error.message));
         return { ok: !reason, reason, payout, profit, capped, streak: streak.current, best: streak.best, ...status() };
+      }
+
+      // The menu's last door (Quick Play or Story), kept here because the sandboxed frame has no storage.
+      case 'menu': {
+        if (data.last === 'quick' || data.last === 'story') writeStored(MENU_KEY, data.last);
+        const last = readStored(MENU_KEY, null);
+        return { ok: true, last: last === 'quick' || last === 'story' ? last : null };
       }
 
       case 'board':
