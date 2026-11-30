@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1221,
+  "count": 1222,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"cbfd4f02","date":"2026-11-30","author":"bassdrum4","subject":"Add six arcade games and a two-day launch shelf"},
   {"sha":"05a59f66","date":"2026-11-30","author":"bassdrum4","subject":"Keep Iron Tide's pilot in the Bored account, not a second one"},
   {"sha":"123ed2e6","date":"2026-11-30","author":"bassdrum4","subject":"Cover the Poké Center's card in the trusted scope and guard the SP grant"},
   {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
