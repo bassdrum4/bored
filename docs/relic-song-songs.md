@@ -193,6 +193,13 @@ lead:   d5 - g5 - a5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - g5 - a5 - | b5 - a5
 chords: G Em C D            key: G
 ```
 
+**Sinnoh's verse** (the old myth Cynthia knows, of a song older than Sinnoh):
+
+```
+lead:   e5 - a5 - b5 - c6 - | b5 - a5 - e5 - - - | f5 - a5 - c6 - b5 - | a5 - g#5 - - - . .
+chords: Am Em F E           key: Am
+```
+
 For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
 It stays there until all nine regions are in.
 
@@ -557,7 +564,7 @@ Fill in:
      after a win (the results). Keep them short and in character.
    - **Gym numbers:** a gym's index is its badge's number (`save.badges[i]`, and the ledger's
      `rt:badge:<i>`). Kanto is 0-3; 4 is the finale's flag, never a gym (a `null` in `GYMS`); Johto
-     is 5-8, Hoenn 9-12; the next region continues from 13. The hub pays badges 0-39.
+     is 5-8, Hoenn 9-12, Sinnoh 13-16; the next region continues from 17. The hub pays badges 0-39.
 3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion.
    - The champion has `champion: true`, `place`, `foe` (the boss sprite and its types), and
      `before`/`after` lines (see Champion Blue and Lance).
@@ -657,6 +664,33 @@ Johto pays 915 tokens for its story on EZ, and 5,540 for 100% of it.
   kick and snare, all gold. EZ 3, HD 9, IN 11.
 
 Hoenn pays 920 tokens for its story on EZ, and 6,090 for 100% of it.
+
+**Sinnoh** (opens after Champion Steven). Gyms 13-16.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Fantina (Ghost) | 1 / 3, 1 / 4 | Mismagius Seance 3 / 6 / 11 | fades in and out of the dark; slow sways on EZ/HD with no flips, notes from both sides on IN |
+| Byron (Steel) | 1 / 5, 3 / 6 | Bastiodon Bulwark 3 / 7 / 10 | a wall that barely moves: exact quarter turns, notes slamming in from both sides |
+| Candice (Ice) | 3 / 6, 4 / 7 | Froslass Whiteout 4 / 7 / 11 | long frictionless glides, sudden freezes, a brief vanishing |
+| Volkner (Electric) | 3 / 7, 4 / 9 | Electivire Overcharge 3 / 10 / 12 | zaps and teleports, then the lighthouse: one slow sweep all the way round |
+
+- **Hearthome Waltz** is in 3/4: Fantina is a dancer, a nod to Meloetta's Pirouette.
+- **Champion Cynthia**, "Garchomp's Descent", is 5 / 10 / 13 / 14. Her sections are each a Sinnoh gym's
+  band. Her line has spins with Dragon Rush (the notes crawl, then surge in), two flips, ground slams
+  that shake, and a second line.
+- **The Ice voices** have band versions (`bellband`, `chimeband`) that ring and die sooner, so the arp
+  and bass between them are heard.
+
+**Sinnoh's hidden tracks:**
+- **Grid:** finish a daily Pokédoku (its own day's summary, `bored.pokedoku.sum-<date>-doku`). Nine
+  beats a bar (`bar: 9`), its drums in threes, and its own break verse in 9. On the line it teleports
+  every three beats from square to square of a 3x3 grid. EZ 3, HD 7, IN 11.
+- **The Thaw:** clear Year 3 of Poké Idle's Story. It starts frozen and slow, half notes on Ice's
+  bells, and thaws as it goes (Water, then Fire), its notes getting faster. Frost covers the playfield
+  (`#frost`) and melts as you hit: it's gone after half the song's judgments and comes back a little
+  on a miss. The tempo itself stays the same. EZ 4, HD 7, IN 10.
+
+Sinnoh pays 925 tokens for its story on EZ, and 6,195 for 100% of it.
 
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
