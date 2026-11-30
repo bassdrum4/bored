@@ -4,6 +4,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "iron-tide": info('10–30 min', 'Focused', ['Mouse', 'Keyboard']),
   "magma-storm": info('5–15 min', 'Competitive', ['Mouse', 'Keyboard']),
   "thornfjord": info("10–30 min", "Focused", ["Keyboard", "Mouse", "Touch"]),
   "duck-life": info("10–30 min", "Focused", ["Keyboard", "Mouse"]),

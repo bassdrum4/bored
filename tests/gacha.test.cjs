@@ -419,6 +419,33 @@ test('SP skins exist only for listed species: no list, no SP roll and nothing to
   assert.equal(buySp(fund(egg.wallet, { shards: 300 }), 'anything', opts()).reason, 'unknown');
 });
 
+test('a grant-only skin never rolls or sells, and a cfg:grant:sp entry unlocks it for that line', () => {
+  const first = eggPools()[0][0];
+  assert.equal(gacha.setSkins([{ id: 'granted', species: first, name: 'Granted', grant: true }]), 1);
+  assert.equal(gacha.skinList()[0].grant, true);
+  let wallet = fresh({ regular: 1, waves: 0 });
+  wallet = pull(wallet, { machine: 'shiny', rand: always(0.001) }).wallet;
+  const hatched = hatchReady(fund(wallet, { waves: 10 }), opts({ rand: always(0.001) }));
+  assert.equal(hatched.hatched[0].species, first);
+  assert.equal(hatched.hatched[0].sp, null, 'Shiny UP never rolls a grant-only skin');
+  assert.equal(buySp(fund(hatched.wallet, { shards: 300 }), 'granted', opts()).reason, 'unknown', 'the shard shop never sells it');
+  // A spend naming it does not unlock it; only the grant entry does.
+  const forged = mergeWallet(hatched.wallet);
+  forged.entries['spend:forged'] = { at: 9, x: { sp: 'granted' } };
+  assert.deepEqual(gachaState(mergeWallet(forged), TODAY).lines[first].skins, []);
+  const given = mergeWallet(hatched.wallet);
+  given.entries['cfg:grant:sp:granted'] = { at: 9, x: { sp: 'granted' } };
+  const state = gachaState(mergeWallet(given), TODAY);
+  assert.deepEqual(state.granted, ['granted']);
+  assert.deepEqual(state.lines[first].skins, ['granted']);
+  assert.deepEqual(walletBalance(mergeWallet(given)), walletBalance(hatched.wallet), 'the grant pays nothing');
+  const worn = setBuddy(mergeWallet(given), first, opts({ skin: 'granted' }));
+  assert.equal(worn.ok, true);
+  assert.equal(gachaState(worn.wallet, TODAY).buddy.skin, 'granted');
+  assert.equal(setBuddy(hatched.wallet, first, opts({ skin: 'granted' })).reason, 'locked', 'not without the grant');
+  gacha.setSkins([]);
+});
+
 test('a listed skin rolls on Shiny UP only for its species, and the shard shop sells it', () => {
   const first = eggPools()[0][0];
   assert.equal(gacha.setSkins([{ id: 'test-skin', species: first, name: 'Test' }, { id: 'Bad Id', species: 1, name: 'x' }, { id: 'nobody', species: 99999, name: 'x' }]), 1,

@@ -2,13 +2,18 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1206,
+  "count": 1213,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
+  {"sha":"5690f53d","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: the island campaign lands unscored"},
+  {"sha":"756a60c2","date":"2026-11-30","author":"Claude","subject":"Prof Penguin: personal name style and grant-only SP skin for PenguinV360"},
+  {"sha":"78066f74","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: before and after screenshots for review"},
+  {"sha":"64f9314d","date":"2026-11-30","author":"Claude","subject":"Poké Center Locker: a neater layout"},
   {"sha":"0971101a","date":"2026-11-30","author":"bassdrum4","subject":"Raise Trackbound's career ceiling with the campaign, in the hub and the board"},
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
   {"sha":"1447a8ec","date":"2026-11-30","author":"bassdrum4","subject":"Squaretato: item cards say when another copy stops paying off"},
@@ -16,9 +21,11 @@ export const CHANGELOG = [
   {"sha":"d4071601","date":"2026-11-30","author":"Claude","subject":"Poké Idle wiki: each group once, in a fixed order"},
   {"sha":"5611c059","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: a real 3D chair, and one item line per side per load"},
   {"sha":"1bae16ef","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: opponent names, the watcher, a 3D chair"},
+  {"sha":"6bf938b0","date":"2026-11-30","author":"Claude","subject":"Magma Storm Story: name the opponent, not Heatran, on the locker plaque, the Will-O-Wisp tip and the room label"},
   {"sha":"66bacacf","date":"2026-11-30","author":"bassdrum4","subject":"Read Krillion's daily answers from the public mirror"},
   {"sha":"1318cee6","date":"2026-11-30","author":"Codebuff","subject":"Resume a saved Duck Life 3 duck instead of replaying the intro."},
   {"sha":"86158410","date":"2026-11-30","author":"Codebuff","subject":"Show the Duck Life launcher on its card and only claim progress the games wrote."},
+  {"sha":"68ac60ab","date":"2026-11-30","author":"Claude","subject":"Magma Storm: Story Mode and Double-Down"},
   {"sha":"0938197c","date":"2026-11-30","author":"Claude","subject":"fix(relic-song): line holds never break, line notes never overlap"},
   {"sha":"b62d6f8a","date":"2026-11-30","author":"Claude","subject":"Magma Storm: split the menu into Quick Play and Story"},
   {"sha":"b8da8ddc","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: split the menu into Quick Play and Story"},

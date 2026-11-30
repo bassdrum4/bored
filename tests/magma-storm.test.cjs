@@ -12,9 +12,16 @@ const start = page.indexOf('const MagmaRules = (function () {');
 const end = page.indexOf('\n})();', start);
 assert.ok(start > 0 && end > start, 'the page carries the MagmaRules block');
 const Rules = new Function(page.slice(start, end + 6) + '\nreturn MagmaRules;')();
+const html = text => page.includes(text);
 
-// A small seeded generator so every test game is the same each run.
-const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
+// A seeded generator (mulberry32) so every test game is the same each run. Nearby seeds still give
+// unrelated sequences, which a plain Lehmer generator does not for small seeds.
+const seeded = seed => () => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 
 test('the deck and board are laid out as the rules say', () => {
   const g = Rules.newGame({ rng: seeded(3) });
@@ -122,6 +129,79 @@ test('every simulated game ends with a winner, and the win rates sit in their ta
   assert.ok(hard > 23.5 && hard < 31.5, 'Hard ' + hard.toFixed(1) + '%');
 });
 
+/* ── Story's rules ── */
+test('a 5x5 Story board: shrines two rows from the center, the rest of the deck in the graveyard', () => {
+  const g = Rules.newGame({ rng: seeded(21), deck: { n: 5, item: 12, redraw: 6, plain: 7 } });
+  assert.equal(g.cells.length, 25);
+  assert.deepEqual(g.shrine, [4 * 5 + 2, 2]);
+  assert.equal(g.grave.length, 2, '25 cards + 2 shrines: 23 on the board, 2 in the graveyard');
+  assert.deepEqual(Rules.legal(g, 0), [12], 'the opening flip is still the center');
+});
+
+test('Slugma never uses an item, and Story I has no item cards at all', () => {
+  for (let k = 0; k < 200; k++) {
+    const g = Rules.playOut(Rules.newGame({ rng: seeded(300 + k), deck: { n: 5, item: 0, redraw: 6, plain: 19 }, ai: 'dumb', foeItems: 0 }));
+    assert.equal(g.over, true);
+    assert.equal(g.s[1].used, 0);
+    assert.equal(g.s[0].gained + g.s[1].gained, 0);
+  }
+});
+
+test('Flame Body runs the fire one card along the middle row after Magcargo burns there', () => {
+  const g = Rules.newGame({ rng: seeded(23), deck: { n: 5, item: 0, redraw: 0, plain: 25 }, gimmick: 'flamebody', foeItems: 0 });
+  g.cells[12].burned = true;
+  Rules.startTurn(g, 1);
+  assert.ok(Rules.flip(g, 1, 11, false));
+  const spread = g.events.find(e => e.k === 'flamebody');
+  assert.ok(spread, 'a Flame Body event');
+  assert.equal(spread.i, 10, 'the only unburned neighbour in the row');
+  assert.equal(g.cells[10].burned, true);
+  // Off the middle row: nothing extra.
+  const before = g.cells.filter(c => c.burned).length;
+  g.events.length = 0; g.pending = 1; g.phase = 'items';
+  assert.ok(Rules.flip(g, 1, 7, false));
+  assert.equal(g.cells.filter(c => c.burned).length, before + 1);
+});
+
+test('Thief takes one item from your lockers, once a game', () => {
+  const g = Rules.newGame({ rng: seeded(29), gimmick: 'thief', foeItems: 0, youItems: ['wisp', 'cut', 'scope'] });
+  assert.deepEqual(g.s[0].items, ['wisp', 'cut', 'scope'], 'Story carries your lockers in');
+  assert.equal(Rules.thiefWants(g), true);
+  assert.equal(Rules.steal(g), true);
+  assert.equal(g.s[0].items.length, 2);
+  assert.equal(g.s[1].items.length, 1);
+  assert.equal(Rules.thiefWants(g), false);
+  assert.equal(Rules.steal(g), false);
+});
+
+test('Story IV: no Water Gun is ever drawn, and carried ones are gone', () => {
+  for (let k = 0; k < 150; k++) {
+    const g = Rules.newGame({ rng: seeded(700 + k), noWater: true, foeItems: 2, youItems: ['water', 'cut', 'water'] });
+    assert.deepEqual(g.s[0].items, ['cut']);
+    Rules.playOut(g);
+    for (const s of g.s) assert.ok(!s.items.includes('water'));
+  }
+});
+
+// Each stage alone, with empty lockers. A real run carries items in, which lifts III and IV to ~59% and ~42%
+// (simMagmaStory); alone they sit at ~85%, ~66%, ~51%, ~38%.
+test('the Story stages, each played alone, sit near their measured rates', () => {
+  const page = { STAGES: [
+    { deck: { n: 5, item: 0, redraw: 6, plain: 19 }, ai: 'dumb', waste: 0.4, foeItems: 0 },
+    { deck: { n: 5, item: 12, redraw: 6, plain: 7 }, gimmick: 'flamebody', slip: 0.7, foeItems: 0 },
+    { gimmick: 'thief', slip: 0.5, foeItems: 0 },
+    { noWater: true, foeItems: 2, slip: 0.1 }] };
+  // The page's own STAGES must say the same.
+  assert.ok(page.STAGES.every(st => html(JSON.stringify(st.deck || {}).slice(1, -1).replace(/"/g, '').replace(/:/g, ': ').replace(/,/g, ', ')) || !st.deck));
+  const bands = [[81, 90], [61, 71], [46, 57], [33, 43]], rate = [];
+  page.STAGES.forEach((st, k) => {
+    let won = 0; const games = 1500;
+    for (let n = 0; n < games; n++) if (Rules.playOut(Rules.newGame({ ...st, rng: seeded(5000 + k * 7919 + n * 13) })).winner === 0) won++;
+    rate.push(won / games * 100);
+    assert.ok(rate[k] > bands[k][0] && rate[k] < bands[k][1], 'stage ' + (k + 1) + ': ' + rate[k].toFixed(1) + '%');
+  });
+});
+
 /* ── The hub: the ledger and the shared cap ── */
 function moduleUnderTest(file, names, injections = {}) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -135,8 +215,11 @@ const rewards = moduleUnderTest('src/hub/rewards.js',
   ['mergeWallet', 'walletBalance', 'spendFrom', 'grantOnce', 'readWallet', 'writeWallet'],
   { ...daily, readStored: () => null, writeStored: () => true, readStoredPrefix: () => ({}) });
 const casino = moduleUnderTest('src/hub/casino.js', ['casinoDailyNet', 'CASINO_CAP', 'CASINO_GAMES'], rewards);
-const hubStubs = { request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false };
-const magma = moduleUnderTest('src/hub/magma.js', ['MAGMA', 'magmaGames', 'magmaStreak', 'placeMagmaBet', 'settleMagmaWin'], { ...daily, ...rewards, ...casino, ...hubStubs });
+const hubStubs = { request: async () => [], freshSession: async () => null, hasIdentity: () => false, getHandle: () => '', ANON_TOKEN: 'anon', recordBest: () => false,
+  readStored: () => null, writeStored: () => true, storedBuddy: () => null };
+const magma = moduleUnderTest('src/hub/magma.js', ['MAGMA', 'magmaGames', 'magmaStreak', 'placeMagmaBet', 'settleMagmaWin',
+  'STORY', 'DD_RULES', 'storyPayout', 'cleanStorySave', 'storyState', 'saveStory', 'finishStory', 'placeDdBet', 'ddBank', 'cashOutDd'],
+  { ...daily, ...rewards, ...casino, ...hubStubs });
 const roulette = moduleUnderTest('src/hub/roulette.js', ['placeRouletteBet', 'settleRouletteWin', 'rouletteWonOn'], { ...daily, ...rewards, ...casino, ...hubStubs });
 
 const DAY = '2026-11-30';
@@ -200,6 +283,51 @@ test('a win is trimmed to the shared room left, and other ledger ids never count
   assert.equal(casino.casinoDailyNet(dd, DAY), 3000);
 });
 
+test('Story pays its first clear once, by the hub\'s clock, and records every ending', () => {
+  const { storyPayout, saveStory, finishStory, storyState, STORY } = magma;
+  assert.equal(storyPayout(30 * 60), 1500);
+  assert.equal(storyPayout(STORY.pay.slow + 600), 500);
+  assert.ok(storyPayout((STORY.pay.fast + STORY.pay.slow) / 2) === 1000);
+  let wallet = funded(0);
+  const save = { r: 'run000001', s: 0, rv: 0, it: ['cut', 'bogus'], vb: 0, st: { f: 3, d: 1, u: 0 } };
+  const kept = saveStory(wallet, save, { add: 300 });
+  assert.deepEqual(kept.save.it, ['cut'], 'only real items survive');
+  wallet = kept.wallet;
+  assert.equal(storyState(wallet).save.s, 0);
+  assert.equal(finishStory(wallet, save, 'win', { add: 10 }).reason, 'stage', 'only after stage IV');
+  const done = finishStory(wallet, { ...save, s: 3 }, 'secret', { add: 1800 });
+  assert.ok(done.ok);
+  assert.equal(done.seconds, 2100);
+  assert.equal(done.payout, 1500);
+  assert.deepEqual(done.fresh.sort(), ['secret', 'win'], 'the secret is also a win');
+  wallet = done.wallet;
+  assert.equal(storyState(wallet).cleared, true);
+  assert.equal(storyState(wallet).save, null, 'the run is closed');
+  const again = finishStory(wallet, { ...save, r: 'run000002', s: 3 }, 'win', { add: 4000 });
+  assert.equal(again.payout, 0, 'replays pay nothing');
+  const stay = finishStory(again.wallet, { ...save, r: 'run000003', s: 3 }, 'stay', { add: 4000 });
+  assert.deepEqual(stay.fresh, ['stay']);
+  assert.equal(stay.payout, 0);
+  assert.equal(casino.casinoDailyNet(stay.wallet, daily.dailyDate()), 0, 'Story never counts toward the cap');
+  const fast = finishStory(funded(0), { ...save, r: 'run000004', s: 3 }, 'win', { add: 200 });
+  assert.equal(fast.early, true);
+  assert.equal(fast.payout, 0, 'a clear under the minimum pays nothing');
+});
+
+test('Double-Down doubles every win up to 16x, cashes out once, and stays outside the cap', () => {
+  const { ddBank, placeDdBet, cashOutDd } = magma;
+  assert.deepEqual([0, 1, 2, 3, 4, 7].map(w => ddBank(100, w)), [0, 200, 400, 800, 1600, 1600]);
+  let wallet = funded(1000);
+  const bet = placeDdBet(wallet, 100, { today: DAY, token: token() });
+  assert.ok(bet.ok);
+  assert.equal(cashOutDd(bet.wallet, bet.betId, 0).reason, 'wins', 'nothing to cash before a win');
+  const paid = cashOutDd(bet.wallet, bet.betId, 3);
+  assert.deepEqual([paid.payout, paid.profit], [800, 700]);
+  assert.equal(cashOutDd(paid.wallet, bet.betId, 3).reason, 'settled');
+  assert.equal(casino.casinoDailyNet(paid.wallet, DAY), 0, 'Double-Down never counts toward the cap');
+  assert.equal(placeDdBet(wallet, 501, { today: DAY, token: token() }).reason, 'range');
+});
+
 /* ── The server ── */
 test('the SQL shares one cap across both tables and refuses impossible scores', async () => {
   const { PGlite } = await import('@electric-sql/pglite');
@@ -243,5 +371,24 @@ test('the SQL shares one cap across both tables and refuses impossible scores', 
 
   const top = (await db.query('select * from public.magma_storm_top($1)', ['hard'])).rows;
   assert.deepEqual(top.map(row => [row.handle, Number(row.coins_won)]), [['heat_fan', 2000]]);
+
+  // Story and Double-Down boards (sql/magma_storm_story.sql), outside the cap.
+  await db.exec(sql('magma_storm_story.sql'));
+  await db.exec(sql('magma_storm_story.sql'));
+  const story = (s, r) => db.query('select public.submit_magma_storm_story($1, $2)', [s, r]);
+  const dd = (b, c, w) => db.query('select public.submit_magma_storm_dd($1, $2, $3)', [b, c, w]);
+  await assert.rejects(story(200, 0), /seconds/);
+  await story(1900, 1);
+  await story(1500, 0);
+  await assert.rejects(dd(100, 300, 2), /cashout/);
+  await assert.rejects(dd(100, 100, 0), /wins/);
+  await dd(100, 200, 1);
+  await dd(100, 1600, 6);
+  const stop = (await db.query('select * from public.magma_storm_story_top()')).rows;
+  assert.deepEqual(stop.map(row => [row.handle, row.seconds, Number(row.clears)]), [['heat_fan', 1500, 2]]);
+  const dtop = (await db.query('select * from public.magma_storm_dd_top()')).rows;
+  assert.deepEqual(dtop.map(row => [row.handle, row.cashout, row.wins]), [['heat_fan', 1600, 6]]);
+  // The day's cap is untouched by Story and Double-Down: Quick Play is still at its 3,000 line.
+  await assert.rejects(magmaSubmit('normal', 1, 2), /daily win cap/);
   await db.close();
 });
