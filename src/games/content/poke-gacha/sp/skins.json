@@ -26,5 +26,6 @@
   {"id":"machop-set","name":"Machop line","species":66,"forms":[66,67,68]},
   {"id":"clefairy-set","name":"Clefairy line","species":35,"forms":[35,36]},
   {"id":"gastly-set","name":"Gastly line","species":92,"forms":[92,93,94]},
-  {"id":"chinchou-set","name":"Chinchou line","species":170,"forms":[170,171]}
+  {"id":"chinchou-set","name":"Chinchou line","species":170,"forms":[170,171]},
+  {"id":"prof-penguin","name":"Prof Penguin","species":394,"forms":[394,395],"grant":true}
 ]
