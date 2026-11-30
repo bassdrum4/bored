@@ -20,9 +20,12 @@ const rewards = moduleUnderTest('src/hub/rewards.js',
   ['mergeWallet', 'walletBalance', 'spendFrom', 'grantOnce', 'readWallet', 'writeWallet'],
   { ...daily, readStored: () => null, writeStored: () => true, readStoredPrefix: () => ({}) });
 const roulette = moduleUnderTest('src/hub/roulette.js',
-  ['ROULETTE', 'rouletteGames', 'rouletteWonOn', 'rouletteStreak', 'placeRouletteBet', 'settleRouletteWin'],
-  { ...daily, ...rewards, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false });
+  ['ROULETTE', 'rouletteGames', 'rouletteWonOn', 'rouletteStreak', 'placeRouletteBet', 'settleRouletteWin',
+   'STORY', 'storyPayout', 'cleanStorySave', 'storyState', 'saveStory', 'finishStory', 'placeDonBet', 'cashOutDon', 'donBank', 'createRouletteBridge'],
+  { ...daily, ...rewards, request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
+    getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true });
 const { placeRouletteBet, settleRouletteWin, rouletteWonOn, rouletteStreak, rouletteGames } = roulette;
+const dailyToday = () => daily.dailyDate();
 const { walletBalance, grantOnce } = rewards;
 
 const DAY = '2026-11-21';
@@ -160,5 +163,142 @@ test('the SQL creates the board and refuses impossible scores', async () => {
   assert.deepEqual(top.map(row => [row.handle, Number(row.coins_won), row.best_streak]), [['gira_fan', 400, 1], ['unnamed', 120, 1]]);
   const hard = (await db.query('select * from public.shotgun_roulette_top($1)', ['hard'])).rows;
   assert.deepEqual(hard.map(row => Number(row.coins_won)), [2600], 'net: 1000 + 1000 + 600 - 500 + 500');
+  await db.close();
+});
+
+/* ── Story Mode and Double or Nothing ─────────────────────────────────────── */
+const { storyPayout, storyState, saveStory, finishStory, placeDonBet, cashOutDon, donBank, cleanStorySave } = roulette;
+const run = 'run' + 'abc123';
+const save = (stage, extra = {}) => ({ r: run, s: stage, rv: 0, n: 'LEVAS', sec: 0, tg: 0, sd: 1, st: { f: 3, e: 1, p: 0, w: 0, b: 0 }, ...extra });
+
+test('the first clear pays 1,500 down a straight line to 500 by time', () => {
+  assert.equal(storyPayout(5 * 60), 1500);
+  assert.equal(storyPayout(12 * 60), 1500);
+  assert.equal(storyPayout(35 * 60), 500);
+  assert.equal(storyPayout(90 * 60), 500);
+  const mid = storyPayout((12 + 35) / 2 * 60);
+  assert.equal(mid, 1000);
+  assert.ok(storyPayout(20 * 60) < storyPayout(15 * 60));
+});
+
+test('a story save keeps only what the frame may set, and the hub keeps the time', () => {
+  assert.equal(cleanStorySave({ r: 'x' }), null, 'a run id is required');
+  const clean = cleanStorySave({ ...save(9, { n: 'bad name!', t: 99999, st: { f: -4, e: 'x' } }) });
+  assert.equal(clean.s, 3);
+  assert.equal(clean.n, '');
+  assert.equal(clean.t, undefined, 'the frame never sets the time');
+  assert.equal(clean.st.f, 0);
+  let wallet = saveStory(funded(0), save(0), { add: 60 }).wallet;
+  wallet = saveStory(wallet, { ...save(1), t: 5 }, { add: 90 }).wallet;
+  assert.equal(storyState(wallet).save.t, 150);
+  assert.equal(storyState(wallet).save.s, 1);
+  // A new run starts its time from zero.
+  const other = saveStory(wallet, { ...save(0), r: 'otherrun1' }, { add: 10 }).wallet;
+  assert.equal(storyState(other).save.t, 10);
+});
+
+test('the first clear pays once, endings become titles, and Story never touches the daily cap', () => {
+  let wallet = saveStory(funded(0), save(3), { add: 600 }).wallet;
+  const early = finishStory(funded(0), save(3), 'win', { add: 20 });
+  assert.equal(early.payout, 0, 'too fast to be real');
+  assert.equal(finishStory(wallet, save(2), 'win').reason, 'stage', 'only the last stage ends a run');
+  const done = finishStory(wallet, save(3), 'secret', { add: 0 });
+  assert.equal(done.ok, true);
+  assert.equal(done.payout, 1500);
+  assert.deepEqual(done.fresh.sort(), ['nofall', 'secret', 'win']);
+  wallet = done.wallet;
+  assert.equal(walletBalance(wallet).chips, 1500);
+  assert.equal(rouletteWonOn(wallet, dailyToday()), 0, 'not counted toward the cap');
+  const state = storyState(wallet);
+  assert.equal(state.cleared, true);
+  assert.equal(state.save, null, 'the run is closed');
+  assert.equal(state.taught, true, 'teaching is off after the first run');
+  // A replay pays nothing and adds only new endings.
+  wallet = saveStory(wallet, { ...save(3, { rv: 2 }), r: 'replay01' }, { add: 900 }).wallet;
+  const again = finishStory(wallet, { ...save(3, { rv: 2 }), r: 'replay01' }, 'win');
+  assert.equal(again.payout, 0);
+  assert.deepEqual(again.fresh, []);
+  assert.equal(saveStory(again.wallet, { ...save(0), r: 'third001' }).save.tg, 1);
+  const lost = finishStory(again.wallet, { ...save(3), r: 'replay02' }, 'stay');
+  assert.deepEqual(lost.fresh, ['stay']);
+  assert.equal(lost.payout, 0);
+});
+
+test('Double or Nothing doubles once a round up to 16x, pays once, and stays out of the daily cap', () => {
+  assert.equal(donBank(100, 0), 0);
+  assert.equal(donBank(100, 1), 200);
+  assert.equal(donBank(100, 4), 1600);
+  assert.equal(donBank(100, 9), 1600, 'the soft cap');
+  const wallet = funded(1000);
+  assert.equal(placeDonBet(wallet, 5, { token: 'don-token-1' }).reason, 'range');
+  assert.equal(placeDonBet(wallet, 501, { token: 'don-token-1' }).reason, 'range');
+  const placed = placeDonBet(wallet, 100, { today: DAY, token: 'don-token-1' });
+  assert.equal(placed.ok, true);
+  assert.equal(walletBalance(placed.wallet).chips, 900);
+  assert.equal(rouletteGames(placed.wallet).length, 0, 'not a Quick Play game');
+  assert.equal(cashOutDon(placed.wallet, placed.betId, 0).reason, 'rounds');
+  const paid = cashOutDon(placed.wallet, placed.betId, 3);
+  assert.equal(paid.payout, 800);
+  assert.equal(walletBalance(paid.wallet).chips, 1700);
+  assert.equal(cashOutDon(paid.wallet, placed.betId, 3).reason, 'settled');
+  assert.equal(rouletteWonOn(paid.wallet, DAY), 0);
+});
+
+test('the bridge counts Double or Nothing rounds itself and only after a Story clear', async () => {
+  let stored = funded(1000);
+  const bridge = moduleUnderTest('src/hub/roulette.js', ['createRouletteBridge'], {
+    ...daily, ...rewards, readWallet: () => stored, writeWallet: w => { stored = w; },
+    request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
+    getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true
+  }).createRouletteBridge({ log: () => {} });
+  assert.equal((await bridge({ op: 'don-bet', bet: 100 })).reason, 'locked');
+  stored = saveStory(stored, save(3), { add: 700 }).wallet;
+  stored = finishStory(stored, save(3), 'win').wallet;
+  const bet = await bridge({ op: 'don-bet', bet: 100 });
+  assert.equal(bet.ok, true);
+  const early = await bridge({ op: 'don-round', betId: bet.betId, won: true });
+  assert.equal(early.reason, 'early', 'a round takes real time');
+  assert.equal((await bridge({ op: 'don-cashout', betId: bet.betId })).reason, 'rounds');
+  const story = await bridge({ op: 'story' });
+  assert.equal(story.cleared, true);
+  assert.deepEqual(story.titles.sort(), ['Distortion Survivor', 'Never Fell']);
+});
+
+test('the story SQL keeps both boards honest', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  await db.exec(`
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    create role anon; create role authenticated;
+    create table public.profiles (id uuid primary key, handle text);
+    insert into auth.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
+    insert into public.profiles values ('00000000-0000-0000-0000-000000000001', 'gira_fan');
+  `);
+  const sql = fs.readFileSync(path.join(root, 'sql/shotgun_roulette_story.sql'), 'utf8');
+  await db.exec(sql);
+  await db.exec(sql); // safe to run twice
+  const as = uid => db.exec(`select set_config('test.uid', '${uid}', false)`);
+  const clear = (secs, rv) => db.query('select public.submit_shotgun_roulette_story($1, $2)', [secs, rv]);
+  const cash = (bet, out, rounds) => db.query('select public.submit_shotgun_roulette_don($1, $2, $3)', [bet, out, rounds]);
+  await as('');
+  await assert.rejects(clear(600, 0), /sign in/);
+  await as('00000000-0000-0000-0000-000000000001');
+  await assert.rejects(clear(100, 0), /out of range/);
+  await clear(900, 1);
+  await clear(700, 0);
+  await cash(100, 200, 1);
+  await cash(500, 8000, 6);
+  await assert.rejects(cash(100, 1600, 2), /does not match/);
+  await assert.rejects(cash(100, 3200, 5), /does not match/, '16x is the most');
+  await assert.rejects(cash(600, 1200, 1), /bet is out of range/);
+  await as('00000000-0000-0000-0000-000000000002');
+  await clear(650, 3);
+  await cash(50, 400, 3);
+  const story = (await db.query('select * from public.shotgun_roulette_story_top()')).rows;
+  assert.deepEqual(story.map(r => [r.handle, r.seconds]), [['unnamed', 650], ['gira_fan', 700]]);
+  const don = (await db.query('select * from public.shotgun_roulette_don_top()')).rows;
+  assert.deepEqual(don.map(r => [r.handle, r.cashout, r.rounds]), [['gira_fan', 8000, 6], ['unnamed', 400, 3]]);
   await db.close();
 });
