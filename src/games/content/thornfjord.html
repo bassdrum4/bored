@@ -222,7 +222,7 @@ body.wide #keys{display:block}
   <h1>THORNFJORD</h1>
   <div class="small">grow &middot; sell &middot; defend</div>
   <div class="small">Created by Carston Broderick</div>
-  <div class="small">Bored leaderboards: campaign level and stars; nights survived on the standard Normal Endless map.</div>
+  <div class="small">Bored leaderboard: campaign level and stars.</div>
   <div class="small" id="cloudMsg" style="margin-top:4px">Saving on this device</div>
   <button class="big gold" id="btnContinue">Continue</button>
   <button class="big" id="btnCampaign">Campaign</button>
@@ -2973,9 +2973,8 @@ function importCode(str){const o=JSON.parse(decodeURIComponent(escape(atob(str.t
 // ===================== GAME STATE =====================
 let G=null, paused=false, speed=1, acc=0, sellAcc=0, saveAcc=0;
 // Keep completed live results available to the hub even if the player immediately returns to the menu.
-let campaignResult=0, endlessResult=0;
-function thornfjordNights(g){return g && g.endless && g.level===4 && !g.customMap && !g.customId && !g.rival && g.diff==="normal" && Number.isSafeInteger(g.day) ? Math.max(0,g.day-1) : 0;}
-window.__boredSnapshot=()=>({slug:"thornfjord",campaign:campaignResult,nights:Math.max(endlessResult,thornfjordNights(G))});
+let campaignResult=0;
+window.__boredSnapshot=()=>({slug:"thornfjord",campaign:campaignResult});
 const CATS={farm:['wheat','flax','potato','pigpen'],defense:['archer','brazier','ballista','tar','spikes','ditch','wall'],village:['stable','kennel','forge','fletcher','shrine']};
 let tab='farm', selKind=null, selBuilding=null, ended=false;
 const view=document.getElementById('view'), vctx=view.getContext('2d');
@@ -2997,7 +2996,7 @@ function withLoading(name,fn){loading=true;$('loadName').textContent=name||'';$(
     setTimeout(()=>{loading=false;$('ovLoad').style.display='none';},rest);}));}
 function setModeUI(){const rv=!!(G&&G.rival);$('armyTab').style.display=rv?'':'none';$('hireTab').textContent=rv?'Crew':'Workers';if(!rv&&tab==='army'){tab='farm';for(const x of $('tabs').children)x.classList.toggle('on',x.dataset.tab==='farm');}}
 function startLevel(li,endless){
-  endlessResult=Math.max(endlessResult,thornfjordNights(G));
+  
   const cm=li===VF.CUSTOM_ID?curCustom:null;if(cm)VF.setCustomMap(cm.rows,cm.name);
   withLoading(cm?cm.name:endless?'Endless':VF.levelDef(li).name,()=>{
   const rv=li>=VF.RIVAL_BASE;G=VF.newGame(li,endless,(Date.now()&0x7fffffff)|1,rv?{}:(SAVE.perks||{}),endless?eDiff():rv?rDiff():undefined);setModeUI();if(cm){G.customMap=cm.rows.slice();G.customName=cm.name;G.customId=cm.id;}
@@ -3765,13 +3764,13 @@ $('btnStart').onclick=()=>{const [li,e]=pendingLevel;startLevel(li,e);};
 $('pauseBtn').onclick=()=>{if(!G||G.over)return;paused=!paused;if(paused){selKind=null;refreshBar(true);saveRun();show('ovPause');}else hideAll();};
 $('btnResume').onclick=()=>{paused=false;hideAll();};
 $('btnRestart').onclick=()=>{if(G)startLevel(G.level,G.endless);};
-$('btnQuit').onclick=()=>{endlessResult=Math.max(endlessResult,thornfjordNights(G));saveRun();G=null;openMenu();};
+$('btnQuit').onclick=()=>{saveRun();G=null;openMenu();};
 $('spdBtn').onclick=()=>{speed=speed===1?2:speed===2?3:1;$('spdBtn').textContent=speed+'x';};
 $('btnEndMenu').onclick=()=>{G=null;openMenu();};
 
 function onGameOver(){
   ended=true;const s=G.stats;
-  endlessResult=Math.max(endlessResult,thornfjordNights(G));
+  
   if(G.endless){
     const days=G.day-1,dk=G.diff||'normal';let best;if(G.level===VF.CUSTOM_ID){const cm=(SAVE.maps||[]).find(m=>m.id===G.customId);if(cm){cm.bestD=cm.bestD||{};cm.bestD[dk]=Math.max(cm.bestD[dk]||0,days);best=cm.bestD[dk];}}else{SAVE.endlessBestD=SAVE.endlessBestD||{};SAVE.endlessBestD[dk]=Math.max(SAVE.endlessBestD[dk]||0,days);if(dk==='normal')SAVE.endlessBest=Math.max(SAVE.endlessBest||0,days);best=SAVE.endlessBestD[dk];}SAVE.run=null;writeSave();
     $('endTitle').textContent='The farm has fallen';$('endStars').textContent='';
