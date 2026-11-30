@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duck Life</title>
+<style>
+:root{--bg:#1b292b;--panel:#172223;--stage:#10201f;--ink:#eef3f1;--dim:#a9b8b6;--line:#33504f;--accent:#f0d98c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:grid;grid-template-rows:minmax(0,1fr) auto auto}
+main{position:relative;display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden;background:var(--stage)}
+#stage{position:absolute;inset:0;display:grid;place-items:center;min-width:0;min-height:0}
+ruffle-player{display:block;width:100%;height:100%}
+.welcome{max-width:340px;padding:16px;text-align:center}
+.welcome h1{margin:0 0 6px;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.welcome p{margin:0 0 14px;font-size:12px;color:var(--dim)}
+.start{font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;border:1px solid var(--accent);border-radius:2px;background:var(--accent);color:#1b292b;cursor:pointer}
+.start:focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+.status{position:absolute;inset:0;display:grid;place-items:center;padding:18px;text-align:center;font-size:12px;color:var(--dim);pointer-events:none}
+nav{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;padding:7px 8px;border-top:1px solid var(--line);background:var(--panel);scrollbar-width:thin}
+nav::-webkit-scrollbar{height:6px}
+nav::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+.game{flex:1 1 0;min-width:120px;padding:7px 10px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.game:hover{border-color:var(--line)}
+.game:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.game[aria-pressed="true"]{border-color:var(--accent);background:rgba(240,217,140,.07)}
+.game b{display:block;overflow:hidden;font-size:13px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.game small{display:block;margin-top:1px;overflow:hidden;font-size:11px;color:var(--dim);white-space:nowrap;text-overflow:ellipsis}
+footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:5px 8px;border-top:1px solid var(--line);background:var(--panel);font-size:11px;color:var(--dim);text-align:center}
+footer a{color:var(--accent)}
+#save-warning{color:var(--accent)}
+#save-warning[hidden]{display:none}
+</style>
+<script src="ruffle/ruffle.js"></script>
+</head>
+<body>
+<main><div id="stage"></div></main>
+<nav id="games" aria-label="Duck Life games"></nav>
+<footer>
+  <span>Duck Life by Wix Games · Hosted with permission.</span>
+  <a href="https://www.ducklife.games/" target="_blank" rel="noopener noreferrer">ducklife.games</a>
+  <span id="save-warning" role="status" hidden>Browser storage is blocked; progress may not be saved.</span>
+</footer>
+<script>
+(() => {
+  // Each game keeps the original SWF's own save data. Ruffle writes Flash
+  // SharedObjects into localStorage, so keeping these file paths (and this
+  // site's origin) stable is what keeps a player's duck between visits.
+  // Duck Life 3's SWF stays at its original address for that reason.
+  const GAMES = [
+    { id: 'duck-life-1', title: 'Duck Life', file: 'duck-life-1.swf', save: 'duck-life-1.swf' },
+    { id: 'duck-life-2', title: 'Duck Life 2', file: 'duck-life-2.swf', save: 'duck-life-2.swf' },
+    { id: 'duck-life-3', title: 'Duck Life 3', file: '../duck-life-3/game.swf', save: 'duck-life-3/game.swf' },
+    { id: 'duck-life-4', title: 'Duck Life 4', file: 'duck-life-4.swf', save: 'duck-life-4.swf' },
+    { id: 'duck-life-5', title: 'Duck Life 5', file: 'duck-life-5.swf', save: 'duck-life-5.swf' }
+  ];
+  const PROGRESS_KEY = 'bored.duck-life.progress';
+  const stage = document.getElementById('stage');
+  const list = document.getElementById('games');
+  let player = null;
+  let selected = null;
+
+  function storageWorks() {
+    try {
+      const key = 'bored.duck-life.storage-probe';
+      localStorage.setItem(key, '1');
+      localStorage.removeItem(key);
+      return true;
+    } catch (error) { return false; }
+  }
+  if (!storageWorks()) document.getElementById('save-warning').hidden = false;
+
+  function readProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null');
+      if (saved && saved.v === 1 && saved.plays && typeof saved.plays === 'object') return saved;
+    } catch (error) {}
+    return { v: 1, last: null, plays: {} };
+  }
+  function writeProgress(progress) {
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (error) {}
+  }
+  let progress = readProgress();
+
+  // Ruffle keys a Flash save by the movie's URL, so a key that contains this
+  // game's path means the game has written a save on this device.
+  function hasFlashSave(game) {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.includes(game.save) && localStorage.getItem(key)) return true;
+      }
+    } catch (error) {}
+    return false;
+  }
+
+  function stateLine(game) {
+    if (hasFlashSave(game)) return 'Saved progress';
+    const plays = progress.plays[game.id] || 0;
+    if (plays) return plays === 1 ? 'Played once' : 'Played ' + plays + ' times';
+    return 'Not started';
+  }
+
+  function renderList() {
+    const marks = new Map();
+    for (const game of GAMES) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'game';
+      button.setAttribute('aria-pressed', String(selected === game.id));
+      const name = document.createElement('b');
+      name.textContent = game.title;
+      const state = document.createElement('small');
+      state.textContent = stateLine(game);
+      button.append(name, state);
+      button.onclick = () => play(game);
+      marks.set(game.id, { button, state });
+    }
+    list.replaceChildren(...[...marks.values()].map(entry => entry.button));
+    return marks;
+  }
+  const marks = renderList();
+
+  function refreshMarks() {
+    for (const game of GAMES) {
+      const mark = marks.get(game.id);
+      if (mark) mark.state.textContent = stateLine(game);
+    }
+  }
+
+  function clearStage() {
+    if (player) { player.remove(); player = null; }
+    stage.replaceChildren();
+  }
+
+  function setSelected(id) {
+    selected = id;
+    for (const [gameId, mark] of marks) mark.button.setAttribute('aria-pressed', String(gameId === id));
+  }
+
+  function showWelcome() {
+    clearStage();
+    setSelected(null);
+    const card = document.createElement('div');
+    card.className = 'welcome';
+    const heading = document.createElement('h1');
+    heading.textContent = 'Duck Life';
+    const copy = document.createElement('p');
+    const start = document.createElement('button');
+    start.type = 'button';
+    start.className = 'start';
+    const last = GAMES.find(game => game.id === progress.last);
+    if (last) {
+      copy.textContent = 'Continue where you left off: ' + last.title +
+        (hasFlashSave(last) ? ' · saved progress' : '') + '. Progress stays in this browser.';
+      start.textContent = 'Continue ' + last.title;
+      start.onclick = () => play(last);
+    } else {
+      copy.textContent = 'All five Flash Duck Life games in one launcher. Progress stays in this browser.';
+      start.textContent = 'Start with Duck Life';
+      start.onclick = () => play(GAMES[0]);
+    }
+    card.append(heading, copy, start);
+    stage.appendChild(card);
+  }
+
+  function showError(game) {
+    clearStage();
+    setSelected(null);
+    const status = document.createElement('p');
+    status.className = 'status';
+    status.setAttribute('role', 'status');
+    status.textContent = game.title + ' could not load. Pick it again to retry.';
+    stage.appendChild(status);
+  }
+
+  async function play(game) {
+    setSelected(game.id);
+    clearStage();
+    const status = document.createElement('p');
+    status.className = 'status';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading ' + game.title + '…';
+    stage.appendChild(status);
+    try {
+      const element = window.RufflePlayer.newest().createPlayer();
+      player = element;
+      stage.appendChild(element);
+      await element.ruffle().load({
+        url: new URL(game.file, document.baseURI).href,
+        autoplay: 'on',
+        unmuteOverlay: 'hidden',
+        allowScriptAccess: false,
+        allowNetworking: 'internal',
+        openUrlMode: 'deny',
+        letterbox: 'on',
+        splashScreen: false
+      });
+      status.remove();
+      element.focus();
+      progress = readProgress();
+      progress.last = game.id;
+      progress.plays[game.id] = (progress.plays[game.id] || 0) + 1;
+      writeProgress(progress);
+      refreshMarks();
+    } catch (error) {
+      console.error(error);
+      showError(game);
+    }
+  }
+
+  // The game writes its save as you play, so the list follows along.
+  setInterval(refreshMarks, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshMarks();
+  });
+
+  showWelcome();
+})();
+</script>
+</body>
+</html>
