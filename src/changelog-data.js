@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1167,
+  "count": 1168,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"696580f9","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Thornfjord and Squaretato leaderboards","pr":416},
   {"sha":"7345ce18","date":"2026-11-30","author":"Claude","subject":"Collector: new dust rates from Dec 3, with a notice and a dust shop banner until then"},
   {"sha":"c545c5a3","date":"2026-11-30","author":"Claude","subject":"Poké Idle Story: Stark Mountain, the fourth inner-circle stronghold, and two secret-ending letters"},
   {"sha":"8171c65b","date":"2026-11-30","author":"Claude","subject":"Relic Song: Sinnoh, the fourth region"},
