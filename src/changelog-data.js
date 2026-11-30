@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1185,
+  "count": 1186,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5ee26324","date":"2026-11-30","author":"Codebuff","subject":"Put all five Flash Duck Life games behind one launcher."},
   {"sha":"a3910b80","date":"2026-11-30","author":"Codebuff","subject":"Close chat during school hours and reopen it on a timer."},
   {"sha":"4161d412","date":"2026-11-30","author":"Codebuff","subject":"Measure points per minute by playing every scored game"},
   {"sha":"a1c2766c","date":"2026-11-30","author":"Daniel Lowe","subject":"Explain when Krillion.io has not supplied today's answers","pr":418},
