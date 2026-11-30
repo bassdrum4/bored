@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1205,
+  "count": 1206,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0971101a","date":"2026-11-30","author":"bassdrum4","subject":"Raise Trackbound's career ceiling with the campaign, in the hub and the board"},
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
   {"sha":"1447a8ec","date":"2026-11-30","author":"bassdrum4","subject":"Squaretato: item cards say when another copy stops paying off"},
   {"sha":"253067ae","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: single player in the 3D room"},
