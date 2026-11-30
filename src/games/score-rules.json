@@ -277,6 +277,16 @@
     "better": "high",
     "max_value": 10000000
   },
+  "thornfjord": {
+    "label": "Highest campaign level won, then stars (1–15)",
+    "better": "high",
+    "max_value": 15
+  },
+  "thornfjord-endless": {
+    "label": "Nights survived on the standard Endless map (Normal)",
+    "better": "high",
+    "max_value": 999
+  },
   "ticket-to-ride": {
     "label": "Victory points in a finished game vs CPU",
     "better": "high",
