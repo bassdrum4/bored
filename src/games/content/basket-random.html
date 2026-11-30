@@ -4,67 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Basket Random</title>
-<!-- Basket Random runs directly in the original Construct 3 export; there is
-     no Bored startup cover or intervening intro screen. The inner export starts
-     on its native "game" layout, which contains the actual main menu. -->
 <style>
   * { box-sizing: border-box }
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #e7f3ff }
-  body { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
-  main, #stage { width: 100%; height: 100%; height: 100dvh; overflow: hidden }
-  #game { display: block; width: 100%; height: 100%; border: 0; background: #e7f3ff }
+  html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#e7f3ff; color:#243447; font:12px system-ui,sans-serif }
+  main { display:flex; flex-direction:column; height:100%; min-height:0 }
+  #stage { flex:1; min-height:0 }
+  #game { display:block; width:100%; height:100%; border:0 }
+  footer { padding:5px 8px; text-align:center; line-height:1.4 }
+  a { color:inherit }
 </style>
 </head>
 <body>
 <main>
   <section id="stage" aria-label="Basket Random game">
-    <iframe id="game" title="Basket Random" allow="autoplay; fullscreen" scrolling="no"></iframe>
+    <iframe id="game" title="Basket Random" width="900" height="600" scrolling="no" frameborder="0" allow="autoplay; fullscreen" allowfullscreen></iframe>
   </section>
+  <footer>Basket Random by <a href="https://www.twoplayergames.org/" target="_blank" rel="noopener noreferrer">RHM Interactive</a> ·
+    <a href="https://gamedistribution.com/games/basket-random/" target="_blank" rel="noopener noreferrer">GameDistribution</a> ·
+    <span id="status" role="status">Loading…</span>
+  </footer>
 </main>
 <script>
 const frame = document.getElementById('game');
-let ready = false, started = false;
-
-// The hub loads this document in a srcdoc frame. On its own, it lives beside
-// basket-random/. Resolve both forms to the same local Construct 3 build.
-const bases = [document.baseURI];
-try { if (window.parent !== window) bases.push(window.parent.location.href); } catch (error) { /* cross-origin embed */ }
-bases.push(window.location.href);
-const standalone = bases.some(base => {
-  try { return new URL(base).pathname.endsWith('/basket-random.html'); } catch (error) { return false; }
-});
-const relative = (standalone ? 'basket-random' : 'games/content/basket-random') + '/index.html';
-
-function buildUrl() {
-  for (const base of bases) {
-    try { return new URL(relative, base).href; } catch (error) { /* try next base */ }
-  }
-  return null;
+const status = document.getElementById('status');
+let started = false, loaded = false;
+// The hub uses srcdoc. Pass the real embedding page URL to GameDistribution.
+let page = window.location.href;
+if (!/^https?:\/\//.test(page)) {
+  try { page = window.parent.location.href; } catch {}
 }
-
-// Listen first so a cached asset doesn't beat the load handler.
+if (!/^https?:\/\//.test(page)) page = document.baseURI;
+if (!/^https?:\/\//.test(page)) page = 'https://bassdrum4.github.io/bored/games/content/basket-random.html';
+const url = new URL('https://html5.gamedistribution.com/bf1268dccb5d43e7970bb3edaa54afc8/');
+url.searchParams.set('gd_sdk_referrer_url', page);
+const timeout = setTimeout(() => {
+  if (!loaded) status.textContent = 'Taking a while? Check your connection or open the official game.';
+}, 15000);
 frame.addEventListener('load', () => {
-  let blank = false;
-  try { if (frame.contentWindow) blank = frame.contentWindow.location.href === 'about:blank'; }
-  catch (error) { /* opaque frame */ }
-  if (!started || !frame.src || blank) return;
-  ready = true;
-  try { frame.contentWindow.focus(); } catch (error) { /* document may be gone */ }
+  if (!started || !frame.src) return;
+  loaded = true; // Frame navigation only; cross-origin gameplay cannot be inspected.
+  clearTimeout(timeout);
+  status.textContent = 'Online game · if unavailable, use the official link.';
 });
-
-// Load immediately: the real Basket Random title/menu is the first screen.
-const url = buildUrl();
-if (url) {
-  started = true;
-  frame.src = url;
-}
-
-window.__boredSnapshot = () => ({
-  slug: 'basket-random',
-  started: started,
-  loaded: ready,
-  finished: false
+frame.addEventListener('error', () => {
+  clearTimeout(timeout);
+  status.textContent = 'Could not load the game. Try the official link.';
 });
+started = true;
+frame.src = url.href;
+window.__boredSnapshot = () => ({ slug:'basket-random', started, loaded, finished:false });
 </script>
 </body>
 </html>
