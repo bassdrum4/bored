@@ -1,6 +1,7 @@
 // Add a note here using its exact game slug from catalog.js.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
+  "thornfjord": "Enter Carston Broderick! This horn player, actor, mad scientist, full-ride-scholarship-winner-to-Michigan-State, and person is my friend! He makes great games",
   'sudoku': "For my friend, russell",
   'crossword': "For Elizabeth, who has the same name as my sister",
   'shotgun-roulette': "Russian roulette",

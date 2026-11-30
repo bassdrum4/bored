@@ -49,7 +49,18 @@ export function createRevealRun({ call }) {
     if (!pending) {
       pending = (async () => {
         const today = await call('today');
-        const raw = await call('reveal?date=' + encodeURIComponent(today.date));
+        let raw;
+        try {
+          raw = await call('reveal?date=' + encodeURIComponent(today.date));
+        } catch (error) {
+          // The reveal proxy forwards upstream HTTP statuses unchanged.
+          if (error.status === 404) {
+            const unavailable = new Error("Krillion.io isn't giving us today's answers, so we can't start the game. Sorry guys, try again later.", { cause: error });
+            unavailable.status = error.status;
+            throw unavailable;
+          }
+          throw error;
+        }
         book = prepare(raw);
         return book;
       })().catch(error => {

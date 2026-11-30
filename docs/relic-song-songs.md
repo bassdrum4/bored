@@ -174,16 +174,44 @@ chords: Em C G D            key: Em
 - **The final** sings `finalVerses()`: only Kanto's for now, with the other eight added there as
   their regions come.
 
-For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
+**Johto's verse** (Lance has guarded it since the night the song shattered over the Indigo Plateau).
+It ends on the dominant, so it hands on to the next region's:
 
-## Band songs (the new model, in testing)
+```
+lead:   a4 - d5 - e5 - f#5 - | e5 - d5 - b4 - - - | g4 - b4 - d5 - e5 - | f#5 - e5 - - - . .
+chords: D Bm G A            key: D
+```
+
+**In Johto:** the same as Kanto. The strip reads "Bar 1 · Bugsy" … "The verse · Lance"; every gym
+song hints it, every boss sings it at the break, and Lance plays it whole as his last section.
+
+**Hoenn's verse** (Steven found it humming inside a meteorite he was studying). It ends on the
+dominant too:
+
+```
+lead:   d5 - g5 - a5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - g5 - a5 - | b5 - a5 - - - . .
+chords: G Em C D            key: G
+```
+
+**Sinnoh's verse** (the old myth Cynthia knows, of a song older than Sinnoh):
+
+```
+lead:   e5 - a5 - b5 - c6 - | b5 - a5 - e5 - - - | f5 - a5 - c6 - b5 - | a5 - g#5 - - - . .
+chords: Am Em F E           key: Am
+```
+
+For now, the final is the ending. It opens after Champion Blue, and Sssssssnakes opens after it.
+It stays there until all nine regions are in.
+
+## Band songs (every chart)
 
 Charts used to come from the melody plus filler. Each difficulty then added its own layers to the
 music, and sounds were patched in under the filler. So many notes didn't land on anything you
 could hear.
 
-**A band song** (`band: true`; for now **Cerulean Current** and **Raichu Overload**) works like
-Phigros. The song is one full arrangement, identical on every difficulty: melody, bass, drums
+**Every chart is now a band song** (`band: true`): all of Kanto, Champion Blue, the final, The Dealer
+and Sssssssnakes. Only **"It's started. Go."** keeps its old chart (it's a joke, exempt from the
+recipe). `heat` no longer does anything on a band song. A band song works like Phigros. The song is one full arrangement, identical on every difficulty: melody, bass, drums
 (kick, snare, hats) and an arp or chord part. The chart is taken from what that arrangement
 already plays (`bandChart` in `build()`; the parts per difficulty are `BAND_ROLES`):
 
@@ -199,12 +227,29 @@ already plays (`bandChart` in `build()`; the parts per difficulty are `BAND_ROLE
   rules (spacing, jacks, chord size, two keys per hand). One that doesn't fit is left out, and
   nothing is ever added to fill a gap.
 - **Holds:** a held melody note is a hold, and its sound holds with it.
-- **Water leads:** a band song's legato lead gets a short soft attack (`attack`), so its onsets
-  are heard.
-- **Tuning a level:** write the arrangement for it, never filler. Busier drums, bass or arp in a
-  part (`drums`, `bassRun`, `arpRun`, `stab` on a part) raise HD, IN and AT.
+- **Bosses' EZ:** a boss's (and a few songs') EZ plays the kick with the melody, `roles: { ez:
+  ["lead", "kick"] }`. Line notes count less on EZ (any key), and the melody alone can't reach a
+  boss's EZ target. A song can name any difficulty's parts this way: The Dealer's snare is a tom,
+  so its HD and IN take the tom.
+- **Mixed so every charted note is heard** (`BAND_LEADS`, and the voices after `attack`):
+  - a lead that swells in or shivers (water's legato, the flute, the voice, Ghost's tremolo) gets a
+    short soft attack an octave up on each note (`attack`);
+  - the water lead, the flute and the voice have a shorter tail and less sustain, the flute less
+    breath (`flowband`, `fluteband`, `voiceband`);
+  - stabs don't sustain (`stabband`); the arp is louder with a sharp front (`bandarp`);
+  - each bass note gets a soft pluck on top (`thump`);
+  - every kick has a beater click, and every tom a stick click.
+- **Tuning a level:** write the arrangement for it, never filler. Busier drums, bass or arp raise
+  HD, IN and AT. Set them for the whole song (`drums`, `bassRun`, `arpRun`, `arp`, `stab` on the
+  song) or on one part (a part in another style keeps that style's band). EZ is tuned with
+  `ezBusy` and `tune.ez.step`; IN and AT with `tune.in.step`, `tune.at.step` and `tune.at.chord`.
+  A sixteenth arp raises IN by about four levels, so put it in one section (Vileplume's `C2`)
+  rather than the whole song. AT's toms come from a `t` in the drums.
 - **No moved break:** on IN and AT a band song doesn't move its break earlier, since the song
   stays the same song.
+
+**Meloetta's Lesson** is written note by note, but on the same rules: every note is the melody's
+own (a drag is the arp's), and a hold's sound holds with it. Every practice is 100% heard.
 
 **Can you hear every note?** `onsetCheck(song, diff)`, a test hook:
 - **The render:** a chart's music is rendered offline, and onsets are found from jumps in the
@@ -262,6 +307,19 @@ The game reads the index at start. A chart that checks out (the right song and d
 lanes in range, kinds tap/hold/drag) takes the place of the built one, and its level is still
 measured from it.
 
+**Levels after the rebuild.** Every chart was tuned to its old level. Most landed on it; these are
+one off, to be judged in play:
+
+| Chart | Was | Now |
+|---|---|---|
+| Boulder March | 2 / 3 | 2 / 4 |
+| Onix Rising | 2 / 4 / 9 | 1 / 3 / 9 (still the gentlest boss) |
+| Lightning Rod | 3 / 6 | 3 / 5 |
+| Vileplume Drift | 4 / 8 / 12 | 5 / 8 / 11 |
+| Relic Song | 4 / 10 / 13 / 15 | 3 / 10 / 13 / 15 |
+| The Dealer | 4 / 9 / 13 / 14 | 3 / 8 / 13 / 14 |
+| Sssssssnakes | 1 / 9 / 12 / 14 | 1 / 9 / 13 / 14 |
+
 ## Scoring (like Phigros)
 
 **Judgments** (windows: Perfect ±70 ms, Great ±110, Good ±150):
@@ -293,6 +351,13 @@ Perfect) show on the results and the song row, and are kept with the best.
 - **Bests:** keep their judgment counts. On the first load after this change, each stored best is
   re-ranked: from its counts if it has them, else its score under the new cutoffs (never below C
   for a clear). Tokens are never taken back.
+
+**Timing on the results.** Under the judgments:
+- **Timing:** the average offset of every pressed hit and its spread (one standard deviation),
+  e.g. "Avg 38ms late · ±45ms". A steady average far from 0 with a small spread is an offset to
+  calibrate (Options); a big spread is the chart.
+- **Early · Late:** how many of the Greats and Goods were early and how many late.
+- Drags, auto-play and misses aren't counted.
 
 ## Anti-spam
 
@@ -483,19 +548,36 @@ and the save is reset with them. Badges, champions, the finale and the lesson ha
 
 Fill in:
 
-1. **`REGIONS`:** `{ id, name, gyms: [gym indexes], verse: { lead, chords, key } }`. The verse is
-   4 bars and original, and should hand on to the next region's, since all nine are sung in a row
-   at the end.
-2. **`GYMS`:** one entry per gym: `name`, `place`, `type`, `badge`, `ace` (dex number), `aceName`,
-   `style` (a type, or `"Main/Second"` for a dual type), and `hello` (Meloetta's line on the map).
-3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion
-   (`champion: true`, with `foe` for the boss sprite, and `before`/`after` lines; see Champion
-   Blue).
-   Every song sets `region`, `gym`, `key`, `bpm`, `style` and `heat`, and follows the recipe.
+1. **`REGIONS`:** `{ id, name, gyms: [gym indexes], verse: { lead, chords, key }, champ, after,
+   champLine, done }`.
+   - The verse is 4 bars and original, and should hand on to the next region's, since all nine
+     are sung in a row at the end.
+   - `champ` is the champion's name; `after` is the region whose champion opens this one (Johto's
+     is `"kanto"`).
+   - `champLine` is Meloetta's line once the four badges are in; `done` is hers once the champion
+     hands the verse back.
+2. **`GYMS`:** one entry per gym: `name`, `place`, `type`, `badge`, `ace` (dex number), `aceName`
+   (and `aceTypes` if the ace isn't the gym's type alone), `style`, `hello` and `leader`.
+   - `hello` is Meloetta's line on the map while that gym is next. For every gym after the first,
+     it opens by reacting to the badge just won, so each badge has a line.
+   - `leader: { before, after }` holds the leader's lines: before the boss fight (battle text) and
+     after a win (the results). Keep them short and in character.
+   - **Gym numbers:** a gym's index is its badge's number (`save.badges[i]`, and the ledger's
+     `rt:badge:<i>`). Kanto is 0-3; 4 is the finale's flag, never a gym (a `null` in `GYMS`); Johto
+     is 5-8, Hoenn 9-12, Sinnoh 13-16; the next region continues from 17. The hub pays badges 0-39.
+3. **`SONGS`:** per gym, two songs and a boss (`boss: true`), then a champion.
+   - The champion has `champion: true`, `place`, `foe` (the boss sprite and its types), and
+     `before`/`after` lines (see Champion Blue and Lance).
+   - Every song sets `region`, `gym`, `key`, `bpm` and `style`, is a band song (`band: true`), and
+     follows the recipe.
    - Gym songs carry the verse as a `hint`.
-   - The boss has `relic` and `line: "auto"` (or its own line).
+   - The boss has `relic` and its own `line` (or `line: "auto"`).
    - The champion has 2 flips, `H^2` into its last hook, and its last section is `motif: true`.
-4. **Level targets.** Tune `heat` until the measured levels sit near `RECIPE.levels`:
+   - **Hidden tracks:** `region`, `hidden` (the unlock's name in `hiddenOpen()`) and `clue` (the
+     cryptic hint the map's ??? row shows on hover). Check that the other game really saves what
+     the unlock reads before writing it.
+4. **Level targets.** Tune the arrangement (see Band songs) until the measured levels sit near
+   `RECIPE.levels`:
 
    | Role | EZ | HD | IN | AT |
    |---|---|---|---|---|
@@ -509,8 +591,14 @@ Fill in:
    variety), run `tests/relic-song.test.cjs` (charts playable, lines readable, levels in their
    bands), and listen to it in the sound test.
 
-The map still draws Kanto's four gyms and the champion card; showing more than one region on it is
-part of adding the second region.
+**The map** shows one region at a time.
+- **The switcher** sits by the title (Kanto / Johto / …). A locked region still opens: its cards are
+  frosted, and Meloetta says "Beat Champion X to unlock" (it's also the button's tooltip).
+- **Each region** shows its verse strip, its four gyms, its champion and its hidden tracks. Kanto
+  also shows the final.
+- **The header's badges** count every region ("BADGES 5/8").
+- **Story** (by Meloetta's line) rereads the shown region's story so far: her lines up to where you
+  are, what each beaten leader said, and the champion's before and after.
 
 **Kanto's level path (the remaster).**
 
@@ -522,6 +610,87 @@ part of adding the second region.
 | Erika | 3 / 6, 4 / 7 | 4 / 8 / 12 |
 
 Champion Blue is 5 / 9 / 12 / 14, and the final 4 / 10 / 13 / 15.
+
+**Johto** (opens after Champion Blue). Each gym's songs are in its type's style; Lance's sections are
+each a Johto gym's band (Bug, Normal, Ghost, Dragon).
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Bugsy (Bug) | 1 / 3, 2 / 4 | Scyther Slash 3 / 4 / 9 | slashes; slow on EZ/HD with no flips, fast with zig-zags on IN |
+| Whitney (Normal) | 2 / 5, 3 / 6 | Miltank Rollout 3 / 7 / 10 | rolls round, a little faster every bar (the spike) |
+| Morty (Ghost) | 3 / 6, 3 / 6 | Gengar Nightshade 3 / 7 / 10 | fades into the dark and teleports back; notes from both sides |
+| Clair (Dragon) | 3 / 7, 3 / 8 | Kingdra Twister 4 / 8 / 11 | spins, crawl and rush, then a second and a third line |
+
+Champion Lance, "Dragonite over the Plateau", is 5 / 9 / 12 / 14. His line has swooping arcs, a flip
+to the highway and back, and Hyper Beam: one long hold while the screen flashes. Then he spins.
+
+**Johto's hidden tracks:**
+- **Silent Summit:** beat Red on Mt. Silver in Poké Idle's Story (the Year 1 epilogue). No melody,
+  only deep drums and the wind (`W`, never charted). It's charted from its drums (`roles`).
+  EZ 2, HD 6, IN 10.
+- **Shiny Hunt:** own any shiny in Poké Idle (a shiny in the box, or a lifetime shiny). Every play,
+  one random note is shiny (white with a rose rim). Hitting it adds a bonus on top of the score
+  (`SHINY`: Perfect +10,000, Great +7,500, Good +4,000), and the results say whether you got it.
+  EZ 3, HD 7, IN 11.
+
+Johto pays 915 tokens for its story on EZ, and 5,540 for 100% of it.
+
+**Hoenn** (opens after Champion Lance). Gyms 9-12.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Brawly (Fighting) | 1 / 3, 1 / 3 | Hariyama Shove 3 / 5 / 9 | jabs out and back; slow on EZ/HD with no flips, Arm Thrust bursts of rapid shoves on IN |
+| Flannery (Fire) | 3 / 5, 3 / 6 | Torkoal Eruption 3 / 7 / 10 | a heat shimmer, flickers, and the Eruption: upward jumps every other bar |
+| Winona (Flying) | 2 / 6, 3 / 7 | Altaria Cloudsong 3 / 7 / 11 | soft swooping arcs and slow glides; Altaria sings (its lead is a voice, `voice: "voice"`) |
+| Tate & Liza (Psychic) | 4 / 7, 4 / 8 | Solrock & Lunatone Eclipse 3 / 8 / 11 | two mirrored lines orbiting the middle, the notes taking turns |
+
+- **Tate & Liza** are a double battle: their gym has two aces (`ace2`), and both sprites show on
+  the card and in the fight. Eclipse's EZ charts the snare with the melody (`roles`): with the kick
+  it jumped from Lv.2 to Lv.5.
+- **Champion Steven**, "Meteor over Ever Grande", is 5 / 9 / 12 / 14. His sections are each a Hoenn
+  gym's band. His line has precise quarter turns, two flips, teleports, and Meteor Mash: heavy slams
+  with a small shake.
+- **The Psychic voices and the Fire lead** have band versions (`dreamband`, `dreamarpband`,
+  `driveband`): the dream without its echo, whose repeats hid the next note, and the drive with a
+  little less sustain.
+
+**Hoenn's hidden tracks:**
+- **Floor 50:** reach floor 50 of Poké Idle's Battle Tower (its best floor, in any save). Fifty
+  bars, five floors of ten. Every floor the notes get faster (quarters, eighths, syncopation,
+  sixteenth pickups, then sixteenth runs) and the drums with them, with the hook between floors.
+  The tempo itself stays the same: a song has one BPM. EZ 2, HD 10, IN 13.
+- **Ten Pull:** do a 10-pull in Poké Gacha (ten eggs at once in the wallet's ledger). The drumroll
+  builds (quarters, eighths, then sixteenths), and the reveal bar lands every note together with the
+  kick and snare, all gold. EZ 3, HD 9, IN 11.
+
+Hoenn pays 920 tokens for its story on EZ, and 6,090 for 100% of it.
+
+**Sinnoh** (opens after Champion Steven). Gyms 13-16.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Fantina (Ghost) | 1 / 3, 1 / 4 | Mismagius Seance 3 / 6 / 11 | fades in and out of the dark; slow sways on EZ/HD with no flips, notes from both sides on IN |
+| Byron (Steel) | 1 / 5, 3 / 6 | Bastiodon Bulwark 3 / 7 / 10 | a wall that barely moves: exact quarter turns, notes slamming in from both sides |
+| Candice (Ice) | 3 / 6, 4 / 7 | Froslass Whiteout 4 / 7 / 11 | long frictionless glides, sudden freezes, a brief vanishing |
+| Volkner (Electric) | 3 / 7, 4 / 9 | Electivire Overcharge 3 / 10 / 12 | zaps and teleports, then the lighthouse: one slow sweep all the way round |
+
+- **Hearthome Waltz** is in 3/4: Fantina is a dancer, a nod to Meloetta's Pirouette.
+- **Champion Cynthia**, "Garchomp's Descent", is 5 / 10 / 13 / 14. Her sections are each a Sinnoh gym's
+  band. Her line has spins with Dragon Rush (the notes crawl, then surge in), two flips, ground slams
+  that shake, and a second line.
+- **The Ice voices** have band versions (`bellband`, `chimeband`) that ring and die sooner, so the arp
+  and bass between them are heard.
+
+**Sinnoh's hidden tracks:**
+- **Grid:** finish a daily Pokédoku (its own day's summary, `bored.pokedoku.sum-<date>-doku`). Nine
+  beats a bar (`bar: 9`), its drums in threes, and its own break verse in 9. On the line it teleports
+  every three beats from square to square of a 3x3 grid. EZ 3, HD 7, IN 11.
+- **The Thaw:** clear Year 3 of Poké Idle's Story. It starts frozen and slow, half notes on Ice's
+  bells, and thaws as it goes (Water, then Fire), its notes getting faster. Frost covers the playfield
+  (`#frost`) and melts as you hit: it's gone after half the song's judgments and comes back a little
+  on a miss. The tempo itself stays the same. EZ 4, HD 7, IN 10.
+
+Sinnoh pays 925 tokens for its story on EZ, and 6,195 for 100% of it.
 
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,

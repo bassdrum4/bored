@@ -24,7 +24,7 @@ const gacha = moduleUnderTest('src/hub/gacha.js', [
   'eggPools', 'bannerFor', 'lineOf', 'stageOf', 'evolutionsOf', 'skillsOf', 'RARITY_PITY', 'setLook', 'lookFor', 'setSkins', 'skinList', 'looksOf', 'buyCandy', 'buyShards', 'buyPreset', 'COIN_SHOP', 'skinFile', 'skinPrice', 'SP_PRICES',
   'pickStarter', 'STARTERS', 'STARTER_GIFTS', 'FREE_HATCHES', 'WELCOME', 'WELCOME_ID', 'claimCutRefund', 'isCut', 'CUT_REFUND', 'CUT_CANDY', 'buyCandyEgg', 'CANDY_EGG', 'candyEggPrice',
   'COLLECTOR', 'colTier', 'colPools', 'collectorSets', 'collectorState', 'pullCollector', 'buyCollectorMon', 'buyDustShards', 'claimCollectorSets',
-  'buyCheapMissing', 'dustExtras', 'toggleWish', 'setsOf', 'collectorCounts'
+  'buyCheapMissing', 'dustExtras', 'toggleWish', 'setsOf', 'collectorCounts', 'collectorRules', 'COLLECTOR_OLD', 'COLLECTOR_SWITCH'
 ], { ...daily, ...rewards, DEX, DEX_TYPES, DEX_LEGACY });
 const { mergeWallet, walletBalance, activateWallet, grantOnce } = rewards;
 const { gachaState, pullEggs, hatchReady, evolve, upgrade, buySp, setBuddy, claimLogin, eggPools, bannerFor } = gacha;
@@ -660,7 +660,7 @@ test('Poké Gacha trophies: Dex %, first Epic, Legendary, shiny and SP skin; one
 });
 
 /* ── The Collector ───────────────────────────────────────────────────── */
-const { COLLECTOR, colTier, colPools, collectorSets, collectorState, pullCollector, buyCollectorMon, buyDustShards, claimCollectorSets, buyCheapMissing, dustExtras, toggleWish, setsOf } = gacha;
+const { COLLECTOR, colTier, colPools, collectorSets, collectorState, pullCollector, buyCollectorMon, buyDustShards, claimCollectorSets, buyCheapMissing, dustExtras, toggleWish, setsOf, collectorRules, COLLECTOR_OLD, COLLECTOR_SWITCH } = gacha;
 
 test('collector tiers: every species once, legendaries and mythicals are the rarest tier', () => {
   const pools = colPools();
@@ -687,19 +687,19 @@ test('collector pulls cost chips, fill the Full Dex, never touch tower defense, 
   assert.deepEqual([after.owned, after.pulls, after.eggs.length], [before.owned, before.pulls, before.eggs.length], 'TD is unchanged');
   const species = one.mons[0].species;
   assert.deepEqual(collectorState(one.wallet, TODAY).owned, [species]);
-  assert.equal(one.dust, COLLECTOR.pullDust[colTier(species)], 'a new one pays dust too');
+  assert.equal(one.dust, COLLECTOR_OLD.pullDust[colTier(species)], 'a new one pays dust too');
   // The same roll again is a dupe: kept, counted, and it pays the same dust.
   const again = pullCollector(one.wallet, opts({ rand: always(0.5) }));
   assert.equal(again.mons[0].fresh, false);
-  assert.equal(again.dust, COLLECTOR.pullDust[colTier(species)]);
+  assert.equal(again.dust, COLLECTOR_OLD.pullDust[colTier(species)]);
   const st = collectorState(again.wallet, TODAY);
   assert.equal(st.dust, one.dust + again.dust);
   assert.equal(st.copies[species], 2);
-  assert.deepEqual([st.extras, st.extraDust], [1, COLLECTOR.extra[colTier(species)]]);
+  assert.deepEqual([st.extras, st.extraDust], [1, COLLECTOR_OLD.extra[colTier(species)]]);
   assert.equal(st.history.length, 2);
   // Extras into dust: one copy is always kept.
   const dx = dustExtras(again.wallet, opts());
-  assert.deepEqual([dx.ok, dx.copies, dx.dust], [true, 1, COLLECTOR.extra[colTier(species)]]);
+  assert.deepEqual([dx.ok, dx.copies, dx.dust], [true, 1, COLLECTOR_OLD.extra[colTier(species)]]);
   const after2 = collectorState(dx.wallet, TODAY);
   assert.deepEqual([after2.copies[species], after2.owned, after2.dust], [1, [species], st.dust + dx.dust]);
   assert.equal(dustExtras(dx.wallet, opts()).reason, 'none');
@@ -737,7 +737,7 @@ test('shiny: 1 in 64; a shiny of one held only plain adds the shiny', () => {
 
 test('dust buys a missing species by tier, the cheap ones in bulk, and shards up to 50 a week apart from coins', () => {
   let w = fund(fresh({}), { dust: 1000 });
-  assert.deepEqual(COLLECTOR.price, [10, 25, 60, 150]);
+  assert.deepEqual(COLLECTOR_OLD.price, [10, 25, 60, 150], 'the old prices, before the switch day');
   const mew = buyCollectorMon(w, 151, opts());
   assert.deepEqual([mew.ok, mew.price, walletBalance(mew.wallet).dust], [true, 150, 850]);
   assert.equal(buyCollectorMon(mew.wallet, 151, opts()).reason, 'owned');
@@ -755,6 +755,40 @@ test('dust buys a missing species by tier, the cheap ones in bulk, and shards up
   assert.equal(buyDustShards(w, opts()).reason, 'limit');
   assert.equal(buyDustShards(w, { today: '2026-11-23', now: later() }).ok, true, 'a new week');
   assert.equal(COLLECTOR.shards.dust / COLLECTOR.shards.shards, 40);
+});
+
+test('the dust rate switch: old rates before COLLECTOR_SWITCH, new ones from it; held dust and past entries never change', () => {
+  const before = '2026-12-02', on = COLLECTOR_SWITCH;
+  assert.ok(TODAY < COLLECTOR_SWITCH && before < COLLECTOR_SWITCH);
+  assert.equal(collectorRules(before), COLLECTOR_OLD);
+  assert.equal(collectorRules(on), COLLECTOR);
+  assert.deepEqual([COLLECTOR.pullDust, COLLECTOR.extra, COLLECTOR.price], [[10, 20, 50, 120], [5, 10, 25, 60], [22, 45, 110, 270]]);
+  // About 4 to 5 spare copies of a tier make one buy of that tier now; one did before.
+  COLLECTOR.price.forEach((p, i) => { const k = p / COLLECTOR.extra[i]; assert.ok(k >= 4 && k <= 5, 'tier ' + i + ': ' + k); });
+  COLLECTOR_OLD.price.forEach((p, i) => assert.equal(p, COLLECTOR_OLD.extra[i]));
+  // Everything else is the same either side of the switch.
+  for (const k of ['pull', 'ten', 'rates', 'shards', 'wish', 'cheap']) assert.deepEqual(COLLECTOR_OLD[k], COLLECTOR[k], k);
+  // A Mew: 150 dust the day before, 270 on the day. Dust already held stays as it was.
+  const rich = fund(fresh({}), { dust: 1000 });
+  assert.equal(buyCollectorMon(rich, 151, { today: before, now: later() }).price, 150);
+  assert.equal(buyCollectorMon(rich, 151, { today: on, now: later() }).price, 270);
+  assert.deepEqual([collectorState(rich, before).dust, collectorState(rich, on).dust], [1000, 1000]);
+  // Spare copies: dusted the day before, they pay the old rate, and that dust is kept after the switch.
+  let w = fund(fresh({}), { chips: 300 });
+  w = pullCollector(w, { today: before, now: later(), rand: always(0.5) }).wallet;
+  w = pullCollector(w, { today: before, now: later(), rand: always(0.5) }).wallet;
+  const tier = colTier(collectorState(w, before).owned[0]);
+  assert.equal(collectorState(w, before).extraDust, COLLECTOR_OLD.extra[tier]);
+  assert.equal(collectorState(w, on).extraDust, COLLECTOR.extra[tier], 'the same spare is worth the new rate on the day');
+  const held = collectorState(w, before).dust;
+  const early = dustExtras(w, { today: before, now: later() });
+  assert.equal(early.dust, COLLECTOR_OLD.extra[tier]);
+  assert.equal(collectorState(early.wallet, on).dust, held + COLLECTOR_OLD.extra[tier]);
+  assert.equal(dustExtras(w, { today: on, now: later() }).dust, COLLECTOR.extra[tier]);
+  // A pull on the day pays the new pull dust; the state says which rates apply.
+  assert.equal(pullCollector(w, { today: on, now: later(), rand: always(0.5) }).dust, COLLECTOR.pullDust[tier]);
+  assert.deepEqual([collectorState(w, before).rates.soon, collectorState(w, on).rates.soon], [true, false]);
+  assert.equal(collectorState(w, before).rates.switchDay, COLLECTOR_SWITCH);
 });
 
 test('the wishlist: up to 10 missing species, twice as likely in their tier, flagged when pulled', () => {

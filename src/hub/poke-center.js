@@ -1,21 +1,32 @@
 // The Poké Center (#poke): one page for the arcade's Pokémon games and the player's progress across them.
+// Tabs: Home, Collection, Quests, Locker and Secrets (#poke, #poke/collection, #poke/quests, #poke/locker,
+// #poke/secrets).
 //
-// It only reads. Every number comes from what the games already keep in this browser (their own saves) or
-// from the wallet ledger (src/hub/rewards.js), the same copy the account syncs. Nothing here writes a save,
-// grants, spends or claims. A save that is missing, broken or from another version reads as null, and the
-// page shows "-" for what it would have said.
+// It reads what the games already keep in this browser (their own saves) and the wallet ledger
+// (src/hub/rewards.js), the same copy the account syncs. A save that is missing, broken or from another version
+// reads as null, and the page shows "-" for what it would have said. It writes in three places only, each
+// through the ledger code the games already use, so nothing can pay twice: the Locker (the buddy through
+// gacha.js setBuddy, everything else through src/hub/locker.js), the day's token claim (src/hub/claims.js),
+// and its own first-seen dates for secrets (bored.poke-center.seen.v1) and the hints toggle
+// (bored.poke-center.prefs.v1), which no game reads.
 import { ORDER, FRESH_GAMES, LAUNCHED } from '../games/catalog.js';
 import { PREVIEWS, POKEMON_GAMES } from '../games/discovery.js';
 import { CHANGELOG } from '../changelog-data.js';
 import { dailyDate, dailyStreak } from '../daily.js';
-import { readStored, readStoredPrefix } from './store.js';
-import { readWallet, walletBalance, walletTrophies, DOKU_MODES } from './rewards.js';
-import { gachaState, collectorState, storedBuddy, SKIN_DIR, skinFile, mon } from './gacha.js';
+import { readStored, writeStored, readStoredPrefix } from './store.js';
+import { readWallet, writeWallet, walletBalance, walletTrophies, walletTrophyList, DOKU_MODES } from './rewards.js';
+import { gachaState, collectorState, setBuddy, skinById, mon, lineOf } from './gacha.js';
 import { tdState, STAGES } from './td.js';
 import { rouletteGames, rouletteStreak, rouletteWonOn, ROULETTE } from './roulette.js';
 import { getHandle, hasIdentity } from './backend.js';
+import { buddyPicture } from './buddy-picture.js';
+import { readSecrets } from './secrets.js';
+import { readEquipped, equip, TITLES, HATS, NOTE_SKINS, SHOWCASE_SIZE } from './locker.js';
+import { createCollection } from './poke-center-collection.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
+const SEEN_KEY = 'bored.poke-center.seen.v1', PREFS_KEY = 'bored.poke-center.prefs.v1';
+export const POKE_TABS = Object.freeze([['home', 'Home'], ['collection', 'Collection'], ['quests', 'Quests'], ['locker', 'Locker'], ['secrets', 'Secrets']]);
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const keys = value => Object.keys(object(value));
 // Species numbers only (forms such as 10007 are not a species of their own).
@@ -33,6 +44,15 @@ function storyChapter(story) {
   const year = story.year || 1;
   return keys(story.ch).filter(id => year === 1 ? !/^y\d+-/.test(id) : id.startsWith('y' + year + '-')).length;
 }
+// Poké Idle's special editions (poke-idle.html SPECIALS): a box entry wearing one has `special` set to its id.
+export const IDLE_LOOKS = Object.freeze([
+  { id: 'bday-ceruledge', species: 937, name: 'Birthday Ceruledge', art: './games/content/poke-idle/937-birthday.png',
+    hint: 'A present in Poké Idle\'s mail, for a birthday.' },
+  { id: 'prof-empoleon', species: 395, name: 'Prof Penguin\'s Mega Empoleon', art: SPRITES + 'prof-empoleon.png', gate: 'story',
+    hint: 'Some professors only hand over their partner after a final showdown.' },
+  { id: 'griseous-giratina', species: 487, name: 'Griseous Orb Giratina', art: SPRITES + '10007.png', gate: 'story',
+    hint: 'Replay an old fight, and answer it in kind.' }
+]);
 
 function readIdle(today, entries) {
   const classic = idleSlot('bored.poke-idle.save');
@@ -44,6 +64,7 @@ function readIdle(today, entries) {
   // The daily boss: either save's own record for today, or the arcade's once-a-day payout for it.
   const bossWon = [classic, storySave].some(s => s && s.daily && s.daily.date === today && s.daily.won) || !!entries['pi:boss:' + today];
   const cleared = object(story && story.cleared);
+  const saves = [classic, storySave].filter(Boolean);
   return {
     present: !!(classic || storySave),
     dex: classicDex ? classicDex.size : null,
@@ -52,11 +73,15 @@ function readIdle(today, entries) {
     species: [...(classicDex || []), ...storyDex],
     shinies: shinyIn(classic) + shinyIn(storySave),
     bossWon,
+    cleared: { 1: !!cleared[1], 2: !!cleared[2], 3: !!cleared[3] },
     // Titles and cosmetics the Story save has earned.
     title: cleared[3] ? story.title || 'Field Researcher' : null,
     hat: !!(story && story.hatOwned),
-    year3: !!(story && (story.year || 1) >= 3),
-    yearOneDone: !!(cleared[1] || (story && story.epilogue))
+    ach: object(storySave && storySave.ach),
+    red: !!(story && (story.epilogue || cleared[1] || cleared[2] || cleared[3])),
+    anyShiny: saves.some(s => Object.values(s.box).some(b => b && b.shiny) || keys(s.lifeShiny).length > 0),
+    tower: Math.max(0, ...saves.map(s => Number(object(s.tower).best) || 0)),
+    looks: new Set(saves.flatMap(s => Object.values(s.box).map(b => b && b.special).filter(Boolean)))
   };
 }
 
@@ -64,28 +89,61 @@ function readIdle(today, entries) {
 function readDoku(today) {
   const sums = readStoredPrefix('bored.pokedoku.sum-');
   const days = new Set();
+  let firstDoku = null;
   for (const [key, value] of Object.entries(sums)) {
     const match = key.match(/^(\d{4}-\d{2}-\d{2})-(doku|inverse|shiny)$/);
-    if (match && object(value).finished === true) days.add(match[1]);
+    if (!match || object(value).finished !== true) continue;
+    days.add(match[1]);
+    if (match[2] === 'doku' && (!firstDoku || match[1] < firstDoku)) firstDoku = match[1];
   }
   const done = Object.fromEntries(DOKU_MODES.map(mode => [mode, object(sums[today + '-' + mode]).finished === true]));
-  return { present: Object.keys(sums).length > 0, done, streak: dailyStreak([...days], today).current };
+  return { present: Object.keys(sums).length > 0, done, streak: dailyStreak([...days], today).current, firstDoku };
 }
 
-// Relic Song: bored.relic-song.save.v2 = { best: { 'song:diff': { rank } }, badges: { 0-3 gyms, 4 the finale } }.
+// Relic Song: bored.relic-song.save.v2 = { best: { 'song:diff': { rank } }, badges: { 0-3 gyms, 4 the finale } };
+// its options (bored.relic-song.opts.v1) hold the note skin it last used.
 const RANKS = ['C', 'B', 'A', 'S', 'V'];
-function readRelic(idle, originWin) {
+function readRelic() {
   const save = readStored('bored.relic-song.save.v2', null);
   const ok = save && typeof save === 'object';
   const badges = ok ? [0, 1, 2, 3].filter(i => object(save.badges)[i]).length : null;
   let rank = -1;
   if (ok) for (const best of Object.values(object(save.best))) rank = Math.max(rank, RANKS.indexOf(object(best).rank));
-  // Its hidden tracks open on the same conditions as relic-song.html's hiddenOpen: counted, never named.
-  const hidden = [originWin, idle.yearOneDone, !!(ok && object(save.badges)[4])];
-  return { present: !!ok, badges, rank: rank >= 0 ? RANKS[rank] : null, hidden };
+  const opts = object(readStored('bored.relic-song.opts.v1', null));
+  return { present: !!ok, badges, rank: rank >= 0 ? RANKS[rank] : null, allBadges: ok ? object(save.badges) : {},
+    skin: typeof opts.skin === 'string' ? opts.skin : null };
 }
 
-/** Everything the page shows, read once. Pure apart from reading storage. */
+/** What src/hub/secrets.js checks, from the saves above and the ledger. */
+function secretContext({ idle, doku, relic, penguin, entries, games }) {
+  const hard = games.filter(game => game.mode === 'hard' && game.won);
+  let tenPull = false;
+  for (const entry of Object.values(entries)) {
+    const x = object(entry.x);
+    if (Array.isArray(x.e) && x.e.length >= 10 && entry.g && Object.values(entry.g).some(n => n < 0)) {
+      const at = (Number(entry.at) || 0) * 1000;
+      if (!tenPull || at < tenPull) tenPull = at || true;
+    }
+  }
+  return {
+    cleared: idle.cleared, idleAch: idle.ach, idleRed: idle.red, idleShiny: idle.anyShiny, idleTower: idle.tower,
+    relicBadges: relic.allBadges, penguin, tenPull,
+    originWin: hard.length ? (hard[0].at * 1000 || true) : false,
+    dokuSolved: doku.firstDoku ? Date.parse(doku.firstDoku + 'T12:00:00Z') : false
+  };
+}
+
+// Found secrets the saves don't date are dated the first time the Center sees them.
+function datedSecrets(ctx) {
+  const seen = object(readStored(SEEN_KEY, null));
+  const list = readSecrets(ctx, seen);
+  let changed = false;
+  for (const s of list) if (s.found && !seen[s.id]) { seen[s.id] = s.at || Date.now(); changed = true; }
+  if (changed) writeStored(SEEN_KEY, seen);
+  return list.map(s => s.found && !s.at ? { ...s, at: seen[s.id] } : s);
+}
+
+/** Everything the page shows, read once. Pure apart from reading storage (and the secrets' first-seen dates). */
 export function readPokeProgress(today = dailyDate()) {
   const wallet = readWallet(), entries = wallet.entries, balance = walletBalance(wallet);
   const active = !!entries.on;
@@ -94,8 +152,7 @@ export function readPokeProgress(today = dailyDate()) {
   let gacha = null, collector = null, td = null;
   try { gacha = gachaState(wallet, today); collector = collectorState(wallet, today); td = tdState(wallet, today); } catch {}
   const games = rouletteGames(wallet);
-  const originWin = games.some(game => game.mode === 'hard' && game.won);
-  const relic = readRelic(idle, originWin);
+  const relic = readRelic();
   // Poké Idle's Story writes these for Shotgun Roulette's table (poke-idle.html shareRoulette).
   const penguin = object(readStored('bored.poke-idle.roulette.v1', null));
   const vouchers = (balance.regular || 0) + (balance.plus || 0) + (balance.premium || 0) + (balance.gold || 0);
@@ -114,25 +171,19 @@ export function readPokeProgress(today = dailyDate()) {
   const shinyLines = gacha ? Object.values(gacha.lines).filter(l => l.shiny).length : 0;
   const skins = gacha ? new Set(Object.values(gacha.lines).flatMap(l => l.skins)).size : 0;
   const stagesCleared = td ? Object.values(td.best).filter(stars => stars > 0).length : 0;
-  // The secrets, in no particular order and with no names: Story Year 3, Relic Song's hidden tracks,
-  // and the Shotgun Roulette chain (Penguin's chair, his debt paid, Origin Giratina beaten).
-  const secrets = [idle.year3, ...relic.hidden, !!penguin.hat, !!penguin.paid, originWin];
+  const secrets = datedSecrets(secretContext({ idle, doku, relic, penguin, entries, games }));
+  const equipped = readEquipped(wallet);
+  const trophies = walletTrophies(wallet);
   return {
     today, active,
-    wallet: { tokens: balance.chips || 0, coins: balance.coins || 0, vouchers },
-    buddy: storedBuddy(),
-    titles: [
-      idle.title && { kind: 'title', text: idle.title },
-      idle.hat && { kind: 'cosmetic', text: 'Golden top hat' },
-      idle.prestige > 0 && { kind: 'rank', text: 'Prestige ' + idle.prestige },
-      skins > 0 && { kind: 'cosmetic', text: skins === 1 ? '1 SP skin' : skins + ' SP skins' },
-      collector && collector.badges.length > 0 && { kind: 'rank', text: collector.badges.length + (collector.badges.length === 1 ? ' Collector set' : ' Collector sets') }
-    ].filter(Boolean),
-    idle, doku, relic, roulette,
+    wallet: { tokens: balance.chips || 0, coins: balance.coins || 0, vouchers, dust: balance.dust || 0 },
+    buddy: gacha ? gacha.buddy : null,
+    idle, doku, relic, roulette, gachaState: gacha, collector, equipped, td,
+    trophyList: (() => { try { return walletTrophyList(wallet, today); } catch { return []; } })(),
     gacha: active && gacha ? {
       collection: collector ? collector.count : 0, total: collector ? collector.total : 0,
       stages: stagesCleared, stageTotal: STAGES.length, badges: td ? td.badges.length : 0,
-      eggs: gacha.eggs.length, ready: gacha.eggs.filter(egg => egg.ready).length
+      eggs: gacha.eggs.length, ready: gacha.eggs.filter(egg => egg.ready).length, skins
     } : null,
     checklist: {
       tokenClaimed: !!entries['chips:login:' + today],
@@ -142,10 +193,57 @@ export function readPokeProgress(today = dailyDate()) {
       shinies: idle.shinies + shinyLines + (collector ? collector.shiny.length : 0),
       species: species.size,
       tokensEarned,
-      trophies: walletTrophies(wallet).length
+      trophies: trophies.length
     },
-    secrets: { found: secrets.filter(Boolean).length, total: secrets.length }
+    trophies,
+    secrets
   };
+}
+
+/* ── The Locker's inventory ──────────────────────────────────────────────── */
+
+/** Every cosmetic the Locker lists, with whether it's unlocked and what to show while it isn't. */
+export function lockerItems(p) {
+  const y3 = p.idle.cleared[3];
+  const lock = (have, gate, hint) => have ? { have: true } : gate === 'story' && !y3 ? { have: false, hint: 'Finish the story first.' } : { have: false, hint };
+  return {
+    titles: TITLES.map(t => ({ ...t, ...lock(t.id === 'field-researcher' && !!p.idle.title, 'story', '') })),
+    hats: HATS.map(h => ({ ...h, ...lock(h.id === 'golden-top-hat' && p.idle.hat, 'story', '') })),
+    notes: NOTE_SKINS.map(s => ({ ...s,
+      ...(s.id === 'classic' ? { have: true } : s.id === 'charm' ? lock(p.idle.cleared[1], null, 'Finish a year of Poké Idle\'s Story.')
+        : lock(p.idle.cleared[2], null, 'Finish a second year of Poké Idle\'s Story.')) })),
+    looks: IDLE_LOOKS.map(l => ({ ...l, ...lock(p.idle.looks.has(l.id), l.gate, l.hint || '') }))
+  };
+}
+// The note skin Relic Song draws: the shared store's, else the one its own options last saved.
+export function noteSkinOf(p) {
+  const id = p.equipped.note || p.relic.skin || 'classic';
+  const item = lockerItems(p).notes.find(s => s.id === id);
+  return item && item.have ? id : 'classic';
+}
+// Every species the player owns, for the buddy and showcase picker: TD lines' species and the Full Dex.
+function ownedSpecies(p) {
+  const out = new Map();
+  const gs = p.gachaState, col = p.collector;
+  if (gs) for (const n of gs.owned) out.set(n, { td: true, shiny: !!(gs.lines[lineOf(n)] || {}).shiny });
+  if (col) for (const n of col.owned) {
+    const was = out.get(n);
+    out.set(n, { td: !!was?.td, shiny: !!was?.shiny || col.shiny.includes(n), full: true });
+  }
+  return [...out].map(([species, o]) => ({ species, ...o })).sort((a, b) => a.species - b.species);
+}
+// The looks one owned species can wear as the buddy: normal, shiny, and each SP skin its line owns that covers it.
+function buddyLooks(p, species) {
+  const gs = p.gachaState, held = gs && gs.lines[lineOf(species)];
+  const own = ownedSpecies(p).find(o => o.species === species);
+  if (!own) return [];
+  const out = [{ id: 'normal', name: 'Normal' }];
+  if (own.shiny) out.push({ id: 'shiny', name: 'Shiny', shiny: true });
+  for (const id of (held && held.skins) || []) {
+    const skin = skinById(id);
+    if (skin && skin.forms.includes(species)) out.push({ id, name: skin.name + ' (SP)', skin: id });
+  }
+  return out;
 }
 
 /* ── News ────────────────────────────────────────────────────────────────── */
@@ -153,7 +251,7 @@ export function readPokeProgress(today = dailyDate()) {
 const GAME_WORDS = {
   'poke-idle': /pok[eé] ?idle|pokeclicker|story mode|battle tower|prestige/i,
   pokedoku: /pok[eé]doku|inverse doku|shiny hunt/i,
-  'poke-gacha': /pok[eé] ?gacha|tower defen[cs]e|team rocket|collector/i,
+  'poke-gacha': /pok[eé] ?gacha|pok[eé] ?td|tower defen[cs]e|team rocket|collector/i,
   'shotgun-roulette': /shotgun roulette|roulette|giratina/i,
   'relic-song': /relic song|meloetta/i
 };
@@ -178,23 +276,32 @@ function lastUpdate(slug) {
 
 /* ── The page ────────────────────────────────────────────────────────────── */
 
-// Each game's colour on this page, and the type it wears as a tag.
+// Each game's colour on this page, the type it wears as a tag, and how much its preview is evened out so the
+// five read as one set (bright boards are toned down, dark scenes lifted).
 const GAME_LOOK = {
-  'poke-idle': { accent: 'idle', type: 'Grass', line: 'Idle battles, a Pokédex and a three-year Story.' },
-  pokedoku: { accent: 'doku', type: 'Water', line: 'Three new puzzles every day.' },
-  'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch eggs, then hold off Team Rocket.' },
-  'shotgun-roulette': { accent: 'roulette', type: 'Ghost', line: 'Bet tokens against Giratina.' },
-  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from Kanto\'s gyms.' }
+  'poke-idle': { accent: 'idle', type: 'Grass', line: 'Idle battles, a Pokédex and a three-year Story.', tone: 'bright' },
+  pokedoku: { accent: 'doku', type: 'Water', line: 'Three new puzzles every day.', tone: 'bright' },
+  'poke-gacha': { accent: 'gacha', type: 'Electric', line: 'Hatch a squad and hold off Team Rocket.', tone: 'bright' },
+  'shotgun-roulette': { accent: 'roulette', type: 'Ghost', line: 'Bet tokens against Giratina.', tone: 'dark' },
+  'relic-song': { accent: 'relic', type: 'Psychic', line: 'Win Meloetta\'s song back from its gyms.', tone: 'dark' }
 };
 const DOKU_NAMES = { doku: 'Pokédoku', inverse: 'Inverse Doku', shiny: 'Shiny Hunt' };
 const DASH = '-';
 const fmt = n => Number.isFinite(n) ? n.toLocaleString('en-US') : DASH;
+const dayText = (ms, year = false) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'America/Detroit' });
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = text;
   return node;
+}
+function button(className, text, onClick, label) {
+  const b = el('button', className, text);
+  b.type = 'button';
+  if (label) b.setAttribute('aria-label', label);
+  b.onclick = onClick;
+  return b;
 }
 // A number that counts up once when the page opens; the final value is always in the text.
 function num(value, className = 'pc-num') {
@@ -207,22 +314,6 @@ function typeChip(type) {
   chip.dataset.type = type.toLowerCase();
   return chip;
 }
-// Pixel sprites stay crisp: drawn at a whole multiple of their own size, never stretched.
-function sprite(src, alt, box) {
-  const img = el('img', 'pc-sprite');
-  img.alt = alt;
-  img.decoding = 'async';
-  img.onload = () => {
-    const w = img.naturalWidth, h = img.naturalHeight;
-    if (!w || !h) return;
-    const scale = Math.max(1, Math.floor(Math.min(box / w, box / h)));
-    img.style.width = w * scale + 'px';
-    img.style.height = h * scale + 'px';
-  };
-  img.onerror = () => { img.hidden = true; };
-  img.src = src;
-  return img;
-}
 function stat(label, value, note) {
   const row = el('div', 'pc-stat');
   row.append(el('dt', '', label));
@@ -232,82 +323,163 @@ function stat(label, value, note) {
   row.append(dd);
   return row;
 }
+function panelHead(text, note, id) {
+  const head = el('div', 'pc-panel-head');
+  const h = el('h3', '', text);
+  if (id) h.id = id;
+  head.append(h);
+  if (note instanceof Node) head.append(note); else if (note) head.append(el('span', 'pc-panel-note', note));
+  return head;
+}
+const nameOfSpecies = n => mon(n)?.name || '#' + n;
 
-export function createPokeCenter({ openGame, signIn }) {
+export function createPokeCenter({ openGame, signIn, claims = null, gacha = null, onWalletChange = () => {} }) {
   const root = document.getElementById('poke');
   const games = POKEMON_GAMES.filter(slug => ORDER.some(([id]) => id === slug));
   const nameOf = slug => ORDER.find(([id]) => id === slug)?.[1] || slug;
+  let tab = 'home';
+  // The Locker's selection in its picker, kept while the page re-renders.
+  let picked = null, filter = '', claiming = false, notice = '';
+  const prefs = () => ({ hints: true, ...object(readStored(PREFS_KEY, null)) });
+  // Collection and Quests (src/hub/poke-center-collection.js); `view` keeps their filters and picks between renders.
+  const tabs = createCollection({ gacha: typeof gacha === 'function' ? gacha() : gacha, claims, openGame, signIn, nameOf, view: {},
+    render: () => render(), setTab: (...a) => setTab(...a) });
+
+  // Writes go through the ledger, then the hub syncs the account and redraws the header (main.js).
+  function commit(result) {
+    if (!result || !result.ok) return false;
+    writeWallet(result.wallet);
+    try { onWalletChange(); } catch {}
+    render();
+    return true;
+  }
+
+  /* ── Home ── */
 
   function trainerCard(p) {
     const card = el('section', 'pc-trainer');
     card.setAttribute('aria-labelledby', 'pc-trainer-name');
     const pad = el('div', 'pc-pad');
     const buddy = p.buddy && mon(p.buddy.species);
-    if (buddy) {
-      const src = p.buddy.skin ? './' + SKIN_DIR + skinFile(p.buddy.skin, p.buddy.species)
-        : SPRITES + (p.buddy.shiny ? 'shiny/' : '') + p.buddy.species + '.png';
-      pad.append(sprite(src, 'Buddy: ' + (p.buddy.shiny ? 'shiny ' : '') + buddy.name, 112));
-    } else pad.append(el('span', 'pc-pad-empty', 'No buddy yet'));
+    const hat = p.equipped.hat === 'golden-top-hat' && p.idle.hat;
+    pad.append(buddyPicture(buddy ? p.buddy : null, { px: 184, hat, label: buddy ? 'Buddy: ' + (p.buddy.shiny ? 'shiny ' : '') + buddy.name + (p.buddy.skin ? ' (SP)' : '') : '' }));
+    if (!buddy) pad.append(el('span', 'pc-pad-empty', 'No buddy yet'));
     const who = el('div', 'pc-who');
     const signed = hasIdentity();
     const name = el('h3', 'pc-name', signed ? getHandle() || 'Trainer' : 'Guest trainer');
     name.id = 'pc-trainer-name';
-    who.append(el('p', 'pc-kicker', 'Trainer card'), name);
-    if (buddy) {
-      const line = el('p', 'pc-buddy-line');
-      line.append(el('span', '', (p.buddy.shiny ? 'Shiny ' : '') + buddy.name + ' is with you'), ...buddy.types.map(typeChip));
-      who.append(line);
-    } else who.append(el('p', 'pc-buddy-line', 'Pick a buddy in Poké Gacha and it will wait here.'));
+    const title = p.equipped.title && TITLES.find(t => t.id === p.equipped.title);
+    const kicker = el('p', 'pc-kicker', title && p.idle.title ? title.name : 'Trainer card');
+    if (title && p.idle.title) kicker.classList.add('pc-titled');
+    who.append(kicker, name);
+    const line = el('p', 'pc-buddy-line');
+    if (buddy) line.append(el('span', '', (p.buddy.shiny ? 'Shiny ' : '') + buddy.name + (p.buddy.skin ? ' (SP)' : '') + ' is with you'), ...buddy.types.map(typeChip));
+    else line.append(el('span', '', 'Pull one in the Collection, then pick it as your buddy in the Locker.'));
+    who.append(line);
     const wallet = el('dl', 'pc-wallet');
-    wallet.append(stat('Tokens', num(p.wallet.tokens)), stat('Coins', num(p.wallet.coins)), stat('Vouchers', num(p.wallet.vouchers)));
+    wallet.append(stat('Tokens', num(p.wallet.tokens)), stat('Coins', num(p.wallet.coins)), stat('Vouchers', num(p.wallet.vouchers)), stat('Dust', num(p.wallet.dust)));
     who.append(wallet);
-    const earned = el('ul', 'pc-earned');
-    earned.setAttribute('aria-label', 'Titles and cosmetics');
-    for (const t of p.titles) { const li = el('li', 'pc-earned-' + t.kind, t.text); earned.append(li); }
-    if (p.titles.length) who.append(earned);
+    const top = el('div', 'pc-trainer-top');
+    top.append(pad, who);
+    card.append(top, showcase(p), earned(p));
     if (!signed) {
       const note = el('p', 'pc-sync');
-      const button = el('button', 'action', 'Sign in');
-      button.type = 'button';
-      button.onclick = signIn;
-      note.append(el('span', '', 'Progress lives in this browser. Sign in to sync it to your account. '), button);
-      who.append(note);
+      note.append(el('span', '', 'Progress lives in this browser. Sign in to sync it to your account. '), button('action', 'Sign in', signIn));
+      card.append(note);
     }
-    card.append(pad, who);
     return card;
+  }
+
+  // Three favourites, chosen in the Locker; empty slots say where to choose them.
+  function showcase(p) {
+    const box = el('div', 'pc-showcase');
+    box.setAttribute('aria-label', 'Showcase');
+    box.append(el('p', 'pc-mini-head', 'Showcase'));
+    const row = el('div', 'pc-show-row');
+    const list = (p.equipped.showcase || []).filter(n => ownedSpecies(p).some(o => o.species === n));
+    for (let i = 0; i < SHOWCASE_SIZE; i++) {
+      const n = list[i];
+      const slot = el('div', 'pc-show-slot' + (n ? '' : ' empty'));
+      if (n) {
+        const own = ownedSpecies(p).find(o => o.species === n);
+        slot.append(buddyPicture({ species: n, shiny: false, skin: null }, { px: 72, label: nameOfSpecies(n) }), el('span', 'pc-show-name', nameOfSpecies(n)));
+        if (own && own.shiny) slot.title = nameOfSpecies(n) + ' (you have a shiny)';
+      } else {
+        slot.append(button('pc-show-add', '+', () => setTab('locker', '#pc-locker-showcase'), 'Choose a showcase Pokémon in the Locker'), el('span', 'pc-show-name', 'Empty'));
+      }
+      row.append(slot);
+    }
+    box.append(row);
+    return box;
+  }
+
+  // Badges and trophies: what's been earned, as small labels; a count where there are many.
+  function earned(p) {
+    const box = el('div', 'pc-earned-box');
+    box.append(el('p', 'pc-mini-head', 'Badges and trophies'));
+    const list = el('ul', 'pc-earned');
+    list.setAttribute('aria-label', 'Badges and trophies');
+    const add = (kind, text, title) => { const li = el('li', 'pc-earned-' + kind, text); if (title) li.title = title; list.append(li); };
+    if (p.idle.title) add('title', p.idle.title, 'Title: Poké Idle Story');
+    if (p.idle.hat) add('cosmetic', 'Golden top hat', 'Poké Idle Story');
+    if (p.idle.prestige > 0) add('rank', 'Prestige ' + p.idle.prestige, 'Poké Idle');
+    if (p.relic.badges) add('rank', p.relic.badges + (p.relic.badges === 1 ? ' gym badge' : ' gym badges'), 'Relic Song');
+    if (p.gacha && p.gacha.badges) add('rank', p.gacha.badges + ' TD ' + (p.gacha.badges === 1 ? 'badge' : 'badges'), 'Poké TD');
+    if (p.gacha && p.gacha.skins) add('cosmetic', p.gacha.skins === 1 ? '1 SP skin' : p.gacha.skins + ' SP skins', 'Poké TD');
+    const sets = p.collector ? p.collector.sets.filter(s => s.claimed) : [];
+    for (const s of sets.slice(0, 4)) add('set', s.name, 'Collector set');
+    if (sets.length > 4) add('set', '+' + (sets.length - 4) + ' more sets');
+    const trophies = p.trophies.length;
+    if (trophies) add('trophy', trophies + (trophies === 1 ? ' trophy' : ' trophies'), p.trophies.slice(0, 6).map(t => t.name).join(', '));
+    if (!list.children.length) list.append(el('li', 'pc-earned-none', 'Nothing yet. Badges, titles and trophies from all five games land here.'));
+    box.append(list);
+    return box;
   }
 
   function todayPanel(p) {
     const panel = el('section', 'pc-today');
     panel.setAttribute('aria-labelledby', 'pc-today-heading');
-    const head = el('div', 'pc-panel-head');
-    const h = el('h3', '', 'Today');
-    h.id = 'pc-today-heading';
     const date = new Date(p.today + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    head.append(h, el('span', 'pc-panel-note', date));
     const list = el('ul', 'pc-checklist');
+    const missions = p.checklist.missions;
     const items = [
-      ...DOKU_MODES.map(mode => ({ game: 'pokedoku', text: DOKU_NAMES[mode] + ' daily', done: p.doku.done[mode] })),
-      { game: 'poke-idle', text: 'Poké Idle daily boss', done: p.idle.bossWon },
-      { game: 'poke-gacha', text: 'Claim today\'s tokens', done: p.checklist.tokenClaimed },
-      { game: 'poke-gacha', text: 'Gacha daily missions', done: !!p.checklist.missions && p.checklist.missions.done >= p.checklist.missions.total,
-        note: p.checklist.missions ? p.checklist.missions.done + ' of ' + p.checklist.missions.total : null }
+      ...DOKU_MODES.map(mode => ({ game: 'pokedoku', text: DOKU_NAMES[mode] + ' daily', done: p.doku.done[mode], where: 'Open Pokédoku' })),
+      { game: 'poke-idle', text: 'Poké Idle daily boss', done: p.idle.bossWon, where: 'Open Poké Idle' },
+      { id: 'claim', text: claiming ? 'Claiming…' : p.checklist.tokenClaimed ? 'Today\'s tokens claimed' : 'Claim today\'s tokens', done: p.checklist.tokenClaimed,
+        note: p.checklist.tokenClaimed ? null : hasIdentity() ? '+' + fmt(claims ? claims.state().daily.amount : 300) : 'sign in',
+        where: hasIdentity() ? 'Claim them now' : 'Sign in to claim them', go: claimTokens },
+      { id: 'missions', text: 'Poké TD daily missions', done: !!missions && missions.done >= missions.total,
+        note: missions ? missions.done + ' of ' + missions.total : null, where: 'Open the Quests tab', go: () => setTab('quests') }
     ];
-    for (const item of items) {
+    items.forEach((item, i) => {
       const li = el('li', item.done ? 'done' : '');
-      const button = el('button', 'pc-check');
-      button.type = 'button';
-      button.id = 'pc-today-' + items.indexOf(item);
-      button.append(el('span', 'pc-box'), el('span', 'pc-check-text', item.text));
-      if (item.note) button.append(el('span', 'pc-check-note', item.note));
-      button.setAttribute('aria-label', item.text + (item.done ? ', done' : ', not done') + '. Open ' + nameOf(item.game));
-      button.onclick = () => openGame(item.game, null, button);
-      li.append(button);
+      const b = el('button', 'pc-check');
+      b.type = 'button';
+      b.id = 'pc-today-' + (item.id || i);
+      b.append(el('span', 'pc-box'), el('span', 'pc-check-text', item.text));
+      if (item.note) b.append(el('span', 'pc-check-note', item.note));
+      b.append(el('span', 'pc-check-go', item.id === 'claim' && !item.done && hasIdentity() ? 'Claim' : 'Go ›'));
+      b.setAttribute('aria-label', item.text + (item.done ? ', done' : ', not done') + '. ' + item.where);
+      b.onclick = item.go || (() => openGame(item.game, null, b));
+      if (item.id === 'claim' && (item.done || claiming)) b.disabled = true;
+      li.append(b);
       list.append(li);
-    }
+    });
     const left = items.filter(i => !i.done).length;
-    panel.append(head, list, el('p', 'pc-panel-foot', left ? left + (left === 1 ? ' thing left today.' : ' things left today.') + ' Resets at midnight Detroit time.' : 'All done for today. Resets at midnight Detroit time.'));
+    const foot = notice || (left ? left + (left === 1 ? ' thing left today.' : ' things left today.') + ' Resets at midnight Detroit time.' : 'All done for today. Resets at midnight Detroit time.');
+    panel.append(panelHead('Today', date, 'pc-today-heading'), list, el('p', 'pc-panel-foot', foot));
     return panel;
+  }
+
+  async function claimTokens() {
+    if (!hasIdentity()) { signIn(); return; }
+    if (!claims || claiming) return;
+    claiming = true; notice = ''; render();
+    let result;
+    try { result = await claims.claim('daily'); } catch { result = { ok: false, reason: 'server' }; }
+    claiming = false;
+    notice = result.ok ? fmt(result.tokens) + ' tokens claimed.' : result.reason === 'claimed' ? 'Already claimed today.' : result.reason === 'signin' ? 'Sign in again to claim.' : 'Could not reach the server. Try again in a moment.';
+    render();
   }
 
   function stats(slug, p) {
@@ -320,17 +492,20 @@ export function createPokeCenter({ openGame, signIn }) {
         ['Today', p.doku.present || Object.values(p.doku.done).some(Boolean) ? Object.values(p.doku.done).filter(Boolean).length + ' of 3' : null],
         ['Streak', p.doku.present ? num(p.doku.streak) : null, p.doku.present ? (p.doku.streak === 1 ? 'day' : 'days') : null]];
       case 'poke-gacha': return [
-        ['Collection', p.gacha ? num(p.gacha.collection) : null, p.gacha ? 'of ' + fmt(p.gacha.total) : null],
         ['Tower defense', p.gacha ? num(p.gacha.stages) : null, p.gacha ? 'of ' + p.gacha.stageTotal + ' stages' : null],
-        ['Eggs waiting', p.gacha ? num(p.gacha.eggs) : null, p.gacha && p.gacha.ready ? p.gacha.ready + ' ready' : null]];
+        ['Eggs waiting', p.gacha ? num(p.gacha.eggs) : null, p.gacha && p.gacha.ready ? p.gacha.ready + ' ready' : null],
+        ['Collection', p.gacha ? num(p.gacha.collection) : null, p.gacha ? 'of ' + fmt(p.gacha.total) : null]];
       case 'shotgun-roulette': return [
         ['Wins', p.roulette.present ? p.roulette.normal + ' / ' + p.roulette.hard : null, p.roulette.present ? 'Normal / Hard' : null],
         ['Best streak', p.roulette.present ? num(p.roulette.streak) : null],
         ['Cap left today', p.roulette.present ? num(p.roulette.capLeft) : null, p.roulette.present ? 'tokens' : null]];
-      case 'relic-song': return [
-        ['Badges', p.relic.badges === null ? null : p.relic.badges + ' of 4'],
-        ['Best rank', p.relic.rank],
-        ['Hidden tracks', p.relic.present ? p.relic.hidden.filter(Boolean).length + ' of ' + p.relic.hidden.length : null]];
+      case 'relic-song': {
+        const tracks = p.secrets.filter(s => s.game === 'relic-song');
+        return [
+          ['Badges', p.relic.badges === null ? null : p.relic.badges + ' of 4', p.relic.present ? 'Kanto' : null],
+          ['Best rank', p.relic.rank],
+          ['Hidden tracks', p.relic.present ? tracks.filter(s => s.found).length + ' of ' + tracks.length : null]];
+      }
       default: return [];
     }
   }
@@ -344,12 +519,13 @@ export function createPokeCenter({ openGame, signIn }) {
   }
 
   function tile(slug, p) {
-    const look = GAME_LOOK[slug] || { accent: 'idle', type: 'Normal', line: '' };
+    const look = GAME_LOOK[slug] || { accent: 'idle', type: 'Normal', line: '', tone: 'mid' };
     const card = el('article', 'pc-tile');
     card.dataset.accent = look.accent;
     const headingId = 'pc-tile-' + slug;
     card.setAttribute('aria-labelledby', headingId);
     const preview = el('div', 'pc-preview');
+    preview.dataset.tone = look.tone;
     if (PREVIEWS[slug]) {
       const img = el('img');
       img.src = PREVIEWS[slug];
@@ -367,13 +543,11 @@ export function createPokeCenter({ openGame, signIn }) {
     const list = el('dl', 'pc-tile-stats');
     for (const [label, value, note] of stats(slug, p)) list.append(stat(label, value, note));
     body.append(list);
-    const button = el('button', 'pc-continue', 'Continue');
-    button.type = 'button';
-    button.id = 'poke-continue-' + slug;
-    button.setAttribute('aria-label', 'Continue ' + nameOf(slug));
-    button.onclick = () => openGame(slug, null, button);
+    const b = button('pc-continue', 'Continue', null, 'Continue ' + nameOf(slug));
+    b.id = 'poke-continue-' + slug;
+    b.onclick = () => openGame(slug, null, b);
     const foot = el('div', 'pc-tile-foot');
-    foot.append(typeChip(look.type), button);
+    foot.append(typeChip(look.type), b);
     body.append(foot);
     card.append(preview, body);
     return card;
@@ -392,36 +566,294 @@ export function createPokeCenter({ openGame, signIn }) {
       stat('Trophies', num(p.totals.trophies)));
     totals.append(grid);
 
-    const secrets = el('section', 'pc-secrets');
-    secrets.setAttribute('aria-label', 'Secrets');
-    secrets.append(el('h3', 'pc-lower-head', 'Secrets found'));
+    // The secrets: the count, the last one found, and the way to the full list.
+    const found = p.secrets.filter(s => s.found);
+    const secrets = el('button', 'pc-secrets');
+    secrets.type = 'button';
+    secrets.id = 'pc-secrets-card';
+    secrets.setAttribute('aria-label', found.length + ' of ' + p.secrets.length + ' secrets found. Open the Secrets tab');
+    secrets.onclick = () => setTab('secrets');
+    secrets.append(el('h3', 'pc-lower-head', 'Secrets'));
     const big = el('p', 'pc-secret-count');
-    big.append(num(p.secrets.found, 'pc-num pc-secret-n'), el('span', 'pc-secret-of', ' / ' + p.secrets.total));
+    big.append(num(found.length, 'pc-num pc-secret-n'), el('span', 'pc-secret-of', ' / ' + p.secrets.length + ' found'));
     const pips = el('div', 'pc-pips');
     pips.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < p.secrets.total; i++) pips.append(el('span', i < p.secrets.found ? 'pc-pip on' : 'pc-pip'));
-    secrets.append(big, pips, el('p', 'pc-secret-note', p.secrets.found >= p.secrets.total ? 'Every one of them. Nice.' : 'Some games keep things to themselves.'));
+    for (const s of p.secrets) pips.append(el('span', s.found ? 'pc-pip on' : 'pc-pip'));
+    const last = found.filter(s => !s.folded).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    const lastLine = el('p', 'pc-secret-last');
+    if (last) lastLine.append(el('span', 'pc-secret-kicker', 'Last found'), el('b', '', last.name), el('span', '', ' · ' + nameOf(last.game) + (last.at ? ' · ' + dayText(last.at) : '')));
+    else lastLine.append(el('span', '', found.length ? 'Some games keep things to themselves.' : 'None yet. Some games keep things to themselves.'));
+    secrets.append(big, pips, lastLine, el('span', 'pc-secret-more', 'See the list ›'));
 
     const news = el('section', 'pc-news');
     news.setAttribute('aria-label', 'News');
-    const head = el('div', 'pc-panel-head');
     const all = el('a', 'text-link', 'Full changelog');
     all.href = './changelog.html';
+    const head = el('div', 'pc-panel-head');
     head.append(el('h3', 'pc-lower-head', 'News'), all);
     const list = el('ol', 'pc-news-list');
-    const items = pokeNews(5);
+    const items = pokeNews(4);
     for (const item of items) {
       const li = el('li');
       const time = el('time', 'pc-news-date', new Date(item.date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }));
       time.dateTime = item.date;
-      li.append(time, el('span', 'pc-news-text', item.subject), typeChip(GAME_LOOK[item.game].type));
-      li.lastChild.title = nameOf(item.game);
+      li.append(time, el('span', 'pc-news-text', item.subject));
+      li.title = nameOf(item.game);
       list.append(li);
     }
     if (!items.length) list.append(el('li', 'pc-news-empty', 'Nothing new yet.'));
     news.append(head, list);
     wrap.append(totals, secrets, news);
     return wrap;
+  }
+
+  function home(p) {
+    const top = el('div', 'pc-top');
+    top.append(trainerCard(p), todayPanel(p));
+    const tiles = el('div', 'pc-tiles');
+    for (const slug of games) tiles.append(tile(slug, p));
+    return [top, tiles, lower(p)];
+  }
+
+  /* ── Secrets ── */
+
+  function secretsTab(p) {
+    const found = p.secrets.filter(s => s.found).length;
+    const hints = prefs().hints !== false;
+    const head = el('div', 'pc-tab-head');
+    const count = el('p', 'pc-tab-count');
+    count.append(el('span', 'pc-num', found + ' / ' + p.secrets.length), ' found');
+    const toggle = el('label', 'pc-toggle');
+    const box = el('input');
+    box.type = 'checkbox'; box.checked = hints; box.id = 'pc-hints';
+    box.onchange = () => { writeStored(PREFS_KEY, { ...prefs(), hints: box.checked }); render(); };
+    toggle.append(box, el('span', '', 'Show hints'));
+    head.append(count, toggle);
+    const intro = el('p', 'pc-tab-intro', hints ? 'Hints point the way without giving it away. Turn them off to hunt blind.' : 'Hints are off. Every unfound secret is just a question mark.');
+    const groups = el('div', 'pc-secret-groups');
+    for (const slug of games) {
+      const rows = p.secrets.filter(s => s.game === slug);
+      if (!rows.length) continue;
+      const group = el('section', 'pc-secret-group');
+      group.dataset.game = slug;
+      group.setAttribute('aria-label', nameOf(slug) + ' secrets');
+      const gh = el('div', 'pc-panel-head');
+      gh.append(el('h3', '', nameOf(slug)), el('span', 'pc-panel-note', rows.filter(s => s.found).length + ' of ' + rows.length));
+      const list = el('ul', 'pc-secret-list');
+      for (const s of rows) {
+        const li = el('li', 'pc-secret-row ' + (s.found ? 'found' : s.shown));
+        li.dataset.secret = s.id;
+        li.append(el('span', 'pc-secret-mark', s.found ? '✓' : '?'));
+        const text = el('div', 'pc-secret-text');
+        const title = el('p', 'pc-secret-name');
+        title.append(el('b', '', s.name), el('span', 'pc-secret-game', ' · ' + nameOf(s.game)));
+        text.append(title);
+        if (s.found) text.append(el('p', 'pc-secret-about', s.about));
+        else if (s.shown === 'gated') text.append(el('p', 'pc-secret-hint', 'Finish the story first.'));
+        else if (hints) text.append(el('p', 'pc-secret-hint', s.hint));
+        li.append(text);
+        const side = el('div', 'pc-secret-side');
+        if (s.found && s.at) { const t = el('time', 'pc-secret-date', 'Found ' + dayText(s.at, true)); t.dateTime = new Date(s.at).toISOString().slice(0, 10); side.append(t); }
+        if (s.go) { const g = button('pc-go', s.go.label + ' ›', null, s.go.label + ': open ' + nameOf(s.go.game)); g.onclick = () => openGame(s.go.game, null, g); side.append(g); }
+        li.append(side);
+        list.append(li);
+      }
+      group.append(gh, list);
+      groups.append(group);
+    }
+    const quiet = games.filter(slug => !p.secrets.some(s => s.game === slug)).map(nameOf);
+    const foot = quiet.length ? el('p', 'pc-tab-foot', quiet.join(' and ') + (quiet.length === 1 ? ' keeps no secrets of its own' : ' keep no secrets of their own') + ' yet, but some of the ones above are found there.') : null;
+    return [head, intro, groups, ...(foot ? [foot] : [])];
+  }
+
+  /* ── Locker ── */
+
+  function lockerSection(id, title, note, ...children) {
+    const s = el('section', 'pc-locker-section');
+    s.id = 'pc-locker-' + id;
+    s.setAttribute('aria-labelledby', 'pc-locker-' + id + '-h');
+    s.append(panelHead(title, note, 'pc-locker-' + id + '-h'), ...children);
+    return s;
+  }
+  // One choice in a section: a picture, a name, and Equip / Equipped. Locked ones are a silhouette and ???.
+  function choice({ art, name, have, hint, on, onEquip, kind = 'item', label = 'Equip' }) {
+    const c = el('div', 'pc-choice' + (on ? ' on' : '') + (have ? '' : ' locked'));
+    c.dataset.kind = kind;
+    const pic = el('div', 'pc-choice-art');
+    // Behind the story, even a silhouette would say too much: a question mark instead.
+    if (!have && hint === 'Finish the story first.') pic.append(el('span', 'pc-title-art dark', '?'));
+    else if (art) pic.append(art);
+    c.append(pic);
+    const text = el('div', 'pc-choice-text');
+    text.append(el('p', 'pc-choice-name', have ? name : '???'));
+    if (!have && hint) text.append(el('p', 'pc-choice-hint', hint));
+    c.append(text);
+    if (have) {
+      const b = button('pc-equip', on ? 'Equipped' : label, onEquip, (on ? 'Equipped: ' : label + ' ') + name);
+      b.disabled = on;
+      c.append(b);
+    }
+    return c;
+  }
+  function noteArt(id) {
+    const n = el('span', 'pc-note pc-note-' + id);
+    n.append(el('i'), el('i', 'dbl'));
+    return n;
+  }
+  function hatArt(have) { const h = el('span', 'pc-hat-art' + (have ? '' : ' dark')); h.append(el('i')); return h; }
+  function titleArt(have) { return el('span', 'pc-title-art' + (have ? '' : ' dark'), have ? 'Aa' : '?'); }
+  function lookArt(look, have) {
+    const img = el('img', 'pc-look-art' + (have ? '' : ' dark'));
+    img.alt = ''; img.decoding = 'async'; img.src = look.art;
+    return img;
+  }
+
+  function lockerTab(p) {
+    const items = lockerItems(p);
+    const owned = ownedSpecies(p);
+    const showList = (p.equipped.showcase || []).filter(n => owned.some(o => o.species === n));
+    const out = [];
+
+    // Buddy: the current one and its looks, and the picker (shared with the Showcase).
+    const current = p.buddy && mon(p.buddy.species) ? p.buddy : null;
+    const buddyBox = el('div', 'pc-buddy-now');
+    const hat = p.equipped.hat === 'golden-top-hat' && p.idle.hat;
+    buddyBox.append(buddyPicture(current, { px: 112, hat, label: current ? 'Buddy: ' + nameOfSpecies(current.species) : '' }));
+    const nowText = el('div', 'pc-buddy-now-text');
+    nowText.append(el('p', 'pc-mini-head', 'Your buddy'), el('p', 'pc-buddy-now-name', current ? (current.shiny ? 'Shiny ' : '') + nameOfSpecies(current.species) + (current.skin ? ' · ' + (skinById(current.skin)?.name || 'SP') : '') : 'No buddy yet'));
+    if (current) {
+      const looks = el('div', 'pc-looks');
+      looks.setAttribute('aria-label', 'Looks');
+      const wearing = current.skin || (current.shiny ? 'shiny' : 'normal');
+      for (const look of buddyLooks(p, current.species)) {
+        const b = button('pc-look' + (look.id === wearing ? ' on' : ''), look.name, () => commit(setBuddy(readWallet(), current.species, { shiny: !!look.shiny, skin: look.skin || null })), 'Wear the ' + look.name + ' look');
+        b.setAttribute('aria-pressed', String(look.id === wearing));
+        looks.append(b);
+      }
+      nowText.append(looks);
+    }
+    nowText.append(el('p', 'pc-choice-hint', 'Shows on your trainer card, beside your name, on the leaderboard, and in Poké TD and Relic Song.'));
+    buddyBox.append(nowText);
+
+    const picker = el('div', 'pc-picker');
+    const search = el('input', 'pc-search');
+    search.type = 'search'; search.placeholder = 'Find a Pokémon you own'; search.value = filter;
+    search.setAttribute('aria-label', 'Find a Pokémon you own');
+    search.oninput = () => { filter = search.value; drawGrid(); };
+    const grid = el('div', 'pc-grid');
+    grid.setAttribute('role', 'listbox');
+    grid.setAttribute('aria-label', 'Your Pokémon');
+    const pickedBar = el('div', 'pc-picked');
+    function drawGrid() {
+      const q = filter.trim().toLowerCase();
+      const list = owned.filter(o => !q || nameOfSpecies(o.species).toLowerCase().includes(q) || String(o.species) === q);
+      grid.replaceChildren(...list.slice(0, 240).map(o => {
+        const cell = el('button', 'pc-cell' + (o.species === picked ? ' on' : '') + (current && current.species === o.species ? ' buddy' : '') + (showList.includes(o.species) ? ' shown' : ''));
+        cell.type = 'button';
+        cell.setAttribute('role', 'option');
+        cell.setAttribute('aria-selected', String(o.species === picked));
+        cell.title = nameOfSpecies(o.species) + (o.shiny ? ' (shiny owned)' : '');
+        cell.append(buddyPicture({ species: o.species, shiny: false, skin: null }, { px: 44 }));
+        cell.onclick = () => { picked = o.species; drawGrid(); drawPicked(); };
+        return cell;
+      }));
+      if (!list.length) grid.append(el('p', 'pc-empty', owned.length ? 'None of yours match.' : 'No Pokémon yet. Pull some in the Collection tab or hatch eggs in Poké TD.'));
+      if (list.length > 240) grid.append(el('p', 'pc-empty', 'Showing 240 of ' + list.length + '. Type a name to find the rest.'));
+    }
+    function drawPicked() {
+      pickedBar.replaceChildren();
+      if (!picked) { pickedBar.append(el('p', 'pc-choice-hint', 'Pick one to make it your buddy or put it in your showcase.')); return; }
+      const name = nameOfSpecies(picked), inShow = showList.includes(picked);
+      pickedBar.append(el('b', '', name));
+      const setB = button('pc-equip', current && current.species === picked ? 'Your buddy' : 'Set as buddy', () => commit(setBuddy(readWallet(), picked, {})), 'Set ' + name + ' as your buddy');
+      setB.disabled = !!(current && current.species === picked);
+      const showB = button('pc-equip', inShow ? 'Take out of showcase' : showList.length >= SHOWCASE_SIZE ? 'Showcase full' : 'Add to showcase', () => {
+        const next = inShow ? showList.filter(n => n !== picked) : showList.concat(picked);
+        commit(equip(readWallet(), 'showcase', next));
+      }, (inShow ? 'Take ' + name + ' out of' : 'Add ' + name + ' to') + ' your showcase');
+      showB.disabled = !inShow && showList.length >= SHOWCASE_SIZE;
+      pickedBar.append(setB, showB);
+    }
+    drawGrid(); drawPicked();
+    picker.append(search, grid, pickedBar);
+    out.push(lockerSection('buddy', 'Buddy', owned.length + ' to choose from', buddyBox, picker));
+
+    // Showcase: three slots, in order.
+    const slots = el('div', 'pc-show-row pc-show-edit');
+    for (let i = 0; i < SHOWCASE_SIZE; i++) {
+      const n = showList[i];
+      const slot = el('div', 'pc-show-slot' + (n ? '' : ' empty'));
+      if (n) {
+        slot.append(buddyPicture({ species: n, shiny: false, skin: null }, { px: 72, label: nameOfSpecies(n) }), el('span', 'pc-show-name', nameOfSpecies(n)));
+        slot.append(button('pc-show-x', 'Remove', () => commit(equip(readWallet(), 'showcase', showList.filter(m => m !== n))), 'Take ' + nameOfSpecies(n) + ' out of your showcase'));
+      } else slot.append(el('span', 'pc-show-name', 'Pick one above'));
+      slots.append(slot);
+    }
+    out.push(lockerSection('showcase', 'Showcase', showList.length + ' of ' + SHOWCASE_SIZE, el('p', 'pc-choice-hint', 'Three favourites for your trainer card.'), slots));
+
+    // Titles, hats, note skins, other looks.
+    const grid3 = (...nodes) => { const g = el('div', 'pc-choices'); g.append(...nodes); return g; };
+    const titleOn = p.equipped.title || '';
+    out.push(lockerSection('titles', 'Titles', 'On your trainer card', grid3(
+      choice({ art: titleArt(true), name: 'No title', have: true, on: !titleOn || !items.titles.some(t => t.id === titleOn && t.have), onEquip: () => commit(equip(readWallet(), 'title', '')) }),
+      ...items.titles.map(t => choice({ art: titleArt(t.have), name: t.name, have: t.have, hint: t.hint, on: titleOn === t.id && t.have, onEquip: () => commit(equip(readWallet(), 'title', t.id)) })))));
+    const hatOn = p.equipped.hat || '';
+    out.push(lockerSection('hats', 'Hats', 'On your buddy', grid3(
+      choice({ art: hatArt(true), name: 'No hat', have: true, on: !hatOn || !items.hats.some(h => h.id === hatOn && h.have), onEquip: () => commit(equip(readWallet(), 'hat', '')) }),
+      ...items.hats.map(h => choice({ art: hatArt(h.have), name: h.name, have: h.have, hint: h.hint, on: hatOn === h.id && h.have, onEquip: () => commit(equip(readWallet(), 'hat', h.id)) })))));
+    const noteOn = noteSkinOf(p);
+    out.push(lockerSection('notes', 'Note skins', 'Relic Song', grid3(
+      ...items.notes.map(s => choice({ art: noteArt(s.have ? s.id : 'locked'), name: s.name, have: s.have, hint: s.hint, on: noteOn === s.id, onEquip: () => commit(equip(readWallet(), 'note', s.id)) })))));
+    const looks = grid3(...items.looks.map(l => {
+      const c = choice({ art: lookArt(l, l.have), name: l.name, have: l.have, hint: l.hint, on: false, kind: 'look' });
+      if (l.have) {
+        c.querySelector('.pc-equip')?.remove();
+        const g = button('pc-go', 'Wear it in Poké Idle ›', null, 'Open Poké Idle to wear ' + l.name);
+        g.onclick = () => openGame('poke-idle', null, g);
+        c.append(g);
+      }
+      return c;
+    }));
+    out.push(lockerSection('looks', 'Other looks', 'Poké Idle special editions', el('p', 'pc-choice-hint', 'These are worn on the Pokémon in Poké Idle\'s box: switch them there.'), looks));
+    return out;
+  }
+
+  /* ── Tabs ── */
+
+  function tabBar() {
+    const bar = el('div', 'pc-tabs');
+    bar.setAttribute('role', 'tablist');
+    bar.setAttribute('aria-label', 'Poké Center');
+    for (const [id, label] of POKE_TABS) {
+      const b = el('button', 'pc-tab' + (id === tab ? ' on' : ''), label);
+      b.type = 'button';
+      b.id = 'pc-tab-' + id;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(id === tab));
+      b.setAttribute('aria-controls', 'poke-body');
+      b.tabIndex = id === tab ? 0 : -1;
+      b.onclick = () => setTab(id);
+      b.onkeydown = event => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const i = POKE_TABS.findIndex(([t]) => t === tab), next = POKE_TABS[(i + (event.key === 'ArrowRight' ? 1 : -1) + POKE_TABS.length) % POKE_TABS.length][0];
+        setTab(next); root.querySelector('#pc-tab-' + next)?.focus();
+      };
+      bar.append(b);
+    }
+    return bar;
+  }
+
+  /** Switch tabs: the URL follows (#poke/<tab>) without a history entry, and the page scrolls to `focus`, if given. */
+  function setTab(next, focus = null) {
+    if (!POKE_TABS.some(([id]) => id === next)) next = 'home';
+    const changed = next !== tab;
+    tab = next;
+    const hash = '#poke' + (tab === 'home' ? '' : '/' + tab);
+    if (location.hash !== hash && (location.hash === '' || location.hash.startsWith('#poke'))) history.replaceState(null, '', location.pathname + location.search + hash);
+    render();
+    if (focus) root.querySelector(focus)?.scrollIntoView({ block: 'start' });
+    else if (changed) root.querySelector('.pc-tabs')?.scrollIntoView({ block: 'nearest' });
   }
 
   let counted = false;
@@ -444,14 +876,25 @@ export function createPokeCenter({ openGame, signIn }) {
     let p;
     try { p = readPokeProgress(); } catch (error) { console.error('Bored: the Poké Center could not read progress.', error); return; }
     const body = root.querySelector('#poke-body');
-    const top = el('div', 'pc-top');
-    top.append(trainerCard(p), todayPanel(p));
-    const tiles = el('div', 'pc-tiles');
-    for (const slug of games) tiles.append(tile(slug, p));
-    body.replaceChildren(top, tiles, lower(p));
-    if (fresh && !counted) { counted = true; countUp(); }
+    const panel = el('div', 'pc-panel');
+    panel.id = 'pc-panel-' + tab;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', 'pc-tab-' + tab);
+    const content = tab === 'secrets' ? secretsTab(p) : tab === 'locker' ? lockerTab(p) : tab === 'collection' ? tabs.collectionTab(p) : tab === 'quests' ? tabs.questsTab(p) : home(p);
+    panel.append(...content);
+    panel.dataset.tab = tab;
+    root.dataset.tab = tab;
+    body.replaceChildren(tabBar(), panel);
+    if (fresh && !counted && tab === 'home') { counted = true; countUp(); }
   }
   function leave() { counted = false; }
+  /** The tab named in a #poke/<tab> hash (main.js and the navigation call this when the URL changes). */
+  function fromHash(hash = location.hash) {
+    const m = String(hash).match(/^#poke(?:\/([a-z]+))?$/);
+    tab = m && POKE_TABS.some(([id]) => id === m[1]) ? m[1] : 'home';
+  }
+  const tabHash = () => tab === 'home' ? '' : '/' + tab;
 
-  return { render, leave, games };
+  return { render, leave, games, setTab, fromHash, tabHash, get tab() { return tab; } };
 }
+

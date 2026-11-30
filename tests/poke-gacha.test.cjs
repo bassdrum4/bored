@@ -529,61 +529,18 @@ test('Dex tiers follow each line\'s final evolution: Magikarp and Happiny are Ra
   assert.deepEqual(['Magikarp', 'Happiny', 'Munchlax', 'Feebas', 'Psyduck'].map(star), [4, 4, 4, 4, 3]);
 });
 
-test('Quests: four sub-tabs with reset clocks; rows show n/m, a bar and real reward icons; done rows sink; trophies group by game', async t => {
+test('Quests: the board lives in the Poké Center now; the tab is a link that opens the Center\'s Quests tab', async t => {
   const { tab, game, errors } = await openWithMons(t);
-  await game.evaluate(() => { for (const st of T.allStages.slice(0, 3)) T.finish({ stage: st.id, stars: 3, team: [S.owned[0]], waves: 1 }); refreshTop(); });
+  const wallet = await tab.evaluate(() => localStorage.getItem('bored.wallet'));
   await key(tab, '6');
-  const tabs = await game.$$eval('#quest-tabs > span', n => n.map(t => [t.dataset.qtab, t.querySelector('.num').textContent, t.querySelector('.clock')?.textContent || '']));
-  assert.deepEqual(tabs.map(t => t[0]), ['daily', 'weekly', 'starter', 'trophies']);
-  for (const [, count] of tabs) assert.match(count, /^\d+\/(\d+|\?)$/);
-  assert.match(tabs[0][2], /^(\d+h )?\d+m$|^\d+h \d+m$/, 'Daily counts down to midnight');
-  assert.match(tabs[1][2], /^\d+d \d+h$|^\d+h \d+m$|^\d+m$/, 'Weekly counts down to Monday');
-  assert.deepEqual([tabs[2][2], tabs[3][2]], ['', ''], 'Starter and Trophies never reset');
-  // Each sub-tab: every row has n/m over a bar and its reward in icons (no S/M/B letters); done rows are last.
-  for (const id of ['daily', 'weekly', 'starter', 'trophies']) {
-    const rows = await game.evaluate(id => { questTab = id; questAt = 0; questsUpdate();
-      return [...document.querySelectorAll('#quest-list .q')].map(r => ({ done: r.classList.contains('done'), n: r.querySelector('.prog .n').textContent,
-        bar: !!r.querySelector('.bar i'), icons: r.querySelectorAll('.reward img').length, text: r.querySelector('.reward').textContent, check: !!r.querySelector('.reward canvas') })); }, id);
-    if (!rows.length) continue;
-    const firstDone = rows.findIndex(r => r.done);
-    if (firstDone >= 0) assert.ok(rows.slice(firstDone).every(r => r.done), id + ': done rows are at the bottom');
-    for (const r of rows) {
-      assert.match(r.n, /^(\d+\/\d+|later)$/);
-      assert.ok(r.bar && r.icons >= 1 && !/\b[SMB]\b/.test(r.text), id + ': progress bar and reward icons');
-      assert.equal(r.check, r.done, id + ': a check exactly on done rows');
-    }
-  }
-  // Clears ticked "Clear any stage" (when drawn today) and the 1-1 starter mission, and they sit below the open ones.
-  const daily = await game.evaluate(() => { questTab = 'daily'; questsUpdate(); return [...document.querySelectorAll('#quest-list .q')].map(r => [r.querySelector('.label').textContent, r.classList.contains('done')]); });
-  const clear = daily.find(r => r[0] === 'Clear any stage');
-  if (clear) assert.equal(clear[1], true);
-  // A star in a label is the text's own size.
-  // A star in a label is drawn no taller than the letters around it (both measured on screen).
-  const star = await game.evaluate(() => { const row = [...document.querySelectorAll('#quest-list .label')].find(n => n.querySelector('.st'));
-    if (!row) return null;
-    const range = document.createRange(), text = [...row.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
-    range.setStart(text, 0); range.setEnd(text, 1);
-    return [row.querySelector('.st').getBoundingClientRect().height, range.getBoundingClientRect().height]; });
-  if (star) assert.ok(star[0] <= star[1] * 1.05, 'the star is no taller than the text ' + JSON.stringify(star));
-  // Left/Right move between sub-tabs; Up/Down skip the trophy group headers.
-  await game.evaluate(() => { questTab = 'daily'; questsUpdate(); });
-  await key(tab, 'ArrowRight');
-  assert.equal(await game.evaluate(() => questTab), 'weekly');
-  await key(tab, 'ArrowLeft', 2);
-  assert.equal(await game.evaluate(() => questTab), 'trophies');
-  if (await game.evaluate(() => !!G.trophyList)) {
-    const groups = await game.$$eval('#quest-list .group', n => n.map(g => g.textContent));
-    assert.deepEqual(groups.map(g => g.replace(/\d+\/\d+$/, '')), ['Poké Idle', 'Pokédoku', 'Poké Gacha']);
-    const total = await game.evaluate(() => G.trophyList().length);
-    assert.match(await game.$eval('#quest-tabs [data-qtab="trophies"]', n => n.textContent), new RegExp('\\d+/' + total + '$'));
-    await key(tab, 'ArrowDown', 3);
-    assert.ok(await game.evaluate(() => !questRows('trophies')[questAt].head), 'the cursor never lands on a header');
-  }
-  // Nothing is cut or spills, and the message names the reset.
-  await game.evaluate(() => { questTab = 'weekly'; questAt = 0; questsUpdate(); });
-  const spill = await game.evaluate(() => [...document.querySelectorAll('#scr-quests *')].filter(n => n.offsetParent && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1).map(n => n.className));
-  assert.deepEqual(spill, []);
-  assert.match(await game.$eval('#msg', n => n.textContent), /Resets in \d+[dhm]/);
+  assert.equal(await game.evaluate(() => tab), 'quests');
+  const rows = await game.$$eval('#quest-list .q', n => n.map(r => r.textContent));
+  assert.equal(rows.length, 1, 'one row: the link');
+  assert.match(rows[0], /Poké Center/);
+  assert.equal(await tab.evaluate(() => localStorage.getItem('bored.wallet')), wallet, 'looking pays and spends nothing');
+  await key(tab, 'Enter');
+  await tab.waitForFunction(() => location.hash === '#poke/quests' && document.body.dataset.boredView === 'poke');
+  assert.ok(await tab.$('#pc-panel-quests .pc-quest'), 'the Center opens on its Quests tab');
   assert.deepEqual(errors, []);
 });
 
@@ -1767,7 +1724,7 @@ test('tutorial: a new account goes through every tip, the guided 1-1 waits for e
   for (let i = 0; i < 6 && await game.evaluate(() => battle && battle.talk.length); i++) await key(tab, 'Enter');
   await key(tab, 'Enter');
   // Pull's tips were read in the hand-over after the loop.
-  for (const [k, id, n] of [['3', 'eggs', 1], ['4', 'dex', 2], ['6', 'quests', 1]]) {
+  for (const [k, id, n] of [['3', 'eggs', 1], ['4', 'dex', 2]]) {
     await key(tab, k);
     await game.waitForFunction(i => tutor && tutor.id === i, {}, id);
     for (let i = 0; i < n; i++) await key(tab, 'Enter');
@@ -2091,160 +2048,25 @@ test('ranged units turn to face whoever they act on now, and keep that way when 
 });
 
 // Regression: projectile rendering must track the current target, not its launch position.
-test('the Collector: its own green tab with the machine, Full Dex, sets and dust shop; chips and dust only there; never TD', async t => {
+test('the Collector tab: a link to the Poké Center\'s Collection, and Trades stay here; tower defense keeps its machines', async t => {
   const { tab, game, errors } = await openWithMons(t);
-  // Screenshots (SHOT_DIR) can use the real pixel font (FONT_FILE, a local Jersey 10); the suite aborts webfonts.
-  if (process.env.FONT_FILE) await game.evaluate(async b64 => { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); const f = new FontFace('Jersey 10', bin.buffer);
-    await f.load(); document.fonts.add(f); document.querySelector('#frame').classList.remove('no-pixel'); refreshTop(); }, fs.readFileSync(process.env.FONT_FILE).toString('base64'));
-  const shot = async name => { if (process.env.SHOT_DIR) await (await tab.$('#frame')).screenshot({ path: path.join(process.env.SHOT_DIR, name + '.png') }); };
-  await game.evaluate(() => { const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); w.entries['test:chips'] = { at: Math.floor(Date.now() / 1000), g: { chips: 5000, dust: 1000 } };
-    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; refreshTop(); });
+  await game.evaluate(() => { tipsSeen.collector = true; refreshTop(); });
   // Pull keeps tower defense's three machines; the purse there is coins and shards.
   await game.evaluate(() => go('pull'));
   assert.deepEqual(await game.evaluate(() => ORDER_M), ['move', 'legend', 'shiny']);
   assert.deepEqual(await game.$$eval('#tabs .purse img', ns => ns.map(n => n.alt)), ['coins', 'shards']);
-  assert.equal(await game.$eval('#frame', n => n.classList.contains('col')), false);
-  const before = await game.evaluate(() => ({ owned: S.owned.length, pulls: S.pulls, eggs: S.eggs.length, chips: CS.chips, coins: S.balance.coins }));
-  // The Collector tab: green, chips and dust in the purse, the note on every view.
+  const wallet = await tab.evaluate(() => localStorage.getItem('bored.wallet'));
   await key(tab, '9');
   assert.equal(await game.evaluate(() => tab), 'collector', 'the ninth tab, on key 9');
-  assert.equal(await game.$eval('#frame', n => n.classList.contains('col')), true);
-  assert.deepEqual(await game.$$eval('#tabs .purse img', ns => ns.map(n => n.alt)), ['tokens', 'dust']);
-  // The note on every view (in the list panel, or the details panel in the grid views), never in the message box.
-  for (const m of ['machine', 'dex', 'sets', 'shop']) {
-    await game.evaluate(m => { fullMode = m; colUpdate(); }, m);
-    if (m === 'dex') { assert.equal(await game.evaluate(() => document.querySelector('#full-detail').textContent.includes("Collection only")), false, 'not in the Full Dex details'); continue; }
-    const seen = await game.evaluate(() => [...document.querySelectorAll('#scr-collector *')].some(n => n.offsetParent && n.children.length === 0 && n.textContent === "Collection only, doesn't join your squad."));
-    assert.ok(seen, m + ' shows the note');
-    assert.doesNotMatch(await game.$eval('#msg', n => n.textContent), /Collection only/, m + ': the message box keeps its room');
-    // Whole rows only: the list is a whole number of rows tall.
-    const fit = await game.$eval('#full-rows', n => { const r = n.firstElementChild; return !r || n.clientHeight % r.offsetHeight === 0; });
-    assert.ok(fit, m + ' shows whole rows');
-    // The sub-tabs keep their full names.
-    assert.deepEqual(await game.$$eval('#full-keys .klabel', ns => ns.slice(0, 4).map(n => n.scrollWidth <= n.clientWidth + 1)), [true, true, true, true], m + ' sub-tabs fit');
-  }
-  await game.evaluate(() => { fullMode = 'machine'; colAt = 1; colUpdate(); });
-  // The tab bar and the purse (chips and dust here, often the widest numbers) fit on one line.
-  const bar = await rect(game, '#tabs'), purse = await rect(game, '#tabs .purse'), dustImg = await rect(game, '#tabs .purse img:last-child');
-  assert.ok(purse.r <= bar.r + 0.5 && dustImg.r <= purse.r, 'the tabs and the chips-and-dust purse fit');
-  assert.deepEqual(await game.$$eval('#full-rows > div', ns => ns.map(n => n.textContent.replace(/\s+/g, ''))), ['x11Pull60', 'x1010Pulls600', 'Claim300dailytokens', 'Gettokens→Casino', 'Rates·history(R,H)', 'Trades(K)']);
-  assert.match(await game.$eval('#col-machine', n => n.textContent), /Casino today\s*\+0\s*\/ 3,000 net/);
-  await pause(200); await shot('collector-machine');
-  // A 10-pull: the reveal board, then the Full Dex, and nothing in tower defense.
+  const rows = await game.$$eval('#full-rows > div', n => n.map(r => r.textContent));
+  assert.match(rows[0], /Poké Center/);
+  assert.match(await game.$eval('#full-detail', n => n.textContent), /Your collection lives in the Poké Center now/);
+  assert.equal(rows.some(r => /Trades/.test(r)), await game.evaluate(() => !!G.trades), 'Trades are still here when the hub has them');
+  assert.equal(await game.$('#tabs [data-tab="collector"] .alert'), null, 'no "tokens for a pull" dot on a link');
+  assert.equal(await tab.evaluate(() => localStorage.getItem('bored.wallet')), wallet, 'looking pays and spends nothing');
   await key(tab, 'Enter');
-  assert.equal(await game.$eval('#col-over', n => n.hidden), false);
-  await pause(2200); await shot('collector-reveal');
-  await key(tab, 'Enter');
-  assert.equal(await game.$eval('#col-over', n => n.hidden), true);
-  const after = await game.evaluate(() => ({ owned: S.owned.length, pulls: S.pulls, eggs: S.eggs.length, count: CS.count, chips: CS.chips, coins: S.balance.coins }));
-  assert.deepEqual([after.owned, after.pulls, after.eggs, after.coins], [before.owned, before.pulls, before.eggs, before.coins], 'tower defense and coins are untouched');
-  assert.equal(after.chips, before.chips - 600, 'a 10-pull costs 600 tokens');
-  assert.ok(after.count >= 1 && after.count <= 10);
-  // Rates and history over the screen; any key closes.
-  await key(tab, 'r');
-  assert.match(await game.$eval('#col-over', n => n.textContent), /COLLECTOR RATES[\s\S]*0\.39%[\s\S]*1 in 64[\s\S]*2× in its tier/);
-  await key(tab, 'Escape');
-  await key(tab, 'h');
-  assert.equal(await game.$$eval('#col-over .hist > div', ns => ns.length), 10);
-  await key(tab, 'Escape');
-  assert.equal(await game.$eval('#col-over', n => n.hidden), true);
-  // The Full Dex: a 9×7 icon grid a page, uncaught as ???; dust buys the three birds, which completes a set.
-  await key(tab, 'd');
-  await game.evaluate(() => { Object.assign(colF, { gen: 0, type: '', own: 'all', tier: -1, set: '', sort: 'num', q: '' }); colUpdate(); });
-  assert.equal(await game.$$eval('#full-rows > .cell', ns => ns.length), 54);
-  assert.match(await game.$eval('#full-filters', n => n.textContent), /Gen\s*Type\s*Caught\s*Rarity\s*In set\s*Sort: No\./);
-  assert.match(await game.$eval('#full-keys .page', n => n.textContent), /◀\uFE0E?\s*1\/19\s*▶/);
-  // Every cell holds a whole 40x30 sprite, rows evenly spaced, all inside the panel; the frame is the cell's edge.
-  const geo = await game.evaluate(() => {
-    const cells = [...document.querySelectorAll('#full-rows > .cell')], box = document.querySelector('#full-list').getBoundingClientRect();
-    const k = box.width / document.querySelector('#full-list').offsetWidth, tops = [...new Set(cells.map(c => Math.round(c.getBoundingClientRect().top / k)))];
-    const whole = cells.every(c => { const r = c.getBoundingClientRect(), m = c.querySelector('.mini').getBoundingClientRect(); return m.left >= r.left - 0.5 && m.right <= r.right + 0.5 && m.top >= r.top - 0.5 && m.bottom <= r.bottom + 0.5; });
-    const inside = cells.every(c => c.getBoundingClientRect().bottom <= box.bottom - 2 * k);
-    const at = document.querySelector('#full-rows > .cell.at'), ar = at.getBoundingClientRect(), mr = at.querySelector('.mini').getBoundingClientRect();
-    return { whole, inside, gaps: [...new Set(tops.slice(1).map((t, i) => t - tops[i]))], centred: Math.abs((ar.left + ar.right) - (mr.left + mr.right)) < 1 && Math.abs((ar.top + ar.bottom) - (mr.top + mr.bottom)) < 1, frame: getComputedStyle(at).boxShadow };
-  });
-  assert.deepEqual([geo.whole, geo.inside, geo.gaps, geo.centred], [true, true, [34], true], 'whole sprites, even 34px rows, inside the panel, the frame centred');
-  assert.match(geo.frame, /inset/);
-  // ◀ ▶ and the wheel turn pages.
-  await game.evaluate(() => document.querySelector('#full-keys .page .klabel:last-child').click());
-  assert.equal(await game.evaluate(() => fullAt), 54);
-  await game.$eval('#full-rows', n => n.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })));
-  assert.equal(await game.evaluate(() => fullAt), 0);
-  // An uncaught mon: ??? for its type and no type sets; a buy it cannot afford says why.
-  const blind = await game.evaluate(() => { const n = 4; const d = CS.dust; fullAt = n - 1; colUpdate(); return { sets: document.querySelector('#full-detail .sets').textContent, buy: fullActions(n)[0].label, d, owned: CS.owned.includes(n) }; });
-  if (!blind.owned) { assert.doesNotMatch(blind.sets, /Fire/, 'no type set for an uncaught mon'); assert.match(blind.sets, /Gen 1/); }
-  const poor = await game.evaluate(() => { const n = [...Array(1025).keys()].map(i => i + 1).find(x => !CS.owned.includes(x) && G.collector.tierOf(x) === 0); const keep_ = CS.dust; CS.dust = 3; const a = fullActions(n)[0]; CS.dust = keep_; return [a.label, a.off]; });
-  assert.deepEqual(poor, ['Need 10 dust (you have 3)', true]);
-  const unseen = await game.evaluate(() => { const n = CS.owned.includes(150) ? 151 : 150; fullAt = n - 1; colUpdate(); return document.querySelector('#full-detail .title').textContent; });
-  assert.equal(unseen, '???');
-  // Filters: Gen 1 only, Legendary only, then the wishlist; search finds owned names only.
-  await key(tab, 'g'); await key(tab, 'r'); await key(tab, 'r'); await key(tab, 'r'); await key(tab, 'r');
-  assert.deepEqual(await game.evaluate(() => fullList()), [144, 145, 146, 150, 151]);
-  await key(tab, 'g', 9); await key(tab, 'r');
-  await game.evaluate(() => { colF.q = 'mewtwo'; colUpdate(); });
-  assert.equal(await game.evaluate(() => fullList().length), 0, 'an uncaught name is not searchable');
-  await game.evaluate(() => { colF.q = '150'; colUpdate(); });
-  assert.deepEqual(await game.evaluate(() => fullList()), [150], 'a number is');
-  // The wishlist: W stars a missing mon; the grid marks it.
-  await game.evaluate(() => { colF.q = ''; fullAt = 149; colUpdate(); });
-  await key(tab, 'w');
-  assert.deepEqual(await game.evaluate(() => CS.wish), [150]);
-  assert.equal(await game.$eval('#full-rows .cell.at', n => n.classList.contains('wish') && n.querySelector('.br').textContent), '♥');
-  const birds = await game.evaluate(() => {
-    const chips = CS.chips, out = [];
-    for (const n of [144, 145, 146]) if (!CS.owned.includes(n)) { fullFilter = 'all'; fullAt = n - 1; fullFocus = 'acts'; fullActAt = 0; colUpdate(); out.push(fullActions(n)[0].label); runFull(fullActions(n)[0]); }
-    return { out, owned: [144, 145, 146].every(n => CS.owned.includes(n)), chips: CS.chips - chips, badges: CS.badges, msg: document.querySelector('#msg').textContent };
-  });
-  assert.ok(birds.owned && birds.badges.includes('birds') && birds.chips >= 300);
-  assert.ok(birds.out.every(l => l === 'Buy for 150 dust'));
-  assert.match(birds.msg, /Legendary birds \+300 tokens/);
-  const buddy = await game.evaluate(() => { fullAt = 143; fullFocus = 'acts'; fullActAt = 0; colUpdate(); runFull(fullActions(144)[0]); fullFocus = 'list'; colUpdate(); return S.buddy && S.buddy.species; });
-  assert.equal(buddy, 144, 'a Full Dex mon as the buddy');
-  // Each mon shows the sets it counts toward.
-  assert.match(await game.$eval('#full-detail .sets', n => n.textContent), /Gen 1: Kanto[\s\S]*Legendary birds 3\/3/);
-  await shot('full-dex');
-  // The owner's Google Sites game area (about 1900x790, the frame at 2x).
-  if (process.env.SHOT_DIR) {
-    await game.evaluate(() => { fullAt = 5; fullFocus = 'list'; colUpdate(); });
-    await tab.setViewport({ width: 1900, height: 790 }); await pause(300);
-    await tab.screenshot({ path: path.join(process.env.SHOT_DIR, 'full-dex-sites.png') });
-    await game.evaluate(() => { fullAt = 143; colUpdate(); }); await pause(100);
-    await tab.screenshot({ path: path.join(process.env.SHOT_DIR, 'full-dex-sites-owned.png') });
-    await tab.setViewport({ width: 1280, height: 800 }); await pause(200);
-  }
-  await key(tab, 's'); await game.evaluate(() => { setAt = CS.sets.findIndex(x => x.id === 'birds'); colUpdate(); });
-  await shot('full-sets');
-  // Sets: closest to done first.
-  const order = await game.evaluate(() => sortedSets().filter(x => !x.complete).slice(0, 3).map(x => x.need - x.have));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  // The dust shop: dust all extras, buy all cheap missing, 10 shards for 400 dust (50 a week).
-  await key(tab, 'x');
-  const shop = await game.evaluate(() => {
-    const a = S.balance.shards, d0 = CS.dust; dustAt = 2; colKey({ key: 'Enter', preventDefault() {} });
-    const shards = S.balance.shards - a;
-    const before = CS.count; dustAt = 0; colKey({ key: 'Enter', preventDefault() {} });
-    return { shards, bought: CS.count - before, text: document.querySelector('#full-detail').textContent };
-  });
-  assert.equal(shop.shards, 10);
-  assert.ok(shop.bought > 0, 'buy all cheap missing bought some');
-  assert.match(shop.text, /10\/50 this week/);
-  await shot('dust-shop');
-  // The card: back on tower defense's colours, coins in the purse, the birds badge and the buddy.
-  await key(tab, '7');
-  assert.equal(await game.$eval('#frame', n => n.classList.contains('col')), false);
-  const card = await game.evaluate(() => ({ badge: !!document.querySelector('#card-stats [data-badge="birds"]'), name: document.querySelector('#card-buddy').textContent }));
-  assert.ok(card.badge); assert.match(card.name, /Articuno/);
-  await shot('card');
-  // The TD Dex in the same grid layout, and Settings.
-  await key(tab, '4'); await pause(150); await shot('td-dex');
-  await key(tab, ','); await pause(100); await shot('settings');
-  assert.equal(await game.$eval('#settings', n => n.hidden), false);
-  await key(tab, 'Backspace');
-  // Get chips → Casino opens Shotgun Roulette through the hub.
-  await key(tab, '9');
-  await game.evaluate(() => { fullMode = 'machine'; colAt = 0; colUpdate(); });
-  await key(tab, 'g');
-  await tab.waitForFunction(() => window.current === 'shotgun-roulette', { timeout: 5000 });
+  await tab.waitForFunction(() => location.hash === '#poke/collection' && document.body.dataset.boredView === 'poke');
+  assert.ok(await tab.$('#pc-panel-collection .pc-col-machine'), 'the Center opens on its Collection tab');
   assert.deepEqual(errors, []);
 });
 
@@ -2255,7 +2077,7 @@ test('Collector trades: post an offer, accept one, cancel yours, and the history
     const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); const now = Math.floor(Date.now() / 1000);
     w.entries['test:dust'] = { at: now, g: { dust: 500 } };
     w.entries['spend:col:test'] = { at: now, g: { chips: -900 }, x: { cp: [[1, 1], [1, 0], [7, 1]], n: 0, d: '2026-11-01' } };
-    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; refreshTop();
+    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; pref.dustNote = G.collector.state().rates.switchDay; refreshTop();
     const db = { offers: [{ id: 41, handle: 'misty', give: 4, want: 7, tier: 0, fee: 5, for_handle: null, mine: false }], history: [], posted: [] };
     window.__db = db;
     G.trades = { rules: { fees: [5, 15, 30, 75] }, signedIn: () => true,
@@ -2295,17 +2117,40 @@ test('Collector trades: post an offer, accept one, cancel yours, and the history
   assert.deepEqual(errors, []);
 });
 
-test('the Collector tutorial: the first visit walks chips, pulls, Full Dex against the TD Dex, dust and sets', async t => {
+test('the Collector and Quests tabs show no tutorial now that they are links', async t => {
   const { tab, game, errors } = await openWithMons(t);
-  await game.evaluate(() => { delete tipsSeen.collector; tipsSeen._skip = false; if (tutor) tutorEnd(true); });
-  await key(tab, '9');
-  await game.waitForFunction(() => tutor && tutor.id === 'collector');
-  const texts = [];
-  for (let i = 0; i < 6; i++) { texts.push(await game.$eval('#tutor-box', n => n.textContent)); await key(tab, 'Enter'); }
-  const all = texts.join(' ');
-  for (const word of [/doesn't|Nothing here joins your squad/, /300 every day/, /casino/i, /A pull is 60 tokens/, /Dex tab is your tower defense squad/, /dust/, /SP shards/, /Sets/, /badge/])
-    assert.match(all, word);
-  assert.equal(await game.evaluate(() => !!tutor), false, 'six steps, then done');
+  await game.evaluate(() => { delete tipsSeen.collector; delete tipsSeen.quests; tipsSeen._skip = false; if (tutor) tutorEnd(true); });
+  for (const k of ['9', '6']) {
+    await key(tab, k); await pause(300);
+    assert.equal(await game.evaluate(() => tutor ? tutor.id : null), null, 'tab ' + k);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('the moved Collector shows current dust rates and a dismissible notice until the switch', async t => {
+  const { tab, game, errors } = await openWithMons(t);
+  await tab.evaluate(() => {
+    const RealDate = Date;
+    window.__testDay = '2026-12-01T17:00:00Z';
+    window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [window.__testDay])); } };
+    localStorage.removeItem('bored.poke-center.dust-note');
+    const pref = JSON.parse(localStorage.getItem('bored.poke-gacha.ui') || '{}'); delete pref.dustNote;
+    localStorage.setItem('bored.poke-gacha.ui', JSON.stringify(pref));
+  });
+  await game.evaluate(() => { tipsSeen.collector = true; refreshTop(); });
+  await key(tab, '9'); await key(tab, 'Enter');
+  await tab.waitForSelector('#pc-dust-notice');
+  assert.match(await tab.$eval('#pc-dust-notice', n => n.textContent), /December 3/);
+  await tab.click('#pc-dust-dismiss');
+  await tab.waitForFunction(() => !document.querySelector('#pc-dust-notice'));
+  assert.equal(await tab.evaluate(() => localStorage.getItem('bored.poke-center.dust-note')), '2026-12-03');
+  await tab.click('#pc-col-pane-shop');
+  assert.match(await tab.$eval('#pc-dust-banner', n => n.textContent), /December 3/);
+  assert.equal(await tab.$('#pc-dust-notice'), null);
+  await tab.evaluate(() => { window.__testDay = '2026-12-03T17:00:00Z'; });
+  await tab.click('#pc-col-pane-dex'); await tab.click('#pc-col-pane-shop');
+  assert.equal(await tab.$('#pc-dust-banner'), null);
+  assert.equal(await tab.$('#pc-dust-notice'), null);
   assert.deepEqual(errors, []);
 });
 

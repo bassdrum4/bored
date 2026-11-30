@@ -591,6 +591,10 @@ for (const id of [10226, 10227]) { const f = formById(id); f.atk += 10; f.spe +=
 // offer their stones, though a stone you already had stays yours. Both are Tier 1 (see TIER); move is the name its tier's
 // bonus goes by.
 const MEGA_RAYQUAZA = 10079, MEWTWONITES = [10043, 10044];
+// Heatranite is Classic's usual Tier 3 drop. In Story it's Year 3's Stark Mountain prize instead: Story's dungeons never
+// drop it (a stone a save already has stays). HEATRAN never comes from a Story dungeon either (STORY_NO_DEN).
+const HEATRAN = 485, MEGA_HEATRAN = 10311;
+const storyQuestStone = f => isStory() && f.id === MEGA_HEATRAN;
 Object.assign(formById(MEGA_RAYQUAZA), { quest: "sky", move: "Dragon Ascent" });
 for (const id of MEWTWONITES) Object.assign(formById(id), { quest: "cerulean", move: "Psystrike" });
 // Latiasite and Latiosite are the Southern Island's prize: dungeons and the Shop never give them either.
@@ -1806,7 +1810,7 @@ function chooseBall(f) {
 // Quest stones (Mewtwo's, Rayquaza's, Zygarde's, Latios's and Latias's) never drop. A Tier 3 Mega's stone (the
 // pseudo-legendaries', and Heatran's, Darkrai's, Diancie's, Magearna's and Zeraora's) only drops once that dungeon's Tier 3s
 // are out (r: the dungeon), and the Shop's random stone never gives one.
-const stoneFor = (f, gen, r) => f.kind === "mega" && !f.quest && (!gen || f.gen === gen) && !!S.box[f.num] && !S.stones[f.id] && (tierOf(f) !== 3 || (r != null && dungeonPhase(r) === 3));
+const stoneFor = (f, gen, r) => f.kind === "mega" && !f.quest && !storyQuestStone(f) && (!gen || f.gen === gen) && !!S.box[f.num] && !S.stones[f.id] && (tierOf(f) !== 3 || (r != null && dungeonPhase(r) === 3));
 function stoneDrop(r) {
   if (!S.key || Math.random() >= STONE_DROP) return "";
   const all = FORMS.filter(f => stoneFor(f, r + 1, r)), party = all.filter(f => S.party.includes(f.num)), pick = party.length ? party : all;
@@ -2236,7 +2240,10 @@ function renderLocs() {
   }).join("") + quest;
 }
 // How a party member looks: its Mega or Gigantamax form when it has one on.
-const lookOf = n => megaOn(n) || (S.gmax === n && gmaxOf(n)) || special(n) || altOf(n) || mon(n);
+const lookOf = n => starkLook(n, megaOn(n) || (S.gmax === n && gmaxOf(n)) || special(n) || altOf(n) || mon(n));
+// The Stark Mountain look (a secret, cosmetic only): cooled basalt and embers, on Heatran and Mega Heatran.
+const starkOn = n => isStory() && +n === HEATRAN && !!S.story.starkLook && !!S.story.starkWear;
+const starkLook = (n, m) => starkOn(n) && (m.num === HEATRAN && !m.img) ? { ...m, stark: 1, img: SPRITE_DIR + (showsShiny(n) ? "shiny/" : "") + "stark-" + (m.kind === "mega" ? m.id : HEATRAN) + ".png" } : m;
 function monTile(n, opts = {}) {
   const m = mon(n), b = S.box[n], look = opts.form ? lookOf(n) : special(n) || altOf(n) || m, fm = fighter(n), te = opts.foe ? bestEff(fm, opts.foe) : null;
   // Year 3: frozen in its region (greyed, under frost), or Eternatus's empty slot once Galar is free without it.
@@ -2246,7 +2253,7 @@ function monTile(n, opts = {}) {
   const eLabel = e == null ? "" : dm > .95 && dm < 1.05 ? ({ 0: "0x", .25: "¼x", .5: "½x" })[te] || te + "x" : (e >= 10 ? Math.round(e) : Math.round(e * 10) / 10) + "x";
   const eTitle = e == null ? "" : `${te}x type; ${ph ? "Attack vs Defense" : "Sp. Atk vs Sp. Def"} ×${dm.toFixed(2)}`;
   const ready = evoOptions(n).some(x => canEvolve(n, x));
-  return `<button class="mon${opts.inparty ? " inparty" : ""}${fz ? (gone ? " outline" : " frozen") : ""}" type="button" data-n="${n}">${isStory() && S.story.hat === +n ? '<span class="gtop" title="The golden top hat"></span>' : ""}${ready ? '<span class="evo">EVOLVE</span>' : ""}${e != null && (e >= 1.1 || e <= .9) ? `<span class="eff ${e > 1 ? "good" : "bad"}" title="${eTitle}">${eLabel}</span>` : ""}${showsShiny(n) || look !== m ? `<span class="star">${[showsShiny(n) && !look.img ? "S" : "", look.kind === "mega" ? "MEGA" : look.kind === "gmax" ? "GMAX" : look.img ? "SP" : look.mark || ""].filter(Boolean).join(" ")}</span>` : ""}<span class="pic"><img class="spr" src="${spriteOf(look, showsShiny(n))}" alt="" loading="lazy"></span>${remembers(n) ? `<span class="peak" title="It remembers you: ×${REMEMBER} XP back to Lv ${S.box[n].peak}">❄${S.box[n].peak}</span>` : ""}<span class="nm">${esc(nameOf(n))}</span><span${fz ? ' class="ice"' : ""}>${gone ? "an empty slot" : fz ? `❄ Frozen in ${frozenIn(n)}` : opts.stat ? `${opts.stat[0]} ${opts.stat[1](n)}` : lvText(n, opts.battle ? battleLevel(n) : level(n))}</span>${opts.xp ? `<span class="bar xp${level(n) >= levelCap() ? " cap" : ""}" style="width:100%"><i style="width:${xpPct(n)}%"></i></span>` : ""}</button>`;
+  return `<button class="mon${opts.inparty ? " inparty" : ""}${fz ? (gone ? " outline" : " frozen") : ""}" type="button" data-n="${n}">${isStory() && S.story.hat === +n ? '<span class="gtop" title="The golden top hat"></span>' : ""}${ready ? '<span class="evo">EVOLVE</span>' : ""}${e != null && (e >= 1.1 || e <= .9) ? `<span class="eff ${e > 1 ? "good" : "bad"}" title="${eTitle}">${eLabel}</span>` : ""}${showsShiny(n) || look !== m ? `<span class="star">${[showsShiny(n) && (!look.img || look.stark) ? "S" : "", look.kind === "mega" ? "MEGA" : look.kind === "gmax" ? "GMAX" : look.img && !look.stark ? "SP" : look.mark || ""].filter(Boolean).join(" ")}</span>` : ""}<span class="pic"><img class="spr" src="${spriteOf(look, showsShiny(n))}" alt="" loading="lazy"></span>${remembers(n) ? `<span class="peak" title="It remembers you: ×${REMEMBER} XP back to Lv ${S.box[n].peak}">❄${S.box[n].peak}</span>` : ""}<span class="nm">${esc(nameOf(n))}</span><span${fz ? ' class="ice"' : ""}>${gone ? "an empty slot" : fz ? `❄ Frozen in ${frozenIn(n)}` : opts.stat ? `${opts.stat[0]} ${opts.stat[1](n)}` : lvText(n, opts.battle ? battleLevel(n) : level(n))}</span>${opts.xp ? `<span class="bar xp${level(n) >= levelCap() ? " cap" : ""}" style="width:100%"><i style="width:${xpPct(n)}%"></i></span>` : ""}</button>`;
 }
 const xpPct = n => { const L = level(n); if (L >= levelCap()) return 100; const a = L ** 3, b = (L + 1) ** 3; return 100 * (S.box[n].xp - a) / (b - a); };
 function renderMinis() {
@@ -2329,7 +2336,7 @@ function formLines(n) {
   const megas = megasOf(n), gmax = formsOf(n, "gmax").length ? gmaxOf(n) : null, inParty = S.party.includes(n), rows = [];
   const line = (f, why, on, attr) => `<div class="row" style="justify-content:space-between"><span>${esc(f.name)} ${f.types.map(tyChip).join(" ")} <span class="muted">${why ||
     (f.kind === "mega" || !f.quest ? `Atk ${f.atk} · SpA ${f.spa} · Def ${f.def} · Spe ${f.spe}` : `HP ${f.hp} · Def ${f.def} · SpD ${f.spd}`) + (tierLabel(f) ? ` · ${tierLabel(f)}${tierBonus(f) > 1 ? `, ${bonusText(f)}` : ""}` : "")}</span></span>${why ? "" : `<button class="lbl${on ? " on" : ""}" type="button" ${attr}>${on ? "Turn off" : f.kind === "mega" ? "Mega Evolve" : "Gigantamax"}</button>`}</div>`;
-  for (const f of megas) rows.push(line(f, !S.key ? "needs the Key Stone (beat Steven)" : !S.stones[f.id] ? (f.quest ? `win ${questAt(f.quest)}` : `needs its Mega Stone: the ${REGIONS[f.gen - 1].name} dungeon drops it${tierOf(f) === 3 ? " once its Tier 3s are out" : ""}`) : !inParty ? "add it to your party first" : f.id === MEGA_ZYGARDE && !zygardeComplete() ? "only from its Complete Forme: pick 100% above" : "", S.mega && S.mega.n === n && S.mega.f === f.id, `data-mega="${f.id}"`));
+  for (const f of megas) rows.push(line(f, !S.key ? "needs the Key Stone (beat Steven)" : !S.stones[f.id] ? (f.quest ? `win ${questAt(f.quest)}` : storyQuestStone(f) ? "win Stark Mountain (Year 3)" : `needs its Mega Stone: the ${REGIONS[f.gen - 1].name} dungeon drops it${tierOf(f) === 3 ? " once its Tier 3s are out" : ""}`) : !inParty ? "add it to your party first" : f.id === MEGA_ZYGARDE && !zygardeComplete() ? "only from its Complete Forme: pick 100% above" : "", S.mega && S.mega.n === n && S.mega.f === f.id, `data-mega="${f.id}"`));
   if (gmax) rows.push(line(gmax, !S.band ? "needs the Dynamax Band (beat Leon)" : !S.gfactor[n] ? (gmax.quest ? "win the Darkest Day at Galar's Energy Plant" : QUEST_GMAX.has(n) ? `win ${questAt(QUEST_GMAX.get(n))}` : "win it in Galar's Max Raid Den (put it in your party to see it there next)") : !inParty ? "add it to your party first" : "", S.gmax === n, "data-gmax=\"1\""));
   return rows.length ? `<div class="small">${rows.join("")}<div class="muted">One Mega and one Gigantamax in the party at a time.</div></div>` : "";
 }
@@ -2384,7 +2391,7 @@ function renderDetail() {
       const yours = owned ? ` <span class="muted">· yours is Lv ${level(t)}${open ? ", evolving gives it these levels" : ""}</span>` : "";
       return `<div class="row" style="justify-content:space-between"><span>→ ${esc(form ? form.name : mon(t).name)} <span class="muted">${need}</span>${yours}${elsewhere ? ` <span class="muted">· in ${regionLabel(elsewhere)} it becomes ${esc(elsewhere.name)}</span>` : ""}</span>${open ? `<button class="lbl" type="button" data-evo="${t}"${ok ? "" : " disabled"}>Evolve</button>` : '<span class="good">have it</span>'}</div>`;
     }).join("")}</div>` : '<div class="small muted">Doesn\'t evolve.</div>') + formLines(detail) +
-    `<div class="row">${isFrozen(detail) ? `<span class="small">${emptySlot(detail) ? "An empty slot, its outline traced in frost." : `❄ Frozen in ${frozenIn(detail)}. ${esc(comesBack(detail))}`}</span>` : !S.party.includes(detail) && S.party.length >= 6 ? `<button class="lbl" type="button" data-swap="${detail}">Swap into party</button>` : `<button class="lbl" type="button" data-toggle="${detail}">${S.party.includes(detail) ? "Send to Box" : "Add to party"}</button>`}${isStory() && S.story.hatOwned && !isFrozen(detail) ? `<button class="lbl" type="button" data-hat="${detail}">${S.story.hat === +detail ? "Take off the golden top hat" : "Wear the golden top hat"}</button>` : ""}<button class="lbl" type="button" data-close="1">Close</button></div>`;
+    `<div class="row">${isFrozen(detail) ? `<span class="small">${emptySlot(detail) ? "An empty slot, its outline traced in frost." : `❄ Frozen in ${frozenIn(detail)}. ${esc(comesBack(detail))}`}</span>` : !S.party.includes(detail) && S.party.length >= 6 ? `<button class="lbl" type="button" data-swap="${detail}">Swap into party</button>` : `<button class="lbl" type="button" data-toggle="${detail}">${S.party.includes(detail) ? "Send to Box" : "Add to party"}</button>`}${isStory() && S.story.hatOwned && !isFrozen(detail) ? `<button class="lbl" type="button" data-hat="${detail}">${S.story.hat === +detail ? "Take off the golden top hat" : "Wear the golden top hat"}</button>` : ""}${isStory() && +detail === HEATRAN && S.story.starkLook && !isFrozen(detail) ? `<button class="lbl" type="button" data-stark="1">${S.story.starkWear ? "Normal look" : "Stark Mountain look"}</button>` : ""}<button class="lbl" type="button" data-close="1">Close</button></div>`;
 }
 // The Pokédex shows normal or shiny pictures. Shiny shows the ones you have shiny; the rest stay dark. Tap one to
 // open its page in the wiki.
@@ -2639,6 +2646,10 @@ function renderAch() {
 // time, as for the daily challenge); once it has arrived it stays in that save's Mail.
 const MAIL = [
   { id: "story-y2-end", chapter: true, date: "End of Year 2", from: "Prof Penguin", title: "Warming up", body: `<p>It's warming up. We have a little time. Not much.</p><p>Prof Penguin</p>` },
+  { id: "update-2026-11-30-stark", story: true, date: "Nov 30, 2026", from: "Prof Penguin", title: "Stark Mountain",
+    body: `<ul><li>Year 3's inner circle has a fourth stronghold: <b>Stark Mountain</b>, in Sinnoh's list once every region is free. Two fights, and the Hall of Origin now waits for all four.</li>
+      <li>In Story, Mega Heatran's stone comes from there, and Heatran no longer turns up in Story's dungeons. Classic is unchanged.</li>
+      <li>Titles: once you've earned more than one, pick the one you wear in the Story tab.</li></ul>` },
   { id: "update-2026-11-27a", story: true, date: "Nov 27, 2026", from: "Prof Penguin", title: "Team Thaw has a new look",
     body: `<ul><li>Team Thaw has a new look. Director Sleet, the three admins, the grunts, the captains and Aether's lab chief all have their own portraits in my text box now, in Team Thaw's ice colours.</li>
       <li>The grunts come in four faces, so the one you're talking to isn't always the same.</li></ul>` },
@@ -2680,6 +2691,12 @@ const MAIL = [
   { id: "story-y2-galar-889", chapter: true, date: "Year 2", from: "Prof Penguin", title: "The other half", body: `<p>Shield and sword. The shrine will want to see both.</p><p>Prof Penguin</p>` },
   { id: "story-y2-paldea-1007", chapter: true, date: "Year 2", from: "Prof Penguin", title: "The other half", body: `<p>Past and future. You picked the past first. So did I, once.</p><p>Prof Penguin</p>` },
   { id: "story-y2-paldea-1008", chapter: true, date: "Year 2", from: "Prof Penguin", title: "The other half", body: `<p>Future and past. You picked the future first. Good. Somebody should.</p><p>Prof Penguin</p>` },
+  { id: "story-y3-batch", chapter: true, date: "Year 3", from: "Prof Penguin", title: "Batch one",
+    body: `<p>So that's where the warmth came from. They sold the world its own mountain back.</p><p>…Batch one. I remember batch one.</p><p>— P.</p>` },
+  { id: "story-secret-magma", chapter: true, date: "Year 3", from: "Prof Penguin", title: "The bottom of the mountain",
+    body: `<p>I hear you've been to the bottom of that mountain before. Played its game. Won. Good. Then you know it was never Heatran's fault.</p><p>— P.</p>` },
+  { id: "story-secret-shotgun", chapter: true, date: "Year 2", from: "Prof Penguin", title: "My chair",
+    body: `<p>You sat at the table. In my chair. Don't make my mistakes.</p><p>— P.</p>` },
   { id: "story-y3-reflection", chapter: true, date: "Year 3", from: "Prof Penguin", title: "You went there too", body: `<p>You went there too, didn't you?</p><p>— P.</p>` },
   { id: "story-y3-last", chapter: true, date: "Year 3", from: "Prof Penguin", title: "The notebook", body: `<p>The notebook's yours now. Write down the small things.</p><p>— P.</p>` },
   { id: "story-y3-hof", chapter: true, hof: true, date: "Year 3", from: "Sssssssnakes", title: "Rematch",
@@ -3046,6 +3063,8 @@ function wikiSections() {
       <p><b>What resets:</b> money, balls and items, badges and Champions, so the level cap starts over at Kanto. <b>What stays:</b> key items, Mega Stones and form unlocks, shiny lines, achievements, Mail and saved teams.</p>
       <p><b>Frozen Pokémon</b> stay in your Box, greyed under the frost with the region they come back in. They can't join your party, evolve or be caught again until then. Loading a saved team fills in the members who are back, and shows the rest as faded slots. Each region you free brings back everything frozen there. The Story tab's Frozen Box shows what each region still holds, and <b>Species recovered</b>: the different species in your Box that aren't frozen.</p>
       <p><b>The League.</b> Team Thaw holds every gym, with the gym's own type. Win one and its leader is free, and gives you the badge. Four badges open that region's liberation fight, which counts as its Champion for the level cap. There are no League rules in Year 3.</p>
+      <p><b>The inner circle</b> opens once every region is free: four strongholds, in any order, each fought at your level cap. Stark Mountain (Sinnoh) is two fights: a Team Thaw captain's Water, Ground and Steel team, then Heatran. If you don't have a Heatran it can be caught there (Story's dungeons never have it); if you do, it's a Thaw-bound copy, with nothing to catch. Either way it gives the Heatranite: in Story, Mega Heatran's stone only comes from there. The Hall of Origin opens after all four.</p>
+      <p><b>Titles.</b> Some are earned in the story, and some are hidden. Once you have more than one, pick the one you wear in the Story tab.</p>
       <p><b>After every region</b>, more chapters open. The last two need ${RECOVER_NEED} species recovered, and show the count on their rows from the start.</p>
       <p><b>After the year</b>, the save stays open, and the title screen offers <b>Replay Year 3</b>: the year again with a copy of your Box and team, at Year 3's level caps, where nothing counts.</p>
       <p><b>Achievements.</b> ${ACH.filter(a => a.story && a.year === 3 && ["story", "discovery", "choice"].includes(a.type)).map(a => `${esc(a.title)} (${esc(a.desc)})`).join("; ")}. There are hidden achievements.</p>` },
@@ -3067,7 +3086,7 @@ function wikiSections() {
     { id: "tiers", group: "Bosses", title: "Tiers", html: wikiTiers() },
     { id: "shop", group: "Items", title: "The Shop", html: `<p>Balls, dungeon tickets (250 × (region number)^1.8), protein, the Linking Cord, evolution items your Box is waiting on, and, once you have the key items, a random Mega Stone ($${fmt(STONE_PRICE)}) or random Max Soup ($${fmt(SOUP_PRICE)}) for a Pokémon you own that lacks one. Those are for bad luck: dungeons and the Max Raid Den are the usual way.</p>` },
     { id: "protein", group: "Items", title: "Protein", html: `<p>+${pct(PROTEIN_STEP)} party damage each. Only ${PROTEIN_PER_REGION} count per region you've opened (up to ${PROTEIN_PER_REGION * REGIONS.length}), and each costs 1.5× the last, from $300. You can't buy it mid-fight.</p>` },
-    { id: "mega", group: "Megas and Gigantamax", title: "Mega Evolution", html: `<p>Beat Steven (Hoenn's Champion) for the Key Stone. Each Mega form then needs its own Mega Stone, and each region's dungeon drops its own generation's: Kanto's Gen 1 (Charizard, Gengar, Gyarados...), Johto's Gen 2, and so on to Paldea. ${pct(STONE_DROP)} of clears drop one, and only for a Pokémon you own: one in your party if it can, else one in your Box. The Ultra Wormhole and Area Zero count as Alola's and Paldea's. Stones per dungeon: ${REGIONS.map((R, r) => `${R.name} ${FORMS.filter(f => f.kind === "mega" && !f.quest && f.gen === r + 1).length}`).join(", ")}.</p><p>Out of luck? The Shop sells a random Mega Stone for a Pokémon you own for $${fmt(STONE_PRICE)}. The stones for Mega Rayquaza, Mega Mewtwo X and Y and Mega Zygarde only come from side quests (the Sky Pillar, Cerulean Cave and Terminus Cave), and Zygarde only Mega Evolves from its Complete Forme. Latiasite and Latiosite come from the Southern Island. The Tier 3 Megas' stones (${FORMS.filter(f => f.kind === "mega" && !f.quest && tierOf(f) === 3).map(f => f.name.replace("Mega ", "")).join(", ")}) only drop from their dungeon once its Tier 3s are out, and the Shop's random stone never gives them.</p><p>Turn it on in the Pokémon's detail in Party & Box. One Mega in the party at a time, on in every fight, using its Mega stats and types. ${FORMS.filter(f => f.kind === "mega").length} Megas, from the originals to Legends: Z-A's.</p>` },
+    { id: "mega", group: "Megas and Gigantamax", title: "Mega Evolution", html: `<p>Beat Steven (Hoenn's Champion) for the Key Stone. Each Mega form then needs its own Mega Stone, and each region's dungeon drops its own generation's: Kanto's Gen 1 (Charizard, Gengar, Gyarados...), Johto's Gen 2, and so on to Paldea. ${pct(STONE_DROP)} of clears drop one, and only for a Pokémon you own: one in your party if it can, else one in your Box. The Ultra Wormhole and Area Zero count as Alola's and Paldea's. Stones per dungeon: ${REGIONS.map((R, r) => `${R.name} ${FORMS.filter(f => f.kind === "mega" && !f.quest && f.gen === r + 1).length}`).join(", ")}.</p><p>Out of luck? The Shop sells a random Mega Stone for a Pokémon you own for $${fmt(STONE_PRICE)}. The stones for Mega Rayquaza, Mega Mewtwo X and Y and Mega Zygarde only come from side quests (the Sky Pillar, Cerulean Cave and Terminus Cave), and Zygarde only Mega Evolves from its Complete Forme. Latiasite and Latiosite come from the Southern Island. The Tier 3 Megas' stones (${FORMS.filter(f => f.kind === "mega" && !f.quest && tierOf(f) === 3).map(f => f.name.replace("Mega ", "")).join(", ")}) only drop from their dungeon once its Tier 3s are out, and the Shop's random stone never gives them. In Story Mode, the Heatranite only comes from Year 3's Stark Mountain.</p><p>Turn it on in the Pokémon's detail in Party & Box. One Mega in the party at a time, on in every fight, using its Mega stats and types. ${FORMS.filter(f => f.kind === "mega").length} Megas, from the originals to Legends: Z-A's.</p>` },
     { id: "gmax", group: "Megas and Gigantamax", title: "Gigantamax", html: `<p>Beat Leon (Galar's Champion) for the Dynamax Band. Each of the ${raidSpecies().length} species with a Gigantamax form then needs its Gigantamax factor, won in Galar's <b>Max Raid Den</b> (Urshifu's comes from the Towers of Two Fists and Melmetal's from the Mystery Box instead): one Gigantamax Pokémon you can see before you go in, a Galar dungeon ticket a try, and as tough as a Champion (the strongest team for it you could have at the cap, with a modest Protein, only just wins). The den holds a species you don't have yet: one in your party if it can, else one in your Box, else any. Win and it can Gigantamax, and it joins you if you don't have it (legendaries still come the usual way). Lose and it waits for you. Out of luck? The Shop sells random Max Soup for a species you own for $${fmt(SOUP_PRICE)}.</p><p>One Gigantamax Pokémon at a time, always on. Like a Mega, it fights with stats of its own, a Mega's worth on top of its usual ones (the average Mega's change): +${GMAX_STATS.main} to its better attacking stat, +${GMAX_STATS.off} to the other, +${GMAX_STATS.def} Def and Sp. Def, +${GMAX_STATS.spe} Speed. A Pokémon can't be Mega and Gigantamax at once.</p><p>Pokédex → Forms shows every form and which you've unlocked. Forms don't count toward the leaderboard.</p>` },
     { id: "regional", group: "Collection", title: "Regional forms", html: `<p>${VARIANTS.length} regional forms live in their own regions: Alolan in Alola, Galarian in Galar, Paldean in Paldea, and Hisuian in Sinnoh, which was Hisui long ago. They turn up on that region's routes like any wild Pokémon; Galarian Articuno, Zapdos and Moltres are among the Galar dungeon's legendaries.</p><p>A form belongs to its species, so catching an Alolan Rattata gives you Rattata (if you didn't have it) with its Alolan form, and picking the form in the detail keeps its level. Evolving the usual Pokémon inside a regional form's region gives that form, Pikachu into Alolan Raichu in Alola for one, and each form evolves its own way: Galarian Meowth becomes Perrserker, Alolan Vulpix needs an Ice Stone. Forms aren't Pokédex entries, so they don't change your leaderboard score. Pokédex → Forms shows which you have.</p>` },
     { id: "shiny", group: "Collection", title: "Shinies", html: `<p>1 in 4096 on routes and in dungeons, 3 in 4096 with the Shiny Charm, and each prestige doubles that, up to ×${PRESTIGE_SHINY_MAX} (see Prestige). Shinies go by evolution line: once you have a shiny of any stage, every member of its line you have is shiny, branches included (all of Eevee's), and any you get later comes out shiny too. A look you picked stays: an SP edition stays SP. The Settings ball choice for shinies defaults to your best ball, Master Ball included.</p>` },
@@ -3308,6 +3327,7 @@ function partyClick(e) {
   if (swapPick && slotEl) { const n = swapPick; swapPick = 0; if (placeIn(n, [...$("#party").children].indexOf(slotEl))) { save(); renderMinis(); } renderParty(); return; }
   const t = e.target.closest("[data-n]"), ev = e.target.closest("[data-evo]"), tg = e.target.closest("[data-toggle]"), cl = e.target.closest("[data-close]");
   const hat = e.target.closest("[data-hat]");
+  if (e.target.closest("[data-stark]") && isStory() && S.story.starkLook) { S.story.starkWear = S.story.starkWear ? 0 : 1; save(); renderAll(); return; }
   if (hat && isStory() && S.story.hatOwned) { const n = +hat.dataset.hat; S.story.hat = S.story.hat === n ? 0 : n; save(); renderParty(); renderMinis(); return; }
   const fm = e.target.closest("[data-forme]");
   if (fm) {
@@ -3760,7 +3780,7 @@ const notePeak = b => { const L = lvlOf(b.xp); if (!(b.peak >= L)) b.peak = L; i
 function notePeaks() { if (S && S.box) for (const b of Object.values(S.box)) notePeak(b); }
 // Places outside the region lists: a side quest counts as its region (the Mystery Box as Galar), Mt. Silver as Johto,
 // the Max Raid Den as Galar. Year 2's places are here already, so the map stays in one place.
-const CATCH_PLACE = { cerulean: 0, sky: 2, megalo: 6, origin: 3, terminus: 5, darkest: 7, underdepths: 8, summit: 1, raid: 7, distortion: 3, kitakami: 8, meteor: 2, southern: 2, abundant: 4, icirrus: 4, chasm: 4, towers: 7, meltan: 7, crown: 7, aether: 6 };
+const CATCH_PLACE = { cerulean: 0, sky: 2, megalo: 6, stark: 3, origin: 3, terminus: 5, darkest: 7, underdepths: 8, summit: 1, raid: 7, distortion: 3, kitakami: 8, meteor: 2, southern: 2, abundant: 4, icirrus: 4, chasm: 4, towers: 7, meltan: 7, crown: 7, aether: 6 };
 function catchRegion(src) {
   if (!src) return 0;
   if (src.place && src.place in CATCH_PLACE) return CATCH_PLACE[src.place];
@@ -4047,7 +4067,7 @@ const SCENES = {
     ["", "With every region free, Sssssssnakes spreads the base maps across the ground."],
     ["Sssssssnakes", "That's the regions. Now the real stuff. Their vaults, their towers, their HQ. In order."]] },
   // Year 3's endgame (E2).
-  "y3-cerulean": { year: 3, r: 0, title: "The inner circle", lines: [["", "These are Team Thaw's three most secret strongholds, and each one holds something it took. You can do them in any order."],
+  "y3-cerulean": { year: 3, r: 0, title: "The inner circle", lines: [["", "These are Team Thaw's four most secret strongholds, and each one holds something it took. You can do them in any order."],
     ["", "Deep under Cerulean, Team Thaw kept two stones it was studying."]] },
   "y3-cerulean-after": { year: 3, r: 0, title: "The inner circle", lines: [["", "You take back the Mewtwonite X and Y, and your Mewtwo can now Mega Evolve."]] },
   "y3-sky": { year: 3, r: 2, title: "The inner circle", lines: [["", "At the summit of the Sky Pillar, the air is thin and freezing. Rayquaza's old meteorite shard is locked in a Team Thaw case."]] },
@@ -4057,6 +4077,24 @@ const SCENES = {
     ["", "You free it, and Necrozma comes with you. It can fuse with your Solgaleo into Dusk Mane or with your Lunala into Dawn Wings."],
     ["", "In a locked archive at the top of the tower, you find a box of papers. They're the founder's notes, the original designs for the Engine, dated twenty years ago."],
     ["", "They're in Penguin's handwriting."]] },
+  "y3-stark": { year: 3, r: 3, title: "The inner circle", lines: [
+    ["", "Stark Mountain is the only place in the world that never froze. Everyone calls it luck."],
+    ["", "It isn't luck. Halfway up, the snow just stops, and there's a Team Thaw pumping station bolted into the rock. Pipes as thick as trees run down into the magma."],
+    ["", "This is where Thaw Packs come from. They've been draining the mountain's heat to fill the cartridges."]] },
+  "y3-stark-after": { year: 3, r: 3, title: "The inner circle", lines: [["", "The captain runs. Deeper in, the pumps keep thudding, and the pipes are hot enough to hiss in the snow."]] },
+  "y3-heatran": { year: 3, r: 3, title: "The pump room", lines: [
+    ["", "At the bottom of the station, Heatran is chained to the pumps. Every thud pulls a little more heat out of it, down the pipes and into rows of empty cartridges."],
+    ["", "It's drained, and it's furious."]] },
+  "y3-heatran-after": { year: 3, r: 3, title: "The pump room", lines: [
+    ["", "Heatran stops fighting the chains. You undo them, and it comes with you."],
+    ["", "You shut the pumps down one by one. The thudding stops. For the first time in years, the mountain's heat stays in the mountain."],
+    ["", "Under the last pump, in a puddle of cooling slag, a stone glows like an ember: the Heatranite. Mega Heatran is unlocked."],
+    ["", "On a shelf by the door sits one Thaw Pack, older than the rest and thick with dust. The label is stamped by hand: BATCH 0001."]] },
+  "y3-heatran-copy": { year: 3, r: 3, title: "The pump room", lines: [
+    ["", "It was never your Heatran. Yours is right here with you. The thing on the chains was the mountain's own heat, poured into ice and cable. It cracks apart, and the heat sinks back into the rock."],
+    ["", "You shut the pumps down one by one. The thudding stops. For the first time in years, the mountain's heat stays in the mountain."],
+    ["", "Under the last pump, in a puddle of cooling slag, a stone glows like an ember: the Heatranite. Mega Heatran is unlocked."],
+    ["", "On a shelf by the door sits one Thaw Pack, older than the rest and thick with dust. The label is stamped by hand: BATCH 0001."]] },
   "y3-ultra": { year: 3, r: 6, title: "Ultra Necrozma", lines: [["", "With both fusions unlocked, a new fight opens at the summit."]] },
   "y3-ultra-after": { year: 3, r: 6, title: "Ultra Necrozma", lines: [["", "You win, and Ultra Necrozma is unlocked."]] },
   "y3-origin": { year: 3, r: 3, title: "The First Freeze", lines: [
@@ -4310,6 +4348,7 @@ const CLUES = {
   memos: { title: "Who sent the memos", text: "Slush, on the rock by the shore in Hoenn: \"I sent you the memos. Both of them. I wanted someone to stop us, and nobody else was going to.\"" },
   p: { title: "The note signed \"P.\"", text: "Old and yellowed, half-frozen to the card table in the Distortion World: \"Move the core before the students find it. Deeper. G. will guard it if I win the hand. — P.\" You know that handwriting." },
   notes: { title: "The founder's notes", text: "A box of papers in a locked archive at the top of Megalo Tower: the original designs for the Engine, dated twenty years ago. They're in Penguin's handwriting." },
+  batch: { title: "Thaw Pack — Batch 0001", text: "From the pump room under Stark Mountain: one Thaw Pack cartridge, older than the rest, its label stamped by hand with the first batch number. The warmth in it was Heatran's." },
   photo: { title: "The photo", text: "From the Hall of Origin: a lab photo with five faces. In pen, someone has circled the one in the top hat." },
   memo: { title: "Memo #1: The Engine", text: "No sender. \"The Engine wakes and binds each legend in turn, per the list.\" A second unit is \"assigned to the Director\"." }
 };
@@ -4373,6 +4412,9 @@ function libMons(r) {
   return [first, ...c.mons.filter(n => n !== first)];
 }
 const projection = n => ({ ...mon(n), name: `Thaw-bound ${mon(n).name}`, bound3: true });
+// The Thaw captain at Stark Mountain's pumping station: built to stand next to magma. Floatzel, Gastrodon, Hippowdon
+// and Bronzong (Water, Water/Ground, Ground, Steel), all Generation 4.
+const STARK_TEAM = () => [419, 423, 450, 437].map(mon);
 function libFoes(c) {
   const r = c.r, legends = libMons(r).map(projection);
   if (r === 8) return [...["paldea-rime", "paldea-hail", "paldea-slush"].flatMap(k => adminTeam(k).slice(0, 2)), ...legends];
@@ -4434,7 +4476,7 @@ const adminTeam = k => ADMIN_TEAMS[k][1].map(foeFrom);
 // a Story chapter gives you in any year. Glastrier and Spectrier stay (Year 2's finale needs them), and so does Zygarde
 // (Year 3's Terminus), with the other Tier 4s.
 const STORY_NO_DEN = new Set([150, 249, 250, 382, 383, 483, 484, 643, 644, 716, 717, 791, 792, 888, 889, 1007, 1008,
-  384, 487, 646, 890, 1017, 386, 380, 381, 641, 642, 645, 647, 808, 809, 891, 1024, 898, 800, 493]);
+  384, 487, 646, 890, 1017, 386, 380, 381, 641, 642, 645, 647, 808, 809, 891, 1024, 898, 800, 493, HEATRAN]);
 const STORY_HIDDEN = new Set(["final", "hof", "rival", "darkest", "quest"]);
 // Year 3's liberation extras: Hoenn stops halfway (Slush calls it off) and gives the memos clue; the letters that
 // follow (Penguin's, and Slush's intel from Sinnoh on); Galar's and Paldea's after-scenes depend on Eternatus.
@@ -4559,7 +4601,15 @@ const CHAPTERS = [
   { id: "y3-ultra", year: 3, r: 6, type: "hunt", name: "Megalo Tower summit", at: "the summit", after: ["y3-megalo"], optional: true, foes: () => QUEST.megalo.foes, tier: 1, atCap: true, place: "megalo",
     open: () => [791, 792].every(n => S.box[n] && !isFrozen(n)), note: () => [791, 792].every(n => S.box[n] && !isFrozen(n)) ? "optional" : "needs Solgaleo and Lunala",
     unlock: "megalo", pre: "y3-ultra", post: "y3-ultra-after", doneNote: "Ultra Necrozma", say: () => "The stolen light comes back all at once, and Necrozma burns too bright to hold." },
-  { id: "y3-origin", year: 3, r: 3, type: "hunt", name: "Hall of Origin", at: "the top of the world", after: ["y3-cerulean", "y3-sky", "y3-megalo"], foes: () => [QUEST.origin.foes[0]], tier: 1, atCap: true, place: "origin",
+  // Stark Mountain (Sinnoh), the fourth stronghold: the Thaw captain at the pumping station (Water, Ground and Steel, the
+  // inner circle's tuning), then Heatran chained to the pumps. Catch it; if you already have one, the pumps hold a
+  // Thaw-bound copy instead, nothing to catch. Either way: the Heatranite (Mega Heatran) and the Batch 0001 clue.
+  { id: "y3-stark", year: 3, r: 3, type: "hunt", name: "Stark Mountain", at: "the pumping station", after: ["y3-paldea-free"], foes: STARK_TEAM, tier: 1, atCap: true, place: "stark",
+    pre: "y3-stark", post: "y3-stark-after", doneNote: "the pumping station", say: B => `Thaw captain: "This is where the warm comes from. Nobody's supposed to see it." ${B.queue.map(f => f.name).join(", ")}.` },
+  { id: "y3-heatran", year: 3, r: 3, type: "hunt", name: "Stark Mountain pump room", at: "the pump room", after: ["y3-stark"], foes: () => [starkHeatran()], tier: 1, atCap: true, place: "stark",
+    catches: () => !S.box[HEATRAN], stones: [MEGA_HEATRAN], clue: "batch", letter: "story-y3-batch", pre: "y3-heatran", post: () => S && S.story.starkCopy ? "y3-heatran-copy" : "y3-heatran-after",
+    doneNote: "Heatran, the Heatranite", say: B => B.queue[0].bound3 ? `Your own Heatran is with you. What's on the chains is ${B.queue[0].name}, the mountain's heat poured into ice and cable.` : `${B.queue[0].name} is chained to the pumps, drained and furious. Beat it, then the throws are yours.` },
+  { id: "y3-origin", year: 3, r: 3, type: "hunt", name: "Hall of Origin", at: "the top of the world", after: ["y3-cerulean", "y3-sky", "y3-megalo", "y3-heatran"], foes: () => [QUEST.origin.foes[0]], tier: 1, atCap: true, place: "origin",
     unlock: "origin", gifts: [493], clue: "photo", won: () => { S.plates = PLATES_NEED; }, pre: "y3-origin", post: "y3-origin-after", doneNote: "Arceus, every Plate", say: () => "Arceus tests you, to see whether you understood what you saw." },
   { id: "y3-terminus", year: 3, r: 5, type: "hunt", name: "Terminus Cave", at: "Terminus Cave", after: ["y3-origin"], optional: true, foes: () => QUEST.terminus.foes, tier: 1, atCap: true, place: "terminus",
     open: () => !!S.box[ZYGARDE] && !isFrozen(ZYGARDE) && (S.cells || 0) >= 100,
@@ -4594,6 +4644,11 @@ const CROWN_DEX = 300, CROWN_NEED = [896, 897, 888, 889];
 const crownReady = () => storyDex() >= CROWN_DEX && CROWN_NEED.every(n => S.box[n]);
 const crownNote = () => `Dex ${storyDex()} / ${CROWN_DEX} · ${CROWN_NEED.map(n => `${mon(n).name} ${S.box[n] ? "✓" : "✗"}`).join(" · ")}`;
 const CHAPTER = Object.fromEntries(CHAPTERS.map(c => [c.id, c]));
+// Stark Mountain's Heatran: a Thaw-bound copy if you already have one (story.starkCopy picks the after-scene).
+function starkHeatran() {
+  const copy = !!S.box[HEATRAN]; S.story.starkCopy = copy ? 1 : 0;
+  return copy ? { ...mon(HEATRAN), name: `Thaw-bound ${mon(HEATRAN).name}`, bound3: true } : mon(HEATRAN);
+}
 const storyDex = () => S.test && S.debug && S.debug.dex === "met" ? Math.max(lifeDex(), 9999) : lifeDex();
 // After a first gym badge or Champion win in a region: its scene, and any clue or letter that comes with it.
 const STORY_EVENTS = {
@@ -4639,7 +4694,7 @@ const CHAPTER_RUN = {
 function storyFight(c) {
   const r = c.r, L = Math.min(100, champLevel(r) + CAP_OVER), base = { kind: "story", ch: c.id, r, i: r * 4 + 3, L, idx: 0 };
   // The Hunt: at your level cap, like a Classic quest; the last one may be caught.
-  if (c.type === "hunt") { const q = c.foes(), L = levelCap(); return { ...base, i: Math.max(r * 4 + 3, levelIndex(L)), L, queue: q, base: QUEST_TIME, time: fightTime(QUEST_TIME, q, regionOffense(r), .9, 1.15), catchIt: !!c.catches, place: c.place }; }
+  if (c.type === "hunt") { const q = c.foes(), L = levelCap(); return { ...base, i: Math.max(r * 4 + 3, levelIndex(L)), L, queue: q, base: QUEST_TIME, time: fightTime(QUEST_TIME, q, regionOffense(r), .9, 1.15), catchIt: !!(typeof c.catches === "function" ? c.catches() : c.catches), place: c.place }; }
   const boss = (q, t = CHAMP_TIME) => ({ ...base, queue: q, base: t, time: fightTime(t, q, regionOffense(r), .8, 1.2) });
   if (c.type === "admin") return boss(adminTeam(c.team));
   if (c.type === "rival") { const x = RIVAL[c.rival], extra = otherPick(c.extra); return { ...boss([...x.team, ...(extra ? [mon(extra)] : [])]), rival: x.id }; }
@@ -4758,6 +4813,29 @@ function shareRoulette(flag) {
   if (slot !== STORY_KEY || S.replay || S.test) return;
   try { const o = JSON.parse(localStorage.getItem(ROULETTE_KEY) || "{}") || {}; o[flag] = 1; localStorage.setItem(ROULETTE_KEY, JSON.stringify(o)); } catch {}
 }
+// The secret endings of Shotgun Roulette's and Magma Storm's Story Modes. Those games set the flags (true once earned,
+// never cleared), stored like ROULETTE_KEY: JSON in localStorage. The test save keeps its own (story.secrets). Story
+// only, never in a replay: each is a letter and a cosmetic, once. Magma Storm's waits for Stark Mountain; Shotgun
+// Roulette's for the Year 2 camp, so it never spoils the table. Neither touches the roulette chain above.
+const SECRET_KEYS = { shotgun: "bored.shotgun.secretEnding", magma: "bored.magma.secretEnding" };
+function secretFlag(k) {
+  if (S.test) return !!(S.story.secrets || {})[k];
+  try { const v = JSON.parse(localStorage.getItem(SECRET_KEYS[k]) || "null"); return v === true || v === 1; } catch { return false; }
+}
+const SECRETS = [
+  { k: "magma", letter: "story-secret-magma", title: "Batch 0001", ready: () => chDone("y3-heatran"), give: st => { st.starkLook = 1; } },
+  { k: "shotgun", letter: "story-secret-shotgun", title: "Seat Taken", ready: () => chDone("y2-sinnoh-camp") }];
+function storySecrets() {
+  if (!S || !isStory() || S.replay) return 0;
+  let n = 0;
+  for (const x of SECRETS) {
+    if (S.mail.got[x.letter] || !secretFlag(x.k) || !x.ready()) continue;
+    S.mail.got[x.letter] = 1; S.story.titles = { ...(S.story.titles || {}), [x.title]: 1 }; if (x.give) x.give(S.story); n++;
+  }
+  return n;
+}
+// Titles you can wear (the Story tab): Field Researcher after the credits, and any secret ones.
+const storyTitles = () => [...((S.story.cleared || {})[3] ? ["Field Researcher"] : []), ...Object.keys(S.story.titles || {})];
 function storyReward(id, give) {
   if (!S.replay) return give(S), true;
   if (!REPLAY_REWARDS.has(id) && !REPLAY_PREFIXES.some(p => id.startsWith(p))) return false;
@@ -4871,8 +4949,9 @@ function finishChapter(c) {
   if (first) { if (c.clue) S.story.clues[c.clue] = 1; if (c.won) c.won(); if (c.type === "scene") chapterPrize(c); }
   // A Year 3 liberation: the region thaws, and the thaw message comes before the region's scenes.
   if (first && c.type === "liberate") { const t = thawRegion(c.r); liftCap(); save(); renderAll(); return thawMessage(t, () => playScene(c.post, () => playScene(c.after2))); }
+  const secret = storySecrets();
   save(); renderAll();
-  playScene(c.post, () => playScene(c.after2, first && c.then ? c.then : null));
+  playScene(c.post, () => playScene(c.after2, () => { if (secret) toast("A letter came for you. Check your Mail."); if (first && c.then) c.then(); }));
 }
 // Next up, at the top of the Story tab: the next chapter that isn't optional, where it is, and what it waits for.
 function storyNext() {
@@ -5017,6 +5096,7 @@ function testTool(act, el) {
   if (act === "bond") { const v = el.dataset.bond; for (const b of Object.values(S.box)) { if (v === "all" || (v === "random" && Math.random() < .5)) b.bond = 1; else delete b.bond; } toast(`Bond flags: ${v}.`); }
   if (act === "set") {
     if (el.dataset.testSet === "dex") d.dex = el.value;
+    if (el.dataset.testSet === "secret") { S.story.secrets = { ...(S.story.secrets || {}), [el.dataset.flag]: el.checked ? 1 : 0 }; if (storySecrets()) toast("A letter came for you. Check your Mail."); }
     if (el.dataset.testSet === "roulette") { S.story.roulette = { ...(S.story.roulette || {}), [el.dataset.flag]: el.checked ? 1 : 0 }; }
   }
   save(); renderAll(); renderStory();
@@ -5032,6 +5112,7 @@ function testToolsHtml() {
     <div class="row"><button class="lbl" type="button" data-test="league">League rules: ${d.league === 0 ? "off" : "on"}</button>
       <label>Dex gates <select data-test-set="dex">${[["normal", "as normal"], ["ignore", "ignored"], ["met", "met automatically"]].map(([v, l]) => `<option value="${v}"${(d.dex || "normal") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
     <div class="row">Shotgun Roulette flags: ${ROULETTE_FLAGS.map(([k, l]) => `<label><input type="checkbox" data-test-set="roulette" data-flag="${k}"${ro[k] ? " checked" : ""}> ${esc(l)}</label>`).join(" ")}</div>
+    <div class="row">Secret endings: ${[["shotgun", "Shotgun Roulette Story"], ["magma", "Magma Storm Story"]].map(([k, l]) => `<label><input type="checkbox" data-test-set="secret" data-flag="${k}"${(S.story.secrets || {})[k] ? " checked" : ""}> ${esc(l)}</label>`).join(" ")}</div>
     <div class="row">Bond flags (${bonded}/${Object.keys(S.box).length}): <button class="lbl" type="button" data-test="bond" data-bond="all">all</button><button class="lbl" type="button" data-test="bond" data-bond="none">none</button><button class="lbl" type="button" data-test="bond" data-bond="random">random</button></div>
   </div>`;
 }
@@ -5131,6 +5212,7 @@ function renderStory() {
   const map = yearMap(), next = CHAPTERS.length ? storyNext().text : "";
   $("#t-story").innerHTML = (next ? `<p class="next"><b>${esc(next)}</b></p>` : "") + `<h2>Notebook</h2><p class="small muted">"Write down everything, especially the things that seem small." Prof Penguin</p>
     ${map.length ? `<h2>Year ${st.year}: ${esc(YEARS[st.year] || "")}</h2>${[map.filter(x => !CHAPTER[x.id].hunt), map.filter(x => CHAPTER[x.id].hunt)].map((part, i) => !part.length ? "" : `${i ? '<h3 class="small">The Hunt</h3>' : ""}<ul class="yearmap">${part.map(x => `<li class="${x.grey ? "muted" : ""}"><span class="mk">${x.mark}</span> ${esc(x.name)}${x.optional ? " (optional)" : ""}${x.note ? ` <span class="small">· ${esc(x.note)}</span>` : ""}</li>`).join("")}</ul>`).join("")}` : ""}
+    ${storyTitles().length > 1 || (storyTitles().length && !st.title) ? `<div class="row small"><label>Title <select data-title="1">${storyTitles().map(t => `<option${t === (st.title || storyTitles()[0]) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>` : ""}
     ${storyYear() === 3 ? frozenBoxHtml() : ""}
     <h2>Story so far</h2>${order.length ? order.map(g => `<div class="st-group"><h4>Year ${g.year}: ${esc(YEARS[g.year] || "")} · ${g.r < 0 ? "Prologue" : esc(REGIONS[g.r].name)}</h4><div class="st-scenes">${g.ids.map(id => `<button class="lbl" type="button" data-reread="${id}">${esc(SCENES[id].title)}</button>`).join("")}</div></div>`).join("") : '<p class="small muted">Nothing yet.</p>'}
     ${S.test ? testToolsHtml() : ""}
@@ -5145,7 +5227,10 @@ $("#t-story").onclick = e => {
   const t = e.target.closest("[data-test]"); if (t && S.test) return testTool(t.dataset.test, t);
   const b = e.target.closest("[data-reread]"); if (b) { if (!S.story.reread) { S.story.reread = 1; save(); checkAch(); } playScene(b.dataset.reread); }
 };
-$("#t-story").onchange = e => { const t = e.target.closest("[data-test-set]"); if (t && S.test) testTool("set", t); };
+$("#t-story").onchange = e => {
+  const ti = e.target.closest("[data-title]"); if (ti && storyTitles().includes(ti.value)) { S.story.title = ti.value; save(); renderStory(); return; }
+  const t = e.target.closest("[data-test-set]"); if (t && S.test) testTool("set", t);
+};
 
 // ── Screens: title (the landing page), pick (a new save's starter), game.
 let screen = "title", panel = "save", cur = 0, awayText = "", titleMsg = "";
@@ -5154,7 +5239,7 @@ function boot() {
   B = null; awayText = ""; titleMsg = ""; hideTip();
   let earned = [];
   if (S && isStory() && HOF_READY && S.story && S.story.hofLate) S.mail.got["story-y3-hof-late"] = 1;
-  if (S) { migrateSave(); deliverMail(); awayText = offline(); earned = checkAch(true); save(); }
+  if (S) { migrateSave(); storySecrets(); deliverMail(); awayText = offline(); earned = checkAch(true); save(); }
   showTitle();
   if (earned.length) { titleMsg = `${earned.length} achievement${earned.length > 1 ? "s" : ""} earned: see the Achievements tab.`; renderTitle(); }
 }
@@ -5269,7 +5354,7 @@ function leadField() {
 function saveCard() {
   const caught = Object.keys(S.box).length, shiny = Object.values(S.box).filter(b => b.shiny).length;
   const rows = [["Pokédex", `${caught} of 1025`], ["Shinies", shiny + (S.charm ? ", Shiny Charm" : "")], ["Badges", `${Object.keys(S.badges).length} of 36`], ["Champions", `${Object.keys(S.champs).length} of 9`], ...(S.beat ? [["Beat the game", S.beat]] : []),
-    ...(isStory() ? [["Story", `Year ${S.story.year}: ${YEARS[S.story.year]}, ${chaptersDone()} of ${chaptersNow().length} chapters`], ["Story dex", `${lifeDex()} ever caught`]] : []),
+    ...(isStory() ? [["Story", `Year ${S.story.year}: ${YEARS[S.story.year]}, ${chaptersDone()} of ${chaptersNow().length} chapters`], ["Story dex", `${lifeDex()} ever caught`], ...(S.story.title ? [["Title", S.story.title]] : [])] : []),
     ...(!isStory() && (S.prestige || S.beat) ? [["Prestige", S.prestige ? `P${S.prestige}: XP ×${PRESTIGE_XP}, shinies ×${prestigeShiny()}` : "not yet"]] : []),
     ["Money", "$" + fmt(S.money)], ["Level cap", levelCap()], ["Last spot", locName(S.loc)], ...(isStory() ? [] : [["Leaderboard", `${boardScore()} points${S.prestige ? `, P${S.prestige}` : ""}`]])].concat([["Achievements", `${achCounted().filter(a => S.ach[a.id]).length} of ${achCounted().length}`]]).concat(S.key ? [["Forms", `${Object.keys(S.stones).length + Object.keys(S.gfactor).length} unlocked`]] : []);
   return `<dl class="t-stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` +

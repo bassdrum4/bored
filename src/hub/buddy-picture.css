@@ -1,0 +1,30 @@
+/* The player's picture (src/hub/buddy-picture.js): one look at every size. A soft disc in the buddy's first
+   type, a thin ring in its second, a ground shadow, the sprite at a whole-number scale, never smoothed. */
+:root{
+  /* The 18 types, muted toward the paper. The Poké Center's type chips use the same ones. */
+  --t-normal:#a8a48f; --t-fire:#d98a5a; --t-water:#6f93c9; --t-electric:#d6b54a; --t-grass:#7fae62; --t-ice:#8fc3c0;
+  --t-fighting:#b9625a; --t-poison:#9a6a9e; --t-ground:#c6a76c; --t-flying:#9d9ad6; --t-psychic:#d77d98; --t-bug:#a3ae4e;
+  --t-rock:#b09f5e; --t-ghost:#7a6a9a; --t-dragon:#7a68c9; --t-dark:#76665a; --t-steel:#a5a9b8; --t-fairy:#d79ab8;
+  --bp-gold:#c99a2e;
+}
+.bp{--bp:32px;--bp-c1:var(--t-normal);--bp-c2:var(--bp-c1);position:relative;display:inline-block;flex:none;width:var(--bp);height:var(--bp);
+  border-radius:50%;overflow:hidden;vertical-align:middle;isolation:isolate}
+.bp-disc{position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--bp-c1) 20%,var(--surface,#fff)) 0 52%,color-mix(in srgb,var(--bp-c1) 36%,var(--surface,#fff)) 100%)}
+.bp-dual .bp-disc{box-shadow:inset 0 0 0 max(1px,calc(var(--bp) * .028)) color-mix(in srgb,var(--bp-c2) 70%,var(--surface,#fff))}
+.bp-shadow{position:absolute;left:50%;top:70%;width:50%;height:max(2px,calc(var(--bp) * .07));transform:translateX(-50%);border-radius:50%;
+  background:color-mix(in srgb,var(--ink,#191713) 16%,transparent)}
+.bp-img{position:absolute;left:0;top:0;max-width:none;image-rendering:pixelated;image-rendering:crisp-edges;visibility:hidden;z-index:1}
+.bp-ready .bp-img{visibility:visible}
+.bp-none{display:inline-grid;place-items:center;border:1px dashed var(--rule,#ccc);background:var(--surface-soft,transparent);
+  font:calc(var(--bp) * .42)/1 var(--mono,monospace);color:var(--dim,#777)}
+/* The golden top hat: Poké Idle's drawing, scaled with the frame. */
+.bp-hat{position:absolute;left:50%;top:0;z-index:2;width:calc(var(--bp) * .2);height:calc(var(--bp) * .13);margin-left:calc(var(--bp) * -.06);
+  background:var(--bp-gold);border-radius:1px 1px 0 0;min-width:6px;min-height:4px}
+.bp-hat::after{content:"";position:absolute;left:-35%;right:-35%;bottom:-2px;height:max(1px,calc(var(--bp) * .03));background:var(--bp-gold)}
+/* A shiny's sparkle: one small four-point glint at the disc's edge, still. */
+.bp-spark{position:absolute;z-index:2;right:12%;top:12%;width:calc(var(--bp) * .12);height:calc(var(--bp) * .12);min-width:5px;min-height:5px;
+  background:linear-gradient(var(--bp-gold),var(--bp-gold)) center/1.5px 100% no-repeat,linear-gradient(var(--bp-gold),var(--bp-gold)) center/100% 1.5px no-repeat}
+.bp-sm .bp-spark{right:4%;top:4%}
+.bp-lg .bp-spark{width:calc(var(--bp) * .08);height:calc(var(--bp) * .08)}
+html[data-theme="dark"] .bp-shadow{background:rgba(0,0,0,.4)}

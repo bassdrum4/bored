@@ -275,6 +275,96 @@
 @media (prefers-reduced-motion:reduce){.inv-name-3::before,.inv-name-3::after{animation:none;transform:scaleX(var(--flame-direction,1))}}
   .empty { margin-top: 10px; color: var(--dim); font-size: 14px }
 
+  /* ── Story ──────────────────────────────────────────────────────────────── */
+  .lobby h2 .sub { margin-left: 8px; font: 14px Georgia, serif; color: var(--dim) }
+  .lobby .status.one { max-width: none; margin-top: 10px }
+  .island[hidden] { display: none }
+  .story-menu h2 { margin: 2px 0 6px; font-size: 21px }
+  .lobby:has(.story-menu) .lobby-note { min-height: 1.6em }
+  .story-islands .island .pays { display: none }
+  .story-islands .island { padding: 8px 14px 10px }
+  .story-islands .island .name { font-size: 18px }
+  .story-islands .island .level { margin-top: 2px; font-size: 14px }
+  .story-islands .island .pays { margin-top: 4px; font-size: 13px }
+  .tabs { flex-wrap: wrap }
+  .island.story { border-top: 3px solid #4a2d5e }
+  .island.don { border-top: 3px solid #8f8a60 }
+  .island.don:disabled { opacity: .45 }
+  /* Giratina in the dark, big and barely there, behind the ghost at the table. */
+  .watcher { position: absolute; left: 50%; top: -70px; width: 660px; height: 660px; margin-left: -330px; pointer-events: none;
+             transition: transform 2.2s cubic-bezier(.4,0,.2,1), opacity 2.2s, top 2.2s; animation: bob 9s ease-in-out infinite }
+  .watcher[hidden] { display: none }
+  .watcher img { width: 100%; height: 100%; object-fit: contain; opacity: .34; filter: brightness(.5) saturate(.55); transition: opacity 2.2s, filter 2.2s }
+  .watcher.forward { top: 12px; transform: scale(.5) }
+  .watcher.forward img { opacity: 1; filter: brightness(.82) }
+  /* The chair beside the table in Story: empty, frosted, no hat. */
+  .schair { position: absolute; left: 34px; top: 372px; width: 112px; height: 170px; z-index: 3; border: 0; background: none; padding: 0; cursor: default }
+  .schair[hidden] { display: none }
+  .schair .back { position: absolute; left: 22px; top: 52px; width: 68px; height: 74px; border: 3px solid #4a3a2e; border-bottom: 0; border-radius: 6px 6px 0 0; background: #2a201a }
+  .schair .seat { position: absolute; left: 14px; top: 122px; width: 84px; height: 12px; background: #4a3a2e; border-radius: 2px }
+  .schair .legs { position: absolute; left: 20px; top: 134px; width: 72px; height: 34px; border-left: 5px solid #3a2c22; border-right: 5px solid #3a2c22 }
+  .schair .frost { position: absolute; left: 26px; top: 56px; width: 40px; height: 5px; background: #bfb38c; opacity: .55; box-shadow: 8px 14px 0 -1px #bfb38c88, 22px 34px 0 -1px #bfb38c66 }
+  .schair .frost.b { left: 18px; top: 120px; width: 60px; height: 3px; box-shadow: none; opacity: .5 }
+  /* Destiny Bond's thread: faint, drifting, the same dusty purple as the haze. */
+  .thread, .thread svg { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2 }
+  .thread[hidden] { display: none }
+  .thread path { fill: none; stroke: #a888c4; stroke-width: 4; stroke-dasharray: 10 7; opacity: .7; animation: thread 1.6s linear infinite }
+  .thread.snap path { stroke: #d8ccaa; opacity: .9; stroke-width: 5; animation: none }
+  @keyframes thread { to { stroke-dashoffset: -24 } }
+  /* The round tracker, on the rail above the charge box (Buckshot's I / II / skull box). */
+  .tracker { position: absolute; left: 1046px; top: 282px; width: 214px; padding: 10px; background: #251a19; border: 3px solid #4a3530;
+             transform: perspective(700px) rotateY(-24deg) rotateX(8deg); box-shadow: 0 18px 30px #000c }
+  .tracker[hidden] { display: none }
+  .tracker .screen { display: flex; justify-content: space-around; align-items: end; padding: 8px 6px 10px }
+  .tracker .stop { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 700 18px/1 var(--mono); color: #4f8a5c }
+  .tracker .stop svg { width: 22px; height: 22px; display: block }
+  .tracker .ring { width: 18px; height: 18px; border: 3px solid #4f8a5c; border-radius: 50% }
+  .tracker .stop.done .ring { background: #4f8a5c }
+  .tracker .stop.now { color: var(--crt) }
+  .tracker .stop.now .ring { border-color: var(--crt); background: radial-gradient(circle, var(--crt) 0 35%, transparent 40%) }
+  /* The rules, a folded sheet at the near corner of the table. */
+  .rules-paper { position: absolute; left: 44px; top: 586px; width: 104px; height: 76px; z-index: 3; border: 0; padding: 0; cursor: pointer;
+                 background: #bfb38c; transform: rotate(-9deg); box-shadow: 4px 8px 0 #0008 }
+  .rules-paper[hidden] { display: none }
+  .rules-paper span { display: block; padding: 8px 0 0; font: 700 15px var(--mono); letter-spacing: .14em; color: #3a2a1e;
+                      background: repeating-linear-gradient(#0000 0 26px, #6b4a3055 26px 28px) }
+  .rules-paper:hover { filter: brightness(1.15) }
+  .rules-sheet { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; gap: 12px; background: #000c }
+  .rules-sheet[hidden] { display: none }
+  .rules-sheet .sheet { width: 620px; padding: 26px 32px; background: #bfb38c; color: #2a1d14; font: 15px/1.5 var(--mono); transform: rotate(-1deg);
+                        box-shadow: 8px 14px 0 #0009 }
+  .rules-sheet .sheet h3 { font: 700 22px var(--mono); letter-spacing: .12em; text-align: center; margin-bottom: 10px }
+  .rules-sheet .sheet li { margin: 0 0 6px 18px }
+  .rules-sheet .sheet .gim { margin-top: 10px; padding-top: 8px; border-top: 2px dashed #6b4a30 }
+  .rules-sheet .plain { justify-self: center }
+  /* What Giratina says: Buckshot's black box and plain capitals, inside the scene so the grade and dither reach it. */
+  .caption { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: 760px; padding: 10px 26px; background: #000;
+             font: 22px/1.45 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #d8ccaa; text-align: center; white-space: pre-line;
+             pointer-events: none; z-index: 6 }
+  .caption[hidden] { display: none }
+  /* The scenes' canvas over the whole stage. */
+  .cine { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 20; image-rendering: pixelated; background: #070505; cursor: pointer }
+  .cine[hidden] { display: none }
+  /* Grudge: the item goes dusty purple and drifts off as smoke. */
+  .item.grudge { animation: grudge 1s ease-out forwards }
+  .item.grudge img { filter: brightness(.6) sepia(1) hue-rotate(220deg) saturate(.7) }
+  @keyframes grudge { 30% { transform: translateZ(30px) } 100% { transform: translateZ(90px) scale(.4); opacity: 0 } }
+  .smoke { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #4a2d5e; opacity: .8; pointer-events: none;
+           animation: smoke 1.1s ease-out forwards }
+  @keyframes smoke { to { transform: translate(var(--dx), -80px) translateZ(70px) scale(2.4); opacity: 0 } }
+  /* Double or Nothing: the bank, and the choice after each round. */
+  .don-bank { position: absolute; right: 22px; top: 46px; padding: 4px 10px; background: #040604; border: 1px solid #1d3a24; font: 15px var(--mono); color: var(--crt) }
+  .don-bank[hidden] { display: none }
+  .don-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; padding: 20px 24px; background: #0b0709f2;
+               border: 1px solid var(--gold); border-radius: 3px; text-align: center; z-index: 9 }
+  .don-panel[hidden] { display: none }
+  .don-say { font: 18px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: #d8ccaa; margin-bottom: 14px; white-space: pre-line }
+  .don-bet, .don-pick { display: flex; justify-content: center; align-items: center; gap: 12px }
+  .don-pick[hidden], .don-bet[hidden] { display: none }
+  .don-bet label { color: var(--ink) }
+  .don-bet input { width: 7ch; margin-left: 8px; padding: 6px 8px; border: 1px solid #3a2758; border-radius: 3px; background: #1d1230; color: var(--gold); font: 600 15px var(--mono) }
+  body.story .log { top: 64px }
+
   /* ── Multiplayer: the room panel, the room lobby, and the square table ── */
   .islands:has(#mp-open:not([hidden])) { grid-template-columns: repeat(4, 1fr) }
   .mp-open { margin-top: 72px }
@@ -491,7 +581,13 @@
       </g>
     </svg>
 
+    <!-- Story: Giratina watches from the dark behind the ghost at the table, until the last stage. -->
+    <div class="watcher" id="watcher" hidden><img id="watcher-img" alt="" width="96" height="96"></div>
     <div class="dealer away" id="dealer"><img id="dealer-img" alt="Giratina" width="84" height="84"></div>
+    <!-- Story's chair: empty and frosted, no hat. -->
+    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="frost"></span><span class="frost b"></span></button>
+    <!-- Destiny Bond: a faint thread from Dusknoir to your seat while it sits on 1 HP. -->
+    <div class="thread" id="thread" aria-hidden="true" hidden><svg viewBox="0 0 1280 720"><path id="thread-path" d="M560 190 C 470 300, 380 330, 330 470 S 250 640, 200 720"/></svg></div>
     <!-- Prof Penguin's chair and hat (placeholder art in CSS, see .pchair) -->
     <button class="pchair" id="pchair" type="button" aria-label="An empty chair with a frosted top hat on it" data-placeholder="penguin-chair.png" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="hat"></span><span class="frost"></span></button>
     <p class="pnote" id="pnote" role="status" hidden></p>
@@ -528,20 +624,27 @@
       </div>
     </div>
 
+    <!-- Story's round tracker: I, II, III and the skull, lit like the charge screen. -->
+    <div class="tracker" id="tracker" aria-label="Story stages" hidden><div class="screen" id="tracker-screen"></div></div>
+    <button class="rules-paper" id="rules-paper" type="button" aria-label="The rules" hidden><span>RULES</span></button>
     <div class="meter" aria-label="Charges">
       <div class="screen">
-        <div class="row"><span>Giratina</span><span class="bolts" id="foe-bolts"></span></div>
+        <div class="row"><span id="foe-label">Giratina</span><span class="bolts" id="foe-bolts"></span></div>
         <div class="row"><span>You</span><span class="bolts" id="you-bolts"></span></div>
         <div class="line"></div>
         <div class="info" id="info"></div>
       </div>
     </div>
 
+    <p class="caption" id="caption" aria-live="polite" hidden></p>
     <div class="grade"></div>
     <div class="dither"></div>
     <div class="vignette"></div>
   </div>
   <div class="redflash" id="redflash"></div>
+  <!-- Story's scenes: drawn at 480x270, put through the palette and the dither, scaled up without smoothing. -->
+  <canvas class="cine" id="cine" width="480" height="270" hidden></canvas>
+  <div class="rules-sheet" id="rules-sheet" hidden><div class="sheet" id="rules-text"></div><button class="plain" id="rules-close" type="button">Put it down</button></div>
 
   <div class="hud" id="hud" hidden>
     <div class="corner left"><button class="plain" id="leave" type="button">Leave table</button><span id="mode-label"></span></div>
@@ -553,6 +656,13 @@
       <button class="choice quiet" id="put-down" type="button">Put it down</button>
     </div>
     <div class="log" id="log" role="log" aria-label="What happened"></div>
+    <div class="don-bank" id="don-bank" hidden></div>
+    <div class="don-panel" id="don-panel" hidden>
+      <p class="don-say" id="don-say"></p>
+      <div class="don-bet" id="don-bet-row"><label for="don-bet">Bank<input id="don-bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
+        <button class="choice primary" id="don-go" type="button">Deal me in</button><button class="choice quiet" id="don-walk" type="button">Walk away</button></div>
+      <div class="don-pick" id="don-pick" hidden><button class="choice primary" id="don-cash" type="button">Cash out</button><button class="choice" id="don-keep" type="button">Keep going</button></div>
+    </div>
     <div class="result" id="result" hidden>
       <h2 id="result-title"></h2>
       <p id="result-text"></p>
@@ -567,14 +677,14 @@
   <div class="lobby" id="lobby">
     <main>
       <div class="corner left" style="position:static;margin:-48px 0 26px"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
-        <button class="plain" id="to-gacha" type="button">&#8592; Poké Gacha</button>
+        <button class="plain" id="to-gacha" type="button">&#8592; Poké TD</button>
         <span>Tokens: <span class="num" id="coins">0</span></span>
         <span class="claims" id="claims"></span></div>
       <h1 class="title">Shotgun Roulette</h1>
       <span class="reflection" aria-hidden="true">Shotgun Roulette</span>
-      <p class="status">Take turns with Giratina pointing a shotgun at yourself or each other. Some shells are live, some are blank. Win two of three rounds.</p>
+      <p class="status one">Point a shotgun at yourself or your opponent. Some shells are live, some are blank.</p>
       <section aria-labelledby="opponents-title">
-        <h2 id="opponents-title">Pick your opponent</h2>
+        <h2 id="opponents-title">Quick Play <span class="sub">win two of three rounds</span></h2>
         <div class="bet-row">
           <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
           <span id="cap-line">Bets run from 10 to 500 tokens. You can win up to 3,000 tokens a day, net of losses.</span>
@@ -615,6 +725,21 @@
           <button class="mp-btn quiet" id="mp-close" type="button">Close</button>
         </div>
       </section>
+      <!-- Story: the ghost ladder (one round a stage), and Double or Nothing once it's cleared. -->
+      <section aria-labelledby="story-title" class="story-menu">
+        <h2 id="story-title">Story <span class="sub" id="story-titles"></span></h2>
+        <div class="islands story-islands" role="group" aria-labelledby="story-title">
+          <button class="island story" type="button" id="story-start">
+            <span class="name">The Distortion World</span><span class="level" id="story-level">Four ghosts, one table</span><span class="pays" id="story-pays">First clear pays up to 1,500 tokens</span>
+          </button>
+          <button class="island story" type="button" id="story-new" hidden>
+            <span class="name">Start over</span><span class="level">A new run from the path</span><span class="pays">Your save is replaced</span>
+          </button>
+          <button class="island don" type="button" id="don-start" disabled>
+            <span class="name">Double or Nothing</span><span class="level" id="don-level">Clear Story once to open</span><span class="pays">Bet 10–500, the bank doubles each round</span>
+          </button>
+        </div>
+      </section>
     </main>
     <section class="board-panel" aria-labelledby="lb-title">
       <h2 id="lb-title" style="margin-top:0">Leaderboard</h2>
@@ -622,10 +747,14 @@
         <button class="tab" type="button" role="tab" id="tab-normal" aria-controls="board-normal" aria-selected="true">Normal</button>
         <button class="tab" type="button" role="tab" id="tab-hard" aria-controls="board-hard" aria-selected="false">Hard</button>
         <button class="tab" type="button" role="tab" id="tab-multiplayer" aria-controls="board-multiplayer" aria-selected="false">Multiplayer</button>
+        <button class="tab" type="button" role="tab" id="tab-story" aria-controls="board-story" aria-selected="false" title="Story – fastest clear">Story</button>
+        <button class="tab" type="button" role="tab" id="tab-don" aria-controls="board-don" aria-selected="false" title="Double or Nothing – biggest cash-out">Double or Nothing</button>
       </div>
       <div id="board-normal" role="tabpanel" aria-labelledby="tab-normal"></div>
       <div id="board-hard" role="tabpanel" aria-labelledby="tab-hard" hidden></div>
       <div id="board-multiplayer" role="tabpanel" aria-labelledby="tab-multiplayer" hidden></div>
+      <div id="board-story" role="tabpanel" aria-labelledby="tab-story" hidden></div>
+      <div id="board-don" role="tabpanel" aria-labelledby="tab-don" hidden></div>
       <p class="empty" id="board-empty">No runs yet. The first survivor goes here.</p>
     </section>
   </div>
@@ -772,6 +901,27 @@ const POOL_WEIGHT = { potion: 1, scope: 1, eject: 1, band: 1, wave: 0.5, trick: 
 // A paralyzed side has this chance to lose its turn.
 const PARALYSIS = 0.8;
 const YOU = 0, FOE = 1;
+// Story: the ghost ladder, one Buckshot round a stage, both sides on the same HP and the same items a load.
+// bonus "first": the opponent draws 1 extra item on the round's first load (Quick Play Normal's buff).
+// ai "dumb" guesses 50/50 every shot, like Buckshot's first dealer; "smart" plays sidePlan.
+// Balance (simStory, 40,000 tries a stage): Sableye 3 HP with no items ~84%; Spiritomb 4 HP and 5 items ~66%
+// (Grudge eats items, so a bigger hand is what keeps it fair); Dusknoir 4 HP and 3 items ~58%.
+const STAGES = [
+  { key: "sableye", name: "Sableye", sprite: 302, hp: 3, items: 0, ai: "dumb", gimmick: "prankster" },
+  { key: "spiritomb", name: "Spiritomb", sprite: 442, hp: 4, items: 5, ai: "smart", gimmick: "grudge" },
+  { key: "dusknoir", name: "Dusknoir", sprite: 477, hp: 4, items: 3, ai: "smart", gimmick: "bond" },
+  // Giratina draws 1 extra max HP from the Distortion World (6 to your 5) and both sides get 3 items a load: ~41%.
+  { key: "giratina", name: "Giratina", sprite: 487, hp: 5, foeHp: 1, items: 3, ai: "smart", gimmick: null, bonus: "first", noPotion: true }
+];
+// Double or Nothing: endless single rounds against Origin Giratina with Hard's buffs. Each round rolls its HP
+// (the same both sides) and its items a load; every `every` rounds survived the bank doubles, up to `doubles` times.
+// Every round (simDoN): ~43% cash out at 2x, ~18% at 4x, ~8% at 8x, ~3% at 16x.
+const DON = { hp: [2, 5], items: [1, 4], every: 1, doubles: 4, minBet: 10, maxBet: 500 };
+const ROMAN = ["I", "II", "III", "IV"];
+const SECS = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const stageRules = k => ({ kind: "story", stage: k, ...STAGES[k] });
+const donRules = () => ({ kind: "don", name: "Giratina", sprite: 10007, hp: rand(DON.hp[0], DON.hp[1]), items: rand(DON.items[0], DON.items[1]),
+  ai: "smart", gimmick: null, bonus: "every", hard: true });
 
 /* ── Fit the 1280x720 stage to the frame ─────────────────────────────── */
 function fit() {
@@ -871,7 +1021,9 @@ const alive = id => g && g.id === id && !g.over;
 // Items are 8 fixed boxes (null = empty), so using one never moves the others.
 const emptyBoxes = () => Array(8).fill(null);
 const fighter = name => ({ name, hp: 0, max: 0, items: emptyBoxes(), orbs: 0, band: false, para: false, waveLock: false, knows: null, hidden: false });
-const N = i => i === YOU ? "You" : "Giratina";
+// The opponent at the table: Giratina in Quick Play and Double or Nothing, a Story stage's ghost otherwise.
+const FN = () => (g && g.foeName) || "Giratina";
+const N = i => i === YOU ? "You" : FN();
 
 // Every line goes to the log; the latest one is also said over the table.
 function log(text, kind = "") {
@@ -1028,6 +1180,32 @@ const fx = {
     const bolt = document.querySelectorAll("#" + side + "-bolts .bolt")[index];
     if (bolt) bolt.classList.add("breaking");
   },
+  // Grudge (Story, Spiritomb): the item in your box `index` goes dusty purple and drifts off as smoke.
+  async grudge(index) {
+    const node = document.querySelector('#you-slots .item[data-index="' + index + '"]');
+    if (!node) return wait(300);
+    node.classList.add("grudge");
+    const slot = node.parentNode;
+    for (let k = 0; k < 8; k++) {
+      const puff = el("span", "smoke");
+      puff.style.left = 62 + rand(-34, 34) + "px";
+      puff.style.top = 37 + rand(-22, 22) + "px";
+      puff.style.setProperty("--dx", rand(-50, 50) + "px");
+      puff.style.animationDelay = k * 70 + "ms";
+      slot.appendChild(puff);
+      setTimeout(() => puff.remove(), 1800);
+    }
+    await wait(1050);
+  },
+  // Destiny Bond (Story, Dusknoir): the thread pulls tight and the room flashes red.
+  bond() {
+    const thread = $("#thread");
+    thread.hidden = false;
+    fx.restart(thread, "snap");
+    setTimeout(() => thread.classList.remove("snap"), 800);
+    fx.restart($("#redflash"), "on");
+    fx.restart($("#scene"), "shaking");
+  },
   // Round over: the lights go out, the result shows in the dark, the lights come back.
   async lightsOut(title, text, hold = 1900) {
     $("#dark-title").textContent = title;
@@ -1039,10 +1217,12 @@ const fx = {
   }
 };
 
-function begin(mode, test, bet = 0, betId = null) {
-  g = { id: ++run, mode, test, bet, betId, hard: mode === "hard", round: 0, wins: [0, 0],
+// `cfg`: a Story stage (stageRules) or a Double or Nothing round (donRules); the caller sets g.onEnd(won).
+function begin(mode, test, bet = 0, betId = null, cfg = null) {
+  g = { id: ++run, mode, test, bet, betId, hard: mode === "hard" || !!(cfg && cfg.hard), cfg, foeName: cfg ? cfg.name : "Giratina", round: 0, wins: [0, 0],
+        stats: { f: 0, e: 0, p: 0, w: 0, b: 0 },
         s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false };
-  lastStart = { mode, test, bet };
+  if (!cfg) lastStart = { mode, test, bet };
   $("#lobby").hidden = true;
   $("#hud").hidden = false;
   $("#result").hidden = true;
@@ -1051,10 +1231,13 @@ function begin(mode, test, bet = 0, betId = null) {
   orbit.sync(0);
   $("#leave").textContent = "Leave table";
   $("#leave").dataset.confirm = "";
-  $("#mode-label").textContent = MODES[mode].name + (test ? ", test game" : ", bet " + bet.toLocaleString("en-US") + " tokens");
-  $("#dealer-img").src = SPRITE_DIR + MODES[mode].sprite + ".png";
+  $("#mode-label").textContent = cfg ? (cfg.kind === "story" ? "Story, stage " + ROMAN[cfg.stage] + ": " + cfg.name : "Double or Nothing")
+    : MODES[mode].name + (test ? ", test game" : ", bet " + bet.toLocaleString("en-US") + " tokens");
+  $("#dealer-img").src = SPRITE_DIR + (cfg ? cfg.sprite : MODES[mode].sprite) + ".png";
+  $("#dealer-img").alt = g.foeName;
+  $("#foe-label").textContent = g.foeName;
   $("#dealer").classList.remove("away", "vanished");
-  log(test ? "Test game against " + MODES[mode].name + ". No tokens are on the table." : "You bet " + bet.toLocaleString("en-US") + " tokens against " + MODES[mode].name + ".", "you");
+  if (!cfg) log(test ? "Test game against " + MODES[mode].name + ". No tokens are on the table." : "You bet " + bet.toLocaleString("en-US") + " tokens against " + MODES[mode].name + ".", "you");
   if (g.hard) log("Origin Giratina is in its own world: Shadow Force and the Griseous Orb are on.", "status");
   startRound();
 }
@@ -1062,14 +1245,22 @@ function begin(mode, test, bet = 0, betId = null) {
 /* ── Shared rules: the live game and simShotgun both run these ─────────── */
 // A new round: HP for the round, both sides' items cleared (only here, not on
 // every reload). You go first every round (reload hands you the gun).
+// A Story stage or a Double or Nothing round (g.cfg) is a single round on its own HP.
 function setupRound() {
   g.round++;
-  const hp = RULES.hp[g.round - 1];
+  const c = g.cfg;
+  const hp = c ? c.hp : RULES.hp[g.round - 1];
   for (const s of g.s) Object.assign(s, { hp, max: hp, items: emptyBoxes(), orbs: 0, band: false, para: false, waveLock: false, knows: null, hidden: false });
   // Balance (simShotgun): Giratina gets +1 max HP in round 3 in both modes.
-  if (g.round === 3) { g.s[FOE].max++; g.s[FOE].hp++; }
+  const extra = !c && g.round === 3;
+  if (extra) { g.s[FOE].max++; g.s[FOE].hp++; }
+  if (c && c.foeHp) { g.s[FOE].max += c.foeHp; g.s[FOE].hp += c.foeHp; }
+  g.shadowUsed = false;
   g.prevHp = [g.s[YOU].hp, g.s[FOE].hp];
-  log("Round " + g.round + ". " + hp + " HP each" + (g.round === 3 ? ", and Giratina draws 1 extra max HP from the Distortion World." : ".") +
+  g.loads = 0;
+  g.lieAt = c && c.gimmick === "prankster" ? rand(1, 2) : 0;
+  log((c ? (c.kind === "don" ? "Round " + g.round + ". " : FN() + ". ") : "Round " + g.round + ". ") + hp + " HP each" +
+    (extra ? ", and Giratina draws 1 extra max HP from the Distortion World." : c && c.kind === "don" ? ", " + c.items + (c.items === 1 ? " item" : " items") + " a load." : ".") +
     " You go first.", "round");
   g.firstLoad = true;
   reload();
@@ -1082,9 +1273,10 @@ function rollLoad() {
   return { total, live: rand(low, high) };
 }
 // A weighted draw from the pool. A second Choice Band in the same hand is redrawn.
-function pickItem(hand) {
+// Story's last stage takes Potions out of the pool (the cord is cut).
+function pickItem(hand, noPotion = false) {
   const draw = exclude => {
-    const keys = POOL.filter(key => key !== exclude);
+    const keys = POOL.filter(key => key !== exclude && !(noPotion && key === "potion"));
     let roll = Math.random() * keys.reduce((sum, key) => sum + POOL_WEIGHT[key], 0);
     for (const key of keys) { roll -= POOL_WEIGHT[key]; if (roll < 0) return key; }
     return keys[keys.length - 1];
@@ -1100,6 +1292,17 @@ function liveChance(i) {
   return g.shells.filter(Boolean).length / g.shells.length;
 }
 const paralysisHolds = () => Math.random() < PARALYSIS;
+// Shadow Force, rolled at the start of each of Giratina's turns: Hard and Double or Nothing every turn at
+// RULES.shadowForce; cfg.shadowLow is one use a round, the first of its turns at or under that HP.
+function shadowRoll() {
+  const c = g.cfg, foe = g.s[FOE];
+  if (c && c.shadowLow) {
+    if (g.shadowUsed || foe.hp > c.shadowLow) return false;
+    return g.shadowUsed = true;
+  }
+  const chance = c && c.shadow !== undefined ? c.shadow : g.hard ? RULES.shadowForce : 0;
+  return chance > 0 && Math.random() < chance;
+}
 // Who goes next after side i fires. A blank at yourself keeps the turn; anything
 // else passes it. Once the gun is empty you always start the new load, whoever
 // fired the last shell. (Paralysis is untouched by a reload; it carries over.)
@@ -1118,8 +1321,20 @@ function shotResult(i, atSelf) {
   g.spent.push(live);
   for (const s of g.s) s.knows = null;
   const missed = live && i === YOU && !atSelf && other.hidden;
+  const before = target.hp;
   if (live && !missed) target.hp = Math.max(0, target.hp - dmg);
-  return { live, dmg, banded, missed, target };
+  // Story gimmicks, only on your live hits: Grudge (Spiritomb) crumbles one of your items at random;
+  // Destiny Bond (Dusknoir, at 1 HP when hit) takes 1 HP from you too. Both down at once is the opponent's win.
+  let grudge = null, bond = false;
+  const gim = g.cfg && g.cfg.gimmick;
+  if (gim && i === YOU && !atSelf && live && !missed) {
+    if (gim === "grudge") {
+      const held = me.items.map((key, box) => key ? box : -1).filter(box => box >= 0);
+      if (held.length) { const box = held[Math.floor(Math.random() * held.length)]; grudge = { box, key: me.items[box] }; me.items[box] = null; }
+    }
+    if (gim === "bond" && before === 1) { me.hp = Math.max(0, me.hp - 1); bond = true; }
+  }
+  return { live, dmg, banded, missed, target, grudge, bond };
 }
 
 function startRound() {
@@ -1140,11 +1355,11 @@ function give(i, key) {
 function deal(i, count) {
   const got = [], lost = [];
   for (let k = 0; k < count; k++) {
-    const key = pickItem(g.s[i].items);
+    const key = pickItem(g.s[i].items, !!(g.cfg && g.cfg.noPotion));
     (give(i, key) ? got : lost).push(ITEMS[key].name);
   }
-  if (got.length) log((i === YOU ? "You get " : "Giratina gets ") + got.join(" and ") + ".");
-  if (lost.length) log((i === YOU ? "Your" : "Giratina's") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
+  if (got.length) log((i === YOU ? "You get " : FN() + " gets ") + got.join(" and ") + ".");
+  if (lost.length) log((i === YOU ? "Your" : FN() + "'s") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
 }
 function reload() {
   // Every load starts on your turn, even one that an Eject Button emptied mid-turn.
@@ -1153,17 +1368,30 @@ function reload() {
   g.shells = shuffle(Array.from({ length: total }, (_, k) => k < live));
   g.loaded = [live, total - live];
   g.spent = [];
+  g.loads++;
   for (const s of g.s) s.knows = null;
-  log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
-  // You get 2 items a load. You always start a load, so Giratina builds up more, like the
+  // Prankster: once a Sableye stage (its first or second load) the count it calls out is wrong. The tray
+  // still shows the true shells for its usual moment, and the HUD keeps the lie: count them yourself.
+  g.lie = g.loads === g.lieAt;
+  if (g.lie) {
+    const fake = live + (live + 1 <= total - 1 && (live - 1 < 1 || Math.random() < 0.5) ? 1 : -1);
+    g.called = [fake, total - fake];
+    log(FN() + " calls it: " + fake + " live / " + (total - fake) + " blank. The shells go in shuffled.", "status");
+  } else {
+    g.called = g.loaded;
+    log("Loaded " + live + " live / " + (total - live) + " blank. The shells go in shuffled.", "status");
+  }
+  // Quick Play: you get 2 items a load. You always start a load, so Giratina builds up more, like the
   // Buckshot dealer (balance, simShotgun): 3 on the round's first load in Normal, 3 on every load in Hard.
-  deal(YOU, 2);
-  deal(FOE, g.hard || g.firstLoad ? 3 : 2);
+  // Story and Double or Nothing: both get the stage's items, and the bonus on top for the opponent.
+  const c = g.cfg;
+  deal(YOU, c ? c.items : 2);
+  deal(FOE, c ? c.items + (c.bonus === "every" || (c.bonus === "first" && g.firstLoad) ? 1 : 0) : g.hard || g.firstLoad ? 3 : 2);
   g.firstLoad = false;
   // The Griseous Orb sits apart from the 8 item boxes, so it never takes one.
-  if (g.hard) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
+  if (g.hard || (c && c.orb)) { g.s[FOE].orbs++; log("Giratina gets a Griseous Orb."); }
   const game = g;
-  if (!game.sim) game.loading = fx.load().then(() => { if (g === game) { game.loading = null; render(); } });
+  if (!game.sim) game.loading = fx.load().then(() => { if (g === game) { game.loading = null; render(); storyEvent("load"); } });
 }
 
 /* ── Turns ────────────────────────────────────────────────────────────── */
@@ -1184,9 +1412,10 @@ async function beginTurn() {
     // Paralysis lasts one turn and usually stops it (PARALYSIS).
     me.para = false;
     const stuck = paralysisHolds();
+    if (g.turn === YOU) storyEvent("para");
     log(g.turn === YOU
       ? (stuck ? "You're paralyzed! You can't move!" : "You're paralyzed... but you moved anyway!")
-      : (stuck ? "Giratina is paralyzed! It can't move!" : "Giratina is paralyzed... but it moved anyway!"), "status");
+      : (stuck ? FN() + " is paralyzed! It can't move!" : FN() + " is paralyzed... but it moved anyway!"), "status");
     render();
     await wait(1100);
     if (!alive(id)) return;
@@ -1197,8 +1426,8 @@ async function beginTurn() {
   }
   if (g.turn === FOE) {
     g.busy = true;
-    hint("Giratina is thinking...");
-    if (g.hard && Math.random() < RULES.shadowForce) {
+    hint(FN() + " is thinking...");
+    if (shadowRoll()) {
       me.hidden = true;
       log("Giratina used Shadow Force and vanished! Your shots miss until its next turn.", "status");
     }
@@ -1214,19 +1443,25 @@ async function fire(i, atSelf) {
   const id = g.id, me = g.s[i], other = g.s[1 - i];
   g.busy = true;
   g.holding = false;
-  log(i === YOU ? (atSelf ? "You point the gun at yourself..." : "You aim at Giratina...") : (atSelf ? "Giratina points the gun at itself..." : "Giratina aims at you..."), i === YOU ? "you" : "");
+  log(i === YOU ? (atSelf ? "You point the gun at yourself..." : "You aim at " + FN() + "...") : (atSelf ? FN() + " points the gun at itself..." : FN() + " aims at you..."), i === YOU ? "you" : "");
   render();
   // The gun faces whoever is being shot: toward the camera when that is you.
   await fx.aim((atSelf ? me : other) === g.s[YOU]);
   await wait(800);
   if (!alive(id)) return;
-  const { live, dmg, banded, missed, target } = shotResult(i, atSelf);
+  const { live, dmg, banded, missed, target, grudge, bond } = shotResult(i, atSelf);
+  if (i === YOU) g.stats.f++;
+  g.stats.e++;
   if (!live) log("*click* Blank." + (banded ? " The Choice Band is wasted." : ""));
   else if (missed) { fx.bang(false); log("*BANG* Live, but the shot hits empty air. Giratina is in the Distortion World.", "status"); }
   else {
     fx.bang(target === g.s[FOE]);
-    log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : "Giratina loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
+    log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : FN() + " loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
   }
+  // Story's gimmicks show before the table redraws: the item crumbles where it lay, the thread pulls.
+  if (grudge) { log("Grudge! Your " + ITEMS[grudge.key].name + " crumbles.", "status"); await fx.grudge(grudge.box); storyEvent("grudge"); }
+  if (bond) { log("Destiny Bond! " + FN() + " takes you with it: you lose 1 HP.", "live"); fx.bond(); storyEvent("bond"); }
+  if (live && !missed && target === g.s[YOU]) storyEvent("hit");
   render();
   await wait(live ? 650 : 350);
   fx.eject(live);
@@ -1236,7 +1471,8 @@ async function fire(i, atSelf) {
   if (g.s[YOU].hp <= 0 || g.s[FOE].hp <= 0) return endRound(g.s[YOU].hp <= 0 ? FOE : YOU);
   const next = nextTurn(i, atSelf, live);
   if (!g.shells.length) log("That was the last shell. You go first on the new load.");
-  else if (next === i) log(i === YOU ? "You keep the turn." : "Giratina keeps the turn.");
+  else if (next === i) { log(i === YOU ? "You keep the turn." : FN() + " keeps the turn."); if (i === YOU) storyEvent("keep"); }
+  if (!g.shells.length) storyEvent("empty");
   g.turn = next;
   return beginTurn();
 }
@@ -1250,32 +1486,36 @@ function useItem(i, index) {
     case "potion":
       if (me.hp >= me.max) return refuse("You're already at full HP.");
       me.hp++;
+      if (mine && g.stats) g.stats.p++;
       log(N(i) + " used a Potion. +1 HP.", mine ? "you" : "");
       break;
     case "scope":
       me.knows = g.shells[0];
-      log(mine ? "Scope Lens: the shell in the chamber is " + (g.shells[0] ? "live." : "blank.") : "Giratina used Scope Lens and peered into the chamber.", mine ? "secret" : "");
+      log(mine ? "Scope Lens: the shell in the chamber is " + (g.shells[0] ? "live." : "blank.") : FN() + " used Scope Lens and peered into the chamber.", mine ? "secret" : "");
       break;
     case "eject": {
       const shell = g.shells.shift();
       g.spent.push(shell);
       for (const s of g.s) s.knows = null;
       if (!g.sim) fx.eject(shell);
+      if (g.stats) g.stats.e++;
       log(N(i) + " used an Eject Button. Out pops a " + (shell ? "live" : "blank") + " shell.", mine ? "you" : "");
       break;
     }
     case "band":
       if (me.band) return refuse("Your Choice Band is already on.");
       me.band = true;
+      if (mine && g.stats) g.stats.b++;
       log(N(i) + " put on a Choice Band. The next live shot does 2 damage.", mine ? "you" : "");
       break;
     case "wave":
-      if (other.para) return refuse("Giratina is already paralyzed.");
+      if (other.para) return refuse(FN() + " is already paralyzed.");
       if (me.waveLock) return refuse("You can't use Thunder Wave two turns in a row.");
       other.para = true;
       me.waveLock = true;
-      log(mine ? "You used Thunder Wave! Giratina is paralyzed! It may be unable to move!"
-               : "Giratina used Thunder Wave! You're paralyzed! You may be unable to move!", mine ? "you" : "status");
+      if (mine && g.stats) g.stats.w++;
+      log(mine ? "You used Thunder Wave! " + FN() + " is paralyzed! It may be unable to move!"
+               : FN() + " used Thunder Wave! You're paralyzed! You may be unable to move!", mine ? "you" : "status");
       break;
     case "trick":
     case "orb":
@@ -1305,7 +1545,7 @@ async function playerItem(index) {
   await fx.useItem(YOU, index);
   if (!g || g.over) return;
   g.busy = false;
-  useItem(YOU, index);
+  if (useItem(YOU, index)) storyEvent("item");
 }
 
 /* ── Giratina ─────────────────────────────────────────────────────────── */
@@ -1331,6 +1571,14 @@ function sidePlan(i) {
   const foeAway = i === YOU && other.hidden;
   if (has("potion") && me.hp < me.max) return { use: box("potion") };
   if (has("scope") && me.knows === null && p > 0 && p < 1) return { use: box("scope") };
+  // Destiny Bond with both on 1 HP: a live hit on Dusknoir takes you down too, so get rid of a live
+  // shell, or shoot yourself (a blank keeps the turn, a blank at Dusknoir only passes it).
+  if (i === YOU && g.cfg && g.cfg.gimmick === "bond" && other.hp === 1 && me.hp <= 1 && p > 0) {
+    if (p === 1 && has("trick")) return { use: box("trick") };
+    if (has("eject")) return { use: box("eject") };
+    if (canWave) return { use: box("wave") };
+    return { shoot: true };
+  }
   if (p === 1) {
     if (has("band") && !me.band && !foeAway) return { use: box("band") };
     if (canWave) return { use: box("wave") };
@@ -1347,7 +1595,9 @@ function sidePlan(i) {
   if (p >= 0.5 && has("band") && !me.band && !foeAway) return { use: box("band") };
   return { shoot: p < 0.5 };
 }
-const foePlan = () => sidePlan(FOE);
+// Sableye doesn't think: every shot is a coin flip between you and itself, and it has no items.
+const decide = i => i === FOE && g.cfg && g.cfg.ai === "dumb" ? { shoot: Math.random() < 0.5 } : sidePlan(i);
+const foePlan = () => decide(FOE);
 
 async function foeTurn(id) {
   await wait(900);
@@ -1376,57 +1626,141 @@ async function foeTurn(id) {
 // and it never wastes a shot on a vanished Giratina when it can help it)
 // plays full best-of-3 games against Giratina. In the console:
 //   simShotgun(10000, "normal")   simShotgun(10000, "hard")
-function simGame(mode) {
-  g = { id: ++run, mode, test: true, sim: true, hard: mode === "hard", round: 0, wins: [0, 0],
-        s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false };
-  while (g.wins[YOU] < 2 && g.wins[FOE] < 2) {
-    setupRound();
-    for (let turns = 0; turns < 1000 && g.s[YOU].hp > 0 && g.s[FOE].hp > 0; turns++) {
-      if (!g.shells.length) reload();
-      const i = g.turn, me = g.s[i];
-      if (i === FOE) me.hidden = false;
-      if (me.para) {
-        me.para = false;
-        if (paralysisHolds()) { g.turn = 1 - i; continue; }
-      }
-      if (i === FOE && g.hard && Math.random() < RULES.shadowForce) me.hidden = true;
-      let plan = null;
-      for (let step = 0; step < 12; step++) {
-        plan = sidePlan(i);
-        if (plan.use === undefined) break;
-        useItem(i, plan.use);
-        if (g.turn !== i) break;
-      }
-      // Giratina ejected the last shell: the new load is your turn.
-      if (g.turn !== i) continue;
-      if (plan.use !== undefined) plan = { shoot: liveChance(i) < 0.5 };
-      const { live } = shotResult(i, plan.shoot);
-      g.turn = nextTurn(i, plan.shoot, live);
+//   simStory(10000)               simDoN(10000)
+// The bot reads the true shell count, so Prankster's lie costs it nothing.
+// g.t adds up about how long the same game takes at the table, in seconds, from the
+// animation times above plus a player's thinking (SIM_TIME), for tokens per minute.
+const SIM_TIME = { load: 2.7, shot: 2.8, think: 2.5, item: 2.0, foeTurn: 0.9, foeItem: 1.64, stuck: 1.1, round: 2.35 };
+const simTable = (mode, cfg) => ({ id: ++run, mode, test: true, sim: true, hard: mode === "hard" || !!(cfg && cfg.hard), cfg: cfg || null,
+  foeName: cfg ? cfg.name : "Giratina", round: 0, wins: [0, 0], t: 0, loadsSeen: 0,
+  s: [fighter("You"), fighter("Giratina")], shells: [], loaded: [0, 0], spent: [], turn: YOU, busy: true, over: false, loading: null, holding: false });
+// One round to the end, from setupRound. Returns the winner.
+function simRound() {
+  setupRound();
+  let loads = 0;
+  const T = SIM_TIME;
+  for (let turns = 0; turns < 1000 && g.s[YOU].hp > 0 && g.s[FOE].hp > 0; turns++) {
+    if (!g.shells.length) reload();
+    const i = g.turn, me = g.s[i];
+    if (i === FOE) { me.hidden = false; g.t += T.foeTurn; }
+    if (me.para) {
+      me.para = false;
+      g.t += T.stuck;
+      if (paralysisHolds()) { g.turn = 1 - i; continue; }
     }
-    g.wins[g.s[YOU].hp <= 0 ? FOE : YOU]++;
+    if (i === FOE && shadowRoll()) me.hidden = true;
+    let plan = null;
+    for (let step = 0; step < 12; step++) {
+      plan = decide(i);
+      if (plan.use === undefined) break;
+      g.t += i === YOU ? T.item : T.foeItem;
+      useItem(i, plan.use);
+      if (g.turn !== i) break;
+    }
+    // Giratina ejected the last shell: the new load is your turn.
+    if (g.turn !== i) continue;
+    if (plan.use !== undefined) plan = { shoot: liveChance(i) < 0.5 };
+    g.t += T.shot + (i === YOU ? T.think : 0);
+    const { live } = shotResult(i, plan.shoot);
+    g.turn = nextTurn(i, plan.shoot, live);
   }
+  g.t += g.loads * T.load + T.round;
+  const winner = g.s[YOU].hp <= 0 ? FOE : YOU;
+  g.wins[winner]++;
+  return winner;
+}
+function simGame(mode) {
+  g = simTable(mode);
+  while (g.wins[YOU] < 2 && g.wins[FOE] < 2) simRound();
   return g.wins[YOU] === 2;
+}
+// Runs fn with the table set aside, and puts it back.
+function simGuard(fn) {
+  if (g && !g.over) throw new Error("Finish or leave the game at the table first.");
+  const saved = g;
+  try { return fn(); } finally { g = saved; }
 }
 window.simShotgun = (games = 10000, mode = "normal") => {
   if (!Object.hasOwn(MODES, mode)) throw new Error('mode is "normal" or "hard"');
-  if (g && !g.over) throw new Error("Finish or leave the game at the table first.");
-  const saved = g;
-  let won = 0;
-  try {
-    for (let k = 0; k < games; k++) if (simGame(mode)) won++;
-  } finally {
-    g = saved;
-  }
-  const rate = Math.round(won / games * 1000) / 10;
-  console.log("Shotgun Roulette, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + rate + "%).");
-  return { mode, games, won, rate };
+  return simGuard(() => {
+    let won = 0, secs = 0;
+    for (let k = 0; k < games; k++) { if (simGame(mode)) won++; secs += g.t; }
+    const rate = Math.round(won / games * 1000) / 10, minutes = secs / games / 60;
+    // A bet of B returns B x pays on a win: tokens per minute per 100 bet.
+    const perMin = Math.round((won / games * MODES[mode].pays - 1) * 100 / minutes * 10) / 10;
+    console.log("Shotgun Roulette, " + MODES[mode].name + ": the bot won " + won + " of " + games + " games (" + rate + "%), " +
+      minutes.toFixed(1) + " min a game, " + perMin + " tokens/min per 100 bet.");
+    return { mode, games, won, rate, minutes, perMin };
+  });
 };
+// Every Story stage, the bot against that stage's opponent, one round each. `tweak` tries other numbers
+// without editing STAGES, e.g. simStory(10000, [null, { items: 1 }, null, { hp: 3 }]).
+window.simStory = (games = 10000, tweak = []) => simGuard(() => STAGES.map((stage, k) => {
+  let won = 0, secs = 0;
+  for (let n = 0; n < games; n++) { g = simTable("normal", { ...stageRules(k), ...(tweak[k] || {}) }); if (simRound() === YOU) won++; secs += g.t; }
+  const rate = Math.round(won / games * 1000) / 10;
+  console.log("Story " + ["I", "II", "III", "IV"][k] + ", " + stage.name + ": the bot won " + rate + "%, " + (secs / games / 60).toFixed(1) + " min a try.");
+  return { stage: stage.name, rate, minutes: secs / games / 60 };
+}));
+// Double or Nothing: how far the bot gets (rounds survived before its first loss, up to the last double),
+// and, for each place it could cash out, the chance of getting there, the tokens back per 100 bet, and
+// tokens per minute (the time of the whole run, ended by a loss or by cashing out there).
+// opts: { every, doubles, tweak } to try other rules without editing DON.
+window.simDoN = (runs = 10000, opts = {}) => simGuard(() => {
+  const every = opts.every || DON.every, doubles = opts.doubles || DON.doubles, tweak = opts.tweak || {};
+  const last = every * doubles, reach = Array(last + 1).fill(0), timeTo = Array(last + 1).fill(0);
+  let roundWins = 0, roundsPlayed = 0;
+  // Time to sit down, bet and pick up the Orb, and to choose at each double.
+  const ENTRY = 12, CHOICE = 3;
+  const out = [];
+  for (let k = 1; k <= doubles; k++) out.push({ doubles: k, at: k * every, bank: 2 ** k, reached: 0, secs: 0 });
+  for (let n = 0; n < runs; n++) {
+    g = simTable("hard", { ...donRules(), ...tweak });
+    g.t = ENTRY;
+    let survived = 0;
+    const clock = [ENTRY];
+    while (survived < last) {
+      g.cfg = { ...donRules(), ...tweak };
+      g.round = 0;
+      roundsPlayed++;
+      if (simRound() !== YOU) break;
+      roundWins++;
+      survived++;
+      if (survived % every === 0) g.t += CHOICE;
+      clock[survived] = g.t;
+    }
+    const died = g.t;
+    for (const o of out) {
+      // Cashing out at o.at ends the run there if it got that far; otherwise the run ended at the loss.
+      if (survived >= o.at) { o.reached++; o.secs += clock[o.at]; } else o.secs += died;
+    }
+  }
+  const rows = out.map(o => {
+    const p = o.reached / runs, back = p * o.bank * 100, minutes = o.secs / runs / 60;
+    return { cashOutAt: o.bank + "x (" + o.at + " rounds)", reach: Math.round(p * 1000) / 10, return: Math.round(back), perMin: Math.round((back - 100) / minutes * 10) / 10, minutes: Math.round(minutes * 10) / 10 };
+  });
+  const roundRate = Math.round(roundWins / roundsPlayed * 1000) / 10;
+  console.log("Double or Nothing: the bot wins " + roundRate + "% of rounds.");
+  console.table(rows);
+  return { roundRate, rows };
+});
 
 /* ── Rounds and the end ───────────────────────────────────────────────── */
 async function endRound(winner) {
   const id = g.id;
   g.wins[winner]++;
   g.busy = true;
+  // A Story stage or a Double or Nothing round is one round: its result goes back to the story flow.
+  if (g.cfg) {
+    log(winner === YOU ? FN() + " fainted!" : "You fainted.", "round");
+    render();
+    await fx.lightsOut(winner === YOU ? FN() + " fainted." : "You fainted.", "", 1300);
+    if (!alive(id)) return;
+    g.over = true;
+    render();
+    if (g.onEnd) g.onEnd(winner === YOU);
+    return;
+  }
   log(winner === YOU ? "Giratina fainted! You take round " + g.round + "." : "You fainted. Giratina takes round " + g.round + ".", "round");
   render();
   const last = g.wins[winner] === 2;
@@ -1451,7 +1785,7 @@ async function endGame(won, forfeit = false) {
       console.log("Shotgun Roulette: the arcade did not confirm this result.", reply && reply.reason);
       text = !won ? "Your bet of " + game.bet.toLocaleString("en-US") + " tokens is gone."
         : reply && reply.reason === "early" ? "That game finished too fast to pay out, so the bet is lost."
-        : "The arcade didn't confirm the payout. Check your wallet in Poké Gacha.";
+        : "The arcade didn't confirm the payout. Check your wallet in the Poké Center.";
     } else {
       setBalance(reply);
       if (won && reply.profit > 0) game.profit = reply.profit;
@@ -1649,7 +1983,9 @@ function render() {
   if (!g || g.sim) return;
   const you = g.s[YOU], foe = g.s[FOE];
   const mine = g.turn === YOU && !g.busy && !g.over && !g.loading;
-  $("#round-label").textContent = "Round " + g.round + " of 3. You " + g.wins[YOU] + ", Giratina " + g.wins[FOE] + ".";
+  $("#round-label").textContent = !g.cfg ? "Round " + g.round + " of 3. You " + g.wins[YOU] + ", Giratina " + g.wins[FOE] + "."
+    : g.cfg.kind === "story" ? "Stage " + ROMAN[g.cfg.stage] + " of IV. " + FN() + "." : "";
+  storyRender();
   drawBolts("you", you, YOU);
   drawBolts("foe", foe, FOE);
   drawSlots("you", you, true);
@@ -1659,7 +1995,9 @@ function render() {
 
   const info = $("#info");
   info.replaceChildren();
-  info.append(el("div", "", g.loaded[0] + " live / " + g.loaded[1] + " blank loaded"), el("div", "", g.shells.length + " in the gun"));
+  // Prankster's load shows what Sableye called, not the truth: the tray was the only honest look.
+  const called = g.called || g.loaded;
+  info.append(el("div", "", called[0] + " live / " + called[1] + " blank loaded"), el("div", "", g.shells.length + " in the gun"));
   const status = [flags(you) && "You: " + flags(you), flags(foe) && "Giratina: " + flags(foe)].filter(Boolean);
   for (const line of status) info.appendChild(el("div", "", line));
   if (you.knows !== null) info.appendChild(el("div", "seen", "Scope Lens: chamber is " + (you.knows ? "live" : "blank")));
@@ -1718,6 +2056,7 @@ $("#test-start").onclick = () => { note(""); begin(document.querySelector('input
 
 function toLobby() {
   g = null;
+  storyClear();
   orbit.sync(0);
   $("#hud").hidden = true;
   $("#lobby").hidden = false;
@@ -1736,6 +2075,18 @@ $("#again").onclick = () => {
   startReal(lastStart.mode, lastStart.bet);
 };
 $("#leave").onclick = () => {
+  // Story: the save is at the start of this stage, so leaving costs nothing.
+  if (g && g.cfg && g.cfg.kind === "story") { const back = ST.leave; toLobby(); if (back) back(); storyInfo(); return; }
+  // Double or Nothing: leaving mid-run loses the bank, so ask once more.
+  if (ST.don) {
+    if (!$("#leave").dataset.confirm) { $("#leave").dataset.confirm = "1"; $("#leave").textContent = "Leave and lose the bank"; return; }
+    const d = ST.don, back = ST.leave;
+    ask("don-round", { betId: d.betId, won: false });
+    toLobby();
+    if (back) back();
+    storyInfo();
+    return;
+  }
   if (!g) return toLobby();
   if (g.over || g.test) return toLobby();
   // A real game in progress costs the bet: ask once more before leaving.
@@ -1756,20 +2107,22 @@ $("#back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
 $("#to-gacha").onclick = () => parent.postMessage({ type: "bored:open-game", slug: "poke-gacha" }, "*");
 
 /* ── Leaderboard ──────────────────────────────────────────────────────── */
-const boards = { normal: [], hard: [], multiplayer: [] };
+const boards = { normal: [], hard: [], multiplayer: [], story: [], don: [] };
 let boardMode = "normal";
 function drawBoard(mode) {
   const panel = $("#board-" + mode), rows = boards[mode], mp = mode === "multiplayer";
   const table = el("table", "board");
   // Multiplayer ranks total game wins, then games played (no tokens involved).
-  table.innerHTML = mp
-    ? '<thead><tr><th class="rank">#</th><th>Player</th><th class="n">Wins</th><th class="n">Games</th></tr></thead>'
-    : '<thead><tr><th class="rank">#</th><th>Player</th><th class="n">Net tokens</th><th class="n">Best streak</th></tr></thead>';
+  // Story ranks the fastest clear; Double or Nothing the biggest cash-out.
+  const head = mp ? ["Wins", "Games"] : mode === "story" ? ["Fastest clear", "Clears"] : mode === "don" ? ["Cash-out", "Rounds"] : ["Net tokens", "Best streak"];
+  table.innerHTML = '<thead><tr><th class="rank">#</th><th>Player</th><th class="n">' + head[0] + '</th><th class="n">' + head[1] + '</th></tr></thead>';
   const body = document.createElement("tbody");
   for (let rank = 1; rank <= 10; rank++) {
     const row = body.insertRow(), entry = rows[rank - 1];
     const cells = !entry ? [rank, "—", "—", "—"]
       : mp ? [rank, String(entry.handle || "unnamed"), String(entry.wins || 0), String(entry.games || 0)]
+      : mode === "story" ? [rank, String(entry.handle || "unnamed"), SECS(entry.seconds || 0), String(entry.clears || 0)]
+      : mode === "don" ? [rank, String(entry.handle || "unnamed"), Number(entry.cashout || 0).toLocaleString("en-US"), String(entry.rounds || 0)]
       : [rank, String(entry.handle || "unnamed"), Number(entry.coins_won || 0).toLocaleString("en-US"), String(entry.best_streak || 0)];
     cells.forEach((text, k) => {
       const cell = row.insertCell();
@@ -1801,7 +2154,7 @@ for (const tab of tabs) tab.onclick = () => {
   boardMode = tab.id.replace("tab-", "");
   $("#board-empty").hidden = boards[boardMode].length > 0;
 };
-for (const mode of ["normal", "hard", "multiplayer"]) { drawBoard(mode); loadBoard(mode); }
+for (const mode of ["normal", "hard", "multiplayer", "story", "don"]) { drawBoard(mode); loadBoard(mode); }
 
 /* ── Multiplayer: 2 to 4 players at one table, live, through Bored Together ──
    The hub's live bridge (window.__boredLive, src/hub/together-live.js) gives the
@@ -3584,6 +3937,1073 @@ function showPenguinChair() {
   $("#pchair").onclick = () => { const now = penguinFlags(), n = $("#pnote"); n.textContent = PENGUIN_NOTE(now); n.hidden = !n.hidden; if (now.paid && !n.hidden) penguinMark("paidSeen"); };
 }
 showPenguinChair();
+
+/* ── Story's scenes ───────────────────────────────────────────────────────
+   Every scene is drawn at 480x270 on a work canvas, then put through the
+   same pass as the 3D room: each pixel takes a 4x4 Bayer offset, a heavy
+   vignette and film grain, and snaps to the room's palette (with a pale
+   cream for the void, a light purple for the rift and the Orb's ochre). The
+   visible canvas is scaled up nearest-neighbour. Captions are drawn into the
+   work canvas too, so nothing crisp sits on top. A scene is { len, draw(c, t),
+   click(x, y, t), key(event) }; cine.play(scene) resolves with what it ends
+   with. A click skips any scene that doesn't take clicks itself. About 30
+   frames a second, which keeps it light on a laptop. */
+const cine = (() => {
+  const W = 480, H = 270;
+  const view = $("#cine"), out = view.getContext("2d");
+  const work = document.createElement("canvas");
+  work.width = W; work.height = H;
+  const c = work.getContext("2d", { willReadFrequently: true });
+  const PAL = ["070505", "140b0b", "24110f", "3a1a17", "55251f", "2a1d14", "45311f", "6b4a30", "2c2f1a", "464a28", "6a6c3c", "8f8a60",
+               "bfb38c", "d8ccaa", "24152e", "4a2d5e", "ece4cc", "8a6aa8", "b09a50", "9e2b2b", "6f7c8c"];
+  const pal = PAL.map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
+  // Nearest palette colour for every 5-bit RGB, weighted like the room's shader.
+  const lut = new Uint8Array(32768);
+  for (let r = 0; r < 32; r++) for (let gr = 0; gr < 32; gr++) for (let b = 0; b < 32; b++) {
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < pal.length; i++) {
+      const dr = (r * 8 + 4 - pal[i][0]) * 0.95, dg = (gr * 8 + 4 - pal[i][1]) * 1.15, db = (b * 8 + 4 - pal[i][2]) * 0.75;
+      const dd = dr * dr + dg * dg + db * db;
+      if (dd < bd) { bd = dd; best = i; }
+    }
+    lut[(r << 10) | (gr << 5) | b] = best;
+  }
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v / 16 - 0.5) * 38);
+  const vig = new Float32Array(W * H), grain = new Float32Array(4096);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = Math.hypot((x / W - 0.5), (y / H - 0.5) * 0.78);
+    vig[y * W + x] = Math.max(0.14, Math.min(1, (0.82 - d) / 0.42));
+  }
+  for (let k = 0; k < grain.length; k++) grain[k] = (Math.random() - 0.5) * 12;
+  let tainted = false;
+  function post() {
+    if (!tainted) {
+      let img = null;
+      try { img = c.getImageData(0, 0, W, H); } catch { tainted = true; }
+      if (img) {
+        const d = img.data, off = Math.floor(Math.random() * 4096);
+        for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
+          const i = p * 4, v = vig[p], n = bayer[((y & 3) << 2) | (x & 3)] + grain[(p + off) & 4095];
+          const r = Math.max(0, Math.min(255, d[i] * v + n)), gg = Math.max(0, Math.min(255, d[i + 1] * v + n)), b = Math.max(0, Math.min(255, d[i + 2] * v + n));
+          const col = pal[lut[((r >> 3) << 10) | ((gg >> 3) << 5) | (b >> 3)]];
+          d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+        }
+        out.putImageData(img, 0, 0);
+        return;
+      }
+    }
+    // A sprite the sandbox can't read back (no CORS) taints the canvas: drawn as it is, without the pass.
+    out.drawImage(work, 0, 0);
+  }
+  let scene = null, raf = 0, start = 0, last = 0, finish = null;
+  const now = () => (performance.now() - start) / 1000;
+  function frame(ms) {
+    if (!scene) return;
+    raf = requestAnimationFrame(frame);
+    if (ms - last < 30) return;
+    last = ms;
+    const t = now();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#070505";
+    c.fillRect(0, 0, W, H);
+    try { scene.draw(c, t); } catch (error) { console.log("Shotgun Roulette: a scene failed to draw.", error); return end(scene.fallback); }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    post();
+    if (scene && scene.len && t >= scene.len) end(scene.result);
+  }
+  function play(next) {
+    if (scene) end();
+    return new Promise(resolve => {
+      scene = next;
+      finish = resolve;
+      view.hidden = false;
+      start = performance.now();
+      last = 0;
+      raf = requestAnimationFrame(frame);
+    });
+  }
+  function end(value) {
+    if (!scene) return;
+    const done = finish;
+    scene = null; finish = null;
+    cancelAnimationFrame(raf);
+    if (done) done(value);
+  }
+  const at = event => { const r = view.getBoundingClientRect(); return [(event.clientX - r.left) / r.width * W, (event.clientY - r.top) / r.height * H]; };
+  view.addEventListener("pointerdown", event => {
+    if (!scene) return;
+    event.preventDefault();
+    const [x, y] = at(event);
+    if (scene.click) scene.click(x, y, now());
+    else end(scene.result);
+  });
+  view.addEventListener("pointermove", event => { if (scene && scene.point) { const [x, y] = at(event); scene.point(x, y); } });
+  addEventListener("keydown", event => {
+    if (!scene || view.hidden) return;
+    if (scene.key) scene.key(event, now());
+    else if (event.key === "Enter" || event.key === " ") end(scene.result);
+  });
+  return { play, end, hide() { if (!scene) view.hidden = true; }, W, H, get tainted() { return tainted; } };
+})();
+
+/* Drawing helpers for the scenes, all at 480x270. */
+const pics = {};
+function pic(url) {
+  if (pics[url]) return pics[url];
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = url;
+  return pics[url] = img;
+}
+const ready = img => img && img.complete && img.naturalWidth > 0;
+const spriteURL = (num, shiny) => SPRITE_DIR + (shiny ? "shiny/" : "") + num + ".png";
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const ease = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
+// A sprite as one flat colour (for backlit silhouettes), kept per sprite and colour.
+const flats = {};
+function flat(img, color) {
+  const key = img.src + "|" + color;
+  if (flats[key]) return flats[key];
+  if (!ready(img)) return null;
+  const cv = document.createElement("canvas");
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const x = cv.getContext("2d");
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = "source-in";
+  x.fillStyle = color;
+  x.fillRect(0, 0, cv.width, cv.height);
+  return flats[key] = cv;
+}
+// The faded photo: the sprite in sepia.
+function sepia(img) {
+  const key = img.src + "|sepia";
+  if (flats[key]) return flats[key];
+  if (!ready(img)) return null;
+  const cv = document.createElement("canvas");
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const x = cv.getContext("2d");
+  x.drawImage(img, 0, 0);
+  try {
+    const data = x.getImageData(0, 0, cv.width, cv.height), px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const l = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+      px[i] = Math.min(255, l * 0.9 + 40); px[i + 1] = Math.min(255, l * 0.78 + 30); px[i + 2] = Math.min(255, l * 0.55 + 20);
+    }
+    x.putImageData(data, 0, 0);
+  } catch {}
+  return flats[key] = cv;
+}
+function sprite(c, img, x, y, size, { alpha = 1, flipX = false, rot = 0, flatColor = null } = {}) {
+  const src = flatColor ? flat(img, flatColor) : img;
+  if (!src || (!flatColor && !ready(img))) return false;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  if (rot) c.rotate(rot);
+  if (flipX) c.scale(-1, 1);
+  c.drawImage(src, -size / 2, -size / 2, size, size);
+  c.restore();
+  return true;
+}
+function text(c, str, x, y, { size = 10, color = "#d8ccaa", align = "left", bold = true } = {}) {
+  c.font = (bold ? "bold " : "") + size + "px ui-monospace, Menlo, monospace";
+  c.textAlign = align;
+  c.textBaseline = "alphabetic";
+  c.fillStyle = color;
+  c.fillText(str, x, y);
+}
+// Buckshot's caption box: black, plain capitals, centred low on the screen.
+// `bottom`: where the box ends (Giratina speaks from the top of the contract scene, above the paper).
+function caption(c, str, alpha = 1, bottom = 222) {
+  if (!str || alpha <= 0) return;
+  const lines = String(str).toUpperCase().split("\n");
+  c.font = "bold 11px ui-monospace, Menlo, monospace";
+  const w = Math.max(...lines.map(l => c.measureText(l).width)) + 30, h = lines.length * 14 + 12;
+  c.save();
+  c.globalAlpha = alpha;
+  c.fillStyle = "#000";
+  c.fillRect(240 - w / 2, bottom - h, w, h);
+  lines.forEach((l, k) => text(c, l, 240, bottom - h + 17 + k * 14, { size: 11, align: "center" }));
+  c.restore();
+}
+// Which line of a timed list is showing at t: [[from, text], ...].
+const lineAt = (list, t) => { let cur = null; for (const [from, str] of list) if (t >= from) cur = str; return cur; };
+function shakeAt(c, amount) { if (amount > 0) c.translate((Math.random() - 0.5) * amount, (Math.random() - 0.5) * amount); }
+function flash(c, alpha, color = "#ece4cc") { if (alpha <= 0) return; c.save(); c.globalAlpha = clamp01(alpha); c.fillStyle = color; c.fillRect(-20, -20, 520, 310); c.restore(); }
+function blob(c, x, y, r, color, alpha) {
+  const grd = c.createRadialGradient(x, y, 0, x, y, r);
+  grd.addColorStop(0, color); grd.addColorStop(1, "rgba(0,0,0,0)");
+  c.save(); c.globalAlpha = alpha; c.fillStyle = grd; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
+}
+function poly(c, pts, color) { c.fillStyle = color; c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); }
+// A fixed scatter of floating rocks, the same every time.
+const ROCKS = (() => { let sd = 7; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  return Array.from({ length: 16 }, () => ({ x: r() * 520 - 20, y: r() * 140 - 10, s: 4 + r() * 18, p: r() * 6, sp: 0.2 + r() * 0.5, k: Array.from({ length: 6 }, () => 0.6 + r() * 0.5) })); })();
+function rock(c, x, y, s, k, color) {
+  poly(c, k.map((m, i) => { const a = i / k.length * Math.PI * 2; return [x + Math.cos(a) * s * m, y + Math.sin(a) * s * m * 0.6]; }), color);
+}
+// The Distortion World's sky: dark, a purple band at the horizon, rocks adrift and an upside-down landmass hanging.
+function sky(c, t, horizon = 118, drift = 0) {
+  const grd = c.createLinearGradient(0, 0, 0, 270);
+  grd.addColorStop(0, "#070505"); grd.addColorStop(horizon / 270, "#24152e"); grd.addColorStop(1, "#070505");
+  c.fillStyle = grd; c.fillRect(0, 0, 480, 270);
+  poly(c, [[60 - drift, 0], [420 - drift, 0], [390 - drift, 18], [330 - drift, 30], [300 - drift, 52], [260 - drift, 40], [200 - drift, 46], [150 - drift, 28], [96 - drift, 22]], "#140b0b");
+  poly(c, [[270 - drift, 46], [290 - drift, 60], [282 - drift, 74], [276 - drift, 58]], "#140b0b");
+  for (const r of ROCKS) rock(c, (r.x - drift * r.sp * 2 + 520) % 520 - 20, r.y + Math.sin(t * r.sp + r.p) * 3 + 20, r.s, r.k, r.s > 14 ? "#24110f" : "#2a1d14");
+  blob(c, 240, horizon, 220, "#4a2d5e", 0.35);
+  for (let k = 0; k < 24; k++) { const y = (270 - ((t * 9 + k * 37) % 300)), x = (k * 83 + Math.sin(t + k) * 6) % 480; c.fillStyle = "#4a2d5e"; c.fillRect(x, y, 1, 1); }
+}
+// Giratina's tendrils: black ribbons with dull red bands, swaying from (x, y) toward (tx, ty).
+function tendril(c, x, y, tx, ty, t, width = 6, phase = 0) {
+  const seg = 14;
+  for (let k = 0; k < seg; k++) {
+    const a = k / seg, b = (k + 1) / seg, w = width * (1 - a * 0.7);
+    const px = (u) => x + (tx - x) * u + Math.sin(u * 5 + t * 3 + phase) * 14 * u;
+    const py = (u) => y + (ty - y) * u + Math.cos(u * 4 + t * 2 + phase) * 6 * u;
+    c.strokeStyle = k % 4 === 2 ? "#55251f" : "#070505";
+    c.lineWidth = w;
+    c.lineCap = "round";
+    c.beginPath(); c.moveTo(px(a), py(a)); c.lineTo(px(b), py(b)); c.stroke();
+  }
+}
+// Sparks: [{x, y, vx, vy, life}], moved and drawn.
+function sparks(c, list, dt, color = "#d8ccaa") {
+  for (const p of list) {
+    if (p.life <= 0) continue;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; p.life -= dt;
+    c.fillStyle = p.life > 0.25 ? color : "#b09a50";
+    c.fillRect(p.x, p.y, 2, 2);
+  }
+}
+const burst = (x, y, n, speed = 140) => Array.from({ length: n }, () => { const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random()); return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.4 + Math.random() * 0.6 }; });
+function eyelids(c, open) { const h = (1 - clamp01(open)) * 136; if (h <= 0) return; c.fillStyle = "#000"; c.fillRect(0, 0, 480, h); c.fillRect(0, 270 - h, 480, h); }
+// The player's buddy: the account's buddy sprite. With none (a guest, or the page opened on its own), Piplup walks with you.
+function buddyPic() {
+  const b = ST.info && ST.info.buddy;
+  return b ? pic(spriteURL(b.species, b.shiny)) : pic(spriteURL(393));
+}
+function drawBuddy(c, x, y, size, opts = {}) {
+  const img = buddyPic();
+  if (img && sprite(c, img, x, y, size, opts)) return;
+  // No buddy (or not loaded yet): a small dark figure.
+  c.save(); c.globalAlpha = opts.alpha == null ? 1 : opts.alpha;
+  c.fillStyle = opts.flatColor || "#3a1a17";
+  c.beginPath(); c.arc(x, y - size * 0.12, size * 0.2, 0, 7); c.fill();
+  c.beginPath(); c.ellipse(x, y + size * 0.18, size * 0.26, size * 0.24, 0, 0, 7); c.fill();
+  c.restore();
+}
+
+/* The scenes. */
+// The path to the table: a few floating slabs into the dark, your buddy beside you, a click a step.
+// orb: the Griseous Orb glows on the path (after a clear); mustOrb: you can't walk past it (Double or Nothing).
+function scenePath({ orb = false, mustOrb = false, wake = false } = {}) {
+  const STEPS = 4, ORB_Z = 2.6, TABLE_Z = STEPS + 1.6;
+  const sc = { cam: 0, goal: 0, last: 0, took: 0, say: null, sayAt: 0, orbAt: 0 };
+  const orbImg = pic(ITEM_DIR + ITEMS.orb.art + ".png"), gir = pic(spriteURL(487));
+  const project = (z, h) => { const d = z - sc.cam; return d > 0.12 ? { s: 110 / d, y: 118 + h * 110 / d, d } : null; };
+  const pathX = z => Math.sin(z * 0.9) * 0.35;
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    sc.cam += (sc.goal - sc.cam) * Math.min(1, dt * 3.2);
+    const bob = Math.sin(t * 5) * Math.min(1, Math.abs(sc.goal - sc.cam) * 3) * 2;
+    c.translate(0, bob);
+    sky(c, t, 118, sc.cam * 6);
+    // The table, far off: felt under a dim lamp, Giratina above it in the dark.
+    const tp = project(TABLE_Z, 1.1);
+    if (tp) {
+      const w = 2.2 * tp.s, x = 240 + pathX(TABLE_Z) * tp.s;
+      blob(c, x, tp.y - 1.4 * tp.s, 2.4 * tp.s, "#8a6aa8", 0.25);
+      sprite(c, gir, x, tp.y - 1.9 * tp.s, 2.8 * tp.s, { alpha: 0.35 });
+      poly(c, [[x - w, tp.y], [x + w, tp.y], [x + w * 0.8, tp.y - 0.5 * tp.s], [x - w * 0.8, tp.y - 0.5 * tp.s]], "#464a28");
+      c.fillStyle = "#3a1a17"; c.fillRect(x - w, tp.y, w * 2, 0.35 * tp.s);
+      blob(c, x, tp.y - 0.3 * tp.s, 1.2 * tp.s, "#d8ccaa", 0.18);
+    }
+    // Slabs, far to near.
+    for (let k = 14; k >= 0; k--) {
+      const z0 = k * 0.5 + 0.1, z1 = z0 + 0.38;
+      if (z0 > TABLE_Z - 0.4) continue;
+      const a = project(z0, 1.1), b = project(z1, 1.1);
+      if (!a || !b) continue;
+      const xa = 240 + pathX(z0) * a.s, xb = 240 + pathX(z1) * b.s, wa = 0.55 * a.s, wb = 0.55 * b.s;
+      const tone = a.d > 4 ? "#2a1d14" : "#45311f";
+      poly(c, [[xa - wa, a.y], [xa + wa, a.y], [xb + wb, b.y], [xb - wb, b.y]], tone);
+      c.fillStyle = "#140b0b"; c.fillRect(xa - wa, a.y, wa * 2, 0.22 * a.s);
+      if (a.d < 3) { c.fillStyle = "#55251f"; c.fillRect(xa - wa, a.y - 1, wa * 2, 1); }
+    }
+    // The Orb on the path, glowing.
+    if (orb && !sc.took) {
+      const op = project(ORB_Z, 0.9);
+      if (op) {
+        const x = 240 + pathX(ORB_Z) * op.s, y = op.y - 0.05 * op.s + Math.sin(t * 2) * 2, size = Math.max(6, 0.42 * op.s);
+        blob(c, x, y, size * 1.6 + Math.sin(t * 3) * 2, "#b09a50", 0.5);
+        sprite(c, orbImg, x, y, size);
+        sc.orbBox = [x - size, y - size, x + size, y + size];
+        if (Math.floor(t * 2) % 3 === 0) { c.fillStyle = "#ece4cc"; c.fillRect(x + size * 0.3, y - size * 0.5, 2, 2); }
+      }
+    }
+    if (sc.took) {
+      const k = clamp01((t - sc.took) / 0.8);
+      blob(c, 240, 150 - k * 30, 40 + k * 260, "#ece4cc", 0.7 * (1 - k * 0.6));
+      flash(c, k > 0.5 ? (1 - k) * 1.6 : k * 1.6, "#b09a50");
+    }
+    // Your buddy, just ahead on your right.
+    drawBuddy(c, 352, 206 + Math.sin(t * 2.2) * 2, 70);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (wake) eyelids(c, (t - 0.3) / 1.4);
+    const say = sc.say && t - sc.sayAt < 2.6 ? sc.say
+      : wake && t < 4.2 ? "YOU FELL THROUGH A RIFT IN TURNBACK CAVE." : null;
+    caption(c, say);
+    if (!say && t > 1) text(c, mustOrb && !sc.took ? "CLICK THE ORB" : "CLICK TO WALK FORWARD", 240, 258, { size: 8, color: "#8f8a60", align: "center" });
+    if (sc.took && t - sc.took > 1.2) cine.end("orb");
+    if (!sc.took && sc.goal >= STEPS && sc.cam > STEPS - 0.05) cine.end("table");
+  };
+  sc.click = (x, y, t) => {
+    if (sc.took) return;
+    const box = sc.orbBox;
+    if (orb && box && x > box[0] - 6 && x < box[2] + 6 && y > box[1] - 6 && y < box[3] + 6 && sc.cam > ORB_Z - 2.4) { sc.took = t; return; }
+    const next = Math.min(STEPS, Math.round(sc.goal) + 1);
+    if (orb && mustOrb && next > ORB_Z - 1.5) { sc.say = "THE ORB IS GLOWING. PICK IT UP."; sc.sayAt = t; sc.goal = ORB_Z - 1.5; return; }
+    sc.goal = next;
+  };
+  sc.key = (event, t) => { if (event.key === "Enter" || event.key === " " || event.key === "ArrowUp" || event.key === "w") sc.click(-99, -99, t); };
+  return sc;
+}
+
+// The contract and the keypad (Buckshot's waiver): the gamertag is filled in, Enter keeps it, typing replaces it.
+// The frosted chair stands at the left; clicking it before you sign is the secret.
+const NAME_BLOCK = ["GIRATINA", "ARCEUS"];
+const rot13 = word => word.replace(/[A-Z]/g, ch => String.fromCharCode((ch.charCodeAt(0) - 65 + 13) % 26 + 65));
+const NAME_FILTER = "SHPX FUVG PHAG ANMV AVTTRE AVTTN SNTTBG JUBER ONFGNEQ ERGNEQ CBEA QVPX CHFFL FYHG GJNG JNAX XXX".split(" ").map(rot13);
+function nameRefused(name) {
+  const plain = name.replace(/0/g, "O").replace(/1/g, "I").replace(/3/g, "E").replace(/4/g, "A").replace(/5/g, "S").replace(/7/g, "T");
+  return NAME_BLOCK.some(word => plain.includes(word)) || NAME_FILTER.some(word => plain.includes(word));
+}
+const cleanTag = handle => { const tag = String(handle || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); return nameRefused(tag) ? "" : tag; };
+const CHAIR_LINES = ["…THAT SEAT IS TAKEN.", "…", "SIT, THEN."];
+function sceneContract({ name = "", onChair = () => {} } = {}) {
+  const KEYS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"];
+  const sc = { name, fresh: !!name, say: "SIGN THE CONTRACT.", sayAt: 0, chair: 0, signed: 0, press: null, pressAt: 0, last: 0, over: null };
+  const gir = pic(spriteURL(487));
+  const keyBox = k => { const col = k % 6, row = Math.floor(k / 6); return [300 + col * 25, 64 + row * 22, 22, 19]; };
+  const ENTER = [300, 196, 72, 20], BACK = [375, 196, 72, 20], CHAIR = [4, 120, 52, 110];
+  const inside = (b, x, y) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
+  const say = (str, t) => { sc.say = str; sc.sayAt = t; };
+  function submit(t) {
+    if (!sc.name) return say("SIGN THE CONTRACT.", t);
+    if (nameRefused(sc.name)) { sc.name = ""; sc.fresh = false; return say("NO.", t); }
+    sc.signed = t;
+  }
+  function type(ch, t) {
+    if (sc.signed) return;
+    if (sc.fresh) { sc.name = ""; sc.fresh = false; }
+    if (sc.name.length < 12) sc.name += ch;
+    sc.press = ch; sc.pressAt = t;
+  }
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    // Giratina leans over the far edge, huge, above the table.
+    blob(c, 240, 40, 220, "#24152e", 0.9);
+    sprite(c, gir, 240, 36 + Math.sin(t * 0.6) * 3, 250, { alpha: 0.55 });
+    // The felt, top-down, with its chalk lines.
+    poly(c, [[30, 70], [450, 70], [480, 270], [0, 270]], "#464a28");
+    c.fillStyle = "#3a1a17"; c.fillRect(0, 62, 480, 10);
+    c.strokeStyle = "#bfb38c"; c.lineWidth = 1; c.globalAlpha = 0.5;
+    c.beginPath(); c.moveTo(40, 100); c.lineTo(440, 100); c.moveTo(240, 72); c.lineTo(240, 270); c.stroke();
+    c.globalAlpha = 1;
+    blob(c, 240, 160, 200, "#d8ccaa", 0.12);
+    // The contract.
+    c.save(); c.translate(178, 160); c.rotate(-0.04);
+    c.fillStyle = "#8f8a60"; c.fillRect(-112, -98, 224, 196);
+    c.fillStyle = "#d8ccaa"; c.fillRect(-110, -100, 220, 196);
+    text(c, "CONTRACT OF THE", 0, -80, { size: 13, color: "#140b0b", align: "center" });
+    text(c, "DISTORTION WORLD", 0, -66, { size: 13, color: "#140b0b", align: "center" });
+    c.fillStyle = "#3a1a17"; c.fillRect(-96, -60, 192, 1);
+    for (let k = 0; k < 13; k++) { c.globalAlpha = 0.55; c.fillRect(-96, -52 + k * 7, 120 + ((k * 53) % 70), 2); }
+    c.globalAlpha = 1;
+    text(c, "THE UNDERSIGNED PLAYS UNTIL IT IS OVER.", -96, 46, { size: 6, color: "#3a1a17" });
+    text(c, "ENTER NAME:", -96, 62, { size: 10, color: "#140b0b" });
+    c.fillStyle = "#140b0b"; c.fillRect(-96, 66, 192, 20);
+    const shown = sc.name + (!sc.signed && Math.floor(t * 2) % 2 ? "_" : "");
+    text(c, shown, -90, 80, { size: 12, color: sc.fresh ? "#8f8a60" : "#ece4cc" });
+    if (sc.signed) {
+      // The name burns in: a red stamp lands and the paper shakes.
+      const k = clamp01((t - sc.signed) / 0.35);
+      c.save(); c.translate(52, 30); c.rotate(-0.25); c.scale(2 - k, 2 - k); c.globalAlpha = k;
+      c.strokeStyle = "#9e2b2b"; c.lineWidth = 3; c.strokeRect(-40, -12, 80, 24);
+      text(c, "SIGNED", 0, 5, { size: 13, color: "#9e2b2b", align: "center" });
+      c.restore();
+    }
+    c.restore();
+    // The keypad: dark metal, cream keys.
+    c.fillStyle = "#2a1d14"; c.fillRect(292, 34, 162, 192);
+    c.fillStyle = "#45311f"; c.fillRect(294, 36, 158, 2);
+    c.fillStyle = "#06120a"; c.fillRect(300, 42, 150, 16);
+    text(c, sc.name.slice(-12) || " ", 304, 54, { size: 10, color: "#bfb38c" });
+    const pressed = key => sc.press === key && t - sc.pressAt < 0.14;
+    KEYS.forEach((key, k) => {
+      const [x, y, w, h] = keyBox(k), down = pressed(key);
+      c.fillStyle = "#140b0b"; c.fillRect(x, y + 2, w, h);
+      c.fillStyle = down ? "#8f8a60" : sc.over === key ? "#d8ccaa" : "#bfb38c"; c.fillRect(x, y + (down ? 2 : 0), w, h - 1);
+      text(c, key, x + w / 2, y + 13 + (down ? 2 : 0), { size: 10, color: "#2a1d14", align: "center" });
+    });
+    for (const [b, label, id] of [[ENTER, "ENTER", "enter"], [BACK, "BACK", "back"]]) {
+      const down = pressed(id);
+      c.fillStyle = "#140b0b"; c.fillRect(b[0], b[1] + 2, b[2], b[3]);
+      c.fillStyle = down ? "#8f8a60" : sc.over === id ? "#d8ccaa" : "#bfb38c"; c.fillRect(b[0], b[1] + (down ? 2 : 0), b[2], b[3] - 1);
+      text(c, label, b[0] + b[2] / 2, b[1] + 14 + (down ? 2 : 0), { size: 10, color: "#2a1d14", align: "center" });
+    }
+    // The chair, frosted, half in the dark at the left edge.
+    c.fillStyle = "#2a1d14"; c.fillRect(10, 128, 40, 58); c.fillRect(4, 184, 52, 8); c.fillRect(8, 192, 5, 34); c.fillRect(47, 192, 5, 34);
+    c.fillStyle = "#bfb38c"; c.globalAlpha = 0.55 + (sc.over === "chair" ? 0.25 : 0);
+    c.fillRect(14, 132, 24, 3); c.fillRect(22, 148, 20, 2); c.fillRect(6, 186, 30, 2); c.fillRect(30, 166, 14, 2);
+    c.globalAlpha = 1;
+    if (sc.chairFlash && t - sc.chairFlash < 0.4) blob(c, 30, 160, 40, "#8a6aa8", 0.5 * (1 - (t - sc.chairFlash) / 0.4));
+    caption(c, sc.signed ? null : sc.say, 1, 50);
+    if (sc.signed && t - sc.signed > 1.1) cine.end(sc.name);
+  };
+  sc.point = (x, y) => {
+    sc.over = null;
+    KEYS.forEach((key, k) => { if (inside(keyBox(k), x, y)) sc.over = key; });
+    if (inside(ENTER, x, y)) sc.over = "enter";
+    if (inside(BACK, x, y)) sc.over = "back";
+    if (inside(CHAIR, x, y)) sc.over = "chair";
+  };
+  sc.click = (x, y, t) => {
+    if (sc.signed) return;
+    if (inside(CHAIR, x, y)) {
+      if (sc.chair < 3) { say(CHAIR_LINES[sc.chair], t); sc.chair++; sc.chairFlash = t; onChair(sc.chair); }
+      return;
+    }
+    KEYS.forEach((key, k) => { if (inside(keyBox(k), x, y)) type(key, t); });
+    if (inside(ENTER, x, y)) { sc.press = "enter"; sc.pressAt = t; submit(t); }
+    if (inside(BACK, x, y)) { sc.press = "back"; sc.pressAt = t; if (sc.fresh) { sc.name = ""; sc.fresh = false; } else sc.name = sc.name.slice(0, -1); }
+  };
+  sc.key = (event, t) => {
+    if (sc.signed) return;
+    const k = event.key;
+    if (k === "Enter") { event.preventDefault(); sc.press = "enter"; sc.pressAt = t; submit(t); }
+    else if (k === "Backspace") { event.preventDefault(); sc.press = "back"; sc.pressAt = t; if (sc.fresh) { sc.name = ""; sc.fresh = false; } else sc.name = sc.name.slice(0, -1); }
+    else if (/^[a-z0-9]$/i.test(k)) type(k.toUpperCase(), t);
+  };
+  return sc;
+}
+
+// Revived (Buckshot's "GET UP"): on the floor looking up, your buddy leaning over you, the Revive's glitter falling.
+function sceneRevive({ name }) {
+  const sc = { last: 0, step: 0, stepAt: 0, len: 0, glitter: [] };
+  const lines = ["GET UP, " + name + ".\nTHE DISTORTION IS ENDLESS.", "WELCOME BACK."];
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    const wob = Math.sin(t * 0.9) * 0.03;
+    c.translate(240, 135); c.rotate(wob); c.translate(-240, -135);
+    // The ceiling of the Distortion World: rocks hanging upside down, one dim light.
+    const grd = c.createLinearGradient(0, 0, 0, 270);
+    grd.addColorStop(0, "#24152e"); grd.addColorStop(1, "#070505");
+    c.fillStyle = grd; c.fillRect(-30, -30, 540, 330);
+    for (const r of ROCKS) rock(c, r.x, r.y * 0.9 + Math.sin(t * r.sp + r.p) * 2, r.s * 1.3, r.k, "#140b0b");
+    blob(c, 240, 30, 90, "#d8ccaa", 0.55);
+    blob(c, 240, 30, 26, "#ece4cc", 0.8);
+    // The table's edge looming at the left and right.
+    poly(c, [[-30, 300], [-30, 120], [96, 150], [120, 300]], "#140b0b");
+    poly(c, [[510, 300], [510, 110], [380, 140], [360, 300]], "#140b0b");
+    // Your buddy, leaning in from below, backlit.
+    const lean = ease(t / 1.2);
+    drawBuddy(c, 240 + Math.sin(t * 1.4) * 4, 330 - lean * 120, 230, { flatColor: "#070505", rot: Math.sin(t * 0.8) * 0.05 });
+    // The Revive's glitter.
+    if (Math.random() < 0.6) sc.glitter.push({ x: 140 + Math.random() * 200, y: -4, v: 20 + Math.random() * 30, life: 3 });
+    for (const p of sc.glitter) { p.y += p.v * dt; p.life -= dt; if (p.life > 0) { c.fillStyle = Math.random() < 0.5 ? "#b09a50" : "#ece4cc"; c.fillRect(p.x, p.y, 2, 2); } }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    eyelids(c, (t - 0.2) / 1.5);
+    if (t > 1) caption(c, lines[sc.step]);
+    if (!sc.stepAt && t > 1) sc.stepAt = t;
+    if (sc.stepAt && t - sc.stepAt > (sc.step ? 1.8 : 3.4)) sc.next(t);
+  };
+  sc.next = t => { if (sc.step < lines.length - 1) { sc.step++; sc.stepAt = t; } else cine.end(true); };
+  sc.click = (x, y, t) => { if (t > 0.6) sc.next(t); };
+  return sc;
+}
+
+// Before the last stage: the Revive machine beside the table, its cord to your seat, cut by Giratina's tendrils.
+function sceneCord() {
+  const sc = { last: 0, sparks: [], cut: false, fallL: 0, fallR: 0, len: 6.2 };
+  const CUT = 1.7, CX = 214, CY = 150;
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    // The camera turns a little toward the machine, then shakes at the cut.
+    const push = ease(t / 1.6) * 0.06;
+    c.translate(240, 135); c.scale(1 + push, 1 + push); c.translate(-240 - push * 300, -135);
+    shakeAt(c, t > CUT && t < CUT + 0.5 ? 9 * (1 - (t - CUT) / 0.5) : 0);
+    sky(c, t, 100, 30);
+    // The table's corner and rail.
+    poly(c, [[-40, 300], [-40, 170], [160, 190], [210, 300]], "#464a28");
+    poly(c, [[-40, 170], [160, 190], [166, 200], [-40, 182]], "#3a1a17");
+    // The machine: a heavy box with a diamond screen, vents and a lamp.
+    const on = t < CUT || (t < CUT + 0.9 && Math.random() < 0.4);
+    c.fillStyle = "#2a1d14"; c.fillRect(300, 70, 120, 170);
+    c.fillStyle = "#45311f"; c.fillRect(300, 70, 120, 6); c.fillRect(300, 70, 6, 170);
+    c.fillStyle = "#140b0b"; c.fillRect(316, 90, 88, 60);
+    if (on) {
+      blob(c, 360, 120, 60, "#d8ccaa", 0.25);
+      poly(c, [[360, 98], [382, 120], [360, 142], [338, 120]], "#bfb38c");
+      poly(c, [[360, 108], [372, 120], [360, 132], [348, 120]], "#ece4cc");
+    }
+    for (let k = 0; k < 6; k++) { c.fillStyle = "#140b0b"; c.fillRect(318 + k * 14, 166, 8, 34); }
+    c.fillStyle = on ? "#9e2b2b" : "#3a1a17"; c.fillRect(398, 210, 10, 10);
+    text(c, "REVIVE", 360, 232, { size: 8, color: "#8f8a60", align: "center" });
+    // The cord, a sagging curve from the machine to your seat (off the left edge). After the cut, two halves fall.
+    c.strokeStyle = "#140b0b"; c.lineWidth = 6; c.lineCap = "round";
+    if (!sc.cut) {
+      c.beginPath(); c.moveTo(304, 200); c.quadraticCurveTo(220, 250, CX, CY); c.quadraticCurveTo(150, 120, -20, 210); c.stroke();
+    } else {
+      sc.fallL += dt * 260 * (t - CUT); sc.fallR += dt * 200 * (t - CUT);
+      c.beginPath(); c.moveTo(304, 200); c.quadraticCurveTo(250, 240 + sc.fallR * 0.3, CX + 10, CY + sc.fallR); c.stroke();
+      c.beginPath(); c.moveTo(CX - 10, CY + sc.fallL); c.quadraticCurveTo(150, 120 + sc.fallL * 0.6, -20, 210); c.stroke();
+    }
+    // The tendrils sweep in from above and cut.
+    if (t > 0.6) {
+      const k = ease((t - 0.6) / (CUT - 0.6));
+      for (let n = 0; n < 3; n++) tendril(c, 120 + n * 90, -20, CX + (n - 1) * 30 * (1 - k) + (k > 0.95 ? (n - 1) * 60 : 0), -40 + (CY + 30) * k, t, 9 - n * 2, n * 1.7);
+    }
+    if (t >= CUT && !sc.cut) { sc.cut = true; sc.sparks.push(...burst(CX, CY, 46, 170)); }
+    sparks(c, sc.sparks, dt);
+    if (sc.cut && Math.random() < 0.3 && t < CUT + 1.2) sc.sparks.push(...burst(CX + 10, CY + sc.fallR, 3, 60));
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    flash(c, t > CUT && t < CUT + 0.25 ? 1 - (t - CUT) / 0.25 : 0);
+    // The lights flicker after the cut.
+    if (t > CUT && t < CUT + 1.4 && Math.random() < 0.25) flash(c, 0.6, "#070505");
+    caption(c, t > CUT + 1 ? "NO MORE REVIVES.\nNO MORE POTIONS." : null);
+  };
+  sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < CUT + 1.3 ? "skip" : true); };
+  return sc;
+}
+
+// The secret ending: Giratina deals one card face up, a faded photo of a Prinplup in a top hat.
+function sceneCard() {
+  const sc = { len: 7.5 };
+  const pp = pic(spriteURL(394)), gir = pic(spriteURL(487));
+  sc.draw = (c, t) => {
+    blob(c, 240, 20, 240, "#24152e", 0.9);
+    sprite(c, gir, 240, 20, 260, { alpha: 0.45 });
+    poly(c, [[10, 60], [470, 60], [500, 270], [-20, 270]], "#464a28");
+    c.fillStyle = "#3a1a17"; c.fillRect(0, 54, 480, 8);
+    blob(c, 240, 160, 160, "#d8ccaa", 0.15);
+    // The tendril pushes the card down the felt, then it turns over.
+    const slide = ease(t / 1.4), flip = clamp01((t - 1.7) / 0.6);
+    const y = 40 + slide * 110;
+    if (t < 2.2) tendril(c, 240, -10, 240, y - 34, t, 7);
+    const w = Math.abs(Math.cos(flip * Math.PI)) * 64, face = flip > 0.5;
+    c.save(); c.translate(240, y);
+    c.fillStyle = "#140b0b"; c.fillRect(-w / 2 + 3, -40 + 4, w, 84);
+    if (!face) {
+      c.fillStyle = "#4a2d5e"; c.fillRect(-w / 2, -42, w, 84);
+      c.fillStyle = "#24152e"; for (let k = 0; k < 6; k++) c.fillRect(-w / 2 + 4, -36 + k * 13, Math.max(0, w - 8), 6);
+    } else {
+      // The photo: a cream border, faded brown inside, the bird in sepia, a top hat drawn on.
+      c.fillStyle = "#bfb38c"; c.fillRect(-w / 2, -42, w, 84);
+      c.fillStyle = "#6b4a30"; c.fillRect(-w / 2 + 5, -37, Math.max(0, w - 10), 62);
+      if (w > 20) {
+        const ph = sepia(pp);
+        if (ph) c.drawImage(ph, -26 * w / 64, -30, 52 * w / 64, 52);
+        c.fillStyle = "#140b0b";
+        c.fillRect(-8 * w / 64, -36, 16 * w / 64, 12); c.fillRect(-13 * w / 64, -25, 26 * w / 64, 3);
+        c.fillStyle = "#4a2d5e"; c.fillRect(-8 * w / 64, -28, 16 * w / 64, 2);
+        text(c, "P.", -w / 2 + 6, 36, { size: 7, color: "#3a1a17" });
+      }
+    }
+    c.restore();
+    caption(c, t > 2.6 ? "TELL HIM THE DEBT STANDS." : null);
+  };
+  sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < 3 ? "skip" : true); };
+  return sc;
+}
+
+// The way out: the rift opens behind Giratina and you walk into it with your buddy.
+// line: Giratina's extra line first (no revives used).
+function sceneRift({ line = null } = {}) {
+  const pre = line ? 2.8 : 0, sc = { len: pre + 5.6, last: 0, motes: [] };
+  const gir = pic(spriteURL(487));
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    const open = ease((t - pre - 0.2) / 1.8), walk = ease((t - pre - 2.2) / 2.6);
+    c.translate(240, 120); c.scale(1 + walk * 1.6, 1 + walk * 1.6); c.translate(-240, -120);
+    shakeAt(c, open > 0 && open < 1 ? 4 : 0);
+    sky(c, t, 120, 0);
+    // The rift: a jagged tear of pale light, widening.
+    if (open > 0) {
+      const w = 6 + open * 70, pts = [];
+      for (let k = 0; k <= 10; k++) pts.push([240 - w * (0.6 + 0.4 * Math.sin(k * 2.3 + t * 3)) * Math.sin(k / 10 * Math.PI), 10 + k * 22]);
+      for (let k = 10; k >= 0; k--) pts.push([240 + w * (0.6 + 0.4 * Math.cos(k * 1.9 + t * 3)) * Math.sin(k / 10 * Math.PI), 10 + k * 22]);
+      blob(c, 240, 120, 80 + open * 160, "#8a6aa8", 0.6);
+      poly(c, pts, "#d8ccaa");
+      poly(c, pts.map(([x, y]) => [240 + (x - 240) * 0.55, y]), "#ece4cc");
+      if (Math.random() < 0.8) sc.motes.push({ x: Math.random() * 480, y: Math.random() * 270, life: 1 });
+      for (const m of sc.motes) { m.x += (240 - m.x) * dt * 2; m.y += (120 - m.y) * dt * 2; m.life -= dt; if (m.life > 0) { c.fillStyle = "#bfb38c"; c.fillRect(m.x, m.y, 1, 1); } }
+    }
+    // Giratina in front of it, drawing aside.
+    sprite(c, gir, 240 - open * 130, 104 + Math.sin(t * 0.7) * 3, 190, { alpha: 1 - walk * 0.6, flatColor: open > 0.3 ? "#140b0b" : null });
+    // Your buddy walks in ahead of you.
+    if (walk > 0) drawBuddy(c, 300 - walk * 50, 220 - walk * 80, 60 * (1 - walk * 0.6), { flatColor: "#140b0b" });
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    flash(c, (t - (sc.len - 1.2)) / 0.9);
+    caption(c, t < pre ? line : null);
+  };
+  sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < pre ? "skip" : true); };
+  return sc;
+}
+
+// The end screen (Buckshot's stats): the path behind you in the dark, a glint on it, the numbers on the left.
+function sceneStats({ name, rows, glint = false, line = null } = {}) {
+  const sc = { last: 0 };
+  sc.draw = (c, t) => {
+    sky(c, t, 150, 40);
+    for (let k = 0; k < 6; k++) { const y = 160 + k * 18, w = 20 + k * 22; poly(c, [[330 - w, y], [330 + w, y], [330 + w + 10, y + 12], [330 - w - 10, y + 12]], k % 2 ? "#2a1d14" : "#45311f"); }
+    drawBuddy(c, 420, 222 + Math.sin(t * 1.5), 60);
+    if (glint) {
+      const on = (Math.sin(t * 3) + 1) / 2;
+      c.fillStyle = "#ece4cc"; c.fillRect(330, 152, 2, 2);
+      c.globalAlpha = on; c.fillRect(326, 152, 10, 1); c.fillRect(330, 148, 1, 9); c.globalAlpha = 1;
+      blob(c, 331, 153, 12, "#b09a50", 0.5 * on);
+    }
+    const show = Math.floor(t / 0.16);
+    text(c, ("CONGRATULATIONS, " + name + "!").slice(0, Math.max(0, show * 3)), 22, 40, { size: 16 });
+    rows.forEach(([label, value], k) => {
+      if (k + 2 > show) return;
+      const dots = ".".repeat(Math.max(2, 22 - label.length));
+      text(c, label + " " + dots + " " + value, 24, 66 + k * 15, { size: 10, color: "#bfb38c" });
+    });
+    if (t > 2.4) text(c, "CLICK TO GO ON", 24, 256, { size: 8, color: "#6b4a30" });
+    if (line && t > 2.2) caption(c, line);
+  };
+  sc.click = (x, y, t) => { if (t > 1.2) cine.end(true); };
+  return sc;
+}
+
+// The bad ending: an upside-down gate floating in a pale void, beams crossing. YOU STAY.
+function sceneGate() {
+  const sc = { len: 0 };
+  const BEAMS = Array.from({ length: 18 }, (_, k) => ({ a: -0.9 + (k * 0.37) % 1.8, x: (k * 61) % 520 - 20, w: 3 + (k * 7) % 12, c: ["#24110f", "#3a1a17", "#55251f", "#6b4a30", "#8f8a60"][k % 5] }));
+  function gate(c) {
+    c.fillStyle = "#24110f";
+    // Pillars, the arch, the bars and their curls, the fence wings.
+    c.fillRect(-60, -10, 18, 90); c.fillRect(42, -10, 18, 90);
+    c.fillRect(-66, -18, 30, 10); c.fillRect(36, -18, 30, 10);
+    c.strokeStyle = "#24110f"; c.lineWidth = 5; c.beginPath(); c.arc(0, -10, 50, Math.PI, 0); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.arc(0, -10, 42, Math.PI, 0); c.stroke();
+    for (let k = -4; k <= 4; k++) c.fillRect(k * 9 - 1, -10, 2, 88);
+    for (let k = -3; k <= 3; k += 2) { c.beginPath(); c.arc(k * 9, 20, 5, 0, Math.PI * 1.6); c.stroke(); }
+    c.fillRect(-42, 40, 84, 3);
+    for (const side of [-1, 1]) {
+      c.fillRect(side * 60 + (side < 0 ? -110 : 0), 60, 110, 4);
+      for (let k = 0; k < 8; k++) { c.beginPath(); c.arc(side * (70 + k * 13), 52, 5, 0, Math.PI * 1.5); c.stroke(); }
+      c.fillRect(side * 60 + (side < 0 ? -110 : 0), 64, 110, 18);
+    }
+    c.fillStyle = "#3a1a17"; for (let k = 0; k < 10; k++) c.fillRect(-160 + k * 34, 68, 20, 6);
+  }
+  sc.draw = (c, t) => {
+    const grd = c.createLinearGradient(0, 0, 0, 270);
+    grd.addColorStop(0, "#ece4cc"); grd.addColorStop(0.7, "#d8ccaa"); grd.addColorStop(1, "#8f8a60");
+    c.fillStyle = grd; c.fillRect(0, 0, 480, 270);
+    for (const b of BEAMS) {
+      c.save(); c.translate(b.x + Math.sin(t * 0.2 + b.x) * 4, 135); c.rotate(b.a + Math.sin(t * 0.1) * 0.02);
+      poly(c, [[-b.w / 2, -300], [b.w / 2, -300], [0.5, 300], [-0.5, 300]], b.c); c.restore();
+    }
+    const push = 1 + ease(t / 6) * 0.25;
+    c.save(); c.translate(240, 120 + Math.sin(t * 0.7) * 4); c.scale(push, -push); c.rotate(Math.sin(t * 0.35) * 0.05);
+    gate(c); c.restore();
+    // The floor below it is the dark, upside down too.
+    poly(c, [[0, 270], [480, 270], [480, 230], [0, 214]], "#140b0b");
+    for (let k = 0; k < 14; k++) { c.fillStyle = "#24110f"; c.fillRect((k * 97 + t * 6) % 480, (k * 53) % 200, 2, 2); }
+    caption(c, t > 1.6 ? "YOU STAY." : null);
+  };
+  sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < 1.6 ? "skip" : true); };
+  return sc;
+}
+
+// Double or Nothing: the Orb reaches Giratina and it turns Origin.
+function sceneTransform({ name }) {
+  const sc = { len: 4.6, last: 0, sparks: [] };
+  const altered = pic(spriteURL(487)), origin = pic(spriteURL(10007)), orbImg = pic(ITEM_DIR + ITEMS.orb.art + ".png");
+  const PEAK = 1.5;
+  sc.draw = (c, t) => {
+    const dt = Math.min(0.05, t - sc.last); sc.last = t;
+    shakeAt(c, t > PEAK - 0.3 && t < PEAK + 0.6 ? 8 : 0);
+    sky(c, t, 130, 10);
+    blob(c, 240, 110, 150, t > PEAK ? "#8a6aa8" : "#4a2d5e", 0.5);
+    // The Orb flies from you to Giratina.
+    const fly = ease(t / (PEAK - 0.2));
+    if (t < PEAK) { const x = 240, y = 250 - fly * 150; blob(c, x, y, 18, "#b09a50", 0.7); sprite(c, orbImg, x, y, 20 - fly * 8); }
+    // Shadow swells around it, then the new forme.
+    if (t > PEAK - 0.8 && t < PEAK + 0.4) for (let n = 0; n < 6; n++) tendril(c, 240, 100, 240 + Math.cos(n + t) * 200, 100 + Math.sin(n * 1.7 + t) * 140, t, 10, n);
+    const form = t < PEAK ? altered : origin, size = t < PEAK ? 190 : 190 + ease((t - PEAK) / 0.6) * 30;
+    sprite(c, form, 240, 104 + Math.sin(t * 0.8) * 3, size, { flatColor: t > PEAK - 0.4 && t < PEAK + 0.2 ? "#070505" : null });
+    if (t >= PEAK && !sc.boom) { sc.boom = true; sc.sparks.push(...burst(240, 104, 60, 220)); }
+    sparks(c, sc.sparks, dt, "#8a6aa8");
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    flash(c, t > PEAK && t < PEAK + 0.3 ? 1 - (t - PEAK) / 0.3 : 0);
+    caption(c, t > PEAK + 0.8 ? "DOUBLE OR NOTHING, " + name + "." : null);
+  };
+  sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < PEAK + 0.8 ? "skip" : true); };
+  return sc;
+}
+
+/* ── Story Mode: the ghost ladder ───────────────────────────────────────────
+   Four stages, one round each: Sableye, Spiritomb, Dusknoir, then Giratina.
+   The hub keeps the save in the account's wallet (src/hub/roulette.js, "story"
+   ops), so a run follows the player; it saves between stages, and Continue
+   starts the stage you were on. Lose a stage before the last and your buddy
+   revives you; lose the last and you stay. Opened on its own (no arcade), a run
+   still plays with a save that lasts the visit and pays nothing. */
+const ST = { info: null, save: null, seen: {}, taught: false, busy: false, leave: null, chair: 0, startedAt: 0, don: null };
+const newRun = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/g, "").slice(0, 24);
+// Giratina's first-run lessons: each is said once, the first time it happens, and never after the first run.
+const TEACH = {
+  load: "THE TRAY SHOWS THE SHELLS.\nTHEN THEY HIDE.",
+  item: "ITEMS DO NOT END YOUR TURN.",
+  keep: "A BLANK ON YOURSELF.\nYOU MAY GO AGAIN.",
+  hit: "A LIVE SHELL TAKES A CHARGE.\nLOSE THEM ALL AND YOU FALL.",
+  para: "PARALYZED. YOU MAY NOT MOVE.",
+  empty: "THE GUN IS EMPTY.\nYOU LOAD FIRST. ALWAYS.",
+  grudge: "THE GRUDGE TAKES WHAT YOU HOLD.",
+  thread: "THE THREAD. STRIKE IT NOW,\nAND IT TAKES YOU WITH IT."
+};
+
+// Giratina speaks on the table: the caption box inside the scene, so it is graded and dithered with the room.
+let sayTimer = 0;
+function speak(str, ms = 2800) {
+  const box = $("#caption");
+  box.textContent = String(str).replace(/NAME/g, ST.save ? ST.save.n || "YOU" : "YOU");
+  box.hidden = false;
+  clearTimeout(sayTimer);
+  return new Promise(done => { sayTimer = setTimeout(() => { box.hidden = true; done(); }, ms); });
+}
+function storyEvent(name) {
+  if (!g || !g.cfg || g.cfg.kind !== "story" || g.sim) return;
+  // Prankster: Sableye's wrong count gets Giratina's warning every time, and a hint the first time.
+  if (name === "load" && g.lie) {
+    speak("IT LIES. COUNT FOR YOURSELF.", 3200);
+    if (!ST.taught && !ST.seen.lie) { ST.seen.lie = 1; log("Hint: the tray showed the real shells as they dropped. Sableye's count is wrong.", "secret"); }
+    return;
+  }
+  if (ST.taught || ST.seen[name] || !TEACH[name]) return;
+  ST.seen[name] = 1;
+  speak(TEACH[name], 3200);
+}
+// The table's Story pieces, drawn on every render.
+function storyRender() {
+  const c = g && g.cfg, story = !!c && c.kind === "story";
+  const tracker = $("#tracker");
+  tracker.hidden = !story;
+  if (story && tracker.dataset.stage !== String(c.stage)) {
+    tracker.dataset.stage = c.stage;
+    const skull = '<svg viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3 0h5v1h1v1h1v4h-1v1h-1v2h-1v1h-3v-1h-1v-2h-1v-1h-1v-4h1v-1h1zM3 3v2h2v-2zM6 3v2h2v-2zM5 6v1h1v-1zM4 8v1h1v-1zM6 8v1h1v-1z"/></svg>';
+    $("#tracker-screen").innerHTML = ROMAN.map((label, k) => '<span class="stop' + (k < c.stage ? " done" : k === c.stage ? " now" : "") + '">' +
+      (k === 3 ? skull : "<span>" + label + "</span>") + '<span class="ring"></span></span>').join("");
+    $("#tracker").setAttribute("aria-label", "Story stage " + ROMAN[c.stage] + " of IV");
+  }
+  const thread = story && c.gimmick === "bond" && g.s[FOE].hp === 1 && !g.over;
+  if (!$("#thread").classList.contains("snap")) $("#thread").hidden = !thread;
+  if (thread) storyEvent("thread");
+}
+
+/* The menu. */
+async function storyInfo() {
+  const reply = await ask("story", {}, 3000);
+  if (reply && reply.ok) ST.info = reply;
+  else if (!ST.info || !ST.info.offline) ST.info = { ok: true, offline: true, save: null, endings: [], titles: [], cleared: false, taught: false, handle: "", buddy: null };
+  drawStoryMenu();
+  return ST.info;
+}
+function drawStoryMenu() {
+  const info = ST.info || {}, save = info.save;
+  const pays = info.offline ? "outside the arcade: no tokens" : info.cleared ? "replays pay no tokens" : "first clear pays up to 1,500";
+  $("#story-level").textContent = (save ? "Continue: stage " + ROMAN[save.s] + ", " + STAGES[save.s].name : "Four ghosts, one table") + " · " + pays;
+  $("#story-pays").textContent = pays;
+  $("#story-start").title = "Story: " + pays + ".";
+  $("#story-new").hidden = !save;
+  $("#don-start").disabled = !info.cleared || !!info.offline;
+  $("#don-level").textContent = info.offline ? "Needs the arcade" : info.cleared ? "Bet 10–500, the bank doubles each round" : "Clear Story once to open";
+  $("#story-titles").textContent = (info.titles || []).length ? "Titles: " + info.titles.join(" · ") : "";
+}
+async function storySave(save) {
+  if (ST.info && ST.info.offline) { ST.info.save = { ...save }; return; }
+  const reply = await ask("story-save", { save }, 4000);
+  if (!reply || !reply.ok) console.log("Shotgun Roulette: the story save didn't go through.", reply && reply.reason);
+  else ST.info.save = reply.save;
+}
+
+/* Entering and leaving the story table. */
+function storyTable(k) {
+  document.body.classList.add("story");
+  $("#lobby").hidden = true;
+  $("#pchair").hidden = true;
+  $("#pnote").hidden = true;
+  $("#schair").hidden = false;
+  $("#rules-paper").hidden = false;
+  const watcher = $("#watcher");
+  watcher.classList.remove("forward");
+  $("#watcher-img").src = SPRITE_DIR + "487.png";
+  watcher.hidden = k === 3 || k === "don";
+}
+function storyClear() {
+  document.body.classList.remove("story");
+  for (const id of ["#watcher", "#schair", "#rules-paper", "#tracker", "#thread", "#caption", "#don-panel", "#don-bank", "#rules-sheet"]) $(id).hidden = true;
+  $("#tracker").dataset.stage = "";
+  cine.end();
+  $("#cine").hidden = true;
+  ST.busy = false;
+  ST.leave = null;
+  ST.don = null;
+  showPenguinChair();
+}
+async function storyExit(note) {
+  toLobby();
+  await storyInfo();
+  if (note) $("#lobby-note").textContent = note;
+}
+
+// One stage at the table. Resolves true (won), false (lost) or null (you left).
+function playStage(cfg) {
+  return new Promise(resolve => {
+    ST.leave = () => resolve(null);
+    begin(cfg.hard ? "hard" : "normal", true, 0, null, cfg);
+    g.onEnd = won => { ST.leave = null; resolve(won); };
+  });
+}
+const addStats = (save, stats) => { for (const key of Object.keys(save.st)) save.st[key] += stats[key] || 0; };
+
+async function storyStart(fresh) {
+  if (ST.busy) return;
+  ST.busy = true;
+  const info = await storyInfo();
+  ST.taught = !!info.taught;
+  ST.seen = {};
+  let save = !fresh && info.save ? JSON.parse(JSON.stringify(info.save)) : null;
+  storyTable(save ? save.s : 0);
+  $("#hud").hidden = true;
+  ST.startedAt = Date.now();
+  if (!save) {
+    // The path: after a clear the Griseous Orb glows on it, and picking it up is Double or Nothing.
+    const way = await cine.play(scenePath({ orb: !!info.cleared && !info.offline, wake: true }));
+    if (way === "orb") return donRun(true);
+    ST.chair = 0;
+    const name = await cine.play(sceneContract({ name: cleanTag(info.handle) || cleanTag(info.name), onChair: n => { ST.chair = n; } }));
+    save = { r: newRun(), s: 0, rv: 0, n: name || "YOU", sec: ST.chair >= 3 ? 1 : 0, tg: ST.taught ? 1 : 0, sd: 1, st: { f: 0, e: 0, p: 0, w: 0, b: 0 } };
+    await storySave(save);
+  }
+  ST.save = save;
+  return ladder();
+}
+
+async function ladder() {
+  const save = ST.save;
+  let cut = false;
+  for (;;) {
+    const k = save.s;
+    if (k === 3 && !cut) {
+      cut = true;
+      $("#hud").hidden = true;
+      const seen = await cine.play(sceneCord());
+      cine.hide();
+      storyTable(3);
+      if (seen === "skip") speak("NO MORE REVIVES. NO MORE POTIONS.", 2600);
+    }
+    cine.hide();
+    storyTable(k);
+    $("#hud").hidden = false;
+    $("#log").replaceChildren();
+    if (k === 3) await showdown();
+    else await fx.lightsOut("Stage " + ROMAN[k], STAGES[k].name, 1300);
+    if (!ST.busy) return;
+    if (!(ST.info && ST.info.offline)) ask("story-stage", { run: save.r });
+    const won = await playStage(stageRules(k));
+    if (won === null) return;
+    addStats(save, g.stats);
+    if (won && k === 3) return storyWin();
+    if (won) { save.s = k + 1; await storySave(save); continue; }
+    if (k === 3) return storyLose();
+    save.rv++;
+    await storySave(save);
+    $("#hud").hidden = true;
+    await cine.play(sceneRevive({ name: save.n }));
+  }
+}
+
+// The last stage: Giratina leaves the dark and takes the seat across from you.
+async function showdown() {
+  $("#dealer").classList.add("away");
+  const watcher = $("#watcher");
+  watcher.hidden = false;
+  watcher.classList.remove("forward");
+  void watcher.offsetWidth;
+  speak("AT LAST, NAME.\nTHE FINAL SHOWDOWN.", 3400);
+  watcher.classList.add("forward");
+  fx.restart($("#scene"), "shaking");
+  await Promise.race([wait(2300), new Promise(done => $("#stage").addEventListener("pointerdown", done, { once: true }))]);
+  watcher.hidden = true;
+  watcher.classList.remove("forward");
+}
+
+async function storyEnd(ending) {
+  const save = ST.save;
+  if (ST.info && ST.info.offline) return { ok: true, payout: 0, seconds: Math.round((Date.now() - ST.startedAt) / 1000), titles: [], fresh: [], offline: true };
+  const reply = await ask("story-end", { save, ending }, 6000);
+  if (reply) setBalance(reply);
+  return reply && reply.ok ? reply : { ok: false, payout: 0, seconds: Math.round((Date.now() - ST.startedAt) / 1000), fresh: [] };
+}
+async function storyWin() {
+  const save = ST.save;
+  $("#hud").hidden = true;
+  const first = !(ST.info && ST.info.cleared);
+  if (save.sec) await cine.play(sceneCard());
+  await cine.play(sceneRift({ line: save.rv === 0 ? "HE NEVER DIED AT THIS TABLE EITHER." : null }));
+  const result = await storyEnd(save.sec ? "secret" : "win");
+  const rows = [["SHOTS FIRED", save.st.f], ["SHELLS EJECTED", save.st.e], ["POTIONS USED", save.st.p], ["THUNDER WAVES", save.st.w],
+    ["CHOICE BANDS", save.st.b], ["REVIVES USED", save.rv], ["TIME", SECS(result.seconds || 0)],
+    ["TOKENS EARNED", (result.payout || 0).toLocaleString("en-US") + (result.early ? " (TOO FAST)" : "")]];
+  await cine.play(sceneStats({ name: save.n, rows, glint: true, line: "COME BACK, " + save.n + ".\nWE ARE NOT FINISHED." }));
+  const titles = (result.fresh || []).length ? " Title earned: " + result.fresh.join(", ") + "." : "";
+  storyExit((first && result.payout ? "First clear: +" + result.payout.toLocaleString("en-US") + " tokens." : "Cleared in " + SECS(result.seconds || 0) + ".") + titles);
+}
+async function storyLose() {
+  $("#hud").hidden = true;
+  const result = await storyEnd("stay");
+  await cine.play(sceneGate());
+  storyExit("You stay." + ((result.fresh || []).length ? " Title earned: " + result.fresh.join(", ") + "." : ""));
+}
+
+/* Double or Nothing: Origin Giratina, endless single rounds, no revives. The bank doubles each round
+   survived, four times at most (16x); after each round, cash out or keep going. The hub counts the rounds
+   and pays the cash-out (src/hub/roulette.js), outside the daily cap. */
+async function donRun(fromPath) {
+  ST.busy = true;
+  const info = ST.info;
+  // The name signed last time, else the gamertag.
+  const name = cleanTag(info.name || info.handle) || "YOU";
+  ST.save = { n: name };
+  storyTable("don");
+  $("#hud").hidden = true;
+  if (!fromPath && await cine.play(scenePath({ orb: true, mustOrb: true })) !== "orb") return storyExit();
+  const seen = await cine.play(sceneTransform({ name }));
+  cine.hide();
+  $("#dealer-img").src = SPRITE_DIR + "10007.png";
+  $("#dealer").classList.remove("away");
+  $("#hud").hidden = false;
+  $("#log").replaceChildren();
+  $("#round-label").textContent = "Double or Nothing";
+  if (seen === "skip") speak("DOUBLE OR NOTHING, " + name + ".", 2400);
+  const entry = await donAsk("THE BANK IS YOUR BET.\nLOSE ONE ROUND AND IT IS GONE.", true);
+  if (!entry) return storyExit();
+  ST.don = { betId: entry.betId, bet: entry.bank, bank: entry.bank, rounds: 0 };
+  for (;;) {
+    const d = ST.don;
+    $("#don-bank").hidden = false;
+    $("#don-bank").textContent = "BANK " + d.bank.toLocaleString("en-US") + " · ROUND " + (d.rounds + 1);
+    const cfg = donRules();
+    const playing = playStage(cfg);
+    g.donRound = d.rounds + 1;
+    const won = await playing;
+    if (won === null) return;
+    const reply = await ask("don-round", { betId: d.betId, won }, 5000);
+    if (!won) {
+      await donAsk("THE BANK IS GONE.", false, "Leave the table");
+      return storyExit("Double or Nothing: the bank of " + d.bank.toLocaleString("en-US") + " is gone.");
+    }
+    if (!reply || !reply.ok) {
+      // Not counted (too fast, or the arcade didn't answer): the bank stays where it was.
+      log("The arcade didn't count that round. The bank stays at " + d.bank.toLocaleString("en-US") + ".", "status");
+    } else { d.rounds = reply.rounds; d.bank = reply.bank; }
+    const capped = d.rounds >= DON.doubles;
+    const pick = await donAsk("ROUND " + d.rounds + " SURVIVED. THE BANK IS " + d.bank.toLocaleString("en-US") + "." +
+      (capped ? "\nIT WILL NOT DOUBLE AGAIN." : "\nNEXT ROUND: " + (d.bank * 2).toLocaleString("en-US") + "."), false);
+    if (pick === "cash") {
+      const paid = d.rounds >= 1 ? await ask("don-cashout", { betId: d.betId }, 6000) : null;
+      if (paid) setBalance(paid);
+      return storyExit(paid && paid.ok ? "Double or Nothing: you cashed out " + paid.payout.toLocaleString("en-US") + " tokens after " + paid.rounds + (paid.rounds === 1 ? " round." : " rounds.")
+        : "The cash-out wasn't confirmed. Check your wallet in Poké Gacha.");
+    }
+  }
+}
+// The Double or Nothing panel: the entry bet (betting = true) or the choice after a round. Resolves the bet reply, "cash", "keep" or null.
+function donAsk(say, betting, single) {
+  const panel = $("#don-panel");
+  panel.hidden = false;
+  $("#don-say").textContent = say;
+  $("#don-bet-row").hidden = !betting;
+  $("#don-pick").hidden = betting;
+  $("#don-keep").hidden = !!single;
+  $("#don-cash").textContent = single || "Cash out";
+  return new Promise(resolve => {
+    const close = value => { panel.hidden = true; resolve(value); };
+    $("#don-walk").onclick = () => close(null);
+    $("#don-cash").onclick = () => close("cash");
+    $("#don-keep").onclick = () => close("keep");
+    $("#don-go").onclick = async () => {
+      const bet = Math.floor(Number($("#don-bet").value));
+      if (!(Number.isInteger(bet) && bet >= DON.minBet && bet <= DON.maxBet)) { $("#don-say").textContent = "BETS RUN FROM 10 TO 500."; return; }
+      if (coins !== null && bet > coins) { $("#don-say").textContent = "NOT ENOUGH TOKENS."; return; }
+      $("#don-go").disabled = true;
+      const reply = await ask("don-bet", { bet }, 6000);
+      $("#don-go").disabled = false;
+      if (!reply || !reply.ok) { $("#don-say").textContent = reply && reply.reason === "chips" ? "NOT ENOUGH TOKENS." : "THE ARCADE DID NOT TAKE THE BET."; return; }
+      setBalance(reply);
+      close(reply);
+    };
+  });
+}
+
+/* The rules sheet on the table. */
+const GIMMICK_RULES = {
+  prankster: "Sableye (Prankster): once a stage it calls out the wrong count. The tray shows the true shells while they drop.",
+  grudge: "Spiritomb (Grudge): when you hit it with a live shell, one of your items crumbles.",
+  bond: "Dusknoir (Destiny Bond): hit it on its last HP and you lose 1 HP too. If that takes your last, it wins.",
+  giratina: "Giratina: 6 HP to your 5, an extra item on the first load. No Revives, no Potions."
+};
+function showRules() {
+  const c = g && g.cfg, sheet = $("#rules-text");
+  const gim = c ? (c.kind === "don" ? "Double or Nothing: Origin Giratina, Shadow Force and the Griseous Orb on. No Revives. The bank doubles each round you survive, 4 times at most."
+    : GIMMICK_RULES[c.gimmick || "giratina"]) : "";
+  sheet.innerHTML = "<h3>RULES</h3><ol>" + [
+    "The gun holds 3 to 8 shells, some live, some blank. The tray shows them before they go in.",
+    "You start every load. Shoot yourself or your opponent.",
+    "A blank on yourself: you go again. Anything else passes the turn.",
+    "A live shell takes 1 charge. No charges left and you fall.",
+    "Items do not end your turn. Each is used once."
+  ].map(line => "<li>" + line + "</li>").join("") + "</ol>" + (gim ? '<p class="gim"></p>' : "");
+  if (gim) sheet.querySelector(".gim").textContent = gim;
+  $("#rules-sheet").hidden = false;
+}
+$("#rules-paper").onclick = showRules;
+$("#rules-close").onclick = () => { $("#rules-sheet").hidden = true; };
+$("#story-start").onclick = () => storyStart(false);
+$("#story-new").onclick = () => storyStart(true);
+$("#don-start").onclick = async () => { if (ST.busy) return; ST.busy = true; await storyInfo(); if (!ST.info.cleared) { ST.busy = false; return; } donRun(false); };
+storyInfo();
+
+// Tests and the PR screenshots drive Story through this (like 8-ball's __test); nothing in the game calls it.
+window.__shotgunStory = {
+  scene: (name, opts = {}) => cine.play({ path: scenePath, contract: sceneContract, revive: sceneRevive, cord: sceneCord, card: sceneCard,
+    rift: sceneRift, stats: sceneStats, gate: sceneGate, transform: sceneTransform }[name](opts)),
+  end: value => cine.end(value),
+  stage(k, name = "LEVAS") {
+    ST.busy = true;
+    ST.save = { r: newRun(), s: k, rv: 0, n: name, sec: 0, tg: 0, sd: 1, st: { f: 0, e: 0, p: 0, w: 0, b: 0 } };
+    cine.hide();
+    storyTable(k);
+    $("#hud").hidden = false;
+    return playStage(stageRules(k));
+  },
+  // Screenshots of the gimmicks: crumble an item, pull the thread, set a side's HP.
+  grudge: box => fx.grudge(box),
+  bond: () => fx.bond(),
+  hp: (side, hp) => { g.s[side].hp = hp; render(); },
+  rules: () => showRules(),
+  showdown: () => { ST.save = ST.save || { n: "LEVAS" }; storyTable(3); $("#hud").hidden = false; return showdown(); },
+  state: () => ({ busy: ST.busy, save: ST.save, info: ST.info, stage: g && g.cfg ? g.cfg.stage : null, lie: !!(g && g.lie), called: g && g.called, loaded: g && g.loaded })
+};
 
 // The hub reads this. Unscored in the arcade: rounds you've won this game, and whether it ended.
 // The board ranks `profit` from a real, won game. The frame is sandboxed, so the

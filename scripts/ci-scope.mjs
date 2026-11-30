@@ -9,14 +9,24 @@ const groups = {
   'poke-idle': [/^src\/games\/content\/poke-idle\.html$/, /^src\/games\/previews\/poke-idle\.svg$/, /^tests\/poke-idle\.test\.cjs$/],
   'poke-gacha': [/^src\/games\/content\/poke-gacha\.html$/, /^src\/games\/content\/poke-gacha\/.+$/, /^docs\/poke-gacha-[^/]+\.md$/, /^src\/games\/previews\/poke-gacha\.svg$/, /^src\/hub\/(?:gacha|td|gacha-dex)\.js$/, /^scripts\/(?:economy-sim\.mjs|gacha-dex\.mjs|gacha-art\.py)$/, /^tests\/(?:gacha|poke-gacha|td)\.test\.cjs$/],
   'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^scripts\/relic-song-table\.mjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
-  'shotgun-roulette': [/^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
+  'shotgun-roulette': [/^src\/hub\/roulette\.js$/, /^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
+  'poke-center': [/^src\/hub\/(?:poke-center(?:-collection)?|locker|secrets)\.js$/, /^src\/hub\/poke-center\.css$/, /^tests\/poke-center\.test\.cjs$/],
+  'magma-storm': [/^src\/games\/content\/magma-storm\.html$/, /^src\/games\/previews\/magma-storm\.(?:svg|webp)$/, /^src\/hub\/magma\.js$/, /^tests\/magma-storm\.test\.cjs$/],
 };
+// Documentation assets must be non-executable and belong to a known game.
+const gameDocs = /^docs\/(?:screenshots\/)?(ashcrown|civ-lite|pokedoku|poke-idle|poke-gacha|relic-song|shotgun-roulette|poke-center(?:-v2|-collection)?|magma-storm)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:md|png|webp|jpg|jpeg|gif)$/;
+function docsGroup(file) {
+  const match = gameDocs.exec(file);
+  if (!match) return [];
+  const name = match[1];
+  return [name === 'ashcrown' ? 'civ-lite' : name.startsWith('poke-center') ? 'poke-center' : name];
+}
 const sharedSprites = /^src\/games\/content\/pokedoku\/sprites\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|webp|jpg|jpeg|gif)$/;
 export function classify(paths) {
   const games = new Set();
   if (!paths.length) return { full: true, games: [] };
   for (const file of paths) {
-    const matches = sharedSprites.test(file) ? ['pokedoku','poke-idle','poke-gacha'] : Object.keys(groups).filter(g => groups[g].some(p => p.test(file)));
+    const matches = sharedSprites.test(file) ? ['pokedoku','poke-idle','poke-gacha'] : [...new Set([...Object.keys(groups).filter(g => groups[g].some(p => p.test(file))), ...docsGroup(file)])];
     if (!matches.length) return { full: true, games: [] };
     matches.forEach(game => games.add(game));
   }
