@@ -330,12 +330,6 @@
   .schair .legs { position: absolute; left: 20px; top: 134px; width: 72px; height: 34px; border-left: 5px solid #3a2c22; border-right: 5px solid #3a2c22 }
   .schair .frost { position: absolute; left: 26px; top: 56px; width: 40px; height: 5px; background: #bfb38c; opacity: .55; box-shadow: 8px 14px 0 -1px #bfb38c88, 22px 34px 0 -1px #bfb38c66 }
   .schair .frost.b { left: 18px; top: 120px; width: 60px; height: 3px; box-shadow: none; opacity: .5 }
-  /* The 3D chair: a 112x124 render scaled 8/3, like the 480x270 room, standing on the floor left of the table. */
-  .chair3d { position: absolute; left: 58px; top: 266px; width: 299px; height: 331px; image-rendering: pixelated; pointer-events: none }
-  .chair3d[hidden] { display: none }
-  body.chair3d-on .schair, body.chair3d-on .pchair { visibility: hidden }
-  body.chair3d-hot { cursor: pointer }
-  body.chair3d-on .pnote { top: 236px }
   /* Destiny Bond's thread: faint, drifting, the same dusty purple as the haze. */
   .thread, .thread svg { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2 }
   .thread[hidden] { display: none }
@@ -563,6 +557,35 @@
   body.r3 .mp-log p.you { color: #a7d8b0 }
   body.r3 .mp-say { bottom: 12px; width: 640px; margin-left: -320px; padding: 3px 10px; background: #040604cc; font: 12px/1.5 var(--mono); font-style: normal; color: #bfb38c }
 
+  /* Single player in the 3D room: the room is the canvas; of the flat scene only the caption box stays. */
+  .sp-3d { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: block; image-rendering: pixelated; image-rendering: crisp-edges }
+  .sp-3d[hidden] { display: none }
+  .sp-top { display: none }
+  body.r3sp .sp-top[hidden], body.r3sp .log:empty { display: none }
+  body.r3sp .scene { background: transparent; filter: none; pointer-events: none }
+  body.r3sp .scene > :not(.caption):not(.pnote) { display: none !important }
+  body.r3sp .choices, body.r3sp .hud > .corner { display: none !important }
+  body.r3sp .pnote { left: 40px; top: 300px }
+  body.r3sp .sp-top { position: absolute; top: 14px; right: 16px; display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; align-items: center; min-width: 330px;
+                      padding: 6px 10px; background: #040604ee; border: 1px solid #1d3a24; font: 12px/1.4 var(--mono); color: #5f9c6c; text-transform: uppercase }
+  body.r3sp .sp-top .plain { padding: 0; border: 0; border-radius: 0; background: none; font: 12px var(--mono); color: #5f9c6c; text-transform: uppercase }
+  body.r3sp .sp-top .plain:hover { color: #8af0a0 }
+  body.r3sp #sp-round { color: #8af0a0 }
+  .sp-status { grid-column: 1 / -1; color: #4f8a5c; border-top: 1px solid #1d3a24; padding-top: 4px }
+  .sp-status .row { display: grid; grid-template-columns: 13ch auto; gap: 0 6px; white-space: nowrap }
+  .sp-status .hp { color: #8af0a0; letter-spacing: .08em }
+  .sp-status .seen { color: #8af0a0 }
+  body.r3sp .log { top: 14px; left: 16px; width: 330px; height: 124px; padding: 6px 8px; border: 1px solid #1d3a24; border-radius: 0;
+                   background: #040604; font: 11px/1.45 var(--mono); overflow: hidden }
+  body.r3sp .log p { color: #4f8a5c; font-family: var(--mono) }
+  body.r3sp .log p.round, body.r3sp .log p.status, body.r3sp .log p.secret { color: #8af0a0 }
+  body.r3sp .log p.live { color: #d0705f }
+  body.r3sp .log p.you { color: #a7d8b0 }
+  body.r3sp .say { bottom: 12px; width: 640px; margin-left: -320px; padding: 3px 10px; background: #040604cc; font: 12px/1.5 var(--mono); font-style: normal;
+                   color: #bfb38c; text-shadow: none }
+  body.r3sp .say:empty { display: none }
+  body.r3sp .don-bank { top: auto; bottom: 14px; right: 16px }
+
   @media (prefers-reduced-motion: reduce) {
     .mp-plate .mp-buddy { animation: none }
     .dealer, .dealer img, .cone, .gun.ready { animation: none }
@@ -587,6 +610,8 @@
   }, {once:true});
 </script>
 <div class="stage" id="stage">
+  <!-- Single player's 3D room (the multiplayer room's renderer, two seats); the flat scene below is the fallback. -->
+  <canvas class="sp-3d" id="sp-3d" width="480" height="270" hidden></canvas>
   <div class="scene" id="scene">
     <div class="haze"></div>
     <!-- Story: Giratina watches from the dark behind the ghost at the table, until the last stage. -->
@@ -615,8 +640,6 @@
     </svg>
 
     <div class="dealer away" id="dealer"><img id="dealer-img" alt="Giratina" width="84" height="84"></div>
-    <!-- The empty chair in 3D (Story, and Quick Play with Penguin's hat): drawn by CHAIR below, behind the table's edge. -->
-    <canvas class="chair3d" id="chair3d" width="112" height="124" aria-hidden="true" hidden></canvas>
     <!-- Story's chair: empty and frosted, no hat (shown only when the 3D chair can't draw). -->
     <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="frost"></span><span class="frost b"></span></button>
     <!-- Destiny Bond: a faint thread from Dusknoir to your seat while it sits on 1 HP. -->
@@ -680,6 +703,8 @@
   <div class="rules-sheet" id="rules-sheet" hidden><div class="sheet" id="rules-text"></div><button class="plain" id="rules-close" type="button">Put it down</button></div>
 
   <div class="hud" id="hud" hidden>
+    <!-- The 3D room's top bar, like multiplayer's: dim terminal, the mode, the round, leave, then each side and the gun. -->
+    <div class="sp-top" id="sp-top"><span id="sp-mode"></span><span id="sp-round"></span><button class="plain" id="sp-leave" type="button">Leave table</button><div class="sp-status" id="sp-status"></div></div>
     <div class="corner left"><button class="plain" id="leave" type="button">Leave table</button><span id="mode-label"></span></div>
     <div class="corner right"><span id="round-label"></span></div>
     <p class="say" id="say" role="status" aria-live="polite"></p>
@@ -1148,6 +1173,7 @@ const fx = {
   // count), turn face down, go into the port under the barrel in an order you
   // cannot follow, and the gun racks. A click anywhere skips to the end.
   async load() {
+    if (sp3d()) { fx.skip = false; await R3.load(g.loaded[0], g.loaded[1]); fx.skip = false; return; }
     const layer = $("#shell-layer");
     fx.skip = false;
     layer.querySelectorAll(".shell").forEach(node => node.remove());
@@ -1191,6 +1217,7 @@ const fx = {
   },
   // Pick up the gun and point it. Aiming at you tilts the camera down.
   async aim(atYou) {
+    if (sp3d()) return R3.aim(g.turn, atYou ? YOU : FOE);
     const gun = $("#gun");
     gun.classList.remove("drop", "ready");
     gun.classList.add(atYou ? "at-you" : "at-foe");
@@ -1198,6 +1225,7 @@ const fx = {
     await wait(700);
   },
   async lower() {
+    if (sp3d()) { R3.endShot(); return wait(380); }
     const gun = $("#gun");
     gun.classList.add("drop");
     gun.classList.remove("at-you", "at-foe");
@@ -1205,7 +1233,8 @@ const fx = {
     await wait(380);
     gun.classList.remove("drop");
   },
-  bang(hitFoe) {
+  bang(hitFoe, hitYou) {
+    if (sp3d()) return R3.shot(hitFoe ? FOE : hitYou ? YOU : null);
     fx.restart($("#flash"), "on");
     fx.restart($("#scene"), "shaking");
     fx.restart($("#redflash"), "on");
@@ -1213,6 +1242,7 @@ const fx = {
   },
   // Every shot throws its shell onto the felt, where it fades.
   eject(live) {
+    if (sp3d()) return R3.eject(live);
     const shell = el("div", "spent");
     shell.innerHTML = shellArt(live ? "live" : "blank");
     const right = Math.random() < 0.5 ? 1 : -1;
@@ -1225,7 +1255,8 @@ const fx = {
   },
   async useItem(side, index) {
     // A Griseous Orb leaves Giratina's orbit and flies to the gun.
-    if (index === "orb") return orbit.fly();
+    if (index === "orb") return sp3d() ? R3.orbFly() : orbit.fly();
+    if (sp3d()) { await wait(side === FOE ? 420 : 0); R3.useItem(side, index); return wait(520); }
     const node = document.querySelector("#" + (side === YOU ? "you" : "foe") + '-slots .item[data-index="' + index + '"]');
     if (!node) return;
     node.classList.add("glow");
@@ -1239,6 +1270,7 @@ const fx = {
   },
   // Grudge (Story, Spiritomb): the item in your box `index` goes dusty purple and drifts off as smoke.
   async grudge(index) {
+    if (sp3d()) return R3.grudge(YOU, index);
     const node = document.querySelector('#you-slots .item[data-index="' + index + '"]');
     if (!node) return wait(300);
     node.classList.add("grudge");
@@ -1256,6 +1288,7 @@ const fx = {
   },
   // Destiny Bond (Story, Dusknoir): the thread pulls tight and the room flashes red.
   bond() {
+    if (sp3d()) return R3.bond();
     const thread = $("#thread");
     thread.hidden = false;
     fx.restart(thread, "snap");
@@ -1284,6 +1317,8 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   $("#hud").hidden = false;
   $("#result").hidden = true;
   $("#log").replaceChildren();
+  R3.holding = false;
+  enter3D();
   for (const box of [$("#you-slots"), $("#foe-slots")]) { box.dataset.sig = ""; box.replaceChildren(); }
   orbit.sync(0);
   $("#leave").textContent = "Leave table";
@@ -1511,9 +1546,9 @@ async function fire(i, atSelf) {
   if (i === YOU) g.stats.f++;
   g.stats.e++;
   if (!live) log("*click* Blank." + (banded ? " The Choice Band is wasted." : ""));
-  else if (missed) { fx.bang(false); log("*BANG* Live, but the shot hits empty air. " + FN() + " is in the Distortion World.", "status"); }
+  else if (missed) { fx.bang(false, false); log("*BANG* Live, but the shot hits empty air. " + FN() + " is in the Distortion World.", "status"); }
   else {
-    fx.bang(target === g.s[FOE]);
+    fx.bang(target === g.s[FOE], target === g.s[YOU]);
     log("*BANG* Live! " + (target === g.s[YOU] ? "You lose " : FN() + " loses ") + dmg + " HP" + (banded ? " (Choice Band)." : "."), "live");
   }
   // Story's gimmicks show before the table redraws: the item crumbles where it lay, the thread pulls.
@@ -2064,7 +2099,27 @@ function render() {
   gun.disabled = !mine || g.holding;
   gun.classList.toggle("ready", mine && !g.holding);
   $("#choices").hidden = !(mine && g.holding);
+  if (sp3d()) { R3.holding = !!g.holding && mine; R3.sync(); drawTop(); }
 }
+
+// The 3D room's top bar: what the corners and the charge box say on the flat table, as terminal lines.
+function drawTop() {
+  $("#sp-top").hidden = false;
+  $("#sp-mode").textContent = $("#mode-label").textContent;
+  $("#sp-round").textContent = $("#round-label").textContent;
+  $("#sp-leave").textContent = $("#leave").textContent;
+  const you = g.s[YOU], foe = g.s[FOE], bar = s => "▮".repeat(Math.max(0, s.hp)) + "▯".repeat(Math.max(0, s.max - Math.max(0, s.hp)));
+  const rows = [[FN(), bar(foe), flags(foe)], ["You", bar(you), flags(you)]].map(([name, hp, fl]) => {
+    const row = el("div", "row");
+    row.append(el("span", "", name), el("span", "hp", hp + (fl ? "  " + fl : "")));
+    return row;
+  });
+  const called = g.called || g.loaded;
+  const lines = [el("div", "", called[0] + " live / " + called[1] + " blank loaded, " + g.shells.length + " in the gun")];
+  if (you.knows !== null) lines.push(el("div", "seen", "Scope Lens: chamber is " + (you.knows ? "live" : "blank")));
+  $("#sp-status").replaceChildren(...rows, ...lines);
+}
+$("#sp-leave").onclick = () => { $("#leave").click(); if (g) drawTop(); };
 
 // A click anywhere while the gun loads skips the load animation.
 $("#stage").addEventListener("pointerdown", () => {
@@ -2114,6 +2169,7 @@ $("#test-start").onclick = () => { note(""); begin(document.querySelector('input
 
 function toLobby() {
   g = null;
+  leave3D();
   storyClear();
   orbit.sync(0);
   $("#hud").hidden = true;
@@ -3046,6 +3102,33 @@ function mpTick() {
    images are the shared Poké sprites and item sprites, shown as billboards.
    No WebGL, or the script didn't load: the flat table above is used instead. */
 const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
+window.__r3dbg = () => R3.ok && R3.debug ? R3.debug() : null;
+window.__r3points = () => R3.ok && R3.points ? R3.points() : null;
+// What the room shows and what a click does come from a driver: multiplayer's (M, the live room) or single
+// player's (g, set by R3.drive). Seats are the game's own numbers; pos(seat) is where one sits at the table.
+//   boxes   item boxes a side (4 in multiplayer, 8 alone)     player(seat)  {hp, max, items, left, out, hidden}
+//   me      my seat          n  seats in the game              name/buddyURL(seat)  the plate and the sprite
+//   turn    whose turn       active  a turn is being played    canAct  I may act now; picking  a Thunder Wave target
+//   seatOk/itemOk/useItem/seatClick/hold/cancel  my clicks     render/say  redraw, the hint line
+const MP_DRIVER = {
+  kind: "mp", boxes: () => MP_BOXES, me: () => mpMe, n: () => M ? M.n : 0, ready: () => !!M,
+  pos: seat => mpPos(seat), player: seat => M.p[seat], name: seat => M.names[seat],
+  buddyURL: seat => { const b = buddyOf[M.names[seat]]; return b ? SPRITE_DIR + (b.shiny ? "shiny/" : "") + b.species + ".png" : ""; },
+  turn: () => M.turn, active: () => !!M && M.phase === "turn", canAct: () => mpCanAct(), picking: () => !!mpPick,
+  seatOk: seat => mpPick ? mpWaveTargets(M, mpMe).includes(seat) : R3.holding && mpUp(M, seat),
+  itemOk: key => {
+    const you = M.p[mpMe];
+    return !((key === "potion" && you.hp >= you.max) || (key === "band" && you.band) ||
+      (key === "wave" && !(mpWaveOk(M, mpMe) && mpWaveTargets(M, mpMe).length)) || (key === "remote" && mpLiving(M).length < 3));
+  },
+  useItem: box => mpUseItem(box), seatClick: seat => mpPlateClick(seat), hold: () => {}, cancel: () => { mpPick = null; },
+  render: () => mpRender(), say: text => mpSay(text), visible: () => !$("#mp-tablewrap").hidden,
+  hoverText: seat => mpPick ? "Thunder Wave on " + (seat === mpMe ? "you" : M.names[seat]) + "." : seat === mpMe ? "Shoot yourself." : "Shoot " + M.names[seat] + ".",
+  // Everything else in the room: Origin Giratina hosts from the back wall; no props.
+  scene: () => MP_SCENE
+};
+const MP_SCENE = { host: { url: SPRITE_DIR + "10007.png", look: "host" }, chair: null, rules: false, tracker: null, revive: null, thread: false, foeAway: false, orbs: 0, big: false };
+let D = MP_DRIVER;
 {
   const W = 480, H = 270;
   const DIR = { bottom: [0, 1], left: [-1, 0], top: [0, -1], right: [1, 0] };
@@ -3069,9 +3152,18 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   // +z is toward the player). Boxes 0-3 are the row nearest the player, 4-7 the row toward the turntable.
   // Each seat's grid stays inside its own quarter of the table, so no two seats ever share a spot.
   const SLOT = k => [[-0.31, 0.31][k % 2], [1.92, 1.36][Math.floor(k / 2)]];
+  // Alone, 8 boxes a side in a 4x2 grid. The game's boxes 0-3 are the 2x2 left of the gun and 4-7 the 2x2
+  // right of it, so they keep their places: columns 0-1 for the left block, 2-3 for the right; row 0 nearest me.
+  const SLOT8 = k => [[-0.93, -0.31, 0.31, 0.93][(k < 4 ? 0 : 2) + k % 2], [1.92, 1.36][Math.floor((k % 4) / 2)]];
+  const slotAt = (boxes, k) => boxes === 8 ? SLOT8(k) : SLOT(k);
   const SLOT_SIZE = 0.56;
-  let T = null, renderer, rt, scene, cam, post, last = 0, hover = null, mouseIn = false, pickables = [];
+  let T = null, renderer, rt, scene, cam, post, last = 0, hover = null, mouseIn = false, pickables = [], feltTop = null, laid = 0;
   let redSpot, gunPivot, gunBody, gunParts = [], muzzle, shells, giratina, myBuddy, dust, fogs = [];
+  // Single player's props (built with the room, shown by D.scene()): orbs, the round tracker, the chair, the rules,
+  // the Revive machine and its cord, the Destiny Bond thread; spent shells in the air.
+  const orbs = [], spent = [];
+  let orbFlying = 0, orbPhase = 0, tracker = null, chairProp = null, rulesProp = null, cord = null, thread = null, SHELL_TMP = null;
+  let host = { look: null, url: "", t0: 0 };
   const spots = [], lamps = [], sides = {}, cache = {};
   const anim = { angle: Math.PI, goal: Math.PI, lift: 0, liftGoal: 0, recoil: 0, shake: 0, flash: 0, muzzle: 0, hit: 0, yaw: 0, yawGoal: 0, pitch: 0, pitchGoal: 0, aim: null, aimShooter: null, gx: 0, lean: 0, atMe: 0, atMeGoal: 0 };
   const tweens = [];
@@ -3163,7 +3255,7 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   });
 
   /* Painted textures. */
-  function feltTex() {
+  function feltTex(boxes = MP_BOXES) {
     const S = 512, U = S / 4.4, C = S / 2;
     return canvasTex(S, S, g => {
       g.fillStyle = "#565c34"; g.fillRect(0, 0, S, S);
@@ -3186,12 +3278,14 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
         g.save(); g.translate(C, C); g.rotate(-ROT[pos]);
         line(0.86 * U, 0.86 * U, 2.1 * U, 2.1 * U);
         g.lineWidth = 2;
-        for (let k = 0; k < MP_BOXES; k++) {
-          const [x, z] = SLOT(k), h = SLOT_SIZE / 2;
+        // Alone at the table only the near and far sides have boxes.
+        const count = boxes === 8 ? (pos === "bottom" || pos === "top" ? 8 : 0) : boxes;
+        for (let k = 0; k < count; k++) {
+          const [x, z] = slotAt(boxes, k), h = SLOT_SIZE / 2;
           g.globalAlpha = 0.5 + rnd() * 0.25;
           g.strokeRect((x - h) * U, (z - h) * U, SLOT_SIZE * U, SLOT_SIZE * U);
         }
-        g.globalAlpha = 0.5; g.strokeRect(-0.7 * U, 1.0 * U, 1.4 * U, 1.22 * U);
+        if (boxes !== 8) { g.globalAlpha = 0.5; g.strokeRect(-0.7 * U, 1.0 * U, 1.4 * U, 1.22 * U); }
         g.globalAlpha = 0.45; g.fillStyle = "#d8ccaa"; g.font = "bold 11px monospace"; g.textAlign = "center";
         g.font = "bold 8px monospace";
         g.fillText("STAY IN", -1.62 * U, 1.9 * U); g.fillText("YOUR ZONE", -1.62 * U, 2.02 * U);
@@ -3309,6 +3403,7 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     // Table: worn felt, a stepped wooden rim, a heavy body.
     const top = add(new T.PlaneGeometry(4.4, 4.4), lam({ map: feltTex() }), 0, 0, 0);
     top.rotation.x = -Math.PI / 2;
+    feltTop = top;
     box(5.3, 1.2, 5.3, darkWood, 0, -0.61, 0);
     for (const pos of Object.keys(DIR)) {
       const g = new T.Group(); g.rotation.y = ROT[pos]; scene.add(g);
@@ -3376,8 +3471,8 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
       s.housing = housing;
       for (const m of [body, housing, screen]) m.userData.pick = { kind: "seat", pos };
       s.items = [];
-      for (let k = 0; k < MP_BOXES; k++) {
-        const [x, z] = SLOT(k);
+      for (let k = 0; k < 8; k++) {
+        const [x, z] = SLOT(k % MP_BOXES);
         // Opaque, so the render target keeps the item mark in its alpha (blending would push it to 1).
         const sprite = new T.Sprite(new T.SpriteMaterial({ alphaTest: 0.5, fog: true, transparent: false }));
         const shadow = add(new T.PlaneGeometry(0.36, 0.2), new T.MeshBasicMaterial({ map: blobTex("#000", 0.9), transparent: true, depthWrite: false }), x, 0.006, z, g);
@@ -3415,7 +3510,7 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     }
     pickables.push(...gunParts);
     // Every item sprite is fetched up front, so a new item never pops in late.
-    for (const key of MP_POOL) itemTex(key);
+    for (const key of Object.keys(ITEMS)) if (key !== "orb") itemTex(key);
 
     // My buddy, peeking up from the bottom-left corner of my view.
     myBuddy = new T.Mesh(new T.PlaneGeometry(0.25, 0.25), new T.MeshBasicMaterial({ map: imageTex("", silhouette), alphaTest: 0.5, color: 0xd8c8b0, fog: false }));
@@ -3465,6 +3560,131 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     giratina = add(new T.PlaneGeometry(3.3, 3.3), lam({ map: imageTex(SPRITE_DIR + "10007.png"), emissive: 0x4a4258, emissiveMap: imageTex(SPRITE_DIR + "10007.png"), alphaTest: 0.5, side: T.DoubleSide, fog: false }), 0, 3.8, -10);
     // Lit from below by the table's glow.
     const under = new T.PointLight(0x9a7aa8, 1.8, 7, 1); under.position.set(0, 1.0, -6.6); scene.add(under);
+
+    /* Single player's props. */
+    // The round tracker (Story): a second charge box beside mine, I / II / III and the skull on its screen.
+    {
+      const g = sides.bottom.group, dev = new T.Group();
+      dev.position.set(0.86, 0.16, 2.36); dev.rotation.y = -0.16; g.add(dev);
+      box(0.56, 0.14, 0.3, metalMat, 0, 0.07, 0, dev);
+      const lid = new T.Group(); lid.position.set(0, 0.17, 0); lid.rotation.x = 0.7; dev.add(lid);
+      box(0.5, 0.05, 0.24, lam({ map: metal, color: 0x8a8070, flatShading: true }), 0, 0, 0, lid);
+      const c = document.createElement("canvas"); c.width = 64; c.height = 24;
+      const tex = crisp(new T.CanvasTexture(c));
+      const screen = add(new T.PlaneGeometry(0.44, 0.17), new T.MeshBasicMaterial({ map: tex }), 0, 0.026, 0, lid);
+      screen.rotation.x = -Math.PI / 2;
+      const glow = new T.PointLight(0x3cbf5a, 0.5, 1.2, 1); glow.position.set(0, 0.5, -0.1); dev.add(glow);
+      tracker = { dev, ctx: c.getContext("2d"), tex, stage: -1, drawn: 0 };
+      dev.visible = false;
+    }
+    // The empty chair: old, wooden, one leg mended short, the lower slat split, frost on the seat. It stands on the
+    // floor at the table's left, a little back from my seat, pushed out and turned toward the table. Penguin's
+    // top hat sits on the seat when Poke Idle has left it there. Real scale: the seat at 2/3 of the table's height.
+    {
+      const chair = new T.Group(), parts = new T.Group();
+      chair.add(parts);
+      const grain = frost => canvasTex(32, 32, (g, w, h) => {
+        g.fillStyle = "#6b4a30"; g.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y++) { g.globalAlpha = .25 + rnd() * .35; g.fillStyle = rnd() < .5 ? "#45311f" : "#7a5638"; g.fillRect(0, y, w, 1); }
+        g.globalAlpha = .6; g.fillStyle = "#2a1d14";
+        for (let k = 0; k < 3; k++) g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.globalAlpha = 1;
+        if (frost) for (let k = 0; k < 90; k++) {
+          const x = w / 2 + (rnd() - .5) * w * (.4 + rnd() * .6), y = h / 2 + (rnd() - .5) * h * (.4 + rnd() * .6);
+          g.globalAlpha = .6 + rnd() * .4; g.fillStyle = rnd() < .6 ? "#d8ccaa" : "#bfb38c"; g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+        }
+        g.globalAlpha = 1;
+      });
+      const chairWood = lam({ map: grain(false) }), worn = lam({ map: grain(false), color: 0x8a7e70 }), seatMat = lam({ map: grain(true), emissive: 0x1a1a20 });
+      const part = (w, h, d, mat, x, y, z, rx = 0, rz = 0) => { const m = box(w, h, d, mat, x, y, z, parts); m.rotation.x = rx; m.rotation.z = rz; return m; };
+      const L = 0.05, S = 0.2, top = 0.46;
+      part(L, top - 0.03, L, chairWood, -S, (top - 0.03) / 2, -S);
+      part(L, top - 0.03, L, chairWood, S, (top - 0.03) / 2, -S);
+      part(L, top - 0.03, L, chairWood, -S, (top - 0.03) / 2, S);
+      part(L, top - 0.06, L, worn, S, (top - 0.06) / 2, S, 0, 0.04);
+      part(0.48, 0.045, 0.46, seatMat, 0, top - 0.012, 0);
+      part(0.36, 0.022, 0.022, worn, 0, 0.14, S, 0, 0.06);
+      part(L, 0.52, L, chairWood, -S, top + 0.24, -S - 0.01, -0.09);
+      part(L, 0.52, L, chairWood, S, top + 0.24, -S - 0.01, -0.09);
+      part(0.46, 0.07, 0.03, worn, 0, top + 0.46, -S - 0.05, -0.09);
+      part(0.4, 0.06, 0.03, chairWood, 0, top + 0.3, -S - 0.035, -0.09);
+      part(0.22, 0.06, 0.03, chairWood, -0.09, top + 0.15, -S - 0.025, -0.09, 0.22);
+      parts.rotation.z = 0.025;
+      const hat = new T.Group();
+      const black = lam({ color: 0x3a302c }), band = lam({ color: 0x8a5aa8 });
+      add(new T.CylinderGeometry(0.1, 0.105, 0.21, 10), black, 0, 0.12, 0, hat);
+      add(new T.CylinderGeometry(0.108, 0.108, 0.045, 10), band, 0, 0.04, 0, hat);
+      add(new T.CylinderGeometry(0.17, 0.17, 0.018, 12), lam({ map: canvasTex(16, 16, (g, w, h) => {
+        g.fillStyle = "#3a302c"; g.fillRect(0, 0, w, h);
+        for (let k = 0; k < 14; k++) { g.fillStyle = rnd() < .5 ? "#d8ccaa" : "#bfb38c"; g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1); }
+      }) }), 0, 0.009, 0, hat);
+      hat.position.set(0.03, top + 0.012, 0.04); hat.rotation.set(0, 0.5, -0.04);
+      parts.add(hat);
+      const shade = add(new T.PlaneGeometry(0.9, 0.7), new T.MeshBasicMaterial({ map: blobTex("#000", 0.85), transparent: true, depthWrite: false }), -0.14, 0.003, -0.08, chair);
+      shade.rotation.x = -Math.PI / 2;
+      // The table is 1.2 above the floor (y -1.2), so the seat's 0.46 scales by 1.74 to sit at 0.8.
+      chair.scale.setScalar(1.74);
+      chair.position.set(-3.4, -1.2, -0.95);
+      chair.rotation.y = Math.PI / 3;
+      scene.add(chair);
+      // The spotlights' spill off the felt reaches it from the table side; its far side stays dark.
+      const spill = new T.PointLight(0xffd6a0, 3.4, 3.6, 1); chair.add(spill);
+      spill.position.set(0.6, 0.95, 0.35);
+      chair.visible = false;
+      chairProp = { chair, hat };
+    }
+    // The rules, on a slip of paper on the felt by my left hand.
+    {
+      const paper = add(new T.PlaneGeometry(0.5, 0.36), lam({ map: canvasTex(64, 46, (g, w, h) => {
+        g.fillStyle = "#d8ccaa"; g.fillRect(0, 0, w, h);
+        speckle(g, w, h, ["#bfb38c", "#8f8a60"], 60, 2, 0.5);
+        g.fillStyle = "#2a1d14"; g.font = "bold 12px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("RULES", w / 2, h / 2 - 3);
+        g.fillStyle = "#6b4a30"; for (const y of [32, 37]) g.fillRect(12, y, 40, 1);
+      }) }), -1.62, 0.012, 1.7, sides.bottom.group);
+      paper.rotation.set(-Math.PI / 2, 0, 0.22);
+      paper.visible = false;
+      rulesProp = paper;
+    }
+    // The Revive machine (Story I-III): a cabinet on the floor at the table's right, a green cross lit on its face,
+    // its cord running up over the rim to my seat. Before stage IV the cord is cut and the light goes out.
+    {
+      const machine = new T.Group();
+      machine.position.set(3.35, -1.2, -0.95); machine.rotation.y = -0.45; machine.scale.setScalar(1.15);
+      // Tall, so its lit face clears the table's edge from my seat.
+      box(0.64, 1.8, 0.5, lam({ map: metal, color: 0x7a7468, flatShading: true }), 0, 0.9, 0, machine);
+      box(0.68, 0.06, 0.54, darkMetal, 0, 1.83, 0, machine);
+      box(0.5, 0.1, 0.05, darkMetal, 0, 1.15, 0.26, machine);
+      const face = document.createElement("canvas"); face.width = 32; face.height = 32;
+      const faceTex = crisp(new T.CanvasTexture(face)), fg = face.getContext("2d");
+      const paintFace = on => {
+        fg.fillStyle = on ? "#06120a" : "#030604"; fg.fillRect(0, 0, 32, 32);
+        if (on) { fg.fillStyle = "#8af0a0"; fg.fillRect(13, 6, 6, 20); fg.fillRect(6, 13, 20, 6); }
+        faceTex.needsUpdate = true;
+      };
+      paintFace(true);
+      add(new T.PlaneGeometry(0.36, 0.36), new T.MeshBasicMaterial({ map: faceTex }), 0, 1.5, 0.252, machine);
+      const lamp = new T.PointLight(0x3cbf5a, 0.9, 2.2, 1); lamp.position.set(0, 1.5, 0.6); machine.add(lamp);
+      const warm = new T.PointLight(0xffd6a0, 2.6, 3.2, 1); warm.position.set(-0.7, 1.6, 0.8); machine.add(warm);
+      scene.add(machine);
+      const cordMat = lam({ color: 0x5a4636, emissive: 0x140c08 });
+      const a = new T.Vector3(3.15, 0.15, -0.68), b = new T.Vector3(2.3, 0.15, 2.45);
+      const mid = new T.Vector3(2.85, -0.25, 0.9);
+      const whole = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([a, mid, b]), 20, 0.034, 5), cordMat);
+      // After the cut: two ends hanging from where they were held.
+      const endA = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([a, new T.Vector3(3.05, -0.5, -0.5), new T.Vector3(3.0, -1.15, -0.3)]), 12, 0.034, 5), cordMat);
+      const endB = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([b, new T.Vector3(2.75, -0.2, 2.3), new T.Vector3(2.8, -1.15, 2.2)]), 12, 0.034, 5), cordMat);
+      scene.add(whole, endA, endB);
+      cord = { machine, whole, endA, endB, lamp, paintFace, on: true, cut: 0, state: null };
+      machine.visible = whole.visible = endA.visible = endB.visible = false;
+    }
+    // Destiny Bond (Dusknoir at 1 HP): a faint thread from it to my seat.
+    {
+      const curve = new T.CatmullRomCurve3([new T.Vector3(0.1, 1.3, -2.9), new T.Vector3(-0.3, 0.9, -0.4), new T.Vector3(-0.15, 0.45, 2.2)]);
+      thread = add(new T.TubeGeometry(curve, 24, 0.008, 3), new T.MeshBasicMaterial({ color: 0x9a7aa8, transparent: true, opacity: 0.6, fog: false }), 0, 0, 0);
+      thread.visible = false;
+    }
+    R3.props = [];
 
     // Distortion World: purple fog at the floor, dark motes drifting up.
     const fogTex = blobTex("#5a3a6e", 0.6);
@@ -3527,30 +3747,34 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
 
   /* What the table shows, from the game's state. */
   const seatAt = pos => sides[pos] && sides[pos].seat;
-  const sideOf = seat => sides[mpPos(seat)];
+  const sideOf = seat => sides[D.pos(seat)];
   const angleTo = ([dx, dz]) => Math.atan2(-dx, -dz);
-  const itemOk = key => {
-    const you = M.p[mpMe];
-    return !((key === "potion" && you.hp >= you.max) || (key === "band" && you.band) ||
-      (key === "wave" && !(mpWaveOk(M, mpMe) && mpWaveTargets(M, mpMe).length)) || (key === "remote" && mpLiving(M).length < 3));
-  };
-  const seatOk = seat => seat !== null && seat !== undefined && mpCanAct() &&
-    (mpPick ? mpWaveTargets(M, mpMe).includes(seat) : R3.holding && mpUp(M, seat));
-  function buddyURL(name) {
-    const b = buddyOf[name];
-    return b ? SPRITE_DIR + (b.shiny ? "shiny/" : "") + b.species + ".png" : "";
+  const seatOk = seat => seat !== null && seat !== undefined && D.canAct() && D.seatOk(seat);
+  // 4 boxes a side (multiplayer) or 8 (alone): the felt's painted boxes and where each item sits.
+  function layout(boxes) {
+    if (laid === boxes) return;
+    laid = boxes;
+    feltTop.material.map = feltTex(boxes); feltTop.material.needsUpdate = true;
+    for (const pos of Object.keys(DIR)) sides[pos].items.forEach((it, k) => {
+      const [x, z] = slotAt(boxes, k % boxes);
+      it.sprite.position.set(x, 0.24, z); it.shadow.position.set(x, 0.006, z);
+      it.off = k >= boxes;
+      if (it.off) it.sprite.visible = it.shadow.visible = false;
+      it.world = it.sprite.getWorldPosition(new T.Vector3());
+    });
   }
   R3.sync = () => {
-    if (!R3.ok || !M) return;
-    const act = mpCanAct();
+    if (!R3.ok || !D.ready()) return;
+    const act = D.canAct();
     if (!act) R3.holding = false;
+    layout(D.boxes());
     const at = {};
-    for (let i = 0; i < M.n; i++) at[mpPos(i)] = i;
+    for (let i = 0; i < D.n(); i++) at[D.pos(i)] = i;
     for (const pos of Object.keys(DIR)) {
-      const s = sides[pos], seat = at[pos] === undefined ? null : at[pos], p = seat === null ? null : M.p[seat];
+      const s = sides[pos], seat = at[pos] === undefined ? null : at[pos], p = seat === null ? null : D.player(seat);
       s.seat = seat;
-      for (let k = 0; k < MP_BOXES; k++) {
-        const it = s.items[k], key = p ? p.items[k] : null;
+      for (let k = 0; k < s.items.length; k++) {
+        const it = s.items[k], key = p && !it.off ? p.items[k] || null : null;
         if (it.key !== key) {
           // A used item lifts and fades out where it was, so it stays drawn for that.
           const fading = !key && it.using && now() - it.using < 0.6;
@@ -3576,32 +3800,65 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
       if (s.buddy) {
         s.buddy.visible = !!p && !p.left;
         s.plate.visible = !!p;
-        const name = p ? M.names[seat] : "";
+        const name = p ? D.name(seat) : "";
         if (s.plateName !== name) { s.plateName = name; s.plate.material[2].map = plateTex(name); s.plate.material[2].needsUpdate = true; }
-        const url = p ? buddyURL(name) : "";
+        const url = p ? D.buddyURL(seat) : "";
         if (s.buddyKey !== url + "|" + name) {
           s.buddyKey = url + "|" + name;
           s.buddy.material.map = s.buddy.material.emissiveMap = url ? imageTex(url, silhouette) : imageTex("", silhouette);
           s.buddy.material.needsUpdate = true;
         }
         s.out = !!(p && p.out);
+        s.gone = !!(p && p.hidden);
         if (!s.out) s.faint = 0;
       }
     }
-    const mine = buddyURL(M.names[mpMe]);
+    const mine = D.buddyURL(D.me());
     if (myBuddy.userData.url !== mine) { myBuddy.userData.url = mine; myBuddy.material.map = imageTex(mine, silhouette); myBuddy.material.needsUpdate = true; }
     // The grip faces whoever's turn it is; held by me, the barrel follows what I point at.
-    if (!anim.aim && M.phase === "turn") {
-      const d = DIR[mpPos(M.turn)];
+    if (!anim.aim && D.active()) {
+      const d = DIR[D.pos(D.turn())];
       anim.goal = angleTo([-d[0], -d[1]]) + (R3.holding ? 0 : 0.55);
       anim.liftGoal = R3.holding ? 1 : 0;
     }
-    if (!R3.holding && !mpPick) hover = hover && hover.kind === "item" && act ? hover : null;
+    if (!R3.holding && !D.picking()) hover = hover && hover.kind === "item" && act ? hover : null;
+    applyScene(D.scene());
   };
+  // What else is in the room this moment: the host or the watcher, the props, the orbs.
+  function applyScene(sc) {
+    if (host.look !== (sc.host && sc.host.look) || host.url !== (sc.host && sc.host.url)) {
+      host = { look: sc.host ? sc.host.look : null, url: sc.host ? sc.host.url : "", t0: now(), from: giratina.position.clone() };
+      if (sc.host) { giratina.material.map = giratina.material.emissiveMap = imageTex(sc.host.url); giratina.material.needsUpdate = true; }
+    }
+    giratina.visible = !!sc.host;
+    chairProp.chair.visible = !!sc.chair;
+    chairProp.hat.visible = sc.chair === "hat";
+    rulesProp.visible = !!sc.rules;
+    tracker.dev.visible = sc.tracker !== null && sc.tracker !== undefined;
+    if (tracker.dev.visible && tracker.stage !== sc.tracker) { tracker.stage = sc.tracker; tracker.drawn = 0; }
+    const rv = sc.revive || null;
+    cord.machine.visible = !!rv;
+    if (rv !== cord.state) { cord.state = rv; if (rv === "on") cord.cut = 0; if (rv === "cut" && !cord.cut) cord.cut = now() - 9; }
+    thread.visible = !!sc.thread;
+    sides.top.away = !!sc.foeAway;
+    sides.top.big = !!sc.big;
+    // Orbs: one per Griseous Orb the opponent holds, less any in flight.
+    const want = Math.max(0, (sc.orbs || 0) - orbFlying);
+    while (orbs.length < want) {
+      const sprite = new T.Sprite(new T.SpriteMaterial({ map: itemTex("orb"), alphaTest: 0.5, fog: false }));
+      sprite.scale.set(0.5, 0.5, 1);
+      scene.add(sprite);
+      orbs.push({ sprite, angle: orbPhase + orbs.length * 2 * Math.PI / Math.max(1, want) });
+    }
+    while (orbs.length > want) scene.remove(orbs.pop().sprite);
+    R3.props = [chairProp.chair, rulesProp];
+    chairProp.chair.userData.prop = { ok: () => !!sc.chair && !!sc.chairClick, click: () => sc.chairClick(), text: "" };
+    rulesProp.userData.prop = { ok: () => !!sc.rules && !!sc.rulesClick, click: () => sc.rulesClick(), text: "" };
+  }
   function holderDir() {
-    if (!M) return [0, 0];
-    const seat = anim.aim !== null ? anim.aimShooter : M.turn;
-    return DIR[mpPos(seat)] || [0, 0];
+    if (!D.ready()) return [0, 0];
+    const seat = anim.aim !== null ? anim.aimShooter : D.turn();
+    return DIR[D.pos(seat)] || [0, 0];
   }
 
   /* Pointer: hover, click, right-click. */
@@ -3609,25 +3866,26 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   let caster = null, mouse = null;
   function pick() {
     hover = null;
-    if (!mouseIn || !M || !mpCanAct()) return;
+    if (!mouseIn || !D.ready() || !D.canAct()) return;
     caster.setFromCamera(mouse, cam);
     for (const hit of caster.intersectObjects(pickables, false)) {
       const p = hit.object.userData.pick;
       if (!p || !hit.object.visible) continue;
-      if (p.kind === "gun") { if (!R3.holding && !mpPick) { hover = p; break; } continue; }
+      if (p.kind === "gun") { if (!R3.holding && !D.picking()) { hover = p; break; } continue; }
       if (p.kind === "item") {
         const key = sides.bottom.items[p.box].key;
-        if (key && !R3.holding && !mpPick) { hover = { kind: "item", box: p.box, key, ok: itemOk(key) }; break; }
+        if (key && !R3.holding && !D.picking()) { hover = { kind: "item", box: p.box, key, ok: D.itemOk(key) }; break; }
         continue;
       }
+      if (p.kind === "prop") { if (!R3.holding && !D.picking() && p.ok()) { hover = p; break; } continue; }
       if (p.kind === "seat") { const seat = seatAt(p.pos); if (seatOk(seat)) { hover = { kind: "seat", seat }; break; } }
     }
   }
   function hoverText() {
-    if (!hover || !M) return null;
-    if (hover.kind === "seat") return mpPick ? "Thunder Wave on " + (hover.seat === mpMe ? "you" : M.names[hover.seat]) + "."
-      : hover.seat === mpMe ? "Shoot yourself." : "Shoot " + M.names[hover.seat] + ".";
+    if (!hover || !D.ready()) return null;
+    if (hover.kind === "seat") return D.hoverText(hover.seat);
     if (hover.kind === "gun") return "Pick up the gun.";
+    if (hover.kind === "prop") return hover.text || null;
     return null;
   }
   function onMove(event) {
@@ -3639,22 +3897,26 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     const canvas = event.currentTarget;
     canvas.style.cursor = hover && (hover.kind !== "item" || hover.ok) ? "pointer" : "default";
     if (hover && hover.kind === "item") { showTip(hover.key, event); moveTip(event); } else $("#tip").hidden = true;
-    if ((hover && JSON.stringify(hover)) !== before) { const text = hoverText(); if (text) mpSay(text); else mpRender(); }
+    if ((hover && JSON.stringify(hover)) !== before) { const text = hoverText(); if (text) D.say(text); else D.render(); }
   }
   function onDown(event) {
-    if (!M) return;
+    if (!D.ready()) return;
     if (event.button === 2) return R3.cancel();
-    if (event.button !== 0 || !mpCanAct()) return;
+    if (event.button !== 0) return;
+    // Props (the chair, the rules) answer even when it isn't my turn.
+    if (R3.props) { caster.setFromCamera(mouse, cam); const hit = caster.intersectObjects(R3.props.filter(m => m.visible), true)[0];
+      if (hit && !R3.holding) { let o = hit.object; while (o && !o.userData.prop) o = o.parent; if (o && o.userData.prop.ok()) return o.userData.prop.click(); } }
+    if (!D.canAct()) return;
     pick();
     if (!hover) return;
-    if (hover.kind === "item" && hover.ok) { $("#tip").hidden = true; return mpUseItem(hover.box); }
-    if (hover.kind === "gun") { R3.holding = true; hover = null; sfx.chk(); return mpRender(); }
-    if (hover.kind === "seat") { const seat = hover.seat; hover = null; return mpPlateClick(seat); }
+    if (hover.kind === "item" && hover.ok) { $("#tip").hidden = true; return D.useItem(hover.box); }
+    if (hover.kind === "gun") { R3.holding = true; D.hold(true); hover = null; sfx.chk(); return D.render(); }
+    if (hover.kind === "seat") { const seat = hover.seat; hover = null; return D.seatClick(seat); }
   }
   R3.cancel = () => {
-    if (!R3.holding && !mpPick) return false;
-    R3.holding = false; mpPick = null; hover = null;
-    mpRender();
+    if (!R3.holding && !D.picking()) return false;
+    R3.holding = false; D.cancel(); D.hold(false); hover = null;
+    D.render();
     return true;
   };
 
@@ -3662,6 +3924,8 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   const SHELL_GEO = [];
   R3.load = async (live, blank) => {
     shells.clear();
+    // A click while it loads cuts it short (single player's fx.skip); the gun still racks once.
+    const cut = () => !!(R3.skip && R3.skip());
     if (!SHELL_GEO.length) SHELL_GEO.push(new T.CylinderGeometry(0.05, 0.05, 0.17, 10), new T.CylinderGeometry(0.056, 0.056, 0.05, 10),
       new T.CylinderGeometry(0.062, 0.062, 0.012, 10), new T.CylinderGeometry(0.038, 0.05, 0.02, 10));
     const mat = (color, glow = 0) => new T.MeshLambertMaterial({ color, emissive: glow });
@@ -3673,11 +3937,12 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
       g.position.set((k - (all.length - 1) / 2) * 0.19, 0, 1.3);
       return g;
     });
-    for (const g of list) { shells.add(g); sfx.click(); await wait(35); }
-    await wait(420);
+    for (const g of list) { shells.add(g); sfx.click(); if (!cut()) await wait(D.kind === "sp" ? 90 : 35); }
+    if (!cut()) await wait(D.kind === "sp" ? 720 : 420);
     // Into the gun's port, one at a time in an order you can't follow, then it racks.
     const port = new T.Vector3();
     for (const g of shuffle([...list])) {
+      if (cut()) { shells.clear(); break; }
       gunBody.localToWorld(port.set(0, -0.06, 0.05));
       await new Promise(done => tweens.push({ obj: g, from: g.position.clone(), to: port.clone(), t0: performance.now() / 1000, dur: 0.07, done }));
       shells.remove(g); sfx.click();
@@ -3696,10 +3961,10 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   };
   R3.aim = async (shooter, target) => {
     anim.aim = target; anim.aimShooter = shooter;
-    if (target === mpMe) anim.atMeGoal = 1;
-    anim.goal = angleTo(DIR[mpPos(target)]);
+    if (target === D.me()) anim.atMeGoal = 1;
+    anim.goal = angleTo(DIR[D.pos(target)]);
     anim.liftGoal = 1;
-    const pos = mpPos(target);
+    const pos = D.pos(target);
     anim.yawGoal = pos === "left" ? 0.3 : pos === "right" ? -0.3 : 0;
     anim.pitchGoal = pos === "bottom" ? -0.1 : pos === "top" ? 0.05 : 0;
     await wait(550);
@@ -3710,12 +3975,69 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     if (st.hp !== null && hp < st.hp) for (let k = hp; k < st.hp; k++) st.dying[k] = now();
     st.hp = hp; st.drawn = 0;
     if (s.buddy) { s.flinch = now(); if (hp <= 0) s.out = true; }
-    if (target === mpMe) anim.hit = 1;
+    if (target === D.me()) anim.hit = 1;
     await wait(700);
     R3.endShot();
   };
   R3.blank = async () => { anim.recoil = 0.45; await wait(420); R3.endShot(); };
   R3.endShot = () => { anim.atMeGoal = 0; anim.aim = null; anim.liftGoal = 0; anim.yawGoal = 0; anim.pitchGoal = 0; };
+  // Single player's shot: the flash and kick, and the one hit (or nobody: a blank's click, or Shadow Force) flinches.
+  R3.shot = target => {
+    anim.flash = 2; anim.muzzle = 2; anim.shake = 0.5; anim.recoil = 1;
+    if (target === null || target === undefined) return;
+    const s = sideOf(target);
+    if (s.buddy) s.flinch = now();
+    if (target === D.me()) anim.hit = 1;
+  };
+  // Destiny Bond: the room goes red and shakes.
+  R3.bond = () => { anim.hit = 1; anim.shake = 0.6; R3.bondAt = now(); };
+  // A spent shell kicks out of the port and tumbles onto the felt, then fades.
+  R3.eject = live => {
+    if (!SHELL_GEO.length) return;
+    const m = new T.MeshLambertMaterial({ color: live ? 0xb83a30 : 0x9a9a94, transparent: true });
+    const g = new T.Group();
+    for (const [geo, y] of [[SHELL_GEO[0], 0.135], [SHELL_GEO[1], 0.03]]) { const mesh = new T.Mesh(geo, y > 0.1 ? m : new T.MeshLambertMaterial({ color: 0xd8b058, transparent: true })); mesh.position.y = y; g.add(mesh); }
+    gunBody.localToWorld(g.position.set(0, 0.02, 0.05));
+    const side = Math.random() < 0.5 ? 1 : -1;
+    spent.push({ g, t0: now(), vx: side * (0.9 + Math.random() * 0.6), vy: 1.4, vz: 0.3 + Math.random() * 0.5, spin: side * 8 });
+    scene.add(g);
+  };
+  // Grudge (Spiritomb): my item goes dusty purple and drifts up as it fades.
+  R3.grudge = async (seat, box) => {
+    const it = sideOf(seat).items[box];
+    if (it && it.key) { it.using = now(); it.grudge = true; }
+    await wait(1050);
+  };
+  // One of Giratina's Griseous Orbs leaves the orbit and flies into the gun.
+  R3.orbFly = async () => {
+    if (!orbs.length) return;
+    let pick = 0;
+    orbs.forEach((o, k) => { if (Math.sin(o.angle) > Math.sin(orbs[pick].angle)) pick = k; });
+    const [o] = orbs.splice(pick, 1);
+    orbFlying++;
+    const to = gunBody.localToWorld(new T.Vector3(0, 0.05, -0.3));
+    await new Promise(done => tweens.push({ obj: o.sprite, from: o.sprite.position.clone(), to, t0: now(), dur: 0.5, done }));
+    scene.remove(o.sprite);
+    anim.muzzle = 3;
+    await wait(220);
+    orbFlying--;
+  };
+  // Stage IV: the cord from the Revive machine to my seat is cut. The camera turns to it, the cord parts and falls,
+  // the machine's light goes out. A click cuts it short.
+  // Screen points (in the 1280x720 stage) of what a test clicks: the gun, a seat's sprite, my charge box, my items, the props.
+  const onStage = o => { const v = o.getWorldPosition(new T.Vector3()).project(cam); return [Math.round((v.x + 1) / 2 * 1280), Math.round((1 - v.y) / 2 * 720)]; };
+  R3.points = () => ({ gun: onStage(gunParts[3]), foe: sides.top.buddy && onStage(sides.top.buddy), me: onStage(sides.bottom.housing),
+    items: sides.bottom.items.map(it => it.key ? onStage(it.sprite) : null), chair: onStage(chairProp.chair.children[0].children[9]), rules: onStage(rulesProp) });
+  R3.debug = () => ({ orbs: orbs.length, orbPos: orbs.map(o => o.sprite.position.toArray().map(v => +v.toFixed(2))), host: host.look, chair: chairProp.chair.visible,
+    hat: chairProp.hat.visible, chairAt: chairProp.chair.localToWorld(new T.Vector3(0, 0.5, 0)).project(cam).toArray().map(v => +v.toFixed(2)),
+    machineAt: cord.machine.localToWorld(new T.Vector3(0, 0.6, 0)).project(cam).toArray().map(v => +v.toFixed(2)), tracker: tracker.dev.visible, rules: rulesProp.visible, revive: cord.machine.visible, giratina: giratina.visible });
+  R3.cordCut = async skip => {
+    const steps = [[() => { anim.yawGoal = -0.3; anim.pitchGoal = -0.05; }, 1100], [() => { cord.cut = now(); anim.shake = 0.4; anim.hit = 0.6; sfx.click(); }, 1300],
+                   [() => { anim.yawGoal = 0; anim.pitchGoal = 0; }, 700]];
+    for (const [step, ms] of steps) { step(); if (skip && skip()) break; await Promise.race([wait(ms), new Promise(done => { R3.skipNow = done; })]); if (skip && skip()) break; }
+    cord.cut = cord.cut || now() - 9;
+    anim.yawGoal = 0; anim.pitchGoal = 0;
+  };
 
   // How much spotlight reaches a point: each lamp's cone (with its penumbra) and distance falloff, the same
   // terms three.js lights the room with, over a dim ambient. Items are sprites, which three.js doesn't light,
@@ -3743,12 +4065,13 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
   const ease = (from, to, k) => from + (to - from) * Math.min(1, k);
   function frame(ms) {
     requestAnimationFrame(frame);
-    if ($("#mp-tablewrap").hidden) return;
+    if (!D.visible()) return;
+    if (D.kind === "sp") applyScene(D.scene());
     const t = ms / 1000, dt = Math.min(0.05, t - last || 0.016);
     last = t;
     // Gun: turn the short way, lift when held or aimed, kick back on a shot.
     // Held by me: the barrel follows whoever I'm pointing at, else away from me.
-    if (R3.holding && anim.aim === null) anim.goal = angleTo(hover && hover.kind === "seat" ? DIR[mpPos(hover.seat)] : [0, -1]);
+    if (R3.holding && anim.aim === null) anim.goal = angleTo(hover && hover.kind === "seat" ? DIR[D.pos(hover.seat)] : [0, -1]);
     const diff = ((anim.goal - anim.angle) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
     anim.angle += diff * Math.min(1, dt * 12);
     anim.lift = ease(anim.lift, anim.liftGoal, dt * 12);
@@ -3761,8 +4084,8 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     muzzle.intensity = anim.muzzle > 0 ? 7 : 0;
     // The red spot: on whoever I'm pointing at, or whoever is being aimed at.
     const marked = anim.aim !== null ? anim.aim : hover && hover.kind === "seat" ? hover.seat : null;
-    if (marked !== null && M && marked !== mpMe) {
-      const d = DIR[mpPos(marked)];
+    if (marked !== null && D.ready() && marked !== D.me()) {
+      const d = DIR[D.pos(marked)];
       redSpot.target.position.set(d[0] * 2.95, 0.6, d[1] * 2.95);
       redSpot.intensity = ease(redSpot.intensity, 2.4, dt * 8);
     } else redSpot.intensity = ease(redSpot.intensity, 0, dt * 8);
@@ -3798,33 +4121,118 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
       for (const it of s.items) {
         const up = pos === "bottom" && hover && hover.kind === "item" && hover.box === s.items.indexOf(it) && hover.ok;
         it.lift = ease(it.lift, up ? 1 : 0, dt * 10);
-        const using = it.using ? Math.min(1, (now() - it.using) / 0.6) : 0;
+        const using = it.using ? Math.min(1, (now() - it.using) / (it.grudge ? 1 : 0.6)) : 0;
         if (using >= 1 && !it.key) { it.using = 0; it.sprite.visible = it.shadow.visible = false; }
         it.sprite.position.y = 0.24 + it.lift * 0.09 + using * 0.5;
         const scale = 0.44 * (1 + it.lift * 0.12 + using * 0.3);
         it.sprite.scale.set(scale, scale, 1);
         it.sprite.material.color.setScalar(lightAt(it.world) * (1 + it.lift * 0.35));
+        if (it.grudge) { it.sprite.material.color.setRGB(0.55, 0.38, 0.65); if (!it.using) it.grudge = false; }
         it.sprite.material.opacity = (it.mark || 1) * (1 - using);
       }
       if (!s.buddy) continue;
-      s.plate.material[2].color.setHex(hovered ? 0xffffff : M && M.phase === "turn" && M.turn === s.seat ? 0xd8ccaa : 0x8a8270);
+      s.plate.material[2].color.setHex(hovered ? 0xffffff : D.active() && D.turn() === s.seat ? 0xd8ccaa : 0x8a8270);
       s.faint = ease(s.faint, s.out ? 1 : 0, dt * 2.2);
       const flinching = t - s.flinch < 0.32 && now() - s.flinch < 0.32;
       const b = s.buddy;
       s.buddyFall.rotation.z = -s.faint * 1.4;
       s.buddyFall.position.x = flinching ? (Math.random() - 0.5) * 0.1 : 0;
-      b.position.y = s.buddySize / 2 + Math.sin(t * 2 + k * 1.7) * 0.03 * (1 - s.faint);
+      if (pos !== "top") b.position.y = s.buddySize / 2 + Math.sin(t * 2 + k * 1.7) * 0.03 * (1 - s.faint);
       if (flinching) b.material.color.setRGB(1.4, 0.45, 0.4);
       else b.material.color.setScalar(hovered ? 1.35 : 1 - s.faint * 0.7);
       k++;
     }
     myBuddy.position.y = -0.32 + Math.sin(t * 1.7) * 0.01;
-    // Giratina floats, and leans toward whoever holds the gun.
+    // Giratina floats, and leans toward whoever holds the gun (hosting, in multiplayer). Alone, in Story's first
+    // three stages, it watches from the dark behind the opponent instead: big, dim, slow, lower than the opponent's
+    // head so it never covers them; at stage IV it comes forward into the seat.
     const hd = holderDir();
     anim.gx = ease(anim.gx, hd[0] * 0.6, dt * 1.5);
     anim.lean = ease(anim.lean, -hd[0] * 0.1, dt * 1.5);
-    giratina.position.set(anim.gx, GIRATINA_Y + Math.sin(t * 0.45) * 0.08, -10 - hd[1] * 0.2);
-    giratina.rotation.z = anim.lean;
+    if (host.look === "host" || !host.look) {
+      giratina.position.set(anim.gx, GIRATINA_Y + Math.sin(t * 0.45) * 0.08, -10 - hd[1] * 0.2);
+      giratina.rotation.z = anim.lean;
+      giratina.scale.setScalar(1);
+      giratina.material.color.setScalar(1); giratina.material.emissiveIntensity = 1;
+    } else if (host.look === "watch") {
+      giratina.position.set(Math.sin(t * 0.21) * 0.35, 2.15 + Math.sin(t * 0.33) * 0.12, -6.4);
+      giratina.rotation.z = Math.sin(t * 0.17) * 0.03;
+      giratina.scale.setScalar(2.05);
+      giratina.material.color.setScalar(0.6); giratina.material.emissiveIntensity = 0.45;
+    } else if (host.look === "forward") {
+      // From the dark to the seat in 2.2 s, brightening as it comes.
+      const k = Math.min(1, (now() - host.t0) / 2.2), e = k * k * (3 - 2 * k);
+      giratina.position.set(0, ease(2.15, 1.32, e), ease(-6.4, -3.0, e));
+      giratina.rotation.z = 0;
+      giratina.scale.setScalar(ease(2.05, 0.8, e));
+      giratina.material.color.setScalar(ease(0.6, 1, e)); giratina.material.emissiveIntensity = ease(0.45, 1, e);
+    }
+    // The opponent alone at the table is bigger than a buddy, and fades into the dark with Shadow Force.
+    {
+      const s = sides.top;
+      if (s.buddy) {
+        const big = s.big ? 1.45 : 1;
+        s.buddy.scale.setScalar(big);
+        s.buddy.position.y = s.buddySize * big / 2 + Math.sin(t * 2) * 0.03 * (1 - s.faint);
+        s.gone = !!s.gone;
+        if (s.gone || s.away) s.buddy.material.color.setScalar(s.away ? 0 : 0.07);
+        s.buddy.visible = s.buddy.visible && !s.away;
+      }
+    }
+    // Griseous Orbs orbit the opponent like moons, in front on the near half of the ring.
+    if (orbs.length) {
+      orbPhase = (orbPhase + dt * 0.9) % (Math.PI * 2);
+      const s = sides.top, big = s.big ? 1.45 : 1, cy = s.buddySize * big * 0.55;
+      orbs.forEach((o, k) => {
+        const target = orbPhase + k * Math.PI * 2 / orbs.length;
+        const gap = ((target - o.angle) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+        o.angle += gap * Math.min(1, dt * 3);
+        const depth = Math.sin(o.angle);
+        o.sprite.position.set(Math.cos(o.angle) * 1.65, cy + depth * 0.22 + Math.sin(t * 1.6 + k * 2.1) * 0.04, -2.95 + depth * 0.55);
+        const sc = 0.5 * (0.75 + 0.25 * (depth + 1) / 2);
+        o.sprite.scale.set(sc, sc, 1);
+        o.sprite.material.color.setScalar(s.gone ? 0.1 : depth < 0 ? 0.55 : 1);
+      });
+    }
+    // Spent shells: thrown out of the port, bouncing once on the felt, fading.
+    for (let i = spent.length - 1; i >= 0; i--) {
+      const sh = spent[i], age = now() - sh.t0;
+      sh.vy -= dt * 6;
+      sh.g.position.x += sh.vx * dt; sh.g.position.z += sh.vz * dt; sh.g.position.y += sh.vy * dt;
+      if (sh.g.position.y < 0.05) { sh.g.position.y = 0.05; sh.vy = Math.abs(sh.vy) * 0.35; sh.vx *= 0.6; sh.vz *= 0.6; sh.spin *= 0.5; }
+      sh.g.rotation.z += sh.spin * dt; sh.g.rotation.x += sh.spin * 0.4 * dt;
+      const fade = Math.max(0, 1 - Math.max(0, age - 1.2) / 0.8);
+      sh.g.children.forEach(m => { m.material.opacity = fade; });
+      if (age > 2) { scene.remove(sh.g); spent.splice(i, 1); }
+    }
+    // The round tracker's screen: the stages, the one being played lit, the done ones filled.
+    if (tracker.dev.visible && t - tracker.drawn > 0.2) {
+      tracker.drawn = t;
+      const g = tracker.ctx;
+      g.fillStyle = "#06120a"; g.fillRect(0, 0, 64, 24);
+      g.font = "bold 7px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      ["I", "II", "III", "☠"].forEach((label, k) => {
+        const x = 9 + k * 15.5, now_ = k === tracker.stage, done = k < tracker.stage;
+        const lit = now_ ? (Math.floor(t * 2) % 2 ? "#8af0a0" : "#3cbf5a") : done ? "#3cbf5a" : "#1d4a2a";
+        g.fillStyle = lit;
+        if (k === 3) { g.fillRect(x - 3, 3, 6, 5); g.fillRect(x - 2, 8, 4, 2); g.fillStyle = "#06120a"; g.fillRect(x - 2, 5, 1, 1); g.fillRect(x + 1, 5, 1, 1); }
+        else g.fillText(label, x, 7);
+        g.strokeStyle = lit; g.lineWidth = 1;
+        g.beginPath(); g.arc(x, 17, 3.2, 0, 7); g.stroke();
+        if (done || now_) { g.fillStyle = lit; g.beginPath(); g.arc(x, 17, now_ ? 1.4 : 2.4, 0, 7); g.fill(); }
+      });
+      tracker.tex.needsUpdate = true;
+    }
+    // The Revive machine's cord: whole, or cut and hanging, its light out.
+    if (cord.machine.visible) {
+      const cut = cord.cut && now() >= cord.cut;
+      cord.whole.visible = !cut;
+      cord.endA.visible = cord.endB.visible = !!cut;
+      if (cut === cord.on) { cord.on = !cut; cord.paintFace(cord.on); }
+      cord.lamp.intensity = cord.on ? 0.9 + Math.sin(t * 3) * 0.08 : 0;
+    } else cord.whole.visible = cord.endA.visible = cord.endB.visible = false;
+    // Destiny Bond's thread breathes.
+    if (thread.visible) thread.material.opacity = 0.35 + 0.25 * Math.sin(t * 2.4);
     // Fog and motes drift.
     for (const f of fogs) f.mesh.position.set(f.x + Math.sin(t * 0.1 + f.p) * 1.2, f.mesh.position.y, f.z + Math.cos(t * 0.08 + f.p) * 0.9);
     const arr = dust.geometry.attributes.position.array;
@@ -3845,11 +4253,10 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     renderer.render(postScene, postCam);
   }
 
-  R3.start = async () => {
+  R3.start = async (canvas = $("#mp-3d")) => {
     try {
       T = await loadThree();
       if (!T) return false;
-      const canvas = $("#mp-3d");
       renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(W, H, false);
@@ -3863,8 +4270,7 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
       canvas.addEventListener("pointerdown", onDown);
       canvas.addEventListener("contextmenu", event => event.preventDefault());
       R3.ok = true;
-      document.body.classList.add("r3");
-      canvas.hidden = false;
+      if (canvas.id === "mp-3d") { document.body.classList.add("r3"); canvas.hidden = false; }
       requestAnimationFrame(frame);
       return true;
     } catch (error) {
@@ -3874,6 +4280,79 @@ const R3 = { ok: false, holding: false, start: () => Promise.resolve(false) };
     }
   };
 }
+
+/* ── Single player in the 3D room ─────────────────────────────────────────
+   Quick Play, Story and Double or Nothing draw in the same room as multiplayer (R3) with two seats: me at the
+   near side, the opponent across, 8 boxes a side. The game runs exactly as before; this driver hands R3 the
+   state (from g) and R3's clicks back to the game, and fx forwards each animation to R3. The rest of the room
+   (Giratina watching, the chair, the rules, the round tracker, the thread) follows the same DOM state the
+   flat table uses, so the story code doesn't need to know which one is up. No WebGL: the flat table, as before. */
+const myBuddyURL = () => { const b = ST.info && ST.info.buddy; return b && Number.isInteger(b.species) ? SPRITE_DIR + (b.shiny ? "shiny/" : "") + b.species + ".png" : ""; };
+const SP_DRIVER = {
+  // With no game (between stages) the room stands empty: no seats, the props only.
+  kind: "sp", boxes: () => 8, me: () => YOU, n: () => g ? 2 : 0, ready: () => !g || !g.sim,
+  pos: seat => seat === YOU ? "bottom" : "top",
+  player: seat => { const p = g.s[seat]; return { hp: Math.max(0, p.hp), max: p.max, items: p.items, left: false, out: seat === FOE && p.hp <= 0, hidden: !!p.hidden }; },
+  name: seat => seat === YOU ? "You" : FN(),
+  buddyURL: seat => seat === YOU ? myBuddyURL() : SPRITE_DIR + (g.cfg ? g.cfg.sprite : MODES[g.mode].sprite) + ".png",
+  turn: () => g ? g.turn : YOU, active: () => !!g && !g.over,
+  canAct: () => !!g && g.turn === YOU && !g.busy && !g.over && !g.loading && $("#cine").hidden && $("#don-panel").hidden,
+  picking: () => false,
+  seatOk: () => R3.holding,
+  itemOk: key => { const you = g.s[YOU]; return !((key === "potion" && you.hp >= you.max) || (key === "band" && you.band) || (key === "wave" && (g.s[FOE].para || you.waveLock))); },
+  useItem: box => playerItem(box),
+  seatClick: seat => fire(YOU, seat === YOU),
+  hold: on => {
+    if (!g) return;
+    g.holding = on;
+    render();
+    hint(on ? "Who do you shoot? Click " + FN() + ", or your own charge box. Right-click to put it down." : "Your turn. Use items, then pick up the gun.");
+  },
+  cancel: () => {}, render: () => render(), say: text => hint(text),
+  visible: () => !$("#sp-3d").hidden,
+  hoverText: seat => seat === YOU ? "Shoot yourself." : "Shoot " + FN() + ".",
+  scene: () => {
+    const watcher = $("#watcher"), tracker = $("#tracker");
+    const look = watcher.hidden ? null : watcher.classList.contains("forward") ? "forward" : "watch";
+    const stage = tracker.hidden || tracker.dataset.stage === "" ? null : Number(tracker.dataset.stage);
+    return {
+      host: look ? { url: SPRITE_DIR + "487.png", look } : null,
+      chair: !$("#schair").hidden ? "story" : !$("#pchair").hidden ? "hat" : null,
+      chairClick: () => (!$("#schair").hidden ? $("#schair") : $("#pchair")).click(),
+      rules: !$("#rules-paper").hidden, rulesClick: () => $("#rules-paper").click(),
+      tracker: Number.isInteger(stage) ? stage : null,
+      // The Revive machine stands by the table through stages I-III; at IV its cord hangs cut.
+      revive: document.body.classList.contains("story") && !ST.don && ST.save ? (ST.cutting || ST.save.s < 3 ? "on" : "cut") : null,
+      thread: !$("#thread").hidden,
+      foeAway: $("#dealer").classList.contains("away"),
+      orbs: g ? g.s[FOE].orbs || 0 : 0,
+      big: true
+    };
+  }
+};
+// The room is up for single player while a table is: from begin() to the lobby.
+const sp3d = () => R3.ok && D === SP_DRIVER && !$("#sp-3d").hidden;
+function enter3D() {
+  if (!R3.ok || mpLive) return false;
+  D = SP_DRIVER;
+  R3.skip = () => fx.skip;
+  $("#sp-3d").hidden = false;
+  document.body.classList.add("r3sp");
+  // No game seated (between stages): no top bar until one is.
+  $("#sp-top").hidden = !g;
+  R3.sync();
+  return true;
+}
+function leave3D() {
+  $("#sp-3d").hidden = true;
+  document.body.classList.remove("r3sp");
+  R3.holding = false;
+}
+const spRoom3D = mpLive ? Promise.resolve(false) : R3.start($("#sp-3d")).then(ok => {
+  // A table opened before the room finished loading moves into it now.
+  if (ok && g && !$("#hud").hidden) { enter3D(); render(); }
+  return ok;
+});
 
 async function mpHello() {
   let r;
@@ -4019,224 +4498,11 @@ function showPenguinChair() {
 }
 showPenguinChair();
 
-/* ── The empty chair in 3D ─────────────────────────────────────────────────
-   One old wooden chair, built with the multiplayer room's Three.js (the same vendored r149), its Lambert wood
-   and its light: the room's dim red ambient and a warm spill from the table lamp up and to the right. It is
-   drawn at 112x124 into a render target and put through the room's post pass (the palette, a 4x4 Bayer dither,
-   grain), with two pale frost tones added; its alpha is dithered too, so it stands in the scene with no fringe.
-   Story shows it empty and frosted; Quick Play shows it with Prof Penguin's top hat on the seat once Poké Idle
-   sets the hat flag. The CSS chairs (#schair, #pchair) stay as the fallback with no WebGL, and as the
-   state: whichever of them is shown is what this draws. A click that hits the chair (a raycast) does what
-   clicking that chair does. */
-const CHAIR = { ok: false, mode: null };
-{
-  const W = 112, H = 124;
-  const PAL = ["070505", "140b0b", "24110f", "3a1a17", "55251f", "2a1d14", "45311f", "6b4a30",
-               "2c2f1a", "464a28", "6a6c3c", "8f8a60", "bfb38c", "d8ccaa", "24152e", "4a2d5e", "9fb2bc", "d4e2e8"];
-  let T = null, renderer, rt, scene, cam, post, postScene, postCam, chair, hat, starting = null;
-  let seed = 7;
-  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const loadThree = () => new Promise(resolve => {
-    if (window.THREE) return resolve(window.THREE);
-    const tag = document.createElement("script");
-    tag.src = CONTENT_DIR + "shotgun-roulette/vendor/three.min.js";
-    tag.onload = () => resolve(window.THREE || null);
-    tag.onerror = () => resolve(null);
-    document.head.appendChild(tag);
-  });
-  const crisp = t => { t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false; return t; };
-  function tex(w, h, draw) {
-    const c = document.createElement("canvas");
-    c.width = w; c.height = h;
-    draw(c.getContext("2d"), w, h);
-    return crisp(new T.CanvasTexture(c));
-  }
-  // Old wood: dark grain, worn lighter where hands went, a few knots.
-  const grain = frost => tex(32, 32, (g, w, h) => {
-    g.fillStyle = "#6b4a30"; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y++) { g.globalAlpha = .25 + rnd() * .35; g.fillStyle = rnd() < .5 ? "#45311f" : "#7a5638"; g.fillRect(0, y, w, 1); }
-    g.globalAlpha = .6; g.fillStyle = "#2a1d14";
-    for (let k = 0; k < 3; k++) g.fillRect(rnd() * w, rnd() * h, 2, 2);
-    g.globalAlpha = 1;
-    // Frost: pale bluish-white specks, thickest toward the middle of the seat.
-    if (frost) for (let k = 0; k < 70; k++) {
-      const x = w / 2 + (rnd() - .5) * w * (.4 + rnd() * .6), y = h / 2 + (rnd() - .5) * h * (.4 + rnd() * .6);
-      g.globalAlpha = .55 + rnd() * .45; g.fillStyle = rnd() < .6 ? "#d4e2e8" : "#9fb2bc"; g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
-    }
-    g.globalAlpha = 1;
-  });
-
-  function build() {
-    scene = new T.Scene();
-    cam = new T.PerspectiveCamera(34, W / H, 0.05, 20);
-    // From the player's seat: a little above the chair's back, looking down at it across the floor.
-    cam.position.set(0.55, 1.42, 2.75);
-    cam.lookAt(0.02, 0.5, 0);
-    scene.add(new T.AmbientLight(0x6a4a44, 0.75));
-    // The table lamp's spill, from up and to the right (the table side); the far side of the chair stays dark.
-    const spill = new T.SpotLight(0xffd6a0, 2.9, 9, 0.75, 0.7, 1);
-    spill.position.set(2.6, 2.9, 0.9);
-    spill.target.position.set(0, 0.35, 0);
-    scene.add(spill, spill.target);
-    const fill = new T.PointLight(0x9a7aa8, 0.35, 6, 1); fill.position.set(-1.5, 1.2, -1.5); scene.add(fill);
-
-    const lam = o => new T.MeshLambertMaterial(o);
-    const wood = lam({ map: grain(false) }), worn = lam({ map: grain(false), color: 0x8a7e70 }), seatMat = lam({ map: grain(true) });
-    chair = new T.Group();
-    const part = (w, h, d, mat, x, y, z, rx = 0, rz = 0) => {
-      const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-      m.position.set(x, y, z); m.rotation.x = rx; m.rotation.z = rz; chair.add(m); return m;
-    };
-    // Real proportions (metres): seat 0.46 up, about 2/3 of the table's height; 0.44 square; back to 0.95.
-    const L = 0.058, S = 0.2, top = 0.46;
-    part(L, top - 0.03, L, wood, -S, (top - 0.03) / 2, -S);
-    part(L, top - 0.03, L, wood, S, (top - 0.03) / 2, -S);
-    part(L, top - 0.03, L, wood, -S, (top - 0.03) / 2, S);
-    // One leg is short: it was mended once and it wasn't done well. The chair leans onto it.
-    part(L, top - 0.06, L, worn, S, (top - 0.06) / 2, S, 0, 0.04);
-    part(0.48, 0.045, 0.46, seatMat, 0, top - 0.012, 0);
-    // A stretcher between the front legs, cracked through.
-    part(0.36, 0.02, 0.02, worn, 0, 0.14, S, 0, 0.06);
-    // The back, at -z: two posts, a top rail and two slats, the lower one split and hanging.
-    part(L, 0.52, L, wood, -S, top + 0.24, -S - 0.01, -0.09);
-    part(L, 0.52, L, wood, S, top + 0.24, -S - 0.01, -0.09);
-    part(0.46, 0.07, 0.03, worn, 0, top + 0.46, -S - 0.05, -0.09);
-    part(0.4, 0.06, 0.03, wood, 0, top + 0.3, -S - 0.035, -0.09);
-    part(0.22, 0.06, 0.03, wood, -0.09, top + 0.15, -S - 0.025, -0.09, 0.22);
-    // The seat's frost, standing a hair above it so the specks catch the light.
-    chair.rotation.z = 0.025;
-    // Pushed out from the table to sit down: its front toward the table (+x), turned ~30 degrees toward me.
-    chair.rotation.y = Math.PI / 2 - Math.PI / 6;
-    scene.add(chair);
-
-    // Prof Penguin's top hat, set on the seat: a crown, a purple band, a brim, a little frost on the brim.
-    hat = new T.Group();
-    const black = lam({ color: 0x3a302c }), band = lam({ color: 0x8a5aa8 });
-    const crown = new T.Mesh(new T.CylinderGeometry(0.1, 0.105, 0.21, 10), black); crown.position.y = 0.12; hat.add(crown);
-    const ring = new T.Mesh(new T.CylinderGeometry(0.108, 0.108, 0.045, 10), band); ring.position.y = 0.04; hat.add(ring);
-    const brim = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.018, 12), lam({ map: tex(16, 16, (g, w, h) => {
-      g.fillStyle = "#3a302c"; g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 14; k++) { g.fillStyle = rnd() < .5 ? "#d4e2e8" : "#9fb2bc"; g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1); }
-    }) }));
-    brim.position.y = 0.009; hat.add(brim);
-    hat.position.set(0.03, top + 0.006, 0.04);
-    hat.rotation.set(0, 0.5, -0.04);
-    chair.add(hat);
-
-    // A soft shadow on the floor, pushed away from the lamp; its edge dithers out with the alpha below.
-    const blot = new T.Mesh(new T.PlaneGeometry(0.9, 0.7), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(32, 32, (g, w, h) => {
-      const r = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
-      r.addColorStop(0, "rgba(7,5,5,.85)"); r.addColorStop(1, "rgba(7,5,5,0)");
-      g.fillStyle = r; g.fillRect(0, 0, w, h);
-    }) }));
-    blot.rotation.x = -Math.PI / 2; blot.position.set(-0.14, 0.002, -0.08);
-    scene.add(blot);
-
-    rt = new T.WebGLRenderTarget(W, H, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
-    post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-      uniforms: { tScene: { value: rt.texture }, uRes: { value: new T.Vector2(W, H) },
-                  uPal: { value: PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) } },
-      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: [
-        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec2 uRes; varying vec2 vUv;",
-        "float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }",
-        "float bayer(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }",
-        "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
-        "void main(){",
-        "  vec2 px = floor(vUv * uRes);",
-        "  vec4 src = texture2D(tScene, vUv);",
-        "  float a = src.a + (bayer(px) - 0.5) * 0.7;",
-        "  if (a < 0.5) { gl_FragColor = vec4(0.0); return; }",
-        "  vec3 c = src.rgb / max(src.a, 0.001);",
-        "  c += (hash(px) - 0.5) * 0.045;",
-        "  c += (bayer(px) - 0.5) * 0.1;",
-        "  vec3 best = uPal[0]; float bd = 99.0;",
-        "  for (int i = 0; i < 18; i++) {",
-        "    vec3 e = (c - uPal[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
-        "    if (dd < bd) { bd = dd; best = uPal[i]; }",
-        "  }",
-        "  gl_FragColor = vec4(best, 1.0);",
-        "}"
-      ].join("\n"),
-      depthTest: false, depthWrite: false
-    }));
-    post.frustumCulled = false;
-    postScene = new T.Scene(); postScene.add(post);
-    postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  }
-  function draw() {
-    if (!CHAIR.ok) return;
-    hat.visible = CHAIR.mode === "hat";
-    renderer.setRenderTarget(rt);
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear();
-    renderer.render(scene, cam);
-    renderer.setRenderTarget(null);
-    renderer.clear();
-    renderer.render(postScene, postCam);
-  }
-  async function start() {
-    T = await loadThree();
-    if (!T) return false;
-    try {
-      const canvas = $("#chair3d");
-      renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
-      renderer.setPixelRatio(1);
-      renderer.setSize(W, H, false);
-      build();
-      CHAIR.ok = true;
-      return true;
-    } catch (error) {
-      console.log("Shotgun Roulette: the 3D chair is off.", error);
-      return false;
-    }
-  }
-  // Which chair the CSS says is out, if any: the story's (no hat) or Penguin's (with the hat).
-  async function sync() {
-    const mode = !$("#schair").hidden ? "story" : !$("#pchair").hidden ? "hat" : null;
-    CHAIR.mode = mode;
-    if (mode && !CHAIR.ok) { starting = starting || start(); await starting; }
-    const on = CHAIR.ok && !!CHAIR.mode;
-    $("#chair3d").hidden = !on;
-    document.body.classList.toggle("chair3d-on", on);
-    if (on) draw();
-  }
-  CHAIR.sync = sync;
-  new MutationObserver(() => sync()).observe($("#schair"), { attributes: true, attributeFilter: ["hidden"] });
-  new MutationObserver(() => sync()).observe($("#pchair"), { attributes: true, attributeFilter: ["hidden"] });
-
-  // The hitbox is the chair itself: a ray from the pointer through the 3D scene.
-  const ray = { caster: null, at: null };
-  function hits(event) {
-    if (!CHAIR.ok || !CHAIR.mode || $("#chair3d").hidden) return false;
-    const box = $("#chair3d").getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return false;
-    ray.caster = ray.caster || new T.Raycaster();
-    ray.at = ray.at || new T.Vector2();
-    ray.at.set(x * 2 - 1, 1 - y * 2);
-    ray.caster.setFromCamera(ray.at, cam);
-    return ray.caster.intersectObject(chair, true).length > 0;
-  }
-  // Only while nothing sits over the chair (a panel, the caption, a scene) does it take the click.
-  const free = event => { const top = document.elementFromPoint(event.clientX, event.clientY); return !top || top === $("#scene") || $("#scene").contains(top) && !top.closest(".table, button, .rules-paper, .log, .hud, .caption, .thread, .don-panel"); };
-  addEventListener("pointermove", event => document.body.classList.toggle("chair3d-hot", free(event) && hits(event)), { passive: true });
-  addEventListener("click", event => {
-    if (!free(event) || !hits(event)) return;
-    event.stopPropagation();
-    (CHAIR.mode === "story" ? $("#schair") : $("#pchair")).click();
-  }, true);
-  CHAIR.hits = hits;
-  window.__chair = CHAIR;
-  CHAIR.draw = draw;
-  sync();
-}
-
 /* ── Story's scenes ───────────────────────────────────────────────────────
    Every scene is drawn at 480x270 on a work canvas, then put through the
-   same pass as the 3D room: each pixel takes a 4x4 Bayer offset, a heavy
-   vignette and film grain, and snaps to the room's palette (with a pale
-   cream for the void, a light purple for the rift and the Orb's ochre). The
+   same pass as the 3D room, with its numbers: the vignette, film grain, a 4x4
+   Bayer offset, and the room's 18-colour palette, the two screen greens kept
+   for green-lit pixels as the room keeps them for its charge screens. The
    visible canvas is scaled up nearest-neighbour. Captions are drawn into the
    work canvas too, so nothing crisp sits on top. A scene is { len, draw(c, t),
    click(x, y, t), key(event) }; cine.play(scene) resolves with what it ends
@@ -4248,27 +4514,34 @@ const cine = (() => {
   const work = document.createElement("canvas");
   work.width = W; work.height = H;
   const c = work.getContext("2d", { willReadFrequently: true });
-  const PAL = ["070505", "140b0b", "24110f", "3a1a17", "55251f", "2a1d14", "45311f", "6b4a30", "2c2f1a", "464a28", "6a6c3c", "8f8a60",
-               "bfb38c", "d8ccaa", "24152e", "4a2d5e", "ece4cc", "8a6aa8", "b09a50", "9e2b2b", "6f7c8c"];
+  // The 3D room's palette (R3), in its order: 16 room colours, then the two screen greens.
+  const PAL = ["070505", "140b0b", "24110f", "3a1a17", "55251f", "2a1d14", "45311f", "6b4a30",
+               "2c2f1a", "464a28", "6a6c3c", "8f8a60", "bfb38c", "d8ccaa", "24152e", "4a2d5e", "2f9c4c", "8af0a0"];
   const pal = PAL.map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
-  // Nearest palette colour for every 5-bit RGB, weighted like the room's shader.
-  const lut = new Uint8Array(32768);
-  for (let r = 0; r < 32; r++) for (let gr = 0; gr < 32; gr++) for (let b = 0; b < 32; b++) {
-    let best = 0, bd = 1e9;
-    for (let i = 0; i < pal.length; i++) {
-      const dr = (r * 8 + 4 - pal[i][0]) * 0.95, dg = (gr * 8 + 4 - pal[i][1]) * 1.15, db = (b * 8 + 4 - pal[i][2]) * 0.75;
-      const dd = dr * dr + dg * dg + db * db;
-      if (dd < bd) { bd = dd; best = i; }
+  // Nearest palette colour for every 5-bit RGB, weighted like the room's shader: one table for ordinary pixels
+  // (the 16 room colours) and one for green-lit ones (the three darkest and the two greens), as the shader splits them.
+  const table = allowed => {
+    const lut = new Uint8Array(32768);
+    for (let r = 0; r < 32; r++) for (let gr = 0; gr < 32; gr++) for (let b = 0; b < 32; b++) {
+      let best = 0, bd = 1e9;
+      for (const i of allowed) {
+        const dr = (r * 8 + 4 - pal[i][0]) * 0.95, dg = (gr * 8 + 4 - pal[i][1]) * 1.15, db = (b * 8 + 4 - pal[i][2]) * 0.75;
+        const dd = dr * dr + dg * dg + db * db;
+        if (dd < bd) { bd = dd; best = i; }
+      }
+      lut[(r << 10) | (gr << 5) | b] = best;
     }
-    lut[(r << 10) | (gr << 5) | b] = best;
-  }
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v / 16 - 0.5) * 38);
+    return lut;
+  };
+  const lut = table([...Array(16).keys()]), lutGreen = table([0, 1, 2, 16, 17]);
+  // The shader's numbers, in 0-255: Bayer +-0.05, grain +-0.0225, vignette mix(0.03, 1, smoothstep(0.72, 0.2, d)).
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v / 16 - 0.5) * 25.5);
   const vig = new Float32Array(W * H), grain = new Float32Array(4096);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const d = Math.hypot((x / W - 0.5), (y / H - 0.5) * 0.78);
-    vig[y * W + x] = Math.max(0.14, Math.min(1, (0.82 - d) / 0.42));
+    const d = Math.hypot((x / W - 0.5), (y / H - 0.5) * 0.78), k = Math.max(0, Math.min(1, (0.72 - d) / 0.52));
+    vig[y * W + x] = 0.03 + 0.97 * k * k * (3 - 2 * k);
   }
-  for (let k = 0; k < grain.length; k++) grain[k] = (Math.random() - 0.5) * 12;
+  for (let k = 0; k < grain.length; k++) grain[k] = (Math.random() - 0.5) * 11.5;
   let tainted = false;
   function post() {
     if (!tainted) {
@@ -4279,7 +4552,8 @@ const cine = (() => {
         for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
           const i = p * 4, v = vig[p], n = bayer[((y & 3) << 2) | (x & 3)] + grain[(p + off) & 4095];
           const r = Math.max(0, Math.min(255, d[i] * v + n)), gg = Math.max(0, Math.min(255, d[i + 1] * v + n)), b = Math.max(0, Math.min(255, d[i + 2] * v + n));
-          const col = pal[lut[((r >> 3) << 10) | ((gg >> 3) << 5) | (b >> 3)]];
+          const green = gg > 76 && gg > r * 1.6 && gg > b * 1.3;
+          const col = pal[(green ? lutGreen : lut)[((r >> 3) << 10) | ((gg >> 3) << 5) | (b >> 3)]];
           d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
         }
         out.putImageData(img, 0, 0);
@@ -5043,6 +5317,8 @@ function storyTable(k) {
   watcher.classList.remove("forward");
   $("#watcher-img").src = SPRITE_DIR + "487.png";
   watcher.hidden = k === 3 || k === "don";
+  // The 3D room comes up with the story table, empty until a stage's game sits down.
+  if (enter3D()) R3.sync();
 }
 function storyClear() {
   document.body.classList.remove("story");
@@ -5113,10 +5389,28 @@ async function ladder() {
     if (k === 3 && !cut) {
       cut = true;
       $("#hud").hidden = true;
-      const seen = await cine.play(sceneCord());
-      cine.hide();
-      storyTable(3);
-      if (seen === "skip") speak("NO MORE REVIVES. NO MORE POTIONS.", 2600);
+      if (R3.ok && !mpLive) {
+        // In the 3D room: the empty table, the camera turns to the Revive machine, its cord is cut. A click cuts it short.
+        g = null;
+        storyTable(3);
+        enter3D();
+        ST.cutting = true;
+        R3.sync();
+        let skipped = false;
+        const onDown = () => { skipped = true; if (R3.skipNow) R3.skipNow(); };
+        $("#stage").addEventListener("pointerdown", onDown);
+        speak("NO MORE REVIVES. NO MORE POTIONS.", 3200);
+        await wait(400);
+        await R3.cordCut(() => skipped);
+        ST.cutting = false;
+        $("#stage").removeEventListener("pointerdown", onDown);
+        R3.sync();
+      } else {
+        const seen = await cine.play(sceneCord());
+        cine.hide();
+        storyTable(3);
+        if (seen === "skip") speak("NO MORE REVIVES. NO MORE POTIONS.", 2600);
+      }
     }
     cine.hide();
     storyTable(k);
@@ -5309,7 +5603,26 @@ window.__shotgunStory = {
   hp: (side, hp) => { g.s[side].hp = hp; render(); },
   rules: () => showRules(),
   showdown: () => { ST.save = ST.save || { n: "LEVAS" }; storyTable(3); $("#hud").hidden = false; return showdown(); },
-  state: () => ({ busy: ST.busy, save: ST.save, info: ST.info, stage: g && g.cfg ? g.cfg.stage : null, lie: !!(g && g.lie), called: g && g.called, loaded: g && g.loaded })
+  // The ladder from stage k (k = 3: the cord is cut first), and one Double or Nothing round with a bank already on it.
+  ladder(k, name = "LEVAS") {
+    ST.busy = true; ST.startedAt = Date.now();
+    ST.save = { r: newRun(), s: k, rv: 0, n: name, sec: 0, tg: 1, sd: 1, st: { f: 0, e: 0, p: 0, w: 0, b: 0 } };
+    return ladder();
+  },
+  // End the stage being played: won or lost, with the save's secret seat or revives set first (the endings' screenshots).
+  finish(won, opts = {}) {
+    if (opts.sec) ST.save.sec = 1;
+    if (Number.isInteger(opts.rv)) ST.save.rv = opts.rv;
+    return endRound(won ? YOU : FOE);
+  },
+  don() {
+    ST.busy = true; ST.save = { n: "LEVAS" }; ST.don = { betId: null, bet: 100, bank: 200, rounds: 1 };
+    storyTable("don");
+    $("#hud").hidden = false; $("#don-bank").hidden = false; $("#don-bank").textContent = "BANK 200 · ROUND 2";
+    return playStage(donRules());
+  },
+  state: () => ({ busy: ST.busy, save: ST.save, info: ST.info, stage: g && g.cfg ? g.cfg.stage : null,
+    r3: sp3d(), mine: !!g && g.turn === YOU && !g.busy && !g.over && !g.loading, holding: !!(g && g.holding), over: !!(g && g.over), hp: g ? g.s.map(s => s.hp) : null, lie: !!(g && g.lie), called: g && g.called, loaded: g && g.loaded })
 };
 
 // The hub reads this. Unscored in the arcade: rounds you've won this game, and whether it ended.
