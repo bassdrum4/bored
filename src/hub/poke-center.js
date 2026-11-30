@@ -351,7 +351,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
   const nameOf = slug => ORDER.find(([id]) => id === slug)?.[1] || slug;
   let tab = 'home';
   // The Locker's selection in its picker, kept while the page re-renders.
-  let picked = null, filter = '', claiming = false, notice = '';
+  let picked = null, filter = '', typeFilter = '', claiming = false, notice = '';
   const prefs = () => ({ hints: true, ...object(readStored(PREFS_KEY, null)) });
   // Collection and Quests (src/hub/poke-center-collection.js); `view` keeps their filters and picks between renders.
   const tabs = createCollection({ gacha: typeof gacha === 'function' ? gacha() : gacha, claims, openGame, signIn, nameOf, view: {},
@@ -684,33 +684,45 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
 
   /* ── Locker ── */
 
-  function lockerSection(id, title, note, ...children) {
+  // A section: one heading, and under it, in plain text, where the things in it show.
+  function lockerSection(id, title, sub, ...children) {
     const s = el('section', 'pc-locker-section');
     s.id = 'pc-locker-' + id;
     s.setAttribute('aria-labelledby', 'pc-locker-' + id + '-h');
-    s.append(panelHead(title, note, 'pc-locker-' + id + '-h'), ...children);
+    const h = el('h3', 'pc-locker-h', title);
+    h.id = 'pc-locker-' + id + '-h';
+    s.append(h);
+    if (sub) s.append(el('p', 'pc-locker-sub', sub));
+    s.append(...children);
     return s;
   }
-  // One choice in a section: a picture, a name, and Equip / Equipped. Locked ones are a silhouette and ???.
-  function choice({ art, name, have, hint, on, onEquip, kind = 'item', label = 'Equip' }) {
-    const c = el('div', 'pc-choice' + (on ? ' on' : '') + (have ? '' : ' locked'));
-    c.dataset.kind = kind;
-    const pic = el('div', 'pc-choice-art');
-    // Behind the story, even a silhouette would say too much: a question mark instead.
-    if (!have && hint === 'Finish the story first.') pic.append(el('span', 'pc-title-art dark', '?'));
-    else if (art) pic.append(art);
-    c.append(pic);
-    const text = el('div', 'pc-choice-text');
-    text.append(el('p', 'pc-choice-name', have ? name : '???'));
-    if (!have && hint) text.append(el('p', 'pc-choice-hint', hint));
-    c.append(text);
-    if (have) {
-      const b = button('pc-equip', on ? 'Equipped' : label, onEquip, (on ? 'Equipped: ' : label + ' ') + name);
-      b.disabled = on;
-      c.append(b);
-    }
-    return c;
+  // One unlocked choice: a tile of one size, the whole tile the button. Equipped is filled in, with a check.
+  function tile({ art, name, on, onPick, action = 'Equip', label }) {
+    const b = el('button', 'pc-tile-pick' + (on ? ' on' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(!!on));
+    b.setAttribute('aria-label', label || (on ? 'Equipped: ' + name : action + ' ' + name));
+    const pic = el('span', 'pc-choice-art');
+    if (art) pic.append(art);
+    const state = el('span', 'pc-tile-state', on ? 'Equipped' : action);
+    b.append(pic, el('span', 'pc-choice-name', name), state);
+    if (on) b.append(el('span', 'pc-tile-check'));
+    b.onclick = on ? null : onPick;
+    if (on) b.disabled = true;
+    return b;
   }
+  // Everything still locked in a section, folded into one small chip. Its hints (never a spoiler: Story-gated ones
+  // only ever say "Finish the story first.") are listed on hover and to screen readers.
+  function lockedChip(locked) {
+    if (!locked.length) return null;
+    const hints = [...new Set(locked.map(l => l.hint || 'Keep playing.'))];
+    const chip = el('span', 'pc-locked-chip', '+' + locked.length + ' locked');
+    chip.tabIndex = 0;
+    chip.title = hints.join('\n');
+    chip.setAttribute('aria-label', locked.length + ' locked. ' + hints.join(' '));
+    return chip;
+  }
+  const tileRow = (...nodes) => { const r = el('div', 'pc-tile-row'); r.append(...nodes.filter(Boolean)); return r; };
   function noteArt(id) {
     const n = el('span', 'pc-note pc-note-' + id);
     n.append(el('i'), el('i', 'dbl'));
@@ -718,8 +730,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
   }
   function hatArt(have) { const h = el('span', 'pc-hat-art' + (have ? '' : ' dark')); h.append(el('i')); return h; }
   function titleArt(have) { return el('span', 'pc-title-art' + (have ? '' : ' dark'), have ? 'Aa' : '?'); }
-  function lookArt(look, have) {
-    const img = el('img', 'pc-look-art' + (have ? '' : ' dark'));
+  function lookArt(look) {
+    const img = el('img', 'pc-look-art');
     img.alt = ''; img.decoding = 'async'; img.src = look.art;
     return img;
   }
@@ -730,14 +742,17 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const showList = (p.equipped.showcase || []).filter(n => owned.some(o => o.species === n));
     const out = [];
 
-    // Buddy: the current one and its looks, and the picker (shared with the Showcase).
+    // Buddy: who it is now, large, with its looks; then the picker, which the Showcase shares.
     const current = p.buddy && mon(p.buddy.species) ? p.buddy : null;
     const buddyBox = el('div', 'pc-buddy-now');
     const hat = p.equipped.hat === 'golden-top-hat' && p.idle.hat;
-    buddyBox.append(buddyPicture(current, { px: 112, hat, label: current ? 'Buddy: ' + nameOfSpecies(current.species) : '' }));
+    buddyBox.append(buddyPicture(current, { px: 160, hat, label: current ? 'Buddy: ' + nameOfSpecies(current.species) : '' }));
     const nowText = el('div', 'pc-buddy-now-text');
-    nowText.append(el('p', 'pc-mini-head', 'Your buddy'), el('p', 'pc-buddy-now-name', current ? (current.shiny ? 'Shiny ' : '') + nameOfSpecies(current.species) + (current.skin ? ' · ' + (skinById(current.skin)?.name || 'SP') : '') : 'No buddy yet'));
+    nowText.append(el('p', 'pc-buddy-now-name', current ? (current.shiny ? 'Shiny ' : '') + nameOfSpecies(current.species) + (current.skin ? ' · ' + (skinById(current.skin)?.name || 'SP') : '') : 'No buddy yet'));
     if (current) {
+      const types = el('p', 'pc-buddy-now-types');
+      types.append(...mon(current.species).types.map(typeChip));
+      nowText.append(types);
       const looks = el('div', 'pc-looks');
       looks.setAttribute('aria-label', 'Looks');
       const wearing = current.skin || (current.shiny ? 'shiny' : 'normal');
@@ -747,38 +762,54 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
         looks.append(b);
       }
       nowText.append(looks);
-    }
-    nowText.append(el('p', 'pc-choice-hint', 'Shows on your trainer card, beside your name, on the leaderboard, and in Poké TD and Relic Song.'));
+    } else nowText.append(el('p', 'pc-locker-sub', 'Pick one from your Pokémon.'));
     buddyBox.append(nowText);
 
     const picker = el('div', 'pc-picker');
     const search = el('input', 'pc-search');
     search.type = 'search'; search.placeholder = 'Find a Pokémon you own'; search.value = filter;
+    search.id = 'pc-locker-search';
     search.setAttribute('aria-label', 'Find a Pokémon you own');
     search.oninput = () => { filter = search.value; drawGrid(); };
+    const count = el('span', 'pc-picker-count');
+    const tools = el('div', 'pc-picker-tools');
+    tools.append(search, count);
+    // Types: only those the player owns something of, in the dex's order.
+    const ownedTypes = [...new Set(owned.flatMap(o => mon(o.species)?.types || []))];
+    const types = el('div', 'pc-type-filter');
+    types.setAttribute('aria-label', 'Filter by type');
+    const typeButton = (value, label) => {
+      const b = button('pc-type-pick' + (typeFilter === value ? ' on' : ''), '', () => { typeFilter = typeFilter === value && value ? '' : value; drawTypes(); drawGrid(); }, label === 'All' ? 'All types' : label + ' type');
+      b.setAttribute('aria-pressed', String(typeFilter === value));
+      if (value) { b.append(typeChip(label)); } else b.textContent = 'All';
+      return b;
+    };
+    function drawTypes() { types.replaceChildren(typeButton('', 'All'), ...ownedTypes.map(type => typeButton(type, type))); }
     const grid = el('div', 'pc-grid');
     grid.setAttribute('role', 'listbox');
     grid.setAttribute('aria-label', 'Your Pokémon');
     const pickedBar = el('div', 'pc-picked');
     function drawGrid() {
       const q = filter.trim().toLowerCase();
-      const list = owned.filter(o => !q || nameOfSpecies(o.species).toLowerCase().includes(q) || String(o.species) === q);
-      grid.replaceChildren(...list.slice(0, 240).map(o => {
+      const list = owned.filter(o => (!q || nameOfSpecies(o.species).toLowerCase().includes(q) || String(o.species) === q)
+        && (!typeFilter || (mon(o.species)?.types || []).includes(typeFilter)));
+      count.textContent = list.length === owned.length ? owned.length + ' owned' : list.length + ' of ' + owned.length + ' owned';
+      grid.replaceChildren(...list.slice(0, 400).map(o => {
         const cell = el('button', 'pc-cell' + (o.species === picked ? ' on' : '') + (current && current.species === o.species ? ' buddy' : '') + (showList.includes(o.species) ? ' shown' : ''));
         cell.type = 'button';
         cell.setAttribute('role', 'option');
         cell.setAttribute('aria-selected', String(o.species === picked));
         cell.title = nameOfSpecies(o.species) + (o.shiny ? ' (shiny owned)' : '');
-        cell.append(buddyPicture({ species: o.species, shiny: false, skin: null }, { px: 44 }));
+        cell.append(buddyPicture({ species: o.species, shiny: false, skin: null }, { px: 52 }));
         cell.onclick = () => { picked = o.species; drawGrid(); drawPicked(); };
         return cell;
       }));
       if (!list.length) grid.append(el('p', 'pc-empty', owned.length ? 'None of yours match.' : 'No Pokémon yet. Pull some in the Collection tab or hatch eggs in Poké TD.'));
-      if (list.length > 240) grid.append(el('p', 'pc-empty', 'Showing 240 of ' + list.length + '. Type a name to find the rest.'));
+      if (list.length > 400) grid.append(el('p', 'pc-empty', 'Showing 400 of ' + list.length + '. Type a name or pick a type to find the rest.'));
     }
     function drawPicked() {
       pickedBar.replaceChildren();
-      if (!picked) { pickedBar.append(el('p', 'pc-choice-hint', 'Pick one to make it your buddy or put it in your showcase.')); return; }
+      if (!picked) { pickedBar.append(el('p', 'pc-locker-sub', 'Pick one to make it your buddy or put it in your showcase.')); return; }
       const name = nameOfSpecies(picked), inShow = showList.includes(picked);
       pickedBar.append(el('b', '', name));
       const setB = button('pc-equip', current && current.species === picked ? 'Your buddy' : 'Set as buddy', () => commit(setBuddy(readWallet(), picked, {})), 'Set ' + name + ' as your buddy');
@@ -790,47 +821,58 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
       showB.disabled = !inShow && showList.length >= SHOWCASE_SIZE;
       pickedBar.append(setB, showB);
     }
-    drawGrid(); drawPicked();
-    picker.append(search, grid, pickedBar);
-    out.push(lockerSection('buddy', 'Buddy', owned.length + ' to choose from', buddyBox, picker));
+    drawTypes(); drawGrid(); drawPicked();
+    picker.append(tools, types, grid, pickedBar);
 
-    // Showcase: three slots, in order.
-    const slots = el('div', 'pc-show-row pc-show-edit');
+    // Showcase: three frames, in order, under the buddy (both are picked from the same grid). An empty one points at
+    // the picker.
+    const slots = el('div', 'pc-show-frames');
     for (let i = 0; i < SHOWCASE_SIZE; i++) {
       const n = showList[i];
-      const slot = el('div', 'pc-show-slot' + (n ? '' : ' empty'));
       if (n) {
-        slot.append(buddyPicture({ species: n, shiny: false, skin: null }, { px: 72, label: nameOfSpecies(n) }), el('span', 'pc-show-name', nameOfSpecies(n)));
-        slot.append(button('pc-show-x', 'Remove', () => commit(equip(readWallet(), 'showcase', showList.filter(m => m !== n))), 'Take ' + nameOfSpecies(n) + ' out of your showcase'));
-      } else slot.append(el('span', 'pc-show-name', 'Pick one above'));
-      slots.append(slot);
-    }
-    out.push(lockerSection('showcase', 'Showcase', showList.length + ' of ' + SHOWCASE_SIZE, el('p', 'pc-choice-hint', 'Three favourites for your trainer card.'), slots));
-
-    // Titles, hats, note skins, other looks.
-    const grid3 = (...nodes) => { const g = el('div', 'pc-choices'); g.append(...nodes); return g; };
-    const titleOn = p.equipped.title || '';
-    out.push(lockerSection('titles', 'Titles', 'On your trainer card', grid3(
-      choice({ art: titleArt(true), name: 'No title', have: true, on: !titleOn || !items.titles.some(t => t.id === titleOn && t.have), onEquip: () => commit(equip(readWallet(), 'title', '')) }),
-      ...items.titles.map(t => choice({ art: titleArt(t.have), name: t.name, have: t.have, hint: t.hint, on: titleOn === t.id && t.have, onEquip: () => commit(equip(readWallet(), 'title', t.id)) })))));
-    const hatOn = p.equipped.hat || '';
-    out.push(lockerSection('hats', 'Hats', 'On your buddy', grid3(
-      choice({ art: hatArt(true), name: 'No hat', have: true, on: !hatOn || !items.hats.some(h => h.id === hatOn && h.have), onEquip: () => commit(equip(readWallet(), 'hat', '')) }),
-      ...items.hats.map(h => choice({ art: hatArt(h.have), name: h.name, have: h.have, hint: h.hint, on: hatOn === h.id && h.have, onEquip: () => commit(equip(readWallet(), 'hat', h.id)) })))));
-    const noteOn = noteSkinOf(p);
-    out.push(lockerSection('notes', 'Note skins', 'Relic Song', grid3(
-      ...items.notes.map(s => choice({ art: noteArt(s.have ? s.id : 'locked'), name: s.name, have: s.have, hint: s.hint, on: noteOn === s.id, onEquip: () => commit(equip(readWallet(), 'note', s.id)) })))));
-    const looks = grid3(...items.looks.map(l => {
-      const c = choice({ art: lookArt(l, l.have), name: l.name, have: l.have, hint: l.hint, on: false, kind: 'look' });
-      if (l.have) {
-        c.querySelector('.pc-equip')?.remove();
-        const g = button('pc-go', 'Wear it in Poké Idle ›', null, 'Open Poké Idle to wear ' + l.name);
-        g.onclick = () => openGame('poke-idle', null, g);
-        c.append(g);
+        const slot = el('div', 'pc-show-frame filled');
+        slot.append(buddyPicture({ species: n, shiny: false, skin: null }, { px: 56, label: nameOfSpecies(n) }), el('span', 'pc-show-name', nameOfSpecies(n)),
+          button('pc-show-x', 'Remove', () => commit(equip(readWallet(), 'showcase', showList.filter(m => m !== n))), 'Take ' + nameOfSpecies(n) + ' out of your showcase'));
+        slots.append(slot);
+      } else {
+        const slot = button('pc-show-frame empty', '', () => { const s = root.querySelector('#pc-locker-search'); s?.scrollIntoView({ block: 'center' }); s?.focus(); }, 'Pick a favourite: find one in your Pokémon above');
+        slot.append(el('span', 'pc-show-plus'), el('span', 'pc-show-name', 'Pick a favourite'));
+        slots.append(slot);
       }
-      return c;
-    }));
-    out.push(lockerSection('looks', 'Other looks', 'Poké Idle special editions', el('p', 'pc-choice-hint', 'These are worn on the Pokémon in Poké Idle\'s box: switch them there.'), looks));
+    }
+    const showBox = el('section', 'pc-show-box');
+    showBox.id = 'pc-locker-showcase';
+    showBox.setAttribute('aria-labelledby', 'pc-locker-showcase-h');
+    const showH = el('h4', 'pc-show-h', 'Showcase');
+    showH.id = 'pc-locker-showcase-h';
+    showBox.append(showH, el('p', 'pc-locker-sub', 'Three favourites for your trainer card.'), slots);
+    const left = el('div', 'pc-buddy-col');
+    left.append(buddyBox, showBox);
+    out.push(lockerSection('buddy', 'Buddy', 'Shows on your trainer card, beside your name, on the leaderboard, and in Poké TD and Relic Song.', left, picker));
+
+    // Titles, hats, note skins and other looks: a two-column grid of compact cards. Each shows what's unlocked as
+    // tiles of one size, and folds whatever is still locked into one chip.
+    const titleOn = p.equipped.title || '';
+    const titleHas = items.titles.filter(t => t.have), hatHas = items.hats.filter(h => h.have);
+    const titles = lockerSection('titles', 'Titles', 'Shows on your trainer card.', tileRow(
+      tile({ art: titleArt(true), name: 'No title', on: !titleOn || !titleHas.some(t => t.id === titleOn), onPick: () => commit(equip(readWallet(), 'title', '')) }),
+      ...titleHas.map(t => tile({ art: titleArt(true), name: t.name, on: titleOn === t.id, onPick: () => commit(equip(readWallet(), 'title', t.id)) })),
+      lockedChip(items.titles.filter(t => !t.have))));
+    const hatOn = p.equipped.hat || '';
+    const hats = lockerSection('hats', 'Hats', 'Worn by your buddy, here and beside your name.', tileRow(
+      tile({ art: hatArt(true), name: 'No hat', on: !hatOn || !hatHas.some(h => h.id === hatOn), onPick: () => commit(equip(readWallet(), 'hat', '')) }),
+      ...hatHas.map(h => tile({ art: hatArt(true), name: h.name, on: hatOn === h.id, onPick: () => commit(equip(readWallet(), 'hat', h.id)) })),
+      lockedChip(items.hats.filter(h => !h.have))));
+    const noteOn = noteSkinOf(p);
+    const notes = lockerSection('notes', 'Note skins', 'The notes you hit in Relic Song.', tileRow(
+      ...items.notes.filter(s => s.have).map(s => tile({ art: noteArt(s.id), name: s.name, on: noteOn === s.id, onPick: () => commit(equip(readWallet(), 'note', s.id)) })),
+      lockedChip(items.notes.filter(s => !s.have))));
+    const looks = lockerSection('looks', 'Other looks', 'Poké Idle\'s special editions. They\'re worn in Poké Idle\'s box, so switch them there.', tileRow(
+      ...items.looks.filter(l => l.have).map(l => tile({ art: lookArt(l), name: l.name, on: false, action: 'In Poké Idle ›', label: 'Open Poké Idle to wear ' + l.name, onPick: e => openGame('poke-idle', null, e.currentTarget) })),
+      lockedChip(items.looks.filter(l => !l.have))));
+    const cosmetics = el('div', 'pc-locker-grid');
+    cosmetics.append(titles, hats, notes, looks);
+    out.push(cosmetics);
     return out;
   }
 
