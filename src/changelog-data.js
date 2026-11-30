@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1164,
+  "count": 1165,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"8171c65b","date":"2026-11-30","author":"Claude","subject":"Relic Song: Sinnoh, the fourth region"},
+  {"sha":"011f0449","date":"2026-11-29","author":"Daniel Lowe","subject":"feat: add Thornfjord campaign and endless leaderboards","pr":409},
   {"sha":"36fb27b8","date":"2026-11-29","author":"Daniel Lowe","subject":"Support Other write-in poll choices","pr":408},
   {"sha":"8a0dc4f3","date":"2026-11-29","author":"Claude","subject":"Relic Song: Hoenn, the third region"},
   {"sha":"6bf69c2c","date":"2026-11-29","author":"Claude","subject":"Relic Song: Johto, the second region"},
