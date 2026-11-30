@@ -1,4 +1,5 @@
 .bored-chat-toggle {font:inherit; color:inherit; background:transparent; border:1px solid currentColor; border-radius:3px; padding:.35rem .6rem; cursor:pointer; font-size:.85rem}
+.bored-chat-toggle[disabled] {opacity:.5; cursor:default}
 .bored-chat[hidden],.bored-chat [hidden],.bored-chat-toggle[hidden] {display:none!important}
 .bored-chat {position:fixed; z-index:500; right:1rem; top:4rem; bottom:1rem; width:min(23rem,calc(100vw - 2rem)); max-height:38rem; display:flex; flex-direction:column; background:var(--paper,#f5f2ea); color:var(--ink,#242019); border:1px solid currentColor; border-radius:4px; box-shadow:0 8px 24px #0003; padding:.85rem; box-sizing:border-box; font:inherit; gap:.55rem}
 .bored-chat-header,.bored-chat-meta,#bored-chat-form,#bored-chat-reply,#bored-chat-admin {display:flex; align-items:center; gap:.5rem}
