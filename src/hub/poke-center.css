@@ -290,7 +290,7 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-col-got.t1{border-color:color-mix(in srgb,var(--pc-doku) 55%,var(--rule))}
 .pc-col-got.t2{border-color:color-mix(in srgb,var(--pc-roulette) 60%,var(--rule))}
 .pc-col-got.t3{border-color:var(--pc-gacha);box-shadow:inset 0 0 0 1px var(--pc-gacha)}
-.pc-col-got img{height:52px;object-fit:none}
+.pc-col-got{min-height:96px;justify-content:flex-end}
 .pc-col-got-tag{font:10px var(--mono);color:var(--dim)}
 /* The Full Dex: filters, the grid and the detail panel beside it. */
 .pc-col-dex{display:grid;gap:12px;padding:20px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}

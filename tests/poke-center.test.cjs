@@ -67,3 +67,30 @@ test('secrets: a found secret that would name a hidden track stays folded until 
   assert.equal(after.name, 'Seven');
   assert.equal(after.at, 1000, 'a date the save recorded is kept');
 });
+
+test('quests: the board keeps Poké TD\'s missions and rewards, adds Pokédoku\'s dailies, and only the login is claimed', async () => {
+  const { questRows, QUEST_TABS } = await load('hub/poke-center-collection.js');
+  const { DOKU, DOKU_MODES } = await load('hub/rewards.js');
+  const { DAILY_REWARD, WEEKLY_REWARD } = await load('hub/td.js');
+  const { STARTER_MISSIONS } = await load('hub/gacha.js');
+  const p = {
+    active: true, doku: { done: { doku: true, inverse: false, shiny: false } },
+    gachaState: { login: false, missions: { pull: true } },
+    td: { daily: [{ id: 'clear', label: 'Clear any stage', done: true }, { id: 'star3', label: '3-star a stage', done: false }], dailyAll: false,
+      weekly: [{ id: 'boss5', label: 'Beat the boss', done: false, have: 2, need: 5 }], weeklyAll: false },
+    trophyList: [{ id: 'doku-first', game: 'pokedoku', name: 'Pokédoku: first daily', tier: 'S', have: 1, need: 1, done: true }]
+  };
+  const rows = questRows(p);
+  for (const r of rows) assert.ok(QUEST_TABS.some(([id]) => id === r.group), r.id);
+  const doku = rows.filter(r => r.game === 'pokedoku' && r.group === 'daily');
+  assert.equal(doku.length, DOKU_MODES.length);
+  assert.ok(doku.every(r => JSON.stringify(r.reward) === JSON.stringify(DOKU.daily)), 'no new rewards for Pokédoku rows');
+  assert.deepEqual(rows.find(r => r.id === 'td-clear').reward, DAILY_REWARD);
+  assert.deepEqual(rows.find(r => r.id === 'wk-boss5').reward, WEEKLY_REWARD);
+  assert.equal(rows.find(r => r.id === 'wk-boss5').game, 'poke-idle', 'the boss mission goes to Poké Idle');
+  assert.equal(rows.filter(r => r.group === 'starter').length, STARTER_MISSIONS.length);
+  assert.deepEqual(rows.filter(r => r.claim).map(r => r.id), ['login']);
+  // Every row that isn't done has a game to go to.
+  assert.ok(rows.every(r => r.game));
+  assert.ok(!questRows({ ...p, gachaState: { ...p.gachaState, login: true } }).some(r => r.claim));
+});
