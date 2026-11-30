@@ -10,6 +10,7 @@
 //   spend:ms:<day>:<mode>:<token>   the bet: a negative chips grant, x = { m, b }
 //   ms:win:<day>:<mode>:<token>     the payout (bet + profit), written once
 // A bet with no win entry is a loss. <day> is the Detroit day of the bet.
+//   ms:secret:<name>                a Poké Center secret, once, no grant: radio (the Team Thaw ad), bare (Hard, no items)
 // The cap is the casino's, shared with Shotgun Roulette: casinoDailyNet (src/hub/casino.js).
 import { readWallet, writeWallet, mergeWallet, walletBalance, spendFrom, grantOnce } from './rewards.js';
 import { dailyDate } from '../daily.js';
@@ -115,6 +116,20 @@ export async function magmaBoard(mode) {
 
 // A win is only paid for a bet this bridge placed in this page session, once,
 // and no sooner than minGameMs after it. `claims` answers the table's claim buttons.
+/**
+ * Magma Storm's Poké Center secrets: ms:secret:<name>, written once with its time and no grant (cosmetic).
+ * 'radio' is the Team Thaw ad on the old radio; 'bare' a Quick Play Hard win with no item used.
+ */
+export function markMagmaSecret(name, onChange = () => {}) {
+  if (name !== 'radio' && name !== 'bare') return false;
+  const wallet = readWallet(), id = 'ms:secret:' + name;
+  if (wallet.entries[id]) return true;
+  wallet.entries[id] = { at: Math.floor(Date.now() / 1000) };
+  writeWallet(wallet);
+  try { onChange(); } catch {}
+  return true;
+}
+
 export function createMagmaBridge({ onChange = () => {}, claims = null, log = (...args) => console.log(...args) } = {}) {
   const open = new Map();
   const chips = () => walletBalance(readWallet()).chips || 0;
@@ -163,6 +178,8 @@ export function createMagmaBridge({ onChange = () => {}, claims = null, log = (.
               writeWallet(paid.wallet);
               try { onChange(); } catch {}
               ({ payout, profit, capped } = paid);
+              // A Hard win with no item used: Bare Hands, a Poké Center secret (src/hub/secrets.js). Cosmetic.
+              if (bet.mode === 'hard' && data.items === 0) markMagmaSecret('bare', onChange);
               // The main board, built from the profit just paid (the frame's snapshot can't be read).
               if (profit > 0) {
                 try { recordBest('magma-storm', { slug: 'magma-storm', profit, won: true, real: true, finished: true }); }
@@ -177,6 +194,11 @@ export function createMagmaBridge({ onChange = () => {}, claims = null, log = (.
           .catch(error => log('Magma Storm: score not posted.', error.message));
         return { ok: !reason, reason, payout, profit, capped, streak: streak.current, best: streak.best, ...status() };
       }
+
+      // A secret the Poké Center lists (src/hub/secrets.js). The frame can only name the radio; Bare Hands is
+      // recorded above, by the hub, when it pays a Hard win.
+      case 'secret':
+        return data.name === 'radio' ? { ok: markMagmaSecret('radio', onChange) } : { ok: false, reason: 'op' };
 
       // The menu's last door (Quick Play or Story), kept here because the sandboxed frame has no storage.
       case 'menu': {
