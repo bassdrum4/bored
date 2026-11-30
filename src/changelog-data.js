@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1199,
+  "count": 1200,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1bae16ef","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: opponent names, the watcher, a 3D chair"},
   {"sha":"66bacacf","date":"2026-11-30","author":"bassdrum4","subject":"Read Krillion's daily answers from the public mirror"},
   {"sha":"1318cee6","date":"2026-11-30","author":"Codebuff","subject":"Resume a saved Duck Life 3 duck instead of replaying the intro."},
   {"sha":"86158410","date":"2026-11-30","author":"Codebuff","subject":"Show the Duck Life launcher on its card and only claim progress the games wrote."},
