@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1204,
+  "count": 1205,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,7 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
   {"sha":"1447a8ec","date":"2026-11-30","author":"bassdrum4","subject":"Squaretato: item cards say when another copy stops paying off"},
+  {"sha":"253067ae","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: single player in the 3D room"},
   {"sha":"d4071601","date":"2026-11-30","author":"Claude","subject":"Poké Idle wiki: each group once, in a fixed order"},
   {"sha":"5611c059","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette: a real 3D chair, and one item line per side per load"},
   {"sha":"1bae16ef","date":"2026-11-30","author":"Claude","subject":"Shotgun Roulette Story: opponent names, the watcher, a 3D chair"},
