@@ -198,14 +198,6 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-secret-date{font:11px var(--mono);color:var(--dim);white-space:nowrap}
 
 /* Locker. */
-.pc-locker-section{padding:22px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface)}
-.pc-locker-section>.pc-choice-hint{margin:-4px 0 14px}
-#pc-locker-buddy{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.6fr);column-gap:28px;align-items:start}
-#pc-locker-buddy>.pc-panel-head{grid-column:1/-1}
-.pc-buddy-now{display:flex;gap:18px;align-items:flex-start}
-.pc-buddy-now-text{min-width:0}
-.pc-buddy-now-name{font:400 24px/1.2 var(--display);margin-bottom:10px}
-.pc-looks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .pc-look{padding:5px 10px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);color:var(--ink);font:11px/1.4 var(--mono);cursor:pointer}
 .pc-look:hover{border-color:var(--ink)}
 .pc-look.on{border-color:var(--red);background:var(--red);color:var(--paper)}
@@ -213,7 +205,6 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-picker{display:grid;gap:10px;min-width:0}
 .pc-search{width:100%;padding:8px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--surface-soft);color:var(--ink);font:13px var(--mono)}
 .pc-search:focus-visible{outline:2px solid var(--red);outline-offset:1px}
-.pc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px;max-height:240px;overflow:auto;padding:4px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-soft)}
 .pc-cell{position:relative;display:grid;place-items:center;height:52px;padding:0;border:1px solid transparent;border-radius:8px;background:none;cursor:pointer}
 .pc-cell:hover{background:var(--surface-sunk)}
 .pc-cell.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
@@ -226,7 +217,6 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-equip{padding:7px 14px;border:1px solid var(--ink);border-radius:8px;background:var(--ink);color:var(--paper);font:12px var(--mono);cursor:pointer}
 .pc-equip:hover:not(:disabled){background:var(--red);border-color:var(--red)}
 .pc-equip:disabled{background:none;color:var(--dim);border-color:var(--rule);cursor:default}
-.pc-show-edit .pc-show-slot{padding:14px 8px 12px}
 .pc-show-x{padding:3px 10px;border:1px solid var(--rule);border-radius:6px;background:none;color:var(--dim);font:11px var(--mono);cursor:pointer}
 .pc-show-x:hover{color:var(--red);border-color:var(--red)}
 .pc-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
@@ -246,8 +236,6 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-title-art.dark{color:var(--ink)}
 .pc-hat-art{position:relative;width:22px;height:15px;margin-top:4px;background:var(--bp-gold);border-radius:1px 1px 0 0}
 .pc-hat-art i{position:absolute;left:-7px;right:-7px;bottom:-3px;height:3px;background:var(--bp-gold)}
-#pc-locker-hats .pc-choice:first-child .pc-hat-art{background:none;border:1.5px dashed var(--dim)}
-#pc-locker-hats .pc-choice:first-child .pc-hat-art i{display:none}
 /* Relic Song's note heads, after relic-song.html's .nt .head: a single note and one that lands with others. */
 .pc-note{display:grid;gap:5px}
 .pc-note i{display:block;width:34px;height:9px;border-radius:4px;background:linear-gradient(#f4f6fb,#c8cfdc);box-shadow:0 0 0 1px rgba(0,0,0,.18)}
@@ -257,6 +245,71 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-note-crown i{height:12px;border-radius:0;box-shadow:none;background:linear-gradient(#f2f4f8,#9ca3b0);clip-path:polygon(0 100%,0 30%,12% 62%,25% 10%,38% 62%,50% 0,62% 62%,75% 10%,88% 62%,100% 30%,100% 100%)}
 .pc-note-crown i.dbl{background:linear-gradient(#f4d873,#c89a2e)}
 .pc-note-locked i{background:var(--rule);box-shadow:none}
+
+/* Locker. One heading per section with a plain line under it; the buddy large on the left and the picker wide on the
+   right; then the cosmetics as a two-column grid of compact cards, unlocked things as same-size tiles and anything
+   still locked folded into one chip. */
+.pc-locker-section{padding:22px 24px 24px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);min-width:0}
+.pc-locker-h{font:400 24px/1.2 var(--display)}
+.pc-locker-sub{margin:4px 0 18px;font-size:14px;line-height:1.45;color:var(--dim)}
+.pc-picked .pc-locker-sub{margin:0}
+#pc-locker-buddy{display:grid;grid-template-columns:260px minmax(0,1fr);column-gap:32px;align-items:start}
+#pc-locker-buddy>.pc-locker-h,#pc-locker-buddy>.pc-locker-sub{grid-column:1/-1}
+.pc-buddy-now{display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 16px 20px;border:1px solid var(--rule);border-radius:14px;background:var(--surface-soft);text-align:center}
+.pc-buddy-now-text{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}
+.pc-buddy-now-name{font:400 26px/1.15 var(--display);overflow-wrap:anywhere}
+.pc-buddy-now-types{display:flex;gap:6px;justify-content:center}
+.pc-looks{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.pc-picker-tools{display:flex;align-items:center;gap:14px}
+.pc-picker-tools .pc-search{flex:1}
+.pc-picker-count{flex:none;font-size:14px;color:var(--dim)}
+.pc-type-filter{display:flex;flex-wrap:wrap;gap:6px}
+.pc-type-pick{display:inline-flex;align-items:center;padding:2px;border:1px solid transparent;border-radius:6px;background:none;color:var(--ink);font:11px/1.5 var(--mono);cursor:pointer}
+.pc-type-pick:not(:has(.pc-type)){padding:2px 9px;border-color:var(--rule)}
+.pc-type-pick:hover{border-color:var(--rule)}
+.pc-type-pick.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pc-type-pick:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.pc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:460px;overflow:auto;padding:8px;border:1px solid var(--rule);border-radius:12px;background:var(--surface-soft)}
+.pc-grid .pc-cell{height:64px}
+.pc-col-grid .pc-cell{height:56px}
+/* Showcase: three sprite frames. */
+.pc-buddy-col{display:grid;gap:18px;min-width:0}
+.pc-show-box{padding:18px 14px 14px;border:1px solid var(--rule);border-radius:14px}
+.pc-show-h{font:400 20px/1.2 var(--display)}
+.pc-show-box .pc-locker-sub{margin:2px 0 12px;font-size:13px}
+.pc-show-frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pc-show-frame{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-height:118px;padding:10px 4px 8px;border-radius:12px;min-width:0}
+.pc-show-frame.filled{border:1px solid var(--rule);background:var(--surface-soft)}
+.pc-show-frame.empty{border:1.5px dashed var(--rule);background:none;color:var(--dim);font:inherit;cursor:pointer}
+.pc-show-frame.empty:hover{border-color:var(--red);color:var(--red)}
+.pc-show-frame.empty:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.pc-show-frame .pc-show-name{font:12.5px/1.25 Georgia,"Times New Roman",serif;white-space:normal;text-align:center}
+.pc-show-frame .pc-show-x{margin-top:auto;padding:2px 8px;font-size:10.5px}
+.pc-show-frame.empty .pc-show-name{color:inherit}
+.pc-show-plus{position:relative;flex:none;width:56px;height:56px;border:1.5px dashed currentColor;border-radius:50%;opacity:.7}
+.pc-show-plus::before,.pc-show-plus::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;transform:translate(-50%,-50%)}
+.pc-show-plus::before{width:16px;height:2px}
+.pc-show-plus::after{width:2px;height:16px}
+/* The cosmetics. */
+.pc-locker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:stretch}
+.pc-tile-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pc-tile-pick{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;width:136px;min-height:136px;padding:14px 10px 12px;border:1px solid var(--rule);border-radius:12px;
+  background:var(--surface-soft);color:var(--ink);font:inherit;text-align:center;cursor:pointer;transition:border-color .12s}
+.pc-tile-pick:hover:not(:disabled){border-color:var(--ink)}
+.pc-tile-pick:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.pc-tile-pick .pc-choice-name{font-size:14px;line-height:1.25}
+.pc-tile-state{margin-top:auto;font:11px var(--mono);color:var(--dim)}
+.pc-tile-pick.on{border-color:var(--red);background:var(--red);color:var(--paper);cursor:default}
+.pc-tile-pick.on .pc-tile-state{color:var(--paper);opacity:.85}
+.pc-tile-pick.on .pc-choice-art{border-color:transparent}
+.pc-tile-check{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--paper)}
+.pc-tile-check::after{content:"";position:absolute;left:5px;top:5px;width:7px;height:4px;border:2px solid var(--red);border-top:0;border-right:0;transform:rotate(-45deg)}
+.pc-locked-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px dashed var(--rule);border-radius:999px;color:var(--dim);font-size:13px;cursor:help}
+.pc-locked-chip::before{content:"";width:9px;height:7px;margin-top:3px;border:1.5px solid currentColor;border-radius:1px;box-shadow:0 -4px 0 -1.5px var(--surface),0 -5px 0 -1.5px currentColor}
+.pc-locked-chip:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+/* "No hat": an empty dashed outline where a hat would sit. */
+#pc-locker-hats .pc-tile-pick:first-child .pc-hat-art{background:none;border:1.5px dashed currentColor;opacity:.6}
+#pc-locker-hats .pc-tile-pick:first-child .pc-hat-art i{display:none}
 
 /* Collection and Quests: sub-tabs, as small labels under the main ones. */
 .pc-subtabs{display:flex;flex-wrap:wrap;gap:6px}
@@ -352,6 +405,7 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
   .pc-col-dexwrap,.pc-col-machine{grid-template-columns:minmax(0,1fr)}
   .pc-quest{grid-template-columns:minmax(0,1fr) 120px;row-gap:6px}
   #pc-locker-buddy{grid-template-columns:minmax(0,1fr);row-gap:18px}
+  .pc-locker-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:700px){
   .pc-tiles{grid-template-columns:minmax(0,1fr)}
