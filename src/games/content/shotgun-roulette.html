@@ -325,8 +325,17 @@
   /* The chair beside the table in Story: empty, frosted, no hat. */
   .schair { position: absolute; left: 34px; top: 372px; width: 112px; height: 170px; z-index: 3; border: 0; background: none; padding: 0; cursor: default }
   .schair[hidden] { display: none }
-  .schair { left: 18px; top: 352px; width: 128px; height: 192px }
-  .schair canvas { display: block; width: 128px; height: 192px; image-rendering: pixelated }
+  .schair .back { position: absolute; left: 22px; top: 52px; width: 68px; height: 74px; border: 3px solid #4a3a2e; border-bottom: 0; border-radius: 6px 6px 0 0; background: #2a201a }
+  .schair .seat { position: absolute; left: 14px; top: 122px; width: 84px; height: 12px; background: #4a3a2e; border-radius: 2px }
+  .schair .legs { position: absolute; left: 20px; top: 134px; width: 72px; height: 34px; border-left: 5px solid #3a2c22; border-right: 5px solid #3a2c22 }
+  .schair .frost { position: absolute; left: 26px; top: 56px; width: 40px; height: 5px; background: #bfb38c; opacity: .55; box-shadow: 8px 14px 0 -1px #bfb38c88, 22px 34px 0 -1px #bfb38c66 }
+  .schair .frost.b { left: 18px; top: 120px; width: 60px; height: 3px; box-shadow: none; opacity: .5 }
+  /* The 3D chair: a 112x124 render scaled 8/3, like the 480x270 room, standing on the floor left of the table. */
+  .chair3d { position: absolute; left: 58px; top: 266px; width: 299px; height: 331px; image-rendering: pixelated; pointer-events: none }
+  .chair3d[hidden] { display: none }
+  body.chair3d-on .schair, body.chair3d-on .pchair { visibility: hidden }
+  body.chair3d-hot { cursor: pointer }
+  body.chair3d-on .pnote { top: 236px }
   /* Destiny Bond's thread: faint, drifting, the same dusty purple as the haze. */
   .thread, .thread svg { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2 }
   .thread[hidden] { display: none }
@@ -606,8 +615,10 @@
     </svg>
 
     <div class="dealer away" id="dealer"><img id="dealer-img" alt="Giratina" width="84" height="84"></div>
-    <!-- Story's chair: empty and frosted, no hat. -->
-    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><canvas id="schair-art" width="64" height="96"></canvas></button>
+    <!-- The empty chair in 3D (Story, and Quick Play with Penguin's hat): drawn by CHAIR below, behind the table's edge. -->
+    <canvas class="chair3d" id="chair3d" width="112" height="124" aria-hidden="true" hidden></canvas>
+    <!-- Story's chair: empty and frosted, no hat (shown only when the 3D chair can't draw). -->
+    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="frost"></span><span class="frost b"></span></button>
     <!-- Destiny Bond: a faint thread from Dusknoir to your seat while it sits on 1 HP. -->
     <div class="thread" id="thread" aria-hidden="true" hidden><svg viewBox="0 0 1280 720"><path id="thread-path" d="M560 190 C 470 300, 380 330, 330 470 S 250 640, 200 720"/></svg></div>
     <!-- Prof Penguin's chair and hat (placeholder art in CSS, see .pchair) -->
@@ -1397,16 +1408,16 @@ function give(i, key) {
   g.s[i].items[box] = key;
   return true;
 }
-// Each draw is either given or lost, never both, and a full side is reported
-// once: "Giratina's side is full, Potion is lost."
+// Each draw is either given or lost, never both. One short line per side per load, as in multiplayer:
+// "You: Eject Button, Eject Button, Thunder Wave." and "Giratina: Potion; Scope Lens lost, side full."
 function deal(i, count) {
   const got = [], lost = [];
   for (let k = 0; k < count; k++) {
     const key = pickItem(g.s[i].items, !!(g.cfg && g.cfg.noPotion));
     (give(i, key) ? got : lost).push(ITEMS[key].name);
   }
-  if (got.length) log((i === YOU ? "You get " : FN() + " gets ") + got.join(" and ") + ".");
-  if (lost.length) log((i === YOU ? "Your" : FN() + "'s") + " side is full, " + lost.join(" and ") + (lost.length > 1 ? " are" : " is") + " lost.");
+  if (got.length || lost.length) log((i === YOU ? "You" : FN()) + ": " + got.join(", ") +
+    (lost.length ? (got.length ? "; " : "") + lost.join(", ") + " lost, side full" : "") + ".");
 }
 function reload() {
   // Every load starts on your turn, even one that an Eject Button emptied mid-turn.
@@ -4008,6 +4019,219 @@ function showPenguinChair() {
 }
 showPenguinChair();
 
+/* ── The empty chair in 3D ─────────────────────────────────────────────────
+   One old wooden chair, built with the multiplayer room's Three.js (the same vendored r149), its Lambert wood
+   and its light: the room's dim red ambient and a warm spill from the table lamp up and to the right. It is
+   drawn at 112x124 into a render target and put through the room's post pass (the palette, a 4x4 Bayer dither,
+   grain), with two pale frost tones added; its alpha is dithered too, so it stands in the scene with no fringe.
+   Story shows it empty and frosted; Quick Play shows it with Prof Penguin's top hat on the seat once Poké Idle
+   sets the hat flag. The CSS chairs (#schair, #pchair) stay as the fallback with no WebGL, and as the
+   state: whichever of them is shown is what this draws. A click that hits the chair (a raycast) does what
+   clicking that chair does. */
+const CHAIR = { ok: false, mode: null };
+{
+  const W = 112, H = 124;
+  const PAL = ["070505", "140b0b", "24110f", "3a1a17", "55251f", "2a1d14", "45311f", "6b4a30",
+               "2c2f1a", "464a28", "6a6c3c", "8f8a60", "bfb38c", "d8ccaa", "24152e", "4a2d5e", "9fb2bc", "d4e2e8"];
+  let T = null, renderer, rt, scene, cam, post, postScene, postCam, chair, hat, starting = null;
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const loadThree = () => new Promise(resolve => {
+    if (window.THREE) return resolve(window.THREE);
+    const tag = document.createElement("script");
+    tag.src = CONTENT_DIR + "shotgun-roulette/vendor/three.min.js";
+    tag.onload = () => resolve(window.THREE || null);
+    tag.onerror = () => resolve(null);
+    document.head.appendChild(tag);
+  });
+  const crisp = t => { t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false; return t; };
+  function tex(w, h, draw) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    return crisp(new T.CanvasTexture(c));
+  }
+  // Old wood: dark grain, worn lighter where hands went, a few knots.
+  const grain = frost => tex(32, 32, (g, w, h) => {
+    g.fillStyle = "#6b4a30"; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y++) { g.globalAlpha = .25 + rnd() * .35; g.fillStyle = rnd() < .5 ? "#45311f" : "#7a5638"; g.fillRect(0, y, w, 1); }
+    g.globalAlpha = .6; g.fillStyle = "#2a1d14";
+    for (let k = 0; k < 3; k++) g.fillRect(rnd() * w, rnd() * h, 2, 2);
+    g.globalAlpha = 1;
+    // Frost: pale bluish-white specks, thickest toward the middle of the seat.
+    if (frost) for (let k = 0; k < 70; k++) {
+      const x = w / 2 + (rnd() - .5) * w * (.4 + rnd() * .6), y = h / 2 + (rnd() - .5) * h * (.4 + rnd() * .6);
+      g.globalAlpha = .55 + rnd() * .45; g.fillStyle = rnd() < .6 ? "#d4e2e8" : "#9fb2bc"; g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    }
+    g.globalAlpha = 1;
+  });
+
+  function build() {
+    scene = new T.Scene();
+    cam = new T.PerspectiveCamera(34, W / H, 0.05, 20);
+    // From the player's seat: a little above the chair's back, looking down at it across the floor.
+    cam.position.set(0.55, 1.42, 2.75);
+    cam.lookAt(0.02, 0.5, 0);
+    scene.add(new T.AmbientLight(0x6a4a44, 0.75));
+    // The table lamp's spill, from up and to the right (the table side); the far side of the chair stays dark.
+    const spill = new T.SpotLight(0xffd6a0, 2.9, 9, 0.75, 0.7, 1);
+    spill.position.set(2.6, 2.9, 0.9);
+    spill.target.position.set(0, 0.35, 0);
+    scene.add(spill, spill.target);
+    const fill = new T.PointLight(0x9a7aa8, 0.35, 6, 1); fill.position.set(-1.5, 1.2, -1.5); scene.add(fill);
+
+    const lam = o => new T.MeshLambertMaterial(o);
+    const wood = lam({ map: grain(false) }), worn = lam({ map: grain(false), color: 0x8a7e70 }), seatMat = lam({ map: grain(true) });
+    chair = new T.Group();
+    const part = (w, h, d, mat, x, y, z, rx = 0, rz = 0) => {
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); m.rotation.x = rx; m.rotation.z = rz; chair.add(m); return m;
+    };
+    // Real proportions (metres): seat 0.46 up, about 2/3 of the table's height; 0.44 square; back to 0.95.
+    const L = 0.058, S = 0.2, top = 0.46;
+    part(L, top - 0.03, L, wood, -S, (top - 0.03) / 2, -S);
+    part(L, top - 0.03, L, wood, S, (top - 0.03) / 2, -S);
+    part(L, top - 0.03, L, wood, -S, (top - 0.03) / 2, S);
+    // One leg is short: it was mended once and it wasn't done well. The chair leans onto it.
+    part(L, top - 0.06, L, worn, S, (top - 0.06) / 2, S, 0, 0.04);
+    part(0.48, 0.045, 0.46, seatMat, 0, top - 0.012, 0);
+    // A stretcher between the front legs, cracked through.
+    part(0.36, 0.02, 0.02, worn, 0, 0.14, S, 0, 0.06);
+    // The back, at -z: two posts, a top rail and two slats, the lower one split and hanging.
+    part(L, 0.52, L, wood, -S, top + 0.24, -S - 0.01, -0.09);
+    part(L, 0.52, L, wood, S, top + 0.24, -S - 0.01, -0.09);
+    part(0.46, 0.07, 0.03, worn, 0, top + 0.46, -S - 0.05, -0.09);
+    part(0.4, 0.06, 0.03, wood, 0, top + 0.3, -S - 0.035, -0.09);
+    part(0.22, 0.06, 0.03, wood, -0.09, top + 0.15, -S - 0.025, -0.09, 0.22);
+    // The seat's frost, standing a hair above it so the specks catch the light.
+    chair.rotation.z = 0.025;
+    // Pushed out from the table to sit down: its front toward the table (+x), turned ~30 degrees toward me.
+    chair.rotation.y = Math.PI / 2 - Math.PI / 6;
+    scene.add(chair);
+
+    // Prof Penguin's top hat, set on the seat: a crown, a purple band, a brim, a little frost on the brim.
+    hat = new T.Group();
+    const black = lam({ color: 0x3a302c }), band = lam({ color: 0x8a5aa8 });
+    const crown = new T.Mesh(new T.CylinderGeometry(0.1, 0.105, 0.21, 10), black); crown.position.y = 0.12; hat.add(crown);
+    const ring = new T.Mesh(new T.CylinderGeometry(0.108, 0.108, 0.045, 10), band); ring.position.y = 0.04; hat.add(ring);
+    const brim = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.018, 12), lam({ map: tex(16, 16, (g, w, h) => {
+      g.fillStyle = "#3a302c"; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 14; k++) { g.fillStyle = rnd() < .5 ? "#d4e2e8" : "#9fb2bc"; g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1); }
+    }) }));
+    brim.position.y = 0.009; hat.add(brim);
+    hat.position.set(0.03, top + 0.006, 0.04);
+    hat.rotation.set(0, 0.5, -0.04);
+    chair.add(hat);
+
+    // A soft shadow on the floor, pushed away from the lamp; its edge dithers out with the alpha below.
+    const blot = new T.Mesh(new T.PlaneGeometry(0.9, 0.7), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(32, 32, (g, w, h) => {
+      const r = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
+      r.addColorStop(0, "rgba(7,5,5,.85)"); r.addColorStop(1, "rgba(7,5,5,0)");
+      g.fillStyle = r; g.fillRect(0, 0, w, h);
+    }) }));
+    blot.rotation.x = -Math.PI / 2; blot.position.set(-0.14, 0.002, -0.08);
+    scene.add(blot);
+
+    rt = new T.WebGLRenderTarget(W, H, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+    post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+      uniforms: { tScene: { value: rt.texture }, uRes: { value: new T.Vector2(W, H) },
+                  uPal: { value: PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: [
+        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec2 uRes; varying vec2 vUv;",
+        "float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }",
+        "float bayer(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }",
+        "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
+        "void main(){",
+        "  vec2 px = floor(vUv * uRes);",
+        "  vec4 src = texture2D(tScene, vUv);",
+        "  float a = src.a + (bayer(px) - 0.5) * 0.7;",
+        "  if (a < 0.5) { gl_FragColor = vec4(0.0); return; }",
+        "  vec3 c = src.rgb / max(src.a, 0.001);",
+        "  c += (hash(px) - 0.5) * 0.045;",
+        "  c += (bayer(px) - 0.5) * 0.1;",
+        "  vec3 best = uPal[0]; float bd = 99.0;",
+        "  for (int i = 0; i < 18; i++) {",
+        "    vec3 e = (c - uPal[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
+        "    if (dd < bd) { bd = dd; best = uPal[i]; }",
+        "  }",
+        "  gl_FragColor = vec4(best, 1.0);",
+        "}"
+      ].join("\n"),
+      depthTest: false, depthWrite: false
+    }));
+    post.frustumCulled = false;
+    postScene = new T.Scene(); postScene.add(post);
+    postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  function draw() {
+    if (!CHAIR.ok) return;
+    hat.visible = CHAIR.mode === "hat";
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(null);
+    renderer.clear();
+    renderer.render(postScene, postCam);
+  }
+  async function start() {
+    T = await loadThree();
+    if (!T) return false;
+    try {
+      const canvas = $("#chair3d");
+      renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      build();
+      CHAIR.ok = true;
+      return true;
+    } catch (error) {
+      console.log("Shotgun Roulette: the 3D chair is off.", error);
+      return false;
+    }
+  }
+  // Which chair the CSS says is out, if any: the story's (no hat) or Penguin's (with the hat).
+  async function sync() {
+    const mode = !$("#schair").hidden ? "story" : !$("#pchair").hidden ? "hat" : null;
+    CHAIR.mode = mode;
+    if (mode && !CHAIR.ok) { starting = starting || start(); await starting; }
+    const on = CHAIR.ok && !!CHAIR.mode;
+    $("#chair3d").hidden = !on;
+    document.body.classList.toggle("chair3d-on", on);
+    if (on) draw();
+  }
+  CHAIR.sync = sync;
+  new MutationObserver(() => sync()).observe($("#schair"), { attributes: true, attributeFilter: ["hidden"] });
+  new MutationObserver(() => sync()).observe($("#pchair"), { attributes: true, attributeFilter: ["hidden"] });
+
+  // The hitbox is the chair itself: a ray from the pointer through the 3D scene.
+  const ray = { caster: null, at: null };
+  function hits(event) {
+    if (!CHAIR.ok || !CHAIR.mode || $("#chair3d").hidden) return false;
+    const box = $("#chair3d").getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+    ray.caster = ray.caster || new T.Raycaster();
+    ray.at = ray.at || new T.Vector2();
+    ray.at.set(x * 2 - 1, 1 - y * 2);
+    ray.caster.setFromCamera(ray.at, cam);
+    return ray.caster.intersectObject(chair, true).length > 0;
+  }
+  // Only while nothing sits over the chair (a panel, the caption, a scene) does it take the click.
+  const free = event => { const top = document.elementFromPoint(event.clientX, event.clientY); return !top || top === $("#scene") || $("#scene").contains(top) && !top.closest(".table, button, .rules-paper, .log, .hud, .caption, .thread, .don-panel"); };
+  addEventListener("pointermove", event => document.body.classList.toggle("chair3d-hot", free(event) && hits(event)), { passive: true });
+  addEventListener("click", event => {
+    if (!free(event) || !hits(event)) return;
+    event.stopPropagation();
+    (CHAIR.mode === "story" ? $("#schair") : $("#pchair")).click();
+  }, true);
+  CHAIR.hits = hits;
+  window.__chair = CHAIR;
+  CHAIR.draw = draw;
+  sync();
+}
+
 /* ── Story's scenes ───────────────────────────────────────────────────────
    Every scene is drawn at 480x270 on a work canvas, then put through the
    same pass as the 3D room: each pixel takes a 4x4 Bayer offset, a heavy
@@ -4820,80 +5044,6 @@ function storyTable(k) {
   $("#watcher-img").src = SPRITE_DIR + "487.png";
   watcher.hidden = k === 3 || k === "don";
 }
-// Story's empty chair: a few boxes in perspective, flat-shaded by the lamp over the table (up and to the
-// right), then snapped to a wood palette through a 4x4 Bayer dither at 64x96 and scaled 2x without
-// smoothing, so it sits in the room like the table does. Frost on the top rail and the front of the seat.
-function drawStoryChair() {
-  const canvas = $("#schair-art"), W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d");
-  const box = (x0, x1, y0, y1, z0, z1, tone) => ({ x0, x1, y0, y1, z0, z1, tone });
-  const L = .06, parts = [];
-  // Seat front faces the table (+x); the back stands on the far side (-x).
-  for (const [x, z] of [[-.46, -.46], [.46, -.46], [-.46, .46], [.46, .46]]) parts.push(box(x - L, x + L, 0, .9, z - L, z + L, 0));
-  parts.push(box(-.52, .52, .9, 1.02, -.52, .52, 1));
-  for (const z of [-.46, .46]) parts.push(box(-.52, -.4, 1.02, 2.05, z - L, z + L, 0));
-  parts.push(box(-.52, -.4, 1.78, 2.02, -.5, .5, 1));
-  parts.push(box(-.5, -.42, 1.4, 1.52, -.46, .46, 0));
-  parts.push(box(-.53, -.39, 2.02, 2.06, -.4, .3, 2));   // frost on the top rail
-  parts.push(box(-.3, .2, 1.02, 1.035, -.2, .3, 2));     // and a patch on the seat
-  const yaw = -.62, pitch = .36, dist = 6.2, scale = 34, cx = W / 2 + 2, cy = H - 10;
-  // Camera space: +z away from the camera, which sits above the chair looking down by `pitch`.
-  const turn = ([x, y, z]) => {
-    const x1 = x * Math.cos(yaw) - z * Math.sin(yaw), z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
-    return [x1, y * Math.cos(pitch) + z1 * Math.sin(pitch), -y * Math.sin(pitch) + z1 * Math.cos(pitch)];
-  };
-  const view = point => {
-    const [x, y, z] = turn(point), k = dist / (dist + z);
-    return [cx + x * scale * k, cy - y * scale * k, z];
-  };
-  const light = [.55, .75, -.37];
-  const faces = [];
-  for (const b of parts) {
-    const P = (i, j, k) => [i ? b.x1 : b.x0, j ? b.y1 : b.y0, k ? b.z1 : b.z0];
-    const sides = [
-      [[1, 0, 0], [P(1,0,0), P(1,1,0), P(1,1,1), P(1,0,1)]], [[-1, 0, 0], [P(0,0,0), P(0,0,1), P(0,1,1), P(0,1,0)]],
-      [[0, 1, 0], [P(0,1,0), P(0,1,1), P(1,1,1), P(1,1,0)]], [[0, -1, 0], [P(0,0,0), P(1,0,0), P(1,0,1), P(0,0,1)]],
-      [[0, 0, 1], [P(0,0,1), P(1,0,1), P(1,1,1), P(0,1,1)]], [[0, 0, -1], [P(0,0,0), P(0,1,0), P(1,1,0), P(1,0,0)]]
-    ];
-    for (const [n, pts] of sides) {
-      const v = pts.map(view), mid = pts.reduce((m, q) => [m[0] + q[0] / 4, m[1] + q[1] / 4, m[2] + q[2] / 4], [0, 0, 0]);
-      // Keep the faces that point toward the camera (at z = -dist in camera space).
-      const nc = turn(n), mc = turn(mid);
-      if (nc[0] * mc[0] + nc[1] * mc[1] + nc[2] * (mc[2] + dist) >= 0) continue;
-      const lit = Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
-      faces.push({ v, depth: v.reduce((sum, q) => sum + q[2], 0) / 4, lit, tone: b.tone });
-    }
-  }
-  ctx.clearRect(0, 0, W, H);
-  // A soft shadow on the floor, pushed away from the lamp.
-  ctx.fillStyle = "rgba(0,0,0,.55)";
-  ctx.beginPath();
-  [[-.7, -.6], [.55, -.6], [.55, .6], [-.7, .6]].map(([x, z]) => view([x - .25, 0, z + .1])).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-  ctx.fill();
-  faces.sort((a, b) => b.depth - a.depth);
-  const base = [[112, 86, 62], [134, 104, 76], [214, 206, 170]];
-  for (const f of faces) {
-    const k = f.tone === 2 ? .7 + .3 * f.lit : .38 + .78 * f.lit, c = base[f.tone].map(v => Math.round(v * k));
-    ctx.fillStyle = "rgb(" + c + ")";
-    ctx.beginPath();
-    f.v.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-    ctx.closePath();
-    ctx.fill();
-  }
-  // Snap every opaque pixel to the room's wood and frost tones through the Bayer matrix.
-  const pal = [[24, 17, 13], [48, 36, 28], [72, 55, 42], [98, 75, 56], [126, 98, 72], [150, 120, 88], [191, 179, 140], [222, 214, 182]];
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v / 16 - .5) * 30);
-  const img = ctx.getImageData(0, 0, W, H), d = img.data;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = (y * W + x) * 4;
-    if (d[i + 3] < 200) continue;
-    const n = bayer[((y & 3) << 2) | (x & 3)];
-    let best = pal[0], gap = Infinity;
-    for (const p of pal) { const e = (d[i] + n - p[0]) ** 2 + (d[i + 1] + n - p[1]) ** 2 + (d[i + 2] + n - p[2]) ** 2; if (e < gap) { gap = e; best = p; } }
-    d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-}
-try { drawStoryChair(); } catch (error) { console.log("Shotgun Roulette: the story chair did not draw.", error); }
 function storyClear() {
   document.body.classList.remove("story");
   for (const id of ["#watcher", "#schair", "#rules-paper", "#tracker", "#thread", "#caption", "#don-panel", "#don-bank", "#rules-sheet"]) $(id).hidden = true;
@@ -4941,8 +5091,19 @@ async function storyStart(fresh) {
     await storySave(save);
   }
   ST.save = save;
+  ST.tableChair = save.sec ? 3 : 0;
   return ladder();
 }
+
+// The chair at the table answers too: three clicks in a run and the seat is yours, as at the contract.
+$("#schair").onclick = () => {
+  if (!ST.save || !document.body.classList.contains("story")) return;
+  const k = ST.tableChair || 0;
+  if (k >= 3) return;
+  ST.tableChair = k + 1;
+  speak(CHAIR_LINES[k], 2400);
+  if (ST.tableChair >= 3) ST.save.sec = 1;
+};
 
 async function ladder() {
   const save = ST.save;

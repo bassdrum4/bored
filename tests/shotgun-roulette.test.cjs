@@ -370,12 +370,30 @@ test('Story: the lobby, a stage table with its pieces, and leaving it', async t 
     giratina: [...document.querySelectorAll('#hud button, #info, #log, #round-label')].some(node => /Giratina/.test(node.textContent)),
     seen: (() => { const r = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
       return r.width > f.width * 2 && getComputedStyle(document.querySelector('#watcher img')).opacity > 0.3; })(),
-    drawn: (() => { const c = document.querySelector('#schair-art'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] === 255) n++; return n > 400; })()
+    // The 3D chair when WebGL is up (the CSS chair stays hidden under it), the CSS chair when it isn't; either way one chair.
+    drawn: (() => { const on = document.body.classList.contains('chair3d-on'), css = getComputedStyle(document.querySelector('#schair')).visibility === 'visible';
+      return on !== css && on === !document.querySelector('#chair3d').hidden; })(),
+    items: [...document.querySelectorAll('#log p')].some(p => /^(You|Dusknoir): [A-Z][^:]*\.$/.test(p.textContent))
   }));
   assert.deepEqual(table, { body: true, tracker: true, now: 2, chair: true, hat: false, foe: table.foe, watcher: true, label: 'Dusknoir',
-    shoot: 'Shoot Dusknoir', giratina: false, seen: true, drawn: true });
+    shoot: 'Shoot Dusknoir', giratina: false, seen: true, drawn: true, items: true });
   assert.match(table.foe, /477\.png$/);
+  // The chair's hitbox is the 3D chair: find a point on it and click; the story chair answers.
+  await page.waitForFunction(() => window.__chair && (window.__chair.ok || document.body.classList.contains('story')));
+  const spot = await page.evaluate(() => {
+    if (!window.__chair.ok) return null;
+    const r = document.querySelector('#chair3d').getBoundingClientRect();
+    for (let fy = 0.3; fy < 0.9; fy += 0.04) for (let fx = 0.15; fx < 0.85; fx += 0.04) {
+      const e = { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
+      if (window.__chair.hits(e) && document.elementFromPoint(e.clientX, e.clientY).closest('#scene') && !document.elementFromPoint(e.clientX, e.clientY).closest('.table, button')) return [e.clientX, e.clientY];
+    }
+    return 'miss';
+  });
+  assert.notEqual(spot, 'miss', 'the 3D chair can be hit');
+  if (spot) {
+    await page.mouse.click(spot[0], spot[1]);
+    assert.match(await page.$eval('#caption', n => n.hidden ? '' : n.textContent), /SEAT IS TAKEN/);
+  }
   await page.click('#leave');
   const back = await page.evaluate(() => ({ lobby: !document.querySelector('#lobby').hidden, story: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden }));
   assert.deepEqual(back, { lobby: true, story: false, tracker: false });
