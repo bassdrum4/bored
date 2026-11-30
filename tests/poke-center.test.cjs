@@ -34,7 +34,8 @@ test('secrets: one list, ids unique, every game a Poké Center game, and hints n
   for (const s of SECRETS) {
     assert.ok(POKEMON_GAMES.includes(s.game), s.id);
     assert.ok(s.name && s.about && s.hint && typeof s.found === 'function', s.id);
-    assert.ok(!s.hint.toLowerCase().includes(s.name.toLowerCase()), s.id + ': the hint names it');
+    // The Thaw grunt's hint is its name on purpose: the line itself is the clue, not how to find him.
+    if (s.id !== 'td-thaw-grunt') assert.ok(!s.hint.toLowerCase().includes(s.name.toLowerCase()), s.id + ': the hint names it');
   }
 });
 
@@ -93,4 +94,79 @@ test('quests: the board keeps Poké TD\'s missions and rewards, adds Pokédoku\'
   // Every row that isn't done has a game to go to.
   assert.ok(rows.every(r => r.game));
   assert.ok(!questRows({ ...p, gachaState: { ...p.gachaState, login: true } }).some(r => r.claim));
+});
+
+// The secrets added for Pokédoku, Poké TD, Magma Storm and Shotgun Roulette's Story: each found() reads one record.
+const findOf = async id => (await load('hub/secrets.js')).SECRETS.find(s => s.id === id).found;
+const base = over => ({ cleared: {}, idleAch: {}, penguin: {}, relicBadges: {}, idleTower: 0, entries: {}, dokuDays: [], dokuSecrets: {}, ...over });
+
+test('secrets: Pokédoku\'s Ice board and PENGUIN board come from its own save, dated', async () => {
+  for (const [id, key] of [['doku-long-freeze', 'freeze'], ['doku-penguin', 'penguin']]) {
+    const found = await findOf(id);
+    assert.equal(found(base()), false, id);
+    assert.equal(found(base({ dokuSecrets: { [key]: 1700000000000 } })), 1700000000000, id);
+  }
+});
+
+test('secrets: Who Wrote the List needs seven days in a row, and is dated on the seventh', async () => {
+  const { dailyRun } = await load('hub/secrets.js');
+  const found = await findOf('doku-the-list');
+  const days = n => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10));
+  assert.equal(found(base({ dokuDays: days(6) })), false);
+  assert.equal(found(base({ dokuDays: days(7) })), Date.parse('2026-11-07T12:00:00Z'));
+  const gap = days(8).filter(d => d !== '2026-11-04');
+  assert.equal(dailyRun(gap), false, 'a missed day breaks the run');
+  assert.equal(dailyRun(['2026-11-01', ...days(7), '2026-11-03']), Date.parse('2026-11-07T12:00:00Z'), 'repeats and order do not matter');
+});
+
+test('secrets: Poké TD\'s Meowth and one-type clears are read from its battles; a loss or a short team does not count', async () => {
+  const { oneType } = await load('hub/secrets.js');
+  const meowth = await findOf('td-blasting-off'), mono = await findOf('td-one-type');
+  const run = (s, tm, at = 1700000000) => ({ at, x: { st: '1-1', s, tm, d: '2026-11-01' } });
+  assert.equal(meowth(base({ entries: { 'td:run:a': run(0, [52, 1]) } })), false, 'a loss');
+  assert.equal(meowth(base({ entries: { 'td:run:a': run(2, [52, 1]), 'td:run:b': run(3, [52], 1600000000) } })), 1600000000 * 1000, 'the earliest clear');
+  const water = [7, 8, 9, 54, 55, 60, 61, 62];        // all share Water
+  assert.equal(oneType(water), true);
+  assert.equal(oneType(water.slice(0, 7)), false, 'eight slots');
+  assert.equal(oneType([...water.slice(0, 7), 25]), false, 'Pikachu breaks it');
+  assert.equal(mono(base({ entries: { 'td:run:a': run(1, water) } })), 1700000000 * 1000);
+  assert.equal(mono(base({ entries: { 'td:run:a': run(0, water) } })), false);
+  const thaw = await findOf('td-thaw-grunt');
+  assert.equal(thaw(base({ entries: { 'pg:secret:thaw': { at: 1700000000 } } })), 1700000000 * 1000);
+});
+
+test('secrets: Shotgun Roulette\'s Story endings and a 16x cash-out are read from the ledger', async () => {
+  const at = { at: 1700000000 };
+  assert.equal((await findOf('roulette-seat-taken'))(base({ entries: { 'sr:story:end:secret': at } })), 1700000000 * 1000);
+  assert.equal((await findOf('roulette-seat-taken'))(base({ entries: { 'sr:story:end:win': at } })), false);
+  assert.equal((await findOf('roulette-never-fell'))(base({ entries: { 'sr:story:end:nofall': at } })), 1700000000 * 1000);
+  const house = await findOf('roulette-house-loses');
+  assert.equal(house(base({ entries: { 'srd:win:2026-11-01:abcdef': { at: 1700000000, x: { r: 3 } } } })), false, '8x is not 16x');
+  assert.equal(house(base({ entries: { 'srd:win:2026-11-01:abcdef': { at: 1700000000, x: { r: 4 } } } })), 1700000000 * 1000);
+});
+
+test('secrets: Magma Storm\'s endings, radio and Bare Hands are read from the ledger', async () => {
+  const at = { at: 1700000000 };
+  for (const [id, key] of [['magma-batch-0001', 'ms:story:end:secret'], ['magma-keeper', 'ms:story:end:stay'],
+    ['magma-paid-programming', 'ms:secret:radio'], ['magma-bare-hands', 'ms:secret:bare']]) {
+    const found = await findOf(id);
+    assert.equal(found(base()), false, id);
+    assert.equal(found(base({ entries: { [key]: at } })), 1700000000 * 1000, id);
+  }
+  // The win ending alone is not the secret one.
+  assert.equal((await findOf('magma-batch-0001'))(base({ entries: { 'ms:story:end:win': at } })), false);
+});
+
+test('secrets: Magma Storm records its two secrets once, only those two names, with no grant', async () => {
+  const { markMagmaSecret } = await load('hub/magma.js');
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const { readWallet, walletBalance } = await load('hub/rewards.js');
+  const before = JSON.stringify(walletBalance(readWallet()));
+  assert.equal(markMagmaSecret('tokens'), false);
+  assert.equal(markMagmaSecret('radio'), true);
+  const first = readWallet().entries['ms:secret:radio'];
+  assert.equal(markMagmaSecret('radio'), true);
+  assert.deepEqual(readWallet().entries['ms:secret:radio'], first, 'kept once');
+  assert.equal(JSON.stringify(walletBalance(readWallet())), before, 'no currency moves');
 });
