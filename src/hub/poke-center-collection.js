@@ -127,8 +127,24 @@ export function createCollection(ui) {
 
   /* ── Collection ── */
 
+  const dustNoticeKey = 'bored.poke-center.dust-note';
+  const dustDay = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  function dustNotice(cs) {
+    const r = cs.rates;
+    if (!r?.soon || v.dustNote === r.switchDay) return null;
+    try {
+      if (localStorage.getItem(dustNoticeKey) === r.switchDay || JSON.parse(localStorage.getItem('bored.poke-gacha.ui') || '{}').dustNote === r.switchDay) return null;
+    } catch {}
+    const box = el('section', 'pc-col-msg'); box.id = 'pc-dust-notice'; box.setAttribute('role', 'status');
+    box.append(el('h3', '', 'Dust rates are changing on ' + dustDay(r.switchDay)),
+      el('p', '', 'Dust spare copies now to get the old rate. Existing dust and owned Pok?mon stay unchanged.'),
+      el('p', '', 'Per tier (Common / Rare / Epic / Legendary): dust per pull ' + r.now.pullDust.join(' / ') + ' ? ' + r.next.pullDust.join(' / ') + '; spare copy ' + r.now.extra.join(' / ') + ' ? ' + r.next.extra.join(' / ') + '; buy price ' + r.now.price.join(' / ') + ' ? ' + r.next.price.join(' / ') + '.'),
+      el('p', '', fmt(cs.extras) + ' spare copies currently worth ' + fmt(cs.extraDust) + ' dust.'));
+    const dismiss = button('pc-go', 'Got it', () => { v.dustNote = r.switchDay; try { localStorage.setItem(dustNoticeKey, r.switchDay); } catch {} ui.render(); });
+    dismiss.id = 'pc-dust-dismiss'; box.append(dismiss); return box;
+  }
   function machine(cs) {
-    const R = COLLECTOR;
+    const R = cs.rates?.now || COLLECTOR;
     const box = el('section', 'pc-col-machine');
     box.setAttribute('aria-labelledby', 'pc-col-machine-h');
     const head = el('div', 'pc-panel-head');
@@ -283,7 +299,7 @@ export function createCollection(ui) {
     box.setAttribute('aria-live', 'polite');
     const n = v.at;
     if (!n) { box.append(el('p', 'pc-choice-hint', 'Pick a Pokémon.')); return box; }
-    const R = COLLECTOR, own = cs.owned.includes(n), shiny = cs.shiny.includes(n), tier = colTier(n), m = mon(n), price = R.price[tier];
+    const R = cs.rates?.now || COLLECTOR, own = cs.owned.includes(n), shiny = cs.shiny.includes(n), tier = colTier(n), m = mon(n), price = R.price[tier];
     const pic = el('div', 'pc-col-pic');
     pic.append(cellSprite(n, { shiny, dark: !own, room: 120 }));
     const name = el('h3', '', own ? m.name : '???');
@@ -332,7 +348,7 @@ export function createCollection(ui) {
     return box;
   }
   function shopPane(cs) {
-    const R = COLLECTOR, sh = R.shards, left = cs.shop.shardsLeft;
+    const R = cs.rates?.now || COLLECTOR, sh = R.shards, left = cs.shop.shardsLeft;
     const box = el('section', 'pc-col-shop');
     box.setAttribute('aria-label', 'Dust shop');
     const row = (title, about, b) => { const r = el('div', 'pc-choice'); const t = el('div', 'pc-choice-text'); t.append(el('p', 'pc-choice-name', title), el('p', 'pc-choice-hint', about)); r.append(t, b); return r; };
@@ -347,6 +363,7 @@ export function createCollection(ui) {
       row('Buy all cheap missing', 'Every missing Common, then Rare, while your ' + fmt(cs.dust) + ' dust lasts.', cheap),
       row('Dust all extras', cs.extras + ' extra ' + (cs.extras === 1 ? 'copy' : 'copies') + '. One of each always stays.', extras),
       row(sh.shards + ' shards', 'For SP skins in Poké TD\'s Shop. ' + left + ' of ' + sh.perWeek + ' left this week.', shards));
+    if (cs.rates?.soon) { const banner = el('p', 'pc-col-msg', 'New dust rates on ' + dustDay(cs.rates.switchDay) + '. Dust spare copies now for the old rate.'); banner.id = 'pc-dust-banner'; box.append(banner); }
     box.append(grid);
     return box;
   }
@@ -383,7 +400,8 @@ export function createCollection(ui) {
     const t = button('pc-go', 'Trades are in Poké TD ›', null, 'Open Poké TD for trades');
     t.onclick = () => ui.openGame('poke-gacha', null, t);
     trades.append(t);
-    return [machine(cs), ...(msg ? [msg] : []), ...(lastPull() ? [lastPull()] : []), sub, pane, trades];
+    const notice = dustNotice(cs);
+    return [...(notice ? [notice] : []), machine(cs), ...(msg ? [msg] : []), ...(lastPull() ? [lastPull()] : []), sub, pane, trades];
   }
 
   /* ── Quests ── */

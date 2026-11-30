@@ -2077,7 +2077,7 @@ test('Collector trades: post an offer, accept one, cancel yours, and the history
     const w = JSON.parse(parent.localStorage.getItem('bored.wallet')); const now = Math.floor(Date.now() / 1000);
     w.entries['test:dust'] = { at: now, g: { dust: 500 } };
     w.entries['spend:col:test'] = { at: now, g: { chips: -900 }, x: { cp: [[1, 1], [1, 0], [7, 1]], n: 0, d: '2026-11-01' } };
-    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; refreshTop();
+    parent.localStorage.setItem('bored.wallet', JSON.stringify(w)); tipsSeen.collector = true; pref.dustNote = G.collector.state().rates.switchDay; refreshTop();
     const db = { offers: [{ id: 41, handle: 'misty', give: 4, want: 7, tier: 0, fee: 5, for_handle: null, mine: false }], history: [], posted: [] };
     window.__db = db;
     G.trades = { rules: { fees: [5, 15, 30, 75] }, signedIn: () => true,
@@ -2124,6 +2124,33 @@ test('the Collector and Quests tabs show no tutorial now that they are links', a
     await key(tab, k); await pause(300);
     assert.equal(await game.evaluate(() => tutor ? tutor.id : null), null, 'tab ' + k);
   }
+  assert.deepEqual(errors, []);
+});
+
+test('the moved Collector shows current dust rates and a dismissible notice until the switch', async t => {
+  const { tab, game, errors } = await openWithMons(t);
+  await tab.evaluate(() => {
+    const RealDate = Date;
+    window.__testDay = '2026-12-01T17:00:00Z';
+    window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [window.__testDay])); } };
+    localStorage.removeItem('bored.poke-center.dust-note');
+    const pref = JSON.parse(localStorage.getItem('bored.poke-gacha.ui') || '{}'); delete pref.dustNote;
+    localStorage.setItem('bored.poke-gacha.ui', JSON.stringify(pref));
+  });
+  await game.evaluate(() => { tipsSeen.collector = true; refreshTop(); });
+  await key(tab, '9'); await key(tab, 'Enter');
+  await tab.waitForSelector('#pc-dust-notice');
+  assert.match(await tab.$eval('#pc-dust-notice', n => n.textContent), /December 3/);
+  await tab.click('#pc-dust-dismiss');
+  await tab.waitForFunction(() => !document.querySelector('#pc-dust-notice'));
+  assert.equal(await tab.evaluate(() => localStorage.getItem('bored.poke-center.dust-note')), '2026-12-03');
+  await tab.click('#pc-col-pane-shop');
+  assert.match(await tab.$eval('#pc-dust-banner', n => n.textContent), /December 3/);
+  assert.equal(await tab.$('#pc-dust-notice'), null);
+  await tab.evaluate(() => { window.__testDay = '2026-12-03T17:00:00Z'; });
+  await tab.click('#pc-col-pane-dex'); await tab.click('#pc-col-pane-shop');
+  assert.equal(await tab.$('#pc-dust-banner'), null);
+  assert.equal(await tab.$('#pc-dust-notice'), null);
   assert.deepEqual(errors, []);
 });
 

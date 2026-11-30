@@ -20,6 +20,23 @@ test('all allowlisted games have a narrow scope and unknown/shared changes fail 
   assert.deepEqual(classify(['src/games/content/pokedoku/sprites/shiny/1.png']), {full:false,games:['poke-gacha','poke-idle','pokedoku']});
   assert.deepEqual(classify(['src/games/content/shotgun-roulette.html','src/games/content/relic-song.html']), {full:false,games:['relic-song','shotgun-roulette']});
   for (const file of ['src/main.js','src/games/catalog.js','sql/relic-song.sql','sql/shotgun-roulette-mp.sql','scripts/test-scoped-games.mjs','scripts/ci-scope.mjs','scripts/relic-song-untrusted.mjs','tests/shotgun-roulette-untrusted.test.cjs','.github/workflows/ci.yml','tests/together-browser.test.cjs','src/games/content/relic-song-charts/script.js']) assert.equal(classify(['src/games/content/relic-song.html',file]).full,true,file);
+  for (const [file, game] of Object.entries({
+    'docs/shotgun-roulette/story/01-lobby.png':'shotgun-roulette',
+    'docs/screenshots/poke-center-v2/home.jpg':'poke-center',
+    'docs/screenshots/poke-center-collection/quests.jpg':'poke-center',
+    'docs/magma-storm/02-menu.png':'magma-storm',
+    'docs/relic-song/design.md':'relic-song',
+    'src/hub/roulette.js':'shotgun-roulette',
+    'src/hub/poke-center-collection.js':'poke-center',
+    'src/hub/poke-center.css':'poke-center',
+    'src/hub/locker.js':'poke-center',
+    'src/hub/secrets.js':'poke-center',
+    'src/games/content/magma-storm.html':'magma-storm',
+    'src/hub/magma.js':'magma-storm',
+    'tests/magma-storm.test.cjs':'magma-storm',
+    'tests/poke-center.test.cjs':'poke-center'
+  })) assert.deepEqual(classify([file]), {full:false,games:[game]},file);
+  for (const file of ['docs/magma-storm/evil.js','docs/screenshots/unknown/pic.png','src/hub/casino.js','src/hub/scores.js','src/hub/navigation.js','src/hub/rewards.js','sql/shotgun_roulette_story.sql','sql/magma_storm.sql','src/games/score-rules.json','package.json']) assert.equal(classify([file]).full,true,file);
   assert.equal(classify([]).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'push'}).full,true);
   assert.equal(detect({GITHUB_EVENT_NAME:'pull_request',CI_BASE_SHA:'wrong'}).full,true);
