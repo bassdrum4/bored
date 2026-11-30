@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1225,
+  "count": 1226,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"6144d6e5","date":"2026-11-30","author":"bassdrum4","subject":"Say less on the new games"},
   {"sha":"644b2c95","date":"2026-11-30","author":"bassdrum4","subject":"Give the five new games real previews and comparable boards"},
   {"sha":"e6986903","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: one pilot per Bored account, and idle tabs write nothing"},
   {"sha":"0d87e25a","date":"2026-11-30","author":"bassdrum4","subject":"Remove Snow Rider"},
