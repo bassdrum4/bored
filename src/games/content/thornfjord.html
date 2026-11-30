@@ -2996,7 +2996,6 @@ function withLoading(name,fn){loading=true;$('loadName').textContent=name||'';$(
     setTimeout(()=>{loading=false;$('ovLoad').style.display='none';},rest);}));}
 function setModeUI(){const rv=!!(G&&G.rival);$('armyTab').style.display=rv?'':'none';$('hireTab').textContent=rv?'Crew':'Workers';if(!rv&&tab==='army'){tab='farm';for(const x of $('tabs').children)x.classList.toggle('on',x.dataset.tab==='farm');}}
 function startLevel(li,endless){
-  
   const cm=li===VF.CUSTOM_ID?curCustom:null;if(cm)VF.setCustomMap(cm.rows,cm.name);
   withLoading(cm?cm.name:endless?'Endless':VF.levelDef(li).name,()=>{
   const rv=li>=VF.RIVAL_BASE;G=VF.newGame(li,endless,(Date.now()&0x7fffffff)|1,rv?{}:(SAVE.perks||{}),endless?eDiff():rv?rDiff():undefined);setModeUI();if(cm){G.customMap=cm.rows.slice();G.customName=cm.name;G.customId=cm.id;}
@@ -3770,7 +3769,6 @@ $('btnEndMenu').onclick=()=>{G=null;openMenu();};
 
 function onGameOver(){
   ended=true;const s=G.stats;
-  
   if(G.endless){
     const days=G.day-1,dk=G.diff||'normal';let best;if(G.level===VF.CUSTOM_ID){const cm=(SAVE.maps||[]).find(m=>m.id===G.customId);if(cm){cm.bestD=cm.bestD||{};cm.bestD[dk]=Math.max(cm.bestD[dk]||0,days);best=cm.bestD[dk];}}else{SAVE.endlessBestD=SAVE.endlessBestD||{};SAVE.endlessBestD[dk]=Math.max(SAVE.endlessBestD[dk]||0,days);if(dk==='normal')SAVE.endlessBest=Math.max(SAVE.endlessBest||0,days);best=SAVE.endlessBestD[dk];}SAVE.run=null;writeSave();
     $('endTitle').textContent='The farm has fallen';$('endStars').textContent='';
