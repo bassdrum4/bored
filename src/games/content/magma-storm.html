@@ -90,10 +90,31 @@
   .skip[hidden] { display: none }
 
   /* The menu, over the chamber with the lights down. */
-  .lobby { position: absolute; inset: 0; z-index: 10; display: grid; grid-template-columns: 1fr 360px; gap: 44px; padding: 44px 72px 20px;
+  .lobby { position: absolute; inset: 0; z-index: 10; display: block; padding: 30px 72px 20px;
            background: linear-gradient(90deg, #0a0807f6 0, #0a0807dc 62%, #0a0807f2 100%); overflow-y: auto }
   .lobby[hidden] { display: none }
-  .lobby .top { position: static; margin: -34px 0 22px; padding: 0 }
+  .lobby .top { position: static; margin: 0 0 22px; padding: 0 }
+  .menu-screen { display: grid; grid-template-columns: 1fr 360px; gap: 44px; height: calc(100% - 56px) }
+  .menu-screen[hidden], .menu-home[hidden] { display: none }
+  .title.small { font-size: 46px }
+  /* The first screen: two big doors side by side. The one you took last time is lit. */
+  .menu-home { max-width: 1000px }
+  .doors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; margin-top: 30px }
+  .door { position: relative; display: block; min-height: 250px; padding: 26px 28px 22px; text-align: left; cursor: pointer; border: 1px solid #4a2a1e;
+          border-radius: 2px; background: #1c110de8 }
+  .door:hover { border-color: var(--cream) }
+  .door.last { border: 2px solid var(--ember); padding: 25px 27px 21px }
+  .door-name { display: block; font: 700 40px/1 var(--display); letter-spacing: -.02em; color: var(--cream) }
+  .door-line { display: block; margin-top: 12px; font: 15px var(--type); letter-spacing: .14em; text-transform: uppercase; color: var(--led) }
+  .door-status { position: absolute; left: 28px; right: 28px; bottom: 22px; font-size: 15px; color: var(--dim) }
+  .door-last { position: absolute; right: 18px; top: 16px; display: none; font: 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ember) }
+  .door.last .door-last { display: block }
+  .islands.four { grid-template-columns: repeat(2, 1fr); max-width: 620px }
+  .islands.four .island { margin-top: 0 }
+  .islands.two { grid-template-columns: repeat(2, 1fr); max-width: 620px; margin-top: 18px }
+  .board-panel h2 { margin-top: 0 }
+  .menu-screen .bet-row { margin-top: 22px }
+  .lobby .islands.four .island, .lobby .islands.two .island { margin-top: 0 }
   .title { font: 700 54px/0.95 var(--display); letter-spacing: -.03em; color: var(--cream) }
   .title-sub { display: block; margin-top: 6px; font: 14px var(--type); letter-spacing: .3em; text-transform: uppercase; color: var(--led) }
   .status { max-width: 50ch; margin-top: 16px; color: var(--dim) }
@@ -118,8 +139,6 @@
   .test-pick { display: flex; gap: 14px; margin-top: 10px; font-size: 14px; color: var(--dim) }
   .test-pick label { display: flex; align-items: center; gap: 5px; cursor: pointer }
   .test-pick input { accent-color: var(--ember) }
-  .story-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; max-width: 520px }
-  .story-row .island { padding: 9px 15px 10px }
   .claims { display: flex; gap: 8px; align-items: center }
   .claims .plain.claim { border-color: var(--ember); color: var(--ember) }
   .claims .plain:disabled { opacity: .5; cursor: default }
@@ -199,22 +218,43 @@
     </div>
   </div>
 
+  <!-- The menu: a first screen with two doors (Quick Play, Story), then a screen for each. -->
   <div class="lobby" id="lobby" hidden>
-    <main>
-      <div class="top"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
-        <span>Tokens: <span class="num" id="coins">0</span></span>
-        <span class="claims" id="claims"></span></div>
-      <h1 class="title">Magma Storm</h1>
+    <div class="top lobby-top"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
+      <button class="plain" id="menu-back" type="button" hidden>&#8249; Magma Storm</button>
+      <span>Tokens: <span class="num" id="coins">0</span></span>
+      <span class="claims" id="claims"></span></div>
+
+    <section class="menu-home" id="menu-home" aria-labelledby="home-title">
+      <h1 class="title" id="home-title">Magma Storm</h1>
       <span class="title-sub">Stark Mountain &middot; the magma chamber</span>
-      <p class="status">Heatran keeps the only warm room left. Take turns spreading the fire across the cards. Keep it off your shrine; the last shrine standing wins.</p>
-      <section aria-labelledby="quick-title">
-        <h2 id="quick-title">Quick Play</h2>
+      <p class="status">Heatran keeps the only warm room left. Take turns spreading the fire across the cards. Keep it off your shrine.</p>
+      <div class="doors" role="group" aria-label="Choose a mode">
+        <button class="door" type="button" id="door-quick" data-screen="quick">
+          <span class="door-name">Quick Play</span>
+          <span class="door-line">Bet tokens. Last shrine standing.</span>
+          <span class="door-status" id="quick-status">Bets 10 to 500. 3,000-token daily limit, shared with Shotgun Roulette.</span>
+          <span class="door-last">Last played</span>
+        </button>
+        <button class="door" type="button" id="door-story" data-screen="story">
+          <span class="door-name">Story</span>
+          <span class="door-line">Four fires. One mountain.</span>
+          <span class="door-status" id="story-status">Coming soon</span>
+          <span class="door-last">Last played</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="menu-screen" id="menu-quick" hidden>
+      <main aria-labelledby="quick-title">
+        <h1 class="title small" id="quick-title">Quick Play</h1>
+        <span class="title-sub">Bet tokens. Last shrine standing.</span>
         <div class="bet-row">
           <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
           <span id="cap-line">Bets run from 10 to 500 tokens. The casino's 3,000-token daily limit on winnings is shared with Shotgun Roulette.</span>
         </div>
         <p class="lobby-note" id="lobby-note" role="status" aria-live="polite">Test Game is free and needs no tokens.</p>
-        <div class="islands" role="group" aria-labelledby="quick-title">
+        <div class="islands four" role="group" aria-labelledby="quick-title">
           <button class="island normal" type="button" data-mode="normal">
             <span class="name">Heatran</span><span class="level">Normal</span><span class="pays">A win pays 1.8 times your bet</span>
           </button>
@@ -231,29 +271,47 @@
               <label><input type="radio" name="test-mode" value="hard"> Hard</label>
             </div>
           </div>
+          <button class="island later" type="button" id="mp-open" disabled>
+            <span class="name">Multiplayer</span><span class="level">Coming soon</span><span class="pays">1v1, live. No tokens. Just for fun.</span>
+          </button>
         </div>
+      </main>
+      <section class="board-panel" aria-labelledby="qb-title">
+        <h2 id="qb-title">Leaderboard</h2>
+        <div class="tabs" role="tablist" aria-label="Quick Play leaderboard">
+          <button class="tab" type="button" role="tab" data-board="normal" aria-selected="true">Normal</button>
+          <button class="tab" type="button" role="tab" data-board="hard" aria-selected="false">Hard</button>
+          <button class="tab" type="button" role="tab" data-board="multiplayer" aria-selected="false">Multiplayer</button>
+        </div>
+        <div class="board-rows"></div>
+        <p class="empty"></p>
       </section>
-      <section aria-labelledby="story-title">
-        <h2 id="story-title">Story</h2>
-        <div class="story-row">
+    </div>
+
+    <div class="menu-screen" id="menu-story" hidden>
+      <main aria-labelledby="story-title">
+        <h1 class="title small" id="story-title">Story</h1>
+        <span class="title-sub">Four fires. One mountain.</span>
+        <p class="status">The Long Freeze has buried everything but Stark Mountain. Climb in with your buddy to get warm. The deeper you go, the hotter it gets.</p>
+        <div class="islands two" role="group" aria-labelledby="story-title">
           <button class="island later" type="button" id="story-start" disabled>
-            <span class="name">Story</span><span class="level">Not open yet</span>
+            <span class="name">Stark Mountain</span><span class="level" id="story-level">Coming soon</span><span class="pays">First clear pays up to 1,500 tokens</span>
           </button>
           <button class="island later" type="button" id="double-start" disabled>
-            <span class="name">Double-Down</span><span class="level">Locked</span>
+            <span class="name">Double-Down</span><span class="level" id="double-level">Coming soon</span><span class="pays">Clear Story once to open</span>
           </button>
         </div>
+      </main>
+      <section class="board-panel" aria-labelledby="sb-title">
+        <h2 id="sb-title">Leaderboard</h2>
+        <div class="tabs" role="tablist" aria-label="Story leaderboard">
+          <button class="tab" type="button" role="tab" data-board="story" aria-selected="true">Fastest clear</button>
+          <button class="tab" type="button" role="tab" data-board="double" aria-selected="false">Double-Down</button>
+        </div>
+        <div class="board-rows"></div>
+        <p class="empty"></p>
       </section>
-    </main>
-    <section class="board-panel" aria-labelledby="lb-title">
-      <h2 id="lb-title" style="margin-top:0">Leaderboard</h2>
-      <div class="tabs" role="tablist" aria-label="Leaderboard mode">
-        <button class="tab" type="button" role="tab" id="tab-normal" aria-selected="true">Normal</button>
-        <button class="tab" type="button" role="tab" id="tab-hard" aria-selected="false">Hard</button>
-      </div>
-      <div id="board-rows"></div>
-      <p class="empty" id="board-empty">No games yet. The first one to walk out goes here.</p>
-    </section>
+    </div>
   </div>
 </div>
 <script>
@@ -338,6 +396,8 @@ function showCap(reply) {
   $("#cap-line").textContent = reply.capLeft > 0
     ? "Bets run from 10 to 500 tokens. Today the casino has you at " + shown + " net, of a 3,000-token limit shared with Shotgun Roulette."
     : "You're 3,000 tokens up at the casino today, the daily limit. Test games are still open.";
+  $("#quick-status").textContent = reply.capLeft > 0 ? "Today: " + (net > 0 ? "+" : "") + shown + " net of the 3,000 limit shared with Shotgun Roulette."
+    : "Today: at the 3,000 limit. Test games are still open.";
 }
 const CLAIM_SAY = { signin: "Sign in to claim tokens.", claimed: "Already claimed today.", balance: "The bailout is only for a balance under 10.",
   server: "The claim didn't go through. Try again in a moment." };
@@ -1709,7 +1769,7 @@ function toLobby() {
   meta = meta && { ...meta, done: true };
   g = null; armed = null; busy = false;
   $("#hud").hidden = true; $("#lobby").hidden = false; $("#result").hidden = true;
-  refreshCoins(); refreshStatus(); refreshRewards(); loadBoard(boardMode);
+  refreshCoins(); refreshStatus(); refreshRewards(); showScreen(screen);
 }
 async function leave() {
   if (!meta || meta.done) return toLobby();
@@ -1793,23 +1853,55 @@ addEventListener("keydown", event => {
 for (const b of document.querySelectorAll(".island[data-mode]")) b.onclick = () => startReal(b.dataset.mode, Math.round(Number($("#bet").value)));
 $("#test-start").onclick = () => begin(document.querySelector('input[name="test-mode"]:checked').value, true);
 $("#back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
-let boardMode = "normal";
-for (const mode of ["normal", "hard"]) $("#tab-" + mode).onclick = () => loadBoard(mode);
+/* Three screens: the first (two doors), Quick Play and Story. Each of the last two has its own board tabs.
+   Which door you took last is kept by the hub (src/hub/magma.js, "menu"); the frame has no storage of its own. */
+let screen = "home", lastDoor = null;
+const BOARD_TABS = { quick: "normal", story: "story" };
+// Boards with no games behind them yet say so, without asking the hub.
+const SOON = { multiplayer: "Multiplayer opens soon: 1v1 wins go here.", story: "Story opens soon: the fastest first clears go here.",
+               double: "Double-Down opens soon: the biggest cash-outs go here." };
+function showScreen(which) {
+  screen = which;
+  $("#menu-home").hidden = which !== "home";
+  $("#menu-quick").hidden = which !== "quick";
+  $("#menu-story").hidden = which !== "story";
+  $("#back").hidden = which !== "home";
+  $("#menu-back").hidden = which === "home";
+  if (which !== "home") loadBoard(which, BOARD_TABS[which]);
+}
+function markLast(door) {
+  lastDoor = door;
+  for (const d of ["quick", "story"]) $("#door-" + d).classList.toggle("last", d === door);
+}
+async function loadLast() {
+  const reply = await ask("menu");
+  if (reply && reply.ok && (reply.last === "quick" || reply.last === "story")) markLast(reply.last);
+}
+for (const d of ["quick", "story"]) $("#door-" + d).onclick = () => {
+  markLast(d);
+  ask("menu", { last: d });
+  showScreen(d);
+};
+$("#menu-back").onclick = () => showScreen("home");
+for (const tab of document.querySelectorAll(".menu-screen .tab")) tab.onclick = () => loadBoard(screen, tab.dataset.board);
 function inviteName(text, tier) {
   const span = el("span", "", String(text == null ? "" : text));
   if (window.__boredBadge) return window.__boredBadge(span, text, tier);
   return span;
 }
-async function loadBoard(mode) {
-  boardMode = mode;
-  for (const m of ["normal", "hard"]) $("#tab-" + m).setAttribute("aria-selected", String(m === mode));
+async function loadBoard(where, mode) {
+  BOARD_TABS[where] = mode;
+  const panel = $("#menu-" + where + " .board-panel");
+  for (const tab of panel.querySelectorAll(".tab")) tab.setAttribute("aria-selected", String(tab.dataset.board === mode));
+  const box = panel.querySelector(".board-rows"), empty = panel.querySelector(".empty");
+  box.replaceChildren();
+  if (SOON[mode]) { empty.hidden = false; empty.textContent = SOON[mode]; return; }
+  empty.hidden = false; empty.textContent = "Loading...";
   const reply = await ask("board", { mode });
   const rows = reply && reply.ok ? reply.rows : [];
-  if (boardMode !== mode) return;
-  const box = $("#board-rows");
-  box.replaceChildren();
-  $("#board-empty").hidden = rows.length > 0;
-  $("#board-empty").textContent = reply ? "No games yet. The first one to walk out goes here." : "The board opens inside Bored.";
+  if (BOARD_TABS[where] !== mode) return;
+  empty.hidden = rows.length > 0;
+  empty.textContent = reply ? "No games yet. The first one to walk out goes here." : "The board opens inside Bored.";
   if (!rows.length) return;
   const table = el("table", "board"), head = el("tr");
   head.append(el("th", "rank", "#"), el("th", "", "Player"), el("th", "n", "Net"), el("th", "n", "Streak"));
@@ -1833,7 +1925,7 @@ async function boot() {
   if (ready === true) {
     $("#loading").hidden = true;
     $("#lobby").hidden = false;
-    refreshCoins(); refreshStatus(); refreshRewards(); loadBoard("normal");
+    refreshCoins(); refreshStatus(); refreshRewards(); showScreen("home"); loadLast();
     return;
   }
   $("#loading-title").textContent = ready === "late" ? "The chamber is taking too long" : "The chamber couldn't be drawn";
@@ -1850,7 +1942,7 @@ boot();
 window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over), won: !!(g && g.over && g.winner === YOU),
   real: !!(meta && !meta.test), profit: (meta && meta.profit) || 0, flips: g ? g.s[YOU].flips : 0 });
 // For tests and the PR's screenshots: drive the table from outside.
-window.__magma = { get g() { return g; }, get meta() { return meta; }, begin, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
+window.__magma = { get g() { return g; }, get meta() { return meta; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
 }
 </script>
 </body>
