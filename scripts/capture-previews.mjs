@@ -60,6 +60,9 @@ try {
     }
     console.log('Capturing ' + slug);
     const page = await freshPage(['2048', 'memory', 'connect-four', 'wordle'].includes(slug) ? 900 : 600);
+    // Iron Tide opens on an enlistment form for a first-time visitor; give the
+    // capture a pilot so the card shows the menu and the island behind it.
+    if (slug === 'iron-tide') await page.evaluate(() => localStorage.setItem('bored.iron-tide.profile', JSON.stringify({ callsign: 'SHOT', fid: 1, wins: 0 })));
     await page.evaluate(id => openGame(id), slug);
     await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.body?.childElementCount > 0);
     const frame = await (await page.$('#frame')).contentFrame();
@@ -79,6 +82,13 @@ try {
         cpus.dispatchEvent(new Event('change'));
       }
     });
+    // Iron Tide generates the island and compiles its shaders before it drops
+    // the loading plate, which takes a few seconds under software WebGL. Shoot
+    // the menu over the live coastline rather than the loading screen.
+    if (slug === 'iron-tide') await frame.waitForFunction(() => {
+      const plate = document.querySelector('#load');
+      return !plate || plate.style.display === 'none';
+    }, { timeout: 120000 }).catch(() => {});
     if (starts[slug] && await frame.$(starts[slug])) {
       try { await frame.click(starts[slug]); } catch {}
     }
