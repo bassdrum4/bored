@@ -2180,7 +2180,7 @@ async function endGame(forfeit = false) {
   let text;
   if (game.test) text = "Test game. No tokens moved and nothing went on the board.";
   else {
-    const reply = await ask("settle", { betId: game.betId, mode: game.mode, won, forfeit }, 6000);
+    const reply = await ask("settle", { betId: game.betId, mode: game.mode, won, forfeit, items: g.s[YOU].used }, 6000);
     if (reply) showCap(reply);
     if (!reply || !reply.ok) {
       text = !won ? "Your bet of " + game.bet.toLocaleString("en-US") + " tokens is gone."
@@ -2274,13 +2274,21 @@ function describe(h) {
   if (cell.seen[YOU]) sub = "Your scope saw: " + CARD_NAME[cell.t].toLowerCase() + ". " + sub;
   return ["Ash card", sub.trim()];
 }
+// The old radio: three tries in one game and it finds a station, a Team Thaw ad (a Poké Center secret, kept by the hub).
+function radioClick() {
+  meta.radio = (meta.radio || 0) + 1;
+  if (meta.radio !== 3) { log("The radio hisses. Somewhere far above, snow."); return; }
+  log("The radio crackles into a jingle. Team Thaw.");
+  paintBox("THAW PACKS. *AVAILABLE NOW.*", "The old radio, crackling. Someone left it on.");
+  ask("secret", { name: "radio" }, 4000);
+}
 R3.onPick(h => {
   if (skipWaiter && busy) { const s = skipWaiter; skipWaiter = null; R3.skip(); s(); return; }
   if (busy) { R3.skip(); return; }
   if (!g || g.over || !meta || meta.done) return;
   if (!h) { if (armed) disarm("Put it back."); return; }
   if (h.kind === "rules") { $("#rules").hidden = false; return; }
-  if (h.kind === "radio") { log("The radio hisses. Somewhere far above, snow."); return; }
+  if (h.kind === "radio") return radioClick();
   if (h.kind === "valve") {
     if (!meta.cfg || meta.cfg.kind !== "story") return;
     // A quarter turn. It hisses. Nothing else happens.
@@ -2678,7 +2686,7 @@ window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over)
 const playFrom = (stage, vb = 0, items = []) => { story = story || { save: null, cleared: false, titles: [], buddy: null, taught: true, offline: true };
   srun = { r: newRunId(), s: stage, rv: 0, it: items, vb, tg: 1, st: { f: 0, d: 0, u: 0 } }; playStage(); };
 const ddLocal = bet => { story = { ...(story || {}), cleared: true }; dd = { betId: "offline", bet, wins: 0 }; ddGame(); };
-window.__magma = { playFrom, ddLocal, get busy() { return busy; }, get g() { return g; }, get meta() { return meta; }, get srun() { return srun; }, get dd() { return dd; }, startStory, startDoubleDown, refreshStory, get story() { return story; }, set story(v) { story = v; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
+window.__magma = { playFrom, ddLocal, radio: radioClick, get busy() { return busy; }, get g() { return g; }, get meta() { return meta; }, get srun() { return srun; }, get dd() { return dd; }, startStory, startDoubleDown, refreshStory, get story() { return story; }, set story(v) { story = v; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
 }
 </script>
 </body>

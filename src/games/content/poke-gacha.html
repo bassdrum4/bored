@@ -526,6 +526,7 @@ img.mirror { scale: -1 1 }
 /* As tall as the deploy bar and tip it covers, so neither peeks out above it. */
 /* Anchored at the bottom and as tall as its line needs, so a two-line line keeps its key. */
 #battle-talk { left: 8px; bottom: 8px; width: 624px; min-height: 62px; padding: 6px 12px; cursor: pointer; line-height: 22px }
+#battle-talk img.thaw { float: left; width: 40px; height: 40px; margin: 4px 10px 0 0; image-rendering: pixelated; cursor: help }
 /* "WAVE 2/3" over the field for a moment when a wave starts; it never takes a click. */
 #wave-banner { left: 220px; top: 44px; width: 200px; height: 44px; text-align: center; font: 400 var(--title)/30px var(--pixel); pointer-events: none }
 /* A clear's stars turn gold one by one, each with a short pop. */
@@ -3435,6 +3436,9 @@ function startBattle() {
   const stage = stageNow(), weekly = onWeekly(), mods = weekly ? riskPick() : [];
   battle = { b: T.newBattle(stage, squad, mods), stage, weekly, mods, slot: 0, cur: [0, 0], hover: null, paused: true, talk: stage.before.slice(), last: performance.now(), acc: 0, done: false, selected: null,
     fx: [], anim: {}, ghosts: [], logSeen: 0, retreated: new Set(), born: {}, fell: [], leakHp: [], clearedBefore: !weekly && (T.state().best[stage.id] || 0) > 0, total: stage.waves.reduce((n, w) => n + w[2], 0) };
+  // About one stage in 200, the grunt who opens it isn't Team Rocket's: a Team Thaw grunt, in a white coat with a
+  // melting-snowflake pin. Clicking him before his line moves on is a Poké Center secret (G.secret). Cosmetic only.
+  if (battle.talk.length && /^Grunt:/.test(battle.talk[0]) && Math.random() < 1 / 200) battle.thaw = { line: battle.talk[0] };
   const ground = T.pathsOf(stage)[0];
   battle.cur = ground[Math.floor(ground.length / 2)].slice();
   for (const u of squad) spriteFor(u.num, u.look);
@@ -3448,7 +3452,19 @@ function startBattle() {
 function battleTalk() {
   const t = battle.talk;
   $("#battle-talk").hidden = !t.length;
-  if (t.length) $("#battle-talk").replaceChildren(el("div", "", t[0]), el("div", "dim", "Enter: continue"));
+  if (!t.length) return;
+  const thaw = battle.thaw && !battle.thaw.caught && t[0] === battle.thaw.line;
+  if (!thaw) return $("#battle-talk").replaceChildren(el("div", "", t[0]), el("div", "dim", "Enter: continue"));
+  const pic = el("img", "thaw");
+  pic.src = SPRITE_DIR + "thaw-grunt.png"; pic.alt = "A grunt in a white coat"; pic.title = "That's not a Team Rocket uniform.";
+  pic.onclick = e => {
+    e.stopPropagation();
+    battle.thaw.caught = true;
+    try { if (G.secret) G.secret("thaw"); } catch {}
+    t[0] = "The grunt tugs his collar over a melting-snowflake pin and walks off. Not every grunt wears an R.";
+    battleTalk();
+  };
+  $("#battle-talk").replaceChildren(pic, el("div", "", t[0] + " Stay safe out there."), el("div", "dim", "Enter: continue"));
 }
 // One engine tick, and the effects it implies.
 function stepWithFx(bt) {
@@ -4269,6 +4285,8 @@ function endBattle() {
   // A weekly win also pays any risk milestone it reaches for the first time this week.
   const gained = ["coins", "regular", "plus", "premium", "gold", "shards"].map(k => [k, S.balance[k] - before[k]]).filter(([, n]) => n > 0);
   if (stars) bt.talk = bt.stage.after.slice();
+  // Meowth on the field for a clear: Team Rocket's most famous two get a word in.
+  if (stars && !bt.weekly && b.deployed && [...b.deployed].includes(52)) bt.talk.push("Jessie & James: Looks like Team Rocket's blasting off agaaain!");
   // The final stage's first clear: the story's ending, after the boss's last words.
   const ending = !!(stars && bt.stage.ending && !bt.weekly && !bt.clearedBefore);
   if (ending) bt.talk = bt.talk.concat(bt.stage.ending);
