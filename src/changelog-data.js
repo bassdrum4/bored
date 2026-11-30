@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1207,
+  "count": 1208,
   "newest": "2026-11-30",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"15cb8835","date":"2026-11-30","author":"bassdrum4","subject":"Guard Trackbound's campaign migration when score_rules is absent"},
   {"sha":"5690f53d","date":"2026-11-30","author":"bassdrum4","subject":"Iron Tide: the island campaign lands unscored"},
   {"sha":"0971101a","date":"2026-11-30","author":"bassdrum4","subject":"Raise Trackbound's career ceiling with the campaign, in the hub and the board"},
   {"sha":"2f214012","date":"2026-11-30","author":"bassdrum4","subject":"Trackbound: five chapters of five, ten new courses, a paper home screen"},
