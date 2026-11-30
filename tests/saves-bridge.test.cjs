@@ -225,7 +225,7 @@ test('accountChanged tells the page, and two list calls in flight share one requ
 
 test('Poké Idle gets its own game name, one slot and its own header keys; nothing else is reachable', async () => {
   const { createSavesBridge, SAVE_GAMES, cleanHeader } = await mod();
-  assert.deepEqual(Object.keys(SAVE_GAMES).sort(), ['ashcrown', 'poke-idle']);
+  assert.deepEqual(Object.keys(SAVE_GAMES).sort(), ['ashcrown', 'iron-tide', 'poke-idle']);
   assert.throws(() => createSavesBridge({ frame: { contentWindow: null }, game: 'chess' }), /No account saves for chess/);
   const w = await world('poke-idle');
   await w.send('list', {});
@@ -242,6 +242,23 @@ test('Poké Idle gets its own game name, one slot and its own header keys; nothi
   assert.equal(put.args.p_game, 'poke-idle');
   assert.deepEqual(put.args.p_header, { v: 1, at: 9, touched: 8, name: 'Bulbasaur’s party', meta: 'Pokédex 3', dex: 3, shinies: 1, badges: 2, champs: 0 }, 'Civ Lite’s keys and anything else are dropped');
   assert.deepEqual(cleanHeader({ at: 1, turn: 4, dex: 3 }), { at: 1, turn: 4 }, 'Civ Lite’s header is unchanged by default');
+});
+
+test('Iron Tide gets one slot and its own header keys, and Civ Lite’s keys never leak in', async () => {
+  const { SAVE_GAMES, cleanHeader } = await mod();
+  assert.deepEqual(SAVE_GAMES['iron-tide'].slots, ['auto']);
+  const w = await world('iron-tide');
+  await w.send('list', {});
+  assert.deepEqual(w.calls.map(c => c.args.p_game), ['iron-tide'], 'the game name comes from the hub, not the page');
+  for (const slot of ['m1', 'm8', 'auto ']) {
+    await w.send('put', { slot, header: { v: 1, at: 9 }, state: '{}', expected: 0 });
+    assert.match(w.last().error, /isn.t a save slot/, slot + ' is not Iron Tide’s');
+  }
+  await w.send('put', { slot: 'auto', header: { v: 1, at: 9, kind: 'auto', name: 'PILOT', meta: 'RECRUIT · step 2', xp: 120, caps: 3, wins: 1, th: 2, turn: 4, civ: 'china', token: 'x' }, state: '{"career":"{}"}', expected: 1 });
+  const put = w.calls[w.calls.length - 1];
+  assert.deepEqual(put.args.p_header, { v: 1, at: 9, kind: 'auto', name: 'PILOT', meta: 'RECRUIT · step 2', xp: 120, caps: 3, wins: 1, th: 2 }, 'Civ Lite’s keys and anything else are dropped');
+  assert.throws(() => cleanHeader({ name: 'x' }, 'iron-tide'), /Invalid save/, 'a save with no time is refused');
+  assert.deepEqual(cleanHeader({ at: 7, xp: 'nine' }, 'iron-tide'), { at: 7 }, 'numbers stay numbers');
 });
 
 test('after the game closes, only its parting save is taken, for a moment, and nothing is answered', async () => {

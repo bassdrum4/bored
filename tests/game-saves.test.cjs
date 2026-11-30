@@ -131,6 +131,23 @@ async function scenarios(t,env) {
     assert.equal((await list(env,B,'poke-idle')).length,0,'B sees none of A’s');
   });
 
+  await t.test('Iron Tide keeps one save, slot auto, beside the other games and apart from them',async()=>{
+    const tide={head:{v:1,at:1000,kind:'auto',name:'SHOT',meta:'RECRUIT · step 1',xp:10,caps:0,wins:0,th:1},data:'gz:TIDE',game:'iron-tide'};
+    await put(env,A,'auto',{head:header({kind:'auto'}),data:'gz:CIV'});
+    assert.equal((await put(env,A,'auto',tide)).version,1,'same slot name, another game: its own row');
+    assert.deepEqual((await list(env,A,'iron-tide')).map(r=>[r.slot,r.header.xp]),[['auto',10]]);
+    assert.deepEqual((await get(env,A,'auto','iron-tide')).data,'gz:TIDE');
+    assert.deepEqual((await list(env,A)).map(r=>r.slot),['auto'],'Civ Lite’s list has only its own');
+    for(const slot of ['m1','m8']) await refused(put(env,A,slot,tide),/violates check constraint/);
+    await refused(env.admin("insert into public.game_saves(user_id,game,slot,header,data,bytes) values($1,'iron-tide','m2','{}','x',1)",[A]),/violates check constraint/);
+    // The same version check: a device that saw nothing is told what is there.
+    assert.equal((await conflict(put(env,A,'auto',{...tide,expected:0}))).header.xp,10);
+    assert.equal((await put(env,A,'auto',{...tide,expected:1})).version,2);
+    assert.deepEqual(await del(env,A,'auto',2,'iron-tide'),{slot:'auto',deleted:true,version:2});
+    assert.deepEqual((await list(env,A)).map(r=>r.slot),['auto'],'deleting Iron Tide’s left Civ Lite’s');
+    assert.equal((await list(env,B,'iron-tide')).length,0,'B sees none of A’s');
+  });
+
   await t.test('a stale expected_version is refused with the stored header, and nothing changes',async()=>{
     const one=await put(env,A,'m1',{head:header({name:'first',at:1000}),data:'gz:one'});
     assert.equal(one.version,1);
@@ -259,4 +276,17 @@ test('the Poké Idle migration only widens the game check, adds one slot check a
   assert.match(code,/set search_path = ''/);
   assert.match(code,/revoke all on function bored_saves\.guard\(text, boolean\) from public, anon, authenticated/);
   assert.match(code,/p_game not in \('ashcrown', 'poke-idle'\)/);
+});
+
+test('the Iron Tide migration only widens the game check, adds one slot check and replaces the guard',()=>{
+  const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261130224500_iron_tide_cloud_saves.sql'),'utf8');
+  const code=sql.replace(/--.*$/gm,'');
+  assert.ok(!/\b(drop|truncate)\s+(table|schema|function)/i.test(code),'no drops of tables, schemas or functions');
+  assert.deepEqual([...code.matchAll(/drop constraint if exists (\w+)/gi)].map(m=>m[1]),['game_saves_game_check','game_saves_iron_tide_slot_check']);
+  assert.deepEqual([...code.matchAll(/alter\s+table\s+([\w.]+)/gi)].map(m=>m[1]),Array(4).fill('public.game_saves'));
+  assert.deepEqual([...code.matchAll(/create or replace function ([\w.]+)/gi)].map(m=>m[1]),['bored_saves.guard']);
+  assert.match(code,/set search_path = ''/);
+  assert.match(code,/revoke all on function bored_saves\.guard\(text, boolean\) from public, anon, authenticated/);
+  assert.match(code,/p_game not in \('ashcrown', 'poke-idle', 'iron-tide'\)/);
+  assert.match(code,/game <> 'iron-tide' or slot = 'auto'/,'Iron Tide keeps one slot');
 });

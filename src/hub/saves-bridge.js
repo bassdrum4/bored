@@ -17,6 +17,12 @@ export const SAVE_GAMES = {
     slots: ['auto', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'],
     header: { v: 'n', mv: 'n', at: 'n', kind: 's', name: 's', meta: 's', turn: 'n', seed: 'n', civ: 's', color: 's', ink: 's', era: 's' }
   },
+  // One save: the pilot, career, war map and salvage in a single snapshot. Nothing
+  // in it is a per-slot game, so the account keeps exactly one copy.
+  'iron-tide': {
+    slots: ['auto'],
+    header: { v: 'n', at: 'n', kind: 's', name: 's', meta: 's', xp: 'n', caps: 'n', wins: 'n', th: 'n' }
+  },
   // One save, played on whichever device is in front of you.
   'poke-idle': {
     slots: ['auto'],

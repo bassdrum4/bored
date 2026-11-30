@@ -4893,6 +4893,131 @@ let profile=null;try{const p=JSON.parse(store.get(PROFILE_KEY));if(p&&p.callsign
 function profileSave(){if(profile)store.set(PROFILE_KEY,JSON.stringify(profile));}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cloud={db:null,user:null,uid:null,ok:false,ro:false,status:'Checking your account…',roster:[],last:{card:'',save:''},pushT:30,busy:false,rosterOff:null};
+// ---- saves in your Bored account -------------------------------------------
+// Inside Bored the game has no account of its own: the hub's saves bridge (window.__boredSaves) keeps one copy of the
+// pilot per Bored account, in slot "auto", behind the same version check Civ Lite and Poké Idle use, so a copy from
+// another device is never replaced without asking. Standalone, or in the downloaded file, none of this runs and the
+// game's own account server is used exactly as before.
+// The account keeps a version that goes up on every write. This device remembers, per account, the version it last saw
+// and the time (bored.at) of the snapshot that matched it. bored.at moves only when the snapshot changes, so a tab left
+// open is not progress. When the account has a version this device has not seen:
+//   * this device has nothing new: the account's copy is loaded - the usual way to move between devices;
+//   * both were played: the player picks which pilot to keep.
+const BORED=(()=>{try{const b=window.__boredSaves;return b&&typeof b.call==='function'?b:null;}catch(e){return null;}})();
+const BORED_SLOT='auto',BORED_KEY='bored.iron-tide.sync.v1',BORED_AT='bored.iron-tide.at',BORED_OWNER='bored.iron-tide.owner',BORED_BACKOFF=[5,15,45,120,300];
+const bored={on:!!BORED,state:BORED?'start':'off',acct:null,row:null,note:null,at:0,text:'',busy:false,booting:false,again:false,ask:null,error:false,tries:0,conflict:false,foreign:false};
+const boredOwner=()=>{try{return store.get(BORED_OWNER)||'';}catch(e){return '';}};
+function boredClaim(){if(bored.acct)try{store.set(BORED_OWNER,bored.acct);}catch(e){}bored.foreign=false;}
+function boredNotes(){try{const a=JSON.parse(store.get(BORED_KEY)||'null');return a&&typeof a==='object'&&!Array.isArray(a)?a:{};}catch(e){return {};}}
+function boredNote(){const n=bored.acct?boredNotes()[bored.acct]:null;return n&&Number.isFinite(n.v)&&Number.isFinite(n.at)?n:null;}
+function boredSetNote(n){if(!bored.acct)return;try{const a=boredNotes();if(n)a[bored.acct]=n;else delete a[bored.acct];localStorage.setItem(BORED_KEY,JSON.stringify(a));}catch(e){}}
+const agoText=t=>{const m=Math.max(0,Math.round((Date.now()-(t||0))/60000));return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
+function boredAtLoad(){let at=0;try{at=+store.get(BORED_AT)||0;}catch(e){}bored.at=Number.isFinite(at)&&at>0?at:(profile?Date.now():0);try{if(bored.at)store.set(BORED_AT,String(bored.at));}catch(e){}bored.text=JSON.stringify(cloudSnapshot());}
+function boredTouch(){const t=JSON.stringify(cloudSnapshot());if(t!==bored.text){bored.text=t;bored.at=Date.now();try{store.set(BORED_AT,String(bored.at));}catch(e){}}return t;}
+function boredHeader(){
+ const p=profile||{},rank=RANKS[Math.max(0,Math.min(RANKS.length-1,rankOf()|0))][0];
+ return {v:1,at:bored.at,kind:'auto',name:String(p.callsign||'Pilot').slice(0,40),
+  meta:(rank+' · step '+(ladStep()+1)+' · '+(war.caps|0)+' captured').slice(0,200),
+  xp:Math.max(0,Math.round(career.xp||0)),caps:war.caps|0,wins:p.wins|0,th:war.th|0};
+}
+function boredStatus(){
+ if(!BORED)return '';
+ if(bored.state==='start')return 'Checking your Bored account…';
+ if(!bored.acct)return 'Pilot saved in this browser. Sign in to Bored and it follows you to any device.';
+ if(bored.foreign)return 'This pilot belongs to another Bored account on this browser, so it stays on this device.';
+ if(bored.ask)return 'Two different saves: choose which to keep.';
+ if(bored.conflict)return 'Another device saved this pilot. Reload to choose which to keep.';
+ if(bored.error)return 'Couldn\'t reach your Bored account. Trying again.';
+ if(!bored.row)return 'Saving your pilot to your Bored account…';
+ return 'In your Bored account, saved there '+agoText(bored.row.stamp)+'.';
+}
+function boredShow(){cloud.status=boredStatus();const el=$('su-status');if(el&&$('signup').classList.contains('on'))el.textContent=cloud.status;renderPilot();}
+function boredApply(state,head){
+ if(typeof state!=='string')return false;
+ let s=null;try{s=JSON.parse(state);}catch(e){return false;}
+ if(!s||typeof s!=='object')return false;
+ cloudRestore(s);
+ const at=head&&Number.isFinite(head.at)?head.at:bored.at;
+ bored.at=at||Date.now();try{store.set(BORED_AT,String(bored.at));}catch(e){}
+ bored.text=JSON.stringify(cloudSnapshot());
+ return true;
+}
+async function boredList(){const got=await BORED.call('list'),r=(got&&got.saves||[]).find(x=>x&&x.slot===BORED_SLOT);return r?{version:Number(r.version)||0,stamp:Number(r.stamp)||0,header:r.header&&typeof r.header==='object'?r.header:{}}:null;}
+async function boredDownload(msg){
+ const acct=bored.acct;if(!acct)return false;
+ let got=null;try{got=await BORED.call('get',{slot:BORED_SLOT});}catch(e){toast(e&&e.retry?'Couldn\'t reach your Bored account. Try again in a moment.':'That save can\'t be opened.');return false;}
+ if(bored.acct!==acct)return false;
+ if(!boredApply(got.state,got.header)){toast('The pilot in your Bored account can\'t be opened.');return false;}
+ bored.row={version:Number(got.version)||0,stamp:Number(got.stamp)||Date.now(),header:got.header||{}};
+ bored.note={v:bored.row.version,at:bored.at};boredSetNote(bored.note);
+ boredClaim();bored.ask=null;bored.conflict=false;
+ if(profile&&msg)toast(msg,6000);
+ if(profile&&$('signup').classList.contains('on'))showScreen('menu');
+ boredShow();return true;
+}
+function boredAsk(row){
+ bored.ask={row};boredShow();
+ if($('bs-here'))$('bs-here').textContent=(profile?String(profile.callsign).toUpperCase():'THIS DEVICE')+' · played '+agoText(bored.at);
+ if($('bs-there')) $('bs-there').textContent=String((row.header&&row.header.name)||'A PILOT').toUpperCase()+' · saved '+agoText(row.stamp);
+ if($('boredsync'))$('boredsync').classList.add('on');
+}
+async function boredReconcile(){
+ const acct=bored.acct;if(!acct)return;
+ let row=null;try{row=await boredList();bored.error=false;}catch(e){bored.error=!!(e&&e.retry);throw e;}
+ if(bored.acct!==acct)return;
+ bored.row=row;bored.note=boredNote();bored.ask=null;bored.state='ready';
+ // One browser, two players: a pilot another account on this device already holds never goes into this account.
+ bored.foreign=!!profile&&!!boredOwner()&&boredOwner()!==acct;
+ if(bored.foreign){if(row)await boredDownload((boredOwner()?'That pilot belongs to another Bored account; here is yours.':''));return;}
+ if(!row){if(profile)await boredPush(true);return;}
+ const note=bored.note;
+ if(note&&row.version===note.v){if(bored.at>note.at)await boredPush(true);return;}
+ if(!profile){await boredDownload('Picked up your pilot from your Bored account.');return;}
+ if(!note){boredAsk(row);return;}
+ if(bored.at<=note.at){await boredDownload('Your other device played since: here\'s that pilot.');return;}
+ boredAsk(row);
+}
+async function boredPush(force,leaving){
+ if(!BORED||!bored.acct||bored.state!=='ready'||bored.ask||bored.conflict||bored.foreign)return;
+ if(bored.busy){bored.again=true;return;}
+ const acct=bored.acct,state=boredTouch();
+ if(!force&&!leaving&&bored.note&&bored.row&&bored.row.version===bored.note.v&&bored.note.at===bored.at)return;
+ bored.busy=true;
+ try{
+  const head=boredHeader();
+  const got=await BORED.call('put',{slot:BORED_SLOT,header:head,state,expected:bored.note?bored.note.v:0,leaving:!!leaving});
+  if(bored.acct!==acct)return;
+  bored.note={v:Number(got&&got.version)||0,at:bored.at};boredSetNote(bored.note);
+  bored.row={version:bored.note.v,stamp:Number(got&&got.stamp)||Date.now(),header:head};
+  boredClaim();bored.error=false;bored.tries=0;
+ }catch(e){
+  if(bored.acct!==acct)return;
+  if(e&&e.conflict){
+   bored.conflict=true;bored.row=Object.assign({},bored.row,e.conflict);
+   if(game.state==='playing'||game.state==='docked')toast('Another device saved this pilot. Your progress here is safe; reload to choose which to keep.',8000);
+  }else{
+   bored.error=!!(e&&e.retry);
+   if(e&&e.retry&&bored.tries<BORED_BACKOFF.length){const wait=BORED_BACKOFF[bored.tries++]*1000;setTimeout(()=>{if(bored.acct&&!bored.conflict)boredPush(false).catch(()=>{});},wait);}
+  }
+ }finally{bored.busy=false;boredShow();if(bored.again){bored.again=false;if(!bored.conflict)boredPush(false).catch(()=>{});}}
+}
+async function boredInit(){
+ if(!BORED||bored.booting)return;
+ bored.booting=true;bored.state='start';bored.error=false;boredShow();
+ try{
+  const st=await BORED.call('status');
+  bored.acct=st&&st.signedIn?String(st.account||''):null;
+  bored.state='ready';
+  if(!bored.acct){boredShow();if(profile&&$('signup').classList.contains('on'))showScreen('menu');return;}
+  boredAtLoad();bored.note=boredNote();
+  await boredReconcile();
+ }catch(e){bored.state='ready';bored.error=!!(e&&e.retry);}
+ finally{bored.booting=false;boredShow();if(profile&&$('signup').classList.contains('on')&&!bored.ask)showScreen('menu');}
+}
+if(BORED){
+ try{BORED.on(ev=>{if(!ev||ev.event!=='account')return;if(game.state==='playing'||game.state==='docked'){toast('Your Bored account changed. Reload to sync this pilot.',8000);return;}bored.acct=null;bored.row=null;bored.note=null;bored.conflict=false;boredInit().catch(()=>{});});}catch(e){}
+ try{BORED.onLeave(()=>{if(profile)boredPush(true,true).catch(()=>{});});}catch(e){}
+}
 ui.insertAdjacentHTML('beforeend',`
 <style>
 #signup .box,#brief .box{max-width:560px}
@@ -4929,6 +5054,9 @@ ui.insertAdjacentHTML('beforeend',`
 #m-roster{margin-top:10px;font-size:12px;line-height:1.55;color:var(--dim)}#m-roster b{color:var(--ink);font-weight:600}
 #tut{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:min(560px,86vw);padding:14px 18px;display:none;z-index:7;pointer-events:none;border-left:3px solid #ffd36b}
 #tut small{display:block;color:#ffd36b;letter-spacing:.16em;font-size:11px;margin-bottom:4px}#tut p{margin:0;line-height:1.5}#tut em{display:block;margin-top:6px;font-style:normal;color:var(--dim);font-size:12px}
+#boredsync{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(2,8,16,.86);pointer-events:auto}
+#boredsync.on{display:flex}
+#boredsync .box{position:static;transform:none;width:min(520px,92vw);max-height:88vh;overflow:auto;padding:26px}
 </style>
 <div id="signup" class="screen"><div class="su-brand"><small>LAND &middot; SEA &middot; AIR</small><b>${GAME_TITLE}</b><span>One war that never stops.</span></div><div class="box panel">
  <div class="su-tabs" id="su-tabs" style="display:none"><button id="su-t-new" class="on">NEW PILOT</button><button id="su-t-login">I HAVE AN ACCOUNT</button></div>
@@ -4951,6 +5079,13 @@ ui.insertAdjacentHTML('beforeend',`
  <div id="su-lstatus" style="font-size:12px;color:var(--dim);min-height:34px;line-height:1.45"></div>
  <button class="btn pri" id="su-login">LOG IN</button>
  </div>
+</div></div>
+<div id="boredsync"><div class="box panel">
+ <h2 class="t">TWO SAVES</h2><div class="sub">Your Bored account has a pilot this device hasn't seen, and this device has progress the account hasn't. Keep one - the other is replaced.</div>
+ <p style="line-height:1.55;margin:14px 0 4px"><b>This device</b><br><span id="bs-here" style="color:var(--dim)"></span></p>
+ <p style="line-height:1.55;margin:4px 0 16px"><b>Your Bored account</b><br><span id="bs-there" style="color:var(--dim)"></span></p>
+ <button class="btn pri" id="bs-device">KEEP THIS DEVICE'S PILOT</button>
+ <button class="btn" id="bs-account">USE THE ACCOUNT'S PILOT</button>
 </div></div>
 <div id="acct" class="screen"><div class="box panel">
  <h2 class="t">ACCOUNT</h2><div class="sub" id="ac-sub">Save your pilot online</div>
@@ -5011,7 +5146,7 @@ function renderBrief(){
 function renderPilot(){
  const el=$('m-pilot');if(!el)return;
  if(!profile){el.textContent='';return;}
- const r=RANKS[rankOf()][0].toUpperCase(),link=cloud.server?'SAVED TO ACCOUNT '+esc(String(cloud.uid).toUpperCase()):!(window.claude&&window.claude.use)?'SAVED IN THIS BROWSER &middot; <span class="pl-save" onclick="document.getElementById(\'m-acctchip\').click()">SAVE ONLINE &rsaquo;</span>':cloud.ok&&!cloud.ro?'SAVED TO YOUR ACCOUNT':cloud.ok?'ACCOUNT READ-ONLY HERE · SAVED IN THIS BROWSER':'SAVED IN THIS BROWSER';
+ const r=RANKS[rankOf()][0].toUpperCase(),link=BORED?(bored.acct?(bored.row?'SAVED TO YOUR BORED ACCOUNT &middot; '+agoText(bored.row.stamp).toUpperCase():'SAVING TO YOUR BORED ACCOUNT&hellip;'):'SAVED IN THIS BROWSER &middot; SIGN IN TO BORED TO KEEP IT'):cloud.server?'SAVED TO ACCOUNT '+esc(String(cloud.uid).toUpperCase()):!(window.claude&&window.claude.use)?'SAVED IN THIS BROWSER &middot; <span class="pl-save" onclick="document.getElementById(\'m-acctchip\').click()">SAVE ONLINE &rsaquo;</span>':cloud.ok&&!cloud.ro?'SAVED TO YOUR ACCOUNT':cloud.ok?'ACCOUNT READ-ONLY HERE · SAVED IN THIS BROWSER':'SAVED IN THIS BROWSER';
  el.innerHTML=`PILOT <b style="color:var(--ink)">${esc(profile.callsign.toUpperCase())}</b> &middot; ${r}<br>${link}`;
  const ro=$('m-roster');
  if(cloud.roster.length){ro.innerHTML='<div style="letter-spacing:.14em;margin-bottom:3px">TOP PILOTS</div>'+cloud.roster.slice(0,8).map((p,i)=>`${i+1}. <b>${esc(String(p.callsign||'?').toUpperCase().slice(0,16))}</b> &middot; ${esc(RANKS[Math.max(0,Math.min(RANKS.length-1,p.rank|0))][0])} &middot; step ${(p.step|0)+1}${p.caps?` &middot; ${p.caps|0} captured`:''}`).join('<br>');}
@@ -5038,7 +5173,7 @@ function showSideChoice(){
  showSignup();$('su-h').textContent='CHOOSE YOUR SIDE';$('su-s').textContent='Pilot '+profile.callsign.toUpperCase()+' - which power do you fight for?';
  const n=$('su-name');n.value=profile.callsign;n.style.display='none';$('su-go').textContent='JOIN THIS SIDE';
 }
-let suGuest=false;const SU_ONLINE=!(window.claude&&window.claude.use);
+let suGuest=false;const SU_ONLINE=!(window.claude&&window.claude.use)&&!BORED;
 $('su-go').onclick=()=>{
  if(profile&&profile.fid===undefined){const f=suFid>=0?suFid:0;profile.fid=f;profile.season=MMO.season.n;profileSave();if(f!==PF)setFaction(f,false);
   $('su-name').style.display='';$('su-go').textContent='ENLIST';cloudPush(true);renderBrief();showScreen('brief');renderPilot();return;}
@@ -5055,7 +5190,7 @@ $('su-go').onclick=()=>{
   }).catch(e=>{$('su-go').disabled=false;st.textContent=e.status===409?'That call sign is taken. Pick another - or if it is yours, use I HAVE AN ACCOUNT.':(e.message||'Could not reach the game server.')+' You can still play as a guest.';});
   return;}
  const fid=suFid>=0?suFid:0;
- profile={callsign:name,created:Date.now(),tutorialDone:false,wins:0,fid,season:MMO.season.n};profileSave();
+ profile={callsign:name,created:Date.now(),tutorialDone:false,wins:0,fid,season:MMO.season.n};profileSave();boredClaim();
  if(fid!==PF)setFaction(fid,false);
  cloudPush(true);
  renderPilot();openBootPick();                                   // v3.2: straight into boot camp
@@ -5063,6 +5198,7 @@ $('su-go').onclick=()=>{
 // ---- the cloud: account-linked card and save ----
 const cloudSnapshot=()=>({career:store.get(CAREER_KEY)||'',ladder:store.get(LADDER_KEY)||'',war:store.get(WAR_KEY)||'',profile:store.get(PROFILE_KEY)||'',salvage:store.get('bored.iron-tide.salvage')||''});
 async function cloudPush(force){
+ if(BORED){if(profile)await boredPush(force);return;}
  if(cloud.server){if(!profile||cloud.busy)return;cloud.busy=true;try{careerSave();ladSave();await serverPush(force);}catch(e){}cloud.busy=false;return;}
  if(!cloud.ok||cloud.ro||!profile||cloud.busy)return;
  cloud.busy=true;
@@ -5100,7 +5236,7 @@ async function api(path,opt){
 }
 const acctCard=()=>({callsign:profile?profile.callsign:ACCT.user,xp:Math.round(career.xp||0),rank:rankOf(),kills:career.stats.kills|0,fid:PF});
 async function serverPush(force,keepalive){
- if(!cloud.server||!profile)return;
+ if(BORED||!cloud.server||!profile)return;
  const snap=cloudSnapshot(),ss=JSON.stringify(snap);
  if(NET.on){let extra={};try{extra=mmoCardExtra();}catch(e){}
   const card={callsign:profile.callsign,xp:Math.round(career.xp),rank:rankOf(),step:ladStep(),caps:war.caps|0,kills:career.stats.kills|0,wins:profile.wins|0,th:war.th|0,fid:PF,...extra,updated:Date.now()};
@@ -5224,6 +5360,7 @@ async function serverInit(){
  }
 }
 function acctRender(){
+ if(BORED){$('ac-form').style.display='none';$('ac-in').style.display='none';$('ac-sub').textContent=bored.acct?'Saved in your Bored account':'Saved in this browser';$('ac-info').textContent=bored.acct?'Your pilot, salvage, unlocks and war progress save to your Bored account automatically. Sign in on another device with the same Bored account to pick up where you left off.':'Sign in to Bored and your pilot follows you to any device.';$('ac-status').textContent=boredStatus();return;}
  const on=cloud.server;
  $('ac-form').style.display=on?'none':'';$('ac-in').style.display=on?'':'none';
  $('ac-sub').textContent=on?'Logged in as '+cloud.uid:'Save your pilot online';
@@ -5247,7 +5384,7 @@ async function acctSubmit(kind,f){
   if(profile)await serverPush(true);
  }catch(e){st.textContent=e.message||'Could not reach the game server.';}
 }
-{const online=!(window.claude&&window.claude.use);
+{const online=!(window.claude&&window.claude.use)&&!BORED;
  const tab=w=>{$('su-t-new').classList.toggle('on',w==='new');$('su-t-login').classList.toggle('on',w==='login');$('su-newpane').style.display=w==='new'?'':'none';$('su-loginpane').style.display=w==='login'?'':'none';if(w==='login')setTimeout(()=>$('su-user').focus(),30);};
  if(online){$('su-tabs').style.display='';$('su-pass1').style.display='';$('su-guest').style.display='';$('su-go').textContent='CREATE PILOT';
   for(const id of ['su-pass1'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')$('su-go').click();});
@@ -5261,7 +5398,7 @@ async function acctSubmit(kind,f){
 // the account chip in the top right of the main menu
 function acctChip(){
  const bar=$('m-acctbar'),b=$('m-acctchip');if(!bar)return;
- if(window.claude&&window.claude.use){bar.style.display='none';return;}
+ if(BORED||(window.claude&&window.claude.use)){bar.style.display='none';return;}
  bar.style.display='flex';
  if(cloud.server){b.className='';b.innerHTML=`<i class="on"></i>${esc(String(cloud.uid).toUpperCase())}<em>ONLINE</em>`;}
  else{b.className='cta';b.innerHTML=`LOG IN<em>/ SIGN UP &middot; SAVE ONLINE</em>`;}
@@ -5269,12 +5406,16 @@ function acctChip(){
 $('m-acctchip').onclick=()=>{acctRender();$('ac-status').textContent=cloud.server?'':(cloud.status||'');showScreen('acct');};
 $('m-acct').onclick=()=>{acctRender();$('ac-status').textContent=cloud.server?'':(cloud.status||'');showScreen('acct');};
 $('ac-back').onclick=()=>{showScreen(profile?'menu':'signup');renderPilot();};
+if(BORED){
+ $('bs-device').onclick=()=>{const row=bored.ask&&bored.ask.row;bored.ask=null;if(row){bored.note={v:row.version,at:0};boredSetNote(bored.note);bored.row=row;}boredClaim();if($('boredsync'))$('boredsync').classList.remove('on');boredPush(true).catch(()=>{});showScreen(profile?'menu':'signup');boredShow();};
+ $('bs-account').onclick=()=>{bored.ask=null;if($('boredsync'))$('boredsync').classList.remove('on');boredDownload('Loaded the pilot from your Bored account.').catch(()=>{});};
+}
 $('ac-login').onclick=()=>acctSubmit('login');
 $('ac-reg').onclick=()=>acctSubmit('register');
 for(const id of ['ac-user','ac-pass'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')acctSubmit('login');});
 $('ac-sync').onclick=async()=>{$('ac-status').textContent='Saving…';try{await serverPush(true);$('ac-status').textContent='Saved.';}catch(e){$('ac-status').textContent=e.message;}};
 $('ac-out').onclick=()=>{serverPush(true).catch(()=>{});ACCT.token='';ACCT.user='';store.set('bored.iron-tide.token','');store.set('bored.iron-tide.user','');cloud.server=false;cloud.ok=false;cloud.uid=null;cloud.status='Logged out. Your pilot is still saved in this browser.';acctChip();acctRender();$('ac-status').textContent=cloud.status;renderPilot();if(NET.on){NET.on=false;setTimeout(()=>location.reload(),400);}};
-window.addEventListener('pagehide',()=>{if(cloud.server&&profile)serverPush(false,true).catch(()=>{});});
+window.addEventListener('pagehide',()=>{if(BORED){if(profile)boredPush(true,true).catch(()=>{});}else if(cloud.server&&profile)serverPush(false,true).catch(()=>{});});
 function cloudRestore(s){
  try{
   if(s.career){store.set(CAREER_KEY,s.career);const c=JSON.parse(s.career);if(c&&typeof c.xp==='number'){const b=careerBlank();career={...b,...c,rep:[0,1,2,3].map(i=>+(c.rep&&c.rep[i])||0),stats:{...b.stats,...(c.stats||{})},mastery:c.mastery||{},disc:c.disc||{}};}}
@@ -5286,6 +5427,7 @@ function cloudRestore(s){
  }catch(e){}
 }
 (async function cloudInit(){
+ if(BORED){await boredInit();return;}
  const use=window.claude&&window.claude.use;
  if(!use){cloud.status='Your profile is saved in this browser.';serverInit();if($('signup').classList.contains('on'))$('su-status').textContent=cloud.status;return;}
  try{
