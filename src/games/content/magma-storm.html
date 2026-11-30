@@ -377,7 +377,7 @@ const ITEMS = {
   cut: { name: "Cut", tip: "Put it in a face-down card. When that card is flipped it burns as plain fire: its item or redraw is cancelled. Not on a shrine." },
   water: { name: "Water Gun", art: "items/squirt-bottle", tip: "Put out one burned card. It goes to the graveyard and a random card from the graveyard takes its place, face down." },
   scope: { name: "Silph Scope", art: "items/silph-scope", tip: "Peek under any unburned card. Only you see it." },
-  wisp: { name: "Will-O-Wisp", art: "items/flame-orb", tip: "Burn any card on the field, even Heatran's. Not a shrine. Its item or redraw does nothing for anyone." }
+  wisp: { name: "Will-O-Wisp", art: "items/flame-orb", tip: "Burn any card on the field, even your opponent's. Not a shrine. Its item or redraw does nothing for anyone." }
 };
 const CARD_NAME = { plain: "Fire card", item: "Item card", redraw: "Redraw card", shrine: "Shrine" };
 
@@ -1207,7 +1207,7 @@ const R3 = { ok: false };
         lid.rotation.y = Math.PI;
         lockerMeshes[side].push({ box, sprite, axe, lid, hit });
       }
-      const tag = plaque(side === 0 ? "YOU" : "HEATRAN", cx);
+      const tag = plaque(side === 0 ? "YOU" : FN().toUpperCase(), cx);
       if (side === 1) foePlaque = tag;
     }
     // The trash bin, beside your lockers.
@@ -2141,6 +2141,7 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   R3.resetScene();
   R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard");
   R3.setFoeLabel(meta.foe);
+  $("#room").setAttribute("aria-label", "The magma chamber: the card board, " + FN() + " across the table");
   R3.valveVisible(!!cfg && cfg.kind === "story");
   $("#tracker").hidden = !(cfg && cfg.kind === "story");
   if (R3.viewing() === "lockers") R3.look("field");
