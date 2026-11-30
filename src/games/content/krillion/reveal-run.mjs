@@ -1,12 +1,12 @@
 // The daily dive scores in the browser.
 //
-// The reference site publishes the day's answer sheet, but it has no CORS
-// headers and a big day is tens of megabytes — too much object graph for an
-// Edge Function to index. The function streams the sheet here instead, so the
-// page fetches it once, matches answers with the same rules the classroom sets
-// use, and leaves the server with what it is good at: the run, its clock, the
-// daily board and the sounding.
+// The day's answer sheet arrives here rather than through the function: the
+// reference site's own reveal endpoint is gone, so the sheet is read from the
+// community mirror in dataset.mjs. The page fetches it once, matches answers
+// with the same rules the classroom sets use, and leaves the server with what
+// it is good at: the run, its clock, the daily board and the sounding.
 import { TIERS, matchAnswer } from './rules.mjs';
+import { alignDay } from './dataset.mjs';
 
 const ROUNDS = 7;
 // A round of a big day holds a hundred thousand answers; the sheet shows the
@@ -39,7 +39,7 @@ function align(book, prompts) {
   return ordered.length === ROUNDS ? { ...book, prompts: ordered } : book;
 }
 
-export function createRevealRun({ call }) {
+export function createRevealRun({ call, sheet = null }) {
   let book = null;
   let pending = null;
   let run = null;
@@ -49,6 +49,15 @@ export function createRevealRun({ call }) {
     if (!pending) {
       pending = (async () => {
         const today = await call('today');
+        if (sheet) {
+          try {
+            book = prepare(alignDay(today, await sheet(today.date)));
+            return book;
+          } catch {
+            // The mirror can be late for a new dive. The proxy below is the
+            // older path and still answers if the reference comes back.
+          }
+        }
         let raw;
         try {
           raw = await call('reveal?date=' + encodeURIComponent(today.date));

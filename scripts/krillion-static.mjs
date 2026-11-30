@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TIERS, normalize, stripArticle, numberValue, etDate } from '../src/games/content/krillion/rules.mjs';
+import { alignDay, datasetDay } from '../src/games/content/krillion/dataset.mjs';
 
 const keyOf = value => normalize(stripArticle(value));
 const common = { mashedpotatoes: ['mashed','mash'], frenchfries: ['fries'], bakedpotato: ['baked potato','jacket potato'] };
@@ -64,7 +65,7 @@ export async function build(root, date, today, reveal) {
   if(reveal.prompts.some(p=>!Array.isArray(p.answers))||reveal.prompts.reduce((sum,p)=>sum+p.answers.length,0)>1000000)throw new Error('Daily answer count exceeds safe limit');
   const dir=join(root,date);
   await mkdir(dir,{recursive:true});
-  const manifest={date,dayNumber:Number(today.dayNumber),source:'Reference snapshot from krillion.io',staticAnswers:true,prompts:[]};
+  const manifest={date,dayNumber:Number(today.dayNumber),source:'Mirror of the krillion.io reveal sheet',staticAnswers:true,prompts:[]};
   for (let i=0;i<7;i++) {
     const prompt=today.prompts[i], source=reveal.prompts.find(p=>String(p.id)===String(prompt.id));
     if (!source || !Array.isArray(source.answers) || typeof prompt.text!=='string' || !prompt.text.trim() || !prompt.id) throw new Error('Missing prompt '+i);
@@ -84,7 +85,7 @@ export async function build(root, date, today, reveal) {
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const root=process.argv[2], date=process.argv[3]||etDate();
   if (!root) throw new Error('Usage: node scripts/krillion-static.mjs OUTPUT [YYYY-MM-DD]');
-  const [today,reveal]=await Promise.all([fetchJson('https://krillion.io/api/today',1024*1024),fetchJson('https://krillion.io/api/reveal?date='+date,96*1024*1024)]);
-  await build(root,date,today,reveal);
+  const [today,day]=await Promise.all([fetchJson('https://krillion.io/api/today',1024*1024),datasetDay(date)]);
+  await build(root,date,today,alignDay(today,day));
   console.log('Built static Krillion snapshot '+date);
 }
