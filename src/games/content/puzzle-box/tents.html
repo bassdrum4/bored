@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tents</title>
+<meta name="description" content="Every tree gets a tent, and no tent touches another.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .tn-board {
+    display: grid;
+    gap: 2px;
+    width: min(460px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    user-select: none;
+  }
+  .tn-count {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(0.85rem, 3.6vw, 1.15rem);
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .tn-count.ok { color: var(--muted); }
+  .tn-count.bad { color: var(--danger); }
+  .tn-tree, body.g-tents .panel .tn-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: var(--paper);
+  }
+  body.g-tents .panel .tn-cell { cursor: pointer; }
+  body.g-tents .panel .tn-cell:hover { background: var(--paper-hover); transform: none; }
+  .tn-tree { background: #dbe7cf; }
+  .tn-tree::before, .tn-tree::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); }
+  .tn-tree::before { bottom: 10%; width: 12%; height: 30%; background: #6b4a2b; }
+  .tn-tree::after {
+    top: 10%;
+    width: 60%;
+    height: 60%;
+    border-radius: 50%;
+    background: #2f6b2a;
+    box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.18);
+  }
+  body.g-tents .panel .tn-cell.grass { background: #cfe0b8; }
+  body.g-tents .panel .tn-cell.grass::before {
+    content: "";
+    width: 14%;
+    height: 14%;
+    border-radius: 50%;
+    background: #5b7f3a;
+  }
+  body.g-tents .panel .tn-cell.tent::before {
+    content: "";
+    width: 66%;
+    height: 58%;
+    background: #c0602a;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  body.g-tents .panel .tn-cell.tent.err::before { background: var(--ink-error); }
+  body.g-tents .panel .tn-cell.err { box-shadow: inset 0 0 0 2px var(--ink-error); }
+  body.g-tents .panel .tn-board.solved .tn-cell { background: var(--solved); cursor: default; }
+</style>
+</head>
+<body class="g-tents">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">One tent beside each tree; tents never touch.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="tn-board" id="board" role="group" aria-label="Tents board"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Tents — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 6,  grade: "basic" },
+    medium: { n: 8,  grade: "deduce" },
+    hard:   { n: 10, grade: "deep" },
+  };
+
+  // ---------- generator + solver (no DOM) ----------
+  // n×n field with trees. Place one tent per tree, orthogonally next to it, so tents never
+  // touch (not even diagonally) and every row and column holds its clued number of tents.
+  // Solver state: s[i] = 0 unknown, 1 tent, 2 grass (trees and tree-less spots start as grass).
+
+  const UNK = 0, TENT = 1, GRASS = 2;
+
+  function puzzle(n, tree, rows, cols) {
+    const orth = [], ring = [], trees = [];
+    for (let i = 0; i < n * n; i++) {
+      const r = Math.floor(i / n), c = i % n, o = [], g = [];
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr < 0 || cc < 0 || rr >= n || cc >= n) continue;
+        g.push(rr * n + cc);
+        if (!dr || !dc) o.push(rr * n + cc);
+      }
+      orth.push(o);
+      ring.push(g);
+      if (tree[i]) trees.push(i);
+    }
+    const lines = [];
+    for (let r = 0; r < n; r++) lines.push({ cells: Array.from({ length: n }, (_, c) => r * n + c), want: rows[r] });
+    for (let c = 0; c < n; c++) lines.push({ cells: Array.from({ length: n }, (_, r) => r * n + c), want: cols[c] });
+    return { n, tree: Uint8Array.from(tree), rows: Int8Array.from(rows), cols: Int8Array.from(cols), orth, ring, trees, lines };
+  }
+
+  // Kuhn's augmenting paths: can every left node get its own right node?
+  function saturates(left, adj) {
+    const owner = new Map();
+    function augment(u, seen) {
+      for (const v of adj(u)) {
+        if (seen.has(v)) continue;
+        seen.add(v);
+        if (!owner.has(v) || augment(owner.get(v), seen)) { owner.set(v, u); return true; }
+      }
+      return false;
+    }
+    for (const u of left) if (!augment(u, new Set())) return false;
+    return true;
+  }
+
+  // Every tree can still get its own tent, and every tent placed so far its own tree.
+  function matchable(P, s) {
+    if (!saturates(P.trees, (t) => P.orth[t].filter((j) => s[j] !== GRASS && !P.tree[j]))) return false;
+    const tents = [];
+    for (let i = 0; i < s.length; i++) if (s[i] === TENT) tents.push(i);
+    return saturates(tents, (i) => P.orth[i].filter((j) => P.tree[j]));
+  }
+
+  function fresh(P) {
+    const s = new Uint8Array(P.n * P.n);
+    for (let i = 0; i < s.length; i++) if (P.tree[i] || !P.orth[i].some((j) => P.tree[j])) s[i] = GRASS;
+    return s;
+  }
+
+  function propagate(P, s) {
+    for (;;) {
+      let changed = false;
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] !== TENT) continue;
+        for (const j of P.ring[i]) {
+          if (s[j] === TENT) return false;
+          if (s[j] === UNK) { s[j] = GRASS; changed = true; }
+        }
+      }
+      for (const L of P.lines) {
+        let t = 0, u = 0;
+        for (const i of L.cells) { if (s[i] === TENT) t++; else if (s[i] === UNK) u++; }
+        if (t > L.want || t + u < L.want) return false;
+        if (u && (t === L.want || t + u === L.want)) {
+          const v = t === L.want ? GRASS : TENT;
+          for (const i of L.cells) if (s[i] === UNK) s[i] = v;
+          changed = true;
+        }
+      }
+      for (const t of P.trees) {
+        let tents = 0, open = -1, k = 0;
+        for (const j of P.orth[t]) {
+          if (s[j] === TENT) tents++;
+          else if (s[j] === UNK) { open = j; k++; }
+        }
+        if (!tents && !k) return false;
+        if (!tents && k === 1) { s[open] = TENT; changed = true; }
+      }
+      if (!changed) return matchable(P, s);
+    }
+  }
+
+  const solved = (s) => s.every((v) => v !== UNK);
+
+  function basicSolve(P) { const s = fresh(P); return propagate(P, s) && solved(s); }
+
+  // Propagation plus probing ("if a tent went here…"), no guessing.
+  function logicSolve(P) {
+    const s = fresh(P);
+    if (!propagate(P, s)) return false;
+    let progress = true;
+    while (progress && !solved(s)) {
+      progress = false;
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] !== UNK) continue;
+        for (const v of [TENT, GRASS]) {
+          const t = s.slice();
+          t[i] = v;
+          if (!propagate(P, t)) {
+            s[i] = v === TENT ? GRASS : TENT;
+            if (!propagate(P, s)) return false;
+            progress = true;
+            break;
+          }
+        }
+      }
+    }
+    return solved(s);
+  }
+
+  // Up to `limit` solutions; `complete: false` if the node budget ran out first.
+  function findSolutions(P, limit, budget) {
+    const sols = [];
+    let ok = true;
+    (function search(s) {
+      if (sols.length >= limit || !ok) return;
+      if (--budget < 0) { ok = false; return; }
+      if (!propagate(P, s)) return;
+      const i = s.indexOf(UNK);
+      if (i < 0) { sols.push(s); return; }
+      for (const v of [TENT, GRASS]) {
+        const t = s.slice();
+        t[i] = v;
+        search(t);
+      }
+    })(fresh(P));
+    return { sols, complete: ok };
+  }
+
+  function fits(P, grade) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return !basicSolve(P) && logicSolve(P);
+    if (basicSolve(P)) return false;
+    const r = findSolutions(P, 2, 200000);
+    return r.complete && r.sols.length === 1;
+  }
+
+  // Scatter tents that don't touch, each with a tree on one side, until about a fifth of
+  // the field is tents; layouts from the same seeded stream are tried until one grades right
+  // (on hard, that includes having one answer).
+  function generate(diffName, seed) {
+    const { n, grade } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed);
+    const want = Math.round(n * n / 5);
+    for (;;) {
+      const tent = new Uint8Array(n * n), tree = new Uint8Array(n * n);
+      let placed = 0;
+      for (const i of Gamekit.shuffle(Array.from({ length: n * n }, (_, k) => k), rng)) {
+        if (placed >= want) break;
+        const r = Math.floor(i / n), c = i % n;
+        if (tree[i]) continue;
+        let clear = true;
+        for (let dr = -1; dr <= 1 && clear; dr++) for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc;
+          if (rr >= 0 && cc >= 0 && rr < n && cc < n && tent[rr * n + cc]) { clear = false; break; }
+        }
+        if (!clear) continue;
+        const spots = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]
+          .filter(([rr, cc]) => rr >= 0 && cc >= 0 && rr < n && cc < n && !tent[rr * n + cc] && !tree[rr * n + cc]);
+        if (!spots.length) continue;
+        const [tr, tc] = spots[Math.floor(rng() * spots.length)];
+        tent[i] = 1;
+        tree[tr * n + tc] = 1;
+        placed++;
+      }
+      if (placed < want) continue;
+      const rows = [], cols = [];
+      for (let k = 0; k < n; k++) {
+        let a = 0, b = 0;
+        for (let j = 0; j < n; j++) { a += tent[k * n + j]; b += tent[j * n + k]; }
+        rows.push(a);
+        cols.push(b);
+      }
+      const P = puzzle(n, tree, rows, cols);
+      P.solution = tent;
+      if (fits(P, grade)) return P;
+    }
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const undoBtn  = document.getElementById("undo-btn");
+  const NAME = ["empty", "tent", "grass"];
+
+  let P = null, mark = null, history = [], won = false;
+  let cellEls = [], rowEls = [], colEls = [];
+
+  function start(P0) {
+    P = P0;
+    clear();
+    build();
+  }
+
+  function clear() {
+    mark = new Uint8Array(P.n * P.n);
+    history = [];
+    won = false;
+  }
+
+  // (n + 1)² grid: column counts along the top, row counts down the left.
+  function build() {
+    const n = P.n;
+    boardEl.innerHTML = "";
+    boardEl.style.gridTemplateColumns = "0.7fr repeat(" + n + ", 1fr)";
+    boardEl.style.gridTemplateRows = "0.7fr repeat(" + n + ", 1fr)";
+    cellEls = new Array(n * n);
+    rowEls = [];
+    colEls = [];
+    boardEl.appendChild(document.createElement("div"));
+    for (let c = 0; c < n; c++) {
+      const el = document.createElement("div");
+      el.className = "tn-count";
+      el.textContent = P.cols[c];
+      colEls.push(el);
+      boardEl.appendChild(el);
+    }
+    for (let r = 0; r < n; r++) {
+      const el = document.createElement("div");
+      el.className = "tn-count";
+      el.textContent = P.rows[r];
+      rowEls.push(el);
+      boardEl.appendChild(el);
+      for (let c = 0; c < n; c++) {
+        const i = r * n + c;
+        let cell;
+        if (P.tree[i]) {
+          cell = document.createElement("div");
+          cell.className = "tn-tree";
+          cell.setAttribute("role", "img");
+          cell.setAttribute("aria-label", "Tree, row " + (r + 1) + " column " + (c + 1));
+        } else {
+          cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "tn-cell";
+          cell.dataset.i = i;
+        }
+        cellEls[i] = cell;
+        boardEl.appendChild(cell);
+      }
+    }
+    render();
+  }
+
+  // Touching tents, and each count's state: 0 open, 1 met, 2 over.
+  function check() {
+    const touch = new Set();
+    for (let i = 0; i < mark.length; i++) {
+      if (mark[i] !== TENT) continue;
+      for (const j of P.ring[i]) if (mark[j] === TENT) { touch.add(i); touch.add(j); }
+    }
+    const state = P.lines.map((L) => {
+      const t = L.cells.filter((i) => mark[i] === TENT).length;
+      return t > L.want ? 2 : t === L.want ? 1 : 0;
+    });
+    return { touch, state };
+  }
+
+  function render() {
+    const n = P.n, { touch, state } = check();
+    rowEls.forEach((el, r) => { el.className = "tn-count" + (state[r] === 1 ? " ok" : state[r] === 2 ? " bad" : ""); });
+    colEls.forEach((el, c) => { el.className = "tn-count" + (state[n + c] === 1 ? " ok" : state[n + c] === 2 ? " bad" : ""); });
+    for (let i = 0; i < n * n; i++) {
+      if (P.tree[i]) continue;
+      const el = cellEls[i], m = mark[i];
+      el.className = "tn-cell" + (m === TENT ? " tent" : m === GRASS ? " grass" : "") + (touch.has(i) ? " err" : "");
+      el.setAttribute("aria-label", "Row " + (Math.floor(i / n) + 1) + " column " + (i % n + 1) + ", " + NAME[m] +
+        (touch.has(i) ? ", touching another tent" : ""));
+    }
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+  }
+
+  function set(i, v) {
+    if (won || P.tree[i] || mark[i] === v) return;
+    history.push({ i, v: mark[i] });
+    mark[i] = v;
+    render();
+    checkWin();
+  }
+
+  function checkWin() {
+    const { touch, state } = check();
+    if (touch.size || state.some((x) => x !== 1)) return;
+    if (!matchable(P, mark.map((m) => (m === TENT ? TENT : GRASS)))) return;
+    won = true;
+    page.win();
+    render();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".tn-cell");
+    if (el) set(+el.dataset.i, (mark[+el.dataset.i] + 1) % 3);
+  });
+  boardEl.addEventListener("contextmenu", (e) => {
+    const el = e.target.closest(".tn-cell");
+    if (!el) return;
+    e.preventDefault();
+    const i = +el.dataset.i;
+    set(i, mark[i] === GRASS ? UNK : GRASS);
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    const h = history.pop();
+    mark[h.i] = h.v;
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "tents",
+    status: "One tent beside each tree; tents never touch.",
+    generate,
+    start,
+    reset: () => { clear(); render(); },
+  });
+
+  Gamekit.gridKeys(boardEl, {
+    selector: ".tn-cell",
+    onSecondary: (el) => { const i = +el.dataset.i; set(i, mark[i] === GRASS ? UNK : GRASS); },
+  });
+})();
+</script>
+</body>
+</html>

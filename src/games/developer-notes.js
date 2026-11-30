@@ -1,6 +1,12 @@
 // Add a note here using its exact game slug from catalog.js.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
+  "water-sort": "Written from scratch. The board is built backwards from a finished one, so it can never deal you a game that is already lost.",
+  "paper-io": "Territory-trail capture, the paper.io idea. My own code and no borrowed art — plain paper and ink.",
+  "snow-rider": "A yeti chase in the SkiFree tradition (Chris Pirih, 1991). Original build: he closes in a little faster the faster you ski.",
+  "puzzle-box": "Ten puzzles from Tejas Wavde's open-source collection (wavde/games, MIT). Each one stays its own page so it keeps its own generator and solver.",
+  "mancala": "A port of Tejas Wavde's MIT mancala. His Kalah AI is the hard part; I only changed the colours.",
+  "reversi": "Also from wavde/games (MIT): his reversi, in the arcade's paper and ink.",
   "thornfjord": "Enter Carston Broderick! This horn player, actor, mad scientist, full-ride-scholarship-winner-to-Michigan-State, and person is my friend! He makes great games",
   'sudoku': "For my friend, russell",
   'crossword': "For Elizabeth, who has the same name as my sister",

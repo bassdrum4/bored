@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nurikabe</title>
+<meta name="description" content="One continuous wall, and islands of exactly the right size.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .nk-board {
+    display: grid;
+    gap: 2px;
+    width: min(440px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    padding: 2px;
+    box-sizing: border-box;
+    background: #3a352c;
+    border-radius: 6px;
+    user-select: none;
+  }
+  body.g-nurikabe .panel .nk-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: clamp(0.95rem, 4.4vw, 1.4rem);
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  body.g-nurikabe .panel .nk-cell:hover { background: #f8f3ea; transform: none; }
+  body.g-nurikabe .panel .nk-cell.clue { cursor: default; background: #e6d9b8; }
+  body.g-nurikabe .panel .nk-cell.sea,
+  body.g-nurikabe .panel .nk-cell.sea:hover { background: #1f4766; }
+  body.g-nurikabe .panel .nk-cell.dot::after {
+    content: "";
+    width: 22%;
+    height: 22%;
+    border-radius: 50%;
+    background: #6b5e45;
+  }
+  body.g-nurikabe .panel .nk-cell.err { color: var(--ink-error); }
+  body.g-nurikabe .panel .nk-cell.sea.err { background: #7a2e2e; }
+  body.g-nurikabe .panel .nk-cell.won { background: var(--solved); }
+  body.g-nurikabe .panel .nk-board.solved .nk-cell { cursor: default; }
+</style>
+</head>
+<body class="g-nurikabe">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Islands match their numbers.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="nk-board" id="board" role="group" aria-label="Nurikabe board"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Nurikabe — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 6,  maxIsland: 5, grade: "basic" },
+    medium: { n: 8,  maxIsland: 7, grade: "deduce" },
+    hard:   { n: 10, maxIsland: 9, grade: "deep" },
+  };
+
+  // ---------- generator + solver (no DOM) ----------
+  // Cells are r * n + c; clue[i] is an island size or 0. Solver values: -1 unknown, 0 sea, 1 land.
+
+  function puzzle(n, clue) {
+    const near = [], blocks = [], clues = [];
+    for (let i = 0; i < n * n; i++) {
+      const r = Math.floor(i / n), c = i % n, nb = [];
+      if (r > 0) nb.push(i - n);
+      if (r < n - 1) nb.push(i + n);
+      if (c > 0) nb.push(i - 1);
+      if (c < n - 1) nb.push(i + 1);
+      near.push(nb);
+      if (clue[i]) clues.push(i);
+      if (r < n - 1 && c < n - 1) blocks.push([i, i + 1, i + n, i + n + 1]);
+    }
+    return { n, clue: Int8Array.from(clue), near, blocks, clues };
+  }
+
+  // Land components: comp[i] = id or -1; info[id] = { cells, clue (cell or -1), clues }.
+  function landComponents(P, v) {
+    const N = P.n * P.n, comp = new Int16Array(N).fill(-1), info = [];
+    for (let s = 0; s < N; s++) {
+      if (v[s] !== 1 || comp[s] >= 0) continue;
+      const id = info.length, cells = [s];
+      comp[s] = id;
+      let clue = -1, clues = 0;
+      for (let k = 0; k < cells.length; k++) {
+        const x = cells[k];
+        if (P.clue[x]) { clue = x; clues++; }
+        for (const y of P.near[x]) if (v[y] === 1 && comp[y] < 0) { comp[y] = id; cells.push(y); }
+      }
+      info.push({ cells, clue, clues });
+    }
+    return { comp, info };
+  }
+
+  // Flat neighbour and 2×2 lists plus reusable buffers per board size, so the solver's hot
+  // loops neither allocate nor chase nested arrays.
+  const WORK = [];
+  function workOf(n) {
+    if (WORK[n]) return WORK[n];
+    const N = n * n, nearAt = new Int16Array(N + 1), nb = [], block = [];
+    for (let i = 0; i < N; i++) {
+      const r = Math.floor(i / n), c = i % n;
+      if (r > 0) nb.push(i - n);
+      if (r < n - 1) nb.push(i + n);
+      if (c > 0) nb.push(i - 1);
+      if (c < n - 1) nb.push(i + 1);
+      nearAt[i + 1] = nb.length;
+      if (r < n - 1 && c < n - 1) block.push(i, i + 1, i + n, i + n + 1);
+    }
+    const I16 = () => new Int16Array(N), U8 = () => new Uint8Array(N);
+    return (WORK[n] = {
+      nearAt, near: Int16Array.from(nb), block: Int16Array.from(block),
+      comp: I16(), cells: I16(), from: new Int16Array(N + 1), clue: I16(), clues: U8(), mark: I16(),
+      reach: U8(), dist: I16(), queue: I16(), seen: U8(), stack: I16(), low: I16(), parent: I16(), next: U8(), sea: U8(), cut: U8(),
+      flag: U8(), sunk: I16(),
+    });
+  }
+
+  // Every sea cell reachable from every other through cells that aren't land.
+  function seaConnected(P, v) {
+    const N = P.n * P.n, { nearAt, near, seen, stack } = workOf(P.n);
+    let start = -1, seas = 0;
+    for (let i = 0; i < N; i++) if (v[i] === 0) { seas++; if (start < 0) start = i; }
+    if (start < 0) return true;
+    seen.fill(0);
+    seen[start] = 1;
+    stack[0] = start;
+    let top = 1, found = 0;
+    while (top) {
+      const x = stack[--top];
+      if (v[x] === 0) found++;
+      for (let t = nearAt[x]; t < nearAt[x + 1]; t++) { const y = near[t]; if (!seen[y] && v[y] !== 1) { seen[y] = 1; stack[top++] = y; } }
+    }
+    return found === seas;
+  }
+
+  // landComponents into the work buffers: comp[i] = id or -1, island id's cells are
+  // cells[from[id]..from[id + 1]), clue[id] its numbered cell (or -1), clues[id] how many.
+  // Returns the island count.
+  function islands(P, v, W) {
+    const N = P.n * P.n, { nearAt, near, comp, cells, from, clue, clues } = W;
+    comp.fill(-1);
+    let count = 0, len = 0;
+    for (let s = 0; s < N; s++) {
+      if (v[s] !== 1 || comp[s] >= 0) continue;
+      const id = count++;
+      from[id] = len;
+      cells[len++] = s;
+      comp[s] = id;
+      let c = -1, k = 0;
+      for (let q = from[id]; q < len; q++) {
+        const x = cells[q];
+        if (P.clue[x]) { c = x; k++; }
+        for (let t = nearAt[x]; t < nearAt[x + 1]; t++) { const y = near[t]; if (v[y] === 1 && comp[y] < 0) { comp[y] = id; cells[len++] = y; } }
+      }
+      clue[id] = c;
+      clues[id] = k;
+    }
+    from[count] = len;
+    return count;
+  }
+
+  // Unknown cells whose landing would cut the sea in two, marked in W.cut: cut vertices of the
+  // graph of non-land cells that separate some sea cell from the first one (depth-first search
+  // with low links). Marking them all at once finds the same cells as trying each in turn, since
+  // turning one of them to sea never changes whether another one cuts the sea.
+  function seaCuts(P, v, W) {
+    const N = P.n * P.n, { nearAt, near, dist: disc, low, parent, next, sea, cut, stack } = W;
+    disc.fill(-1);
+    cut.fill(0);
+    let root = -1;
+    for (let i = 0; i < N && root < 0; i++) if (v[i] === 0) root = i;
+    if (root < 0) return;
+    let top = 0, time = 0;
+    disc[root] = low[root] = time++;
+    next[root] = 0;
+    sea[root] = 1;
+    stack[top++] = root;
+    while (top) {
+      const x = stack[top - 1], t = nearAt[x] + next[x];
+      if (t < nearAt[x + 1]) {
+        next[x]++;
+        const y = near[t];
+        if (v[y] === 1) continue;
+        if (disc[y] < 0) {
+          disc[y] = low[y] = time++;
+          parent[y] = x;
+          next[y] = 0;
+          sea[y] = v[y] === 0 ? 1 : 0;
+          stack[top++] = y;
+        } else if (y !== parent[x] && disc[y] < low[x]) low[x] = disc[y];
+        continue;
+      }
+      top--;
+      if (x === root) continue;
+      const p = parent[x];
+      if (low[x] < low[p]) low[p] = low[x];
+      if (sea[x]) {
+        sea[p] = 1;
+        if (low[x] >= disc[p] && v[p] === -1) cut[p] = 1;
+      }
+    }
+  }
+
+  // Applies forced cells to a fixpoint; false on contradiction. The rules run in a fixed order,
+  // starting over after any change, as if every pass ran them all from the top. Passes that
+  // can't change anything are skipped: islands only change when a cell turns to land, so after
+  // a cell turns to sea the island rules and the merge rule would find nothing new, and the
+  // 2×2 rule need only look at blocks holding a cell that just turned to sea.
+  function propagate(P, v) {
+    const n = P.n, N = n * n, W = workOf(n), { nearAt, near, block, comp, cells, from, clue, clues, mark, reach, dist, queue, cut, flag, sunk } = W;
+    for (;;) {
+      let changed = false;
+      const count = islands(P, v, W);
+      for (let id = 0; id < count; id++) {
+        if (clues[id] > 1) return false;
+        if (clue[id] < 0) continue;
+        const want = P.clue[clue[id]], size = from[id + 1] - from[id];
+        if (size > want) return false;
+        if (size === want) {
+          for (let q = from[id]; q < from[id + 1]; q++) {
+            const x = cells[q];
+            for (let t = nearAt[x]; t < nearAt[x + 1]; t++) if (v[near[t]] < 0) v[near[t]] = 0;
+          }
+        }
+      }
+      // An unknown cell that would merge two numbered islands, or overfill one, is sea.
+      for (let i = 0; i < N; i++) {
+        if (v[i] !== -1) continue;
+        let c = -1, k = 0, size = 1, a = -1, b = -1, d = -1;
+        for (let t = nearAt[i]; t < nearAt[i + 1]; t++) {
+          const id = comp[near[t]];
+          if (id < 0 || id === a || id === b || id === d) continue;
+          if (a < 0) a = id; else if (b < 0) b = id; else d = id;
+          size += from[id + 1] - from[id];
+          if (clue[id] >= 0) { c = clue[id]; k++; }
+        }
+        if (k > 1 || (c >= 0 && size > P.clue[c])) v[i] = 0;
+      }
+      // mark[y]: the numbered island next to y, -1 if none, -2 if more than one.
+      for (let y = 0; y < N; y++) {
+        let m = -1;
+        for (let t = nearAt[y]; t < nearAt[y + 1]; t++) {
+          const id = comp[near[t]];
+          if (id < 0 || clue[id] < 0 || id === m) continue;
+          m = m === -1 ? id : -2;
+          if (m === -2) break;
+        }
+        mark[y] = m;
+      }
+      // From here until a cell turns to land, the islands above stay as they are.
+      let all = true;
+      for (;;) {
+        for (let q = 0, B = 0; q < block.length; q += 4, B++) {
+          if (!all && !flag[B]) continue;
+          flag[B] = 0;
+          let sea = 0, unk = -1, k = 0;
+          for (let t = q; t < q + 4; t++) { const x = block[t]; if (v[x] === 0) sea++; else if (v[x] < 0) { unk = x; k++; } }
+          if (sea === 4) return false;
+          if (sea === 3 && k === 1) { v[unk] = 1; changed = true; }
+        }
+        if (changed) break;
+        // Reach: how far each unfinished numbered island could still grow. Cells next to another
+        // numbered island can't join it. Unknown cells no island can reach are sea.
+        reach.fill(0);
+        for (let id = 0; id < count; id++) {
+          if (clue[id] < 0) continue;
+          const left = P.clue[clue[id]] - (from[id + 1] - from[id]);
+          if (!left) { for (let q = from[id]; q < from[id + 1]; q++) reach[cells[q]] = 1; continue; }
+          dist.fill(-1);
+          let len = 0;
+          for (let q = from[id]; q < from[id + 1]; q++) { const x = cells[q]; dist[x] = 0; queue[len++] = x; reach[x] = 1; }
+          let room = 0, exits = 0, exit = -1;
+          for (let q = 0; q < len; q++) {
+            const x = queue[q];
+            if (dist[x] >= left) continue;
+            for (let t = nearAt[x]; t < nearAt[x + 1]; t++) {
+              const y = near[t];
+              if (dist[y] >= 0 || v[y] === 0) continue;
+              if (mark[y] === -2 || (mark[y] >= 0 && mark[y] !== id)) continue;
+              if (comp[y] >= 0 && clue[comp[y]] >= 0) continue;
+              dist[y] = dist[x] + 1;
+              reach[y] = 1;
+              room++;
+              if (dist[y] === 1 && v[y] < 0) { exits++; exit = y; }
+              queue[len++] = y;
+            }
+          }
+          if (room < left) return false;
+          if (exits === 1) {
+            let touches = false;
+            for (let q = from[id]; q < from[id + 1] && !touches; q++) {
+              const x = cells[q];
+              for (let t = nearAt[x]; t < nearAt[x + 1]; t++) if (v[near[t]] === 1 && comp[near[t]] !== id) { touches = true; break; }
+            }
+            if (!touches && v[exit] < 0) { v[exit] = 1; changed = true; }
+          }
+        }
+        if (changed) break;
+        let ns = 0;
+        for (let i = 0; i < N; i++) {
+          if (reach[i]) continue;
+          if (v[i] === 1) return false;
+          if (v[i] < 0) { v[i] = 0; sunk[ns++] = i; }
+        }
+        if (!ns) {
+          if (!seaConnected(P, v)) return false;
+          // A cell whose landing would cut the sea in two is sea.
+          seaCuts(P, v, W);
+          for (let i = 0; i < N; i++) if (cut[i]) { v[i] = 0; sunk[ns++] = i; }
+          if (!ns) return true;
+        }
+        all = false;
+        for (let s = 0; s < ns; s++) {
+          const r = Math.floor(sunk[s] / n), c = sunk[s] % n;
+          for (let br = r - 1; br <= r; br++) for (let bc = c - 1; bc <= c; bc++) if (br >= 0 && bc >= 0 && br < n - 1 && bc < n - 1) flag[br * (n - 1) + bc] = 1;
+        }
+      }
+    }
+  }
+
+  function isSolution(P, v) {
+    if (v.includes(-1)) return false;
+    for (const b of P.blocks) if (b.every((x) => v[x] === 0)) return false;
+    for (const isl of landComponents(P, v).info) {
+      if (isl.clues !== 1 || isl.cells.length !== P.clue[isl.clue]) return false;
+    }
+    return seaConnected(P, v);
+  }
+
+  function fresh(P) {
+    const v = new Int8Array(P.n * P.n).fill(-1);
+    for (const i of P.clues) v[i] = 1;
+    return v;
+  }
+
+  function basicSolve(P) { const v = fresh(P); return propagate(P, v) && isSolution(P, v); }
+
+  // Deduction with single-cell probing ("if this were sea…"), no guessing.
+  function logicSolve(P) {
+    const v = fresh(P);
+    if (!propagate(P, v)) return false;
+    let progress = true;
+    while (progress && v.includes(-1)) {
+      progress = false;
+      for (let i = 0; i < v.length; i++) {
+        if (v[i] !== -1) continue;
+        for (const guess of [1, 0]) {
+          const t = v.slice();
+          t[i] = guess;
+          if (!propagate(P, t)) {
+            v[i] = 1 - guess;
+            if (!propagate(P, v)) return false;
+            progress = true;
+            break;
+          }
+        }
+      }
+    }
+    return isSolution(P, v);
+  }
+
+  // Counts solutions up to `limit`; reports `limit` if the node budget runs out. That count
+  // doesn't depend on which guess each node tries first (below `limit`, every node is visited
+  // either way), so an optional `known` answer (1 land, 0 sea) is tried first: a second
+  // answer, if there is one, then tends to turn up sooner.
+  function countSolutions(P, limit, budget, known) {
+    let count = 0;
+    (function search(v) {
+      if (count >= limit) return;
+      if (--budget < 0) { count = limit; return; }
+      if (!propagate(P, v)) return;
+      const i = v.indexOf(-1);
+      if (i < 0) { if (isSolution(P, v)) { count++; P.solution = v; } return; }
+      const first = known ? known[i] : 1;
+      for (const guess of [first, 1 - first]) {
+        const t = v.slice();
+        t[i] = guess;
+        search(t);
+        if (count >= limit) return;
+      }
+    })(fresh(P));
+    return count;
+  }
+
+  // Start all sea; while a 2×2 pool remains, turn one of its cells to land, either joining the
+  // one island it touches or starting a new one, as long as islands stay apart, within size,
+  // and the sea stays connected.
+  function randomSolution(n, maxIsland, rng) {
+    const P = puzzle(n, new Int8Array(n * n)), v = new Int8Array(n * n), id = new Int16Array(n * n).fill(-1), size = [];
+    for (let step = 0; step < n * n; step++) {
+      const pools = P.blocks.filter((b) => b.every((x) => v[x] === 0));
+      if (!pools.length) break;
+      let placed = false;
+      // Mostly grow an existing island rather than start a new one, so islands aren't all tiny.
+      const order = Gamekit.shuffle(pools[Math.floor(rng() * pools.length)].slice(), rng);
+      if (rng() < 0.4) order.sort((x, y) => (P.near[y].some((z) => id[z] >= 0) ? 1 : 0) - (P.near[x].some((z) => id[z] >= 0) ? 1 : 0));
+      for (const x of order) {
+        const ids = new Set();
+        for (const y of P.near[x]) if (id[y] >= 0) ids.add(id[y]);
+        if (ids.size > 1) continue;
+        const join = ids.size ? [...ids][0] : -1;
+        if (join >= 0 && size[join] >= maxIsland) continue;
+        v[x] = 1;
+        if (!seaConnected(P, v)) { v[x] = 0; continue; }
+        if (join >= 0) { id[x] = join; size[join]++; } else { id[x] = size.length; size.push(1); }
+        placed = true;
+        break;
+      }
+      if (!placed) return null;
+    }
+    if (P.blocks.some((b) => b.every((x) => v[x] === 0))) return null;
+    return { id, size };
+  }
+
+  function fits(P, grade) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return !basicSolve(P) && logicSolve(P);
+    return !basicSolve(P);
+  }
+
+  // Number one cell of every island. Fresh boards from the same seeded stream are tried until
+  // one has one answer and the right grade.
+  function generate(diffName, seed) {
+    const { n, maxIsland, grade } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed);
+    for (;;) {
+      const s = randomSolution(n, maxIsland, rng);
+      if (!s) continue;
+      const cells = s.size.map(() => []);
+      for (let i = 0; i < n * n; i++) if (s.id[i] >= 0) cells[s.id[i]].push(i);
+      const clue = new Int8Array(n * n);
+      cells.forEach((list, k) => { clue[list[Math.floor(rng() * list.length)]] = s.size[k]; });
+      const P = puzzle(n, clue);
+      if (countSolutions(P, 2, 3000, Int8Array.from(s.id, (k) => (k >= 0 ? 1 : 0))) !== 1) continue;
+      if (fits(P, grade)) return P;
+    }
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const undoBtn  = document.getElementById("undo-btn");
+  const EMPTY = 0, SEA = 1, DOT = 2;
+
+  let P = null, state = null, history = [], won = false, cellEls = [];
+
+  function start(P0) {
+    P = P0;
+    clear();
+    build();
+  }
+
+  function clear() {
+    state = new Uint8Array(P.n * P.n);
+    history = [];
+    won = false;
+  }
+
+  function build() {
+    const n = P.n;
+    boardEl.innerHTML = "";
+    boardEl.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    boardEl.style.gridTemplateRows = "repeat(" + n + ", 1fr)";
+    cellEls = [];
+    for (let i = 0; i < n * n; i++) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "nk-cell";
+      el.dataset.i = i;
+      if (P.clue[i]) el.textContent = P.clue[i];
+      boardEl.appendChild(el);
+      cellEls.push(el);
+    }
+    render();
+  }
+
+  // 2×2 pools of sea, and dotted islands that join two numbers or outgrow theirs.
+  function conflicts() {
+    const bad = new Set();
+    for (const b of P.blocks) if (b.every((x) => state[x] === SEA)) for (const x of b) bad.add(x);
+    const dots = Int8Array.from(state, (s, i) => (s === DOT || P.clue[i] ? 1 : 0));
+    for (const isl of landComponents(P, dots).info) {
+      if (isl.clues > 1 || (isl.clue >= 0 && isl.cells.length > P.clue[isl.clue])) {
+        for (const x of isl.cells) if (P.clue[x]) bad.add(x);
+      }
+    }
+    return bad;
+  }
+
+  function render() {
+    const n = P.n, bad = conflicts();
+    for (let i = 0; i < n * n; i++) {
+      const s = state[i];
+      cellEls[i].className = "nk-cell" + (P.clue[i] ? " clue" : s === SEA ? " sea" : s === DOT ? " dot" : "") + (bad.has(i) ? " err" : "") + (won && s !== SEA ? " won" : "");
+      cellEls[i].setAttribute("aria-label", "Row " + (Math.floor(i / n) + 1) + " column " + (i % n + 1) +
+        (P.clue[i] ? ", island of " + P.clue[i] : s === SEA ? ", sea" : s === DOT ? ", marked island" : ", empty") + (bad.has(i) ? ", conflict" : ""));
+      cellEls[i].setAttribute("aria-disabled", P.clue[i] ? "true" : "false");
+    }
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+  }
+
+  function set(i, value) {
+    if (won || P.clue[i] || state[i] === value) return;
+    history.push(state.slice());
+    state[i] = value;
+    render();
+    checkWin();
+  }
+
+  function checkWin() {
+    if (!isSolution(P, Int8Array.from(state, (s) => (s === SEA ? 0 : 1)))) return;
+    won = true;
+    page.win();
+    render();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".nk-cell");
+    if (!el) return;
+    const i = parseInt(el.dataset.i, 10);
+    set(i, (state[i] + 1) % 3);
+  });
+  boardEl.addEventListener("contextmenu", (e) => {
+    const el = e.target.closest(".nk-cell");
+    e.preventDefault();
+    if (!el) return;
+    const i = parseInt(el.dataset.i, 10);
+    set(i, state[i] === DOT ? EMPTY : DOT);
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    state = history.pop();
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "nurikabe",
+    status: "Islands match their numbers.",
+    generate,
+    start,
+    cache: true,
+    reset: () => { clear(); render(); },
+  });
+
+  Gamekit.gridKeys(boardEl, {
+    selector: ".nk-cell",
+    onSecondary: (el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+  });
+})();
+</script>
+</body>
+</html>

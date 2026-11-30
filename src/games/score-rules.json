@@ -123,6 +123,11 @@
     "min_value": 60,
     "max_value": 86400
   },
+  "mancala": {
+    "label": "Computer wins in a session",
+    "better": "high",
+    "max_value": 999
+  },
   "memory": {
     "label": "Fewest moves to finish a board",
     "better": "low",
@@ -145,6 +150,11 @@
     "label": "Points",
     "better": "high",
     "max_value": 10000000
+  },
+  "paper-io": {
+    "label": "Share of the map claimed",
+    "better": "high",
+    "max_value": 100
   },
   "photo-puzzle": {
     "label": "Fastest 4x4 solve",
@@ -187,6 +197,11 @@
     "better": "high",
     "max_value": 999
   },
+  "puzzle-box": {
+    "label": "Puzzles solved in one sitting",
+    "better": "high",
+    "max_value": 500
+  },
   "qbert": {
     "label": "Score",
     "better": "high",
@@ -202,6 +217,11 @@
     "label": "Sum of best scores across every song",
     "better": "high",
     "max_value": 50000000
+  },
+  "reversi": {
+    "label": "Computer wins in a session",
+    "better": "high",
+    "max_value": 999
   },
   "risk": {
     "label": "Fewest human turns to conquer the world vs CPU",
@@ -238,6 +258,11 @@
     "label": "Apples eaten",
     "better": "high",
     "max_value": 9999
+  },
+  "snow-rider": {
+    "label": "Metres down the slope",
+    "better": "high",
+    "max_value": 100000
   },
   "solitaire": {
     "label": "Seconds to clear all 52 cards",
@@ -322,6 +347,11 @@
     "label": "Total stars across completed stages",
     "better": "high",
     "max_value": 60
+  },
+  "water-sort": {
+    "label": "Levels sorted in one sitting",
+    "better": "high",
+    "max_value": 999
   },
   "wordle": {
     "label": "Guesses to solve",

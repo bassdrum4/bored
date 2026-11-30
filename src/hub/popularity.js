@@ -67,10 +67,14 @@ export function sortPopularGames(games, ranks, options = {}) {
   const boost = new Map();
   if (Array.isArray(freshGames)) {
     freshGames.forEach((slug, index) => boost.set(slug, freshGames.length - index));
-  } else {
-    for (const [slug] of games) {
-      if (isNewGame(slug, launches, now, days)) boost.set(slug, launchTime(slug, launches));
-    }
+  }
+  // Every game inside its launch window is lifted as well, badge or not: with a
+  // catalogue this size a fifth release would otherwise sit under the weekly
+  // rankings and never be seen. The badged four keep their order in front
+  // because a launch score of 1 ranks below theirs.
+  for (const [slug] of games) {
+    if (!isNewGame(slug, launches, now, days)) continue;
+    boost.set(slug, Math.max(boost.get(slug) ?? 0, 1));
   }
   const featured = new Set(games.filter(([slug]) => isFeatured(slug, featuredUntil, now)).map(([slug]) => slug));
   if (!ranks?.size && !boost.size && !featured.size) return games;

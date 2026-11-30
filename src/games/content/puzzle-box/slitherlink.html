@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Slitherlink</title>
+<meta name="description" content="One loop, no crossings, and every number knows its edges.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .sl-board {
+    --dot: 8px;
+    display: grid;
+    width: min(440px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    padding: 14px;
+    box-sizing: border-box;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    user-select: none;
+  }
+  .sl-dot { background: var(--ink); border-radius: 50%; position: relative; z-index: 3; pointer-events: none; }
+  .sl-cell { display: grid; place-items: center; font-weight: 700; font-size: clamp(14px, 4.4vw, 21px); color: var(--ink); }
+  .sl-cell.ok { color: #8f887d; }
+  .sl-cell.over { color: var(--ink-error); }
+  body.g-slitherlink .panel .sl-line {
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    z-index: 2;
+    cursor: pointer;
+  }
+  body.g-slitherlink .panel .sl-line:hover,
+  body.g-slitherlink .panel .sl-line:active { background: transparent; transform: none; }
+  .sl-line::before {
+    content: "";
+    position: absolute;
+    border-radius: 3px;
+    background: transparent;
+    transition: background .12s;
+  }
+  .sl-line::after { content: ""; position: absolute; }
+  .sl-h::before { left: -2px; right: -2px; top: 50%; height: 5px; transform: translateY(-50%); }
+  .sl-v::before { top: -2px; bottom: -2px; left: 50%; width: 5px; transform: translateX(-50%); }
+  .sl-h::after { left: 0; right: 0; top: -14px; bottom: -14px; }
+  .sl-v::after { top: 0; bottom: 0; left: -14px; right: -14px; }
+  .sl-line:not(.on):not(.x):hover::before { background: var(--rule); }
+  .sl-line.on::before { background: var(--ink); }
+  .sl-line.bad::before { background: var(--ink-error); }
+  .sl-line.x::before {
+    left: 50%; right: auto; top: 50%; bottom: auto;
+    width: 10px; height: 10px;
+    transform: translate(-50%, -50%);
+    border-radius: 0;
+    background:
+      linear-gradient(45deg, transparent 42%, var(--ink-faint) 42%, var(--ink-faint) 58%, transparent 58%),
+      linear-gradient(-45deg, transparent 42%, var(--ink-faint) 42%, var(--ink-faint) 58%, transparent 58%);
+  }
+  .sl-board.solved .sl-line.on::before { background: #2f6b2a; }
+  .sl-board.solved .sl-line { cursor: default; }
+  @media (prefers-reduced-motion: reduce) { .sl-line::before { transition: none; } }
+</style>
+</head>
+<body class="g-slitherlink">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Draw one closed loop.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="sl-board" id="board" role="group" aria-label="Slitherlink board"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Slitherlink — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 6, grade: "basic" },
+    medium: { n: 7, grade: "deduce" },
+    hard:   { n: 8, grade: "deep" },
+  };
+
+  // ---------- generator + solver (no DOM) ----------
+  // An n×n grid of cells has (n+1)² dots. Edges 0..H-1 are horizontal (row r = 0..n, col c = 0..n-1),
+  // edges H..E-1 are vertical (row r = 0..n-1, col c = 0..n). Edge values: -1 unknown, 0 off, 1 on.
+
+  function geometry(n) {
+    const H = (n + 1) * n, E = H + n * (n + 1), V = (n + 1) * (n + 1);
+    const edgeVerts = [], cellEdges = [], vertEdges = Array.from({ length: V }, () => []);
+    for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) edgeVerts.push([r * (n + 1) + c, r * (n + 1) + c + 1]);
+    for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) edgeVerts.push([r * (n + 1) + c, (r + 1) * (n + 1) + c]);
+    edgeVerts.forEach(([a, b], e) => { vertEdges[a].push(e); vertEdges[b].push(e); });
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      cellEdges.push([r * n + c, (r + 1) * n + c, H + r * (n + 1) + c, H + r * (n + 1) + c + 1]);
+    }
+    return { n, H, E, V, edgeVerts, cellEdges, vertEdges };
+  }
+
+  // clue[cell]: -1 (blank) or 0..3.
+  function puzzle(G, clue) {
+    const clued = [];
+    for (let k = 0; k < clue.length; k++) if (clue[k] >= 0) clued.push(k);
+    return Object.assign({}, G, { clue: Int8Array.from(clue), clued });
+  }
+
+  // A search state is one Int16Array. [0, E) holds the edge values (-1 unknown, 0 off, 1 on);
+  // after them come running counts, so no rule ever has to recount: per dot its lines and its
+  // unknown edges, and (kept up to date at the two ends of every path) the other end and the
+  // path's length; per cell its lines and its unknown edges; then the number of lines, the
+  // number of clues not yet met, and the length of the closed loop (-1 while there is none).
+  // The geometry is flattened into typed arrays once per size and kept out of P, so a cached
+  // puzzle stays small. ev: 2 dots per edge; ve/veN: up to 4 edges per dot (ascending);
+  // ce: 4 edges per cell; ec: up to 2 cells per edge (-1 if none).
+  const FLAT = {};
+  function flat(P) {
+    if (FLAT[P.n]) return FLAT[P.n];
+    const { n, E, V } = P, C = n * n;
+    const ev = new Int16Array(2 * E), ve = new Int16Array(4 * V), veN = new Uint8Array(V);
+    const ce = new Int16Array(4 * C), ec = new Int16Array(2 * E).fill(-1);
+    for (let e = 0; e < E; e++) { ev[2 * e] = P.edgeVerts[e][0]; ev[2 * e + 1] = P.edgeVerts[e][1]; }
+    for (let x = 0; x < V; x++) for (const e of P.vertEdges[x]) ve[4 * x + veN[x]++] = e;
+    for (let k = 0; k < C; k++) P.cellEdges[k].forEach((e, j) => {
+      ce[4 * k + j] = e;
+      ec[ec[2 * e] < 0 ? 2 * e : 2 * e + 1] = k;
+    });
+    const DEG = E, UNK = DEG + V, MATE = UNK + V, LEN = MATE + V, CON = LEN + V, CUNK = CON + C;
+    const TOT = CUNK + C, SIZE = TOT + 3;
+    return (FLAT[n] = {
+      ev, ve, veN, ce, ec, E, V, C, DEG, UNK, MATE, LEN, CON, CUNK, TOT, UNMET: TOT + 1, CYC: TOT + 2, SIZE,
+      q: new Int16Array(V + C), inQ: new Uint8Array(V + C), t: new Int16Array(SIZE),
+    });
+  }
+
+  function fresh(P) {
+    const F = flat(P), S = new Int16Array(F.SIZE);
+    S.fill(-1, 0, F.E);
+    for (let x = 0; x < F.V; x++) { S[F.UNK + x] = F.veN[x]; S[F.MATE + x] = x; }
+    S.fill(4, F.CUNK, F.CUNK + F.C);
+    let unmet = 0;
+    for (const k of P.clued) if (P.clue[k]) unmet++;
+    S[F.UNMET] = unmet;
+    S[F.CYC] = -1;
+    return S;
+  }
+
+  function complete(P, S) {
+    for (let e = 0; e < P.E; e++) if (S[e] < 0) return false;
+    return true;
+  }
+
+  // Applies forced edges to a fixpoint; false on contradiction. Without a seed every rule is
+  // checked; with one, S must already be at a fixpoint and only the rules around edge `seed`,
+  // set to `val` here, are rechecked. Rules:
+  //  - a clue with as many lines as it wants (or as many lines plus unknowns) fixes the rest;
+  //  - a dot with two lines has no more, and a dot with one unknown edge left takes the value
+  //    that keeps it at 0 or 2 lines;
+  //  - loop rule, once those settle: a closed loop must be the whole answer, and an edge
+  //    joining the two ends of one path is off unless switching it on would finish the puzzle.
+  // The first two are monotone, so their fixpoint doesn't depend on the order they run in.
+  function propagate(P, S, seed, val) { return solverFor(P).propagate(S, seed, val); }
+
+  // One solver per puzzle, built once and kept outside P (so P stays cacheable).
+  const SOLVERS = new WeakMap();
+  function solverFor(P) {
+    let sv = SOLVERS.get(P);
+    if (!sv) { sv = solver(P); SOLVERS.set(P, sv); }
+    return sv;
+  }
+
+  function solver(P) {
+    const { ev, ve, veN, ce, ec, q, inQ, E, V, DEG, UNK, MATE, LEN, CON, CUNK, TOT, UNMET, CYC } = flat(P);
+    const clue = P.clue, cap = q.length;
+    let S = null, qh = 0, qt = 0, qn = 0;
+    function push(i) {
+      if (inQ[i]) return;
+      inQ[i] = 1; q[qt] = i; qn++;
+      if (++qt === cap) qt = 0;
+    }
+    function fail() {
+      while (qn) { inQ[q[qh]] = 0; qn--; if (++qh === cap) qh = 0; }
+      return false;
+    }
+    // Sets edge e, updates the counts, and queues its dots and clued cells for a recheck.
+    function set(e, x) {
+      S[e] = x;
+      const a = ev[2 * e], b = ev[2 * e + 1];
+      S[UNK + a]--; S[UNK + b]--;
+      push(a); push(b);
+      if (x === 1) {
+        S[DEG + a]++; S[DEG + b]++; S[TOT]++;
+        // A dot with no line is a path of length 0 that ends at itself.
+        const A = S[MATE + a], B = S[MATE + b];
+        if (A === b) S[CYC] = S[LEN + a] + 1;
+        else {
+          const L = S[LEN + a] + S[LEN + b] + 1;
+          S[MATE + A] = B; S[MATE + B] = A; S[LEN + A] = L; S[LEN + B] = L;
+        }
+      }
+      for (let j = 2 * e; j < 2 * e + 2; j++) {
+        const k = ec[j];
+        if (k < 0) continue;
+        S[CUNK + k]--;
+        if (x === 1) {
+          const on = S[CON + k]++;
+          if (on === clue[k]) S[UNMET]++; else if (on + 1 === clue[k]) S[UNMET]--;
+        }
+        if (clue[k] >= 0) push(V + k);
+      }
+    }
+
+    function propagate(S0, seed, val) {
+      S = S0;
+      if (seed === undefined) {
+        for (let x = 0; x < V; x++) push(x);
+        for (const k of P.clued) push(V + k);
+      } else set(seed, val);
+      for (;;) {
+        while (qn) {
+          const i = q[qh];
+          inQ[i] = 0; qn--;
+          if (++qh === cap) qh = 0;
+          if (i < V) {
+            const on = S[DEG + i], unk = S[UNK + i];
+            if (on > 2 || (on === 1 && !unk)) return fail();
+            if (!unk) continue;
+            if (on === 2) {
+              for (let j = 4 * i, j1 = j + veN[i]; j < j1; j++) if (S[ve[j]] < 0) set(ve[j], 0);
+            } else if (unk === 1) {
+              for (let j = 4 * i, j1 = j + veN[i]; j < j1; j++) if (S[ve[j]] < 0) { set(ve[j], on); break; }
+            }
+          } else {
+            const k = i - V, want = clue[k], on = S[CON + k], unk = S[CUNK + k];
+            if (on > want || on + unk < want) return fail();
+            if (unk && (on === want || on + unk === want)) {
+              const x = on === want ? 0 : 1;
+              for (let j = 4 * k; j < 4 * k + 4; j++) if (S[ce[j]] < 0) set(ce[j], x);
+            }
+          }
+        }
+        // Loop rule. Here every dot has at most 2 lines and no unknown edge once it has 2, so
+        // the edges that would close a path are exactly those between a path's two ends.
+        let changed = false;
+        if (S[CYC] >= 0) {
+          if (S[TOT] !== S[CYC]) return false;
+          for (let e = 0; e < E; e++) if (S[e] < 0) { set(e, 0); changed = true; }
+        } else {
+          for (let x = 0; x < V; x++) {
+            if (S[DEG + x] !== 1) continue;
+            const y = S[MATE + x];
+            if (y < x) continue;
+            for (let j = 4 * x, j1 = j + veN[x]; j < j1; j++) {
+              const e = ve[j];
+              if (S[e] >= 0 || (ev[2 * e] ^ ev[2 * e + 1] ^ x) !== y) continue;
+              // It would finish the puzzle only if this path holds every line, the clues beside
+              // e each want exactly one more, and every other clue is already met.
+              let closes = S[LEN + x] === S[TOT], m = 0;
+              for (let h = 2 * e; closes && h < 2 * e + 2; h++) {
+                const k = ec[h];
+                if (k < 0 || clue[k] < 0) continue;
+                if (clue[k] - S[CON + k] !== 1) closes = false; else m++;
+              }
+              if (!closes || m !== S[UNMET]) { set(e, 0); changed = true; }
+            }
+          }
+        }
+        if (!changed) return true;
+      }
+    }
+
+    // Branch on an edge at a loose path end when there is one (its highest unknown edge).
+    function pickEdge(S0) {
+      let any = -1;
+      for (let x = 0; x < V; x++) {
+        if (!S0[UNK + x]) continue;
+        if (S0[DEG + x] === 1) { any = x; break; }
+        if (any < 0) any = x;
+      }
+      if (any < 0) return -1;
+      for (let j = 4 * any + veN[any] - 1; ; j--) if (S0[ve[j]] < 0) return ve[j];
+    }
+
+    return { propagate, pickEdge };
+  }
+
+  function unionFind(P, v) {
+    const parent = new Int16Array(P.V);
+    for (let i = 0; i < P.V; i++) parent[i] = i;
+    const find = (x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
+    for (let e = 0; e < P.E; e++) {
+      if (v[e] !== 1) continue;
+      const a = find(P.edgeVerts[e][0]), b = find(P.edgeVerts[e][1]);
+      if (a !== b) parent[a] = b;
+    }
+    return find;
+  }
+
+  // Exactly one loop, every dot used 0 or 2 times, every clue met. v: edge values (a search
+  // state or the player's lines).
+  function isSolution(P, v) {
+    for (let x = 0; x < P.V; x++) {
+      let d = 0;
+      for (const e of P.vertEdges[x]) if (v[e] === 1) d++;
+      if (d !== 0 && d !== 2) return false;
+    }
+    for (const k of P.clued) {
+      let d = 0;
+      for (const e of P.cellEdges[k]) if (v[e] === 1) d++;
+      if (d !== P.clue[k]) return false;
+    }
+    const find = unionFind(P, v);
+    let root = -1;
+    for (let e = 0; e < P.E; e++) {
+      if (v[e] !== 1) continue;
+      const r = find(P.edgeVerts[e][0]);
+      if (root < 0) root = r; else if (r !== root) return false;
+    }
+    return root >= 0;
+  }
+
+  function basicSolve(P) { const S = fresh(P); return propagate(P, S) && complete(P, S) && isSolution(P, S); }
+
+  // Deduction with single-edge probing ("if this line were drawn…"), no guessing.
+  function logicSolve(P) {
+    const S = fresh(P), t = flat(P).t, { propagate } = solverFor(P);
+    if (!propagate(S)) return false;
+    let progress = true;
+    while (progress && !complete(P, S)) {
+      progress = false;
+      for (let e = 0; e < P.E; e++) {
+        if (S[e] !== -1) continue;
+        for (const guess of [1, 0]) {
+          t.set(S);
+          if (!propagate(t, e, guess)) {
+            if (!propagate(S, e, 1 - guess)) return false;
+            progress = true;
+            break;
+          }
+        }
+      }
+    }
+    return complete(P, S) && isSolution(P, S);
+  }
+
+  // Counts solutions up to `limit`; reports `limit` if the node budget runs out. The first
+  // branch works on a copy (one buffer per depth) and the second takes over the parent's state,
+  // which isn't needed after it. With `follow` (a known answer) each branch tries that answer's
+  // value first, so once it is found the search backs up into nearby boards and a second
+  // answer turns up sooner. For limit 2 the result can't depend on that order: a unique board
+  // is searched in full either way (the same tree), and a board with two answers reports 2
+  // either way.
+  function countSolutions(P, limit, budget, follow) {
+    const bufs = [], { propagate, pickEdge } = solverFor(P);
+    let count = 0;
+    (function search(S, depth, seed, val) {
+      if (count >= limit) return;
+      if (--budget < 0) { count = limit; return; }
+      if (!propagate(S, seed, val)) return;
+      const e = pickEdge(S);
+      if (e < 0) { if (isSolution(P, S)) count++; return; }
+      const t = bufs[depth] || (bufs[depth] = new Int16Array(S.length));
+      const first = follow ? follow[e] : 1;
+      t.set(S);
+      search(t, depth + 1, e, first);
+      if (count < limit) search(S, depth + 1, e, 1 - first);
+    })(fresh(P), 0);
+    return count;
+  }
+
+  // Grow a random region with no holes and no corner-touching; its outline is the loop.
+  function randomLoop(G, rng) {
+    const n = G.n, inside = new Uint8Array(n * n);
+    const isIn = (r, c) => (r >= 0 && c >= 0 && r < n && c < n && inside[r * n + c] === 1 ? 1 : 0);
+    const target = Math.round(n * n * (0.4 + 0.2 * rng()));
+    inside[Math.floor(rng() * n * n)] = 1;
+    function valid(i) {
+      const r0 = Math.floor(i / n), c0 = i % n;
+      for (const [vr, vc] of [[r0, c0], [r0, c0 + 1], [r0 + 1, c0], [r0 + 1, c0 + 1]]) {
+        const a = isIn(vr - 1, vc - 1), b = isIn(vr - 1, vc), c = isIn(vr, vc - 1), d = isIn(vr, vc);
+        if (a === d && b === c && a !== b) return false;
+      }
+      const seen = new Uint8Array(n * n), stack = [];
+      let outside = 0, reached = 0;
+      for (let k = 0; k < n * n; k++) {
+        if (inside[k]) continue;
+        outside++;
+        const r = Math.floor(k / n), c = k % n;
+        if (r === 0 || c === 0 || r === n - 1 || c === n - 1) { seen[k] = 1; stack.push(k); }
+      }
+      while (stack.length) {
+        const k = stack.pop(), r = Math.floor(k / n), c = k % n;
+        reached++;
+        for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+          if (rr < 0 || cc < 0 || rr >= n || cc >= n) continue;
+          const j = rr * n + cc;
+          if (!inside[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+        }
+      }
+      return reached === outside;
+    }
+    for (let size = 1; size < target;) {
+      const cands = [];
+      for (let i = 0; i < n * n; i++) {
+        if (inside[i]) continue;
+        const r = Math.floor(i / n), c = i % n;
+        const k = isIn(r - 1, c) + isIn(r + 1, c) + isIn(r, c - 1) + isIn(r, c + 1);
+        if (k) cands.push([i, k]);
+      }
+      Gamekit.shuffle(cands, rng);
+      // Mostly grow thin arms so the loop winds.
+      if (rng() < 0.7) cands.sort((x, y) => (x[1] === 1 ? 0 : 1) - (y[1] === 1 ? 0 : 1));
+      let added = false;
+      for (const [i] of cands) {
+        inside[i] = 1;
+        if (valid(i)) { added = true; size++; break; }
+        inside[i] = 0;
+      }
+      if (!added) break;
+    }
+    const sol = new Int8Array(G.E);
+    for (let e = 0; e < G.E; e++) {
+      let a, b;
+      if (e < G.H) { const r = Math.floor(e / n), c = e % n; a = isIn(r - 1, c); b = isIn(r, c); }
+      else { const k = e - G.H, r = Math.floor(k / (n + 1)), c = k % (n + 1); a = isIn(r, c - 1); b = isIn(r, c); }
+      sol[e] = a !== b ? 1 : 0;
+    }
+    return sol;
+  }
+
+  // `sol`, the loop the clues came from, only speeds up the search.
+  function fits(P, grade, sol) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return logicSolve(P);
+    return countSolutions(P, 2, 20000, sol) === 1;
+  }
+
+  // Start fully clued, then blank numbers one at a time while the grade still holds.
+  // Medium and hard must also need more than the direct rules. Fresh loops from the same
+  // seeded stream are tried until one passes.
+  function generate(diffName, seed) {
+    const { n, grade } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed), G = geometry(n);
+    for (;;) {
+      const sol = randomLoop(G, rng);
+      const clue = G.cellEdges.map((es) => es.reduce((s, e) => s + sol[e], 0));
+      let P = puzzle(G, clue);
+      if (!fits(P, grade, sol)) continue;
+      for (const k of Gamekit.shuffle(Array.from({ length: n * n }, (_, i) => i), rng)) {
+        const saved = clue[k];
+        clue[k] = -1;
+        const P2 = puzzle(G, clue);
+        if (fits(P2, grade, sol)) P = P2; else clue[k] = saved;
+      }
+      if (grade === "basic" || !basicSolve(P)) return P;
+    }
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const undoBtn  = document.getElementById("undo-btn");
+  const EMPTY = 0, LINE = 1, CROSS = 2;
+
+  let P = null, state = null, history = [], won = false, lineEls = [], cellEls = [];
+
+  function start(P0) {
+    P = P0;
+    clear();
+    build();
+  }
+
+  function clear() {
+    state = new Uint8Array(P.E);
+    history = [];
+    won = false;
+  }
+
+  function edgeLabel(e) {
+    const n = P.n;
+    if (e < P.H) {
+      const r = Math.floor(e / n), c = e % n;
+      return r < n ? "Line above row " + (r + 1) + ", column " + (c + 1) : "Line below row " + n + ", column " + (c + 1);
+    }
+    const k = e - P.H, r = Math.floor(k / (n + 1)), c = k % (n + 1);
+    return c < n ? "Line left of row " + (r + 1) + ", column " + (c + 1) : "Line right of row " + (r + 1) + ", column " + n;
+  }
+
+  function build() {
+    const n = P.n, S = 2 * n + 1;
+    boardEl.innerHTML = "";
+    const tpl = "repeat(" + n + ", var(--dot) 1fr) var(--dot)";
+    boardEl.style.gridTemplateColumns = tpl;
+    boardEl.style.gridTemplateRows = tpl;
+    lineEls = new Array(P.E);
+    cellEls = new Array(n * n);
+    for (let R = 0; R < S; R++) {
+      for (let C = 0; C < S; C++) {
+        let el;
+        if (R % 2 === 0 && C % 2 === 0) {
+          el = document.createElement("div");
+          el.className = "sl-dot";
+        } else if (R % 2 === 1 && C % 2 === 1) {
+          const k = ((R - 1) / 2) * n + (C - 1) / 2;
+          el = document.createElement("div");
+          el.className = "sl-cell";
+          if (P.clue[k] >= 0) el.textContent = P.clue[k];
+          cellEls[k] = el;
+        } else {
+          const horiz = R % 2 === 0;
+          const e = horiz ? (R / 2) * n + (C - 1) / 2 : P.H + ((R - 1) / 2) * (n + 1) + C / 2;
+          el = document.createElement("button");
+          el.type = "button";
+          el.className = "sl-line " + (horiz ? "sl-h" : "sl-v");
+          el.dataset.e = e;
+          el.dataset.rc = R + "," + C;
+          lineEls[e] = el;
+        }
+        boardEl.appendChild(el);
+      }
+    }
+    render();
+  }
+
+  function lines() { const v = new Int8Array(P.E); for (let e = 0; e < P.E; e++) v[e] = state[e] === LINE ? 1 : 0; return v; }
+
+  function render() {
+    const bad = new Set();
+    for (let x = 0; x < P.V; x++) {
+      const on = P.vertEdges[x].filter((e) => state[e] === LINE);
+      if (on.length > 2) for (const e of on) bad.add(e);
+    }
+    for (let e = 0; e < P.E; e++) {
+      const s = state[e], el = lineEls[e];
+      el.className = "sl-line " + (e < P.H ? "sl-h" : "sl-v") + (s === LINE ? " on" : s === CROSS ? " x" : "") + (bad.has(e) ? " bad" : "");
+      el.setAttribute("aria-label", edgeLabel(e) + (s === LINE ? ", drawn" : s === CROSS ? ", crossed out" : ""));
+    }
+    for (const k of P.clued) {
+      let on = 0;
+      for (const e of P.cellEdges[k]) if (state[e] === LINE) on++;
+      cellEls[k].className = "sl-cell" + (on === P.clue[k] ? " ok" : on > P.clue[k] ? " over" : "");
+    }
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+  }
+
+  function set(e, value) {
+    if (won || state[e] === value) return;
+    history.push(state.slice());
+    state[e] = value;
+    render();
+    checkWin();
+  }
+
+  function checkWin() {
+    if (!isSolution(P, lines())) return;
+    won = true;
+    page.win((t) => "Loop closed in " + t + ".");
+    render();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".sl-line");
+    if (!el) return;
+    const k = parseInt(el.dataset.e, 10);
+    set(k, (state[k] + 1) % 3);
+  });
+  boardEl.addEventListener("contextmenu", (e) => {
+    const el = e.target.closest(".sl-line");
+    e.preventDefault();
+    if (!el) return;
+    const k = parseInt(el.dataset.e, 10);
+    set(k, state[k] === CROSS ? EMPTY : CROSS);
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    state = history.pop();
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "slitherlink",
+    status: "Draw one closed loop.",
+    generate,
+    start,
+    cache: true,
+    reset: () => { clear(); render(); },
+  });
+
+  // Lattice arrows: Left/Right step along a row of lines; Up/Down alternate between
+  // horizontal and vertical lines so every line is reachable.
+  Gamekit.gridKeys(boardEl, {
+    selector: ".sl-line",
+    onSecondary: (el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+    next: (el, key) => {
+      const [R, C] = el.dataset.rc.split(",").map(Number), S = 2 * P.n;
+      let r = R, c = C;
+      if (key === "ArrowRight") c += 2;
+      else if (key === "ArrowLeft") c -= 2;
+      else {
+        r += key === "ArrowDown" ? 1 : -1;
+        c = R % 2 === 0 ? C + 1 : C - 1;
+        if (c < 0) c = C + 1;
+        if (c > S) c = C - 1;
+      }
+      return boardEl.querySelector('.sl-line[data-rc="' + r + "," + c + '"]');
+    },
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sokoban</title>
+<meta name="description" content="Push every crate onto a target. Think before you shove.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .sk-board {
+    display: grid;
+    width: min(420px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    border-radius: 8px;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+    cursor: pointer;
+  }
+  .sk-c { position: relative; }
+  .sk-c.wall { background: #4a4038; box-shadow: inset 0 0 0 1px #3a322b; }
+  .sk-c.floor { background: #2a2622; }
+  .sk-c.goal::before {
+    content: "";
+    position: absolute;
+    inset: 34%;
+    border-radius: 50%;
+    border: 2px solid #f5b800;
+  }
+  .sk-c.box::after {
+    content: "";
+    position: absolute;
+    inset: 10%;
+    border-radius: 4px;
+    background: #b07a3c;
+    box-shadow: inset 0 0 0 3px #8a5a28, inset 0 0 0 6px #b07a3c, inset 0 0 0 7px #8a5a28;
+  }
+  .sk-c.box.goal::after { background: #6dd58c; box-shadow: inset 0 0 0 3px #3f9a5c, inset 0 0 0 6px #6dd58c, inset 0 0 0 7px #3f9a5c; }
+  .sk-c.me::after {
+    content: "";
+    position: absolute;
+    inset: 18%;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 0 0 3px #5c84ab;
+  }
+  .sk-board.solved { cursor: default; }
+  .sk-meta { text-align: center; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+</style>
+</head>
+<body class="g-sokoban">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Push every box onto a goal.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <p class="sk-meta"><span id="moves">0 moves, 0 pushes</span> · par <span id="par">-</span> pushes</p>
+    <div class="sk-board" id="board" role="img" aria-label="Sokoban room"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> restart</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Sokoban — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 7, boxes: 2, walls: 0.12, tries: 6, cap: 20000 },
+    medium: { n: 8, boxes: 3, walls: 0.14, tries: 6, cap: 40000 },
+    hard:   { n: 9, boxes: 4, walls: 0.16, tries: 5, cap: 60000 },
+  };
+
+  // ---------- generator (no DOM) ----------
+  // An n×n room with a wall border; cells are r * n + c. wall[i] = 1 for walls, goal[i] = 1 for goals.
+
+  // A room: border walls plus scattered inner walls, all floor connected.
+  function room(n, density, rng) {
+    const wall = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const r = Math.floor(i / n), c = i % n;
+      if (r === 0 || c === 0 || r === n - 1 || c === n - 1) wall[i] = 1;
+    }
+    const inner = [];
+    for (let i = 0; i < n * n; i++) if (!wall[i]) inner.push(i);
+    let want = Math.round(inner.length * density);
+    for (const i of Gamekit.shuffle(inner, rng)) {
+      if (!want) break;
+      wall[i] = 1;
+      const floor = [];
+      for (let k = 0; k < n * n; k++) if (!wall[k]) floor.push(k);
+      const seen = new Set([floor[0]]), stack = [floor[0]];
+      while (stack.length) {
+        const x = stack.pop();
+        for (const d of [-n, n, -1, 1]) if (!wall[x + d] && !seen.has(x + d)) { seen.add(x + d); stack.push(x + d); }
+      }
+      if (seen.size === floor.length) want--; else wall[i] = 0;
+    }
+    return wall;
+  }
+
+  // Row-run fill table for a row of w inner cells: RUNS[w][f << w | s] is every run of set bits
+  // of the row f that touches a bit of s (s a submask of f). Built once per width; 2^(2w) entries.
+  const RUNS = {};
+  function runsTable(w) {
+    if (RUNS[w]) return RUNS[w];
+    const t = new Uint16Array(1 << (2 * w));
+    for (let f = 0; f < 1 << w; f++) {
+      for (let s = f; ; s = (s - 1) & f) {
+        let out = 0;
+        for (let c = 0; c < w;) {
+          if (!((f >> c) & 1)) { c++; continue; }
+          let run = 0, hit = false;
+          for (; c < w && (f >> c) & 1; c++) { run |= 1 << c; if ((s >> c) & 1) hit = true; }
+          if (hit) out |= run;
+        }
+        t[(f << w) | s] = out;
+        if (!s) break;
+      }
+    }
+    return (RUNS[w] = t);
+  }
+
+  // SIMPLE[m] for the 3x3 block m of free cells around a cell (bit 3 * row + column, center
+  // ignored) is 1 when the block's free edge neighbours all join up through its outer ring, so
+  // blocking the center can't split the area around it.
+  const SIMPLE = new Uint8Array(512);
+  for (let m = 0; m < 512; m++) {
+    const ring = [1, 2, 5, 8, 7, 6, 3, 0].map((b) => (m >> b) & 1), run = [];
+    const start = ring.indexOf(0);
+    let id = 0;
+    if (start < 0) { SIMPLE[m] = 1; continue; }
+    for (let k = 1; k <= 8; k++) {
+      const x = (start + k) % 8;
+      if (ring[x] && !ring[(x + 7) % 8]) id++;
+      run[x] = ring[x] ? id : 0;
+    }
+    const ids = [0, 2, 4, 6].filter((x) => ring[x]).map((x) => run[x]);
+    SIMPLE[m] = ids.every((x) => x === ids[0]) ? 1 : 0;
+  }
+
+  // Breadth-first search backwards from the solved position, pulling boxes instead of pushing
+  // them. Every pull played forwards is a push, so a position found at depth k needs exactly
+  // k pushes to solve. Returns the deepest positions reached (within `cap` states) as flat
+  // arrays: state i has sorted boxes boxes[i * B .. i * B + B) and player players[i], the
+  // smallest cell of the player's walkable area.
+  // Speed: the free cells are kept as one bit row per board row, so a flood fill is a few
+  // sweeps of table lookups, and each state keeps its area so most pulls can update it in
+  // place instead of flooding; states live in flat typed arrays and are deduplicated in an
+  // open-addressing hash of numeric keys. The states, their order, and the result are the
+  // same as a plain search with a Set of keys.
+  function deepestStarts(n, wall, goals, cap) {
+    const N = n * n, B = goals.length, w = n - 2, H = runsTable(w), D = [-n, n, -1, 1];
+    // rowOf[i] is i's row; bit[i] its bit in that row (0 on the border, which is all wall).
+    const rowOf = new Int32Array(N), bit = new Int32Array(N), free = new Int32Array(n);
+    for (let i = 0; i < N; i++) {
+      const r = Math.floor(i / n), c = i % n;
+      rowOf[i] = r;
+      if (r > 0 && c > 0 && r < n - 1 && c < n - 1) bit[i] = 1 << (c - 1);
+      if (!wall[i]) free[r] |= bit[i];
+    }
+    // Flood the player's walkable area from p into the n bit rows out[o .. o + n); returns its
+    // smallest cell. Sweeps alternate down and up over the rows lo - 1 .. hi + 1 next to the
+    // area so far, and stop after a sweep that changes nothing.
+    const fill = (p, out, o) => {
+      for (let i = 0; i < n; i++) out[o + i] = 0;
+      let lo = rowOf[p], hi = lo;
+      out[o + lo] = H[(free[lo] << w) | bit[p]];
+      for (let down = true; ; down = !down) {
+        let changed = false;
+        if (down) {
+          for (let i = lo > 1 ? lo - 1 : 1; i <= hi + 1 && i < n - 1; i++) {
+            const x = o + i, s = ((out[x - 1] | out[x + 1]) & free[i]) | out[x];
+            if (s !== out[x]) { out[x] = H[(free[i] << w) | s]; changed = true; if (i > hi) hi = i; if (i < lo) lo = i; }
+          }
+        } else {
+          for (let i = hi < n - 2 ? hi + 1 : n - 2; i >= lo - 1 && i > 0; i--) {
+            const x = o + i, s = ((out[x - 1] | out[x + 1]) & free[i]) | out[x];
+            if (s !== out[x]) { out[x] = H[(free[i] << w) | s]; changed = true; if (i > hi) hi = i; if (i < lo) lo = i; }
+          }
+        }
+        if (!changed) break;
+      }
+      const v = out[o + lo];
+      return lo * n + 32 - Math.clz32(v & -v);
+    };
+    // Seen positions, keyed by player * N^B + boxes in base N, stored as key + 1 (0 is empty);
+    // 32-bit slots when every key fits (it does for every level), halving the table's memory.
+    const slots = cap + N + 4 * B + 1;
+    let size = 1;
+    while (size < 2 * slots) size *= 2;
+    const keys = N ** (B + 1) < 4294967295 ? new Uint32Array(size) : new Float64Array(size), mask = size - 1;
+    let count = 0;
+    const add = (k) => {
+      let h = Math.imul((k >>> 0) ^ Math.imul((k / 4294967296) | 0, 0x9e3779b1), 0x85ebca6b);
+      h = (h ^ (h >>> 15)) & mask;
+      const v = k + 1;
+      for (; keys[h] !== 0; h = (h + 1) & mask) if (keys[h] === v) return false;
+      keys[h] = v;
+      count++;
+      return true;
+    };
+    // Each state's boxes, player, and walkable area (as bit rows, so it is flooded only once).
+    let curB = new Uint16Array(slots * B), curP = new Uint16Array(slots), curA = new Uint16Array(slots * n);
+    let nextB = new Uint16Array(slots * B), nextP = new Uint16Array(slots), nextA = new Uint16Array(slots * n);
+    let len = 0;
+    for (const g of goals) free[rowOf[g]] &= ~bit[g];
+    for (let i = 0; i < N; i++) {
+      if (!(free[rowOf[i]] & bit[i])) continue;
+      const p = fill(i, curA, len * n);
+      let k = p;
+      for (const g of goals) k = k * N + g;
+      if (add(k)) { curB.set(goals, len * B); curP[len++] = p; }
+    }
+    for (const g of goals) free[rowOf[g]] |= bit[g];
+    let depth = 0;
+    for (;;) {
+      let nlen = 0;
+      for (let s = 0; s < len; s++) {
+        const o = s * B, a = s * n;
+        for (let j = 0; j < B; j++) { const b = curB[o + j]; free[rowOf[b]] &= ~bit[b]; }
+        for (let k = 0; k < B; k++) {
+          const b = curB[o + k], br = rowOf[b], bb = bit[b];
+          for (let e = 0; e < 4; e++) {
+            const d = D[e], q = b + d, r = q + d, qr = rowOf[q], qb = bit[q];
+            if (!(curA[a + qr] & qb) || !(free[rowOf[r]] & bit[r])) continue;
+            free[br] |= bb; free[qr] &= ~qb;
+            // The new area is exactly the old one plus b minus q when q is simple (so the box
+            // on q cuts nothing off) and b's other free neighbours were already in the old area
+            // (so freeing b joins nothing new); otherwise flood it. Its rows are only written
+            // out if the position is new.
+            const na = nlen * n, sh = q - qr * n - 1;
+            const fast = SIMPLE[(((free[qr - 1] << 1) >> sh) & 7) | ((((free[qr] << 1) >> sh) & 7) << 3) | ((((free[qr + 1] << 1) >> sh) & 7) << 6)] === 1 &&
+              !((((bb << 1) | (bb >> 1)) & free[br] & ~curA[a + br]) | (bb & free[br - 1] & ~curA[a + br - 1]) | (bb & free[br + 1] & ~curA[a + br + 1]));
+            let np;
+            if (fast) {
+              let i = 1, v;
+              while (!(v = (curA[a + i] | (i === br ? bb : 0)) & ~(i === qr ? qb : 0))) i++;
+              np = i * n + 32 - Math.clz32(v & -v);
+            } else np = fill(r, nextA, na);
+            free[qr] |= qb; free[br] &= ~bb;
+            // The boxes with box k moved to q, kept sorted by sliding q into place.
+            const no = nlen * B;
+            for (let j = 0; j < B; j++) nextB[no + j] = curB[o + j];
+            let j = k;
+            for (; j > 0 && nextB[no + j - 1] > q; j--) nextB[no + j] = nextB[no + j - 1];
+            for (; j < B - 1 && nextB[no + j + 1] < q; j++) nextB[no + j] = nextB[no + j + 1];
+            nextB[no + j] = q;
+            let key = np;
+            for (let t = 0; t < B; t++) key = key * N + nextB[no + t];
+            if (add(key)) {
+              if (fast) {
+                for (let i = 0; i < n; i++) nextA[na + i] = curA[a + i];
+                nextA[na + br] |= bb;
+                nextA[na + qr] &= ~qb;
+              }
+              nextP[nlen++] = np;
+            }
+          }
+        }
+        for (let j = 0; j < B; j++) { const b = curB[o + j]; free[rowOf[b]] |= bit[b]; }
+        if (count > cap) break;
+      }
+      if (!nlen || count > cap) break;
+      [curB, nextB] = [nextB, curB];
+      [curP, nextP] = [nextP, curP];
+      [curA, nextA] = [nextA, curA];
+      len = nlen;
+      depth++;
+    }
+    return { depth, size: len, boxes: curB, players: curP };
+  }
+
+  // Several rooms with random goals; keep the start that needs the most pushes. The player is
+  // placed on a random cell of the start's walkable area.
+  function generate(diffName, seed) {
+    const { n, boxes, walls, tries, cap } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed);
+    let best = null;
+    for (let t = 0; t < tries || !best; t++) {
+      const wall = room(n, walls, rng), floor = [];
+      for (let i = 0; i < n * n; i++) if (!wall[i]) floor.push(i);
+      const goals = Gamekit.shuffle(floor, rng).slice(0, boxes).sort((a, b) => a - b);
+      const { depth, size, boxes: lb, players } = deepestStarts(n, wall, goals, cap);
+      if (!depth || (best && depth <= best.par)) continue;
+      const pick = Math.floor(rng() * size), bs = Array.from(lb.subarray(pick * boxes, pick * boxes + boxes)), p = players[pick];
+      const goal = new Uint8Array(n * n);
+      for (const g of goals) goal[g] = 1;
+      const area = [], box = new Uint8Array(n * n), stack = [p];
+      for (const b of bs) box[b] = 1;
+      const seen = new Uint8Array(n * n);
+      seen[p] = 1;
+      while (stack.length) {
+        const x = stack.pop();
+        area.push(x);
+        for (const d of [-n, n, -1, 1]) if (!seen[x + d] && !wall[x + d] && !box[x + d]) { seen[x + d] = 1; stack.push(x + d); }
+      }
+      best = { n, wall, goal, D: [-n, n, -1, 1], boxes: bs, player: area[Math.floor(rng() * area.length)], par: depth };
+    }
+    return best;
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const movesEl  = document.getElementById("moves");
+  const parEl    = document.getElementById("par");
+  const undoBtn  = document.getElementById("undo-btn");
+  const resetBtn = document.getElementById("reset-btn");
+  const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, w: 0, s: 1, a: 2, d: 3, W: 0, S: 1, A: 2, D: 3 };
+
+  let L = null, player = 0, box = null, moves = 0, pushes = 0, history = [], won = false, cellEls = [];
+  let sx = 0, sy = 0, swiped = false;
+
+  function start(P0) {
+    L = P0;
+    parEl.textContent = L.par;
+    build();
+    restart();
+  }
+
+  function restart() {
+    box = new Uint8Array(L.n * L.n);
+    for (const b of L.boxes) box[b] = 1;
+    player = L.player;
+    moves = pushes = 0;
+    history = [];
+    won = false;
+    render();
+  }
+
+  function build() {
+    const n = L.n;
+    boardEl.innerHTML = "";
+    boardEl.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    boardEl.style.gridTemplateRows = "repeat(" + n + ", 1fr)";
+    cellEls = [];
+    for (let i = 0; i < n * n; i++) {
+      const el = document.createElement("div");
+      el.dataset.i = i;
+      boardEl.appendChild(el);
+      cellEls.push(el);
+    }
+  }
+
+  function render() {
+    let onGoal = 0, total = 0;
+    for (let i = 0; i < cellEls.length; i++) {
+      if (box[i]) { total++; if (L.goal[i]) onGoal++; }
+      cellEls[i].className = "sk-c" + (L.wall[i] ? " wall" : " floor") + (L.goal[i] ? " goal" : "") +
+        (box[i] ? " box" : "") + (i === player ? " me" : "");
+    }
+    movesEl.textContent = moves + (moves === 1 ? " move" : " moves") + ", " + pushes + (pushes === 1 ? " push" : " pushes");
+    const n = L.n;
+    boardEl.setAttribute("aria-label", "Sokoban room, " + n + " by " + n + ". You are at row " + Math.floor(player / n) + ", column " + (player % n) +
+      ". " + onGoal + " of " + total + " boxes on goals.");
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+    resetBtn.disabled = won || !history.length;
+  }
+
+  // One step in direction k (0 up, 1 down, 2 left, 3 right); pushes a box if one is in the way.
+  function step(k, record) {
+    const d = L.D[k], to = player + d;
+    if (L.wall[to]) return false;
+    if (box[to]) {
+      if (L.wall[to + d] || box[to + d]) return false;
+      if (record) history.push(snapshot());
+      box[to] = 0; box[to + d] = 1;
+      pushes++;
+    } else if (record) history.push(snapshot());
+    player = to;
+    moves++;
+    return true;
+  }
+
+  function snapshot() { return { player, box: box.slice(), moves, pushes }; }
+
+  function act(k) {
+    if (!L || won || !step(k, true)) return;
+    after();
+  }
+
+  function after() {
+    render();
+    let done = true;
+    for (let i = 0; i < box.length; i++) if (box[i] && !L.goal[i]) done = false;
+    if (!done) return;
+    won = true;
+    page.win((t) => "Solved in " + moves + " moves, " + pushes + " pushes (par " + L.par + "), " + t + ".");
+    render();
+  }
+
+  // Tap: an adjacent box gets pushed; any other reachable floor is walked to (one undo step).
+  function tapCell(i) {
+    if (won || L.wall[i] || i === player) return;
+    const k = L.D.indexOf(i - player);
+    if (k >= 0 && (i % L.n === player % L.n || Math.floor(i / L.n) === Math.floor(player / L.n))) { act(k); return; }
+    if (box[i]) return;
+    const prev = new Int16Array(L.n * L.n).fill(-1), queue = [player];
+    prev[player] = player;
+    for (let q = 0; q < queue.length && prev[i] < 0; q++) {
+      const x = queue[q];
+      for (const d of L.D) {
+        const y = x + d;
+        if (prev[y] < 0 && !L.wall[y] && !box[y]) { prev[y] = x; queue.push(y); }
+      }
+    }
+    if (prev[i] < 0) return;
+    const path = [];
+    for (let x = i; x !== player; x = prev[x]) path.unshift(L.D.indexOf(x - prev[x]));
+    history.push(snapshot());
+    for (const k2 of path) step(k2, false);
+    after();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".sk-c");
+    if (el && !swiped) tapCell(+el.dataset.i);
+  });
+
+  // Swipe to step.
+  boardEl.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; swiped = false; });
+  boardEl.addEventListener("pointerup", (e) => {
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    swiped = true;
+    act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 1 : 0));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".man-backdrop")) return;
+    if (e.target.closest && e.target.closest("input, select, textarea")) return;
+    if (e.key in KEYS) { e.preventDefault(); act(KEYS[e.key]); }
+    else if (e.key === "u" || e.key === "U" || e.key === "z" || e.key === "Z") { e.preventDefault(); undoBtn.click(); }
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    const h = history.pop();
+    player = h.player; box = h.box; moves = h.moves; pushes = h.pushes;
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "sokoban",
+    status: "Push every box onto a goal.",
+    generate,
+    start,
+    reset: restart,
+    cache: true,
+  });
+})();
+</script>
+</body>
+</html>

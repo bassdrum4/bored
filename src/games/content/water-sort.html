@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Water Sort</title>
+<style>
+/* Shared chassis for the ported wavde/games puzzles and board games.
+   Original games: Tejas Wavde, MIT (see CREDITS.md). Palette retuned to the
+   arcade's cream-and-ink house style; structure kept so the game code's own
+   stylesheets keep working. */
+
+:root {
+  --bg: #f5f2ea;
+  --bg-2: #efeade;
+  --panel: #fffdf7;
+  --panel-2: #f7f3e8;
+  --fg: #191713;
+  --muted: #6b6558;
+  --dim: #9a9384;
+  --border: #d8d2c4;
+  --border-hi: #b3aa96;
+  --accent: #a8471f;
+  --accent-2: #2f6b4f;
+  --danger: #a8352c;
+
+  --paper: #f7f3e8;
+  --paper-hover: #fffdf7;
+  --paper-given: #e2dbc9;
+  --paper-light: #fffdf7;
+  --card-face: #fffdf7;
+  --ink: #191713;
+  --ink-soft: #4a4438;
+  --ink-faint: #8b8272;
+  --ink-error: #a8352c;
+  --solved: #d7e5d8;
+  --rule: #d8d2c4;
+  --cell: #fffdf7;
+  --select: #f3ddc9;
+  --select-ring: #a8471f;
+
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --r-sm: 2px;
+  --r-md: 4px;
+  --tap: 40px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: var(--fg); text-decoration: none; }
+
+.wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 14px 12px max(14px, env(safe-area-inset-bottom));
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.status {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  margin: 0 0 8px;
+  min-height: 1.4em;
+}
+.status strong, .status b { color: var(--fg); font-weight: 600; }
+.status .ok { color: var(--accent-2); }
+.status .hot { color: var(--accent); }
+.status .bad { color: var(--danger); }
+
+button, .btn {
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--r-sm);
+  padding: 7px 12px;
+  min-height: var(--tap);
+  font: inherit;
+  font-size: var(--fs-sm);
+  letter-spacing: .02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:hover, .btn:hover { border-color: var(--fg); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.ghost, .btn.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+button.ghost:hover { color: var(--fg); border-color: var(--border-hi); }
+
+.tool-btn { display: inline-flex; align-items: center; gap: 6px; }
+.tool-btn .glyph { color: var(--dim); }
+.tool-btn:hover .glyph { color: var(--accent); }
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.chips {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+}
+.chip {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  padding: 5px 10px;
+  min-height: 30px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+.chip:hover { color: var(--fg); }
+.chip[aria-pressed="true"], .chip.active { background: var(--panel); color: var(--accent); border: 1px solid var(--border); }
+
+select {
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--fg);
+  background: var(--panel-2);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--r-sm);
+  padding: 7px 8px;
+  min-height: var(--tap);
+}
+
+.kbd {
+  display: inline-block;
+  background: var(--bg-2);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--r-sm);
+  padding: 1px 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.muted { color: var(--muted); }
+.banner {
+  border: 1px solid var(--accent);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  margin: 10px 0;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (max-width: 560px) {
+  .wrap { padding: 10px 8px 24px; }
+  .panel { padding: 10px; }
+}
+
+</style>
+<style>
+  .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+  h1 { margin: 0; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
+  #hud { font-size: 11px; color: var(--muted); letter-spacing: .05em; }
+  #hud b { color: var(--fg); font-weight: 600; }
+  #vials { display: flex; flex-wrap: wrap; gap: 8px 10px; justify-content: center; align-items: flex-end;
+           min-height: 190px; padding: 10px 0 4px; }
+  .vial { position: relative; width: 44px; height: 148px; padding: 6px 5px 5px; border-radius: 4px;
+          border: 1px solid var(--border-hi); background: var(--panel); display: flex;
+          flex-direction: column-reverse; gap: 0; cursor: pointer; min-height: 0; overflow: hidden;
+          transition: transform .12s ease, border-color .12s ease; }
+  .vial:hover { border-color: var(--fg); }
+  .vial.picked { transform: translateY(-8px); border-color: var(--accent); }
+  .vial.bad { animation: shake .18s linear 2; }
+  @keyframes shake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .vial, .vial.picked { transition: none; transform: none; }
+    .vial.bad { animation: none; }
+  }
+  .vial .unit { width: 100%; flex: 1 0 25%; max-height: 25%; transition: background .12s linear; }
+  .vial .unit:first-child { border-radius: 0 0 2px 2px; }
+  .vial .unit.done { }
+  .vial .empty { margin: auto; color: var(--dim); font-size: 10px; letter-spacing: .06em; }
+  .vial.solved { border-color: var(--accent-2); }
+  #note { min-height: 1.3em; margin: 2px 0 8px; font-size: 11px; color: var(--muted); text-align: center; }
+  /* Muted earth tones; one colour per liquid, nothing neon. */
+  .c1 { background: #b4553c; } .c2 { background: #3f6d54; } .c3 { background: #b08a34; }
+  .c4 { background: #4a5f8a; } .c5 { background: #7a4a72; } .c6 { background: #8a6a45; }
+  .c7 { background: #45767e; } .c8 { background: #94565e; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="panel">
+    <div class="bar">
+      <h1>Water Sort</h1>
+      <p id="hud">Level <b id="level">1</b> · Best <b id="best">0</b> · Moves <b id="moves">0</b></p>
+    </div>
+    <div id="vials" role="group" aria-label="Vials"></div>
+    <p id="note" aria-live="polite">Tap a vial, then tap where it pours.</p>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="restart" type="button"><span class="glyph">↻</span> restart</button>
+    </div>
+  </div>
+</main>
+<script>
+/* Water Sort. The rules are the whole game: pour the top run of one colour into
+   an empty vial or onto the same colour, four to a vial. Boards are generated by
+   reversing the solve from a finished board, so every deal is reachable with
+   legal moves — no unsolvable boards and no authored levels. */
+const COLORS = 8, CAP = 4;
+const $ = selector => document.querySelector(selector);
+const KEY_LEVEL = 'bored.water-sort.level';
+const KEY_BEST = 'bored.water-sort.best';
+
+const readInt = (key, fallback) => {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
+  } catch { return fallback; }
+};
+const writeInt = (key, value) => { try { localStorage.setItem(key, String(value)); } catch {} };
+
+let level = Math.max(1, readInt(KEY_LEVEL, 1));
+let best = readInt(KEY_BEST, 0);
+let vials = [];       // each is an array of colour ids, bottom first
+let initial = [];
+let history = [];
+let picked = -1;
+let moves = 0;
+let cleared = 0;      // levels finished this sitting
+let done = false;
+
+/* ── rules ───────────────────────────────────────────────────────────────── */
+const topColor = vial => vial.length ? vial[vial.length - 1] : 0;
+const topRun = vial => {
+  if (!vial.length) return 0;
+  const color = topColor(vial);
+  let run = 0;
+  for (let i = vial.length - 1; i >= 0 && vial[i] === color; i--) run++;
+  return run;
+};
+const isSolvedVial = vial => vial.length === 0 || (vial.length === CAP && vial.every(c => c === vial[0]));
+const solved = () => vials.every(isSolvedVial);
+
+// How much of a source's top colour can move: the run, capped by free space.
+function poured(list, from, to) {
+  const source = list[from], target = list[to];
+  if (from === to || !source.length || target.length >= CAP) return 0;
+  const color = topColor(source);
+  if (target.length && topColor(target) !== color) return 0;
+  return Math.min(topRun(source), CAP - target.length);
+}
+
+/* ── generation: run the game backwards from a solved board ──────────────── */
+
+// One reverse pour. Undoing a forward pour from S onto D means taking k cells
+// of D's top colour back to S, where S must have room and must not already show
+// that colour (otherwise the forward pour would have moved that run too). k may
+// be shorter than D's run: that is the split that makes a board hard, because
+// the forward pour is then limited by S's top run.
+function reversePour(board, rng) {
+  const moves = [];
+  for (let donor = 0; donor < board.length; donor++) {
+    const vial = board[donor];
+    if (!vial.length) continue;
+    const color = topColor(vial);
+    let run = 0;
+    for (let i = vial.length - 1; i >= 0 && vial[i] === color; i--) run++;
+    for (let receiver = 0; receiver < board.length; receiver++) {
+      if (receiver === donor) continue;
+      const target = board[receiver];
+      const room = CAP - target.length;
+      if (room <= 0) continue;
+      if (target.length && topColor(target) === color) continue;
+      const most = Math.min(run, room);
+      for (let k = 1; k <= most; k++) moves.push([donor, receiver, k]);
+    }
+  }
+  if (!moves.length) return false;
+  const [donor, receiver, k] = moves[Math.floor(rng() * moves.length)];
+  board[receiver].push(...board[donor].splice(board[donor].length - k, k));
+  return true;
+}
+
+function makeLevel(n) {
+  const colors = Math.min(COLORS, 3 + Math.floor((n + 1) / 2));
+  const empties = n < 12 ? 2 : 3;
+  let fallback = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const seed = (0x9e3779b9 ^ Math.imul(n, 2654435761)) + attempt * 7919;
+    const rng = mulberry32(seed >>> 0);
+    const board = [];
+    for (let c = 1; c <= colors; c++) board.push([c, c, c, c]);
+    for (let i = 0; i < empties; i++) board.push([]);
+    const pulls = colors * 6 + n * 2;
+    for (let i = 0; i < pulls; i++) reversePour(board, rng);
+    // A deal is worth playing when every colour is out of its own vial, some
+    // vial is actually mixed, and the board is not already finished.
+    const mixed = board.filter(v => new Set(v).size > 1).length;
+    if (!solvedBoard(board) && mixed > 0) {
+      if (board.filter(v => v.length).length === colors) return board.map(v => v.slice());
+      if (!fallback || mixed > fallback.mixed) fallback = { board: board.map(v => v.slice()), mixed };
+    }
+  }
+  // Every board produced here came from a reverse history, so even the fallback
+  // is solvable; it just mixed less than we hoped.
+  return fallback ? fallback.board
+    : Array.from({ length: colors }, (_, i) => [i + 1, i + 1, i + 1, i + 1]).concat(Array.from({ length: empties }, () => []));
+}
+const solvedBoard = list => list.every(v => v.length === 0 || (v.length === CAP && v.every(c => c === v[0])));
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ── rendering ───────────────────────────────────────────────────────────── */
+const vialsEl = $('#vials');
+
+function render() {
+  vialsEl.replaceChildren();
+  vials.forEach((vial, index) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'vial' + (index === picked ? ' picked' : '') + (isSolvedVial(vial) && vial.length ? ' solved' : '');
+    el.dataset.i = index;
+    el.setAttribute('aria-label', 'Vial ' + (index + 1) + ': ' +
+      (vial.length ? vial.map(c => 'colour ' + c).join(', ') : 'empty') +
+      (index === picked ? ', selected' : ''));
+    if (!vial.length) {
+      const empty = document.createElement('span');
+      empty.className = 'empty';
+      empty.textContent = '—';
+      el.append(empty);
+    }
+    for (const color of vial) {
+      const unit = document.createElement('span');
+      unit.className = 'unit c' + color;
+      el.append(unit);
+    }
+    vialsEl.append(el);
+  });
+  $('#level').textContent = String(level);
+  $('#best').textContent = String(best);
+  $('#moves').textContent = String(moves);
+  $('#undo').disabled = !history.length || done;
+}
+
+function note(text) { $('#note').textContent = text; }
+
+/* ── play ────────────────────────────────────────────────────────────────── */
+function tap(index) {
+  if (done) return;
+  if (picked < 0) {
+    if (!vials[index].length) { note('That vial is empty.'); return; }
+    picked = index;
+    note('Now tap where it pours.');
+    render();
+    return;
+  }
+  if (index === picked) {
+    picked = -1;
+    note('Tap a vial, then tap where it pours.');
+    render();
+    return;
+  }
+  const amount = poured(vials, picked, index);
+  if (!amount) {
+    const el = vialsEl.children[index];
+    el?.classList.add('bad');
+    setTimeout(() => el?.classList.remove('bad'), 320);
+    note('Only onto the same colour, and only with room.');
+    return;
+  }
+  history.push(vials.map(v => v.slice()));
+  for (let i = 0; i < amount; i++) vials[index].push(vials[picked].pop());
+  moves++;
+  picked = -1;
+  render();
+  if (solved()) finish();
+  else note('Tap a vial, then tap where it pours.');
+}
+
+function finish() {
+  done = true;
+  cleared++;
+  if (level > best) { best = level; writeInt(KEY_BEST, best); }
+  note('Sorted. Tap new level for board ' + (level + 1) + '.');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn ghost';
+  button.textContent = 'Next level →';
+  button.onclick = nextLevel;
+  $('#note').append(document.createElement('br'), button);
+}
+
+function load(n) {
+  level = n;
+  writeInt(KEY_LEVEL, n);
+  vials = makeLevel(n);
+  initial = vials.map(v => v.slice());
+  history = [];
+  picked = -1;
+  moves = 0;
+  done = false;
+  render();
+  note('Tap a vial, then tap where it pours.');
+}
+
+function nextLevel() { load(level + 1); }
+
+vialsEl.addEventListener('click', event => {
+  const button = event.target.closest('.vial');
+  if (button) tap(Number(button.dataset.i));
+});
+
+$('#undo').onclick = () => {
+  if (!history.length || done) return;
+  vials = history.pop();
+  picked = -1;
+  moves = Math.max(0, moves - 1);
+  render();
+  note('One pour taken back.');
+};
+
+$('#restart').onclick = () => {
+  vials = initial.map(v => v.slice());
+  history = [];
+  picked = -1;
+  moves = 0;
+  done = false;
+  render();
+  note('Same board, from the top.');
+};
+
+// Keyboard: tab to a vial, arrows to move, Enter to tap.
+vialsEl.addEventListener('keydown', event => {
+  const current = event.target.closest('.vial');
+  if (!current) return;
+  const cells = [...vialsEl.children];
+  const i = cells.indexOf(current);
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); cells[(i + 1) % cells.length].focus(); }
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') { event.preventDefault(); cells[(i - 1 + cells.length) % cells.length].focus(); }
+});
+
+load(level);
+
+window.__boredSnapshot = () => ({
+  slug: 'water-sort',
+  level: cleared,
+  moves: moves,
+  current: level,
+  finished: false
+});
+</script>
+</body>
+</html>

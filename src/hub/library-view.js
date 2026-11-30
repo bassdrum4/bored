@@ -1,10 +1,16 @@
-import { ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, FEATURED_UNTIL, META, PAYLOAD_SLUGS, TOGETHER_GAMES } from '../games/catalog.js';
+import { ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, FEATURED_UNTIL, LAUNCHED, META, PAYLOAD_SLUGS, TOGETHER_GAMES } from '../games/catalog.js';
 import { DISCOVERY, PREVIEWS, inCollection } from '../games/discovery.js';
 import { DEVELOPER_NOTES } from '../games/developer-notes.js';
 import { LB_GAMES, boardLeaders, boardTop, bestValue, formatScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
 import { backendReady, request, ANON_TOKEN } from './backend.js';
-import { popularityRanks, sortPopularGames, isFeatured, popularityCacheDay } from './popularity.js';
+import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay } from './popularity.js';
+
+// A release keeps a place on the Popular shelf for two days after it lands.
+// NEW badges cover four games; this covers every launch, so a fifth release
+// cannot be buried under the weekly rankings before anyone sees it.
+const LAUNCH_SHELF_DAYS = 2;
+const onLaunchShelf = slug => isNewGame(slug, LAUNCHED, Date.now(), LAUNCH_SHELF_DAYS);
 import { addMedal } from './invites.js';
 import { huntNote, renderHuntLibrary, renderArchive } from './hunt.js';
 
@@ -246,15 +252,15 @@ function renderRecent() {
   // Every NEW-badged launch belongs here even before it has a rank.
   const popular = sortPopularGames(
     [[POKE_CENTER, CENTER_NAME], ...ORDER].filter(([slug]) =>
-      (popularRankings.has(slug) || FRESH_GAMES.includes(slug) || isFeatured(slug, FEATURED_UNTIL))),
-    popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL }
+      (popularRankings.has(slug) || FRESH_GAMES.includes(slug) || onLaunchShelf(slug) || isFeatured(slug, FEATURED_UNTIL))),
+    popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS }
   ).slice(0, SHELF_LIMIT).map(([slug]) => slug);
   const starterGames = [...new Set([...popular, 'clicker', 'block-blast', 'quickdraw', '2048'])].slice(0, SHELF_LIMIT);
   const shown = hasHistory ? recent.slice(0, SHELF_LIMIT) : starterGames;
   $('#recent').dataset.shelf = !shown.length ? 'empty' : hasHistory ? 'history' : 'discover';
   $('#recent').hidden = !isHome || !shown.length;
   $('#recent-heading').textContent = hasHistory ? 'Jump Back In' : 'Start playing';
-  $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
+  $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) || onLaunchShelf(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
   $('#recent-empty').hidden = true;
   $('#recent-empty').closest('.empty-note').hidden = true;
 }
@@ -279,7 +285,7 @@ function renderLibrary() {
   });
   const sortMode = $('#sort').value;
   if (sortMode === 'az') state.visibleGames.sort((a, b) => a[1].localeCompare(b[1]));
-  else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL });
+  else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS });
 
   // A collection hub participates in discovery and release order, but not
   // the playable random pool or daily challenges.
@@ -290,7 +296,7 @@ function renderLibrary() {
   if (showCenter) {
     entries.unshift([POKE_CENTER, CENTER_NAME]);
     if (sortMode === 'az') entries.sort((a, b) => a[1].localeCompare(b[1]));
-    else if (sortMode === 'popular') sortPopularGames(entries, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL });
+    else if (sortMode === 'popular') sortPopularGames(entries, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS });
   }
   for (const [slug, name] of entries) {
     const row = element('div', 'row');

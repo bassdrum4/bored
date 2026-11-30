@@ -128,6 +128,31 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("water-sort", "Water Sort", "levels", {
+    metric: "level", min: 1, max: 999,
+    when: snapshot => snapshot.level > 0,
+    resumable: true
+  }),
+  highScore("paper-io", "Ink Claim", "% claimed", {
+    metric: "area", min: 1, max: 100,
+    when: snapshot => snapshot.finished === true
+  }),
+  highScore("snow-rider", "Snow Rider", "m", {
+    metric: "metres", min: 1, max: 100000,
+    when: snapshot => snapshot.finished === true
+  }),
+  highScore("puzzle-box", "Puzzle Drawer", "puzzles", {
+    metric: "solved", min: 1, max: 500,
+    when: snapshot => snapshot.solved > 0
+  }),
+  highScore("mancala", "Mancala", "wins", {
+    metric: "wins", min: 1, max: 999,
+    when: snapshot => snapshot.cpu === true && snapshot.wins > 0
+  }),
+  highScore("reversi", "Reversi", "wins", {
+    metric: "wins", min: 1, max: 999,
+    when: snapshot => snapshot.cpu === true && snapshot.wins > 0
+  }),
   highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,
     when: snapshot => snapshot.real === true && snapshot.finished === true }),

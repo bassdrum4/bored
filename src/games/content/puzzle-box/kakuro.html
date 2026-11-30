@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kakuro</title>
+<meta name="description" content="Cross-sum arithmetic in a crossword grid.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .kk-board {
+    display: grid;
+    gap: 2px;
+    width: min(460px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    padding: 2px;
+    box-sizing: border-box;
+    background: var(--ink);
+    border-radius: 4px;
+    user-select: none;
+  }
+  .kk-block { position: relative; background: #2a2622; }
+  .kk-block.clue { background: linear-gradient(to top right, #2a2622 calc(50% - 1px), #6a6460 50%, #2a2622 calc(50% + 1px)); }
+  .kk-block span {
+    position: absolute;
+    font-size: clamp(0.6rem, 2.4vw, 0.85rem);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--paper);
+  }
+  .kk-block .ac { top: 12%; right: 10%; }
+  .kk-block .dn { bottom: 12%; left: 10%; }
+  .kk-block .ok { color: #9a938a; }
+  .kk-block .bad { color: #ff6b6b; }
+  body.g-kakuro .panel .kk-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: clamp(1rem, 4.6vw, 1.5rem);
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  body.g-kakuro .panel .kk-cell:hover { background: var(--paper-hover); transform: none; }
+  body.g-kakuro .panel .kk-cell.sel { background: var(--select); }
+  body.g-kakuro .panel .kk-cell.err { color: var(--ink-error); }
+  body.g-kakuro .panel .kk-board.solved .kk-cell { background: var(--solved); cursor: default; }
+  .kk-notes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 90%;
+    height: 90%;
+    font-size: clamp(0.4rem, 1.6vw, 0.6rem);
+    font-weight: 500;
+    color: var(--ink-soft);
+    pointer-events: none;
+  }
+  .kk-notes span { display: flex; align-items: center; justify-content: center; }
+  .kk-notes span::before { content: attr(data-d); }
+  .kk-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(340px, 100%); margin: 8px auto 4px; }
+  body.g-kakuro .panel .kk-pad .btn { min-height: var(--tap); padding: 0; font-size: 1.05rem; }
+  body.g-kakuro .panel #notes-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body class="g-kakuro">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Each run adds up to its clue.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="kk-board" id="board" role="group" aria-label="Kakuro board"></div>
+    <div class="kk-pad" id="pad" role="group" aria-label="Digits"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="notes-btn" type="button" aria-pressed="false"><span class="glyph">✎</span> notes</button>
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Kakuro — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 7, density: 0.2, maxRun: 4, grade: "basic" },
+    medium: { n: 8, density: 0.2, maxRun: 5, grade: "deduce" },
+    hard:   { n: 9, density: 0.2, maxRun: 5, grade: "deep" },
+  };
+  const ALL = 0x3fe; // digits 1..9 as bits 1..9
+
+  // ---------- generator + solver (no DOM) ----------
+  // An n×n grid; row 0 and column 0 are always clue cells. white[i] marks entry cells.
+  // A run is a maximal line of white cells; its clue sits in the black cell just before it.
+  // Solver state: dom[i] = bitmask of digits still possible for white cell i.
+
+  const bits = Gamekit.bitCount;
+  const digitOf = (m) => 31 - Math.clz32(m);
+
+  // COMBOS[len][sum]: digit sets (bitmasks) of `len` distinct digits adding to `sum`.
+  const COMBOS = Array.from({ length: 10 }, () => Array.from({ length: 46 }, () => []));
+  for (let m = 2; m <= ALL; m += 2) {
+    let s = 0;
+    for (let d = 1; d <= 9; d++) if (m & (1 << d)) s += d;
+    COMBOS[bits(m)][s].push(m);
+  }
+
+  function buildRuns(n, white) {
+    const runs = [], across = new Int16Array(n * n).fill(-1), down = new Int16Array(n * n).fill(-1);
+    for (const horiz of [true, false]) {
+      for (let a = 0; a < n; a++) {
+        let cur = null;
+        for (let b = 0; b < n; b++) {
+          const i = horiz ? a * n + b : b * n + a;
+          if (!white[i]) { cur = null; continue; }
+          if (!cur) {
+            cur = { clue: horiz ? i - 1 : i - n, horiz, cells: [], sum: 0 };
+            runs.push(cur);
+          }
+          cur.cells.push(i);
+          (horiz ? across : down)[i] = runs.length - 1;
+        }
+      }
+    }
+    return { runs, across, down };
+  }
+
+  function puzzle(n, white, digits) {
+    const { runs, across, down } = buildRuns(n, white);
+    for (const r of runs) r.sum = r.cells.reduce((s, i) => s + digits[i], 0);
+    const cells = [];
+    for (let i = 0; i < n * n; i++) if (white[i]) cells.push(i);
+    return { n, white, runs, across, down, cells };
+  }
+
+  const POP = new Uint8Array(1024);
+  for (let m = 1; m < 1024; m++) POP[m] = POP[m & (m - 1)] + 1;
+
+  // Verdicts of the run rule, shared by every puzzle. The rule depends only on the run's length,
+  // its sum, and its cells' options, which for runs of 2..5 cells pack exactly into two 32-bit
+  // keys: lo holds cells 0..2 at 9 bits each, hi the shape (length and sum) then cells 3..4.
+  // Slot s is MEMO[4s..4s+3]: lo, hi, then the verdict (2 bits) and cells 0..2 afterwards, then
+  // cells 3..4 afterwards. A newer entry overwrites its slot.
+  const MEMO_BITS = 15, MEMO = new Int32Array(4 << MEMO_BITS);
+  for (let o = 1; o < MEMO.length; o += 4) MEMO[o] = -1;
+
+  // Flat typed copies of the runs and their digit sets, built once per puzzle and kept off P.
+  // Run r covers rCells[rStart[r]..rStart[r + 1]) and may use the digit sets
+  // combos[cStart[r]..cStart[r + 1]); shape[r] is (length - 2) * 46 + sum, or -1 when the run
+  // is too long to memoize.
+  const TABLES = new WeakMap();
+  function tables(P) {
+    let T = TABLES.get(P);
+    if (T) return T;
+    const R = P.runs.length, rStart = new Int16Array(R + 1), cStart = new Int16Array(R + 1), shape = new Int16Array(R), rCells = [], combos = [];
+    P.runs.forEach((run, r) => {
+      rStart[r] = rCells.length;
+      cStart[r] = combos.length;
+      rCells.push(...run.cells);
+      combos.push(...(COMBOS[run.cells.length][run.sum] || []));
+      shape[r] = run.cells.length >= 2 && run.cells.length <= 5 ? (run.cells.length - 2) * 46 + run.sum : -1;
+    });
+    rStart[R] = rCells.length;
+    cStart[R] = combos.length;
+    T = { R, rStart, cStart, shape, rCells: Int16Array.from(rCells), combos: Uint16Array.from(combos), across: P.across, down: P.down, cells: Int16Array.from(P.cells) };
+    TABLES.set(P, T);
+    return T;
+  }
+
+  // Propagation narrows queued runs until none changes; a run is queued (once at a time)
+  // whenever one of its cells changes. Each run's rule only ever removes digits, so the order
+  // runs are visited in doesn't change the fixpoint, or whether there is a contradiction. The
+  // state lives here rather than in per-puzzle closures so the engine compiles these functions
+  // once; use() points it at a puzzle's tables, and kDom is the board being narrowed.
+  let kR = 0, kStart = null, kCStart = null, kShape = null, kCells = null, kCombos = null, kAcross = null, kDown = null;
+  let kQueue = new Int16Array(64), kQueued = new Uint8Array(64), qh = 0, qn = 0, kDom = null;
+  const kFit = new Uint16Array(126);
+
+  function use(T) {
+    kR = T.R; kStart = T.rStart; kCStart = T.cStart; kShape = T.shape; kCells = T.rCells; kCombos = T.combos; kAcross = T.across; kDown = T.down;
+    if (kQueue.length < kR) { kQueue = new Int16Array(kR); kQueued = new Uint8Array(kR); }
+    qh = 0;
+  }
+
+  function push(r) {
+    if (kQueued[r]) return;
+    kQueued[r] = 1;
+    const k = qh + qn++;
+    kQueue[k < kR ? k : k - kR] = r;
+  }
+
+  // Narrows run r to the digit sets that still fit: 0 on contradiction, 2 if a second pass
+  // might narrow further, else 1. A second pass is sure to change nothing when no cell became
+  // a single digit, no hidden single was placed, and every set that fitted still fits.
+  function rule(r, a, e) {
+    let placed = 0, nPlaced = 0, any = 0;
+    for (let p = a; p < e; p++) {
+      const d = kDom[kCells[p]];
+      any |= d;
+      if (POP[d] === 1) { placed |= d; nPlaced++; }
+    }
+    if (POP[placed] !== nPlaced) return 0;
+    // A set fits if it holds every placed digit, each of its digits is still possible in some
+    // cell (so the cells' options cover it), and every cell can take one of its digits.
+    let allowed = 0, required = ALL, nFit = 0;
+    for (let q = kCStart[r], qe = kCStart[r + 1]; q < qe; q++) {
+      const c = kCombos[q];
+      if ((c & placed) !== placed || (c & ~any)) continue;
+      let p = a;
+      while (p < e && kDom[kCells[p]] & c) p++;
+      if (p < e) continue;
+      allowed |= c;
+      required &= c;
+      kFit[nFit++] = c;
+    }
+    if (!allowed) return 0;
+    const open = allowed & ~placed;
+    let self = false, again = false, left = 0;
+    for (let p = a; p < e; p++) {
+      const i = kCells[p], x = kDom[i], d = x & (POP[x] > 1 ? open : allowed);
+      if (!d) return 0;
+      left |= d;
+      if (d !== x) {
+        kDom[i] = d;
+        push(kAcross[i]);
+        push(kDown[i]);
+        self = true;
+        if (POP[d] === 1) again = true;
+      }
+    }
+    // A digit every fitting set needs, with only one cell left that can hold it.
+    for (let m = required & ~placed; m; m &= m - 1) {
+      const bit = m & -m;
+      let where = -1, count = 0;
+      for (let p = a; p < e; p++) if (kDom[kCells[p]] & bit) { where = kCells[p]; count++; }
+      if (!count) return 0;
+      if (count === 1 && kDom[where] !== bit) { kDom[where] = bit; push(kAcross[where]); push(kDown[where]); self = again = true; }
+    }
+    for (let f = 0; self && !again && f < nFit; f++) {
+      const c = kFit[f];
+      if (c & ~left) again = true;
+      for (let p = a; p < e && !again; p++) if (!(kDom[kCells[p]] & c)) again = true;
+    }
+    return again ? 2 : 1;
+  }
+
+  // rule(), looked up in MEMO when this run shape and these cell options were seen before.
+  // r stays marked as queued meanwhile, so only rule's verdict requeues it.
+  function narrow(r) {
+    const a = kStart[r], e = kStart[r + 1];
+    let lo = 0, hi = kShape[r], o = -1, res;
+    if (hi >= 0) {
+      for (let p = a, sh = 0; p < e; p++, sh += 9) {
+        const d = kDom[kCells[p]] >> 1;
+        if (sh < 27) lo |= d << sh; else hi |= d << (sh - 19);
+      }
+      o = (Math.imul(lo ^ Math.imul(hi, 0x27d4eb2d), 0x9e3779b1) >>> (32 - MEMO_BITS)) << 2;
+    }
+    if (o >= 0 && MEMO[o] === lo && MEMO[o + 1] === hi) {
+      res = MEMO[o + 2] & 3;
+      if (res) {
+        for (let p = a, w = MEMO[o + 2] >>> 2, k = 0; p < e; p++, k++) {
+          if (k === 3) w = MEMO[o + 3];
+          const i = kCells[p], d = (w & 511) << 1;
+          w >>>= 9;
+          if (kDom[i] !== d) { kDom[i] = d; push(kAcross[i]); push(kDown[i]); }
+        }
+      }
+    } else {
+      res = rule(r, a, e);
+      if (o >= 0) {
+        let w2 = res, w3 = 0;
+        if (res) {
+          for (let p = a, k = 0; p < e; p++, k++) {
+            const d = kDom[kCells[p]] >> 1;
+            if (k < 3) w2 |= d << (2 + 9 * k); else w3 |= d << (9 * (k - 3));
+          }
+        }
+        MEMO[o] = lo;
+        MEMO[o + 1] = hi;
+        MEMO[o + 2] = w2;
+        MEMO[o + 3] = w3;
+      }
+    }
+    kQueued[r] = 0;
+    if (res === 2) push(r);
+    return res !== 0;
+  }
+
+  function settle() {
+    while (qn) {
+      const r = kQueue[qh];
+      qh = qh + 1 < kR ? qh + 1 : 0;
+      qn--;
+      if (!narrow(r)) {
+        for (; qn; qn--, qh = qh + 1 < kR ? qh + 1 : 0) kQueued[kQueue[qh]] = 0;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Board b of the puzzle use() last loaded was settled before cell i changed, so only i's two
+  // runs can move first.
+  function settleFrom(b, i) {
+    kDom = b;
+    push(kAcross[i]);
+    push(kDown[i]);
+    return settle();
+  }
+
+  // Narrows every run to the digit sets that still fit; false on contradiction.
+  function propagate(P, b) {
+    use(tables(P));
+    kDom = b;
+    for (let r = 0; r < kR; r++) push(r);
+    return settle();
+  }
+
+  function fresh(P) { const dom = new Uint16Array(P.n * P.n); for (const i of P.cells) dom[i] = ALL; return dom; }
+  function solved(P, dom) { for (const i of P.cells) if (POP[dom[i]] !== 1) return false; return true; }
+
+  // Propagation alone finishes the board.
+  function basicSolve(P) { const dom = fresh(P); return propagate(P, dom) && solved(P, dom); }
+
+  // Propagation plus single-value probing ("if this were a 4..."), no guessing.
+  function logicSolve(P) {
+    const dom = fresh(P), t = new Uint16Array(dom.length);
+    if (!propagate(P, dom)) return false;
+    let progress = true;
+    while (progress && !solved(P, dom)) {
+      progress = false;
+      for (const i of P.cells) {
+        if (POP[dom[i]] === 1) continue;
+        for (let m = dom[i]; m; m &= m - 1) {
+          const bit = m & -m;
+          t.set(dom);
+          t[i] = bit;
+          if (!settleFrom(t, i)) {
+            dom[i] &= ~bit;
+            if (!settleFrom(dom, i)) return false;
+            progress = true;
+          }
+        }
+      }
+    }
+    return solved(P, dom);
+  }
+
+  // Up to `limit` solutions by search on the first smallest domain; { sols, complete },
+  // complete = false if the node budget ran out first. Children copy their parent's settled
+  // board into the next STACK buffer, set one digit, and propagate again from that cell.
+  const STACK = [];
+  function findSolutions(P, limit, budget) {
+    const { cells } = tables(P), stack = STACK, size = P.n * P.n, sols = [];
+    let ok = true;
+    if (!stack[0] || stack[0].length !== size) stack.length = 0;
+    if (!stack[0]) stack[0] = new Uint16Array(size);
+    stack[0].set(fresh(P));
+    (function search(depth, i) {
+      if (sols.length >= limit || !ok) return;
+      if (--budget < 0) { ok = false; return; }
+      const dom = stack[depth];
+      if (!(i < 0 ? propagate(P, dom) : settleFrom(dom, i))) return;
+      let best = -1, bestK = 99;
+      for (let k = 0; k < cells.length; k++) {
+        const c = POP[dom[cells[k]]];
+        if (c > 1 && c < bestK) { bestK = c; best = cells[k]; }
+      }
+      if (best < 0) { sols.push(dom.slice()); return; }
+      if (!stack[depth + 1]) stack[depth + 1] = new Uint16Array(dom.length);
+      const t = stack[depth + 1];
+      for (let m = dom[best]; m; m &= m - 1) {
+        t.set(dom);
+        t[best] = m & -m;
+        search(depth + 1, best);
+      }
+    })(0, -1);
+    return { sols, complete: ok };
+  }
+
+  // Symmetric black cells, then repair: no run of length 1 or longer than maxRun, all white cells connected.
+  function layout(n, density, maxRun, rng) {
+    const white = new Uint8Array(n * n);
+    for (let r = 1; r < n; r++) for (let c = 1; c < n; c++) white[r * n + c] = 1;
+    const sym = (i) => {
+      const r = Math.floor(i / n), c = i % n;
+      return (n - r) * n + (n - c);
+    };
+    for (let r = 1; r < n; r++) for (let c = 1; c < n; c++) {
+      const i = r * n + c, j = sym(i);
+      if (j < i) continue;
+      if (rng() < density) white[i] = white[j] = 0;
+    }
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < n * n; i++) {
+        if (!white[i]) continue;
+        const r = Math.floor(i / n), c = i % n;
+        const h = (c > 1 && white[i - 1]) || (c < n - 1 && white[i + 1]);
+        const v = (r > 1 && white[i - n]) || (r < n - 1 && white[i + n]);
+        if (!h || !v) { white[i] = white[sym(i)] = 0; changed = true; }
+      }
+      if (changed) continue;
+      for (const run of buildRuns(n, white).runs) {
+        if (run.cells.length <= maxRun) continue;
+        const i = run.cells[1 + Math.floor(rng() * (run.cells.length - 2))];
+        white[i] = white[sym(i)] = 0;
+        changed = true;
+        break;
+      }
+    }
+    const cells = [];
+    for (let i = 0; i < n * n; i++) if (white[i]) cells.push(i);
+    if (cells.length < (n - 1) * (n - 1) * 0.55) return null;
+    const seen = new Set([cells[0]]), stack = [cells[0]];
+    while (stack.length) {
+      const x = stack.pop();
+      for (const y of [x - 1, x + 1, x - n, x + n]) if (y >= 0 && y < n * n && white[y] && !seen.has(y)) { seen.add(y); stack.push(y); }
+    }
+    return seen.size === cells.length ? white : null;
+  }
+
+  // Random digits with no repeat in any run.
+  function fill(n, white, rng) {
+    const { runs, across, down } = buildRuns(n, white);
+    const used = new Uint16Array(runs.length), digits = new Uint8Array(n * n), cells = [];
+    for (let i = 0; i < n * n; i++) if (white[i]) cells.push(i);
+    let budget = 20000;
+    return (function place(k) {
+      if (k === cells.length) return true;
+      if (--budget < 0) return false;
+      const i = cells[k], a = across[i], d = down[i];
+      for (const x of Gamekit.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rng)) {
+        const bit = 1 << x;
+        if ((used[a] | used[d]) & bit) continue;
+        used[a] |= bit; used[d] |= bit; digits[i] = x;
+        if (place(k + 1)) return true;
+        used[a] &= ~bit; used[d] &= ~bit;
+      }
+      return false;
+    })(0) ? digits : null;
+  }
+
+  // Change a digit where a rival solution differs, keeping runs repeat-free, until the answer is
+  // unique. The new digit is the one whose two run sums have the fewest digit sets.
+  function makeUnique(n, white, digits, rng, maxTries) {
+    for (let t = 0; t <= maxTries; t++) {
+      const P = puzzle(n, white, digits);
+      const { sols, complete } = findSolutions(P, 2, 4000);
+      if (!complete) return null;
+      if (sols.length === 1) { P.solution = digits; return P; }
+      const rival = sols.find((dom) => P.cells.some((i) => digitOf(dom[i]) !== digits[i]));
+      const diff = Gamekit.shuffle(P.cells.filter((i) => digitOf(rival[i]) !== digits[i]), rng);
+      let changed = false;
+      for (const i of diff) {
+        const taken = new Set();
+        for (const j of P.runs[P.across[i]].cells.concat(P.runs[P.down[i]].cells)) if (j !== i) taken.add(digits[j]);
+        const a = P.runs[P.across[i]], d = P.runs[P.down[i]];
+        let best = Infinity, pick = [];
+        for (let x = 1; x <= 9; x++) {
+          if (x === digits[i] || taken.has(x)) continue;
+          const score = COMBOS[a.cells.length][a.sum - digits[i] + x].length + COMBOS[d.cells.length][d.sum - digits[i] + x].length;
+          if (score < best) { best = score; pick = [x]; } else if (score === best) pick.push(x);
+        }
+        if (!pick.length) continue;
+        digits[i] = pick[Math.floor(rng() * pick.length)];
+        changed = true;
+        break;
+      }
+      if (!changed) return null;
+    }
+    return null;
+  }
+
+  function fits(P, grade) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return !basicSolve(P) && logicSolve(P);
+    return !basicSolve(P);
+  }
+
+  // Fresh boards from the same seeded stream are tried until one is unique and meets the grade.
+  function generate(diffName, seed) {
+    const { n, density, maxRun, grade } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed);
+    for (;;) {
+      let white = null;
+      for (let k = 0; k < 500 && !white; k++) white = layout(n, density, maxRun, rng);
+      if (!white) continue;
+      const digits = fill(n, white, rng);
+      if (!digits) continue;
+      const P = makeUnique(n, white, digits, rng, 60);
+      if (!P) continue;
+      if (fits(P, grade)) return P;
+    }
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const padEl    = document.getElementById("pad");
+  const undoBtn  = document.getElementById("undo-btn");
+  const notesBtn = document.getElementById("notes-btn");
+
+  let P = null, val = null, notes = null, history = [], won = false, sel = -1, noteMode = false;
+  let cellEls = [], clueEls = [];
+
+  function start(P0) {
+    P = P0;
+    sel = -1;
+    clear();
+    build();
+  }
+
+  function clear() {
+    val = new Uint8Array(P.n * P.n);
+    notes = new Uint16Array(P.n * P.n);
+    history = [];
+    won = false;
+  }
+
+  function build() {
+    const n = P.n;
+    boardEl.innerHTML = "";
+    boardEl.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    boardEl.style.gridTemplateRows = "repeat(" + n + ", 1fr)";
+    boardEl.style.setProperty("--n", n);
+    cellEls = new Array(n * n);
+    clueEls = new Array(P.runs.length);
+    const clueAt = new Map();
+    P.runs.forEach((run, k) => {
+      if (!clueAt.has(run.clue)) clueAt.set(run.clue, []);
+      clueAt.get(run.clue).push(k);
+    });
+    for (let i = 0; i < n * n; i++) {
+      let el;
+      if (P.white[i]) {
+        el = document.createElement("button");
+        el.type = "button";
+        el.className = "kk-cell";
+        el.dataset.i = i;
+        cellEls[i] = el;
+      } else {
+        el = document.createElement("div");
+        el.className = "kk-block";
+        el.setAttribute("aria-hidden", "true");
+        const ks = clueAt.get(i) || [];
+        if (ks.length) el.classList.add("clue");
+        for (const k of ks) {
+          const s = document.createElement("span");
+          s.className = P.runs[k].horiz ? "ac" : "dn";
+          s.textContent = P.runs[k].sum;
+          el.appendChild(s);
+          clueEls[k] = s;
+        }
+      }
+      boardEl.appendChild(el);
+    }
+    render();
+  }
+
+  function render() {
+    const n = P.n, bad = new Set();
+    P.runs.forEach((run, k) => {
+      const seen = new Map();
+      let sum = 0, full = true;
+      for (const i of run.cells) {
+        const v = val[i];
+        if (!v) { full = false; continue; }
+        sum += v;
+        if (seen.has(v)) { bad.add(i); bad.add(seen.get(v)); } else seen.set(v, i);
+      }
+      clueEls[k].className = (run.horiz ? "ac" : "dn") + (sum > run.sum || (full && sum !== run.sum) ? " bad" : full ? " ok" : "");
+    });
+    for (const i of P.cells) {
+      const el = cellEls[i], v = val[i];
+      el.className = "kk-cell" + (i === sel ? " sel" : "") + (bad.has(i) ? " err" : "") + (won ? " won" : "");
+      if (v) el.textContent = v;
+      else if (notes[i]) {
+        el.innerHTML = "";
+        const g = document.createElement("span");
+        g.className = "kk-notes";
+        g.setAttribute("aria-hidden", "true");
+        for (let d = 1; d <= 9; d++) {
+          const s = document.createElement("span");
+          if (notes[i] & (1 << d)) s.dataset.d = d;
+          g.appendChild(s);
+        }
+        el.appendChild(g);
+      } else el.textContent = "";
+      const a = P.runs[P.across[i]], d = P.runs[P.down[i]];
+      const marks = [];
+      for (let x = 1; x <= 9; x++) if (notes[i] & (1 << x)) marks.push(x);
+      el.setAttribute("aria-label", "Row " + Math.floor(i / n) + " column " + (i % n) +
+        ", across " + a.sum + " in " + a.cells.length + ", down " + d.sum + " in " + d.cells.length +
+        (v ? ", " + v : marks.length ? ", notes " + marks.join(" ") : ", empty") + (bad.has(i) ? ", repeated" : ""));
+    }
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+    notesBtn.setAttribute("aria-pressed", noteMode ? "true" : "false");
+  }
+
+  function enter(d) {
+    if (won || sel < 0) return;
+    const before = { i: sel, v: val[sel], notes: notes[sel] };
+    if (!d) { val[sel] = 0; notes[sel] = 0; }
+    else if (noteMode && !val[sel]) notes[sel] ^= 1 << d;
+    else { val[sel] = val[sel] === d ? 0 : d; }
+    if (val[before.i] === before.v && notes[before.i] === before.notes) return;
+    history.push(before);
+    render();
+    checkWin();
+  }
+
+  function checkWin() {
+    for (const i of P.cells) if (!val[i]) return;
+    for (const run of P.runs) {
+      let sum = 0, mask = 0;
+      for (const i of run.cells) { sum += val[i]; mask |= 1 << val[i]; }
+      if (sum !== run.sum || bits(mask) !== run.cells.length) return;
+    }
+    won = true;
+    page.win();
+    render();
+  }
+
+  function select(i) {
+    if (sel === i) return;
+    sel = i;
+    render();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".kk-cell");
+    if (el) select(+el.dataset.i);
+  });
+  boardEl.addEventListener("focusin", (e) => {
+    const el = e.target.closest(".kk-cell");
+    if (el) select(+el.dataset.i);
+  });
+
+  Gamekit.numberPad(padEl, 9, enter);
+
+  notesBtn.addEventListener("click", () => { if (!P) return; noteMode = !noteMode; render(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".man-backdrop")) return;
+    if (e.target.closest && e.target.closest("input, select, textarea")) return;
+    const k = e.key;
+    if (k >= "1" && k <= "9") { enter(+k); e.preventDefault(); }
+    else if (k === "Backspace" || k === "Delete" || k === "0") { enter(0); e.preventDefault(); }
+    else if ((k === "n" || k === "N") && P) { noteMode = !noteMode; render(); e.preventDefault(); }
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    const h = history.pop();
+    val[h.i] = h.v;
+    notes[h.i] = h.notes;
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "kakuro",
+    status: "Each run adds up to its clue.",
+    generate,
+    start,
+    reset: () => { clear(); render(); },
+  });
+
+  Gamekit.gridKeys(boardEl, { selector: ".kk-cell" });
+})();
+</script>
+</body>
+</html>

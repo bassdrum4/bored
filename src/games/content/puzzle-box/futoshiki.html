@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Futoshiki</title>
+<meta name="description" content="Latin square digits, with just enough arrows.">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  .ft-board {
+    display: grid;
+    width: min(440px, 100%);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    user-select: none;
+  }
+  .ft-sign {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(0.85rem, 3.6vw, 1.2rem);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fg);
+  }
+  .ft-sign.bad { color: var(--danger); }
+  body.g-futoshiki .panel .ft-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  body.g-futoshiki .panel .ft-cell:hover { background: var(--paper-hover); transform: none; }
+  body.g-futoshiki .panel .ft-cell.given { background: var(--paper-given); cursor: default; }
+  body.g-futoshiki .panel .ft-cell.sel { background: var(--select); }
+  body.g-futoshiki .panel .ft-board.solved .ft-cell { background: var(--solved); cursor: default; }
+  .ft-v { font-size: clamp(1.05rem, 5vw, 1.6rem); font-weight: 500; line-height: 1; pointer-events: none; }
+  .ft-cell.given .ft-v { font-weight: 700; }
+  .ft-v::before { content: attr(data-d); }
+  body.g-futoshiki .panel .ft-cell.err .ft-v { color: var(--ink-error); }
+  .ft-notes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    width: 86%;
+    height: 66%;
+    font-size: clamp(0.42rem, 1.6vw, 0.6rem);
+    font-weight: 500;
+    color: var(--ink-soft);
+    pointer-events: none;
+  }
+  .ft-notes span { display: flex; align-items: center; justify-content: center; }
+  .ft-notes span::before { content: attr(data-d); }
+  .ft-pad { display: grid; gap: 6px; width: min(400px, 100%); margin: 8px auto 4px; }
+  body.g-futoshiki .panel .ft-pad .btn { min-width: 0; min-height: var(--tap); padding: 0; font-size: 1.05rem; }
+  body.g-futoshiki .panel #notes-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body class="g-futoshiki">
+<main class="wrap">
+<div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Every row and column holds 1 to n once; obey the signs.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button id="new-btn" class="btn ghost tool-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="ft-board" id="board" role="group" aria-label="Futoshiki board"></div>
+    <div class="ft-pad" id="pad" role="group" aria-label="Numbers"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="notes-btn" type="button" aria-pressed="false"><span class="glyph">✎</span> notes</button>
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+</main>
+<script src="../shared/gamekit.js"></script>
+<script>
+/* Futoshiki — from wavde/games (MIT, Copyright (c) 2026 Tejas Wavde).
+   The generator, solver and rules are unchanged; only the page shell and the
+   palette are the arcade's. */
+(function () {
+  "use strict";
+
+  const DIFFS = {
+    easy:   { n: 5, grade: "basic" },
+    medium: { n: 6, grade: "deduce" },
+    hard:   { n: 7, grade: "deep" },
+  };
+
+  // ---------- generator + solver (no DOM) ----------
+  // An n×n Latin square of 1..n with < / > signs between some neighbours and a few givens.
+  // Edge e: horizontal e = r(n-1) + c joins (r,c)-(r,c+1); vertical e = n(n-1) + rn + c joins
+  // (r,c)-(r+1,c). sign[e]: 0 none, 1 first < second, 2 first > second.
+  // Solver state: dom[i] = bitmask of values still possible for cell i (bit d = value d).
+
+  const lo = (m) => 31 - Math.clz32(m & -m);
+  const hi = (m) => 31 - Math.clz32(m);
+
+  function edgeCells(n, e) {
+    const H = n * (n - 1);
+    if (e < H) { const r = Math.floor(e / (n - 1)), c = e % (n - 1); return [r * n + c, r * n + c + 1]; }
+    const k = e - H;
+    return [k, k + n];
+  }
+
+  function puzzle(n, given, sign) {
+    const lines = [];
+    for (let r = 0; r < n; r++) lines.push(Array.from({ length: n }, (_, c) => r * n + c));
+    for (let c = 0; c < n; c++) lines.push(Array.from({ length: n }, (_, r) => r * n + c));
+    const peers = Array.from({ length: n * n }, (_, i) => {
+      const r = Math.floor(i / n), c = i % n, out = [];
+      for (let k = 0; k < n; k++) {
+        if (k !== c) out.push(r * n + k);
+        if (k !== r) out.push(k * n + c);
+      }
+      return out;
+    });
+    const rels = [];
+    for (let e = 0; e < sign.length; e++) {
+      if (!sign[e]) continue;
+      const [a, b] = edgeCells(n, e);
+      rels.push(sign[e] === 1 ? [a, b] : [b, a]);
+    }
+    return { n, given: Int8Array.from(given), sign: Int8Array.from(sign), lines, peers, rels, full: (1 << (n + 1)) - 2 };
+  }
+
+  // Flat line, peer, and sign lists plus reusable work lists for propagate. Lines and peers
+  // depend only on n; the sign lists are keyed by P.rels, so P itself stays plain data.
+  const LINES = [], RELS = new WeakMap();
+  function linesOf(n) {
+    if (LINES[n]) return LINES[n];
+    const N = n * n, line = new Int16Array(2 * n * n), cellLines = new Int16Array(N * 2), peer = new Int16Array(N * 2 * (n - 1));
+    for (let i = 0; i < N; i++) {
+      const r = Math.floor(i / n), c = i % n;
+      line[r * n + c] = i;
+      line[(n + c) * n + r] = i;
+      cellLines[2 * i] = r;
+      cellLines[2 * i + 1] = n + c;
+      let p = i * 2 * (n - 1);
+      for (let k = 0; k < n; k++) {
+        if (k !== c) peer[p++] = r * n + k;
+        if (k !== r) peer[p++] = k * n + c;
+      }
+    }
+    const work = { stack: new Int16Array(N), stacked: new Uint8Array(N), todo: new Int16Array(2 * n), queued: new Uint8Array(2 * n) };
+    return (LINES[n] = { line, cellLines, peer, ...work });
+  }
+  // For each cell, its signs as (other cell, other cell is bigger) pairs.
+  function relsOf(P) {
+    let R = RELS.get(P.rels);
+    if (R) return R;
+    const N = P.n * P.n, at = new Int32Array(N + 1);
+    for (const [a, b] of P.rels) { at[a + 1]++; at[b + 1]++; }
+    for (let i = 0; i < N; i++) at[i + 1] += at[i];
+    const other = new Int16Array(2 * P.rels.length), bigger = new Uint8Array(2 * P.rels.length), next = at.slice(0, N);
+    for (const [a, b] of P.rels) {
+      other[next[a]] = b; bigger[next[a]++] = 1;
+      other[next[b]] = a; bigger[next[b]++] = 0;
+    }
+    R = { at, other, bigger };
+    RELS.set(P.rels, R);
+    return R;
+  }
+
+  // Singles, hidden singles, and inequality bounds, to a fixpoint. Every rule only narrows
+  // domains, so the fixpoint (or contradiction) doesn't depend on the order they run in. A
+  // stack holds the cells changed but not yet looked at (clear a single from its peers, apply
+  // its signs, recheck its row and column), so nothing is rechecked unless a change can
+  // affect it. With `cell` (see Gamekit.domainSolver), only that cell has changed since the
+  // last fixpoint.
+  function propagate(P, dom, cell) {
+    const n = P.n, N = dom.length, full = P.full, np = 2 * (n - 1);
+    const { line, cellLines, peer, stack, stacked, todo, queued } = linesOf(n), { at, other, bigger } = relsOf(P);
+    let top = 0, nl = 0;
+    stacked.fill(0);
+    queued.fill(0);
+    if (cell === undefined) {
+      for (let i = 0; i < N; i++) {
+        if (!dom[i]) return false;
+        stack[top++] = i;
+        stacked[i] = 1;
+      }
+    } else {
+      if (!dom[cell]) return false;
+      stack[top++] = cell;
+      stacked[cell] = 1;
+    }
+    for (;;) {
+      if (top) {
+        const i = stack[--top];
+        stacked[i] = 0;
+        let m = dom[i];
+        if (!(m & (m - 1))) {
+          for (let p = i * np, end = p + np; p < end; p++) {
+            const j = peer[p];
+            if (!(dom[j] & m)) continue;
+            const r = dom[j] & ~m;
+            if (!r) return false;
+            dom[j] = r;
+            if (!stacked[j]) { stacked[j] = 1; stack[top++] = j; }
+          }
+        }
+        for (let t = at[i], end = at[i + 1]; t < end; t++) {
+          const j = other[t], o = dom[j];
+          // i < j: i stays below j's highest value and j above i's lowest; i > j the other way.
+          let ni, nj;
+          if (bigger[t]) {
+            ni = m & ((1 << hi(o)) - 1);
+            if (!ni) return false;
+            nj = o & ~((1 << (lo(ni) + 1)) - 1);
+          } else {
+            nj = o & ((1 << hi(m)) - 1);
+            if (!nj) return false;
+            ni = m & ~((1 << (lo(nj) + 1)) - 1);
+          }
+          if (!ni || !nj) return false;
+          if (nj !== o) { dom[j] = nj; if (!stacked[j]) { stacked[j] = 1; stack[top++] = j; } }
+          if (ni !== m) { dom[i] = m = ni; if (!stacked[i]) { stacked[i] = 1; stack[top++] = i; } }
+        }
+        for (let t = 2 * i; t < 2 * i + 2; t++) { const u = cellLines[t]; if (!queued[u]) { queued[u] = 1; todo[nl++] = u; } }
+        continue;
+      }
+      if (!nl) return true;
+      const u = todo[--nl], base = u * n;
+      queued[u] = 0;
+      let any = 0, multi = 0, placed = 0;
+      for (let t = base; t < base + n; t++) {
+        const m = dom[line[t]];
+        multi |= any & m;
+        any |= m;
+        if (!(m & (m - 1))) placed |= m;
+      }
+      if (any !== full) return false;
+      // Values held by just one cell, skipping those already settled there.
+      for (let once = any & ~multi & ~placed; once; once &= once - 1) {
+        const b = once & -once;
+        let i = -1;
+        for (let t = base; t < base + n; t++) if (dom[line[t]] & b) { i = line[t]; break; }
+        if (i < 0) return false;
+        dom[i] = b;
+        if (!stacked[i]) { stacked[i] = 1; stack[top++] = i; }
+      }
+    }
+  }
+
+  function fresh(P) {
+    const dom = new Uint16Array(P.n * P.n).fill(P.full);
+    P.given.forEach((v, i) => { if (v) dom[i] = 1 << v; });
+    return dom;
+  }
+  const { basicSolve, logicSolve, findSolutions } = Gamekit.domainSolver({ propagate, fresh });
+
+  // `known` (the full grid) is only tried first; see Gamekit.domainSolver.
+  function unique(P, known) {
+    const r = findSolutions(P, 2, 20000, known);
+    return r.complete && r.sols.length === 1;
+  }
+
+  // While the clue set still meets the level: easy stays solvable by propagation alone,
+  // medium by look-ahead, hard just unique.
+  function keeps(P, grade, known) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return logicSolve(P);
+    return unique(P, known);
+  }
+
+  function fits(P, grade) {
+    if (grade === "basic") return basicSolve(P);
+    if (grade === "deduce") return !basicSolve(P) && logicSolve(P);
+    return !basicSolve(P);
+  }
+
+  // Start with every given and every sign, then hide givens, then signs, while the level holds.
+  // Fresh boards from the same seeded stream are tried until one meets the grade.
+  function generate(diffName, seed) {
+    const { n, grade } = DIFFS[diffName];
+    const rng = Gamekit.mulberry32(seed);
+    const E = 2 * n * (n - 1);
+    for (;;) {
+      const sol = Gamekit.latinSquare(n, rng), given = Int8Array.from(sol), sign = new Int8Array(E);
+      for (let e = 0; e < E; e++) {
+        const [a, b] = edgeCells(n, e);
+        sign[e] = sol[a] < sol[b] ? 1 : 2;
+      }
+      let P = puzzle(n, given, sign);
+      for (const i of Gamekit.shuffle(Array.from({ length: n * n }, (_, k) => k), rng)) {
+        given[i] = 0;
+        const P2 = puzzle(n, given, sign);
+        if (keeps(P2, grade, sol)) P = P2; else given[i] = sol[i];
+      }
+      for (const e of Gamekit.shuffle(Array.from({ length: E }, (_, k) => k), rng)) {
+        const saved = sign[e];
+        sign[e] = 0;
+        const P2 = puzzle(n, given, sign);
+        if (keeps(P2, grade, sol)) P = P2; else sign[e] = saved;
+      }
+      P.solution = sol;
+      if (fits(P, grade)) return P;
+    }
+  }
+
+  // ---------- game ----------
+
+  const boardEl  = document.getElementById("board");
+  const padEl    = document.getElementById("pad");
+  const undoBtn  = document.getElementById("undo-btn");
+  const notesBtn = document.getElementById("notes-btn");
+  const GLYPH = [["", "<", ">"], ["", "∧", "∨"]];
+
+  let P = null, val = null, notes = null, history = [], won = false, sel = -1, noteMode = false;
+  let cellEls = [], signEls = [], relText = [];
+
+  function start(P0) {
+    P = P0;
+    sel = -1;
+    clear();
+    describe();
+    build();
+    buildPad();
+  }
+
+  function clear() {
+    val = Uint8Array.from(P.given);
+    notes = new Uint16Array(P.n * P.n);
+    history = [];
+    won = false;
+  }
+
+  // Spoken relations for each cell, e.g. "smaller than right, bigger than below".
+  function describe() {
+    const n = P.n;
+    relText = Array.from({ length: n * n }, () => []);
+    const H = n * (n - 1);
+    for (let e = 0; e < P.sign.length; e++) {
+      if (!P.sign[e]) continue;
+      const [a, b] = edgeCells(n, e), less = P.sign[e] === 1, horiz = e < H;
+      relText[a].push((less ? "smaller" : "bigger") + " than " + (horiz ? "right" : "below"));
+      relText[b].push((less ? "bigger" : "smaller") + " than " + (horiz ? "left" : "above"));
+    }
+  }
+
+  // The board is (2n − 1)² tracks: cells on even tracks, sign slots between them.
+  function build() {
+    const n = P.n, S = 2 * n - 1, H = n * (n - 1);
+    const tracks = "repeat(" + (n - 1) + ", 1fr 0.42fr) 1fr";
+    boardEl.innerHTML = "";
+    boardEl.style.gridTemplateColumns = tracks;
+    boardEl.style.gridTemplateRows = tracks;
+    cellEls = new Array(n * n);
+    signEls = new Array(P.sign.length);
+    for (let R = 0; R < S; R++) for (let C = 0; C < S; C++) {
+      let el;
+      if (R % 2 === 0 && C % 2 === 0) {
+        const i = (R / 2) * n + C / 2;
+        el = document.createElement("button");
+        el.type = "button";
+        el.className = "ft-cell";
+        el.dataset.i = i;
+        cellEls[i] = el;
+      } else {
+        el = document.createElement("div");
+        el.className = "ft-sign";
+        let e = -1;
+        if (R % 2 === 0) e = (R / 2) * (n - 1) + (C - 1) / 2;
+        else if (C % 2 === 0) e = H + ((R - 1) / 2) * n + C / 2;
+        if (e >= 0 && P.sign[e]) {
+          el.textContent = GLYPH[e < H ? 0 : 1][P.sign[e]];
+          el.setAttribute("aria-hidden", "true");
+          signEls[e] = el;
+        }
+      }
+      boardEl.appendChild(el);
+    }
+    render();
+  }
+
+  function buildPad() { Gamekit.numberPad(padEl, P.n, enter); }
+
+  // Repeated values in a line, and signs whose two filled cells break them.
+  function check() {
+    const bad = new Set(), badSign = new Set();
+    for (const L of P.lines) {
+      const seen = new Map();
+      for (const i of L) {
+        if (!val[i]) continue;
+        if (seen.has(val[i])) { bad.add(i); bad.add(seen.get(val[i])); } else seen.set(val[i], i);
+      }
+    }
+    for (let e = 0; e < P.sign.length; e++) {
+      if (!P.sign[e]) continue;
+      const [a, b] = edgeCells(P.n, e);
+      if (val[a] && val[b] && (val[a] < val[b]) !== (P.sign[e] === 1)) badSign.add(e);
+    }
+    return { bad, badSign };
+  }
+
+  function render() {
+    const n = P.n, { bad, badSign } = check();
+    signEls.forEach((el, e) => { if (el) el.className = "ft-sign" + (badSign.has(e) ? " bad" : ""); });
+    for (let i = 0; i < n * n; i++) {
+      const el = cellEls[i], v = val[i], given = !!P.given[i];
+      el.className = "ft-cell" + (given ? " given" : "") + (i === sel ? " sel" : "") + (bad.has(i) ? " err" : "");
+      el.innerHTML = "";
+      if (v) {
+        const s = document.createElement("span");
+        s.className = "ft-v";
+        s.dataset.d = v;
+        el.appendChild(s);
+      } else if (notes[i]) {
+        const box = document.createElement("span");
+        box.className = "ft-notes";
+        for (let d = 1; d <= n; d++) {
+          const s = document.createElement("span");
+          if (notes[i] & (1 << d)) s.dataset.d = d;
+          box.appendChild(s);
+        }
+        el.appendChild(box);
+      }
+      const marks = [];
+      for (let d = 1; d <= n; d++) if (notes[i] & (1 << d)) marks.push(d);
+      el.setAttribute("aria-label", "Row " + (Math.floor(i / n) + 1) + " column " + (i % n + 1) +
+        (given ? ", given " + v : v ? ", " + v : marks.length ? ", notes " + marks.join(" ") : ", empty") +
+        (bad.has(i) ? ", repeated" : "") + (relText[i].length ? ", " + relText[i].join(", ") : ""));
+    }
+    boardEl.classList.toggle("solved", won);
+    undoBtn.disabled = won || !history.length;
+    notesBtn.setAttribute("aria-pressed", noteMode ? "true" : "false");
+  }
+
+  function enter(d) {
+    if (won || sel < 0 || d > P.n || P.given[sel]) return;
+    const before = { i: sel, v: val[sel], notes: notes[sel] };
+    if (!d) { val[sel] = 0; notes[sel] = 0; }
+    else if (noteMode && !val[sel]) notes[sel] ^= 1 << d;
+    else val[sel] = val[sel] === d ? 0 : d;
+    if (val[before.i] === before.v && notes[before.i] === before.notes) return;
+    history.push(before);
+    render();
+    checkWin();
+  }
+
+  function checkWin() {
+    if (val.some((v) => !v)) return;
+    const { bad, badSign } = check();
+    if (bad.size || badSign.size) return;
+    won = true;
+    page.win();
+    render();
+  }
+
+  function select(i) {
+    if (sel === i) return;
+    sel = i;
+    render();
+  }
+
+  boardEl.addEventListener("click", (e) => {
+    const el = e.target.closest(".ft-cell");
+    if (el) select(+el.dataset.i);
+  });
+  boardEl.addEventListener("focusin", (e) => {
+    const el = e.target.closest(".ft-cell");
+    if (el) select(+el.dataset.i);
+  });
+
+  notesBtn.addEventListener("click", () => { if (!P) return; noteMode = !noteMode; render(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".man-backdrop")) return;
+    if (e.target.closest && e.target.closest("input, select, textarea")) return;
+    const k = e.key;
+    if (k >= "1" && k <= "9") { enter(+k); e.preventDefault(); }
+    else if (k === "Backspace" || k === "Delete" || k === "0") { enter(0); e.preventDefault(); }
+    else if ((k === "n" || k === "N") && P) { noteMode = !noteMode; render(); e.preventDefault(); }
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (won || !history.length) return;
+    const h = history.pop();
+    val[h.i] = h.v;
+    notes[h.i] = h.notes;
+    render();
+  });
+
+  const page = Gamekit.puzzlePage({
+    id: "futoshiki",
+    status: "Every row and column holds 1 to n once; obey the signs.",
+    generate,
+    start,
+    cache: true,
+    reset: () => { clear(); render(); },
+  });
+
+  Gamekit.gridKeys(boardEl, { selector: ".ft-cell" });
+})();
+</script>
+</body>
+</html>
