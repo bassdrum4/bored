@@ -10,7 +10,10 @@ export function createAnnouncementAdmin() {
   let initialized = false, loading = false;
   const status = text => { $('announcement-admin-status').textContent = text; };
   const choices = () => [...$('announcement-options').querySelectorAll('input')];
+  const WRITE_IN = 'Other (write-in)';
   const pollOptions = () => choices().map(input => input.value.trim());
+  const publishedOptions = () => [...pollOptions(), ...($('announcement-write-in').checked ? [WRITE_IN] : [])];
+  const maxChoices = () => $('announcement-write-in').checked ? 7 : 8;
   const pollError = options => options.length < 2 || options.length > 8 ? 'Add 2 to 8 choices.'
     : options.some(option => !option) ? 'Fill in every choice or remove unused ones.'
     : options.some(option => option.length > 80) ? 'Keep each choice at 80 characters or fewer.'
@@ -33,7 +36,7 @@ export function createAnnouncementAdmin() {
     const options = $('announcement-preview-options');
     options.replaceChildren();
     if (kind === 'poll') {
-      for (const [i, option] of pollOptions().entries()) {
+      for (const [i, option] of publishedOptions().entries()) {
         const choice = el('div', option || 'Choice ' + (i + 1));
         choice.className = 'announcement-preview-choice';
         options.append(choice);
@@ -47,7 +50,8 @@ export function createAnnouncementAdmin() {
     const audience = $('announcement-audience');
     const expiry = $('announcement-expiry');
     $('announcement-delivery-summary').textContent = audience.selectedOptions[0].textContent + ' · ' + expiry.selectedOptions[0].textContent;
-    $('announcement-options-error').textContent = kind === 'poll' && pollOptions().every(Boolean) ? pollError(pollOptions()) : '';
+    $('announcement-add-option').disabled = choices().length >= maxChoices();
+    $('announcement-options-error').textContent = kind === 'poll' && pollOptions().every(Boolean) ? pollError(publishedOptions()) : '';
   }
   function renderChoices(values = ['', '']) {
     const list = $('announcement-options');
@@ -72,8 +76,8 @@ export function createAnnouncementAdmin() {
         event.preventDefault();
         const current = choices().map(input => input.value);
         const next = [...current.slice(0, index), ...lines, ...current.slice(index + 1).filter(Boolean)];
-        if (next.length > 8 || lines.some(line => line.length > 80)) {
-          $('announcement-options-error').textContent = 'Paste at most 8 total choices, each 80 characters or fewer.';
+        if (next.length > maxChoices() || lines.some(line => line.length > 80)) {
+          $('announcement-options-error').textContent = 'Too many choices, or a choice exceeds 80 characters.';
           return;
         }
         renderChoices(next);
@@ -82,7 +86,7 @@ export function createAnnouncementAdmin() {
       row.append(el('span', String(index + 1)), input, remove);
       list.append(row);
     }
-    $('announcement-add-option').disabled = values.length >= 8;
+    $('announcement-add-option').disabled = values.length >= maxChoices();
     updatePreview();
   }
   const showKind = () => {
@@ -122,6 +126,17 @@ export function createAnnouncementAdmin() {
         track.append(bar);
         row.append(label, track);
         box.append(row);
+      }
+      const writeIns = answers.filter(row => row.choice === WRITE_IN && row.answer);
+      if (writeIns.length) {
+        box.append(el('h4', 'Other responses'));
+        const list = el('ul');
+        for (const response of writeIns) {
+          const item = el('li');
+          item.append(el('strong', (response.user_id ? names[response.user_id] || 'deleted account' : 'Guest') + ': '), el('span', response.answer));
+          list.append(item);
+        }
+        box.append(list);
       }
       return box;
     }
@@ -218,11 +233,12 @@ export function createAnnouncementAdmin() {
     const kind = $('announcement-kind').value;
     const link_url = $('announcement-link').value.trim() || null;
     const days = $('announcement-expiry').value;
-    const options = kind === 'poll' ? pollOptions() : null;
+    const options = kind === 'poll' ? publishedOptions() : null;
     const targets = audience === 'selected'
       ? [...$('announcement-recipients').selectedOptions].map(o => o.value) : [null];
     if (!targets.length) return status('Choose at least one recipient.');
     if (title.length < 3 || title.length > 100 || !body || body.length > 1000) return status('Check the title and message length.');
+    if (kind === 'poll' && pollOptions().some(option => option.toLowerCase() === WRITE_IN.toLowerCase())) return status('Use the Other checkbox for write-in responses.');
     if (kind === 'poll' && pollError(options)) return status(pollError(options));
     if (link_url && !/^#[a-z0-9][a-z0-9-]{0,49}$/.test(link_url)) return status('Use a game link like #risk.');
     button.disabled = true;
@@ -258,7 +274,7 @@ export function createAnnouncementAdmin() {
     $('announcement-form').addEventListener('change', updatePreview);
     $('announcement-add-option').onclick = () => {
       const values = choices().map(input => input.value);
-      if (values.length < 8) { renderChoices([...values, '']); choices().at(-1).focus(); }
+      if (values.length < maxChoices()) { renderChoices([...values, '']); choices().at(-1).focus(); }
     };
     renderChoices();
     $('announcement-kind').onchange = showKind;
