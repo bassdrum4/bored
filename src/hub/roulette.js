@@ -22,7 +22,7 @@ import { request, freshSession, hasIdentity, getHandle, ANON_TOKEN } from './bac
 import { recordBest } from './scores.js';
 import { casinoDailyNet } from './casino.js';
 import { storedBuddy } from './gacha.js';
-import { writeStored } from './store.js';
+import { readStored, writeStored } from './store.js';
 
 export const ROULETTE = Object.freeze({
   min: 10, max: 500, dailyCap: 3000,
@@ -331,6 +331,14 @@ export function createRouletteBridge({ onChange = () => {}, claims = null, log =
     switch (data.op) {
       case 'status':
         return { ok: true, ...status() };
+
+      // The lobby's last pick (Quick Play or Story), kept for the next visit. Just a preference.
+      case 'menu': {
+        const key = 'bored.shotgun-roulette.menu';
+        if (data.pick === 'quick' || data.pick === 'story') writeStored(key, data.pick);
+        const pick = readStored(key, null);
+        return { ok: true, pick: pick === 'quick' || pick === 'story' ? pick : null };
+      }
 
       // What the table can claim right now, and a claim. The daily tokens are a
       // button now, never granted just for opening the table.

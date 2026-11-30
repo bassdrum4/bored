@@ -252,7 +252,7 @@ test('the bridge counts Double or Nothing rounds itself and only after a Story c
   const bridge = moduleUnderTest('src/hub/roulette.js', ['createRouletteBridge'], {
     ...daily, ...rewards, ...casino, readWallet: () => stored, writeWallet: w => { stored = w; },
     request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
-    getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true
+    getHandle: () => 'gira_fan', storedBuddy: () => null, writeStored: () => true, readStored: () => null
   }).createRouletteBridge({ log: () => {} });
   assert.equal((await bridge({ op: 'don-bet', bet: 100 })).reason, 'locked');
   stored = saveStory(stored, save(3), { add: 700 }).wallet;
@@ -265,6 +265,19 @@ test('the bridge counts Double or Nothing rounds itself and only after a Story c
   const story = await bridge({ op: 'story' });
   assert.equal(story.cleared, true);
   assert.deepEqual(story.titles.sort(), ['Distortion Survivor', 'Never Fell']);
+});
+
+test('the bridge remembers the lobby pick and nothing else', async () => {
+  const kept = {};
+  const bridge = moduleUnderTest('src/hub/roulette.js', ['createRouletteBridge'], {
+    ...daily, ...rewards, ...casino, readWallet: () => funded(0), writeWallet: () => {},
+    request: async () => [], freshSession: async () => null, hasIdentity: () => false, ANON_TOKEN: 'anon', recordBest: () => false,
+    getHandle: () => '', storedBuddy: () => null, writeStored: (key, value) => { kept[key] = value; return true; }, readStored: (key, fallback) => key in kept ? kept[key] : fallback
+  }).createRouletteBridge({ log: () => {} });
+  assert.deepEqual(await bridge({ op: 'menu' }), { ok: true, pick: null });
+  assert.deepEqual(await bridge({ op: 'menu', pick: 'story' }), { ok: true, pick: 'story' });
+  assert.deepEqual(await bridge({ op: 'menu', pick: 'anything' }), { ok: true, pick: 'story' }, 'only quick or story is kept');
+  assert.deepEqual(kept, { 'bored.shotgun-roulette.menu': 'story' });
 });
 
 test('the story SQL keeps both boards honest', async () => {
@@ -327,14 +340,25 @@ async function openStory(t) {
 
 test('Story: the lobby, a stage table with its pieces, and leaving it', async t => {
   const { page, errors } = await openStory(t);
+  const shown = () => page.evaluate(() => {
+    const ids = sel => [...document.querySelectorAll(sel)].filter(node => node.getClientRects().length > 0).map(node => node.id);
+    return { views: ids('.view'), tabs: ids('.tab'), board: !document.querySelector('#board-panel').hidden };
+  });
+  // The first screen: two picks and no leaderboard.
+  assert.deepEqual(await shown(), { views: ['view-home'], tabs: [], board: false });
+  await page.click('#pick-quick');
+  assert.deepEqual(await shown(), { views: ['view-quick'], tabs: ['tab-normal', 'tab-hard', 'tab-multiplayer'], board: true });
+  await page.click('#view-quick .view-back');
+  assert.equal(await page.evaluate(() => document.querySelector('#pick-quick').classList.contains('last')), true, 'the last pick is marked');
+  await page.click('#pick-story');
+  assert.deepEqual(await shown(), { views: ['view-story'], tabs: ['tab-story', 'tab-don'], board: true });
   const lobby = await page.evaluate(() => ({
-    story: !!document.querySelector('#story-start'), don: document.querySelector('#don-start').disabled,
-    tabs: [...document.querySelectorAll('.tab')].map(tab => tab.id), bottom: document.querySelector('#story-start').getBoundingClientRect().bottom
+    don: document.querySelector('#don-start').disabled, selected: document.querySelector('.tab[aria-selected="true"]').id,
+    bottom: document.querySelector('#don-start').getBoundingClientRect().bottom
   }));
-  assert.equal(lobby.story, true);
   assert.equal(lobby.don, true, 'Double or Nothing waits for a clear');
-  assert.ok(lobby.tabs.includes('tab-story') && lobby.tabs.includes('tab-don'));
-  assert.ok(lobby.bottom <= 720, 'the Story row fits in the frame');
+  assert.equal(lobby.selected, 'tab-story', 'the Story view opens on its own board');
+  assert.ok(lobby.bottom <= 720, 'the Story cards fit in the frame');
   await page.evaluate(() => { window.__shotgunStory.stage(2); });
   await page.waitForFunction(() => window.__shotgunStory.state().stage === 2);
   const table = await page.evaluate(() => ({
@@ -348,6 +372,7 @@ test('Story: the lobby, a stage table with its pieces, and leaving it', async t 
   await page.click('#leave');
   const back = await page.evaluate(() => ({ lobby: !document.querySelector('#lobby').hidden, story: document.body.classList.contains('story'), tracker: !document.querySelector('#tracker').hidden }));
   assert.deepEqual(back, { lobby: true, story: false, tracker: false });
+  assert.deepEqual((await shown()).views, ['view-story'], 'leaving a stage comes back to the Story view');
   assert.deepEqual(errors, []);
 });
 
