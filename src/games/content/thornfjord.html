@@ -222,6 +222,7 @@ body.wide #keys{display:block}
   <h1>THORNFJORD</h1>
   <div class="small">grow &middot; sell &middot; defend</div>
   <div class="small">Created by Carston Broderick</div>
+  <div class="small">Bored leaderboards: campaign level and stars; nights survived on the standard Normal Endless map.</div>
   <div class="small" id="cloudMsg" style="margin-top:4px">Saving on this device</div>
   <button class="big gold" id="btnContinue">Continue</button>
   <button class="big" id="btnCampaign">Campaign</button>
@@ -2964,42 +2965,17 @@ const KEY='bored.thornfjord.save.v1';
 const LEGACY_KEY='fjordfurrow_v1';
 let SAVE={unlocked:1,stars:{},endlessBest:0,run:null,autoSell:true,at:0,perks:{}};
 function loadSave(){try{const r=localStorage.getItem(KEY)||localStorage.getItem(LEGACY_KEY);if(r)SAVE=Object.assign(SAVE,JSON.parse(r));}catch(e){}}
-function writeSave(){SAVE.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(SAVE));}catch(e){}cloudPush();}
+function writeSave(){SAVE.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(SAVE));}catch(e){}}
 function saveRun(){if(G&&!G.over){SAVE.run=VF.serialize(G);}writeSave();}
 function exportCode(){saveRun();try{return btoa(unescape(encodeURIComponent(JSON.stringify(SAVE))));}catch(e){return '';}}
 function importCode(str){const o=JSON.parse(decodeURIComponent(escape(atob(str.trim()))));if(typeof o.unlocked!=='number')throw new Error('bad');SAVE=Object.assign({unlocked:1,stars:{},endlessBest:0,run:null,autoSell:true},o);writeSave();}
 
-// ---- cloud save (your Claude account), falls back to this browser only ----
-let CLOUD=null,cloudBusy=false,cloudDirty=false,cloudLast=0,cloudTimer=null;
-function cloudStatus(t){const el=document.getElementById('cloudMsg');if(el)el.textContent=t;}
-async function initCloud(){
-  try{
-    if(!window.claude||typeof window.claude.use!=='function'){cloudStatus('Saving on this device');return;}
-    const db=await window.claude.use('db');const user=await window.claude.use('user');
-    if(!db||!user){cloudStatus('Saving on this device');return;}
-    const id=await user.id();if(!id){cloudStatus('Saving on this device');return;}
-    const ref=db.collection('data/users/'+id).doc('save');
-    let data=null;
-    try{const snap=await ref.get();data=snap&&(typeof snap.data==='function'?snap.data():snap);}catch(e){}
-    CLOUD=ref;
-    if(data&&data.json&&(data.at||0)>(SAVE.at||0)&&!G){
-      try{const o=JSON.parse(data.json);SAVE=Object.assign(SAVE,o);try{localStorage.setItem(KEY,JSON.stringify(SAVE));}catch(e){}if(document.getElementById('ovMenu').style.display==='flex')openMenu();}catch(e){}
-    }else cloudDirty=true;
-    cloudStatus('☁ Saves to your account');
-    cloudPush();
-  }catch(e){cloudStatus('Saving on this device');}
-}
-function cloudPush(force){
-  if(!CLOUD){return;}cloudDirty=true;
-  const wait=force?0:Math.max(0,8000-(Date.now()-cloudLast));
-  if(cloudBusy||cloudTimer)return;
-  cloudTimer=setTimeout(async()=>{cloudTimer=null;if(!cloudDirty||cloudBusy)return;cloudBusy=true;cloudDirty=false;cloudLast=Date.now();
-    try{await CLOUD.set({json:JSON.stringify(SAVE),at:SAVE.at||Date.now()});}catch(e){cloudStatus('Saving on this device (cloud unavailable)');}
-    cloudBusy=false;if(cloudDirty)cloudPush();},wait);
-}
-
 // ===================== GAME STATE =====================
 let G=null, paused=false, speed=1, acc=0, sellAcc=0, saveAcc=0;
+// Keep completed live results available to the hub even if the player immediately returns to the menu.
+let campaignResult=0, endlessResult=0;
+function thornfjordNights(g){return g && g.endless && g.level===4 && !g.customMap && !g.customId && !g.rival && g.diff==="normal" && Number.isSafeInteger(g.day) ? Math.max(0,g.day-1) : 0;}
+window.__boredSnapshot=()=>({slug:"thornfjord",campaign:campaignResult,nights:Math.max(endlessResult,thornfjordNights(G))});
 const CATS={farm:['wheat','flax','potato','pigpen'],defense:['archer','brazier','ballista','tar','spikes','ditch','wall'],village:['stable','kennel','forge','fletcher','shrine']};
 let tab='farm', selKind=null, selBuilding=null, ended=false;
 const view=document.getElementById('view'), vctx=view.getContext('2d');
@@ -3021,6 +2997,7 @@ function withLoading(name,fn){loading=true;$('loadName').textContent=name||'';$(
     setTimeout(()=>{loading=false;$('ovLoad').style.display='none';},rest);}));}
 function setModeUI(){const rv=!!(G&&G.rival);$('armyTab').style.display=rv?'':'none';$('hireTab').textContent=rv?'Crew':'Workers';if(!rv&&tab==='army'){tab='farm';for(const x of $('tabs').children)x.classList.toggle('on',x.dataset.tab==='farm');}}
 function startLevel(li,endless){
+  endlessResult=Math.max(endlessResult,thornfjordNights(G));
   const cm=li===VF.CUSTOM_ID?curCustom:null;if(cm)VF.setCustomMap(cm.rows,cm.name);
   withLoading(cm?cm.name:endless?'Endless':VF.levelDef(li).name,()=>{
   const rv=li>=VF.RIVAL_BASE;G=VF.newGame(li,endless,(Date.now()&0x7fffffff)|1,rv?{}:(SAVE.perks||{}),endless?eDiff():rv?rDiff():undefined);setModeUI();if(cm){G.customMap=cm.rows.slice();G.customName=cm.name;G.customId=cm.id;}
@@ -3788,12 +3765,13 @@ $('btnStart').onclick=()=>{const [li,e]=pendingLevel;startLevel(li,e);};
 $('pauseBtn').onclick=()=>{if(!G||G.over)return;paused=!paused;if(paused){selKind=null;refreshBar(true);saveRun();show('ovPause');}else hideAll();};
 $('btnResume').onclick=()=>{paused=false;hideAll();};
 $('btnRestart').onclick=()=>{if(G)startLevel(G.level,G.endless);};
-$('btnQuit').onclick=()=>{saveRun();cloudPush(true);G=null;openMenu();};
+$('btnQuit').onclick=()=>{endlessResult=Math.max(endlessResult,thornfjordNights(G));saveRun();G=null;openMenu();};
 $('spdBtn').onclick=()=>{speed=speed===1?2:speed===2?3:1;$('spdBtn').textContent=speed+'x';};
 $('btnEndMenu').onclick=()=>{G=null;openMenu();};
 
 function onGameOver(){
   ended=true;const s=G.stats;
+  endlessResult=Math.max(endlessResult,thornfjordNights(G));
   if(G.endless){
     const days=G.day-1,dk=G.diff||'normal';let best;if(G.level===VF.CUSTOM_ID){const cm=(SAVE.maps||[]).find(m=>m.id===G.customId);if(cm){cm.bestD=cm.bestD||{};cm.bestD[dk]=Math.max(cm.bestD[dk]||0,days);best=cm.bestD[dk];}}else{SAVE.endlessBestD=SAVE.endlessBestD||{};SAVE.endlessBestD[dk]=Math.max(SAVE.endlessBestD[dk]||0,days);if(dk==='normal')SAVE.endlessBest=Math.max(SAVE.endlessBest||0,days);best=SAVE.endlessBestD[dk];}SAVE.run=null;writeSave();
     $('endTitle').textContent='The farm has fallen';$('endStars').textContent='';
@@ -3810,6 +3788,7 @@ function onGameOver(){
     else{$('btnNext').textContent='Retry';$('btnNext').onclick=()=>startLevel(li,false);}
   }else if(G.over==='win'){
     const hp=G.houseHp/VF.houseMax(G);const sc=starGoals(G);const met=sc.filter(g=>g.ok).length;const stars=1+(met>=2?1:0)+(met===3?1:0);
+    if(Number.isInteger(G.level)&&G.level>=0&&G.level<VF.LEVELS.length)campaignResult=Math.max(campaignResult,G.level*3+stars);
     SAVE.stars[G.level]=Math.max(SAVE.stars[G.level]||0,stars);SAVE.unlocked=Math.max(SAVE.unlocked,G.level+2);SAVE.run=null;writeSave();
     $('endTitle').textContent=G.level===4?'The Sea-King is defeated!':'Victory!';$('endStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
     $('endStats').innerHTML=sc.map(g=>`<div class="goal ${g.ok?'ok':''}">${g.ok?'★':'☆'} ${g.txt} <span>${g.val}</span></div>`).join('')+`<div class="small" style="margin-top:6px">Vikings slain: ${s.kills}</div>${G.level===4?'<br><b>Endless mode unlocked!</b>':''}`;
@@ -3978,7 +3957,7 @@ function frameBody(now){
   }
   if(G){frame.skip=!frame.skip;if(!(frame.slow&&frame.skip)){const rt=performance.now();render(now/1000);const rd=performance.now()-rt;frame.avg=(frame.avg||rd)*0.9+rd*0.1;frame.slow=frame.avg>22;}updateHud();updateAbil();merchantBadge();if(((now/250)|0)!==(frame.k||0)){frame.k=(now/250)|0;refreshBar();if(selBuilding){const b=G.buildings.find(x=>x.id===selBuilding);if(b){const el=$('bStatus');if(el)el.textContent=buildingStatus(b);document.querySelectorAll('#info [data-upg]').forEach(el=>{const c=VF.upgradeCost(G,b);if(!c)return;const cc=el.querySelector('.cost');if(cc)cc.outerHTML=costChips(c);el.classList.toggle('cant',!!VF.canUpgrade(G,b,el.dataset.upg));});if((VF.CFG.upg[b.kind]||VF.CFG.penUpg[b.kind])&&upgSig(b)!==infoSig)showBuildingInfo(b);}else{selBuilding=null;selHouse=false;hideInfo();}}else if(selHouse&&$('info').style.display==='block'){if(houseSig()!==infoSig)showHouseInfo();else{const el=$('hStatus');if(el)el.textContent=`HP ${Math.round(G.houseHp)}/${VF.houseMax(G)}`;const u=$('hUpg');if(u&&G.houseUpg)u.textContent=`Upgrading ${Math.round(100*G.houseUpg.progress/G.houseUpg.time)}%`;}}}}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRun();cloudPush(true);if(G&&!G.over&&!paused){paused=true;show('ovPause');}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRun();if(G&&!G.over&&!paused){paused=true;show('ovPause');}}});
 window.addEventListener('pagehide',saveRun);
 
 buildThemes();setTheme('oak');loadSave();fixPerks();buildIcons();buildAbil();layout();openMenu();requestAnimationFrame(frame);
