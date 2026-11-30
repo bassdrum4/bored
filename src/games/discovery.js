@@ -6,7 +6,7 @@ const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ..
 export const DISCOVERY = {
   "magma-storm": info('5–15 min', 'Competitive', ['Mouse', 'Keyboard']),
   "thornfjord": info("10–30 min", "Focused", ["Keyboard", "Mouse", "Touch"]),
-  "duck-life-3": info("10-30 min", "Focused", ["Keyboard", "Mouse"]),
+  "duck-life": info("10–30 min", "Focused", ["Keyboard", "Mouse"]),
   "relic-song": info("2–30 min", "Focused", ["Keyboard"]),
   battleship: info("10–20 min", "Turn-based", ["Mouse", "Touch"], { players: "1 vs CPU or asynchronous online" }),
   squaretato: info('10–40 min', 'Focused', ['Keyboard', 'Mouse', 'Touch']),

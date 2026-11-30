@@ -9,7 +9,7 @@ export const DEVELOPER_NOTES = Object.freeze({
   'ballistic-chickens': "Nostalgic",
   'squaretato': "Reminds me of Blooket",
   'relic-song': "Another great game by vettel. Go music",
-  'duck-life-3': "For Emilia!",
+  'duck-life': "For Emilia!",
   'battleship': "My first time working with assets! I tried to make this look as cinematic as possible.",
   'clicker': "This was made for andrew. Personally I think its a waste of time, but the customer knows best I guess. I added another button!",
   'block-blast': "An easier version of Tetris. I remember watching Danielle playing this at a drumline party. It's very satisfying. I'm working on making this more like actual Block Blast.",
