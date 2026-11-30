@@ -74,9 +74,12 @@ footer a{color:var(--accent)}
   function readProgress() {
     try {
       const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null');
-      if (saved && saved.v === 1 && saved.plays && typeof saved.plays === 'object') return saved;
+      if (saved && saved.v === 1 && saved.plays && typeof saved.plays === 'object') {
+        if (!saved.saved || typeof saved.saved !== 'object') saved.saved = {};
+        return saved;
+      }
     } catch (error) {}
-    return { v: 1, last: null, plays: {} };
+    return { v: 1, last: null, plays: {}, saved: {} };
   }
   function writeProgress(progress) {
     try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (error) {}
@@ -84,7 +87,7 @@ footer a{color:var(--accent)}
   let progress = readProgress();
 
   // Ruffle keys a Flash save by the movie's URL, so a key that contains this
-  // game's path means the game has written a save on this device.
+  // game's path belongs to this game on this device.
   function hasFlashSave(game) {
     try {
       for (const key of Object.keys(localStorage)) {
@@ -94,8 +97,45 @@ footer a{color:var(--accent)}
     return false;
   }
 
+  // Every game in the series writes a default SharedObject as it starts up,
+  // before the player has done anything, so the mere presence of a save means
+  // nothing. The saves are fingerprinted once the game has settled, and only a
+  // save that changes after that is progress worth reporting.
+  function saveFingerprint(game) {
+    const parts = [];
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.includes(game.save)) continue;
+        const value = localStorage.getItem(key);
+        if (value) parts.push(key + ':' + value.length + ':' + value.slice(-32));
+      }
+    } catch (error) {}
+    return parts.join('|');
+  }
+  let watching = null;
+  function watchSave(game) {
+    watching = { game, baseline: null };
+    setTimeout(() => {
+      if (watching && watching.game === game) watching.baseline = saveFingerprint(game);
+    }, 6000);
+  }
+  function noteSave() {
+    if (!watching || watching.baseline === null) return;
+    const game = watching.game;
+    const fingerprint = saveFingerprint(game);
+    if (fingerprint === watching.baseline) return;
+    watching = null;
+    progress = readProgress();
+    progress.saved[game.id] = true;
+    writeProgress(progress);
+  }
+
+  function hasProgress(game) {
+    return Boolean(progress.saved[game.id]) && hasFlashSave(game);
+  }
+
   function stateLine(game) {
-    if (hasFlashSave(game)) return 'Saved progress';
+    if (hasProgress(game)) return 'Saved progress';
     const plays = progress.plays[game.id] || 0;
     if (plays) return plays === 1 ? 'Played once' : 'Played ' + plays + ' times';
     return 'Not started';
@@ -152,7 +192,7 @@ footer a{color:var(--accent)}
     const last = GAMES.find(game => game.id === progress.last);
     if (last) {
       copy.textContent = 'Continue where you left off: ' + last.title +
-        (hasFlashSave(last) ? ' · saved progress' : '') + '. Progress stays in this browser.';
+        (hasProgress(last) ? ' · saved progress' : '') + '. Progress stays in this browser.';
       start.textContent = 'Continue ' + last.title;
       start.onclick = () => play(last);
     } else {
@@ -175,6 +215,7 @@ footer a{color:var(--accent)}
   }
 
   async function play(game) {
+    noteSave();
     setSelected(game.id);
     clearStage();
     const status = document.createElement('p');
@@ -202,6 +243,7 @@ footer a{color:var(--accent)}
       progress.last = game.id;
       progress.plays[game.id] = (progress.plays[game.id] || 0) + 1;
       writeProgress(progress);
+      watchSave(game);
       refreshMarks();
     } catch (error) {
       console.error(error);
@@ -210,9 +252,13 @@ footer a{color:var(--accent)}
   }
 
   // The game writes its save as you play, so the list follows along.
-  setInterval(refreshMarks, 5000);
+  function tick() {
+    noteSave();
+    refreshMarks();
+  }
+  setInterval(tick, 5000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshMarks();
+    if (document.visibilityState === 'visible') tick();
   });
 
   showWelcome();

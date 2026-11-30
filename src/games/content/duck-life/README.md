@@ -3,8 +3,13 @@
 One launcher for the Flash Duck Life series, played here through self-hosted
 [Ruffle](https://ruffle.rs) 0.8.0 (`ruffle/`, MIT OR Apache-2.0, license files
 beside it). The launcher lists Duck Life 1–5, remembers the last game you opened
-(`bored.duck-life.progress`) and shows which games have Flash save data on this
-device.
+(`bored.duck-life.progress`) and marks a game "Saved progress" on this device.
+
+Each game writes a default SharedObject as it starts up, before anything has
+been played, so the launcher only claims saved progress for a game whose save
+changed while it was being played. That keeps the label honest: a game that has
+only been opened shows "Played once" rather than offering progress it does not
+have.
 
 ## Sources
 
