@@ -275,6 +275,88 @@
 @media (prefers-reduced-motion:reduce){.inv-name-3::before,.inv-name-3::after{animation:none;transform:scaleX(var(--flame-direction,1))}}
   .empty { margin-top: 10px; color: var(--dim); font-size: 14px }
 
+  /* ── Story ──────────────────────────────────────────────────────────────── */
+  .lobby h2 .sub { margin-left: 8px; font: 14px Georgia, serif; color: var(--dim) }
+  .story-menu h2 { margin-top: 14px }
+  .story-islands .island { padding: 10px 14px 12px }
+  .island.story { border-top: 3px solid #4a2d5e }
+  .island.don { border-top: 3px solid #8f8a60 }
+  .island.don:disabled { opacity: .45 }
+  /* Giratina in the dark, big and barely there, behind the ghost at the table. */
+  .watcher { position: absolute; left: 50%; top: -70px; width: 660px; height: 660px; margin-left: -330px; pointer-events: none;
+             transition: transform 2.2s cubic-bezier(.4,0,.2,1), opacity 2.2s, top 2.2s; animation: bob 9s ease-in-out infinite }
+  .watcher[hidden] { display: none }
+  .watcher img { width: 100%; height: 100%; object-fit: contain; opacity: .16; filter: brightness(.42) saturate(.6); transition: opacity 2.2s, filter 2.2s }
+  .watcher.forward { top: 12px; transform: scale(.5) }
+  .watcher.forward img { opacity: 1; filter: brightness(.82) }
+  /* The chair beside the table in Story: empty, frosted, no hat. */
+  .schair { position: absolute; left: 34px; top: 372px; width: 112px; height: 170px; z-index: 3; border: 0; background: none; padding: 0; cursor: default }
+  .schair[hidden] { display: none }
+  .schair .back { position: absolute; left: 22px; top: 52px; width: 68px; height: 74px; border: 3px solid #4a3a2e; border-bottom: 0; border-radius: 6px 6px 0 0; background: #2a201a }
+  .schair .seat { position: absolute; left: 14px; top: 122px; width: 84px; height: 12px; background: #4a3a2e; border-radius: 2px }
+  .schair .legs { position: absolute; left: 20px; top: 134px; width: 72px; height: 34px; border-left: 5px solid #3a2c22; border-right: 5px solid #3a2c22 }
+  .schair .frost { position: absolute; left: 26px; top: 56px; width: 40px; height: 5px; background: #bfb38c; opacity: .55; box-shadow: 8px 14px 0 -1px #bfb38c88, 22px 34px 0 -1px #bfb38c66 }
+  .schair .frost.b { left: 18px; top: 120px; width: 60px; height: 3px; box-shadow: none; opacity: .5 }
+  /* Destiny Bond's thread: faint, drifting, the same dusty purple as the haze. */
+  .thread { position: absolute; inset: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2 }
+  .thread[hidden] { display: none }
+  .thread path { fill: none; stroke: #8a6aa8; stroke-width: 3; stroke-dasharray: 2 10; opacity: .42; animation: thread 1.6s linear infinite }
+  .thread.snap path { stroke: #d8ccaa; opacity: .9; stroke-width: 5; animation: none }
+  @keyframes thread { to { stroke-dashoffset: -24 } }
+  /* The round tracker, on the rail above the charge box (Buckshot's I / II / skull box). */
+  .tracker { position: absolute; left: 1046px; top: 282px; width: 214px; padding: 10px; background: #251a19; border: 3px solid #4a3530;
+             transform: perspective(700px) rotateY(-24deg) rotateX(8deg); box-shadow: 0 18px 30px #000c }
+  .tracker[hidden] { display: none }
+  .tracker .screen { display: flex; justify-content: space-around; align-items: end; padding: 8px 6px 10px }
+  .tracker .stop { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 700 18px/1 var(--mono); color: #4f8a5c }
+  .tracker .stop svg { width: 22px; height: 22px; display: block }
+  .tracker .ring { width: 18px; height: 18px; border: 3px solid #4f8a5c; border-radius: 50% }
+  .tracker .stop.done .ring { background: #4f8a5c }
+  .tracker .stop.now { color: var(--crt) }
+  .tracker .stop.now .ring { border-color: var(--crt); background: radial-gradient(circle, var(--crt) 0 35%, transparent 40%) }
+  /* The rules, a folded sheet at the near corner of the table. */
+  .rules-paper { position: absolute; left: 44px; top: 586px; width: 104px; height: 76px; z-index: 3; border: 0; padding: 0; cursor: pointer;
+                 background: #bfb38c; transform: rotate(-9deg); box-shadow: 4px 8px 0 #0008 }
+  .rules-paper[hidden] { display: none }
+  .rules-paper span { display: block; padding: 8px 0 0; font: 700 15px var(--mono); letter-spacing: .14em; color: #3a2a1e;
+                      background: repeating-linear-gradient(#0000 0 26px, #6b4a3055 26px 28px) }
+  .rules-paper:hover { filter: brightness(1.15) }
+  .rules-sheet { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; gap: 12px; background: #000c }
+  .rules-sheet[hidden] { display: none }
+  .rules-sheet .sheet { width: 620px; padding: 26px 32px; background: #bfb38c; color: #2a1d14; font: 15px/1.5 var(--mono); transform: rotate(-1deg);
+                        box-shadow: 8px 14px 0 #0009 }
+  .rules-sheet .sheet h3 { font: 700 22px var(--mono); letter-spacing: .12em; text-align: center; margin-bottom: 10px }
+  .rules-sheet .sheet li { margin: 0 0 6px 18px }
+  .rules-sheet .sheet .gim { margin-top: 10px; padding-top: 8px; border-top: 2px dashed #6b4a30 }
+  .rules-sheet .plain { justify-self: center }
+  /* What Giratina says: Buckshot's black box and plain capitals, inside the scene so the grade and dither reach it. */
+  .caption { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: 760px; padding: 10px 26px; background: #000;
+             font: 22px/1.45 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #d8ccaa; text-align: center; white-space: pre-line;
+             pointer-events: none; z-index: 6 }
+  .caption[hidden] { display: none }
+  /* The scenes' canvas over the whole stage. */
+  .cine { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 20; image-rendering: pixelated; background: #070505; cursor: pointer }
+  .cine[hidden] { display: none }
+  /* Grudge: the item goes dusty purple and drifts off as smoke. */
+  .item.grudge { animation: grudge 1s ease-out forwards }
+  .item.grudge img { filter: brightness(.6) sepia(1) hue-rotate(220deg) saturate(.7) }
+  @keyframes grudge { 30% { transform: translateZ(30px) } 100% { transform: translateZ(90px) scale(.4); opacity: 0 } }
+  .smoke { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #4a2d5e; opacity: .8; pointer-events: none;
+           animation: smoke 1.1s ease-out forwards }
+  @keyframes smoke { to { transform: translate(var(--dx), -80px) translateZ(70px) scale(2.4); opacity: 0 } }
+  /* Double or Nothing: the bank, and the choice after each round. */
+  .don-bank { position: absolute; right: 22px; top: 46px; padding: 4px 10px; background: #040604; border: 1px solid #1d3a24; font: 15px var(--mono); color: var(--crt) }
+  .don-bank[hidden] { display: none }
+  .don-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; padding: 20px 24px; background: #0b0709f2;
+               border: 1px solid var(--gold); border-radius: 3px; text-align: center; z-index: 9 }
+  .don-panel[hidden] { display: none }
+  .don-say { font: 18px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: #d8ccaa; margin-bottom: 14px; white-space: pre-line }
+  .don-bet, .don-pick { display: flex; justify-content: center; align-items: center; gap: 12px }
+  .don-pick[hidden], .don-bet[hidden] { display: none }
+  .don-bet label { color: var(--ink) }
+  .don-bet input { width: 7ch; margin-left: 8px; padding: 6px 8px; border: 1px solid #3a2758; border-radius: 3px; background: #1d1230; color: var(--gold); font: 600 15px var(--mono) }
+  body.story .log { top: 64px }
+
   /* ── Multiplayer: the room panel, the room lobby, and the square table ── */
   .islands:has(#mp-open:not([hidden])) { grid-template-columns: repeat(4, 1fr) }
   .mp-open { margin-top: 72px }
@@ -491,7 +573,13 @@
       </g>
     </svg>
 
+    <!-- Story: Giratina watches from the dark behind the ghost at the table, until the last stage. -->
+    <div class="watcher" id="watcher" hidden><img id="watcher-img" alt="" width="96" height="96"></div>
     <div class="dealer away" id="dealer"><img id="dealer-img" alt="Giratina" width="84" height="84"></div>
+    <!-- Story's chair: empty and frosted, no hat. -->
+    <button class="schair" id="schair" type="button" aria-label="An empty chair, frosted over" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="frost"></span><span class="frost b"></span></button>
+    <!-- Destiny Bond: a faint thread from Dusknoir to your seat while it sits on 1 HP. -->
+    <svg class="thread" id="thread" viewBox="0 0 1280 720" aria-hidden="true" hidden><path id="thread-path" d="M640 250 C 560 360, 720 470, 640 640"/></svg>
     <!-- Prof Penguin's chair and hat (placeholder art in CSS, see .pchair) -->
     <button class="pchair" id="pchair" type="button" aria-label="An empty chair with a frosted top hat on it" data-placeholder="penguin-chair.png" hidden><span class="back"></span><span class="seat"></span><span class="legs"></span><span class="hat"></span><span class="frost"></span></button>
     <p class="pnote" id="pnote" role="status" hidden></p>
@@ -528,20 +616,27 @@
       </div>
     </div>
 
+    <!-- Story's round tracker: I, II, III and the skull, lit like the charge screen. -->
+    <div class="tracker" id="tracker" aria-label="Story stages" hidden><div class="screen" id="tracker-screen"></div></div>
+    <button class="rules-paper" id="rules-paper" type="button" aria-label="The rules" hidden><span>RULES</span></button>
     <div class="meter" aria-label="Charges">
       <div class="screen">
-        <div class="row"><span>Giratina</span><span class="bolts" id="foe-bolts"></span></div>
+        <div class="row"><span id="foe-label">Giratina</span><span class="bolts" id="foe-bolts"></span></div>
         <div class="row"><span>You</span><span class="bolts" id="you-bolts"></span></div>
         <div class="line"></div>
         <div class="info" id="info"></div>
       </div>
     </div>
 
+    <p class="caption" id="caption" aria-live="polite" hidden></p>
     <div class="grade"></div>
     <div class="dither"></div>
     <div class="vignette"></div>
   </div>
   <div class="redflash" id="redflash"></div>
+  <!-- Story's scenes: drawn at 480x270, put through the palette and the dither, scaled up without smoothing. -->
+  <canvas class="cine" id="cine" width="480" height="270" hidden></canvas>
+  <div class="rules-sheet" id="rules-sheet" hidden><div class="sheet" id="rules-text"></div><button class="plain" id="rules-close" type="button">Put it down</button></div>
 
   <div class="hud" id="hud" hidden>
     <div class="corner left"><button class="plain" id="leave" type="button">Leave table</button><span id="mode-label"></span></div>
@@ -553,6 +648,13 @@
       <button class="choice quiet" id="put-down" type="button">Put it down</button>
     </div>
     <div class="log" id="log" role="log" aria-label="What happened"></div>
+    <div class="don-bank" id="don-bank" hidden></div>
+    <div class="don-panel" id="don-panel" hidden>
+      <p class="don-say" id="don-say"></p>
+      <div class="don-bet" id="don-bet-row"><label for="don-bet">Bank<input id="don-bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
+        <button class="choice primary" id="don-go" type="button">Deal me in</button><button class="choice quiet" id="don-walk" type="button">Walk away</button></div>
+      <div class="don-pick" id="don-pick" hidden><button class="choice primary" id="don-cash" type="button">Cash out</button><button class="choice" id="don-keep" type="button">Keep going</button></div>
+    </div>
     <div class="result" id="result" hidden>
       <h2 id="result-title"></h2>
       <p id="result-text"></p>
@@ -572,9 +674,9 @@
         <span class="claims" id="claims"></span></div>
       <h1 class="title">Shotgun Roulette</h1>
       <span class="reflection" aria-hidden="true">Shotgun Roulette</span>
-      <p class="status">Take turns with Giratina pointing a shotgun at yourself or each other. Some shells are live, some are blank. Win two of three rounds.</p>
+      <p class="status">Take turns with Giratina pointing a shotgun at yourself or each other. Some shells are live, some are blank.</p>
       <section aria-labelledby="opponents-title">
-        <h2 id="opponents-title">Pick your opponent</h2>
+        <h2 id="opponents-title">Quick Play <span class="sub">win two of three rounds</span></h2>
         <div class="bet-row">
           <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
           <span id="cap-line">Bets run from 10 to 500 tokens. You can win up to 3,000 tokens a day, net of losses.</span>
@@ -615,6 +717,21 @@
           <button class="mp-btn quiet" id="mp-close" type="button">Close</button>
         </div>
       </section>
+      <!-- Story: the ghost ladder (one round a stage), and Double or Nothing once it's cleared. -->
+      <section aria-labelledby="story-title" class="story-menu">
+        <h2 id="story-title">Story <span class="sub" id="story-titles"></span></h2>
+        <div class="islands story-islands" role="group" aria-labelledby="story-title">
+          <button class="island story" type="button" id="story-start">
+            <span class="name">The Distortion World</span><span class="level" id="story-level">Four ghosts, one table</span><span class="pays" id="story-pays">First clear pays up to 1,500 tokens</span>
+          </button>
+          <button class="island story" type="button" id="story-new" hidden>
+            <span class="name">Start over</span><span class="level">A new run from the path</span><span class="pays">Your save is replaced</span>
+          </button>
+          <button class="island don" type="button" id="don-start" disabled>
+            <span class="name">Double or Nothing</span><span class="level" id="don-level">Clear Story once to open</span><span class="pays">Bet 10–500, the bank doubles each round</span>
+          </button>
+        </div>
+      </section>
     </main>
     <section class="board-panel" aria-labelledby="lb-title">
       <h2 id="lb-title" style="margin-top:0">Leaderboard</h2>
@@ -622,10 +739,14 @@
         <button class="tab" type="button" role="tab" id="tab-normal" aria-controls="board-normal" aria-selected="true">Normal</button>
         <button class="tab" type="button" role="tab" id="tab-hard" aria-controls="board-hard" aria-selected="false">Hard</button>
         <button class="tab" type="button" role="tab" id="tab-multiplayer" aria-controls="board-multiplayer" aria-selected="false">Multiplayer</button>
+        <button class="tab" type="button" role="tab" id="tab-story" aria-controls="board-story" aria-selected="false" title="Story – fastest clear">Story</button>
+        <button class="tab" type="button" role="tab" id="tab-don" aria-controls="board-don" aria-selected="false" title="Double or Nothing – biggest cash-out">Double or Nothing</button>
       </div>
       <div id="board-normal" role="tabpanel" aria-labelledby="tab-normal"></div>
       <div id="board-hard" role="tabpanel" aria-labelledby="tab-hard" hidden></div>
       <div id="board-multiplayer" role="tabpanel" aria-labelledby="tab-multiplayer" hidden></div>
+      <div id="board-story" role="tabpanel" aria-labelledby="tab-story" hidden></div>
+      <div id="board-don" role="tabpanel" aria-labelledby="tab-don" hidden></div>
       <p class="empty" id="board-empty">No runs yet. The first survivor goes here.</p>
     </section>
   </div>
