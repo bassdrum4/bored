@@ -5012,7 +5012,7 @@
            toRemove.push("WILD");
            counts["WILD"]--;
            let needed = 2;
-           for(let t of ["INFANTRY", "CAVALRY", "ARTILLERY"]) {
+           for(let t of ["INFANTRY", "CAVALRY", "ARTILLERY", "WILD"]) {
              while(counts[t] > 0 && needed > 0) { toRemove.push(t); counts[t]--; needed--; }
            }
         } else if (counts["INFANTRY"] >= 3) {
@@ -5027,6 +5027,7 @@
            return;
         }
 
+        if (toRemove.length !== 3) return;
         toRemove.forEach(r => {
            let idx = cards.indexOf(r);
            if (idx > -1) cards.splice(idx, 1);
@@ -5420,7 +5421,11 @@
           if(state.chat.length>100) state.chat=state.chat.slice(-100);
         };
         if (state.phase==="REINFORCE") {
-          while ((state.players[pid].cards || []).length >= 5 && hasValidSet(state.players[pid].cards || [])) processTrade(pid);
+          while ((state.players[pid].cards || []).length >= 5 && hasValidSet(state.players[pid].cards || [])) {
+            const before = state.players[pid].cards.length;
+            processTrade(pid);
+            if (state.players[pid].cards.length >= before) break;
+          }
           if (hasValidSet(state.players[pid].cards || [])) processTrade(pid);
           const pool=Math.max(0,state.reserves)+Math.max(0,Number(state.botReserves?.[pid])||0);
           const fronts=Object.keys(state.territories)
