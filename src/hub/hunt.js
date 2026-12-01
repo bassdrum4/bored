@@ -1,41 +1,71 @@
 // One definition, one progress counter. Game adapters expose mechanics, not clues.
 export const HUNT_ID = 'game-zero-v1';
 export const HUNT_KEY = 'bored.hunt.' + HUNT_ID;
+export const HUNT_V2_KEY = 'bored.hunt.game-zero-v2';
 export const ROMAN = ['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII'];
 export const STAGES = Object.freeze([
   {game:'library',event:'start',fragment:'G',next:'Among kings and queens, a knight begins with a taste for salt.'},
-  {game:'chess',event:'opening',fragment:'A',next:'Far beyond the familiar fleet, a forgotten vessel awaits a pilot who has lost their way. Seek the islands where the world is never quite the same.',config:{from:57,to:40,ply:0}},
+  {game:'chess',event:'opening',fragment:'A',next:'far away',config:{from:57,to:40,ply:0}},
   {game:'f-14',event:'land',fragment:'M',next:'The battlefield hides something older than the war. Beneath a glint of gold, the earth remembers.',config:{x:10000,z:-28000}},
   {game:'tank2',event:'land',fragment:'E',next:'Where the road rises above the earth, another path lies beyond its shadow. Only those willing to leave the road behind will find it.',config:{burialDepth:18}},
-  {game:'trackbound',event:'land',fragment:'Z',next:'Where words cross and answers meet, the darkest corner keeps a secret of its own.',config:{track:'overpass',link:3,side:1,offset:22,drop:9}},
+  {game:'trackbound',event:'land',fragment:'Z',next:"In elizabeth's game, you had better be good with words.",config:{track:'overpass',link:3,side:1,offset:22,drop:9}},
   {game:'crossword',event:'corner',fragment:'E',next:'In a world where everything comes in pairs, one forgotten face waits alone.'},
   {game:'memory',event:'orphan',fragment:'R',next:'When the quickest hand usually wins, patience may be the only weapon that matters.'},
-  {game:'quickdraw',event:'hold',fragment:'O',next:'Three notes from the creator whisper a letter each: first the fleets at war, then the winding road above the earth, and finally the two paddles of old. Together they name what the library has lost.'},
+  {game:'quickdraw',event:'hold',fragment:'O',next:"I've told you everything you need"},
   {game:'library',event:'terminal',fragment:'0',next:'I speak without a mouth and answer without a voice. In the library, seek the name of what comes back to you.'},
   {game:'library',event:'echo',fragment:'X',next:'The answer has returned, but its reflection is wrong. In the place that remembers your discoveries, find the reversed word RORRIM.'},
   {game:'library',event:'mirror',fragment:'I',next:'Two to the power of eleven. The creator left a note there, written three letters ahead of the truth.'},
   {game:'library',event:'signal',fragment:'V',next:'Twelve marks now remain. Read them in Roman-numeral order, then enter the whole key in the recovery terminal.'},
   {game:'library',event:'unlock',fragment:null,next:'You found it. I wondered how long it would take.'}
 ]);
+// Keep the old route and its integer values forever. V2 stores its own
+// counter in a tagged number; if two devices start different routes, both
+// counters survive cloud merges. Legacy completion codes 10 and 14 remain valid.
+const V2_ORDER = [0,9,10,7,6,3,5,4,11,1,2,8,12];
+export const V2_STAGES = Object.freeze(V2_ORDER.map((original,i)=>Object.freeze({
+  ...STAGES[original], fragment:STAGES[i].fragment,
+  next:i===V2_ORDER.length-1?STAGES[original].next:STAGES[V2_ORDER[i+1]-1].next
+})));
 const NOTES = {battleship:'N',trackbound:'U',pong:'L'};
 const SEARCH = Object.values(NOTES).join('').toLowerCase();
 export const ACCESS_KEY = STAGES.map(s=>s.fragment||'').join('');
-// Preserve the old completion code 10. New progress skips that code.
 export const HUNT_FINISH = STAGES.length + 1;
-export const normalizeProgress = value => Number.isInteger(value) && value >= 0 && value <= HUNT_FINISH ? value : 0;
-export const huntUnlocked = (n=readHunt()) => n===10 || n===HUNT_FINISH;
-const count = n => n>10?n-1:n===10?9:n;
-const stageAt = n => huntUnlocked(n)?null:STAGES[count(n)];
-
-export function advanceProgress(progress,game,event) {
-  const n=normalizeProgress(progress),stage=stageAt(n);
-  return stage?.game===game&&stage.event===event?(n===9?11:n+1):n;
+const TAG=100, BASE=16, V2_FINISH=V2_STAGES.length;
+const legacyDone=n=>n===10||n===HUNT_FINISH;
+export function normalizeProgress(value){
+  if(!Number.isInteger(value)||value<0)return 0;
+  if(value<=HUNT_FINISH)return value;
+  const old=Math.floor((value-TAG)/BASE),v2=(value-TAG)%BASE;
+  return old>=0&&old<=HUNT_FINISH&&v2>=1&&v2<=V2_FINISH?value:0;
 }
-export function readHunt() { try{return normalizeProgress(JSON.parse(localStorage.getItem(HUNT_KEY)||'0'));}catch{return 0;} }
-function storeHunt(n){try{localStorage.setItem(HUNT_KEY,JSON.stringify(n));}catch{}}
-export function mergeHunt(n){const old=readHunt(),next=huntUnlocked(old)?old:huntUnlocked(normalizeProgress(n))?normalizeProgress(n):Math.max(old,normalizeProgress(n));if(next!==old)storeHunt(next);return next!==old;}
-export function huntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:n+1}:null;}
-export function huntNote(slug){if(readHunt()===12&&slug==='2048')return ' · [Archive: VLJQDO]';return readHunt()===8&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}
+const parts=value=>{const n=normalizeProgress(value);return n<TAG?[n,0]:[Math.floor((n-TAG)/BASE),(n-TAG)%BASE];};
+const pack=(old,v2)=>v2?TAG+old*BASE+v2:old;
+export function mergeProgress(a,b){
+  const [x,y]=parts(a),[u,v]=parts(b);
+  return pack(x===14||u===14?14:x===10||u===10?10:Math.max(x,u),Math.max(y,v));
+}
+const route=n=>{const [old,v2]=parts(n);return legacyDone(old)||old&&v2!==V2_FINISH?STAGES:V2_STAGES;};
+export const huntUnlocked=(n=readHunt())=>{const [old,v2]=parts(n);return legacyDone(old)||v2===V2_FINISH;};
+const count=n=>{const [old,v2]=parts(n);return route(n)===STAGES?(old>10?old-1:old===10?9:old):v2;};
+const stageAt=n=>huntUnlocked(n)?null:route(n)[count(n)];
+export function advanceProgress(progress,game,event){
+  const n=normalizeProgress(progress),stage=stageAt(n);
+  if(stage?.game!==game||stage.event!==event)return n;
+  const [old,v2]=parts(n);
+  return route(n)===STAGES?pack(old===9?11:old+1,v2):pack(old,v2+1);
+}
+function readCounter(key){try{return JSON.parse(localStorage.getItem(key)||'0');}catch{return 0;}}
+export function readHunt(){
+  const old=normalizeProgress(readCounter(HUNT_KEY)),v2=readCounter(HUNT_V2_KEY);
+  return mergeProgress(old,Number.isInteger(v2)&&v2>=1&&v2<=V2_FINISH?pack(0,v2):0);
+}
+function storeHunt(n){const [old,v2]=parts(n);try{
+  if(old)localStorage.setItem(HUNT_KEY,JSON.stringify(old));
+  if(v2)localStorage.setItem(HUNT_V2_KEY,JSON.stringify(v2));
+}catch{}}
+export function mergeHunt(n){const old=readHunt(),next=mergeProgress(old,n);if(next!==old)storeHunt(next);return next!==old;}
+export function huntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:count(n)+1}:null;}
+export function huntNote(slug){const event=stageAt(readHunt())?.event;if(event==='signal'&&slug==='2048')return ' · [Archive: VLJQDO]';return event==='terminal'&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}
 
 // Runs in the game's own document before game code, with no access to hub credentials.
 export function installHuntFrame(config,token){
@@ -165,33 +195,35 @@ export function completeHunt(game,event,crashed=false){
   return true;
 }
 function modal(title){document.getElementById('hunt-dialog')?.remove();const d=make('dialog');d.id='hunt-dialog';d.style.cssText='max-width:min(540px,92vw);max-height:88vh;overflow:auto;background:#f5f2ea;color:#29251e;border:1px solid #b8ad95;border-radius:12px;padding:24px;font:15px/1.5 system-ui;z-index:2147483646';const close=make('button','Close');close.style.cssText='float:right';close.onclick=()=>d.close();d.append(close,make('h2',title));d.addEventListener('close',()=>d.remove(),{once:true});(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(d);d.showModal();return d;}
-function showFragment(n,crashed=false){const d=modal('Fragment '+ROMAN[n]);if(crashed)d.append(make('p','Close enough.'));if(STAGES[n-1].fragment){const s=make('p',STAGES[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',STAGES[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
+function showFragment(n,crashed=false){const d=modal('Fragment '+ROMAN[n]);if(crashed)d.append(make('p','Close enough.'));const stages=route(readHunt());if(stages[n-1].fragment){const s=make('p',stages[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',stages[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
 export function renderArchive(){
   const panels=document.querySelector('#settings .settings-panels');if(!panels)return;
-  let panel=document.getElementById('hunt-archive');const raw=readHunt(),n=count(raw),unlocked=huntUnlocked(raw);
+  let panel=document.getElementById('hunt-archive');const raw=readHunt(),n=count(raw),unlocked=huntUnlocked(raw),stages=route(raw),event=stageAt(raw)?.event;
   if(!n){panel?.remove();return;}
   if(!panel){panel=make('section',undefined,'settings-panel');panel.id='hunt-archive';panels.append(panel);}
-  panel.replaceChildren(make('h3','The Archive'),make('p',n+' / '+STAGES.length+' fragments recovered'));
+  panel.replaceChildren(make('h3','The Archive'),make('p',n+' / '+stages.length+' fragments recovered'));
   const symbols=make('div');symbols.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:12px 0';
-  for(let i=0;i<STAGES.length;i++){const s=make('span',ROMAN[i+1]+(i<n&&STAGES[i].fragment?' · '+STAGES[i].fragment:''));s.style.cssText='padding:5px 8px;border:1px solid #b8ad95;border-radius:4px;'+(i>=n?'opacity:.4':'');symbols.append(s);}
-  panel.append(symbols,make('p',unlocked?'Game Zero has been restored.':STAGES[n-1].next));
-  const details=make('details');details.append(make('summary','Recovered clues'));for(let i=0;i<n;i++)details.append(make('p',ROMAN[i+1]+' — '+STAGES[i].next));panel.append(details);
-  if(raw===13){const open=make('button','Open recovery terminal');open.onclick=terminal;panel.append(open);}
-  if(raw===11){const mirror=make('button','RORRIM');mirror.type='button';mirror.onclick=()=>completeHunt('library','mirror');panel.append(mirror);}
+  for(let i=0;i<stages.length;i++){const s=make('span',ROMAN[i+1]+(i<n&&stages[i].fragment?' · '+stages[i].fragment:''));s.style.cssText='padding:5px 8px;border:1px solid #b8ad95;border-radius:4px;'+(i>=n?'opacity:.4':'');symbols.append(s);}
+  panel.append(symbols,make('p',unlocked?'Game Zero has been restored.':stages[n-1].next));
+  const details=make('details');details.append(make('summary','Recovered clues'));for(let i=0;i<n;i++)details.append(make('p',ROMAN[i+1]+' — '+stages[i].next));panel.append(details);
+  if(event==='unlock'){const open=make('button','Open recovery terminal');open.onclick=terminal;panel.append(open);}
+  if(event==='mirror'){const mirror=make('button','RORRIM');mirror.type='button';mirror.onclick=()=>completeHunt('library','mirror');panel.append(mirror);}
   if(unlocked){const play=make('button','Play Game Zero');play.onclick=playZero;panel.append(play);}
 }
 export function renderHuntLibrary(grid,filter,category){
-  const n=readHunt();if(category!=='All'&&!(huntUnlocked(n)&&category==='Puzzle'))return;
+  const n=readHunt(),event=stageAt(n)?.event,stages=route(n);if(category!=='All'&&!(huntUnlocked(n)&&category==='Puzzle'))return;
   let name,detail,action;
-  if(n===0&&!filter){name='—';detail='An entry without a name.';action=()=>{if(completeHunt('library','start'))showFragment(1);};}
-  else if((n===8||n===9||n===13)&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=()=>{if(n===8){completeHunt('library','terminal');showFragment(9);}else if(n===13)terminal();else showFragment(9);};}
-  else if(n===9&&filter==='echo'){name='[ECHO]';detail='A returning signal.';action=()=>completeHunt('library','echo');}
-  else if(n===12&&filter==='signal'){name='[SIGNAL]';detail='Decoded transmission.';action=()=>completeHunt('library','signal');}
+  if(event==='start'&&!filter){name='—';detail='An entry without a name.';action=()=>{if(completeHunt('library','start'))showFragment(1);};}
+  else if(event==='terminal'&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=()=>{if(completeHunt('library','terminal'))showFragment(count(readHunt()));};}
+  else if(event==='unlock'&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=terminal;}
+  else if(!huntUnlocked(n)&&filter===SEARCH&&stages.slice(0,count(n)).some(s=>s.event==='terminal')){name='[NULL]';detail='Recovered entry';action=()=>showFragment(stages.findIndex(s=>s.event==='terminal')+1);}
+  else if(event==='echo'&&filter==='echo'){name='[ECHO]';detail='A returning signal.';action=()=>completeHunt('library','echo');}
+  else if(event==='signal'&&filter==='signal'){name='[SIGNAL]';detail='Decoded transmission.';action=()=>completeHunt('library','signal');}
   else if(huntUnlocked(n)&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Restore the Archive across nineteen sectors.';action=playZero;}
   if(!action)return;
   const row=make('div',undefined,'row'),card=make('button',undefined,'card'),art=make('span','0','preview');art.style.cssText='display:grid;place-items:center;background:#25251f;color:#bba46d;min-width:72px;font:38px monospace';
   const content=make('span',undefined,'text');content.append(make('span',name,'name'),make('span',detail,'detail'));card.type='button';if(huntUnlocked(n))card.dataset.slug='game-zero';card.append(art,content);card.onclick=action;row.append(card);grid.append(row);
 }
-function terminal(){if(readHunt()!==13)return;const d=modal('BORED RECOVERY TERMINAL');d.append(make('p',STAGES[11].next));const f=make('form'),input=make('input'),submit=make('button','Restore'),status=make('p');input.required=true;input.autocomplete='off';input.setAttribute('aria-label','Access key');submit.type='submit';f.append(input,submit,status);f.onsubmit=e=>{e.preventDefault();if(input.value.trim().toUpperCase()!==ACCESS_KEY){status.textContent='Key rejected. Check the Archive.';return;}if(completeHunt('library','unlock')){d.close();showFragment(STAGES.length);}};d.append(f);}
+function terminal(){if(stageAt(readHunt())?.event!=='unlock')return;const d=modal('BORED RECOVERY TERMINAL');d.append(make('p',route(readHunt())[11].next));const f=make('form'),input=make('input'),submit=make('button','Restore'),status=make('p');input.required=true;input.autocomplete='off';input.setAttribute('aria-label','Access key');submit.type='submit';f.append(input,submit,status);f.onsubmit=e=>{e.preventDefault();if(input.value.trim().toUpperCase()!==ACCESS_KEY){status.textContent='Key rejected. Check the Archive.';return;}if(completeHunt('library','unlock')){d.close();showFragment(STAGES.length);}};d.append(f);}
 
 function playZero(){if(huntUnlocked())callbacks.playZero?.();}

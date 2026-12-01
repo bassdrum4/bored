@@ -10,14 +10,19 @@ test('hunt opens, saves, accepts the chess opening and completes the local puzzl
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);page.on('request',r=>r.url().startsWith(site.origin)||r.url().startsWith('data:')?r.continue():r.abort());
   await page.goto(site.url);
-  const key='bored.hunt.game-zero-v1';
+  const key='bored.hunt.game-zero-v1',v2key='bored.hunt.game-zero-v2';
   const progress=n=>page.waitForFunction((k,n)=>Number(localStorage.getItem(k))===n,{timeout:7000},key,n);
   const dialog=()=>page.waitForSelector('#hunt-dialog[open]');
   const close=()=>page.$eval('#hunt-dialog button',b=>b.click());
   await page.waitForFunction(()=>[...document.querySelectorAll('#grid button.card')].some(b=>b.textContent.includes('An entry without a name.')));
   await page.evaluate(()=>[...document.querySelectorAll('#grid button.card')].find(b=>b.textContent.includes('An entry without a name.')).click());
-  await progress(1);await dialog();assert.ok(await page.$eval('#hunt-dialog',d=>d.textContent.includes('Fragment I')));await close();
-  await page.reload();await progress(1);
+  await page.waitForFunction(k=>Number(localStorage.getItem(k))===1,{},v2key);await dialog();assert.ok(await page.$eval('#hunt-dialog',d=>d.textContent.includes('Fragment I')));await close();
+  await page.reload();await page.waitForFunction(k=>Number(localStorage.getItem(k))===1,{},v2key);
+  await searchEntry('echo','[ECHO]');await page.waitForFunction(k=>Number(localStorage.getItem(k))===2,{},v2key);await dialog();await close();
+  await page.evaluate(()=>[...document.querySelectorAll('#hunt-archive button')].find(b=>b.textContent==='RORRIM').click());
+  await page.waitForFunction(k=>Number(localStorage.getItem(k))===3,{},v2key);await dialog();await close();
+  // Existing participants retain their exact original sequence.
+  await page.evaluate((k,v)=>{localStorage.setItem(k,'1');localStorage.removeItem(v);},key,v2key);await page.reload();await progress(1);
   assert.ok(await page.$eval('#hunt-archive',d=>d.textContent.includes('I · G')));
   async function open(slug){await page.evaluate(s=>openGame(s),slug);await page.waitForFunction(()=>document.querySelector('#frame')?.contentWindow?.__boredHunt,{timeout:10000});return (await page.$('#frame')).contentFrame();}
   async function leave(){await page.evaluate(()=>closeGame({force:true}));}
@@ -125,5 +130,12 @@ test('hunt opens, saves, accepts the chess opening and completes the local puzzl
   await page.evaluate(k=>{localStorage.setItem(k,'9');openGame('game-zero');},key);
   assert.equal(await page.$eval('#frame',f=>f.contentDocument.querySelector('#chapter')===null),true);
   await page.evaluate(k=>localStorage.setItem(k,'10'),key);
+  // Exercise the reordered final notes and terminal in the actual new UI.
+  await page.evaluate((k,v)=>{localStorage.removeItem(k);localStorage.setItem(v,'11');},key,v2key);
+  await page.reload();
+  await searchEntry('nul','[NULL]');await page.waitForFunction(k=>Number(localStorage.getItem(k))===12,{},v2key);await dialog();await close();
+  await searchEntry('nul','[NULL]');await dialog();
+  await page.$eval('#hunt-dialog input',i=>i.value='GAMEZERO0XIV');await page.$eval('#hunt-dialog form',f=>f.requestSubmit());
+  await page.waitForFunction(k=>Number(localStorage.getItem(k))===13,{},v2key);await dialog();await close();
   assert.deepEqual(errors,[]);
 });
