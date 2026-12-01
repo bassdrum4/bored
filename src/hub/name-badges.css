@@ -42,7 +42,7 @@
 /* Collectibles use pseudo text so DOM consumers still read just the handle. */
 .bored-collectible-set{display:inline-flex;align-items:center;gap:.2em;margin-inline-start:.25em;vertical-align:baseline;white-space:nowrap;font-style:normal;font-weight:700;line-height:1;letter-spacing:normal;text-shadow:none}
 .bored-collectible-set:empty{display:none}
-.bored-collectible{display:inline-block;color:var(--badge-color);-webkit-text-fill-color:var(--badge-color);font-family:system-ui,sans-serif;font-size:.9em;cursor:help}
+.bored-collectible{display:inline-block;color:var(--badge-color);-webkit-text-fill-color:var(--badge-color);font-family:system-ui,sans-serif;font-size:1.08em;cursor:help}
 .bored-collectible::before{content:attr(data-glyph)}
 #badge-dialog{width:min(720px,calc(100% - 28px));max-height:min(90vh,760px);overflow:auto;border:1px solid var(--line,#8885);border-radius:18px;background:var(--paper,#fff);color:var(--ink,#222);padding:22px}
 #badge-dialog::backdrop{background:#0008}
