@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="./hub/paper-layout.css">
 <link rel="stylesheet" href="./hub/game-finder.css">
 <link rel="stylesheet" href="./hub/presence.css">
-<link rel="stylesheet" href="./hub/chat.css?v=3">
+<link rel="stylesheet" href="./hub/chat.css?v=4">
 <link rel="stylesheet" href="./hub/quiet-home.css">
 <link rel="stylesheet" href="./hub/buddy-picture.css">
 <link rel="stylesheet" href="./hub/poke-center.css">
@@ -387,6 +387,7 @@ try {
       <span class="waffle" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
     </button>
     <div id="player-actions" role="menu" aria-label="Game actions" hidden>
+      <button id="game-chat-toggle" type="button" role="menuitem" aria-controls="bored-chat" aria-expanded="false" hidden><span>Chat</span><kbd>Ctrl+B</kbd></button>
       <button id="game-feedback" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="feedback-dialog"><span>Give feedback</span></button>
       <button id="restart" type="button" role="menuitem" aria-label="Restart current game"><span>Restart</span><kbd>Shift+R</kbd></button>
       <button id="back" type="button" role="menuitem"><span>&#8249; All games</span></button>
@@ -425,7 +426,7 @@ try {
   <form id="bored-chat-form"><input id="bored-chat-input" maxlength="300" aria-label="Message" placeholder="Say something…" autocomplete="off" disabled><button id="bored-chat-send" type="submit" disabled>Send</button></form>
 </aside>
 <script type="module" src="./hub/presence-render.js?v=7"></script>
-<script type="module" src="./hub/chat.js?v=4"></script>
+<script type="module" src="./hub/chat.js?v=5"></script>
 <script type="module" src="./main.js?bored-build=20261201-collectibles"></script>
 </body>
 </html>
