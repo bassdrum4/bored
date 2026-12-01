@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1235,
+  "count": 1238,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,9 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"a4c64c06","date":"2026-11-30","author":"Daniel Lowe","subject":"Open The Weekly immediately and show rankings on the card","pr":443},
+  {"sha":"0d58da1e","date":"2026-11-30","author":"Daniel Lowe","subject":"Give Ink Claim Bo avatars and fix false self-collisions","pr":441},
+  {"sha":"8bacc9db","date":"2026-11-30","author":"Daniel Lowe","subject":"Replace daily challenges with curated weekly competitions","pr":439},
   {"sha":"702490f4","date":"2026-11-30","author":"Daniel Lowe","subject":"Make Ink Claim full-window with a following camera and smooth steering","pr":437},
   {"sha":"26f0c9f3","date":"2026-11-30","author":"Daniel Lowe","subject":"Remove AI-authored developer notes and preserve creator credit","pr":436},
   {"sha":"ec2ce751","date":"2026-11-30","author":"Daniel Lowe","subject":"feat: add Carston Broderick's Pulse Runner","pr":435},

@@ -1,6 +1,5 @@
 import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_TOKEN } from './backend.js';
 import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore } from './scores.js';
-import { dailyDate, dailyStreak } from '../daily.js';
 import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
@@ -17,65 +16,6 @@ function element(tag, className, text) {
 // A–Z so one is easy to find by name.
 const byGameName = (a, b) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
-
-/* ── Daily challenge streaks ──────────────────────────────────────────────── */
-
-// A challenge id is `v4:2026-10-31:aim-lab`; the day is the middle field, the
-// same day the hub counts its own streak from.
-const CHALLENGE_DAY = /^v\d+:(\d{4}-\d{2}-\d{2}):/;
-// One shared empty list, so a board with no cached days does not rebuild the map
-// on every keystroke-sized render.
-const NO_DAYS = [];
-let streakRows = null;
-let streaks = new Map();
-
-// The board asks for every completed day, groups them by account and counts the
-// run with the same function the hub uses, so a fire here means what the line
-// under the challenge means: consecutive days, not a lifetime tally.
-function streakMap(rows) {
-  if (rows === streakRows) return streaks;
-  streakRows = rows;
-  const days = new Map();
-  for (const row of rows) {
-    const day = CHALLENGE_DAY.exec(String(row.challenge_id || ''))?.[1];
-    const handle = String(row.handle || '').trim().toLowerCase();
-    if (!day || !handle) continue;
-    if (!days.has(handle)) days.set(handle, new Set());
-    days.get(handle).add(day);
-  }
-  const today = dailyDate();
-  streaks = new Map();
-  for (const [handle, set] of days) {
-    const { current } = dailyStreak([...set], today);
-    if (current > 0) streaks.set(handle, current);
-  }
-  return streaks;
-}
-
-function flame() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '10');
-  svg.setAttribute('height', '10');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('fill', 'currentColor');
-  path.setAttribute('d', 'M12 2c.9 3.3 4.6 4.9 4.6 8.7a4.6 4.6 0 0 1-9.2 0c0-1.7.7-3 1.6-4.2.2 1.4 1 2.4 2 2.4 1.1 0 1.7-.9 1.7-2.1C12.7 5.2 11.8 4 12 2z');
-  svg.append(path);
-  return svg;
-}
-
-// The fire sits beside the name, and explains itself on hover or keyboard focus.
-function streakTag(count) {
-  const tag = element('span', 'lb-streak');
-  tag.setAttribute('aria-label', 'Daily challenge streak: ' + count + (count === 1 ? ' day' : ' days'));
-  tag.append(flame(), element('span', 'lb-streak-count', String(count)));
-  const tip = element('span', 'lb-streak-tip', 'Days in a row you finished the daily challenge.');
-  tip.setAttribute('role', 'tooltip');
-  tag.append(tip);
-  return tag;
-}
 
 /**
  * The viewer's own best on one game. The posted score comes first so a best set
@@ -143,7 +83,6 @@ function renderLeaderboard() {
 
   const handle = getHandle();
   const mineKey = handle && hasIdentity() ? handle.toLowerCase() : '';
-  const streakCounts = streakMap(state.lbCache.get('daily')?.rows || NO_DAYS);
   rows.slice(0, 10).forEach((row, index) => {
     const name = String(row.handle || 'player');
     const key = name.toLowerCase();
@@ -231,9 +170,7 @@ function renderLeaderboard() {
     }
     item.append(button, detail);
 
-    const streak = streakCounts.get(key);
     button.append(rank, label);
-    if (streak) button.append(streakTag(streak));
     button.append(score);
     list.appendChild(item);
   });
@@ -245,44 +182,10 @@ function renderLeaderboard() {
     : (hasIdentity() ? 'Play a game to put your account on the board.' : 'Sign in to put your account on the board.');
 }
 
-// The daily days behind the streak column. It is decoration on the board, so a
-// failed or missing read simply means no fires rather than an error notice.
-// The board prints ten accounts, and their streak fires are the only reason the
-// daily board is read. Everything else it holds is never looked at.
 function shownHandles() {
   const rows = state.lbCache.get('overall')?.rows || [];
   return [...new Set(accountStandings(rows).slice(0, 10)
     .map(row => String(row.handle || '').trim()).filter(Boolean))];
-}
-
-async function loadStreaks(force, handles = []) {
-  const stamp = handles.join('|').toLowerCase();
-  const cached = state.lbCache.get('daily');
-  if (!force && cached && cached.stamp === stamp && Date.now() - cached.at < 300000) return;
-  if (!handles.length) {
-    state.lbCache.set('daily', { rows: [], at: Date.now(), stamp });
-    return;
-  }
-  try {
-    const rows = [];
-    const pageSize = 1000;
-    for (let offset = 0; offset < 20000; offset += pageSize) {
-      const query = new URLSearchParams({
-        select: 'challenge_id,handle',
-        handle: inList(handles),
-        order: 'challenge_id.asc',
-        limit: String(pageSize),
-        offset: String(offset)
-      });
-      const page = await request('/rest/v1/daily_leaderboard?' + query, { token: ANON_TOKEN });
-      if (!Array.isArray(page)) throw new Error('Invalid daily response.');
-      rows.push(...page);
-      if (page.length < pageSize) break;
-    }
-    state.lbCache.set('daily', { rows, at: Date.now(), stamp });
-  } catch {
-    state.lbCache.set('daily', { rows: [], at: Date.now(), stamp });
-  }
 }
 
 // Poké Gacha buddies, shown beside handles. Optional: if the view is not
@@ -376,7 +279,7 @@ async function loadLeaderboard(force = false, full = false) {
   const key = everyone ? 'overall' : 'top';
   const cached = state.lbCache.get(key);
   if (!force && cached && Date.now() - cached.at < 30000) {
-    if (everyone) { await loadStreaks(false, shownHandles()); renderLeaderboard(); }
+    if (everyone) { renderLeaderboard(); }
     return;
   }
   if (everyone) {
@@ -398,11 +301,10 @@ async function loadLeaderboard(force = false, full = false) {
   } finally {
     lbLoading = false;
   }
-  // Streaks and buddies are decoration on the page; the hub's three-per-board
+  // Buddies are decoration on the page; the hub's three-per-board
   // read does not need either request.
   if (everyone) {
     const displayed = shownHandles();
-    await loadStreaks(force, displayed);
     await loadBuddies(force, displayed);
   }
   renderLeaderboard();

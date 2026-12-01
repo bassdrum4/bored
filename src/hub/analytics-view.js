@@ -125,7 +125,7 @@ function stackedDays(target, rows, key, first, second, labels = ['New','Returnin
 function gameRows(games) {
   return games.map(g => [names[g.id] || g.id, g.sessions, g.users.size, duration(g.active), duration(g.visible), duration(g.active / g.sessions), g.completed, g.errors]);
 }
-const gameColumns = ['Game','Sessions','Accounts','Active time','Visible time','Avg active / session','Daily completions','Errors'];
+const gameColumns = ['Game','Sessions','Accounts','Active time','Visible time','Avg active / session','Legacy daily completions','Errors'];
 // This is the actual per-game popularity ranking. Reopening a multiplayer
 // iframe is not a new match and does not improve a game's solo rank.
 function renderPopularity() {
@@ -428,7 +428,7 @@ function render() {
   const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
   report = summarizeEvents(rows, handles);
   const t = report.totals;
-  const stats = [['Active time', duration(t.active)], ['Sessions', t.sessions], ['Signed-in accounts', t.accounts], ['Guest sessions', t.guests], ['Visible time', duration(t.visible)], ['Repeat accounts', t.repeatAccounts], ['Daily completions', t.completed], ['Errors', t.errors]];
+  const stats = [['Active time', duration(t.active)], ['Sessions', t.sessions], ['Signed-in accounts', t.accounts], ['Guest sessions', t.guests], ['Visible time', duration(t.visible)], ['Repeat accounts', t.repeatAccounts], ['Legacy daily completions', t.completed], ['Errors', t.errors]];
   $('#totals').replaceChildren(...stats.map(([label, value]) => { const n = el('div'); n.className = 'analytics-stat'; n.append(el('strong', value), el('span', label)); return n; }));
   bars('#game-chart', report.games, r => names[r.id] || r.id);
   bars('#day-chart', report.days, r => r.id);

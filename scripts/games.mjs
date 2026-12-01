@@ -255,7 +255,7 @@ function addGame([slug, name, category, blurb], flags) {
   console.log('Added ' + name + ': HTML game, preview, metadata, discovery and ' +
     (noScore ? 'explicit unscored status.' : 'snapshot score capture + score rule.'));
   console.log('Next: npm run games:check && npm test && npm run games:register');
-  console.log('Daily challenges are opt-in: add a CHALLENGES rule in src/daily.js when appropriate.');
+  console.log('Weekly competitions are curated in src/weekly.js; no automatic rotation.');
 }
 
 function sortObject(object) {

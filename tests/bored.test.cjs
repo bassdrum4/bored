@@ -1699,79 +1699,17 @@ test('browser regressions', async t => {
     }
   });
 
-  await t.test('every daily adapter boots and exposes current-run state', async () => {
-    const challenges = await page.evaluate(() => CHALLENGES);
-    for (const challenge of challenges) {
-      await page.evaluate(date => { window.originalDailyDate ||= dailyDate; dailyDate = () => date; renderDaily(); }, dateFor(challenge.slug));
-      await page.click('#daily-play');
-      try { await page.waitForFunction(() => typeof document.querySelector('#frame').contentWindow.__boredSnapshot === 'function', { timeout: 15000 }); }
-      catch (e) { throw new Error(challenge.slug + ': adapter unavailable; errors=' + JSON.stringify(errors)); }
-      const snapshot = await page.evaluate(() => { try { return document.querySelector('#frame').contentWindow.__boredSnapshot(); } catch (e) { throw new Error(current + ': ' + e.message); } });
-      assert.equal(snapshot.slug, challenge.slug);
-      assert.ok(Number.isFinite(snapshot[challenge.metric]), challenge.slug + ' exposes numeric metric');
-      assert.equal(await page.evaluate(() => dailyCheck(currentDaily, document.querySelector('#frame').contentWindow.__boredSnapshot()).complete), false, challenge.slug + ' does not complete at boot');
-      if (challenge.slug === 'wordle') {
-        const frame = await (await page.$('#frame')).contentFrame();
-        await frame.evaluate(() => {
-          gameOver = true; row = 2;
-          // Appearance alone must never establish a finished solve.
-          for (let col = 0; col < 5; col++) getTile(1, col).classList.add('correct');
-        });
-        assert.equal(await frame.evaluate(() => __boredSnapshot().solved), false);
-        await frame.evaluate(() => { solved = true; });
-        assert.equal(await frame.evaluate(() => __boredSnapshot().solved), true);
-        await frame.evaluate(() => { gameOver = false; solved = false; row = 0; });
-      }
-      if (challenge.slug === 'minesweeper') {
-        const frame = await (await page.$('#frame')).contentFrame();
-        await frame.evaluate(() => game.getHint());
-        assert.equal(await frame.evaluate(() => __boredSnapshot().hints), 1);
-        await frame.evaluate(() => game.init());
-        assert.equal(await frame.evaluate(() => __boredSnapshot().hints), 0);
-      }
-      if (challenge.slug === 'tank') {
-        const frame = await (await page.$('#frame')).contentFrame();
-        await frame.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' })); });
-        assert.equal(await frame.evaluate(() => __boredSnapshot().cpu), false, 'brief AI toggle cannot bypass the goal');
-      }
+  await t.test('weekly challenges launch their fixed modes without touching ordinary scores', async () => {
+    for (const day of ['2026-12-01','2026-12-07','2026-12-14','2026-12-21','2026-12-28']) {
+      await page.evaluate(day=>{const w=weeklyEvent(day);openGame(w.slug,w);},day);
+      await page.waitForFunction(()=>typeof document.querySelector('#frame').contentWindow.__boredSnapshot==='function');
+      const result=await page.evaluate(()=>{const w=document.querySelector('#frame').contentWindow;return {event:w.__boredWeekly,snapshot:w.__boredSnapshot()};});
+      assert.equal(result.event.start,day==='2026-12-01'?'2026-11-30':day);
+      assert.equal(result.snapshot.slug,result.event.slug);
+      if(result.event.slug==='circuit')assert.equal(result.snapshot.trackIndex,result.event.seed);
       await close();
     }
-    await page.evaluate(() => { dailyDate = window.originalDailyDate; renderDaily(); });
-    assert.deepEqual(errors, []);
-    // Network-dependent games are allowed; their APIs are not an offline contract.
-  });
-
-  await t.test('daily goal verifies actual Memory gameplay, persists completion and rolls over', async () => {
-    const date = dateFor('memory');
-    await page.evaluate(day => { window.originalDailyDate ||= dailyDate; dailyDate = () => day; renderDaily(); }, date);
-    if (await page.$eval('#player', el => !el.hidden)) await close();
-    await page.click('#daily-play');
-    await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelectorAll('.memory-card').length === 16);
-    await page.waitForFunction(() => document.querySelector('#getaway-loading').hidden);
-    const frame = await (await page.$('#frame')).contentFrame();
-    assert.equal(await page.evaluate(day => readDaily(dailyChallenge(day)), date), null);
-    for (let i = 1; i <= 8; i++) {
-      await frame.click('.memory-card:nth-child(' + i + ')');
-      await frame.click('.memory-card:nth-child(' + (i + 8) + ')');
-    }
-    await page.waitForFunction(() => document.querySelector('#challenge-progress').textContent.startsWith('✓'));
-    await close();
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'daily-play');
-    assert.ok(await page.evaluate(day => readDaily(dailyChallenge(day)), date));
-    await page.reload();
-    await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-    await page.evaluate(day => { window.originalDailyDate = dailyDate; dailyDate = () => day; renderDaily(); }, date);
-    assert.ok(await page.evaluate(day => readDaily(dailyChallenge(day)), date));
-    await page.click('#daily-play');
-    await page.waitForFunction(() => typeof document.querySelector('#frame').contentWindow.__boredSnapshot === 'function');
-    await restart();
-    await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelector('#stats')?.textContent.includes('Moves 0'));
-    await close();
-    assert.ok(await page.evaluate(day => readDaily(dailyChallenge(day)), date), 'retry cannot erase earned completion');
-    const tomorrow = new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-    await page.evaluate(day => { dailyDate = () => day; renderDaily(); }, tomorrow);
-    assert.equal(await page.evaluate(day => readDaily(dailyChallenge(day)), tomorrow), null);
-    await page.evaluate(() => { dailyDate = window.originalDailyDate; renderDaily(); });
+    assert.deepEqual(errors,[]);
   });
 
   await t.test('every local game boots with the shared daily seed', async () => {
@@ -1825,21 +1763,12 @@ test('browser regressions', async t => {
     assert.equal(await page.evaluate(() => current), 'memory');
     await page.$eval('#q', el => { el.value = ''; el.dispatchEvent(new Event('input')); });
     await close();
-    // Open the daily challenge directly: this test measures the narrow layout,
-    // while the Daily Play button is exercised by the dedicated interaction tests.
-    await page.evaluate(day => {
-      window.originalDailyDate ||= dailyDate;
-      dailyDate = () => day;
-      renderDaily();
-      const challenge = dailyChallenge(day);
-      openGame(challenge.slug, challenge);
-    }, dateFor('memory'));
-    await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelectorAll('.memory-card').length === 16);
+    await page.evaluate(()=>{const w=weeklyEvent('2026-12-07');openGame(w.slug,w);});
+    await page.waitForFunction(()=>typeof document.querySelector('#frame').contentWindow.__boredSnapshot==='function');
     await noOverflow();
     const progress = await (await page.$('#challenge-progress')).boundingBox();
-    assert.ok(progress.x >= 0 && progress.x + progress.width <= 320, 'daily progress fits on mobile');
+    assert.ok(progress.x >= 0 && progress.x + progress.width <= 320, 'weekly progress fits on mobile');
     await close();
-    await page.evaluate(() => { dailyDate = window.originalDailyDate; renderDaily(); });
     for (const slug of ['2048', 'memory', 'connect-four', 'aim-lab']) {
       const frame = await open(slug);
       await noOverflow(frame);
@@ -1872,20 +1801,11 @@ test('browser regressions', async t => {
       await restricted.click('#menu-toggle');
       await restricted.click('#back');
     }
-    await restricted.evaluate(day => { dailyDate = () => day; renderDaily(); }, dateFor('memory'));
-    await restricted.click('#daily-play');
-    await restricted.waitForFunction(() => typeof document.querySelector('#frame').contentWindow.__boredSnapshot === 'function');
-    await restricted.waitForFunction(() => document.querySelector('#getaway-loading').hidden);
-    const daily = await (await restricted.$('#frame')).contentFrame();
-    for (let i = 1; i <= 8; i++) {
-      await daily.click('.memory-card:nth-child(' + i + ')');
-      await daily.click('.memory-card:nth-child(' + (i + 8) + ')');
-    }
-    await restricted.waitForFunction(() => document.querySelector('#challenge-progress').textContent.startsWith('✓'));
-    await restricted.click('#menu-toggle');
-    await restricted.click('#back');
-    assert.match(await text(restricted, '#daily-status'), /Automatically verified/);
-    await noOverflow(daily);
+    await restricted.evaluate(()=>{const w=weeklyEvent('2026-12-07');openGame(w.slug,w);});
+    await restricted.waitForFunction(()=>typeof document.querySelector('#frame').contentWindow.__boredSnapshot==='function');
+    const weekly = await (await restricted.$('#frame')).contentFrame();
+    await noOverflow(weekly);
+    await restricted.evaluate(()=>closeGame({force:true}));
     assert.deepEqual(failures, []);
     await restricted.close();
   });

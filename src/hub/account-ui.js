@@ -2,7 +2,7 @@ import { backendReady, getSession, getHandle, suggestedHandle, hasIdentity, auth
 import { capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 export function createAccountUI({ state: ui, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
-  loadLibrary, renderRecent, renderLibrary, renderDaily, renderLeaderboard, loadLeaderboard,
+  loadLibrary, renderRecent, renderLibrary, renderWeekly, renderLeaderboard, loadLeaderboard,
   syncSharedScores, restorePlayerState }) {
 const $ = selector => document.querySelector(selector);
 function element(tag, className, text) {
@@ -126,7 +126,7 @@ async function submitAuth(event) {
       if (invite) { try { await syncInvite(invite); } catch {} }
       // The guest profile carried the run already; this only clears the offer.
       applyPendingClaim();
-      loadLibrary(); renderRecent(); renderLibrary(); renderDaily();
+      loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
     } else {
       await signIn(email, password);
       activateProfile();
@@ -137,7 +137,7 @@ async function submitAuth(event) {
       // An email-confirmed signup may require a separate sign-in rather than
       // redirecting with a session. Transfer only that pending signup's data.
       if (adoptSignupProgress(getSession()?.user?.id)) {
-        loadLibrary(); renderRecent(); renderLibrary(); renderDaily();
+        loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
       }
       // A run the guest chose to keep when offered an account.
       applyPendingClaim();
@@ -190,7 +190,7 @@ async function consumeAuthRedirect() {
     try { await ensureProfile(); } catch {}
     try { await syncInvite(); } catch {}
     if (adoptSignupProgress(getSession()?.user?.id)) {
-      loadLibrary(); renderRecent(); renderLibrary(); renderDaily();
+      loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
     }
     applyPendingClaim();
     ui.lbNotice = '';

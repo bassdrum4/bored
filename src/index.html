@@ -121,23 +121,17 @@ try {
     <p id="recent-empty" class="section-note">No recent games.</p></div>
     <div id="recent-list" class="shelf-grid"></div>
   </section>
-  <section id="daily" aria-labelledby="daily-heading">
-    <div class="daily-visual" aria-hidden="true"><div id="daily-preview"></div><span class="preview-caption"></span></div>
-    <div class="daily-copy">
-      <div class="daily-kicker"><span class="eyebrow">Daily challenge</span><span id="daily-state">Ready to play</span><p id="daily-streak" role="status" hidden></p></div>
-      <h2 id="daily-heading">Daily challenge</h2>
-      <p id="daily-goal"></p>
+  <section id="weekly" aria-labelledby="weekly-heading">
+    <div class="weekly-visual" aria-hidden="true"><div id="weekly-preview"></div></div>
+    <div class="weekly-copy"><div class="weekly-kicker"><span class="eyebrow">The Weekly</span><span id="weekly-state"></span></div>
+      <h2 id="weekly-heading">The Weekly</h2><p id="weekly-goal"></p><p id="weekly-summary" aria-live="polite"></p>
     </div>
-    <div class="daily-actions"><button id="daily-play" class="action primary-action" type="button">Play today's challenge &#8594;</button></div>
-    <details id="daily-details">
-      <summary>Details</summary>
-      <div class="daily-detail-content">
-        <p id="daily-date"></p>
-        <p id="daily-meta" class="game-meta"></p>
-        <p id="daily-status" role="status">Everyone gets the same first board.</p>
-
-      </div>
-    </details>
+    <div class="weekly-actions"><button id="weekly-play" class="action primary-action" type="button" disabled>Play challenge &#8594;</button></div>
+    <div id="weekly-rankings" aria-labelledby="weekly-rankings-heading">
+      <div class="weekly-board-heading"><h3 id="weekly-rankings-heading">Leaderboard</h3><span id="weekly-count"></span></div>
+      <ol id="weekly-board" aria-label="Weekly rankings"></ol>
+      <p id="weekly-personal" role="status"></p>
+    </div>
   </section>
   <section id="library" aria-labelledby="library-heading" tabindex="-1">
     <div class="section-heading"><div><h2 id="library-heading">All Games<span class="wordmark-dot">.</span></h2></div><div class="section-links"><span id="game-finder"><button id="game-finder-open" class="text-button" type="button" aria-haspopup="dialog" aria-controls="game-finder-dialog">Help me choose &#8599;</button></span></div></div>

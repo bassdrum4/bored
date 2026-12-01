@@ -6,7 +6,8 @@ import { resolve, join } from 'node:path';
 import { ORDER, META, EXTERNS, NEW_GAMES, FRESH_GAMES, UNSCORED_GAMES, PAYLOAD_SLUGS, ADMIN_PREVIEWS, COLLECTION_HUBS } from '../src/games/catalog.js';
 import { DISCOVERY, PREVIEWS } from '../src/games/discovery.js';
 import { LB_GAMES, HIGH_SCORE_GAMES } from '../src/hub/scores.js';
-import { CHALLENGES, installDailyAdapter } from '../src/daily.js';
+import { installDailyAdapter } from '../src/daily.js';
+import { WEEKS } from '../src/weekly.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const rules = JSON.parse(readFileSync(join(root, 'src/games/score-rules.json'), 'utf8'));
@@ -18,14 +19,14 @@ const idSet = new Set(ids), native = new Set(NEW_GAMES), online = new Set(Object
 const local = ids.filter(id => !online.has(id));
 const specs = new Map(LB_GAMES.map(game => [game.id, game]));
 const high = new Map(HIGH_SCORE_GAMES.map(game => [game.id, game]));
-const challenges = CHALLENGES.map(game => game.slug);
+const challenges = [...new Set(WEEKS.map(game => game.slug))];
 
 check(!duplicates(ids).length, 'duplicate catalog slug: ' + duplicates(ids).join(', '));
 check(!duplicates(NEW_GAMES).length && !duplicates(FRESH_GAMES).length, 'duplicate native or fresh slug');
 check(FRESH_GAMES.length <= 4, 'NEW badge must have at most four releases');
-for (const id of Object.keys(COLLECTION_HUBS)) check(!idSet.has(id) && !challenges.includes(id), id + ': collection hub must not be a playable game or daily challenge');
+for (const id of Object.keys(COLLECTION_HUBS)) check(!idSet.has(id) && !challenges.includes(id), id + ': collection hub must not be a playable game or weekly challenge');
 check(!duplicates(LB_GAMES.map(game => game.id)).length, 'duplicate leaderboard score spec');
-check(!duplicates(challenges).length, 'duplicate daily challenge slug');
+check(!duplicates(WEEKS.map(w=>w.id)).length, 'duplicate weekly event id');
 
 // Admin previews must never appear in the public catalog or its discoverability data.
 for (const [slug, name] of Object.entries(ADMIN_PREVIEWS)) {
@@ -103,7 +104,7 @@ for (const [id, spec] of specs) {
   }
   if (high.has(id)) check(typeof spec.metric === 'string' && spec.metric.length > 0, id + ': no capture metric');
 }
-for (const id of challenges) check(!online.has(id), id + ': daily challenge needs a local game');
+for (const id of challenges) check(!online.has(id), id + ': weekly challenge needs a local game');
 const legacyFiles = (await import('node:fs')).readdirSync(join(root, 'src/games/content'))
   .filter(file => file.endsWith('.html')).map(file => file.slice(0, -5));
 // Retained source documents can be deliberately unlisted without becoming public games.
@@ -123,5 +124,5 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.log('Game contract OK: ' + ids.length + ' entries, ' + local.length +
-    ' local, ' + specs.size + ' scored, ' + challenges.length + ' daily, ' + online.size + ' online.');
+    ' local, ' + specs.size + ' scored, ' + challenges.length + ' weekly games, ' + online.size + ' online.');
 }

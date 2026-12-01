@@ -1,0 +1,50 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+function load() {
+  const noop = () => {};
+  const style = () => ({ setProperty: noop });
+  function node() {
+    return { style: style(), classList: { add: noop }, setAttribute: noop,
+      appendChild: noop, replaceChildren: noop, addEventListener: noop };
+  }
+  const canvas = Object.assign(node(), {
+    getContext: () => new Proxy({}, { get: (o,k) => o[k] ?? noop }),
+    getBoundingClientRect: () => ({ width: 960, height: 640 })
+  });
+  const nodes = new Map([['#map', canvas]]);
+  const ctx = vm.createContext({
+    URL, document: { baseURI: 'https://example.test/games/content/paper-io.html',
+      querySelector(s) { if (!nodes.has(s)) nodes.set(s,node()); return nodes.get(s); },
+      createElement: node, createElementNS: node },
+    window: { devicePixelRatio: 1 }, localStorage: { getItem: () => null, setItem: noop },
+    Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} closePath() {} },
+    requestAnimationFrame: () => 1, cancelAnimationFrame: noop, addEventListener: noop
+  });
+  const html = fs.readFileSync(path.join(__dirname,'../src/games/content/paper-io.html'),'utf8');
+  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],ctx);
+  return code => vm.runInContext(code,ctx);
+}
+
+test('Ink Claim tests actual intersections rather than shared grid cells', () => {
+  const run = load();
+  run('reset(true); globalThis.r=racers[0]');
+  run('r.inkPoints=[[10.1,10.1],[10.9,10.1],[12,10.1],[13,11],[13,12],[12,12],[11,12]]');
+  assert.equal(run('crossesTrail(r,10.2,10.8,10.8,10.8)'),false);
+  assert.equal(run('crossesTrail(r,10.5,10.8,10.5,9.8)'),true);
+  assert.equal(run('crossesTrail(r,11,12,10.2,12)'),false);
+  assert.equal(run(`owner.fill(0); r.x=10; r.y=10; r.fx=10.2; r.fy=10.8;
+    r.line=[index(10,10),index(11,10)]; trail.set(index(11,10),ME);
+    visit(r,11,10,11,10.8)&&running`),true);
+});
+
+test('Ink Claim retains valid captures and the legacy leaderboard scale', () => {
+  const run=load();
+  assert.equal(run(`reset(true); globalThis.r=racers[0]; globalThis.n=countOwner(ME);
+    for(const [dx,dy,k] of [[0,-1,6],[1,0,6],[0,1,6],[-1,0,6]])
+      for(let i=0;i<k;i++)travel(r,r.fx+dx,r.fy+dy);
+    running&&countOwner(ME)>n&&r.line.length===0&&normalized(PAPER)===1536`),true);
+});

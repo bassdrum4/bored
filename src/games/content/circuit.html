@@ -275,11 +275,13 @@ for(const pad of document.querySelectorAll("#pad button")){
   pad.addEventListener("pointerleave",up);
 }
 modeButton.addEventListener("click",()=>{
+  if(window.__boredWeekly)return;
   twoPlayer=!twoPlayer;
   modeButton.textContent=twoPlayer?"Solo":"Two players";
   place();
 });
 trackButton.addEventListener("click",()=>{
+  if(window.__boredWeekly)return;
   trackIndex=(trackIndex+1)%TRACKS.length;
   path=buildTrack(TRACKS[trackIndex]);
   trackButton.textContent=TRACKS[trackIndex].name;
@@ -296,7 +298,7 @@ window.__boredSnapshot=()=>({
   laps:cars[0]?cars[0].laps:0,
   lapDone:!!(cars[0]&&cars[0].laps>=LAPS),
   finished:!!(cars[0]&&cars[0].finished),
-  twoPlayer,
+  twoPlayer,trackIndex,
   offTrack:false
 });
 
@@ -310,6 +312,7 @@ window.__test={
 };
 
 trackButton.textContent=TRACKS[trackIndex].name;
+if(window.__boredWeekly){trackButton.disabled=true;modeButton.disabled=true;}
 place();
 requestAnimationFrame(frame);
 </script>
