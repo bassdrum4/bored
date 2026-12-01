@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1269,
+  "count": 1270,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b74c9a4c","date":"2026-12-01","author":"bassdrum4","subject":"Add Game Boy: bring your own cartridge"},
   {"sha":"38d7d10a","date":"2026-12-01","author":"Codebuff","subject":"Civ Lite: peace treaties, an industrial era and an Enormous map; a card web for the Puzzle Drawer; steadier arena camera"},
   {"sha":"625984b1","date":"2026-12-01","author":"Claude","subject":"fix(relic-song): a hold stays held while any key that can take it is down"},
   {"sha":"ca893de0","date":"2026-12-01","author":"Claude","subject":"SP looks: gacha.js reads sp-idle.js through typeof (the suites load it alone), and screenshots"},
