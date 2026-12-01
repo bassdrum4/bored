@@ -300,17 +300,19 @@ export const HIGH_SCORE_GAMES = [
     when: snapshot => snapshot.finished === true
   }),
   // Trackbound ranks the career, not one clock: every medal is worth points
-  // (author 4, gold 3, silver 2, bronze 1), and only a finished run earns one,
-  // so the board fills as the campaign falls rather than rewarding a single
-  // lucky lap on the shortest map. The wall-free tracks rank on the clock like
-  // the rest — their stunts pay in freeplay, not in the career — so medals are
-  // the ceiling: four a course, and the campaign is five chapters of five, so
-  // 25 x 4. Sweeping all sixteen park rings once adds five, which makes 105 the
-  // whole board. Trick-earned totals above it are stale and are refused here
-  // rather than re-posted.
+  // (author 4, gold 3, silver 2, bronze 1) banked at the finish line, so the
+  // board fills as the campaign falls rather than rewarding a single lucky lap
+  // on the shortest map. The wall-free tracks rank on the clock like the rest
+  // — their stunts pay in freeplay, not in the career — so medals are the
+  // ceiling: four a course, and the campaign is five chapters of five, so
+  // 25 x 4. Sweeping all sixteen park rings once adds five more, and that
+  // sweep happens in freeplay, where there is no finish line to wait for: an
+  // unfinished run has to post the career too, or the last five points would
+  // sit unposted until some later race finished and the board stopped at 100.
+  // The career only ever grows, so a partial race cannot inflate it. Totals
+  // above the ceiling are stale and are refused here rather than re-posted.
   highScore('trackbound', 'Trackmania', 'points', {
-    metric: 'points', max: 105,
-    when: snapshot => snapshot.finished === true
+    metric: 'points', max: 105
   }),
   highScore("transit-chaos", "Transit Chaos", "passengers", { metric: "delivered", when: snapshot => snapshot.finished === true }),
   // Compare completed races on the fixed Classic mountain at standard Mayhem difficulty.

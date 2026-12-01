@@ -320,6 +320,18 @@ test('Trackbound career ceiling follows the campaign the game ships', async () =
   assert.equal(T.snapshot().campaign, T.CAMPAIGN.length, 'the game reports its own course count');
 });
 
+test('Trackbound career points post outside a finished race', async () => {
+  const { scoreValue } = await import('../src/hub/scores.js');
+  // The park is freeplay: sweeping its sixteen rings pays the last five career
+  // points without crossing a finish line, so the board cannot wait for one.
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 105, finished: false }), 105,
+    'a swept park posts the career total');
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 104, finished: false }), 104,
+    'an unfinished race still posts the career banked so far');
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 106, finished: false }), 0,
+    'a trick total above the ceiling is stale and is skipped');
+});
+
 test('Trackbound campaign is chaptered, and each chapter has its own light', () => {
   const page = load();
   const T = page.sandbox.__test;
