@@ -4250,8 +4250,12 @@ function mouthStart(){
 }
 // ---- messages ----
 let toastTimer=0;
-function toast(text,ms){
- const t=$('toast');if(!t)return;t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms||4200);
+function toast(text,ms,action){
+ const t=$('toast');if(!t)return;t.textContent=text;
+ const bc=document.getElementById('bootcard');t.style.top=bc&&bc.classList.contains('on')?'206px':'';   // the boot camp card sits where a toast would
+
+ if(action){const b=document.createElement('button');b.className='btn sm';b.style.cssText='margin:10px 0 0;display:block';b.textContent=action.label;b.onclick=e=>{e.stopPropagation();try{action.fn();}catch(_){}};t.appendChild(b);}
+ t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms||4200);
 }
 
 // ---- interface skeleton ----
@@ -4274,7 +4278,7 @@ ui.innerHTML=`
 
 <div id="menu" class="screen"><div class="box">
  <h1><small><i>LAND</i><i>SEA</i><i>AIR</i></small>${GAME_TITLE}</h1>
- <p class="tag">One war that never stops. Four powers fight for the islands on land, at sea and in the air. Harvest salvage from every fight, bring it home, climb the Service Tree - and help your side win the week.</p>
+ <p class="tag">Four powers fight for the islands on land, at sea and in the air. Every campaign here is yours alone for now: harvest salvage from every fight, bring it home and climb the Service Tree. The shared front lines are still being built.</p>
  <button class="btn pri" id="m-new">DEPLOY</button>
  <div class="mgrid">
  <button class="btn" id="m-cont">CONTINUE</button>
@@ -4307,6 +4311,7 @@ ui.innerHTML=`
  <button class="btn" id="p-dep">REDEPLOY TO A FRONT</button>
  <button class="btn" id="p-tree">HANGAR (B)</button>
  <button class="btn" id="p-quit">SAVE &amp; EXIT TO MENU</button>
+ <button class="btn" id="p-del">DELETE THIS PILOT</button>
 </div></div>
 
 <div id="settings" class="screen"><div class="box panel">
@@ -4344,7 +4349,6 @@ ui.innerHTML=`
  <div class="keys">
   <div><span class="kbd">W</span><span class="kbd">S</span></div><div>Raise and lower the engine order (ahead, stop, astern)</div>
   <div><span class="kbd">A</span><span class="kbd">D</span></div><div>Rudder to port and to starboard; the ship needs speed to turn</div>
-  <div><span class="kbd">&uarr;</span><span class="kbd">&darr;</span></div><div>Aircraft: throttle up and down (W / S also work). The plane flies towards your mouse; A / D nudge it sideways</div>
   <div><span class="kbd">LMB</span><span class="kbd">RMB</span></div><div>Primary and secondary weapon (what they fire depends on your build)</div>
   <div><span class="kbd">Q</span><span class="kbd">E</span></div><div>Special weapons: missiles, rockets, torpedoes or bombs, depending on the modules you fitted</div>
   <div><span class="kbd">Shift</span></div><div>Flank speed or afterburner (burns fuel much faster)</div>
@@ -4399,7 +4403,7 @@ function setState(s){
  if(!playing){$('prompt').style.display='none';$('wp').style.display='none';$('tow').style.display='none';if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();}
  hudEl.style.display=game.debug?'block':'none';
  if(s==='menu'){orbit.pitch=.16;orbit.dist=330;$('m-cont').disabled=!hasSave();if(!profile)showSignup();else if(profile.fid===undefined)showSideChoice();else renderPilot();$('m-foot').textContent=GAME_VERSION+' · '+(ladLoad().sandbox?'SANDBOX · EVERYTHING OPEN':'THE LADDER · STEP '+(ladStep()+1)+' OF '+LADDER.length+' · '+LADDER[ladStep()].name.toUpperCase());if(typeof renderMenuCard==='function')renderMenuCard();}
- if(s==='paused')$('p-sub').textContent=`${player?Math.abs(player.v*speedUnit(VS.type==='ship')[0]).toFixed(0):0} ${speedUnit(VS.type==='ship')[1].toLowerCase()}  ·  fuel ${Math.round(game.fuel*100)}%  ·  hull ${Math.round(game.hull*100)}%`;
+ if(s==='paused')$('p-sub').textContent=`${player?Math.abs(player.v*speedUnit(VS.type==='ship')[0]).toFixed(0):0} ${speedUnit(VS.type==='ship')[1].toLowerCase()}  ·  fuel ${Math.round(game.fuel*100)}%  ·  hull ${Math.round(game.hull*100)}%`+(boredSaved()?'  ·  '+boredSaved():'');
 }
 function lockPointer(){if(!locked&&!NOLOCK&&canvas.requestPointerLock){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(noLockOn);}catch(e){noLockOn();}}}
 
@@ -4412,7 +4416,7 @@ function saveGame(){
 function loadGame(){
  let s=null;try{s=JSON.parse(store.get(SAVE_KEY));}catch(e){}
  if(!s||!player)return false;
- {const sp=s.code&&specFromCode(s.code);if(sp){try{if(s.node&&NODE.has(s.node)&&NODE.get(s.node).type===sp.type&&nodeOwned(s.node))sp.node=s.node;}catch(e){}const fx=ladFix(sp);setVehicle(fx.spec);if(fx.spec.type!==sp.type){toast('Your saved '+sp.type+' is above this step of the ladder - starting a new patrol in a ship.',6000);return false;}}}
+ {const sp=s.code&&specFromCode(s.code);if(sp){if(!CAN_FLY&&sp.type==='plane'){toast('Aircraft are not flown here - starting a new patrol in a ship.',6000);return false;}try{if(s.node&&NODE.has(s.node)&&NODE.get(s.node).type===sp.type&&nodeOwned(s.node))sp.node=s.node;}catch(e){}const fx=ladFix(sp);setVehicle(fx.spec);if(fx.spec.type!==sp.type){toast('Your saved '+sp.type+' is above this step of the ladder - starting a new patrol in a ship.',6000);return false;}}}
  player.x=s.x;player.z=s.z;player.hd=s.hd;player.v=0;game.fuel=s.fuel;
  if(VS.type==='plane'&&s.y!==undefined&&!s.gnd){player.y=s.y;player.v=s.v||VS.cruise*.8;player.gnd=false;helm.throttle=s.thr??.7;player.pitch=0;player.roll=0;}
  else if(VS.type!=='ship'){player.gnd=true;player.v=0;helm.throttle=0;if(VS.type==='plane'){const b=berthFor(nearestPort());player.x=b.x;player.z=b.z;player.hd=b.hd;}player.y=T.height(player.x,player.z)+(VS.gearH||0);}
@@ -4455,6 +4459,7 @@ function continueVoyage(){
 // ---- the garage ----
 const garage={type:'ship',specs:{ship:null,tank:null,plane:null},from:'menu',port:null};
 const TYPE_LABEL={ship:'SHIPS',tank:'TANKS',plane:'PLANES'};
+const CAN_FLY=false, GARAGE_TYPES=['ship','tank'];   // aircraft belong to the other blocs (F-14 has the jets): the garage and hangar never offer one
 function vehicleLine(){
  if(!VS)return '';
  const kn=v=>{const u=speedUnit(VS.type==='ship');return Math.round(v*u[0])+' '+u[1].toLowerCase();};
@@ -4473,16 +4478,17 @@ function openGarage(from){
  {const mt=$('gm-mode-tree');if(mt){mt.disabled=false;mt.title='';}}
  garage.from=from;garage.port=from==='port'?game.port:nearestPort();
  if(!garage.specs.ship)garage.specs.ship=vehicle&&vehicle.type==='ship'?vehicle:ladDefault('ship');
- for(const t of ['tank','plane'])if(GARAGE[t]&&!garage.specs[t]&&ladTypeOk(t))garage.specs[t]=vehicle&&vehicle.type===t?vehicle:ladDefault(t);
+ for(const t of GARAGE_TYPES.slice(1))if(GARAGE[t]&&!garage.specs[t]&&ladTypeOk(t))garage.specs[t]=vehicle&&vehicle.type===t?vehicle:ladDefault(t);
  for(const t in garage.specs)if(garage.specs[t]){if(!ladTypeOk(t))garage.specs[t]=null;else garage.specs[t]=ladFix(JSON.parse(JSON.stringify(garage.specs[t]))).spec;}   // the ladder may have moved (or been restarted)
- garage.type=vehicle&&GARAGE[vehicle.type]&&ladTypeOk(vehicle.type)?vehicle.type:'ship';
+ garage.type=vehicle&&GARAGE[vehicle.type]&&ladTypeOk(vehicle.type)&&(CAN_FLY||vehicle.type!=='plane')?vehicle.type:'ship';
  if(typeof salvGarageFix==='function')salvGarageFix(from);
- $('gm-tabs').innerHTML=Object.keys(TYPE_LABEL).map(t=>{const ok=GARAGE[t]&&ladTypeOk(t);return `<button data-t="${t}" ${ok?'':'disabled'} title="${ok?'':'Opens at Step '+(LAD_TYPE[t]+1)+' of the ladder'}">${ok?'':'&#128274; '}${TYPE_LABEL[t]}${ok?'':' &middot; STEP '+(LAD_TYPE[t]+1)}</button>`;}).join('');
+ $('gm-tabs').innerHTML=GARAGE_TYPES.map(t=>{const ok=GARAGE[t]&&ladTypeOk(t);return `<button data-t="${t}" ${ok?'':'disabled'} title="${ok?'':'Opens at Step '+(LAD_TYPE[t]+1)+' of the ladder'}">${ok?'':'&#128274; '}${TYPE_LABEL[t]}${ok?'':' &middot; STEP '+(LAD_TYPE[t]+1)}</button>`;}).join('');
  for(const b of $('gm-tabs').children)b.onclick=()=>garageType(b.dataset.t);
  $('gm-go').textContent=from==='port'?'ROLL OUT':'DEPLOY';
  setState('garage');garageType(garage.type);
 }
 function garageType(t){
+ if(!CAN_FLY&&t==='plane')t='ship';
  garage.type=t;
  for(const b of $('gm-tabs').children)b.classList.toggle('on',b.dataset.t===t);
  renderGarage();previewVehicle();
@@ -4816,6 +4822,15 @@ $('p-res').onclick=()=>{setState('playing');lockPointer();};
 $('p-set').onclick=()=>{settingsFrom='pause';showScreen('settings');};
 $('p-tow').onclick=()=>{setState('playing');callTug();};
 $('p-quit').onclick=()=>{saveGame();setState('menu');};
+let delArm=0;
+$('p-del').onclick=async()=>{
+ const b=$('p-del');
+ if(!delArm){delArm=1;b.textContent='CLICK AGAIN TO DELETE THIS PILOT';setTimeout(()=>{delArm=0;if($('p-del'))$('p-del').textContent='DELETE THIS PILOT';},4000);return;}
+ delArm=0;b.disabled=true;b.textContent='DELETING…';
+ try{if(BORED&&bored.acct)await BORED.call('delete',{slot:'auto'});}catch(e){}
+ for(const k of [SAVE_KEY,PROFILE_KEY,CAREER_KEY,LADDER_KEY,WAR_KEY,'bored.iron-tide.salvage','bored.iron-tide.sync.v1','bored.iron-tide.at','bored.iron-tide.owner'])try{localStorage.removeItem(k);}catch(e){}
+ location.reload();
+};
 $('s-back').onclick=()=>showScreen(settingsFrom==='pause'?'pause':'menu');
 $('b-fuel').onclick=()=>startService('fuel');
 $('b-hull').onclick=()=>startService('hull');
@@ -4931,6 +4946,7 @@ function boredStatus(){
  if(!bored.row)return 'Saving your pilot to your Bored account…';
  return 'In your Bored account, saved there '+agoText(bored.row.stamp)+'.';
 }
+const boredSaved=()=>!BORED||!bored.acct?'':bored.conflict?'saved on another device - reload to choose':bored.row?'in your Bored account, saved '+agoText(bored.row.stamp):'not saved yet';
 function boredShow(){cloud.status=boredStatus();const el=$('su-status');if(el&&$('signup').classList.contains('on'))el.textContent=cloud.status;renderPilot();}
 function boredApply(state,head){
  if(typeof state!=='string')return false;
@@ -4949,6 +4965,7 @@ async function boredDownload(msg){
  if(bored.acct!==acct)return false;
  if(!boredApply(got.state,got.header)){toast('The pilot in your Bored account can\'t be opened.');return false;}
  bored.row={version:Number(got.version)||0,stamp:Number(got.stamp)||Date.now(),header:got.header||{}};
+ try{warSave();if(typeof careerSave==='function')careerSave();if(typeof ladSave==='function')ladSave();}catch(e){}   // fill in fields this build adds, so the restored save is not re-sent as a new version
  // What just landed is now the baseline: an idle tick or a close re-uploads nothing.
  bored.text=JSON.stringify(cloudSnapshot());bored.at=bored.row.stamp;try{store.set(BORED_AT,String(bored.at));}catch(e){}
  bored.note={v:bored.row.version,at:bored.at};boredSetNote(bored.note);
@@ -4996,7 +5013,7 @@ async function boredPush(force,leaving){
   if(bored.acct!==acct)return;
   if(e&&e.conflict){
    bored.conflict=true;bored.row=Object.assign({},bored.row,e.conflict);
-   if(game.state==='playing'||game.state==='docked')toast('Another device saved this pilot. Your progress here is safe; reload to choose which to keep.',8000);
+   if(game.state==='playing'||game.state==='docked')toast('Another device saved this pilot. Your progress here is safe; reload to choose which to keep.',12000,{label:'RELOAD',fn:()=>location.reload()});
   }else{
    bored.error=!!(e&&e.retry);
    if(e&&e.retry&&bored.tries<BORED_BACKOFF.length){const wait=BORED_BACKOFF[bored.tries++]*1000;setTimeout(()=>{if(bored.acct&&!bored.conflict)boredPush(false).catch(()=>{});},wait);}
@@ -5017,7 +5034,7 @@ async function boredInit(){
  finally{bored.booting=false;boredShow();if(profile&&$('signup').classList.contains('on')&&!bored.ask)showScreen('menu');}
 }
 if(BORED){
- try{BORED.on(ev=>{if(!ev||ev.event!=='account')return;if(game.state==='playing'||game.state==='docked'){toast('Your Bored account changed. Reload to sync this pilot.',8000);return;}bored.acct=null;bored.row=null;bored.note=null;bored.conflict=false;boredInit().catch(()=>{});});}catch(e){}
+ try{BORED.on(ev=>{if(!ev||ev.event!=='account')return;if(game.state==='playing'||game.state==='docked'){toast('Your Bored account changed. Reload to sync this pilot.',12000,{label:'RELOAD',fn:()=>location.reload()});return;}bored.acct=null;bored.row=null;bored.note=null;bored.conflict=false;boredInit().catch(()=>{});});}catch(e){}
  try{BORED.onLeave(()=>{if(profile)boredPush(false,true).catch(()=>{});});}catch(e){}
 }
 ui.insertAdjacentHTML('beforeend',`
@@ -5060,11 +5077,12 @@ ui.insertAdjacentHTML('beforeend',`
 #boredsync.on{display:flex}
 #boredsync .box{position:static;transform:none;width:min(520px,92vw);max-height:88vh;overflow:auto;padding:26px}
 </style>
+<style>#su-tabs,#su-pass1,#su-guest,#su-acct,#su-loginpane,#acct,#m-acct,#m-acctchip{display:none!important}</style>
 <div id="signup" class="screen"><div class="su-brand"><small>LAND &middot; SEA &middot; AIR</small><b>${GAME_TITLE}</b><span>One war that never stops.</span></div><div class="box panel">
  <div class="su-tabs" id="su-tabs" style="display:none"><button id="su-t-new" class="on">NEW PILOT</button><button id="su-t-login">I HAVE AN ACCOUNT</button></div>
  <div id="su-newpane">
  <h2 class="t" id="su-h">ENLIST</h2><div class="sub" id="su-s">Create your pilot profile</div>
- <p style="line-height:1.55;margin:12px 0 0">Choose a call sign and the power you fight for. Other pilots on your side are your allies; the other bloc are your enemies.</p>
+ <p style="line-height:1.55;margin:12px 0 0">Pick a call sign and the power you fight for. The campaign, the fronts and the war map are yours alone for now - the shared front lines are still being built.</p>
  <input id="su-name" maxlength="16" placeholder="CALL SIGN" autocomplete="username" spellcheck="false">
  <input id="su-pass1" type="password" maxlength="128" placeholder="PASSWORD (6+ CHARACTERS)" autocomplete="new-password" style="display:none">
  <div id="su-fac" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 10px"></div>
@@ -5142,7 +5160,7 @@ function renderBrief(){
  $('br-prog').textContent=`THEATRE ${o.th} · ALLIED ${o.allied} OF ${o.total} · ${FACTIONS[PF].tag} ${o.ours} · LADDER STEP ${ladStep()+1} OF ${LADDER.length}`;
  $('br-sub').textContent=profile?'ORDERS FOR '+profile.callsign.toUpperCase():'YOUR ORDERS';
  {const al=FACTIONS.find(F=>F.id!==PF&&sameBloc(F.id,PF)),en=FACTIONS.filter(F=>!sameBloc(F.id,PF));
-  $('br-side').innerHTML=`Four powers fight over the islands. You fly the flag of the <b style="color:${FACTIONS[PF].css}">${FACTIONS[PF].name}</b>, allied with the ${al.name}. The ${en[0].name} and the ${en[1].name} want every harbour your side holds. Other pilots of your bloc fight beside you; theirs are your enemies.`;}
+  $('br-side').innerHTML=`Four powers fight over the islands. You fly the flag of the <b style="color:${FACTIONS[PF].css}">${FACTIONS[PF].name}</b>, allied with the ${al.name}. The ${en[0].name} and the ${en[1].name} want every harbour your side holds. The other blocs are your enemies; for now the fighting is all on this machine.`;}
 }
 // ---- the menu's pilot line and roster ----
 function renderPilot(){
@@ -5163,11 +5181,12 @@ let suFid=-1;
 function renderSignupFactions(){
  const el=$('su-fac');if(!el)return;const c=pilotCounts(),bl=[c[0]+c[1],c[2]+c[3]],small=bl[0]<=bl[1]?0:1;
  if(suFid<0)suFid=small===0?(c[0]<=c[1]?0:1):(c[2]<=c[3]?2:3);
- el.innerHTML=FACTIONS.map(F=>`<button class="btn sm su-side ${F.id===suFid?'sel':''}" data-fac="${F.id}" style="border-color:${F.css};color:${F.css};background:${F.id===suFid?F.css+'33':'rgba(255,255,255,.03)'}"><b style="color:${F.id===suFid?'#fff':F.css}">${F.id===suFid?'&#10003; ':''}${F.name.toUpperCase()}</b><br><small style="opacity:.75">${c[F.id]} pilot${c[F.id]===1?'':'s'}${BLOC[F.id]===small&&bl[0]!==bl[1]?' &middot; UNDERDOG +25% XP':''}</small></button>`).join('');
+ el.innerHTML=FACTIONS.map(F=>`<button class="btn sm su-side ${F.id===suFid?'sel':''}" data-fac="${F.id}" style="border-color:${F.css};color:${F.css};background:${F.id===suFid?F.css+'33':'rgba(255,255,255,.03)'}"><b style="color:${F.id===suFid?'#fff':F.css}">${F.id===suFid?'&#10003; ':''}${F.name.toUpperCase()}</b><br><small style="opacity:.75">${BLOC[F.id]===small&&bl[0]!==bl[1]?'UNDERDOG &middot; +25% XP':'&nbsp;'}</small></button>`).join('');
  for(const b of el.querySelectorAll('[data-fac]'))b.onclick=()=>{suFid=+b.dataset.fac;renderSignupFactions();};
 }
 function showSignup(){
  showScreen('signup');$('su-status').textContent=/Logged in as guest/.test(cloud.status||'')?'':cloud.status;renderSignupFactions();
+ try{const bp=window.__boredPlayer||(parent&&parent.__boredPlayer);const nm=bp&&bp.name?String(bp.name).replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,16):'';if(nm&&!$('su-name').value)$('su-name').value=nm;}catch(e){}   // your Bored name is the call sign to start with
  setTimeout(()=>{try{$('su-name').focus();}catch(e){}},50);
 }
 $('su-name').addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')$('su-go').click();});
@@ -5175,7 +5194,7 @@ function showSideChoice(){
  showSignup();$('su-h').textContent='CHOOSE YOUR SIDE';$('su-s').textContent='Pilot '+profile.callsign.toUpperCase()+' - which power do you fight for?';
  const n=$('su-name');n.value=profile.callsign;n.style.display='none';$('su-go').textContent='JOIN THIS SIDE';
 }
-let suGuest=false;const SU_ONLINE=!(window.claude&&window.claude.use)&&!BORED;
+let suGuest=false;const SU_ONLINE=false;   // Bored owns accounts: there is nothing to register and nothing to log in to here
 $('su-go').onclick=()=>{
  if(profile&&profile.fid===undefined){const f=suFid>=0?suFid:0;profile.fid=f;profile.season=MMO.season.n;profileSave();if(f!==PF)setFaction(f,false);
   $('su-name').style.display='';$('su-go').textContent='ENLIST';cloudPush(true);renderBrief();showScreen('brief');renderPilot();return;}
@@ -6084,6 +6103,7 @@ function addUnitKind(M){unitMeshSrc[unitMesh.length]=M;unitMesh.push(uploadUnitM
 // the player's vehicle: its parts, its stats, and the mesh built from them
 let vehicle=null,VS=null,playerRadius=130,hullPts=[[0,0]],exhaustPts=[];       // exhaustPts: funnel tops of the player's ship (smoke, v1.7)
 function setVehicle(spec){
+ if(!CAN_FLY&&spec&&spec.type==='plane'){try{spec=ladDefault('ship')||spec;}catch(e){return;}}   // nobody rides an aircraft in the arcade
  vehicle=spec;VS=vehicleStats(spec);playerRadius=VS.radius;
  const old=unitMesh[UNIT.PLAYER];gl.deleteBuffer(old.pos);gl.deleteBuffer(old.nor);gl.deleteBuffer(old.col);if(old.grp)gl.deleteBuffer(old.grp);
  const VM=vehicleMesh(spec);exhaustPts=VM.exhaust||[];
@@ -15671,7 +15691,7 @@ function mmoTick(t,dt){
  if(game.state==='playing'){mmoOffLocal(dt);outpostTick(dt);}
 }
 addEventListener('keydown',e=>{
- if(e.code==='KeyL'&&(game.state==='playing'||game.state==='menu')){if(wr.style.display==='block')closeWarRoom();else openWarRoom();return;}
+ if(e.code==='KeyL'&&(game.state==='playing'||game.state==='menu'||game.state==='paused')){if(wr.style.display==='block')closeWarRoom();else openWarRoom();return;}
  if(game.state!=='playing'||camMode!=='ship'||wr.style.display==='block')return;
  if(e.code==='KeyY'){e.preventDefault();radioOpen();}
  if(e.code==='KeyJ')sendPing(e.shiftKey);
@@ -16579,6 +16599,7 @@ var hgReturn=null;
 function openHangar(from){
  hgFrom=from||'menu';if(document.exitPointerLock)document.exitPointerLock();
  if(VS&&!hgSel)hgDom=DOM_OF[VS.type];
+ if(!CAN_FLY&&hgDom==='air')hgDom='sea';
  if(hgFrom==='play'&&game.state==='playing')setState('paused');
  if(hgFrom==='play')showScreen(null);
  hg.classList.add('on');hg.style.display='block';renderHangar();
@@ -16629,7 +16650,7 @@ function renderHangar(){
   <div class="hmode" style="margin:0"><button data-tt="1" class="${hgTT===1?'on':''}">TECH TREE 1</button><button data-tt="2" class="${hgTT===2?'on':''}">TECH TREE 2</button></div>
   <div class="hg-bank"><small>BANKED SALVAGE${hgTT===2?' &middot; TECH':''}</small><b>&#9670; ${S.bank.toLocaleString()}${hgTT===2?` &nbsp;&#9881; ${S.tech.toLocaleString()}`:''}</b><span>${S.cargo?'+'+S.cargo+' carried (bank it at a base)':'carried: none'}</span></div>
   <button class="btn sm" id="hg-x">${hgFrom==='play'?'BACK TO THE FIGHT (B)':hgFrom==='port'?'BACK TO THE BASE':'BACK'}</button></div>
-  <div class="hg-tabs">${['land','sea','air'].map(k=>{const L=TREE[k].filter(n=>!!n.tt2===(hgTT===2)),o=L.filter(n=>nodeOwned(n.id)).length;return `<button data-dom="${k}" class="${k===d?'on':''}" style="--dc:${DOM_COL[k]}"><b>${DOM_LABEL[k]}</b><span>${hgTT===2&&k==='land'?'hover tanks':k==='land'?'tanks':k==='sea'?'ships':'aircraft'} &middot; ${o}/${L.length}</span></button>`;}).join('')}</div>
+  <div class="hg-tabs">${['land','sea','air'].filter(k=>CAN_FLY||k!=='air').map(k=>{const L=TREE[k].filter(n=>!!n.tt2===(hgTT===2)),o=L.filter(n=>nodeOwned(n.id)).length;return `<button data-dom="${k}" class="${k===d?'on':''}" style="--dc:${DOM_COL[k]}"><b>${DOM_LABEL[k]}</b><span>${hgTT===2&&k==='land'?'hover tanks':k==='land'?'tanks':k==='sea'?'ships':'aircraft'} &middot; ${o}/${L.length}</span></button>`;}).join('')}</div>
   <div class="hg-body"><div class="hg-scroll"><div class="hg-tree" style="--dc:${DOM_COL[d]};--colw:${(100/tiers.length).toFixed(3)}%"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines}</svg>${nodes.map(card).join('')}
    <div class="hg-tiers" style="grid-template-columns:repeat(${tiers.length},1fr)">${tiers.map(t=>`<span>${hgTT===2?(t===1?'TT2 TIER 1 &middot; &#9670; '+TT2_COST[0].toLocaleString():'TIER '+t+' &middot; &#9881; '+TT2_COST[t-1].toLocaleString()):t===1?'START':'TIER '+t+' &middot; &#9670; '+TIER_COST[t-1].toLocaleString()}</span>`).join('')}</div></div></div>
   <div class="hg-side"><div class="hg-sel"><small>${DOM_LABEL[d]} &middot; TIER ${sel.t} &middot; ${ns==='own'?'IN SERVICE':ns==='open'?'AVAILABLE':'LOCKED'}</small><h3>${sel.name}</h3><p>${sel.role.replace(/^NEW · /,'<em>NEW</em> ')}</p>
@@ -16789,8 +16810,8 @@ const bootScreen=document.createElement('div');bootScreen.id='bootpick';bootScre
 function openBootPick(){
  const S=salvLoad();
  bootScreen.innerHTML=`<div class="bp-box"><small>WELCOME, ${esc(profile&&profile.callsign||'COMMANDER').toUpperCase()}</small><h1>WHERE DO YOU FIGHT?</h1>
-  <p>Pick one to start. You can unlock the other two any time.</p>
-  <div class="bp-row">${[['land','L1','Light tank','Fast, small, hard to hit. Shoot supply dumps and enemy armour.'],['sea','S1','Small destroyer','Quick and nimble. Break open wrecks and sink enemy patrols.'],['air','A1','Light plane','Fly low over the islands. Pop cargo balloons and shoot down planes.']].map(([d,id,n,t])=>
+  <p>Pick one to start. The other opens as you climb the Service Tree.</p>
+  <div class="bp-row">${[['land','L1','Light tank','Fast, small, hard to hit. Shoot supply dumps and enemy armour.'],['sea','S1','Small destroyer','Quick and nimble. Break open wrecks and sink enemy patrols.']].map(([d,id,n,t])=>
    `<button class="bp-card" data-bp="${id}" style="--dc:${DOM_COL[d]}"><small>${DOM_LABEL[d]}</small><b>${n}</b><span>${t}</span><em>START HERE &rsaquo;</em></button>`).join('')}</div>
   <button class="btn sm" id="bp-skip" style="width:auto">SKIP - I KNOW WHAT I'M DOING</button></div>`;
  showScreen(null);bootScreen.classList.add('on');bootScreen.style.display='block';
@@ -16834,6 +16855,7 @@ function bootEv(what){
  }
 }
 boot=bootLoad();
+if(boot&&!CAN_FLY&&boot.dom==='air'){boot={step:9,done:1};bootSave();}   // an unfinished aircraft boot camp has nothing to fly now
 if(boot&&!boot.done&&boot.v!==37){const old=['break','fill','upgrade','bank'][boot.step];boot.step=Math.max(0,BOOT_STEPS.findIndex(s=>s.id===old));boot.v=37;bootSave();}   // v3.7 carry an unfinished boot camp over to the new step list
 addEventListener('keydown',e=>{if(e.code==='Enter'&&boot&&!boot.done&&game.state==='playing'&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))){const st=BOOT_STEPS[boot.step];if(st&&st.read)bootEv(st.id);}});
 {const st=document.createElement('style');st.textContent='#bootcard .bk{display:inline;font-weight:800;color:#f2b84b}#t6ab{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:none;z-index:6;padding:7px 14px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.16em;color:#9aa3a0;background:rgba(10,14,18,.72);border:1px solid rgba(255,255,255,.15);border-radius:4px;pointer-events:none;text-align:center}#t6ab small{display:block;font-size:10px;opacity:.8}#t6ab.rdy{color:#f2b84b;border-color:#f2b84b}#t6ab.act{color:#7be08f;border-color:#7be08f}';document.head.appendChild(st);const d=document.createElement('div');d.id='t6ab';document.body.appendChild(d);}

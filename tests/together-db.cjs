@@ -21,7 +21,8 @@ async function database() {
     create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,created_at timestamptz not null default now());
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-    create table public.profiles(id uuid primary key references auth.users(id),handle text);`);
+    create table public.profiles(id uuid primary key references auth.users(id),handle text);
+    create table if not exists public.score_rules(game text primary key,label text not null default '',better text not null default 'high',max_value integer not null default 1000,min_value integer);`);
   await db.exec(fs.readFileSync(path.join(root,'scripts/bored-together.sql'),'utf8'));
   for (const file of togetherMigrationFiles(path.join(root,'supabase/migrations'))) await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8'));
   const handles = ['WackyPenguin','BananaWizard','QuietOwl','NeverJoined','FourthPlayer','FifthPlayer','Anonymous'];
