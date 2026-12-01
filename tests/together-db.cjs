@@ -5,17 +5,12 @@ const root = path.resolve(__dirname, '..');
 const consent = { consent_version:'2026-10-26-v3' };
 const ids = Array.from({length:7},(_,i)=>`00000000-0000-4000-8000-00000000000${i+1}`);
 
-// Replay multiplayer migrations, not the entire application's database history.
-// Include named Together migrations and cross-feature patches that actually
-// reference its schema/RPCs (e.g. Mahjong and Tank 2). New unrelated migrations
-// must not require unrelated tables in these disposable multiplayer databases.
+// Replay the multiplayer schema only. New Together migrations use the
+// together_ prefix; cross-feature migrations that modify multiplayer rules
+// are explicitly included. Read-only analytics references are not dependencies.
 function togetherMigrationFiles(dir) {
-  return fs.readdirSync(dir).filter(file => {
-    if (!file.endsWith('.sql')) return false;
-    if (/^\d+_together_/.test(file)) return true;
-    const sql = fs.readFileSync(path.join(dir,file),'utf8');
-    return /\bbored_together\s*\.|\bpublic\s*\.\s*bt_\w+/i.test(sql);
-  }).sort();
+  const multiplayer = /^\d+_(?:together_.*|mahjong_144_tiles|tank2_builder_shell)\.sql$/;
+  return fs.readdirSync(dir).filter(file => multiplayer.test(file)).sort();
 }
 // Production SQL, real PostgreSQL WASM execution, isolated auth fixtures. Nothing
 // in this suite contacts production or inserts demo accounts into Supabase.
