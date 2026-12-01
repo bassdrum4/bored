@@ -12,6 +12,7 @@ html,body{margin:0;height:100%;background:#02060c;overflow:hidden;font-family:"B
 /* ---- in-game interface ---- */
 #ui{position:fixed;inset:0;pointer-events:none;z-index:10;user-select:none}
 @media (max-width:1050px){#ui{zoom:.85}} @media (max-width:860px){#ui{zoom:.72}} @media (max-width:680px){#ui{zoom:.6}} @media (max-height:560px){#ui{zoom:.7}}
+@media(max-width:1050px),(max-height:760px){#ui:has(.screen.on){zoom:1}#menu .box{top:12px!important;bottom:42px;transform:none!important;overflow:auto;padding:10px 0;box-sizing:border-box}#menu h1{font-size:clamp(34px,6vw,60px)!important}#pause .box,#settings .box,#port .box,#deploy .box{max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px)!important;overflow:auto;box-sizing:border-box;padding:16px!important}.seg{flex-wrap:wrap}.seg button{min-width:90px}.hg-wrap{padding:12px!important}.hg-top{flex-wrap:wrap}.hg-tabs button{flex-wrap:wrap}}
 .panel{background:var(--glass);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(6px)}
 #compass{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:640px;max-width:92vw;height:52px;display:none}
 #toast{position:absolute;left:50%;top:78px;transform:translateX(-50%);padding:9px 18px;font-size:14px;letter-spacing:.04em;opacity:0;transition:opacity .35s;text-align:center;max-width:80vw}
@@ -4242,6 +4243,7 @@ function berthFor(p,type){
 // a new voyage begins at sea off the harbour mouth, so the first thing you see is open water
 function mouthStart(){
  const p=portNear.slice().sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
+ if(!p)return {x:player.x,z:player.z,hd:player.hd};
  const hd=headingOf(p.ux,p.uz);
  if(p)for(const u of [800,1000,1300,1700,2200]){
   const x=p.x+p.ux*u,z=p.z+p.uz*u;
@@ -4264,7 +4266,7 @@ ui.innerHTML=`
 <canvas id="compass" width="1280" height="104"></canvas>
 <div id="toast" class="panel"></div>
 <div id="cross"></div>
-<div id="wp"><div class="d"></div><span id="wpt"></span></div>
+<div id="it-objective" class="panel" style="position:absolute;left:50%;top:66px;transform:translateX(-50%);padding:5px 10px;font-size:12px;display:none;max-width:80vw;text-align:center;pointer-events:none"></div><div id="wp"><div class="d"></div><span id="wpt"></span></div>
 <div id="gauges" class="panel">
  <div class="speed"><b id="g-kn">0</b><span id="g-unit">KN</span><em id="g-hdg">000°</em></div>
  <div id="g-wx" style="font-size:12px;letter-spacing:.12em;color:var(--dim);margin:-4px 0 10px;text-transform:uppercase"></div>
@@ -4278,8 +4280,8 @@ ui.innerHTML=`
 <div id="tow" class="panel"><b id="tow-t"></b><div style="margin-top:6px;color:var(--dim);font-size:13px">Press <span class="kbd">R</span> for recovery to the nearest friendly base</div></div>
 
 <div id="menu" class="screen"><div class="box">
- <h1><small><i>LAND</i><i>SEA</i><i>AIR</i></small>${GAME_TITLE}</h1>
- <p class="tag">Four powers fight for the islands on land, at sea and in the air. Every campaign here is yours alone for now: harvest salvage from every fight, bring it home and climb the Service Tree. The shared front lines are still being built.</p>
+ <h1><small><i>LAND</i><i>SEA</i></small>${GAME_TITLE}</h1>
+ <p class="tag">Four powers fight for the islands on land and at sea. Enemy aircraft support the war. Every campaign here is yours alone for now: harvest salvage from every fight, bring it home and climb the Service Tree. The shared front lines are still being built.</p>
  <button class="btn pri" id="m-new">DEPLOY</button>
  <div class="mgrid">
  <button class="btn" id="m-cont">CONTINUE</button>
@@ -4389,7 +4391,14 @@ ui.innerHTML=`
 
 // ---- screens and states ----
 const SCREENS=['menu','pause','settings','port','garage'];
-function showScreen(name){for(const s of SCREENS)$(s).classList.toggle('on',s===name);}
+// Reorganise existing settings without replacing their control IDs or handlers.
+{const box=$('settings').querySelector('.box'),back=$('s-back').parentElement;
+ const cats={Graphics:['s-q','s-t','s-x','s-w','s-r','s-res','s-sh','s-lk','s-hz','s-l','s-dt','s-tf'],Gameplay:['s-tm','s-by','s-bn','s-mk','s-ar','s-hs','s-du','s-un'],Controls:['s-f','s-m','s-i','s-sk','s-c'],Advanced:['s-d','s-lad','s-warreset','s-fresh']};
+ for(const [title,ids] of Object.entries(cats)){const d=document.createElement('details');d.style.cssText='border-top:1px solid var(--line);padding:12px 0';d.open=title==='Graphics';const sum=document.createElement('summary');sum.textContent=title;sum.style.cssText='font-size:15px;font-weight:700;cursor:pointer';d.append(sum);box.insertBefore(d,back);
+ for(const id of ids){const el=$(id);if(!el)continue;const row=el.classList.contains('seg')?el:el.closest('.seg'),lab=row&&row.previousElementSibling;if(lab&&lab.classList.contains('lab'))d.append(lab);if(row)d.append(row);}
+ if(title==='Controls'){const keys=box.querySelector('.keys');if(keys){const lab=keys.previousElementSibling;if(lab&&lab.classList.contains('lab'))lab.remove();d.append(keys);}}}
+}
+function showScreen(name){for(const s of SCREENS)$(s).classList.toggle('on',s===name);if(typeof readUIZ==='function')requestAnimationFrame(readUIZ);}
 let settingsFrom='menu';
 function setState(s){if(s==='menu'&&testSession){endTestDrive();return;}
  if(s==='playing'&&game.state!=='playing'&&game.state!=='paused'&&typeof escSortie!=='undefined')escSortie++;   // v4.6 a new sortie: your group forms up
@@ -4401,7 +4410,7 @@ function setState(s){if(s==='menu'&&testSession){endTestDrive();return;}
  for(const id of ['compass','gauges'])$(id).style.display=(playing||s==='docking'||s==='paused')?'block':'none';
  $('cross').style.display='none';
  $('map').style.display=(playing||s==='docking')?'block':'none';
- if(!playing){$('prompt').style.display='none';$('wp').style.display='none';$('tow').style.display='none';if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();}
+ if(!playing){$('it-objective').style.display='none';$('prompt').style.display='none';$('wp').style.display='none';$('tow').style.display='none';if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();}
  hudEl.style.display=game.debug?'block':'none';
  if(s==='menu'){orbit.pitch=.16;orbit.dist=330;$('m-cont').disabled=!hasSave();if(!profile)showSignup();else if(profile.fid===undefined)showSideChoice();else renderPilot();$('m-foot').textContent=GAME_VERSION+' · '+(ladLoad().sandbox?'SANDBOX · EVERYTHING OPEN':'THE LADDER · STEP '+(ladStep()+1)+' OF '+LADDER.length+' · '+LADDER[ladStep()].name.toUpperCase());if(typeof renderMenuCard==='function')renderMenuCard();}
  if(s==='paused')$('pause-mode').textContent=MMO.on?'Shared war continues':'Simulation paused';
@@ -4759,7 +4768,7 @@ function updateHud(dt){
  }else if(cand){
   const slow=dockSlow();
   const verb=VS.type==='ship'?'Dock at':VS.type==='plane'?'Land at':'Enter base at';
-  setHt(pr,slow?`<span class="kbd">F</span> ${verb} <b>${portName(cand.id)}</b>`:`Slow down to ${VS.type==='plane'?Math.round(VS.stall*1.4*3.6)+' km/h to land at':'enter'} <b>${portName(cand.id)}</b>`);setSt(pr,'display','block');
+  setHt(pr,slow?`<span class="kbd">F</span> ${verb} <b>${portName(cand.id)}</b>`:`Slow to ${VS.type==='plane'?Math.round(VS.stall*1.4*3.6)+' km/h':Math.round(5*speedUnit(ship)[0])+' '+speedUnit(ship)[1].toLowerCase()} to enter <b>${portName(cand.id)}</b>`);setSt(pr,'display','block');
  }else setSt(pr,'display','none');
  // dead in the water
  const dead=game.state==='playing'&&engineDead();
@@ -4767,11 +4776,12 @@ function updateHud(dt){
  if(dead)setTx($('tow-t'),game.hull<=0?(VS.type==='ship'?'HULL BREACHED — ENGINES FLOODED':'VEHICLE WRECKED'):(VS.type==='ship'?'OUT OF FUEL — DEAD IN THE WATER':'OUT OF FUEL — STRANDED'));
  // the course marker in the world
  const wp=$('wp');
+ const objective=$('it-objective');if(objective){const S=salvLoad(),active=game.state==='playing'&&!testSession&&(!boot||boot.done);setSt(objective,'display',active?'block':'none');if(active){const next=fieldNext().filter(n=>!nodeOwned(n.id)).sort((a,b)=>fieldCost(a)-fieldCost(b))[0];const home=portNear.filter(p=>!hostilePort(p)).sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z))[0];const homeDist=home?' · '+fmtD(Math.hypot(home.x-e.x,home.z-e.z)):'';const cargo=S.cargo>=salvCargoCap()*.75;setTx(objective,cargo?'BANK SALVAGE · '+Math.round(S.cargo)+' carried'+homeDist:game.wp?'FOLLOW WAYPOINT · '+game.wp.name+' · '+fmtD(Math.hypot(game.wp.x-e.x,game.wp.z-e.z)):next?'COLLECT SALVAGE · '+next.name+' · '+Math.max(0,Math.ceil(fieldCost(next)-S.bank-S.cargo))+' more needed':'FIGHT HOSTILES · recover and bank salvage');}}
  if(game.wp&&game.state==='playing'&&viewVP){
   const s=toScreen(game.wp.x,40,game.wp.z),d=Math.hypot(game.wp.x-e.x,game.wp.z-e.z);
-  if(s&&s[0]>30&&s[0]<VW-30&&s[1]>90&&s[1]<VH-30){
+  if(s&&s[0]>30&&s[0]<VW/UIZ-30&&s[1]>90&&s[1]<VH/UIZ-30){
    setSt(wp,'display','block');setSt(wp,'left',s[0]+'px');setSt(wp,'top',s[1]+'px');setTx($('wpt'),game.wp.name+'  '+fmtD(d));
-  }else setSt(wp,'display','none');
+  }else{const dx=game.wp.x-cam.x,dz=game.wp.z-cam.z,f=fwdVec(),r=norm(cross(f,[0,1,0])),side=dx*r[0]+dz*r[2],forward=dx*f[0]+dz*f[2],angle=Math.atan2(side,forward),rx=Math.sin(angle),ry=-Math.cos(angle),hw=VW/UIZ/2,hh=VH/UIZ/2,k=Math.min(Math.max(20,hw-80)/Math.max(.001,Math.abs(rx)),Math.max(20,hh-100)/Math.max(.001,Math.abs(ry)));setSt(wp,'display','block');setSt(wp,'left',(hw+rx*k)+'px');setSt(wp,'top',(hh+ry*k)+'px');const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle/(Math.PI/4))+8)%8];setTx($('wpt'),arrow+' '+game.wp.name+' · '+fmtD(d));}
  }else setSt(wp,'display','none');
 }
 let viewVP=null;
@@ -4814,7 +4824,7 @@ function gameTick(dt,ready){
 }
 
 // ---- wiring ----
-$('m-new').onclick=()=>openHangar('menu');
+$('m-new').onclick=()=>{if(!profile||profile.fid===undefined)return;const S=salvLoad();const t=vehicle&&GARAGE_TYPES.includes(vehicle.type)?vehicle.type:'ship',d=DOM_OF[t],id=S.pick[d];const n=id&&NODE.has(id)&&nodeOwned(id)?NODE.get(id):TREE[d].find(q=>nodeOwned(q.id));if(n){garage.type=t;garage.specs[t]=nodeSpec(n);setVehicle(garage.specs[t]);openDeploy('menu');}else openHangar('menu');};
 $('m-tree').onclick=()=>openHangar('menu');
 $('m-gar').onclick=()=>openGarage('menu');
 $('gm-mode-tree').onclick=()=>{if(garage.from==='port')return;hgDom=DOM_OF[garage.type]||'sea';hgSel=garageSpec()&&garageSpec().node&&NODE.has(garageSpec().node)?garageSpec().node:null;setState('menu');openHangar('menu');};
@@ -4890,9 +4900,9 @@ function bindSeg(id,pick,isOn){for(const b of $(id).children)b.onclick=()=>{pick
 })();
 addEventListener('keydown',e=>{
  if(e.code==='Escape'){
-  if(game.state==='playing'){setState('paused');clearInput();}          // v4.6 the menu opens, the world carries on
-  else if(game.state==='paused'){setState('playing');}
-  else if($('settings').classList.contains('on'))showScreen(settingsFrom==='pause'?'pause':'menu');
+  if($('settings').classList.contains('on'))showScreen(settingsFrom==='pause'?'pause':'menu');
+  else if(game.state==='playing'){setState('paused');clearInput();}
+  else if(game.state==='paused'){setState('playing');lockPointer();}
  }
  if(e.code==='KeyF'&&game.state==='playing'){if(outpostResupply())return;const c=dockCandidate();if(c&&hostilePort(c))toast('The '+portFaction(c).name+' will not let you in. Their guns are tracking you - get out of range.',4500);else if(c&&dockSlow())startDock(c);else if(c)toast(VS.type==='plane'?'Too fast to land. Throttle back below '+Math.round(VS.stall*1.4*3.6)+' km/h.':'Too fast to dock. Slow down first.');}
  if(e.code==='KeyR'&&game.state==='playing'){if(engineDead())callTug();else if(camMode==='ship')reloadAll();}
@@ -15830,7 +15840,7 @@ function deployOptions(){
  return opts_;
 }
 function openDeploy(from){
- deployFrom=from;const L=deployOptions();
+ deployFrom=from;const L=deployOptions().filter(d=>{if(d.kind==='home')return true;d.spawn=resolveDeployment(d);return !!d.spawn;});
  $('dp-sub').textContent='WHERE DOES YOUR '+(VS?VS.name.toUpperCase():'SORTIE')+' START?';
  $('dp-list').innerHTML=L.map((d,i)=>`<div class="svc" style="grid-template-columns:1fr auto"><div><h3>${d.hot?'<span style="color:#ff8070">● </span>':''}${esc(d.name).toUpperCase()}</h3><p>${esc(d.sub)}</p></div><button class="btn sm ${i===0&&from!=='pause'?'':'pri'}" data-dp="${i}" style="width:auto">DEPLOY</button></div>`).join('');
  for(const b of $('dp-list').querySelectorAll('[data-dp]'))b.onclick=()=>chooseDeploy(L[+b.dataset.dp]);
@@ -15843,11 +15853,8 @@ function chooseDeploy(D){
  newVoyage();
 }
 // where a vehicle should start for a deployment point
-function deployAt(D){
- if(typeof escSortie!=='undefined')escSortie++;
- hgReturn=null;
- ride=null;
- if(!D||!player||!VS)return;
+function resolveDeployment(D){
+ if(!D||!player||!VS)return null;
  let tx,tz,nx=0,nz=1;                                   // n: toward our side
  if(D.kind==='front'){const F=D.F,us=sameBloc(F.fa,PF);nx=us?F.n[0]:-F.n[0];nz=us?F.n[1]:-F.n[1];
   let best=F.mid,bd=1e9;for(const p of F.pts){const d=Math.hypot(p[0]-player.x,p[1]-player.z);if(d<bd){bd=d;best=p;}}[tx,tz]=best;}
@@ -15858,13 +15865,18 @@ function deployAt(D){
  if(VS.type==='plane'){                                             // v2.8: planes go up from the airfield of your side nearest the front
   pos=[tx+nx*2500,tz+nz*2500];}
  if(VS.type==='ship'){for(const back of D.kind==='fight'?[900,1600,2500,3500,5000,7000,9000]:[900,1600,2500,3500,5000]){const q=seaSpot(tx+nx*back,tz+nz*back,D.kind==='fight'?1600:900);if(q&&facRel(factionAt(q[0],q[1]))>=0){pos=q;break;}}
-  if(!pos){toast('No water near that front for a ship - starting from your home base. Take a tank there.',5000);return;}
+  if(!pos)return null;
   }
  else if(VS.type==='tank'){const backs=D.kind==='fight'?[500,900,1400,2200,3200,600,1200]:[D.kind==='outpost'?40:TRENCH_OFF+420];   // v5.6 a battle: anywhere firm on our side of it
   for(const back of backs){for(const r of [80,200,400,800]){const q=landSpot(tx+nx*back,tz+nz*back,r);if(q){pos=q;break;}}if(pos)break;}
-  if(!pos){toast('No firm ground behind that front - starting from your home base',4000);return;}
+  if(!pos)return null;
   }
- const hd=headingOf(tx-pos[0],tz-pos[1]);
+ return pos?{pos,hd:headingOf(tx-pos[0],tz-pos[1])}:null;
+}
+function deployAt(D){
+ if(!D||!player||!VS)return;
+ const spawn=D.spawn||resolveDeployment(D);if(!spawn){toast('No suitable deployment point for this vehicle. Choose another front or vehicle.',4500);return;}
+ if(typeof escSortie!=='undefined')escSortie++;hgReturn=null;ride=null;const {pos,hd}=spawn;
  player.x=pos[0];player.z=pos[1];player.hd=hd;player.v=0;player.pitch=0;player.roll=0;
  if(VS.type==='ship'){player.y=.5;player.gnd=false;}
  else if(VS.type==='tank'){player.y=T.height(pos[0],pos[1]);player.gnd=true;groundPose(player,1);}
@@ -16377,7 +16389,7 @@ const docOn=id=>doctrines().act.includes(id);
 {const st=document.createElement('style');st.textContent='#tpbar{position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:5;display:none;width:min(380px,60vw);font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.14em;color:#d8d2c2;text-shadow:0 1px 2px #000;pointer-events:none}#tpbar .r{display:flex;justify-content:space-between;margin-top:3px}#tpbar .b{height:4px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.18);margin-top:2px}#tpbar .b i{display:block;height:100%;background:#f2b84b}#tpbar .b.d i{background:#7be08f}';document.head.appendChild(st);
  const d=document.createElement('div');d.id='tpbar';d.title='Team project';document.body.appendChild(d);}
 // v3.7 tooltips on every menu button: hover to see what it does
-{const TIPS={'m-cont':'Carry on with your current pilot and vehicle','m-new':'Start a new pilot from boot camp','m-gar':'Fit out your vehicles: parts, paint and weapons','m-tree':'The Service Tree: unlock and buy vehicles with salvage. Lost tiers are bought back here',
+{const TIPS={'m-cont':'Carry on with your current pilot and vehicle','m-new':'Choose a compatible location for your selected vehicle','m-gar':'Fit out your vehicles: parts, paint and weapons','m-tree':'The Service Tree: unlock and buy vehicles with salvage. Lost tiers are bought back here',
  'm-war':'The War Room: the fronts, your side, the team project and doctrines','m-set':'Graphics, controls and sound','m-train':'Practice the basics with no risk','m-pilot':'Your pilot record','m-roster':'Everyone fighting right now',
  'p-res':'Back into the fight (Esc)','p-tree':'Service Tree (B)','p-war':'War Room (L)','p-dep':'Pick a front to deploy to','p-set':'Settings','p-quit':'Back to the main menu','p-tow':'Get towed back to the nearest friendly base',
  'b-cast':'Leave the base and head out','b-garage':'Fit out the vehicle you are in','b-swap':'Swap to any ship, tank or aircraft you own - right here at this base','b-dep':'Jump straight to a front','b-fuel':'Fill the tanks','b-hull':'Repair the damage',
@@ -16622,7 +16634,7 @@ let hgTT=1;
 let TEST=null;
 const testEl=document.createElement('div');testEl.className='panel';testEl.style.cssText='position:absolute;right:14px;top:180px;display:none;padding:7px 12px;font-size:12px;letter-spacing:.14em;border-left:3px solid #ffd36b;pointer-events:none';
 document.getElementById('ui').append(testEl);
-function endTestDrive(){if(testSession)location.reload();}
+function endTestDrive(){if(testSession){if(TEST)TEST.remaining=null;location.reload();}}
 setInterval(()=>{if(!TEST||TEST.remaining===null){testEl.style.display='none';return;}const now=performance.now();
  if(game.state==='playing'||game.state==='docking'||game.state==='docked')TEST.remaining-=Math.min(1,(now-TEST.last)/1000);
  TEST.last=now;const left=Math.max(0,Math.ceil(TEST.remaining));testEl.style.display=game.state==='playing'?'block':'none';
@@ -16681,7 +16693,7 @@ function renderHangar(){
  const go=$('hg-go');if(go)go.onclick=()=>{S.pick[d]=sel.id;salvSave();const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   if(hgFrom==='port'&&game.port){garage.from='port';garage.port=game.port;closeHangar();deployFromGarage();return;}   // v3.7 at a dock: swap to it right here
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();};
- const tst=$('hg-test');if(tst)tst.onclick=()=>{if(MMO.on||testSession){toast('Test drives are available in the local campaign only.');return;}if(hgFrom==='play')saveGame();careerSave();ladSave();salvSave();warSave();TEST={remaining:null,last:0,id:sel.id};testSession=true;salvLoad().cargo=0;const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
+ const tst=$('hg-test');if(tst)tst.onclick=()=>{if(MMO.on||testSession){toast('Test drives are available in the local campaign only.');return;}if(hgFrom==='play'||hgFrom==='port')saveGame();careerSave();ladSave();salvSave();warSave();TEST={remaining:null,last:0,id:sel.id};testSession=true;salvLoad().cargo=0;const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();toast('TEST DRIVE: '+sel.name+' for 2 minutes - nothing earned is kept',4500);};
  const toCust=n=>{S.pick[d]=n.id;salvSave();garage.specs[n.type]=nodeSpec(n);if(hgFrom==='port'&&game.port){closeHangar();openGarage('port');garageType(n.type);return;}const fromPlay=hgFrom==='play';closeHangar();if(fromPlay&&game.state==='paused')setState('menu');openGarage('menu');garageType(n.type);};
  const ga=$('hg-gar');if(ga)ga.onclick=()=>toCust(sel);
@@ -16729,7 +16741,7 @@ function fieldAfford(n){const S=salvLoad();return OWNER||S.cargo+S.bank>=fieldCo
 function fieldReady(){return fieldNext().filter(fieldAfford);}
 const fp=document.createElement('div');fp.id='fieldpick';ui.appendChild(fp);
 const fr=document.createElement('div');fr.id='fieldready';ui.appendChild(fr);
-function openFieldPick(){
+function openFieldPick(){if(testSession){toast('Upgrades are disabled during a test drive.');return;}
  const L=fieldNext();if(!L.length){toast('This is the top of the '+DOM_LABEL[DOM_OF[vehicle.type]].toLowerCase()+' tree.',2600);return;}
  if(fieldT>0)return;
  fieldOpen=true;if(document.exitPointerLock)document.exitPointerLock();
@@ -16753,7 +16765,7 @@ function fieldBuy(n){
  closeFieldPick();fieldPick=n;fieldT=5;
  toast((n.type==='ship'?'Your new ship is on its way':'A transport is inbound with your '+n.name.toLowerCase())+' - hold on for 5 seconds',3000);
 }
-function fieldTick(dt){
+function fieldTick(dt){if(testSession)return;
  // the "upgrade ready" card
  const rd=game.state==='playing'&&!fieldT?fieldReady():[];
  const key=rd.map(n=>n.id).join(',');
@@ -16807,7 +16819,7 @@ BOOT_STEPS.push(
  {id:'r_front',read:1,text:'The front is two trench lines. The ground between them is an <span class="bk">artillery zone</span>: shells walk in on anything that stays there. Armour takes only a third of the splash, so <span class="bk">tanks are the breakthrough</span> - crossing an enemy trench in a tank pushes the whole line'},
  {id:'r_ships',read:1,text:'Ships hit hard but slowly: a big gun takes several seconds to reload. Bombers get a <span class="bk">HIT</span>, <span class="bk">NEAR MISS</span> or <span class="bk">MISSED</span> report on every bomb'},
  {id:'r_death',read:1,text:'Dying costs you: you drop <span class="bk">two tiers</span> and buy them back in the Service Tree (<span class="bk">B</span>). Die 5 times in a short window (15 min at T6, up to an hour at T3 and below) and the whole branch resets'},
- {id:'r_more',read:1,text:'At any base, <span class="bk">CHANGE VEHICLE</span> swaps you to any ship, tank or aircraft you own. In a plane, <span class="bk">1</span>-<span class="bk">4</span> set the speed, and the plane adds power by itself if you get too slow. Every tier 6 vehicle has a special ability on <span class="bk">T</span>'},
+ {id:'r_more',read:1,text:'At any base, <span class="bk">CHANGE VEHICLE</span> swaps you to any ship or tank you own. Every tier 6 vehicle has a special ability on <span class="bk">T</span>'},
  {id:'r_team',read:1,text:'The bar at the top is your side\'s <span class="bk">team project</span>: convoy kills, captures and outposts fill it, and when it is full the whole side gets the upgrade. Banked salvage fills the doctrine marks below it'},
  {id:'r_end',read:1,text:'<span class="bk">B</span> Service Tree &middot; <span class="bk">L</span> War Room &middot; <span class="bk">G</span> field upgrade &middot; <span class="bk">F</span> dock &middot; <span class="bk">R</span> reload &middot; <span class="bk">Esc</span> pause. That is everything - hold the line'});
 const bootTmp={};
