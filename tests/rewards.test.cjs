@@ -8,7 +8,7 @@ function moduleUnderTest(file, names, injections = {}) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
     .replace(/^import .*;\s*$/gm, '')
     .replace(/\bexport\s+(?=(?:async\s+)?(?:function|const|let|class))/g, '');
-  if (file === 'src/hub/cloud.js') injections = { ...moduleUnderTest('src/hub/hunt.js', ['normalizeProgress']), ...injections };
+  if (file === 'src/hub/cloud.js') injections = { ...moduleUnderTest('src/hub/hunt.js', ['mergeProgress']), ...injections };
   const keys = Object.keys(injections);
   return new Function(...keys, source + '\nreturn {' + names.join(',') + '};')
     (...keys.map(key => injections[key]));

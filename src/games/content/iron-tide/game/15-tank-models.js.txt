@@ -1,0 +1,432 @@
+// ---------- tanks ----------
+GARAGE.tank={label:'Tanks',groups:[
+ {key:'chassis',label:'Chassis',opts:[
+  {name:'Light scout',     L:5.4, W:2.6,H:1.5,cruise:34,hp:.25,fuel:.5, turn:1.5,note:'Quick and fragile'},
+  {name:'Medium tank',     L:7.2, W:3.3,H:1.9,cruise:28,hp:.5, fuel:.7, turn:1.1,note:'Balanced all-rounder'},
+  {name:'Heavy tank',      L:9.2, W:3.9,H:2.3,cruise:22,hp:1,  fuel:1,  turn:.8, note:'Slow, tough'},
+  {name:'Tank destroyer',  L:8.0, W:3.4,H:1.8,cruise:27,hp:.55,fuel:.75,turn:1.0,casemate:1,note:'Fixed gun, low and hard to hit'},
+  {name:'Self-propelled gun',L:9.5,W:3.4,H:2.1,cruise:21,hp:.5,fuel:.8, turn:.8, casemate:2,note:'Big gun, thin armour'},
+  {name:'Siege tank',      L:11,  W:4.6,H:2.7,cruise:17,hp:1.5,fuel:1.3,turn:.6, note:'A moving fortress'},
+  {name:'Assault tank',    L:10,  W:4.2,H:2.4,cruise:21,hp:1.3,fuel:1.1,turn:.75,note:'Heavy armour, two turrets - opens at Step 3'},
+  {name:'Rocket carrier',  L:9.8, W:3.6,H:2.2,cruise:25,hp:.55,fuel:.9, turn:.9, note:'Light hull, heavy launchers - opens at Step 4'},
+  {name:'Mobile fortress', L:13,  W:5.2,H:3.0,cruise:14,hp:2.3,fuel:1.6,turn:.5, note:'Five turrets on one hull - opens at Step 7'},
+  // v3.0 service-tree chassis
+  {name:'Recon car',       L:6.2, W:2.7,H:1.5,cruise:40,hp:.3, fuel:.6, turn:1.4,note:'Wheeled and very fast - Service Tree, land tier 2'},
+  {name:'Infantry fighting vehicle',L:7.4,W:3.3,H:2.2,cruise:31,hp:.6,fuel:.8,turn:1.05,note:'Autocannon and missiles - Service Tree, land tier 3'},
+  {name:'Main battle tank',L:9.6, W:3.8,H:2.2,cruise:27,hp:1.2,fuel:1.0,turn:.95,note:'The modern all-rounder - Service Tree, land tier 4'},
+  {name:'Railgun destroyer',L:10.5,W:3.8,H:1.9,cruise:24,hp:.9,fuel:1.0,turn:.8,casemate:1,note:'A railgun in a low casemate - Service Tree, land tier 5'},
+  {name:'Behemoth',        L:14,  W:5.6,H:3.2,cruise:13,hp:2.7,fuel:1.8,turn:.45,note:'The heaviest thing on tracks - Service Tree, land tier 6'}]},
+ {key:'turret',label:'Turret',opts:[{name:'Compact',guns:1},{name:'Angular',guns:1},{name:'Domed',guns:1},{name:'Twin-gun',guns:2},{name:'Low autoloader',guns:1}]},
+ {key:'gun',label:'Main gun',hide:true,opts:[
+  {name:'75 mm',dmg:14,r:.07,len:3.0},{name:'105 mm',dmg:30,r:.09,len:4.1},{name:'120 mm',dmg:48,r:.11,len:5.0},{name:'152 mm',dmg:80,r:.15,len:6.0},{name:'Railgun',dmg:120,r:.10,len:7.2,rail:1}]},
+ {key:'armour',label:'Armour kit',opts:[
+  {name:'Plain plate',hp:.8,mass:0},{name:'Side skirts',hp:1.15,mass:.1},{name:'Reactive blocks',hp:1.45,mass:.2},{name:'Slat cage',hp:1.3,mass:.14},{name:'Composite slabs',hp:1.8,mass:.3}]},
+ {key:'second',label:'Secondary',hide:true,opts:[{name:'None',dmg:0},{name:'Machine gun',dmg:6},{name:'Smoke dischargers',dmg:0},{name:'Missile pod',dmg:34}]},
+ {key:'running',label:'Running gear',opts:[{name:'Tracks',speed:1,fuel:1,note:'Climbs anything'},{name:'Wheels',speed:1.18,fuel:.9,note:'Quick on the flat'}]},
+ {key:'engine',label:'Engine',opts:[{name:'Diesel',speed:.94,fuel:1.2,note:'Reliable'},{name:'Turbine',speed:1.12,fuel:.8,note:'Fast, thirsty'},{name:'Hybrid',speed:1.03,fuel:1.5,note:'Efficient'}]},
+ {key:'paint',label:'Paint',opts:PAINTS}
+]};
+function tankStats(spec){
+ const c=pick(spec,'chassis'),tu=pick(spec,'turret'),en=pick(spec,'engine'),ar=pick(spec,'armour'),rn=pick(spec,'running');
+ const mods=shipLayout(spec),wt=layoutWeight(mods);
+ const cruise=SPEED_K*c.cruise*en.speed*rn.speed*(1-ar.mass*.35)*(1-.12*wt/(c.cap||(c.cap||TANK_CAP[spec.p.chassis])));
+ return {type:'tank',name:c.name,length:c.L,beam:c.W,cruise,flank:cruise*1.3,hp:c.hp*ar.hp*HP_MUL.tank,fuel:c.fuel*en.fuel*rn.fuel,turn:c.turn,weight:wt,cap:(c.cap||(c.cap||TANK_CAP[spec.p.chassis])),
+  firepower:mods.reduce((t,m)=>t+modDef(m.t).dmg*(modDef(m.t).slot==='p'&&!c.casemate&&tu.guns===2?2:1),0),radius:c.L*1.4,camDist:c.L*5.5+14,camH:c.L*.55+2};
+}
+// a sloping plate from a low front edge (x0,y0) to a higher rear edge (x1,y1), half-width hw, with side triangles
+function slopePlate(M,x0,y0,x1,y1,hw,col,sideCol){
+ quad(M,[x0,y0,-hw],[x0,y0,hw],[x1,y1,hw],[x1,y1,-hw],col,0);
+ tri(M,[x0,y0,hw],[x1,y0,hw],[x1,y1,hw],sideCol||col,0);tri(M,[x1,y0,-hw],[x0,y0,-hw],[x1,y1,-hw],sideCol||col,0);
+}
+// the Armored Titan: six tracks, three a side, and fittings sized in real metres so the hull reads as huge, not blown up
+function titanKit(M,spec,c){
+ const {L,W,H,s,y0,hullTop,body,dark,light,metal,track}=c,m=1/Math.max(1,TANK_K*sizeKOf(spec)),band=[.09,.09,.1],shoe=[.17,.17,.16];
+ const tw=W*.105,T=.9*m,xe=.47*L,r=y0/2;
+ for(const sg of [-1,1])for(let k=0;k<3;k++){const zc=sg*(W/2-tw*(k+.5)-k*.6*m),z0=zc-tw/2;
+  box(M,0,0,zc,2*(xe-r),T,tw,band);box(M,0,y0-T,zc,2*(xe-r),T,tw,band);                                   // bottom and top runs
+  for(const x of [xe-r,-xe+r])cylZ(M,x,r,z0,tw,r,18,band);                                                  // the band round each end
+  box(M,0,T,zc,2*(xe-r),y0-2*T,tw*.82,shade(metal,.8));                                                     // frame between the runs
+  for(let x=-xe+r;x<=xe-r;x+=2.2*m)box(M,x,y0,zc,.7*m,.45*m,tw*1.02,shoe);                                 // grousers along the top run
+  const zf=zc+sg*tw*.42;
+  for(let x=-xe+r*2;x<=xe-r*2;x+=5.2*m){cylZ(M,x,2.3*m+T,sg>0?zf:zf-.8*m,.8*m,2.3*m,12,track);cylZ(M,x,2.3*m+T,sg>0?zf+.8*m:zf-.85*m,.05*m,.9*m,8,HUB);}   // road wheels
+  for(let x=-xe+r*2;x<=xe-r*2;x+=11*m)cylZ(M,x,y0-T-1.2*m,sg>0?zf:zf-.6*m,.6*m,1.2*m,10,track);         // return rollers
+  const fx=xe-r;part(M,{kind:'wheel',pivot:[fx,r,zc],axis:[0,0,1],r},()=>{cylZ(M,fx,r,sg>0?zf:zf-.4*m,.4*m,r*.8,18,metal);
+   for(let j=0;j<12;j++){const a=j*Math.PI/6;box(M,fx+Math.cos(a)*r*.62,r+Math.sin(a)*r*.62-.4*m,sg>0?zf+.4*m:zf-.4*m,.8*m,.8*m,.3*m,HUB);}});   // drive sprocket
+  cylZ(M,-xe+r,r,sg>0?zf:zf-.4*m,.4*m,r*.75,16,metal);}                                                   // idler
+ // deck: plate seams every 6 m, rails and posts round the edge, hatches and vents
+ for(let x=-.45*L;x<.45*L;x+=6*m)box(M,x,hullTop+.02,0,.25*m,.08*m,W*.84,shade(body,.72));
+ for(const sg of [-1,1]){const z=sg*W*.42;
+  for(let x=-.44*L;x<.44*L;x+=3*m)box(M,x,hullTop,z,.15*m,1.1*m,.15*m,metal);
+  for(const h of [.55,1.1])box(M,0,hullTop+h*m,z,.88*L,.1*m,.1*m,metal);
+  for(let x=-.4*L;x<.4*L;x+=3.2*m)box(M,x,hullTop-1.6*m,sg*(W*.43+.02),1.1*m,.9*m,.1*m,[1,.85,.55],7);          // crew portholes
+  for(const x of [.36*L,.12*L,-.14*L,-.38*L]){box(M,x,y0,sg*(W*.43+.03),1.2*m,hullTop-y0,.1*m,dark);for(let y=y0+.6*m;y<hullTop;y+=.6*m)box(M,x,y,sg*(W*.43+.18*m),1.1*m,.1*m,.3*m,metal);}  // access doors and ladders
+  for(const x of [.4*L,-.42*L]){cylY(M,x,hullTop,z*.9,.9*m,1.6*m,10,dark);box(M,x+.5*m,hullTop+1.2*m,z*.9,.5*m,1.2*m,1.6*m,[1,.95,.8],7);}   // searchlights
+ }
+ for(const [x,z] of [[.42*L,.2*W],[.42*L,-.2*W],[-.44*L,.12*W],[-.44*L,-.12*W],[.2*L,.36*W],[-.2*L,-.36*W]]){box(M,x,hullTop,z,2.4*m,.5*m,2.4*m,shade(body,.8));cylY(M,x,hullTop+.5*m,z,.9*m,.2*m,10,dark);}   // hatches
+ for(let i=0;i<8;i++)box(M,-.46*L+i*1.2*m,hullTop,0,.6*m,1.5*m,W*.3,dark);                                    // engine vents
+ for(const [x,z,h] of [[-.46*L,W*.3,22],[-.46*L,-.3*W,16],[.1*L,W*.38,12]]){cylY(M,x,hullTop,z,.25*m,h*m,6,dark);part(M,{kind:'blink',pivot:[x,hullTop+h*m,z],freq:.8,phase:x+z,duty:.4},()=>box(M,x,hullTop+h*m,z,.8*m,.8*m,.8*m,[1,.25,.2],7));}   // masts and beacons
+}
+
+// ---------- v4.1 the Service Tree tanks: each one its own vehicle, at its real size ----------
+// A design replaces its chassis option (while the Chassis row is at the design's own setting): true length, width and hull height, its own
+// running gear (how many road wheels and how big, tracks or wheels, skirts), glacis, turret shape and gun, and a full war load.
+// Turrets are drawn by TDRAW in real metres; T = {k, w, l, h, gun:{len, r}, zs (barrel offsets)}. o carries fin and the turret's part id.
+const TDRAW={
+ cast(M,T,c){const {w,l,h}=T,b=c.body;                                                              // a rounded cast turret (Sherman, Stuart)
+  loft(M,[[-l*.5,h*.48,h*.4,w*.34],[-l*.32,h*.5,h*.5,w*.46],[l*.05,h*.5,h*.5,w*.5],[l*.28,h*.47,h*.44,w*.45],[l*.42,h*.42,h*.32,w*.34]],b,0,14,2.3);
+  box(M,l*.42,h*.15,0,.28,h*.6,w*.42,c.dark);cylY(M,-l*.12,h*.94,w*.18,w*.14,h*.2,10,c.dark);cylY(M,-l*.12,h*.95,-w*.2,w*.11,h*.08,10,shade(b,.85));
+  return {fx:l*.5,gy:h*.45};},
+ box(M,T,c){const {w,l,h}=T,b=c.body;                                                               // flat slab sides and a thick mantlet (Tiger)
+  box(M,-l*.06,0,0,l*.86,h,w,b);box(M,-l*.06,h,0,l*.86,.06,w*.98,shade(b,.85));box(M,l*.4,h*.08,0,.3,h*.8,w*.6,c.dark);
+  box(M,-l*.56,h*.25,0,l*.16,h*.55,w*.8,shade(b,.9));cylY(M,-l*.25,h,w*.28,w*.13,h*.3,12,c.dark);
+  for(const sg of [-1,1])for(let k=0;k<3;k++)cylZ(M,l*.22-k*.28,h*.55,sg>0?w*.5:-w*.5-.08,.08,.07,6,c.dark);
+  return {fx:l*.55,gy:h*.45};},
+ flat(M,T,c){const {w,l,h}=T,b=c.body;                                                              // low, wide and angular with a bustle rack (Abrams)
+  prism(M,[[l*.48,-w*.18],[l*.48,w*.18],[l*.2,w*.5],[-l*.42,w*.5],[-l*.42,-w*.5],[l*.2,-w*.5]],0,h,b,0,.95);
+  box(M,-l*.53,h*.12,0,l*.22,h*.72,w*.88,shade(c.dark,1.1));for(let k=0;k<4;k++)box(M,-l*.62+k*l*.06,h*.12,0,.05,h*.74,w*.9,c.dark);
+  box(M,l*.36,h*.1,0,.3,h*.7,w*.28,c.dark);box(M,l*.15,h,w*.25,.7,.38,.5,c.dark);box(M,-l*.1,h,-w*.2,.7,.3,.7,c.dark);cylX(M,-l*.1,h+.42,-w*.2,1.2,.05,6,c.metal);
+  return {fx:l*.5,gy:h*.5};},
+ wedge(M,T,c){const {w,l,h}=T,b=c.body;                                                             // a box with arrowhead armour on the front (Leopard 2)
+  box(M,-l*.12,0,0,l*.76,h,w*.92,b);box(M,-l*.12,h,0,l*.76,.05,w*.9,shade(b,.85));
+  prism(M,[[l*.26,.18],[l*.58,w*.24],[l*.26,w*.46]],0,h*.92,b,0,.97);prism(M,[[l*.26,-w*.46],[l*.58,-w*.24],[l*.26,-.18]],0,h*.92,b,0,.97);
+  box(M,l*.36,h*.12,0,.3,h*.7,w*.3,c.dark);box(M,-l*.56,h*.1,0,l*.14,h*.75,w*.78,shade(b,.9));box(M,l*.12,h,w*.26,.8,.42,.5,c.dark);box(M,-l*.15,h,-w*.25,.65,.38,.65,c.dark);
+  return {fx:l*.52,gy:h*.5};},
+ dome(M,T,c){const {w,l,h}=T,b=c.body;                                                              // a low dome with reactive armour bricks (T-90)
+  cylY(M,0,0,0,w*.5,h*.55,20,b,0,w*.46);cylY(M,0,h*.55,0,w*.46,h*.45,20,b,0,w*.22);
+  for(const sg of [-1,1]){wedge(M,l*.3,h*.08,sg*w*.25,.9,h*.78,w*.34,-.35,shade(b,.8));for(let k=0;k<3;k++)box(M,l*.3-.25+k*.02,h*.86,sg*w*.25+(k-1)*.34,.5,.06,.3,shade(b,.7));
+   box(M,l*.2,h*.62,sg*w*.43,.36,.26,.3,[.75,.16,.12],7);}
+  box(M,-l*.46,h*.12,0,l*.2,h*.62,w*.7,shade(b,.85));cylY(M,-l*.08,h*.96,-w*.16,.32,.32,10,c.dark);cylX(M,-l*.08,h*1.35,-w*.16,1.1,.05,6,c.metal);
+  return {fx:w*.5,gy:h*.42};},
+ maus(M,T,c){const {w,l,h}=T,b=c.body;                                                              // a huge rounded-front turret with a coaxial 75 mm (Maus)
+  loft(M,[[-l*.5,h*.5,h*.48,w*.46],[l*.2,h*.5,h*.5,w*.5],[l*.42,h*.46,h*.44,w*.44],[l*.5,h*.42,h*.34,w*.3]],b,0,16,3.6);
+  cylX(M,l*.48,h*.42,w*.2,2.6,.055,8,c.dark);cylY(M,-l*.2,h*.95,w*.25,.4,.35,10,c.dark);box(M,-l*.25,h*.95,-w*.2,.9,.12,.9,shade(b,.85));
+  for(const sg of [-1,1])cylZ(M,l*.05,h*.62,sg>0?w*.5:-w*.5-.3,.3,.32,10,c.dark);                         // rangefinder ends
+  return {fx:l*.5,gy:h*.42};},
+ spg(M,T,c){const {w,l,h}=T,b=c.body;                                                               // a tall slab-sided howitzer turret (M109)
+  box(M,-l*.08,0,0,l*.84,h,w,b);wedge(M,l*.38,0,0,l*.12,h,w*.98,-l*.08,b);box(M,-l*.08,h,0,l*.84,.06,w*.96,shade(b,.85));
+  box(M,l*.42,h*.15,0,.25,h*.5,w*.4,c.dark);box(M,-l*.5,h*.2,0,.06,h*.6,w*.4,c.dark);
+  cylY(M,0,h,w*.3,.4,.3,10,c.dark);cylX(M,0,h+.45,w*.3,1.1,.05,6,c.metal);for(const sg of [-1,1])box(M,-l*.2,h*.3,sg*(w*.5+.08),l*.4,h*.35,.16,shade(b,.8));
+  return {fx:l*.45,gy:h*.4};},
+ aa(M,T,c,o){const {w,l,h}=T,b=c.body,ext=T.ext||0,tubes=T.tubes||0,pods=T.pods||0,bw=w*(ext?.62:.8);   // a radar turret: guns beside it or in front, missiles per side
+  box(M,-l*.05,0,0,l*.9,h,bw,b);box(M,-l*.05,h,0,l*.9,.06,bw*.97,shade(b,.85));
+  const zs=[];
+  if(ext){const zg=bw*.5+.3;for(const sg of [-1,1]){box(M,l*.1,h*.35,sg*zg,l*.55,h*.5,.45,c.dark);for(let k=0;k<ext;k++)zs.push(sg*(zg+(k-(ext-1)/2)*.3));}}else zs.push(0);
+  if(tubes)for(const sg of [-1,1])for(let k=0;k<tubes;k++)cylX(M,-l*.32,h*(.72+.2*(k>>1)),sg*(bw*.5+.7+.22*(k&1)),l*.72,.09,8,[.36,.4,.3]);
+  if(pods)for(const sg of [-1,1]){box(M,-l*.12,h*.3,sg*(bw*.5+.35),l*.5,h*.55,.55,c.dark);for(let k=0;k<4;k++)cylX(M,l*.13,h*.42+(k>>1)*h*.24,sg*(bw*.5+.35)+((k&1)-.5)*.24,.03,.09,8,[.6,.2,.15]);}
+  const rx=-l*.32,ry=h+.5;cylY(M,rx,h,0,.08,.55,6,c.dark);
+  part(M,{kind:'radar',parent:o.tid,pivot:o.fin(rx,ry,0),axis:[0,1,0],rate:2.4},()=>{box(M,rx,ry-.25,0,.12,.55,w*.62,c.dark);box(M,rx-.08,ry-.1,0,.04,.25,w*.6,shade(c.dark,1.6));});
+  cylX(M,l*.36,h*.72,0,.12,h*.26,14,shade(b,.8));
+  return {fx:l*.4,gy:h*.55,zs};},
+ ifv(M,T,c){const {w,l,h}=T,b=c.body,zo=-w*.08;                                                     // a small angular turret with a missile box on its side (Bradley)
+  prism(M,octo(0,zo,l,w*.8,.25),0,h,b,0,.85);box(M,-l*.05,h*.2,w*.42+.15,l*.55,h*.65,.4,c.dark);
+  for(const k of [0,1])cylX(M,l*.22,h*.4+k*h*.25,w*.42+.15,.03,.13,8,[.4,.45,.35]);box(M,-l*.2,h,zo-w*.15,.6,.25,.6,c.dark);
+  return {fx:l*.45,gy:h*.55,zs:[zo]};},
+ small(M,T,c){const {w,h}=T,b=c.body;cylY(M,0,0,0,w*.5,h,14,b,0,w*.45);box(M,w*.42,h*.15,0,.22,h*.6,w*.4,c.dark);cylY(M,-w*.1,h,0,w*.2,h*.15,10,c.dark);return {fx:w*.48,gy:h*.5};},
+ giant(M,T,c){const {w,l,h}=T,b=c.body,sm=shade(b,.72),q=T.q||1;                                     // a land-battleship turret detailed in real metres
+  prism(M,octo(-l*.05,0,l*.9,w,w*.18),0,h,b,0,.9);wedge(M,l*.42,0,0,l*.1,h*.85,w*.6,-l*.06,b);
+  for(let x=-l*.45;x<l*.36;x+=2.6*q)box(M,x,h*.98,0,.14*q,.08*q,w*.78,sm);
+  for(const sg of [-1,1]){box(M,l*.05,h*.62,sg*(w*.5+1*q),2.6*q,1.4*q,2*q,c.dark);cylX(M,l*.05+1.3*q,h*.62+.7*q,sg*(w*.5+1*q),.2*q,.5*q,10,GLASS);
+   for(let x=-l*.38;x<l*.28;x+=1.8*q)box(M,x,h*.5,sg*(w*.45+.04),.9*q,.6*q,.08,[1,.85,.55],7);
+   for(let x=-l*.4;x<l*.35;x+=1.6*q)box(M,x,h*.9,sg*w*.4,.1*q,.7*q,.1*q,c.metal);box(M,-l*.03,h*.9+.65*q,sg*w*.4,l*.76,.08*q,.08*q,c.metal);}
+  for(const [x,z] of [[-l*.2,w*.22],[-l*.2,-w*.22],[l*.1,0]]){box(M,x,h*.9,z,1.6*q,.35*q,1.6*q,sm);cylY(M,x,h*.9+.35*q,z,.6*q,.2*q,10,c.dark);}
+  for(let y=.6*q;y<h;y+=.6*q)box(M,-l*.55,y,w*.3,.3*q,.1*q,1.1*q,c.metal);
+  return {fx:l*.47,gy:h*.45};}
+};
+// T(w,l,h,k,gun) shorthand; every number is metres
+TDRAW.rail=(M,T,c)=>i3Cradle(M,T,c);
+const TT=(k,w,l,h,gun,o)=>{const g=k==='giant'||k==='rail'?1:1.18,gg=k==='giant'||k==='rail'?1:1.25;return {k,w:w*g,l:l*g,h:h*g,gun:gun?{...gun,len:gun.len&&gun.len*gg,r:gun.r&&gun.r*1.15}:gun,...(o||{})};};   // v4.9 bigger turrets and guns
+Object.assign(TANKD,{
+ // ---- tier 1: Jackal - a light tank (M3 Stuart) ----
+ L1:{base:0,L:4.5,W:2.3,ht:1.75,rw:4,wr:.3,gl:.24,cap:10,
+  tur:()=>TT('cast',1.5,1.9,.85,{len:2.0,r:.05}),
+  load:c=>[{t:'n',x:-.04*c.L,z:0,r:0},{t:'s',x:.3*c.L,z:.24*c.W,r:0},{t:'X',x:-.34*c.L,z:-.22*c.W,r:0},{t:'v',x:-.36*c.L,z:.26*c.W,r:0}]},
+ // ---- tier 2: Hornet - an eight-wheeled air-defence car (LAV-AD) ----
+ L2a:{base:9,L:6.4,W:2.5,ht:1.9,yb:.62,ax:4,wr:.5,gl:.3,gn:.25,cap:18,
+  tur:()=>TT('aa',1.8,2.0,.9,{len:1.8,r:.03},{pods:1}),
+  load:c=>[{t:'n',x:-.05*c.L,z:0,r:0},{t:'2',x:-.36*c.L,z:.26*c.W,r:0},{t:'2',x:-.36*c.L,z:-.26*c.W,r:0},{t:'s',x:.3*c.L,z:-.2*c.W,r:0},{t:'v',x:.3*c.L,z:.22*c.W,r:0}]},
+ // ---- tier 2: Ironhorse - the workhorse medium tank (M4 Sherman) ----
+ L2b:{base:1,L:5.84,W:2.62,ht:1.95,rw:6,wr:.26,gl:.3,gn:.3,cap:10,
+  tur:()=>TT('cast',1.75,2.3,.95,{len:2.8,r:.07}),
+  load:c=>[{t:'n',x:-.02*c.L,z:0,r:0},{t:'s',x:.32*c.L,z:.22*c.W,r:0},{t:'X',x:-.32*c.L,z:-.2*c.W,r:0},{t:'v',x:-.38*c.L,z:.26*c.W,r:0}],
+  extra(M,c){const {L,W,y0,H,body}=c;airAt(M,0,()=>loft(M,[[.38*L,y0+H*.24,H*.24,W*.43],[.5*L,y0+H*.24,H*.22,W*.41]],body,0,14,3.4));}},  // the rounded transmission cover
+ // ---- tier 3: Thornback - guns and missiles against aircraft (2K22 Tunguska) ----
+ L3a:{base:10,L:7.9,W:3.25,ht:1.7,rw:6,wr:.33,gl:.22,cap:22,
+  tur:()=>TT('aa',2.4,3.0,1.25,{len:2.6,r:.03},{ext:2,tubes:4}),
+  load:c=>[{t:'n',x:-.08*c.L,z:0,r:0},{t:'2',x:-.38*c.L,z:.24*c.W,r:0},{t:'2',x:-.38*c.L,z:-.24*c.W,r:0},{t:'y',x:.3*c.L,z:.2*c.W,r:0},{t:'s',x:.3*c.L,z:-.2*c.W,r:0},{t:'v',x:.22*c.L,z:0,r:0}]},
+ // ---- tier 3: Ranger - an infantry fighting vehicle with a missile box (M2 Bradley) ----
+ L3b:{base:1,L:6.55,W:3.6,ht:2.15,rw:6,wr:.3,gl:.2,gn:.2,cap:20,
+  tur:()=>TT('ifv',1.9,2.3,.8,{len:2.4,r:.035}),
+  load:c=>[{t:'n',x:.02*c.L,z:0,r:0},{t:'Z',x:-.34*c.L,z:.24*c.W,r:0},{t:'t',x:-.34*c.L,z:-.24*c.W,r:0},{t:'s',x:.3*c.L,z:-.2*c.W,r:0},{t:'X',x:-.16*c.L,z:-.32*c.W,r:0},{t:'v',x:.3*c.L,z:.2*c.W,r:0}],
+  extra(M,c){const {L,W,y0,hullTop,body}=c;for(const sg of [-1,1])for(let i=0;i<6;i++)box(M,-.36*L+i*.14*L,y0+.15,sg*(W*.45+.05),.12*L,hullTop-y0-.2,.06,shade(body,.8+.05*(i%2)));}},   // add-on armour tiles
+ // ---- tier 3: Grimjaw - a boxy heavy tank with a long gun (Tiger I) ----
+ L3c:{base:2,L:6.3,W:3.56,ht:1.95,rw:8,wr:.4,gl:.07,gn:.5,cap:15,
+  tur:()=>TT('box',2.8,3.4,1.0,{len:4.9,r:.08}),
+  load:c=>[{t:'o',x:-.02*c.L,z:0,r:0},{t:'s',x:.3*c.L,z:.24*c.W,r:0},{t:'X',x:-.34*c.L,z:-.22*c.W,r:0},{t:'v',x:-.38*c.L,z:.24*c.W,r:0},{t:'w',x:-.38*c.L,z:-.05*c.W,r:0}],
+  extra(M,c){const {L,W,y0,hullTop,dark,metal}=c;for(let i=0;i<5;i++)box(M,.47*L,y0+.3+i*.22,0,.06,.16,W*.6,shade(dark,1.2));   // spare track links on the nose plate
+   for(const sg of [-1,1])cylX(M,-.4*L,hullTop+.08,sg*W*.36,.8*L,.04,6,metal);}},                                             // tow cables
+ // ---- tier 4: Hailstorm - twin guns that fill the sky with flak (Flakpanzer Gepard) ----
+ L4a:{base:10,L:7.7,W:3.7,ht:1.75,rw:7,wr:.34,gl:.22,cap:22,
+  tur:()=>TT('aa',2.4,2.8,1.35,{len:3.2,r:.035},{ext:1}),
+  load:c=>[{t:'n',x:-.06*c.L,z:0,r:0},{t:'2',x:-.38*c.L,z:.26*c.W,r:0},{t:'2',x:-.38*c.L,z:-.26*c.W,r:0},{t:'y',x:.3*c.L,z:.2*c.W,r:0},{t:'s',x:.3*c.L,z:-.2*c.W,r:0},{t:'v',x:.22*c.L,z:0,r:0}]},
+ // ---- tier 4: Longreach - a 155 mm self-propelled howitzer (M109) ----
+ L4b:{base:4,L:6.8,W:3.15,ht:1.8,rw:7,wr:.3,gl:.2,gn:.25,casemate:0,cap:32,
+  tur:()=>TT('spg',2.9,3.3,1.25,{len:6.1,r:.1}),
+  load:c=>[{t:'q',x:-.12*c.L,z:0,r:0},{t:'X',x:.32*c.L,z:.24*c.W,r:0},{t:'Y',x:.32*c.L,z:-.22*c.W,r:0},{t:'s',x:-.42*c.L,z:.28*c.W,r:0},{t:'v',x:-.42*c.L,z:-.28*c.W,r:0}],
+  extra(M,c){const {L,W,y0,dark}=c;for(const sg of [-1,1])box(M,-.5*L-.15,y0-.35,sg*W*.3,.3,.7,.25,dark);}},                // recoil spades at the back
+ // ---- tier 4: Monolith - a super-heavy tank with armour like a bunker (Maus) ----
+ L4c:{base:5,L:9.0,W:3.67,ht:2.05,rw:12,wr:.27,skirt:1,gl:.22,gn:.18,cap:28,
+  tur:()=>TT('maus',3.2,4.0,1.35,{len:6.5,r:.1}),
+  load:c=>[{t:'q',x:-.06*c.L,z:0,r:0},{t:'s',x:.34*c.L,z:.24*c.W,r:0},{t:'X',x:-.36*c.L,z:-.24*c.W,r:0},{t:'v',x:-.38*c.L,z:.26*c.W,r:0},{t:'w',x:.34*c.L,z:-.22*c.W,r:0}]},
+ // ---- tier 4: Vanguard - a modern main battle tank (M1 Abrams) ----
+ L4d:{base:11,L:7.93,W:3.66,ht:1.6,rw:7,wr:.32,skirt:1,gl:.33,gn:.12,cap:22,
+  tur:()=>TT('flat',3.4,4.6,.85,{len:5.3,r:.08}),
+  load:c=>[{t:'p',x:-.06*c.L,z:0,r:0},{t:'X',x:-.38*c.L,z:.24*c.W,r:0},{t:'s',x:.36*c.L,z:.22*c.W,r:0},{t:'s',x:-.38*c.L,z:-.24*c.W,r:0},{t:'v',x:.36*c.L,z:-.22*c.W,r:0},{t:'w',x:-.44*c.L,z:0,r:0}],
+  extra(M,c){const {L,W,hullTop,dark}=c;box(M,-.47*L,hullTop-.6,0,.08,.5,W*.6,dark);for(let k=0;k<6;k++)box(M,-.475*L,hullTop-.58+k*.08,0,.04,.03,W*.58,shade(dark,1.4));}},   // the turbine's exhaust grille
+ // ---- tier 5: Kodiak - reactive armour, smoke and a 125 mm gun (T-90) ----
+ L5b:{base:11,L:6.86,W:3.78,ht:1.5,rw:6,wr:.36,skirt:1,gl:.3,gn:.1,cap:26,
+  tur:()=>TT('dome',2.9,3.2,.82,{len:6.0,r:.08}),
+  load:c=>[{t:'p',x:-.04*c.L,z:0,r:0},{t:'z',x:-.38*c.L,z:.24*c.W,r:0},{t:'X',x:-.38*c.L,z:-.24*c.W,r:0},{t:'s',x:.36*c.L,z:-.22*c.W,r:0},{t:'v',x:.36*c.L,z:.22*c.W,r:0},{t:'w',x:-.44*c.L,z:0,r:0}],
+  extra(M,c){const {L,W,y0,H,hullTop,body}=c,g0=.5*L,g1=(.5-.3)*L,y1=y0+H*.1;                              // reactive bricks on the glacis
+   for(let i=0;i<3;i++)for(let j=-3;j<=3;j++){const f=(i+.5)/3,x=g0+(g1-g0)*f,y=y1+(hullTop-y1)*f;box(M,x,y,j*W*.12,.42,.1,W*.11,shade(body,.75));}}},
+ // ---- tier 5: Wolfhound - fast and angular, with skirts and arrowhead armour (Leopard 2) ----
+ L5c:{base:11,L:7.7,W:3.75,ht:1.6,rw:7,wr:.35,skirt:1,gl:.28,gn:.14,cap:22,
+  tur:()=>TT('wedge',3.4,4.0,1.0,{len:6.6,r:.08}),
+  load:c=>[{t:'p',x:-.06*c.L,z:0,r:0},{t:'s',x:.36*c.L,z:.22*c.W,r:0},{t:'s',x:-.38*c.L,z:-.24*c.W,r:0},{t:'X',x:-.38*c.L,z:.24*c.W,r:0},{t:'v',x:.36*c.L,z:-.22*c.W,r:0},{t:'w',x:-.44*c.L,z:0,r:0}]},
+ // ---- tier 6: Citadel - five turrets on one hull, a land battleship (T-35, scaled up) ----
+ L6a:{base:8,L:16,W:4.6,ht:2.45,rw:10,wr:.42,skirt:1,gl:.18,gn:.2,mg:5,cap:60,
+  tur:(m,d)=>d.gi>=3?TT('cast',3.6,4.4,1.5,{len:6.0,r:.1}):d.gi===1?TT('small',2.4,2.4,1.1,{len:3.6,r:.065}):TT('small',1.9,1.9,.95,{len:2.6,r:.05}),
+  load:c=>{const L=c.L,W=c.W;return [{t:'q',x:-.02*L,z:0,r:0},{t:'o',x:.27*L,z:-.18*W,r:0},{t:'o',x:-.3*L,z:.18*W,r:0},{t:'n',x:.24*L,z:.22*W,r:0},{t:'n',x:-.26*L,z:-.22*W,r:0},
+   {t:'X',x:.42*L,z:0,r:0},{t:'X',x:-.44*L,z:0,r:0},{t:'s',x:.12*L,z:.34*W,r:0},{t:'s',x:-.14*L,z:-.34*W,r:0},{t:'v',x:-.44*L,z:.3*W,r:0}];}},
+ // ---- tier 6: Behemoth - a twin-gun land cruiser, the heaviest thing on tracks (Landkreuzer P.1000 Ratte) ----
+ L6b:{base:13,L:28,W:12,ht:6.4,yb:3.8,s:2,ms:1.4,giant:1,gl:.16,gn:.2,mg:4,cap:96,
+  tur:(m,d)=>d.gi>=3?TT('giant',9,12,3.6,{len:14,r:.2},{zs:[-1.3,1.3],q:1}):TT('box',4.2,5.2,2.0,{len:6.5,r:.1}),
+  load:c=>{const L=c.L,W=c.W;return [{t:'q',x:.1*L,z:0,r:0},{t:'o',x:-.3*L,z:0,r:0},
+   ...[[.4,.36],[.4,-.36],[-.12,.4],[-.12,-.4]].map(([x,z])=>({t:'y',x:x*L,z:z*W,r:0})),{t:'2',x:-.44*L,z:.3*W,r:0},{t:'2',x:-.44*L,z:-.3*W,r:0},
+   {t:'z',x:.3*L,z:.3*W,r:0},{t:'z',x:.3*L,z:-.3*W,r:0},{t:'3',x:-.2*L,z:.32*W,r:0},{t:'3',x:-.2*L,z:-.32*W,r:0},{t:'X',x:.44*L,z:0,r:0},{t:'X',x:-.48*L,z:0,r:0},
+   {t:'x',x:-.4*L,z:0,r:0},{t:'w',x:.16*L,z:.38*W,r:0},{t:'v',x:.22*L,z:-.4*W,r:0}];}},
+ // ---- tier 7: Armored Titan - a railgun on a 42 m hull (Landkreuzer P.1500 Monster) ----
+ I3:{base:13,L:60,W:8,ht:5.6,yb:2.4,s:2.4,ms:1.6,giant:1,rail:1,gl:.1,gn:.2,mg:1,cap:220,tur:()=>TT('rail',7.5,34,11,{len:46,r:1.05},{q:1}),load:c=>[{t:'r',x:-.02*c.L,z:0,r:0}],extra:(M,o)=>railKit(M,o)},
+ L7:{base:13,L:42,W:18,ht:8,yb:5.4,s:2.2,ms:1.6,giant:1,gl:.15,gn:.2,mg:4,cap:150,
+  tur:(m,d)=>d.gi>=4?TT('giant',13,16,6,{len:34,r:.72},{q:1}):TT('giant',6,7.5,2.6,{len:9,r:.15},{q:.7}),
+  load:c=>{const L=c.L,W=c.W;return [{t:'r',x:.12*L,z:0,r:0},
+   ...[[.42,.36],[.42,-.36],[-.06,.4],[-.06,-.4]].map(([x,z])=>({t:'y',x:x*L,z:z*W,r:0})),...[[.3,.36],[.3,-.36],[-.3,.38],[-.3,-.38]].map(([x,z])=>({t:'2',x:x*L,z:z*W,r:0})),
+   {t:'z',x:.44*L,z:.2*W,r:0},{t:'z',x:.44*L,z:-.2*W,r:0},{t:'3',x:-.48*L,z:.3*W,r:0},{t:'3',x:-.48*L,z:-.3*W,r:0},
+   ...[[.47,0],[-.2,.38],[-.2,-.38],[-.49,0]].map(([x,z])=>({t:'X',x:x*L,z:z*W,r:0})),{t:'x',x:-.12*L,z:.3*W,r:0},{t:'w',x:-.12*L,z:-.3*W,r:0},{t:'v',x:.2*L,z:.4*W,r:0}];}}
+});
+
+function tankMesh(spec){
+ const c=pick(spec,'chassis'),tu=spec.p.turret,gn=pick(spec,'gun'),ar=spec.p.armour,sd=spec.p.second,rn=spec.p.running,en=spec.p.engine,pal=(spec.p.paint===0?(tkPal(spec)||SVC_PAL.tank):PAINTS[spec.p.paint]);
+ const M=mesh(),L=c.L,W=c.W,H=c.H,s=c.ds||L/7.2;
+ const body=pal.top,dark=shade(pal.top,.55),light=shade(pal.top,1.18),track=[.07,.07,.08],metal=[.17,.18,.19],acc=pal.accent;
+ const y0=c.yb||(rn===0?.74:.9)*s,hw=W*.43,hullTop=y0+H*.62;
+ const lk=c.d&&!c.giant&&rn===0&&TLOOK[spec.node],tkG=lk?tkGear(M,c,lk.g,{body,dark,metal}):null;
+ if(lk)tkHull(M,c,lk,{ht:hullTop,G:tkG,body,dark,metal});
+ // ---- running gear: shaped track loop, individual animated wheels and toothed sprockets ----
+ if(!c.giant&&!lk)for(const sg of [-1,1]){
+  const zc=sg*(W/2-.30*s), trackZ=zc;
+  if(rn===0){
+   // wide tracks (v1.8): a continuous band wrapped round the drive sprocket, the idler and six dual road wheels, with a grouser on every
+   // shoe and guide horns running between the wheel pairs; return rollers under the top run and a fender over it
+   const tw=c.tw||.66*s,zt=sg*(W/2-tw/2),T_=.08*s,rr=c.wr||.40*s,wy=rr+T_,sprR=.40*s,fx=.49*L,fy=.66*s,idR=.36*s,bx=-.49*L,by=.58*s;
+   const roadX=[],nW=c.rw||6;for(let i=0;i<nW;i++)roadX.push(-.37*L+i*L*.74/(nW-1));
+   const pts=[];const ring=(cx,cy,r,n)=>{for(let k=0;k<n;k++){const a=k/n*6.2832;pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r]);}};
+   ring(fx,fy,sprR+T_,28);ring(bx,by,idR+T_,28);for(const x of roadX)ring(x,wy,rr+T_,20);
+   // the loop is the convex hull of the wheels (outer face of the band); then it is resampled evenly for the shoes
+   pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+   const cr2=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],hi=[];
+   for(const p of pts){while(lo.length>1&&cr2(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p);}
+   for(let k=pts.length-1;k>=0;k--){const p=pts[k];while(hi.length>1&&cr2(hi[hi.length-2],hi[hi.length-1],p)<=0)hi.pop();hi.push(p);}
+   const loop=lo.slice(0,-1).concat(hi.slice(0,-1)),nL=loop.length;
+   const z0=zt-tw/2,z1=zt+tw/2,band=[.09,.09,.10],shoe=[.16,.16,.15],horn=[.24,.25,.25];
+   const nrmAt=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [dy/l,-dx/l];};   // outward (the hull runs counter-clockwise)
+   for(let k=0;k<nL;k++){const a=loop[k],b=loop[(k+1)%nL],n=nrmAt(a,b),ai=[a[0]-n[0]*T_,a[1]-n[1]*T_],bi=[b[0]-n[0]*T_,b[1]-n[1]*T_];
+    quad(M,[a[0],a[1],z0],[b[0],b[1],z0],[b[0],b[1],z1],[a[0],a[1],z1],band,0);
+    quad(M,[ai[0],ai[1],z0],[bi[0],bi[1],z0],[bi[0],bi[1],z1],[ai[0],ai[1],z1],band,0);
+    for(const z of [z0,z1])quad(M,[a[0],a[1],z],[b[0],b[1],z],[bi[0],bi[1],z],[ai[0],ai[1],z],band,0);}
+   // shoes: a grouser bar across the outside of every link and a guide horn on the inside
+   const per=[0];for(let k=0;k<nL;k++){const a=loop[k],b=loop[(k+1)%nL];per.push(per[k]+Math.hypot(b[0]-a[0],b[1]-a[1]));}
+   const P=per[nL],nS=Math.round(P/(.21*s));
+   const obox=(cx,cy,ux,uy,a,b,w,zc,col)=>{const nx=-uy,ny=ux,c=[[-a,-b],[a,-b],[a,b],[-a,b]].map(([p,q])=>[cx+ux*p+nx*q,cy+uy*p+ny*q]);
+    for(const z of [zc-w,zc+w])quad(M,[c[0][0],c[0][1],z],[c[1][0],c[1][1],z],[c[2][0],c[2][1],z],[c[3][0],c[3][1],z],col,0);
+    for(let e=0;e<4;e++){const p=c[e],q=c[(e+1)%4];quad(M,[p[0],p[1],zc-w],[q[0],q[1],zc-w],[q[0],q[1],zc+w],[p[0],p[1],zc+w],col,0);}};
+   const runs=[[],[]],still=[],midY=(fy+by)/2;                  // v4.9 the straight top and bottom runs are moving parts: the track runs
+   for(let q=0;q<nS;q++){const d=q/nS*P;let k=0;while(per[k+1]<d)k++;const a=loop[k],b=loop[(k+1)%nL],f=(d-per[k])/((per[k+1]-per[k])||1),x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f;
+    const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l,flat=Math.abs(uy)<.3&&x>bx+idR*.6&&x<fx-sprR*.6;
+    (flat?runs[y>midY?0:1]:still).push([x,y,ux,uy]);}
+   const shoes=R=>{for(const [x,y,ux,uy] of R){const n=[uy,-ux];
+    obox(x+n[0]*.025*s,y+n[1]*.025*s,ux,uy,.05*s,.03*s,tw*.52,zt,shoe);
+    obox(x-n[0]*(T_+.06*s),y-n[1]*(T_+.06*s),ux,uy,.05*s,.06*s,.05*s,zt,horn);}};
+   shoes(still);runs.forEach((R,ri)=>{if(R.length&&M.parts.length<MAX_PARTS-14)part(M,{kind:'tread',dir:ri?-1:1,r:P/nS,pivot:[0,0,zt]},()=>shoes(R));else shoes(R);});
+   // wheels: dual road wheels (a rubber tyre, a dished disc and a hub on each), a toothed sprocket, a dual idler
+   const roll=(x,y,r,kind)=>part(M,{kind:'wheel',pivot:[x,y,zt],axis:[0,0,1],r},()=>{
+    for(const dz of [-.19*s,.19*s]){const zc=zt+dz;
+     cylZ(M,x,y,zc-.11*s,.22*s,r,16,track);cylZ(M,x,y,zc-.115*s,.23*s,r*.8,16,metal);
+     cylZ(M,x,y,zc+(dz*sg>0?.115*s:-.125*s),.01*s,r*.34,10,HUB);}
+    for(let k=0;k<6;k++){const a=k*Math.PI/3;box(M,x+Math.cos(a)*r*.52,y+Math.sin(a)*r*.52-.03*s,zt+sg*.31*s,.06*s,.06*s,.02*s,acc);}
+    if(kind==='drive')for(const dz of [-.19*s,.19*s])for(let k=0;k<14;k++){const a=k*Math.PI/7;box(M,x+Math.cos(a)*r*1.0,y+Math.sin(a)*r*1.0-.05*s,zt+dz,.11*s,.1*s,.2*s,metal);}
+   });
+   for(const x of roadX)roll(x,wy,rr,'road');
+   roll(fx,fy,sprR,'drive');roll(bx,by,idR,'idler');
+   const topY=Math.max(fy+sprR,by+idR);
+   for(let i=0;i<3;i++)cylZ(M,-.24*L+i*.24*L,topY-.1*s,zt-.2*s,.4*s,.1*s,10,metal);              // return rollers
+   for(const x of roadX)box(M,x-.18*s,wy-.04*s,zt-sg*.42*s,.5*s,.12*s,.12*s,dark);                    // suspension arms
+   box(M,0,topY+T_+.02*s,zt,L*.96,.06*s,tw+.12*s,shade(body,.8));                                   // fender over the top run
+   box(M,0,topY+T_-.12*s,sg*(W/2+.03*s),L*.9,.2*s,.06*s,dark);                                        // fender lip
+   for(const x of [.47*L,-.47*L])box(M,x,topY-.25*s,zt,.05*s,.35*s,tw,[.1,.1,.1]);                    // mud flaps
+  }else{
+   const nA=c.ax||3,wr=c.wr||.62*s;for(let i=0;i<nA;i++){
+    const x=nA===3?-.3*L+i*.3*L:-.36*L+i*.72*L/(nA-1);
+    part(M,{kind:'wheel',pivot:[x,wr,zc],axis:[0,0,1],r:wr},()=>{
+     cylZ(M,x,wr,zc-.34*s,wr,wr,12,track);
+     cylZ(M,x,wr,zc-.36*s,.66*s,.30*s,12,metal);
+     box(M,x,wr-.06*s,zc+sg*.38*s,wr,.12*s,.05*s,HUB);
+    });
+   }
+   box(M,0,1.2*s,zc,L*.9,.1*s,.9*s,shade(body,.8));
+  }
+ }
+ if(c.skirt&&!lk)for(const sg of [-1,1]){const wr=c.wr||.4*s;box(M,0,wr*1.15,sg*(W/2+.03),L*.94,y0+H*.3-wr*1.15,.07,shade(body,.82));}   // side skirts over the tracks
+ if(!lk&&!c.rail){
+ // ---- hull ----
+ const gT=(.5-(c.gl??.25))*L,gN=c.gn??.12;
+ box(M,(gT-.45*L)/2,y0,0,gT+.45*L,H*.62,W*.86,body);
+ slopePlate(M,.5*L,y0+H*gN,gT,hullTop,hw,light,body);
+ box(M,(gT+.5*L)/2,y0,0,.5*L-gT,H*gN+.01,W*.86,body);box(M,.5*L-.04*s,y0,0,.08*s,H*gN+.02,W*.86,dark);
+ slopePlate(M,-.46*L,y0+H*.2,-.46*L,y0,0,body);
+ box(M,(gT-.45*L)/2,hullTop,0,gT+.45*L,.05,W*.86,shade(body,.85));                  // deck plate
+ for(let i=0;i<3;i++)box(M,-.34*L-i*.5*s,hullTop+.05,0,.4*s,.12*s,W*.5,dark);   // engine louvres
+ // Bevelled glacis overlays, side stowage and maintenance details.
+ if(!c.d)wedge(M,.30*L,y0+H*.30,0,L*.28,H*.25,W*.82,-.22*L,light);
+ for(const sg of [-1,1]){
+  box(M,-.20*L,hullTop*.72,sg*(W*.47),L*.58,.42*s,.10*s,dark);
+  for(let i=0;i<4;i++){
+   const x=-.36*L+i*.20*L;
+   box(M,x,hullTop*.88,sg*(W*.49),.15*L,.30*s,.16*s,light);
+   box(M,x,hullTop*.88+.30*s,sg*(W*.49),.12*L,.035*s,.17*s,dark);
+  }
+  for(let i=0;i<3;i++)box(M,-.30*L+i*.18*L,hullTop+.09,sg*W*.27,.10*s,.04*s,.08*s,metal);
+  box(M,.46*L,y0+H*.32,sg*W*.32,.28*s,.08*s,.32*s,dark);
+  box(M,.46*L,y0+H*.36,sg*W*.32,.15*s,.10*s,.18*s,LAMP,7);
+ }
+ box(M,.30*L,hullTop+.08,0,.50*s,.07*s,.42*s,light);
+ box(M,.30*L,hullTop+.13,0,.32*s,.035*s,.27*s,dark);
+ for(let i=0;i<5;i++)box(M,-.40*L+i*.07*L,hullTop+.13,0,.035*s,.035*s,W*.36,metal);
+ for(const sg of [-1,1]){
+  cylZ(M,.48*L,y0+.18*s,sg*(W*.34),.18*s,.07*s,10,metal);
+  cylZ(M,-.49*L,y0+.18*s,sg*(W*.34),.18*s,.07*s,10,metal);
+ }
+ if(c.name==='Behemoth'){                                    // v3.2: the heaviest thing on tracks gets its own look
+  const plate=shade(body,.78),bolt=shade(body,.5);
+  for(const sg of [-1,1]){
+   box(M,-.02*L,y0+.15*s,sg*(W/2+.04*s),L*.94,H*.42,.18*s,plate);                     // armoured skirts over the tracks
+   for(let i=0;i<7;i++){box(M,-.42*L+i*.14*L,y0+.15*s,sg*(W/2+.14*s),.12*L,H*.4,.06*s,shade(body,.7+.06*(i%2)));
+    for(const yy of [.25,.55])box(M,-.42*L+i*.14*L,y0+.15*s+H*yy,sg*(W/2+.18*s),.08*s,.08*s,.04*s,bolt);}
+   cylY(M,-.40*L,hullTop,sg*W*.3,.22*s,1.8*s,10,metal);cylY(M,-.40*L,hullTop+1.8*s,sg*W*.3,.28*s,.12*s,10,[.05,.05,.05]);   // exhaust stacks
+   box(M,.06*L,hullTop+.05,sg*W*.36,.9*s,.55*s,.7*s,plate);                              // sponson housings
+  }
+  box(M,-.31*L,hullTop,0,.26*L,.7*s,W*.62,plate);box(M,-.31*L,hullTop+.7*s,0,.24*L,.06*s,W*.58,dark);   // raised engine deck
+  wedge(M,.52*L,y0-.1*s,0,.12*L,H*.5,W*.95,.06*L,metal);                                 // the ram
+  for(let i=0;i<5;i++)box(M,.545*L,y0+i*H*.09,0,.03*L,.05*s,W*.9,dark);
+ }
+ if(en===1)box(M,-.47*L,hullTop,0,.5*s,.7*s,W*.4,metal);                  // turbine exhaust
+ if(en===2)box(M,-.30*L,hullTop+.1,W*.28,L*.12,.3*s,W*.2,[.2,.3,.25]);   // battery pack
+ for(const z of [-.34,.34])box(M,.46*L,y0+H*.3,z*W,.2*s,.22*s,.3*s,LAMP,7);          // headlamps
+ }
+ // ---- turrets, guns, launchers and sensors: the placed modules (07_vbuild.js) ----
+ const mods=shipLayout(spec),tFR=tankFrame(spec);
+ if(c.casemate){
+  const x=c.casemate===1?.04*L:-.18*L,len=c.casemate===1?L*.5:L*.4,h=H*.55;
+  box(M,x,hullTop,0,len,h,W*.8,body);
+  slopePlate(M,x+len/2+.18*s,hullTop,x+len/2,hullTop+h,W*.4,light,body);
+  box(M,x,hullTop+h,0,len,.05,W*.8,shade(body,.85));
+ }
+ buildMods(M,mods,{s:c.d?(c.ms||1):s,L,W,H,body,dark,light,metal,tu,casemate:c.casemate||0,yAt:tFR.yAt,tm:0,tur:c.tur||null});
+ const tx=-.04*L,ty=hullTop,topY=hullTop+(c.casemate?H*.55:H*.5+.3*s);
+ // ---- armour kits ----
+ if(ar===1)for(const sg of [-1,1])box(M,0,.5*s,sg*(W/2-.05*s),L*.82,.9*s,.1*s,shade(body,.8));
+ if(ar===2){for(let i=0;i<7;i++)for(const sg of [-1,1])box(M,.15*L-i*.065*L,hullTop+.04,sg*W*.3,.3*s,.18*s,.4*s,shade(body,.7));
+  for(const sg of [-1,1])for(let i=0;i<3;i++)box(M,.02*L+(i-1)*.9*s,hullTop*.8,sg*W*.47,.8*s,.7*s,.14*s,shade(body,.7));}
+ if(ar===3){for(const [dx,dz,sx,sz] of [[-.35*L,0,.1,W*.7],[.3*L,-.25*W,.2*L,.1],[.3*L,.25*W,.2*L,.1],[-.35*L+.4*s,0,.1,W*.7]])box(M,tx+dx*.6,topY-.35*s,dz,Math.max(.12,sx),.12,Math.max(.12,sz),dark);
+  for(let i=-3;i<=3;i++)cylY(M,tx-.45*L+.1*s,hullTop,i*W*.1,.04*s,.55*s+(topY-hullTop),4,dark);}
+ if(ar===4){for(const sg of [-1,1])box(M,.1*L,y0+.05,sg*W*.46,L*.5,H*.5,.2*s,shade(body,.9));}
+ // ---- details: antenna, stripe ----
+ cylY(M,-.42*L,hullTop,W*.34,.03*s,3*s,4,dark);part(M,{kind:'blink',pivot:[-.42*L,hullTop+3*s+.06,W*.34],freq:.7,phase:0,duty:.5},()=>box(M,-.42*L,hullTop+3*s,W*.34,.12,.12,.12,LAMP,7));
+ box(M,.12*L,hullTop+.02,0,L*.18,.04,W*.26,acc);
+ if(!lk&&!c.rail){
+ // stowage: fenders over the tracks, jerry cans and a rolled tow cable on the engine deck
+ for(const sg of [-1,1]){
+  box(M,.43*L,y0+H*.55,sg*(W/2-.08*s),L*.16,.05*s,.5*s,shade(body,.85));box(M,-.43*L,y0+H*.5,sg*(W/2-.08*s),L*.14,.05*s,.5*s,shade(body,.85));
+  for(let i=0;i<2;i++)box(M,-.36*L+i*.12*s*1.4,hullTop+.04,sg*W*.36,.16*s,.34*s,.2*s,[.28,.33,.2]);
+ }
+ cylZ(M,-.30*L,hullTop+.1*s,-W*.2,W*.4,.12*s,8,[.45,.4,.3]);
+ }
+ if(c.giant&&!c.rail)titanKit(M,spec,{L,W,H,s,y0,hullTop,body,dark,light,metal,track});
+ if(c.extra)c.extra(M,{L,W,H,s,y0,hullTop,body,dark,light,metal,acc});
+ if(lk&&lk.camo&&spec.p.paint===0)tkCamo(M,body,lk.camo);
+ return M;
+}
+
+// ---------- building any type ----------
+// tanks are drawn and handled 1.45x their builder size: the builder keeps its own metres (so every build code still works) and the
+// mesh, its moving parts, the weapon mounts and the handling footprint are all scaled up together here
+const TANK_K=1.45;
+function scaleMesh(M,k){
+ for(let i=0;i<M.P.length;i++)M.P[i]*=k;
+ for(const d of M.parts){if(Array.isArray(d.bz))d.bz=d.bz.map(v=>v*k);if(Array.isArray(d.by2))d.by2=d.by2.map(v=>v*k);if(d.pivot)d.pivot=d.pivot.map(v=>v*k);if(typeof d.r==='number')d.r*=k;if(typeof d.bore==='number')d.bore*=k;if(typeof d.rec==='number')d.rec*=k;}
+ return M;
+}
+function tankStatsBig(spec){const S=tankStats(spec);for(const k of ['length','beam','radius','camDist','camH'])S[k]*=TANK_K;S.camDist+=6;return S;}
+// v3.8 every tier is 1.75x bigger than the one before. A tier 1 tank is 7 m long, a ship 10 m, a plane 8 m; tier 7 is 27.7x that
+// (a 194 m Armored Titan, a 277 m Flagship, a 222 m Sky Fortress). The model, its stats, its weapon mounts and its gear all scale together.
+const TIER_GROW=1.75,T1_LEN={ship:10,tank:7,plane:8},BASE_STATS={ship:shipStats,tank:tankStatsBig,plane:planeStats};
+function sizeTierOf(spec){try{if(spec&&spec.node&&typeof NODE!=='undefined'&&NODE.has(spec.node))return NODE.get(spec.node).t;return typeof specTier==='function'?specTier(spec):1;}catch(e){return 1;}}
+function sizeK(spec,natLen){if(!spec||!T1_LEN[spec.type]||!(natLen>0))return 1;if(spec.type==='tank'){const tl=tankTargetLen(spec);if(tl)return tl/natLen;const k=1/TANK_K,len=natLen*k;return len>45&&spec.node!=='I3'?k*45/len:k;}if(spec.type==='ship'){const tl=shipTargetLen(spec);if(tl)return tl/natLen;const D=spec.node&&typeof SHIP_DES!=='undefined'&&SHIP_DES[spec.node];return D&&D.cls==='dd'?1.3:D&&(D.cls==='ca'||D.cls==='ff')?1.2:1;}if(spec.type==='plane'&&airKit(spec))return 1;return T1_LEN[spec.type]*Math.pow(TIER_GROW,sizeTierOf(spec)-1)/natLen;}
+const sizeKOf=spec=>sizeK(spec,BASE_STATS[spec.type](spec).length);
+function sizedStats(spec){const S=BASE_STATS[spec.type](spec),k=sizeK(spec,S.length);for(const key of ['length','beam','radius','camDist','camH','gearH'])if(typeof S[key]==='number')S[key]*=k;S.sizeK=k;if(spec.type==='ship'&&spec.node&&SHIP_DES[spec.node]&&SHIP_DES[spec.node].cls==='dd'){S.cruise*=1.25;S.flank*=1.25;}   // v4.9 destroyers are the fast ones
+ if(spec.type==='ship'){S.camDist=Math.max(S.camDist,40);S.camH=Math.max(S.camH,6);}else{S.camDist=Math.max(S.camDist,14);}return S;}
+const STATS={ship:sizedStats,tank:sizedStats,plane:sizedStats},MESHES={ship:spec=>scaleMesh(shipMesh(spec),sizeKOf(spec)),tank:spec=>scaleMesh(tankLights(tankMesh(spec)),TANK_K*sizeKOf(spec)),plane:spec=>scaleMesh(planeCamo(planeMesh(spec),spec),sizeKOf(spec))};
+// v5.8 TT2 dress: every TT2 vehicle glows TT2 cyan along parts of its own model (nothing added that could float free): a ship's sheer line,
+// a hover tank's skirt, an aircraft's engines and wingtips. The colour channel's part 7 makes a surface self-lit (unit shader).
+function tt2Dress(M,spec){
+ if(!spec||!spec.tt2||!M||!M.P||!M.C)return M;
+ const P=M.P,C=M.C,n=P.length/3,CY=[.44,.46,.48];   // v6.3 realistic: a light grey line, not a glow
+ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,zm=0;
+ for(let i=0;i<n;i++){const x=P[i*3],y=P[i*3+1],z=Math.abs(P[i*3+2]);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z>zm)zm=z;}
+ const glow=i=>{C[i*4]=CY[0];C[i*4+1]=CY[1];C[i*4+2]=CY[2];C[i*4+3]=0;};
+ if(spec.type==='ship'){const B=2,nb=Math.ceil((x1-x0)/B)+1,zb=new Float32Array(nb);
+  for(let i=0;i<n;i++){const y=P[i*3+1];if(y<.4)continue;const k=Math.floor((P[i*3]-x0)/B),z=Math.abs(P[i*3+2]);if(z>zb[k])zb[k]=z;}
+  const N=M.N,side=i=>!N||Math.abs(N[i*3+1])<.45,yb=new Float32Array(nb).fill(-1e9);
+  for(let i=0;i<n;i++){const y=P[i*3+1];if(y<.4||!side(i))continue;const k=Math.floor((P[i*3]-x0)/B);if(Math.abs(P[i*3+2])>=zb[k]-.12&&y>yb[k])yb[k]=y;}
+  for(let i=0;i<n;i++){const y=P[i*3+1];if(y<.4||!side(i))continue;const k=Math.floor((P[i*3]-x0)/B);if(Math.abs(P[i*3+2])>=zb[k]-.12&&zb[k]>zm*.5&&y>yb[k]-.9)glow(i);}}   // a thin band along the top of the hull sides only
+ else if(spec.type==='tank'){}
+ else{const L=x1-x0;for(let i=0;i<n;i++){const k=i*4;if(C[k+3]<6.5){const l=C[k]*.3+C[k+1]*.59+C[k+2]*.11;C[k]=.13+l*.55;C[k+1]=.14+l*.6;C[k+2]=.17+l*.7;}}}   // TT2 graphite (v6.3: no glowing engines - realistic)
+ return M;
+}
+// v5.9 TT2 hover tanks: the base tank's upper hull, turret and gun stay (they aim and fire); everything below the hull top - tracks, road
+// wheels, skirts - is replaced by a hover body: an armoured wedge on four thruster pods with a glowing skirt, plus the kit its role calls for
+// (from the name: R railgun, M missile pods, S shield emitter, D drone deck, H energy AA cannons).
+function hoverTank(M,spec){
+ if(!spec||!spec.tt2||spec.type!=='tank'||!M||!M.P)return M;
+ const P=M.P,n=P.length/3;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,zm=0;
+ for(let i=0;i<n;i++){if(M.G[i])continue;const x=P[i*3],y=P[i*3+1],z=Math.abs(P[i*3+2]);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z>zm)zm=z;}   // the rigid hull only: a long gun must not stretch the body
+ for(let i=0;i<n;i++){const k=i*4;if(M.C[k+3]>6.5)continue;const l=(M.C[k]*.3+M.C[k+1]*.59+M.C[k+2]*.11);M.C[k]=.12+l*.55;M.C[k+1]=.13+l*.6;M.C[k+2]=.15+l*.7;}   // TT2 graphite over the old camouflage
+ const tur=M.parts.find(d=>d.kind==='turret'),ty=tur?tur.pivot[1]:y0+(y1-y0)*.45,cut=y0+(ty-y0)*.62;
+ const moving=new Set(M.parts.map((d,i)=>d.kind==='wheel'||d.kind==='tread'?i+1:0).filter(Boolean));
+ // drop every triangle of the running gear: wheel and track groups, and anything that sits wholly below the cut
+ const keep=[];for(let t=0;t<n;t+=3){const g=M.G[t];const low=Math.max(P[t*3+1],P[t*3+4],P[t*3+7])<cut;if(!moving.has(g)&&!low)keep.push(t);}
+ const nP=[],nN=[],nC=[],nG=[];for(const t of keep)for(let k=0;k<3;k++){const v=t+k;nP.push(P[v*3],P[v*3+1],P[v*3+2]);nN.push(M.N[v*3],M.N[v*3+1],M.N[v*3+2]);nC.push(M.C[v*4],M.C[v*4+1],M.C[v*4+2],M.C[v*4+3]);nG.push(M.G[v]);}
+ M.P=nP;M.N=nN;M.C=nC;M.G=nG;M.grp=0;
+ const L=x1-x0,W=zm*2,xm=(x0+x1)/2,H=cut-y0,top=[.22,.24,.27],dk=[.13,.14,.16],CY=[.07,.07,.08],role=(String(spec.tt2).split('-')[1]||'').replace(/^[A-Z]\d/,'')+String(spec.tt2).split('-')[0];
+ const yb=y0+H*.35;                                                          // the hover body floats: its belly is a third of the way up
+ box(M,xm-L*.04,yb,0,L*.86,cut-yb+.15,W*.96,top);                             // the armoured body, up to the hull it carries
+ wedge(M,x1-L*.09,yb,0,L*.16,cut-yb+.15,W*.9,-L*.1,top);                       // a sloped glacis at the nose
+ box(M,xm,yb-.12,0,L*.9,.14,W*.9,CY,0);                                        // the glowing skirt
+ for(const sx of [-1,1])for(const sz of [-1,1]){const px=xm+sx*L*.36,pz=sz*W*.5;cylY(M,px,yb-.25,pz,W*.13,cut-yb,12,dk);cylY(M,px,yb-.32,pz,W*.11,.1,12,CY,0);}   // thruster pods
+ for(const sz of [-1,1])box(M,xm-L*.05,cut-H*.15,sz*W*.49,L*.7,H*.3,.12,dk);   // armour fins along the sides
+ const deckY=cut+.1,rx=x0+L*.2;
+ if(/M/.test(role))for(const sz of [-1,1]){box(M,rx,deckY,sz*W*.36,L*.22,H*.45,W*.16,dk);for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(M,rx-L*.06+i*L*.06,deckY+H*.45,sz*W*.36+(j-.5)*W*.07,L*.04,.03,W*.05,[.05,.05,.06]);}   // missile pods
+ if(/S/.test(role)){cylY(M,rx,deckY,0,W*.12,H*.3,14,dk);cylY(M,rx,deckY+H*.3,0,W*.14,H*.12,14,CY,0,W*.06);}   // shield emitter
+ if(/D/.test(role)){box(M,rx,deckY,0,L*.26,.12,W*.6,[.16,.17,.19]);for(const sz of [-1,1]){const dx=rx,dz=sz*W*.15;box(M,dx,deckY+.12,dz,L*.06,.12,L*.06,dk);for(const a of [[1,1],[1,-1],[-1,1],[-1,-1]])cylY(M,dx+a[0]*L*.04,deckY+.2,dz+a[1]*L*.04,L*.025,.03,8,[.1,.1,.11]);}}   // drone deck with two drones
+ if(/H/.test(role))for(const sz of [-1,1]){box(M,rx+L*.05,deckY,sz*W*.42,L*.1,H*.35,W*.1,dk);cyl(M,[rx+L*.05,deckY+H*.3,sz*W*.42],[rx+L*.3,deckY+H*.75,sz*W*.42],W*.03,W*.025,8,dk);cyl(M,[rx+L*.28,deckY+H*.72,sz*W*.42],[rx+L*.32,deckY+H*.8,sz*W*.42],W*.04,W*.04,8,CY,0);}   // energy AA cannons
+ return M;
+}

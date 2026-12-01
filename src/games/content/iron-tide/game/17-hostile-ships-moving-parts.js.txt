@@ -1,0 +1,440 @@
+// ---------- hostile ships ----------
+// Out at sea, enemy destroyers appear, hunt the player's ship, circle at gun range and shell it. Sink them to score; lose the hull and the tug comes.
+// They are not part of `units` (the harbour garrisons): they live here, are drawn as the ENEMY kind and are hit by the player's shells in hitFoes().
+const FOE_SPEC=(()=>{const s=defaultSpec('ship');Object.assign(s.p,{hull:3,bridge:2,funnel:2,guns:2,second:1,radar:1,engine:0,armour:1,paint:7});return s;})();
+(function(){                                                         // the ENEMY unit kind: the garage's destroyer in gunmetal, without moving parts
+ const M=shipMesh(FOE_SPEC);M.parts=[];
+ {const top=PAINTS[FOE_SPEC.p.paint].top;                       // the hull paint is repainted in the shader with the faction colour (part id 5)
+  for(let i=0;i<M.C.length;i+=4)if(Math.abs(M.C[i]-top[0])+Math.abs(M.C[i+1]-top[1])+Math.abs(M.C[i+2]-top[2])<.02)M.C[i+3]=5;}
+ addUnitKind(M);                                                  // becomes UNIT.ENEMY (slot 10)
+})();
+const FOE_L=130,FOE_B=15.6;
+const foes=[];let foeT=22,foeSeq=0,foeNow=0,hitFlash=0,foeSmoke=0;
+
+// ---- screen furniture: a flash when we are hit, markers over the enemies, a threat list ----
+const flashEl=document.createElement('div');
+flashEl.style.cssText='position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,40,20,0) 45%,rgba(255,30,10,.55) 100%)';
+const threatEl=document.createElement('div');
+threatEl.className='panel';threatEl.id='threats';threatEl.style.cssText='position:absolute;left:18px;top:140px;min-width:190px;padding:10px 14px;font-size:12px;letter-spacing:.1em;line-height:1.7;display:none;text-transform:uppercase';
+document.getElementById('ui').append(flashEl,threatEl);
+
+// each power fields a different kind of ship: the Dominion's heavy destroyers, the Syndicate's small fast raiders, and peaceful patrol cutters
+const FOE_KIND=[
+ {sc:[.9,1.05],hp:760,speed:12.5,fire:[6,9],ammo:2,turn:.13},     // Compact patrol
+ {sc:[.85,1],  hp:700,speed:12,  fire:[6,9],ammo:2,turn:.13},     // League patrol
+ {sc:[1,1.25], hp:1050,speed:13.5,fire:[5,8],ammo:2,turn:.12},    // Dominion destroyer
+ {sc:[.62,.8], hp:520,speed:16,  fire:[3.6,5.5],ammo:1,turn:.17}  // Syndicate raider
+];
+// ---------- v6.2 AI ships are players in tech-tree ships ----------
+// Every AI warship is crewed like a player's: it sails a real Service Tree ship (TT2 when you are in TT2), within a tier of yours, drawn
+// with that ship's own model and carrying that ship's health, size and speed. One instanced kind is made per ship design the first time it
+// appears (moving parts frozen, muzzle flashes left out).
+const FOE_SHIP_KIND=new Map(),KIND_AIU=new Map();
+function foeShipKind(id){
+ let k=FOE_SHIP_KIND.get(id);if(k!==undefined)return k;
+ try{
+  const spec=nodeSpec(NODE.get(id)),M=MESHES.ship(spec),F=mesh();
+  const drop=new Set(M.parts.map((d,i)=>d.kind==='flash'||d.kind==='ab'?i+1:0).filter(Boolean));
+  // v6.3 turrets turn: every turret becomes a group of its own and its barrels ride in it, locked to the turret
+  const gmap=new Map(),tdefs=[];M.parts.forEach((d,i)=>{if(d.kind==='turret'&&tdefs.length<PART_SLOTS-1){tdefs.push(d);gmap.set(i+1,tdefs.length);}});
+  const root=g=>{let id=g,guard=0;while(id&&!gmap.has(id)&&guard++<6){const d=M.parts[id-1];id=d&&d.parent?d.parent:0;}return gmap.get(id)||0;};
+  for(let v=0;v<M.G.length;v+=3){if(drop.has(M.G[v]))continue;const g=root(M.G[v]);for(let q=v;q<v+3;q++){F.P.push(M.P[q*3],M.P[q*3+1],M.P[q*3+2]);F.N.push(M.N[q*3],M.N[q*3+1],M.N[q*3+2]);F.C.push(M.C[q*4],M.C[q*4+1],M.C[q*4+2],M.C[q*4+3]);F.G.push(g);}}
+  F.parts=tdefs.map(d=>({kind:'aiturret',pivot:d.pivot}));                // so the group of every vertex is uploaded (the turrets turn)
+  const k0=unitList.length;unitList.push([]);k=addUnitKind(F);
+  if(k!==k0){FOE_SHIP_KIND.set(id,null);return null;}
+  {const A=new Float32Array(PART_SLOTS*4),B=new Float32Array(PART_SLOTS*4),C=new Float32Array(PART_SLOTS*4);
+   tdefs.forEach((d,i)=>{const o=(i+1)*4;A[o+3]=d.rest||0;B.set([0,1,0,1],o);C.set([d.pivot[0],d.pivot[1],d.pivot[2],5],o);});KIND_AIU.set(k,[A,B,C]);}
+  UNIT_DRAW_R[k]=UNIT_DRAW_R[UNIT.ENEMY];unitFlags[k]={rad:Math.max(130,vehicleStats(spec).length*.6),roll:0,det:1,lod:-1,lodD:0};   // the roll slot carries the turret bearing
+  extraDrawKinds.push(k);if(solidKinds)solidKinds.splice(solidKinds.length-lodKinds.length,0,k);
+ }catch(e){k=null;}
+ FOE_SHIP_KIND.set(id,k);return k;
+}
+function foeShipNode(){
+ const tt2=!!(VS&&VS.tt2),pt=vehicle?(VS&&VS.tt2&&NODE.has(VS.tt2)?NODE.get(VS.tt2).t:specTier(vehicle)):1;
+ const pool=TREE.sea.filter(n=>!!n.tt2===tt2&&Math.abs(n.t-pt)<=1&&(n.t<7||pt>=7));
+ return pool.length?pool[Math.floor(Math.random()*pool.length)]:null;
+}
+function addFoe(x,z,hd,fid){
+ if(fid===undefined)fid=2;
+ const K=FOE_KIND[fid],F=FACTIONS[fid],sc=K.sc[0]+Math.random()*(K.sc[1]-K.sc[0]),hp=(K.hp+Math.random()*300)*2.5*(F.rel<0?(1+game.kills*.08)*ladFoe().hp:1);
+ foes.push({id:foeSeq++,x,y:.5,z,hd,v:0,scale:sc,hp,hp0:hp,L:FOE_L*sc,B:FOE_B*sc,side:Math.random()<.5?1:-1,fireT:7+Math.random()*4,dead:false,sinkT:0,fid,rel:F.rel,angry:false,K,wanderT:0,wander:0});
+ const f=foes[foes.length-1],n=foeShipNode();
+ if(n){const kd=foeShipKind(n.id);if(kd!==null&&kd!==undefined){const st=vehicleStats(nodeSpec(n));
+  f.kind=kd;f.node=n.id;f.vname=n.name;f.L=st.length;f.B=st.beam;f.scale=f.L/FOE_L;
+  f.hp=f.hp0=st.hp*HP_PER*(F.rel<0?ladFoe().hp:1);f.K={...K,speed:Math.max(8,Math.min(st.cruise*.85,K.speed*2.2))};f.fp=st.firepower;}}
+ return f;
+}
+const foeHostile=f=>facRel(FACTIONS[f.fid])<0||f.angry;
+function provoke(f){
+ if(f.rel>=0&&!f.angry&&!f.dead){careerProvoke(f);f.angry=true;f.fireT=2;toast('You fired on a '+FACTIONS[f.fid].name+' ship - it is returning fire!',4500);}
+}
+function nearestPortDist(x,z){let d=1e9;for(const p of T.portsIn(x-2600,z-2600,x+2600,z+2600))d=Math.min(d,Math.hypot(p.x-x,p.z-z));return d;}
+function trySpawnPatrol(){
+ const e=player,F=factionAt(e.x,e.z);if(facRel(F)<0)return false;
+ for(let i=0;i<10;i++){
+  const a=Math.random()*6.2832,d=1800+Math.random()*1400,x=e.x+Math.cos(a)*d,z=e.z+Math.sin(a)*d;
+  if(T.height(x,z)>-40)continue;
+  if(![[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>T.height(x+dx*160,z+dz*160)<-15))continue;
+  addFoe(x,z,Math.random()*6.28,F.id);return true;
+ }
+ return false;
+}
+function trySpawnFoe(){
+ const e=player;
+ for(let i=0;i<14;i++){
+  const a=Math.random()*6.2832,d=2600+Math.random()*1200,x=e.x+Math.cos(a)*d,z=e.z+Math.sin(a)*d;
+  if(T.height(x,z)>-40)continue;
+  if(![[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>T.height(x+dx*160,z+dz*160)<-15))continue;
+  const F=factionAt(x,z);let fid=F.id;
+  if(facRel(F)>=0){if(Math.random()>.4)return false;const en=FACTIONS.filter(G=>G.rel<0).map(G=>G.id);fid=en[Math.floor(Math.random()*en.length)];}                  // friendly and neutral waters only ever see the odd pirate
+  // in hostile waters patrols sail in groups: a lead ship with one or two in echelon behind it
+  const hd=headingOf(e.x-x,e.z-z),n=facRel(F)<0?Math.min(ladFoe().group,1+(Math.random()<.75?1:0)+(Math.random()<.35?1:0)):1;
+  for(let k=0;k<n;k++){const back=k*260,side=(k%2?1:-1)*k*170,c=Math.cos(hd),s=-Math.sin(hd),fx=x-c*back-s*side,fz=z-s*back+c*side;
+   if(k===0||T.height(fx,fz)<-30)addFoe(fx,fz,hd,fid);}
+  toast((n>1?n+' ':'')+FACTIONS[fid].name+(n>1?' ships':' ship')+' on the radar - keep moving and bring your guns to bear',5200);return true;
+ }
+ return false;
+}
+
+// one salvo: two shells, each led for the target's speed and scattered a little more the further away it is
+function foeFire(f,e){
+ const v=320,mx=f.x+Math.cos(f.hd)*f.L*.22,mz=f.z-Math.sin(f.hd)*f.L*.22,my=f.y+10*f.scale;
+ for(let k=0;k<2;k++){
+  const R0=Math.hypot(e.x-mx,e.z-mz),tf=R0/(v*.97),tx=e.x+Math.cos(e.hd)*e.v*tf,tz=e.z-Math.sin(e.hd)*e.v*tf,R=Math.hypot(tx-mx,tz-mz);
+  const el=clamp(ballistic(v,R,e.y+4-my)+(Math.random()-.5)*.008,-.05,.78),amp=.03+R*2e-5,hdg=Math.atan2(-(tz-mz),tx-mx)+(Math.random()+Math.random()-1)*amp,ce=Math.cos(el);
+  spawnShell(mx,my,mz,Math.cos(hdg)*ce*v,Math.sin(el)*v,-Math.sin(hdg)*ce*v,60,Math.max(1.5,(f.L||120)*.013),9.81,32);   // a big ship throws big shells
+  const sh=shells[shells.length-1];sh.foe=true;sh.src=f.fid;sh.hp=f.fid===undefined||!f.L?true:foeHostile(f);   // whose round it is, and whether it can hurt you
+ }
+ shellFx.push({kind:'puff',x:mx,y:my,z:mz,age:0,life:.4,size:9});if(Math.hypot(mx-cam.x,mz-cam.z)<6000)shellFx.push({kind:'smoke',x:mx,y:my,z:mz,age:0,life:3.5,size:14,tint:1.15,op:.55});
+}
+
+function hitPlayer(s){
+ const e=player;if(!e||game.state!=='playing'||game.hull<=0)return false;
+ if(subUnder())return false;                                     // v5.8 a submerged sub is out of reach of shells and bombs
+ const dx=s.x-e.x,dz=s.z-e.z;
+ if(VS.type==='ship'){
+  const c=Math.cos(e.hd),sn=Math.sin(e.hd),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+  if(Math.abs(lx)>VS.length*.5||Math.abs(lz)>VS.beam*.56||s.y<e.y-3||s.y>e.y+VS.beam*.6+10)return false;
+ }else if(VS.type==='tank'){                                     // v4.4 your tank: its own box, and its armour faces
+  if(!tankBox(e.x,e.y,e.z,e.hd,VS.length*.52,VS.beam*.55,Math.max(3,VS.beam*.85),s))return false;
+  const H=armourHit(e.hd,s,s.y>e.y+VS.beam*.5);if(H.rico){shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.18,size:2.2});say('Ricochet! Their round bounced off.');return true;}
+  s.dmg*=H.mul;tankModuleHit(H);
+ }else{                                                         // tanks and planes: a sphere around the vehicle
+  const r=Math.max(5,VS.length*.55,VS.beam*.5);
+  if(dx*dx+dz*dz>r*r||Math.abs(s.y-(e.y+1.5))>r*.8)return false;
+ }
+ if(VS.type==='tank')hitFrom(s);game.hull=Math.max(0,game.hull-s.dmg*ladFoe().dmg*(1-.07*upLvl('armour'))/(1300*VS.hp));camShake(Math.min(.5,.08+s.dmg*.004));
+ hitFlash=.45;shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.22,size:3.5});   // v3.8 a hit is a short, small flash on the armour, not a fireball
+ if(game.hull<=0)toast('Hull breached - you are going down. Press R to call a tug.',6000);
+ else if(game.hull<.3&&!game.warned.crit){game.warned.crit=1;toast('Armour critical - break off and reach a friendly base',5000);}
+ else if(!game.warned.hit){game.warned.hit=1;toast('Hit! Zig-zag to spoil their aim - their shells take a few seconds to arrive',5000);}
+ return true;
+}
+// the player's shell against the enemy hulls (a long thin box)
+function hitFoes(s){
+ for(const f of foes){
+  if(f.dead)continue;
+  const dx=s.x-f.x,dz=s.z-f.z;if(Math.abs(dx)>f.L||Math.abs(dz)>f.L)continue;
+  const c=Math.cos(f.hd),sn=Math.sin(f.hd),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+  if(Math.abs(lx)>f.L*.5||Math.abs(lz)>f.B*.6||s.y<f.y-4||s.y>f.y+24*f.scale)continue;
+  provoke(f);f.hp-=s.dmg;shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:8+Math.min(s.dmg,200)*.06});
+  if(f.hp<=0)killFoe(f);
+  return true;
+ }
+ return false;
+}
+function killFoe(f){
+ f.dead=true;f.kb='p';f.sinkT=.01;if(typeof warLoss==='function')warLoss(f);
+ careerKillShip(f);
+ if(f.rel>=0){game.score=Math.max(0,game.score-150);toast('You sank a '+FACTIONS[f.fid].name+' ship  -  150 points lost',4500);}
+ else{game.kills++;game.score+=Math.round(100*f.scale*(f.fid===2?1.3:1));}
+ for(let i=0;i<7;i++){const k=(i/6-.5)*f.L*.8;shellFx.push({kind:'blast',x:f.x+Math.cos(f.hd)*k,y:f.y+12,z:f.z-Math.sin(f.hd)*k,age:-i*.16,life:.8,size:14+Math.random()*12});}
+ if(f.rel<0)toast(`${FACTIONS[f.fid].tag} ship sunk  -  ${game.kills} kill${game.kills>1?'s':''}`,4200);
+}
+
+// every warship: pick the nearest enemy (you, if they are hostile to you, or a ship of a power they are at war with), close to gun range,
+// turn broadside and circle, and fire salvos at it. With no enemy about, a patrol cruises and drifts to a new course now and then.
+function stepFoes(dt,e,dead){
+ for(let i=foes.length-1;i>=0;i--){
+  const f=foes[i];
+  if(f.dead){f.sinkT+=dt;if(f.sinkT>22)foes.splice(i,1);continue;}
+  const R=Math.hypot(e.x-f.x,e.z-f.z);
+  if(R>(f.war||f.escort?12000:8000)){foes.splice(i,1);continue;}
+  f.tgtT=(f.tgtT||0)-dt;
+  if(f.tgtT<=0){f.tgtT=1.5;let best=null,bd=3800;
+   if(foeHostile(f)&&!dead&&(game.state==='playing'||game.state==='paused')&&VS.type==='ship'&&(!f.war||R<2500)){best=e;bd=R;}                 // you are their first business at sea
+   else if(foeHostile(f)&&!dead&&(game.state==='playing'||game.state==='paused')&&R<2200){best=e;bd=R;}                        // a tank on the shore or a low plane, if close
+   for(const g of foes)if(g!==f&&!g.dead&&atWar(f.fid,g.fid)){const d=Math.hypot(g.x-f.x,g.z-f.z);if(d<bd*.8||(d<bd&&best!==e)){bd=d;best=g;}}
+   f.tgt=best;}
+  const tg=f.tgt&&!f.tgt.dead?f.tgt:null;
+  let want,speed=f.K.speed,Rt=1e9;
+  if(!tg&&f.escort&&player){                                       // v2.2 escort wing: keep station off your quarter
+   const [ex,ez]=escortSpot(f,320,240),d=Math.hypot(ex-f.x,ez-f.z);want=headingOf(ex-f.x,ez-f.z);speed=d>250?f.K.speed*1.25:Math.max(3,Math.abs(player.v||0));if(d<60)want=player.hd;
+  }else if(!tg&&(f.bot||f.army)&&f.wp){want=headingOf(f.wp[0]-f.x,f.wp[1]-f.z);speed=f.K.speed*.8;   // v2.7 AI pilot: heads for its waypoint
+  }else if(!tg){                                                         // a patrol cruises along, drifting to a new course now and then
+   f.wanderT-=dt;if(f.wanderT<=0){f.wanderT=25+Math.random()*30;f.wander=(Math.random()-.5)*1.4;}
+   want=f.hd+f.wander;speed=f.K.speed*.7;if(R<260)want=f.hd+(f.side*.9);
+  }else{
+   const dx=tg.x-f.x,dz=tg.z-f.z;Rt=Math.hypot(dx,dz);const brg=headingOf(dx,dz);want=brg;
+   if(Rt<1300){want=brg+f.side*(Rt<650?1.9:1.35);speed=f.K.speed*.67;}            // close to gun range: turn broadside and circle, backing off if pressed
+   if(f.hp<f.hp0*.3&&Rt<1500){want=brg+Math.PI;speed=f.K.speed;}                   // badly hurt: break off and run
+  }
+  const hAt=a=>T.height(f.x+Math.cos(a)*450,f.z-Math.sin(a)*450);
+  if(hAt(f.hd)>-8||hAt(want)>-8){const l=hAt(f.hd+.7),r=hAt(f.hd-.7);want=f.hd+(l<r?.9:-.9);speed=Math.min(speed,8);}   // keep off the rocks
+  f.hd=wrapPi(f.hd+clamp(wrapPi(want-f.hd),-f.K.turn*dt,f.K.turn*dt));
+  f.v+=clamp(speed-f.v,-3*dt,2*dt);
+  f.x+=Math.cos(f.hd)*f.v*dt;f.z-=Math.sin(f.hd)*f.v*dt;
+  f.fireT-=dt;
+  if(tg&&Rt<1900&&f.fireT<=0&&!(tg===e&&dead)){f.fireT=f.K.fire[0]+Math.random()*(f.K.fire[1]-f.K.fire[0]);foeFire(f,tg);}
+ }
+}
+function updateFoes(t,dt){
+ foeNow=t;
+ for(const f of foes)if(f.flood>0&&!f.dead&&dt>0){const d=Math.min(f.flood,(25+f.flood*.06)*dt);f.flood-=d;f.hp-=d;if(f.v)f.v*=Math.pow(.6,dt);if(f.hp<=0)killFoe(f);}   // v5.4 flooding
+ const play=game.state==='playing'&&VS.type==='ship';
+ if(!play){
+  // ships keep fighting each other while you are in a tank or a plane; they are only cleared away in the menus
+  if((game.state==='menu'||game.state==='garage'||game.state==='loading')&&!window.__keepFoes){foes.length=0;hitFlash=0;}
+  if(dt>0&&player&&(game.state==='playing'||game.state==='docking'))stepFoes(dt,player,engineDead()&&game.hull<=0);
+  if(game.state==='playing'&&player){                              // tanks and planes still meet hostile forts: keep the hit flash and a short threat list
+   hitFlash=Math.max(0,hitFlash-dt*1.6);flashEl.style.opacity=hitFlash;
+   const F=factionAt(player.x,player.z),ft=typeof fortThreatHtml==='function'?fortThreatHtml():'';
+   threatEl.style.display='block';threatEl.innerHTML=`<b style="color:var(--acc)">SCORE ${game.score}</b><br><span style="color:${F.css}">${F.tag}</span> <span style="color:var(--dim)">territory &middot; ${relWord(F)}</span>${ft}${careerLineHtml()}`;
+  }else{flashEl.style.opacity=0;threatEl.style.display='none';}
+  return;
+ }
+ if(dt<=0)return;
+ const e=player,dead=engineDead()&&game.hull<=0;
+ // new arrivals, only well out at sea
+ foeT-=dt;
+ if(foeT<=0){foeT=16;const alive=foes.reduce((n,f)=>n+(f.dead?0:1),0);
+  const hostileAlive=foes.reduce((n,f)=>n+(f.dead||!foeHostile(f)?0:1),0),calmAlive=foes.reduce((n,f)=>n+(f.dead||foeHostile(f)?0:1),0);
+  const inHostile=facRel(factionAt(e.x,e.z))<0,LF=ladFoe();foeT=(inHostile?9:14)*LF.every;       // enemy waters are patrolled far more often; the ladder sets the pace and the cap
+  if(!CW.on&&!tut.on&&hostileAlive<Math.min(inHostile?LF.cap:Math.max(1,Math.ceil(LF.cap/2)),(inHostile?2:1)+(game.kills>>1))&&!dead&&T.height(e.x,e.z)<-25&&nearestPortDist(e.x,e.z)>2200)trySpawnFoe();
+  if(!CW.on&&calmAlive<2&&!dead&&T.height(e.x,e.z)<-25&&Math.random()<.5)trySpawnPatrol();}
+ stepFoes(dt,e,dead);
+ // wounded ships burn
+ foeSmoke-=dt;
+ if(foeSmoke<=0){foeSmoke=.4;for(const f of foes)if(!f.dead&&f.hp<f.hp0*.45)shellFx.push({kind:'blast',x:f.x+(Math.random()-.5)*f.L*.4,y:f.y+13*f.scale,z:f.z+(Math.random()-.5)*10,age:0,life:.55,size:4+Math.random()*4});if(Math.random()<.5)for(const f of foes)if(!f.dead&&f.hp<f.hp0*.45&&Math.hypot(f.x-cam.x,f.z-cam.z)<8000)shellFx.push({kind:'smoke',x:f.x+(Math.random()-.5)*f.L*.3,y:f.y+14*f.scale,z:f.z,age:0,life:8,size:16,tint:.28,op:.8,rise:2.2});}
+ // screen furniture
+ hitFlash=Math.max(0,hitFlash-dt*1.6);flashEl.style.opacity=hitFlash;
+ const live=foes.filter(f=>!f.dead);
+ threatEl.style.display='block';
+ let h=`<b style="color:var(--acc)">KILLS ${game.kills}</b> &nbsp; SCORE ${game.score}`;
+ let shown=0;
+ for(const f of live){if(!foeHostile(f))continue;shown++;const R=Math.hypot(f.x-e.x,f.z-e.z),b=(Math.round((Math.atan2(f.x-e.x,-(f.z-e.z))*57.296+360)%360)+'').padStart(3,'0');
+  h+=`<br><span style="color:${FACTIONS[f.fid].css}">${FACTIONS[f.fid].tag}</span> ${fmtD(R)} &middot; ${b}&deg;`;}
+ // (whose waters these are is shown by the territory chip above this panel)
+ h+=careerLineHtml();
+ if(typeof fortThreatHtml==='function')h+=fortThreatHtml();
+ if(!shown)h+='<br><span style="color:var(--dim)">sea clear</span>';
+ threatEl.innerHTML=h;
+}
+function emitFoes(){
+ for(const f of foes){
+  if(Math.hypot(f.x-cam.x,f.z-cam.z)>UNIT_DRAW_R[UNIT.ENEMY])continue;
+  const rp=ridePose(f.x,f.z,f.hd,foeNow,f.L),sk=f.sinkT;if(!f.dead)foeSpray(f);
+  const fl=f.hp0?Math.pow(clamp(1-f.hp/f.hp0,0,1),1.5):0;if(f.kind!=null){let want=9;if(!f.dead&&player&&foeHostile(f)&&Math.hypot(player.x-f.x,player.z-f.z)<9000)want=wrapPi(headingOf(player.x-f.x,player.z-f.z)-f.hd);
+   const tdt=Math.min(.25,Math.max(0,simNow-(f.tT||simNow)));f.tT=simNow;   // real time, whatever the frame rate
+   if(want>8)f.trel=9;else{if(!(f.trel<8))f.trel=0;const st=.35*tdt;f.trel+=clamp(wrapPi(want-f.trel),-st,st);}}   // battleship turrets traverse about 20 degrees a second
+  emit(f.kind??UNIT.ENEMY,f.x,f.y+rp.y-sk*sk*.3-fl*f.L*.012,f.z,f.hd,rp.pitch+Math.min(.55,sk*.05)-fl*.02,f.kind!=null?f.trel:rp.roll+Math.min(.95,sk*.09)+fl*.07*(f.side||1),f.fid+1,f.kind!=null?1:f.scale);
+ }
+}
+window.__foe=(dx,dz)=>{addFoe(player.x+dx,player.z+dz,headingOf(-dx,-dz));return foes[foes.length-1];};
+window.__foes=()=>({foes:foes.map(f=>({x:Math.round(f.x),z:Math.round(f.z),hp:Math.round(f.hp),dead:f.dead,v:+f.v.toFixed(1),fireT:+f.fireT.toFixed(1)})),shells:shells.length,foeShells:shells.filter(s=>s.foe).length,hull:+game.hull.toFixed(3),kills:game.kills,score:game.score,state:game.state});
+let combatClock=1000;
+window.__combat=(n,dt)=>{for(let i=0;i<n;i++){combatClock+=dt;updateShells(dt);updateFoes(combatClock,dt);}};   // test hook: run only the combat simulation
+
+// ---------- hostile harbours: coastal batteries and gate towers ----------
+// A harbour owned by a hostile power keeps its guns manned. Anything of yours that comes within range (ship, tank or plane) is shelled.
+// Batteries (the two domed emplacements on the breakwaters) reach 2 km; the corner towers cover the approach by land. Shoot them down
+// and the harbour stays quiet; a destroyed gun stays destroyed for the rest of the session.
+const forts=new Map();
+const FORT_SPOTS=[                                           // port-local (u seaward, v along the coast), muzzle height, range, hit points, reload (s)
+ [304,-168,1900,1100,[6,9],'BATTERY'],[304,168,1900,1100,[6,9],'BATTERY'],
+ [-12,-215,1100,700,[3.5,5.5],'TOWER'],[-12,215,1100,700,[3.5,5.5],'TOWER']
+];
+function fortsOf(p){
+ let l=[];
+ for(let i=0;i<FORT_SPOTS.length;i++){
+  const k=p.id+':'+i;let f=forts.get(k);
+  if(!f){const sp=FORT_SPOTS[i];f={key:k,x:p.x+p.ux*sp[0]+p.vx*sp[1],z:p.z+p.uz*sp[0]+p.vz*sp[1],y:0,range:sp[2],hp:sp[3],hp0:sp[3],fire:sp[4],name:sp[5],fireT:3+Math.random()*4,dead:false,smoke:0,fid:portFaction(p).id,port:p};
+   f.y=Math.max(T.height(f.x,f.z),3.2)+8;forts.set(k,f);}
+  l.push(f);
+ }
+ return l;
+}
+let fortActive=[];
+function updateForts(t,dt){
+ fortActive.length=0;
+ if(dt<=0||game.state!=='playing'||!player)return;
+ const e=player;
+ for(const p of portNear){
+  if(!hostilePort(p)||Math.hypot(p.x-e.x,p.z-e.z)>3600)continue;
+  for(const f of fortsOf(p)){
+   if(f.dead){f.smoke-=dt;if(f.smoke<=0&&Math.hypot(f.x-e.x,f.z-e.z)<2500){f.smoke=.7;shellFx.push({kind:'blast',x:f.x+(Math.random()-.5)*8,y:f.y+Math.random()*6,z:f.z+(Math.random()-.5)*8,age:0,life:1,size:5+Math.random()*5});}continue;}
+   fortActive.push(f);
+   const R=Math.hypot(e.x-f.x,e.z-f.z);
+   if(R>f.range||game.hull<=0)continue;
+   f.fireT-=dt;
+   if(f.fireT<=0){f.fireT=f.fire[0]+Math.random()*(f.fire[1]-f.fire[0]);f.fired=true;foeFire({x:f.x,z:f.z,y:f.y-10,hd:0,L:0,scale:1},e);if(!game.warned.fort){game.warned.fort=1;toast('Coastal guns! Get out of range or take them out - '+FACTIONS[f.fid].name+' bases are closed to you',5200);}}
+  }
+ }
+}
+function killFort(f){
+ if(f.dead)return;f.dead=true;f.hp=0;careerKillFort(f);game.score+=f.name==='BATTERY'?200:120;
+ for(let i=0;i<5;i++)shellFx.push({kind:'blast',x:f.x+(Math.random()-.5)*14,y:f.y+Math.random()*8,z:f.z+(Math.random()-.5)*14,age:-i*.12,life:.9,size:12+Math.random()*10});
+ toast(FACTIONS[f.fid].tag+' '+f.name.toLowerCase()+' destroyed',3800);
+}
+// the player's shells against a fort (a fat sphere)
+function hitForts(s){
+ for(const f of fortActive){
+  const dx=s.x-f.x,dz=s.z-f.z;if(Math.abs(dx)>16||Math.abs(dz)>16)continue;
+  if(dx*dx+dz*dz<15*15&&s.y>f.y-14&&s.y<f.y+8){f.hp-=s.dmg;shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:8+Math.min(s.dmg,200)*.05});if(f.hp<=0)killFort(f);return true;}
+ }
+ return false;
+}
+// hooks used by the weapon system: lock-on targets and area damage
+function factionTargets(){
+ return fortActive.map(f=>({ref:f,get x(){return f.x;},get z(){return f.z;},get ay(){return f.y-4;},get dead(){return f.dead;}}));
+}
+function factionDamage(x,y,z,r,dmg){
+ for(const f of fortActive){
+  const d=Math.max(0,Math.hypot(f.x-x,f.z-z)-10);
+  if(d<r&&y<f.y+r*.5){f.hp-=dmg*(1-.6*d/r);if(f.hp<=0)killFort(f);}
+ }
+}
+function fortThreatHtml(){
+ let best=null,bd=1e9;
+ for(const f of fortActive){const d=Math.hypot(f.x-player.x,f.z-player.z);if(d<bd){bd=d;best=f;}}
+ if(!best||bd>3200)return '';
+ const live=fortActive.filter(f=>Math.hypot(f.x-player.x,f.z-player.z)<3200).length;
+ return `<br><span style="color:${FACTIONS[best.fid].css}">GUNS</span> ${live} &middot; ${fmtD(bd)}${bd<best.range?' <b style="color:#ff7a68">IN RANGE</b>':''}`;
+}
+window.__forts={forts,fortsOf,updateForts,fortActive:()=>fortActive.length};
+
+// ---------- moving parts of the player's vehicle ----------
+// The garage meshes mark their moving parts with part() (see 06_meshkit.js). Each frame this file works out how far every part has turned,
+// slid or shrunk and hands the numbers to the unit shader, so turrets traverse, guns recoil, wheels and propellers spin, landing gear folds away,
+// radars rotate and lamps blink on every garage build.
+//   turret  turns about +y to follow the camera's aim            barrel  slides back along its axis when the gun fires
+//   flash   a muzzle flash that exists for a few frames          wheel   rolls about its axle as the vehicle moves
+//   prop    spins about +x with the engine                       gear    folds up into the airframe once the aircraft is airborne
+//   radar   turns about +y all the time                          blink   a lamp that flashes on and off      ab  afterburner flame
+let pParts=[];
+const partA=new Float32Array(PART_SLOTS*4),partB=new Float32Array(PART_SLOTS*4),partC=new Float32Array(PART_SLOTS*4);
+const pa={fireT:99,reload:0,wheel:0,prop:0,gear:0,garageT:0,mouse:false,ri:0,pi:0,ri_t:0,pi_t:0,flap:0,wv:0};
+
+function initParts(parts){
+ pParts=parts;
+ for(let g=0;g<PART_SLOTS;g++){partA.set([0,0,0,0],g*4);partB.set([0,1,0,1],g*4);partC.set([0,0,0,0],g*4);}
+ parts.forEach((d,i)=>{
+  const o=(i+1)*4;
+  partA.set([d.pivot[0],d.pivot[1],d.pivot[2],0],o);
+  partB.set([d.axis?d.axis[0]:0,d.axis?d.axis[1]:1,d.axis?d.axis[2]:0,1],o);
+  partC.set([0,0,0,d.parent||0],o);
+  d.ang=0;
+  if(d.kind==='flash'||d.kind==='ab')partB[o+3]=0;
+  // barrels elevate about their trunnion (an axis across the barrel); the muzzle flash turns about the same trunnion so it stays on the muzzle
+  if(d.kind==='barrel'){d.el=0;partB.set([d.sr||0,0,d.cr??1,1],o);}
+  if(d.kind==='flash'){let b=null;for(let k=i-1;k>=0;k--)if(parts[k].kind==='barrel'&&(parts[k].parent||0)===(d.parent||0)){b=parts[k];break;}
+   d.pair=b;if(b){partA.set([b.pivot[0],b.pivot[1],b.pivot[2],0],o);partB.set([b.sr||0,0,b.cr??1,0],o);}}
+ });
+ pa.fireT=99;pa.reload=0;pa.wheel=0;pa.gear=0;pa.ri=pa.pi=pa.ri_t=pa.pi_t=pa.flap=0;
+}
+function setPartUniforms(){
+ gl.uniform4fv(progUnit.u.uPA,partA);gl.uniform4fv(progUnit.u.uPB,partB);gl.uniform4fv(progUnit.u.uPC,partC);
+}
+const hasGuns=()=>pParts.some(d=>d.kind==='barrel');
+// the gun fires: barrels slide back, flashes show, and the gun cannot fire again until it has reloaded
+function fireGun(){
+ if(subUnder())return;                                                 // v5.8 no main guns while submerged
+ if(!hasGuns()||pa.reload>0)return false;
+ pa.fireT=0;pa.reload=(VS.type==='ship'?4.5+Math.min(2.5,VS.hp/HP_MUL.ship*1.2):1.3)*(typeof t6Buff==='function'?t6Buff('reload'):1);   // v3.6: big ships' main guns take a while to reload
+ for(const d of pParts)d.shot=false;
+ return true;
+}
+// recoil: out in a few frames, then eased back
+const recoilCurve=t=>t<0?0:t<.06?t/.06:Math.exp(-(t-.06)*4.2);
+
+addEventListener('mousedown',e=>{if(e.button===0&&(document.pointerLockElement===canvas||softAim(e)||(NOLOCK&&e.target===canvas&&game.state==='playing')))pa.mouse=true;});
+addEventListener('mouseup',e=>{if(e.button===0)pa.mouse=false;});
+
+function animateParts(t,dt){
+ if(!pParts.length)return;
+ const e=player,garage=game.state==='garage',play=game.state==='playing'||game.state==='docking';
+ pa.fireT+=dt;pa.reload=Math.max(0,pa.reload-dt);
+ if(garage){                                                       // the preview shows its moving parts off
+  pa.garageT+=dt;if(pa.garageT>3.4){pa.garageT=0;fireGun();}
+ }
+ const aim=garage?Math.sin(t*.45)*1.1:(camMode==='ship'?wrapPi(orbit.yaw+Math.PI/2-e.hd):0);
+ const ap=!garage&&camMode==='ship'&&VS.type!=='plane'&&play?aimPoint():null;          // turrets lay on the crosshair point itself (no parallax from the camera offset)
+ const v=garage?0:(e.v||0),thr=garage?(VS.type==='plane'?.8:.35):Math.max(0,helm.throttle||0),dead=!garage&&engineDead();
+ pa.wv=VS.type==='plane'&&!garage&&e&&!e.gnd?Math.max(0,pa.wv-30*dt):v;          // a plane's wheels freewheel down after take-off
+ pa.wheel=(pa.wheel+pa.wv*dt)%6283;
+ pa.prop+=(dead?2:10+44*thr)*dt;
+ if(VS.type==='plane'){
+  const agl=garage?0:e.y-groundY(e.x,e.z),up=!garage&&!e.gnd&&agl>26&&v>VS.stall*1.2;
+  pa.gear+=clamp((up?1:0)-pa.gear,-dt/1.5,dt/1.8);
+  // control surfaces follow the stick; flaps come down for take-off and landing
+  if(garage){pa.ri_t=Math.sin(t*.9)*.8;pa.pi_t=Math.sin(t*1.3)*.7;}
+  else if(dead){pa.ri_t=0;pa.pi_t=0;}
+  const fl=garage?(Math.sin(t*.5)>.2?1:0):e.gnd?(helm.throttle>.6&&e.v<VS.stall?.4:0):clamp((VS.stall*1.7-e.v)/(VS.stall*.5),0,1);
+  const k=Math.min(1,dt*9);pa.ri+=(pa.ri_t-pa.ri)*k;pa.pi+=(pa.pi_t-pa.pi)*k;pa.flap+=(fl-pa.flap)*Math.min(1,dt*1.6);
+ }
+ for(let i=0;i<pParts.length;i++){
+  const d=pParts[i],o=(i+1)*4;
+  switch(d.kind){
+   case 'turret':{
+    let want=wrapPi(aim-d.rest);
+    if(ap){const w=partWorld(d.pivot);want=wrapPi(headingOf(ap[0]-w[0],ap[2]-w[2])-e.hd-d.rest);}
+    if(Math.abs(want)>d.arc)want=d.home||0;                         // outside its arc of fire the turret rests
+    if(d.full===false){if(want>d.hi&&want-6.2832>=d.lo)want-=6.2832;else if(want<d.lo&&want+6.2832<=d.hi)want+=6.2832;want=clamp(want,d.lo,d.hi);}   // v4.9 arcs that run past the stern                           // v4.2 never past what its own ship or hull would block
+    {const st=clamp(d.full===false?want-d.ang:wrapPi(want-d.ang),-d.rate*dt,d.rate*dt),nx=d.ang+st,need=d.clr?clrAt(d,nx+Math.sign(st)*.12):-9;
+     d.wait=need;if(!d.bar||d.bar.el>=need-.03)d.ang=d.full===false?clamp(nx,d.lo,d.hi):nx;}   // the barrels lift clear before the turret swings on
+    partA[o+3]=d.ang;break;}
+   case 'barrel':{
+    {const lim=gunLimits(),top=VS.type==='ship'?Math.max(lim[1],GUN_TRAV):lim[1],T=d.parent&&pParts[d.parent-1],lo=T&&T.kind==='turret'&&T.clr?Math.min(top,Math.max(lim[0],clrAt(T,T.ang),T.wait||-9)):lim[0],wantEl=garage?.06+.06*Math.sin(t*.7):(i3Loading()?0:ap?gunAimEl(d,ap,t):0);d.want=wantEl;d.el+=clamp(clamp(wantEl,lo,Math.max(lim[1],d.lobEl??-9,lo))-d.el,-lim[2]*dt,lim[2]*dt);partA[o+3]=d.el;}   // v4.9 ship guns lift right up to swing over what is in the way, and lob over it when the flat shot would hit their own ship
+    const k=recoilCurve(pa.fireT-(d.delay||0));
+    const rk=VS.type==='tank'?1.5:1;partC[o]=-(d.cr!==undefined?d.cr:d.dir)*d.rec*k*rk;partC[o+2]=(d.sr||0)*d.rec*k*rk;break;}
+   case 'flash':{
+    partA[o+3]=d.pair?d.pair.el:0;
+    const ft=pa.fireT-(d.delay||0),k=recoilCurve(ft);
+    {const rk=VS.type==='tank'?1.5:1;partC[o]=-(d.cr!==undefined?d.cr:d.dir)*d.rec*k*rk;partC[o+2]=(d.sr||0)*d.rec*k*rk;}
+    if(ft>=0&&ft<.3&&!d.shot){d.shot=true;if(game.state==='playing'&&!d.noShot)fireFromPart(d);}      // the shell leaves the muzzle
+    partB[o+3]=ft>=0&&ft<.09?.75+.5*Math.random():0;break;}
+   case 'wheel':partA[o+3]=(-pa.wheel/d.r)%6.2832;if(d.road)partC[o+1]=tankWheelUp(d,dt);break;
+   case 'tread':partC[o]=d.dir*(((pa.wheel%d.r)+d.r)%d.r);break;
+   case 'prop':partA[o+3]=(pa.prop*(d.spin||1))%6.2832;break;
+   case 'gear':{
+    const g=pa.gear*pa.gear*(3-2*pa.gear);
+    partA[o+3]=d.sign*1.5708*g;partB[o+3]=1-.82*g;break;}
+   case 'ail':partA[o+3]=-d.sg*pa.ri*.5;break;                       // roll right: the starboard aileron rises, the port one drops
+   case 'elev':partA[o+3]=-pa.pi*.5;break;                             // nose up: trailing edges rise
+   case 'rud':partA[o+3]=-pa.ri*.45;break;
+   case 'flap':partA[o+3]=pa.flap*.65;break;
+   case 'flag':{const w=.18+.3*Math.min(1,Math.abs(v)/Math.max(1,VS.cruise));partA[o+3]=Math.sin(t*(4.5+3*Math.min(1,Math.abs(v)/Math.max(1,VS.cruise)))-d.phase)*w*(d.lvl?1.5:.7);break;}   // ensign ripple: livelier at speed
+   case 'radar':partA[o+3]=(t*d.rate)%6.2832;break;
+   case 'aa':{                                                    // v5.3 heavy AA: train onto the aircraft the ship's AA is engaging
+    const T=!garage&&shipAA&&shipAA.tg&&!shipAA.tg.dead?shipAA.tg:null;let want=0,el=.32;
+    if(garage){want=Math.sin(t*.35+i)*1.1;el=.45+.35*Math.sin(t*.5+i);}
+    else if(T){const w=partWorld(d.pivot);want=wrapPi(headingOf(T.x-w[0],T.z-w[2])-e.hd-d.rest);el=clamp(Math.atan2((T.y||0)-w[1],Math.hypot(T.x-w[0],T.z-w[2])),.05,1.4);}
+    d.ang=(d.ang||0)+clamp(wrapPi(want-(d.ang||0)),-1.4*dt,1.4*dt);d.el=el;partA[o+3]=d.ang;break;}
+   case 'aael':{const P=pParts[(d.parent||1)-1],tg=P&&P.el!==undefined?P.el:.32;d.el=(d.el??.32)+clamp(tg-(d.el??.32),-.9*dt,.9*dt);partA[o+3]=d.el;break;}
+   case 'lift':{const u=i3Cycle()-d.ph;partC[o+1]=u>.22&&u<.72?d.amp*Math.sin(Math.PI*(u-.22)/.5):0;break;}            // I3 shell hoists
+   case 'swing':{const u=i3Cycle();partA[o+3]=u>.3&&u<.74?-1.35*Math.sin(Math.PI*(u-.3)/.44):0;break;}             // I3 crane
+   case 'ram':{const u=i3Cycle();partC[o]=u>.58&&u<.8?2.6*Math.sin(Math.PI*(u-.58)/.22):0;break;}                   // I3 rammer
+   case 'wingac':partB[o+3]=d.out?0:1;break;                        // v4.2 hidden while that aircraft is up
+   case 'blink':partB[o+3]=((t*d.freq+d.phase)%1)<d.duty?1:0;break;
+   case 'ab':partB[o+3]=thr>.55?(.7+.6*Math.random())*Math.min(1,(thr-.55)/.3)*(dead?0:1):0;break;
+  }
+ }
+}
+window.__fire=fireGun;
+window.__spawn=(x,y,z,vx,vy,vz)=>spawnShell(x,y,z,vx,vy,vz,100,1.6,9.81,30);
+window.__fx=(kind,x,y,z,size)=>shellFx.push({kind,x,y,z,age:0,life:30,size});
+window.__shells=()=>({shells:shells.map(q=>({x:Math.round(q.x),y:Math.round(q.y),z:Math.round(q.z),vx:Math.round(q.vx),vz:Math.round(q.vz),age:+q.age.toFixed(2)})),fx:shellFx.map(f=>f.kind)});
+window.__parts=()=>({defs:pParts.map(d=>({kind:d.kind,ang:d.ang})),A:Array.from(partA),B:Array.from(partB),C:Array.from(partC),pa});
+// debug: build a garage mesh without equipping it, for the open-edge checker
+window.__mesh=(type,p)=>{const s=defaultSpec(type);Object.assign(s.p,p||{});const M=type==='ship'?shipMesh(s):type==='tank'?tankMesh(s):planeMesh(s);return {P:Array.from(M.P),n:M.P.length/9};};
+

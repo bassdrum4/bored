@@ -448,7 +448,11 @@ function updateHud() {
 function render() {
   boardEl.replaceChildren();
   const checked = inCheck(state, state.turn) ? kingIndex(state.board, state.turn) : -1;
-  for (let index = 0; index < 64; index++) {
+  // Rotate the display for Black, keeping every square's canonical index
+  // for click handling, legal moves and the shared online position.
+  const flipped = ONLINE && onlineColor() === 'b';
+  for (let displayIndex = 0; displayIndex < 64; displayIndex++) {
+    const index = flipped ? 63 - displayIndex : displayIndex;
     const square = document.createElement('button');
     square.type = 'button';
     square.dataset.index = String(index);

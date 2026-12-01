@@ -4,7 +4,7 @@
 // concurrent clients, without changing the existing Supabase schema.
 import { request, getSession, freshSession } from './backend.js';
 import { mergeWallet } from './rewards.js';
-import { normalizeProgress } from './hunt.js';
+import { mergeProgress } from './hunt.js';
 
 const TABLE = '/rest/v1/player_state';
 // Score units changed in v3. Never interpret a legacy pair count or
@@ -67,7 +67,7 @@ export function mergeCloudState(remote, incoming) {
   // The Poké Gacha ledger: a union of entries by id, so neither copy loses or doubles a grant.
   const state = { library: { favorites: [...favorites], recent, favoriteEvents: events }, bests, daily };
   if (a.wallet || b.wallet) state.wallet = mergeWallet(a.wallet, b.wallet);
-  const hunt = Math.max(normalizeProgress(a.hunt),normalizeProgress(b.hunt));
+  const hunt = mergeProgress(a.hunt,b.hunt);
   if(hunt)state.hunt=hunt;
   return state;
 }

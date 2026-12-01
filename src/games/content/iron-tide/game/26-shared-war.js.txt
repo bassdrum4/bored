@@ -1,0 +1,458 @@
+// ---------- v2.4 the shared war: one world for every pilot ----------
+// With the artifact database (db + user) and the live room, every pilot fights the same war:
+//   MAP        terr/<i_j> {own, how, by, t}: who holds each territory, for everyone. Captures and battles you witness write it; far-off
+//              AI battles are only resolved by the elected war host (world/host lease), so N players never roll the dice N times.
+//   SEASON     world/season {n, start, winner, hist}: when one bloc holds SEASON_SHARE of the season map, the season ends, the winners'
+//              pilots get a badge and the map resets (the host deletes every terr doc).
+//   OFFENSIVE  world/offensive {id, key, name, x, z, att, def, start, end, done, result}: a timed battle on a named front. Every pilot's
+//              points there sit on their own card (pilots/<uid>.off); at the end the totals decide who takes the territory.
+//   CARDS      pilots/<uid> carries fid, weekly points (wk/week), treasury contributions (tre), the treasury vote, offensive points, badges.
+//   TREASURY   treasury/f<fid> {spent, up:{arty,drops,armour,supply}}: funds = the faction's pilots' tre minus spent; the most-voted
+//              upgrade is bought (lease-guarded) when funds cover it. Upgrades act on that faction's players and fronts.
+//   OUTPOSTS   outposts/<id> {fid, x, z, hp, by, t}: forward bases players build (O); allies rearm and repair at them (F); enemies shoot
+//              them down.
+//   ROOM       presence {cs,fid,vt,L,x,y,z,hd,p,r,v,hull,sq,wp}: other pilots drawn live with call signs; topics hit/kill (player
+//              versus player across the two blocs), radio (Y: faction or /s squad), ping (J: "need help here").
+//   SQUADS     a squad is a code in presence (War Room, L): squadmates are marked, share a waypoint (Shift+J), get +20% XP near each
+//              other.
+// Everything degrades to the single-player game when db or room is missing.
+// ---------- v3.5 the living front: pressure, supply and lines that move ----------
+// Every border between powers at war carries a pressure from -100 to +100 (war.fp, keyed like the fronts: 'a~b'; plus means a's side is
+// winning ground). It moves all the time, with or without you:
+//  - supply: a territory joined to its capital through its own power's territories is supplied; a cut-off pocket fights at a third of its
+//    strength. Burning a power's convoys (supplyHit) starves its whole front for a few minutes.
+//  - the pilots: everything you score within 3 km of a front pushes it for your side.
+//  - offensives and the battles on the war map hit it in big steps.
+// As the pressure builds the trenches are dug again further forward (see scanFronts) and at 100 the losing territory falls.
+// One copy runs per world: offline it is yours; online the war host runs it and everyone else follows world/fronts.
+const FP_MAX=100,SHIFT_MAX=900;
+function frontShift(key){const p=war.fp[key]||0;return p/FP_MAX*SHIFT_MAX;}
+let supplyMap=new Map(),supplyT=0,fpT=0,fpScore=0,fpPend={},fpSendT=0;
+const fpSeen=new Map();
+function territorySupply(s){const v=supplyMap.get(terrKey(s));return v===undefined?1:v;}
+function computeSupply(px,pz){
+ // flood out from each power's capital through territories it holds; anything it holds but cannot reach is cut off
+ const ci=Math.floor(px/FAC_CELL),cj=Math.floor(pz/FAC_CELL),m=new Map();
+ const i0=Math.min(ci-4,-8),i1=Math.max(ci+4,8),j0=Math.min(cj-4,-8),j1=Math.max(cj+4,8);
+ if((i1-i0)*(j1-j0)>1600){supplyMap=m;return;}                         // far out in the world: nothing to compare against
+ for(let f=0;f<4;f++){
+  const cap=capitalOf(f);if(facOfSeed(cap)!==f)continue;               // a power that lost its capital has no supplied territory left
+  const seen=new Set([terrKey(cap)]),q=[cap];
+  while(q.length){const s=q.pop();
+   for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const i=s.i+di,j=s.j+dj;if(i<i0||i>i1||j<j0||j>j1)continue;
+    const n=facSeed(i,j),k=terrKey(n);if(seen.has(k)||facOfSeed(n)!==f||Math.hypot(n.x-s.x,n.z-s.z)>FAC_CELL*2.2)continue;seen.add(k);q.push(n);}}
+  // anything not joined to the capital is only cut off if it is a small pocket (1-2 territories) with enemies on every side; larger
+  // holdings and anything touching a friend or a neutral keep a supply line by sea
+  const done=new Set();
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=facSeed(i,j),k=terrKey(n);if(facOfSeed(n)!==f)continue;
+   if(seen.has(k)){m.set(k,1);continue;}if(done.has(k))continue;
+   const comp=[n],cs=new Set([k]),cq=[n];let open=false;
+   while(cq.length){const s=cq.pop();
+    for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const t=facSeed(s.i+di,s.j+dj),tk=terrKey(t);if(cs.has(tk)||Math.hypot(t.x-s.x,t.z-s.z)>FAC_CELL*2.2)continue;
+     const tf=facOfSeed(t);if(tf===f){cs.add(tk);comp.push(t);cq.push(t);}else if(!atWar(f,tf))open=true;}
+    if(comp.length>2)break;}
+   const cut=comp.length<=2&&!open;
+   for(const c of comp){done.add(terrKey(c));m.set(terrKey(c),cut?.33:1);}
+  }
+ }
+ supplyMap=m;
+}
+const fpStrength=(s,f)=>territorySupply(s)*(1-Math.min(.5,(supplyHit[f]||0)*.05))*(f===PF?1.06:1);
+function flipTerritory(key,to,from,name,how){
+ const was=war.own[key];war.own[key]=to;mmoSetTerr(key,to,how||'front');
+ if(to===PF)war.caps++;if(from===PF)war.lost++;
+ war.log.push({t:Date.now(),port:how||'front',terr:name,from,to});war.log=war.log.slice(-12);warSave();
+ facCache.clear();rebuildTerritory(key);warMapDirty=true;
+ for(const k of Object.keys(war.fp))if(k.split('~').includes(key))delete war.fp[k];   // its old borders are gone; new ones start level
+ news(`${fTag(to)} took <b>${name}</b> from ${fTag(from)}`,30000);
+ if(from===PF)toast(name+' has fallen to the '+FACTIONS[to].name+'. Take it back!',6500);
+ else if(to===PF)toast('The '+FACTIONS[PF].name+' has broken through and taken '+name+'!',5500);
+}
+function frontPush(key,amount){war.fp[key]=clamp((war.fp[key]||0)+amount,-FP_MAX,FP_MAX);}
+function frontSim(dt,px,pz){
+ supplyT-=dt;if(supplyT<=0){supplyT=10;computeSupply(px,pz);}
+ // your own fighting near a front pushes it
+ const sc=game.score;if(sc>fpScore&&game.state==='playing'){
+  const d=sc-fpScore;let best=null,bd=3000;
+  for(const F of fronts.values())for(const q of F.near||[]){const D=Math.hypot(q[0]-px,q[1]-pz);if(D<bd){bd=D;best=F;}}
+  if(best){const mine=sameBloc(best.fa,PF)?1:sameBloc(best.fb,PF)?-1:0;const tk=VS&&VS.type==='tank'?2:1;   // v3.6 tanks are the ones that move the line
+   if(mine&&!(MMO.on&&!MMO.host))frontPush(best.key,mine*tk*Math.min(12,d/40));
+   else if(mine&&MMO.on){fpPend[best.key]=(fpPend[best.key]||0)+mine*tk*Math.min(12,d/40);}}}
+ fpScore=sc;
+ if(MMO.on&&!MMO.host){fpSendPushes();return;}                       // online: the war host moves the lines; we send it our pushes
+ // v3.7 the war does not stop when nobody is playing: the first time the lines are simulated after a gap, the time away is caught up
+ // (one round of fighting per two minutes away, up to six hours) and you are told what changed
+ if(!simCaught&&!(MMO.on&&!fpDocT&&(simWait+=dt)<15)){simCaught=true;const last=MMO.on?fpDocT:war.simT;
+  if(last){const n=Math.min(180,Math.floor((Date.now()-last)/120000));
+   if(n>=3){const lg0=war.log.length,mine0=Object.values(war.own).filter(v=>v===PF).length;for(let i=0;i<n;i++)frontDrift(px,pz);
+    const flips=war.log.length-lg0,mine1=Object.values(war.own).filter(v=>v===PF).length,h=Math.round(n*2/60*10)/10;
+    toast('While you were away ('+(h>=1?h+' h':n*2+' min')+') the war went on: '+(flips?flips+' territor'+(flips>1?'ies':'y')+' changed hands'+(mine1!==mine0?', your side '+(mine1>mine0?'gained ':'lost ')+Math.abs(mine1-mine0):''):'the lines moved but held')+'.',7000);}}}
+ fpT-=dt;if(fpT>0)return;fpT=2;
+ frontDrift(px,pz);
+ if(MMO.on&&MMO.host&&MMO.db){fpWrite();}
+ warSave();
+}
+let simCaught=false,fpDocT=0,simWait=0;
+function frontDrift(px,pz){
+ war.simT=Date.now();
+ for(const [a,b,fa,fb] of frontPairs(px,pz)){
+  const key=terrKey(a)+'~'+terrKey(b);
+  const sa=fpStrength(a,fa),sb=fpStrength(b,fb);
+  let d=1.6*(sa-sb)+(Math.random()-.5)*1.4;
+  if(battles.some(q=>q.off&&(q.key===terrKey(a)||q.key===terrKey(b))))d*=2;   // an offensive on either side speeds everything up
+  frontPush(key,d);
+  const p=war.fp[key];
+  if(Math.abs(p)>=FP_MAX){
+   const winS=p>0?a:b,loseS=p>0?b:a,win=p>0?fa:fb,lose=p>0?fb:fa,lk=terrKey(loseS);
+   if(HOME_KEYS.has(lk)){war.fp[key]=p>0?FP_MAX*.8:-FP_MAX*.8;continue;}   // capitals never fall to a push; they hold at the wire
+   flipTerritory(lk,win,lose,terrName(loseS),'front');
+  }
+ }
+}
+let fpLastWrite=0;
+function fpWrite(){const now=Date.now();if(now-fpLastWrite<10000)return;fpLastWrite=now;
+ const fp={};for(const [k,v] of Object.entries(war.fp))if(Math.abs(v)>.5)fp[k]=Math.round(v*10)/10;
+ try{MMO.db.doc('world/fronts').set({fp,t:now});}catch(e){}}
+let fpListen=null;
+function fpFollow(){if(fpListen||!MMO.on||!MMO.db)return;try{fpListen=MMO.db.doc('world/fronts').onSnapshot(d=>{const v=d&&d.exists&&d.data();if(v&&v.t&&!fpDocT)fpDocT=+v.t||0;if(MMO.host)return;if(v&&v.fp&&typeof v.fp==='object'){war.fp=Object.assign({},v.fp);}});}catch(e){}}
+function fpSendPushes(){const now=Date.now();if(now-fpSendT<8000||!MMO.db||!MMO.uid)return;const keys=Object.keys(fpPend);if(!keys.length)return;fpSendT=now;
+ const push=fpPend;fpPend={};try{MMO.db.doc('world/fpush_'+String(MMO.uid).replace(/[^A-Za-z0-9_-]/g,'').slice(0,40)).set({push,t:now});}catch(e){}}
+let fpPushL=null;
+function fpTakePushes(){                                                 // the host adds every pilot's pushes to the lines
+ if(fpPushL||!MMO.on||!MMO.db)return;
+ try{fpPushL=MMO.db.collection('world').onSnapshot(q=>{if(!MMO.host)return;for(const d of q.docs){if(!String(d.id).startsWith('fpush_'))continue;const v=d.data();if(!v||!v.push)continue;
+  if(fpSeen.has(d.id)&&fpSeen.get(d.id)>=v.t)continue;const fresh=fpSeen.has(d.id)||Date.now()-v.t<60000;fpSeen.set(d.id,v.t);if(!fresh)continue;
+  for(const [k,a] of Object.entries(v.push))if(typeof a==='number'&&isFinite(a))frontPush(k,clamp(a,-30,30));}});}catch(e){}
+}
+setInterval(()=>{if(MMO.on){fpFollow();fpTakePushes();}},3000);
+// ---- artillery parks: four guns a side, 1.3 km behind each trench line near you, that really fire the shells you see land ----
+function artyPark(F,si){
+ F.parks=F.parks||[null,null];if(F.parks[si])return F.parks[si];
+ const [nx,nz]=F.n,sg=si?-1:1,P=F.near&&F.near.length?F.near:F.pts,out=[];
+ if(!P||!P.length)return out;
+ const mid=P[Math.floor(P.length/2)];
+ for(let k=0;k<4;k++){const along=(k-1.5)*70,bx=mid[0]+F.e[0]*along+nx*sg*1300,bz=mid[1]+F.e[1]*along+nz*sg*1300,h=T.height(bx,bz);
+  if(h<3||T.portW(bx,bz)>.01)continue;out.push({x:bx,z:bz,y:h,aim:headingOf(-nx*sg,-nz*sg),rec:0});}
+ return F.parks[si]=out;
+}
+function emitArtyParks(t,dt){
+ for(const F of fronts.values()){if(!F.built)continue;
+  for(const si of [0,1]){const fid=sideFid(F,si)+1;
+   for(const g of artyPark(F,si)){if(Math.hypot(g.x-cam.x,g.z-cam.z)>UNIT_DRAW_R[UNIT.BATT]+400)continue;
+    g.rec=Math.max(0,g.rec-dt*1.6);const rb=g.rec*g.rec*1.3,c=Math.cos(g.aim),s=-Math.sin(g.aim);
+    emit(UNIT.BATT,g.x,g.y,g.z,g.aim,0,0,fid,1);emit(UNIT.BATT_TUR,g.x,g.y+3.4,g.z,g.aim,0,0,fid,1);emit(UNIT.BATT_GUN,g.x+c*(2.6-rb),g.y+5.9,g.z+s*(2.6-rb),g.aim,.5,0,fid,1);}}}
+}
+// ---------- v3.6 the artillery danger zone: no-man's land is a killing ground ----------
+// Between the two trench lines of every front the enemy's artillery parks (the real guns behind their line) range in on anything that
+// moves: the first rounds land wide, every salvo walks closer, and standing still is death. Armour shrugs off near misses and is the
+// way through: a tank takes a third of the splash, and a tank that gets across and past the enemy trench breaks the line (a big push).
+// ---------- v3.6 death and the Service Tree ----------
+// Every time your vehicle is destroyed you drop two tiers in that branch: the vehicles above are lost and must be bought back with
+// salvage. Five deaths in a row in one branch inside a window wipes the whole branch back to tier 1. The window depends on the tier you
+// died at: T6 15 min, T5 20 min, T4 30 min, T3 and below 1 hour. A kill, or 10 minutes alive, clears the run of deaths.
+const DEATH_WIN=t=>t>=6?15:t===5?20:t===4?30:60;
+const dw={was:1,alive:0,kills:-1,pend:null};
+function deathWatch(dt){
+ if(!player||!VS||game.state!=='playing')return;
+ const S=salvLoad(),d=DOM_OF[VS.type];
+ if(dw.kills<0)dw.kills=career.stats.kills|0;
+ if((career.stats.kills|0)>dw.kills){dw.kills=career.stats.kills|0;if(S.deaths&&S.deaths[d]&&S.deaths[d].length){S.deaths[d]=[];salvSave();}}
+ if(game.hull>0){dw.alive+=dt;if(dw.alive>600&&S.deaths&&S.deaths[d]&&S.deaths[d].length){S.deaths[d]=[];salvSave();}}
+ if(game.hull<=0&&dw.was>0)deathPenalty();
+ dw.was=game.hull;
+}
+function deathPenalty(){
+ dw.alive=0;
+ if(TEST)return;                                                    // no penalties on a test drive
+ const n=VS&&(VS.tt2||VS.node)&&NODE.get(VS.tt2||VS.node);if(!n||OWNER)return;
+ const S=salvLoad(),d=n.dom,t=n.t,now=Date.now(),TR=TREE[d].filter(q=>!!q.tt2===!!n.tt2);
+ S.deaths=S.deaths||{};const L=(S.deaths[d]=(S.deaths[d]||[]).filter(x=>now-x<3600e3));L.push(now);
+ const recent=L.filter(x=>now-x<=DEATH_WIN(t)*60e3).length;
+ let pick;
+ if(recent>=5){
+  for(const q of TR)if(q.t>1)delete S.own[q.id];
+  pick=TR[0];S.deaths[d]=[];
+  setTimeout(()=>toast('FIVE DEATHS IN A ROW - your whole '+DOM_LABEL[d].toLowerCase()+' branch has been wiped back to tier 1.',8000),1200);
+ }else{
+  const keep=Math.max(1,t-2);
+  for(const q of TR)if(q.t>keep)delete S.own[q.id];
+  // fall back down the line you came up: the owned ancestor at the tier you keep
+  let cur=n;while(cur&&cur.t>keep){const par=cur.parents.map(id=>NODE.get(id));cur=par.find(q=>S.own[q.id])||par[0];}
+  pick=cur&&S.own[cur.id]?cur:TR.filter(q=>S.own[q.id]&&q.t<=keep).sort((a,b)=>b.t-a.t)[0]||TR[0];
+  const left=5-recent;
+  setTimeout(()=>toast(`DESTROYED - you drop to tier ${pick.t} (${pick.name}). Lost vehicles can be bought back with salvage. ${left<=2?left+' more death'+(left>1?'s':'')+' in '+DEATH_WIN(t)+' min wipes the branch!':''}`,8000),1200);
+ }
+ S.pick[d]=pick.id;salvSave();dw.pend=pick.id;
+}
+// after the tow or recovery, you come back in the vehicle you dropped to
+function deathRespawn(){
+ if(!dw.pend||!NODE.has(dw.pend))return;const n=NODE.get(dw.pend);dw.pend=null;
+ const spec=nodeSpec(n);garage.specs[n.type]=spec;if(VS&&VS.type===n.type)setVehicle(spec);
+}
+const DZ_HALF=TRENCH_OFF+80;
+ui.insertAdjacentHTML('beforeend','<div id="dz" style="position:absolute;left:50%;top:132px;transform:translateX(-50%);display:none;padding:8px 18px;font:700 13px/1.3 inherit;font-family:inherit;letter-spacing:.2em;color:#fff;background:rgba(150,20,10,.78);border:1px solid #ff6b5b;text-align:center;pointer-events:none"></div>');
+const dz={in:null,t:0,salvoT:0,spread:220,cross:new Map()};
+function dzFront(px,pz){
+ for(const F of fronts.values()){if(!F.built||!F.near||!F.near.length)continue;
+  let best=null,bd=1e9;for(const q of F.near){const d=Math.hypot(q[0]-px,q[1]-pz);if(d<bd){bd=d;best=q;}}
+  if(bd>900)continue;
+  const off=(px-best[0])*F.n[0]+(pz-best[1])*F.n[1];                    // + toward side a (si 0), - toward side b
+  return {F,off,q:best};}
+ return null;
+}
+function dangerZone(dt,px,pz){
+ const el=$('dz');
+ if(game.state!=='playing'||!player||!VS||(VS.type==='plane'&&(player.y-Math.max(T.height(px,pz),0))>350)||VS.type==='ship'){el.style.display='none';dz.in=null;return;}
+ const h=dzFront(px,pz);
+ if(!h){el.style.display='none';dz.in=null;return;}
+ const {F,off}=h,inZone=Math.abs(off)<DZ_HALF,side=off>0?0:1,tank=VS.type==='tank';
+ // crossing tracking: which side of the line you started on, and whether you got through the enemy trench
+ const ck=F.key,st=dz.cross.get(ck);
+ if(Math.abs(off)>DZ_HALF+40){const mySide=sideFid(F,side)===PF;
+  if(!st||st.side!==side){if(st&&st.fromMine&&!mySide&&tank&&!(MMO.on&&!MMO.host)){frontPush(ck,side===0?-22:22);toast('BREAKTHROUGH! Your tank broke the enemy line - the front surges forward.',4500);award(120,'Breakthrough at '+terrName(side===0?F.a:F.b));}
+   else if(st&&st.fromMine&&!mySide&&tank&&MMO.on){fpPend[ck]=(fpPend[ck]||0)+(side===0?-22:22);toast('BREAKTHROUGH! Your tank broke the enemy line.',4500);award(120,'Breakthrough');}
+   dz.cross.set(ck,{side,fromMine:mySide});}}
+ if(!inZone){el.style.display='none';dz.in=null;return;}
+ if(dz.in!==ck){dz.in=ck;dz.t=0;dz.spread=240;dz.salvoT=2.5;}
+ dz.t+=dt;
+ el.style.display='block';
+ el.innerHTML=`ARTILLERY ZONE<br><span style="font-size:11px;letter-spacing:.12em;font-weight:600">${tank?'Armour takes a third of the splash - push through!':'Get across fast or get out - only tanks survive here'}</span>`;
+ // the enemy guns: whichever side of this front is not yours (both, if neither is)
+ dz.salvoT-=dt;if(dz.salvoT>0)return;
+ dz.salvoT=(tank?2.6:1.8)+Math.random()*.8;
+ const sp=Math.hypot(player.vx||0,player.vz||0)||(player.v||0);
+ dz.spread=Math.max(tank?28:12,dz.spread*(tank?.86:.78)+(sp>6?6:0));   // each salvo walks closer; moving fast keeps them guessing
+ for(const si of [0,1]){const fid=sideFid(F,si);if(fid===PF)continue;
+  const guns=artyPark(F,si);if(!guns.length)continue;
+  for(let k=0;k<2;k++){const g=guns[Math.floor(Math.random()*guns.length)],a=Math.random()*6.283,r=dz.spread*(.3+Math.random()*.7);
+   const lead=1.2,tx=px+(player.vx||0)*lead+Math.cos(a)*r,tz=pz+(player.vz||0)*lead+Math.sin(a)*r;
+   g.rec=1;shellFx.push({kind:'blast',x:g.x+Math.cos(g.aim)*6,y:g.y+7,z:g.z-Math.sin(g.aim)*6,age:0,life:.3,size:14});
+   warShoot(fid,g.x,g.y+8,g.z,{x:tx,y:Math.max(T.height(tx,tz),0),z:tz},300,tank?50:150,1.4,9.81,.004,true);}}
+}
+var MMO={db:null,room:null,uid:null,peer:null,on:false,host:false,hostT:5,pilots:[],remotes:new Map(),terrInit:false,
+ season:{n:1,winner:null,hist:[]},off:null,outposts:new Map(),treas:[null,null,null,null],radio:[],pings:[],presT:0,cardT:0,
+ hitBy:null,killSent:false,offT:8,seasonT:12,treasT:20,unsub:[]};
+const SEASON_SHARE=.85,SEASON_R=62000,UPGRADES=[
+ {id:'arty',name:'Heavy artillery',d:'faster front-line guns for your side'},
+ {id:'drops',name:'Air mobility',d:'faster tank air drops on your side\'s fronts'},
+ {id:'armour',name:'Armour plating',d:'7% less damage to every vehicle'},
+ {id:'supply',name:'Supply lines',d:'+25% ammunition reserves'}];
+const weekId=()=>Math.floor((Date.now()/864e5+3)/7);
+const tkey=k=>k.replace(',','_'),tunkey=d=>d.replace('_',',');
+function upLvl(id,fid){const T_=MMO&&MMO.treas[fid===undefined?PF:fid];return T_&&T_.up&&T_.up[id]|0;}
+// ---------- start-up: called once the account is known (pilot.js cloudInit) ----------
+async function mmoStart(db,uid){
+ MMO.db=db;MMO.uid=uid;MMO.on=true;
+ try{
+  MMO.unsub.push(db.collection('terr').onSnapshot(q=>mmoTerr(q),()=>{}));
+  MMO.unsub.push(db.collection('pilots').limit(500).onSnapshot(q=>{MMO.pilots=q.docs.map(d=>({id:d.id,...d.data()}));mmoTreasuryCheck();},()=>{}));
+  MMO.unsub.push(db.doc('world/season').onSnapshot(d=>mmoSeason(d.exists?d.data():null),()=>{}));
+  MMO.unsub.push(db.doc('world/offensive').onSnapshot(d=>{MMO.off=d.exists?d.data():null;mmoOffSeen();},()=>{}));
+  MMO.unsub.push(db.collection('outposts').onSnapshot(q=>mmoOutposts(q),()=>{}));
+  for(let f=0;f<4;f++)MMO.unsub.push(db.doc('treasury/f'+f).onSnapshot(d=>{MMO.treas[f]=d.exists?d.data():{spent:0,up:{}};},()=>{}));
+ }catch(e){}
+ try{const room=MMO.netRoom||(window.claude&&window.claude.use?await window.claude.use('room'):null);if(room)mmoRoom(room);}catch(e){}
+}
+// ---------- the shared map ----------
+function mmoTerr(q){
+ const changed=[],first=!MMO.terrInit;
+ if(first){for(const k of Object.keys(war.own))changed.push(k);war.own={};}     // the shared map is the truth: local-only captures give way
+ for(const ch of q.docChanges()){
+  const key=tunkey(ch.doc.id);
+  if(ch.type==='removed'){if(war.own[key]!==undefined){delete war.own[key];changed.push(key);}continue;}
+  const d=ch.doc.data()||{};const own=d.own|0;if(own<0||own>3)continue;
+  if(war.own[key]!==own){war.own[key]=own;changed.push(key);
+   if(!first&&!ch.doc.metadata.hasPendingWrites){const s=key.split(',');const sd=facSeed(+s[0],+s[1]);
+    news(`${fTag(own)} took <b>${esc(terrName(sd))}</b>${d.by?' &middot; '+esc(String(d.by).slice(0,16)):''}`,20000);}}
+ }
+ MMO.terrInit=true;
+ if(changed.length){warSave();facCache.clear();for(const k of new Set(changed))rebuildTerritory(k);objCache=null;warMapDirty=true;}
+}
+function mmoSetTerr(key,fid,how){
+ if(!MMO.on)return;
+ MMO.db.doc('terr/'+tkey(key)).set({own:fid,how,by:profile?profile.callsign:'',t:Date.now()}).catch(()=>{});
+}
+// war host: one client resolves the off-screen dice battles, schedules offensives and ends seasons
+async function mmoHostTick(){
+ try{const r=await MMO.db.doc('world/host').acquire({holder:MMO.uid+':'+(MMO.peer||'x'),ttlMs:45000});MMO.host=!!r.acquired;}catch(e){MMO.host=false;}
+}
+// ---------- seasons ----------
+function mmoSeason(d){
+ const n=d&&d.n|0||1,old=MMO.season.n;
+ MMO.season=d?{n,winner:d.winner??null,hist:Array.isArray(d.hist)?d.hist:[],start:d.start||0,wk:typeof d.wk==='number'?d.wk:undefined}:{n:1,winner:null,hist:[]};
+ if(profile&&profile.season!==undefined&&profile.season<n){                   // a season ended since this pilot last looked
+  const last=MMO.season.hist[MMO.season.hist.length-1];
+  if(last&&last.winner!==undefined&&BLOC[PF]===last.winner&&(profile.seasonPts||0)>0){profile.badges=profile.badges||[];profile.badges.push('Season '+(n-1)+' victor');
+   const on=opts.banners;opts.banners=true;showBanner('SEASON '+(n-1)+' WON','YOUR SIDE TOOK THE ARCHIPELAGO','BADGE: SEASON '+(n-1)+' VICTOR · THE MAP RESETS','#ffd36b');opts.banners=on;}
+  else if(last)toast('Season '+(n-1)+' is over - the '+(last.winner===0?'Compact and League':'Dominion and Syndicate')+' took the archipelago. The map has reset.',8000);
+  profile.seasonPts=0;
+ }
+ if(profile){profile.season=n;profileSave();}
+}
+function seasonCount(){
+ const c=[0,0,0,0];let total=0;const n=Math.ceil(SEASON_R/FAC_CELL);
+ for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){const s=facSeed(i,j);if(Math.hypot(s.x,s.z)>SEASON_R)continue;total++;c[facOfSeed(s)]++;}
+ return {c,total,bloc:[c[0]+c[1],c[2]+c[3]]};
+}
+async function mmoSeasonCheck(){
+ if(!MMO.host||!MMO.terrInit)return;
+ const sc=seasonCount();
+ // v3.0: the war runs a week. A season doc from an earlier week ends now: the bloc holding more wins, the map resets
+ if(MMO.season.wk!==undefined&&MMO.season.wk!==weekId()){
+  const b=sc.bloc[0]>=sc.bloc[1]?0:1,hist=[...MMO.season.hist,{n:MMO.season.n,winner:b,end:Date.now(),weekly:1}].slice(-10);
+  await MMO.db.doc('world/season').set({n:MMO.season.n+1,winner:b,hist,start:Date.now(),wk:weekId()}).catch(()=>{});
+  const q=await MMO.db.collection('terr').get().catch(()=>null);if(q)for(const d of q.docs)await MMO.db.doc('terr/'+d.id).delete().catch(()=>{});
+  news(`<b style="color:#ffd36b">THE WEEK'S WAR IS OVER</b> &middot; the ${b===0?'Compact and League':'Dominion and Syndicate'} held more ground. A new war begins.`,60000);
+  return;
+ }
+ if(MMO.season.wk===undefined){await MMO.db.doc('world/season').set({n:MMO.season.n,winner:MMO.season.winner,hist:MMO.season.hist,start:MMO.season.start||Date.now(),wk:weekId()}).catch(()=>{});return;}
+ for(const b of [0,1])if(sc.bloc[b]>=sc.total*SEASON_SHARE){
+  const hist=[...MMO.season.hist,{n:MMO.season.n,winner:b,end:Date.now()}].slice(-10);
+  await MMO.db.doc('world/season').set({n:MMO.season.n+1,winner:b,hist,start:Date.now(),wk:weekId()}).catch(()=>{});
+  const q=await MMO.db.collection('terr').get().catch(()=>null);if(q)for(const d of q.docs)await MMO.db.doc('terr/'+d.id).delete().catch(()=>{});
+  news(`<b style="color:#ffd36b">SEASON ${MMO.season.n} OVER</b> &middot; the ${b===0?'Compact and League':'Dominion and Syndicate'} hold the archipelago`,60000);
+  return;
+ }
+}
+// ---------- offensives ----------
+let offBattle=null;
+function mmoOffSeen(){
+ const o=MMO.off;if(!o)return;
+ if(o.done&&o.result&&profile&&profile.offId===o.id&&!profile.offPaid){profile.offPaid=true;profileSave();
+  const won=sameBloc(o.result.winner,PF);if(won&&(profile.offPts||0)>0){career.credits=(career.credits||0)+1000;careerDirty=true;award(300,'Offensive won: '+o.name);}
+  news(`<b style="color:#ffd36b">OFFENSIVE OVER</b> &middot; ${fTag(o.result.winner)} hold <b>${esc(o.name)}</b> (${o.result.pa} to ${o.result.pd})`,30000);}
+}
+function offState(){const o=MMO.off,now=Date.now();if(!o||o.done)return null;return now<o.start?'soon':now<o.end?'live':'ended';}
+async function mmoOffHost(){
+ const o=MMO.off,now=Date.now();
+ if(o&&!o.done&&now>o.end+5000){await mmoOffResolve();return;}
+ if(!MMO.host||(o&&(!o.done||now<o.end+20*60000)))return;
+ // pick a border between the blocs near one of the four capitals
+ const cap=capitalOf(Math.floor(Math.random()*4)),pairs=frontPairs(cap.x,cap.z).filter(([a,b,fa,fb])=>!sameBloc(fa,fb));
+ if(!pairs.length)return;
+ const [a,b,fa,fb]=pairs[Math.floor(Math.random()*pairs.length)],att=Math.random()<.5?fa:fb,def=att===fa?fb:fa,tgt=att===fa?b:a;
+ const x=(a.x+b.x)/2,z=(a.z+b.z)/2,start=now+10*60000,end=start+15*60000;
+ await MMO.db.doc('world/offensive').set({id:'o'+now,key:terrKey(tgt),name:terrName(tgt),x,z,att,def,start,end,done:false}).catch(()=>{});
+}
+async function mmoOffResolve(){
+ const o=MMO.off;if(!o||o.done)return;
+ let pa=Math.round(Math.random()*120),pd=Math.round(Math.random()*120)+40;                     // the AI's own share; defenders dig in
+ for(const p of MMO.pilots){if(!p.off||p.off.id!==o.id)continue;if(sameBloc(p.off.fid,o.att))pa+=p.off.pts|0;else if(sameBloc(p.off.fid,o.def))pd+=p.off.pts|0;}
+ const winner=pa>pd?o.att:o.def;
+ await MMO.db.doc('world/offensive').set({...o,done:true,result:{winner,pa,pd}}).catch(()=>{});
+ if(winner===o.att)mmoSetTerr(o.key,o.att,'offensive');
+}
+// a live offensive is a real battle for whoever is near it
+function mmoOffLocal(dt){
+ const st=offState(),o=MMO.off;
+ if(st!=='live'){offBattle=null;return;}
+ if(!offBattle||!battles.includes(offBattle)){
+  const land=T.height(o.x,o.z)>3;offBattle={id:battleSeq++,x:o.x,z:o.z,att:o.att,def:o.def,key:o.key,land,sea:T.height(o.x,o.z)<-30,t:0,dur:(o.end-Date.now())/1000+5,phys:false,reinT:25,artT:2,lossA:0,lossD:0,name:o.name,off:true};
+  battles.push(offBattle);warMapDirty=true;
+ }
+}
+function inOffensive(){const o=MMO.off;return offState()==='live'&&player&&Math.hypot(player.x-o.x,player.z-o.z)<5000;}
+// ---------- contributions, weekly points, treasury ----------
+function mmoXpMul(xp){
+ let k=1;
+ if(squadNear(1500))k*=1.2;
+ if(underdog())k*=1.25;
+ return xp*k;
+}
+function mmoContrib(xp){
+ if(!profile||xp<=0)return;
+ const w=weekId();if(profile.week!==w){profile.week=w;profile.wk=0;}
+ profile.wk=(profile.wk||0)+xp;profile.seasonPts=(profile.seasonPts||0)+xp;
+ if(inOffensive()){const o=MMO.off;if(profile.offId!==o.id){profile.offId=o.id;profile.offPts=0;profile.offPaid=false;}profile.offPts+=xp;}
+ MMO.cardT=Math.min(MMO.cardT,8);
+}
+function mmoTre(n){if(!profile)return;profile.tre=(profile.tre||0)+n;MMO.cardT=Math.min(MMO.cardT,8);}
+function mmoCardExtra(){
+ const w=weekId();if(profile&&profile.week!==w){profile.week=w;profile.wk=0;}
+ return {...(typeof salvCard==='function'?salvCard():{}),fid:PF,wk:Math.round(profile&&profile.wk||0),week:w,tre:Math.round(profile&&profile.tre||0),vote:profile&&profile.vote||'',
+  off:profile&&profile.offId?{id:profile.offId,pts:Math.round(profile.offPts||0),fid:PF}:null,badges:(profile&&profile.badges||[]).slice(-6),season:MMO.season.n};
+}
+function factionFunds(f){let t=0;for(const p of MMO.pilots)if((p.fid|0)===f)t+=p.tre|0;const T_=MMO.treas[f];return t-(T_&&T_.spent|0);}
+function votes(f){const v={};for(const p of MMO.pilots)if((p.fid|0)===f&&p.vote)v[p.vote]=(v[p.vote]||0)+1;return v;}
+const upCost=id=>4000*(upLvl(id)+1);
+// v3.7 no more voting: the side always works on ONE team project - whichever upgrade is cheapest next (supply first on a tie, since
+// supply routes keep every front fed) - and everyone's convoy kills, captures and outposts fill its bar
+function teamProject(){const order=['supply','arty','armour','drops'];return UPGRADES.slice().sort((a,b)=>upCost(a.id)-upCost(b.id)||order.indexOf(a.id)-order.indexOf(b.id))[0];}
+async function mmoTreasuryCheck(){
+ if(!MMO.on||!profile)return;
+ const tp=teamProject(),top=tp&&tp.id;if(!top)return;
+ const cost=upCost(top);if(factionFunds(PF)<cost)return;
+ try{const ref=MMO.db.doc('treasury/f'+PF),L=await ref.acquire({holder:MMO.uid,ttlMs:5000});if(!L.acquired)return;
+  const cur=(await ref.get()).data()||{spent:0,up:{}};
+  if(factionFunds(PF)-((cur.spent|0)-(MMO.treas[PF]&&MMO.treas[PF].spent|0))<cost)return;
+  const up={...(cur.up||{})};up[top]=(up[top]|0)+1;
+  await ref.set({spent:(cur.spent|0)+cost,up});
+  news(`${fTag(PF)} treasury bought <b>${UPGRADES.find(u=>u.id===top).name} ${up[top]}</b>`,20000);
+ }catch(e){}
+}
+function underdog(){
+ const act=[0,0],wk=weekId();for(const p of MMO.pilots)if(p.week===wk&&p.fid!==undefined)act[BLOC[p.fid|0]]++;
+ return act[BLOC[PF]]+2<=act[1-BLOC[PF]];
+}
+function pilotCounts(){const c=[0,0,0,0];for(const p of MMO.pilots)if(p.fid!==undefined)c[p.fid|0]++;return c;}
+// ---------- outposts ----------
+const OUTPOST_COST=1200,OUTPOST_HP=900;
+function mmoOutposts(q){
+ const seen=new Set();
+ for(const d of q.docs){const o=d.data();if(!o||typeof o.x!=='number')continue;seen.add(d.id);
+  const cur=MMO.outposts.get(d.id);
+  if(cur){cur.hp=o.hp;cur.fid=o.fid|0;}else MMO.outposts.set(d.id,{id:d.id,x:o.x,z:o.z,fid:o.fid|0,hp:o.hp,by:o.by||'',S:null,men:0});}
+ for(const [id,o] of MMO.outposts)if(!seen.has(id)){if(o.S){for(const b of o.S.bufs)gl.deleteBuffer(b);for(const v of o.S.vao)if(v)gl.deleteVertexArray(v);}MMO.outposts.delete(id);}
+}
+function buildOutpost(){
+ if(!MMO.on){toast('Outposts need the shared war (log in from ACCOUNT to play online)',3500);return;}
+ if(!player||VS.type!=='tank'){toast('Drive a tank to where you want the outpost, then press O',3200);return;}
+ const OC=OUTPOST_COST*(docOn('fort')?.5:1);if((career.credits||0)<OC){toast('An outpost costs '+OC+' credits',3000);return;}
+ const x=player.x,z=player.z,h=T.height(x,z);
+ if(h<3||T.portW(x,z)>.01||T.roadDist(x,z)<20){toast('Pick open, dry ground away from roads and bases',3000);return;}
+ const F=factionAt(x,z),nearFront=[...fronts.values()].some(Fr=>Fr.pts.some(p=>Math.hypot(p[0]-x,p[1]-z)<2500));
+ if(F.rel<0&&!nearFront){toast('Build in friendly territory or within 2.5 km of a front line',3200);return;}
+ if([...MMO.outposts.values()].some(o=>Math.hypot(o.x-x,o.z-z)<600)){toast('Too close to another outpost',2500);return;}
+ if([...MMO.outposts.values()].filter(o=>o.fid===PF).length>=12){toast('Your side already holds 12 outposts - the oldest must fall first',3200);return;}
+ career.credits-=OC;careerDirty=true;mmoTre(300);
+ MMO.db.collection('outposts').add({fid:PF,x,z,hp:OUTPOST_HP,by:profile?profile.callsign:'',t:Date.now()}).then(()=>{toast('Outpost built. Allies can rearm and repair here (F). Hold it.',4500);news(`${fTag(PF)} outpost built by ${esc(profile?profile.callsign:'')}`,15000);}).catch(()=>{career.credits+=OC;toast('Could not build the outpost here',2500);});
+}
+function outpostStruct(o){
+ const L=[[],[],[],[],[]],B=L[0],G=L[1],C=L[2],ox=o.x,oz=o.z,h0=T.height(o.x,o.z);
+ const put=(Li,x,y,z,yaw,su,sv,sh,col,kind)=>Li.push(x-ox,y,z-oz,yaw,sv,sh,su,col[0],col[1],col[2],kind||0);
+ const sand=[.55,.49,.36],olive=[.30,.34,.24],conc=[.52,.52,.49],wood=[.36,.27,.18],fc=FACTIONS[o.fid].col;
+ for(let k=0;k<16;k++){const a=k/16*6.2832,x=o.x+Math.cos(a)*26,z=o.z+Math.sin(a)*26;put(B,x,T.height(x,z)-.2,z,a+Math.PI/2,10.4,1.4,1.3,sand);}   // the berm
+ put(G,o.x-8,h0,o.z+4,0,10,7,3.4,olive,1);                                          // tent
+ put(B,o.x+6,h0-1,o.z-6,0,7,6,3,conc);put(B,o.x+6,h0+2,o.z-6,0,7.6,6.6,.4,shade(conc,.8));   // bunker
+ put(B,o.x,h0,o.z,0,.3,.3,14,wood);put(B,o.x,h0+10,o.z+1.6,0,.2,3.2,2.2,fc,12);         // flagpole and flag
+ for(let k=0;k<6;k++)put(B,o.x-14+k*1.3,h0,o.z-12,0,1.1,1.1,.9,[.32,.36,.22]);           // ammo crates
+ put(C,o.x+14,h0,o.z+10,0,3,3,4,[.4,.42,.38]);                                        // fuel tank
+ for(let k=0;k<3;k++)put(B,o.x+16,h0+k*5,o.z-14,0,.15,.15,5,[.25,.25,.25]);put(B,o.x+16,h0+15,o.z-14,0,.1,1.8,.1,[.25,.25,.25]);   // radio mast
+ const S={L:L.map(a=>new Float32Array(a)),n:L.map(a=>a.length/11),ox,oz,vao:[null,null,null,null,null],bufs:[],obs:new Float32Array(0),nObs:0,ux:1,uz:0,vx:0,vz:1};
+ makePortVAOs(S);S.cy=h0;return S;
+}
+function drawOutposts(planes,tris){
+ for(const o of MMO.outposts.values()){const cx=o.x-cam.x,cz=o.z-cam.z,D=Math.hypot(cx,cz);if(D>3000)continue;
+  if(!o.S)o.S=outpostStruct(o);if(!visible(planes,cx,o.S.cy-cam.y,cz,60))continue;drawStructSet(o.S,tris);}
+}
+function outpostTick(dt){
+ for(const o of MMO.outposts.values()){
+  const D=player?Math.hypot(o.x-player.x,o.z-player.z):1e9;
+  if(D<1500&&!infantry.some(e=>!e.dead&&e.outpost===o.id)&&o.hp>0)for(let k=0;k<3;k++){const a=k*2.1;addSoldier(o.x+Math.cos(a)*22,o.z+Math.sin(a)*22,o.fid,{hold:true,outpost:o.id,mg:k===0,hp:40});}
+ }
+}
+// your rounds landing near an enemy outpost wear it down
+function outpostDamage(x,z,r,dmg){
+ for(const o of MMO.outposts.values()){if(!(o.fid>=0)||!FACTIONS[o.fid]||FACTIONS[o.fid].rel>=0)continue;const d=Math.hypot(o.x-x,o.z-z);if(d>r+24)continue;
+  o.hp=(o.hp||0)-dmg*(1-.5*Math.min(1,d/(r+24)));
+  if(o.hp<=0){MMO.db.doc('outposts/'+o.id).delete().catch(()=>{});award(250,FACTIONS[o.fid].tag+' outpost destroyed');mmoTre(200);news(`${fTag(o.fid)} outpost destroyed by ${esc(profile?profile.callsign:'')}`,15000);}
+  else{o.dirty=true;}}
+}
+function outpostFlush(){for(const o of MMO.outposts.values())if(o.dirty){o.dirty=false;MMO.db.doc('outposts/'+o.id).update({hp:Math.max(0,Math.round(o.hp))}).catch(()=>{});}}
+function outpostResupply(){
+ if(!player)return false;
+ for(const o of MMO.outposts.values()){if(!sameBloc(o.fid,PF)||Math.hypot(o.x-player.x,o.z-player.z)>90)continue;
+  if(Math.abs(player.v||0)>4&&VS.type!=='plane'){toast('Stop at the outpost to rearm',2000);return true;}
+  rearmAll();salvBank('outpost');game.hull=Math.max(game.hull,.75);game.fuel=Math.max(game.fuel,.6);toast('Rearmed at the outpost - hull patched to 75%, fuel to 60%',3000);return true;}
+ return false;
+}

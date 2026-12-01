@@ -11,7 +11,7 @@ function moduleUnderTest(file, names, injections = {}) {
     // Backend tests mock transport; keep its internal implementation from
     // shadowing that injected request function.
     .replace(file === 'src/hub/backend.js' ? /async function request\(/ : /never-match/, 'async function unusedRequest(');
-  if (file === 'src/hub/cloud.js') injections = { ...moduleUnderTest('src/hub/hunt.js', ['normalizeProgress']), ...injections };
+  if (file === 'src/hub/cloud.js') injections = { ...moduleUnderTest('src/hub/hunt.js', ['mergeProgress']), ...injections };
   const keys = Object.keys(injections);
   return new Function(...keys, source + '\nreturn {' + names.join(',') + '};')
     (...keys.map(key => injections[key]));

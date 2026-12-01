@@ -148,7 +148,7 @@ test('CPU fortifies from rear via friendly routes, preserving a garrison',()=>{
   assert.ok(move.amount>0 && move.amount<f.state.territories.REAR.armies);
 });
 
-test('CPU spreads a large reserve instead of one 100-army dump',()=>{
+test('CPU spends its entire reinforcement pool across owned territories',()=>{
   const f=cpuFixture({reserves:100});
   const before=Object.fromEntries(Object.entries(f.state.territories)
     .map(([name,t])=>[name,t.armies]));
@@ -158,9 +158,9 @@ test('CPU spreads a large reserve instead of one 100-army dump',()=>{
     .map(([name,t])=>t.armies-before[name]);
   const placed=gains.reduce((sum,n)=>sum+n,0);
   const carried=Number(f.state.botReserves?.[1])||0;
-  assert.ok(Math.max(...gains)<=30,'no single territory may take more than the ceiling');
-  assert.ok(placed<100,'the whole reserve must not be spent on one turn');
-  assert.equal(placed+carried,100,'carried troops are neither dumped nor lost');
+  assert.ok(Math.max(...gains)<100,'the reserve is distributed');
+  assert.equal(placed,100,'all reinforcements must be placed before attacking');
+  assert.equal(carried,0,'no reserve carries into future turns');
   assert.equal(f.state.reserves,0,'the shared reserve is cleared for the next player');
 });
 
@@ -384,4 +384,43 @@ test('Risk starts with manual placement; pointer Shift-click puts 5 armies and r
   assert.equal(resumed.game.slug,'risk');
   assert.equal(resumed.game.won,false);
   assert.deepEqual(errors.filter(e=>!/Failed to load resource|Network error/i.test(e)),[]);
+});
+
+test('Fortification selects a valid source, highlights the friendly component and moves once',()=>{
+  const state={phase:'FORTIFY',turnIndex:0,selected:null,fortified:false,
+    territories:{A:{owner:0,armies:8},B:{owner:0,armies:1},C:{owner:0,armies:2},
+      D:{owner:1,armies:3},E:{owner:0,armies:4}}};
+  const ctx=vm.createContext({state,isHost:true,saveHistory:()=>{},
+    ADJ:{A:['B'],B:['A','C'],C:['B','D'],D:['C','E'],E:['D']}});
+  vm.runInContext(['fortifyLogic','fortifyReachable','isConnected'].map(functionSource).join('\n'),ctx);
+  const run=code=>vm.runInContext(code,ctx);
+  run("fortifyLogic('B')");assert.equal(state.selected,null);
+  run("fortifyLogic('A')");assert.equal(state.selected,'A');
+  assert.equal(run("Array.from(fortifyReachable('A',0)).sort().join(',')"),'A,B,C');
+  run("fortifyLogic('E',2,'A')");assert.equal(state.territories.A.armies,8);
+  run("fortifyLogic('C',8,'A')");assert.equal(state.territories.A.armies,8);
+  run("fortifyLogic('C',4,'A')");assert.equal(state.territories.A.armies,4);
+  assert.equal(state.territories.C.armies,6);assert.equal(state.fortified,true);
+  run("fortifyLogic('E')");assert.equal(state.selected,null);
+  run("fortifyLogic('B',1,'A')");assert.equal(state.territories.B.armies,1);
+});
+test('Reinforcement floor, territory division and continent bonuses match classic Risk',()=>{
+  const state={territories:{},specialAbilities:{}};
+  const LOCS=Array.from({length:18},(_,i)=>[0,0,'T'+i,i<4?0:1]);
+  const ctx=vm.createContext({state,LOCS,CONTINENTS:[{ids:[0],bonus:2},{ids:[1],bonus:5}]});
+  vm.runInContext(functionSource('calculateReserves'),ctx);
+  for(let i=0;i<18;i++) state.territories['T'+i]={owner:i<2?0:1,armies:1};
+  assert.equal(vm.runInContext('calculateReserves(0)',ctx),3);
+  for(let i=0;i<11;i++) state.territories['T'+i].owner=0;
+  assert.equal(vm.runInContext('calculateReserves(0)',ctx),5);
+  state.territories.T11.owner=0;
+  assert.equal(vm.runInContext('calculateReserves(0)',ctx),6);
+});
+test('Card trades consume exactly three cards and escalate globally',()=>{
+  const state={players:[{name:'One',cards:['WILD','WILD','WILD']}],reserves:0,cardTradeValue:4,chat:[]};
+  const ctx=vm.createContext({state,isHost:true});
+  vm.runInContext(['hasValidSet','processTrade'].map(functionSource).join('\n'),ctx);
+  vm.runInContext('processTrade(0)',ctx);
+  assert.equal(state.players[0].cards.length,0);
+  assert.equal(state.reserves,4);assert.equal(state.cardTradeValue,6);
 });

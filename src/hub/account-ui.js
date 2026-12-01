@@ -24,6 +24,7 @@ function renderAccount() {
   const accountPanel = $('#account-panel');
   const label = $('#profile-label');
   label.textContent = guest ? 'Sign in / Account' : (getHandle() || suggestedHandle());
+  addMedal(label,guest?'':getHandle());
   state.replaceChildren();
   if (!backendReady()) {
     state.textContent = 'The leaderboard is down. Your local bests still work.';

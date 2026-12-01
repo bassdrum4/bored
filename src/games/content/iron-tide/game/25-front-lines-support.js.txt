@@ -1,0 +1,384 @@
+// ---------- v2.1 the front lines: every land border between two powers at war is a standing front ----------
+// A front is the Voronoi edge between two territories (facNearest) that runs over dry land. Near you (FRONT_NEAR) each side holds a
+// zig-zag trench 140 m back from the border - really dug into the ground (terrain edits), with a sandbag parapet, barbed wire out in front,
+// machine-gun nests, bunkers and shell craters in no-man's land - manned by riflemen and MG teams who never stop shooting at the other side.
+// Dug-in tanks sit behind the trenches; from ladder war level 2 both sides' artillery shells the other trench. When a side runs short of
+// tanks, a transport plane flies in from behind its lines and drops new ones by parachute (war level 3+; battles get air drops too).
+// Further out (to FRONT_FAR) a front is only gun flashes and smoke on the horizon. Nothing here is saved: fronts follow the war map.
+//   fronts: key -> {a,b,fa,fb,pts,n,near,built,S,...}; scanFronts() every 8 s; buildTrenches(F) once; manFront(F,dt) keeps it fighting.
+//   drops: transports (in `air`, flag .transport) and falling cargo (`cargo`); airDrop(fid,x,z,n,o) sends one.
+const FRONT_FAR=12000,FRONT_NEAR=3200,TRENCH_OFF=140;
+const fronts=new Map(),cargo=[];
+let frontScanT=1,frontFxT=0;
+window.__fronts={fronts,cargo,scan:()=>scanFronts(),airDrop:(...a)=>airDrop(...a)};
+UNIT.TRANSPORT=unitList.length;UNIT.CHUTE=UNIT.TRANSPORT+1;
+unitList.push([],[]);UNIT_DRAW_R.push(9000,3500);
+(function(){
+ // v2.10 a C-130-style transport, ~30 m long, 40 m span (drawn at 1.15x for the deploy ride): rounded "Roman nose" with a glazed cockpit,
+ // straight fuselage with side windows and belly gear sponsons, high straight wing with four turboprops and four-blade propellers, swept-up
+ // tail cone with the cargo ramp, tall swept fin (faction colours, part 5) and low tailplane
+ const M=mesh(),grey=[.50,.53,.53],under=[.40,.42,.42],dark=[.13,.14,.15],glass=[.07,.11,.15],prop=[.09,.09,.1],metal=[.62,.64,.64];
+ const R=2.2;
+ cylX(M,-8.5,0,0,18.5,R,18,grey);                                                        // the cargo hold
+ cyl(M,[10,0,0],[12.6,-.15,0],R,1.75,18,grey,0,false);cyl(M,[12.6,-.15,0],[14.4,-.55,0],1.75,1.0,18,grey,0,false);cyl(M,[14.4,-.55,0],[15.3,-.9,0],1.0,.25,14,dark,0,true);   // the nose, radome tip
+ box(M,12.1,.95,0,1.7,.75,2.9,glass);box(M,11.2,1.25,0,1.2,.55,3.4,glass);for(const sg of [-1,1])box(M,12.5,.55,sg*1.55,1.3,.6,.2,glass);   // cockpit glazing
+ cyl(M,[-8.5,0,0],[-13.8,1.5,0],R,1.15,18,grey,0,false);cyl(M,[-13.8,1.5,0],[-16.3,2.1,0],1.15,.35,14,grey,0,true);   // the swept-up tail cone
+ box(M,-11.6,-.95,0,6,.12,3.3,dark);                                                     // the ramp seam
+ for(let x=-6;x<=8;x+=2.4)for(const sg of [-1,1])box(M,x,.45,sg*(R-.02),.45,.45,.06,glass);   // side windows
+ for(const sg of [-1,1]){cylX(M,-3.6,-1.45,sg*2.05,7.4,.8,10,under);cyl(M,[3.8,-1.45,sg*2.05],[4.8,-1.25,sg*1.9],.8,.3,10,under,0,true);cyl(M,[-3.6,-1.45,sg*2.05],[-4.8,-1.2,sg*1.9],.8,.3,10,under,0,true);}   // gear sponsons
+ box(M,-1,R-.15,0,6,.55,2.6,grey);                                                       // wing root fairing
+ // the wing: straight, slightly tapered, in three spans a side
+ for(const sg of [-1,1]){box(M,.2,R+.25,sg*3.5,4.4,.55,7,grey);box(M,.35,R+.27,sg*10,3.7,.5,6,grey);box(M,.5,R+.29,sg*16.2,2.9,.42,6.6,grey);box(M,.6,R+.3,sg*19.7,2.3,.32,.6,dark);}
+ // four turboprops: nacelle under the wing, exhaust, spinner and four blades (crossed at 45 degrees)
+ for(const z of [-11.4,-5.6,5.6,11.4]){
+  cylX(M,-3.4,R-.05,z,6.6,.78,12,grey);cyl(M,[3.2,R-.05,z],[4.1,R-.05,z],.78,.55,12,grey,0,false);box(M,-2.6,R-.95,z,2.8,.35,.9,under);
+  cylX(M,-3.9,R+.05,z,.6,.25,6,dark);
+  cyl(M,[4.1,R-.05,z],[5.0,R-.05,z],.55,.08,10,dark,0,true);
+  for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4,dy=Math.sin(a),dz=Math.cos(a);cyl(M,[4.35,R-.05+dy*.3,z+dz*.3],[4.35,R-.05+dy*2.05,z+dz*2.05],.13,.07,4,prop,0,true);}
+ }
+ // the fin: six slices, swept back, with the faction band near the top
+ for(let k=0;k<6;k++){const y=2.2+k*1.45,ch=5.4-k*.55;box(M,-14.2-k*.62,y,0,ch,1.47,.42,grey);}
+ box(M,-17.0,9.1,0,2.6,1.3,.46,[.62,.62,.6],5);
+ box(M,-17.5,11.0,0,2.2,.25,.5,dark);
+ // the tailplane, low on the tail cone
+ for(const sg of [-1,1]){box(M,-14.4,2.0,sg*3.2,3.4,.3,4.6,grey);box(M,-14.7,2.02,sg*7,2.6,.26,3.2,grey);}
+ // fuselage roundel: faction colour discs (part 5) on both sides aft of the wing
+ for(const sg of [-1,1])cyl(M,[-5,0,sg*(R-.05)],[-5,0,sg*(R+.02)],.75,.75,12,[.62,.62,.6],5,true);
+ cylY(M,6,R,0,.05,.9,4,dark);cylY(M,-3,R+.3,0,.05,.7,4,dark);                         // antennas
+ addUnitKind(M);
+ // a cargo parachute: a big domed canopy on rigging lines (the tank under it is drawn as an AI tank)
+ const P=mesh(),silk=[.78,.76,.66],stripe=[.62,.36,.18],line=[.2,.2,.2];
+ cyl(P,[0,15,0],[0,19.5,0],10,3.5,18,silk,0,true);cyl(P,[0,19.5,0],[0,20.6,0],3.5,.4,18,stripe,0,true);
+ for(let k=0;k<8;k++){const a=k/8*6.2832,x=Math.cos(a)*9.6,z=Math.sin(a)*9.6;cyl(P,[x,15,z],[x*.08,3.6,z*.08],.06,.06,3,line);}
+ addUnitKind(P);
+ extraDrawKinds.push(UNIT.TRANSPORT,UNIT.CHUTE);
+})();
+// ---- finding the fronts ----
+function frontPairs(px,pz){
+ const ci=Math.floor(px/FAC_CELL),cj=Math.floor(pz/FAC_CELL),seeds=[];
+ for(let j=cj-2;j<=cj+2;j++)for(let i=ci-2;i<=ci+2;i++){const s=facSeed(i,j);if(cwInMap(s.x,s.z))seeds.push(s);}
+ const out=[];
+ for(let p=0;p<seeds.length;p++)for(let q=p+1;q<seeds.length;q++){
+  const a=seeds[p],b=seeds[q];if(Math.hypot(a.x-b.x,a.z-b.z)>FAC_CELL*2.2)continue;
+  const fa=facOfSeed(a),fb=facOfSeed(b);if(!atWar(fa,fb))continue;
+  out.push([a,b,fa,fb]);
+ }
+ return out;
+}
+function scanFronts(){
+ const px=player?player.x:cam.x,pz=player?player.z:cam.z,seen=new Set();
+ for(const [a,b,fa,fb] of frontPairs(px,pz)){
+  const key=terrKey(a)+'~'+terrKey(b);seen.add(key);
+  const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),nx=-dx/l,nz=-dz/l,ex=-nz,ez=nx;   // n points from b to a; e runs along the border
+  const shift=frontShift(key),mx=(a.x+b.x)/2-nx*shift,mz=(a.z+b.z)/2-nz*shift;     // v3.5 the line sits where the fighting has pushed it
+  let F=fronts.get(key);
+  if(F&&(F.fa!==fa||F.fb!==fb)){dropFront(F);F=null;}                 // a territory changed hands: the old front is gone
+  if(F&&F.built&&Math.abs(shift-(F.shift||0))>180){                    // the line has moved: dig in again further on (the old trenches stay as scars)
+   const gain=shift>(F.shift||0)?fa:fb,lose=gain===fa?fb:fa;dropFront(F);F=null;
+   if(Math.hypot(mx-px,mz-pz)<FRONT_FAR)news(`${fTag(gain)} pushed the line forward at <b>${terrName(gain===fa?b:a)}</b> - ${fTag(lose)} fall back to new trenches`,9000);}
+  // walk the bisector: keep land points that really lie on the a|b edge, with dry land under both trench lines
+  const runs=[];let run=null;
+  for(let t=-9000;t<=9000;t+=40){
+   const x=mx+ex*t,z=mz+ez*t,D=Math.hypot(x-px,z-pz);
+   let ok=D<FRONT_FAR;
+   if(ok){const s=facNearest(x,z);ok=(s===a||s===b)||(terrKey(s)===terrKey(a)||terrKey(s)===terrKey(b));}
+   if(ok){for(const sg of [1,-1]){const qx=x+nx*sg*TRENCH_OFF,qz=z+nz*sg*TRENCH_OFF,h=T.height(qx,qz);if(h<4||h>900||T.portW(qx,qz)>.01){ok=false;break;}}
+    if(ok&&(T.height(x,z)<3))ok=false;}
+   if(ok){if(!run){run=[];runs.push(run);}run.push([x,z]);}else run=null;
+  }
+  const pts=runs.filter(r=>r.length>=8).sort((p,q)=>q.length-p.length)[0];
+  if(!pts){if(F)dropFront(F);continue;}
+  if(!F){F={key,a,b,fa,fb,shift,n:[nx,nz],e:[ex,ez],pts,built:false,S:null,artT:3,dropT:20+Math.random()*20,menT:0,fireFx:0,slots:null};fronts.set(key,F);
+   if(F.pts.some(p=>Math.hypot(p[0]-px,p[1]-pz)<FRONT_FAR*.7))news(`Front line: ${fTag(fa)} and ${fTag(fb)} dug in along <b>${terrName(a)}</b> / <b>${terrName(b)}</b>`,14000);}
+  else if(!F.built){F.pts=pts;F.shift=shift;}
+  F.near=F.pts.filter(p=>Math.hypot(p[0]-px,p[1]-pz)<FRONT_NEAR);
+  if(F.near.length>=6&&!F.built)buildTrenches(F);
+ }
+ for(const [k,F] of fronts)if(!seen.has(k))dropFront(F);
+}
+function dropFront(F){
+ fronts.delete(F.key);
+ if(F.S){for(const b of F.S.bufs)gl.deleteBuffer(b);for(const v of F.S.vao)if(v)gl.deleteVertexArray(v);}
+ for(const e of infantry)if(e.front===F.key){e.front=null;e.hold=false;}
+ for(const k of armour)if(k.front===F.key){k.front=null;k.dug=false;}
+}
+// ---- the trenches: dug for real into the ground, then furnished ----
+function buildTrenchesOld(F){
+ F.built=true;
+ const [nx,nz]=F.n,[ex,ez]=F.e,E=T.edit,L=[[],[],[],[],[]],B=L[0],G=L[1],CY=L[2];
+ const P=F.near,ox=P[0][0],oz=P[0][1];
+ const put=(Li,x,y,z,yaw,su,sv,sh,col,kind)=>Li.push(x-ox,y,z-oz,yaw,sv,sh,su,col[0],col[1],col[2],kind||0);
+ const sand=[.55,.49,.36],sandD=[.45,.40,.29],wire=[.18,.18,.17],wood=[.33,.25,.17],conc=[.5,.5,.47],slit=[.06,.06,.06];
+ const yawE=Math.atan2(ex,ez),len=Math.hypot(P[P.length-1][0]-P[0][0],P[P.length-1][1]-P[0][1]);
+ let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;const grow=(x,z)=>{x0=Math.min(x0,x-12);z0=Math.min(z0,z-12);x1=Math.max(x1,x+12);z1=Math.max(z1,z+12);};
+ const ax=P[0][0],az=P[0][1];
+ F.slots=[[],[]];F.nests=[[],[]];
+ for(const [si,sg] of [[0,1],[1,-1]]){                                  // side 0 = a (toward +n), side 1 = b
+  const fid=si?F.fb:F.fa;
+  // the zig-zag trench line, dug in 2 m steps (skipping roads)
+  for(let d=0;d<=len;d+=2){
+   const zig=(Math.abs(((d/26)%2)-1)-.5)*14,off=TRENCH_OFF+zig;
+   const x=ax+ex*d+nx*sg*off,z=az+ez*d+nz*sg*off;
+   if(T.roadDist(x,z)<16||T.height(x,z)<4)continue;
+   E.carve(x,z,3.1,2.5);if(d%4===0)E.scorch(x,z,4.2,.32);grow(x,z);           // v3.7 bare, trodden earth in and around the cut
+   const h=T.height(x,z);
+   if(d%4===0){const fx=x-nx*sg*3.6,fz=z-nz*sg*3.6,fy=T.height(fx,fz)-.12;   // v3.7 sandbags on the enemy side: real bags, laid in two staggered courses
+    for(const [o,l,yy,w] of [[-1.05,0,0,1.1],[1.05,0,0,1.1],[0,1,.4,.95],[2.1,1,.4,.95]]){const bx=fx+ex*o,bz=fz+ez*o;put(B,bx,fy+yy,bz,yawE,1.95,w,.44,((d/4+l+(o>0?1:0))%2)?sand:sandD);}}
+   {// v3.7 a proper trench: plank revetments on both walls, duckboards on the floor and a lower parados of bags behind
+    const sl=(((d/26)%2)<1?-1:1)*14/26,lx=ex+nx*sg*sl,lz=ez+nz*sg*sl,yl=Math.atan2(lx,lz),ll=Math.hypot(lx,lz)*2.15;
+    for(const w of [-2.3,2.3]){const qx=x+nx*w,qz=z+nz*w;put(B,qx,h-.2,qz,yl,ll,.14,2.1,(d/2)%3?wood:shade(wood,.8));}
+    put(B,x,h+.08,z,yl,ll*.92,.95,.08,shade(wood,1.15));
+    if(d%4===2){const rx=x+nx*sg*3.6,rz=z+nz*sg*3.6;for(const o of [-1,1]){const bx=rx+ex*o,bz=rz+ez*o;put(B,bx,T.height(bx,bz)-.2,bz,yawE,1.95,1,.42,o>0?sand:sandD);}}
+    if(d%12===0){const px=x-nx*sg*2.3,pz=z-nz*sg*2.3;put(B,px,h-.2,pz,0,.16,.16,2.3,shade(wood,.7));}}
+   if(d%36===0)F.slots[si].push([x,z]);                                 // a firing position
+   if(d%240===120){F.nests[si].push([x,z]);                               // a machine-gun nest: a ring of sandbags round a pit
+    for(let k=0;k<6;k++){const an=k/6*6.2832,qx=x+Math.cos(an)*3.6,qz=z+Math.sin(an)*3.6;put(B,qx,T.height(qx,qz)-.1,qz,an,3.6,1.2,1,sand);}}
+   if(d%400===200){const bx=x+nx*sg*22,bz=z+nz*sg*22,bh=T.height(bx,bz);   // a bunker behind the line, half sunk, with a firing slit
+    put(B,bx,bh-1.2,bz,yawE,7,5,3.2,conc);put(B,bx-nx*sg*2.55,bh+.9,bz-nz*sg*2.55,yawE,4,.15,.5,slit);put(B,bx,bh+2,bz,yawE,7.6,5.6,.5,shade(conc,.85));}
+   if(d%10===0){const wx=x-nx*sg*42,wz=z-nz*sg*42,wh=T.height(wx,wz);   // barbed wire: posts and strands out in front
+    put(B,wx,wh,wz,0,.12,.12,1.5,wood);
+    for(const hy of [.45,.95,1.4])put(B,wx+ex*5,wh+hy,wz+ez*5,yawE,10.2,.05,.05,wire);
+    if(d%20===0)put(CY,wx+ex*5,wh+.3,wz+ez*5,yawE,10,.7,.7,wire);}
+  }
+  // v3.7 communication trenches: every ~300 m a zig-zag cut runs back from the line, so the position reads as a dug-in system
+  for(let d=150;d<len-60;d+=300){for(let b=4;b<=90;b+=2){const zz=(Math.abs(((b/18)%2)-1)-.5)*9,x=ax+ex*(d+zz)+nx*sg*(TRENCH_OFF+b),z=az+ez*(d+zz)+nz*sg*(TRENCH_OFF+b);
+   if(T.roadDist(x,z)<16||T.height(x,z)<4)continue;E.carve(x,z,1.8,2.2);grow(x,z);
+   if(b%4===0){const qx=x+ex*2.1,qz=z+ez*2.1;put(B,qx,T.height(qx,qz)-.2,qz,yawE+1.5708,2.2,.8,.7,sandD);}}}
+  // dug-in tank emplacements: a berm on the enemy side
+  for(const f of [.3,.7]){const d=len*f,x=ax+ex*d+nx*sg*(TRENCH_OFF+60),z=az+ez*d+nz*sg*(TRENCH_OFF+60);
+   if(T.roadDist(x,z)<16)continue;E.carve(x,z,6,1.4);grow(x,z);
+   for(let k=-2;k<=2;k++){const qx=x-nx*sg*8+ex*k*3,qz=z-nz*sg*8+ez*k*3;put(B,qx,T.height(qx,qz)-.3,qz,yawE,3.2,2.4,1.3,sandD);}
+   (F.pits=F.pits||[[],[]])[si].push([x,z]);}
+ }
+ // no-man's land: shell craters
+ for(let k=0;k<Math.min(60,len/30);k++){const d=Math.random()*len,o=(Math.random()-.5)*TRENCH_OFF*1.6,x=ax+ex*d+nx*o,z=az+ez*d+nz*o;if(T.roadDist(x,z)<16)continue;const R=2.5+Math.random()*3.5;E.carve(x,z,R,R*.32);E.scorch(x,z,R*1.6,.5);grow(x,z);}
+ for(const c of chunks.values())if(c.state==='ready'&&c.data)chunkPatch(c,x0,z0,x1,z1,true);
+ if(typeof rocksRefresh==='function')rocksRefresh(x0,z0,x1,z1);
+ if(typeof physGroundChanged==='function')physGroundChanged(x0,z0,x1,z1);
+ // furniture heights were read before the patch settled: re-seat them on the edited ground is not needed (they sit on the parapet)
+ F.S={L:L.map(a=>new Float32Array(a)),n:L.map(a=>a.length/11),ox,oz,vao:[null,null,null,null,null],bufs:[],obs:new Float32Array(0),nObs:0,ux:1,uz:0,vx:0,vz:1};
+ makePortVAOs(F.S);
+ F.cx=(x0+x1)/2;F.cz=(z0+z1)/2;F.rad=Math.hypot(x1-x0,z1-z0)/2+30;F.cy=T.height(F.cx,F.cz);
+}
+function drawFrontStructs(planes,tris){
+ for(const F of fronts.values()){if(!F.S)continue;const cx=F.cx-cam.x,cz=F.cz-cam.z;if(Math.hypot(cx,cz)-F.rad>2600)continue;
+  if(!visible(planes,cx,F.cy-cam.y,cz,F.rad+20))continue;drawStructSet(F.S,tris);}
+}
+// ---- keeping a front manned and fighting ----
+const sideFid=(F,si)=>si?F.fb:F.fa;
+function manFront(F,dt,px,pz){
+ if(!F.built||!F.slots)return;
+ const W_=ladWar(),[nx,nz]=F.n;
+ F.menT-=dt;
+ if(F.menT<=0&&!CW.on){F.menT=1.6;
+  for(const si of [0,1]){
+   const fid=sideFid(F,si),men=infantry.filter(e=>!e.dead&&e.front===F.key&&e.side===si);
+   const want=Math.min(F.slots[si].length,16);
+   if(men.length<want){                                                  // fill the nearest empty firing position
+    const taken=new Set(men.map(e=>e.slot));
+    const free=F.slots[si].map((p,i)=>[p,i]).filter(([p,i])=>!taken.has(i)).sort((A,Bq)=>Math.hypot(A[0][0]-px,A[0][1]-pz)-Math.hypot(Bq[0][0]-px,Bq[0][1]-pz));
+    for(let k=0;k<Math.min(2,free.length);k++){const [p,i]=free[k];if(Math.hypot(p[0]-px,p[1]-pz)>1800)break;
+     addSoldier(p[0]+(Math.random()-.5)*2,p[1]+(Math.random()-.5)*2,fid,{hold:true,front:F.key,side:si,slot:i,fs:true,hd:headingOf(-nx*(si?-1:1),-nz*(si?-1:1))});}
+   }
+   const nearNests=F.nests[si].map((p,i)=>[p,i,Math.hypot(p[0]-px,p[1]-pz)]).filter(q=>q[2]<1800).sort((A,Bq)=>A[2]-Bq[2]).slice(0,4);
+   for(const [p,i] of nearNests){                                        // machine-gun teams, the four nearest you
+    if(!infantry.some(e=>!e.dead&&e.front===F.key&&e.side===si&&e.nest===i))addSoldier(p[0],p[1],fid,{hold:true,front:F.key,side:si,nest:i,mg:true,fs:true,at:false,hp:40});
+   }
+   if(W_>=2&&F.pits){                                                    // dug-in tanks
+    const tanks=armour.filter(k=>!k.dead&&k.front===F.key&&k.side===si).length,want2=F.pits[si].length;
+    if(tanks<want2){
+     if(W_>=3){F.dropT-=1.6;if(F.dropT<=0&&!air.some(a=>a.transport&&a.front===F.key&&a.side===si)&&air.filter(a=>a.transport&&!a.dead).length<3){F.dropT=(50+Math.random()*30)*(1-.2*upLvl('drops',fid));
+      const p=F.pits[si][tanks%want2];airDrop(fid,p[0],p[1],want2-tanks,{front:F.key,side:si,from:[nx*(si?-1:1),nz*(si?-1:1)]});}}
+     else if(Math.random()<.25){const p=F.pits[si][tanks%want2];addArmourAt(p[0],p[1],fid,{front:F.key,side:si,dug:true,hd:headingOf(-nx*(si?-1:1),-nz*(si?-1:1))});}
+    }
+   }
+  }
+ }
+ // artillery on the other side's trench, while you are close enough to see it land
+ if(W_>=2){F.artT-=dt;if(F.artT<=0){F.artT=(1.4+Math.random()*1.8)/(1+.15*(upLvl('arty',F.fa)+upLvl('arty',F.fb)));
+  const near=F.near;if(near&&near.length){const si=Math.random()<.5?0:1,fid=sideFid(F,si),sg=si?-1:1,p=near[Math.floor(Math.random()*near.length)];
+   const park=artyPark(F,si),gun=park.length?park[Math.floor(Math.random()*park.length)]:null;
+   const tx=p[0]-nx*sg*TRENCH_OFF+(Math.random()-.5)*60,tz=p[1]-nz*sg*TRENCH_OFF+(Math.random()-.5)*60,gx=gun?gun.x:p[0]+nx*sg*3600,gz=gun?gun.z:p[1]+nz*sg*3600;
+   if(!gun)return;gun.rec=1;shellFx.push({kind:'blast',x:gun.x+Math.cos(gun.aim)*6,y:gun.y+7,z:gun.z-Math.sin(gun.aim)*6,age:0,life:.3,size:14});
+   warShoot(fid,gx,Math.max(T.height(gx,gz),0)+20,gz,{x:tx,y:Math.max(T.height(tx,tz),0),z:tz},300,55,1.4,9.81,.004,playerIsFoeOf(fid));}}}
+}
+function addArmourAt(x,z,fid,o){const k={x,z,y:T.height(x,z),hd:0,pitch:0,fid,hp:525,hp0:525,fireT:3+Math.random()*4,tgt:null,tgtT:0,dead:false,deadT:0,...o};armour.push(k);return k;}
+// ---- distant fronts: flashes and smoke along the line ----
+// v3.3: the war on the horizon - tall smoke columns rising from every front and a steady rumble of distant gun flashes
+let frontColT=0;const WIND_X=6,WIND_Z=-3;
+function frontColumns(dt){
+ frontColT-=dt;if(frontColT>0)return;frontColT=1.5;
+ let live=0;for(const f of shellFx)if(f.column)live++;live=Math.ceil(live/16);
+ for(const F of fronts.values()){
+  if(live>=14)break;
+  const p=F.pts[Math.floor(Math.random()*F.pts.length)],D=Math.hypot(p[0]-cam.x,p[1]-cam.z);
+  if(D<1500||D>FRONT_FAR*1.25)continue;
+  if(Math.random()<.55){const x=p[0]+(Math.random()-.5)*TRENCH_OFF*3,z=p[1]+(Math.random()-.5)*TRENCH_OFF*3,gh=Math.max(T.height(x,z),0),sz=220+Math.random()*160;
+   for(let i=0;i<16;i++)shellFx.push({kind:'smoke',column:1,x:x+(Math.random()-.5)*40,y:gh+10,z:z+(Math.random()-.5)*40,wx:WIND_X,wz:WIND_Z,age:-i*2.6,life:42,size:sz*(.8+.4*Math.random())});   // a puff every few seconds makes a standing plume
+   live++;}
+  for(let i=0;i<3;i++){const q=F.pts[Math.floor(Math.random()*F.pts.length)],Dq=Math.hypot(q[0]-cam.x,q[1]-cam.z);if(Dq<FRONT_NEAR||Dq>FRONT_FAR*1.4)continue;
+   /* v3.6: no random gun flashes */}
+ }
+}
+function frontFx(dt){
+ frontColumns(dt);
+ frontFxT-=dt;if(frontFxT>0)return;frontFxT=.25;
+ for(const F of fronts.values()){
+  const p=F.pts[Math.floor(Math.random()*F.pts.length)],D=Math.hypot(p[0]-cam.x,p[1]-cam.z);
+  if(D<FRONT_NEAR*.9||D>FRONT_FAR*1.3||Math.random()>.7)continue;
+  // v3.6: no shells from nowhere - only drifting smoke along distant lines; every blast you see comes from a real gun
+  const sg=Math.random()<.5?1:-1,x=p[0]+F.n[0]*sg*TRENCH_OFF*(Math.random()*1.4),z=p[1]+F.n[1]*sg*TRENCH_OFF*(Math.random()*1.4),gh=Math.max(T.height(x,z),0);
+  if(Math.random()<.15)shellFx.push({kind:'smoke',x,y:gh+8,z,age:0,life:8,size:22+Math.random()*20});
+ }
+}
+// ---- air drops: a transport flies in over its own lines, drops its tanks by parachute and turns for home ----
+function airDrop(fid,x,z,n,o){
+ o=o||{};const from=o.from||(()=>{const a=Math.random()*6.28;return [Math.cos(a),Math.sin(a)];})(),R=3800;
+ const sx=x+from[0]*R,sz=z+from[1]*R,hd=headingOf(x-sx,z-sz);
+ const a={transport:true,x:sx,z:sz,y:Math.max(T.height(sx,sz),0)+420,hd,pitch:0,roll:0,v:105,fid,hp:260,hp0:260,tx:x,tz:z,n:Math.max(1,Math.min(3,n|0)),left:0,dead:false,fall:0,tgt:null,tgtT:0,fireT:0,burst:0,breakT:0,ang:0,front:o.front,side:o.side,bid:o.bid,bside:o.bside,dropped:false};
+ air.push(a);
+ if(player&&Math.hypot(x-player.x,z-player.z)<6000)news(`${fTag(fid)} transport inbound - tanks dropping at the front`,9000);
+ return a;
+}
+function updateDrops(dt){
+ for(let i=air.length-1;i>=0;i--){
+  const a=air[i];if(!a.transport||a.dead)continue;
+  const want=a.dropped?a.hd:headingOf(a.tx-a.x,a.tz-a.z),err=wrapPi(want-a.hd);a.hd+=clamp(err,-.25*dt,.25*dt);a.roll=clamp(-err,-.4,.4);
+  const floor=Math.max(T.height(a.x,a.z),0)+(a.dropped?320:a.strike?300:230),vz_=a.strike?40:12;a.y+=clamp(floor-a.y,-vz_,vz_)*dt;
+  a.x+=Math.cos(a.hd)*a.v*dt;a.z-=Math.sin(a.hd)*a.v*dt;
+  const D=Math.hypot(a.tx-a.x,a.tz-a.z);
+  if(a.strike)supStrikeStep(a,dt);
+  else if(!a.dropped&&D<160+a.n*40){                                          // release over the drop zone, one pallet every 1.2 s
+   a.relT=(a.relT||0)-dt;if(a.relT<=0&&a.left<a.n){a.relT=1.2;a.left++;
+    const c=Math.cos(a.hd),s=-Math.sin(a.hd);
+    cargo.push({x:a.x-c*16,y:a.y-3,z:a.z-s*16,vx:c*a.v*.6,vz:s*a.v*.6,vy:-2,hd:a.hd,fid:a.fid,t:0,chute:0,front:a.front,side:a.side,bid:a.bid,bside:a.bside,friendly:a.friendly});
+    if(a.left>=a.n)a.dropped=true;}}
+  if(a.dropped&&Math.hypot(a.x-a.tx,a.z-a.tz)>7000)air.splice(i,1);
+ }
+ for(let i=cargo.length-1;i>=0;i--){
+  const c=cargo[i];c.t+=dt;
+  if(c.t>1.4)c.chute=Math.min(1,c.chute+dt*.8);
+  const drag=c.chute*1.6;c.vx*=Math.exp(-(.25+drag)*dt);c.vz*=Math.exp(-(.25+drag)*dt);
+  c.vy+=(-9.81+(c.chute?(-c.vy-9)*2.2*c.chute+9.81*c.chute:0))*dt;           // under the canopy it settles at ~9 m/s
+  c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;
+  const gh=Math.max(T.height(c.x,c.z),0);
+  if(c.y<=gh+.5){
+   cargo.splice(i,1);
+   for(let k=0;k<4;k++)shellFx.push({kind:'dust',x:c.x+(Math.random()-.5)*8,y:gh,z:c.z+(Math.random()-.5)*8,age:0,life:2,size:9});
+   if(gh<1.5){shellFx.push({kind:'splash',x:c.x,y:0,z:c.z,age:0,life:1.6,size:10});continue;}   // lost in the sea
+   const k=addArmourAt(c.x,c.z,c.fid,{hd:c.hd,front:c.front,side:c.side,bid:c.bid,dug:!!c.front,friendly:c.friendly});
+   if(c.front){const F=fronts.get(c.front);if(F&&F.pits){const p=F.pits[c.side].find(q=>!armour.some(o=>!o.dead&&o!==k&&Math.hypot(o.x-q[0],o.z-q[1])<12));if(p){k.goal=p;k.dug=false;}}}
+   if(c.bid!==undefined)k.side=c.bside;
+   if(c.friendly)toast('Your tank is down and joining the fight',2500);
+  }
+ }
+}
+function emitDrops(){
+ for(const a of air){if(!a.transport||Math.hypot(a.x-cam.x,a.z-cam.z)>UNIT_DRAW_R[UNIT.TRANSPORT])continue;emit(UNIT.TRANSPORT,a.x,a.y,a.z,a.hd,a.pitch||0,a.roll||0,a.fid+1,1);}
+ for(const c of cargo){if(Math.hypot(c.x-cam.x,c.z-cam.z)>UNIT_DRAW_R[UNIT.CHUTE])continue;
+  emit(UNIT.TANKAI,c.x,c.y,c.z,c.hd,0,0,c.fid+1,1);
+  if(c.chute>0)emit(UNIT.CHUTE,c.x,c.y,c.z,c.hd+c.t*.2,Math.sin(c.t*1.3)*.05,Math.cos(c.t*1.1)*.05,0,c.chute);}
+}
+// the player's own transport: the tank-drop module releases a friendly tank under the plane
+function playerTankDrop(){
+ if(!player||VS.type!=='plane')return false;
+ if(player.gnd||player.y-Math.max(T.height(player.x,player.z),0)<120){toast('Climb above 120 m to drop a tank by parachute',2500);return false;}
+ const c=Math.cos(player.hd),s=-Math.sin(player.hd);
+ cargo.push({x:player.x-c*10,y:player.y-4,z:player.z-s*10,vx:c*(player.v||0)*.5,vz:s*(player.v||0)*.5,vy:-2,hd:player.hd,fid:PF,t:0,chute:0,friendly:true});
+ toast('Tank away',1500);return true;
+}
+function updateFronts(t,dt){
+ const px=player?player.x:cam.x,pz=player?player.z:cam.z;
+ frontScanT-=dt;if(frontScanT<=0){frontScanT=8;scanFronts();}
+ frontSim(dt,px,pz);emitArtyParks(t,dt);dangerZone(dt,px,pz);deathWatch(dt);
+ const dF=F=>F.near&&F.near.length?Math.min(...F.near.map(p=>Math.hypot(p[0]-px,p[1]-pz))):1e9;
+ const active=[...fronts.values()].filter(F=>F.built).sort((A,B)=>dF(A)-dF(B)).slice(0,2);   // the two nearest fronts are fought for real
+ for(const F of active)manFront(F,dt,px,pz);
+ frontFx(dt);updateDrops(dt);
+}
+
+
+// ---------- v2.2 support call-ins: what the ladder opens beyond new gear ----------
+// B artillery strike (Step 2): a battery 4 km behind you drops 14 heavy shells round the point under your crosshair.
+// G escort wing (Step 3): two friendly warships at sea, two tanks on land or two fighters in the air, who follow you and fight.
+// V airstrike (Step 4): a bomber runs in over the crosshair and lays a stick of bombs; at Step 8 it is three bombers (carpet bombing).
+// H cruise missile (Step 6): one very heavy missile from over the horizon onto the crosshair.
+// Everything they hit counts as yours (XP, ladder orders). Cooldowns in SUP; the panel above the weapons shows what is ready.
+const SUP=[];                                                     // v2.8: the call-in abilities were removed at the player's request (the code below is dormant)
+const supCd={arty:0,escort:0,air:0,cruise:0},supQ=[];
+const supEl=document.createElement('div');supEl.id='sup';
+supEl.style.cssText='position:absolute;left:50%;bottom:66px;transform:translateX(-50%);display:none;gap:6px;pointer-events:none;z-index:6;font:11px system-ui';
+ui.appendChild(supEl);
+// where a call-in lands: the crosshair point, or for a plane the ground ~900 m ahead
+function supTarget(){
+ if(VS.type!=='plane'){const a=aimPoint();return [a[0],a[2]];}
+ const c=Math.cos(player.hd),s=-Math.sin(player.hd);return [player.x+c*900,player.z+s*900];
+}
+function callSupport(S){
+ if(!ladFeatOk(S.feat)){toast(S.name.toLowerCase()+' opens at Step '+(LAD_FEAT[S.feat]+1)+' of the ladder',2600);return;}
+ if(supCd[S.id]>0){toast(S.name.toLowerCase()+' ready in '+Math.ceil(supCd[S.id])+' s',1800);return;}
+ const [tx,tz]=supTarget(),ok=S.id==='arty'?supArty(tx,tz):S.id==='escort'?supEscort():S.id==='air'?supAir(tx,tz):supCruise(tx,tz);
+ if(ok)supCd[S.id]=S.cd;
+}
+function supMarker(x,z){const gh=Math.max(T.height(x,z),0);for(let k=0;k<5;k++)shellFx.push({kind:'smoke',x:x+(Math.random()-.5)*6,y:gh+2,z:z+(Math.random()-.5)*6,age:-k*.3,life:9,size:6+k});}
+function supArty(tx,tz){
+ const G=friendlyGuns(tx,tz,15000);if(!G.length){toast('No friendly guns within 15 km of that point - artillery needs your guns at a front or your ships nearby',3800);return false;}
+ supMarker(tx,tz);toast('Artillery strike called - '+G.length+' gun'+(G.length>1?'s':'')+' firing. Keep clear of the smoke.',3500);
+ for(let k=0;k<14+3*upLvl('arty');k++)supQ.push({t:2+k*.45,fn:()=>{const S=G[k%G.length],gx=S.x,gz=S.z,x=tx+(Math.random()-.5)*140,z=tz+(Math.random()-.5)*140,y=Math.max(T.height(x,z),0),sy=S.y,tf=Math.max(6,Math.hypot(x-gx,z-gz)/420),g=9.81;
+  if(S.g)S.g.rec=1;shellFx.push({kind:'blast',x:gx,y:sy,z:gz,age:0,life:.3,size:12});
+  spawnShell(gx,sy,gz,(x-gx)/tf,(y-sy+.5*g*tf*tf)/tf,(z-gz)/tf,180,1.5,g,tf+4);}});
+ return true;
+}
+function supEscort(){
+ const alive=foes.filter(f=>f.escort&&!f.dead).length+armour.filter(k=>k.escort&&!k.dead).length+air.filter(a=>a.escort&&!a.dead).length;
+ if(alive>=2){toast('Your escort wing is still with you',2200);return false;}
+ const c=Math.cos(player.hd),s=-Math.sin(player.hd);let n=0;
+ if(VS.type==='ship'){
+  for(const sg of [-1,1]){let q=null;for(const R of [400,900,1600])if(!q)q=seaSpot(player.x-c*700-s*sg*300,player.z-s*700+c*sg*300,R);if(!q)continue;const f=addFoe(q[0],q[1],player.hd,PF);f.escort=true;f.hp*=1.6;f.hp0=f.hp;f.v=f.K.speed*.7;f.side=sg;n++;}
+ }else if(VS.type==='tank'){
+  for(const sg of [-1,1]){const q=landSpot(player.x-c*160-s*sg*40,player.z-s*160+c*sg*40,60);if(!q)continue;addArmourAt(q[0],q[1],PF,{hd:player.hd,escort:true,friendly:true,side:sg,hp:600,hp0:600});n++;}
+ }else{
+  for(const sg of [-1,1]){air.push({x:player.x-c*600-s*sg*80,z:player.z-s*600+c*sg*80,y:player.y+40,hd:player.hd,pitch:0,roll:0,v:Math.max(110,player.v||0),fid:PF,hp:220,escort:true,side:sg,tgt:null,tgtT:0,fireT:0,burst:0,breakT:0,dead:false,fall:0,ang:0});n++;}
+ }
+ if(!n){toast('No room to bring the escort in here - try open water or flat ground',2600);return false;}
+ toast('Escort wing on station: '+n+(VS.type==='ship'?' warships':VS.type==='tank'?' tanks':' fighters')+' following you',3500);return true;
+}
+function supAir(tx,tz){
+ const dx=tx-player.x,dz=tz-player.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d,n=ladFeatOk('carpet')?3:1;
+ supMarker(tx,tz);
+ for(let i=0;i<n;i++){const off=(i-(n-1)/2)*90,sx=tx-ux*4200-uz*off,sz=tz-uz*4200+ux*off;
+  air.push({transport:true,strike:true,friendly:true,x:sx,z:sz,y:Math.max(T.height(sx,sz),T.height(tx,tz),0)+320+i*20,hd:headingOf(ux,uz),pitch:0,roll:0,v:120,fid:PF,hp:300,hp0:300,tx:tx-uz*off,tz:tz+ux*off,n:(n>1?8:6)+2*upLvl('drops'),left:0,dead:false,fall:0,tgt:null,tgtT:0,fireT:0,burst:0,breakT:0,ang:0,dropped:false});}
+ toast((n>1?'Carpet bombing':'Airstrike')+' inbound - bombs on the smoke in about 35 seconds',3500);return true;
+}
+function supCruise(tx,tz){
+ const G=friendlyGuns(tx,tz,30000);if(!G.length){toast('No friendly ship or battery within 30 km to launch from',3500);return false;}
+ const S=G.reduce((b,g)=>!b||Math.hypot(g.x-tx,g.z-tz)<Math.hypot(b.x-tx,b.z-tz)?g:b,null),sx=S.x,sz=S.z,sy=S.y,ty=Math.max(T.height(tx,tz),0);
+ supMarker(tx,tz);toast('Cruise missile launched - impact on the smoke',3000);
+ supQ.push({t:2.5,fn:()=>{const L=Math.hypot(tx-sx,ty-sy,tz-sz)||1;shellFx.push({kind:'blast',x:sx,y:sy,z:sz,age:0,life:.5,size:14},{kind:'smoke',x:sx,y:sy,z:sz,age:0,life:4,size:10});
+  spawnProj({kind:'missile',x:sx,y:sy,z:sz,vx:0,vy:120,vz:0,dmg:1500,rad:120,life:40,size:4.5,speed:180,maxSpeed:300,acc:60,turn:1.2,tgt:null,boost:0,ap:[tx,ty,tz],pl:false,seekT:1e9,smokeT:0});}});
+ return true;
+}
+// a friendly bomber's run (driven from updateDrops through supStrikeStep)
+function supStrikeStep(a,dt){
+ const D=Math.hypot(a.tx-a.x,a.tz-a.z),gh=Math.max(T.height(a.tx,a.tz),0),tf=Math.sqrt(2*Math.max(30,a.y-gh)/9.81),lead=a.v*.9*tf;   // release ahead: the bombs carry forward as they fall
+ if(!a.dropped&&D<lead+(a.n-1)*.32*a.v*.45){a.relT=(a.relT||0)-dt;if(a.relT<=0&&a.left<a.n){a.relT=.32;a.left++;
+  spawnProj({kind:'bomb',hd:a.hd,heavy:true,x:a.x,y:a.y-3,z:a.z,vx:Math.cos(a.hd)*a.v*.9,vy:0,vz:-Math.sin(a.hd)*a.v*.9,dmg:260,rad:70,life:40,g:9.81,size:1.9,speed:a.v,maxSpeed:1e9,acc:0});
+  if(a.left>=a.n)a.dropped=true;}}
+}
+function updateSupport(dt){
+ for(const k in supCd)supCd[k]=Math.max(0,supCd[k]-dt);
+ for(let i=supQ.length-1;i>=0;i--){supQ[i].t-=dt;if(supQ[i].t<=0){const q=supQ.splice(i,1)[0];try{q.fn();}catch(e){}}}
+ const show=game.state==='playing'&&camMode==='ship'&&SUP.some(S=>ladFeatOk(S.feat));
+ supEl.style.display=show?'flex':'none';
+ if(show&&frameNo%10===0){
+  const h=SUP.filter(S=>ladFeatOk(S.feat)).map(S=>{const cd=supCd[S.id],rdy=cd<=0;return `<div style="padding:4px 8px;border-radius:6px;background:rgba(6,16,26,.72);border:1px solid ${rdy?'rgba(255,211,107,.6)':'rgba(160,200,230,.2)'};color:#dfeaf3;opacity:${rdy?1:.6}"><b style="color:#ffd36b">${S.k}</b> ${S.id==='air'&&ladFeatOk('carpet')?'CARPET BOMBING':S.name}${rdy?'':' · '+Math.ceil(cd)+'s'}</div>`;}).join('');
+  if(supEl._h!==h){supEl._h=h;supEl.innerHTML=h;}
+ }
+}
+// escorts: where a friendly follower should be when it has nothing to fight
+function escortSpot(o,back,wide){if(o.fo){back=o.fo[0];wide=o.fo[1];}const A=o.grp&&typeof escAnchor==='function'?escAnchor():null,ax=A?A[0]:player.x,az=A?A[1]:player.z,ah=A?A[2]:player.hd;   // v4.7 your group's orders move its anchor
+ const c=Math.cos(ah),s=-Math.sin(ah),sg=o.side||1;return [ax-c*back-s*sg*wide,az-s*back+c*sg*wide];}
+
+window.__sup={SUP,supCd,callSupport,supQ};
+
+

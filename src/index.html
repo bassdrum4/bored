@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,700&amp;display=swap">
-<link rel="stylesheet" href="./styles.css?bored-build=20261129-flame-alignment">
+<link rel="stylesheet" href="./styles.css?bored-build=20261201-bo-spacing">
 <link rel="stylesheet" href="./hub/paper-layout.css">
 <link rel="stylesheet" href="./hub/game-finder.css">
 <link rel="stylesheet" href="./hub/presence.css">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="./hub/quiet-home.css">
 <link rel="stylesheet" href="./hub/buddy-picture.css">
 <link rel="stylesheet" href="./hub/poke-center.css">
+<link rel="stylesheet" href="./hub/name-badges.css?v=collectibles-2">
 <script>
 // Set a saved dark theme before first paint, so it never flashes paper.
 try {
@@ -93,6 +94,7 @@ try {
         <div id="account" class="profile-panel">
           <span id="account-state">Playing as a guest. </span>
           <button id="account-action" type="button">Sign in</button>
+          <button id="badge-open" type="button" hidden>My badges</button>
           <a id="changelog-nav" class="nav-link" href="./changelog.html">Changelog</a>
         </div>
       </details>
@@ -103,6 +105,13 @@ try {
       <p class="intro">What are you playing?</p>
     </div>
   </header>
+  <dialog id="badge-dialog" aria-labelledby="badge-title">
+    <div class="badge-dialog-head"><div><h2 id="badge-title">My badges</h2><small id="badge-count">Collection</small></div><button id="badge-close" class="action" type="button">Close</button></div>
+    <div class="badge-preview-row"><div><div id="badge-preview"></div><small id="badge-slots">0 / 2 equipped</small></div><label>Name effect <select id="badge-effect"></select></label></div>
+    <p class="badge-collection-status" role="status" aria-live="polite"></p>
+    <div class="badge-collection-grid"></div>
+    <div class="badge-dialog-footer"><button id="badge-refresh" class="action" type="button">Check for new badges</button><button id="badge-save" class="action primary" type="button" disabled>Save appearance</button></div>
+  </dialog>
   <section id="announcement-banner" class="announcement-banner" aria-label="Latest announcement" hidden></section>
   <p id="together-home" class="bt-home" hidden><a id="together-home-link" href="#together"></a></p>
   <section id="together" aria-labelledby="together-heading" hidden>
@@ -417,6 +426,6 @@ try {
 </aside>
 <script type="module" src="./hub/presence-render.js?v=7"></script>
 <script type="module" src="./hub/chat.js?v=4"></script>
-<script type="module" src="./main.js?bored-build=20261129-community"></script>
+<script type="module" src="./main.js?bored-build=20261201-collectibles"></script>
 </body>
 </html>

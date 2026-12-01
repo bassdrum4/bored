@@ -1,0 +1,425 @@
+// ---------- v3.0 the salvage war: harvest, bank, climb the service tree; faction doctrines; supply routes; the weekly war ----------
+// The loop: every battle leaves salvage. Break salvage sites (wrecks at sea, supply dumps on land, cargo balloons in the air) and
+// destroy enemies; the salvage drops as glowing crates you scoop up (cargo, capped by your vehicle's tier). Carry it home: banking
+// happens at any friendly base (dock / land / enter) or outpost. Die with a hold full of it and it spills where you fell.
+// Banked salvage buys nodes on the SERVICE TREE (land, sea, air: one of two at each tier, new vehicles at the top) and REFITS
+// (armour, engine, reload, magazines, cargo per domain). None of it ever resets.
+// Every pilot's banked salvage this week also fills their faction's pool; at four thresholds the faction picks one of two DOCTRINES
+// (votes on the pilot cards; offline, your vote decides). Territories carry a resource (steelworks, shipyard, airfield, oil field):
+// the more your bloc holds, the more each kind pays - those are the SUPPLY ROUTES. The war map, doctrines and pools reset every
+// Monday (00:00 UTC); pilots keep everything they own.
+// Saved in irontide.salvage (and the cloud save); the card carries sw (salvage this week), sk (its week) and dv (doctrine votes).
+var SALV=null;
+var boot=null;
+const SALV_KEY='bored.iron-tide.salvage';
+const DOM_OF={ship:'sea',tank:'land',plane:'air'},TYPE_OF={sea:'ship',land:'tank',air:'plane'};
+const DOM_LABEL={land:'LAND',sea:'SEA',air:'AIR'},DOM_COL={land:'#c9b26b',sea:'#58c6ff',air:'#b7a6ff'};
+const salvWeek=()=>Math.floor((Date.now()/864e5+3)/7);
+const salvWeekLeft=()=>((salvWeek()+1)*7-3)*864e5-Date.now();
+function salvLoad(){
+ if(SALV)return SALV;
+ SALV={bank:0,total:0,cargo:0,own:{},refit:{land:{},sea:{},air:{}},dv:'----',wk:salvWeek(),sw:0,pick:{},seen:0};
+ try{const s=JSON.parse(store.get(SALV_KEY));if(s&&typeof s==='object'){Object.assign(SALV,s);SALV.refit=Object.assign({land:{},sea:{},air:{}},s.refit||{});SALV.own=s.own||{};}}catch(e){}
+ for(const d of ['land','sea','air'])SALV.own[d[0].toUpperCase()+'1']=1;           // the first vehicle of every tree is yours
+ // v3.8 the Service Tree was rebuilt: old vehicles are refunded in full as banked salvage (their ids now mean different vehicles)
+ if(SALV.tv!==38){let refund=0;for(const id in SALV.own){const m=/^[SLA]([1-6])/.exec(id);if(m&&+m[1]>1)refund+=[0,150,400,900,3000,9000][+m[1]-1];}
+  SALV.own={};SALV.pick={};SALV.bank=(+SALV.bank||0)+refund;SALV.tv=38;SALV.refund=refund;}
+ try{for(const d of ['land','sea','air'])for(const n of TREE[d])if(n.t===1&&!n.tt2)SALV.own[n.id]=1;}catch(e){SALV.own.S1b=SALV.own.S1c=1;}   // every tier 1 start is yours
+ if(SALV.wk!==salvWeek()){SALV.wk=salvWeek();SALV.sw=0;SALV.dv='----';}
+ SALV.cargo=Math.max(0,+SALV.cargo||0);
+ return SALV;
+}
+function salvSave(){store.set(SALV_KEY,JSON.stringify(salvLoad()));}
+
+// ---------- the service tree ----------
+// hull / chassis / airframe indices of the new vehicles (appended to the garage rows)
+const NEW_OPT={ship:{hull:[12,13,14,15,16,17]},tank:{chassis:[9,10,11,12,13]},plane:{airframe:[10,11,12,13,14,15]}};
+const TIER_COST=[0,150,400,900,3000,9000,25000],TIER_CARGO=[150,250,400,600,850,1200,1700];
+// a node: id, tier, name, role line, the build (garage rows), a perk, the two (or more) it leads to
+const TREE={
+ // v3.8 the new Service Tree (Jackson's plan): three lines per branch, a tier 6 row for every line, and one tier 7 capstone where they meet
+ sea:[
+  {id:'S1',t:1,name:'Lynx-class destroyer',role:'Fast, light guns and torpedoes, modelled on the V and W-class destroyer - where the destroyer line starts',p:{hull:3,guns:1,second:1,engine:1,armour:0,bridge:3},next:['S2a','S2b']},
+  {id:'S1b',t:1,name:'Sentinel-class cruiser',role:'A balanced light cruiser with a catapult floatplane, modelled on the Leander-class - where the cruiser line starts',p:{hull:4,guns:2,second:0,engine:0,armour:1,bridge:4},next:['S2b','S2c']},
+  {id:'S1c',t:1,name:'Bulwark-class battleship',role:'A small battleship for coastal waters, modelled on the Sverige-class - where the battleship line starts',p:{hull:15,guns:4,second:0,engine:0,armour:2},next:['S2d']},
+  {id:'S2a',t:2,name:'Viper-class torpedo boat',role:'Small, fast, a spread of torpedoes, modelled on the Schnellboot',p:{hull:0,guns:1,second:4,engine:1,armour:0,bridge:3},perk:{speed:1.06},next:['S3a','S3b']},
+  {id:'S2b',t:2,name:'Hornet-class AA destroyer',role:'Twin guns and close-in guns to swat aircraft, modelled on the Akizuki-class',p:{hull:3,guns:2,second:1,engine:1,armour:1,bridge:4},perk:{reload:.92},next:['S3b','S3c']},
+  {id:'S2c',t:2,name:'Warden-class frigate',role:'An escort with missile cells and a helicopter, modelled on the Oliver Hazard Perry-class',p:{hull:2,guns:1,second:2,engine:3,armour:1,bridge:2},perk:{hp:1.06},next:['S3c']},
+  {id:'S2d',t:2,name:'Anvil-class monitor',role:'One huge turret on a raft of armour, modelled on the Erebus-class monitor',p:{hull:14,guns:5,second:0,engine:0,armour:3},perk:{hp:1.1},next:['S3d','S3e']},
+  {id:'S3a',t:3,name:'Harrier-class destroyer',role:'Five-inch guns and two banks of torpedo tubes, modelled on the Fletcher-class',p:{hull:3,guns:2,second:4,engine:1,armour:1,bridge:4},perk:{speed:1.05},next:['S4a']},
+  {id:'S3b',t:3,name:'Lancer-class missile destroyer',role:'Guided missiles close to shore, modelled on the Sovremenny-class',p:{hull:13,guns:1,second:3,engine:1,armour:1,bridge:2},perk:{reload:.9},next:['S4a','S4b']},
+  {id:'S3c',t:3,name:'Rampart-class AA cruiser',role:'A cruiser bristling with twin guns, modelled on the Atlanta-class',p:{hull:4,guns:2,second:1,engine:1,armour:2,radar:1},perk:{reload:.9},next:['S4b']},
+  {id:'S3d',t:3,name:'Crown-class battleship',role:'An armoured cruiser with a ram bow and offset turrets, modelled on the USS Maine',p:{hull:5,guns:4,second:0,engine:0,armour:2},perk:{hp:1.08},next:['S4c','S4d']},
+  {id:'S3e',t:3,name:'Citadel-class battleship',role:'An early dreadnought with cage masts, modelled on the USS Texas',p:{hull:10,guns:4,second:1,engine:0,armour:2},perk:{hp:1.08},next:['S4c','S4d']},
+  {id:'S4a',t:4,name:'Trident-class destroyer',role:'A missile destroyer with a phased-array deckhouse, modelled on the Arleigh Burke-class',p:{hull:9,guns:2,second:2,engine:1,armour:1,radar:2},perk:{reload:.9},next:['S5a']},
+  {id:'S4b',t:4,name:'Valkyrie-class strike cruiser',role:'A mix of all three: guns, AA and missiles, modelled on the Ticonderoga-class',p:{hull:17,guns:3,second:2,engine:1,armour:2,radar:2,bridge:2},perk:{reload:.9},next:['S5b','S5c']},
+  {id:'S4c',t:4,name:'Colossus-class battleship',role:'Big guns and a broadside of secondaries, modelled on the Iowa-class in 1944',p:{hull:5,guns:5,second:1,engine:1,armour:3},perk:{hp:1.1},next:['S5d']},
+  {id:'S4d',t:4,name:'Leviathan-class battleship',role:'The biggest guns ever put to sea, modelled on the Yamato',p:{hull:10,guns:5,second:1,engine:0,armour:3},perk:{hp:1.12},next:['S5d']},
+  {id:'S5a',t:5,name:'Phantom-class stealth destroyer',role:'A stealth destroyer - hard to see, missile cells, modelled on the Zumwalt-class',p:{hull:8,guns:2,second:2,engine:1,armour:1,bridge:2},perk:{speed:1.06},next:['S6a','S6d']},
+  {id:'S5b',t:5,name:'Thunderer-class gun cruiser',role:'No torpedoes, more cannons, modelled on the Des Moines-class',p:{hull:15,guns:3,second:1,engine:1,armour:2,bridge:4},perk:{reload:.88},next:['S6c','S6d']},
+  {id:'S5c',t:5,name:'Albatross-class carrier',role:'A carrier that launches planes, modelled on the Essex-class',p:{hull:6,guns:0,second:1,engine:2,armour:2},perk:{hp:1.15},next:['S6b']},
+  {id:'S5d',t:5,name:'Juggernaut-class battleship',role:'Fast, big guns and cruise missiles, modelled on the Iowa-class after its 1980s refit',p:{hull:5,guns:5,second:2,engine:1,armour:3},perk:{hp:1.1,speed:1.04},next:['S6c','S6b']},
+  {id:'S6a',t:6,name:'Hydra-class arsenal ship',role:'A floating missile magazine, modelled on the US Navy arsenal ship design · T: MISSILE SALVO',p:{hull:11,guns:2,second:2,engine:2,armour:2,bridge:2},perk:{reload:.85},next:['S7']},
+  {id:'S6b',t:6,name:'Sovereign-class supercarrier',role:'A floating airfield, nearly unsinkable, modelled on the Nimitz-class · T: CARRIER AIR STRIKE',p:{hull:16,guns:0,second:0,engine:2,armour:3,bridge:1},perk:{hp:1.2},next:['S7']},
+  {id:'S6c',t:6,name:'Goliath-class dreadnought',role:'Five turrets - the biggest gun platform afloat, modelled on the Montana-class · T: RAPID SALVOS',p:{hull:10,guns:5,second:1,engine:2,armour:3},perk:{hp:1.12},next:['S7']},
+  {id:'S6d',t:6,name:'Oracle-class command cruiser',role:'A nuclear battlecruiser with missile fields and a phased array, modelled on the Kirov-class · T: FIRE CONTROL',p:{hull:17,guns:4,second:2,engine:1,armour:2,radar:2,bridge:2},perk:{speed:1.05,reload:.9},next:['S7']},
+  {id:'S7',t:7,name:'Tidebreaker flagship',role:'A 320 m mix of everything: battleship guns, missiles and a flight deck · T: FLAGSHIP COMMAND',p:{hull:10,guns:5,second:2,engine:2,armour:3,radar:2,bridge:2},perk:{hp:1.25,reload:.85}}],
+ land:[
+  {id:'L1',t:1,name:'Jackal',role:'Light tank, modelled on the M3 Stuart - every tank line starts here',p:{chassis:0,gun:0,second:1,running:0,engine:1},next:['L2a','L2b']},
+  {id:'L2a',t:2,name:'Hornet',role:'Eight-wheeled air-defence car with a rotary gun and missile pods, modelled on the LAV-AD',p:{chassis:9,gun:0,second:3,running:1,engine:1},perk:{speed:1.08},next:['L3a','L3b']},
+  {id:'L2b',t:2,name:'Ironhorse',role:'The workhorse all-rounder, modelled on the M4 Sherman',p:{chassis:1,gun:0,second:1,armour:0,engine:0,turret:2},perk:{hp:1.06},next:['L3b','L3c']},
+  {id:'L3a',t:3,name:'Thornback',role:'Twin autocannon and missiles against aircraft, modelled on the 2K22 Tunguska',p:{chassis:10,gun:0,second:3,armour:1,engine:1,turret:4},perk:{reload:.9},next:['L4a']},
+  {id:'L3b',t:3,name:'Ranger',role:'A bit of everything: cannon, missiles and add-on armour, modelled on the M2 Bradley',p:{chassis:1,gun:1,second:3,armour:1,engine:0,turret:1},perk:{reload:.92},next:['L4a','L4b']},
+  {id:'L3c',t:3,name:'Grimjaw',role:'A boxy heavy tank with a long gun, modelled on the Tiger I',p:{chassis:2,gun:1,second:1,armour:2,engine:0,turret:0},perk:{hp:1.08},next:['L4c','L4d']},
+  {id:'L4a',t:4,name:'Hailstorm',role:'Twin guns that fill the sky with flak, modelled on the Flakpanzer Gepard',p:{chassis:10,gun:0,second:3,armour:2,engine:1,turret:3},perk:{reload:.88},next:['L5a']},
+  {id:'L4b',t:4,name:'Longreach',role:'A 155 mm howitzer at long range - long reload, slow moving, modelled on the M109',p:{chassis:4,gun:3,second:1,armour:0,engine:0},perk:{reload:.88},next:['L5a']},
+  {id:'L4c',t:4,name:'Monolith',role:'Super-heavy - armour like a bunker, modelled on the Maus',p:{chassis:5,gun:3,second:1,armour:4,engine:0,turret:2},perk:{hp:1.12},next:['L5b']},
+  {id:'L4d',t:4,name:'Vanguard',role:'The modern main battle tank, modelled on the M1 Abrams',p:{chassis:11,gun:2,second:1,armour:2,engine:1,turret:1},perk:{hp:1.08,speed:1.04},next:['L5c']},
+  {id:'L5a',t:5,name:'Make your own',role:'Your design: owning it unlocks every land part in the garage',custom:1,p:{chassis:6,gun:2,second:3,armour:2,engine:1,turret:3},perk:{reload:.9},next:['L6a']},
+  {id:'L5b',t:5,name:'Kodiak',role:'Reactive armour, smoke and a 125 mm gun, modelled on the T-90',p:{chassis:11,gun:2,second:2,armour:2,engine:0,turret:2},perk:{hp:1.1},next:['L6a','L6b']},
+  {id:'L5c',t:5,name:'Wolfhound',role:'Fast and angular, with skirts and arrowhead armour, modelled on the Leopard 2',p:{chassis:11,gun:2,second:1,armour:1,engine:1,turret:1},perk:{speed:1.06},next:['L6b']},
+  {id:'L6a',t:6,name:'Citadel',role:'Five turrets on one hull, a land battleship modelled on the T-35 · T: FORTRESS MODE',p:{chassis:8,gun:3,second:1,armour:4,engine:2},perk:{hp:1.12},next:['L7']},
+  {id:'L6b',t:6,name:'Behemoth',role:'A twin-gun land cruiser, the heaviest thing on tracks, modelled on the Landkreuzer P.1000 Ratte · T: EARTHSHAKER',p:{chassis:13,gun:3,second:3,armour:4,engine:2,turret:2},perk:{hp:1.15},next:['L7']},
+  {id:'L7',t:7,name:'Armored Titan',role:'Where every tank line ends: a railgun on a 42 m hull, modelled on the Landkreuzer P.1500 Monster · T: TITAN STRIKE',p:{chassis:13,gun:4,second:3,armour:4,engine:2,turret:3},perk:{hp:1.25},next:['I3']},
+  {id:'I3',t:7,name:'I3',role:'A railway siege gun bigger than the Schwerer Gustav: it does not move, its 100 cm gun turns and fires out to 50 km · Tab: spotter view',p:{chassis:13,gun:4,second:0,armour:0,engine:2,turret:3},perk:{hp:1.4}}],
+ air:[
+  {id:'A1',t:1,name:'Sparrow',role:'Prop trainer, modelled on the T-6 Texan - every aircraft line starts here',p:{airframe:0,wings:0,engine:0,weapon:1,tail:0,canopy:1},next:['A2a','A2b']},
+  {id:'A2a',t:2,name:'Kestrel',role:'Prop fighter with a bubble canopy, modelled on the P-51 Mustang',p:{airframe:0,wings:0,engine:0,weapon:1,tail:0,canopy:0},perk:{speed:1.05},next:['A3a','A3b']},
+  {id:'A2b',t:2,name:'Rook',role:'Twin-engined light bomber with a glass nose, modelled on the A-20 Havoc',p:{airframe:4,wings:0,engine:1,weapon:3,canopy:1},perk:{hp:1.06},next:['A3c']},
+  {id:'A3a',t:3,name:'Forktail',role:'Twin-boom heavy fighter with a cannon in the nose, modelled on the P-38 Lightning',p:{airframe:4,wings:0,engine:1,weapon:1,tail:1,canopy:0},perk:{speed:1.05},next:['A4a']},
+  {id:'A3b',t:3,name:'Stormdiver',role:'Gull-winged dive bomber with a rear gunner, modelled on the Ju 87 Stuka',p:{airframe:10,wings:0,engine:0,weapon:3,tail:0,canopy:2},perk:{hp:1.06},next:['A4b']},
+  {id:'A3c',t:3,name:'Longhorn',role:'Twin-tailed medium bomber with top and tail gunners, modelled on the B-25 Mitchell',p:{airframe:5,wings:0,engine:1,weapon:3,tail:1,canopy:2},perk:{hp:1.08},next:['A4c']},
+  {id:'A4a',t:4,name:'Falchion',role:'Swept-wing jet fighter, modelled on the F-86 Sabre',p:{airframe:1,wings:1,engine:3,weapon:1,tail:0,canopy:0},perk:{speed:1.05},next:['A5a']},
+  {id:'A4b',t:4,name:'Razorback',role:'Armoured tank buster built round a rotary cannon, modelled on the A-10',p:{airframe:12,wings:4,engine:3,weapon:4,tail:1,canopy:1},perk:{hp:1.1},next:['A5b']},
+  {id:'A4c',t:4,name:'Bastion',role:'Four-engined heavy bomber with six gun positions, modelled on the B-17',p:{airframe:9,wings:0,engine:1,weapon:3,tail:0,canopy:2},perk:{hp:1.1},next:['A5c']},
+  {id:'A5a',t:5,name:'Adder',role:'Light, agile jet with an afterburner and missiles, modelled on the F-16',p:{airframe:2,wings:2,engine:5,weapon:2,tail:0,canopy:0},perk:{speed:1.06},next:['A6a']},
+  {id:'A5b',t:5,name:'Wraith',role:'Four-engined gunship that pours fire down its side, modelled on the AC-130',p:{airframe:8,wings:4,engine:1,weapon:4,tail:0,canopy:1},perk:{hp:1.1},next:['A6a','A6b']},
+  {id:'A5c',t:5,name:'Thunderhead',role:'Eight-jet strategic bomber with an enormous load, modelled on the B-52',p:{airframe:14,wings:1,engine:4,weapon:3,tail:0,canopy:2},perk:{hp:1.1},next:['A6b']},
+  {id:'A6a',t:6,name:'Nightbolt',role:'Stealth fighter-bomber, modelled on the F-35 · T: GHOST RUN',p:{airframe:7,wings:2,engine:5,weapon:2,tail:2,canopy:3},perk:{speed:1.06,hp:1.06},next:['A7']},
+  {id:'A6b',t:6,name:'Revenant',role:'Flying-wing stealth bomber, modelled on the B-2 · T: CARPET BOMBING',p:{airframe:14,wings:2,engine:4,weapon:3,tail:2,canopy:3},perk:{hp:1.12},next:['A7']},
+  {id:'A7',t:7,name:'Sky Fortress',role:'An 88 m flying fortress: twelve jets, two decks and a ring of gun turrets · T: SKY FORTRESS',p:{airframe:14,wings:1,engine:4,weapon:3,tail:0,canopy:2},perk:{hp:1.3}}]
+};
+// ================= v5.7 TECH TREE 2: a second, far stronger tree in every branch, opened by that branch's tier 7 =================
+// Jackson's plan: TT2 dwarfs TT1. Tier 1 is bought with banked salvage; tiers 2-6 cost TECH, which TT2 vehicles earn in full and TT1
+// vehicles hardly at all (2%) - camping in TT1 does not climb TT2. Every TT2 vehicle carries TT2 tech: more armour and firepower, faster
+// reloads, a longer radar and stronger AA. Names follow the key: name - role letter, tier, weapons (I interceptor, D destroyer,
+// B battleship, A carrier, S sub, C cruiser; M missiles, T torpedoes, H hurricane, LM long-range missiles). TT2 tanks hover.
+// Each entry: id, tier, base design (its model and its T-ability), role, leads to.
+const TT2_COST=[30000,4000,10000,25000,60000,140000],TT2_T7={sea:'S7',land:'L7',air:'A7'};
+const TT2_DEF={
+ sea:[['LMB-I1C',1,'S3b','Interceptor cruiser - fast, with long-range missiles and a TT2 radar suite',['FSE-S2M','TTS-C2T'],{second:2},'T2I1'],
+  ['FSE-S2M',2,'S5a','Missile submarine - dives with SPACE',['SOD-S3TM','BID-B3M'],{second:2},'T2S2'],
+  ['TTS-C2T',2,'S4b','Torpedo cruiser - batteries of heavy torpedoes that flood what they hit',['BID-B3M','FDH-D3T'],{second:4},'T2C2'],
+  ['SOD-S3TM',3,'S5a','Attack submarine with torpedoes and missiles',['LBS-S4LM','ESO-S4T'],{second:4},'T2S3'],
+  ['BID-B3M',3,'S6c','Missile battleship from the drawing - two triple 300 mm turrets, 15 cm and 5" guns, missile cells and 20/35/45 mm AA everywhere',['LBO-B4A','ACI-A4H'],{second:2},'T2B'],
+  ['FDH-D3T',3,'S2c','Torpedo destroyer',['DOD-D4TM','CAO-C4B'],{second:4},'T2D3'],
+  ['LBS-S4LM',4,'S5a','Long-range missile submarine',['VPR-S5TM'],{second:2},'T2S4L'],['ESO-S4T',4,'S5a','Torpedo submarine',['VPR-S5TM'],{second:4},'T2S4T'],
+  ['LBO-B4A',4,'S5d','Battleship with its own air group',['NOV-B5LM'],{second:2},'T2B4A'],['ACI-A4H',4,'S6b','Hurricane-class carrier',['ARC-A5H']],
+  ['DOD-D4TM',4,'S6d','Torpedo and missile destroyer',['HLX-D5M'],{second:2},'T2D4'],['CAO-C4B',4,'S6a','Cruiser with a battleship broadside',['NOV-B5LM'],{second:2},'T2C4'],
+  // tiers 5-6 (v5.8, added to finish the tree - rename freely)
+  ['NOV-B5LM',5,'S6c','Long-range missile battleship',['LEV-B6M'],{second:2},'T2B5'],['ARC-A5H',5,'S6b','Hurricane supercarrier with a full TT2 air wing',['LEV-B6M']],
+  ['HLX-D5M',5,'S6d','Missile destroyer with a phased-array AA net',['LEV-B6M'],{second:2},'T2D5'],['VPR-S5TM',5,'S5a','Hunter-killer submarine',['ABY-S6LM'],{second:4},'T2S5'],
+  ['LEV-B6M',6,'S7','TT2 flagship - battleship, carrier and missile ship in one hull',[],{second:2},'T2B6'],['ABY-S6LM',6,'S5a','Deep strike submarine with long-range missiles',[],{second:2},'T2S6']],
+ air:[['ZAR',1,'A5a','TT2 fighter',['KAM-I4','XOL-44E']],['EVE-FLY-1',1,'A4b','TT2 attack aircraft',['XOL-44E','BRT-T1A']],
+  ['KAM-I4',2,'A6a','Interceptor',['HEL-H3A','SAL-H4I']],['XOL-44E',2,'A5b','Gunship',['SPFY-M4F']],['BRT-T1A',2,'A4c','Attack bomber',['CA-CST']],
+  ['SPFY-M4F',3,'A6a','Mixed fighter',['STR-F4M']],['CA-CST',3,'A6b','Command stealth bomber',['NGT-C4B']],
+  ['HEL-H3A',3,'A5c','Heavy attack aircraft',['SAL-H4I']],['SAL-H4I',4,'A7','Interceptor fortress',['VTX-I5M']],
+  // tiers 4-6 (v5.8, added to finish the tree - rename freely)
+  ['STR-F4M',4,'A6a','Missile fighter',['VTX-I5M']],['NGT-C4B',4,'A6b','Night command bomber',['DRD-A5B']],
+  ['VTX-I5M',5,'A6a','Hypersonic interceptor',['AET-M6']],['DRD-A5B',5,'A5c','Heavy strike bomber',['AET-M6']],
+  ['AET-M6',6,'A7','TT2 sky flagship - a flying fortress with a TT2 air wing',[]]],
+ land:[['VRK-T1R',1,'L4d','Hover tank with a railgun - glides over water, mud and snow',['SKR-A2M','GRD-T2S']],
+  ['SKR-A2M',2,'L5c','Fast attack hover tank with missile pods',['HXA-M3D','BLZ-A3H']],
+  ['GRD-T2S',2,'L5b','Shield hover tank - heavy armour for the squad',['BLZ-A3H','KRN-T3R']],
+  ['HXA-M3D',3,'L4c','Drone-carrier hover tank',['ORB-M4S']],['BLZ-A3H',3,'L4a','Hover AA - a rapid energy cannon',['ORB-M4S']],
+  ['KRN-T3R',3,'L4b','Heavy rail hover tank - long range, slow reload',['ORB-M4S']],
+  ['ORB-M4S',4,'L6b','Missile and shield hover tank',['VLT-T5R']],['VLT-T5R',5,'L6a','Rail hover battle tank',['BASTION-T6']],
+  ['BASTION-T6',6,'L7','Mobile hover fortress - the land flagship of TT2',[]]]};
+for(const d in TT2_DEF){const base=id=>TREE[d].find(q=>q.id===id);
+ for(const [id,t,look,role,next,pOver,model] of TT2_DEF[d]){const b=base(look);if(!b)continue;
+  TREE[d].push({id,t,tt2:1,look,model,name:id,role:'TT2 · '+role,p:{...b.p,...(pOver||{})},perk:{hp:1.3+.06*t,speed:1.1,reload:.82,fp:1.3+.05*t,radar:1.5},next});}
+ const top=TREE[d].find(q=>q.id===TT2_T7[d]);if(top)top.next=[...(top.next||[]),...TT2_DEF[d].filter(e=>e[1]===1).map(e=>e[0])];}
+const NODE=new Map();for(const d in TREE)for(const n of TREE[d]){n.dom=d;n.type=TYPE_OF[d];NODE.set(n.id,n);}
+for(const d in TREE)for(const n of TREE[d])n.parents=TREE[d].filter(q=>(q.next||[]).includes(n.id)).map(q=>q.id);
+const nodeOwned=id=>OWNER||!!salvLoad().own[id];
+const nodeOpen=n=>(n.t===1&&!n.tt2)||n.parents.some(nodeOwned);
+// the garage rows of the new vehicles are locked until their node is owned
+function salvGate(t,key,i){const L=(NEW_OPT[t]||{})[key];if(!L||!L.includes(i))return null;for(const n of TREE[DOM_OF[t]])if(n.p[key]===i)return n;return null;}
+function salvOptOk(t,key,i){if(TREE[DOM_OF[t]].some(n=>n.custom&&nodeOwned(n.id)))return true;const n=salvGate(t,key,i);return !n||nodeOwned(n.id);}   // v3.8 owning 'Make your own' unlocks every part of that branch
+// the build a node stands for
+const TT2_PAINT=PAINTS.push({name:'TT2 graphite',top:[.20,.22,.26],under:[.05,.06,.08],accent:[.25,.9,1.]})-1;   // added last: the paint indices of saved builds stay the same
+function nodeSpec(n){
+ const s=n.type==='ship'?shipDefault():defaultSpec(n.type);
+ for(const k in n.p)if(s.p[k]!==undefined)s.p[k]=n.p[k];
+ if(n.tt2&&n.type==='ship'&&TT2_PAINT>=0)s.p.paint=TT2_PAINT;                     // TT2 ships wear graphite with cyan trim
+ if(salvLoad().pick[n.dom+'paint']!==undefined)s.p.paint=salvLoad().pick[n.dom+'paint'];
+ s.node=n.model||n.look||n.id;if(n.tt2)s.tt2=n.id;return s;
+}
+// the tier a build counts as (sets its cargo hold): its node's, or the lowest node using the same hull
+function specTier(spec){
+ if(spec&&spec.node&&NODE.has(spec.node))return NODE.get(spec.node).t;
+ const d=DOM_OF[spec.type],k=LAD_HKEY[spec.type],hi=spec.p[k];let t=7;
+ for(const n of TREE[d])if(n.p[k]===hi)t=Math.min(t,n.t);
+ return t===7&&!TREE[d].some(n=>n.p[k]===hi)?3:t;
+}
+// ---------- refits (per domain, five levels) ----------
+const REFITS=[
+ {id:'armour',name:'Armour',d:'+6% hull strength per level'},
+ {id:'engine',name:'Engine',d:'+4% speed per level'},
+ {id:'reload',name:'Loaders',d:'6% faster reloads per level'},
+ {id:'mags',name:'Magazines',d:'+12% ammunition reserve per level'},
+ {id:'cargo',name:'Cargo hold',d:'+15% salvage you can carry per level'}];
+const REFIT_COST=[150,350,800,1800,4000];
+const refitLvl=(d,id)=>(salvLoad().refit[d]||{})[id]|0;
+// ---------- doctrines (faction, weekly) ----------
+const DOCTRINE=[
+ {need:2000,a:{id:'salv',name:'Salvage Corps',d:'+25% salvage from everything you harvest'},b:{id:'bonds',name:'War Bonds',d:'+20% XP for every pilot on your side'}},
+ {need:6000,a:{id:'spear',name:'Armoured Spearhead',d:'Land vehicles: +15% armour, +8% speed'},b:{id:'blue',name:'Blue-Water Navy',d:'Ships: +15% armour, +8% speed'}},
+ {need:12000,a:{id:'sky',name:'Air Supremacy',d:'Aircraft: +15% armour, +10% speed'},b:{id:'guns',name:'Heavy Guns',d:'Every vehicle reloads 15% faster'}},
+ {need:20000,a:{id:'fort',name:'Fortress Doctrine',d:'Outposts cost half; banking at an outpost pays +15%'},b:{id:'blitz',name:'Blitzkrieg',d:'+25% cargo and +6% speed for every vehicle'}}];
+let docCache={t:-1,pool:0,act:[]};
+function factionPool(f){
+ const wk=salvWeek();let p=0;
+ if(MMO&&MMO.on)for(const c of MMO.pilots)if((c.fid|0)===f&&c.sk===wk&&c.id!==MMO.uid)p+=+c.sw||0;
+ if(f===PF)p+=salvLoad().sw;
+ const hrs=Math.max(0,(Date.now()-(salvWeek()*7-3)*864e5)/36e5);
+ return Math.round(p+hrs*95*(1+.1*f%2));                                       // the AI pilots of every side harvest too
+}
+function docVotes(f,tier){
+ const v={A:0,B:0};const wk=salvWeek();
+ if(MMO&&MMO.on)for(const c of MMO.pilots)if((c.fid|0)===f&&c.sk===wk&&c.id!==MMO.uid&&typeof c.dv==='string'){const x=c.dv[tier];if(x==='A'||x==='B')v[x]++;}
+ if(f===PF){const x=salvLoad().dv[tier];if(x==='A'||x==='B')v[x]++;}
+ return v;
+}
+// the doctrines in force for your side: tiers reached, each decided by the majority (ties go to the first vote cast: yours offline)
+function doctrines(){
+ const now=performance.now();if(now-docCache.t<3000)return docCache;
+ const pool=factionPool(PF),act=[];
+ DOCTRINE.forEach((D,i)=>{if(pool<D.need){act.push(null);return;}const v=docVotes(PF,i);
+  act.push(v.B>v.A?D.b.id:v.A>v.B?D.a.id:(salvLoad().dv[i]==='B'?D.b.id:D.a.id));});   // v3.7 a mark that is reached always brings a doctrine in (picks are optional)
+ docCache={t:now,pool,act};return docCache;
+}
+const docOn=id=>doctrines().act.includes(id);
+// v3.7 the team project bar: one line at the top of the screen with what your whole side is building and how close it is
+{const st=document.createElement('style');st.textContent='#tpbar{position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:5;display:none;width:min(380px,60vw);font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.14em;color:#d8d2c2;text-shadow:0 1px 2px #000;pointer-events:none}#tpbar .r{display:flex;justify-content:space-between;margin-top:3px}#tpbar .b{height:4px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.18);margin-top:2px}#tpbar .b i{display:block;height:100%;background:#f2b84b}#tpbar .b.d i{background:#7be08f}';document.head.appendChild(st);
+ const d=document.createElement('div');d.id='tpbar';d.title='Team project';document.body.appendChild(d);}
+// v3.7 tooltips on every menu button: hover to see what it does
+{const TIPS={'m-cont':'Carry on with your current pilot and vehicle','m-new':'Choose a compatible location for your selected vehicle','m-gar':'Fit out your vehicles: parts, paint and weapons','m-tree':'The Service Tree: unlock and buy vehicles with salvage. Lost tiers are bought back here',
+ 'm-war':'The War Room: the fronts, your side, the team project and doctrines','m-set':'Graphics, controls and sound','m-train':'Practice the basics with no risk','m-pilot':'Your pilot record','m-roster':'Everyone fighting right now',
+ 'p-res':'Back into the fight (Esc)','p-tree':'Service Tree (B)','p-war':'War Room (L)','p-dep':'Pick a front to deploy to','p-set':'Settings','p-quit':'Back to the main menu','p-tow':'Get towed back to the nearest friendly base',
+ 'b-cast':'Leave the base and head out','b-garage':'Fit out the vehicle you are in','b-swap':'Swap to any ship or tank you own - right here at this base','b-dep':'Jump straight to a front','b-fuel':'Fill the tanks','b-hull':'Repair the damage',
+ 'g-fuel':'Fuel left: put in at a friendly base to refuel','g-hull':'Hull points: each tick on the bar is 1000 HP','g-cargo':'Salvage you are carrying: bank it at a friendly base','g-eng':'Engine or throttle setting (W / S, or 1-4 in a plane)','g-rud':'Steering'};
+ const apply=()=>{for(const [id,t] of Object.entries(TIPS)){const e=document.getElementById(id);if(e&&!e.title)e.title=t;}};apply();setInterval(apply,3000);}
+setInterval(()=>{const el=document.getElementById('tpbar');if(!el)return;
+ const show=typeof game!=='undefined'&&game.state==='playing'&&typeof camMode!=='undefined'&&camMode==='ship'&&!(typeof boot!=='undefined'&&boot&&!boot.done);el.style.display=show?'block':'none';if(!show)return;
+ let h='';
+ try{if(MMO&&MMO.on&&typeof teamProject==='function'){const tp=teamProject(),c=upCost(tp.id),f=Math.max(0,factionFunds(PF));h+=`<div class="r"><span>TEAM PROJECT &middot; ${tp.name.toUpperCase()} ${upLvl(tp.id)+1}</span><span>${Math.min(100,Math.round(f/c*100))}%</span></div><div class="b"><i style="width:${Math.min(100,f/c*100)}%"></i></div>`;}}catch(e){}
+ try{const dc=doctrines(),nx=DOCTRINE.findIndex(D=>dc.pool<D.need);if(nx>=0){const D=DOCTRINE[nx];h+=`<div class="r"><span>DOCTRINE MARK ${nx+1}</span><span>${Math.round(dc.pool).toLocaleString()} / ${D.need.toLocaleString()}</span></div><div class="b d"><i style="width:${Math.min(100,dc.pool/D.need*100)}%"></i></div>`;}}catch(e){}
+ el.innerHTML=h;},2000);
+// ---------- supply routes: what each territory produces ----------
+const RES=[{id:'steel',name:'Steelworks',dom:'land',col:'#c9b26b',d:'land salvage'},{id:'yard',name:'Shipyard',dom:'sea',col:'#58c6ff',d:'sea salvage'},
+ {id:'strip',name:'Airfield',dom:'air',col:'#b7a6ff',d:'air salvage'},{id:'oil',name:'Oil field',dom:'all',col:'#ff9a4a',d:'speed for everything'}];
+const resOf=s=>RES[Math.floor(hsh(s.i,s.j,4101)*4)];
+let routeCache={t:-1e9,held:{steel:0,yard:0,strip:0,oil:0},near:{}};
+function supplyRoutes(){
+ const now=performance.now();if(now-routeCache.t<15000)return routeCache;
+ const held={steel:0,yard:0,strip:0,oil:0},near={steel:[],yard:[],strip:[],oil:[]},n=Math.ceil(SEASON_R/FAC_CELL),px=player?player.x:0,pz=player?player.z:0;
+ for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){const s=facSeed(i,j);if(Math.hypot(s.x,s.z)>SEASON_R)continue;const r=resOf(s),f=facOfSeed(s);
+  if(sameBloc(f,PF))held[r.id]++;else near[r.id].push({s,f,d:Math.hypot(s.x-px,s.z-pz)});}
+ for(const k in near)near[k]=near[k].sort((a,b)=>a.d-b.d).slice(0,3);
+ routeCache={t:now,held,near};return routeCache;
+}
+const routeBonus=id=>Math.min(id==='oil'?.15:.3,(supplyRoutes().held[id]||0)*(id==='oil'?.01:.015));
+// ---------- every multiplier in one place ----------
+function salvMul(kind,dom){
+ const d=dom||(VS?DOM_OF[VS.type]:'sea');let m=1;
+ if(kind==='hp'){m*=1+.06*refitLvl(d,'armour');if(docOn('spear')&&d==='land')m*=1.15;if(docOn('blue')&&d==='sea')m*=1.15;if(docOn('sky')&&d==='air')m*=1.15;}
+ if(kind==='speed'){m*=1+.04*refitLvl(d,'engine');if(docOn('spear')&&d==='land')m*=1.08;if(docOn('blue')&&d==='sea')m*=1.08;if(docOn('sky')&&d==='air')m*=1.1;if(docOn('blitz'))m*=1.06;m*=1+routeBonus('oil');}
+ if(kind==='reload'){m*=Math.pow(.94,refitLvl(d,'reload'));if(docOn('guns'))m*=.85;}
+ if(kind==='mags')m*=1+.12*refitLvl(d,'mags');
+ if(kind==='cargo'){m*=1+.15*refitLvl(d,'cargo');if(docOn('blitz'))m*=1.25;}
+ if(kind==='salv'){if(docOn('salv'))m*=1.25;m*=1+routeBonus(d==='land'?'steel':d==='sea'?'yard':'strip');}
+ if(kind==='xp'&&docOn('bonds'))m*=1.2;
+ return m;
+}
+// stats: refits, doctrines and the node's perk on top of the garage numbers (garage previews show them too)
+for(const t of ['ship','tank','plane']){const base=STATS[t];STATS[t]=spec=>{
+ const st=base(spec),d=DOM_OF[t],pk=(spec.tt2&&NODE.has(spec.tt2)?NODE.get(spec.tt2).perk:spec.node&&NODE.has(spec.node)?NODE.get(spec.node).perk:null)||{};
+ const hp=salvMul('hp',d)*(pk.hp||1),sp=salvMul('speed',d)*(pk.speed||1);
+ st.hp*=hp;st.cruise*=sp;st.flank*=sp;if(st.stall)st.stall=st.stall;if(pk.fp&&st.firepower)st.firepower*=pk.fp;st.perk=pk;st.node=spec.node||null;st.tt2=spec.tt2||null;st.hover=!!(spec.tt2&&t==='tank');st.sub=!!(spec.tt2&&t==='ship'&&/-S\d/.test(spec.tt2));return st;};}
+function salvCargoCap(){if(!vehicle)return 300;const pk=vehicle.node&&NODE.has(vehicle.node)?NODE.get(vehicle.node):null;return Math.round(TIER_CARGO[specTier(vehicle)-1]*salvMul('cargo',DOM_OF[vehicle.type]));}
+function salvReloadMul(){const pk=vehicle&&vehicle.node&&NODE.has(vehicle.node)?NODE.get(vehicle.node).perk||{}:{};return salvMul('reload')*(pk.reload||1);}
+
+// ---------- meshes: salvage crate, sea wreck, supply dump, cargo balloon ----------
+UNIT.SALV=unitList.length;UNIT.WRECK=UNIT.SALV+1;UNIT.DUMP=UNIT.SALV+2;UNIT.BALLOON=UNIT.SALV+3;
+unitList.push([],[],[],[]);UNIT_DRAW_R.push(2600,7000,5000,7000);
+(function(){
+ // a salvage crate: banded box with a glowing beacon (part 7 lights: a fractional phase makes them pulse)
+ const C=mesh(),olive=[.36,.38,.22],band=[.95,.68,.18],dark=[.12,.12,.11],glow=[1,.78,.25];
+ box(C,0,0,0,2.2,1.4,1.5,olive);for(const x of [-.75,.75])box(C,x,-.02,0,.22,1.46,1.56,band);box(C,0,1.4,0,1.4,.12,.9,dark);
+ cylY(C,0,1.52,0,.32,.5,8,glow,7);cylY(C,0,2.02,0,.12,.18,6,glow,7);
+ addUnitKind(C);
+ // a wreck at sea: a rusted hull awash, broken bridge, toppled mast and funnel, an oil slick
+ const W=mesh(),rust=[.36,.2,.12],rust2=[.25,.15,.1],grey=[.32,.33,.32],slick=[.05,.05,.06];
+ prism(W,octo(0,0,62,13,7),-1.2,1.1,rust,0,.6);prism(W,octo(0,0,58,10.5,6),1.1,1.6,rust2,0,.6);
+ box(W,-6,1.6,0,10,5.5,8,grey);box(W,-7,7.1,1,6,2.4,5,rust);box(W,-9,9.5,1.5,3,1.2,2,dark);
+ cyl(W,[-18,1.6,0],[-24,8,3],1.5,1.2,10,rust2,0,true);                   // the funnel, leaning
+ cyl(W,[8,1.6,0],[20,4,7],.35,.25,6,grey,0,true);                         // a toppled mast
+ for(const [x,z] of [[18,-3],[-26,2],[12,4]])box(W,x,1.4,z,3,1.6,2.6,rust2);
+ cylY(W,0,-.05,0,30,.06,18,slick);
+ for(const [x,z] of [[0,0],[-6,0]])cylY(W,x,11.2,z,.5,.8,8,glow,7);
+ addUnitKind(W);
+ // a supply dump: crate stacks, fuel drums, a tarp over a pile, a flag pole with a beacon
+ const D=mesh(),wood=[.45,.36,.22],drum=[.22,.3,.2],tarp=[.28,.32,.22],sand=[.55,.5,.38];
+ prism(D,octo(0,0,26,20,5),0,.6,sand,0,.8);
+ for(const [x,z,h] of [[-7,-5,3],[-4,-5,2],[-7,-2,2],[5,4,3],[8,4,1]])for(let k=0;k<h;k++)box(D,x,.6+k*1.6,z,2.6,1.6,2.6,k%2?wood:olive);
+ for(const [x,z] of [[3,-6],[4.4,-6],[5.8,-6],[3.7,-4.8],[5.1,-4.8]])cylY(D,x,.6,z,.6,1.9,8,drum);
+ prism(D,octo(-1,5,9,6,3),.6,3.4,tarp,0,.45);
+ cylY(D,10,.6,-6,.12,9,5,grey);box(D,11.1,8.2,-6,2.2,1.3,.08,band);cylY(D,10,9.6,-6,.4,.6,8,glow,7);
+ addUnitKind(D);
+ // a cargo balloon: envelope (stacked rings), a net, a crate slung below, tethers
+ const B=mesh(),env=[.72,.7,.6],seam=[.5,.48,.4];
+ const R=[[ -9,0],[-8.4,3.8],[-6,6.4],[-2,7.6],[2,7.6],[6,6.4],[8.6,3.8],[9.4,0]];
+ for(let k=0;k<R.length-1;k++)cyl(B,[0,14+R[k][0],0],[0,14+R[k+1][0],0],R[k][1],R[k+1][1],16,k%2?env:seam,0,k===0||k===R.length-2);
+ for(const a of [0,1.57,3.14,4.71])cyl(B,[Math.cos(a)*5,6.5,Math.sin(a)*5],[0,-1,0],.06,.06,3,dark,0,false);
+ box(B,0,-3.2,0,3.2,2.2,2.4,olive);for(const x of [-1,1])box(B,x,-3.22,0,.25,2.26,2.46,band);cylY(B,0,-1,0,.3,.4,8,glow,7);
+ for(const sg of [-1,1])box(B,0,22,sg*.2,4,4,.1,band);
+ addUnitKind(B);
+ extraDrawKinds.push(UNIT.SALV,UNIT.WRECK,UNIT.DUMP,UNIT.BALLOON);
+})();
+
+// ---------- salvage sites: the "asteroids" of the war ----------
+const SITE_CELL=1800,SITE_RESPAWN=8*60e3;
+const siteBroken=new Map(),siteHp=new Map();
+function siteAt(i,j){
+ const h=hsh(i,j,4201);if(h>.5)return null;
+ const x=(i+.2+.6*hsh(i,j,4202))*SITE_CELL,z=(j+.2+.6*hsh(i,j,4203))*SITE_CELL,gh=T.height(x,z),key=i+','+j;
+ let kind;
+ if(hsh(i,j,4204)<.3)kind='air';
+ else if(gh<-6)kind='sea';
+ else if(gh>2&&gh<160&&!(T.pave&&T.pave(x,z)>.05))kind='land';
+ else return null;
+ const y=kind==='air'?Math.max(gh,0)+260+hsh(i,j,4205)*340:kind==='sea'?0:gh;
+ const S={key,i,j,kind,x,y,z,hd:hsh(i,j,4206)*6.28,hp0:kind==='sea'?320:kind==='land'?220:70,r:kind==='sea'?30:kind==='land'?14:10,h:kind==='sea'?12:kind==='land'?9:24};
+ S.hp=siteHp.has(key)?siteHp.get(key):S.hp0;return S;
+}
+let sitesNear=[],siteT=0;
+function scanSites(){
+ if(!player)return;sitesNear=bootSites.filter(q=>q.hp>0);const ci=Math.floor(player.x/SITE_CELL),cj=Math.floor(player.z/SITE_CELL),now=Date.now();
+ for(let j=cj-3;j<=cj+3;j++)for(let i=ci-3;i<=ci+3;i++){const k=i+','+j,b=siteBroken.get(k);if(b&&now-b<SITE_RESPAWN)continue;if(b){siteBroken.delete(k);siteHp.delete(k);}const s=siteAt(i,j);if(s)sitesNear.push(s);}
+}
+function siteDamage(s,dmg,x,y,z){
+ s.hp-=dmg;if(!s.boot)siteHp.set(s.key,s.hp);
+ shellFx.push({kind:'blast',x,y,z,age:0,life:.5,size:5+Math.min(dmg,150)*.05});
+ if(s.hp>0)return;
+ if(!s.boot)siteBroken.set(s.key,Date.now());siteHp.delete(s.key);sitesNear=sitesNear.filter(q=>q!==s);
+ const n=s.kind==='sea'?6:s.kind==='land'?5:3,each=s.kind==='sea'?26:s.kind==='land'?22:30;
+ salvAuto(Math.round(n*each*(.8+Math.random()*.4)),s.x,s.kind==='air'?s.y-2:s.y+2,s.z,s.kind==='air');
+ for(let k=0;k<4;k++)shellFx.push({kind:'blast',x:s.x+(Math.random()-.5)*s.r,y:s.y+3+Math.random()*s.h*.5,z:s.z+(Math.random()-.5)*s.r,age:-k*.12,life:.8,size:10+Math.random()*8});
+}
+// a player round passing through a site (checked before the ground, so rounds aimed at a wreck's waterline still count)
+function salvShell(s){
+ for(const q of sitesNear){const dx=s.x-q.x,dz=s.z-q.z;if(Math.abs(dx)>q.r||Math.abs(dz)>q.r)continue;if(dx*dx+dz*dz>q.r*q.r||s.y<q.y-4||s.y>q.y+q.h)continue;
+  SALV_HIT.x=s.x;SALV_HIT.y=s.y;SALV_HIT.z=s.z;SALV_HIT.t=performance.now();siteDamage(q,s.dmg,s.x,s.y,s.z);hitMark(s.dmg);return true;}
+ return false;
+}
+function salvArea(x,y,z,r,dmg){for(const q of sitesNear.slice()){const d=Math.hypot(q.x-x,(q.y+q.h*.4)-y,q.z-z)-q.r;if(d<r)siteDamage(q,dmg*(1-.6*Math.max(0,d)/r),x,y,z);}}
+// ---------- crates ----------
+const crates=[];const SALV_HIT={x:0,y:0,z:0,t:-1e9};
+function dropCrate(x,y,z,amt,air){
+ const gh=T.height(x,z);
+ crates.push({x,y,z,amt,vy:air?-6:0,fall:!!air||y>Math.max(gh,0)+3,age:0,ph:Math.random()*6,hd:Math.random()*6.28});
+ if(crates.length>160)crates.shift();
+}
+// kills drop salvage where the last of your rounds struck (or where you are aiming)
+const KILL_SALV={ship:70,fort:60,armour:38,air:45,convoy:55,infantry:3};
+function salvKill(kind){
+ const a=KILL_SALV[kind];if(!a||!player)return;
+ let x=SALV_HIT.x,y=SALV_HIT.y,z=SALV_HIT.z;
+ if(performance.now()-SALV_HIT.t>4000){const ap=typeof aimPoint==='function'?aimPoint():null;if(ap&&ap[0]!==undefined){x=ap[0];y=ap[1];z=ap[2];}else{x=player.x;y=player.y;z=player.z;}}
+ salvAuto(Math.round(a*(.8+Math.random()*.4)),x,y+2,z,kind==='air');
+}
+// v3.1: what you destroy goes straight into the hold; only what will not fit spills out as crates
+function salvAuto(a,x,y,z,air){
+ const S=salvLoad();
+ if(!player||!VS||game.hull<=0){dropCrate(x,y,z,a,air);return;}
+ const cap=salvCargoCap(),gain=Math.round(a*salvMul('salv')),fit=Math.max(0,Math.min(gain,cap-S.cargo));
+ S.cargo+=fit;salvHudDirty=true;salvPickAmt+=fit;salvPickT=1.2;
+ if(fit<gain){const left=Math.round((gain-fit)/salvMul('salv'));if(left>0)dropCrate(x,y,z,left,air);const t=performance.now()/1000;if(t-salvFullT>6){salvFullT=t;toast('CARGO FULL - bank it at a friendly base or outpost. The rest is floating where it fell.',3600);}}
+ if(fit>0){const p=toScreen(x,y,z);if(p)salvPop(p,'+'+fit);}
+}
+// a short-lived "+N" that rises from where the salvage came from
+function salvPop(p,txt){const e=document.createElement('div');e.className='spop';e.textContent=txt;e.style.left=p[0]+'px';e.style.top=p[1]+'px';salvTags.appendChild(e);setTimeout(()=>e.remove(),1300);}
+function salvMarkHit(s){SALV_HIT.x=s.x;SALV_HIT.y=s.y;SALV_HIT.z=s.z;SALV_HIT.t=performance.now();}
+// ---------- picking up, banking, spilling ----------
+let salvHudDirty=true,salvFullT=0,salvLastDead=false,salvPickT=0,salvPickAmt=0;
+function pickRadius(){if(!VS)return 0;return VS.type==='ship'?Math.max(28,VS.length*.45):VS.type==='tank'?16:150;}
+function salvTick(t,dt){
+ const S=salvLoad();
+ if((salvWkT-=dt)<=0){salvWkT=60;salvWeeklyLocal();}
+ if((siteT-=dt)<=0){siteT=2;scanSites();}
+ // crates fall, bob and expire after 6 minutes
+ for(let i=crates.length-1;i>=0;i--){const c=crates[i];c.age+=dt;if(c.age>360){crates.splice(i,1);continue;}
+  const gh=T.height(c.x,c.z),floor=gh<0?0:gh;
+  if(c.fall){c.vy=Math.max(c.vy-9.81*dt,-7);c.y+=c.vy*dt;if(c.y<=floor+.2){c.y=floor+.2;c.fall=false;if(gh<0)shellFx.push({kind:'splash',x:c.x,y:0,z:c.z,age:0,life:1,size:3});}}
+  else c.y=gh<0?(typeof waveH==='function'?waveH(c.x,c.z,t)*.6:0)+.1:floor+.2;}
+ if(!player||game.state!=='playing'||(typeof ride!=='undefined'&&ride))return;
+ const cap=salvCargoCap();
+ // pick up
+ if(game.hull>0){const R=pickRadius(),air=VS.type==='plane';
+  for(let i=crates.length-1;i>=0;i--){const c=crates[i],dx=c.x-player.x,dz=c.z-player.z;if(dx*dx+dz*dz>R*R)continue;if(air?player.y-c.y>280||c.y-player.y>60:Math.abs(player.y-c.y)>12)continue;
+   if(S.cargo>=cap){if(performance.now()/1000-salvFullT>6){salvFullT=performance.now()/1000;toast('CARGO FULL - bank it at a friendly base or outpost',3200);}break;}
+   const take=Math.min(c.amt,Math.ceil((cap-S.cargo)/salvMul('salv'))),gain=Math.min(cap-S.cargo,Math.round(take*salvMul('salv')));S.cargo+=gain;c.amt-=take;salvPickAmt+=gain;salvPickT=1.6;
+   if(c.amt<=0)crates.splice(i,1);salvHudDirty=true;}
+  if(salvPickT>0&&(salvPickT-=dt)<=0){if(salvPickAmt)careerFeed={text:'+'+salvPickAmt+' SALVAGE  scooped up',t:3};salvPickAmt=0;salvSave();}
+ }
+ // wrecked with a full hold: it spills where you fell (and every pilot nearby sees it)
+ const dead=game.hull<=0;
+ if(dead&&!salvLastDead&&S.cargo>0){const a=S.cargo,n=Math.min(6,1+Math.floor(a/60));
+  for(let k=0;k<n;k++)dropCrate(player.x+(Math.random()-.5)*20,player.y+3,player.z+(Math.random()-.5)*20,Math.round(a/n),VS.type==='plane');
+  if(MMO&&MMO.room)MMO.room.emit('drop',{x:Math.round(player.x),y:Math.round(player.y),z:Math.round(player.z),a,n,air:VS.type==='plane'}).catch(()=>{});
+  toast('Your cargo spilled - '+a+' salvage lies where you fell',4500);S.cargo=0;salvSave();salvHudDirty=true;}
+ salvLastDead=dead;
+ salvHud(cap);fieldTick(dt);bootTick();if(typeof t6Tick==='function')t6Tick(dt);
+}
+function salvBank(where){
+ const S=salvLoad();if(S.cargo<=0)return;
+ if(TEST){S.cargo=0;salvSave();toast('Test drive - nothing is banked',2500);return;}
+ const a=Math.round(S.cargo*(where==='outpost'&&docOn('fort')?1.15:1));
+ S.bank+=a;S.total+=a;{const tk=Math.round(a*(VS&&VS.tt2?1:.02));S.tech=(+S.tech||0)+tk;if(VS&&VS.tt2&&tk)setTimeout(()=>toast('+'+tk+' TECH (Tech Tree 2)',2500),900);}if(boot&&!boot.done){boot.banked=1;bootSave();}if(S.wk!==salvWeek()){S.wk=salvWeek();S.sw=0;S.dv='----';}S.sw+=a;S.cargo=0;salvSave();salvHudDirty=true;docCache.t=-1;
+ const on=opts.banners;opts.banners=true;showBanner('SALVAGE BANKED','+'+a,'BANK '+S.bank.toLocaleString()+' · SPEND IT IN THE SERVICE TREE (B)','#f2b84b');opts.banners=on;
+ news(`<b style="color:#f2b84b">+${a} salvage banked</b> &middot; ${FACTIONS[PF].tag} pool ${factionPool(PF).toLocaleString()}`,12000);
+ if(typeof cloudPush==='function')setTimeout(()=>cloudPush(),500);
+}
+// remote spills arrive here
+function salvRemoteDrop(d){if(!d||typeof d.x!=='number')return;const n=Math.min(6,d.n|0||1);for(let k=0;k<n;k++)dropCrate(d.x+(Math.random()-.5)*20,(d.y||0)+3,d.z+(Math.random()-.5)*20,Math.round((d.a|0)/n),!!d.air);}
+function salvCard(){const S=salvLoad();return {sw:S.wk===salvWeek()?Math.round(S.sw):0,sk:salvWeek(),dv:S.dv,sal:Math.round(S.total)};}
+// ---------- drawing ----------
+function emitSalv(t){
+ for(const c of crates){if(Math.abs(c.x-cam.x)>2600||Math.abs(c.z-cam.z)>2600)continue;
+  emit(UNIT.SALV,c.x,c.y,c.z,c.hd+t*.4,0,0,.5+.5*Math.sin(t*4+c.ph)>.5?.37:.62,1.3);
+  if(c.fall&&UNIT.CHUTE!==undefined)emit(UNIT.CHUTE,c.x,c.y+2,c.z,c.hd,0,0,0,.18);}
+ for(const s of sitesNear){const k=s.kind==='sea'?UNIT.WRECK:s.kind==='land'?UNIT.DUMP:UNIT.BALLOON;
+  const y=s.kind==='sea'?(typeof waveH==='function'?waveH(s.x,s.z,t)*.3:0)-.4:s.kind==='air'?s.y+Math.sin(t*.5+s.i)*1.5:s.y;
+  emit(k,s.x,y,s.z,s.hd+(s.kind==='air'?t*.05:0),0,0,(Math.sin(t*3+s.j)>0?.3:.7),1);}
+}
+// ---------- HUD: cargo row in the gauges, site and crate markers ----------
+const salvTags=document.createElement('div');salvTags.id='salvtags';ui.appendChild(salvTags);
+let salvTagPool=[];
+function salvHud(cap){
+ const S=salvLoad(),row=$('g-cargo');
+ if(row&&salvHudDirty){salvHudDirty=false;const f=Math.min(1,S.cargo/cap);row.querySelector('i').style.width=(f*100)+'%';row.querySelector('i').style.background=f>=1?'var(--bad)':'#f2b84b';$('g-cargot').textContent=S.cargo+'/'+cap;}
+ if(row&&row._cap!==cap){row._cap=cap;salvHudDirty=true;}
+ // markers: salvage sites within 2.5 km, crates within 900 m
+ const list=[];
+ for(const s of sitesNear){const d=Math.hypot(s.x-player.x,s.z-player.z);if(d>2500)continue;list.push({x:s.x,y:s.y+s.h+4,z:s.z,site:s,d});}
+ for(const c of crates){const d=Math.hypot(c.x-player.x,c.z-player.z);if(d>900)continue;list.push({x:c.x,y:c.y+3,z:c.z,crate:c,d});}
+ list.sort((a,b)=>a.d-b.d);list.length=Math.min(list.length,14);
+ while(salvTagPool.length<list.length){const e=document.createElement('div');e.className='stag';salvTags.appendChild(e);salvTagPool.push(e);}
+ salvTagPool.forEach((e,i)=>{const L=list[i],p=L&&toScreen(L.x,L.y,L.z);if(!p){if(e._v){e.style.display='none';e._v=0;}return;}
+  if(!e._v){e.style.display='block';e._v=1;}
+  e.style.transform=`translate(${p[0]|0}px,${p[1]|0}px)`;
+  const h=L.site?`<i class="sd"></i><span>${L.site.kind==='sea'?'WRECK':L.site.kind==='land'?'SUPPLY DUMP':'CARGO BALLOON'} &middot; ${fmtD(L.d)}</span><b style="width:${Math.max(0,L.site.hp/L.site.hp0*100)|0}%"></b>`:`<i class="sc"></i><span>+${L.crate.amt}</span>`;
+  if(e._h!==h){e._h=h;e.innerHTML=h;e.classList.toggle('crate',!L.site);}});
+}
+

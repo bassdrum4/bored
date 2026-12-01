@@ -1,3 +1,4 @@
+@import url("./bo-name.css?v=2");
 /* Inviter names: the name itself carries the tier, so it looks the same
    wherever the hub prints it. Plus One wears the tier metal with a hairline,
    Enabler goes italic under a drawn swash, Bad Influence burns. */
@@ -37,3 +38,24 @@
 @keyframes inv-penguin-snow{0%{opacity:0;background-position:left .2em top .62em,left .4em top .38em,right .2em top .62em,right .4em top .38em}25%,70%{opacity:1}100%{opacity:0;background-position:left 0 top .02em,left .08em top -.1em,right 0 top .02em,right .08em top -.1em}}
 @media (prefers-reduced-motion:reduce){.inv-name-penguin,.inv-name-penguin::after{animation:none}.inv-name-penguin{background-position:0 0}.inv-name-penguin::after{opacity:1;background-position:left .12em top .42em,left .34em top .16em,right .12em top .42em,right .34em top .16em}}
 
+
+/* Collectibles use pseudo text so DOM consumers still read just the handle. */
+.bored-collectible-set{display:inline-flex;align-items:center;gap:.2em;margin-inline-start:.25em;vertical-align:baseline;white-space:nowrap;font-style:normal;font-weight:700;line-height:1;letter-spacing:normal;text-shadow:none}
+.bored-collectible-set:empty{display:none}
+.bored-collectible{display:inline-block;color:var(--badge-color);-webkit-text-fill-color:var(--badge-color);font-family:system-ui,sans-serif;font-size:1.08em;cursor:help}
+.bored-collectible::before{content:attr(data-glyph)}
+#badge-dialog{width:min(720px,calc(100% - 28px));max-height:min(90vh,760px);overflow:auto;border:1px solid var(--line,#8885);border-radius:18px;background:var(--paper,#fff);color:var(--ink,#222);padding:22px}
+#badge-dialog::backdrop{background:#0008}
+.badge-dialog-head,.badge-dialog-footer,.badge-preview-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.badge-dialog-head h2{margin:0;font-size:1.4rem}
+.badge-collection-status{min-height:1.4em;margin:12px 0;color:var(--dim,#777);font-size:.85rem}
+.badge-preview-row{border:1px solid var(--line,#8885);border-radius:12px;padding:12px;margin:12px 0}
+#badge-preview{font-size:1.25rem;font-weight:700}
+.badge-collection-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin:12px 0}
+.badge-collection-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:143px;padding:12px;border-radius:12px;border:1px solid var(--line,#8885);background:transparent;color:inherit;text-align:left;white-space:normal}
+.badge-collection-card:not(.badge-owned){opacity:.62}
+.badge-collection-card.badge-equipped{outline:2px solid var(--accent,#3978bb);outline-offset:-2px}
+.badge-collection-symbol{font-size:1.7rem;line-height:1}
+.badge-collection-card strong{font-size:.88rem}
+.badge-collection-card small,.badge-description{font-size:.74rem;color:var(--dim,#777)}
+.badge-dialog-footer{margin-top:16px}

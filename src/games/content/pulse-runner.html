@@ -855,10 +855,33 @@ const TRACKS = [
   { name: 'Horizon', bpm: 182, root: 58, prog: [0, 5, 2, 6, 0, 5, 3, 4], arp: [0, 3, 2, 1, 3, 2, 1, 2], seed: 113 },
 ];
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
+// Original level-specific arrangement. Neon Steps moves at 10.4 cells/s:
+// 156 BPM makes each sixteenth exactly one cell, without changing the map.
+const NEON_SCORE = {
+  name: 'Lumen — Neon Steps', bpm: 156, root: 57, prog: [0, 5, 2, 6], seed: 3,
+  speed: 10.4, length: 470,
+  // Positions are anticipated jump windows, not collision times. Ship cues
+  // mark musical phrases; portal cues coincide with their actual center.
+  cues: [
+    [14,'jump'],[24,'jump'],[32,'jump'],[41,'jump'],[48,'jump'],
+    [55,'jump'],[58,'jump'],[61,'jump'],[65,'jump'],[75.55,'pad'],
+    [87,'jump'],[92,'jump'],[97,'jump'],[105,'jump'],[110,'jump'],
+    [119,'jump'],[125,'jump'],[129.5,'orb'],[136,'rise'],[140.5,'ship'],
+    [150,'flight'],[158,'flight'],[166,'flight'],[174,'flight'],[182,'flight'],
+    [188,'rise'],[192.5,'cube'],[202,'jump'],[208,'jump'],[214,'jump'],
+    [231.55,'pad'],[239,'jump'],[254,'jump'],[259,'jump'],[265,'jump'],
+    [275,'jump'],[283,'jump'],[286,'jump'],[298,'jump'],[307,'jump'],
+    [311,'jump'],[318,'rise'],[322.5,'ship'],[334,'flight'],[346,'flight'],
+    [358,'flight'],[370,'flight'],[382,'rise'],[386.5,'cube'],[394,'jump'],
+    [399,'jump'],[405,'jump'],[412,'jump'],[423,'jump'],[431.55,'pad'],
+    [442,'jump'],[447,'jump'],[458,'rise'],[464,'finish']
+  ]
+};
 
 const Sound = {
   ctx: null, master: null, musicGain: null, sfxGain: null, delay: null, noiseBuf: null,
   muted: false, playing: false, track: null, startTime: 0, nextStep: 0, tempo: 1,
+  neon: false, neonBus: null, nextCue: 0,
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -901,26 +924,26 @@ const Sound = {
     s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   },
   // ---- instruments ----
-  kick(t) {
+  kick(t, dest = this.musicGain) {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    this.env(g, t, 0.002, 0.9, 0.28); o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + 0.35);
+    this.env(g, t, 0.002, 0.9, 0.28); o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.35);
   },
-  snare(t) { this.noise(t, 0.16, 0.35, 'highpass', 1200, this.musicGain); this.osc('triangle', 190, t, 0.08, 0.2, this.musicGain); },
-  hat(t, open) { this.noise(t, open ? 0.12 : 0.035, open ? 0.1 : 0.08, 'highpass', 7500, this.musicGain); },
-  bass(t, m, dur) {
+  snare(t, dest = this.musicGain) { this.noise(t, 0.16, 0.35, 'highpass', 1200, dest); this.osc('triangle', 190, t, 0.08, 0.2, dest); },
+  hat(t, open, dest = this.musicGain) { this.noise(t, open ? 0.12 : 0.035, open ? 0.1 : 0.08, 'highpass', 7500, dest); },
+  bass(t, m, dur, dest = this.musicGain) {
     const o = this.ctx.createOscillator(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     o.type = 'sawtooth'; o.frequency.value = this.freq(m);
     f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
-    this.env(g, t, 0.004, 0.32, dur); o.connect(f); f.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + dur + 0.05);
+    this.env(g, t, 0.004, 0.32, dur); o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
   },
   lead(t, m, dur, vol) {
     const g = this.ctx.createGain(); g.gain.value = 1; g.connect(this.musicGain); g.connect(this.delay);
     this.osc('square', this.freq(m), t, dur, vol, g);
     this.osc('square', this.freq(m) * 1.006, t, dur, vol * 0.6, g);
   },
-  pad(t, notes, dur) {
-    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(this.musicGain);
+  pad(t, notes, dur, dest = this.musicGain) {
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(dest);
     notes.forEach(m => {
       [-0.08, 0.08].forEach(det => {
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
@@ -932,18 +955,29 @@ const Sound = {
     });
   },
   // ---- sequencer ----
-  start(trackIdx, offset = 0) {
+  start(trackIdx, offset = 0, levelId = null) {
     if (!this.ctx) return;
     this.stop(true);
-    this.track = TRACKS[trackIdx % TRACKS.length];
+    this.neon = levelId === 'neon-steps';
+    this.track = this.neon ? NEON_SCORE : TRACKS[trackIdx % TRACKS.length];
     this.tempo = 1;
     const spb = 60 / this.track.bpm / 4; // seconds per 16th
     const now = this.ctx.currentTime + 0.05;
     this.startTime = now - offset;
     this.nextStep = Math.ceil(offset / spb - 1e-6);
     this.playing = true;
-    this.musicGain.gain.cancelScheduledValues(now);
-    this.musicGain.gain.setValueAtTime(0.55, now);
+    if (this.neon) {
+      // Each attempt has its own bus: scheduled notes and tails from a failed
+      // or paused run cannot leak into the next attempt.
+      this.neonBus = this.ctx.createGain();
+      this.neonBus.gain.value = 0.48;
+      this.neonBus.connect(this.master);
+      this.nextCue = NEON_SCORE.cues.findIndex(([x]) => x / NEON_SCORE.speed >= offset - 1e-6);
+      if (this.nextCue < 0) this.nextCue = NEON_SCORE.cues.length;
+    } else {
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setValueAtTime(0.55, now);
+    }
   },
   // change tempo without jumping in the song (used by endless mode speed-ups)
   setTempo(m) {
@@ -957,6 +991,15 @@ const Sound = {
     if (!this.ctx) return;
     this.playing = false;
     const now = this.ctx.currentTime;
+    if (this.neonBus) {
+      const bus = this.neonBus, fade = hard ? 0.03 : 0.15;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(bus.gain.value, now);
+      bus.gain.linearRampToValueAtTime(0, now + fade);
+      setTimeout(() => bus.disconnect(), (fade + 0.05) * 1000);
+      this.neonBus = null;
+    }
+    this.neon = false;
     this.musicGain.gain.cancelScheduledValues(now);
     this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
     this.musicGain.gain.linearRampToValueAtTime(0, now + (hard ? 0.03 : 0.25));
@@ -964,11 +1007,77 @@ const Sound = {
   rng(n) { let x = Math.sin(n * 127.1 + this.track.seed * 311.7) * 43758.5453; return x - Math.floor(x); },
   schedule() {
     if (!this.playing || !this.ctx) return;
+    if (this.neon && document.hidden) return;
     const tr = this.track, spb = 60 / (tr.bpm * this.tempo) / 4;
     while (this.startTime + this.nextStep * spb < this.ctx.currentTime + 0.12) {
       const t = this.startTime + this.nextStep * spb;
-      if (t >= this.ctx.currentTime - 0.01) this.playStep(this.nextStep, t, spb);
+      if (this.neon && this.nextStep >= NEON_SCORE.length) break;
+      if (t >= this.ctx.currentTime - 0.01) {
+        if (this.neon) this.playNeonStep(this.nextStep, t, spb);
+        else this.playStep(this.nextStep, t, spb);
+      }
       this.nextStep++;
+    }
+    if (this.neon) {
+      const cues = NEON_SCORE.cues;
+      while (this.nextCue < cues.length) {
+        const [x, kind] = cues[this.nextCue], t = this.startTime + x / NEON_SCORE.speed;
+        if (t >= this.ctx.currentTime + 0.12) break;
+        if (t >= this.ctx.currentTime - 0.01) this.playNeonCue(x, kind, t);
+        this.nextCue++;
+      }
+    }
+  },
+  syncNeon(offset) {
+    // Simulation remains authoritative; re-anchor music after a stalled frame
+    // or background tab rather than advancing the player's position.
+    if (this.neon && this.playing && Math.abs(this.ctx.currentTime - this.startTime + 0.05 - offset) > 0.12) {
+      this.start(0, offset, 'neon-steps');
+    }
+  },
+  neonChord(x) {
+    const deg = NEON_SCORE.prog[Math.floor(x / 16) % NEON_SCORE.prog.length];
+    return [0, 2, 4, 6].map(i => { const k = deg + i; return NEON_SCORE.root + MINOR[k % 7] + 12 * Math.floor(k / 7); });
+  },
+  playNeonStep(n, t, spb) {
+    const d = this.neonBus, s = n % 16, bar = Math.floor(n / 16), chord = this.neonChord(n);
+    const ship = (n >= 141 && n < 193) || (n >= 323 && n < 387);
+    const outro = n >= 454, finale = n >= 387 && !outro;
+    if (s === 0) this.pad(t, chord.slice(0, 3), spb * 16, d);
+    if (s % 4 === 0 && !outro) this.kick(t, d);
+    if (!outro && (s === 4 || s === 12)) this.snare(t, d);
+    if (!outro && (s % 2 === 1 || (finale && s % 2 === 0))) this.hat(t, s === 7 || s === 15, d);
+    if (!outro && (ship ? s % 4 === 2 : s % 2 === 0)) this.bass(t, chord[0] - 24 + (s === 14 ? 12 : 0), spb * (ship ? 3 : 1.6), d);
+    // An original recurring motif, with a lighter half-time ship section and
+    // a more active final reprise. Chord tones follow the existing Lumen theme.
+    const motif = bar % 2 ? [2,1,0,2,3,2,1,0] : [0,2,1,2,3,1,2,0];
+    if (s % (ship ? 4 : 2) === 0 && !outro) {
+      const m = chord[motif[s >> 1]] + 12 + (finale && s >= 8 ? 12 : 0);
+      this.osc(ship ? 'sine' : 'triangle', this.freq(m), t, spb * (ship ? 3.2 : 1.6), 0.16, d);
+      if (!ship) this.osc('square', this.freq(m) * 1.003, t, spb * 0.75, 0.026, d);
+    }
+    if (finale && s % 4 === 2) this.osc('sine', this.freq(chord[2] + 24), t, spb * 1.4, 0.065, d);
+    if (outro && s % 4 === 0) this.osc('triangle', this.freq([69, 72, 76, 81][(n >> 2) % 4]), t, spb * 3, 0.12, d);
+  },
+  playNeonCue(x, kind, t) {
+    const d = this.neonBus, chord = this.neonChord(x);
+    if (kind === 'jump') {
+      this.noise(t, 0.045, 0.11, 'bandpass', 3900, d);
+      this.osc('triangle', this.freq(chord[2] + 12), t, 0.08, 0.065, d);
+    } else if (kind === 'pad' || kind === 'orb') {
+      [0, 2, 3].forEach((i, j) => this.osc('sine', this.freq(chord[i] + 12), t + j * 0.045, 0.18, 0.10, d));
+    } else if (kind === 'rise') {
+      const o = this.osc('sine', 220, t, 0.30, 0.10, d, 0.08);
+      o.frequency.exponentialRampToValueAtTime(880, t + 0.27);
+      this.noise(t, 0.25, 0.12, 'highpass', 4200, d);
+    } else if (kind === 'ship' || kind === 'cube') {
+      this.noise(t, 0.32, 0.20, 'highpass', 3200, d);
+      this.osc('sine', this.freq(chord[0] - 24), t, 0.34, 0.28, d);
+      this.osc('triangle', this.freq(chord[2] + 12), t, 0.38, 0.13, d);
+    } else if (kind === 'flight') {
+      this.osc('sine', this.freq(chord[2] + 12), t, 0.27, 0.10, d, 0.045);
+    } else if (kind === 'finish') {
+      [69,72,76,81].forEach((m, i) => this.osc('triangle', this.freq(m), t + i * 0.08, 0.35, 0.12, d));
     }
   },
   playStep(n, t, spb) {
@@ -1065,18 +1174,52 @@ resize();
 
 // ---------- storage ----------
 const SAVE_KEY = 'pulseRunner.save.v1';
-let save = { prog: {}, custom: [null, null, null], muted: false, endless: { best: 0, runs: 0 } };
-try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = Object.assign(save, JSON.parse(raw)); } catch (e) {}
-while (save.custom.length < 3) save.custom.push(null);
-if (!save.endless) save.endless = { best: 0, runs: 0 };
+function cleanSave(raw) {
+  const out = { prog: Object.create(null), custom: [null, null, null], muted: false, endless: { best: 0, runs: 0 } };
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  if (!raw || typeof raw !== 'object') return out;
+  out.muted = raw.muted === true;
+  out.endless.best = count(raw.endless?.best);
+  out.endless.runs = count(raw.endless?.runs);
+  if (raw.prog && typeof raw.prog === 'object' && !Array.isArray(raw.prog)) {
+    for (const [id, p] of Object.entries(raw.prog)) {
+      if (!p || typeof p !== 'object') continue;
+      const done = p.done === true;
+      out.prog[id] = { best: done ? 100 : Number.isFinite(p.best) ? clamp(p.best, 0, 100) : 0, attempts: count(p.attempts), done };
+    }
+  }
+  if (Array.isArray(raw.custom)) {
+    for (let i = 0; i < 3; i++) {
+      const c = raw.custom[i];
+      if (!c || !Array.isArray(c.objs)) continue;
+      const objs = c.objs.filter(a => Array.isArray(a) && Object.hasOwn(OBJ_KIND, a[0]) &&
+        Number.isSafeInteger(a[1]) && a[1] >= 0 && a[1] <= 2147483647 &&
+        Number.isSafeInteger(a[2]) && a[2] >= 0 && a[2] < CEIL);
+      if (objs.length) out.custom[i] = { track: Number.isInteger(c.track) && c.track >= 0 && c.track < TRACKS.length ? c.track : 0, objs };
+    }
+  }
+  return out;
+}
+let save = cleanSave(null);
+try { save = cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) {}
 // Bored reads the saved best from completed endless runs only.
 window.__boredSnapshot = () => ({
   slug: 'pulse-runner',
   score: Number.isSafeInteger(save.endless.best) ? save.endless.best : 0,
   finished: Number.isSafeInteger(save.endless.best) && save.endless.best > 0
 });
-function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); return true; } catch (e) { return false; } }
 function prog(id) { return save.prog[id] || (save.prog[id] = { best: 0, attempts: 0, done: false }); }
+// Store each newly reached displayed percentage before any death/win handling.
+// This avoids per-frame writes and does not depend on iframe unload events.
+function recordProgress(g) {
+  if (!g || g.endless || g.fromEditor) return;
+  const p = prog(g.L.id);
+  const pct = Math.floor(clamp(g.s.cx / g.L.length * 100, 0, 100));
+  if (pct > p.best) { p.best = pct; persist(); }
+}
+window.addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 Sound.muted = !!save.muted;
 
 // ---------- level list ----------
@@ -1228,7 +1371,7 @@ function newAttempt() {
   }
   game.s = newState(); game.deadT = 0; game.winT = 0; game.trail = []; game.acc = 0;
   particles = []; rings = []; streaks = []; input.pressQueued = false;
-  Sound.start(game.L.track, 0);
+  Sound.start(game.L.track, 0, game.L.id);
 }
 const RAMP_EVERY = 8, RAMP_STEP = 0.1, RAMP_MAX = 3;
 function endRun() {
@@ -1245,7 +1388,7 @@ function reportScore(detail) {
   try { if (typeof window.PulseRunnerScoreHook === 'function') window.PulseRunnerScoreHook(detail); } catch (e) {}
 }
 function pauseGame() { game.paused = true; Sound.stop(); }
-function resumeGame() { game.paused = false; game.acc = 0; Sound.start(game.L.track, game.s.t); if (game.endless) Sound.setTempo(game.ts); }
+function resumeGame() { game.paused = false; game.acc = 0; Sound.start(game.L.track, game.s.t, game.L.id); if (game.endless) Sound.setTempo(game.ts); }
 function quitGame() {
   Sound.stop();
   if (game.fromEditor) { screen = 'editor'; } else screen = game.endless ? 'menu' : 'select';
@@ -1295,20 +1438,18 @@ function updateGame(dt) {
   while (g.acc >= DT) {
     g.acc -= DT;
     step(s, g.L, input.hold || input.ptrHold > 0, press); press = false;
+    recordProgress(g);
     for (const ev of s.events) handleEvent(ev);
     s.events.length = 0;
     if (s.dead || s.won) break;
   }
+  if (!s.dead && !s.won) Sound.syncNeon(s.t);
   if (s.mode === 'wave') { g.trail.push([s.cx, s.cy]); if (g.trail.length > 60) g.trail.shift(); }
   else if (g.trail.length) g.trail.shift();
   if ((s.mode === 'swing' || s.mode === 'ufo') && Math.random() < 0.5) particles.push({ x: s.cx - 0.4, y: s.cy, vx: -2, vy: (Math.random() - 0.5) * 2, life: 0.35, max: 0.35, c: s.mode === 'ufo' ? C1 : C2, sz: 0.14 });
   if (s.mode === 'robot' && s.boost > 0) for (let i = 0; i < 2; i++) particles.push({ x: s.cx + (Math.random() - 0.5) * 0.2, y: s.cy - s.gdir * 0.75 * (s.mini ? MINI : 1), vx: -3, vy: -s.gdir * (3 + Math.random() * 3), life: 0.3, max: 0.3, c: Math.random() < 0.5 ? '#ff9d3b' : '#fff3a0', sz: 0.14 });
   if (s.mode === 'ship' && Math.random() < 0.8) particles.push({ x: s.cx - 0.45, y: s.cy - 0.1 * s.gdir, vx: -2 - Math.random() * 2, vy: (Math.random() - 0.5) * 2, life: 0.4, max: 0.4, c: C2, sz: 0.18 });
   if (s.mode === 'cube' && s.grounded && Math.random() < 0.35) particles.push({ x: s.cx - 0.4, y: s.gdir === 1 ? s.cy - 0.5 : s.cy + 0.5, vx: -3, vy: s.gdir * (1 + Math.random() * 2), life: 0.3, max: 0.3, c: '#ffffff', sz: 0.1 });
-  if (g.endless) return;
-  const pct = Math.min(100, s.cx / g.L.length * 100);
-  const p = prog(g.L.id);
-  if (!g.fromEditor && pct > p.best) { p.best = pct; }
 }
 function handleEvent(ev) {
   const s = game.s;
@@ -1766,8 +1907,10 @@ function openEditor(slot) {
 function editorSave(silent) {
   const objs = [...editor.objs.values()].map(o => [o.t, o.x, o.y]);
   save.custom[editor.slot] = objs.length ? { track: editor.track, objs } : null;
-  persist(); editor.dirty = false;
-  if (!silent) showToast('Saved to slot ' + (editor.slot + 1));
+  const saved = persist();
+  if (saved) editor.dirty = false;
+  if (!saved) showToast('Could not save: browser storage unavailable');
+  else if (!silent) showToast('Saved to slot ' + (editor.slot + 1));
 }
 function editorLevel() {
   return compileLevel([...editor.objs.values()], { id: 'custom-' + editor.slot, name: 'Custom Level ' + (editor.slot + 1), track: editor.track, hue: [160, 330, 45][editor.slot] });
@@ -1919,7 +2062,7 @@ document.getElementById('ioImport').onclick = () => {
     if (!d || !Array.isArray(d.objs)) throw 0;
     editor.objs.clear();
     d.objs.forEach(a => { if (Array.isArray(a) && OBJ_KIND[a[0]] && a[2] >= 0 && a[2] < CEIL && a[1] >= 0) editor.objs.set(a[1] + ',' + a[2], { t: a[0], x: a[1] | 0, y: a[2] | 0 }); });
-    editor.track = (d.track | 0) % TRACKS.length; editor.dirty = true; editor.L = null;
+    editor.track = Number.isInteger(d.track) && d.track >= 0 && d.track < TRACKS.length ? d.track : 0; editor.dirty = true; editor.L = null;
     closeIO(); showToast(`Imported ${editor.objs.size} objects`);
   } catch (e) { showToast('That text is not a valid level'); }
 };

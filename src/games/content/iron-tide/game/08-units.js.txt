@@ -1,0 +1,268 @@
+// ---------- units: the player's battleship, a few more ships, military vehicles and soldiers ----------
+// Everything is built from boxes, cylinders and one lofted hull in a small vertex-colour mesh format and drawn instanced.
+// Models face +x with y up; an instance carries position, heading, pitch, walking amount, walking phase and scale.
+const UNIT={SHIP:0,JEEP:1,TRUCK:2,APC:3,SOLDIER:4,FOAM:5,PLAYER:6,SHELL:7,BLAST:8,SPLASH:9,ENEMY:10};
+const UNIT_DRAW_R=[9000,3200,3200,3200,900,3000,40000,30000,30000,30000,9000];             // how far away each kind is still drawn
+const UNIT_FLOATS=8;
+
+function uploadUnitMesh(M){
+ const mk=a=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return b;};
+ const moving=M.parts&&M.parts.length>0;
+ return {pos:mk(M.P),nor:mk(M.N),col:mk(M.C),grp:moving?mk(M.G):null,parts:moving?M.parts:[],nV:M.P.length/3};
+}
+function makeUnitMeshes(){
+
+ const grey=[.40,.44,.47],lgrey=[.52,.56,.59],dgrey=[.24,.26,.28],red=[.34,.07,.06],deck=[.30,.30,.29],black=[.06,.06,.07],glass=[.10,.16,.22],white=[.86,.86,.84],lamp=[1,.9,.6];
+
+ // ---------------- the battleship: a long lofted hull, two fore and two aft gun houses, a tiered tower, one raked funnel ----------------
+ function battleship(){
+  const M=mesh();
+  // [x, half beam at the waterline, half beam at deck, deck height, extra forward rake of the deck edge]
+  const S=[[-92,10.2,10.8,8.0,0],[-84,12.4,13,8.2,0],[-70,14.2,14.8,8.5,0],[-45,14.9,15.4,8.9,0],[-10,15.1,15.5,9.0,0],[25,15,15.6,9.2,0],[48,13.8,15.4,9.8,.5],[64,11.3,13.7,10.6,1.5],[77,7.8,10.5,11.4,3],[87,3.8,6.4,12.2,4.5],[93,.7,1.6,12.8,6]];
+  const cr=(a,b,c,d,t)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+  const N=36,sec=[];
+  for(let i=0;i<=N;i++){
+   const f=i/N*(S.length-1),k=Math.min(S.length-2,Math.floor(f)),t=f-k,g=j=>S[Math.max(0,Math.min(S.length-1,j))];
+   const v=[];for(let c=0;c<5;c++)v.push(cr(g(k-1)[c],g(k)[c],g(k+1)[c],g(k+2)[c],t));
+   sec.push(v);
+  }
+  // rows from port deck edge, over the keel, to starboard deck edge; each row has its own colour so the waterline is a clean line
+  const rows=(v)=>{const [x,bw,bd,yd,rk]=v,keelY=-8.6;return [
+   [[x+rk,yd,-bd],grey],[[x,0,-bw],grey],[[x,0,-bw],red],[[x+ (bw<2?0:0),-6.2,-bw*.78],red],[[x,keelY,0],red],[[x,-6.2,bw*.78],red],[[x,0,bw],red],[[x,0,bw],grey],[[x+rk,yd,bd],grey]];};
+  for(let i=0;i<N;i++){
+   const A=rows(sec[i]),B=rows(sec[i+1]);
+   for(let j=0;j<8;j++){
+    const col=A[j][1];if(j===1||j===6)continue;                 // the zero-height rows between grey and red
+    quad(M,A[j][0],A[j+1][0],B[j+1][0],B[j][0],col,0);
+   }
+   // the deck itself, between the two deck edges
+   const d0=A[0][0],d1=A[8][0],e0=B[0][0],e1=B[8][0];
+   quad(M,[d0[0],d0[1]+.01,d0[2]],[e0[0],e0[1]+.01,e0[2]],[e1[0],e1[1]+.01,e1[2]],[d1[0],d1[1]+.01,d1[2]],deck,0);
+   // low bulwark along both edges
+   for(const sg of [-1,1]){
+    const a=sg<0?A[0][0]:A[8][0],b=sg<0?B[0][0]:B[8][0];
+    quad(M,a,b,[b[0],b[1]+1.1,b[2]],[a[0],a[1]+1.1,a[2]],lgrey,0);
+   }
+  }
+  // stern transom
+  {const A=rows(sec[0]);for(let j=0;j<7;j++){if(j===1)continue;tri(M,A[4][0],A[j+1][0],A[j][0],j<2?grey:red,0);}tri(M,A[4][0],A[0][0],A[8][0],grey,0);tri(M,A[4][0],A[8][0],A[7][0],red,0);}
+  const dk=x=>{const f=(x+92)/185*(S.length-1),k=Math.max(0,Math.min(S.length-2,Math.floor(f))),t=f-k;return S[k][3]*(1-t)+S[k+1][3]*t;};
+  // gun houses: barbette, turret body, two long barrels with muzzle brakes
+  const turret=(x,lift,dir,sc)=>{
+   const y=dk(x)+lift;
+   cylY(M,x,y-.2,0,6.8*sc,3.2,16,dgrey);
+   cylY(M,x,y+3,0,6.2*sc,3.4,12,grey,0,5.3*sc);
+   box(M,x+dir*3.6*sc,y+3.2,0,6*sc,2.6,9.8*sc,grey);
+   for(const z of [-1.7,1.7]){cylX(M,x+(dir>0?3.5:-21)*sc,y+5.2,z*sc,19*sc,.55*sc,8,dgrey);cylX(M,x+(dir>0?20:-22.4)*sc,y+5.2,z*sc,2.4*sc,.72*sc,8,black);}
+   box(M,x,y+6.2,3.4*sc,2.4,.5,2.6,lgrey);
+  };
+  turret(60,0,1,1);turret(40,3.2,1,1);turret(-38,3.2,-1,1);turret(-58,0,-1,1);
+  // tiered tower with a bridge, a lattice mast and radar
+  const yd=dk(8);
+  box(M,10,yd,0,24,6,17,lgrey);box(M,9,yd+6,0,17,5.2,13,lgrey);box(M,8,yd+11.2,0,11,6,9.2,lgrey);box(M,8,yd+17.2,0,13,3.2,11.2,grey);
+  box(M,14.6,yd+17.8,0,.4,1.7,10.6,glass);box(M,14.6,yd+12.4,0,.4,1.7,8.4,glass);box(M,15.6,yd+7,0,.4,1.7,11.6,glass);
+  box(M,8,yd+20.4,0,15,.5,12.4,dgrey);
+  cylY(M,6,yd+20.9,0,.55,15,6,dgrey,0,.25);
+  box(M,4,yd+26.5,0,.5,.5,9,dgrey);box(M,10,yd+22,0,.5,3.5,7,dgrey);                  // radar plates
+  box(M,4,yd+27,0,.8,.8,.8,lamp,7);
+  for(const z of [-1,1]){for(let k=0;k<4;k++)box(M,-3,yd+6+k*3.4,z*8.4,6,2.1,.4,dgrey);}   // boat deck davits
+  // one wide funnel with a raked, black cap
+  const yf=dk(-16);
+  box(M,-14,yf,0,15,3,12,grey);
+  cyl(M,[-14,yf+3,0],[-15.6,yf+17,0],6.2,5.2,16,dgrey);cyl(M,[-15.6,yf+17,0],[-16,yf+19,0],5.3,5.3,16,black);
+  for(const z of [-5.8,5.8])box(M,-9,yf+3,z,1.1,6,1,dgrey);
+  // aft hangar and a helicopter deck with a painted circle
+  const ya=dk(-72);
+  box(M,-55,ya,0,16,7,15,grey);box(M,-55,ya+7,0,16.5,.4,15.5,dgrey);box(M,-47,ya,0,.4,5.5,8,dgrey);
+  box(M,-76,ya,0,24,.5,22,[.20,.22,.22]);
+  cylY(M,-76,ya+.52,0,7.5,.04,20,white);cylY(M,-76,ya+.56,0,6.4,.04,20,[.20,.22,.22]);box(M,-76,ya+.6,0,1.4,.04,6,white);box(M,-76,ya+.6,0,6,.04,1.4,white);
+  // twin secondary mounts, missile boxes and close-in guns along the sides
+  for(const x of [28,-28,-4]){const y=dk(x);for(const z of [-1,1]){cylY(M,x,y,z*11.8,2.3,1.8,10,grey);cylX(M,x+1,y+1.3,z*11.8-.45,5,.22,6,dgrey);cylX(M,x+1,y+1.3,z*11.8+.45,5,.22,6,dgrey);}}
+  for(const z of [-1,1])for(let k=0;k<4;k++)box(M,-24+k*2.3,dk(-24)+.2,z*5,2,1.4,3.2,[.36,.4,.33]);
+  for(const [x,z] of [[72,0],[-88,-6],[-88,6],[22,-8],[22,8]]){const y=dk(x);cylY(M,x,y,z,1,1.6,8,lgrey);cylY(M,x,y+1.6,z,.8,.8,8,white);cylX(M,x,y+2.1,z,2.6,.2,6,dgrey);}
+  // anchor capstan, rails, flagstaff and the mooring lines' winches
+  box(M,80,dk(80),0,3,1.1,3,dgrey);
+  cylY(M,-90,dk(-90),0,.18,9,6,white);box(M,-91.6,dk(-90)+7.5,0,3,1.7,.1,[.75,.1,.12]);
+  box(M,92,dk(92)+.2,0,.3,6,.3,white);box(M,92,dk(92)+6.1,0,.8,.8,.8,lamp,7);
+  box(M,2,dk(2)+17,-5,.4,.4,.4,[1,.1,.1],7);box(M,2,dk(2)+17,5,.4,.4,.4,[.1,1,.2],7);
+  return M;
+ }
+
+ // ---------------- wheeled vehicles ----------------
+ // Side profiles are extruded across the body so bonnets slope, cabs are chamfered and noses have real faces; wheels have tread, rim and hub.
+ const olive=[.28,.32,.20],sand=[.50,.44,.30],tyre=[.05,.05,.05],steel=[.20,.22,.22],rim=[.26,.28,.24],hub=[.40,.42,.40];
+ const wheel=(M,x,z,r,w,tread=true)=>{
+  const o=z>0?1:-1,zi=z-o*w/2,zo=z+o*w/2;
+  cyl(M,[x,r,zi],[x,r,zo],r,r,14,tyre,0,false);                                           // tyre (the rim and the hub close the outer side)
+  cyl(M,[x,r,zi],[x,r,zi+o*.001],0,r,10,tyre,0,false);                                    // inner sidewall
+  cyl(M,[x,r,zo],[x,r,zo+o*.001],r,r*.6,14,tyre,0,false);                                // outer sidewall around the rim
+  if(tread)for(let k=0;k<8;k++){const a=k/8*6.2832;box(M,x+Math.cos(a)*r*.98,r+Math.sin(a)*r*.98-.03,z,.08,.06,w*.96,[.09,.09,.08]);}   // tread blocks
+  cyl(M,[x,r,zo],[x,r,zo+o*.03],r*.62,r*.58,12,rim);                                      // rim
+  cyl(M,[x,r,zo+o*.03],[x,r,zo+o*.07],r*.22,r*.16,8,hub);                                 // hub cap
+ };
+ function jeep(){
+  const M=mesh(),c=olive,dk=[.20,.23,.15];
+  box(M,.05,.32,0,3.7,.18,1.2,steel);                                                    // ladder frame
+  extrudeZ(M,[[-1.95,.45],[1.98,.45],[2.02,.72],[1.92,.95],[.45,1.02],[-1.95,1.0]],-.84,.84,c);   // body tub and sloped bonnet
+  box(M,-.75,1.0,0,2.3,.02,1.5,[.13,.13,.11]);                                           // open cockpit floor shadow
+  for(const z of [-.96,.96]){wedge(M,1.32,.88,z,1.05,.08,.32,0,dk);wedge(M,-1.3,.86,z,.95,.08,.3,0,dk);}   // flat fenders over the wheels
+  for(const z of [-.88,.88])box(M,.05,.55,z,1.2,.12,.08,dk);                               // running boards
+  box(M,2.02,.5,0,.06,.4,1.25,[.10,.11,.09]);for(let k=0;k<7;k++)box(M,2.06,.52,-.45+k*.15,.03,.34,.05,dk);   // slotted grille
+  for(const z of [-.6,.6]){cylX(M,1.98,.82,z,.08,.12,10,steel);cylX(M,2.04,.82,z,.03,.09,10,lamp,7);}            // round headlamps
+  box(M,2.1,.36,0,.16,.2,1.75,steel);                                                     // bumper
+  // raked windscreen frame with glass
+  wedge(M,.48,1.02,0,.06,.62,1.66,-.12,glass);
+  for(const z of [-.82,.82])wedge(M,.48,1.02,z,.07,.64,.06,-.12,dk);
+  wedge(M,.36,1.64,0,.08,.06,1.66,0,dk);
+  // seats with backs, a dashboard, a steering wheel
+  for(const z of [-.42,.42]){box(M,-.15,1.02,z,.5,.18,.5,[.12,.12,.10]);wedge(M,-.42,1.02,z,.1,.55,.48,-.08,[.12,.12,.10]);}
+  box(M,-1.2,1.02,0,.55,.18,1.3,[.12,.12,.10]);
+  box(M,.3,1.02,0,.18,.22,1.5,dk);
+  cyl(M,[.12,1.28,-.42],[.06,1.36,-.42],.17,.17,10,black);
+  // roll bar, pintle machine gun, spare wheel and a jerry can on the tail
+  for(const z of [-.78,.78])box(M,-.6,1.0,z,.07,.75,.07,steel);
+  box(M,-.6,1.72,0,.08,.07,1.6,steel);box(M,-.6,1.72,0,.08,.32,.08,steel);
+  box(M,-.45,2.0,0,.62,.17,.2,steel);cylX(M,-.2,2.08,0,1.1,.035,6,black);cylX(M,.85,2.08,0,.12,.055,6,black);box(M,-.5,2.0,.14,.25,.25,.12,dk);
+  cyl(M,[-2.0,.86,0],[-2.26,.86,0],.42,.42,14,tyre);cyl(M,[-2.26,.86,0],[-2.29,.86,0],.24,.22,10,rim);
+  box(M,-2.03,.5,-.62,.14,.42,.28,[.24,.29,.17]);
+  for(const z of [-.7,.7])box(M,-1.98,.62,z,.05,.1,.16,[1,.15,.1],7);                     // tail lamps
+  cylY(M,-1.7,1.0,.78,.025,1.9,4,black);                                                  // whip antenna
+  for(const x of [-1.25,1.3])for(const z of [-.95,.95])wheel(M,x,z,.43,.3);
+  return M;
+ }
+ function truck(){
+  const M=mesh(),c=olive,dk=[.21,.24,.16],can=[.34,.37,.24];
+  box(M,-.6,.55,0,7.6,.3,1.1,steel);                                                      // chassis rails
+  box(M,3.38,.42,0,.22,.32,2.35,steel);                                                   // bumper
+  extrudeZ(M,[[1.75,.7],[3.3,.7],[3.36,1.42],[3.2,1.66],[1.75,1.7]],-1.0,1.0,c);           // bonnet with a rounded nose
+  box(M,3.37,.78,0,.04,.6,1.3,[.10,.11,.09]);for(let k=0;k<6;k++)box(M,3.39,.82,-.55+k*.22,.03,.52,.06,dk);   // grille
+  for(const z of [-.84,.84]){cylX(M,3.3,1.25,z,.1,.14,10,steel);cylX(M,3.38,1.25,z,.03,.11,10,lamp,7);}
+  for(const z of [-1.08,1.08])extrudeZ(M,[[1.75,.75],[3.25,.75],[3.25,1.1],[2.9,1.32],[2.0,1.32],[1.75,1.1]],z-.14,z+.14,dk);   // wheel arches
+  extrudeZ(M,[[.15,.7],[1.8,.7],[1.86,1.75],[1.62,2.72],[.25,2.76],[.15,2.6]],-1.2,1.2,c);   // cab with a raked screen and a chamfered roof
+  wedge(M,1.82,1.82,0,.05,.8,2.0,-.18,glass);                                             // windscreen
+  for(const z of [-1.22,1.22])box(M,.95,1.88,z,1.0,.62,.04,glass);                         // door windows
+  for(const z of [-1.21,1.21])box(M,.98,.9,z,.04,.9,.04,dk);                              // door seam
+  for(const z of [-1.45,1.45]){box(M,1.75,1.95,z,.06,.06,.3,steel);box(M,1.75,1.85,z*1.08,.04,.42,.2,black);}   // mirrors
+  box(M,.95,2.76,0,.4,.1,.9,dk);                                                          // roof hatch
+  cylY(M,.4,2.7,.95,.06,.8,6,black);                                                      // exhaust stack
+  cyl(M,[.6,.75,-1.12],[-.6,.75,-1.12],.24,.24,12,steel);                                  // fuel tank
+  box(M,-.3,.95,1.12,.9,.5,.12,dk);                                                       // tool box
+  // cargo bed with drop sides and an arched canvas cover over hoops
+  box(M,-2.25,.82,0,4.5,.12,2.4,steel);
+  for(const z of [-1.18,1.18])box(M,-2.25,.94,z,4.5,.45,.06,c);box(M,-4.48,.94,0,.06,.45,2.4,c);
+  extrudeZ(M,[[-4.5,1.38],[0,1.38],[0,2.7],[-4.5,2.7]],-1.2,1.2,can);
+  for(let i=0;i<10;i++){const a0=i/10*Math.PI,a1=(i+1)/10*Math.PI;quad(M,[-4.5,2.7+Math.sin(a0)*.3,-Math.cos(a0)*1.2],[0,2.7+Math.sin(a0)*.3,-Math.cos(a0)*1.2],[0,2.7+Math.sin(a1)*.3,-Math.cos(a1)*1.2],[-4.5,2.7+Math.sin(a1)*.3,-Math.cos(a1)*1.2],can,0);}
+  for(let k=0;k<5;k++)for(const z of [-1.21,1.21])box(M,-4.3+k*1.05,1.38,z,.07,1.32,.03,[.28,.31,.20]);   // hoop bulges on the canvas
+  for(const z of [-.95,.95])box(M,-4.55,.7,z,.08,.14,.22,[1,.15,.1],7);
+  for(const x of [-2.0,-3.5])for(const z of [-1.0,1.0]){wheel(M,x,z,.58,.36);wheel(M,x,z*.62,.58,.34,false);}   // dual rear wheels
+  for(const z of [-1.0,1.0])wheel(M,2.5,z,.58,.38);
+  return M;
+ }
+ function apc(){
+  const M=mesh(),c=[.30,.34,.24],dk=[.24,.27,.19];
+  box(M,0,.55,0,7.0,.65,2.5,dk);                                                          // lower hull between the wheels
+  prism(M,octo(0,0,7.2,2.95,.75),1.2,2.05,c,0,.9);                                        // upper hull: chamfered nose and tail, sloped sides
+  wedge(M,3.35,.55,0,.3,.65,2.5,.28,c);                                                   // lower glacis
+  wedge(M,3.66,1.0,0,.06,.5,1.9,.08,dk);                                                  // folded trim vane
+  box(M,2.3,2.05,0,1.0,.12,1.2,dk);                                                       // driver's hatch block
+  for(const z of [-.35,.35])box(M,2.85,2.0,z,.1,.18,.28,glass);                           // periscopes
+  for(const z of [-.7,.7]){box(M,-1.6,2.05,z,.8,.1,.75,dk);box(M,-1.6,2.15,z,.2,.06,.2,steel);}   // troop hatches
+  box(M,-3.62,.65,0,.08,1.2,1.3,dk);                                                      // rear ramp door
+  for(const z of [-1.46,1.46])for(let k=0;k<4;k++)box(M,-2.6+k*1.6,1.35,z,.5,.4,.08,dk);   // stowage bins along the sides
+  // turret: sloped octagon, gun, coaxial gun and smoke dischargers
+  prism(M,octo(.3,0,1.9,1.7,.45),2.05,2.6,[.27,.31,.22],0,.82);
+  cylX(M,.95,2.38,0,.5,.16,10,dk);cylX(M,1.4,2.38,0,2.4,.07,8,black);cylX(M,3.7,2.38,0,.22,.1,8,black);
+  cylX(M,1.0,2.25,-.32,.8,.035,6,black);
+  for(const z of [-1,1])for(let k=0;k<3;k++)cyl(M,[.55,2.35+k*.09,z*.75],[.85,2.45+k*.09,z*.95],.05,.05,6,dk);
+  box(M,-.2,2.6,.45,.35,.22,.35,glass);cylY(M,-.55,2.6,-.5,.03,1.6,4,black);              // sight and antenna
+  for(const z of [-1,1])box(M,3.62,1.05,z,.18,.22,.35,lamp,7);
+  for(const x of [-2.5,-.8,.9,2.6])for(const z of [-1.5,1.5])wheel(M,x,z,.62,.46);
+  return M;
+ }
+ // ---------------- a soldier: boots, legs, torso, arms, head, helmet and a rifle; parts 1-4 are the limbs that swing ----------------
+ function soldier(){
+  const M=mesh(),cam=[.28,.33,.20],cam2=[.34,.36,.25],skin=[.55,.40,.30],boot=[.07,.06,.05],web=[.20,.22,.15];
+  for(const [z,part] of [[-.11,1],[.11,2]]){box(M,0,.12,z,.15,.8,.17,cam,part);box(M,.04,0,z,.3,.14,.16,boot,part);box(M,.0,.48,z,.17,.12,.18,cam2,part);}   // legs with knee pads
+  box(M,0,.86,0,.24,.14,.38,cam);                                                          // hips
+  cylY(M,0,.98,0,.19,.48,10,cam2,0,.21);                                                  // torso
+  box(M,.02,1.0,0,.3,.36,.4,web);                                                         // vest with pouches
+  for(const z of [-.12,.12])box(M,.17,1.02,z,.06,.12,.1,[.17,.19,.12]);
+  box(M,-.18,1.02,0,.16,.42,.32,[.18,.2,.14]);                                            // pack
+  for(const [z,part] of [[-.27,3],[.27,4]]){box(M,.02,1.0,z,.11,.44,.11,cam2,part);box(M,.03,.92,z,.09,.09,.09,skin,part);}   // arms and hands
+  cylY(M,0,1.44,0,.065,.08,8,skin);                                                       // neck
+  cylY(M,0,1.5,0,.105,.2,10,skin,0,.09);                                                  // head
+  box(M,.09,1.58,0,.03,.04,.12,[.2,.16,.12]);
+  cylY(M,0,1.63,0,.15,.07,12,[.22,.28,.16],0,.15);cylY(M,0,1.7,0,.15,.07,12,[.22,.28,.16],0,.06);   // helmet with a rim
+  box(M,.28,1.08,.18,.62,.06,.06,black);box(M,.08,1.02,.18,.22,.1,.07,[.25,.18,.1]);box(M,.4,.98,.18,.08,.12,.05,black);   // rifle: barrel, stock, magazine
+  return M;
+ }
+ // a flat disc of foam (radius 1); part 8 is drawn translucent in the fragment shader
+ function foam(){
+  const M=mesh(),n=20;
+  for(let i=0;i<n;i++){const a0=i/n*6.2832,a1=(i+1)/n*6.2832;vert(M,[0,0,0],[0,1,0],[1,1,1],8);vert(M,[Math.cos(a0),0,Math.sin(a0)],[0,1,0],[1,1,1],8);vert(M,[Math.cos(a1),0,Math.sin(a1)],[0,1,0],[1,1,1],8);}
+  return M;
+ }
+ return [battleship(),jeep(),truck(),apc(),soldier(),foam()].map(uploadUnitMesh);
+}
+const unitMesh=makeUnitMeshes();
+const unitBuf=[],unitVAO=[],unitData=[];
+function bindUnitVAO(k){
+ const M=unitMesh[k];gl.bindVertexArray(unitVAO[k]);
+ gl.bindBuffer(gl.ARRAY_BUFFER,M.pos);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ARRAY_BUFFER,M.nor);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ARRAY_BUFFER,M.col);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,4,gl.FLOAT,false,0,0);
+ if(M.grp){gl.bindBuffer(gl.ARRAY_BUFFER,M.grp);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,1,gl.FLOAT,false,0,0);}
+ else gl.disableVertexAttribArray(5);                                  // no moving parts: the shader reads group 0
+ gl.bindBuffer(gl.ARRAY_BUFFER,unitBuf[k]);const S=UNIT_FLOATS*4;
+ gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,4,gl.FLOAT,false,S,0);gl.vertexAttribDivisor(3,1);
+ gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,4,gl.FLOAT,false,S,16);gl.vertexAttribDivisor(4,1);
+ gl.bindVertexArray(null);
+}
+unitMesh.push({pos:gl.createBuffer(),nor:gl.createBuffer(),col:gl.createBuffer(),grp:null,parts:[],nV:0});       // slot 6: the player's own vehicle, replaced from the garage
+unitMesh.push(uploadUnitMesh(shellMesh()),uploadUnitMesh(blastMesh()),uploadUnitMesh(splashMesh()));   // slots 7-9: tracer, fireball, splash column
+for(let k=0;k<unitMesh.length;k++){unitBuf.push(gl.createBuffer());unitVAO.push(gl.createVertexArray());unitData.push(new Float32Array(UNIT_FLOATS*64));bindUnitVAO(k);}
+// register one more unit kind: upload its mesh and give it an instance buffer; returns the new kind's index
+const unitMeshSrc=[];                                                  // source meshes of the kinds, kept only until the low-detail stand-ins are built (v1.7)
+function addUnitKind(M){unitMeshSrc[unitMesh.length]=M;unitMesh.push(uploadUnitMesh(M));unitBuf.push(gl.createBuffer());unitVAO.push(gl.createVertexArray());unitData.push(new Float32Array(UNIT_FLOATS*64));const k=unitMesh.length-1;bindUnitVAO(k);return k;}
+// the player's vehicle: its parts, its stats, and the mesh built from them
+let vehicle=null,VS=null,playerRadius=130,hullPts=[[0,0]],exhaustPts=[];       // exhaustPts: funnel tops of the player's ship (smoke, v1.7)
+function setVehicle(spec){
+ if(!CAN_FLY&&spec&&spec.type==='plane'){try{spec=ladDefault('ship')||spec;}catch(e){return;}}   // nobody rides an aircraft in the arcade
+ vehicle=spec;VS=vehicleStats(spec);playerRadius=VS.radius;
+ const old=unitMesh[UNIT.PLAYER];gl.deleteBuffer(old.pos);gl.deleteBuffer(old.nor);gl.deleteBuffer(old.col);if(old.grp)gl.deleteBuffer(old.grp);
+ const VM=vehicleMesh(spec);exhaustPts=VM.exhaust||[];
+ unitMesh[UNIT.PLAYER]=uploadUnitMesh(VM);bindUnitVAO(UNIT.PLAYER);initParts(unitMesh[UNIT.PLAYER].parts);initWeapons(spec);planeAim.init=null;
+ buildHullField(VM);turretClearance(VM);VS.funTop=(VM.funTop||0)*sizeKOf(spec);wingInit(VM);shipAAInit(VM);
+ const L=VS.length,B=VS.beam;                                  // points along and across the hull that must stay in deep water
+ hullPts=[[0,0],[.46*L,0],[-.46*L,0],[.22*L,B*.45],[.22*L,-B*.45],[-.22*L,B*.45],[-.22*L,-B*.45],[.32*L,B*.25],[.32*L,-B*.25]];
+}
+
+// ---------- the units themselves ----------
+const units=[];let unitSeq=0;
+const say=text=>toast(text);
+const headingOf=(dx,dz)=>Math.atan2(-dz,dx);                // model +x towards (dx,dz); the unit moves along (cos h, -sin h)
+const wrapPi=a=>{while(a>Math.PI)a-=6.2832;while(a<-Math.PI)a+=6.2832;return a;};
+let garrisonFid=null;
+function addUnit(kind,x,z,hd,ph){
+ const e={fid:garrisonFid,id:unitSeq++,kind,x,y:kind===UNIT.SHIP?.5:T.height(x,z),z,hd,pitch:0,roll:0,v:0,phase:ph||0};
+ units.push(e);return e;
+}
+// every harbour gets its garrison once, the first time it comes into range
+const garrisoned=new Set();
+function garrison(p){
+ garrisonFid=portFaction(p).id;try{garrisonInner(p);}finally{garrisonFid=null;}
+}
+function garrisonInner(p){
+ const [ci,cj]=p.id.split('_').map(Number),R=(k,a)=>hsh(ci*131+k,cj*71+a,909);
+ const at=(u,v)=>[p.x+p.ux*u+p.vx*v,p.z+p.uz*u+p.vz*v],hdSea=headingOf(p.ux,p.uz);
+ {const q=at(98,0);addUnit(UNIT.SHIP,q[0],q[1],hdSea,R(1,1)*6.28);}
+ if(R(2,2)<.55){const q=at(98,110);addUnit(UNIT.SHIP,q[0],q[1],hdSea,R(3,3)*6.28);}
+ if(R(4,4)<.35){const q=at(98,-110);addUnit(UNIT.SHIP,q[0],q[1],hdSea,R(5,5)*6.28);}
+ for(let row=0;row<2;row++)for(let i=0;i<8;i++){
+  if(R(10+row*8+i,8)<.15)continue;
+  const kind=[UNIT.JEEP,UNIT.TRUCK,UNIT.TRUCK,UNIT.APC,UNIT.JEEP,UNIT.APC,UNIT.TRUCK,UNIT.JEEP][(i+row*3+Math.floor(R(6,7)*8))%8],q=at(-20-row*15,-195+i*10.5);
+  addUnit(kind,q[0],q[1],hdSea,0);
+ }
+ for(const [u,v] of [[-356,-9],[-356,9],[-120,24],[-12,0]]){const q=at(u,v);addUnit(UNIT.SOLDIER,q[0],q[1],hdSea+Math.PI,R(50+u,4)*6.28);}
+}
+

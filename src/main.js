@@ -38,7 +38,8 @@ import { createGameFinder } from './hub/game-finder.js';
 import { createLeaderboardView } from './hub/leaderboard-view.js';
 import { createAccountUI } from './hub/account-ui.js';
 import { frameBadgeHead } from './hub/frame-badges.js';
-import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
+import { initBadgeCollection } from './hub/badge-ui.js';
+import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer } from './hub/together-player.js';
 import { createLivePlayer } from './hub/together-live.js';
@@ -501,7 +502,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
         // A game with its own startup problem must not be permanently covered.
         documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
       }
-      head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup());
+      head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
       head += huntFrameHead(activeHunt, token);
       if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
@@ -1373,6 +1374,7 @@ bootStep('buddy', renderBuddy);
 void loadPopularity();
 // The shell's watchdog reads this. It also clears the watchdog's one retry so a
 // later reload can recover from a fresh load failure.
+window.__boredArenaToken = () => activeSlug === 'paper-io' && hasIdentity() ? getSession()?.access_token || null : null;
 window.__boredHubReady = true;
 setTimeout(() => { $('#hub-loading').hidden = true; }, Math.max(0, MIN_LOADING_MS - (performance.now() - (window.__boredBootStarted ?? 0))));
 try { sessionStorage.removeItem('bored.boot-retry'); } catch {}
@@ -1411,7 +1413,8 @@ async function refreshMedals(force = false) {
   // Same-origin games (Civ Lite) print names themselves, so they get the map.
   window.__boredMedals = medalLookup();
   window.__boredMedalStyles = medalStyleLookup();
-  if (activeSlug && !EXTERNS[activeSlug]) gameFrame.contentWindow?.postMessage({type:'bored:medals', tiers:window.__boredMedals, styles:window.__boredMedalStyles}, '*');
+  window.__boredCollectibles = collectibleLookup();
+  if (activeSlug && !EXTERNS[activeSlug]) gameFrame.contentWindow?.postMessage({type:'bored:medals', tiers:window.__boredMedals, styles:window.__boredMedalStyles, collectibles:window.__boredCollectibles}, '*');
   if (stamp === medalStamp) return;
   medalStamp = stamp;
   renderAccount();
@@ -1431,6 +1434,7 @@ window.addEventListener('bored:identity', () => {
   void refreshMedals(true);
 });
 void refreshMedals();
+initBadgeCollection(()=>refreshMedals(true));
 initFeedback();
 initVoice();
 
