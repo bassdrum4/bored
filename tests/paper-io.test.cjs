@@ -61,3 +61,13 @@ test('Partial territory never rounds up to a clear, and bot counts are bounded',
   const run=load();
   assert.equal(run('normalized(PAPER-1)===1535&&pct(PAPER-1)!=="100.0%"&&botCount(1)===6&&botCount(99)===12'),true);
 });
+
+test('Bo heading interpolates smoothly through the angle seam', () => {
+  const run=load();
+  assert.equal(run('Math.abs(headingAt({prevAngle:Math.PI-.1,angle:-Math.PI+.1},.5)-Math.PI)<1e-8'),true);
+  assert.equal(run('reset(true); globalThis.r=racers[0]; held.add("d"); stepPlayer(r); headingAt(r,0)===r.prevAngle&&Math.abs(headingAt(r,1)-r.angle)<1e-8'),true);
+});
+test('New trail stays hidden until the rendered head reaches its origin', () => {
+  const run=load();
+  assert.equal(run('globalThis.r={px:1,py:2,fx:2,fy:2,inkPoints:[[1.75,2],[2,2]]}; !trailVisibleAt(r,.5)&&trailVisibleAt(r,.9)'),true);
+});
