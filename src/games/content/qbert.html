@@ -1065,6 +1065,9 @@ try{Object.defineProperty(window,'sessionStorage',{value:s,configurable:true});}
             return false;
         }
 
+
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!((state === "playing" || state === "ready") && !paused)) return false; pauseKey(); return true; };
         addEventListener('keydown', e => {
             initAudio();
             if (state === 'title') { newGame(); e.preventDefault(); return; }

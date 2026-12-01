@@ -37,3 +37,7 @@
 .bored-chat-message.is-grouped {padding-top:.05rem;border-top:0;margin-top:-.15rem}
 .bored-chat-message:has(+ .is-grouped) {border-bottom:0;padding-bottom:.1rem}
 .bored-chat-message.is-grouped .bored-chat-meta {min-height:1rem;opacity:.75}
+
+#game-chat-toggle.has-mention span::after,#menu-toggle.has-mention::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#d92735;margin-left:5px;pointer-events:none}
+#menu-toggle.has-mention::after{position:absolute;right:1px;top:1px;margin:0}
+#menu-toggle.has-mention{position:relative}

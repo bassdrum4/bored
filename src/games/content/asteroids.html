@@ -99,6 +99,9 @@ let score, lives, gameOver, respawnTimer, level, gameStarted;
 let shake = 0, banner = '', bannerLife = 0, waveDelay = 0, paused = false;
 let extraLifeAt = 10000, shootCooldown = 0, hyperCd = 0, saucerTimer = 0, saucerBeep = 0;
 
+
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!(gameStarted && !gameOver && !paused)) return false; paused = true; for (const k in keys) keys[k] = false; return true; };
 function init() {
   ship = {
     x: W / 2, y: H / 2, angle: -Math.PI / 2,

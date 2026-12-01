@@ -791,6 +791,9 @@ try{Object.defineProperty(window,'sessionStorage',{value:s,configurable:true});}
 
         // Initialize the game
         const game = new Tetris();
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!(!game.gameOver && !game.paused)) return false; game.onKeyPress("p"); return true; };
+
 
     </script>
 </body>
