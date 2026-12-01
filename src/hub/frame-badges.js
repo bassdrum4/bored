@@ -4,14 +4,14 @@ export function frameBadgeRuntime(initial, initialStyles) {
   const key = name => String(name || '').trim().toLowerCase();
   const labels = ['', 'Plus One', 'Enabler', 'Bad Influence'];
   // A personal style replaces the tier's drawing and name (src/hub/invites.js NAME_STYLES).
-  const styleLabels = { penguin: 'Prof Penguin' };
+  const styleLabels = { penguin: 'Prof Penguin', bo: "Bo's Favourite" };
   function paint(el, name, fallback = 0) {
     if (!el || !name) return el;
     el.dataset.boredBadgeHandle = String(name);
     if (fallback) el.dataset.boredBadgeFallback = String(fallback);
     else delete el.dataset.boredBadgeFallback;
     const tier = Number(Object.hasOwn(tiers, key(name)) ? tiers[key(name)] : fallback);
-    el.classList.remove('inv-name', 'inv-name-1', 'inv-name-2', 'inv-name-3', 'inv-name-penguin');
+    el.classList.remove('inv-name', 'inv-name-1', 'inv-name-2', 'inv-name-3', 'inv-name-penguin', 'inv-name-bo');
     if (labels[tier]) {
       const style = Object.hasOwn(styleLabels, styles[key(name)]) ? styles[key(name)] : '';
       el.classList.add('inv-name', 'inv-name-' + (style || tier));

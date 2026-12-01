@@ -1,0 +1,12 @@
+/* Bo's Favourite: the founder's personal name style, shared by hub and frames.
+   Five expressions from bo.svg, one compact sprite; no per-name timers or network polling. */
+.inv-name-bo{font-weight:800;color:#b3261e;-webkit-text-fill-color:currentColor;padding:0 1.08em .04em 0;white-space:nowrap;cursor:help}
+[data-theme="dark"] .inv-name-bo{color:#f08b7d}
+.inv-name-bo::before{content:"";position:absolute;left:0;right:1.08em;bottom:0;height:1px;background:currentColor;opacity:.45;pointer-events:none}
+.inv-name-bo::after{content:"";position:absolute;right:0;bottom:-.03em;width:1.04em;height:1.04em;background:url("../bo-name.svg") 0 0/500% 100% no-repeat;pointer-events:none;transform-origin:50% 90%;animation:inv-bo-face 19s steps(1,end) infinite,inv-bo-hop 19s ease-in-out infinite}
+@keyframes inv-bo-face{0%,25%{background-position:0 0}35%{background-position:25% 0}49%{background-position:50% 0}66%{background-position:75% 0}72%{background-position:100% 0}84%,100%{background-position:0 0}}
+@keyframes inv-bo-hop{0%,62%,74%,100%{transform:none}66%{transform:translateY(-.25em) rotate(-12deg)}70%{transform:translateY(-.04em) rotate(7deg)}84%{transform:translateY(-.14em) rotate(-5deg)}90%{transform:none}}
+.inv-name-bo:hover::after,.inv-name-bo:focus-visible::after{animation:inv-bo-greet .85s steps(1,end) infinite,inv-bo-bounce .85s ease-in-out infinite}
+@keyframes inv-bo-greet{0%,100%{background-position:0 0}46%{background-position:75% 0}65%{background-position:0 0}}
+@keyframes inv-bo-bounce{0%,100%{transform:none}45%{transform:translateY(-.32em) rotate(-11deg)}72%{transform:rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.inv-name-bo::after,.inv-name-bo:hover::after,.inv-name-bo:focus-visible::after{animation:none;transform:none;background-position:0 0}}
