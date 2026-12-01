@@ -5431,7 +5431,7 @@
           const fronts=Object.keys(state.territories)
             .filter(n=>state.territories[n].owner===pid)
             .map(n=>({n,score:riskFrontAssessment(pid,n)}))
-            .filter(c=>c.score>-1e5).sort((a,b)=>b.score-a.score);
+            .sort((a,b)=>b.score-a.score);
           state.botReserves=state.botReserves||{};
           if(fronts.length && pool>0) {
             // Deploy every army this turn, distributing extra troops across fronts.
