@@ -128,6 +128,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("pulse-runner", "Pulse Runner", "distance", { metric: "score", min: 1, max: 10000000, when: snapshot => snapshot.finished === true }),
   // Water Sort keeps the level number between visits, so the board counts every
   // level sorted. A reload is a pause, not a restart; Lights Out's boards work
   // the same way.
