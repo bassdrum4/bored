@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1279,
+  "count": 1280,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"424f7545","date":"2026-12-01","author":"Daniel Lowe","subject":"Describe Supporter badge without a donation duration"},
   {"sha":"74bb5ed8","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: rename, illustrated items and automatic bulk rewards","pr":472},
   {"sha":"60786fdf","date":"2026-12-01","author":"Codebuff","subject":"Adopt a pending signup when the hub boots on a stored session"},
   {"sha":"fd188a51","date":"2026-12-01","author":"Codebuff","subject":"Adopt the guest profile as it is when a new account signs in"},
