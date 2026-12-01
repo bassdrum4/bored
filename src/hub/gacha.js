@@ -38,6 +38,15 @@ import {
 import { readEquipped, TITLES } from './locker.js';
 import { idleSpOwned, idleLookOk, idleSpOf, isIdleLook } from './sp-idle.js';
 
+// Poké Idle's specials as SP looks (src/hub/sp-idle.js). Read through typeof, like the rewards hooks at the bottom of
+// this file: the test suites load gacha.js without its imports, and there a player simply owns no Idle special.
+const spIdle = {
+  owned: () => typeof idleSpOwned === 'function' ? idleSpOwned() : new Set(),
+  ok: (...args) => typeof idleLookOk === 'function' ? idleLookOk(...args) : false,
+  of: look => typeof idleSpOf === 'function' ? idleSpOf(look) : null,
+  is: look => typeof isIdleLook === 'function' ? isIdleLook(look) : false
+};
+
 // Egg tiers: 0 Common 3★, 1 Rare 4★, 2 Epic 5★, 3 Legendary 6★, 4 the banner legendary (6★).
 export const EGG_TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Banner'];
 export const EGG_STARS = [3, 4, 5, 6, 6];
@@ -384,7 +393,7 @@ export function gachaState(wallet, today = dailyDate()) {
   }
   // Candy and shard spends, in the order they were made.
   let buddy = null;
-  const idleOwned = idleSpOwned();
+  const idleOwned = spIdle.owned();
   // Grant-only SP skins this account was given (cfg:grant:sp:<id>), whatever lines it owns.
   const granted = Object.keys(entries).filter(id => id.startsWith('cfg:grant:sp:'))
     .map(id => object(entries[id].x).sp).filter(id => typeof id === 'string' && skinById(id)?.grant);
@@ -434,13 +443,13 @@ export function gachaState(wallet, today = dailyDate()) {
     // Only skins still in the list count; a look stays only while it is unlocked.
     l.skins = l.skins.filter(id => skinById(id));
     // A Poké Idle special counts as one of the line's looks while Poké Idle holds it (src/hub/sp-idle.js).
-    const idleOk = isIdleLook(l.look) && idleLookOk(l.look, null, idleOwned) && lineOf(idleSpOf(l.look).species) === l.line;
+    const idleOk = spIdle.is(l.look) && spIdle.ok(l.look, null, idleOwned) && lineOf(spIdle.of(l.look).species) === l.line;
     if ((l.look === 'shiny' && !l.shiny) || (l.look !== 'normal' && l.look !== 'shiny' && !l.skins.includes(l.look) && !idleOk)) l.look = 'normal';
   }
   // Every line's SP look (a Poké Gacha skin or a Poké Idle special the player owns), TD line or not.
   const spLines = {};
   for (const [key, look] of Object.entries(lookByLine)) {
-    const line = Number(key), skin = skinById(look), idle = idleSpOf(look);
+    const line = Number(key), skin = skinById(look), idle = spIdle.of(look);
     const ok = skin ? lineOf(skin.species) === line && ((lines[line] && lines[line].skins.includes(look)) || granted.includes(look))
       : idle ? idleOwned.has(idle.id) && lineOf(idle.species) === line : false;
     if (ok) spLines[line] = look;
@@ -457,7 +466,7 @@ export function gachaState(wallet, today = dailyDate()) {
   const full = collectorOwned(entries);
   if (buddy && !owned.has(buddy.species) && !full.has(buddy.species)) buddy = null;
   if (buddy && buddy.shiny && !owned.has(buddy.species) && !full.get(buddy.species)) buddy.shiny = false;
-  if (buddy && buddy.skin && !(idleLookOk(buddy.skin, buddy.species, idleOwned) || ((lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) || granted.includes(buddy.skin)) && skinCovers(buddy.skin, buddy.species)))) buddy.skin = null;
+  if (buddy && buddy.skin && !(spIdle.ok(buddy.skin, buddy.species, idleOwned) || ((lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) || granted.includes(buddy.skin)) && skinCovers(buddy.skin, buddy.species)))) buddy.skin = null;
   return {
     balance, eggs, hatched, owned: [...owned].sort((a, b) => a - b), lines,
     pity: rarityCounters(pulls), dupe, buddy, pulls: pulls.length, granted, spLines, idleOwned: [...idleOwned],
@@ -687,7 +696,7 @@ export function setBuddy(wallet, species, { shiny = false, skin = null, today = 
   const held = td ? state.lines[lineOf(species)] || {} : { shiny: full.get(species), skins: state.granted };
   if (td && shiny && !held.shiny && full.get(species)) held.shiny = true;
   // A Poké Idle special the player owns may be worn by its own species (a look only, src/hub/sp-idle.js).
-  const idleSkin = !!skin && idleLookOk(skin, species);
+  const idleSkin = !!skin && spIdle.ok(skin, species);
   if ((shiny && !held.shiny) || (skin && !idleSkin && !((held.skins || []).includes(skin) && skinCovers(skin, species)))) return refuse(wallet, 'locked');
   const next = mergeWallet(wallet);
   const x = { s: species };
@@ -734,7 +743,7 @@ export function setLook(wallet, line, look, { today = dailyDate(), now = Date.no
 export function lookFor(state, num) {
   const line = state.lines[lineOf(num)];
   // An SP look covers some forms of its line: a skin the forms it was drawn for, a Poké Idle special its one species.
-  const covers = look => isIdleLook(look) ? idleSpOf(look)?.species === num : skinCovers(look, num);
+  const covers = look => spIdle.is(look) ? spIdle.of(look)?.species === num : skinCovers(look, num);
   if (!line) {
     const sp = state.spLines && state.spLines[lineOf(num)];
     if (sp) return covers(sp) ? sp : 'normal';
@@ -746,7 +755,7 @@ export function lookFor(state, num) {
 }
 /** The art of an SP look on a species, relative to the hub: a skin's sp/<id>-<num>.png, or a Poké Idle special's own. */
 export function spArtPath(look, num) {
-  const idle = idleSpOf(look);
+  const idle = spIdle.of(look);
   if (idle) return idle.art;
   const skin = skinById(look);
   return skin ? SKIN_DIR + skinFile(look, skin.forms.includes(num) ? num : skin.species) : null;
@@ -1167,7 +1176,7 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     skins: () => skinList(), looksOf, lookFor: num => lookFor(gachaState(readWallet()), num), skinDir: SKIN_DIR, skinFile, skinPrice,
     // Any SP look's art (a skin's, or a Poké Idle special's) as a full URL, and its name: src/hub/sp-looks.js.
     spArt: (look, num) => { const path = spArtPath(look, Number(num)); return path ? new URL(path, location.href).href : null; },
-    spName: look => idleSpOf(look)?.name || skinById(look)?.name || null,
+    spName: look => spIdle.of(look)?.name || skinById(look)?.name || null,
     setLook: act((w, o) => setLook(w, o.line, o.look, o)),
     setSkill: act((w, o) => setSkill(w, o.line, o.skill, o)),
     claimLogin: act((w, o) => claimLogin(w, o)),
