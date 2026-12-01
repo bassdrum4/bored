@@ -19,7 +19,7 @@ function element() {
   };
 }
 
-function boot(saved = null) {
+function boot(saved = null, online = null) {
   const nodes = {};
   const document = {
     querySelector(selector) {
@@ -29,7 +29,7 @@ function boot(saved = null) {
     createElement: element,
     createDocumentFragment: element
   };
-  const win = {};
+  const win = online ? { __boredTogether: online } : {};
   if (saved) {
     win.__boredResume = {
       read: () => saved,
@@ -142,4 +142,32 @@ test('Scrabble: a CPU pass also counts toward the two-pass finish', () => {
   game.timers.shift()();
   assert.equal(game.state().passStreak, 2);
   assert.equal(game.state().over, true);
+});
+
+test('Scrabble: both Together seats use the local two-pass rule and retain the pass streak across saves', async () => {
+  const sent = [], finished = [];
+  const bridge = (seat, state) => ({
+    context: { seat, state, canPlay: true, players: ['One', 'Two'] },
+    submit(move) { sent.push(move); return Promise.resolve(); },
+    finishTurn() { finished.push(seat); },
+    error(error) { throw error; }
+  });
+  const first = boot(null, bridge(1, { seed: 123 }));
+  first.nodes.pass.onclick();
+  await Promise.resolve();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].game.passStreak, 1);
+  assert.equal(sent[0].game.over, false);
+  assert.equal(sent[0].game.turn, 1);
+  assert.deepEqual(finished, [1]);
+  const second = boot(null, bridge(2, sent[0]));
+  assert.equal(second.state().passStreak, 1);
+  second.nodes.pass.onclick();
+  await Promise.resolve();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].game.passStreak, 2);
+  assert.equal(sent[1].game.over, true);
+  assert.equal(sent[1].draw, true);
+  assert.equal(second.nodes.pass.disabled, true);
+  assert.deepEqual(finished, [1, 2]);
 });
