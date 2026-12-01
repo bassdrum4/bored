@@ -4304,14 +4304,14 @@ ui.innerHTML=`
 </div></div>
 
 <div id="pause" class="screen"><div class="box panel">
- <h2 class="t">MENU</h2><div class="sub" style="opacity:.75">The world keeps going while this is open</div><div class="sub" id="p-sub"></div>
+ <h2 class="t">MENU</h2><div class="sub" style="opacity:.75"><span id="pause-mode">Paused</span></div><div class="sub" id="p-sub"></div>
  <button class="btn pri" id="p-res">RESUME</button>
  <button class="btn" id="p-set">SETTINGS &amp; CONTROLS</button>
  <button class="btn" id="p-tow">CALL RECOVERY</button>
  <button class="btn" id="p-dep">REDEPLOY TO A FRONT</button>
  <button class="btn" id="p-tree">HANGAR (B)</button>
  <button class="btn" id="p-quit">SAVE &amp; EXIT TO MENU</button>
- <button class="btn" id="p-del">DELETE THIS PILOT</button>
+ 
 </div></div>
 
 <div id="settings" class="screen"><div class="box panel">
@@ -4369,7 +4369,7 @@ ui.innerHTML=`
   <div><span class="kbd">C</span></div><div>Free camera (fly anywhere, no ship)</div>
   <div><span class="kbd">Esc</span></div><div>Pause</div>
  </div>
- <div style="margin-top:20px"><button class="btn sm pri" id="s-back">BACK</button></div>
+ <div style="margin-top:20px"><details style="margin:12px 0"><summary>Profile management</summary><button class="btn" id="p-del">DELETE THIS PILOT</button></details><button class="btn sm pri" id="s-back">BACK</button></div>
 </div></div>
 
 <div id="port" class="screen"><div class="box panel">
@@ -4403,6 +4403,7 @@ function setState(s){
  if(!playing){$('prompt').style.display='none';$('wp').style.display='none';$('tow').style.display='none';if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();}
  hudEl.style.display=game.debug?'block':'none';
  if(s==='menu'){orbit.pitch=.16;orbit.dist=330;$('m-cont').disabled=!hasSave();if(!profile)showSignup();else if(profile.fid===undefined)showSideChoice();else renderPilot();$('m-foot').textContent=GAME_VERSION+' · '+(ladLoad().sandbox?'SANDBOX · EVERYTHING OPEN':'THE LADDER · STEP '+(ladStep()+1)+' OF '+LADDER.length+' · '+LADDER[ladStep()].name.toUpperCase());if(typeof renderMenuCard==='function')renderMenuCard();}
+ if(s==='paused')$('pause-mode').textContent=MMO.on?'Shared war continues':'Simulation paused';
  if(s==='paused')$('p-sub').textContent=`${player?Math.abs(player.v*speedUnit(VS.type==='ship')[0]).toFixed(0):0} ${speedUnit(VS.type==='ship')[1].toLowerCase()}  ·  fuel ${Math.round(game.fuel*100)}%  ·  hull ${Math.round(game.hull*100)}%`+(boredSaved()?'  ·  '+boredSaved():'');
 }
 function lockPointer(){if(!locked&&!NOLOCK&&canvas.requestPointerLock){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(noLockOn);}catch(e){noLockOn();}}}
@@ -4473,7 +4474,8 @@ function friendlyPortNear(x,z,R){
  const l=T.portsIn(x-R,z-R,x+R,z+R).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
  return l.find(q=>facRel(portFaction(q))>=0)||l[0]||null;
 }
-$('gm-code').addEventListener('click',e=>{const c=e.currentTarget.dataset.code;if(!c)return;try{navigator.clipboard.writeText(c).then(()=>toast('Build code copied'),()=>toast(c));}catch(_){toast(c);}});
+async function copyBuildCode(c){if(!c)return;try{await navigator.clipboard.writeText(c);toast('Build code copied');}catch(_){const el=document.createElement('textarea');el.value=c;el.readOnly=true;el.setAttribute('aria-label','Build code');el.style.cssText='display:block;width:100%;box-sizing:border-box;margin:8px 0;pointer-events:auto';toast('Clipboard unavailable. Select and copy the code below.',15000);$('toast').appendChild(el);el.focus();el.select();}}
+ $('gm-code').addEventListener('click',e=>copyBuildCode(e.currentTarget.dataset.code));
 function openGarage(from){
  {const mt=$('gm-mode-tree');if(mt){mt.disabled=false;mt.title='';}}
  garage.from=from;garage.port=from==='port'?game.port:nearestPort();
@@ -4547,7 +4549,7 @@ function deployFromGarage(){
  }else openDeploy('garage');                                        // v2.6: choose where the sortie starts
 }
 $('gm-rand').onclick=()=>{const old=garageSpec(),hk=HULL_KEY[garage.type],r=randomSpec(garage.type);if(old&&old.node){r.p[hk]=old.p[hk];r.node=old.node;delete r.mods;}garage.specs[garage.type]=ladFix(r).spec;if(old&&old.node)garage.specs[garage.type].node=old.node;renderGarage();previewVehicle();};
-$('gm-share').onclick=()=>{const c=specCode(garageSpec());try{navigator.clipboard.writeText(c);toast('Build code '+c+' copied.');}catch(e){toast('Build code: '+c);}};
+$('gm-share').onclick=()=>copyBuildCode(specCode(garageSpec()));
 $('gm-go').onclick=()=>deployFromGarage();
 $('gm-back').onclick=()=>{if(garage.from==='port')setState('docked');else setState('menu');};
 $('b-garage').onclick=()=>{if(!game.service)openGarage('port');};
@@ -4876,13 +4878,14 @@ function bindSeg(id,pick,isOn){for(const b of $(id).children)b.onclick=()=>{pick
  bindSeg('s-un',v=>{opts.units=v;},v=>v===opts.units);
  bindSeg('s-du',v=>{opts.dist=v;},v=>v===(opts.dist||'metric'));
  applyHud();
- $('s-fresh').onclick=()=>{if(!confirm('Start fresh? Every vehicle above tier 1, your credits, refits and the ladder steps go back to the start. Your pilot, rank and kills are kept.'))return;
+ function confirmInGame(message,action){if(testSession)return;const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(0,0,0,.75);pointer-events:auto';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');const box=document.createElement('div');box.className='panel';box.style.cssText='width:min(420px,85vw);padding:20px';const msg=document.createElement('p');msg.textContent=message;box.append(msg);const cancel=document.createElement('button');cancel.className='btn pri';cancel.textContent='CANCEL';const yes=document.createElement('button');yes.className='btn';yes.textContent='CONFIRM RESET';cancel.onclick=()=>overlay.remove();yes.onclick=()=>{overlay.remove();action();};box.append(cancel,yes);overlay.append(box);overlay.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape')overlay.remove();});document.body.append(overlay);cancel.focus();}
+ $('s-fresh').onclick=()=>confirmInGame('Start fresh? Every vehicle above tier 1, your credits, refits and the ladder steps go back to the start. Your pilot, rank and kills are kept.',()=>{
   SALV={bank:0,total:0,cargo:0,own:{},refit:{land:{},sea:{},air:{}},dv:'----',wk:salvWeek(),sw:0,pick:{},seen:0,tv:38};store.set(SALV_KEY,JSON.stringify(SALV));SALV=null;salvLoad();salvSave();
   ladder={step:0,prog:{},sandbox:false,seen:-1,t:Date.now()};ladSave();ladHudDirty=true;
   garage.specs={ship:null,tank:null,plane:null};
   try{cloudPush(true);}catch(e){}
-  toast('Fresh start: tier 1 vehicles only. Earn salvage and unlock the tree as you fight.',5000);};
- $('s-warreset').onclick=()=>{if(confirm('Hand every captured territory back to its original owner?')){resetWar();toast('The war map is back to how it began.');}};
+  toast('Fresh start: tier 1 vehicles only. Earn salvage and unlock the tree as you fight.',5000);});
+ $('s-warreset').onclick=()=>confirmInGame('Hand every captured territory back to its original owner?',()=>{resetWar();toast('The war map is back to how it began.');});
 })();
 addEventListener('keydown',e=>{
  if(e.code==='Escape'){
@@ -5078,7 +5081,7 @@ ui.insertAdjacentHTML('beforeend',`
 #boredsync .box{position:static;transform:none;width:min(520px,92vw);max-height:88vh;overflow:auto;padding:26px}
 </style>
 <style>#su-tabs,#su-pass1,#su-guest,#su-acct,#su-loginpane,#acct,#m-acct,#m-acctchip{display:none!important}</style>
-<div id="signup" class="screen"><div class="su-brand"><small>LAND &middot; SEA &middot; AIR</small><b>${GAME_TITLE}</b><span>One war that never stops.</span></div><div class="box panel">
+<div id="signup" class="screen"><div class="su-brand"><small>LAND &middot; SEA</small><b>${GAME_TITLE}</b><span>One war that never stops.</span></div><div class="box panel">
  <div class="su-tabs" id="su-tabs" style="display:none"><button id="su-t-new" class="on">NEW PILOT</button><button id="su-t-login">I HAVE AN ACCOUNT</button></div>
  <div id="su-newpane">
  <h2 class="t" id="su-h">ENLIST</h2><div class="sub" id="su-s">Create your pilot profile</div>
@@ -15605,10 +15608,10 @@ ui.appendChild(wr);let wrTab='war';
 function openWarRoom(){if(document.exitPointerLock)document.exitPointerLock();wr.style.display='block';renderWarRoom();}
 function closeWarRoom(){wr.style.display='none';if(game.state==='playing')lockPointer();}
 function renderWarRoom(){
- const tabs=[['war','THE WAR'],['doctrine','DOCTRINE'],['routes','SUPPLY ROUTES'],['pilots','PILOTS'],['squad','SQUAD'],['treasury','TREASURY'],['side','YOUR SIDE'],...(OWNER?[['owner','OWNER']]:[])];
+ const tabs=[['war','THE WAR'],['doctrine','DOCTRINE'],['routes','SUPPLY ROUTES'],...(MMO.on?[['pilots','PILOTS'],['squad','SQUAD'],['treasury','TREASURY']]:[]),['side','YOUR SIDE'],...(OWNER?[['owner','OWNER']]:[])];if(!tabs.some(t=>t[0]===wrTab))wrTab='war';
  let h=`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="t" style="margin:0">WAR ROOM</h2><button class="btn sm" id="wr-x" style="width:auto;margin:0">CLOSE (L)</button></div>
  <div class="tabs" style="margin:10px 0 12px">${tabs.map(([k,n])=>`<button data-wr="${k}" class="${wrTab===k?'on':''}">${n}</button>`).join('')}</div>`;
- if(!MMO.on&&!['owner','doctrine','routes'].includes(wrTab))h+=`<p style="color:var(--warn)">You are playing offline: log in from ACCOUNT on the main menu to join the shared war. Everything here fills in once you are online.</p>`;
+ if(!MMO.on&&!['owner','doctrine','routes'].includes(wrTab))h+=`<p style="color:var(--warn)">Local campaign. Shared-war features are unavailable in this session.</p>`;
  const cnt=pilotCounts(),sc=seasonCount(),o=MMO.off,st=offState();
  if(wrTab==='war'){
   h+=`<div class="sub" style="margin:0 0 6px">SEASON ${MMO.season.n}</div><p>A bloc that holds ${Math.round(SEASON_SHARE*100)}% of the ${sc.total} territories within ${SEASON_R/1000} km of the centre wins the season early; otherwise the bloc holding more when the week ends (Monday 00:00 UTC) takes it. Its pilots get a badge and the map resets. Your vehicles, salvage and refits are never reset.</p>`;
@@ -15834,7 +15837,7 @@ function openDeploy(from){
 }
 $('dp-back').onclick=()=>{if(hgReturn){const f=hgReturn;hgReturn=null;showScreen(f==='play'?null:'menu');openHangar(f);return;}if(deployFrom==='garage')showScreen('garage');else if(deployFrom==='port')showScreen('port');else if(deployFrom==='pause')showScreen('pause');else showScreen('menu');};
 function chooseDeploy(D){
- pendingDeploy=D.kind==='home'?null:D;
+ pendingDeploy=D.kind==='home'?null:D;hgReturn=null;
  if(deployFrom==='port'){game.port=null;}
  newVoyage();
 }
@@ -15854,7 +15857,7 @@ function deployAt(D){
  if(VS.type==='plane'){                                             // v2.8: planes go up from the airfield of your side nearest the front
   pos=[tx+nx*2500,tz+nz*2500];}
  if(VS.type==='ship'){for(const back of D.kind==='fight'?[900,1600,2500,3500,5000,7000,9000]:[900,1600,2500,3500,5000]){const q=seaSpot(tx+nx*back,tz+nz*back,D.kind==='fight'?1600:900);if(q&&facRel(factionAt(q[0],q[1]))>=0){pos=q;break;}}
-  if(!pos){toast('No water near that front for a ship - starting from your home base. Take a tank or a plane there.',5000);return;}
+  if(!pos){toast('No water near that front for a ship - starting from your home base. Take a tank there.',5000);return;}
   }
  else if(VS.type==='tank'){const backs=D.kind==='fight'?[500,900,1400,2200,3200,600,1200]:[D.kind==='outpost'?40:TRENCH_OFF+420];   // v5.6 a battle: anywhere firm on our side of it
   for(const back of backs){for(const r of [80,200,400,800]){const q=landSpot(tx+nx*back,tz+nz*back,r);if(q){pos=q;break;}}if(pos)break;}
@@ -15862,7 +15865,7 @@ function deployAt(D){
   }
  const hd=headingOf(tx-pos[0],tz-pos[1]);
  player.x=pos[0];player.z=pos[1];player.hd=hd;player.v=0;player.pitch=0;player.roll=0;
- if(VS.type==='ship'){player.y=.5;player.gnd=false;game.start={x:pos[0],z:pos[1],hd};}
+ if(VS.type==='ship'){player.y=.5;player.gnd=false;}
  else if(VS.type==='tank'){player.y=T.height(pos[0],pos[1]);player.gnd=true;groundPose(player,1);}
  else{player.y=Math.max(T.height(pos[0],pos[1]),0)+600;player.gnd=false;player.v=VS.cruise;helm.throttle=.75;planeAim.init=null;}
  game.port=null;orbit.yaw=hd-Math.PI/2;cam.x=player.x;cam.z=player.z;
@@ -16893,7 +16896,7 @@ function renderMenuCard(){
  el.innerHTML=`<small>THIS WEEK'S WAR</small><div class="big">${Math.floor(left/864e5)}d ${Math.floor(left/36e5)%24}h</div><div style="font-size:11px;color:var(--dim);letter-spacing:.1em;margin:-2px 0 10px">until the map resets &middot; your progress never does</div>
   <div class="row2"><span>Your side</span><b style="color:${F.css}">${F.name}</b></div>
   <div class="row2"><span>Banked salvage</span><b style="color:var(--acc)">&#9670; ${S.bank.toLocaleString()}</b></div>
-  <div class="row2"><span>Service Tree</span><b>${['land','sea','air'].map(k=>`<span style="color:${DOM_COL[k]}">${DOM_LABEL[k]} ${own(k)}/${TREE[k].length}</span>`).join(' &nbsp;')}</b></div>
+  <div class="row2"><span>Service Tree</span><b>${['land','sea','air'].filter(k=>CAN_FLY||k!=='air').map(k=>`<span style="color:${DOM_COL[k]}">${DOM_LABEL[k]} ${own(k)}/${TREE[k].length}</span>`).join(' &nbsp;')}</b></div>
   <div class="row2"><span>${F.tag} salvage pool</span><b>${dc.pool.toLocaleString()}</b></div>
   <div class="row2"><span>Doctrines in force</span><b>${act} of ${DOCTRINE.length}</b></div>
   <p style="font-size:11px;color:var(--dim);line-height:1.5;margin:10px 0 0">Break wrecks, supply dumps and cargo balloons and destroy the enemy - the salvage goes straight into your hold. Bank it at any friendly base or outpost. Press <span class="kbd">B</span> in the field for the Service Tree.</p>`;
@@ -16944,7 +16947,7 @@ if(TOUCH){
  </style>`);
  document.body.insertAdjacentHTML('beforeend',`<div id="touch"><div id="t-look"></div><div id="t-stick"><i></i></div>
   <div class="t-btn" id="t-fire">FIRE</div><div class="t-btn" id="t-alt">ALT</div>
-  <div id="t-row"><div class="t-btn" data-k="KeyF">DOCK<br>F</div><div class="t-btn" data-k="KeyR">RELOAD<br>R</div><div class="t-btn" data-k="KeyG">UPGR<br>G</div><div class="t-btn" data-k="KeyB">HANGAR</div><div class="t-btn" data-k="KeyM">MAP</div><div class="t-btn" data-k="KeyN">WAR</div><div class="t-btn" data-k="KeyX">STOP<br>X</div><div class="t-btn" data-k="Space">SPACE</div></div>
+  <div id="t-row"><div class="t-btn" data-k="KeyF">DOCK<br>F</div><div class="t-btn" data-k="KeyR">RELOAD<br>R</div><div class="t-btn" data-k="KeyG">UPGR<br>G</div><div class="t-btn" data-k="KeyB">HANGAR</div><div class="t-btn" data-k="KeyM">MAP</div><div class="t-btn" data-k="KeyN">WAR</div><div class="t-btn" data-k="KeyX">STOP<br>X</div><div class="t-btn" data-k="Space">SPACE</div><div class="t-btn" data-k="Enter">NEXT</div><div class="t-btn" data-k="KeyK">K</div></div>
   <div class="t-btn" id="t-pause" data-k="Escape">II</div></div><div id="t-rot"><b>&#8635;</b>Turn your phone sideways to play</div>`);
  const T=document.getElementById('touch'),stick=document.getElementById('t-stick'),knob=stick.firstElementChild;
  const key=(code,down)=>{const ev=new KeyboardEvent(down?'keydown':'keyup',{code,key:code,bubbles:true});window.dispatchEvent(ev);};
@@ -16977,7 +16980,7 @@ if(TOUCH){
  alt.addEventListener('touchend',e=>{e.preventDefault();wep.rmb=false;alt.classList.remove('down');});
  for(const b of T.querySelectorAll('[data-k]')){
   b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();b.classList.add('down');key(b.dataset.k,true);},{passive:false});
-  b.addEventListener('touchend',e=>{e.preventDefault();b.classList.remove('down');key(b.dataset.k,false);});
+  const release=e=>{e.preventDefault();b.classList.remove('down');key(b.dataset.k,false);};b.addEventListener('touchend',release);b.addEventListener('touchcancel',release);
  }
  // show the controls only while driving; menus stay plain taps
  setInterval(()=>{const on=game.state==='playing'&&!document.querySelector('#fieldpick.on')&&!(typeof warOpen!=='undefined'&&warOpen&&document.getElementById('warmap').classList.contains('modal'));
@@ -17097,7 +17100,9 @@ function frame(now){
  simNow=now/1000;                                  // v3.9 the one clock the water is drawn with: the ships float on it too
  // the frame time is smoothed: the browser's timer jitters by a millisecond or two, and feeding that straight into the camera and the
  // vehicles made motion judder even at a steady frame rate. A real hitch (over 3x the average) is let through at once.
- const rawDt=Math.min(.1,(now-last)/1000);last=now;frameNo++;
+ const rawDt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
+ if(game.state==='paused'&&!MMO.on){clearInput();return;} // Freeze offline simulation; retain the last rendered frame.
+ frameNo++;
  if(PERF.on){PERF.ft.push(rawDt*1000);if(PERF.ft.length>600)PERF.ft.shift();PERF.t0=performance.now();PERF.callsF=(PERF.callsF||0)*.9+PERF.calls*.1;PERF.trisF=(PERF.trisF||0)*.9+PERF.tris*.1;PERF.calls=0;PERF.tris=0;perfCollect();}
  dtAvg=rawDt>dtAvg*3||rawDt<dtAvg*.33?rawDt:dtAvg+(rawDt-dtAvg)*.2;
  const dt=MANUAL?rawDt:dtAvg;
