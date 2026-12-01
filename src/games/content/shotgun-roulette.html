@@ -3165,12 +3165,10 @@ let D = MP_DRIVER;
   // (Dusknoir's body and eye), a dim gold (Giratina's plates). Nothing else in the room ever lands on them.
   const FOE_MARK = 0.85;
   const FOE_PAL = ["66568a", "8c8678", "8a3028", "9a7c3e"];
-  // Prof Penguin's hat is marked too (HAT_MARK) and keeps to its own colours: a muted dusty blue for the crown, a
-  // darker blue for its shadow side, a near-black navy for its outline and inside, the dim gold of the crest, the
-  // room's cream for the crest's highlights, and a pale grey-blue for the frost. Undithered, so the shadow side is
-  // flat blue, not a checker with the room's purple.
+  // Prof Penguin's hat is marked too (HAT_MARK) and gets its own three: a muted dusty blue for the crown, a darker
+  // blue for its shading, and the dim gold of the crest. Blue, not the room's purple; as dim as the room. No frost.
   const HAT_MARK = 0.75;
-  const HAT_PAL = ["4c6a94", "2a3c5e", "161e30", "9a7c3e", "d8ccaa", "a8c0f0"];
+  const HAT_PAL = ["4c6a94", "2a3c5e", "9a7c3e"];
   const CAM = [0, 1.78, 4.15];
   // Giratina's height, worked out from my eye at CAM: at z -10 the line over the far buddy's head is y 1.36
   // and the top of the screen y 4.94, so a 3.3 plane centred at 3.15 sits between them and never covers a buddy.
@@ -3713,12 +3711,6 @@ let D = MP_DRIVER;
               else if (fill && s[i + 3] <= 127 && y > BRIM_ROW + 3 && y < h - 1 && row.length && x > row[0] && x < row[row.length - 1]) { px[i] = 0x10; px[i + 1] = 0x20; px[i + 2] = 0x41; px[i + 3] = 255; }
             }
           }
-          // Frost: three specks spread over the crown's mid blue (#205a94), pale blue (#d8e8ff), which only the hat's
-          // frost colour is near (the sprite's white highlights land on the cream).
-          if (fill) for (const [x, y] of [[10, 3], [14, 6], [8, 8]]) {
-            const i = (y * w + x) * 4;
-            if (px[i] === 0x20 && px[i + 1] === 0x5a && px[i + 2] === 0x94) { px[i] = 0xd8; px[i + 1] = 0xe8; px[i + 2] = 0xff; }
-          }
           g.putImageData(d, 0, 0);
         });
         hatBack.image = layer(y => y < BRIM_ROW, true); hatFront.image = layer(y => y >= BRIM_ROW, false);
@@ -3838,7 +3830,7 @@ let D = MP_DRIVER;
                   uFoe: { value: FOE_PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) } },
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: [
-        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec3 uItem[2]; uniform vec3 uFoe[4]; uniform vec3 uHat[6]; uniform vec2 uRes; uniform float uTime, uFlash, uHit, uEdge; varying vec2 vUv;",
+        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec3 uItem[2]; uniform vec3 uFoe[4]; uniform vec3 uHat[3]; uniform vec2 uRes; uniform float uTime, uFlash, uHit, uEdge; varying vec2 vUv;",
         "float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }",
         "float bayer(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }",
         "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
@@ -3861,11 +3853,10 @@ let D = MP_DRIVER;
         "    if (use && dd < bd) { bd = dd; best = uPal[i]; }",
         "  }",
         // Only the Thunder Wave and Trick Room discs may also use the bright yellow and hot pink.
-        // The hat: its own colours only, the room's vignette kept but not its Bayer offset (no checker).
-        "  if (hat) { vec3 h = c - (bayer(px) - 0.5) * 0.1; bd = 99.0; for (int i = 0; i < 6; i++) {",
-        "    vec3 e = (h - uHat[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
+        "  if (hat) for (int i = 0; i < 3; i++) {",
+        "    vec3 e = (c - uHat[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
         "    if (dd < bd) { bd = dd; best = uHat[i]; }",
-        "  } }",
+        "  }",
         "  if (foe) for (int i = 0; i < 4; i++) {",
         "    vec3 e = (c - uFoe[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
         "    if (dd < bd) { bd = dd; best = uFoe[i]; }",
