@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1261,
+  "count": 1262,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"625984b1","date":"2026-12-01","author":"Claude","subject":"fix(relic-song): a hold stays held while any key that can take it is down"},
   {"sha":"114858e1","date":"2026-12-01","author":"Daniel Lowe","subject":"Spread full Risk reserves even with only one frontline","pr":467},
   {"sha":"93f4dd28","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Pap.io trail rendering and defer safe bot respawns","pr":466},
   {"sha":"13f8e103","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Risk fortification and reinforcement rules in both modes","pr":465},
