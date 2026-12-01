@@ -31,6 +31,7 @@
 import { readWallet, writeWallet, grantOnce, walletBalance } from './rewards.js';
 import { readStored, writeStored, removeStored, readStoredPrefix } from './store.js';
 import { storedBuddy } from './gacha.js';
+import { buddySpArt } from './sp-looks.js';
 import { equippedStore } from './locker.js';
 import { DEX, DEX_TYPES, DEX_CHART } from './gacha-dex.js';
 import { rouletteGames } from './roulette.js';
@@ -168,7 +169,9 @@ export function relicBridge({ onChange = () => {} } = {}) {
       const wallet = readWallet(), balance = walletBalance(wallet);
       let originWin = false;
       try { originWin = rouletteGames(wallet).some(game => game.mode === 'hard' && game.won); } catch {}
-      return { chips: balance.chips || 0, coins: balance.coins || 0, buddy: storedBuddy(), originWin, signedIn: hasIdentity() };
+      // The buddy's SP art, if it wears one (src/hub/sp-looks.js): Relic Song draws it in place of the sprite.
+      const buddy = storedBuddy();
+      return { chips: balance.chips || 0, coins: balance.coins || 0, buddy: buddy ? { ...buddy, art: buddySpArt(buddy) } : null, originWin, signedIn: hasIdentity() };
     },
     typeEdge,
     nameOf: species => (DEX[Math.trunc(Number(species)) - 1] || ['?'])[0],

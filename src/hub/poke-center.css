@@ -304,6 +304,12 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-tile-pick.on .pc-choice-art{border-color:transparent}
 .pc-tile-check{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--paper)}
 .pc-tile-check::after{content:"";position:absolute;left:5px;top:5px;width:7px;height:4px;border:2px solid var(--red);border-top:0;border-right:0;transform:rotate(-45deg)}
+.pc-sp-tag{padding:1px 7px;border:1px solid var(--rule);border-radius:999px;font:9.5px/1.5 var(--mono);color:var(--dim);white-space:nowrap}
+.pc-tile-pick.on .pc-sp-tag{border-color:color-mix(in srgb,var(--paper) 55%,transparent);color:var(--paper)}
+.pc-tile-pick[data-sp]{min-height:178px}
+#pc-locker-looks .pc-tile-row{align-items:stretch}
+#pc-locker-looks .pc-locked-chip{align-self:center}
+.pc-tile-pick[data-sp].on{cursor:pointer}
 .pc-locked-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px dashed var(--rule);border-radius:999px;color:var(--dim);font-size:13px;cursor:help}
 .pc-locked-chip::before{content:"";width:9px;height:7px;margin-top:3px;border:1.5px solid currentColor;border-radius:1px;box-shadow:0 -4px 0 -1.5px var(--surface),0 -5px 0 -1.5px currentColor}
 .pc-locked-chip:focus-visible{outline:2px solid var(--red);outline-offset:2px}

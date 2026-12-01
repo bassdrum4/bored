@@ -3734,7 +3734,7 @@ function yourSide(song) {
   const h = hub(), b = h && h.buddy;
   if (b && G) {
     const types = G.typesOf(b.species), [t1, t2] = [types[0], types[1] || "Normal"];
-    return { num: b.species, shiny: b.shiny, name: G.nameOf(b.species), moves: [TYPE_MOVES[t1][0], TYPE_MOVES[t2][0], TYPE_MOVES[t1][1], TYPE_MOVES[t2][1]], buddy: true };
+    return { num: b.species, shiny: b.shiny, art: b.art || null, name: G.nameOf(b.species), moves: [TYPE_MOVES[t1][0], TYPE_MOVES[t2][0], TYPE_MOVES[t1][1], TYPE_MOVES[t2][1]], buddy: true };
   }
   // In the finale Meloetta is the one you're fighting, so with no buddy it's you and her shiny echo.
   if (song.final) return { num: MELOETTA, shiny: true, name: "Her echo (no buddy)", moves: ["Round", "Confusion", "Echoed Voice", "Hyper Voice"], buddy: false };
@@ -3829,7 +3829,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     const you = yourSide(song);
     const dmg = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 + BATTLE.charge : n.kind === "drag" ? 0.5 : 1), 0);
     P.battle = { you, youHp: BATTLE.youHp, bossMax: dmg * BATTLE.bossShare, bossHp: dmg * BATTLE.bossShare, hurt: song.final ? BATTLE.finalHurt : BATTLE.missHurt };
-    pix($("#me-img"), sprite(you.num, you.shiny), 106); $("#me-name").textContent = you.name;
+    pix($("#me-img"), you.art || sprite(you.num, you.shiny), 106); $("#me-name").textContent = you.name;
     pix($("#boss-img"), sprite(boss.num)); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
     // A double battle (Tate & Liza): both aces.
     $("#boss-img2").hidden = !boss.num2; if (boss.num2) { pix($("#boss-img2"), sprite(boss.num2)); $("#boss-img2").className = "spr"; }

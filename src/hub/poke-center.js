@@ -25,6 +25,8 @@ import { readSecrets } from './secrets.js';
 import { readEquipped, equip, TITLES, HATS, NOTE_SKINS, SHOWCASE_SIZE } from './locker.js';
 import { addMedal } from './invites.js';
 import { createCollection } from './poke-center-collection.js';
+import { IDLE_SP, idleSpOf } from './sp-idle.js';
+import { ownedSpLooks, lockedSpLooks, spLookFor, setSpLook } from './sp-looks.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
 const SEEN_KEY = 'bored.poke-center.seen.v1', PREFS_KEY = 'bored.poke-center.prefs.v1';
@@ -47,14 +49,8 @@ function storyChapter(story) {
   return keys(story.ch).filter(id => year === 1 ? !/^y\d+-/.test(id) : id.startsWith('y' + year + '-')).length;
 }
 // Poké Idle's special editions (poke-idle.html SPECIALS): a box entry wearing one has `special` set to its id.
-export const IDLE_LOOKS = Object.freeze([
-  { id: 'bday-ceruledge', species: 937, name: 'Birthday Ceruledge', art: './games/content/poke-idle/937-birthday.png',
-    hint: 'A present in Poké Idle\'s mail, for a birthday.' },
-  { id: 'prof-empoleon', species: 395, name: 'Prof Penguin\'s Mega Empoleon', art: SPRITES + 'prof-empoleon.png', gate: 'story',
-    hint: 'Some professors only hand over their partner after a final showdown.' },
-  { id: 'griseous-giratina', species: 487, name: 'Griseous Orb Giratina', art: SPRITES + '10007.png', gate: 'story',
-    hint: 'Replay an old fight, and answer it in kind.' }
-]);
+// The list lives in src/hub/sp-idle.js, shared with every game that draws an SP look.
+export const IDLE_LOOKS = Object.freeze(IDLE_SP.map(s => ({ ...s, art: './' + s.art })));
 
 function readIdle(today, entries) {
   const classic = idleSlot('bored.poke-idle.save');
@@ -226,7 +222,13 @@ export function lockerItems(p) {
     notes: NOTE_SKINS.map(s => ({ ...s,
       ...(s.id === 'classic' ? { have: true } : s.id === 'charm' ? lock(p.idle.cleared[1], null, 'Finish a year of Poké Idle\'s Story.')
         : lock(p.idle.cleared[2], null, 'Finish a second year of Poké Idle\'s Story.')) })),
-    looks: IDLE_LOOKS.map(l => ({ ...l, ...lock(p.idle.looks.has(l.id), l.gate, l.hint || '') }))
+    looks: IDLE_LOOKS.map(l => ({ ...l, ...lock(p.idle.looks.has(l.id), l.gate, l.hint || '') })),
+    // Every SP look, Poké Gacha skin or Poké Idle special (src/hub/sp-looks.js): the owned ones, and the rest, locked,
+    // with the same hints and the same Story rule as everything else here.
+    sp: p.gachaState ? {
+      owned: ownedSpLooks(p.gachaState),
+      locked: lockedSpLooks(p.gachaState).map(l => ({ ...l, ...lock(false, l.gate, l.hint) }))
+    } : { owned: [], locked: [] }
   };
 }
 // The note skin Relic Song draws: the shared store's, else the one its own options last saved.
@@ -258,6 +260,8 @@ function buddyLooks(p, species) {
     const skin = skinById(id);
     if (skin && skin.forms.includes(species)) out.push({ id, name: skin.name + ' (SP)', skin: id });
   }
+  // A Poké Idle special the player owns, on its own species (a look only outside Poké Idle).
+  for (const sp of IDLE_SP) if (sp.species === species && ((gs && gs.idleOwned) || []).includes(sp.id)) out.push({ id: 'idle-' + sp.id, name: sp.name + ' (SP)', skin: 'idle-' + sp.id });
   return out;
 }
 
@@ -731,6 +735,30 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     return chip;
   }
   const tileRow = (...nodes) => { const r = el('div', 'pc-tile-row'); r.append(...nodes.filter(Boolean)); return r; };
+  // An SP look's tile: its art on the species it dresses, its name, "SP · not tradable", and on/off. Putting it on (or
+  // taking it off) also dresses the buddy when the buddy is one of the forms it covers, so the buddy matches everywhere.
+  function spTile(p, look) {
+    const img = el('img', 'pc-look-art');
+    img.alt = ''; img.decoding = 'async'; img.src = './' + (spLookArt(look) || '');
+    const b = pickTile({ art: img, name: look.name, on: look.on, action: 'Wear', label: (look.on ? 'Take off ' : 'Wear ') + look.name,
+      onPick: () => toggleSp(p, look) });
+    if (look.on) { b.disabled = false; b.onclick = () => toggleSp(p, look); b.querySelector('.pc-tile-state').textContent = 'Worn · tap to take off'; }
+    b.append(el('span', 'pc-sp-tag', 'SP · not tradable'));
+    b.dataset.sp = look.id;
+    return b;
+  }
+  const spLookArt = look => look.kind === 'idle' ? idleSpOf(look.id)?.art : 'games/content/poke-gacha/sp/' + look.id + '-' + look.species + '.png';
+  function toggleSp(p, look) {
+    const r = setSpLook(readWallet(), look.line, look.on ? null : look.id);
+    if (!r.ok) return;
+    let wallet = r.wallet;
+    const buddy = p.buddy;
+    if (buddy && look.forms.includes(buddy.species)) {
+      const dressed = setBuddy(wallet, buddy.species, { shiny: buddy.shiny, skin: look.on ? null : look.id });
+      if (dressed.ok) wallet = dressed.wallet;
+    }
+    commit({ ok: true, wallet });
+  }
   function noteArt(id) {
     const n = el('span', 'pc-note pc-note-' + id);
     n.append(el('i'), el('i', 'dbl'));
@@ -756,7 +784,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const hat = p.equipped.hat === 'golden-top-hat' && p.idle.hat;
     buddyBox.append(buddyPicture(current, { px: 160, hat, label: current ? 'Buddy: ' + nameOfSpecies(current.species) : '' }));
     const nowText = el('div', 'pc-buddy-now-text');
-    nowText.append(el('p', 'pc-buddy-now-name', current ? (current.shiny ? 'Shiny ' : '') + nameOfSpecies(current.species) + (current.skin ? ' · ' + (skinById(current.skin)?.name || 'SP') : '') : 'No buddy yet'));
+    nowText.append(el('p', 'pc-buddy-now-name', current ? (current.shiny ? 'Shiny ' : '') + nameOfSpecies(current.species) + (current.skin ? ' · ' + (skinById(current.skin)?.name || idleSpOf(current.skin)?.name || 'SP') : '') : 'No buddy yet'));
     if (current) {
       const types = el('p', 'pc-buddy-now-types');
       types.append(...mon(current.species).types.map(typeChip));
@@ -820,7 +848,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
       if (!picked) { pickedBar.append(el('p', 'pc-locker-sub', 'Pick one to make it your buddy or put it in your showcase.')); return; }
       const name = nameOfSpecies(picked), inShow = showList.includes(picked);
       pickedBar.append(el('b', '', name));
-      const setB = button('pc-equip', current && current.species === picked ? 'Your buddy' : 'Set as buddy', () => commit(setBuddy(readWallet(), picked, {})), 'Set ' + name + ' as your buddy');
+      // The buddy wears the SP look the species wears everywhere else, if it has one on.
+      const setB = button('pc-equip', current && current.species === picked ? 'Your buddy' : 'Set as buddy', () => commit(setBuddy(readWallet(), picked, { skin: (p.gachaState && spLookFor(p.gachaState, picked)?.id) || null })), 'Set ' + name + ' as your buddy');
       setB.disabled = !!(current && current.species === picked);
       const showB = button('pc-equip', inShow ? 'Take out of showcase' : showList.length >= SHOWCASE_SIZE ? 'Showcase full' : 'Add to showcase', () => {
         const next = inShow ? showList.filter(n => n !== picked) : showList.concat(picked);
@@ -875,9 +904,11 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const notes = lockerSection('notes', 'Note skins', 'The notes you hit in Relic Song.', tileRow(
       ...items.notes.filter(s => s.have).map(s => pickTile({ art: noteArt(s.id), name: s.name, on: noteOn === s.id, onPick: () => commit(equip(readWallet(), 'note', s.id)) })),
       lockedChip(items.notes.filter(s => !s.have))));
-    const looks = lockerSection('looks', 'Other looks', 'Poké Idle\'s special editions. They\'re worn in Poké Idle\'s box, so switch them there.', tileRow(
-      ...items.looks.filter(l => l.have).map(l => pickTile({ art: lookArt(l), name: l.name, on: false, action: 'In Poké Idle ›', label: 'Open Poké Idle to wear ' + l.name, onPick: e => openGame('poke-idle', null, e.currentTarget) })),
-      lockedChip(items.looks.filter(l => !l.have))));
+    // SP looks: Poké Gacha's skins and Poké Idle's specials, one list. Each is worn by its line in every game, one per
+    // line at a time; tap a worn one to take it off. They stay with the account: none of them trades.
+    const looks = lockerSection('looks', 'SP looks', 'Worn in every game that draws your Pokémon. One per evolution line at a time.', tileRow(
+      ...items.sp.owned.map(l => spTile(p, l)),
+      lockedChip(items.sp.locked)));
     const cosmetics = el('div', 'pc-locker-grid');
     cosmetics.append(titles, hats, notes, looks);
     out.push(cosmetics);

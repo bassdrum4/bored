@@ -4472,7 +4472,7 @@ let D = MP_DRIVER;
    state (from g) and R3's clicks back to the game, and fx forwards each animation to R3. The rest of the room
    (Giratina watching, the chair, the rules, the round tracker, the thread) follows the same DOM state the
    flat table uses, so the story code doesn't need to know which one is up. No WebGL: the flat table, as before. */
-const myBuddyURL = () => { const b = ST.info && ST.info.buddy; return b && Number.isInteger(b.species) ? SPRITE_DIR + (b.shiny ? "shiny/" : "") + b.species + ".png" : ""; };
+const myBuddyURL = () => { const b = ST.info && ST.info.buddy; return b && Number.isInteger(b.species) ? b.art || SPRITE_DIR + (b.shiny ? "shiny/" : "") + b.species + ".png" : ""; };
 const SP_DRIVER = {
   // With no game (between stages) the room stands empty: no seats, the props only.
   kind: "sp", boxes: () => 8, me: () => YOU, n: () => g ? 2 : 0, ready: () => !g || !g.sim,
