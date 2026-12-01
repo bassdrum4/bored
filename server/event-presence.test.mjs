@@ -5,13 +5,13 @@ import {randomUUID} from 'node:crypto';
 import {createRoster} from './core.mjs';
 import {createEventPresence} from './event-presence.mjs';
 const origin='https://bassdrum4.github.io';
-async function fixture(t,admin=false){
+async function fixture(t,admin=false,arenaCount=null){
   const roster=createRoster(), id=randomUUID(), otherId=randomUUID();
   const jwt='x.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
   const otherJwt=jwt.replace(/^x\./,'y.');
   let checks=0,visible=true,events;
   const reply=(res,code,value)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(value));};
-  events=createEventPresence({roster,verify:async token=>{assert.ok(token===jwt||token===otherJwt);checks++;return {id:token===jwt?id:otherId,visible,handle:token===jwt?'Penguin':'Other'};},isAdmin:async token=>admin&&token===jwt,changed:()=>queueMicrotask(()=>events.flush()),hideAccount:who=>{visible=false;events.evict(who);},reply,readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),clientSource:()=> 'test',waitMs:100,ttlMs:2000,keepaliveMs:50,streamMs:5000});
+  events=createEventPresence({roster,verify:async token=>{assert.ok(token===jwt||token===otherJwt);checks++;return {id:token===jwt?id:otherId,visible,handle:token===jwt?'Penguin':'Other'};},isAdmin:async token=>admin&&token===jwt,changed:()=>queueMicrotask(()=>events.flush()),hideAccount:who=>{visible=false;events.evict(who);},reply,readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),clientSource:()=> 'test',waitMs:100,ttlMs:2000,keepaliveMs:50,streamMs:5000,arenaCount});
   const server=http.createServer((req,res)=>void events.handle(req,res));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url='http://127.0.0.1:'+server.address().port;
@@ -160,4 +160,21 @@ test('hunt discoveries go to currently connected players once and never replay',
   assert.equal((await (await f.post({...f.guest,mode:'poll'})).json()).hunt,undefined);
   const invalid=await f.post({...f.account,mode:'hunt',clue:14});assert.equal(invalid.status,400);
   const offline=await f.post({...f.other,mode:'hunt',clue:1});assert.equal(offline.status,400);
+});
+
+
+test('arena count is included in the existing presence updates, even for observers',async t=>{
+  let count=0;
+  const f=await fixture(t,false,()=>count);
+  const guest=await (await f.post({...f.guest,mode:'poll'})).json();
+  assert.equal(guest.arena,0);
+  const observer={t:'observer',id:randomUUID(),sid:randomUUID()};
+  const o=await (await f.post({...observer,mode:'poll'})).json();
+  assert.equal(o.arena,0);
+  const pending=f.post({...observer,mode:'poll',cursor:o.cursor});
+  await new Promise(r=>setTimeout(r,15));count=2;f.events.flush();
+  const update=await (await pending).json();
+  assert.equal(update.arena,2);assert.equal(update.a,0);assert.equal(update.g,0);
+  count=1;f.events.flush();
+  assert.equal((await (await f.post({...f.guest,mode:'poll',cursor:guest.cursor})).json()).arena,1);
 });

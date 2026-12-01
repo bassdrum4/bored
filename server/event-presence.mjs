@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { UUID } from './core.mjs';
 
 // One event protocol; both HTTP transports share the same roster and snapshots.
-export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000}) {
+export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000,arenaCount=null}) {
   const sessions=new Map(), auth=new Map(), pending=new Map();
   let generation=0, closed=false;
   const mentions=new Map();
@@ -31,6 +31,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
   }
   function snapshot(s){
     const value={t:'ok',...(s.identity.observer?{a:0,g:0}:roster.counts())};
+    if(arenaCount)value.arena=arenaCount();
     if(record&&Date.now()-record.at<20000)value.record=record;
     if(!s.identity.guest&&s.watch)value.n=roster.names();
     const mention=!s.identity.guest&&mentions.get(s.identity.id);

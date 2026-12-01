@@ -151,7 +151,7 @@ async function presence(req,res) {
   const counts = roster.counts();
   reply(res,200,identity.guest?{t:'ok',...counts}:{t:'ok',...counts,n:roster.names()},origin);
 }
-const events = createEventPresence({roster,verify,isAdmin:chatAdmin,changed,reply,readBody,origins:ORIGINS,clientSource,maxClients:MAX_CLIENTS,maxIp:MAX_IP,
+const events = createEventPresence({roster,verify,isAdmin:chatAdmin,changed,reply,readBody,origins:ORIGINS,clientSource,maxClients:MAX_CLIENTS,maxIp:MAX_IP,arenaCount:()=>arena.count(),
   hideAccount(id){authEpoch++;authCache.clear();evict(id);}
 });
 const chatRpc=createChatStore(SUPABASE_URL,process.env.SUPABASE_SECRET_KEY);
@@ -187,7 +187,7 @@ async function recordEvent(req,res){
     res.writeHead(204);res.end();
   }catch{seenRecords.delete(id);res.writeHead(503);res.end();}
 }
-const arena=createArena({origins:ORIGINS,readBody,reply,verify});
+const arena=createArena({origins:ORIGINS,readBody,reply,verify,onCount:changed});
 const server = http.createServer((req,res)=>{
   if (req.method==='GET' && req.url==='/health') {
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
