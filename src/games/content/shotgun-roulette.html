@@ -998,11 +998,12 @@ const YOU = 0, FOE = 1;
 // Story: the ghost ladder, one Buckshot round a stage, both sides on the same HP and the same items a load.
 // bonus "first": the opponent draws 1 extra item on the round's first load (Quick Play Normal's buff).
 // ai "dumb" guesses 50/50 every shot, like Buckshot's first dealer; "smart" plays sidePlan.
-// Balance (simStory, 40,000 tries a stage): Sableye 3 HP with no items ~84%; Spiritomb 4 HP and 5 items ~66%
-// (Grudge eats items, so a bigger hand is what keeps it fair); Dusknoir 4 HP and 3 items ~58%.
+// HP as specced: I 2, II 3, III 4, IV 5 to Giratina's 6. Balance (simStory, 40,000 tries a stage): Sableye with no
+// items ~78%; Spiritomb with 5 items ~63% (Grudge eats items, so a bigger hand is what keeps it fair); Dusknoir
+// with 3 items ~58%; Giratina ~41%.
 const STAGES = [
-  { key: "sableye", name: "Sableye", sprite: 302, hp: 3, items: 0, ai: "dumb", gimmick: "prankster" },
-  { key: "spiritomb", name: "Spiritomb", sprite: 442, hp: 4, items: 5, ai: "smart", gimmick: "grudge" },
+  { key: "sableye", name: "Sableye", sprite: 302, hp: 2, items: 0, ai: "dumb", gimmick: "prankster" },
+  { key: "spiritomb", name: "Spiritomb", sprite: 442, hp: 3, items: 5, ai: "smart", gimmick: "grudge" },
   { key: "dusknoir", name: "Dusknoir", sprite: 477, hp: 4, items: 3, ai: "smart", gimmick: "bond" },
   // Giratina draws 1 extra max HP from the Distortion World (6 to your 5) and both sides get 3 items a load: ~41%.
   { key: "giratina", name: "Giratina", sprite: 487, hp: 5, foeHp: 1, items: 3, ai: "smart", gimmick: null, bonus: "first", noPotion: true }
@@ -2118,8 +2119,10 @@ function render() {
 // The 3D room's top bar: what the corners and the charge box say on the flat table, as terminal lines.
 function drawTop() {
   $("#sp-top").hidden = false;
-  $("#sp-mode").textContent = $("#mode-label").textContent;
-  $("#sp-round").textContent = $("#round-label").textContent;
+  // Story: one line, the stage and who sits across. Quick Play: the mode, then the round.
+  const story = g.cfg && g.cfg.kind === "story";
+  $("#sp-mode").textContent = story ? "Stage " + ROMAN[g.cfg.stage] + " of IV · " + FN() : $("#mode-label").textContent;
+  $("#sp-round").textContent = story ? "" : $("#round-label").textContent;
   $("#sp-leave").textContent = $("#leave").textContent;
   const you = g.s[YOU], foe = g.s[FOE], bar = s => "▮".repeat(Math.max(0, s.hp)) + "▯".repeat(Math.max(0, s.max - Math.max(0, s.hp)));
   const rows = [[FN(), bar(foe), flags(foe)], ["You", bar(you), flags(you)]].map(([name, hp, fl]) => {
@@ -3157,6 +3160,11 @@ let D = MP_DRIVER;
   // Muted to sit with the palette, about as dark as the cream table lines: an old-brass ochre and a dusty rose.
   const TM_COLOR = { wave: "b09a50", trick: "b0848c" };
   const ITEM_PAL = [TM_COLOR.wave, TM_COLOR.trick];
+  // Single player's opponent in the far seat is marked the same way (FOE_MARK), and only it may also use four
+  // muted colours, as dark as the room: a dusty violet (Sableye, the purple ghosts), a bone grey and a dull red
+  // (Dusknoir's body and eye), a dim gold (Giratina's plates). Nothing else in the room ever lands on them.
+  const FOE_MARK = 0.85;
+  const FOE_PAL = ["66568a", "8c8678", "8a3028", "9a7c3e"];
   const CAM = [0, 1.78, 4.15];
   // Giratina's height, worked out from my eye at CAM: at z -10 the line over the far buddy's head is y 1.36
   // and the top of the screen y 4.94, so a 3.3 plane centred at 3.15 sits between them and never covers a buddy.
@@ -3169,6 +3177,19 @@ let D = MP_DRIVER;
   // right of it, so they keep their places: columns 0-1 for the left block, 2-3 for the right; row 0 nearest me.
   const SLOT8 = k => [[-0.93, -0.31, 0.31, 0.93][(k < 4 ? 0 : 2) + k % 2], [1.92, 1.36][Math.floor((k % 4) / 2)]];
   const slotAt = (boxes, k) => boxes === 8 ? SLOT8(k) : SLOT(k);
+  // Alone, each opponent's size in the far seat (the sprite's height, metres-ish) and where its feet stand, in the
+  // seat's own height (the floor is -1.14, the chair's seat -0.32, the table's top 0.06): by the Pokémon's size.
+  // `feet` is where the sprite's bottom edge stands, `z` how far back from the table's centre. From my seat a point
+  // behind the far charge box shows above it from about y 0.35 (world) at the seat, so: Sableye stands on the
+  // chair with only its feet behind the box; Spiritomb's keystone sits just above the box; the big ones stand
+  // further back, not lower (Dusknoir from the waist up, its hands at the edge; Giratina its whole upper body).
+  const SEATS = { 302: { size: 1.5, feet: 0.21, z: 2.95 }, 442: { size: 1.65, feet: 0.4, z: 2.95 }, 477: { size: 2.7, feet: -0.55, z: 3.6 },
+                  487: { size: 3.45, feet: -0.85, z: 3.9 }, 10007: { size: 3.45, feet: -0.85, z: 3.9 } };
+  R3.seatFor = sprite => SEATS[sprite] || { size: 1.75, feet: 0, z: 2.95 };
+  // Where Giratina watches from in Story I-III: high on the far wall, wide. From my seat only a band of wall
+  // shows above the opponent's head, so it shows the top of its sprite (wings, head, eyes) with the wing tips off
+  // the top of the screen and nothing below the opponent's head line: it frames the seat, never sits behind it.
+  const WATCH = { y: 3.58, z: -7.5, size: 6.8, crop: 0.55, eyes: 4.2 };
   const SLOT_SIZE = 0.56;
   let T = null, renderer, rt, scene, cam, post, last = 0, hover = null, mouseIn = false, pickables = [], feltTop = null, laid = 0;
   let redSpot, gunPivot, gunBody, gunParts = [], muzzle, shells, giratina, myBuddy, dust, fogs = [];
@@ -3176,7 +3197,7 @@ let D = MP_DRIVER;
   // the Revive machine and its cord, the Destiny Bond thread; spent shells in the air.
   const orbs = [], spent = [];
   let orbFlying = 0, orbPhase = 0, tracker = null, chairProp = null, rulesProp = null, cord = null, thread = null, SHELL_TMP = null;
-  let host = { look: null, url: "", t0: 0 };
+  let host = { look: null, url: "", t0: 0 }, watcher = null, seatSpot = null, myPlate = null;
   const spots = [], lamps = [], sides = {}, cache = {};
   const anim = { angle: Math.PI, goal: Math.PI, lift: 0, liftGoal: 0, recoil: 0, shake: 0, flash: 0, muzzle: 0, hit: 0, yaw: 0, yawGoal: 0, pitch: 0, pitchGoal: 0, aim: null, aimShooter: null, gx: 0, lean: 0, atMe: 0, atMeGoal: 0 };
   const tweens = [];
@@ -3530,6 +3551,13 @@ let D = MP_DRIVER;
     myBuddy.position.set(-0.6, -0.32, -0.8);
     myBuddy.rotation.z = 0.12;
     cam.add(myBuddy);
+    // Alone: my buddy is smaller, warm-lit and carries my name, so it reads as mine and not as another opponent.
+    myPlate = new T.Mesh(new T.PlaneGeometry(0.15, 0.036), new T.MeshBasicMaterial({ map: plateTex(""), color: 0xd8ccaa, fog: false }));
+    myPlate.position.set(-0.585, -0.398, -0.79);
+    myPlate.rotation.z = 0.06;
+    myPlate.visible = false;
+    myPlate.userData.name = null;
+    cam.add(myPlate);
 
     // Two stage spotlights on rods, cables strung across the top.
     for (const [x, z, tx, tz] of [[-2.1, -1.5, -0.5, 0.5], [2.1, -1.5, 0.5, 0.5]]) {
@@ -3573,6 +3601,33 @@ let D = MP_DRIVER;
     giratina = add(new T.PlaneGeometry(3.3, 3.3), lam({ map: imageTex(SPRITE_DIR + "10007.png"), emissive: 0x4a4258, emissiveMap: imageTex(SPRITE_DIR + "10007.png"), alphaTest: 0.5, side: T.DoubleSide, fog: false }), 0, 3.8, -10);
     // Lit from below by the table's glow.
     const under = new T.PointLight(0x9a7aa8, 1.8, 7, 1); under.position.set(0, 1.0, -6.6); scene.add(under);
+    // Alone, in Story I-III: Giratina watching from high on the back wall, wings spread over the far seat. A
+    // silhouette, a dim purple rim (the same sprite a little larger behind it), two faint red eyes.
+    {
+      watcher = new T.Group();
+      // Its own copy of the sprite, cut to the top `crop` of it.
+      const tex = crisp(new T.Texture(paint(1, 1, () => {})));
+      const img = new Image(); img.crossOrigin = "anonymous";
+      img.onload = () => { tex.image = img; tex.dispose(); tex.needsUpdate = true; };
+      img.src = SPRITE_DIR + "487.png";
+      tex.repeat.set(1, WATCH.crop); tex.offset.set(0, 1 - WATCH.crop);
+      const plane = new T.PlaneGeometry(1, WATCH.crop);
+      const rim = new T.Mesh(plane, new T.MeshBasicMaterial({ map: tex, alphaTest: 0.5, color: 0x9a6ac8, fog: false }));
+      rim.scale.set(1.05, 1, 1); rim.position.set(0, 0.008, -0.06);
+      const body = new T.Mesh(plane, new T.MeshBasicMaterial({ map: tex, alphaTest: 0.5, color: 0x1c1216, fog: false }));
+      // The eye sits at (0.47, 0.20) of the whole sprite from its top left; the second just beside it.
+      const eyeY = WATCH.crop / 2 - 0.2;
+      const eyeMat = new T.MeshBasicMaterial({ color: 0xb8402e, fog: false });
+      const eyes = [-0.045, 0.02].map(x => { const e = new T.Mesh(new T.PlaneGeometry(0.024, 0.012), eyeMat); e.position.set(x, eyeY, 0.01); return e; });
+      watcher.add(rim, body, ...eyes);
+      watcher.userData = { body, rim, eyeMat };
+      watcher.visible = false;
+      scene.add(watcher);
+    }
+    // Alone: a spotlight on the far seat, so the opponent's own colours read.
+    seatSpot = new T.SpotLight(0xffe2c0, 0, 7, 0.42, 0.6, 1);
+    seatSpot.position.set(0, 3.4, -0.6); seatSpot.target.position.set(0, 0.7, -2.95);
+    scene.add(seatSpot, seatSpot.target);
 
     /* Single player's props. */
     // The round tracker (Story): a second charge box beside mine, I / II / III and the skull on its screen.
@@ -3719,17 +3774,18 @@ let D = MP_DRIVER;
     post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
       uniforms: { tScene: { value: rt.texture }, uPal: { value: PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) },
                   uRes: { value: new T.Vector2(W, H) }, uTime: { value: 0 }, uFlash: { value: 0 }, uHit: { value: 0 }, uEdge: { value: 0 },
-                  uItem: { value: ITEM_PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) } },
+                  uItem: { value: ITEM_PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) },
+                  uFoe: { value: FOE_PAL.map(h => new T.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)) } },
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: [
-        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec3 uItem[2]; uniform vec2 uRes; uniform float uTime, uFlash, uHit, uEdge; varying vec2 vUv;",
+        "uniform sampler2D tScene; uniform vec3 uPal[18]; uniform vec3 uItem[2]; uniform vec3 uFoe[4]; uniform vec2 uRes; uniform float uTime, uFlash, uHit, uEdge; varying vec2 vUv;",
         "float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }",
         "float bayer(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }",
         "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
         "void main(){",
         "  vec2 px = floor(vUv * uRes);",
         "  vec4 src = texture2D(tScene, vUv);",
-        "  vec3 c = src.rgb; bool tm = src.a > 0.9 && src.a < 0.98;",
+        "  vec3 c = src.rgb; bool tm = src.a > 0.9 && src.a < 0.98; bool foe = src.a > 0.8 && src.a < 0.9;",
         "  c += uFlash * vec3(0.6, 0.5, 0.36);",
         "  float d = length((vUv - 0.5) * vec2(1.0, 0.78));",
         "  c *= mix(0.03, 1.0, smoothstep(0.72, 0.2, d));",
@@ -3745,6 +3801,10 @@ let D = MP_DRIVER;
         "    if (use && dd < bd) { bd = dd; best = uPal[i]; }",
         "  }",
         // Only the Thunder Wave and Trick Room discs may also use the bright yellow and hot pink.
+        "  if (foe) for (int i = 0; i < 4; i++) {",
+        "    vec3 e = (c - uFoe[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
+        "    if (dd < bd) { bd = dd; best = uFoe[i]; }",
+        "  }",
         "  if (tm) for (int i = 0; i < 2; i++) {",
         "    vec3 e = (c - uItem[i]) * vec3(0.95, 1.15, 0.75); float dd = dot(e, e);",
         "    if (dd < bd) { bd = dd; best = uItem[i]; }",
@@ -3843,7 +3903,22 @@ let D = MP_DRIVER;
       host = { look: sc.host ? sc.host.look : null, url: sc.host ? sc.host.url : "", t0: now(), from: giratina.position.clone() };
       if (sc.host) { giratina.material.map = giratina.material.emissiveMap = imageTex(sc.host.url); giratina.material.needsUpdate = true; }
     }
-    giratina.visible = !!sc.host;
+    giratina.visible = !!sc.host && sc.host.look !== "watch";
+    watcher.visible = !!sc.host && sc.host.look === "watch";
+    sides.top.seatSize = sc.seat ? sc.seat.size : 0;
+    sides.top.seatFeet = sc.seat ? sc.seat.feet : 0;
+    sides.top.seatZ = sc.seat ? sc.seat.z : 2.95;
+    seatSpot.intensity = sc.seat ? 0.4 : 0;
+    if (sides.top.buddy) {
+      const b = sides.top.buddy.material, mark = sc.seat ? FOE_MARK : 1;
+      sides.top.buddyYaw.position.z = sides.top.seatZ;
+      if (b.opacity !== mark) Object.assign(b, { opacity: mark, blending: mark < 1 ? T.NoBlending : T.NormalBlending, needsUpdate: true });
+    }
+    const mine = D.kind === "sp";
+    myBuddy.scale.setScalar(mine ? 0.68 : 1);
+    myBuddy.material.color.setHex(mine ? 0xffdcb4 : 0xd8c8b0);
+    myPlate.visible = mine && !!sc.myName;
+    if (mine && myPlate.userData.name !== sc.myName) { myPlate.userData.name = sc.myName; myPlate.material.map = plateTex(sc.myName || ""); myPlate.material.needsUpdate = true; }
     chairProp.chair.visible = !!sc.chair;
     chairProp.hat.visible = sc.chair === "hat";
     rulesProp.visible = !!sc.rules;
@@ -3854,7 +3929,6 @@ let D = MP_DRIVER;
     if (rv !== cord.state) { cord.state = rv; if (rv === "on") cord.cut = 0; if (rv === "cut" && !cord.cut) cord.cut = now() - 9; }
     thread.visible = !!sc.thread;
     sides.top.away = !!sc.foeAway;
-    sides.top.big = !!sc.big;
     // Orbs: one per Griseous Orb the opponent holds, less any in flight.
     const want = Math.max(0, (sc.orbs || 0) - orbFlying);
     while (orbs.length < want) {
@@ -4043,7 +4117,7 @@ let D = MP_DRIVER;
     items: sides.bottom.items.map(it => it.key ? onStage(it.sprite) : null), chair: onStage(chairProp.chair.children[0].children[9]), rules: onStage(rulesProp) });
   R3.debug = () => ({ orbs: orbs.length, orbPos: orbs.map(o => o.sprite.position.toArray().map(v => +v.toFixed(2))), host: host.look, chair: chairProp.chair.visible,
     hat: chairProp.hat.visible, chairAt: chairProp.chair.localToWorld(new T.Vector3(0, 0.5, 0)).project(cam).toArray().map(v => +v.toFixed(2)),
-    machineAt: cord.machine.localToWorld(new T.Vector3(0, 0.6, 0)).project(cam).toArray().map(v => +v.toFixed(2)), tracker: tracker.dev.visible, rules: rulesProp.visible, revive: cord.machine.visible, giratina: giratina.visible });
+    machineAt: cord.machine.localToWorld(new T.Vector3(0, 0.6, 0)).project(cam).toArray().map(v => +v.toFixed(2)), tracker: tracker.dev.visible, rules: rulesProp.visible, revive: cord.machine.visible, giratina: giratina.visible, watcher: watcher.visible });
   R3.cordCut = async skip => {
     const steps = [[() => { anim.yawGoal = -0.3; anim.pitchGoal = -0.05; }, 1100], [() => { cord.cut = now(); anim.shake = 0.4; anim.hit = 0.6; sfx.click(); }, 1300],
                    [() => { anim.yawGoal = 0; anim.pitchGoal = 0; }, 700]];
@@ -4155,7 +4229,7 @@ let D = MP_DRIVER;
       else b.material.color.setScalar(hovered ? 1.35 : 1 - s.faint * 0.7);
       k++;
     }
-    myBuddy.position.y = -0.32 + Math.sin(t * 1.7) * 0.01;
+    myBuddy.position.y = (D.kind === "sp" ? -0.345 : -0.32) + Math.sin(t * 1.7) * 0.01;
     // Giratina floats, and leans toward whoever holds the gun (hosting, in multiplayer). Alone, in Story's first
     // three stages, it watches from the dark behind the opponent instead: big, dim, slow, lower than the opponent's
     // head so it never covers them; at stage IV it comes forward into the seat.
@@ -4167,26 +4241,37 @@ let D = MP_DRIVER;
       giratina.rotation.z = anim.lean;
       giratina.scale.setScalar(1);
       giratina.material.color.setScalar(1); giratina.material.emissiveIntensity = 1;
+      if (giratina.material.opacity !== 1) Object.assign(giratina.material, { opacity: 1, blending: T.NormalBlending, needsUpdate: true });
     } else if (host.look === "watch") {
-      giratina.position.set(Math.sin(t * 0.21) * 0.35, 2.15 + Math.sin(t * 0.33) * 0.12, -6.4);
-      giratina.rotation.z = Math.sin(t * 0.17) * 0.03;
-      giratina.scale.setScalar(2.05);
-      giratina.material.color.setScalar(0.6); giratina.material.emissiveIntensity = 0.45;
+      // High on the back wall, wide, its top off the screen; it breathes slowly and drifts a little.
+      // Its lower edge stays just above the line from my eye over the opponent's head, so it never overlaps them;
+      // its eyes stay near the top of the screen, the wing tips over it.
+      const s = sides.top, head = s.seatSize ? -0.06 + s.seatFeet + s.seatSize : 1.7, seatZ = -(s.seatZ || 2.95);
+      const slope = (head - CAM[1]) / (CAM[2] - seatZ), bottom = CAM[1] + (slope + 0.03) * (CAM[2] - WATCH.z);
+      const height = Math.max(2.2, (WATCH.eyes - bottom) / (1 - (0.2 / WATCH.crop)));
+      const size = height / WATCH.crop, breath = 1 + Math.sin(t * 0.55) * 0.018;
+      watcher.position.set(Math.sin(t * 0.13) * 0.2, bottom + height / 2 + Math.sin(t * 0.31) * 0.05, WATCH.z);
+      watcher.scale.set(size * breath, size * breath, 1);
+      watcher.rotation.z = Math.sin(t * 0.11) * 0.015;
+      watcher.userData.eyeMat.color.setHex(Math.sin(t * 0.9) > -0.6 ? 0xb8402e : 0x6a2018);
     } else if (host.look === "forward") {
-      // From the dark to the seat in 2.2 s, brightening as it comes.
-      const k = Math.min(1, (now() - host.t0) / 2.2), e = k * k * (3 - 2 * k);
-      giratina.position.set(0, ease(2.15, 1.32, e), ease(-6.4, -3.0, e));
+      // From the back wall down into the far seat in 2.2 s, from silhouette to lit.
+      const k = Math.min(1, (now() - host.t0) / 2.2), e = k * k * (3 - 2 * k), end = SEATS[487];
+      giratina.position.set(0, ease(WATCH.y, -0.06 + end.feet + end.size / 2, e), ease(WATCH.z, -end.z, e));
       giratina.rotation.z = 0;
-      giratina.scale.setScalar(ease(2.05, 0.8, e));
-      giratina.material.color.setScalar(ease(0.6, 1, e)); giratina.material.emissiveIntensity = ease(0.45, 1, e);
+      giratina.scale.setScalar(ease(WATCH.size * 0.8, end.size, e) / 3.3);
+      giratina.material.color.setScalar(ease(0.12, 1, e)); giratina.material.emissiveIntensity = ease(0.1, 1, e);
+      if (giratina.material.opacity !== FOE_MARK) Object.assign(giratina.material, { opacity: FOE_MARK, blending: T.NoBlending, needsUpdate: true });
     }
     // The opponent alone at the table is bigger than a buddy, and fades into the dark with Shadow Force.
     {
       const s = sides.top;
       if (s.buddy) {
-        const big = s.big ? 1.45 : 1;
-        s.buddy.scale.setScalar(big);
-        s.buddy.position.y = s.buddySize * big / 2 + Math.sin(t * 2) * 0.03 * (1 - s.faint);
+        // Alone, the opponent stands in the far seat at its own size: small ones on the chair's seat, big ones on the
+        // floor, the rim hiding the lower body. Multiplayer's buddies stand as they always have.
+        const size = s.seatSize || s.buddySize, feet = s.seatSize ? s.seatFeet : 0;
+        s.buddy.scale.setScalar(size / s.buddySize);
+        s.buddy.position.y = feet + size / 2 + Math.sin(t * 2) * 0.03 * (1 - s.faint);
         s.gone = !!s.gone;
         if (s.gone || s.away) s.buddy.material.color.setScalar(s.away ? 0 : 0.07);
         s.buddy.visible = s.buddy.visible && !s.away;
@@ -4195,13 +4280,13 @@ let D = MP_DRIVER;
     // Griseous Orbs orbit the opponent like moons, in front on the near half of the ring.
     if (orbs.length) {
       orbPhase = (orbPhase + dt * 0.9) % (Math.PI * 2);
-      const s = sides.top, big = s.big ? 1.45 : 1, cy = s.buddySize * big * 0.55;
+      const s = sides.top, size = s.seatSize || s.buddySize, cy = (s.seatSize ? s.seatFeet : 0) + size * 0.6;
       orbs.forEach((o, k) => {
         const target = orbPhase + k * Math.PI * 2 / orbs.length;
         const gap = ((target - o.angle) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
         o.angle += gap * Math.min(1, dt * 3);
         const depth = Math.sin(o.angle);
-        o.sprite.position.set(Math.cos(o.angle) * 1.65, cy + depth * 0.22 + Math.sin(t * 1.6 + k * 2.1) * 0.04, -2.95 + depth * 0.55);
+        o.sprite.position.set(Math.cos(o.angle) * Math.max(1.65, size * 0.55), cy + depth * 0.22 + Math.sin(t * 1.6 + k * 2.1) * 0.04, -(s.seatZ || 2.95) + depth * 0.55);
         const sc = 0.5 * (0.75 + 0.25 * (depth + 1) / 2);
         o.sprite.scale.set(sc, sc, 1);
         o.sprite.material.color.setScalar(s.gone ? 0.1 : depth < 0 ? 0.55 : 1);
@@ -4339,7 +4424,10 @@ const SP_DRIVER = {
       thread: !$("#thread").hidden,
       foeAway: $("#dealer").classList.contains("away"),
       orbs: g ? g.s[FOE].orbs || 0 : 0,
-      big: true
+      // The opponent's size in the far seat, by its sprite (small ones stand on the chair, big ones on the floor).
+      seat: g ? R3.seatFor(g.cfg ? g.cfg.sprite : MODES[g.mode].sprite) : null,
+      // My name under my buddy: the name I signed, else my gamertag.
+      myName: (ST.save && ST.save.n && ST.save.n !== "YOU" ? ST.save.n : cleanTag(ST.info && ST.info.handle)) || "YOU"
     };
   }
 };
