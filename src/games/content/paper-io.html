@@ -219,6 +219,24 @@ select {
   #over button { min-height: 34px; padding: 6px 14px; }
   #over[hidden] { display: none; }
   #note { margin: 6px 0 0; font-size: 11px; color: var(--muted); text-align: center; min-height: 1.3em; }
+  html, body { background: #e8edf4; font-family: system-ui, sans-serif; color: #26354a; }
+  .wrap { max-width: 1040px; padding: 12px; }
+  .panel { padding: 12px; border: 1px solid #d3dce9; border-radius: 16px; background: #f9fbff; box-shadow: 0 8px 28px #273e5d12; }
+  .bar { align-items: center; flex-wrap: wrap; gap: 6px; }
+  h1 { font: 800 18px/1.3 system-ui, sans-serif; letter-spacing: -.04em; text-transform: none; }
+  #hud { margin: 4px 0; color: #61718a; font-size: 13px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  #hud b { color: #26354a; }
+  #area { color: #a54c2a !important; font-size: 19px; }
+  #stage { border: 2px solid #c5d0de; border-radius: 12px; background: #f4f6fa; }
+  canvas { width: 100%; height: auto; aspect-ratio: 3 / 2; }
+  #over { line-height: 1.45; background: #eef3f9e8; color: #52637a; padding: 16px; }
+  #over strong { font: 800 26px/1.2 system-ui, sans-serif; color: #26354a; letter-spacing: -.035em; }
+  #over button { font: 700 15px system-ui, sans-serif; color: white; background: #a54c2a; border: none; border-radius: 10px; padding: 12px 26px; }
+  #note { font: 12px/1.5 system-ui, sans-serif; color: #61718a; }
+  #standings { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 9px; font-size: 12px; color: #42536a; }
+  #standings span { display: inline-flex; align-items: center; gap: 4px; }
+  #standings i { width: 10px; height: 10px; border-radius: 3px; background: var(--swatch); }
+  @media (max-width: 560px) { .wrap { padding: 5px; } .panel { padding: 7px; } #hud { font-size: 11px; } }
 </style>
 </head>
 <body>
@@ -226,8 +244,9 @@ select {
   <div class="panel">
     <div class="bar">
       <h1>Ink Claim</h1>
-      <p id="hud">Area <b id="area">0%</b> · Cells <b id="cells">0</b> · Best <b id="best">0</b></p>
+      <p id="hud">Area <b id="area">0%</b> · Peak cells <b id="cells">0</b> · Best <b id="best">0</b></p>
     </div>
+    <div id="standings" aria-label="Territory standings"></div>
     <div id="stage">
       <canvas id="map" width="480" height="320" aria-label="Territory map"></canvas>
       <div id="over" hidden>
@@ -244,10 +263,13 @@ select {
    Territory-trail capture is an old, unprotected mechanic (Qix, Splix); this is
    an original implementation, no code or art from any of those games.
    Racers move one grid cell at a time so loops and cuts stay exact, but the
-   page draws between steps: land is a rounded blob and the trail is a line. */
+   page draws between steps: solid land and a continuous trail. */
 const W = 48, H = 32, CELL = 10, STEP = 72, PAPER = W * H;
 const ME = 1, FOE = [2, 3];
-const FILL = [null, '#a8471f', '#3f6d54', '#4a5f8a'];
+const FILL = [null, '#f0a36d', '#71c8b2', '#9ca8ed'];
+const INK = [null, '#a54c2a', '#247b70', '#555cae'];
+const NAMES = [null, 'You', 'Mint', 'Indigo'];
+const VIEW_W = W * CELL, VIEW_H = H * CELL;
 const KEY_BEST = 'bored.ink-claim.cells-v1';
 
 const $ = selector => document.querySelector(selector);
@@ -281,7 +303,7 @@ const countOwner = id => {
 };
 
 function newRacer(id, x, y, dir, bot) {
-  return { id, x, y, dir, bot, line: [], nextTurn: 5 + Math.floor(Math.random() * 7) };
+  return { id, x, y, prevX: x, prevY: y, dir, queued: dir, bot, active: true, line: [], anchor: null, nextTurn: 5 + Math.floor(Math.random() * 7) };
 }
 
 // A 3x3 patch of land to start from, so the first loop has something to close onto.
@@ -306,7 +328,7 @@ function start() {
   running = true;
   racers = [newRacer(ME, W >> 1, H >> 1, 0, false)];
   home(racers[0]);
-  const starts = [[6, 6, 2], [W - 7, H - 7, 6]];
+  const starts = [[6, 6, 2], [W - 7, H - 7, 3]];
   FOE.forEach((id, i) => {
     const [x, y, dir] = starts[i];
     const racer = newRacer(id, x, y, dir, true);
@@ -314,16 +336,30 @@ function start() {
     racers.push(racer);
   });
   $('#over').hidden = true;
-  $('#note').textContent = 'Arrows or WASD. Close a loop to fill it.';
+  $('#note').textContent = 'Arrows / WASD / swipe · Return to your color to claim land · Cut exposed rival trails';
+  recordPeak();
   updateHud();
   draw(0);
   frameId = requestAnimationFrame(frame);
 }
 
+function recordPeak() {
+  const cells = countOwner(ME);
+  if (cells > peakCells) {
+    peakCells = cells;
+    peak = Math.round(cells / PAPER * 100);
+    if (peakCells > best) { best = peakCells; writeBest(best); }
+  }
+}
 function updateHud() {
-  $('#area').textContent = peak + '%';
+  const standings = racers.map(r => ({ id: r.id, cells: countOwner(r.id) }))
+    .sort((a, b) => b.cells - a.cells || a.id - b.id);
+  $('#area').textContent = (countOwner(ME) / PAPER * 100).toFixed(1) + '%';
   $('#cells').textContent = String(peakCells);
   $('#best').textContent = String(best);
+  $('#standings').innerHTML = standings.map(({ id, cells }) =>
+    '<span><i style="--swatch:' + INK[id] + '"></i>' + NAMES[id] + ' ' +
+    (cells / PAPER * 100).toFixed(1) + '%</span>').join('');
 }
 
 /* ── turns ───────────────────────────────────────────────────────────────── */
@@ -333,7 +369,7 @@ function turn(dir) {
   const me = racers[0];
   if (!running || !me) return;
   if (dir === (me.dir + 2) % 4) return;   // no reversing into your own neck
-  me.dir = dir;
+  me.queued = dir;
 }
 
 function die(racer, reason) {
@@ -347,7 +383,7 @@ function die(racer, reason) {
     $('#over-title').textContent = reason || 'Run over';
     $('#over-detail').textContent = peak + '% of the map. ' + peakCells + ' cells.';
     updateHud();
-    draw(0);
+    draw(1);
     return;
   }
   loseLand(racer);
@@ -357,16 +393,29 @@ function die(racer, reason) {
 function loseLand(racer) {
   clearLine(racer.id, false);
   for (let i = 0; i < PAPER; i++) if (owner[i] === racer.id) owner[i] = 0;
-  racer.x = 3 + Math.floor(Math.random() * (W - 6));
-  racer.y = 3 + Math.floor(Math.random() * (H - 6));
-  racer.dir = Math.floor(Math.random() * 4);
-  home(racer);
+  const candidates = [];
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    let free = true;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const cell = index(x + dx, y + dy);
+      if (owner[cell] || trail.has(cell)) free = false;
+    }
+    if (free && !racers.some(r => r !== racer && r.active && Math.abs(r.x - x) <= 2 && Math.abs(r.y - y) <= 2)) candidates.push([x,y]);
+  }
+  racer.active = candidates.length > 0;
+  if (racer.active) {
+    [racer.x, racer.y] = candidates[Math.floor(Math.random() * candidates.length)];
+    racer.prevX = racer.x;
+    racer.prevY = racer.y;
+    racer.dir = racer.queued = Math.floor(Math.random() * 4);
+    racer.nextTurn = 5;
+    home(racer);
+  } else rebuildLand();
 }
-
 function clearLine(id, redraw = true) {
   for (const [cell, held] of [...trail]) if (held === id) trail.delete(cell);
   const racer = racers.find(entry => entry.id === id);
-  if (racer) racer.line = [];
+  if (racer) { racer.line = []; racer.anchor = null; }
   if (redraw) rebuildLand();
 }
 
@@ -396,48 +445,70 @@ function claim(id) {
 }
 
 /* ── one grid step ───────────────────────────────────────────────────────── */
+function steerBot(racer) {
+  const options = [0,1,2,3].filter(dir => {
+    if (dir === (racer.dir + 2) % 4) return false;
+    const x = racer.x + DX[dir], y = racer.y + DY[dir];
+    return inBounds(x,y) && trail.get(index(x,y)) !== racer.id;
+  });
+  if (!options.length) return;
+  const returning = racer.line.length >= 12;
+  const homes = [];
+  if (returning) for (let i = 0; i < PAPER; i++) if (owner[i] === racer.id) homes.push(i);
+  const reconsider = --racer.nextTurn <= 0;
+  if (reconsider) racer.nextTurn = 4 + Math.floor(Math.random() * 5);
+  const score = dir => {
+    const x = racer.x + DX[dir], y = racer.y + DY[dir], cell = index(x,y);
+    if (returning && homes.length) {
+      let distance = W + H;
+      for (const h of homes) distance = Math.min(distance, Math.abs(x - h % W) + Math.abs(y - Math.floor(h / W)));
+      return -distance * 3 + Math.random();
+    }
+    const cut = trail.has(cell) && trail.get(cell) !== racer.id ? 3 : 0;
+    const straight = dir === racer.dir && !reconsider ? 4 : 0;
+    return cut + straight + (owner[cell] !== racer.id ? 1 : 0) + Math.random() * 2;
+  };
+  racer.dir = options.map(dir => ({dir, score: score(dir)})).sort((a,b) => b.score-a.score)[0].dir;
+}
 function stepRacer(racer) {
-  if (racer.bot && --racer.nextTurn <= 0) {
-    racer.nextTurn = 4 + Math.floor(Math.random() * 7);
-    const options = [0, 1, 2, 3].filter(dir => dir !== (racer.dir + 2) % 4);
-    racer.dir = options[Math.floor(Math.random() * options.length)];
-  }
+  if (!racer.active) return;
+  if (racer.bot) steerBot(racer);
+  else racer.dir = racer.queued;
+  racer.prevX = racer.x;
+  racer.prevY = racer.y;
   const nx = racer.x + DX[racer.dir], ny = racer.y + DY[racer.dir];
   if (!inBounds(nx, ny)) { die(racer, 'You left the paper'); return; }
-  const cell = index(nx, ny), held = owner[cell], inked = trail.get(cell);
+  const cell = index(nx, ny), inked = trail.get(cell);
   if (inked !== undefined) {
     if (inked === racer.id) { die(racer, 'You crossed your own line'); return; }
     const other = racers.find(entry => entry.id === inked);
-    if (other && other.id === ME) { die(other, 'Your line got cut'); return; }
+    if (other && other.id === ME) { die(other, 'Your trail was cut'); return; }
     if (other) loseLand(other);
   }
-  if (held && held !== racer.id) { die(racer, 'You hit their land'); return; }
+  const held = owner[cell];
   racer.x = nx;
   racer.y = ny;
   if (held === racer.id) {
-    trail.delete(cell);
-    claim(racer.id);
-    clearLine(racer.id, false);
-    if (racer.id === ME) {
-      const cells = countOwner(ME);
-      if (cells > peakCells) {
-        peakCells = cells;
-        peak = Math.round((cells / PAPER) * 100);
-        if (peakCells > best) { best = peakCells; writeBest(best); }
-        updateHud();
-      }
-    }
+    if (racer.line.length) { claim(racer.id); clearLine(racer.id, false); }
   } else {
+    if (!racer.line.length) racer.anchor = index(racer.prevX, racer.prevY);
     trail.set(cell, racer.id);
     racer.line.push(cell);
   }
 }
-
 function tick() {
   for (const racer of racers) {
     stepRacer(racer);
+    recordPeak();
     if (!running) return;
   }
+  for (const racer of racers) {
+    if (racer.active && !countOwner(racer.id)) {
+      die(racer, 'Your territory was taken');
+      if (!running) return;
+    }
+  }
+  updateHud();
 }
 
 // Steps run on a fixed clock; the page draws the gap between two steps, so a
@@ -474,72 +545,65 @@ function rebuildLand() {
 
 function headAt(racer, between) {
   return {
-    x: (racer.x + 0.5 - DX[racer.dir] * (1 - between)) * CELL,
-    y: (racer.y + 0.5 - DY[racer.dir] * (1 - between)) * CELL
+    x: (racer.prevX + .5 + (racer.x - racer.prevX) * between) * CELL,
+    y: (racer.prevY + .5 + (racer.y - racer.prevY) * between) * CELL
   };
 }
-
 function draw(between) {
-  context.fillStyle = '#fffdf7';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.strokeStyle = '#eee8d9';
-  context.lineWidth = 1;
-  context.beginPath();
-  for (let x = 0; x <= W; x++) { context.moveTo(x * CELL + .5, 0); context.lineTo(x * CELL + .5, canvas.height); }
-  for (let y = 0; y <= H; y++) { context.moveTo(0, y * CELL + .5); context.lineTo(canvas.width, y * CELL + .5); }
-  context.stroke();
-
-  // The cells are still squares, but filling and stroking each land path with
-  // round joins rounds the outside of a claim into one shape.
-  for (const [id, path] of [...landPaths].sort((a, b) => (a[0] === ME ? 1 : 0) - (b[0] === ME ? 1 : 0))) {
-    context.fillStyle = FILL[id];
-    context.strokeStyle = FILL[id];
-    context.lineWidth = 4;
-    context.lineJoin = 'round';
-    context.fill(path);
-    context.stroke(path);
+  const rect = canvas.getBoundingClientRect();
+  const scale = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const width = Math.max(VIEW_W, Math.round(rect.width * scale));
+  const height = Math.round(width * VIEW_H / VIEW_W);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
   }
-
+  context.setTransform(width / VIEW_W, 0, 0, height / VIEW_H, 0, 0);
+  context.fillStyle = '#f4f6fa';
+  context.fillRect(0, 0, VIEW_W, VIEW_H);
+  context.fillStyle = '#e1e7ef';
+  for (let y = CELL; y < VIEW_H; y += CELL * 2) for (let x = CELL; x < VIEW_W; x += CELL * 2)
+    context.fillRect(x, y, .8, .8);
+  for (const [id, path] of landPaths) {
+    context.fillStyle = FILL[id];
+    context.fill(path);
+  }
+  const point = cell => [(cell % W + .5) * CELL, (Math.floor(cell / W) + .5) * CELL];
   for (const racer of racers) {
-    if (!racer.line.length) continue;
+    if (!racer.active || !racer.line.length) continue;
     const head = headAt(racer, between);
-    // The last cell on the line is the one being slid into, so the head is its
-    // end point; drawing it twice would double the ink back over itself.
-    const settled = racer.line.length - 1;
-    const start = settled || racer.x - DX[racer.dir];
-    const firstX = start % W, firstY = (start - firstX) / W;
     context.beginPath();
-    context.moveTo((firstX + 0.5) * CELL, (firstY + 0.5) * CELL);
-    for (let i = 1; i < settled; i++) {
-      const cell = racer.line[i];
-      context.lineTo((cell % W + 0.5) * CELL, (Math.floor(cell / W) + 0.5) * CELL);
-    }
+    context.moveTo(...point(racer.anchor ?? index(racer.prevX, racer.prevY)));
+    for (let i = 0; i < racer.line.length - 1; i++) context.lineTo(...point(racer.line[i]));
     context.lineTo(head.x, head.y);
-    context.strokeStyle = FILL[racer.id];
-    context.globalAlpha = 0.82;
-    context.lineWidth = CELL * 0.46;
+    context.strokeStyle = INK[racer.id];
+    context.lineWidth = CELL * .58;
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.stroke();
-    context.globalAlpha = 1;
   }
-
   for (const racer of racers) {
+    if (!racer.active) continue;
     const head = headAt(racer, between);
     context.save();
     context.translate(head.x, head.y);
     context.rotate(Math.atan2(DY[racer.dir], DX[racer.dir]));
+    context.fillStyle = '#26354a30';
+    context.fillRect(-4, -3, 11, 10);
     context.beginPath();
-    context.moveTo(6.5, 0);
-    context.lineTo(-4.5, 4.8);
-    context.lineTo(-2.4, 0);
-    context.lineTo(-4.5, -4.8);
-    context.closePath();
-    context.fillStyle = racer.id === ME ? '#191713' : FILL[racer.id];
+    context.roundRect(-5.5, -5.5, 11, 11, 2.5);
+    context.fillStyle = INK[racer.id];
     context.fill();
-    context.strokeStyle = '#fffdf7';
-    context.lineWidth = 1.2;
+    context.strokeStyle = '#fff';
+    context.lineWidth = 1.25;
     context.stroke();
+    context.fillStyle = '#fff';
+    context.beginPath();
+    context.moveTo(3.2, 0);
+    context.lineTo(-.8, -2.1);
+    context.lineTo(-.8, 2.1);
+    context.closePath();
+    context.fill();
     context.restore();
   }
 }
@@ -552,7 +616,7 @@ const KEYS = {
 addEventListener('keydown', event => {
   if (!Object.hasOwn(KEYS, event.key)) return;
   event.preventDefault();
-  if (!running) { start(); return; }
+  if (!running) start();
   turn(KEYS[event.key]);
 });
 
@@ -560,6 +624,7 @@ let touchStart = null;
 canvas.addEventListener('pointerdown', event => {
   if (!running) { start(); return; }
   touchStart = { x: event.clientX, y: event.clientY };
+  canvas.setPointerCapture?.(event.pointerId);
 });
 canvas.addEventListener('pointerup', event => {
   if (!touchStart || !running) return;
@@ -569,7 +634,9 @@ canvas.addEventListener('pointerup', event => {
   turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
 });
 
+canvas.addEventListener('pointercancel', () => { touchStart = null; });
 $('#again').onclick = start;
+window.addEventListener('resize', () => { if (!running) draw(1); });
 start();
 
 window.__boredSnapshot = () => ({
