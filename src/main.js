@@ -40,6 +40,7 @@ import { createLeaderboardView } from './hub/leaderboard-view.js';
 import { createAccountUI } from './hub/account-ui.js';
 import { frameBadgeHead } from './hub/frame-badges.js';
 import { initBadgeCollection } from './hub/badge-ui.js';
+import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer } from './hub/together-player.js';
@@ -1454,7 +1455,9 @@ window.addEventListener('bored:identity', () => {
   void refreshMedals(true);
 });
 void refreshMedals();
-initBadgeCollection(()=>refreshMedals(true));
+// Before a badge check, feats this browser already holds (secret endings, Prof Penguin's
+// win) become wallet claims and are pushed at once, so the server's check can see them.
+initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats()){requestCloudPush();await flushCloudPush();}}});
 initFeedback();
 initVoice();
 

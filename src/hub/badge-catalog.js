@@ -1,5 +1,6 @@
 // One shared catalog, used by the hub and injected game-frame renderer.
 // Glyphs are plain text via CSS, so name textContent stays the actual handle.
+// `hidden` (name, glyph, description) masks a badge in the picker while it is locked.
 // `manual: true` marks a badge no play can earn: an admin grants it by writing
 // the row in player_badge_collections (see the supporter migration).
 export const BADGES = Object.freeze([
@@ -13,6 +14,12 @@ export const BADGES = Object.freeze([
   {id:'mission-control',name:'Mission Control',glyph:'\u2708',color:'#4384bf',rarity:'Uncommon',description:'Publish an F-14 community mission while signed in.'},
   {id:'crowd-pleaser',name:'Crowd Pleaser',glyph:'\u2756',color:'#ad4d9d',rarity:'Epic',description:'Have five other registered players record a run on one of your tracks.'},
   {id:'pioneer',name:'Pioneer',glyph:'\u2600',color:'#d28c38',rarity:'Limited',description:'Joined Bored before November 1, 2026.'},
+  {id:'all-in',name:'All In',glyph:'\u2660',color:'#b03a3a',rarity:'Legendary',description:'Reach 16x in Double or Nothing or Double-Down.'},
+  {id:'flawless',name:'Flawless',glyph:'\u2714',color:'#6f93b8',rarity:'Legendary',description:'Clear both Story modes without a single retry.'},
+  {id:'graduate',name:'Graduate',glyph:'\u269c',color:'#c9a227',rarity:'Legendary',description:"Beat Prof Penguin's final showdown in Poké Idle."},
+  // `hidden` is what the picker shows until the badge is collected.
+  {id:'secret-keeper',name:'Behind the Curtain',glyph:'\u263e',color:'#6b4fa0',rarity:'Legendary',description:'Find both secret endings.',
+    hidden:{name:'???',glyph:'?',description:'Some tables have more than one way out.'}},
   {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Backed Bored for three months. Granted by an admin, never earned by playing.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));
