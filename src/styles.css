@@ -118,7 +118,6 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-o
 .badge{font:9px var(--mono);color:var(--red);border:1px solid currentColor;padding:2px 4px}
 .star{flex-shrink:0;cursor:pointer}
 .star[aria-pressed="true"]{color:var(--red)}
-#daily-result{display:block;width:100%;margin-top:12px;padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--rule);font:12px/1.7 var(--mono)}
 #challenge-progress{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:60;width:max-content;max-width:94%;padding:9px 14px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);font:11px/1.6 var(--mono);text-align:center;pointer-events:none}
 .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
@@ -264,24 +263,24 @@ section[id]{scroll-margin-top:20px}
 .section-note{font-size:15px;color:var(--dim)}
 .text-link,.text-button{font:11px/1.6 var(--mono);color:var(--ink)}
 .text-button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0}
-#daily{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:center;margin:26px 0 0;padding:26px;border:1px solid var(--rule);border-top:3px solid var(--red);border-left:1px solid var(--rule)}
-.daily-copy{min-width:0}
-.daily-kicker{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
-.daily-kicker .eyebrow{color:var(--red)}
-#daily-state{font:10px/1.5 var(--mono);border:1px solid var(--rule);padding:3px 6px;white-space:nowrap}
-#daily.completed #daily-state{border-color:var(--ink)}
-#daily-date{font:9px/1.8 var(--mono);color:var(--dim);margin-bottom:8px}
-#daily h2{font-family:var(--display);font-size:clamp(27px,3.3vw,36px);line-height:1.15;font-weight:400;margin:0 0 12px;text-wrap:balance}
-#daily-goal{font-size:19px;line-height:1.5;margin:0 0 10px}
+#weekly{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:center;margin:26px 0 0;padding:26px;border:1px solid var(--rule);border-top:3px solid var(--red);border-left:1px solid var(--rule)}
+.weekly-copy{min-width:0}
+.weekly-kicker{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.weekly-kicker .eyebrow{color:var(--red)}
+#weekly-state{font:10px/1.5 var(--mono);border:1px solid var(--rule);padding:3px 6px;white-space:nowrap}
+#weekly.completed #weekly-state{border-color:var(--ink)}
+#weekly-date{font:9px/1.8 var(--mono);color:var(--dim);margin-bottom:8px}
+#weekly h2{font-family:var(--display);font-size:clamp(27px,3.3vw,36px);line-height:1.15;font-weight:400;margin:0 0 12px;text-wrap:balance}
+#weekly-goal{font-size:19px;line-height:1.5;margin:0 0 10px}
 .game-meta{display:block;font:11px/1.7 var(--mono);color:var(--dim)}
-.daily-actions{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
+.weekly-actions{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
 .primary-action{background:var(--ink);color:var(--paper);border-color:var(--ink);padding:13px 18px;font-size:12px}
 .primary-action:hover{background:var(--red);border-color:var(--red)}
-#daily-status,#daily-streak{font:11px/1.7 var(--mono);color:var(--dim);margin:0}
-.daily-visual{min-width:0}
+#weekly-summary{font:11px/1.7 var(--mono);color:var(--dim);margin:0}
+.weekly-visual{min-width:0}
 .game-preview{display:block;width:100%;aspect-ratio:8/5;overflow:hidden;background:var(--thumb);border-bottom:1px solid var(--rule)}
 .game-preview img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.65)}
-.daily-visual .game-preview{border:1px solid var(--rule)}
+.weekly-visual .game-preview{border:1px solid var(--rule)}
 .preview-caption{display:block;text-align:center;margin-top:10px;font:10px/1.6 var(--mono);color:var(--dim)}
 .external-preview{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font:10px var(--mono);letter-spacing:.1em;background:var(--rule);color:var(--dim)}
 .external-mark{font:48px Georgia,serif;color:var(--ink)}
@@ -378,7 +377,7 @@ section[id]{scroll-margin-top:20px}
 dialog{margin:auto}
 @media(max-width:850px){
   .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #daily{gap:24px;padding:22px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  #weekly{gap:24px;padding:22px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .section-aside{max-width:220px}
 }
@@ -392,11 +391,11 @@ dialog{margin:auto}
   #account-state{min-width:150px}
   .masthead-bar{padding:10px 12px;gap:10px}
   .side-action{flex:1;min-width:140px}
-  #daily{grid-template-columns:minmax(0,1fr);padding:18px;gap:18px;margin-top:20px}
-  #daily h2{font-size:30px}
-  #daily-goal{font-size:18px}
-  #daily-preview{max-width:400px;margin:0 auto}
-  .daily-visual .game-preview{aspect-ratio:8/5}
+  #weekly{grid-template-columns:minmax(0,1fr);padding:18px;gap:18px;margin-top:20px}
+  #weekly h2{font-size:30px}
+  #weekly-goal{font-size:18px}
+  #weekly-preview{max-width:400px;margin:0 auto}
+  .weekly-visual .game-preview{aspect-ratio:8/5}
   .preview-caption{display:none}
   .shelf{margin-top:28px}
   .section-heading{align-items:flex-start;gap:12px;margin-bottom:14px}
@@ -777,3 +776,9 @@ html[data-reduce-motion="true"] .invite-dot::after{opacity:.6;transform:scale(1)
 .site-toast .bt-notice-actions button{border-color:transparent;color:var(--dim)}
 body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .site-toast-stack{bottom:195px}
 @media(max-width:700px){.site-toast-stack{left:12px;right:12px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 90px)}body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .site-toast-stack{bottom:calc(243px + env(safe-area-inset-bottom,0px))}}
+
+#weekly-summary{font:11px/1.5 var(--mono);color:var(--dim);margin:4px 0 0}
+#weekly-board li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule)}
+#weekly-board li strong{font-variant-numeric:tabular-nums}
+#weekly-board li[data-podium="1"]{font-weight:700}
+#weekly-history{max-width:100%;font:inherit;color:var(--ink);background:var(--paper)}

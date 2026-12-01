@@ -38,19 +38,18 @@
 :is(#recent,#favorites) .shelf-play:hover, :is(#recent,#favorites) .shelf-play:focus-visible { border-color: var(--ink); }
 :is(#recent,#favorites) .game-preview { border: 0; }
 :is(#recent,#favorites) .shelf-note { display: none; }
-#daily { grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: 12px; margin-top: 18px; padding: 12px; border-top: 1px solid var(--rule); border-left: 3px solid var(--red); align-items: center; }
-#daily .daily-visual { max-width: 88px; justify-self: stretch; }
-#daily .daily-kicker { justify-content: flex-start; gap: 6px 12px; margin: 0 0 3px; }
-#daily-state, #daily.completed #daily-state { border: 0; padding: 0; color: var(--dim); }
-#daily h2 { font-size: clamp(20px, 2vw, 25px); margin: 0 0 3px; text-wrap: initial; }
-#daily-goal { font-size: 14px; margin: 0; }
-#daily .daily-actions { margin: 0; }
-#daily .primary-action { min-height: 34px; white-space: nowrap; }
-#daily-details { min-width: 0; font: 11px/1.5 var(--mono); }
-#daily-details summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; }
-#daily-details[open] { grid-column: 2 / -1; }
-.daily-detail-content { padding: 8px 0 0; }
-#daily-streak { font-size: 10px; }
+#weekly { grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: 12px; margin-top: 18px; padding: 12px; border-top: 1px solid var(--rule); border-left: 3px solid var(--red); align-items: center; }
+#weekly .weekly-visual { max-width: 88px; justify-self: stretch; }
+#weekly .weekly-kicker { justify-content: flex-start; gap: 6px 12px; margin: 0 0 3px; }
+#weekly-state, #weekly.completed #weekly-state { border: 0; padding: 0; color: var(--dim); }
+#weekly h2 { font-size: clamp(20px, 2vw, 25px); margin: 0 0 3px; text-wrap: initial; }
+#weekly-goal { font-size: 14px; margin: 0; }
+#weekly .weekly-actions { margin: 0; }
+#weekly .primary-action { min-height: 34px; white-space: nowrap; }
+#weekly-details { min-width: 0; font: 11px/1.5 var(--mono); }
+#weekly-details summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; }
+#weekly-details[open] { grid-column: 2 / -1; }
+.weekly-detail-content { padding: 8px 0 0; }
 #library { border-top: 0; padding-top: 0; margin-top: 24px; }
 #library #game-finder { display: inline; margin: 0; padding: 0; border: 0; background: transparent; }
 #library #game-finder[hidden] { display: none; }
@@ -69,13 +68,13 @@
   #profile-label { max-width: 85px; }
   .header-tools .online-presence { position: static; }
   .header-tools .online-panel { right: 0; top: 100%; }
-  #daily { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
-  #daily .daily-visual { display: none; }
-  #daily .daily-copy { grid-column: 1 / -1; }
-  #daily-details[open] { grid-column: 1 / -1; }
-  #daily .daily-actions { justify-self: start; }
-  #daily h2 { font-size: 21px; }
-  #daily-goal { font-size: 13px; }
+  #weekly { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
+  #weekly .weekly-visual { display: none; }
+  #weekly .weekly-copy { grid-column: 1 / -1; }
+  #weekly-details[open] { grid-column: 1 / -1; }
+  #weekly .weekly-actions { justify-self: start; }
+  #weekly h2 { font-size: 21px; }
+  #weekly-goal { font-size: 13px; }
   :is(#recent,#favorites) { margin-top: 16px; }
   #library { margin-top: 20px; }
   #library .section-links { gap: 5px; }

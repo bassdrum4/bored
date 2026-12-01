@@ -59,7 +59,7 @@ let words=[],index=0,typed="",started=false,finished=false,startAt=0,endsAt=0,cl
 let keystrokes=0,correct=0,attempt=0,wpm=0,accuracy=100;
 
 function reset(fresh){
-  if(fresh)attempt++;
+  if(fresh&&!window.__boredWeekly)attempt++;
   words=shuffled(daySeed()+attempt*104729);
   index=0;typed="";started=false;finished=false;startAt=0;endsAt=0;
   keystrokes=0;correct=0;wpm=0;accuracy=100;
