@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1246,
+  "count": 1247,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,7 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"87e75039","date":"2026-11-30","author":"Daniel Lowe","subject":"Smooth Pap.io turning and trail rendering","pr":451},
   {"sha":"f6a8df51","date":"2026-11-30","author":"Daniel Lowe","subject":"Add endless territory stages to Pap.io","pr":449},
   {"sha":"df2b8595","date":"2026-11-30","author":"Daniel Lowe","subject":"Correct Bo's Favourite migration SQL header","pr":448},
   {"sha":"6e6ee7d7","date":"2026-11-30","author":"Daniel Lowe","subject":"Add animated Bo's Favourite founder name style","pr":447},
