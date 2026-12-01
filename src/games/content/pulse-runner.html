@@ -1202,12 +1202,27 @@ function cleanSave(raw) {
 }
 let save = cleanSave(null);
 try { save = cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) {}
-// Bored reads the saved best from completed endless runs only.
-window.__boredSnapshot = () => ({
-  slug: 'pulse-runner',
-  score: Number.isSafeInteger(save.endless.best) ? save.endless.best : 0,
-  finished: Number.isSafeInteger(save.endless.best) && save.endless.best > 0
-});
+// Bored scores the levels, not the endless run: the best percent reached on
+// every built-in level, added up. So one level's 100% is 100, two are 200, and
+// the whole set is 100 for each level. A level left at 40% keeps its 40.
+// Custom levels and endless have no fixed length, so they do not count.
+function levelPercent() {
+  let total = 0;
+  for (const def of LEVEL_DEFS) {
+    const held = save.prog && save.prog[def.id] ? Math.floor(Number(save.prog[def.id].best)) : 0;
+    total += Number.isFinite(held) ? Math.min(100, Math.max(0, held)) : 0;
+  }
+  return total;
+}
+window.__boredSnapshot = () => {
+  const percent = levelPercent();
+  return {
+    slug: 'pulse-runner',
+    percent,
+    score: Number.isSafeInteger(save.endless.best) ? save.endless.best : 0,
+    finished: percent > 0
+  };
+};
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); return true; } catch (e) { return false; } }
 function prog(id) { return save.prog[id] || (save.prog[id] = { best: 0, attempts: 0, done: false }); }
 // Store each newly reached displayed percentage before any death/win handling.

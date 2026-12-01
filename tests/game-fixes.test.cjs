@@ -2141,3 +2141,31 @@ test('Civ Lite: the Enormous map is offered and builds a bigger board', () => {
   for (let k = 0; k < 4; k++) r.run('G.handoff = false; endCurrentTurn()');
   assert.ok(r.run('G.turn') > 0, 'the turns went on');
 });
+
+/* ── Pulse Runner: the board is levels, not an endless run ────────────────── */
+
+test('Pulse Runner scores the best percent of every level, 100 a level', () => {
+  const html = load('src/games/content/pulse-runner.html');
+  const begin = html.indexOf('function levelPercent()');
+  const end = html.indexOf('function persist()', begin);
+  assert.ok(begin >= 0 && end > begin, 'the snapshot and its percent are extractable');
+  const LEVEL_DEFS = [{ id: 'first' }, { id: 'second' }];
+  const ctx = vm.createContext({ LEVEL_DEFS, save: { endless: { best: 0 }, prog: {} }, window: {} });
+  vm.runInContext(html.slice(begin, end), ctx);
+  const read = () => JSON.parse(JSON.stringify(ctx.window.__boredSnapshot()));
+  assert.equal(read().slug, 'pulse-runner');
+  assert.equal(read().percent, 0, 'nothing played yet');
+  assert.equal(read().finished, false, 'and nothing to capture');
+  ctx.save.prog.first = { best: 100, attempts: 1, done: true };
+  assert.equal(read().percent, 100, 'one level finished is 100');
+  ctx.save.prog.second = { best: 100, attempts: 4, done: true };
+  assert.equal(read().percent, 200, 'two levels finished are 200');
+  ctx.save.prog.second = { best: 40, attempts: 2, done: false };
+  assert.equal(read().percent, 140, 'an unfinished level keeps the percent it reached');
+  ctx.save.prog.second = { best: 250, attempts: 2, done: false };
+  assert.equal(read().percent, 200, 'no level is worth more than 100');
+  ctx.save.prog['custom-0'] = { best: 100, attempts: 1, done: true };
+  ctx.save.prog.endless = { best: 100, attempts: 1, done: true };
+  assert.equal(read().percent, 200, 'custom levels and endless stay off the board');
+  assert.equal(read().finished, true, 'and a real total is capturable');
+});

@@ -198,9 +198,9 @@
     "max_value": 999
   },
   "pulse-runner": {
-    "label": "Endless distance",
+    "label": "Level percent (100 a level)",
     "better": "high",
-    "max_value": 10000000
+    "max_value": 100000
   },
   "puzzle-box": {
     "label": "Puzzles solved in total",
