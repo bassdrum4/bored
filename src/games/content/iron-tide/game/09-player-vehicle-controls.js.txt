@@ -1,0 +1,514 @@
+// ---------- the player's ship ----------
+// W / S raise and lower the engine order, A / D steer, Shift is flank speed, X stops the engines, C swaps to a free camera.
+const helm={throttle:0,rudder:0,flank:false,aground:0};
+let player=null,camMode='ship';
+const orbit={yaw:0,pitch:.22,dist:330,idle:9};
+function hullClear(x,z,hd){
+ const c=Math.cos(hd),s=-Math.sin(hd);
+ for(const [a,b] of hullPts){if(T.height(x+c*a-s*b,z+s*a+c*b)>-2.5)return false;}
+ return true;
+}
+function pickPlayer(){
+ let best=null,bd=1e18;
+ for(const e of units)if(e.kind===UNIT.SHIP){const d=(e.x-cam.x)**2+(e.z-cam.z)**2;if(d<bd){bd=d;best=e;}}
+ if(best&&bd<6000*6000){player=best;player.kind=UNIT.PLAYER;setVehicle(vehicle||shipDefault());orbit.yaw=player.hd-Math.PI/2;orbit.dist=VS.camDist;orbit.idle=9;}
+}
+function setCamMode(m){
+ camMode=m;
+ if(m==='ship'){if(!player)pickPlayer();if(player){orbit.yaw=player.hd-Math.PI/2;orbit.idle=9;}else camMode='free';}
+}
+const foamTrail=[];let foamDist=0;
+// a move that runs into something slides along it instead of stopping dead; `hit` is the share of the move that was refused (1 = head-on, 0 = a graze)
+function slideMove(x,z,nx,nz,free){
+ if(free(nx,nz))return {x:nx,z:nz,hit:0};
+ const m=Math.hypot(nx-x,nz-z)||1;
+ if(free(nx,z))return {x:nx,z,hit:Math.abs(nz-z)/m};
+ if(free(x,nz))return {x,z:nz,hit:Math.abs(nx-x)/m};
+ return {x,z,hit:1};
+}
+// ---------- v3.9 the player's ship floats: buoyancy, weight and gravity instead of being placed on the waves ----------
+// 15 points over the hull (5 along x 3 across) each feel how deep they are under the real wave surface. Their sum lifts the ship against
+// gravity, their spread pitches and rolls it, all with momentum and damping. The draft (how deep it sits) comes from the hull's length and
+// its armour (weight); in calm water it rests exactly at its waterline. Short, light boats ride up and over each wave and can leave a crest
+// and fall back; long ships span several waves and cut through. Water only comes aboard when a wave is taller than the freeboard.
+const FLOAT_U=[-.44,-.22,0,.22,.44],FLOAT_W=[-1,0,1];
+function shipFloat(e,dt,t){
+ const L=VS.length,B=VS.beam,D=shipDraft(),F=Math.max(.6,L*.055),wt=shipWeight(e);
+ if(e.fy===undefined){e.fy=0;e.fvy=0;e.fp=0;e.fpv=0;e.fr=0;e.frv=0;}
+ const c=Math.cos(e.hd),s=-Math.sin(e.hd),h=_fh;let n=0;
+ for(const u0 of FLOAT_U)for(const w0 of FLOAT_W){const u=u0*L,w=w0*B*.42;h[n++]=waveH(e.x+c*u+s*w,e.z+s*u-c*w,t);}
+ const g=9.81,steps=Math.min(8,Math.ceil(dt/.017)),h1=dt/steps,small=L<35,lift=small?Math.min(.06,Math.max(0,e.v)/(VS.cruise||10)*.05):0;
+ let wet=0;
+ for(let k=0;k<steps;k++){
+  let sd=0,su=0,sw=0,uu=0,ww=0,m=0;
+  const tp=Math.tan(e.fp),tr=Math.tan(e.fr);
+  for(const u0 of FLOAT_U)for(const w0 of FLOAT_W){const u=u0*L,w=w0*B*.42,yk=e.fy-D+u*tp+w*tr,d=Math.max(0,Math.min(D+F,h[m]-yk));
+   sd+=d;su+=u*d;sw+=w*d;uu+=u*u;ww+=w*w;if(h[m]>yk+D+F+.15)wet++;m++;}
+  const N=15,wn=Math.sqrt(g/D);
+  e.fvy+=(g*sd/(N*D)-g*wt-2*.35*wn*e.fvy)*h1;e.fy+=e.fvy*h1;
+  e.fpv+=((g/D)*.6*((su/uu)*(N/15)+(e.trm||0))-2*.25*wn*Math.sqrt(.6)*e.fpv+(lift-e.fp)*.5)*h1;e.fp+=e.fpv*h1;
+  e.frv+=((g/D)*.4*(sw/Math.max(1e-6,ww)+(e.lst||0))-2*.12*wn*Math.sqrt(.4)*e.frv)*h1;e.fr+=e.frv*h1;
+  e.fair=sd===0;e.fp=clamp(e.fp,-.5,.5);e.fr=clamp(e.fr,-.6,.6);if(e.fy<-D-F){e.fy=-D-F;e.fvy=Math.max(0,e.fvy);}
+ }
+ e.wetT=Math.max(0,(e.wetT||0)-dt);bowSpray(e,dt,L,B,F,h);
+ if(wet>steps*2&&e.wetT<=0){e.wetT=.35;const u=(Math.random()-.3)*L*.5;shellFx.push({kind:'splash',x:e.x+c*u,y:e.fy+F,z:e.z+s*u,age:0,life:1.1,size:Math.max(2,B*.35)});}   // green water over the deck: a burst of spray
+}
+const _fh=new Float64Array(15);
+// ---------- v5.8 TT2 submarines: Space dives and surfaces ----------
+// Submerged a sub runs at 60% speed on its battery (75 s, recharging on the surface), shells and bombs cannot reach it, and only its
+// torpedoes and missiles can fire. When the battery runs flat it surfaces by itself.
+const SUB={depth:24,batt:75};
+function subTick(e,dt){
+ if(!VS||!VS.sub){e.subD=0;e.diving=false;return;}
+ e.batt=e.batt??SUB.batt;
+ if(e.diving){e.batt-=dt;if(e.batt<=0){e.batt=0;e.diving=false;toast('Battery flat - surfacing',3000);}}
+ else e.batt=Math.min(SUB.batt,e.batt+dt*.5);
+ const want=e.diving?SUB.depth:0;e.subD=(e.subD||0)+clamp(want-(e.subD||0),-2.5*dt,2*dt);
+ if(e.subD>.05){e.fy=Math.min(e.fy,-e.subD);e.fvy=0;e.fp*=Math.max(0,1-3*dt);e.fr*=Math.max(0,1-3*dt);}
+ subHud(e);
+}
+const subUnder=()=>!!(player&&VS&&VS.sub&&(player.subD||0)>6);
+const subEl=document.createElement('div');subEl.className='panel';subEl.style.cssText='position:absolute;left:50%;bottom:150px;transform:translateX(-50%);display:none;padding:7px 14px;font-size:12px;letter-spacing:.14em;border-left:3px solid #4fd8ff;pointer-events:none';
+document.getElementById('ui').append(subEl);
+function subHud(e){if(!VS||!VS.sub||game.state!=='playing'){subEl.style.display='none';return;}subEl.style.display='block';
+ const b=Math.round(e.batt/SUB.batt*100);subEl.innerHTML=`<b style="color:#4fd8ff">${(e.subD||0)>6?'SUBMERGED':e.diving?'DIVING…':'SURFACED'}</b> &nbsp;depth ${Math.round(e.subD||0)} m &nbsp;battery ${b}% &nbsp;<span class="kbd">SPACE</span> ${e.diving?'SURFACE':'DIVE'}`;}
+addEventListener('keydown',ev=>{if(ev.code==='Space'&&!ev.repeat&&player&&VS&&VS.sub&&game.state==='playing'&&!(ev.target&&/INPUT|TEXTAREA/.test(ev.target.tagName))){
+ if(!player.diving&&(player.batt??SUB.batt)<10){toast('Battery too low to dive - let it charge on the surface',2500);return;}
+ player.diving=!player.diving;toast(player.diving?'Diving - torpedoes and missiles only below the surface':'Surfacing',2000);}});
+function stepShip(dt){
+ const e=player,spOn=(keys.ShiftLeft||keys.ShiftRight);
+ const dead=engineDead();
+ if(dead)helm.throttle*=Math.max(0,1-.8*dt);                 // no fuel or a flooded engine room: the engine order falls away
+ else{
+  if(keys.KeyW||keys.ArrowUp)helm.throttle=Math.min(1,helm.throttle+.4*dt);
+  if(keys.KeyS||keys.ArrowDown)helm.throttle=Math.max(-.3,helm.throttle-.5*dt);
+  if(keys.KeyX)helm.throttle*=Math.max(0,1-4*dt);
+  burnFuel(dt,spOn&&helm.throttle>0);
+ }
+ const want=dead?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+ helm.rudder+=(want-helm.rudder)*Math.min(1,dt*(want?1.6:2.4));
+ const pw=damagePower(),hq=damageHandling();e._hc=Math.max(0,(e._hc||0)-dt);
+ const top=(helm.throttle>0?(spOn?VS.flank:VS.cruise):VS.cruise*.4)*pw*(subUnder()?.6:1),target=helm.throttle*top;
+ e.v+=Math.max(-5*dt,Math.min(3.2*dt*pw,target-e.v));
+ // turning needs way on the ship; going astern reverses the effect of the rudder
+ const way=Math.max(-1,Math.min(1,e.v/8)),turn=helm.rudder*.2*way*Math.max(.45,1-Math.abs(e.v)/90)*hq;
+ let hd=e.hd+turn*dt;
+ // leeway: momentum carries the hull outward through a turn and the water bleeds it off again
+ e.vl=Math.max(-.35*Math.abs(e.v),Math.min(.35*Math.abs(e.v),(e.vl||0)*Math.exp(-dt/2.2)+turn*e.v*.55*dt));
+ const moving=Math.abs(e.v)>.02;
+ const now=hullClear(e.x,e.z,e.hd),stuck0=playerBlocked(e.x,e.z,e.hd);
+ if((!now||hullClear(e.x,e.z,hd))&&(stuck0||!playerBlocked(e.x,e.z,hd)))e.hd=hd;   // turning into the shore or a ship is not allowed (unless we are already stuck: then anything goes)
+ const step=e.v*dt,nx=e.x+Math.cos(e.hd)*step+Math.sin(e.hd)*e.vl*dt,nz=e.z-Math.sin(e.hd)*step+Math.cos(e.hd)*e.vl*dt;
+ if(moving||Math.abs(e.vl)>.05){
+  const hitB=stuck0?null:playerBlocked(nx,nz,e.hd),wet=!now||hullClear(nx,nz,e.hd);
+  if(!hitB&&wet){e.x=nx;e.z=nz;helm.aground=Math.max(0,helm.aground-dt);}
+  else{
+   // refused: slide along the pier, ship or shore. Only the part of the speed that drives INTO it hurts.
+   const r=slideMove(e.x,e.z,nx,nz,(x,z)=>(!now||hullClear(x,z,e.hd))&&(stuck0||!playerBlocked(x,z,e.hd)));
+   e.x=r.x;e.z=r.z;
+   const imp=Math.hypot(e.v,e.vl)*r.hit;                 // one impact hurts once: a hull pressed against a pier is not hit again every frame
+   if(hitB&&imp>2&&e._hc<=0){e._hc=.6;if(hitB.kind==='unit')ramUnit(hitB,imp);damageHull(imp*(hitB.kind==='unit'?.5:.9));say(hitB.kind==='unit'?'Collision with a ship!':'You hit a structure! Hull damaged.');}
+   else if(!hitB&&imp>3&&e._hc<=0){e._hc=.6;say(game.hull>.02?'Aground! Hull damaged. Reverse the engines and steer back into deep water.':'Aground!');damageHull(imp);}
+   if(r.hit>.85){e.v*=-.2;helm.throttle=0;if(!hitB)helm.aground=1.5;}
+   else e.v*=1-.6*r.hit;
+   e.vl*=.4;
+  }
+ }
+ // the hull heels into turns and rides the swell
+ const t=performance.now()/1000,heel=-helm.rudder*Math.min(1,Math.abs(e.v)/VS.cruise)*.15*Math.sign(e.v||1);
+ const accel=e._pv===undefined?0:(e.v-e._pv)/Math.max(dt,1e-3);e._pv=e.v;e._ac=(e._ac||0)+(Math.max(-4,Math.min(4,accel))-(e._ac||0))*Math.min(1,dt*1.5);     // the bow lifts as the ship picks up speed and dips as it slows
+ e.roll+=((heel+.012*Math.sin(t*.7+e.phase))-e.roll)*Math.min(1,dt*2.2);
+ e.pitch+=((-Math.max(0,e.v)*.0006+e._ac*.011+.004*Math.sin(t*.5+e.phase))-e.pitch)*Math.min(1,dt*2);
+ // wake: foam laid down behind the stern, a bow wave on either side of the stem
+ foamDist+=Math.abs(e.v)*dt;
+ if(Math.abs(e.v)>2&&foamDist>Math.max(2.5,VS.length*.03)){
+  foamDist=0;const c=Math.cos(e.hd),s=-Math.sin(e.hd),k=Math.min(1,Math.abs(e.v)/VS.cruise),L=VS.length,Bw=VS.beam;
+  for(const side of [-1,1]){
+   foamTrail.push({x:e.x+c*-.42*L-s*side*Bw*.3,z:e.z+s*-.42*L+c*side*Bw*.3,age:0,life:16,r0:Bw*.22,r1:Bw,a:.5*k});
+   foamTrail.push({x:e.x+c*.39*L-s*side*Bw*.38,z:e.z+s*.39*L+c*side*Bw*.38,age:0,life:5,r0:Bw*.16,r1:Bw*.5,a:.45*k});
+  }
+  foamTrail.push({x:e.x+c*-.49*L,z:e.z+s*-.49*L,age:0,life:12,r0:Bw*.32,r1:Bw*1.15,a:.4*k});
+  while(foamTrail.length>260)foamTrail.shift();
+ }
+ shipFloat(e,dt,simNow);subTick(e,dt);
+}
+
+// ---------- driving a tank ----------
+// W / S drive and brake, A / D steer (a tank can turn on the spot), Shift is a burst of speed. Water, steep slopes and the giant trunks stop it.
+// the surface under (x,z) for something at height y: an overpass deck if it is up on one (v2.1), else the ground
+function surfY(x,z,y){const d=T.deckAt(x,z,y);return d!==null?d:VS&&VS.hover&&VS.type==='tank'?Math.max(T.height(x,z),0):T.height(x,z);}   // v5.7 a hover tank rides the sea surface
+function groundPose(e,dt){
+ const L=VS.length,W=VS.beam,c=Math.cos(e.hd),s=-Math.sin(e.hd);
+ const h=(a,b)=>surfY(e.x+c*a-s*b,e.z+s*a+c*b,e.y);
+ const hF=h(L*.4,0),hB=h(-L*.4,0),hP=h(0,-W*.45),hS=h(0,W*.45);
+ const k=Math.min(1,dt*10);
+ e.y+=((hF+hB+hP+hS)/4+(VS.gearH||0)+(VS.hover?1.4+Math.sin(performance.now()/650)*.18:0)-e.y)*k;   // hover tanks float 1.4 m up, bobbing gently
+ e.pitch+=(Math.atan2(hF-hB,L*.8)-e.pitch)*k;e.roll+=(Math.atan2(hP-hS,W*.9)-e.roll)*k;
+}
+function giantBlocks(x,z,r){
+ const ti=Math.floor(x/GCELL),tj=Math.floor(z/GCELL);
+ for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const g=giantAt(ti+di,tj+dj);if(!g)continue;if(g.state==='fall'||g.state==='down'){if(typeof felledBlocks==='function'&&felledBlocks(g,x,z,r))return true;continue;}if(Math.hypot(x-g.x,z-g.z)<g.trunk*.5+r)return true;}
+ return false;
+}
+function groundClear(x,z,hd,ox,oz){
+ const L=VS.length,W=VS.beam,c=Math.cos(hd),s=-Math.sin(hd);
+ if(!VS.hover)for(const [a,b] of [[0,0],[L*.5,W*.4],[L*.5,-W*.4],[-L*.5,W*.4],[-L*.5,-W*.4]])if(T.height(x+c*a-s*b,z+s*a+c*b)<-.3)return false;   // hover tanks cross water
+ if(giantBlocks(x,z,L*.5))return false;
+ const d=Math.hypot(x-ox,z-oz);
+ const dh=Math.abs(surfY(x,z,player.y)-surfY(ox,oz,player.y));return d<1e-3||dh<Math.max(.75*d,VS.type==='tank'?VS.beam*.2:0);   // v4.9 tracks climb a kerb or a step
+}
+function stepTank(dt){
+ const e=player,fl=keys.ShiftLeft||keys.ShiftRight,dead=engineDead();
+ const pw=damagePower(),hq=damageHandling();e._hc=Math.max(0,(e._hc||0)-dt);
+ // the slope under the tracks: climbing robs engine power, rolling downhill lends it speed
+ const climb=clamp(1-Math.sin(e.pitch)*2.4,.25,1.25);
+ e.trackT=Math.max(0,(e.trackT||0)-dt);e.engT=Math.max(0,(e.engT||0)-dt);
+ const top=(fl?VS.flank:VS.cruise)*pw*climb*(e.trackT>0?.25:1)*(e.engT>0?.55:1);
+ let target=dead||keys.KeyX||VS.node==='I3'?0:((keys.KeyW||keys.ArrowUp)?top:0)-((keys.KeyS||keys.ArrowDown)?top*.4:0);
+ const v0=e.v,acc=(Math.abs(target)>Math.abs(e.v)?tankAcc()*pw:7)*(Math.sin(e.pitch)>.25&&target>0?.7:1);
+ e.v+=Math.max(-acc*dt,Math.min(acc*dt,target-e.v));
+ helm.throttle=clamp(e.v/VS.cruise,-.4,1);
+ if(!dead)burnFuel(dt,fl&&e.v>VS.cruise*1.05);
+ const want=dead?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+ helm.rudder+=(want-helm.rudder)*Math.min(1,dt*6);
+ {e._acc=(e._acc||0)+((e.v-v0)/Math.max(dt,1e-3)-(e._acc||0))*Math.min(1,dt*6);if(Math.abs(helm.rudder)>.1&&Math.abs(e.v)>1)e.v*=1-Math.abs(helm.rudder)*.12*dt;   // tracks scrub speed in a turn
+ const nh=e.hd+helm.rudder*VS.turn*hq*(e.trackT>0?.4:1)*(VS.node==='I3'?0:1)*(1-.45*Math.min(1,Math.abs(e.v)/(VS.cruise*1.3)))*dt*(e.v<-.5?-1:1);if(playerBlocked(e.x,e.z,e.hd,e.y)||!playerBlocked(e.x,e.z,nh,e.y))e.hd=nh;}
+ const step=e.v*dt;
+ if(Math.abs(step)>1e-4){
+  const nx=e.x+Math.cos(e.hd)*step,nz=e.z-Math.sin(e.hd)*step;
+  const stuck0=playerBlocked(e.x,e.z,e.hd,e.y),hitB=stuck0?null:playerBlocked(nx,nz,e.hd,e.y);
+  if(!hitB&&groundClear(nx,nz,e.hd,e.x,e.z)){e.x=nx;e.z=nz;e._stk=0;}
+  else{                                                      // slide along the wall, rock or slope instead of stopping dead
+   const r=slideMove(e.x,e.z,nx,nz,(x,z)=>(stuck0||!playerBlocked(x,z,e.hd,e.y))&&groundClear(x,z,e.hd,e.x,e.z));
+   e.x=r.x;e.z=r.z;const imp=Math.abs(e.v)*r.hit;
+   if(hitB&&imp>5&&e._hc<=0){e._hc=.6;if(hitB.kind==='unit')ramUnit(hitB,imp);damageHull(imp*(hitB.kind==='unit'?.25:.5));say(hitB.kind==='unit'?'Collision!':'You hit something solid! Hull damaged.');}
+   else if(!hitB&&imp>7&&e._hc<=0&&VS.type!=='tank'){e._hc=.6;damageHull(imp*.6);say(game.hull>.02?'Heavy impact! Hull damaged.':'Wrecked!');}   // v4.9 a tank is not hurt by the ground or a road edge
+   if(VS.type==='tank'&&(keys.KeyW||keys.KeyS||keys.ArrowUp||keys.ArrowDown)){e._stk=(e._stk||0)+dt;if(e._stk>1.4){e._stk=0;const bx=-Math.cos(e.hd)*Math.sign(e.v||1)*2.5,bz=Math.sin(e.hd)*Math.sign(e.v||1)*2.5;if(!playerBlocked(e.x+bx,e.z+bz,e.hd,e.y)){e.x+=bx;e.z+=bz;e.hd+=.25*(Math.random()<.5?-1:1);}}}
+   if(r.hit>.85)e.v*=-.15;else e.v*=1-.5*r.hit;
+  }
+ }
+ tankPose(e,dt);
+}
+// ---------- flying a plane ----------
+// W / S (or Up / Down) set the throttle, the mouse flies the nose to the aim ring, A / D nudge the turn, Shift lights the afterburner, X brakes.
+// Below the stall speed the nose drops and the plane sinks. It takes off by itself once it is rolling fast enough; wings-level, gentle touchdowns are safe.
+const GRAV=9.81;
+function groundY(x,z){return Math.max(T.height(x,z),0);}
+function hitGiant(x,y,z){
+ const ti=Math.floor(x/GCELL),tj=Math.floor(z/GCELL);
+ for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const g=giantAt(ti+di,tj+dj);if(g&&g.state!=='fall'&&g.state!=='down'&&y<g.y+g.height&&Math.hypot(x-g.x,z-g.z)<g.trunk*.5+VS.radius*.2)return true;}
+ return false;
+}
+function crashPlane(severity,why){
+ const e=player;
+ game.hull=Math.max(0,game.hull-severity/(VS.hp/(HP_MUL[VS.type]||1)));
+ say(game.hull>.02?why+' Hull damaged.':why+' Wrecked! Press R for recovery.');
+ e.v*=.12;
+}
+const planeSet={t:null,warn:0};
+// ---------- v3.7 tier 6 is a game changer: every T6 has its own special ability on V, with a cooldown ----------
+const T6AB={
+ S6c:{name:'RAPID SALVOS',cd:55,dur:15,reload:.4,info:'main guns reload two and a half times as fast'},
+ S6b:{name:'CARRIER AIR STRIKE',cd:50,strike:{n:10,spread:75,h:520,vy:-40,dmg:320,rad:70,over:2.2},info:'your air wing bombs the point you are aiming at'},
+ S6a:{name:'MISSILE SALVO',cd:45,strike:{n:14,spread:55,h:200,vy:-170,dmg:260,rad:55,over:1.4},info:'fourteen missiles on the point you are aiming at'},
+ S6d:{name:'FIRE CONTROL',cd:50,dur:20,reload:.45,armor:.7,info:'faster reloads and better armour for 20 s'},
+ S7:{name:'FLAGSHIP COMMAND',cd:60,dur:15,reload:.45,armor:.5,strike:{n:12,spread:70,h:300,vy:-120,dmg:320,rad:65,over:2},info:'a missile and air strike on your aim point, fast reloads and half damage for 15 s'},
+ L6a:{name:'FORTRESS MODE',cd:55,dur:12,armor:.3,info:'take a third of the damage for 12 s'},
+ L6b:{name:'EARTHSHAKER',cd:40,ring:{n:8,r:45,dmg:300,rad:65},info:'a shockwave that wrecks everything around you'},
+ L7:{name:'TITAN STRIKE',cd:50,dur:12,armor:.3,ring:{n:10,r:110,dmg:420,rad:90},info:'a huge shockwave, and a third of the damage for 12 s'},
+ A6a:{name:'GHOST RUN',cd:45,dur:10,armor:.25,speed:1.4,info:'afterburner and countermeasures: fast and almost untouchable'},
+ A6b:{name:'CARPET BOMBING',cd:60,carpet:{n:12,over:2.6,dmg:340,rad:80},info:'a long line of heavy bombs along your path'},
+ A7:{name:'SKY FORTRESS',cd:60,dur:15,armor:.4,carpet:{n:16,over:3,dmg:380,rad:90},info:'a carpet of bombs below you and heavy armour for 15 s'}};
+const t6={on:0,cd:0,k:null,lastHull:null,queue:[]};
+const t6Def=()=>VS&&VS.node&&T6AB[VS.node]?T6AB[VS.node]:null;
+const t6Buff=key=>{const d=t6Def();return d&&t6.on>0&&d[key]!=null?d[key]:1;};
+function t6Bomb(x,z,h,vy,dmg,rad){spawnProj({kind:'bomb',hd:0,heavy:true,x,y:h,z,vx:0,vy,vz:0,dmg,rad,life:40,g:9.81,size:1.9,speed:Math.abs(vy),maxSpeed:1e9,acc:0});}
+function t6Use(){
+ const d=t6Def();if(!d||game.state!=='playing')return;
+ if(t6.cd>0){toast(d.name+' ready in '+Math.ceil(t6.cd)+' s',1500);return;}
+ t6.cd=d.cd;if(d.dur)t6.on=d.dur;
+ if(d.strike){const a=aimPoint(),S=d.strike;if(a.sky||Math.hypot(a[0]-player.x,a[2]-player.z)>4000){toast('Aim at the ground or a target within 4 km',2200);t6.cd=0;return;}
+  if((VS.node==='S6b'||VS.node==='S7')&&WING)wingStrike(a[0],a[2],S.dmg,S.rad);
+  if(VS.node!=='S6b')for(let i=0;i<S.n;i++){const r=Math.sqrt(Math.random())*S.spread,an=Math.random()*6.283,x=a[0]+Math.cos(an)*r,z=a[2]+Math.sin(an)*r;
+   t6.queue.push({t:i/S.n*S.over,f:()=>{const k=(Math.random()-.5)*VS.length*.5,sx=player.x+Math.cos(player.hd)*k,sz=player.z-Math.sin(player.hd)*k,sy=(player.y||0)+12;
+    shellFx.push({kind:'blast',x:sx,y:sy,z:sz,age:0,life:.4,size:8},{kind:'smoke',x:sx,y:sy,z:sz,age:0,life:3,size:7});
+    spawnProj({kind:'missile',x:sx,y:sy,z:sz,vx:0,vy:110,vz:0,dmg:S.dmg,rad:S.rad,life:40,size:3,speed:110,maxSpeed:320,acc:90,turn:1.5,tgt:null,boost:0,ap:[x,Math.max(groundY(x,z),0),z],pl:false,seekT:1e9,smokeT:0});}});}}
+ if(d.ring){const R=d.ring;for(let i=0;i<R.n;i++){const an=i/R.n*6.283;for(const rr of [R.r+VS.length*.45]){const x=player.x+Math.cos(an)*rr,z=player.z+Math.sin(an)*rr;t6.queue.push({t:i*.06,f:()=>{const gy=groundY(x,z);explode({kind:'shock',rad:R.rad,dmg:R.dmg,vx:0,vy:0,vz:0},x,Math.max(gy,0),z,gy>.3);}});}}camShake(.8);}
+ if(d.carpet){const C=d.carpet;for(let i=0;i<C.n;i++)t6.queue.push({t:i/C.n*C.over,f:()=>t6Bomb(player.x,player.z,player.y-4,-5,C.dmg,C.rad)});}
+ toast(d.name+'  ·  '+d.info,3200);if(typeof sfx==='function')try{sfx('alarm')}catch(e){}
+}
+addEventListener('keydown',e=>{if(e.code==='KeyT'&&!game.debug&&!e.repeat&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))t6Use();});
+function t6Tick(dt){
+ const d=t6Def(),el=document.getElementById('t6ab');
+ if(!d||game.state!=='playing'){if(el)el.style.display='none';t6.lastHull=null;return;}
+ if(t6.cd>0)t6.cd-=dt;if(t6.on>0)t6.on-=dt;
+ for(let i=t6.queue.length-1;i>=0;i--){const q=t6.queue[i];if((q.t-=dt)<=0){t6.queue.splice(i,1);try{q.f();}catch(e){}}}
+ // damage reduction works on whatever hurt you this frame
+ const ar=t6Buff('armor');if(t6.lastHull!=null&&ar<1&&game.hull<t6.lastHull&&game.hull>0)game.hull=t6.lastHull-(t6.lastHull-game.hull)*ar;
+ t6.lastHull=game.hull;
+ if(el){el.style.display='block';el.classList.toggle('rdy',t6.cd<=0);el.classList.toggle('act',t6.on>0);
+  el.innerHTML=`<span class="kbd">T</span> ${d.name}<small>${t6.on>0?'ACTIVE '+Math.ceil(t6.on)+' s':t6.cd>0?'READY IN '+Math.ceil(t6.cd)+' s':'READY'}</small>`;}
+}
+addEventListener('keydown',e=>{if(typeof VS==='undefined'||!VS||VS.type!=='plane'||game.state!=='playing'||(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))return;const k={Digit1:.25,Digit2:.5,Digit3:.75,Digit4:1}[e.code];if(k!=null){planeSet.t=k;toast('Throttle '+Math.round(k*100)+'%  ·  about '+Math.round(k*VS.cruise*1.05*3.6)+' km/h',1400);}});   // v3.7 speed presets
+function stepPlane(dt){
+ const e=player,dead=engineDead(),boost=(keys.ShiftLeft||keys.ShiftRight)&&!dead&&helm.throttle>.5,st=VS.stall,pw=damagePower(),ag=VS.agility*damageHandling();
+ // throttle
+ if(dead)helm.throttle*=Math.max(0,1-.8*dt);
+ else{
+  if(keys.ArrowUp||keys.KeyW)helm.throttle=Math.min(1,helm.throttle+.5*dt);
+  if(keys.ArrowDown||keys.KeyS)helm.throttle=Math.max(0,helm.throttle-.6*dt);
+  if(keys.KeyX&&e.gnd)helm.throttle=Math.max(0,helm.throttle-1.6*dt);
+  if(planeSet.t!=null){helm.throttle+=(planeSet.t-helm.throttle)*Math.min(1,dt*3);if(Math.abs(planeSet.t-helm.throttle)<.01||keys.KeyW||keys.KeyS||keys.ArrowUp||keys.ArrowDown)planeSet.t=null;}   // v3.7 speed presets (1-4)
+  // v3.7 flying made easier: below a safe speed the engine opens up by itself (unless you are holding it back to land),
+  // the nose will not pull past a stall, and close to the ground in a dive it pulls you out
+  planeSet.warn=0;if(!e.gnd){const agl0=e.y-groundY(e.x,e.z)-VS.gearH;
+   if(e.v<st*1.2&&!(keys.KeyS||keys.ArrowDown)&&agl0>25){helm.throttle=Math.max(helm.throttle,.85);planeSet.warn=1;}
+   if(agl0<70&&e.pitch<-.12&&helm.throttle>.3){planeAim.pitch=Math.max(planeAim.pitch,.12);planeSet.warn=2;}}
+  burnFuel(dt,boost);
+ }
+ const ap=planeAutopilot(e,dt);if(!e.gnd&&e.v<st*1.15&&ap.pi>0)ap.pi*=Math.max(0,(e.v-st*.95)/(st*.2));   // v3.7 no pulling the nose up into a stall
+ const pi=dead?0:ap.pi,ri=dead?0:ap.ri;
+ pa.pi_t=pi;pa.ri_t=ri;
+ helm.rudder+=(ri-helm.rudder)*Math.min(1,dt*4);
+ // speed: thrust pulls the airspeed towards a target, climbing and diving trade it for height
+ const vt=dead?0:helm.throttle*(boost?VS.flank:VS.cruise*1.05)*pw*t6Buff('speed'),acc=(e.gnd?(boost?26:18):22)*pw;
+ e.v+=Math.max(-acc*.55*dt,Math.min(acc*dt,vt-e.v));
+ if(e.gnd&&keys.KeyX)e.v=Math.max(0,e.v-30*dt);
+ else if(e.gnd&&helm.throttle<.02)e.v=Math.max(0,e.v-5*dt);
+ if(!e.gnd)e.v-=Math.sin(e.pitch)*GRAV*.8*dt;
+ e.v=Math.max(0,e.v);
+ const gp0=Math.atan2(T.height(e.x+Math.cos(e.hd)*24,e.z-Math.sin(e.hd)*24)-T.height(e.x,e.z),24);   // slope of the ground ahead
+ let vy=0;
+ if(e.gnd){
+  // wheels on the ground: steer with the bank keys, rotate for take-off once there is flying speed
+  e.hd-=ri*dt*Math.min(1,e.v/8)*1.0*(1-.7*Math.min(1,e.v/st));
+  e.roll+=(0-e.roll)*Math.min(1,dt*6);
+  const rot=e.v>=st*.92?.13+Math.max(0,pi)*.45:0;
+  e.pitch+=(Math.max(gp0,0)*.5+rot-e.pitch)*Math.min(1,dt*4);
+  if(e.v>=st&&e.pitch>.09)vy=Math.sin(e.pitch)*e.v;                                  // rotated at flying speed: the wheels leave the runway
+ }else{
+  const auth=Math.min(1.4,e.v/st),sf=Math.max(0,Math.min(1,(st-e.v)/(st*.4)));        // control authority and how far below the stall we are
+  e.roll+=(ri*1.15*Math.min(1,auth)-e.roll)*Math.min(1,dt*6.5*ag*(ri?1:.9));
+  if(pi)e.pitch+=pi*ag*2.7*Math.min(1,auth)*dt;
+  else e.pitch+=(0-e.pitch)*Math.min(1,dt*.3);
+  e.pitch-=(1-Math.cos(e.roll))*.7*Math.min(1,auth)*dt+sf*1.0*dt;                       // a banked wing loses lift; a stalled one drops its nose
+  e.pitch=clamp(e.pitch,-1.2,1.2);
+  e.hd-=GRAV*Math.tan(e.roll)/Math.max(e.v,35)*(5.2+ag*1.0)*dt;airFeel(e,dt,pi,st);
+  vy=Math.sin(e.pitch)*e.v-sf*55;
+ }
+ const hv=Math.cos(e.pitch)*e.v,wasAir=!e.gnd;
+ {const nx=e.x+Math.cos(e.hd)*hv*dt,nz=e.z-Math.sin(e.hd)*hv*dt,ny=e.y+vy*dt;
+  if(planeBlocked(nx,ny,nz,e.hd)&&!planeBlocked(e.x,e.y,e.z,e.hd)){crashPlane(.5+.9*Math.min(1,e.v/VS.cruise),'You hit a building!');e.v=0;if(!e.gnd)e.pitch=Math.max(e.pitch,0)-.1;}
+  else{e.x=nx;e.z=nz;e.y=ny;}}
+ // the ground: wheels down gently is a landing, anything else is a crash
+ const gh=groundY(e.x,e.z)+VS.gearH,water=T.height(e.x,e.z)<-.5;
+ if(e.y<=gh){
+  if(wasAir){
+   const into=Math.atan2(vy,Math.max(1,hv))-gp0,hard=-vy>16||into<-.38||Math.abs(e.roll)>.55||e.v>VS.cruise*1.45;   // v3.7 more forgiving landings
+   if(water){game.hull=0;say('Ditched in the sea! Press R for recovery.');e.v=0;}
+   else if(hard)crashPlane(.22+.7*Math.min(1,e.v/VS.cruise),'Crash landing!');
+   e.pitch=Math.max(gp0,0);e.roll=0;
+  }
+  e.y=gh;e.gnd=true;
+ }else if(e.gnd&&e.y>gh+.15)e.gnd=false;
+ if(hitGiant(e.x,e.y,e.z)){crashPlane(1.5,'You hit a giant trunk!');e.x-=Math.cos(e.hd)*30;e.z+=Math.sin(e.hd)*30;e.v=0;}
+}
+function stepPlayer(dt){
+ if(ride&&rideStep(dt))return;                                   // v2.8: aboard a transport or the mothership
+ if(VS.type==='tank')stepTank(dt);else if(VS.type==='plane')stepPlane(dt);else stepShip(dt);
+}
+
+const camAim={e:null,yaw:0,pitch:0};
+let camYs=0;
+function chaseCamera(dt){
+ const e=player;
+ orbit.idle+=dt;
+ const planeCam=VS.type==='plane'&&game.state==='playing'&&!window.__cine;   // __cine: a free orbit around a plane (for filming)
+ if(planeCam){
+  // the camera looks exactly where the ring points; the plane sits a little below the centre and flies towards it
+  const have=planeAim.init===e,ty=have?planeAim.yaw:e.hd,tp=have?planeAim.pitch:Math.max(0,e.pitch||0);
+  if(camAim.e!==e){camAim.e=e;camAim.yaw=ty;camAim.pitch=tp;}
+  const k=Math.min(1,dt*20);camAim.yaw+=wrapPi(ty-camAim.yaw)*k;camAim.pitch+=(tp-camAim.pitch)*k;
+  orbit.yaw=camAim.yaw-Math.PI/2;orbit.pitch=-camAim.pitch;
+ }
+ else if(opts.follow&&orbit.idle>2.5&&Math.abs(e.v)>1.5){orbit.yaw+=wrapPi(e.hd-Math.PI/2-orbit.yaw)*Math.min(1,dt*(.6+Math.abs(e.v)/30));}
+ // the wheel sets a zoom target and the camera glides to it; if anything else moved the camera distance meanwhile, that wins
+ if(orbit.zt!=null){
+  if(orbit.dist!==orbit.zLast)orbit.zt=null;
+  else{orbit.dist+=(orbit.zt-orbit.dist)*Math.min(1,dt*9);if(Math.abs(orbit.zt-orbit.dist)<.02*orbit.zt)orbit.dist=orbit.zt;orbit.zLast=orbit.dist;if(orbit.dist===orbit.zt)orbit.zt=null;}
+ }
+ // looking up (pitch below zero) the camera does not swing under the vehicle: it stays near turret height and closes in, and only the view tilts
+ // the camera's height follows a smoothed copy of the vehicle's (v1.9): a tank's bumps and a ship's settling no longer jolt the whole view
+ const ty0=e.y+VS.camH;if(planeCam||Math.abs(ty0-camYs)>25||!(dt>0))camYs=ty0;else camYs+=(ty0-camYs)*Math.min(1,dt*7);
+ const up=!planeCam&&orbit.pitch<0,cp=up?Math.max(.45,Math.cos(orbit.pitch)):Math.cos(orbit.pitch),tx=e.x,tz=e.z,ty=camYs;
+ cam.x=tx+Math.sin(orbit.yaw)*cp*orbit.dist;cam.z=tz+Math.cos(orbit.yaw)*cp*orbit.dist;cam.y=ty+(up?Math.sin(orbit.pitch)*VS.camH*.4:Math.sin(orbit.pitch)*orbit.dist)+(planeCam?orbit.dist*.2:0);
+ cam.yaw=orbit.yaw;cam.pitch=-orbit.pitch;
+ if(game.state==='garage')garageCameraPan();
+ if(VS.type!=='ship')cam.y=Math.max(cam.y,groundY(cam.x,cam.z)+3);
+ if(VS.type==='tank'){tankSightCam(e,dt);tankTrail(e,dt);}
+ if(VS.type==='ship'){shipCamClear(e);tankSightCam(e,dt);}          // the camera stays above the ground
+ applyShake(dt);
+}
+
+// ---- frame update: garrisons, ambient motion and the instance lists to draw ----
+const unitList=[[],[],[],[],[],[],[],[],[],[],[]];
+function emit(kind,x,y,z,heading,pitch,walk,phase,scale){if(kind===UNIT.SOLDIER)scale*=1.22;   // v3.6: soldiers a little bigger, easier to see
+ if(kind===UNIT.BOATAI&&UNIT.BOATV!==undefined){const v=((Math.round(phase)-1)%4+4)%4;if(v)kind=UNIT.BOATV+v-1;}   // v3.7 each side has its own small-boat design
+ unitList[kind].push(x-cam.x,y,z-cam.z,heading,pitch,walk,phase,scale);if(kind===UNIT.TANKAI&&UNIT.TANKTUR!==undefined)emitTankTurret(x,y,z,heading,pitch,phase,scale);}   // v2.7: AI tanks carry a turret that turns
+const strHash=s=>{let h=7;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h|0;};
+function updateUnits(t,dt){
+ for(const p of portNear)if(!garrisoned.has(p.id)){garrisoned.add(p.id);garrison(p);}
+ if(!player&&camMode==='ship'&&units.length&&!params.has('x')&&!params.has('free'))pickPlayer();
+ for(const L of unitList)L.length=0;
+ if(player&&VS){animateParts(t,dt);updateShells(dt);updateFoes(t,dt);updateForts(t,dt);careerStep(dt);updateWeapons(dt);updatePlaneAim();bfTick(dt);}
+ for(const e of units){
+  const d=Math.hypot(e.x-cam.x,e.z-cam.z);
+  if(e.ai)continue;                                                       // combat AI draws itself (updateAI)
+  if(d>UNIT_DRAW_R[e.kind]+200)continue;
+  if(e.kind===UNIT.PLAYER){
+   if(ride&&ride.kind==='air'&&ride.phase==='fly')continue;          // inside the transport's hold
+   if(VS.type==='ship'){if(e.fy===undefined)shipFloat(e,0,t);emit(UNIT.PLAYER,e.x,e.y+e.fy,e.z,e.hd,e.pitch+e.fp,e.roll+e.fr,0,1);}   // v3.9 where the buoyancy has the ship
+   else emit(UNIT.PLAYER,e.x,e.y,e.z,e.hd,e.pitch,e.roll,0,1);
+  }else if(e.kind===UNIT.SHIP){
+   const rp=ridePose(e.x,e.z,e.hd,t,185);
+   const sk=e.sinkT||0;emit(0,e.x,e.y+rp.y-sk*sk*.3,e.z,e.hd,rp.pitch+Math.min(.55,sk*.05),rp.roll+Math.min(.95,sk*.09),0,1);
+  }else emit(e.kind,e.x,e.y+(e.kind===UNIT.SOLDIER?0:.08),e.z,e.hd,e.pitch,0,e.phase,1);
+ }
+ emitShells();emitProj();emitFoes();if(typeof emitDecals==='function')emitDecals();if(typeof emitWoods==='function')emitWoods();
+ for(let i=foamTrail.length-1;i>=0;i--){
+  const f=foamTrail[i];f.age+=dt;if(f.age>f.life){foamTrail.splice(i,1);continue;}
+  const k=f.age/f.life;
+  emit(UNIT.FOAM,f.x,waveH(f.x,f.z,t)+.5,f.z,0,0,f.a*(1-k)*Math.min(1,f.age*2),0,f.r0+(f.r1-f.r0)*Math.sqrt(k));
+ }
+ // supply convoys: long columns on the major supply lines between bases, a truck or two on the town roads (see "supply lines")
+ convoyLive.length=0;
+ for(const info of roadRoutes.values()){
+  const b=info.bb,R=UNIT_DRAW_R[1];
+  if(cam.x<b[0]-R||cam.x>b[2]+R||cam.z<b[1]-R||cam.z>b[3]+R)continue;
+  const major=info.id[0]!=='T',L=info.len,h0=strHash(info.id),nConv=Math.max(1,Math.floor(L/(major?1300:1700)));
+  for(let c=0;c<nConv;c++){
+   const hh=hsh(h0,c,31),spd=major?9+hsh(h0,c,32)*3:10+hsh(h0,c,32)*5,count=major?6+Math.floor(hsh(h0,c,33)*4):1+Math.floor(hsh(h0,c,33)*2.2),gap=major?21:17;
+   for(let i=0;i<count;i++){
+    const raw=hh*2*L+spd*t-i*gap,cyc=Math.floor(raw/(2*L)),u=((raw%(2*L))+2*L)%(2*L),fwd=u<L,s=fwd?u:2*L-u;
+    const key=info.id+'|'+c+'|'+i+'|'+cyc;if(convoyDead.has(key))continue;
+    let lo=0,hi=info.dist.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(info.dist[m]<=s)lo=m;else hi=m;}
+    const a=info.pts[lo],bb=info.pts[hi],sl=info.dist[hi]-info.dist[lo]||1,f=(s-info.dist[lo])/sl;
+    let tx=(bb[0]-a[0])/sl,tz=(bb[1]-a[1])/sl;if(!fwd){tx=-tx;tz=-tz;}
+    const x=a[0]+(bb[0]-a[0])*f-tz*2.3,z=a[1]+(bb[1]-a[1])*f+tx*2.3;
+    if(Math.hypot(x-cam.x,z-cam.z)>R)continue;
+    if(Math.hypot(x-cam.x,z-cam.z)<900&&shellStructHit(x,Math.max(T.height(x,z),0)+2,z))continue;   // v3.7 a road that clips a building: the truck is held up behind it, not driven through it
+    const kind=major?(i===0?UNIT.JEEP:(i===1||i===count-1)?UNIT.APC:UNIT.TRUCK):(i===0&&hh>.6?UNIT.JEEP:UNIT.TRUCK);
+    const y=Math.max(T.height(x,z),0)+.12,y2=Math.max(T.height(x+tx*3,z+tz*3),0)+.12,hd=headingOf(tx,tz);
+    emit(kind,x,y,z,hd,Math.atan2(y2-y,3),0,0,1);
+    if(Math.hypot(x-cam.x,z-cam.z)<2500)convoyLive.push({x,y,z,hd,kind,key,fid:factionAt(x,z).id});
+   }
+  }
+ }
+ updateLife(t,dt);updateAI(t,dt);updateWar(t,dt);updateBaseLife(t);emitCheckpoints(t);updateWorldWar(t,dt);updateTraffic(t,dt);salvTick(t,dt);
+}
+// per-kind drawing rules, worked out once per kind: the cull radius, whether the walking slot carries a roll angle (ships, vehicles, props),
+// whether the surface gets plating and reflections, and an optional low-detail stand-in drawn past lodD metres (see "distance detail")
+const unitFlags=[],lodKinds=[];
+function kindFlags(k){
+ let f=unitFlags[k];if(f)return f;
+ const life=(k>=UNIT.GULL&&k<=UNIT.SAIL)||k===UNIT.DUST||k===UNIT.SMOKE||k===UNIT.PINE||k===UNIT.BROAD||k===UNIT.SPRUCE||k===UNIT.BIRCH||k===UNIT.BUSH,prop=k>=UNIT.CRATE&&k!==UNIT.DECAL;   // wildlife and pleasure boats bank and heel, but get no warship plating
+ f={rad:k===UNIT.SHIP||k===UNIT.ENEMY?130:k===UNIT.FOAM?40:k>=UNIT.SHELL?90:12,
+  roll:k===UNIT.SHIP||k===UNIT.PLAYER||k===UNIT.ENEMY||prop?1:0,
+  det:!life&&(k<=UNIT.APC||k===UNIT.PLAYER||k===UNIT.ENEMY||prop)?1:0,lod:-1,lodD:0};
+ return unitFlags[k]=f;
+}
+function vTypeOfKind(k){
+ if(k===UNIT.PLAYER)return VS?(VS.type==='ship'?1:VS.type==='tank'?2:3):0;
+ if(k===UNIT.SHIP||k===UNIT.ENEMY||k===UNIT.BOATAI||(UNIT.BOATV!==undefined&&k>=UNIT.BOATV&&k<UNIT.BOATV+3))return 1;
+ if(k===UNIT.JEEP||k===UNIT.TRUCK||k===UNIT.APC||k===UNIT.TANKAI||k===UNIT.TANKTUR||k===UNIT.BATT||k===UNIT.BATT_TUR||k===UNIT.BATT_GUN)return 2;
+ if(k===UNIT.PLANEAI||k===UNIT.HELI||k===UNIT.TRANSPORT)return 3;
+ return 0;
+}
+function drawUnitKinds(planes,vp,common,stats,kinds,noLod){
+ gl.useProgram(progUnit.p);common(progUnit);setU(progUnit,'uVP',vp);setU(progUnit,'uOrigRel',[0,0]);
+ const dScale=opts.detail||1;
+ for(const k of kinds){
+  const L=unitList[k],n=L.length/UNIT_FLOATS;if(!n)continue;
+  const F=kindFlags(k),R=UNIT_DRAW_R[k],R2=R*R,rad=k===UNIT.PLAYER?playerRadius:F.rad;
+  const lo=F.lod,lodD2=lo>=0?(F.lodD*dScale)**2:Infinity,LL=lo>=0?unitList[lo]:null;
+  let kept=0;if(unitData[k].length<L.length)unitData[k]=new Float32Array(L.length*2);
+  const out=unitData[k];
+  for(let i=0;i<n;i++){
+   const o=i*UNIT_FLOATS,x=L[o],y=L[o+1]-cam.y,z=L[o+2],d2=x*x+z*z;
+   if(d2>R2)continue;
+   if(noLod){const sx=x-SH.cx,sz=z-SH.cz;if(sx*sx+sz*sz>SH.R2)continue;}   // v5.8 the shadow pass only draws what can shade the shadowed square
+   if(d2>lodD2){if(!noLod)for(let c=0;c<UNIT_FLOATS;c++)LL.push(L[o+c]);continue;}      // far away: hand it to the low-detail kind, drawn later
+   if(!visible(planes,x,y,z,rad))continue;
+   for(let c=0;c<UNIT_FLOATS;c++)out[kept*UNIT_FLOATS+c]=L[o+c];kept++;
+  }
+  if(!kept)continue;
+  setU(progUnit,'uRoll',F.roll);setU(progUnit,'uSoft',k===UNIT.DUST||k===UNIT.SMOKE||k===UNIT.SPRAY?1:k===UNIT.BLAST?2:0);setU(progUnit,'uDet',F.det);setU(progUnit,'uMatte',PLANT_K.has(k)?1:0);setU(progUnit,'uVType',vTypeOfKind(k));setU(progUnit,'uDmg',k===UNIT.PLAYER&&game.state!=='garage'?Math.max(0,Math.min(1,1-game.hull)):0);
+  if(k===UNIT.PLAYER)setPartUniforms();
+  {const ai=(AI_U&&(k===UNIT.TANKAI?AI_U.H:k===UNIT.TANKTUR?AI_U.T:null))||KIND_AIU.get(k)||null;setU(progUnit,'uAI',ai?1:0);if(ai){gl.uniform4fv(progUnit.u.uPA,ai[0]);gl.uniform4fv(progUnit.u.uPB,ai[1]);gl.uniform4fv(progUnit.u.uPC,ai[2]);}}
+  gl.bindBuffer(gl.ARRAY_BUFFER,unitBuf[k]);gl.bufferData(gl.ARRAY_BUFFER,out.subarray(0,kept*UNIT_FLOATS),gl.STREAM_DRAW);
+  gl.bindVertexArray(unitVAO[k]);gl.drawArraysInstanced(gl.TRIANGLES,0,unitMesh[k].nV,kept);
+  stats.tris+=kept*unitMesh[k].nV/3;if(k<UNIT.FOAM)stats.units+=kept;
+ }
+ gl.bindVertexArray(null);
+}
+// every solid kind in draw order; later sections register theirs in extraDrawKinds, and the low-detail stand-ins go last
+let solidKinds=null;
+const drawUnits=(planes,vp,common,stats)=>drawUnitKinds(planes,vp,common,stats,solidKinds||(solidKinds=[0,1,2,3,4,UNIT.PLAYER,UNIT.ENEMY,UNIT.SHELL,UNIT.SPLASH,UNIT.CRATE,UNIT.BALL,UNIT.SCRAP,UNIT.MISSILE,UNIT.ROCKET,UNIT.GULL,UNIT.DOLPHIN,UNIT.SAIL,UNIT.BOMB,UNIT.TANKAI,UNIT.PLANEAI,UNIT.BOATAI,UNIT.BATT,UNIT.BATT_TUR,UNIT.BATT_GUN,UNIT.BUOY,UNIT.TORP,...extraDrawKinds,...lodKinds]));
+// the wake is translucent and has to be drawn after the water it floats on
+function drawFoam(planes,vp,common,stats){
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+ drawUnitKinds(planes,vp,common,stats,[UNIT.FOAM,UNIT.DECAL,UNIT.SMOKE,UNIT.DUST,UNIT.BLAST,...(UNIT.SPRAY!==undefined?[UNIT.SPRAY]:[])]);
+ gl.depthMask(true);gl.disable(gl.BLEND);
+}
+
+// ---------- flying with the mouse: the plane turns towards where the cursor points ----------
+// The mouse moves an aim direction (yaw and pitch) that the autopilot flies towards, rolling into the turn and pulling or pushing the nose.
+// A ring on screen shows where you are aiming, a small dot shows where the nose points. A / D nudge the aim sideways; W / S are the throttle.
+const planeAim={yaw:0,pitch:0,init:null};
+const aimRing=document.createElement('div'),noseDot=document.createElement('div');
+aimRing.style.cssText='position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,200,110,.9);border-radius:50%;display:none;box-shadow:0 0 8px rgba(0,0,0,.6);pointer-events:none';
+aimRing.innerHTML='<i style="position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#ffc86e;border-radius:50%"></i>';
+noseDot.style.cssText='position:absolute;left:0;top:0;width:10px;height:10px;margin:-5px 0 0 -5px;border:1.5px solid rgba(255,255,255,.85);border-radius:50%;display:none;pointer-events:none';
+// v5.4 the lead marker: where to put the guns so the bullets meet the enemy the nose is closest to (aircraft, ships and tanks within 2.5 km)
+const leadMk=document.createElement('div');
+leadMk.style.cssText='position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #ff5d4d;transform:rotate(45deg);display:none;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.7)';
+const leadLine=document.createElement('div');leadLine.style.cssText='position:absolute;left:0;top:0;height:1px;background:rgba(255,93,77,.55);transform-origin:0 50%;display:none;pointer-events:none';
+const leadTag=document.createElement('div');leadTag.style.cssText='position:absolute;left:0;top:0;font:600 11px/1 inherit;font-family:inherit;letter-spacing:.12em;color:#ff8a7d;text-shadow:0 1px 3px #000;display:none;pointer-events:none';
+document.getElementById('ui').append(aimRing,noseDot,leadLine,leadMk,leadTag);
+const planeFlying=()=>camMode==='ship'&&player&&VS&&VS.type==='plane'&&game.state==='playing';
+function planeAimMove(dx,dy){
+ planeAim.yaw-=dx*.0038;planeAim.pitch=clamp(planeAim.pitch-dy*.0038,-1.15,1.15);
+}
+// the autopilot: returns the pitch and roll commands (each -1 to 1) that steer the nose to the aim direction
+function planeAutopilot(e,dt){
+ if(planeAim.init!==e){planeAim.init=e;planeAim.yaw=e.hd;planeAim.pitch=Math.max(0,e.pitch||0);}
+ const nudge=((keys.KeyA||keys.ArrowLeft)?1:0)-((keys.KeyD||keys.ArrowRight)?1:0);
+ planeAim.yaw+=nudge*dt*1.2;
+ planeAim.yaw=e.hd+clamp(wrapPi(planeAim.yaw-e.hd),-1.7,1.7);
+ const eh=wrapPi(planeAim.yaw-e.hd),ep=planeAim.pitch-e.pitch;
+ return {pi:clamp(ep*8,-1,1),ri:clamp(-eh*5.8,-1,1)};   // v3.8 snappier: the plane follows the ring with less lag
+}
+function updatePlaneAim(){
+ const on=planeFlying();
+ if(!on){aimRing.style.display='none';noseDot.style.display='none';leadMk.style.display=leadLine.style.display=leadTag.style.display='none';return;}
+ {const e=player,np=Math.cos(e.pitch||0),f=[Math.cos(e.hd)*np,Math.sin(e.pitch||0),-Math.sin(e.hd)*np];let best=null,bs=-1;
+  const consider=t=>{if(!t||t.dead)return;const ty=t.y!==undefined?t.y:0,dx=t.x-e.x,dy=ty-e.y,dz=t.z-e.z,d=Math.hypot(dx,dy,dz);if(d<40||d>2500)return;
+   const c=(dx*f[0]+dy*f[1]+dz*f[2])/d;if(c>.82&&c>bs){bs=c;best=t;}};
+  for(const a of air)if(!a.wing&&playerIsFoeOf(a.fid))consider(a);
+  for(const s of foes)if(foeHostile(s))consider(s);
+  for(const k of armour)if(playerIsFoeOf(k.fid))consider(k);
+  if(best){const P=leadSolve(e.x,e.y,e.z,best,gunSpeed()+(e.v||0),0),sp=toScreen(P.x,P.y,P.z),st=toScreen(best.x,best.y!==undefined?best.y:0,best.z);
+   if(sp){leadMk.style.display='block';leadMk.style.left=sp[0]+'px';leadMk.style.top=sp[1]+'px';
+    leadTag.style.display='block';leadTag.style.left=(sp[0]+16)+'px';leadTag.style.top=(sp[1]-5)+'px';leadTag.textContent=Math.round(Math.hypot(best.x-e.x,(best.y||0)-e.y,best.z-e.z))+' M';
+    if(st){const L=Math.hypot(sp[0]-st[0],sp[1]-st[1]);leadLine.style.display=L>6?'block':'none';leadLine.style.left=st[0]+'px';leadLine.style.top=st[1]+'px';leadLine.style.width=L+'px';leadLine.style.transform='rotate('+Math.atan2(sp[1]-st[1],sp[0]-st[0])+'rad)';}
+    else leadLine.style.display='none';}
+   else leadMk.style.display=leadLine.style.display=leadTag.style.display='none';}
+  else leadMk.style.display=leadLine.style.display=leadTag.style.display='none';}
+ const e=player,cp=Math.cos(planeAim.pitch),a=[Math.cos(planeAim.yaw)*cp,Math.sin(planeAim.pitch),-Math.sin(planeAim.yaw)*cp];
+ const np=Math.cos(e.pitch||0),n=[Math.cos(e.hd)*np,Math.sin(e.pitch||0),-Math.sin(e.hd)*np],D=900;
+ const s1=toScreen(e.x+a[0]*D,e.y+a[1]*D,e.z+a[2]*D),s2=toScreen(e.x+n[0]*D,e.y+n[1]*D,e.z+n[2]*D);
+ if(s1){aimRing.style.display='block';aimRing.style.left=s1[0]+'px';aimRing.style.top=s1[1]+'px';}else aimRing.style.display='none';
+ if(s2){noseDot.style.display='block';noseDot.style.left=s2[0]+'px';noseDot.style.top=s2[1]+'px';}else noseDot.style.display='none';
+}
+window.__aim=planeAim;
+

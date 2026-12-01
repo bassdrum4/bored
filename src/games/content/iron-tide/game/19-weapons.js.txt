@@ -1,0 +1,377 @@
+// ---------- weapons: four fire slots fed by the placed modules ----------
+// LMB (or Space) = primary: the main guns, or a plane's cannons.  RMB = secondary.  Q and E = the two special weapons.
+// What each slot does depends on the modules in it: close-in guns and machine guns (bursts), guided missiles, unguided rockets,
+// torpedoes and bombs. Ammunition refills slowly by itself.
+const wep={mounts:[],slots:{},rmb:false,lock:null};
+const proj=[];
+const SLOT_ORDER=['p','s','q','e','v'];
+const wepHud=document.createElement('div');
+wepHud.id='wep';
+wepHud.style.cssText='position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:none;gap:6px;pointer-events:none;z-index:6';
+document.getElementById('ui').appendChild(wepHud);
+const WK_NAME={gun:'GUNS',burst:'BURST',cannon:'CANNON',missile:'MISSILE',rocket:'ROCKETS',torp:'TORPEDO',bomb:'BOMBS',drop:'TANK DROP'};
+
+// magazine size, reserve and reload time for a fire slot (v2.1)
+function AMMO_SPEC(kind,max,n){            // v3.0: refits, doctrines and perks change reload times and reserves
+ const a=AMMO_SPEC0(kind,max,n);if(typeof salvReloadMul!=='function')return a;
+ const d=VS?DOM_OF[VS.type]:'sea';return {mag:a.mag,res:Math.round(a.res*salvMul('mags',d)),rl:a.rl?Math.round(a.rl*salvReloadMul()*10)/10:0};
+}
+function AMMO_SPEC0(kind,max,n){
+ const ship=VS&&VS.type==='ship',tank=VS&&VS.type==='tank';
+ switch(kind){
+  case 'gun':    return ship?{mag:6,res:54,rl:7}:{mag:5,res:35,rl:5.5};          // ship salvos / tank rounds
+  case 'burst':  return {mag:Math.max(30,Math.round(max*.5)),res:Math.round(max*3),rl:tank?3.2:4};
+  case 'cannon': return {mag:max,res:max*2,rl:4.5};
+  case 'rocket': return {mag:max,res:max,rl:7};
+  case 'torp':   return {mag:max,res:max,rl:12};
+  case 'missile':return {mag:max,res:0,rl:0};
+  case 'bomb':   return {mag:max,res:0,rl:0};
+ }
+ return {mag:max,res:0,rl:0};
+}
+function startReload(S,quiet){
+ if(!S||S.rl>0||S.res<=0||S.ammo>=S.max||!S.rlDur)return false;
+ S.rl=S.rlDur;if(!quiet)toast('Reloading '+(WK_NAME[S.kind]||'').toLowerCase()+' ('+S.rlDur+' s)',1400);return true;
+}
+function reloadAll(){let any=false;for(const sl of SLOT_ORDER){const S=wep.slots[sl];if(S&&S.mounts.length&&startReload(S,true))any=true;}if(any)toast('Reloading',1200);else toast('Magazines are full - or the reserve is empty. Put in at a friendly base to rearm.',2600);}
+function rearmAll(){for(const k in wep.slots){const S=wep.slots[k];if(S){S.ammo=S.max;S.res=S.res0;S.rl=0;S.cd=0;S.rq=[];}}}
+function initWeapons(spec){
+ wep.mounts=modMounts(spec);wep.slots={};proj.length=0;
+ {const K=spec.type==='plane'?airKit(spec):null;wep.kit=!!K;wep.su=K?airStoreU(K):1;
+  wep.gunners=K?airGuns(spec).map(g=>{const l=Math.hypot(g.d[0],g.d[1],g.d[2])||1;return {...g,dn:[g.d[0]/l,g.d[1]/l,g.d[2]/l],t:Math.random()*.5,tg:null};}):[];}
+ for(const sl of SLOT_ORDER){
+  const ms=wep.mounts.filter(m=>m.sl===sl),max=ms.reduce((n,m)=>n+m.def.ammo,0),kind=ms.length?ms[0].def.wk:'';
+  // v2.1: every weapon has a magazine (max/ammo) that reloads from a finite reserve (res). Nothing restocks at sea: a harbour rearms you.
+  const A=AMMO_SPEC(kind,max,ms.length);A.res=Math.round(A.res*(1+.25*upLvl('supply')));
+  wep.slots[sl]={slot:sl,mounts:ms,max:A.mag,ammo:A.mag,res:A.res,res0:A.res,rl:0,rlDur:A.rl,cd:0,rr:0,inf:false,kind,rq:[]};   // rq: per-missile reload timers
+ }
+ let h='';
+ for(const sl of SLOT_ORDER){
+  const S=wep.slots[sl];if(!S.mounts.length)continue;
+  h+=`<div data-s="${sl}" style="min-width:74px;padding:5px 8px 6px;border-radius:7px;background:rgba(6,16,26,.72);border:1px solid rgba(160,200,230,.28);color:#dfeaf3;font:11px system-ui;position:relative;overflow:hidden">
+   <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:#ffb866;letter-spacing:.08em">${SLOT_NAME[sl]}</b><span data-a style="opacity:.85"></span></div>
+   <div style="opacity:.75;letter-spacing:.06em;font-size:10px">${WK_NAME[S.kind]||''} ${S.mounts.length>1?'&times;'+S.mounts.length:''}</div>
+   <i data-c style="position:absolute;left:0;bottom:0;height:3px;width:100%;background:#ffb866;transform-origin:left;transform:scaleX(0)"></i></div>`;
+ }
+ wepHud.innerHTML=h;
+}
+const anyWeapon=()=>SLOT_ORDER.some(sl=>wep.slots[sl]&&wep.slots[sl].mounts.length);
+
+// world position of a mount on the player's vehicle
+function mountWorld(m){
+ const e=player,c=Math.cos(e.hd),s=Math.sin(e.hd);
+ if(VS.type==='plane'){                                     // the full pose, roll included, exactly as the unit shader draws the plane
+  const cp=Math.cos(e.pitch||0),sp=Math.sin(e.pitch||0),cr=Math.cos(e.roll||0),sr=Math.sin(e.roll||0);
+  const y1=m.y*cr-m.z*sr,z1=m.y*sr+m.z*cr,x2=m.x*cp-y1*sp,y2=m.x*sp+y1*cp;
+  return [e.x+c*x2+s*z1,e.y+y2,e.z-s*x2+c*z1];
+ }
+ return [e.x+c*m.x+s*m.z,e.y+m.y,e.z-s*m.x+c*m.z];
+}
+// the direction the player is aiming (a unit vector) and the point it reaches
+function aimVec(from){
+ if(VS.type==='plane'){const e=player,cp=Math.cos(e.pitch||0);return [Math.cos(e.hd)*cp,Math.sin(e.pitch||0),-Math.sin(e.hd)*cp];}
+ const ap=aimPoint(),dx=ap[0]-from[0],dy=ap[1]-from[1],dz=ap[2]-from[2],l=Math.hypot(dx,dy,dz)||1;
+ return [dx/l,dy/l,dz/l];
+}
+// the hostile closest to where the player is aiming: that is what a guided missile chases
+// v3.6: the half-angle the gunsight's ring covers on screen - player auto-targeting only picks what is inside it
+function reticleCone(){
+ const el=document.querySelector('#gsight .gs-rl');let r=27;try{const b=el&&el.getBoundingClientRect();if(b&&b.width)r=b.width/2;}catch(e){}
+ const H=canvas.clientHeight||innerHeight,tanY=Math.tan(opts.fov*(innerWidth<innerHeight?1.15:1)/2);
+ return Math.atan(r/(H/2)*tanY);
+}
+function pickTarget(from,dir,cone,range){
+ let best=null,bs=1e9;
+ const list=hostiles();
+ for(const t of list){
+  const dx=t.x-from[0],dy=t.ay-from[1],dz=t.z-from[2],d=Math.hypot(dx,dy,dz);
+  if(d>range||d<30)continue;
+  const ang=Math.acos(Math.max(-1,Math.min(1,(dx*dir[0]+dy*dir[1]+dz*dir[2])/d)));
+  if(ang<cone&&ang+d*1e-5<bs){bs=ang+d*1e-5;best=t;}
+ }
+ return best;
+}
+// everything the player may shoot at: hostile ships now, enemy factions' units too
+function hostiles(){
+ const out=[];
+ for(const f of foes)if(!f.dead&&foeHostile(f))out.push({ref:f,get x(){return f.x;},get z(){return f.z;},get ay(){return f.y+8*f.scale;},get dead(){return f.dead;}});
+ for(const e of units)if(e.ai&&!e.dead&&aiHostile(e))out.push({ref:e,get x(){return e.x;},get z(){return e.z;},get ay(){return e.y+2;},get dead(){return e.dead;}});
+ if(typeof factionTargets==='function')for(const t of factionTargets())out.push(t);
+ if(typeof warTargets==='function')for(const t of warTargets())out.push(t);
+ return out;
+}
+
+function spawnProj(o){
+ proj.push({kind:'missile',x:0,y:0,z:0,vx:0,vy:0,vz:0,dmg:30,rad:20,life:12,age:0,g:0,size:2,trail:[],speed:0,maxSpeed:0,acc:0,turn:0,tgt:null,boost:0,...o});
+ if(FIRE_K!==1)proj[proj.length-1].size*=FIRE_K;
+}
+function muzzleFx(x,y,z,size){shellFx.push({kind:'puff',x,y,z,age:0,life:.3,size:size*(FIRE_K>1?FIRE_K*.6:1)});}
+
+const GUN_CAL={A:.34,'4':.4,B:.5,J:.78};                                         // tracer size by calibre: machine gun, rotary, autocannon, heavy cannon
+var FIRE_K=1;const titanFireK=()=>{if(VS&&(VS.type!=='plane'||wep.kit))return 1;const n=VS&&T1_LEN[VS.type]?VS.length/T1_LEN[VS.type]:1;return n>1.2?Math.min(5,Math.pow(n,.48)):1;};   // shots grow with the vehicle: about 5x on a tier-7 giant
+function fireSlot(sl){const S0=wep.slots[sl];if(subUnder()&&S0&&!/torp|missile/.test(S0.kind||'')){toast('Submerged: only torpedoes and missiles - SPACE to surface for the guns',1800);return false;}FIRE_K=titanFireK();try{return fireSlot0(sl);}finally{FIRE_K=1;}}
+function fireSlot0(sl){
+ const S=wep.slots[sl];if(!S||!S.mounts.length||S.cd>0||S.rl>0)return false;
+ if(S.ammo<1){startReload(S);return false;}
+ const e=player,plane=VS.type==='plane',kind=S.kind;
+ const mt=S.mounts[S.rr++%S.mounts.length],d=mt.def;
+ if(kind==='cannon'){                                          // a plane's guns: every gun fires at once, straight ahead
+  for(const m of S.mounts){
+   const p=mountWorld(m),dir=aimVec(p),v=(e.v||0)+520,sp=.006,lead=(e.v||0)*.016+1.5;
+   spawnShell(p[0]+dir[0]*lead,p[1]+dir[1]*lead,p[2]+dir[2]*lead,(dir[0]+(Math.random()-.5)*sp)*v,(dir[1]+(Math.random()-.5)*sp)*v,(dir[2]+(Math.random()-.5)*sp)*v,m.def.dmg,wep.kit?(GUN_CAL[m.t]||.5):.55,3,2.4);
+   shells[shells.length-1].pl=true;
+   if(Math.random()<.5)shellFx.push({kind:'puff',x:p[0]+dir[0]*lead,y:p[1]+dir[1]*lead,z:p[2]+dir[2]*lead,age:0,life:.04,size:.8});   // a flash that lasts a frame or two: a longer puff stays put in the air and trails behind the plane
+  }
+  S.ammo-=S.mounts.length;S.cd=Math.min(...S.mounts.map(m=>m.def.cd));return true;
+ }
+ const p=mountWorld(mt),dir=aimVec(p);
+ if(kind==='burst'){
+  const v=700,R=plane?900:Math.hypot(aimPoint()[0]-p[0],aimPoint()[2]-p[2]),el=plane?Math.asin(dir[1]):clamp(ballistic(v,R,aimPoint()[1]-p[1]),-.2,.8);
+  const hdg=Math.atan2(-dir[2],dir[0])+(Math.random()-.5)*.012,ce=Math.cos(el+(Math.random()-.5)*.01);
+  spawnShell(p[0],p[1],p[2],Math.cos(hdg)*ce*v,Math.sin(el)*v,-Math.sin(hdg)*ce*v,d.dmg,.5,9.81,2.6);
+  muzzleFx(p[0],p[1],p[2],2.2);S.ammo-=1;S.cd=d.cd;return true;
+ }
+ if(kind==='missile'){
+  // a guided missile: locks the hostile nearest the crosshair (the LOCK marker shows which), otherwise flies to the point under the
+  // crosshair and keeps its seeker open for anything that crosses its nose. Ships and tanks pop it up out of the launcher first.
+  const v0=plane?(e.v||0)+30:46,tgt=wep.lockT&&!wep.lockT.dead?wep.lockT:pickTarget(p,dir,Math.min(plane?.32:.4,reticleCone()),plane?4500:6500);
+  const up=plane?0:(VS.type==='ship'?1.4:.6),l=Math.hypot(dir[0],dir[1]+up,dir[2]);
+  const ap=plane?[p[0]+dir[0]*4000,p[1]+dir[1]*4000,p[2]+dir[2]*4000]:aimPoint();
+  spawnProj({kind:'missile',x:p[0],y:p[1]+(plane&&!wep.kit?-1.2:0),z:p[2],vx:dir[0]/l*v0,vy:(dir[1]+up)/l*v0,vz:dir[2]/l*v0,dmg:d.dmg*3.2,rad:34,life:18,size:plane&&wep.kit?((mt.t==='L'||mt.t==='6')?4.2:3.1)*wep.su/1.628:VS.type==='tank'?((mt.t==='z'||mt.t==='2')?1.05:.78):2.8,
+   speed:v0,maxSpeed:plane?(e.v||0)+300:330,acc:plane?190:170,turn:plane?3.2:2.6,tgt,boost:plane?.18:.55,ap,pl:plane,seekT:0,smokeT:0});
+  if(!plane)muzzleFx(p[0],p[1],p[2],6);S.ammo-=1;S.cd=d.cd;wep.lock=tgt;S.rq.push(MISSILE_RELOAD);
+  if(!plane)shellFx.push({kind:'smoke',x:p[0],y:p[1],z:p[2],age:0,life:2.5,size:9});
+  return true;
+ }
+ if(kind==='rocket'){
+  const n=plane?2:Math.min(6,Math.floor(S.ammo)),base=plane?(e.v||0)+70:150;
+  for(let k=0;k<n;k++){
+   const sx=(Math.random()-.5)*(plane?.01:.05),sy=(Math.random()-.5)*(plane?.01:.04),l=Math.hypot(dir[0]+sx,dir[1]+sy+(plane?0:.05),dir[2]+sx*.7);
+   const q=plane?mountWorld({x:mt.x,y:mt.y,z:mt.z+(k?.35:-.35)*(wep.kit?wep.su:1)}):p;
+   spawnProj({kind:'rocket',x:q[0],y:q[1],z:q[2],vx:(dir[0]+sx)/l*base,vy:(dir[1]+sy+(plane?0:.05))/l*base,vz:(dir[2]+sx*.7)/l*base,dmg:d.dmg*(plane?1.6:1.4),rad:plane?14:12,life:9,g:plane?2.5:7,size:plane&&wep.kit?2.0*wep.su/1.56:1.5,
+    speed:base,maxSpeed:plane?(e.v||0)+420:430,acc:plane?260:240,pl:plane});
+  }
+  if(!plane)muzzleFx(p[0],p[1],p[2],8);S.ammo-=n;S.cd=d.cd;return true;
+ }
+ if(kind==='torp'){
+  // a torpedo: drops from its tube with a splash, runs up to speed just under the surface, and after a short straight run its
+  // acoustic seeker turns it onto the nearest hostile hull ahead (a 35 degree cone out to 700 m). Its bubble track shows where it is going.
+  const ap=aimPoint(),hdg=Math.atan2(-(ap[2]-p[2]),ap[0]-p[0]),side=Math.sign(mt.z||1),tx=p[0]-Math.sin(hdg)*side*3,tz=p[2]-Math.cos(hdg)*side*3;
+  spawnProj({kind:'torp',x:tx,y:-1.3,z:tz,vx:Math.cos(hdg)*14,vy:0,vz:-Math.sin(hdg)*14,dmg:d.dmg*18,rad:60,life:50,size:1.6,speed:14,maxSpeed:34,acc:9,hd:hdg,run:0,wakeT:0,seekT:0});
+  shellFx.push({kind:'splash',x:tx,y:0,z:tz,age:0,life:1.4,size:7});
+  S.ammo-=1;S.cd=d.cd;toast('Torpedo away - it homes on the first hostile hull ahead of it',1800);return true;
+ }
+ if(kind==='drop'){if(!playerTankDrop())return false;S.ammo-=1;S.cd=d.cd;return true;}
+ if(kind==='bomb'){
+  const sp=e.v||0,cp=Math.cos(e.pitch||0);
+  spawnProj({kind:'bomb',mine:true,hd:e.hd,heavy:d.dmg>120,x:p[0],y:p[1]-(wep.kit?0:1),z:p[2],vx:Math.cos(e.hd)*sp*cp,vy:Math.sin(e.pitch||0)*sp,vz:-Math.sin(e.hd)*sp*cp,dmg:d.dmg*1.6,rad:mt.t==='K'?130:d.dmg>120?85:55,life:40,g:9.81,size:1.9,bsc:plane&&wep.kit?(({F:3,'7':3,K:2.6})[mt.t]||2.3)*wep.su/2.4:0,speed:sp,maxSpeed:1e9,acc:0});
+  S.ammo-=1;S.cd=d.cd;return true;
+ }
+ return false;
+}
+// guns that can fire now: laid on the aim point and with a clear line out over the ship
+function gunsReady(){let ready=0,laid=0,blocked=0;for(const d of pParts){if(d.kind!=='flash')continue;const G=gunShot(d);if(!G.onTarget)continue;laid++;if(shotBlocked(G))blocked++;else ready++;}return {ready,laid,blocked};}
+function firePrimary(){FIRE_K=titanFireK();try{return firePrimary0();}finally{FIRE_K=1;}}
+function firePrimary0(){
+ if(VS.type==='plane'){fireSlot('p');return;}
+ const S=wep.slots.p;
+ if(pa.reload<=0&&hasGuns()){const g=gunsReady();if(!g.ready)return;}            // nothing laid, or every laid gun would hit the ship: hold fire
+ if(S&&S.mounts.length){if(S.rl>0)return;if(S.ammo<1){if(!startReload(S)&&!game.warned.dry){game.warned.dry=1;toast('Out of shells - put in at a friendly base to rearm',4000);}return;}}
+ if(titanSuper()&&performance.now()<_titanT)return;
+ if(VS.node==='I3'){const ap=aimPoint(),R=Math.hypot(ap[0]-player.x,ap[2]-player.z);if(R<I3_MIN||R>I3_RANGE+500){if(!pa._rs||performance.now()-pa._rs>2500){pa._rs=performance.now();say(R<I3_MIN?'Too close: the I3 needs at least 1 km':'Out of range: 50 km is the limit');}return;}}
+ if(fireGun()){if(titanSuper()){_titanT=performance.now()+titanSuper().cd;}shotsFired++;if(S&&S.mounts.length){S.ammo-=1;if(S.ammo<1)startReload(S,true);}}
+}
+
+// ---- damage in an area ----
+function foeAt(x,y,z){
+ for(const f of foes){
+  if(f.dead)continue;
+  const dx=x-f.x,dz=z-f.z;if(Math.abs(dx)>f.L||Math.abs(dz)>f.L)continue;
+  const c=Math.cos(f.hd),sn=Math.sin(f.hd),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+  if(Math.abs(lx)>f.L*.5||Math.abs(lz)>f.B*.6||y<f.y-5||y>f.y+26*f.scale)continue;
+  return f;
+ }
+ return null;
+}
+function areaDamage(x,y,z,r,dmg){
+ mmoArea(x,y,z,r,dmg);
+ for(const f of foes){
+  if(f.dead)continue;
+  const d=Math.max(0,Math.hypot(f.x-x,f.z-z)-f.L*.35);
+  if(d<r&&y<f.y+34*f.scale+r*.5){provoke(f);f.hp-=dmg*(1-.6*d/r);if(f.hp<=0)killFoe(f);}
+ }
+ for(const e of units){
+  if(e===player||e.dead||(e.kind>UNIT.SOLDIER&&!e.ai)||e.kind===UNIT.FOAM)continue;
+  const d=Math.hypot(e.x-x,e.z-z)-UNIT_COL_R[e.kind];
+  if(d<r){e.hp=(e.hp??UNIT_HP[e.kind])-dmg*(1-.6*Math.max(0,d)/r);if(e.hp<=0)killUnit(e);}
+ }
+ if(typeof factionDamage==='function')factionDamage(x,y,z,r,dmg);
+ if(typeof warAreaDamage==='function')warAreaDamage(x,y,z,r,dmg);
+}
+function explode(p,x,y,z,land){
+ const size=p.rad*(p.kind==='torp'?1.2:1.15);
+ // v5.4 a round, rocket or missile that bursts on your own vehicle shows as a short, small flash on the armour - not a fireball filling the screen
+ if(player&&VS&&!p.mine&&(p.pl!==true)&&Math.hypot(x-player.x,y-(player.y||0),z-player.z)<Math.max(8,(VS.length||10)*.6)+4){
+  shellFx.push({kind:'blast',x,y,z,age:0,life:.2,size:Math.min(4.5,size*.18)},{kind:'smoke',x,y,z,age:.05,life:1.6,size:Math.min(6,size*.25)});
+  hitFlash=Math.max(hitFlash,.4);areaDamage(x,y,z,p.rad,p.dmg);camShake(Math.min(.35,.06+p.dmg*.002));return;}
+ if(land&&typeof worldImpact==='function')worldImpact(x,y,z,size,p.dmg,p.vx,p.vy,p.vz,true);
+ if(land){shellFx.push({kind:'blast',x,y:Math.max(y,0)+1,z,age:0,life:.8,size},{kind:'dust',x,y:Math.max(y,0),z,age:0,life:2.4,size:size*.9},{kind:'smoke',x,y:Math.max(y,0),z,age:.15,life:5,size});}
+ else if(y>1){shellFx.push({kind:'blast',x,y,z,age:0,life:.8,size},{kind:'smoke',x,y,z,age:.1,life:3.5,size:size*.7});}
+ else{shellFx.push({kind:'splash',x,y:0,z,age:0,life:2.2,size:size*1.1},{kind:'blast',x,y:2,z,age:0,life:.7,size:size*.7});foamTrail.push({x,z,age:0,life:5,a:.9,r0:size*.3,r1:size*1.6});}
+ let nearHit=null;
+ if(p.kind==='bomb'&&p.mine){let bd=1e9;for(const t of hostiles()){const d=Math.hypot(t.x-x,t.z-z);if(d<bd){bd=d;nearHit=t;}}nearHit={d:bd};}
+ areaDamage(x,y,z,p.rad,p.dmg);camShakeAt(x,y,z,size);
+ if(nearHit){const d=nearHit.d;                                          // v3.6: tell the bomber how it went
+  if(d<=p.rad*.6){toast('BOMB HIT',1800);hitMark(80);}
+  else if(d<p.rad*2.5)toast('Bomb near miss: '+Math.round(d-p.rad*.6)+' m off',2200);
+  else toast('Bomb missed',1600);}
+}
+
+function updateProj(dt){
+ if(dt<=0)return;
+ for(let i=proj.length-1;i>=0;i--){
+  const p=proj[i];p.age+=dt;
+  p.trail.push([p.x,p.y,p.z]);if(p.trail.length>10)p.trail.shift();
+  // thrust and steering
+  if(p.kind==='missile'){
+   if(p.age<=p.boost){p.vy-=4*dt;}                                  // popping out of the launcher, motor not lit yet
+   else{
+    p.speed=Math.min(p.maxSpeed,p.speed+p.acc*dt);
+    let t=p.tgt;if(t&&(t.dead||(t.ref&&t.ref.dead)))t=p.tgt=null;
+    // seeker: no target yet - look for one in a cone around the nose every few tenths of a second
+    p.seekT-=dt;if(!t&&p.seekT<=0){p.seekT=.3;const cv=Math.hypot(p.vx,p.vy,p.vz)||1;t=p.tgt=pickTarget([p.x,p.y,p.z],[p.vx/cv,p.vy/cv,p.vz/cv],.45,3200);}
+    let gx,gy,gz;
+    if(t){                                                           // lead the target: aim where it will be when we get there
+     const tx=t.x,ty=t.ay,tz=t.z;
+     if(p.tlx!==undefined&&dt>0){p.tvx=(tx-p.tlx)/dt;p.tvy=(ty-p.tly)/dt;p.tvz=(tz-p.tlz)/dt;}
+     p.tlx=tx;p.tly=ty;p.tlz=tz;
+     const D=Math.hypot(tx-p.x,ty-p.y,tz-p.z),tg=Math.min(4,D/Math.max(80,p.speed));
+     gx=tx+(p.tvx||0)*tg;gy=ty+(p.tvy||0)*tg;gz=tz+(p.tvz||0)*tg;
+     if(D<9){explode(p,p.x,p.y,p.z,true);p.age=1e9;}                // proximity fuze
+    }else if(p.ap){gx=p.ap[0];gy=p.ap[1]+(p.pl?0:Math.min(60,Math.hypot(p.ap[0]-p.x,p.ap[2]-p.z)*.08));gz=p.ap[2];}   // fly to the crosshair point, dipping onto it at the end
+    const cv=Math.hypot(p.vx,p.vy,p.vz)||1,cx=p.vx/cv,cy=p.vy/cv,cz=p.vz/cv;
+    if(gx!==undefined){
+     const dx=gx-p.x,dy=gy-p.y,dz=gz-p.z,l=Math.hypot(dx,dy,dz)||1,k=Math.min(1,p.turn*dt);
+     const nx=cx+(dx/l-cx)*k,ny=cy+(dy/l-cy)*k,nz=cz+(dz/l-cz)*k,nl=Math.hypot(nx,ny,nz)||1;
+     p.vx=nx/nl*p.speed;p.vy=ny/nl*p.speed;p.vz=nz/nl*p.speed;
+    }else{p.vx=cx*p.speed;p.vy=cy*p.speed;p.vz=cz*p.speed;}
+    p.smokeT-=dt;if(p.smokeT<=0&&Math.hypot(p.x-cam.x,p.z-cam.z)<6000){p.smokeT=.045;shellFx.push({kind:'smoke',x:p.x-cx*3,y:p.y-cy*3,z:p.z-cz*3,age:0,life:1.6+Math.random()*.8,size:2.2+Math.random()*1.2});}
+   }
+  }else if(p.kind==='torp'){
+   p.run+=p.speed*dt;p.speed=Math.min(p.maxSpeed,p.speed+p.acc*dt);
+   p.seekT-=dt;
+   if(p.run>150&&p.seekT<=0){                                          // acoustic seeker
+    p.seekT=.4;let best=null,bd=700;
+    const ch=Math.cos(p.hd),sh=-Math.sin(p.hd);
+    const look=(x,z,ref)=>{const dx=x-p.x,dz=z-p.z,D=Math.hypot(dx,dz);if(D<bd&&D>5&&(dx*ch+dz*sh)/D>.82){bd=D;best={x,z,ref};}};
+    for(const f of foes)if(!f.dead&&foeHostile(f))look(f.x,f.z,f);
+    for(const u of units)if(u.ai&&!u.dead&&u.kind===UNIT.BOATAI&&aiHostile(u))look(u.x,u.z,u);
+    for(const o of seaLive)if(playerIsFoeOf(o.fid)&&!isGone(o.key))look(o.x,o.z,{get x(){return o.x;},get z(){return o.z;},get dead(){return trafficLost(o);}});
+    p.tgt=best?best.ref:null;
+   }
+   if(p.tgt&&!p.tgt.dead){const want=Math.atan2(-(p.tgt.z-p.z),p.tgt.x-p.x);p.hd+=clamp(wrapPi(want-p.hd),-.35*dt,.35*dt);}
+   p.vx=Math.cos(p.hd)*p.speed;p.vz=-Math.sin(p.hd)*p.speed;
+   p.wakeT-=dt;if(p.wakeT<=0&&Math.hypot(p.x-cam.x,p.z-cam.z)<4000){p.wakeT=.07;foamTrail.push({x:p.x-p.vx*.15,z:p.z-p.vz*.15,age:0,life:7,a:.55,r0:.9,r1:3.2});}
+  }else if(p.kind==='rocket'){
+   p.speed=Math.min(p.maxSpeed,p.speed+p.acc*dt);const cv=Math.hypot(p.vx,p.vy,p.vz)||1;p.vx=p.vx/cv*p.speed;p.vz=p.vz/cv*p.speed;p.vy=p.vy/cv*p.speed-p.g*dt*.5;
+  }else if(p.kind==='bomb'){p.vy-=p.g*dt;}
+  const speed=Math.hypot(p.vx,p.vy,p.vz),n=Math.max(1,Math.ceil(speed*dt/6)),h=dt/n;let gone=p.age>p.life;
+  for(let k=0;k<n&&!gone;k++){
+   p.x+=p.vx*h;p.y+=p.vy*h;p.z+=p.vz*h;
+   const gh=T.height(p.x,p.z);
+   if(p.kind==='torp'){
+    p.y=-1.3;
+    const f=foeAt(p.x,-1,p.z);
+    if(f||proxBoat(p.x,p.z)||trafficProx(p.x,p.z)){
+     // v5.4 a torpedo hits below the waterline: heavy damage on the hull it struck, then flooding that keeps eating at it and slows it down
+     if(f&&!f.dead&&f.hp!==undefined){provoke(f);f.hp-=p.dmg*1.6;f.flood=(f.flood||0)+p.dmg*.9;
+      shellFx.push({kind:'splash',x:p.x,y:0,z:p.z,age:0,life:3,size:p.rad*1.6});toast('Torpedo hit - she is flooding',1600);if(f.hp<=0)killFoe(f);}
+     explode(p,p.x,0,p.z,false);gone=true;}
+    else if(gh>-1.8){explode({...p,rad:p.rad*.5,dmg:p.dmg*.2},p.x,Math.max(gh,0),p.z,gh>.3);gone=true;}
+    continue;
+   }
+   if(p.y<=Math.max(gh,0)){explode(p,p.x,Math.max(gh,0),p.z,gh>.3);gone=true;}
+   else if(shellStructHit(p.x,p.y,p.z)){explode(p,p.x,p.y,p.z,true);gone=true;}
+   else if(typeof treeStruck==='function'&&treeStruck(p.x,p.y,p.z)){explode(p,p.x,p.y,p.z,true);gone=true;}
+   else if(foeAt(p.x,p.y,p.z)){explode(p,p.x,p.y,p.z,true);gone=true;}
+   else if(p.kind!=='bomb'&&proxUnit(p.x,p.y,p.z)){explode(p,p.x,p.y,p.z,true);gone=true;}
+  }
+  if(gone)proj.splice(i,1);
+ }
+}
+function proxBoat(x,z){for(const e of units)if(e.ai&&!e.dead&&e.kind===UNIT.BOATAI&&Math.hypot(e.x-x,e.z-z)<UNIT_COL_R[e.kind]+2)return true;return false;}
+function proxUnit(x,y,z){
+ for(const e of units){
+  if(e===player||e.dead||(e.kind>UNIT.SOLDIER&&!e.ai)||e.kind===UNIT.FOAM)continue;
+  const r=UNIT_COL_R[e.kind]+2;if(Math.abs(e.x-x)>r||Math.abs(e.z-z)>r)continue;
+  if(Math.hypot(e.x-x,e.z-z)<r&&y<e.y+UNIT_HIT_H[e.kind]+3)return true;
+ }
+ return false;
+}
+function emitProj(){
+ for(const p of proj){
+  const d=Math.hypot(p.x-cam.x,p.y-cam.y,p.z-cam.z),sc=p.size*(1.4+d*.005),hd=Math.atan2(-p.vz,p.vx),pt=Math.atan2(p.vy,Math.hypot(p.vx,p.vz));
+  if(p.kind==='bomb'){                                                                             // a real bomb model: tips from level on the rack to nose-down as it falls
+   emit(UNIT.BOMB,p.x,p.y,p.z,p.hd||0,-1.5708*Math.min(1,p.age/.7),0,0,(p.bsc||(p.heavy?1.3:1))*(1+d*.004));continue;
+  }
+  if(p.kind==='torp'){emit(UNIT.TORP,p.x,-.9,p.z,p.hd,0,0,0,1);continue;}                        // just under the surface: seen through the water
+  if(p.pl&&!aheadOfPlane(p.x,p.y,p.z))continue;
+  const flown=p.kind==='missile'?UNIT.MISSILE:p.kind==='rocket'?UNIT.ROCKET:0;                      // the missile and rocket have real models; shells keep the tracer
+  if(flown){emit(flown,p.x,p.y,p.z,hd,pt,0,0,p.size*(p.kind==='rocket'?.30:.22)*(1+d*.006));}
+  else emit(UNIT.SHELL,p.x,p.y,p.z,hd,pt,0,0,sc);
+  if(!flown&&UNIT.STREAK!==undefined){emit(UNIT.STREAK,p.x,p.y,p.z,hd,pt,0,0,sc*.09);continue;}
+  if(p.kind!=='torp')for(let i=0;i<p.trail.length;i++){const q=p.trail[p.trail.length-1-i];if(p.pl&&!aheadOfPlane(q[0],q[1],q[2]))break;emit(UNIT.SHELL,q[0],q[1],q[2],hd,pt,0,0,sc*(flown?.34:1)*(.8-i*.07));}
+ }
+}
+
+// ---- missile lock: while a missile is fitted, a LOCK box sits on the hostile the next missile would chase ----
+const lockEl=document.createElement('div');
+lockEl.style.cssText='position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ffb866;transform:rotate(45deg);pointer-events:none;display:none;box-shadow:0 0 8px rgba(255,184,102,.6)';
+lockEl.innerHTML='<b style="position:absolute;left:50%;top:100%;transform:rotate(-45deg) translate(-30%,6px);font:600 10px system-ui;letter-spacing:.14em;color:#ffb866;text-shadow:0 0 3px #000">LOCK</b>';
+document.getElementById('ui').appendChild(lockEl);
+let lockScan=0;
+function updateLock(play){
+ const ms=SLOT_ORDER.map(k=>wep.slots[k]).find(S=>S&&S.kind==='missile'&&S.mounts.length);
+ if(!play||!ms){lockEl.style.display='none';wep.lockT=null;return;}
+ if(++lockScan%8===0){const p=mountWorld(ms.mounts[0]),plane=VS.type==='plane';wep.lockT=pickTarget(p,aimVec(p),Math.min(plane?.32:.4,reticleCone()),plane?4500:6500);}
+ const t=wep.lockT;if(!t||t.dead||(t.ref&&t.ref.dead)){lockEl.style.display='none';return;}
+ const sc=toScreen(t.x,t.ay,t.z);if(!sc){lockEl.style.display='none';return;}
+ lockEl.style.display='block';lockEl.style.left=sc[0]+'px';lockEl.style.top=sc[1]+'px';
+}
+// ---- per frame: cooldowns, ammunition, the buttons, the little panel ----
+function updateWeapons(dt){
+ if(!player||!VS)return;
+ const play=game.state==='playing'&&camMode==='ship';
+ updateLock(play);
+ for(const sl of SLOT_ORDER){const S=wep.slots[sl];if(!S||!S.mounts.length)continue;S.cd=Math.max(0,S.cd-dt);
+  if(S.rq&&S.rq.length){for(let i=S.rq.length-1;i>=0;i--){S.rq[i]-=dt;if(S.rq[i]<=0){S.rq.splice(i,1);S.ammo=Math.min(S.max,S.ammo+1);}}}   // each spent missile comes back on its own timer
+  if(S.rl>0){S.rl-=dt;if(S.rl<=0){S.rl=0;const take=Math.min(S.max-Math.floor(S.ammo),S.res);S.ammo=Math.floor(S.ammo)+take;S.res-=take;}}
+  else if(S.ammo<1&&S.res>0&&S.rlDur)startReload(S,true);}
+ updateProj(dt);
+ if(game.state==='playing')updateGunners(dt);
+ if(play&&dt>0){
+  if(keys.Space||pa.mouse)firePrimary();
+  if(wep.rmb)fireSlot('s');
+  if(keys.KeyQ)fireSlot('q');
+  if(keys.KeyE)fireSlot('e');
+  if(keys.KeyV)fireSlot('v');
+ }
+ wepHud.style.display=(game.state==='playing'&&camMode==='ship'&&anyWeapon())?'flex':'none';
+ if(wepHud.style.display==='flex')for(const el of wepHud.children){
+  const S=wep.slots[el.dataset.s],a=el.querySelector('[data-a]'),c=el.querySelector('[data-c]');
+  const ready=S.cd<=0&&S.rl<=0&&S.ammo>=1;
+  const nx=S.rq&&S.rq.length?Math.min(...S.rq):0,mmss=v=>Math.floor(v/60)+':'+String(Math.ceil(v%60)%60).padStart(2,'0');
+  const txt=S.rl>0?'RELOAD '+Math.ceil(S.rl)+'s':S.kind==='missile'?Math.floor(S.ammo)+'/'+S.max+(nx?' · +1 in '+mmss(nx):''):Math.floor(S.ammo)+(S.res0?' / '+Math.floor(S.res):'');
+  if(a.textContent!==txt)a.textContent=txt;
+  a.style.color=S.ammo<1&&S.res<1?'var(--bad)':'';
+  const cdMax=Math.max(.1,Math.min(...S.mounts.map(m=>m.def.cd||.3)));
+  c.style.transform='scaleX('+(S.rl>0?S.rl/S.rlDur:S.kind==='missile'?(nx?nx/MISSILE_RELOAD:0):S.kind==='gun'?Math.min(1,pa.reload/(VS.type==='ship'?2.2:1.3)):Math.min(1,S.cd/cdMax))+')';
+  el.style.opacity=ready?1:.55;
+ }
+}
+addEventListener('mousedown',e=>{if(e.button===2&&(document.pointerLockElement===canvas||softAim(e)||(NOLOCK&&e.target===canvas&&game.state==='playing')))wep.rmb=true;});
+addEventListener('mouseup',e=>{if(e.button===2)wep.rmb=false;});
+addEventListener('contextmenu',e=>{if(game.state==='playing'||document.pointerLockElement===canvas)e.preventDefault();});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)wep.rmb=false;});
+window.__wep={wep,proj,fire:fireSlot,update:updateWeapons};
+

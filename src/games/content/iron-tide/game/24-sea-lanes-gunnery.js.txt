@@ -1,0 +1,584 @@
+// ===================== v1.7: sea lanes, helicopters, distance detail (LOD), camera shake, exhaust =====================
+// Everything here is placed from the clock and a hash like the road convoys: nothing is saved, and a ship or helicopter that is
+// destroyed stays gone until its route starts a new run. Unit kinds registered here: freighter, helicopter, main rotor, tail rotor,
+// and the low-detail stand-ins the renderer swaps in for far vehicles (see drawUnitKinds).
+
+// ---- a lofted ship hull from sections [x, half beam at the waterline, half beam at the deck, deck height, keel depth] ----
+// top: the sides above the waterline, under: the bottom, deck: the deck, bw: bulwark height, band: a stripe painted along the sides
+function shipHull(M,S,o){
+ const N=o.n||24,cr=(a,b,c,d,t)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t),sec=[];
+ for(let i=0;i<=N;i++){
+  const f=i/N*(S.length-1),k=Math.min(S.length-2,Math.floor(f)),t=f-k,g=j=>S[Math.max(0,Math.min(S.length-1,j))];
+  const v=[];for(let c=0;c<5;c++)v.push(cr(g(k-1)[c],g(k)[c],g(k+1)[c],g(k+2)[c],t));sec.push(v);
+ }
+ const rows=([x,bw,bd,yd,ky])=>[[x,yd,-bd],[x,0,-bw],[x,0,-bw],[x,ky*.62,-bw*.84],[x,ky,0],[x,ky*.62,bw*.84],[x,0,bw],[x,0,bw],[x,yd,bd]];
+ const RC=[o.top,0,o.under,o.under,o.under,o.under,0,o.top];
+ for(let i=0;i<N;i++){
+  const A=rows(sec[i]),B=rows(sec[i+1]);
+  for(let j=0;j<8;j++){if(j===1||j===6)continue;quad(M,A[j],A[j+1],B[j+1],B[j],RC[j],0);}
+  quad(M,[A[0][0],A[0][1]+.01,A[0][2]],[B[0][0],B[0][1]+.01,B[0][2]],[B[8][0],B[8][1]+.01,B[8][2]],[A[8][0],A[8][1]+.01,A[8][2]],o.deck,0);
+  if(o.bw)for(const sg of [0,8]){const a=A[sg],b=B[sg];quad(M,a,b,[b[0],b[1]+o.bw,b[2]],[a[0],a[1]+o.bw,a[2]],o.top,0);}
+  if(o.band){const [y0,y1,x0,x1,col,part]=o.band;                    // the stripe follows the flare of the side between y0 and y1
+   if(A[0][0]>=x0&&B[0][0]<=x1)for(const sg of [-1,1]){
+    const z=(s,y)=>sg*(s[1]+(s[2]-s[1])*Math.min(1,y/s[3]))*1.012;
+    quad(M,[A[0][0],y0,z(sec[i],y0)],[B[0][0],y0,z(sec[i+1],y0)],[B[0][0],y1,z(sec[i+1],y1)],[A[0][0],y1,z(sec[i],y1)],col,part||0);}
+  }
+ }
+ {const A=rows(sec[0]);quad(M,A[0],A[1],A[7],A[8],o.top,0);tri(M,A[1],A[3],A[4],o.under,0);tri(M,A[1],A[4],A[5],o.under,0);tri(M,A[1],A[5],A[7],o.under,0);}   // the transom
+ return x=>{const f=clamp((x-S[0][0])/(S[S.length-1][0]-S[0][0]),0,1)*N,k=Math.min(N-1,Math.floor(f)),t=f-k;return sec[k][3]*(1-t)+sec[k+1][3]*t;};
+}
+
+UNIT.FREIGHT=unitList.length;UNIT.HELI=UNIT.FREIGHT+1;UNIT.ROTOR=UNIT.FREIGHT+2;UNIT.TROTOR=UNIT.FREIGHT+3;
+unitList.push([],[],[],[]);UNIT_DRAW_R.push(9000,7000,2600,900);
+const extraDrawKinds=[UNIT.FREIGHT,UNIT.HELI,UNIT.ROTOR,UNIT.TROTOR,UNIT.PINE,UNIT.BROAD,UNIT.SPRUCE,UNIT.BIRCH,UNIT.BUSH,...Object.values(FTREE).flat(),UNIT.BOATV,UNIT.BOATV+1,UNIT.BOATV+2];
+(function(){
+ // ---------------- a coastal freighter, about 112 m: three holds with container stacks, two deck cranes, accommodation and funnel aft ----------------
+ const M=mesh(),hullC=[.13,.15,.18],red=[.42,.10,.08],deckC=[.27,.31,.27],white=[.84,.85,.82],wd=[.66,.67,.65],dk=[.10,.11,.12],glass=[.08,.12,.17],steel=[.44,.46,.46],orange=[.95,.45,.08],yel=[.86,.68,.12];
+ const S=[[-55,6.4,7.3,7.4,-4.6],[-50,8.0,8.5,7.4,-5.8],[-40,8.6,8.9,7.4,-6.4],[-10,8.8,8.9,7.4,-6.5],[24,8.8,8.9,7.4,-6.5],[36,8.1,8.7,7.6,-6.4],[45,6.2,7.8,8.2,-6.0],[51,3.2,5.4,8.9,-5.2],[56.5,.3,1.3,9.6,-3.2]];
+ const dk_=shipHull(M,S,{top:hullC,under:red,deck:deckC,bw:1.1,n:30,band:[6.2,6.7,-54,56,white,0]});
+ // holds: coamings, ribbed hatch covers, and two tiers of 20-foot containers in shipping-line colours
+ const CC=[[.70,.16,.12],[.13,.33,.58],[.85,.55,.10],[.18,.45,.30],[.55,.56,.58],[.42,.20,.36],[.82,.80,.74],[.25,.27,.30]];
+ let ci=0;
+ for(const hx of [27,9,-9]){
+  const y=dk_(hx);box(M,hx,y,0,15,1.3,12.4,deckC);box(M,hx,y+1.3,0,15.4,.25,12.8,[.20,.36,.30]);
+  for(let r=-6;r<=6;r+=3)box(M,hx+r,y+1.55,0,.35,.12,12.6,[.16,.28,.23]);
+  for(let a=0;a<2;a++)for(let b=0;b<4;b++){const tiers=1+((ci*7+b*3+a)%3===0?0:1);
+   for(let tt=0;tt<tiers;tt++){const c=CC[(ci++*5+tt*3)%CC.length];box(M,hx-3.2+a*6.4,y+1.55+tt*2.6,-3.9+b*2.6,6.05,2.55,2.45,c);
+    box(M,hx-3.2+a*6.4+3.04,y+1.75+tt*2.6,-3.9+b*2.6,.04,2.1,2.0,shade(c,.7));}}
+ }
+ // deck cranes between the holds: pedestal, cab, a jib raised over the hatch and the hook block
+ for(const cx of [18,0]){
+  const y=dk_(cx);cylY(M,cx,y,0,1.3,6.5,12,yel);box(M,cx,y+6.5,0,3.4,2.6,3,yel);box(M,cx+1.71,y+7.2,0,.06,1.2,2.2,glass);
+  cyl(M,[cx+1,y+7.4,0],[cx+13,y+15.5,0],.55,.35,8,yel);cyl(M,[cx-1.4,y+9.1,0],[cx+13,y+15.5,0],.06,.06,4,dk);
+  cylY(M,cx+13,y+5.5,0,.04,10,4,dk);box(M,cx+13,y+4.8,0,.6,.7,.6,dk);
+ }
+ // foremast with a cross-tree and lamps, windlass and anchors on the forecastle
+ {const y=dk_(42);cylY(M,42,y,0,.4,13,10,steel,0,.25);box(M,42,y+9,0,.4,.3,4.6,steel);box(M,42,y+13,0,.5,.5,.5,[1,.9,.6],7);
+  const yb=dk_(50);box(M,50,yb,0,2.4,1.1,3.2,dk);for(const z of [-1,1]){cylY(M,51,yb,z*1.6,.55,.6,10,dk);box(M,53.4,yb-2.4,z*3.2,1.1,1.6,.25,dk);}}
+ // accommodation: four decks of white superstructure with window rows, a bridge with wings, a mast with radar on top
+ const xs=-41,ys=dk_(xs);
+ const levels=[[13,15.6,2.8],[12,14.6,2.8],[11,13.6,2.8],[9,12.8,2.9]];
+ let y=ys;
+ levels.forEach(([lx,lz,h])=>{box(M,xs-(13-lx)/2,y,0,lx,h,lz,white);
+  box(M,xs-(13-lx)/2+lx/2+.02,y+h*.42,0,.05,h*.38,lz*.86,glass);                          // window band on the front
+  for(const sg of [-1,1])for(let k=0;k<Math.floor(lx/2.2);k++)box(M,xs-(13-lx)/2-lx/2+1.3+k*2.2,y+h*.42,sg*(lz/2+.02),1.1,h*.36,.05,glass);
+  box(M,xs-(13-lx)/2,y+h,0,lx+.3,.18,lz+.3,wd);y+=h+.18;});
+ const yb=y-2.9-.18;                                                                       // bridge deck: wings out to the ship's side
+ box(M,xs+1.6,yb+2.2,0,3,.25,17.6,wd);for(const sg of [-1,1])box(M,xs+1.6,yb+1.2,sg*8.2,3,1.0,.12,white);
+ box(M,xs-3,y,0,4,.12,6,dk);cylY(M,xs-3,y,0,.22,7,8,steel,0,.12);box(M,xs-3,y+5.2,0,.5,.18,3.6,dk);box(M,xs-3,y+7,0,.4,.4,.4,[1,.9,.6],7);
+ for(const sg of [-1,1])box(M,xs+1.6,yb+2.6,sg*8.6,.3,.3,.3,sg<0?[1,.1,.1]:[.1,1,.2],7);
+ // lifeboats in davits either side of the house
+ for(const sg of [-1,1])for(const dx of [-4.2,-.8])box(M,xs+dx,ys+2.8,sg*7.6,.25,3.6,.25,steel);
+ for(const sg of [-1,1]){const off=sg*7.4;const n0=M.P.length;loft(M,[[-6.2,0,.05,.05],[-5.6,0,.55,.9],[-2.8,0,.65,1.05],[0,0,.55,.85],[.6,0,.08,.08]].map(([x,yc,ry,rz])=>[xs-1.4+x,ys+5.6+yc,ry,rz]),orange,0,10);for(let v=n0;v<M.P.length;v+=3)M.P[v+2]+=off;}
+ // funnel: casing, an oval stack with the owner's band (painted in the faction colour) and a black top, and an exhaust pipe pair
+ const xf=-50,yf=dk_(xf);
+ box(M,xf,yf,0,6,2.5,7,white);
+ prism(M,octo(xf,0,5.4,4.2,1.3),yf+2.5,yf+9.5,[.74,.75,.72],0,.92);
+ prism(M,octo(xf-.1,0,5.05,3.95,1.2),yf+9.5,yf+11.5,[.5,.5,.5],5,1);                     // faction band
+ prism(M,octo(xf-.2,0,4.9,3.8,1.2),yf+11.5,yf+13,dk,0,.97);
+ for(const z of [-.7,.7])cylY(M,xf+.6,yf+13,z,.32,1.4,8,dk);
+ // stern: a rail and a flagstaff
+ cylY(M,-54.5,dk_(-54.5),0,.08,5,6,white);box(M,-54.9,dk_(-54.5)+3.8,0,.9,.7,.05,[.75,.1,.12]);
+ addUnitKind(M);
+
+ // ---------------- a utility helicopter, about 15 m: boxy cabin, glazed nose, engine housing, tail boom, fin and skids ----------------
+ const H=mesh(),olv=[.30,.34,.28],olv2=[.24,.27,.22],glz=[.10,.16,.22],blk=[.07,.07,.08];
+ loft(H,[[5.6,1.55,.25,.3],[5.25,1.6,.75,.72],[4.5,1.72,1.1,1.02],[3,1.85,1.28,1.2],[0,1.9,1.34,1.25],[-2,1.95,1.28,1.2],[-3.1,2.12,.95,.86],[-4.6,2.42,.52,.42],[-8,2.7,.3,.25],[-9.3,2.82,.2,.15]],olv,0,16,2.6);
+ loft(H,[[5.32,1.95,.28,.62],[4.9,2.2,.6,.95],[4.1,2.42,.62,1.06],[3.4,2.48,.5,1.0],[3.0,2.45,.3,.8]],glz,0,14,2.4);   // the glazed nose and cockpit roof
+ loft(H,[[2.2,2.95,.3,.55],[1.6,3.25,.55,.85],[-1.2,3.3,.6,.9],[-2.6,3.1,.4,.6],[-3.2,2.9,.15,.25]],olv2,0,12,2.4); // engine housing
+ for(const z of [-.62,.62]){cylX(H,-3.25,3.05,z,.3,.2,8,blk);}
+ cylY(H,0,3.75,0,.18,.6,8,blk);                                                            // rotor mast
+ for(const sg of [-1,1]){box(H,-.6,1.6,sg*1.24,2.4,1.25,.05,olv2);for(let k=0;k<2;k++)box(H,.9-k*2.6,2.05,sg*1.26,1.0,.6,.05,glz);   // sliding door and cabin windows
+  box(H,-1.6,2.6,sg*1.08,1.1,.42,.05,[.5,.5,.5],5);}                                     // faction roundel bar
+ extrudeZ(H,[[-9.5,2.6],[-8.1,2.65],[-8.8,4.5],[-9.7,4.7]],-.07,.07,[.5,.5,.5],5);       // tail fin in faction colour
+ box(H,-6.6,2.55,0,.9,.08,3.4,olv);                                                       // tail plane
+ for(const sg of [-1,1]){cylX(H,-2.3,.12,sg*1.25,5.6,.07,6,blk);cyl(H,[3.3,.12,sg*1.25],[3.7,.35,sg*1.25],.07,.07,6,blk);
+  for(const x of [-1.2,2.0])cyl(H,[x,.12,sg*1.25],[x,.65,sg*.85],.06,.06,6,blk);}
+ box(H,5.2,1.1,0,.3,.2,.3,[1,.9,.6],7);box(H,-6.6,2.6,1.7,.15,.15,.15,[.1,1,.2],7);box(H,-6.6,2.6,-1.7,.15,.15,.15,[1,.1,.1],7);box(H,-1,3.55,0,.2,.2,.2,[1,.15,.1],7);
+ addUnitKind(H);
+ // main rotor (spun by its heading) and tail rotor (spun by its pitch), both built about their own hub
+ const R=mesh();cylY(R,0,-.1,0,.38,.32,10,blk);
+ for(let k=0;k<4;k++){const a=k*Math.PI/2,c=Math.cos(a),s=Math.sin(a),n0=R.P.length;box(R,4.1,0,0,7.4,.07,.42,[.12,.12,.12]);box(R,7.55,0,0,.5,.075,.43,[.9,.75,.1]);
+  for(let v=n0;v<R.P.length;v+=3){const x=R.P[v],z=R.P[v+2],nx=R.N[v],nz=R.N[v+2];R.P[v]=c*x-s*z;R.P[v+2]=s*x+c*z;R.N[v]=c*nx-s*nz;R.N[v+2]=s*nx+c*nz;}}
+ addUnitKind(R);
+ const TR=mesh();cylZ(TR,0,0,-.08,.16,.14,8,blk);box(TR,0,-1.15,.04,.16,2.3,.04,[.12,.12,.12]);box(TR,0,-.08,.04,2.3,.16,.04,[.12,.12,.12]);
+ addUnitKind(TR);
+})();
+
+// ---- distance detail: plain stand-ins for vehicles far from the camera ----
+// The convoy jeeps, trucks and carriers carry thousands of small faces (tread blocks, grilles, lamps) that are sub-pixel beyond a few hundred
+// metres; the moored battleship, the AI tanks and fighters are drawn out to many kilometres. Past LOD_D[k] (times the detail setting) each is
+// drawn as a low-detail version of the same size, colour and outline.
+(function(){
+ const olive=[.28,.32,.20],dko=[.20,.23,.15],tyre=[.06,.06,.06],can=[.34,.37,.24];
+ const wheelLo=(M,x,z,r,w)=>cyl(M,[x,r,z-w/2],[x,r,z+w/2],r,r,8,tyre);
+ const J=mesh();extrudeZ(J,[[-1.95,.45],[1.98,.45],[2.02,.72],[1.92,.95],[.45,1.02],[-1.95,1.0]],-.84,.84,olive);wedge(J,.48,1.02,0,.06,.62,1.66,-.12,[.10,.16,.22]);
+ box(J,-.6,1.0,0,.08,.75,1.6,dko);for(const x of [-1.25,1.3])for(const z of [-.95,.95])wheelLo(J,x,z,.43,.3);
+ const Tk=mesh();box(Tk,-.6,.55,0,7.6,.3,1.1,[.2,.22,.22]);extrudeZ(Tk,[[1.75,.7],[3.3,.7],[3.36,1.42],[3.2,1.66],[1.75,1.7]],-1.0,1.0,olive);
+ extrudeZ(Tk,[[.15,.7],[1.8,.7],[1.86,1.75],[1.62,2.72],[.25,2.76],[.15,2.6]],-1.2,1.2,olive);box(Tk,-2.25,.82,0,4.5,.6,2.4,olive);
+ extrudeZ(Tk,[[-4.5,1.38],[0,1.38],[0,2.7],[-.4,3.0],[-4.1,3.0],[-4.5,2.7]],-1.2,1.2,can);
+ for(const x of [-2.0,-3.5,2.5])for(const z of [-1.0,1.0])wheelLo(Tk,x,z,.58,.4);
+ const A=mesh();box(A,0,.55,0,7.0,.65,2.5,dko);prism(A,octo(0,0,7.2,2.95,.75),1.2,2.05,[.30,.34,.24],0,.9);prism(A,octo(.3,0,1.9,1.7,.45),2.05,2.6,[.27,.31,.22],0,.82);
+ cylX(A,1.0,2.38,0,2.9,.09,6,[.06,.06,.07]);for(const x of [-2.5,-.8,.9,2.6])for(const z of [-1.5,1.5])wheelLo(A,x,z,.62,.46);
+ // the battleship far away: the same hull outline with blocks for the turrets, the tower and the funnel
+ const B=mesh(),grey=[.40,.44,.47],lg=[.52,.56,.59],dg=[.24,.26,.28];
+ const dk=shipHull(B,[[-92,10.2,10.8,8.0,-8.6],[-70,14.2,14.8,8.5,-8.6],[-10,15.1,15.5,9.0,-8.6],[48,13.8,15.4,9.8,-8.6],[77,7.8,10.5,11.4,-8.6],[93,.7,1.6,12.8,-6]],{top:grey,under:[.34,.07,.06],deck:[.30,.30,.29],n:12});
+ for(const [x,dir,lift] of [[60,1,0],[40,1,3.2],[-38,-1,3.2],[-58,-1,0]]){const y=dk(x)+lift;cylY(B,x,y,0,6.4,3.4,8,grey,0,5.3);cylX(B,dir>0?x+3:x-22,y+5.2,0,19,.9,4,dg);}
+ const yd=dk(8);box(B,10,yd,0,24,6,17,lg);box(B,9,yd+6,0,17,5.2,13,lg);box(B,8,yd+11.2,0,11,9.2,9.2,lg);cylY(B,6,yd+20.4,0,.55,15,4,dg);
+ const yf=dk(-16);cyl(B,[-14,yf,0],[-15.6,yf+19,0],6.2,5.2,8,dg);box(B,-55,dk(-72),0,16,7,15,grey);
+ // AI tanks and fighters: built from the full mesh's own size and average colour
+ const avg=Mf=>{let r=0,g=0,b=0,n=0;for(let i=0;i<Mf.C.length;i+=4){r+=Mf.C[i];g+=Mf.C[i+1];b+=Mf.C[i+2];n++;}return n?[r/n,g/n,b/n]:[.4,.4,.4];};
+ const bounds=k=>{const P=unitMeshSrc[k];if(!P)return null;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(let i=0;i<P.P.length;i+=3)for(let c=0;c<3;c++){a[c]=Math.min(a[c],P.P[i+c]);b[c]=Math.max(b[c],P.P[i+c]);}return [a,b,avg(P)];};
+ const tankLo=()=>{const bb=bounds(UNIT.TANKAI);if(!bb)return null;const [a,b,c]=bb,L=b[0]-a[0],W=b[2]-a[2],Hh=b[1]-a[1],M=mesh(),cx=(a[0]+b[0])/2;
+  for(const sg of [-1,1])extrudeZ(M,[[a[0]+L*.06,a[1]],[b[0]-L*.3,a[1]],[b[0]-L*.25,a[1]+Hh*.22],[a[0]+L*.02,a[1]+Hh*.22]],sg*W*.5-sg*W*.22,sg*W*.5,[.08,.08,.08]);
+  prism(M,octo(cx-L*.12,0,L*.68,W*.92,W*.1),a[1]+Hh*.14,a[1]+Hh*.4,c,0,.92);prism(M,octo(cx-L*.12,0,L*.3,W*.5,W*.1),a[1]+Hh*.4,a[1]+Hh*.62,shade(c,.9),0,.85);
+  cylX(M,cx-L*.05,a[1]+Hh*.52,0,L*.55,W*.035,5,[.1,.1,.1]);return M;};
+ const planeLo=()=>{const bb=bounds(UNIT.PLANEAI);if(!bb)return null;const [a,b,c]=bb,L=b[0]-a[0],S=b[2]-a[2],M=mesh(),y=(a[1]+b[1])/2;
+  loft(M,[[a[0],y,L*.02,L*.02],[a[0]+L*.3,y,L*.05,L*.05],[b[0]-L*.25,y,L*.055,L*.05],[b[0],y,L*.01,L*.01]],c,0,6);
+  prism(M,[[a[0]+L*.48,-S/2],[a[0]+L*.6,-S/2],[a[0]+L*.66,0],[a[0]+L*.6,S/2],[a[0]+L*.48,S/2],[a[0]+L*.36,0]],y-.1,y+.1,c);
+  prism(M,[[a[0],-S*.18],[a[0]+L*.1,-S*.18],[a[0]+L*.16,0],[a[0]+L*.1,S*.18],[a[0],S*.18]],y-.06,y+.06,c);extrudeZ(M,[[a[0],y],[a[0]+L*.14,y],[a[0]+L*.04,b[1]]],-.08,.08,c);return M;};
+ const lods=[[UNIT.JEEP,J,350],[UNIT.TRUCK,Tk,400],[UNIT.APC,A,400],[UNIT.SHIP,B,1800],[UNIT.TANKAI,tankLo(),550],[UNIT.PLANEAI,planeLo(),900]];
+ for(const [k,M,d] of lods){if(!M)continue;const lo=addUnitKind(M);unitList.push([]);UNIT_DRAW_R.push(UNIT_DRAW_R[k]);const fk=kindFlags(k);fk.lod=lo;fk.lodD=d;
+  const fl=kindFlags(lo);Object.assign(fl,{roll:fk.roll,det:fk.det,rad:fk.rad});lodKinds.push(lo);}
+ unitMeshSrc.length=0;                                                     // the source meshes were only kept for this
+})();
+
+// ---- camera shake: your own big guns, hits on your vehicle and explosions near the camera give the view a short, decaying kick ----
+const shakeS={trauma:0,seed:Math.random()*100};
+function camShake(amt){if(opts.shake>0)shakeS.trauma=Math.min(1,shakeS.trauma+amt*opts.shake);}
+function camShakeAt(x,y,z,size){if(opts.shake<=0||!player)return;const d=Math.hypot(x-cam.x,y-cam.y,z-cam.z);const k=size/(40+d*.35);if(k>.04)camShake(Math.min(.6,k*.9));}
+function applyShake(dt){
+ if(shakeS.trauma<=0)return;
+ shakeS.trauma=Math.max(0,shakeS.trauma-dt*1.6);
+ if(game.state!=='playing')return;
+ const s=shakeS.trauma*shakeS.trauma,t=performance.now()/1000*24+shakeS.seed,n=(a)=>Math.sin(t*1.7+a)*.6+Math.sin(t*3.1+a*2.3)*.4;
+ cam.yaw+=n(1)*.022*s;cam.pitch+=n(4)*.018*s;
+ const k=Math.min(6,orbit.dist*.012)*s;cam.x+=n(7)*k;cam.y+=n(9)*k*.6;cam.z+=n(11)*k;
+}
+
+// ---- exhaust: the player's funnels smoke with the engine order, a tank's exhaust puffs as it drives ----
+let exhaustT=0;
+function updateExhaust(dt){
+ if(!player||!VS||game.state!=='playing'||dt<=0||(typeof ride!=='undefined'&&ride))return;    // v3.2: no track dust while riding in a transport
+ const e=player,thr=Math.abs(helm.throttle||0),flank=keys.ShiftLeft||keys.ShiftRight;
+ if(VS.type==='ship'&&exhaustPts.length){
+  exhaustT-=dt*(.6+thr*2.4+(flank?1.5:0));if(exhaustT>0)return;exhaustT=.13;
+  const c=Math.cos(e.hd),s=-Math.sin(e.hd),rp={y:e.fy||0};
+  for(const p of exhaustPts){const x=e.x+c*p[0]-s*p[2],z=e.z+s*p[0]+c*p[2];
+   shellFx.push({kind:'smoke',x:x-c*e.v*.2,y:(e.y||0)+rp.y+p[1],z:z-s*e.v*.2,age:0,life:5+thr*3,size:Math.max(3,VS.beam*.46)*(.6+thr*.6+(flank?.4:0)),tint:.45,op:.78,rise:.9});}   // v4.9 funnel smoke: dark, thick, and it trails away on the wind
+ }else if(VS.type==='tank'&&Math.abs(e.v||0)>.5){
+  exhaustT-=dt*(1+thr*2);if(exhaustT>0)return;exhaustT=.35;
+  const c=Math.cos(e.hd),s=-Math.sin(e.hd),bk=VS.length*.48;
+  shellFx.push({kind:'dust',x:e.x-c*bk,y:(e.y||0)+.3,z:e.z-s*bk,age:0,life:1.6,size:3+Math.abs(e.v)*.12});
+ }
+}
+
+// ---- helicopters: transport flights between neighbouring bases of the same power, taking off and landing on the runway ----
+// A hostile power's helicopter can be shot down (it falls burning); the same route flies again on its next run.
+const heliRoutes=new Map(),heliLive=[],heliFalls=[];
+// damage taken by each helicopter or ship run (by key), -1 once it is destroyed; the key carries the run number, so the next run flies again
+const trafficDmg=new Map(),isGone=key=>trafficDmg.get(key)===-1;
+// one lasting object per ship or helicopter run, moved every frame, so a missile locked on it follows it; seen = the last frame it was placed
+const trafficObjs=new Map();
+function trafficObj(key,init){let o=trafficObjs.get(key);if(!o){o={key,...init};trafficObjs.set(key,o);}o.seen=frameNo;return o;}
+const trafficLost=o=>isGone(o.key)||frameNo-o.seen>3;
+let heliKeys=[];
+const HELI={wait:28,climb:20,v:55,alt:170,pu:-48,pv:78};                   // the pad: on the quay apron between the floodlights (see buildPort)
+function heliPad(p){return [p.x+p.ux*HELI.pu+p.vx*HELI.pv,p.z+p.uz*HELI.pu+p.vz*HELI.pv];}
+function heliRoute(a,b){
+ const k=a.id<b.id?a.id+'>'+b.id:b.id+'>'+a.id;let r=heliRoutes.get(k);if(r!==undefined)return r;
+ const A=a.id<b.id?a:b,B=a.id<b.id?b:a,pa=heliPad(A),pb=heliPad(B),D=Math.hypot(pb[0]-pa[0],pb[1]-pa[1]);
+ let top=0;for(let i=1;i<40;i++){const f=i/40;top=Math.max(top,T.height(pa[0]+(pb[0]-pa[0])*f,pa[1]+(pb[1]-pa[1])*f));}
+ const cruise=Math.max(HELI.alt,top+110),fly=HELI.climb*2+Math.max(0,D-2*HELI.v*HELI.climb*.35)/HELI.v;
+ r={k,a:pa,b:pb,D,alt:cruise,fid:portFaction(A).id,fly,period:2*(HELI.wait+fly),h:strHash(k)};
+ heliRoutes.set(k,r);return r;
+}
+// position of the helicopter on route r at time t: x, y, z, heading, pitch, rotor speed (0..1)
+function heliPose(r,t){
+ const P=r.period,u=((t+(r.h&1023)*.37)%P+P)%P,half=P/2,back=u>=half,w=back?u-half:u,from=back?r.b:r.a,to=back?r.a:r.b;
+ const dx=(to[0]-from[0])/r.D,dz=(to[1]-from[1])/r.D,hd=headingOf(dx,dz),pad=3.3,cyc=Math.floor((t+(r.h&1023)*.37)/P)*2+(back?1:0);
+ if(w<HELI.wait){const spool=clamp((w-HELI.wait+9)/9,0,1);return {x:from[0],y:pad,z:from[1],hd,pitch:0,spin:Math.max(spool,clamp(1-w/7,0,1)),cyc,air:false};}
+ const f=w-HELI.wait,ramp=HELI.v*HELI.climb*.35,cr=r.fly-2*HELI.climb;
+ let s,y,pitch;
+ if(f<HELI.climb){const k=f/HELI.climb;s=ramp*k*k;y=pad+(r.alt-pad)*(k<.3?k*.6:.18+(k-.3)/.7*.82);pitch=-.14*Math.min(1,k*3);}
+ else if(f<HELI.climb+cr){s=ramp+(f-HELI.climb)*HELI.v;y=r.alt;pitch=-.09;}
+ else{const k=clamp((r.fly-f)/HELI.climb,0,1);s=r.D-ramp*k*k;y=pad+(r.alt-pad)*(k<.3?k*.6:.18+(k-.3)/.7*.82);pitch=.12*Math.min(1,k*3);}
+ s=clamp(s,0,r.D);
+ return {x:from[0]+dx*s,y:Math.max(y,pad),z:from[1]+dz*s,hd,pitch,spin:1,cyc,air:true};
+}
+function emitHeli(x,y,z,hd,pitch,roll,fid,spin,t){
+ emit(UNIT.HELI,x,y,z,hd,pitch,roll,fid+1,1);
+ const c=Math.cos(hd),s=-Math.sin(hd),ang=t*(spin>.05?27*spin:0)+fid;
+ emit(UNIT.ROTOR,x-c*3.95*Math.sin(pitch),y+3.95,z-s*3.95*Math.sin(pitch),ang,0,0,0,1);
+ const tx=x-c*9.0-s*.3,tz=z-s*9.0+c*.3;
+ emit(UNIT.TROTOR,tx,y+3.8+Math.sin(pitch)*-9,tz,hd,ang*4.6,0,0,1);
+}
+function updateHelis(t,dt){
+ heliLive.length=0;
+ if(!opts.life||!opts.traffic)return;
+ if(frameNo%90===0||!heliKeys.length){
+  const ports=T.portsIn(cam.x-14000,cam.z-14000,cam.x+14000,cam.z+14000);heliKeys=[];
+  for(const p of ports){let best=null,bd=1e9;for(const q of ports){if(q===p||portFaction(q).id!==portFaction(p).id)continue;const d=Math.hypot(q.x-p.x,q.z-p.z);if(d>2500&&d<15000&&d<bd){bd=d;best=q;}}
+   if(best){const r=heliRoute(p,best);if(!heliKeys.includes(r))heliKeys.push(r);}}
+ }
+ for(const r of heliKeys){
+  const P=heliPose(r,t),key=r.k+'|'+P.cyc;
+  if(trafficDmg.has(key))continue;
+  if(Math.hypot(P.x-cam.x,P.z-cam.z)>UNIT_DRAW_R[UNIT.HELI])continue;
+  const roll=P.air?.05*Math.sin(t*.7+r.h):0;
+  emitHeli(P.x,P.y,P.z,P.hd,P.pitch,roll,r.fid,P.spin,t);
+  if(P.air){const h=trafficObj(key,{v:HELI.v,fid:r.fid});h.x=P.x;h.y=P.y+1.8;h.z=P.z;h.hd=P.hd;heliLive.push(h);}
+  else if(P.spin>.5&&Math.hypot(P.x-cam.x,P.z-cam.z)<900&&Math.random()<dt*6)shellFx.push({kind:'dust',x:P.x+(Math.random()-.5)*14,y:P.y,z:P.z+(Math.random()-.5)*14,age:0,life:1.5,size:6});   // rotor wash on the pad
+ }
+ // shot-down helicopters fall, spinning and trailing smoke, and burst where they land
+ for(let i=heliFalls.length-1;i>=0;i--){
+  const f=heliFalls[i];f.t+=dt;f.vy-=9.81*dt;f.y+=f.vy*dt;f.x+=f.vx*dt;f.z+=f.vz*dt;f.hd+=dt*(2+f.t*1.5);
+  const g=Math.max(T.height(f.x,f.z),0);
+  if(Math.random()<dt*14)shellFx.push({kind:'smoke',x:f.x,y:f.y+2,z:f.z,age:0,life:3,size:4});
+  if(f.y<=g){heliFalls.splice(i,1);shellFx.push({kind:g>0?'blast':'splash',x:f.x,y:g+1,z:f.z,age:0,life:1,size:16},{kind:'blast',x:f.x,y:g+3,z:f.z,age:.1,life:.9,size:12});camShakeAt(f.x,g,f.z,16);continue;}
+  emitHeli(f.x,f.y,f.z,f.hd,.25,.3*Math.sin(f.t*3),f.fid,.6,t);
+ }
+}
+function damageHeli(h,dmg,src){
+ const hp=(trafficDmg.get(h.key)||0)+dmg;
+ if(isGone(h.key))return;
+ if(hp<120){trafficDmg.set(h.key,hp);return;}
+ trafficDmg.set(h.key,-1);
+ const c=Math.cos(h.hd),s=-Math.sin(h.hd);
+ heliFalls.push({x:h.x,y:h.y-1.8,z:h.z,vx:c*h.v*.5,vz:s*h.v*.5,vy:2,hd:h.hd,fid:h.fid,t:0});
+ shellFx.push({kind:'blast',x:h.x,y:h.y,z:h.z,age:0,life:.7,size:9});
+ if(src===undefined){
+  if(playerIsFoeOf(h.fid)){game.score+=70;ladEv('air');award(45,FACTIONS[h.fid].tag+' helicopter shot down',{rep:gladRep(h.fid,3)});}
+  else{addRep(h.fid,-30,'shot down a helicopter');toast('That was a '+FACTIONS[h.fid].name+' helicopter!',3500);}
+ }
+}
+
+// ---- sea lanes: escorted supply convoys between a power's harbours ----
+// Each harbour joins the nearest harbours of the same power (or an ally) that can be reached through open water - straight, or round one
+// headland via a waypoint. Convoys of freighters with a gunboat escort sail the lane from basin to basin, turn round inside the harbour and come
+// back. A freighter sunk is a supply loss for its power (like a road convoy). Escorts fire on you if you are that power's enemy.
+const seaLanes=new Map(),laneQueue=[],laneList=[],shipDead=new Map(),seaWrecks=[],seaLive=[],escortFire=new Map();
+let laneScanX=1e9,laneScanZ=1e9;
+const LANE={v:7.5,gap:330,deep:-9};
+function laneOpen(a,b){const D=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(D/180);for(let i=1;i<n;i++){const f=i/n;if(T.height(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f)>LANE.deep)return false;}return true;}
+function buildLane(p,q){
+ const mouth=(o,u)=>[o.x+o.ux*u,o.z+o.uz*u];
+ const pa=mouth(p,1250),pb=mouth(q,1250);
+ let mid=null;
+ if(!laneOpen(pa,pb)){
+  const mx=(pa[0]+pb[0])/2,mz=(pa[1]+pb[1])/2,D=Math.hypot(pb[0]-pa[0],pb[1]-pa[1]),nx=-(pb[1]-pa[1])/D,nz=(pb[0]-pa[0])/D;
+  for(const k of [.15,-.15,.3,-.3,.5,-.5]){const w=[mx+nx*D*k,mz+nz*D*k];if(T.height(w[0],w[1])<LANE.deep&&laneOpen(pa,w)&&laneOpen(w,pb)){mid=w;break;}}
+  if(!mid)return null;
+ }
+ const pts=[mouth(p,260),pa];if(mid)pts.push(mid);pts.push(pb,mouth(q,260));
+ const dist=[0];for(let i=1;i<pts.length;i++)dist.push(dist[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+ const L=dist[dist.length-1],id=p.id+'~'+q.id,h=strHash(id);
+ return {id,pts,dist,L,fid:portFaction(p).id,h,n:Math.max(1,Math.floor(L/9000)),bb:[Math.min(...pts.map(v=>v[0])),Math.min(...pts.map(v=>v[1])),Math.max(...pts.map(v=>v[0])),Math.max(...pts.map(v=>v[1]))]};
+}
+function scanLanes(){
+ laneScanX=cam.x;laneScanZ=cam.z;
+ const ports=T.portsIn(cam.x-24000,cam.z-24000,cam.x+24000,cam.z+24000);
+ for(const p of ports){
+  const F=portFaction(p);
+  const near=ports.filter(q=>q!==p&&(portFaction(q).id===F.id||!atWar(portFaction(q).id,F.id))).map(q=>[q,Math.hypot(q.x-p.x,q.z-p.z)]).filter(([q,d])=>d>3000&&d<26000).sort((a,b)=>a[1]-b[1]).slice(0,2);
+  for(const [q] of near){const k=p.id<q.id?p.id+'~'+q.id:q.id+'~'+p.id;if(!seaLanes.has(k)&&!laneQueue.some(e=>e.k===k))laneQueue.push({k,p:p.id<q.id?p:q,q:p.id<q.id?q:p});}
+ }
+}
+function laneAt(L,s){
+ let lo=0,hi=L.dist.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(L.dist[m]<=s)lo=m;else hi=m;}
+ const a=L.pts[lo],b=L.pts[hi],sl=L.dist[hi]-L.dist[lo]||1,f=clamp((s-L.dist[lo])/sl,0,1);
+ return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,(b[0]-a[0])/sl,(b[1]-a[1])/sl];
+}
+function updateSeaLanes(t,dt){
+ seaLive.length=0;
+ if(!opts.life||!opts.traffic)return;
+ if(Math.hypot(cam.x-laneScanX,cam.z-laneScanZ)>4000)scanLanes();
+ for(let i=0;i<2&&laneQueue.length;i++){const e=laneQueue.shift();const L=buildLane(e.p,e.q);seaLanes.set(e.k,L);if(L)laneList.push(L);}   // two new lanes a frame at most
+ const R=UNIT_DRAW_R[UNIT.FREIGHT],live=(game.state==='playing'||game.state==='docking')&&player;
+ for(const L of laneList){
+  const b=L.bb;if(cam.x<b[0]-R||cam.x>b[2]+R||cam.z<b[1]-R||cam.z>b[3]+R)continue;
+  const dwell=600,P=2*L.L+2*dwell;
+  for(let c=0;c<L.n;c++){
+   const big=L.L>15000,line=big?['E','F','F','E']:['E','F','F'];
+   for(let i=0;i<line.length;i++){
+    const raw=hsh(L.h,c,41)*P+LANE.v*t-i*LANE.gap,cyc=Math.floor(raw/P),u=((raw%P)+P)%P;
+    if((u>=L.L&&u<L.L+dwell)||u>=2*L.L+dwell)continue;                       // turning round inside the harbour
+    const fwd=u<L.L,s=fwd?u:2*L.L+dwell-u,key=L.id+'|'+c+'|'+i+'|'+cyc;
+    if(isGone(key))continue;
+    let [x,z,tx,tz]=laneAt(L,s);if(!fwd){tx=-tx;tz=-tz;}
+    x-=tz*12;z+=tx*12;                                                        // keep to the right of the lane
+    const d=Math.hypot(x-cam.x,z-cam.z);if(d>R)continue;
+    const hd=headingOf(tx,tz),fr=line[i]==='F',len=fr?112:23,rp=ridePose(x,z,hd,t,len);
+    if(fr)emit(UNIT.FREIGHT,x,rp.y-.1,z,hd,rp.pitch,rp.roll,L.fid+1,1);
+    else emit(UNIT.BOATAI,x,rp.y+.2,z,hd,rp.pitch+.04,rp.roll,L.fid+1,1);
+    const o=trafficObj(key,{v:LANE.v,L:len,B:fr?17.8:6.2,fid:L.fid,fr,y:0});o.x=x;o.z=z;o.hd=hd;
+    seaLive.push(o);
+    // bow wave and wake
+    if(d<2500){const wk=escortFire.get(key+'w')||0;if(t-wk>(fr?.5:.35)){escortFire.set(key+'w',t);const bx=Math.cos(hd),bz=-Math.sin(hd);
+     foamTrail.push({x:x-bx*len*.48,z:z-bz*len*.48,age:0,life:fr?9:6,a:.6,r0:fr?5:2.5,r1:fr?16:9});if(fr)foamTrail.push({x:x+bx*len*.47,z:z+bz*len*.47,age:0,life:2.5,a:.5,r0:3,r1:7});}}
+    // freighter funnel smoke
+    if(fr&&d<3000&&Math.random()<dt*4.5){const bx=Math.cos(hd),bz=-Math.sin(hd);shellFx.push({kind:'smoke',x:x-bx*50,y:rp.y+22,z:z-bz*50,age:0,life:5,size:6});}
+    // an escort that is your enemy opens fire when you come within 2.4 km
+    if(!fr&&live&&playerIsFoeOf(L.fid)&&game.hull>0){
+     const D=Math.hypot(player.x-x,player.z-z);
+     if(D<2400){const ft=escortFire.get(key)||0;if(t-ft>1.6+hsh(L.h,i,c)*.8){escortFire.set(key,t);const bx=Math.cos(hd),bz=-Math.sin(hd);
+      warShoot(L.fid,x+bx*7,rp.y+3.2,z+bz*7,player,520,12,.9,9.81,.018,true);shellFx.push({kind:'puff',x:x+bx*8,y:rp.y+3.2,z:z+bz*8,age:0,life:.3,size:3});}}
+    }
+   }
+  }
+ }
+ if(escortFire.size>600)escortFire.clear();
+ // sinking freighters and escorts settle by the stern, list and burn, then slip under
+ for(let i=seaWrecks.length-1;i>=0;i--){
+  const w=seaWrecks[i];w.t+=dt;if(w.t>40){seaWrecks.splice(i,1);continue;}
+  if(Math.hypot(w.x-cam.x,w.z-cam.z)>UNIT_DRAW_R[UNIT.FREIGHT])continue;
+  const k=w.t/40,y=-k*k*(w.fr?22:9),pitch=-k*(w.fr?.22:.3),roll=Math.min(.5,w.t*.03)*w.sg;
+  emit(w.fr?UNIT.FREIGHT:UNIT.BOATAI,w.x,y,w.z,w.hd,pitch,roll,w.fid+1,1);
+  if(w.t<32&&Math.random()<dt*(w.fr?9:4))shellFx.push({kind:'smoke',x:w.x+(Math.random()-.5)*w.L*.6*Math.cos(w.hd),y:Math.max(2,y+10),z:w.z-(Math.random()-.5)*w.L*.6*Math.sin(w.hd),age:0,life:5,size:w.fr?9:5});
+  if(w.t<20&&Math.random()<dt*1.2)shellFx.push({kind:'blast',x:w.x,y:Math.max(1,y+8),z:w.z,age:0,life:.6,size:w.fr?10:6});
+ }
+}
+function sinkShip(o,src){
+ if(isGone(o.key))return;trafficDmg.set(o.key,-1);
+ seaWrecks.push({x:o.x,z:o.z,hd:o.hd,fid:o.fid,fr:o.fr,L:o.L,t:0,sg:Math.random()<.5?-1:1});
+ for(let i=0;i<(o.fr?6:3);i++){const k=(i/5-.5)*o.L*.7;shellFx.push({kind:'blast',x:o.x+Math.cos(o.hd)*k,y:6+Math.random()*6,z:o.z-Math.sin(o.hd)*k,age:-i*.15,life:.9,size:12+Math.random()*10});}
+ camShakeAt(o.x,5,o.z,30);
+ if(o.fr)supplyHit[o.fid]=Math.min(12,(supplyHit[o.fid]||0)+2);
+ if(src===undefined){
+  if(playerIsFoeOf(o.fid)){game.score+=o.fr?160:90;ladEv('convoy');mmoTre(o.fr?80:40);award(o.fr?80:50,FACTIONS[o.fid].tag+(o.fr?' supply freighter sunk':' convoy escort sunk'),{rep:gladRep(o.fid,o.fr?4:3)});
+   if(o.fr)news(`${fTag(o.fid)} supply freighter sunk - their sea lane is cut for now`,12000);}
+  else{addRep(o.fid,-40,'attacked a convoy at sea');toast('That was a '+FACTIONS[o.fid].name+' supply ship!',3500);}
+ }
+}
+function hitShip(o,dmg,src){
+ if(isGone(o.key))return;const hp=(trafficDmg.get(o.key)||0)+dmg;trafficDmg.set(o.key,hp);if(trafficDmg.size>3000)trafficDmg.clear();
+ if(hp>=(o.fr?650:320))sinkShip(o,src);
+}
+// rounds and blasts: called from hitWar / warAreaDamage, and torpedoes look for these hulls too
+function hitTraffic(s,src){
+ for(const o of seaLive){
+  if(src!==undefined&&!atWar(src,o.fid))continue;
+  const dx=s.x-o.x,dz=s.z-o.z;if(Math.abs(dx)>o.L||Math.abs(dz)>o.L)continue;
+  const c=Math.cos(o.hd),sn=Math.sin(o.hd),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+  if(Math.abs(lx)>o.L*.5||Math.abs(lz)>o.B*.55||s.y<-3||s.y>(o.fr?24:9))continue;
+  shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:7+Math.min(s.dmg,200)*.05});hitShip(o,s.dmg,src);return true;
+ }
+ for(const h of heliLive){
+  if(isGone(h.key)||(src!==undefined&&!atWar(src,h.fid)))continue;
+  const dx=s.x-h.x,dy=s.y-h.y,dz=s.z-h.z;if(dx*dx+dy*dy+dz*dz>64)continue;
+  shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.35,size:4});damageHeli(h,s.dmg,src);return true;
+ }
+ return false;
+}
+function trafficArea(x,y,z,r,dmg){
+ for(const o of seaLive){const d=Math.max(0,Math.hypot(o.x-x,o.z-z)-o.L*.4);if(d<r&&y<(o.fr?24:9)+r*.5)hitShip(o,dmg*(1-.6*d/r));}
+ for(const h of heliLive){if(isGone(h.key))continue;const d=Math.hypot(h.x-x,h.y-y,h.z-z);if(d<r)damageHeli(h,dmg*(1-.6*d/r));}
+}
+const trafficProx=(x,z)=>seaLive.some(o=>{const dx=x-o.x,dz=z-o.z,c=Math.cos(o.hd),sn=Math.sin(o.hd);return Math.abs(dx*c-dz*sn)<o.L*.5+2&&Math.abs(dx*sn+dz*c)<o.B*.5+2;});
+function trafficTargets(){
+ const out=[];
+ for(const o of seaLive)if(playerIsFoeOf(o.fid)&&!isGone(o.key))out.push({ref:o,get x(){return o.x;},get z(){return o.z;},get ay(){return o.fr?8:3;},y:0,get dead(){return trafficLost(o);}});
+ for(const h of heliLive)if(playerIsFoeOf(h.fid)&&!isGone(h.key))out.push({ref:h,get x(){return h.x;},get z(){return h.z;},get ay(){return h.y;},get y(){return h.y;},get dead(){return trafficLost(h);}});
+ return out;
+}
+function updateTraffic(t,dt){
+ updateSeaLanes(t,dt);updateHelis(t,dt);updateExhaust(dt);collectContacts();drawContacts();updateGunsight(dt);
+ if(frameNo%300===0)for(const [k,o] of trafficObjs)if(frameNo-o.seen>600)trafficObjs.delete(k);
+}
+// ---- enemy contacts: brackets over every hostile in range, arrows at the screen edge for those off screen, red marks on the minimap ----
+// Covers warships, gunboats, AI tanks and fighters, war-front tanks and fighters, coastal batteries and towers, convoy ships and helicopters.
+const contacts=[],contactEls=[];
+const CONTACT_R={off:0,near:2500,far:6000};
+function contactEl(i){
+ let d=contactEls[i];if(d)return d;
+ d=document.createElement('div');d.className='ctc';
+ d.innerHTML='<div class="cb"><i></i><i></i><i></i><i></i></div><div class="cl"><b></b><span></span></div><div class="ch"><i></i></div><div class="ca"></div>';
+ document.getElementById('ui').appendChild(d);return contactEls[i]=d;
+}
+{const st=document.createElement('style');st.textContent=`
+.ctc{position:absolute;left:0;top:0;pointer-events:none;display:none;color:#ff5a48;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.12em;text-shadow:0 0 3px #000,0 0 6px #000}
+.ctc .cb{position:absolute;left:0;top:0}
+.ctc .cb i{position:absolute;width:9px;height:9px;border:2px solid currentColor;filter:drop-shadow(0 0 2px #000)}
+.ctc .cb i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.ctc .cb i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+.ctc .cb i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.ctc .cb i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+.ctc .cl{position:absolute;left:0;top:0;white-space:nowrap;text-align:center}
+.ctc .cl span{display:block;color:#fff;font-weight:600;opacity:.9}
+.ctc .ch{position:absolute;left:0;top:0;width:46px;height:4px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.35)}
+.ctc .ch i{display:block;height:100%;background:currentColor}
+.ctc .ca{position:absolute;left:0;top:0;width:0;height:0;border:9px solid transparent;border-left:16px solid currentColor;transform-origin:4px 9px;filter:drop-shadow(0 0 3px #000)}
+.ctc.off .cb,.ctc.off .ch{display:none}.ctc:not(.off) .ca{display:none}`;document.head.appendChild(st);}
+const hpFrac=(o,max)=>{if(o.hpMax===undefined)o.hpMax=Math.max(o.hp||0,max||1);return clamp((o.hp||0)/o.hpMax,0,1);};
+function collectContacts(){
+ contacts.length=0;
+ const on=player&&camMode==='ship'&&(game.state==='playing'||game.state==='docking');
+ if(!on)return;
+ const R=6000,px=player.x,pz=player.z;
+ const add=(x,y,z,fid,label,hp,size,L,hd)=>{const d=Math.hypot(x-px,z-pz);if(d<R&&d>8)contacts.push({x,y,z,fid,label,hp,d,size,r:L?Math.max(3,size*.12):Math.max(2.5,size*.33),L,hd});};
+ for(const f of foes)if(!f.dead&&foeHostile(f))add(f.x,f.y+9*f.scale,f.z,f.fid,(f.bot?'AI '+f.bot.cs:'AI')+(f.vname?' · '+f.vname.toUpperCase():' · WARSHIP'),f.hp/f.hp0,60*f.scale,f.L,f.hd);
+ for(const e of units){if(!e.ai||e.dead||!aiHostile(e))continue;
+  const k=e.kind===UNIT.TANKAI?['TANK',3,9]:e.kind===UNIT.PLANEAI?['FIGHTER',1,12]:e.kind===UNIT.BOATAI?['GUNBOAT',3,14]:['HOSTILE',2,8];
+  add(e.x,e.y+k[1],e.z,e.fid??2,k[0],hpFrac(e,e.hp0||UNIT_HP[e.kind]),k[2]);}
+ for(const a of air)if(!a.dead&&playerIsFoeOf(a.fid))add(a.x,a.y,a.z,a.fid,a.transport?'TRANSPORT':a.bot?'AI '+a.bot.cs:'FIGHTER',hpFrac(a,a.transport?260:150),a.transport?16:12);
+ for(const k of armour)if(!k.dead&&playerIsFoeOf(k.fid))add(k.x,k.y+3,k.z,k.fid,k.bot?'AI '+k.bot.cs:'TANK',hpFrac(k,k.hp0||525),9);
+ for(const f of forts.values())if(!f.dead&&f.port&&hostilePort(f.port))add(f.x,f.y,f.z,f.fid,f.name,f.hp/f.hp0,14);
+ for(const o of seaLive)if(playerIsFoeOf(o.fid)&&!isGone(o.key))add(o.x,o.fr?8:2.5,o.z,o.fid,o.fr?'FREIGHTER':'ESCORT',1-(trafficDmg.get(o.key)||0)/(o.fr?650:320),o.fr?70:16,o.L,o.hd);
+ for(const h of heliLive)if(playerIsFoeOf(h.fid)&&!isGone(h.key))add(h.x,h.y,h.z,h.fid,'HELICOPTER',1-(trafficDmg.get(h.key)||0)/120,12);
+ mmoContacts(add);
+ contacts.sort((a,b)=>a.d-b.d);if(contacts.length>24)contacts.length=24;
+}
+// DOM writes only when a value changes, positions as transforms (no layout): the markers used to restyle every element every frame
+// (display is checked against the element too, so a panel hidden elsewhere - setState - is never left hidden by a stale cache)
+const setSt=(el,k,v)=>{if(el['_'+k]!==v||(k==='display'&&el.style.display!==v)){el.style[k]=v;el['_'+k]=v;}};
+const setTx=(el,v)=>{v=String(v);if(el.textContent!==v)el.textContent=v;};
+const setHt=(el,v)=>{if(el._ht!==v){el._ht=v;el.innerHTML=v;}};
+const trXY=(x,y,extra)=>`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)${extra}`;
+function drawContacts(){
+ const lim=(CONTACT_R[opts.marks]??6000)*(VS&&VS.tt2?1.5:1);let n=0;   // v5.8 TT2 radar: markers reach 50% further
+ while(n<contacts.length&&n<16&&contacts[n].d<lim)n++;
+ const W=VW,H=VH;
+ let rt,up,arrows=0;
+ if(n){const fw=fwdVec();rt=norm(cross(fw,[0,1,0]));up=cross(rt,fw);}
+ for(let i=0;i<Math.max(n,contactEls.length);i++){
+  const c=contacts[i],el=i<n?contactEl(i):contactEls[i];
+  if(i>=n){setSt(el,'display','none');continue;}
+  if(!el._b){el._b=el.children[0];el._l=el.children[1];el._l1=el._l.firstChild;el._l2=el._l.children[1];el._h=el.children[2];el._hi=el._h.firstChild;el._a=el.children[3];}
+  const s=toScreen(c.x,c.y,c.z),dist=fmtD(c.d);
+  setSt(el,'color',FACTIONS[c.fid]?FACTIONS[c.fid].css:'#ff5a48');
+  if(s&&s[0]>12&&s[0]<W-12&&s[1]>12&&s[1]<H-12){
+   setSt(el,'display','block');if(el._off!==false){el._off=false;el.classList.remove('off');}
+   // the bracket shrinks with distance but never below a size that is easy to spot
+   const dd=Math.hypot(c.x-cam.x,c.y-cam.y,c.z-cam.z),px=Math.round(clamp(c.size/dd*H*.9,22,140)/2)*2;
+   setSt(el._b,'width',px+'px');setSt(el._b,'height',px*.75+'px');setSt(el._b,'transform',trXY(s[0],s[1],' translate(-50%,-50%)'));
+   setSt(el._l,'transform',trXY(s[0],s[1]-px*.375-4,' translate(-50%,-100%)'));setTx(el._l1,c.label);setTx(el._l2,dist);
+   setSt(el._h,'transform',trXY(s[0],s[1]+px*.375+4,' translate(-50%,0)'));setSt(el._hi,'width',Math.round(clamp(c.hp,0,1)*20)*5+'%');
+  }else{
+   if(!opts.arrows||arrows>=6){setSt(el,'display','none');continue;}             // only the six nearest get an edge arrow: more just clutters the border
+   arrows++;
+   setSt(el,'display','block');if(el._off!==true){el._off=true;el.classList.add('off');}
+   const vx=c.x-cam.x,vy=c.y-cam.y,vz=c.z-cam.z,a=Math.atan2(-(vx*up[0]+vy*up[1]+vz*up[2]),vx*rt[0]+vy*rt[1]+vz*rt[2]);
+   const ax=W/2+Math.cos(a)*(W/2-46),ay=H/2+Math.sin(a)*(H/2-46);
+   setSt(el._a,'transform',trXY(ax-4,ay-9,` rotate(${a.toFixed(2)}rad)`));
+   setSt(el._l,'transform',trXY(ax-Math.cos(a)*30,ay-Math.sin(a)*22+6,' translate(-50%,-100%)'));setTx(el._l1,c.label);setTx(el._l2,dist);
+  }
+ }
+}
+// on the minimap: a red diamond with a dark outline for each contact
+function mapContacts(mapX,span,n){
+ for(const c of contacts){if(c.fid!==PF)continue;   // v3.6: own side only
+  const px=(c.x-cam.x)/span*n+n/2,py=(c.z-cam.z)/span*n+n/2;if(px<0||py<0||px>n||py>n)continue;
+  mapX.fillStyle=FACTIONS[c.fid]?FACTIONS[c.fid].css:'#ff3b2a';mapX.strokeStyle='#000';mapX.lineWidth=1;
+  mapX.beginPath();mapX.moveTo(px,py-4);mapX.lineTo(px+4,py);mapX.lineTo(px,py+4);mapX.lineTo(px-4,py);mapX.closePath();mapX.fill();mapX.stroke();}
+}
+// ---------- gunnery (v1.8): turrets lay on the crosshair point, barrels elevate for the range, the round goes where the sight says ----------
+const partWorld=p=>{const e=player,ch=Math.cos(e.hd),sh=Math.sin(e.hd);return [e.x+ch*p[0]+sh*p[2],(e.y||0)+p[1],e.z-sh*p[0]+ch*p[2]];};
+// a point of a part, turned with the turret it rides on (mesh coordinates)
+function onTurret(d,p){
+ if(!d.parent)return p;const tp=pParts[d.parent-1],a=tp.ang||0,c=Math.cos(a),s=Math.sin(a),rx=p[0]-tp.pivot[0],rz=p[2]-tp.pivot[2];
+ return [tp.pivot[0]+rx*c+rz*s,p[1],tp.pivot[2]-rx*s+rz*c];
+}
+const gunHeading=d=>{let th=player.hd;if(d.parent){const tp=pParts[d.parent-1];th+=(tp.ang||0)+(tp.rest||0)*(d.cr!==undefined?1:0);}return th;};
+// [lowest elevation, highest elevation, elevation rate per second]: a tank gun cannot point at the sky even though the camera can
+const gunLimits=()=>VS&&VS.type==='ship'?[-.09,.78,.45]:VS&&VS.node==='I3'?[-.02,.84,.18]:[-.17,.5,.7];
+const gunSpeed=()=>VS&&VS.type==='ship'?380:VS&&VS.type==='tank'?tankShellV():300;
+function gunElevation(d,ap){
+ const w=partWorld(onTurret(d,d.pivot)),R=Math.hypot(ap[0]-w[0],ap[2]-w[2]),dy=ap[1]-w[1];
+ return R<40?Math.atan2(dy,Math.max(R,1)):ballistic(d.i1?Math.max(gunSpeed(),I1_V):gunSpeed(),R,dy);
+}
+// where a gun's muzzle is and where it points now, and what it would need to hit the crosshair point exactly
+function gunShot(d){
+ const b=d.pair||d,lim=gunLimits(),T0=partWorld(onTurret(b,b.pivot)),th=gunHeading(d),el=b.el||0;
+ const Lm=Math.hypot(d.pivot[0]-b.pivot[0],d.pivot[2]-b.pivot[2]),ce=Math.cos(el);
+ const x=T0[0]+Math.cos(th)*ce*Lm,y=T0[1]+Math.sin(el)*Lm+(d.pivot[1]-b.pivot[1]),z=T0[2]-Math.sin(th)*ce*Lm,v=b.i1?Math.max(gunSpeed(),I1_V):gunSpeed();
+ const ap=aimPoint(),R=Math.hypot(ap[0]-x,ap[2]-z),wantHdg=headingOf(ap[0]-x,ap[2]-z),raw=R<40?Math.atan2(ap[1]-y,Math.max(R,1)):(b.lobEl!=null?b.lobEl:ballistic(v,R,ap[1]-y));
+ const reach=(raw>=lim[0]-.001&&raw<=lim[1]+.001&&raw!==.75)||(b.lobEl!=null&&R>=40),wantEl=b.lobEl!=null&&R>=40?raw:clamp(raw,lim[0],lim[1]);
+ const onTarget=reach&&Math.abs(wrapPi(wantHdg-th))<.035&&Math.abs(wantEl-el)<.025;
+ return {x,y,z,v,hdg:th,el,wantHdg,wantEl,onTarget,reach,range:Math.hypot(ap[0]-player.x,ap[2]-player.z)};
+}
+// the gunsight: a fixed sight in the middle (what you aim at), a gun reticle where the round will land as the gun is laid now, the range,
+// a reload ring, and a hit marker when one of your rounds strikes
+const gsEl=document.createElement('div');gsEl.id='gsight';
+gsEl.innerHTML=`<svg class="gs-c" width="120" height="120" viewBox="-60 -60 120 120">
+<circle r="27" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="5"/><circle class="gs-rl" r="27" fill="none" stroke-width="2.5" transform="rotate(-90)" stroke-dasharray="169.6" stroke-dashoffset="0"/>
+<g stroke="#fff" stroke-width="2" stroke-linecap="round" filter="url(#gsh)"><line x1="-18" y1="0" x2="-8" y2="0"/><line x1="8" y1="0" x2="18" y2="0"/><line x1="0" y1="8" x2="0" y2="18"/><line x1="0" y1="-18" x2="0" y2="-12"/></g>
+<g class="gs-mil" stroke="rgba(255,255,255,.55)" stroke-width="1"><line x1="-4" y1="24" x2="4" y2="24"/><line x1="-3" y1="30" x2="3" y2="30"/><line x1="-2" y1="36" x2="2" y2="36"/></g>
+<circle r="1.8" fill="#fff"/>
+<g class="gs-hit" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0"><line x1="-14" y1="-14" x2="-7" y2="-7"/><line x1="14" y1="-14" x2="7" y2="-7"/><line x1="-14" y1="14" x2="-7" y2="7"/><line x1="14" y1="14" x2="7" y2="7"/></g>
+<defs><filter id="gsh"><feDropShadow dx="0" dy="0" stdDeviation="1.2" flood-color="#000" flood-opacity=".9"/></filter></defs></svg>
+<div class="gs-r"><b></b><span></span></div>
+<svg class="gs-g" width="40" height="40" viewBox="-20 -20 40 40"><circle r="9" fill="none" stroke-width="2"/><g stroke-width="2"><line x1="-15" y1="0" x2="-11" y2="0"/><line x1="11" y1="0" x2="15" y2="0"/><line x1="0" y1="-15" x2="0" y2="-11"/><line x1="0" y1="11" x2="0" y2="15"/></g></svg>`;
+{const st=document.createElement('style');st.textContent=`
+#gsight{position:absolute;inset:0;pointer-events:none;display:none}
+#gsight .gs-c{position:absolute;left:50%;top:50%;margin:-60px 0 0 -60px;overflow:visible}
+#gsight .gs-rl{stroke:#6fe3a0;transition:stroke .2s}
+#gsight.rl .gs-rl{stroke:#ffb347}
+#gsight .gs-r{position:absolute;left:50%;top:50%;margin:40px 0 0 0;transform:translateX(-50%);text-align:center;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.14em;color:#fff;text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap}
+#gsight .gs-r span{display:block;font-size:10px;font-weight:600;color:#ffb347}
+#gsight.lay .gs-r span{color:#6fe3a0}
+#gsight .gs-g{position:absolute;left:0;top:0;margin:-20px 0 0 -20px;will-change:transform;stroke:#ffb347;filter:drop-shadow(0 0 2px #000);transition:stroke .15s}
+#gsight.lay .gs-g{stroke:#6fe3a0}
+#gsight .gs-hit{transition:opacity .25s}`;document.head.appendChild(st);}
+document.getElementById('ui').appendChild(gsEl);
+let gsPred=null,hitT=0;
+function hitMark(dmg){hitT=1;const h=gsEl.querySelector('.gs-hit');h.style.transition='none';h.setAttribute('opacity','1');h.setAttribute('stroke',dmg>=40?'#ff6b5b':'#fff');}
+// where a round fired now would come down: the same flight the shells fly (gravity, 5 m steps), stopped by the ground, the sea, a building or a contact
+function predictImpact(G){
+ const g=9.81,el=G.onTarget?G.wantEl:G.el,hd=G.onTarget?G.wantHdg:G.hdg,ce=Math.cos(el);
+ let x=G.x,y=G.y,z=G.z,vx=Math.cos(hd)*ce*G.v,vy=Math.sin(el)*G.v,vz=-Math.sin(hd)*ce*G.v;
+ for(let i=0;i<900;i++){
+  const h=8/Math.max(50,Math.hypot(vx,vy,vz));vy-=g*h;x+=vx*h;y+=vy*h;z+=vz*h;
+  if(y<=Math.max(T.height(x,z),0)||shellStructHit(x,y,z))return [x,Math.max(y,0),z];
+  for(const c of contacts){const dx=c.x-x,dy=c.y-y,dz=c.z-z;if(dx*dx+dy*dy+dz*dz<c.r*c.r)return [x,y,z];}
+ }
+ return null;
+}
+window.__gun={shotBlocked:G=>shotBlocked(G),rangeLock,gunsReady:()=>gunsReady(),hullField:()=>hullField,addFoe:(x,z)=>{const f=addFoe(x,z,0,2);window.__lastFoe=f;return true;},foeHp:()=>window.__lastFoe?window.__lastFoe.hp:null};
+window.__v18={fireGun,pa,gunShot:d=>gunShot(d),aimPoint,lead:()=>pParts.find(d=>d.kind==='flash'),pParts:()=>pParts,shells,get pred(){return gsPred;}};
+let gsRefs=null;
+// v3.8 planes: a lead marker shows where to shoot - where the nearest enemy in front of you will be when your rounds get there
+const leadEl=(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #ffd36b;border-radius:50%;pointer-events:none;display:none;z-index:5;box-shadow:0 0 6px rgba(0,0,0,.6)';
+ const t=document.createElement('span');t.textContent='LEAD';t.style.cssText='position:absolute;left:50%;top:20px;transform:translateX(-50%);font:700 9px system-ui;letter-spacing:.14em;color:#ffd36b;text-shadow:0 0 3px #000';d.appendChild(t);document.body.appendChild(d);return d;})();
+const leadMem=new Map();
+function updateLead(dt){
+ if(!(game.state==='playing'&&player&&VS&&VS.type==='plane'&&!player.gnd&&contacts.length)){leadEl.style.display='none';return;}
+ const e=player,cp=Math.cos(e.pitch||0),fx=Math.cos(e.hd)*cp,fy=Math.sin(e.pitch||0),fz=-Math.sin(e.hd)*cp;
+ let best=null,bs=-1;
+ for(const c of contacts){if(c.d>2000)continue;const dx=c.x-e.x,dy=c.y-e.y,dz=c.z-e.z,dd=Math.hypot(dx,dy,dz)||1,cos=(dx*fx+dy*fy+dz*fz)/dd;if(cos<.82)continue;const sc=cos-dd/8000;if(sc>bs){bs=sc;best=c;}}
+ if(!best){leadEl.style.display='none';return;}
+ const key=best.label+'|'+Math.round(best.size)+'|'+best.fid,m=leadMem.get(key)||{x:best.x,y:best.y,z:best.z,vx:0,vy:0,vz:0};
+ if(dt>0){const k=Math.min(1,dt*4);m.vx+=((best.x-m.x)/dt-m.vx)*k;m.vy+=((best.y-m.y)/dt-m.vy)*k;m.vz+=((best.z-m.z)/dt-m.vz)*k;}
+ m.x=best.x;m.y=best.y;m.z=best.z;leadMem.set(key,m);if(leadMem.size>60)leadMem.clear();
+ const tof=Math.hypot(best.x-e.x,best.y-e.y,best.z-e.z)/(850+Math.max(0,e.v));
+ const sp=toScreen(best.x+m.vx*tof,best.y+m.vy*tof,best.z+m.vz*tof);
+ if(sp){leadEl.style.display='block';leadEl.style.transform=`translate(${sp[0]}px,${sp[1]}px)`;}else leadEl.style.display='none';
+}
+function updateGunsight(dt){
+ try{updateLead(dt);}catch(_){}
+ try{ccipTick();}catch(_){}
+ try{edgeTurn(dt);}catch(_){}
+ try{escortTick(dt);autoSquadTick(dt);escOrderTick(dt);}catch(_){}try{cwTick(dt);roadsTick();gtTick();}catch(e){if(!CW.err){CW.err=1;console.error(e);}}
+ const on=game.state==='playing'&&camMode==='ship'&&player&&VS&&VS.type!=='plane'&&anyWeapon()&&hasGuns();
+ if(!on){setSt(gsEl,'display','none');return;}
+ setSt(gsEl,'display','block');
+ const R=gsRefs||(gsRefs={hit:gsEl.querySelector('.gs-hit'),rl:gsEl.querySelector('.gs-rl'),r:gsEl.querySelector('.gs-r'),g:gsEl.querySelector('.gs-g')});
+ if(hitT>0){hitT=Math.max(0,hitT-dt*3);if(hitT<=0){R.hit.style.transition='';R.hit.setAttribute('opacity','0');}}
+ const rmax=VS.type==='ship'?2.2:1.3,off=String(Math.round(169.6*clamp(pa.reload/rmax,0,1)));
+ if(R.rl._o!==off){R.rl._o=off;R.rl.setAttribute('stroke-dashoffset',off);}
+ const rl=pa.reload>0;if(gsEl._rl!==rl){gsEl._rl=rl;gsEl.classList.toggle('rl',rl);}
+ updateRangeLock(dt);
+ const lead=pParts.find(d=>d.kind==='flash');if(!lead)return;
+ const G=gunShot(lead),GR=frameNo%4===0?(gsEl._gr=gunsReady()):(gsEl._gr||gunsReady());
+ {const lk=R.lk||(R.lk=(()=>{const el=document.createElement('div');el.style.cssText='position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff5a46;transform-origin:center;pointer-events:none;display:none;filter:drop-shadow(0 0 2px #000)';
+   const t=document.createElement('span');t.style.cssText='position:absolute;left:50%;top:-16px;transform:translateX(-50%);font:700 10px system-ui;letter-spacing:.12em;color:#ff8a78;white-space:nowrap;text-shadow:0 0 3px #000';el.appendChild(t);gsEl.appendChild(el);return el;})());
+  const c=rangeLock.c,sp=c&&toScreen(c.x,c.y,c.z);
+  if(sp){setSt(lk,'display','block');setSt(lk,'transform',trXY(sp[0],sp[1],' rotate(45deg)'));setTx(lk.firstChild,'RANGED');lk.firstChild.style.transform='translateX(-50%) rotate(-45deg)';}else setSt(lk,'display','none');}
+ if(frameNo%3===0)gsPred=predictImpact(G);
+ const lay=G.onTarget;if(gsEl._lay!==lay){gsEl._lay=lay;gsEl.classList.toggle('lay',lay);}
+ setTx(R.r.firstChild,(aimPoint().sky?'----':fmtD(G.range,true).toUpperCase())+(rangeLock.c?' · AUTO-RANGE':''));
+ setTx(R.r.children[1],!G.reach?(G.wantEl>=gunLimits()[1]-.001?'BEYOND GUN ELEVATION':'OUT OF RANGE'):GR.ready?(pa.reload>0?'ON TARGET · RELOADING':'ON TARGET · '+GR.ready+' READY'):GR.blocked?'HOLD FIRE · OWN SHIP IN THE LINE':'LAYING GUN');
+ const sp=gsPred&&!lay&&toScreen(gsPred[0],gsPred[1],gsPred[2]);
+ if(sp){setSt(R.g,'display','block');setSt(R.g,'transform',trXY(sp[0],sp[1],''));}else setSt(R.g,'display','none');
+}
+applyHud();                                                               // the HUD panels made after the settings were wired
+window.__v17={hitTraffic,trafficArea,trafficTargets,isGone,seaWrecks,heliFalls,opts,meshTris:()=>unitMesh.map(m=>m.nV/3),seaLanes,laneList,seaLive,heliLive,heliKeys:()=>heliKeys,heliPose,heliRoutes,sinkShip,damageHeli,shakeS,camShake,kindFlags:k=>kindFlags(k),unitList,lodKinds,get exhaustPts(){return exhaustPts;}};
+
+

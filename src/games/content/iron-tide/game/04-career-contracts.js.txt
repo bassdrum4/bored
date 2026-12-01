@@ -1,0 +1,432 @@
+// ---------- career: player experience, vehicle mastery, faction reputation ----------
+// Three separate tracks, all saved on their own (a lost vehicle or a new voyage never touches them):
+//   EXPERIENCE  the pilot's overall rank. Earned by combat, exploring, safe returns and distance covered.
+//   MASTERY     per vehicle class (e.g. "ship: Destroyer"). Each level trims fuel burn 3% and speeds up refuel and repair 8%.
+//   REPUTATION  per faction, -500..+500. Helping a faction's enemies or visiting its harbours raises it, attacking its ships and garrisons lowers it.
+//               Below -250 a neutral or friendly power turns hostile (its harbours close and its forts fire); above +100 its harbours service you faster.
+const CAREER_KEY='bored.iron-tide.career.v1';
+const RANKS=[['Recruit',0],['Cadet',150],['Specialist',400],['Sergeant',800],['Lieutenant',1400],['Captain',2200],['Major',3300],['Commander',4800],['Admiral',7000]];
+const MASTERY=[['Novice',0],['Trained',150],['Seasoned',400],['Veteran',800],['Expert',1400],['Master',2200]];
+const REP_MIN=-500,REP_MAX=500;
+const careerBlank=()=>({xp:0,rep:[0,0,0,0],mastery:{},stats:{kills:0,forts:0,garrison:0,explored:0,returns:0,km:0,contracts:0},disc:{},credits:300});
+let career=careerBlank(),careerDirty=false,careerSaveT=0,sortieDist=0,careerFeed={text:'',t:0},careerLast=null,careerDistAcc=0,careerScan=0;
+(function load(){
+ try{const s=JSON.parse(store.get(CAREER_KEY));if(s&&typeof s.xp==='number'){const b=careerBlank();career={...b,...s,rep:[0,1,2,3].map(i=>+(s.rep&&s.rep[i])||0),stats:{...b.stats,...(s.stats||{})},mastery:s.mastery||{},disc:s.disc||{}};}}catch(e){}
+})();
+function careerSave(){careerDirty=false;store.set(CAREER_KEY,JSON.stringify(career));}
+const levelOf=(table,v)=>{let l=0;for(let i=0;i<table.length;i++)if(v>=table[i][1])l=i;return l;};
+const rankOf=()=>levelOf(RANKS,career.xp);
+const classKey=()=>VS?VS.type+': '+VS.name:null;
+const masteryXp=()=>{const k=classKey();return k?career.mastery[k]||0:0;};
+const masteryLevel=()=>levelOf(MASTERY,masteryXp());
+const careerBurnMul=()=>1-.03*masteryLevel();
+function repWord(r){return r>=300?'Allied':r>=100?'Friendly':r>-100?'Neutral':r>-250?'Unfriendly':'Hostile';}
+// the relation a faction really has to this player: territory sets the start, reputation can sour it
+function facRel(F){return F.rel>=0&&career.rep[F.id]<=-250?-1:F.rel;}
+const relWord=F=>{const r=facRel(F);return r<0?'hostile':r>0?'friendly':'allied';};
+const careerServiceMul=p=>{const rep=p?career.rep[portFaction(p).id]:0;return (1+.08*masteryLevel())*(rep>=300?1.5:rep>=100?1.25:1);};
+
+function addRep(fid,d,why){
+ const before=career.rep[fid],was=facRel(FACTIONS[fid]);
+ career.rep[fid]=Math.max(REP_MIN,Math.min(REP_MAX,before+d));
+ if(Math.round(career.rep[fid])===Math.round(before))return;
+ careerDirty=true;
+ const F=FACTIONS[fid],now=facRel(F);
+ if(was>=0&&now<0)toast(F.name+' now regards you as an enemy - their bases are closed and their guns will fire on you',6500);
+ else if(was<0&&now>=0)toast(F.name+' has forgiven you - their bases are open again',5500);
+ else if(repWord(before)!==repWord(career.rep[fid]))toast(F.name+': '+repWord(career.rep[fid]),3500);
+}
+// award experience (and the same amount of mastery for the vehicle in use). opts.rep = [[fid, amount], ...]; opts.quiet skips the feed line
+function award(xp,why,opts){if(testSession)return;
+ opts=opts||{};
+ if(xp>0&&typeof docOn==='function')xp*=salvMul('xp');
+ if(xp>0&&MMO){xp=mmoXpMul(xp);mmoContrib(xp);}
+ if(xp>0){
+  const r0=rankOf(),m0=masteryLevel(),k=classKey();
+  career.xp+=xp;if(k)career.mastery[k]=(career.mastery[k]||0)+xp;
+  const r1=rankOf(),m1=masteryLevel();
+  if(r1>r0)toast('Promoted to '+RANKS[r1][0]+'!',5200);
+  else if(m1>m0)toast(VS.name+' mastery: '+MASTERY[m1][0]+' - lower fuel burn, faster servicing',5200);
+  if(!opts.quiet)careerFeed={text:'+'+Math.round(xp)+' XP  '+why,t:5};
+  careerDirty=true;
+ }
+ if(opts.rep)for(const [fid,d] of opts.rep)addRep(fid,d,why);
+}
+// the other powers are glad when their enemy loses a ship
+const gladRep=(fid,amt)=>FACTIONS.filter(f=>f.id!==fid&&FACTIONS[f.id].rel>=0).map(f=>[f.id,amt]);
+
+// ---- hooks from the rest of the game ----
+function careerKillShip(f){
+ if(f.rel>=0){addRep(f.fid,-40,'sank a patrol');return;}
+ career.stats.kills++;ladEv('ship');
+ award(Math.round(55*f.scale*(f.fid===2?1.3:1)),FACTIONS[f.fid].tag+' ship sunk',{rep:gladRep(f.fid,5)});
+}
+function careerKillFort(f){career.stats.forts++;ladEv('fort');award(f.name==='BATTERY'?90:60,FACTIONS[f.fid].tag+' '+f.name.toLowerCase()+' destroyed',{rep:gladRep(f.fid,8)});}
+function careerProvoke(f){addRep(f.fid,-25,'fired on a patrol');}
+// garrison units of a harbour: ships, vehicles, soldiers. Hostile owners give a little experience, friendly owners cost reputation
+function careerKillUnit(e){
+ if(e.fid===undefined||e.fid===null)return;
+ const F=FACTIONS[e.fid],w=e.kind===UNIT.SHIP?1:e.kind===UNIT.SOLDIER?.08:.35;
+ if(facRel(F)<0){career.stats.garrison++;ladEv(e.kind===UNIT.SHIP?'ship':e.kind===UNIT.SOLDIER?'infantry':'armour');award(Math.round(40*w),F.tag+' unit destroyed',{quiet:w<.2,rep:w>=.3?gladRep(e.fid,2*w):null});}
+ else addRep(e.fid,-Math.max(1,Math.round(40*w)),'destroyed a garrison unit');
+}
+function careerDock(p){
+ const towed=game.towed;game.towed=false;
+ contractDock(p,towed);
+ const d=sortieDist;sortieDist=0;
+ if(towed||!p||facRel(portFaction(p))<0)return;
+ const F=portFaction(p);
+ if(d>=3000){career.stats.returns++;ladEv('return');award(Math.min(90,Math.round(d/1000*8)),'Safe return to '+portName(p.id),{rep:[[F.id,3]]});}
+ careerDirty=true;
+}
+function careerStep(dt){
+ if(game.state!=='playing'||!player||!VS)return;
+ const now=player;
+ if(careerLast){
+  const d=Math.hypot(now.x-careerLast[0],now.z-careerLast[1]);
+  if(d<400){sortieDist+=d;career.stats.km+=d/1000;careerDistAcc+=d;
+   const per=VS.type==='plane'?800:VS.type==='tank'?300:400;
+   if(careerDistAcc>=per){const n=Math.floor(careerDistAcc/per);careerDistAcc-=n*per;award(n,'',{quiet:true});}}
+ }
+ careerLast=[now.x,now.z];
+ contractStep(dt);
+ careerScan-=dt;
+ if(careerScan<=0){
+  careerScan=1;
+  for(const p of portNear){if(career.disc[p.id])continue;if(Math.hypot(p.x-now.x,p.z-now.z)<700){career.disc[p.id]=1;career.stats.explored++;ladEv('explore');award(25,'Discovered '+portName(p.id),{rep:[[portFaction(p).id,2]]});}}
+  for(const t of townNear){if(career.disc[t.id])continue;if(Math.hypot(t.x-now.x,t.z-now.z)<t.R+200){career.disc[t.id]=1;career.stats.explored++;ladEv('explore');award(t.big?20:12,'Discovered a '+(t.big?'town':'village'),{rep:[[t.fac.id,1]]});}}
+ }
+ careerFeed.t-=dt;
+ careerSaveT-=dt;if(careerDirty&&careerSaveT<=0){careerSaveT=3;careerSave();}
+}
+function careerLineHtml(){
+ const r=rankOf(),nx=RANKS[r+1],f=careerFeed.t>0?`<br><span style="color:var(--acc)">${careerFeed.text}</span>`:'';
+ return `<br><span style="color:var(--dim)">${RANKS[r][0].toUpperCase()} &middot; ${Math.round(career.xp)}${nx?' / '+nx[1]:''} XP &middot; ${Math.round(career.credits||0)} CR</span>${f}${contractLineHtml()}${ladLineHtml()}${objLineHtml()}${mmoLineHtml()}${rideHud()}`;
+}
+// ---- the career tab of the harbour screen ----
+let careerResetArm=0;
+function renderCareer(){
+ const r=rankOf(),nx=RANKS[r+1],lo=RANKS[r][1],pct=nx?Math.min(100,(career.xp-lo)/(nx[1]-lo)*100):100;
+ const ml=masteryLevel(),mx=MASTERY[ml+1],mxp=masteryXp(),mlo=MASTERY[ml][1],mp=mx?Math.min(100,(mxp-mlo)/(mx[1]-mlo)*100):100;
+ const bar=(p,c)=>`<div class="bar"><i style="width:${p}%;background:${c}"></i></div>`;
+ let h=`<div class="svc" style="grid-template-columns:1fr"><h3>RANK &middot; ${RANKS[r][0].toUpperCase()}</h3>${bar(pct,'var(--acc)')}<p>${Math.round(career.xp)} XP${nx?` &middot; ${Math.round(nx[1]-career.xp)} to ${nx[0]}`:' &middot; highest rank'}</p></div>`;
+ h+=`<div class="svc" style="grid-template-columns:1fr"><h3>MASTERY &middot; ${VS?VS.name.toUpperCase():''} &middot; ${MASTERY[ml][0].toUpperCase()}</h3>${bar(mp,'#9ad06a')}<p>${Math.round(mxp)} XP${mx?` &middot; ${Math.round(mx[1]-mxp)} to ${mx[0]}`:' &middot; mastered'}. Fuel burn -${ml*3}%, refuel and repair +${ml*8}% faster.</p></div>`;
+ h+=`<div class="svc" style="grid-template-columns:1fr"><h3>FACTION REPUTATION</h3>`;
+ for(const F of FACTIONS){const v=career.rep[F.id],pc=(v-REP_MIN)/(REP_MAX-REP_MIN)*100;
+  h+=`<div style="display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;margin:5px 0"><span style="color:${F.css}">${F.name}</span><div class="bar" style="margin:0"><i style="width:${pc}%;background:${F.css}"></i></div><span style="text-align:right;font-size:12px">${repWord(v)} ${v>0?'+':''}${Math.round(v)}</span></div>`;}
+ h+=`<p>Destroy a power's enemies and visit its bases to earn its trust; shoot its vehicles or garrison and it turns on you at -250.</p></div>`;
+ const s=career.stats;
+ h+=`<div class="sub" style="margin:10px 0 0">Ships sunk ${s.kills} &middot; forts destroyed ${s.forts} &middot; garrison units ${s.garrison} &middot; places discovered ${s.explored} &middot; safe returns ${s.returns} &middot; ${s.contracts||0} contracts &middot; ${Math.round(career.credits||0)} credits &middot; ${s.km.toFixed(1)} km travelled</div>`;
+ h+=`<div style="margin-top:12px"><button class="btn sm" id="b-careerreset">${careerResetArm?'CLICK AGAIN TO ERASE':'RESET CAREER'}</button></div>`;
+ $('pt-car').innerHTML=ladCareerHtml()+h;ladWireCareer();
+ $('b-careerreset').onclick=()=>{if(!careerResetArm){careerResetArm=1;renderCareer();setTimeout(()=>{careerResetArm=0;if(portTab==='car')renderCareer();},4000);return;}careerResetArm=0;career=careerBlank();careerSave();renderCareer();toast('Career erased.');};
+}
+window.__career={get career(){return career;},get sortie(){return sortieDist;},set sortie(v){sortieDist=v;},dropShell:(x,y,z)=>spawnShell(x,y,z,0,-5,0,500,1,9.81,10),careerDock,award,addRep,facRel,repWord,rankOf,masteryLevel,careerStep,careerSave,renderCareer,careerBurnMul,careerServiceMul,reset(){career=careerBlank();careerSave();}};
+
+// ---------- v2.0 the ladder: the game climbs in steps of complexity ----------
+// Six steps. Each one opens more of the game (vehicle types, hulls, weapons, the world war, harbour capture) and makes the enemy
+// tougher; you climb by finishing the step's orders (goals counted from the moment the step began). Saved on its own key.
+// SANDBOX (settings) unlocks everything at the old full-game difficulty without touching the climb.
+//   unlocks: LAD_HULL / LAD_MOD / LAD_TYPE give the step index each option opens at; ladFix() makes any build legal.
+//   difficulty: ladFoe() (patrol cap, hp, damage to you, spawn pace, group size), ladWar() (world-war intensity 0..5).
+//   goals: ladEv(kind,n) from the kill / contract / capture / discovery hooks.
+const LADDER_KEY='bored.iron-tide.ladder';
+const LADDER=[
+ {name:'First Patrol',brief:'The whole arsenal is yours: every ship, tank and plane. The enemy starts light - lone raiders and thin patrols.',
+  opens:'Every vehicle, weapon and base capture in the original arsenal',
+  goals:[['ship',3,'Sink enemy ships (any vehicle can)'],['explore',2,'Discover new places'],['return',1,'Come home safe from a 3 km+ sortie']],
+  foe:{cap:2,hp:.55,dmg:.5,every:1.4,group:1},war:4},
+ {name:'Escort Group',brief:'Enemy patrols come in pairs now. New: a stealth hull, flak and rocket artillery.',
+  opens:'Stealth destroyer · flak cannon · ship rocket artillery · Splinter camo',
+  goals:[['ship',6,'Sink enemy ships'],['fort',2,'Destroy coastal guns'],['contract',1,'Complete a contract']],
+  foe:{cap:3,hp:.7,dmg:.65,every:1.25,group:2},war:4},
+ {name:'Armoured Push',brief:'The land war heats up. New: the assault tank, autocannon and heavy anti-tank missiles.',
+  opens:'Assault tank · autocannon · heavy anti-tank missile',
+  goals:[['armour',4,'Destroy enemy tanks or vehicles'],['infantry',10,'Defeat enemy soldiers'],['fort',2,'Destroy coastal guns']],
+  foe:{cap:4,hp:.82,dmg:.8,every:1.15,group:3},war:4},
+ {name:'Air War',brief:'The sky fills with enemy squadrons. New: the stealth fighter, the rocket carrier, heavy cannon and long-range missiles.',
+  opens:'Stealth fighter · rocket carrier · heavy cannon · long-range missile · Night ops paint',
+  goals:[['air',4,'Shoot down aircraft'],['convoy',2,'Sink convoy ships'],['contract',2,'Complete contracts']],
+  foe:{cap:5,hp:.92,dmg:.92,every:1.05,group:3},war:4},
+ {name:'High Command',brief:'Capital ships, armour and squadrons clash. New: the missile cruiser, heavy missile batteries, the gunship and cluster bombs.',
+  opens:'Missile cruiser · heavy missile battery · gunship · cluster bomb · Ice shelf paint',
+  goals:[['capture',1,'Capture a hostile base'],['ship',8,'Sink enemy ships'],['fort',4,'Destroy coastal guns']],
+  foe:{cap:6,hp:1,dmg:1,every:1,group:3},war:4},
+ {name:'World War',brief:'More battles, bigger waves. New: the Dreadnought.',
+  opens:'Dreadnought',
+  goals:[['ship',10,'Sink enemy ships'],['air',6,'Shoot down aircraft'],['armour',8,'Destroy enemy tanks or vehicles']],
+  foe:{cap:7,hp:1.15,dmg:1.1,every:.9,group:3},war:5},
+ {name:'Supreme Command',brief:'The enemy throws everything at you. New: the Mobile fortress and the Heavy bomber.',
+  opens:'Mobile fortress · Heavy bomber',
+  goals:[['capture',2,'Capture hostile bases'],['ship',12,'Sink enemy ships'],['air',8,'Shoot down aircraft']],
+  foe:{cap:8,hp:1.3,dmg:1.2,every:.8,group:3},war:5},
+ {name:'Legend',brief:'The top of the ladder. New: the Arsenal ship and Victory gold. Hold the line as long as you can.',
+  opens:'Arsenal ship · Victory gold paint',goals:[],
+  foe:{cap:9,hp:1.45,dmg:1.3,every:.75,group:3},war:5}
+];
+// the step (index) at which each option opens: everything that was in the game before v2.2 is open from Step 1 (index 0)
+const LAD_TYPE={ship:0,tank:0,plane:0};
+const LAD_OPT={ship:{hull:[0,0,0,0,0,0,0,0,1,4,5,7],paint:[0,0,0,0,0,0,0,0,0,0,1,3,4,7]},
+ tank:{chassis:[0,0,0,0,0,0,2,3,6],paint:[0,0,0,0,0,0,0,0,0,0,1,3,4,7]},
+ plane:{airframe:[0,0,0,0,0,0,0,3,4,6],paint:[0,0,0,0,0,0,0,0,0,0,1,3,4,7]}};
+const LAD_MOD={M:1,N:1,y:2,z:2,J:3,L:3,O:4,K:4};
+const LAD_FEAT={arty:1,escort:2,air:3,cruise:5,carpet:7};
+const LAD_HKEY={ship:'hull',tank:'chassis',plane:'airframe'};
+let ladder=null;
+function ladLoad(){
+ if(ladder)return ladder;
+ ladder={step:0,prog:{},sandbox:false,seen:-1,t:Date.now()};
+ try{const s=JSON.parse(store.get(LADDER_KEY));if(s&&typeof s.step==='number')ladder={...ladder,...s,prog:s.prog||{},step:Math.max(0,Math.min(LADDER.length-1,s.step|0))};}catch(e){}
+ return ladder;
+}
+function ladSave(){store.set(LADDER_KEY,JSON.stringify(ladLoad()));}
+const ladStep=()=>ladLoad().step;
+const ladUnl=()=>OWNER?LADDER.length-1:ladLoad().step;                   // what is open (v2.6: the owner's account has everything)
+const ladLvl=()=>OWNER&&ladLoad().sandbox?4:ladLoad().step;              // how hard it is (sandbox = Fleet Command, owner only)
+// v3.7 the enemy climbs the tiers too: its vehicles get tougher and hit harder as you climb, and as the war drags on (a tier a day)
+let aiTierSeen=0;
+function aiTier(){
+ const pt=typeof VS!=='undefined'&&VS&&VS.node&&typeof NODE!=='undefined'&&NODE.has(VS.node)?NODE.get(VS.node).t:1;
+ if(typeof war!=='undefined'&&war&&!war.t0){war.t0=Date.now();}
+ const days=typeof war!=='undefined'&&war&&war.t0?Math.floor((Date.now()-war.t0)/864e5):0;
+ const t=Math.max(1,Math.min(6,pt-1+Math.min(2,days)));
+ if(t>aiTierSeen&&aiTierSeen&&typeof toast==='function')toast('The enemy is fielding TIER '+t+' vehicles now',3500);
+ aiTierSeen=Math.max(aiTierSeen,t);return t;
+}
+const ladFoe=()=>{const b=LADDER[ladLvl()].foe,m=1+.12*(aiTier()-1);return m===1?b:Object.assign({},b,{hp:b.hp*m,dmg:b.dmg*(1+(m-1)*.6)});};
+const ladWar=()=>LADDER[ladLvl()].war;
+const ladTypeOk=t=>ladUnl()>=(LAD_TYPE[t]??0)||(typeof TREE!=='undefined'&&typeof nodeOwned==='function'&&(()=>{try{return TREE[DOM_OF[t]].some(n=>nodeOwned(n.id));}catch(e){return false;}})());   // v3.9 owning a Service Tree vehicle of that type opens it
+const ladOptStep=(t,key,i)=>((LAD_OPT[t]||{})[key]||[])[i]??0;
+const ladOptOk=(t,key,i)=>ladUnl()>=ladOptStep(t,key,i)&&(typeof salvOptOk!=='function'||salvOptOk(t,key,i));   // v3.0: service-tree vehicles need their node
+const ladHullOk=(t,i)=>ladOptOk(t,LAD_HKEY[t],i);
+const ladModOk=c=>ladUnl()>=(LAD_MOD[c]??0);
+const ladModStep=c=>LAD_MOD[c]??0;
+const ladCaptureOk=()=>true;
+const ladFeatOk=f=>ladUnl()>=(LAD_FEAT[f]??0);
+// the best build of a type the current step allows (what a new pilot is handed)
+function ladDefault(type){
+ if(type==='ship')return shipDefault();
+ return defaultSpec(type);
+}
+// make a build legal for the current step: drop to the biggest allowed hull, swap locked guns for the best allowed calibre and strip
+// other locked modules. Returns {spec, changed}
+const LAD_GUNS={ship:'abcde',tank:'nopqr',plane:'AB'};
+function ladFix(spec){
+ if(!spec)return {spec,changed:false};
+ if(spec.node&&typeof nodeOwned==='function'&&nodeOwned(spec.node))return {spec,changed:false};   // v3.9 a Service Tree vehicle you own goes out exactly as built: the old step locks never downgrade it
+ let changed=false;
+ if(!ladTypeOk(spec.type))return {spec:ladDefault('ship'),changed:true};
+ const k=LAD_HKEY[spec.type],hadMods=!!spec.mods;
+ const clampHull=()=>{const hi=spec.p[k];if(ladHullOk(spec.type,hi))return;let j=hi;while(j>0&&!ladHullOk(spec.type,j))j--;spec.p[k]=j;changed=true;if(hadMods)remapLayout(spec,hi);};
+ for(const key in (LAD_OPT[spec.type]||{})){if(key===k)continue;let v=spec.p[key];if(v!==undefined&&!ladOptOk(spec.type,key,v)){while(v>0&&!ladOptOk(spec.type,key,v))v--;spec.p[key]=v;changed=true;}}
+ if(!hadMods)clampHull();
+ const mods=ensureMods(spec),out=[];
+ for(const m of mods){
+  if(ladModOk(m.t)){out.push(m);continue;}
+  changed=true;const G=LAD_GUNS[spec.type],gi=G.indexOf(m.t);
+  if(gi>=0){let j=gi;while(j>=0&&!ladModOk(G[j]))j--;if(j>=0)out.push({...m,t:G[j]});}
+ }
+ spec.mods=out;
+ if(hadMods)clampHull();
+ return {spec,changed};
+}
+// ---- goals ----
+function ladEv(kind,n){
+ if(typeof salvKill==='function')salvKill(kind);                    // v3.0: what you destroy drops salvage
+ const L=ladLoad();if(L.sandbox)return;
+ const S=LADDER[L.step],g=S.goals.find(x=>x[0]===kind);if(!g)return;
+ const was=L.prog[kind]||0;if(was>=g[1])return;
+ L.prog[kind]=Math.min(g[1],was+(n||1));ladSave();ladHudDirty=true;
+ if(L.prog[kind]>=g[1])toast('Order complete: '+g[2]+' ('+g[1]+'/'+g[1]+')',3800);
+ if(S.goals.every(x=>(L.prog[x[0]]||0)>=x[1]))ladClimb();
+}
+function ladClimb(){
+ const L=ladLoad();if(L.step>=LADDER.length-1)return;
+ L.step++;L.prog={};L.t=Date.now();ladSave();ladHudDirty=true;
+ const S=LADDER[L.step],bonus=400*L.step;
+ career.credits=(career.credits||0)+bonus;careerDirty=true;
+ const on=opts.banners;opts.banners=true;
+ showBanner('STEP '+(L.step+1)+' OF '+LADDER.length+' REACHED',S.name.toUpperCase(),'UNLOCKED: '+S.opens.toUpperCase()+' · +'+bonus+' CREDITS','#ffd36b');
+ opts.banners=on;
+ toast('Step '+(L.step+1)+': '+S.name+'. '+S.brief+' New gear waits in the garage of any friendly harbour.',9000);
+ if(typeof news==='function')news(`<b style="color:#ffd36b">STEP ${L.step+1} &middot; ${S.name.toUpperCase()}</b> &middot; new gear in the garage`,30000);
+ L.seen=L.step;ladSave();
+}
+// ---- HUD and screens ----
+let ladHudDirty=true,ladHudCache='';
+function ladLineHtml(){
+ const L=ladLoad();
+ if(!ladHudDirty&&ladHudCache)return ladHudCache;ladHudDirty=false;
+ if(L.sandbox&&OWNER)return ladHudCache=`<br><span style="color:#ffd36b">SANDBOX &middot; OWNER ACCOUNT</span>`;
+ const S=LADDER[L.step];
+ let h=`<br><span style="color:#ffd36b">STEP ${L.step+1}/${LADDER.length} &middot; ${S.name.toUpperCase()}</span>`;
+ for(const [k,n,txt] of S.goals){const v=L.prog[k]||0,ok=v>=n;h+=`<br><span style="color:${ok?'var(--ok)':'var(--ink)'};text-transform:none;letter-spacing:.04em">${ok?'&#10003;':'&#9675;'} ${txt} ${Math.min(v,n)}/${n}</span>`;}
+ if(!S.goals.length)h+=`<br><span style="color:var(--dim);text-transform:none;letter-spacing:.04em">Top of the ladder - hold the line</span>`;
+ return ladHudCache=h;
+}
+let ladResetArm=0;
+function ladCareerHtml(){
+ const L=ladLoad();
+ let h=`<div class="svc" style="grid-template-columns:1fr"><h3>THE LADDER${L.sandbox?' &middot; <span style="color:#ffd36b">SANDBOX ON (everything open, set in Settings)</span>':''}</h3><p>Each step opens more of the war and makes the enemy tougher. Finish a step's orders to climb.</p>`;
+ LADDER.forEach((S,i)=>{
+  const done=i<L.step,cur=i===L.step,col=done?'var(--ok)':cur?'#ffd36b':'var(--dim)';
+  h+=`<div style="border-left:3px solid ${col};padding:6px 0 6px 10px;margin:8px 0;opacity:${i>L.step?.6:1}">
+   <div style="font-size:12px;letter-spacing:.14em;color:${col}">STEP ${i+1} &middot; ${S.name.toUpperCase()} ${done?'&#10003;':cur?'&middot; CURRENT':'&middot; LOCKED'}</div>
+   <div style="font-size:12px;color:var(--dim);margin-top:2px">${S.brief}</div>
+   <div style="font-size:12px;margin-top:2px">Opens: ${S.opens}</div>`;
+  if(cur)for(const [k,n,txt] of S.goals){const v=Math.min(n,L.prog[k]||0);h+=`<div class="gstat" style="margin-top:4px"><span style="text-align:left;color:var(--dim);text-transform:none">${txt}</span><div><i style="width:${v/n*100}%;background:${v>=n?'var(--ok)':'#ffd36b'}"></i></div><span>${v}/${n}</span></div>`;}
+  h+=`</div>`;
+ });
+ h+=`<button class="btn sm" id="b-ladreset" style="margin-top:6px">${ladResetArm?'CLICK AGAIN TO START OVER AT STEP 1':'START THE LADDER OVER'}</button></div>`;
+ return h;
+}
+function ladWireCareer(){
+ const b=$('b-ladreset');if(!b)return;
+ b.onclick=()=>{if(!ladResetArm){ladResetArm=1;renderCareer();setTimeout(()=>{ladResetArm=0;if(portTab==='car')renderCareer();},4000);return;}
+  ladResetArm=0;const L=ladLoad();L.step=0;L.prog={};L.seen=-1;ladSave();ladHudDirty=true;renderCareer();toast('Back to Step 1. Your next build must fit the Coastal Patrol rules.',5000);};
+}
+function ladGarageLine(type){
+ const L=ladLoad();if(OWNER)return 'OWNER ACCOUNT · EVERYTHING OPEN';
+ const S=LADDER[L.step],nx=LADDER[L.step+1];
+ return `STEP ${L.step+1} · ${S.name.toUpperCase()}`+(nx?` · NEXT: ${nx.name.toUpperCase()} OPENS ${nx.opens.split(' · ')[0].toUpperCase()}`:'');
+}
+// the first time a voyage starts on a step, brief the player
+function ladBrief(){
+ const L=ladLoad();if(L.sandbox||L.seen===L.step)return;
+ L.seen=L.step;ladSave();
+ const S=LADDER[L.step],on=opts.banners;opts.banners=true;
+ showBanner('STEP '+(L.step+1)+' OF '+LADDER.length,S.name.toUpperCase(),S.brief.toUpperCase(),'#ffd36b');opts.banners=on;
+ if(typeof news==='function')news(`<b style="color:#ffd36b">ORDERS</b> &middot; `+S.goals.map(g=>g[2]+' ('+g[1]+')').join(' &middot; '),40000);
+}
+window.__ladder={get state(){return ladLoad();},LADDER,ladEv,ladClimb,ladFix,ladDefault,ladFoe,ladWar,ladUnl,ladLvl,
+ set(step){const L=ladLoad();L.step=Math.max(0,Math.min(LADDER.length-1,step));L.prog={};ladSave();ladHudDirty=true;},
+ sandbox(v){ladLoad().sandbox=!!v;ladSave();ladHudDirty=true;}};
+
+// ---------- contracts: the work that gives a sortie a purpose ----------
+// Every harbour posts up to three jobs that fit the vehicle you bring: couriers between harbours, surveys and recon runs that end back at base, and air gates for
+// aircraft. A job puts the next checkpoint on the compass and in the world (game.wp), may carry a time limit, and pays CREDITS and XP when you finish.
+// Credits pay for fuel and repairs at the harbour, so damage and fuel use have a real price. A job only completes when you DOCK at the end, so returning safely is part of it.
+const CON_KEY='bored.iron-tide.contract.v1';
+let contract=null,conDone=0,conSaveT=0;
+(function(){try{const s=JSON.parse(store.get(CON_KEY));if(s){contract=s.c||null;conDone=s.n||0;}}catch(e){}})();
+const conSave=()=>store.set(CON_KEY,JSON.stringify({c:contract,n:conDone}));
+const CON_PERKM={ship:32,tank:60,plane:14},CON_XPKM={ship:6,tank:8,plane:3};
+const conLen=pts=>{let d=0;for(let i=1;i<pts.length;i++)d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);return d;};
+// straight lines that stay on the right kind of ground
+function conLineOk(a,b,vt){
+ const n=Math.max(2,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/100));let bad=0,prev=null;
+ for(let i=0;i<=n;i++){
+  const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n,h=T.height(x,z);
+  if(vt==='ship'?h>-3:vt==='tank'?(h<1.5||(prev!==null&&Math.abs(h-prev)>14)):false)bad++;
+  prev=h;
+ }
+ return bad<=Math.ceil(n*.03);
+}
+function conOffers(p){
+ const vt=VS.type,F=portFaction(p),seed=(strHash(p.id)*7+conDone*131+(vt==='ship'?1:vt==='tank'?2:3))|0,R=n=>hsh(seed,n,611);
+ const home={x:p.x,z:p.z,pid:p.id,dock:true,name:portName(p.id),r:0},out=[];
+ const spd=VS.cruise;
+ const mk=(name,blurb,pts,tl)=>{
+  const dist=conLen([{x:p.x,z:p.z},...pts]),km=dist/1000;
+  const c={id:seed+'_'+out.length,name,blurb,vt,pts,home:p.id,cr:Math.round(km*CON_PERKM[vt]+pts.length*35),xp:Math.round(km*CON_XPKM[vt]+pts.length*6),dist,i:0,t:0,tlim:tl?Math.round(dist/(spd*.8)+tl):0};
+  out.push(c);
+ };
+ const chain=(n,rMin,rMax,ok)=>{                                   // n points that are each reachable from the last
+  const pts=[];let prev={x:p.x,z:p.z};
+  for(let k=0;k<n;k++){
+   let got=null;
+   for(let a=0;a<48&&!got;a++){
+    const ang=R(k*60+a)*6.2832,r=rMin+R(k*60+a+777)*(rMax-rMin),q={x:prev.x+Math.cos(ang)*r,z:prev.z+Math.sin(ang)*r,r:vt==='plane'?170:vt==='tank'?60:110,name:''};
+    if(ok(q,prev))got=q;
+   }
+   if(!got)return null;got.name=(vt==='plane'?'Gate ':vt==='tank'?'Recon point ':'Survey point ')+(k+1);pts.push(got);prev=got;
+  }
+  return pts;
+ };
+ const portsNear=(rMin,rMax)=>T.portsIn(p.x-rMax,p.z-rMax,p.x+rMax,p.z+rMax).filter(q=>q.id!==p.id&&!hostilePort(q)&&Math.hypot(q.x-p.x,q.z-p.z)>rMin).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
+ if(vt==='ship'){
+  const dests=portsNear(2500,14000).filter(q=>conLineOk(p,q,'ship')).slice(0,2);
+  for(const q of dests)mk('Courier to '+portName(q.id),'Carry sealed cargo to '+portName(q.id)+' ('+portFaction(q).tag+'). Deliver before the clock runs out.',[{x:q.x,z:q.z,pid:q.id,dock:true,name:portName(q.id),r:0}],90);
+  const sv=chain(3,1500,2600,(q,pv)=>T.height(q.x,q.z)<-15&&conLineOk(pv,q,'ship'));
+  if(sv&&conLineOk(sv[2],p,'ship'))mk('Coastal survey','Visit three survey points off the coast, then return to '+portName(p.id)+'.',[...sv,home],0);
+ }else if(vt==='tank'){
+  const sv=chain(3,500,1100,(q,pv)=>{const h=T.height(q.x,q.z);return h>3&&h<150&&conLineOk(pv,q,'tank');});
+  if(sv&&conLineOk(sv[2],p,'tank'))mk('Recon patrol','Drive to three recon points around the base and report back to '+portName(p.id)+'.',[...sv,home],0);
+  const dests=portsNear(1800,9000).filter(q=>conLineOk(p,q,'tank')).slice(0,1);
+  for(const q of dests)mk('Overland convoy to '+portName(q.id),'Escort supplies by road to '+portName(q.id)+'.',[{x:q.x,z:q.z,pid:q.id,dock:true,name:portName(q.id),r:0}],120);
+ }else{
+  const a0=R(1)*6.2832,rr=2600+R(2)*1800,gates=[];
+  for(let k=0;k<5;k++){const a=a0+k*1.2566;gates.push({x:p.x+Math.cos(a)*rr,z:p.z+Math.sin(a)*rr,r:170,name:'Gate '+(k+1)});}
+  mk('Air gates','Fly through five gates around the base, then land at '+portName(p.id)+'.',[...gates,home],60);
+  const dests=portsNear(6000,24000).slice(0,1);
+  for(const q of dests)mk('Ferry flight to '+portName(q.id),'Deliver the aircraft to '+portName(q.id)+' ('+portFaction(q).tag+') and land.',[{x:q.x,z:q.z,pid:q.id,dock:true,name:portName(q.id),r:0}],120);
+ }
+ return out;
+}
+function conAim(){
+ const c=contract;if(!c)return;
+ const pt=c.pts[c.i];if(!pt){return;}
+ game.wp={id:pt.dock?pt.pid:'c'+c.id+'_'+c.i,x:pt.x,z:pt.z,name:c.name.split(' to ')[0]+': '+pt.name};
+}
+function conAccept(o){
+ if(contract)return;
+ contract={...o,pts:o.pts.map(q=>({...q})),i:0,t:0};conAim();conSave();saveGame();
+ toast('Contract accepted: '+o.name+(o.tlim?' - '+Math.floor(o.tlim/60)+':'+String(o.tlim%60).padStart(2,'0')+' on the clock':''),5200);
+}
+function conClear(){if(game.wp&&contract&&String(game.wp.id).startsWith('c'+contract.id))game.wp=null;contract=null;conSave();}
+function conFail(why){
+ if(!contract)return;
+ const n=contract.name;conClear();toast('Contract failed - '+n+': '+why,6000);
+}
+function conComplete(){
+ const c=contract;if(!c)return;
+ career.credits=(career.credits||0)+c.cr;career.stats.contracts=(career.stats.contracts||0)+1;conDone++;careerDirty=true;
+ const F=portFaction(T.portsIn(player.x-400,player.z-400,player.x+400,player.z+400)[0]||{x:player.x,z:player.z,id:c.home});
+ ladEv('contract');award(c.xp,'Contract complete: '+c.name,{rep:[[F.id,6]]});
+ toast('CONTRACT COMPLETE - '+c.name+'  +'+c.cr+' credits  +'+c.xp+' XP',6500);
+ conClear();
+}
+// a checkpoint is reached when you come within its radius (aircraft must be airborne); the last leg of every job ends with docking
+function contractStep(dt){
+ const c=contract;if(!c||!player||game.state!=='playing'||VS.type!==c.vt)return;
+ if(c.tlim){c.t+=dt;if(c.t>c.tlim){conFail('time ran out');return;}}
+ conSaveT-=dt;if(conSaveT<=0){conSaveT=5;conSave();}
+ const pt=c.pts[c.i];if(!pt||pt.dock)return;
+ if(Math.hypot(player.x-pt.x,player.z-pt.z)<pt.r&&(c.vt!=='plane'||!player.gnd)){
+  c.i++;conAim();conSave();
+  toast(pt.name+' reached - next: '+c.pts[c.i].name,3200);
+ }
+}
+function contractDock(p,towed){
+ const c=contract;if(!c)return;
+ if(towed){conFail('you needed a tow');return;}
+ if(VS.type!==c.vt)return;
+ const pt=c.pts[c.i];
+ if(pt&&pt.dock&&pt.pid===p.id){c.i++;if(c.i>=c.pts.length)conComplete();else{conAim();conSave();}}
+}
+function contractLineHtml(){
+ const c=contract;if(!c)return '';
+ if(VS&&VS.type!==c.vt)return `<br><span style="color:var(--dim)">CONTRACT ${c.name.toUpperCase()} - needs a ${c.vt}</span>`;
+ const pt=c.pts[c.i],left=c.tlim?Math.max(0,c.tlim-c.t):0,col=c.tlim&&left<30?'var(--bad)':'var(--acc)';
+ const d=pt&&player?Math.hypot(player.x-pt.x,player.z-pt.z):0;
+ return `<br><span style="color:${col}">${c.name.toUpperCase()} &middot; ${Math.min(c.i+1,c.pts.length)}/${c.pts.length}${c.tlim?' &middot; '+Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'):''}${pt?' &middot; '+(d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m'):''}</span>`;
+}
+// ---- the OPS tab of the harbour screen ----
+function renderOps(){
+ const p=game.port;if(!p||!VS)return;
+ let h=`<div class="sub" style="margin:0 0 10px">${Math.round(career.credits||0)} CREDITS &middot; fuel and repairs are paid for with credits, so the work you take should cover the damage you do.</div>`;
+ if(contract){
+  const c=contract;
+  h+=`<div class="svc" style="grid-template-columns:1fr auto"><div><h3>ACTIVE &middot; ${c.name.toUpperCase()}</h3><p>${c.blurb}</p><p>Checkpoint ${Math.min(c.i+1,c.pts.length)} of ${c.pts.length} &middot; pays ${c.cr} credits and ${c.xp} XP${c.tlim?' &middot; time limit '+Math.floor(c.tlim/60)+':'+String(c.tlim%60).padStart(2,'0'):''}${VS.type!==c.vt?' &middot; <b style="color:var(--bad)">needs a '+c.vt+'</b>':''}</p></div><button class="btn sm" id="b-conabort">ABANDON</button></div>`;
+ }else{
+  const offers=conOffers(p);
+  if(!offers.length)h+=`<p>No work is posted for a ${VS.type} at this base.</p>`;
+  window.__offers=offers;
+  offers.forEach((o,i)=>{h+=`<div class="svc" style="grid-template-columns:1fr auto"><div><h3>${o.name.toUpperCase()}</h3><p>${o.blurb}</p><p>${fmtD(o.dist)} &middot; ${o.pts.length} checkpoint${o.pts.length>1?'s':''} &middot; pays <b>${o.cr}</b> credits + ${o.xp} XP${o.tlim?' &middot; '+Math.floor(o.tlim/60)+':'+String(o.tlim%60).padStart(2,'0')+' limit':''}</p></div><button class="btn sm pri" data-con="${i}">ACCEPT</button></div>`;});
+ }
+ $('pt-ops').innerHTML=h;
+ const ab=$('b-conabort');if(ab)ab.onclick=()=>{conClear();renderOps();toast('Contract abandoned.');};
+ for(const b of $('pt-ops').querySelectorAll('button[data-con]'))b.onclick=()=>{conAccept(window.__offers[+b.dataset.con]);renderOps();};
+}
+window.__contracts={get contract(){return contract;},conOffers,conAccept,conClear,contractStep,contractDock,conComplete,get done(){return conDone;}};
+

@@ -1,0 +1,754 @@
+
+// ===================== Iron Tide: renderer, chunk streaming, vegetation, harbours, roads, camera =====================
+// Map of this script, top to bottom (search for the "// ---------- " headers):
+//  engine     matrix helpers, shaders, quality settings, terrain chunk grid and streaming, LOD, atmosphere, camera and input, minimap
+//  world      sea state and weather, factions, vegetation, harbours, mesh kit, missile geometry, towns
+//  game       career, contracts, menus/HUD/port screen/settings/saving, roads, shells, units (ships, vehicles, soldiers), player ship/tank/plane
+//  vehicles   builder and garage, ship/tank/plane meshes, hostile ships and forts, moving parts, weapons, rigid-body physics
+//  ambience   missile meshes, wildlife and sailing boats, then the frame loop
+(function(){
+'use strict';
+const SEED=1337;
+const TERRAIN_SRC=document.getElementById('terrainsrc').textContent;
+const T=(new Function(TERRAIN_SRC+';return makeTerrain;'))()(SEED);
+
+const canvas=document.getElementById('c');
+const hudEl=document.getElementById('hud'),errEl=document.getElementById('err'),loadEl=document.getElementById('load');
+function fail(msg){errEl.style.display='block';errEl.textContent+=msg+'\n';console.error(msg);}
+window.addEventListener('error',e=>fail('Error: '+e.message));
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+if(!gl){fail('This page needs WebGL 2. Please open it in a recent Chrome, Edge, Firefox or Safari.');return;}
+if(!gl.getExtension('EXT_color_buffer_float'))fail('This graphics card cannot render in high dynamic range.');
+gl.getExtension('EXT_color_buffer_half_float');
+const GPU_NAME=(()=>{try{const e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):'';}catch(x){return '';}})();
+gl.getExtension('OES_texture_float_linear');
+
+// ---------- tiny matrix helpers (column-major) ----------
+function perspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)/(near-far);m[11]=-1;m[14]=2*far*near/(near-far);return m;}
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+const norm=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l];};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+
+// ---------- v5.0 the noise lattice: every shader's value noise reads this one texture (unit 7, bound once) ----------
+// r: a random value per lattice point; g: the r of the point (37,17) further on, so a 3D noise is one fetch (two z slices at once)
+const NOISE_UNIT=7,SHADOW_UNIT=6;
+{
+ const N=256,d=new Uint16Array(N*N*2),r=new Float32Array(N*N);let h=0x9e3779b9;
+ for(let i=0;i<N*N;i++){h^=h<<13;h^=h>>>17;h^=h<<5;r[i]=(h>>>0)/4294967296;}
+ const toHalf=v=>{const f=new Float32Array([v]),x=new Uint32Array(f.buffer)[0],e=((x>>>23)&255)-112;if(e<=0)return 0;return (e<<10)|((x>>>13)&1023);};
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const o=(y*N+x)*2;d[o]=toHalf(r[y*N+x]);d[o+1]=toHalf(r[((y+17)&255)*N+((x+37)&255)]);}
+ const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+NOISE_UNIT);gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,N,N,0,gl.RG,gl.HALF_FLOAT,d);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+ gl.activeTexture(gl.TEXTURE0);
+}
+// ---------- shaders ----------
+function compile(type,src,name){
+ const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(s);const lines=src.split('\n');fail(name+' shader failed:\n'+log+'\n'+lines.slice(0,3).join('\n'));return null;}
+ return s;
+}
+// v5.0 depth from the vertex stage: writing gl_FragDepth turns off the graphics card's early depth test, so every hidden pixel of the
+// ground, the sea and the buildings was shaded in full and then thrown away. The log depth is now set per vertex instead (the meshes
+// are fine enough near the camera for the difference not to show). #fragdepth brings back the old path.
+const VDEPTH=!/(^|[#&])fragdepth/.test(location.hash),VDEPTH_SET={terrain:1,tree:1,water:1};   // not the harbour or road pieces: their long flat quads sit too close to the ground
+function program(vs,fs,name){
+ if(VDEPTH&&VDEPTH_SET[name]&&vs.includes('gl_Position=clip;')){
+  fs=fs.replace(/ *gl_FragDepth=clamp\(log2\(vLogW\)\*uFcoef\*\.5(\+uBias)?,0\.,1\.\);/g,'');
+  vs=name==='terrain'?vs.replace('uniform mat4 uVP;','uniform mat4 uVP;\nuniform float uBias;').replace('gl_Position=clip;','gl_Position=logDepth(clip);gl_Position.z+=uBias*2.*gl_Position.w;'):vs.replace('gl_Position=clip;','gl_Position=logDepth(clip);');
+ }
+ const p=gl.createProgram(),a=compile(gl.VERTEX_SHADER,vs,name+' vertex'),b=compile(gl.FRAGMENT_SHADER,fs,name+' fragment');
+ if(!a||!b)return null;
+ gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS)){fail(name+' link failed: '+gl.getProgramInfoLog(p));return null;}
+ const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<n;i++){const info=gl.getActiveUniform(p,i);const nm=info.name.replace(/\[0\]$/,'');u[nm]=gl.getUniformLocation(p,info.name);}
+ if(u.uNoiseTex||u.uShadowMap){gl.useProgram(p);if(u.uNoiseTex)gl.uniform1i(u.uNoiseTex,NOISE_UNIT);if(u.uShadowMap)gl.uniform1i(u.uShadowMap,SHADOW_UNIT);gl.useProgram(null);}
+ return {p,u};
+}
+let progSky=program(SKY_VS,SKY_FS,'sky'),progTerrain=program(TERRAIN_VS,TERRAIN_FS,'terrain'),progWater=program(WATER_VS,WATER_FS,'water'),progTree=program(TREE_VS,TREE_FS,'tree'),progBld=program(BLD_VS,BLD_FS,'harbour'),progRoad=program(ROAD_VS,ROAD_FS,'road'),progUnit=program(UNIT_VS,UNIT_FS,'unit');
+// the same ocean again, but with the depth written by the vertex stage instead of the fragment stage: a fallback for graphics drivers that drop the first
+const progWaterB=program(WATER_VS.replace('gl_Position=clip;','gl_Position=logDepth(clip);'),WATER_FS.replace(/ gl_FragDepth=clamp\(log2\(vLogW\)\*uFcoef\*\.5,0\.,1\.\);\n/,'\n'),'water B');
+const progWaterC=program(WATER_C_VS,WATER_C_FS,'water C');
+const progRain=program(RAIN_VS,RAIN_FS,'rain');
+const progDown=program(POST_VS,BLOOM_DOWN_FS,'bloom down'),progUp=program(POST_VS,BLOOM_UP_FS,'bloom up'),progFinal=program(POST_VS,FINAL_FS,'final');
+if(![progSky,progTerrain,progWater,progTree,progBld,progRoad,progUnit,progDown,progUp,progFinal].every(Boolean))return;
+
+// ---------- v5.0 sun shadows: a depth map drawn from the sun over a square around the player ----------
+// Ships, vehicles, harbour and town buildings and (above Low) trees are drawn into it with a do-nothing fragment shader; every lit
+// surface then looks itself up in it (sunShadow in GLSL_COMMON). #noshadow turns it off.
+const SHADOW_FS=GLSL_HEAD+'out vec4 oCol;void main(){oCol=vec4(1.);}';
+const progUnitS=program(UNIT_VS,SHADOW_FS,'unit shadow'),progBldS=program(BLD_VS,SHADOW_FS,'harbour shadow'),progTreeS=program(TREE_VS,SHADOW_FS,'tree shadow');
+const SH={tex:null,fb:null,size:0,vp:new Float32Array(16),P:new Float32Array(4),ok:!!(progUnitS&&progBldS&&progTreeS)&&!/(^|[#&])noshadow/.test(location.hash)};
+function shadowTarget(size){
+ if(SH.size===size)return;
+ if(SH.tex)gl.deleteTexture(SH.tex);if(SH.fb)gl.deleteFramebuffer(SH.fb);
+ const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+SHADOW_UNIT);gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+ gl.activeTexture(gl.TEXTURE0);
+ const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)SH.ok=false;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ SH.tex=t;SH.fb=fb;SH.size=size;
+}
+shadowTarget(1);                       // a placeholder so the shadow sampler always has a texture
+// the sun's view of a square of half-width R centred on (fx,fz), as a matrix for camera-relative positions; snapped to whole texels
+// so the shadow edges don't crawl as the camera moves
+function shadowMatrix(L,fx,fy,fz,R,size,camP){
+ const f=[-L[0],-L[1],-L[2]],r=norm(cross(f,[0,1,0])),u=cross(r,f),D=R+400,tx=2*R/size;
+ const cr=Math.round((r[0]*fx+r[1]*fy+r[2]*fz)/tx)*tx,cu=Math.round((u[0]*fx+u[1]*fy+u[2]*fz)/tx)*tx,cf=f[0]*fx+f[1]*fy+f[2]*fz;
+ const ox=r[0]*camP[0]+r[1]*camP[1]+r[2]*camP[2]-cr,oy=u[0]*camP[0]+u[1]*camP[1]+u[2]*camP[2]-cu,oz=f[0]*camP[0]+f[1]*camP[1]+f[2]*camP[2]-cf;
+ const m=SH.vp;   // column-major
+ m[0]=r[0]/R;m[4]=r[1]/R;m[8]=r[2]/R;m[12]=ox/R;
+ m[1]=u[0]/R;m[5]=u[1]/R;m[9]=u[2]/R;m[13]=oy/R;
+ m[2]=f[0]/D;m[6]=f[1]/D;m[10]=f[2]/D;m[14]=oz/D;
+ m[3]=0;m[7]=0;m[11]=0;m[15]=1;
+ SH.P[0]=1/size;SH.P[1]=tx*1.2;SH.P[2]=.25/(2*D);
+}
+
+// ---------- settings ----------
+const params=new URLSearchParams(location.hash.slice(1));
+// giant: how far the huge trees are drawn; rock: how far rocks are drawn (metres)
+const QUALITY=[
+ {name:'Low',detail:0,scale:.85,dpr:1,msaa:0,N:32,K:1.1,bloom:false,giant:2800,rock:400,road:1000,sh:1024,shR:130,shTrees:false},   // v5.0 lighter: 85% render scale (sharpened), shorter draw distances
+ {name:'Medium',detail:1,scale:1,dpr:1.25,msaa:0,N:40,K:1.2,bloom:true,giant:5500,rock:800,road:2000,sh:2048,shR:240,shTrees:true},
+ {name:'High',detail:1,scale:1,dpr:2,msaa:4,N:40,K:1.4,bloom:true,giant:7500,rock:1200,road:2600,sh:2048,shR:340,shTrees:true},
+ {name:'Ultra',detail:1,scale:1,dpr:2,msaa:4,N:48,K:1.8,bloom:true,giant:10000,rock:1600,road:3200,sh:4096,shR:480,shTrees:true}];
+// v3.4: integrated and low-power graphics start on Low (the frame-rate governor can raise it again); everything else on Medium
+const WEAK_GPU=(()=>{try{const e=gl.getExtension('WEBGL_debug_renderer_info'),r=String(e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER));
+ return /Intel|UHD|HD Graphics|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic|Radeon\(TM\) Graphics|Vega \d Graphics/i.test(r)||(navigator.hardwareConcurrency||4)<=4;}catch(x){return false;}})();
+let qi=params.has('q')?clamp(+params.get('q'),0,3):(/Mobi|Android/i.test(navigator.userAgent)||WEAK_GPU?0:1);
+let Q=QUALITY[qi];
+let qiChosen=qi,qLocked=false;try{qLocked=localStorage.getItem('bored.iron-tide.qlock')==='1';}catch(e){}                       // the quality the player picked (the governor may run below it for a while)
+const LEAF=64,LEVELS=8;                 // chunk sizes 64 m .. 8 km
+const FAR=40000;
+const FCOEF=2/Math.log2(FAR+1);
+
+
+// ---------- chunk grid mesh (shared by every chunk) ----------
+let gridN=0,gridVAO=null,gridCount=0;
+function buildGrid(N){
+ if(gridVAO){gl.deleteVertexArray(gridVAO);}
+ const pos=[];
+ for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)pos.push(i,j,0);
+ const sk=pos.length/3;
+ const edge=[];                               // skirt vertices: the border ring, dropped
+ for(let i=0;i<=N;i++)edge.push([i,0]);
+ for(let j=1;j<=N;j++)edge.push([N,j]);
+ for(let i=N-1;i>=0;i--)edge.push([i,N]);
+ for(let j=N-1;j>=1;j--)edge.push([0,j]);
+ for(const e of edge)pos.push(e[0],e[1],1);
+ const idx=[];
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+  const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;
+  if((i+j)&1)idx.push(a,b,d,a,d,c);else idx.push(a,b,c,b,d,c);
+ }
+ const ring=edge.length;
+ const topIndex=k=>{const [i,j]=edge[k];return j*(N+1)+i;};
+ for(let k=0;k<ring;k++){const k2=(k+1)%ring;idx.push(topIndex(k),topIndex(k2),sk+k2,topIndex(k),sk+k2,sk+k);}
+ gridVAO=gl.createVertexArray();gl.bindVertexArray(gridVAO);
+ const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pos),gl.STATIC_DRAW);
+ const loc=gl.getAttribLocation(progTerrain.p,'aGrid');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0);
+ const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);
+ gl.bindVertexArray(null);
+ gridN=N;gridCount=idx.length;
+}
+
+// ---------- ocean mesh: rings around the camera, dense near, sparse far ----------
+const WATER_R=16000,W_RINGS=150,W_SEG=240;
+let waterVAO,waterVAOB,waterVAOC,waterCount;
+(function(){
+ const a=40,q=Math.pow(WATER_R/a+1,1/(W_RINGS-1));
+ const pos=new Float32Array(W_RINGS*W_SEG*2);
+ for(let r=0;r<W_RINGS;r++){const rad=a*(Math.pow(q,r)-1)+.5;for(let s=0;s<W_SEG;s++){const t=s/W_SEG*Math.PI*2+(r&1)*Math.PI/W_SEG;pos[(r*W_SEG+s)*2]=Math.cos(t)*rad;pos[(r*W_SEG+s)*2+1]=Math.sin(t)*rad;}}
+ const idx=[];
+ for(let r=0;r<W_RINGS-1;r++)for(let s=0;s<W_SEG;s++){const s2=(s+1)%W_SEG,a0=r*W_SEG+s,a1=r*W_SEG+s2,b0=(r+1)*W_SEG+s,b1=(r+1)*W_SEG+s2;idx.push(a0,a1,b0,a1,b1,b0);}
+ const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.STATIC_DRAW);
+ const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);
+ const make=prog=>{
+  if(!prog)return null;
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+  const loc=gl.getAttribLocation(prog.p,'aPos');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+  gl.bindVertexArray(null);return vao;
+ };
+ waterVAO=make(progWater);waterVAOB=make(progWaterB);waterVAOC=make(progWaterC);waterCount=idx.length;
+})();
+const emptyVAO=gl.createVertexArray();
+
+// ---------- render targets ----------
+let W=0,H=0,fbScene=null,fbResolve=null,texScene=null,rbColor=null,rbDepth=null,bloomTex=[],bloomFB=[];
+function makeTex(w,h,filter){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;}
+function fbWith(tex){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);return f;}
+function freeTargets(){
+ for(const o of [fbScene,fbResolve,...bloomFB])if(o)gl.deleteFramebuffer(o);
+ for(const o of [texScene,...bloomTex])if(o)gl.deleteTexture(o);
+ if(rbColor)gl.deleteRenderbuffer(rbColor);if(rbDepth)gl.deleteRenderbuffer(rbDepth);
+ fbScene=fbResolve=texScene=rbColor=rbDepth=null;bloomTex=[];bloomFB=[];
+}
+let dyn=1;                         // dynamic resolution: drops by itself when the frame rate is poor
+// the canvas size in CSS pixels, read only when the window changes: reading clientWidth every frame forced the browser to lay out
+// the page again after each HUD update, which cost a noticeable slice of every frame
+let cssW=0,cssH=0;
+function measureCanvas(){cssW=canvas.clientWidth;cssH=canvas.clientHeight;}
+function resize(){
+ if(!cssW||W===0)measureCanvas();
+ // render resolution: the picture is drawn at the screen's real pixel density (up to 2x on Retina / high-DPI laptops), never below one
+ // pixel per CSS pixel. AUTO may come down towards that floor when the frame rate is poor; SHARP never does; STANDARD (data 'full') is a fixed 1x
+ const rm=typeof opts==='object'?opts.res:'auto',dev=window.devicePixelRatio||1,pr=rm==='full'?1:Math.min(dev,rm==='sharp'?2:Q.dpr),dpr=rm==='auto'?Math.max(qi===0?.6:.7,pr*dyn):pr,sc=Q.scale,w=Math.max(2,Math.floor(cssW*dpr*sc)),h=Math.max(2,Math.floor(cssH*dpr*sc));
+ if(w===W&&h===H&&fbScene)return;
+ W=w;H=h;canvas.width=w;canvas.height=h;freeTargets();
+ texScene=makeTex(W,H,gl.LINEAR);fbResolve=fbWith(texScene);
+ if(Q.msaa){
+  const maxS=gl.getParameter(gl.MAX_SAMPLES),s=Math.min(Q.msaa,maxS);
+  rbColor=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rbColor);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,s,gl.RGBA16F,W,H);
+  rbDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rbDepth);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,s,gl.DEPTH_COMPONENT24,W,H);
+  fbScene=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbScene);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,rbColor);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rbDepth);
+ }else{
+  rbDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rbDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,W,H);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbResolve);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rbDepth);
+  fbScene=fbResolve;
+ }
+ let bw=W>>1,bh=H>>1;
+ for(let i=0;i<5;i++){bw=Math.max(2,bw);bh=Math.max(2,bh);const t=makeTex(bw,bh,gl.LINEAR);bloomTex.push(t);bloomFB.push(fbWith(t));bloomTex[i].w=bw;bloomTex[i].h=bh;bw>>=1;bh>>=1;}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+
+
+// ---------- chunk streaming ----------
+const chunks=new Map();        // key -> {key,lvl,ix,iz,x0,z0,size,state,tex,minH,maxH,deep,used}
+let frameNo=0;
+const nWorkers=Math.max(1,Math.min(3,(navigator.hardwareConcurrency||2)-1));
+const workers=[];let workerOK=true;
+// One chunk is a (N+3)^2 texture of terrain samples with a one-sample border: r height, g/b normal x/z,
+// a pavement (harbour ground and roads) when above 1, otherwise moisture. The same code runs in the workers and, as a fallback, here.
+// v4.8 one forest map shared by the ground colour (in the chunk workers) and the trees: large forests with open land between
+const FOREST_SRC=`function _fh(a,b,s){let x=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(s|0,1274126177);x=Math.imul(x^(x>>>13),1274126177);return((x^(x>>>16))>>>0)/4294967296;}
+function _fvn(x,z,s){const i=Math.floor(x),j=Math.floor(z),fx=x-i,fz=z-j,u=fx*fx*(3-2*fx),w=fz*fz*(3-2*fz);return _fh(i,j,s)*(1-u)*(1-w)+_fh(i+1,j,s)*u*(1-w)+_fh(i,j+1,s)*(1-u)*w+_fh(i+1,j+1,s)*u*w;}
+function forestMask(TT,x,z){const m=Math.min(TT.moisture(x,z),1),n=_fvn(x/2600,z/2600,61)*.7+_fvn(x/900,z/900,62)*.3,v=m*.4+n*.75,t=Math.max(0,Math.min(1,(v-.58)/.08));return t*t*(3-2*t);}
+`;
+const CHUNK_GEN=`
+function _fh(a,b,s){let x=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(s|0,1274126177);x=Math.imul(x^(x>>>13),1274126177);return((x^(x>>>16))>>>0)/4294967296;}
+function _fvn(x,z,s){const i=Math.floor(x),j=Math.floor(z),fx=x-i,fz=z-j,u=fx*fx*(3-2*fx),w=fz*fz*(3-2*fz);return _fh(i,j,s)*(1-u)*(1-w)+_fh(i+1,j,s)*u*(1-w)+_fh(i,j+1,s)*(1-u)*w+_fh(i+1,j+1,s)*u*w;}
+function forestMask(TT,x,z){const m=Math.min(TT.moisture(x,z),1),n=_fvn(x/2600,z/2600,61)*.7+_fvn(x/900,z/900,62)*.3,v=m*.4+n*.75,t=Math.max(0,Math.min(1,(v-.58)/.08));return t*t*(3-2*t);}
+function chunkData(TT,x0,z0,size,N){
+ const M=N+3,s=size/N,hts=new Float32Array(M*M),out=new Float32Array(M*M*4);
+ for(let j=0;j<M;j++)for(let i=0;i<M;i++)hts[j*M+i]=TT.height(x0+(i-1)*s,z0+(j-1)*s);
+ let mn=1e9,mx=-1e9;
+ for(let j=1;j<M-1;j++)for(let i=1;i<M-1;i++){
+  const h=hts[j*M+i],o=(j*M+i)*4,wx=x0+(i-1)*s,wz=z0+(j-1)*s;
+  const dx=(hts[j*M+i+1]-hts[j*M+i-1])/(2*s),dz=(hts[(j+1)*M+i]-hts[(j-1)*M+i])/(2*s),l=Math.hypot(dx,1,dz);
+  const pv=TT.pave(wx,wz);
+  out[o]=h;out[o+1]=-dx/l;out[o+2]=-dz/l;out[o+3]=pv>.004?1+2*pv:(()=>{const f=forestMask(TT,wx,wz);return f>.02?.62+.38*f:Math.min(TT.moisture(wx,wz),1)*.6;})();
+  if(h<mn)mn=h;if(h>mx)mx=h;
+ }
+ return {data:out,mn,mx};
+}`;
+const WORKER_SRC=TERRAIN_SRC+CHUNK_GEN+`
+const TT=makeTerrain(${SEED});
+onmessage=e=>{const m=e.data,r=chunkData(TT,m.x0,m.z0,m.size,m.N);postMessage({key:m.key,data:r.data,mn:r.mn,mx:r.mx},[r.data.buffer]);};`;
+const chunkDataLocal=new Function(CHUNK_GEN+';return chunkData;')();
+try{
+ const url=URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'}));
+ for(let i=0;i<nWorkers;i++){const w=new Worker(url);w.busy=0;w.onmessage=e=>{w.busy--;land(e.data);};w.onerror=()=>{workerOK=false;};workers.push(w);}
+}catch(e){workerOK=false;}
+let inflight=0;
+function land(m){
+ inflight--;
+ const c=chunks.get(m.key);if(!c||c.state==='dead')return;
+ uploadChunk(c,m.data,m.mn,m.mx);
+}
+// ---- terrain edits: craters and scorching reach chunks that are already built by patching their samples and uploading the changed rows ----
+// Chunks up to 512 m wide keep their sample array (their cells are 13 m or finer); coarser ones are too far away for a crater to matter.
+const EDIT_LVL=3;
+function chunkPatch(c,x0,z0,x1,z1,live){
+ const d=c.data;if(!d)return;
+ const M=c.N+3,s=c.size/c.N,E=T.edit;
+ const i0=Math.max(1,Math.floor((x0-c.x0)/s)+1),i1=Math.min(M-2,Math.ceil((x1-c.x0)/s)+1),j0=Math.max(1,Math.floor((z0-c.z0)/s)+1),j1=Math.min(M-2,Math.ceil((z1-c.z0)/s)+1);
+ if(i0>i1||j0>j1)return;
+ if(!c.base){c.base=new Float32Array(M*M*2);for(let k=0;k<M*M;k++){c.base[k]=d[k*4];c.base[M*M+k]=d[k*4+3];}}   // the untouched heights and moisture
+ const bs=c.base,off=M*M;let mn=c.minH,mx=c.maxH;
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+  const k=j*M+i,wx=c.x0+(i-1)*s,wz=c.z0+(j-1)*s,h0=bs[k],a0=bs[off+k];
+  const h=h0+E.editDelta(wx,wz,h0);d[k*4]=h;if(h<mn)mn=h;if(h>mx)mx=h;
+  if(a0<=1){const sc=E.scorchAt(wx,wz);d[k*4+3]=sc>.01?-(sc*.98+.02):a0;}        // below zero the moisture channel carries scorching
+ }
+ const ja=Math.max(1,j0-1),jb=Math.min(M-2,j1+1),ia=Math.max(1,i0-1),ib=Math.min(M-2,i1+1);
+ for(let j=ja;j<=jb;j++)for(let i=ia;i<=ib;i++){                                    // slopes of the patched cells and their neighbours
+  const il=Math.max(1,i-1),ir=Math.min(M-2,i+1),jd=Math.max(1,j-1),ju=Math.min(M-2,j+1);
+  const dx=(d[(j*M+ir)*4]-d[(j*M+il)*4])/((ir-il)*s),dz=(d[(ju*M+i)*4]-d[(jd*M+i)*4])/((ju-jd)*s),l=Math.hypot(dx,1,dz),o=(j*M+i)*4;
+  d[o+1]=-dx/l;d[o+2]=-dz/l;
+ }
+ c.minH=mn;c.maxH=mx;
+ if(live&&c.tex){gl.bindTexture(gl.TEXTURE_2D,c.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,ja,M,jb-ja+1,gl.RGBA,gl.FLOAT,d.subarray(ja*M*4,(jb+1)*M*4));}
+}
+// change the ground: dig a crater of radius R and depth (0 = none), scorch a disc of radius sR (0 = none); everything already on screen is patched
+function terrainEdit(x,z,R,depth,sR,sAmt){
+ const E=T.edit;let r=null;
+ if(depth>0&&R>0)r=E.carve(x,z,R,depth);
+ if(sAmt>0&&sR>0){const q=E.scorch(x,z,sR,sAmt);r=r?{x0:Math.min(r.x0,q.x0),z0:Math.min(r.z0,q.z0),x1:Math.max(r.x1,q.x1),z1:Math.max(r.z1,q.z1)}:q;}
+ if(!r)return;
+ for(const c of chunks.values())if(c.state==='ready'&&c.data)chunkPatch(c,r.x0,r.z0,r.x1,r.z1,true);
+ if(typeof rocksRefresh==='function')rocksRefresh(r.x0,r.z0,r.x1,r.z1);
+ if(typeof physGroundChanged==='function')physGroundChanged(r.x0,r.z0,r.x1,r.z1);
+}
+function uploadChunk(c,data,mn,mx){
+ c.minH=mn;c.maxH=mx;
+ if(c.lvl<=EDIT_LVL){const s=c.size/c.N;c.data=data;c.base=null;if(T.edit.editTouches(c.x0-s*2,c.z0-s*2,c.x0+c.size+s*2,c.z0+c.size+s*2))chunkPatch(c,c.x0-s*2,c.z0-s*2,c.x0+c.size+s*2,c.z0+c.size+s*2,false);}
+ // far chunks that are only deep sea are skipped entirely: the water covers them
+ c.deep=mx<-70&&c.size>=256;
+ const M=c.N+3,t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,M,M,0,gl.RGBA,gl.FLOAT,data);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ c.tex=t;c.state='ready';
+}
+function chunkAt(lvl,ix,iz){
+ const key=lvl+':'+ix+':'+iz;let c=chunks.get(key);
+ if(!c){const size=LEAF*(1<<lvl);c={key,lvl,ix,iz,x0:ix*size,z0:iz*size,size,N:gridN,state:'new',tex:null,minH:-100,maxH:100,deep:false,used:0};chunks.set(key,c);}
+ return c;
+}
+const wanted=[];       // chunks to request this frame
+function request(c){if(c.state==='new'){c.state='req';wanted.push(c);}}
+function dispatch(camX,camZ){
+ wanted.sort((a,b)=>Math.hypot(a.x0+a.size/2-camX,a.z0+a.size/2-camZ)-Math.hypot(b.x0+b.size/2-camX,b.z0+b.size/2-camZ));
+ let budget=workerOK?nWorkers*2:1;
+ while(wanted.length&&budget>0&&inflight<nWorkers*3){
+  const c=wanted.shift();if(c.state!=='req')continue;
+  if(workerOK){
+   let w=workers[0];for(const x of workers)if(x.busy<w.busy)w=x;
+   w.busy++;inflight++;w.postMessage({key:c.key,x0:c.x0,z0:c.z0,size:c.size,N:c.N});budget--;
+  }else{T.edit.on=false;const r=chunkDataLocal(T,c.x0,c.z0,c.size,c.N);T.edit.on=true;uploadChunk(c,r.data,r.mn,r.mx);budget--;}
+ }
+ // anything still waiting after a long time and not wanted any more just gets dropped
+ for(let i=wanted.length-1;i>=0;i--){if(frameNo-wanted[i].used>30){wanted[i].state='new';wanted.splice(i,1);}}
+}
+function dropOld(){
+ const limit=450;if(chunks.size<=limit)return;
+ const list=[...chunks.values()].filter(c=>c.state==='ready'&&frameNo-c.used>240).sort((a,b)=>a.used-b.used);
+ for(let i=0;i<list.length&&chunks.size>limit*.75;i++){const c=list[i];if(c.tex)gl.deleteTexture(c.tex);c.state='dead';chunks.delete(c.key);}
+}
+
+// ---------- level of detail: split cells that are close ----------
+const VIEW_R=12500,DEEP_SKIP=11000;     // terrain view radius; open deep sea beyond DEEP_SKIP is left to the water
+const shown=[];                   // chunks to draw this frame
+function cellDist(c,cx,cz){
+ const dx=Math.max(c.x0-cx,0,cx-(c.x0+c.size)),dz=Math.max(c.z0-cz,0,cz-(c.z0+c.size));
+ return Math.hypot(dx,dz);
+}
+const MAX_DRAWN=80;                                      // the chunk budget per view is under 90
+let selMemo={x:1e9,y:0,z:0,yaw:0,pitch:0,n:-1,K:0,all:false};
+function select(camX,camY,camZ){
+ // the camera has hardly moved and every chunk last time was ready: keep the same list (just mark it as still in use)
+ const M=selMemo;
+ if(M.all&&M.n===chunks.size&&M.K===Q.K&&Math.abs(camX-M.x)<4&&Math.abs(camZ-M.z)<4&&Math.abs(camY-M.y)<3&&Math.abs(cam.yaw-M.yaw)<.02&&Math.abs(cam.pitch-M.pitch)<.02){
+  for(const c of shown)c.used=frameNo;return;
+ }
+ shown.length=0;let allReady=true;
+ const top=LEVELS-1,S=LEAF*(1<<top),R=VIEW_R;
+ const i0=Math.floor((camX-R)/S),i1=Math.floor((camX+R)/S),j0=Math.floor((camZ-R)/S),j1=Math.floor((camZ+R)/S);
+ const f=fwdVec(),fl=Math.hypot(f[0],f[2])||1,fx=f[0]/fl,fz=f[2]/fl;
+ // roughly in front of the camera? (used only to keep the number of chunks actually drawn under MAX_DRAWN)
+ const inView=(c)=>{const dx=c.x0+c.size/2-camX,dz=c.z0+c.size/2-camZ,d=Math.hypot(dx,dz);return d<c.size*1.1||(dx*fx+dz*fz)/d>.55-Math.min(.5,c.size*.8/d);};
+ let desired,K=Q.K;
+ for(let pass=0;pass<8;pass++){
+  desired=[];let vis=0;
+  const stack=[];
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)stack.push([top,i,j]);
+  while(stack.length){
+   const [lvl,ix,iz]=stack.pop();
+   const size=LEAF*(1<<lvl),c={x0:ix*size,z0:iz*size,size};
+   const d=Math.hypot(cellDist(c,camX,camZ),Math.max(0,camY)*.5);
+   if(d>R)continue;
+   if(lvl>0&&d<size*K){const h=lvl-1;stack.push([h,ix*2,iz*2],[h,ix*2+1,iz*2],[h,ix*2,iz*2+1],[h,ix*2+1,iz*2+1]);}
+   else{desired.push([lvl,ix,iz]);if(inView(c))vis++;}
+  }
+  if(vis<=MAX_DRAWN)break;
+  K*=.92;                                                       // too many chunks in view (a low camera looking at the horizon): split less
+ }
+ const used=new Set();
+ const show=c=>{c.used=frameNo;if(c.deep&&cellDist(c,camX,camZ)>DEEP_SKIP)return;if(!used.has(c.key)){used.add(c.key);shown.push(c);}};
+ for(const [lvl,ix,iz] of desired){
+  const c=chunkAt(lvl,ix,iz);c.used=frameNo;
+  if(c.state==='ready'){show(c);continue;}
+  allReady=false;request(c);
+  // meanwhile show the best thing we already have for this area: a coarser parent or finer children
+  let a=null;
+  for(let l=lvl+1;l<LEVELS&&!a;l++){const p=chunks.get(l+':'+(ix>>(l-lvl))+':'+(iz>>(l-lvl)));if(p&&p.state==='ready')a=p;}
+  if(a){show(a);continue;}
+  if(lvl>0)for(const [dx,dz] of [[0,0],[1,0],[0,1],[1,1]]){
+   const k=chunks.get((lvl-1)+':'+(ix*2+dx)+':'+(iz*2+dz));
+   if(k&&k.state==='ready')show(k);
+  }
+ }
+ // coarse ones first so that finer ones drawn later win ties
+ shown.sort((a,b)=>b.lvl-a.lvl);
+ selMemo={x:camX,y:camY,z:camZ,yaw:cam.yaw,pitch:cam.pitch,n:chunks.size,K:Q.K,all:allReady};
+}
+
+
+// ---------- atmosphere and time of day ----------
+const KEYS=[ // sin(sun elevation), sky top, horizon, sun colour
+ [-.35,[.0015,.003,.010],[.004,.008,.022],[0,0,0]],
+ [-.10,[.003,.007,.026],[.015,.025,.06],[0,0,0]],
+ [-.03,[.02,.035,.11],[.22,.13,.16],[.3,.1,.04]],
+ [.02, [.05,.09,.26],[.95,.42,.2],[2.4,.85,.35]],
+ [.10, [.09,.18,.46],[.80,.62,.50],[3.6,2.3,1.35]],
+ [.30, [.08,.20,.56],[.52,.70,.94],[4.3,3.6,2.8]],
+ [1.0, [.06,.18,.60],[.46,.66,.96],[4.6,4.2,3.6]]];
+function atmo(tod){
+ const a=tod*Math.PI*2,sinE=-Math.cos(a)*.93,cosE=Math.sqrt(1-sinE*sinE);
+ const sun=norm([Math.sin(a)*cosE,sinE,-.4*cosE]);
+ let k=0;while(k<KEYS.length-2&&sinE>KEYS[k+1][0])k++;
+ const A=KEYS[k],B=KEYS[k+1],t=clamp((sinE-A[0])/(B[0]-A[0]),0,1);
+ const mixv=(i)=>[0,1,2].map(c=>lerp(A[i][c],B[i][c],t));
+ const top=mixv(1),hor=mixv(2),sc=mixv(3);
+ const night=1-smooth(-.12,.06,sinE);
+ const moon=norm([-sun[0]*.9+.15,Math.abs(sun[1])*.55+.35,-sun[2]*.9+.1]);
+ // the light on the ground: sun by day, moon at night
+ const moonCol=[.035,.048,.09];
+ const dayK=smooth(-.05,.07,sinE);
+ const lightDir=norm([lerp(moon[0],sun[0],dayK),lerp(moon[1],sun[1],dayK),lerp(moon[2],sun[2],dayK)]);
+ const lightCol=[0,1,2].map(c=>lerp(moonCol[c],sc[c],dayK));
+ const ambUp=[0,1,2].map(c=>(top[c]*.55+hor[c]*.45)*1.25+(night>0?moonCol[c]*.25*night:0));
+ const ambDown=[ambUp[0]*.32+.02*dayK,ambUp[1]*.30+.015*dayK,ambUp[2]*.24+.008*dayK];
+ const exposure=lerp(3.2,1.15,smooth(-.14,.28,sinE));
+ return {sun,sinE,top,hor,sc,night,moon,lightDir,lightCol,ambUp,ambDown,exposure};
+}
+
+// ---------- camera ----------
+const cam={x:0,y:300,z:0,yaw:0,pitch:-.1};
+let tod=.34,todSpeed=1/(60*22),speedBase=140,wind=.65;
+const keys={};let locked=false;
+function readHash(){
+ const g=(k,d)=>params.has(k)?+params.get(k):d;
+ cam.x=g('x',cam.x);cam.y=g('y',cam.y);cam.z=g('z',cam.z);cam.yaw=g('yaw',cam.yaw);cam.pitch=g('pitch',cam.pitch);tod=g('t',tod);
+ if(params.has('still'))todSpeed=0;if(params.has('wind'))wind=+params.get('wind');
+}
+// start somewhere pretty: walk out from the origin until we find a beach with sea next to it
+function findSpawn(){
+ let best=null;
+ for(let r=0;r<40000&&!best;r+=400){
+  for(let a=0;a<48;a++){
+   const x=Math.cos(a/48*6.283)*r,z=Math.sin(a/48*6.283)*r,h=T.height(x,z);
+   if(h>1.5&&h<6){
+    let sea=false,hi=false;
+    for(let b=0;b<8;b++){const dx=Math.cos(b*.785)*700,dz=Math.sin(b*.785)*700;const hh=T.height(x+dx,z+dz);if(hh<-8)sea=true;const h2=T.height(x-dx*2,z-dz*2);if(h2>120)hi=true;}
+    if(sea&&hi){best={x,z};break;}
+   }
+  }
+ }
+ return best||{x:0,z:0};
+}
+function gotoPort(p){cam.x=p.x+p.ux*330;cam.z=p.z+p.uz*330;cam.y=38;cam.yaw=Math.atan2(p.ux,p.uz);cam.pitch=-.1;}
+function nextPort(){
+ const l=T.portsIn(cam.x-40000,cam.z-40000,cam.x+40000,cam.z+40000).sort((a,b)=>Math.hypot(a.x-cam.x,a.z-cam.z)-Math.hypot(b.x-cam.x,b.z-cam.z));
+ const p=l.find(q=>Math.hypot(q.x-cam.x,q.z-cam.z)>1200);   // the nearest harbour that is not the one we are in
+ if(p)gotoPort(p);
+}
+const spawn=findSpawn();
+cam.x=spawn.x;cam.z=spawn.z;cam.y=60;
+// face the land
+{let bestA=0,bestH=-1e9;for(let a=0;a<36;a++){const hh=T.height(spawn.x+Math.sin(a/36*6.283)*3000,spawn.z-Math.cos(a/36*6.283)*3000);if(hh>bestH){bestH=hh;bestA=a/36*6.283;}}cam.yaw=bestA;cam.pitch=-.06;}
+{const pl=T.portsIn(-30000,-30000,30000,30000).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));if(pl.length)gotoPort(pl[0]);}
+const camAtFirstPort=[cam.x,cam.z];
+readHash();
+
+function fwdVec(){const cp=Math.cos(cam.pitch);return [-Math.sin(cam.yaw)*cp,Math.sin(cam.pitch),-Math.cos(cam.yaw)*cp];}
+// mouse: click to capture the pointer and look around (drag also works); the wheel zooms the chase camera
+// v2.9 embedded pages (Google Sites, other sandboxed frames) may refuse pointer capture: then NOLOCK - moving the mouse over the game looks
+// around and the mouse buttons fire, with no capture needed. Detected from a refused request or a missing API.
+let NOLOCK=!canvas.requestPointerLock;   // v4.9 while you play the mouse is captured: hidden, it cannot leave the game; Esc lets it go
+const EMBEDDED=(()=>{try{return window.top!==window.self;}catch(e){return true;}})();
+let lockFails=0;
+function noLockOn(){if(NOLOCK)return;locked=false;lockFails++;if(window===window.top)return;   // v3.6 on a normal page never give up: every click tries again   // v3.5 one refusal (e.g. clicking straight after Esc) is not the end: try again on the next click
+ NOLOCK=true;locked=false;if(typeof toast==='function')toast('Mouse capture is blocked on this page: move the mouse over the game to look around, click to fire. Esc pauses.',7000);}
+document.addEventListener('pointerlockerror',noLockOn);
+canvas.addEventListener('click',()=>{if(!locked&&!NOLOCK&&canvas.requestPointerLock){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(noLockOn);}catch(e){noLockOn();}}});
+canvas.addEventListener('mousedown',()=>{if(!locked&&!NOLOCK&&canvas.requestPointerLock&&typeof game!=='undefined'&&game.state==='playing'){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(e){}}});
+// v3.7 no click needed: the first key you press while playing (W to drive, say) captures the mouse too
+addEventListener('keydown',e=>{if(e.code!=='Escape'&&!locked&&!NOLOCK&&canvas.requestPointerLock&&typeof game!=='undefined'&&game.state==='playing'&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(_){}}});
+// until it is captured, moving the mouse over the game already turns the view and aims (softAim), with the cursor hidden
+const softAim=e=>!locked&&e&&(e.target===canvas||freeTarget(e))&&typeof game!=='undefined'&&game.state==='playing'&&!document.documentElement.classList.contains('touch');
+// v3.6 a clear prompt whenever the game is being played but does not have the mouse
+document.body.insertAdjacentHTML('beforeend','<div id="aimhint" style="position:fixed;left:50%;top:70%;transform:translateX(-50%);display:none;z-index:20;padding:10px 22px;font:700 14px/1.3 system-ui,sans-serif;letter-spacing:.22em;color:#17110a;background:linear-gradient(90deg,#f2b84b,#d9952c);pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.4)">CLICK TO AIM</div>');
+setInterval(()=>{const h=document.getElementById('aimhint');if(h)h.style.display='none';const pl=typeof game!=='undefined'&&game.state==='playing';canvas.style.cursor=pl?'none':'';},250);   // v3.7 the cursor is the reticle: hidden over the game while playing
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(locked)lockFails=0;});
+let dragging=false;
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')dragging=true;});
+addEventListener('pointerup',()=>{dragging=false;});
+addEventListener('pointermove',e=>{
+ if(e.pointerType==='touch')return;
+ if(!(locked||dragging||softAim(e)||(NOLOCK&&e.target===canvas&&typeof game!=='undefined'&&game.state==='playing')))return;
+ const k=opts.sens,dx=(e.movementX||0)*k,dy=(e.movementY||0)*k*(opts.invert?-1:1);       // sensitivity and invert-look from the settings
+ if(planeFlying()){planeAimMove(dx,dy);}
+ else if(camMode==='ship'&&player){orbit.yaw-=dx*.0022*sightK;orbit.pitch=clamp(orbit.pitch+dy*.0022*sightK,VS&&VS.type!=='plane'?-1.45:-.12,1.35);orbit.idle=0;}   // ground and sea vehicles can look straight up
+ else{cam.yaw-=dx*.0022;cam.pitch=clamp(cam.pitch-dy*.0022,-1.5,1.5);}
+});
+addEventListener('wheel',e=>{if(camMode==='ship'&&player){if(orbit.zt==null){orbit.zt=orbit.dist;orbit.zLast=orbit.dist;}orbit.zt=clamp(orbit.zt*Math.pow(1.0012,e.deltaY),VS?VS.camDist*.35:60,VS?VS.camDist*5:1600);}else speedBase=clamp(speedBase*Math.pow(1.0015,-e.deltaY),8,6000);},{passive:true});
+addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(game.state==='playing'){
+  if(e.code==='KeyM')mapMode=(mapMode+1)%4;
+  if(e.code==='KeyU')toggleUnits();
+  if(e.code==='KeyZ'&&typeof rangeLock!=='undefined'){rangeLock.on=!rangeLock.on;rangeLock.c=null;toast(rangeLock.on?'Auto-ranging ON: the guns lock onto the target nearest your crosshair':'Auto-ranging OFF: the guns lay on exactly where you aim',2600);}
+  if(e.code==='KeyC')setCamMode(camMode==='ship'?'free':'ship');
+  if(e.code==='KeyP'&&camMode==='free')nextPort();
+  if(game.debug){                                                         // developer keys
+   if(e.code==='KeyT')todSpeed=todSpeed===0?1/(60*22):(todSpeed>1/(60*22)*1.5?0:todSpeed*8);
+   if(e.code==='BracketRight')tod=(tod+.02)%1;
+   if(e.code==='BracketLeft')tod=(tod+.98)%1;
+   if(e.code==='KeyG'&&e.shiftKey){qi=(qi+1)%QUALITY.length;applyQuality();}
+   if(e.code==='KeyV'&&e.shiftKey)wind=wind>.8?.15:wind+.3;
+  }
+ }
+ if(e.code==='KeyH'&&game.debug)hudEl.style.display=hudEl.style.display==='none'?'block':'none';
+ if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
+});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+// v5.0 auto: the frame-rate governor is stepping the quality. It used to rebuild the whole terrain whenever the grid size changed
+// (Low <-> Medium) and reallocate every render target, which on a borderline machine meant a big hitch every 20 s or so as it went
+// up and down. Now the governor keeps the terrain that is loaded, and the targets are only rebuilt when the picture format changes.
+function applyQuality(auto){
+ const old=Q;Q=QUALITY[qi];
+ if(Q.N!==gridN&&!auto){for(const c of chunks.values()){if(c.tex)gl.deleteTexture(c.tex);}chunks.clear();wanted.length=0;buildGrid(Q.N);}
+ if(!auto||old.msaa!==Q.msaa||old.dpr!==Q.dpr||old.scale!==Q.scale){W=0;resize();}
+}
+buildGrid(Q.N);
+
+// ---------- minimap ----------
+const mapC=document.getElementById('map'),mapX=mapC.getContext('2d');
+let mapMode=1,mapLast={x:1e9,z:1e9,mode:-1,t:0};
+const MAP_SPAN=[0,14000,60000,240000];
+function drawMap(){
+ if(mapMode===0||(game.state!=='playing'&&game.state!=='docking')){mapC.style.display='none';return;}
+ mapC.style.display='block';
+ const span=MAP_SPAN[mapMode],n=mapMode===3?150:mapMode===2?150:120;
+ if(mapLast.mode!==mapMode||Math.hypot(cam.x-mapLast.x,cam.z-mapLast.z)>span*.12){
+  mapLast={x:cam.x,z:cam.z,mode:mapMode};
+  mapC.width=n;mapC.height=n;const img=mapX.createImageData(n,n),terr=opts.terr,fac=terr?new Int8Array(n*n):null;
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const x=cam.x+(i/n-.5)*span,z=cam.z+(j/n-.5)*span,h=T.height(x,z),o=(j*n+i)*4;
+   let r,g,b;
+   if(h<=0){const d=clamp(-h/250,0,1);r=lerp(70,8,Math.sqrt(d));g=lerp(170,30,Math.sqrt(d));b=lerp(180,80,Math.sqrt(d));}
+   else if(h<5){r=214;g=196;b=148;}
+   else if(h<700){const t=h/700;r=lerp(60,120,t);g=lerp(120,100,t);b=lerp(50,60,t);}
+   else if(h<1100){r=130;g=120;b=110;}else{r=240;g=240;b=250;}
+   if(terr){const f=facOfSeed(facNearest(x,z)),fc=FACTIONS[f].col,k=h<=0?.3:.16;fac[j*n+i]=f;r=lerp(r,fc[0]*255,k);g=lerp(g,fc[1]*255,k);b=lerp(b,fc[2]*255,k);}   // territory tint
+   img.data[o]=r;img.data[o+1]=g;img.data[o+2]=b;img.data[o+3]=255;
+  }
+  if(terr)for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){const f=fac[j*n+i];if(fac[j*n+i+1]!==f||fac[(j+1)*n+i]!==f){const o=(j*n+i)*4,fc=FACTIONS[f].col;img.data[o]=fc[0]*200+55;img.data[o+1]=fc[1]*200+55;img.data[o+2]=fc[2]*200+55;}}   // border lines
+  mapX.putImageData(img,0,0);
+  mapC.base=mapX.getImageData(0,0,n,n);
+ }
+ mapX.putImageData(mapC.base,0,0);cwEdgeDraw(mapX,(x,z)=>[(x-cam.x)/span*n+n/2,(z-cam.z)/span*n+n/2],n);
+ if(span<=60000){const half=span/2;
+  for(const p of T.portsIn(cam.x-half,cam.z-half,cam.x+half,cam.z+half)){const px=(p.x-cam.x)/span*n+n/2,py=(p.z-cam.z)/span*n+n/2;mapX.fillStyle=portFaction(p).css;mapX.fillRect(px-2.5,py-2.5,5,5);mapX.strokeStyle='#111';mapX.strokeRect(px-2.5,py-2.5,5,5);}
+  if(span<=24000){const ci0=Math.floor((cam.x-half)/TOWN_CELL),ci1=Math.floor((cam.x+half)/TOWN_CELL),cj0=Math.floor((cam.z-half)/TOWN_CELL),cj1=Math.floor((cam.z+half)/TOWN_CELL);
+   for(let j=cj0;j<=cj1;j++)for(let i=ci0;i<=ci1;i++){const t=townAt(i,j);if(!t)continue;const px=(t.x-cam.x)/span*n+n/2,py=(t.z-cam.z)/span*n+n/2;mapX.fillStyle=t.fac.css;mapX.beginPath();mapX.arc(px,py,t.big?2.4:1.6,0,6.283);mapX.fill();}}
+ }
+ if(span<=60000){const half=span/2;
+  for(const e of units){
+   if(Math.abs(e.x-cam.x)>half||Math.abs(e.z-cam.z)>half)continue;
+   if(e.kind!==UNIT.SHIP)continue;
+   mapX.fillStyle=e===player?'#5dff4a':'#e8e8e8';const px=(e.x-cam.x)/span*n+n/2,py=(e.z-cam.z)/span*n+n/2;mapX.fillRect(px-1.5,py-1.5,3,3);
+  }
+ }
+ // v3.6: the radar only shows your own side - enemies have to be found with your eyes
+ drawFrontLines(mapX,(x,z)=>[(x-cam.x)/span*n+n/2,(z-cam.z)/span*n+n/2],n,true);mapContacts(mapX,span,n);mmoMap(mapX,span,n);
+ mapX.fillStyle='#fff';mapX.strokeStyle='#000';
+ const cx=n/2,cy=n/2,fw=fwdVec();
+ mapX.beginPath();mapX.moveTo(cx+fw[0]*7,cy+fw[2]*7);mapX.lineTo(cx-fw[2]*3.5-fw[0]*3,cy+fw[0]*3.5-fw[2]*3);mapX.lineTo(cx+fw[2]*3.5-fw[0]*3,cy-fw[0]*3.5-fw[2]*3);mapX.closePath();mapX.fill();mapX.stroke();
+}
+mapC.addEventListener('click',e=>{
+ const r=mapC.getBoundingClientRect(),span=MAP_SPAN[mapMode];
+ const x=cam.x+((e.clientX-r.left)/r.width-.5)*span,z=cam.z+((e.clientY-r.top)/r.height-.5)*span;
+ e.stopPropagation();if(camMode==='free'){cam.x=x;cam.z=z;cam.y=Math.max(T.height(x,z),0)+180;}
+});
+
+
+// ---------- small shared helpers: uniforms, frustum culling, hashing, mesh upload ----------
+function setI(p,name,v){const l=p.u[name];if(l!==undefined&&l!==null)gl.uniform1i(l,v);}
+function setU(p,name,v){const l=p.u[name];if(l===undefined||l===null)return;
+ if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else if(v.length===16)gl.uniformMatrix4fv(l,false,v);}
+function frustum(m){ // planes from a view-projection matrix (camera-relative space)
+ const p=[];const r=(i)=>[m[i],m[4+i],m[8+i],m[12+i]];
+ const r0=r(0),r1=r(1),r2=r(2),r3=r(3);
+ const add=(a,b,s)=>[r3[0]+s*a[0],r3[1]+s*a[1],r3[2]+s*a[2],r3[3]+s*a[3]];
+ p.push(add(r0,0,1),add(r0,0,-1),add(r1,0,1),add(r1,0,-1),add(r2,0,1));
+ return p.map(q=>{const l=Math.hypot(q[0],q[1],q[2]);return [q[0]/l,q[1]/l,q[2]/l,q[3]/l];});
+}
+function visible(planes,cx,cy,cz,rad){for(const p of planes){if(p[0]*cx+p[1]*cy+p[2]*cz+p[3]<-rad)return false;}return true;}
+// deterministic hash of three integers, 0..1
+function hsh(a,b,s){let x=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(s|0,1274126177);x=Math.imul(x^(x>>>13),1274126177);return((x^(x>>>16))>>>0)/4294967296;}
+// value noise on a grid of the given size, 0..1
+function clumpAt(x,z,size){const gx=x/size,gz=z/size,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,u=fx*fx*(3-2*fx),v=fz*fz*(3-2*fz);
+ const a=hsh(ix,iz,77),b=hsh(ix+1,iz,77),c=hsh(ix,iz+1,77),d=hsh(ix+1,iz+1,77);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+// one instanced mesh: positions, normals and (part, height fraction) per vertex
+function uploadMesh(B){
+ const mk=a=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return b;};
+ return {pos:mk(B.P),nor:mk(B.N),inf:mk(B.I),nV:B.P.length/3};
+}
+
+// ---------- shore field: how much swell the sea can carry at each spot ----------
+// Waves need depth. Over a grid around the camera this keeps a factor 0..1 (0 where the ground is at or above sea level, 1 from 12 m of water down),
+// and both the water shader and the ships' swell multiply the wave height by it, so the sea can no longer climb up beaches and low ground.
+const SHORE_N=160,SHORE_CELL=32,SHORE_EXT=SHORE_N*SHORE_CELL,SHORE_DEEP=12;
+const shore={a:new Uint8Array(SHORE_N*SHORE_N).fill(255),b:new Uint8Array(SHORE_N*SHORE_N),ox:-1e9,oz:-1e9,tex:null,build:null,uploads:0};
+function shoreFill(arr,ox,oz,j0,j1){
+ for(let j=j0;j<j1;j++)for(let i=0;i<SHORE_N;i++){
+  const d=-T.height(ox+(i+.5)*SHORE_CELL,oz+(j+.5)*SHORE_CELL),t=Math.min(1,Math.max(0,d/SHORE_DEEP));
+  arr[j*SHORE_N+i]=Math.round(t*t*(3-2*t)*255);
+ }
+}
+function shoreUpload(){
+ if(!shore.tex){
+  shore.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shore.tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ }
+ gl.bindTexture(gl.TEXTURE_2D,shore.tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,SHORE_N,SHORE_N,0,gl.RED,gl.UNSIGNED_BYTE,shore.a);shore.uploads++;
+}
+function updateShore(){
+ const gx=shore.ox+SHORE_EXT/2,gz=shore.oz+SHORE_EXT/2,far=Math.max(Math.abs(cam.x-gx),Math.abs(cam.z-gz));
+ const snap=(v)=>Math.round((v-SHORE_EXT/2)/SHORE_CELL)*SHORE_CELL;
+ if(far>SHORE_EXT*.42||!shore.tex){                                    // outside the grid (a teleport, the first frame): rebuild at once
+  shore.ox=snap(cam.x);shore.oz=snap(cam.z);shoreFill(shore.a,shore.ox,shore.oz,0,SHORE_N);shoreUpload();shore.build=null;return;
+ }
+ if(!shore.build&&far>SHORE_EXT*.16)shore.build={ox:snap(cam.x),oz:snap(cam.z),row:0};
+ const B=shore.build;
+ if(B){                                                                 // a new grid is filled a few rows a frame, then swapped in
+  const j1=Math.min(SHORE_N,B.row+8);shoreFill(shore.b,B.ox,B.oz,B.row,j1);B.row=j1;
+  if(B.row>=SHORE_N){shore.a.set(shore.b);shore.ox=B.ox;shore.oz=B.oz;shoreUpload();shore.build=null;}
+ }
+}
+// the same factor on the CPU (bilinear), blended to 1 near the grid edge exactly as the shader does
+function shoreAt(x,z){
+ const fu=(x-shore.ox)/SHORE_EXT,fv=(z-shore.oz)/SHORE_EXT;
+ if(fu<=0||fv<=0||fu>=1||fv>=1)return 1;
+ const u=fu*SHORE_N-.5,v=fv*SHORE_N-.5,i0=Math.max(0,Math.min(SHORE_N-2,Math.floor(u))),j0=Math.max(0,Math.min(SHORE_N-2,Math.floor(v)));
+ const a=Math.min(1,Math.max(0,u-i0)),b=Math.min(1,Math.max(0,v-j0)),A=shore.a,k=j0*SHORE_N+i0;
+ const val=((A[k]*(1-a)+A[k+1]*a)*(1-b)+(A[k+SHORE_N]*(1-a)+A[k+SHORE_N+1]*a)*b)/255;
+ const e=Math.min(fu,fv,1-fu,1-fv),w=Math.min(1,Math.max(0,e/.03));
+ return 1+(val-1)*(w*w*(3-2*w));
+}
+
+// ---------- sea state and weather ----------
+// The wave table below is mirrored in WATER_VS (shaders.js): the ships ride exactly the swell that is drawn.
+const WAVES=[[210,5.6],[120,4],[70,2.4],[40,1.1],[22,.6],[12,.3],[6.5,.15]].map(([L,A],i)=>{
+ const ang=.45+i*.83+.6*Math.sin(i*2.1),k=6.2831853/L;
+ return {L,A,k,dx:Math.cos(ang),dz:Math.sin(ang),w:Math.sqrt(9.81*k)};
+});
+const seaGain=w=>.3+.7*Math.pow(clamp(w,0,1),1.6);   // v4.9 bigger swells: a long swell is always running
+// calm water inside the harbour breakwaters: a disc around each basin
+const SHELTER_U=170,SHELTER_R=420;
+const shelterData=new Float32Array(12);
+function updateShelter(){
+ const l=portNear.slice().sort((a,b)=>(a.x-cam.x)**2+(a.z-cam.z)**2-(b.x-cam.x)**2-(b.z-cam.z)**2);
+ shelterData.fill(0);
+ for(let i=0;i<Math.min(4,l.length);i++){const p=l[i];shelterData[i*3]=p.x+p.ux*SHELTER_U;shelterData[i*3+1]=p.z+p.uz*SHELTER_U;shelterData[i*3+2]=SHELTER_R;}
+}
+function shelterAt(x,z){
+ let s=0;
+ for(const p of portNear){const d=Math.hypot(x-(p.x+p.ux*SHELTER_U),z-(p.z+p.uz*SHELTER_U));if(d<SHELTER_R)s=Math.max(s,1-smooth(SHELTER_R*.55,SHELTER_R,d));}
+ return s;
+}
+// v3.9 the sea surface exactly as the water shader draws it. Two bugs made ships disagree with the water you see:
+// the waves here ran at the wrong speed (phase k*w*t instead of w*t), and the shader's waves are Gerstner waves - each point of the
+// surface is also pushed sideways, which sharpens the crests - so the height above a spot is found by undoing that sideways push.
+const _wa=new Float64Array(7),_wq=new Float64Array(7);
+function waveH(x,z,t){
+ const g=seaGain(wind)*(1-.65*shelterAt(x,z))*shoreAt(x,z);
+ for(let i=0;i<7;i++){const W=WAVES[i],a=Math.min(W.A*g,W.L*.05);_wa[i]=a;_wq[i]=Math.min(.62/(W.k*Math.max(a,.001)*7/1.5+.001),1.1);}
+ let px=x,pz=z;
+ for(let it=0;it<2;it++){let dx=0,dz=0;
+  for(let i=0;i<7;i++){const W=WAVES[i],c=_wq[i]*_wa[i]*Math.cos(W.k*(W.dx*px+W.dz*pz)-W.w*t);dx+=W.dx*c;dz+=W.dz*c;}
+  px=x-dx;pz=z-dz;}
+ let h=0;for(let i=0;i<7;i++){const W=WAVES[i];h+=_wa[i]*Math.sin(W.k*(W.dx*px+W.dz*pz)-W.w*t);}
+ return h;
+}
+// a ship's height, pitch and roll from the swell under its hull. Five points along the keel and three pairs along the sides: the hull
+// settles on the waves it spans, and is lifted towards the highest crest under it so a crest between bow and stern cannot wash over
+// the deck (the old three-point version let a 185 m hull sink into any wave shorter than about half its length)
+const _rk=[-.46,-.23,0,.23,.46];
+function ridePose(x,z,hd,t,len){
+ const c=Math.cos(hd),s=-Math.sin(hd),wd=Math.min(13,len*.12+1);
+ let sum=0,mx=-1e9,sxh=0,sxx=0,port=0,star=0;
+ for(let i=0;i<5;i++){const u=_rk[i]*len,h=waveH(x+c*u,z+s*u,t);sum+=h;if(h>mx)mx=h;sxh+=u*h;sxx+=u*u;
+  if(i&1||i===2){const hs=waveH(x+c*u-s*wd,z+s*u+c*wd,t),hp=waveH(x+c*u+s*wd,z+s*u-c*wd,t);star+=hs;port+=hp;if(hs>mx)mx=hs;if(hp>mx)mx=hp;}}
+ const mean=sum/5;
+ // v3.6 buoyancy: the hull never settles more than a hand's width below the highest crest under it, so ordinary waves cannot close over
+ // the deck; only a storm sea (wx.storm) can put green water aboard. Longer, heavier hulls pitch and roll less.
+ const keep=len*.04+.3+(typeof wx!=='undefined'?wx.storm*1.4:0),mass=1/(1+len/180);   // v3.9 sits in the water at the mean surface: no hovering over the troughs
+ return {y:Math.max(mean,mx-keep),pitch:Math.atan(sxh/sxx)*.9*(.55+.45*mass*1.6),roll:Math.atan2((port-star)/3,wd*2)*.8*(.5+.5*mass*1.7),mx};
+}
+
+// ---- weather ----
+const WEATHERS={
+ clear:   {name:'Clear',   over:0,   rain:0,  fog:0,   storm:0, sea:0,   w:4},
+ overcast:{name:'Overcast',over:.8,  rain:0,  fog:.1,  storm:0, sea:.08, w:2.5},
+ rain:    {name:'Rain',    over:.92, rain:.7, fog:.3,  storm:0, sea:.15, w:1.5},
+ fog:     {name:'Fog',     over:.55, rain:0,  fog:1,   storm:0, sea:-.1, w:1},
+ storm:   {name:'Storm',   over:1,   rain:1,  fog:.45, storm:1, sea:.4,  w:.8}
+};
+const wx={over:0,rain:0,fog:0,storm:0,sea:0,flash:0,flashT:5,kind:'clear',auto:true,timer:120,note:''};
+let seaBase=null,seaDriftT=60,seaTarget=null;
+function setWeather(kind,announce){
+ if(!WEATHERS[kind])return;
+ if(wx.kind!==kind&&announce)toast({clear:'The sky is clearing.',overcast:'Cloud is closing in.',rain:'Rain is setting in.',fog:'A fog bank is rolling in.',storm:'A storm is coming. Expect heavy seas.'}[kind],5000);
+ wx.kind=kind;
+}
+function pickWeather(){
+ let tot=0;for(const k in WEATHERS)if(k!==wx.kind)tot+=WEATHERS[k].w;
+ let r=Math.random()*tot;for(const k in WEATHERS){if(k===wx.kind)continue;r-=WEATHERS[k].w;if(r<=0)return k;}
+ return 'clear';
+}
+function updateWeather(dt){
+ if(seaBase===null)seaBase=wind;
+ seaDriftT-=dt;if(seaDriftT<=0){seaDriftT=120+Math.random()*180;seaTarget=.15+Math.random()*.7;}   // v3.6: calm spells and rough spells
+ if(seaTarget!==null&&!params.has('wind'))seaBase+=(seaTarget-seaBase)*Math.min(1,dt*.01);
+ if(wx.auto&&game.state==='playing'){wx.timer-=dt;if(wx.timer<=0){wx.timer=150+Math.random()*210;setWeather(pickWeather(),true);}}
+ const W=WEATHERS[wx.kind],k=Math.min(1,dt*.06);               // about half a minute to change over
+ wx.over+=(W.over-wx.over)*k;wx.rain+=(W.rain-wx.rain)*k*1.4;wx.fog+=(W.fog-wx.fog)*k;wx.storm+=(W.storm-wx.storm)*k;wx.sea+=(W.sea-wx.sea)*k;
+ wind=clamp(seaBase+wx.sea,.05,1);
+ // lightning in storms
+ wx.flash=Math.max(0,wx.flash-dt*3.2);
+ if(wx.storm>.5){wx.flashT-=dt;if(wx.flashT<=0){wx.flash=.7+Math.random()*.5;wx.flashT=wx.flash>1?.18:3+Math.random()*9;}}
+}
+// grey and darken the sky and the light it casts, in place
+function applyWeather(A){
+ const ov=wx.over,st=wx.storm,lum=c=>c[0]*.3+c[1]*.59+c[2]*.11;
+ const grey=(c,k,g,dim)=>{const l=lum(c);return [0,1,2].map(i=>lerp(c[i],l*g[i],k)*dim);};
+ const dim=1-.28*ov-.3*st;
+ A.top=grey(A.top,ov*.85,[.62,.67,.76],dim);
+ A.hor=grey(A.hor,ov*.8,[.9,.94,1.02],1-.12*ov-.25*st);
+ A.sc=A.sc.map(c=>c*(1-.88*ov));A.lightCol=A.lightCol.map(c=>c*(1-.84*ov));
+ A.ambUp=grey(A.ambUp,ov*.7,[.9,.95,1.04],1-.22*ov-.3*st);A.ambDown=grey(A.ambDown,ov*.7,[.9,.95,1.04],1-.22*ov-.3*st);
+ A.exposure*=1+.3*ov*(1-A.night);
+ if(wx.flash>0.01){const f=wx.flash;A.top=A.top.map((c,i)=>c+f*[.5,.55,.8][i]);A.hor=A.hor.map((c,i)=>c+f*[.7,.75,.95][i]);A.ambUp=A.ambUp.map((c,i)=>c+f*[1.1,1.15,1.5][i]);A.lightCol=A.lightCol.map((c,i)=>c+f*[.8,.85,1.1][i]);}
+ return A;
+}
+const fogScaleNow=()=>(1/7500)*(1+wx.fog*10+wx.rain*1.2)*(opts.haze==='clear'?.62:1);     // the CLEAR haze setting pushes the distance haze back
+const coverNow=()=>lerp(lerp(.52,.40,smooth(.3,.8,wind)*.6+.2),.02,wx.over);
+if(params.has('wx')&&WEATHERS[params.get('wx')]){const W=WEATHERS[params.get('wx')];wx.kind=params.get('wx');wx.auto=false;Object.assign(wx,{over:W.over,rain:W.rain,fog:W.fog,storm:W.storm,sea:W.sea});}
+
+// significant wave height here, in metres (for the HUD)
+function seaHeight(x,z){const g=seaGain(wind)*(1-.65*shelterAt(x,z));let v=0;for(const W of WAVES){const a=Math.min(W.A*g,W.L*.05);v+=a*a/2;}return 4*Math.sqrt(v);}
+
+// which of the two ocean depth paths is in use, and the occlusion query that checks the ocean really reaches the screen
+const waterQ={q:null,pending:false,samples:-1,zero:0,err:0};
+let waterMode=0;
+

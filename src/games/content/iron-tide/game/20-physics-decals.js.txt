@@ -1,0 +1,440 @@
+// ---------- rigid body physics ----------
+// The game engine is a custom WebGL renderer with no physics library; vehicles move by their own rules (07_units.js). This module is the general-purpose layer for everything
+// else that should fall, tumble, slide and float: crates, buoys, scrap thrown off a wrecked hull. It is built on the data the game already has:
+//   terrain      T.height(x,z) gives the ground (and the sea floor); it is treated as a plane fitted under each body
+//   structures   harbour and town obstacle records [cx,cz,y0,top,hu,hv,round] from allStructs(), the same ones the vehicles collide with
+//   vehicles     the player's hull and the ambient road traffic, as oriented boxes carrying their velocity, so they shove props and give them momentum
+//   water        waveH(x,z,t) is the sea surface; bodies get buoyancy (by relative density), drag and a splash when they hit it
+// Bodies are boxes (cubes of any size) or balls with mass, an orientation quaternion, linear and angular velocity. Each fixed step (1/100 s) does semi-implicit Euler
+// integration, collects contacts, and resolves them with sequential impulses (restitution, Coulomb friction, rotation about the contact point), then a gentle position fix.
+// The results are written into the instanced unit lists every frame (position plus heading, pitch and roll recovered from the quaternion), so what you see IS the simulation.
+const PHYS={g:9.81,h:.01,acc:0,list:[],seq:1,sleepT:.6,R:900,max:220,yards:new Set(),events:[],frame:0,stats:{steps:0,contacts:0,ms:0,awake:0}};
+UNIT.CRATE=11;UNIT.BALL=12;UNIT.SCRAP=13;
+unitList.push([],[],[]);UNIT_DRAW_R.push(1400,1400,1000);
+// ---- meshes: a strapped wooden crate, a buoy ball, a chunk of scrap (all 1 unit across, scaled per instance) ----
+(function(){
+ const wood=[.56,.41,.25],dk=[.30,.21,.12],red=[.85,.30,.10],wh=[.92,.92,.9],iron=[.26,.27,.29],rust=[.42,.24,.14];
+ const C=mesh();box(C,0,-.5,0,1,1,1,wood);
+ for(const a of [-1,1])for(const b of [-1,1]){box(C,a*.455,-.51,b*.455,.1,1.02,.1,dk);box(C,0,.41,b*.455,1.02,.1,.1,dk);box(C,0,-.51,b*.455,1.02,.1,.1,dk);box(C,a*.455,.41,0,.1,.1,1.02,dk);box(C,a*.455,-.51,0,.1,.1,1.02,dk);}
+ const Bl=mesh(),secs=[];for(let i=0;i<=8;i++){const x=-.5+i/8,r=Math.sqrt(Math.max(.0001,.25-x*x));secs.push([x,0,r,r]);}
+ loft(Bl,secs,red,0,12,2);loft(Bl,[[-.12,0,.49,.49],[.12,0,.49,.49]],wh,0,12,2);
+ const S=mesh();box(S,0,-.5,0,1,1,1,iron);box(S,0,.1,0,1.02,.25,.7,rust);box(S,.1,-.5,0,.3,1.02,1.02,[.2,.2,.22]);
+ const pushKind=addUnitKind;
+ pushKind(C);pushKind(Bl);pushKind(S);
+})();
+
+// ---- small vector and quaternion kit (arrays: vectors [x,y,z], quaternions [w,x,y,z], matrices row-major) ----
+const vAdd=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],vSub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],vMul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const vDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],vCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],vLen=a=>Math.hypot(a[0],a[1],a[2]);
+const vNorm=a=>{const l=vLen(a)||1;return [a[0]/l,a[1]/l,a[2]/l];};
+function qMul(a,b){return [a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];}
+function qNorm(q){const l=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/l,q[1]/l,q[2]/l,q[3]/l];}
+function qMat(q){const [w,x,y,z]=q;return [1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)];}
+const mV=(R,v)=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+const mTV=(R,v)=>[R[0]*v[0]+R[3]*v[1]+R[6]*v[2],R[1]*v[0]+R[4]*v[1]+R[7]*v[2],R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
+function qAxis(axis,ang){const s=Math.sin(ang/2),a=vNorm(axis);return [Math.cos(ang/2),a[0]*s,a[1]*s,a[2]*s];}
+// the unit shader turns a model by roll about +x, then pitch about +z, then heading about +y: recover those three angles from a rotation matrix
+function eulerOf(R){
+ const b=Math.asin(Math.max(-1,Math.min(1,R[3]))),a=Math.atan2(-R[6],R[0]),ch=Math.cos(a),sh=Math.sin(a);
+ const ux=ch*R[1]-sh*R[7],uy=R[4],uz=sh*R[1]+ch*R[7],cb=Math.cos(b);
+ return [a,b,Math.abs(cb)<1e-4?0:Math.atan2(uz,uy/cb)];
+}
+const eulerMat=(a,b,c)=>{            // Ry(a) Rz(b) Rx(c), the order the shader applies them in reverse
+ const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c);
+ const Rx=[1,0,0,0,cc,-sc,0,sc,cc],Rz=[cb,-sb,0,sb,cb,0,0,0,1],Ry=[ca,0,sa,0,1,0,-sa,0,ca];
+ const mm=(A,B)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j]);return o;};
+ return mm(Ry,mm(Rz,Rx));
+};
+
+// ---- bodies ----
+// opts: size (cube edge) or r (ball radius), dens (relative to water: <1 floats), mass, rest (bounciness), fric, kind, life
+function physSpawn(shape,x,y,z,o){
+ o=o||{};
+ const B={id:PHYS.seq++,shape,p:[x,y,z],q:o.q||[1,0,0,0],v:o.v?o.v.slice():[0,0,0],w:o.w?o.w.slice():[0,0,0],rest:o.rest??.4,fric:o.fric??.6,dens:o.dens??.6,
+  kind:o.kind||(shape==='ball'?UNIT.BALL:UNIT.CRATE),life:o.life||0,age:0,sleep:false,still:0,fxT:0,wasWet:false,debris:!!o.debris,lastWet:0};
+ if(shape==='ball'){B.r=o.r||.5;B.h=[B.r,B.r,B.r];B.size=B.r*2;}else{const s=o.size||1;B.size=s;B.h=[s/2,s/2,s/2];B.r=0;}
+ B.br=shape==='ball'?B.r:vLen(B.h);
+ const vol=shape==='ball'?4/3*Math.PI*B.r**3:B.size**3;
+ B.m=o.mass||Math.max(.5,B.dens*1000*vol*.25);B.im=1/B.m;
+ const I=shape==='ball'?[.4*B.m*B.r*B.r,.4*B.m*B.r*B.r,.4*B.m*B.r*B.r]:[B.m/3*(B.h[1]**2+B.h[2]**2),B.m/3*(B.h[0]**2+B.h[2]**2),B.m/3*(B.h[0]**2+B.h[1]**2)];
+ B.iI=I.map(i=>1/i);B.R=qMat(B.q);
+ PHYS.list.push(B);
+ if(PHYS.list.length>PHYS.max){let f=0,fd=-1;for(let i=0;i<PHYS.list.length-1;i++){const d=Math.hypot(PHYS.list[i].p[0]-cam.x,PHYS.list[i].p[2]-cam.z);if(d>fd){fd=d;f=i;}}PHYS.list.splice(f,1);}
+ return B;
+}
+const iwInv=(B,v)=>mV(B.R,[B.iI[0]*mTV(B.R,v)[0],B.iI[1]*mTV(B.R,v)[1],B.iI[2]*mTV(B.R,v)[2]]);
+function bodyCorners(B){          // world positions of a box's eight corners, worked out once per step
+ if(B.cn)return B.cn;
+ if(B.shape==='ball')return B.cn=[B.p];
+ const R=B.R,h=B.h,p=B.p,out=[];
+ for(let i=0;i<8;i++){const sx=(i&1?1:-1)*h[0],sy=(i&2?1:-1)*h[1],sz=(i&4?1:-1)*h[2];
+  out.push([p[0]+R[0]*sx+R[1]*sy+R[2]*sz,p[1]+R[3]*sx+R[4]*sy+R[5]*sz,p[2]+R[6]*sx+R[7]*sy+R[8]*sz]);}
+ return B.cn=out;
+}
+const velAt=(B,P)=>vAdd(B.v,vCross(B.w,vSub(P,B.p)));
+
+// ---- contact generation ----
+// an oriented box {c, ax:[3 axes], h:[3]}: a body's points (or its sphere) against it
+function contactsVsOBB(B,o,vo,O,out,mu){
+ const ex0=B.p[0]-o.c[0],ey0=B.p[1]-o.c[1],ez0=B.p[2]-o.c[2],rr=B.br+o.br;if(ex0*ex0+ey0*ey0+ez0*ez0>rr*rr)return;
+ if(B.shape==='ball'){const d0=[ex0,ey0,ez0];
+  const a=[vDot(d0,o.ax[0]),vDot(d0,o.ax[1]),vDot(d0,o.ax[2])];
+  if(Math.abs(a[0])<o.h[0]&&Math.abs(a[1])<o.h[1]&&Math.abs(a[2])<o.h[2]){          // centre inside: leave by the nearest face
+   let k=0,pm=1e9;for(let i=0;i<3;i++){const pn=o.h[i]-Math.abs(a[i]);if(pn<pm){pm=pn;k=i;}}
+   const n=vMul(o.ax[k],Math.sign(a[k])||1);out.push({P:vSub(B.p,vMul(n,B.r)),n,depth:pm+B.r,vo,O,mu});return;
+  }
+  let cl=o.c;for(let i=0;i<3;i++)cl=vAdd(cl,vMul(o.ax[i],Math.max(-o.h[i],Math.min(o.h[i],a[i]))));
+  const dv=vSub(B.p,cl),dist=vLen(dv);if(dist<B.r&&dist>1e-6)out.push({P:cl,n:vMul(dv,1/dist),depth:B.r-dist,vo,O,mu});
+  return;
+ }
+ const ax=o.ax,h=o.h,cc=o.c,a0=ax[0],a1=ax[1],a2=ax[2];
+ for(const P of bodyCorners(B)){
+  const ex=P[0]-cc[0],ey=P[1]-cc[1],ez=P[2]-cc[2];
+  const q0=ex*a0[0]+ey*a0[1]+ez*a0[2];if(q0>=h[0]||q0<=-h[0])continue;
+  const q1=ex*a1[0]+ey*a1[1]+ez*a1[2];if(q1>=h[1]||q1<=-h[1])continue;
+  const q2=ex*a2[0]+ey*a2[1]+ez*a2[2];if(q2>=h[2]||q2<=-h[2])continue;
+  let k=0,pm=h[0]-(q0<0?-q0:q0),s=q0;const p1=h[1]-(q1<0?-q1:q1);if(p1<pm){pm=p1;k=1;s=q1;}const p2=h[2]-(q2<0?-q2:q2);if(p2<pm){pm=p2;k=2;s=q2;}
+  out.push({P,n:vMul(ax[k],s<0?-1:1),depth:pm,vo,O,mu});
+ }
+}
+// the other half of box-against-box: the vehicle's own corners driving into a body that is wider than the vehicle (a tank meeting a big container)
+function vehicleCorners(B,o,out,mu){
+ const d0x=B.p[0]-o.c[0],d0y=B.p[1]-o.c[1],d0z=B.p[2]-o.c[2],rr=B.br+o.br;if(d0x*d0x+d0y*d0y+d0z*d0z>rr*rr)return;
+ const ax=o.ax,h=o.h;
+ for(let i=0;i<8;i++){
+  const sx=(i&1?1:-1)*h[0],sy=(i&2?1:-1)*h[1],sz=(i&4?1:-1)*h[2];
+  const P=[o.c[0]+ax[0][0]*sx+ax[1][0]*sy+ax[2][0]*sz,o.c[1]+ax[0][1]*sx+ax[1][1]*sy+ax[2][1]*sz,o.c[2]+ax[0][2]*sx+ax[1][2]*sy+ax[2][2]*sz];
+  const d=[P[0]-B.p[0],P[1]-B.p[1],P[2]-B.p[2]];
+  if(B.shape==='ball'){const dl=vLen(d);if(dl<B.r&&dl>1e-6)out.push({P,n:vMul(d,-1/dl),depth:B.r-dl,vo:o.vo,O:null,mu,veh:o});continue;}
+  const R=B.R,a0=d[0]*R[0]+d[1]*R[3]+d[2]*R[6],a1=d[0]*R[1]+d[1]*R[4]+d[2]*R[7],a2=d[0]*R[2]+d[1]*R[5]+d[2]*R[8];
+  const bh=B.h;if(Math.abs(a0)>=bh[0]||Math.abs(a1)>=bh[1]||Math.abs(a2)>=bh[2])continue;
+  let k=0,pm=bh[0]-Math.abs(a0),s=a0;const p1=bh[1]-Math.abs(a1);if(p1<pm){pm=p1;k=1;s=a1;}const p2=bh[2]-Math.abs(a2);if(p2<pm){pm=p2;k=2;s=a2;}
+  const m=[R[k],R[3+k],R[6+k]],sg=s<0?-1:1;
+  out.push({P,n:[-m[0]*sg,-m[1]*sg,-m[2]*sg],depth:pm,vo:o.vo,O:null,mu,veh:o});
+ }
+}
+function terrainSample(B){      // ground height and slope under a body; a body that has barely moved reuses its last sample
+ const x=B.p[0],z=B.p[2],c=B.tc;
+ if(c&&c.ver===T.edit.version&&Math.abs(c.x-x)<.06&&Math.abs(c.z-z)<.06)return c;
+ const e=1.5,h0=T.height(x,z);
+ return B.tc={x,z,h0,ver:T.edit.version,gx:(T.height(x+e,z)-h0)/e,gz:(T.height(x,z+e)-h0)/e};
+}
+function terrainContacts(B,out,ctx){
+ const x=B.p[0],z=B.p[2],S=terrainSample(B),h0=S.h0,gx=S.gx,gz=S.gz;
+ ctx.h0=h0;const n=vNorm([-gx,1,-gz]),pp=[x,h0,z],ext=B.br+.3;
+ if(B.p[1]-pp[1]>ext+Math.abs(gx*ext)+Math.abs(gz*ext)+1)return;
+ if(B.shape==='ball'){const dist=vDot(vSub(B.p,pp),n)-B.r;if(dist<0)out.push({P:vSub(B.p,vMul(n,B.r)),n,depth:-dist,vo:[0,0,0],mu:.7,kind:'terrain'});return;}
+ for(const P of bodyCorners(B)){const dist=vDot(vSub(P,pp),n);if(dist<0)out.push({P,n,depth:-dist,vo:[0,0,0],mu:.7,kind:'terrain'});}
+}
+// once per frame each awake body collects the obstacles and bodies that could possibly touch it during that frame; the sub-steps then only look at those
+function physNeighbours(B){
+ B.nbF=PHYS.frame;const m=3+Math.hypot(B.v[0],B.v[1],B.v[2])*.12,reach=B.br+m;
+ const ob=B.nobs=[];
+ for(const S of allStructs()){
+  if(!S.nObs||Math.hypot(S.ox-B.p[0],S.oz-B.p[2])>700)continue;
+  const o=S.obs;
+  for(let i=0;i<S.nObs;i++){
+   const k=i*7,hu=o[k+4],hv=o[k+5],dx=o[k]-B.p[0],dz=o[k+1]-B.p[2],mm=hu+hv+reach;
+   if(dx>mm||dx<-mm||dz>mm||dz<-mm||B.p[1]+reach<o[k+2]||B.p[1]-reach>o[k+3])continue;
+   ob.push(S,i);
+  }
+ }
+ const nb=B.nbrs=[];
+ for(const O of PHYS.list){if(O===B)continue;const r=B.br+O.br+m;if(Math.abs(O.p[0]-B.p[0])<r&&Math.abs(O.p[2]-B.p[2])<r&&Math.abs(O.p[1]-B.p[1])<r)nb.push(O);}
+}
+function structContacts(B,out){
+ const reach=B.br+1;
+ if(B.nbF!==PHYS.frame)physNeighbours(B);
+ const L=B.nobs;
+ for(let q=0;q<L.length;q+=2){
+  const S=L[q],i=L[q+1],o=S.obs;
+  {
+   const k=i*7,hu=o[k+4],hv=o[k+5];
+   if(B.p[1]+reach<o[k+2]||B.p[1]-reach>o[k+3])continue;
+   const dx=o[k]-B.p[0],dz=o[k+1]-B.p[2],m=hu+hv+reach;if(dx>m||dx<-m||dz>m||dz<-m)continue;
+   if(o[k+6]){                                    // a round tank or silo: a vertical cylinder
+    const cx=B.p[0]-o[k],cz=B.p[2]-o[k+1],dist=Math.hypot(cx,cz),pen=hu+(B.shape==='ball'?B.r:B.br*.8)-dist;
+    if(pen>0&&dist>1e-6&&B.p[1]<o[k+3]+.2){
+     if(B.p[1]>o[k+3]-B.br*.7){out.push({P:[B.p[0],o[k+3],B.p[2]],n:[0,1,0],depth:o[k+3]-(B.p[1]-B.br),vo:[0,0,0],mu:.6,kind:'struct'});}
+     else out.push({P:[B.p[0]-cx/dist*(B.br*.8),B.p[1],B.p[2]-cz/dist*(B.br*.8)],n:[cx/dist,0,cz/dist],depth:pen,vo:[0,0,0],mu:.6,kind:'struct'});
+    }
+    continue;
+   }
+   const ob={c:[o[k],(o[k+2]+o[k+3])/2,o[k+1]],ax:[[S.ux,0,S.uz],[0,1,0],[S.vx,0,S.vz]],h:[hu,(o[k+3]-o[k+2])/2,hv]};ob.br=vLen(ob.h);
+   const start=out.length;contactsVsOBB(B,ob,[0,0,0],null,out,.6);for(let j=start;j<out.length;j++)out[j].kind='struct';
+  }
+ }
+}
+// vehicles: the player's hull and the road traffic, as boxes that carry their velocity
+function vehicleBoxes(){
+ const L=[];
+ const e=typeof player!=='undefined'&&player,vs=typeof VS!=='undefined'&&VS;
+ if(e&&vs&&game.state!=='garage'){
+  const t=VS.type,gnd=t==='plane'?!!e.gnd:true;
+  if(gnd){
+   const hl=VS.length*(t==='ship'?.45:.5),hw=VS.beam*(t==='ship'?.45:.5),hh=t==='ship'?7:t==='plane'?1.8:1.4,cs=Math.cos(e.hd),sn=Math.sin(e.hd);
+   const vf=e.v||0,vl=e.vl||0,yy=t==='ship'?e.y+2:e.y+hh*.6;
+   L.push({c:[e.x,yy,e.z],c0:[e.x,yy,e.z],ax:[[cs,0,-sn],[0,1,0],[sn,0,cs]],h:[hl,hh,hw],br:Math.hypot(hl,hh,hw),vo:[cs*vf+sn*vl,0,-sn*vf+cs*vl],self:true});
+  }
+ }
+ return L;
+}
+function bodyContacts(B,out){
+ if(B.nbF!==PHYS.frame)physNeighbours(B);
+ for(const O of B.nbrs){
+  {const dx=O.p[0]-B.p[0],dy=O.p[1]-B.p[1],dz=O.p[2]-B.p[2],rr=B.br+O.br;if(dx*dx+dy*dy+dz*dz>rr*rr)continue;}
+  let ob;
+  if(O.shape==='ball'){ob={c:O.p,ax:[[1,0,0],[0,1,0],[0,0,1]],h:[O.r,O.r,O.r],br:O.r};                // balls treat each other as spheres through a closest-point test
+   if(B.shape==='ball'){const dv=vSub(B.p,O.p),dist=vLen(dv);if(dist<B.r+O.r&&dist>1e-6){const n=vMul(dv,1/dist);out.push({P:vAdd(O.p,vMul(n,O.r)),n,depth:B.r+O.r-dist,vo:null,O,mu:Math.sqrt(B.fric*O.fric),kind:'body'});}continue;}
+   // box against ball: the ball's nearest point to the box centre stands in for the contact
+   const dv=vSub(O.p,B.p),dist=vLen(dv);if(dist<O.r+B.br*.7&&dist>1e-6){const cp=vAdd(B.p,vMul(dv,Math.max(0,1-O.r/dist)));const n=vMul(dv,-1/dist);const a=mTV(B.R,vSub(O.p,B.p));
+    const inside=[0,1,2].map(i=>Math.max(-B.h[i],Math.min(B.h[i],a[i])));const cl=vAdd(B.p,mV(B.R,inside)),dd=vSub(O.p,cl),dl=vLen(dd);
+    if(dl<O.r&&dl>1e-6)out.push({P:cl,n:vMul(dd,-1/dl),depth:O.r-dl,vo:null,O,mu:Math.sqrt(B.fric*O.fric),kind:'body'});}
+   continue;
+  }
+  ob={c:O.p,ax:[[O.R[0],O.R[3],O.R[6]],[O.R[1],O.R[4],O.R[7]],[O.R[2],O.R[5],O.R[8]]],h:O.h,br:O.br};
+  const s=out.length;contactsVsOBB(B,ob,null,O,out,Math.sqrt(B.fric*O.fric));for(let j=s;j<out.length;j++)out[j].kind='body';
+ }
+}
+// ---- water: buoyancy by relative density, drag, and a splash on entry ----
+function waterStep(B,h,t,fx,ctx){
+ if(ctx.h0>=0){B.wasWet=false;return;}
+ const surf=waveH(B.p[0],B.p[2],t);
+ const ext=B.shape==='ball'?B.r:Math.abs(B.R[3])*B.h[0]+Math.abs(B.R[4])*B.h[1]+Math.abs(B.R[5])*B.h[2];
+ const f=Math.max(0,Math.min(1,(surf-(B.p[1]-ext))/(2*ext)));
+ if(f>0){
+  B.v[1]+=PHYS.g*f/B.dens*h;
+  const dr=Math.min(1,(1.4+3*Math.min(1,f))*h*f*2.2);B.v=vMul(B.v,1-dr);B.w=vMul(B.w,1-Math.min(1,2.5*h*f));
+  if(!B.wasWet&&-B.v[1]>1.2)fx.push({type:'water',x:B.p[0],y:surf,z:B.p[2],speed:-B.v[1],size:B.size});
+  B.wasWet=true;B.lastWet=t;
+ }else B.wasWet=false;
+}
+// ---- the impulse solver ----
+function solve(B,cs,fx){
+ if(!cs.length)return;
+ let corr=[0,0,0];
+ for(const c of cs)corr=vAdd(corr,vMul(c.n,Math.max(0,c.depth-.004)));
+ B.p=vAdd(B.p,vMul(corr,.8/cs.length));
+ for(let it=0;it<4;it++){
+  for(const c of cs){
+   const rA=vSub(c.P,B.p),vA=velAt(B,c.P);let vB=c.vo||[0,0,0],rB=null;
+   if(c.O){rB=vSub(c.P,c.O.p);vB=velAt(c.O,c.P);}
+   const rel=vSub(vA,vB),vn=vDot(rel,c.n);
+   if(vn>=0)continue;
+   if(it===0&&c.e===undefined)c.e=-vn>1.6?Math.min(B.rest,c.O?c.O.rest:1):0;
+   const e=c.e||0,ra_n=vCross(rA,c.n);
+   let k=B.im+vDot(c.n,vCross(iwInv(B,ra_n),rA));
+   if(c.O)k+=c.O.im+vDot(c.n,vCross(iwInv(c.O,vCross(rB,c.n)),rB));
+   const j=-(1+e)*vn/k,J=vMul(c.n,j);
+   B.v=vAdd(B.v,vMul(J,B.im));B.w=vAdd(B.w,iwInv(B,vCross(rA,J)));
+   if(c.veh)c.veh.imp=vSub(c.veh.imp||[0,0,0],J);        // equal and opposite: the vehicle feels what it does to the prop
+   if(c.O&&(!c.O.sleep||j*c.O.im>.06)){c.O.v=vSub(c.O.v,vMul(J,c.O.im));c.O.w=vSub(c.O.w,iwInv(c.O,vCross(rB,J)));if(j*c.O.im>.06){c.O.sleep=false;c.O.still=0;}}       // a sleeping body only wakes to a real push, not to a neighbour's jitter
+   if(it===0&&-vn>2.2&&B.fxT<=0){B.fxT=.18;fx.push({type:c.kind||'body',x:c.P[0],y:c.P[1],z:c.P[2],speed:-vn,size:B.size});}
+   // Coulomb friction along the sliding direction
+   const rel2=vSub(velAt(B,c.P),c.O?velAt(c.O,c.P):(c.vo||[0,0,0])),tv=vSub(rel2,vMul(c.n,vDot(rel2,c.n))),tl=vLen(tv);
+   if(tl>1e-5){
+    const td=vMul(tv,1/tl);let kt=B.im+vDot(td,vCross(iwInv(B,vCross(rA,td)),rA));
+    if(c.O)kt+=c.O.im+vDot(td,vCross(iwInv(c.O,vCross(rB,td)),rB));
+    const jt=Math.max(-(c.mu||.6)*j,Math.min((c.mu||.6)*j,-tl/kt)),JT=vMul(td,jt);
+    B.v=vAdd(B.v,vMul(JT,B.im));B.w=vAdd(B.w,iwInv(B,vCross(rA,JT)));
+    if(c.veh)c.veh.imp=vSub(c.veh.imp||[0,0,0],JT);
+    if(c.O&&!c.O.sleep){c.O.v=vSub(c.O.v,vMul(JT,c.O.im));c.O.w=vSub(c.O.w,iwInv(c.O,vCross(rB,JT)));}
+   }
+  }
+ }
+}
+// ---- collision events become effects: dust off the ground, sparks off steel, spray off the sea ----
+function physFx(ev){
+ if(typeof ride!=='undefined'&&ride)return;            // v3.2: no ground dust while the vehicle rides in a transport (it hung in the air beside the plane)
+ for(const e of ev){
+  PHYS.events.push(e);if(PHYS.events.length>200)PHYS.events.shift();
+  const s=e.size||1;
+  if(e.type==='water'){
+   shellFx.push({kind:'splash',x:e.x,y:e.y,z:e.z,age:0,life:1.1,size:Math.min(9,.8+s*.9+e.speed*.18)});
+   foamTrail.push({x:e.x,z:e.z,age:0,life:5,a:.8,r0:s*.5,r1:s*2.2+e.speed*.3});
+  }else if(e.type==='terrain'){
+   shellFx.push({kind:'dust',x:e.x,y:e.y,z:e.z,age:0,life:1.2,size:Math.min(8,.6+s*.6+e.speed*.22)});
+  }else{
+   shellFx.push({kind:'puff',x:e.x,y:e.y,z:e.z,age:0,life:.3,size:Math.min(6,.5+s*.5+e.speed*.18)});
+   if(e.speed>6)shellFx.push({kind:'dust',x:e.x,y:e.y,z:e.z,age:0,life:1,size:Math.min(6,.6+e.speed*.15)});
+  }
+ }
+}
+// ---- one body for one fixed step ----
+let vBoxes=[];
+function stepBody(B,h,t,fx){
+ // fast bodies are advanced in smaller sub-steps so that a thin wall cannot be skipped over (no travel of more than about a third of the body per sub-step)
+ const sp=Math.hypot(B.v[0],B.v[1],B.v[2]),n=B.sleep?1:Math.min(5,Math.max(1,Math.ceil(sp*h/(Math.min(B.h[0],B.h[1],B.h[2])*.7))));
+ for(let i=0;i<n;i++)stepBody1(B,h/n,t,fx);
+}
+function stepBody1(B,h,t,fx){
+ B.fxT-=h;
+ const near=vBoxes.some(o=>Math.hypot(B.p[0]-o.c[0],B.p[2]-o.c[2])<B.br+o.br+1);
+ if(B.sleep){
+  if(!near)return;
+  B.sleep=false;B.still=0;
+ }
+ B.v[1]-=PHYS.g*h;
+ const ctx={h0:0},cs=[];
+ ctx.h0=terrainSample(B).h0;
+ waterStep(B,h,t,fx,ctx);
+ B.p=vAdd(B.p,vMul(B.v,h));
+ const wq=qMul([0,B.w[0],B.w[1],B.w[2]],B.q);B.q=qNorm([B.q[0]+.5*h*wq[0],B.q[1]+.5*h*wq[1],B.q[2]+.5*h*wq[2],B.q[3]+.5*h*wq[3]]);B.R=qMat(B.q);B.cn=null;
+ cs.length=0;
+ terrainContacts(B,cs,ctx);structContacts(B,cs);
+ for(const o of vBoxes){const s0=cs.length;contactsVsOBB(B,o,o.vo,null,cs,.5);for(let j=s0;j<cs.length;j++)cs[j].veh=o;if(cs.length===s0)vehicleCorners(B,o,cs,.5);}
+ bodyContacts(B,cs);
+ PHYS.stats.contacts+=cs.length;
+ solve(B,cs,fx);
+ B.air=cs.length?0:(B.air||0)+h;const touching=B.air<.06;          // contact flickers on and off by a hair while resting, so 'touching' remembers the last 60 ms
+ const lin=1-(touching?.25:.015)*h,ang=1-(touching?2.5:.03)*h;         // rolling resistance and scuffing when touching somethingB.v=vMul(B.v,lin);B.w=vMul(B.w,ang);
+ if(touching&&B.shape==='ball'){const wl=vLen(B.w),dw=.07*PHYS.g/B.r*h;B.w=wl>dw?vMul(B.w,1-dw/wl):[0,0,0];}       // rolling resistance of the ground
+ const sp=vLen(B.v),sw=vLen(B.w);
+ if(sp<.25&&sw<.5&&(touching||B.still>0)){
+  if((B.still+=h)>PHYS.sleepT){
+   // a box may only go to sleep lying on a face, not balanced on an edge or corner that is about to tip
+   let ok=true;
+   if(B.shape!=='ball'){const t=B.tc,L=t?Math.hypot(t.gx,1,t.gz):1,nx=t?-t.gx/L:0,ny=t?1/L:1,nz=t?-t.gz/L:0;
+    const R=B.R,al=Math.max(Math.abs(R[0]*nx+R[3]*ny+R[6]*nz),Math.abs(R[1]*nx+R[4]*ny+R[7]*nz),Math.abs(R[2]*nx+R[5]*ny+R[8]*nz));ok=al>.95||!(t&&B.p[1]-t.h0<B.br+.2);}
+   if(ok){B.sleep=true;B.v=[0,0,0];B.w=[0,0,0];}else B.still=0;
+  }
+ }else B.still=0;
+}
+// ground changed (a crater): bodies near it forget their cached ground and wake up, so crates slide into the hole instead of hovering over it
+function physGroundChanged(x0,z0,x1,z1){
+ for(const B of PHYS.list){const p=B.p;if(p[0]<x0-2||p[0]>x1+2||p[2]<z0-2||p[2]>z1+2)continue;B.tc=null;if(B.sleep!==undefined){B.sleep=false;B.still=0;}if(B.asleep!==undefined)B.asleep=false;}
+}
+function physStep(t,dt){
+ const t0=performance.now();
+ if(window.__phys&&window.__phys.hook)window.__phys.hook(emit);                         // test hook: lets a script draw extra instances for a frame
+ for(const p of portNear)physSpawnYard(p);
+ if(params.has('physics')&&!PHYS.sceneDone&&player&&game.state==='playing'){PHYS.sceneDone=true;physScene(player.x,player.z,player.hd);toast('Physics test scene: crates, a stack, a wall and a bouncing ball are ahead of you',6000);}
+ vBoxes=vehicleBoxes();PHYS.frame++;
+ PHYS.acc+=Math.min(.05,dt);
+ const fx=[];let n=0;const N=Math.min(8,Math.floor(PHYS.acc/PHYS.h));
+ while(PHYS.acc>=PHYS.h&&n<8){
+  PHYS.acc-=PHYS.h;
+  // the vehicle moves through the frame instead of jumping: it ends the frame at its current pose and each sub-step sees it where it was a few hundredths of a second earlier
+  for(const o of vBoxes){const k=(N-1-n)*PHYS.h;o.c=[o.c0[0]-o.vo[0]*k,o.c0[1],o.c0[2]-o.vo[2]*k];}
+  n++;
+  for(const B of PHYS.list){
+   if(Math.abs(B.p[0]-cam.x)>PHYS.R||Math.abs(B.p[2]-cam.z)>PHYS.R)continue;
+   stepBody(B,PHYS.h,t,fx);
+  }
+ }
+ PHYS.stats.steps+=n;
+ // Newton's third law for the player's vehicle: the impulse it gave the props comes back as a loss of speed, scaled by its mass (a tank barely notices a crate, but a loaded barge does)
+ for(const o of vBoxes)if(o.self&&o.imp&&player){
+  const cs=Math.cos(player.hd),sn=Math.sin(player.hd),M=VS.type==='ship'?3e5:VS.type==='plane'?9e3:4e4;
+  const df=(o.imp[0]*cs-o.imp[2]*sn)/M,dl=(o.imp[0]*sn+o.imp[2]*cs)/M;
+  const lim=Math.max(2,Math.abs(player.v)*.5);PHYS.reaction=[df,dl];
+  player.v+=Math.max(-lim,Math.min(lim,df));if(player.vl!==undefined)player.vl+=Math.max(-lim,Math.min(lim,dl));
+  o.imp=null;
+ }
+ for(let i=PHYS.list.length-1;i>=0;i--){const B=PHYS.list[i];B.age+=dt;if(B.life&&B.age>B.life||B.p[1]<-400)PHYS.list.splice(i,1);}
+ physFx(fx);
+ let awake=0;
+ for(const B of PHYS.list){
+  if(!B.sleep)awake++;
+  const d=Math.hypot(B.p[0]-cam.x,B.p[2]-cam.z);if(d>UNIT_DRAW_R[B.kind])continue;
+  const e=eulerOf(B.R),sc=B.size*(B.life&&B.life-B.age<1.5?Math.max(.05,(B.life-B.age)/1.5):1);
+  emit(B.kind,B.p[0],B.p[1]+(B.shape==='ball'?0:0),B.p[2],e[0],e[1],e[2],0,sc);
+ }
+ PHYS.stats.awake=awake;PHYS.stats.ms=performance.now()-t0;
+}
+// ---- jobs the rest of the game gives it ----
+// loose cargo in harbour yards: pushable crates and a few buoys, placed on open ground away from the runway and the buildings
+function physSpawnYard(p){
+ if(PHYS.yards.has(p.id))return;PHYS.yards.add(p.id);
+ const S=typeof portStructs!=='undefined'?portStructs.get(p.id):null;
+ for(let k=0;k<14;k++){
+  const u=-(40+hsh(strHash(p.id),k,71)*170),v=(hsh(strHash(p.id),k,72)-.5)*180;if(Math.abs(v)<24&&u<-30)continue;
+  const x=p.x+p.ux*u+p.vx*v,z=p.z+p.uz*u+p.vz*v,h=T.height(x,z);if(h<3)continue;
+  const size=.8+hsh(strHash(p.id),k,73)*1.4,ball=k%5===4;
+  const B=physSpawn(ball?'ball':'box',x,h+size+.3,z,{size,r:size*.5+.2,dens:ball?.35:.6,rest:ball?.7:.3,q:qAxis([0,1,0],hsh(strHash(p.id),k,74)*6.28)});
+  void B;
+ }
+}
+// scrap thrown off a hull that took a hard knock
+function physDebris(x,y,z,vx,vz,n,speed){
+ for(let i=0;i<n;i++){
+  const a=Math.random()*6.283,s=2+Math.random()*Math.min(10,speed*.3);
+  physSpawn('box',x+(Math.random()-.5)*3,y+Math.random()*1.5,z+(Math.random()-.5)*3,{size:.3+Math.random()*.5,dens:1.6,rest:.35,fric:.5,kind:UNIT.SCRAP,debris:true,life:14+Math.random()*6,
+   v:[vx*.4+Math.cos(a)*s,3+Math.random()*Math.min(8,speed*.25),vz*.4+Math.sin(a)*s],w:[(Math.random()-.5)*12,(Math.random()-.5)*12,(Math.random()-.5)*12],q:qNorm([Math.random()+.1,Math.random()-.5,Math.random()-.5,Math.random()-.5])});
+ }
+}
+// the observable test scene: a ramp of crates to tumble, a stack, a ball to roll, and a wall of crates to hit; spawned in front of (x,z) facing hd
+function physScene(x,z,hd){
+ const c=Math.cos(hd),s=-Math.sin(hd),px=-s,pz=c,at=(f,l,y)=>{const X=x+c*f+px*l,Z=z+s*f+pz*l;return [X,Math.max(T.height(X,Z),0)+y,Z];};
+ const made=[];
+ for(let i=0;i<3;i++){const p=at(30,-12+i*6,10+i*4);made.push(physSpawn('box',...p,{size:1+i*.5,q:qNorm([1,.3*i,.2,.4])}));}          // dropped from different heights, tumbling
+ for(let i=0;i<3;i++){const p=at(50,10,(i+.5)*1.02);made.push(physSpawn('box',...p,{size:1}));}                                       // a stack of three
+ for(let r=0;r<3;r++)for(let k=0;k<3;k++){const p=at(70,-4+k*1.1,(r+.5)*1.02);made.push(physSpawn('box',...p,{size:1}));}              // a wall to knock down
+ const bp=at(30,14,3);made.push(physSpawn('ball',...bp,{r:.9,rest:.75,dens:.4,v:[c*9,0,s*9]}));                                          // a ball rolling and bouncing along
+ return made;
+}
+window.__phys={PHYS,physSpawn,physStep,physScene,physDebris,physSpawnYard,eulerOf,eulerMat,qMat,qMul,qNorm,qAxis,stepBody:(B,n)=>{vBoxes=vehicleBoxes();const fx=[];for(let i=0;i<n;i++)stepBody(B,PHYS.h,performance.now()/1000,fx);physFx(fx);},
+ advance(sec,t0){vBoxes=vehicleBoxes();const fx=[];const n=Math.round(sec/PHYS.h);for(let i=0;i<n;i++){if(i%5===0)PHYS.frame++;for(const B of PHYS.list)stepBody(B,PHYS.h,(t0||0)+i*PHYS.h,fx);}physFx(fx);PHYS.stats.steps+=n;},
+ clear(){PHYS.list.length=0;PHYS.events.length=0;},vb:()=>vBoxes,emitted:k=>unitList[k].slice()};
+
+// ---------- the missile and the rocket as flown: their own meshes (kinds 14 and 15), drawn instead of the plain tracer ----------
+// Looks only. Flight, guidance and damage stay in 07_vweapons.js; the tracer mesh still draws the smoke-trail puffs behind them.
+UNIT.MISSILE=UNIT.SCRAP+1;UNIT.ROCKET=UNIT.SCRAP+2;
+unitList.push([],[]);UNIT_DRAW_R.push(30000,30000);
+(function(){
+ const pushKind=addUnitKind;
+ const A=mesh();missileGeo(A,0,0,0,7.4,'aam',true,10);
+ const B=mesh();missileGeo(B,0,0,0,5.2,'rocket',true,8);
+ pushKind(A);pushKind(B);
+})();
+// the torpedo as it runs: a 7 m dark body with a rounded warhead, tail fins and twin contra-rotating propellers (registered last, see UNIT.TORP)
+const TORP_MESH=(()=>{const M=mesh(),g=[.2,.22,.22],dk=[.08,.08,.09],br=[.6,.48,.2];
+ loft(M,[[-3.4,0,.06,.06],[-3.1,0,.2,.2],[-2.2,0,.27,.27],[2.5,0,.27,.27],[3.1,0,.22,.22],[3.45,0,.1,.1],[3.55,0,.01,.01]],g,0,12);
+ for(const [a,b] of [[0,1],[1,0]])box(M,-3.0,-.02-b*.38,-a*.38,.5,.04+b*.72,.04+a*.72,dk);
+ cylX(M,-3.55,0,0,.15,.07,8,dk);for(const x of [-3.62,-3.75])for(let k=0;k<4;k++){const an=k*.785+(x<-3.7?.39:0);box(M,x,Math.sin(an)*.2-.03,Math.cos(an)*.2,.04,.06,.38,br);}
+ return M;})();
+
+// ---------- decals: bullet holes, chips and scorch marks that stay where they were made ----------
+// A decal is a flat translucent disc laid on whatever was hit (ground, a tree trunk, a wall). It is drawn as a unit kind in the translucent pass.
+// Orientation comes from the surface normal; decals on a tree are stored in the tree's own frame, so they lean and fall with it.
+UNIT.DECAL=UNIT.SCRAP+3;
+unitList.push([]);UNIT_DRAW_R.push(2500);
+(function(){
+ const M=mesh(),n=16;
+ for(let i=0;i<n;i++){const a=i/n*6.2832,b=(i+1)/n*6.2832;vert(M,[0,0,0],[0,1,0],[1,1,1],9);vert(M,[Math.cos(b)*.5,0,Math.sin(b)*.5],[0,1,0],[1,1,1],9);vert(M,[Math.cos(a)*.5,0,Math.sin(a)*.5],[0,1,0],[1,1,1],9);}
+ addUnitKind(M);
+})();
+const DECAL_TYPE={DIRT:0,WOOD:1,STONE:2,SCORCH:3},DECALS=[],DECAL_MAX=3200;
+// the pose that lays a disc (model normal +y) on a surface with normal n: pitch about z, then heading about y
+function decalPose(nx,ny,nz,out){
+ const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+ out[0]=Math.atan2(nz,-nx);out[1]=Math.acos(Math.max(-1,Math.min(1,ny)));
+}
+// tree: a giant whose frame the decal lives in (x,y,z are then offsets from its base before it leans)
+function addDecal(x,y,z,nx,ny,nz,size,type,tree){
+ const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+ if(DECALS.length>=DECAL_MAX){                                       // full: the oldest small marks go first
+  let k=0;for(let i=0;i<DECALS.length;i++)if(DECALS[i].size<2.5){k=i;break;}
+  DECALS.splice(k,1);
+ }
+ const off=.03+size*.012;
+ const D={x:x+nx*off,y:y+ny*off,z:z+nz*off,nx,ny,nz,size,ty:type,seed:Math.random()*.97,alpha:1,tree:tree||null};
+ DECALS.push(D);return D;
+}
+const _dp=[0,0],_tx=[0,0,0,0,0,0];
+function emitDecals(){
+ for(let i=0;i<DECALS.length;i++){
+  const D=DECALS[i];let x=D.x,y=D.y,z=D.z,nx=D.nx,ny=D.ny,nz=D.nz;
+  if(D.tree){
+   const g=D.tree;
+   if(g.tilt){treeCarry(g,D,_tx);x=_tx[0];y=_tx[1];z=_tx[2];nx=_tx[3];ny=_tx[4];nz=_tx[5];}
+   else{x=g.x+D.x;y=g.y+D.y;z=g.z+D.z;}
+  }
+  const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z,d2=dx*dx+dy*dy+dz*dz,lim=D.size<1.2?260:D.size<5?800:2400;
+  if(d2>lim*lim)continue;
+  const d=Math.sqrt(d2),fade=1-Math.max(0,Math.min(1,(d-lim*.6)/(lim*.4)));
+  decalPose(nx,ny,nz,_dp);
+  emit(UNIT.DECAL,x,y,z,_dp[0],_dp[1],D.alpha*fade,D.ty+D.seed,D.size);
+ }
+}
+

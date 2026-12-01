@@ -1,0 +1,341 @@
+// ---------- roads: a ribbon laid on the ground along every route near the camera ----------
+// The terrain also carries a faint asphalt tint along the roads, so far away (and wherever the coarse terrain
+// would hide the ribbon) the road is still there; the ribbon adds lane paint, wear and a gravel shoulder up close.
+const ROAD_PIECE=32,ROAD_HALF=7.5;           // points per piece; half width in metres (matches the shader)
+const roadPieces=new Map();
+const roadRoutes=new Map();                  // route id -> {pts, dist}
+let roadScanFrame=-999;
+
+function routeInfo(r){
+ let info=roadRoutes.get(r.id);
+ if(!info){
+  const dist=[0];for(let i=1;i<r.pts.length;i++)dist.push(dist[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of r.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  info={id:r.id,pts:r.pts,dist,len:dist[dist.length-1],bb:[x0,z0,x1,z1]};roadRoutes.set(r.id,info);
+ }
+ return info;
+}
+function buildRoadPiece(info,i0,i1){
+ const {pts,dist}=info,n=i1-i0+1,ox=pts[i0][0],oz=pts[i0][1],data=new Float32Array(n*2*5);
+ let cx=0,cz=0,cy=0;
+ for(let k=0;k<n;k++){
+  const i=i0+k,a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+  const tx=b[0]-a[0],tz=b[1]-a[1],l=Math.hypot(tx,tz)||1,nx=-tz/l*ROAD_HALF,nz=tx/l*ROAD_HALF;
+  for(let side=0;side<2;side++){
+   const sg=side?1:-1,x=pts[i][0]+nx*sg,z=pts[i][1]+nz*sg,o=(k*2+side)*5;
+   const rh=T.routeHeight(info.id,i);data[o]=x-ox;data[o+1]=rh!==null?rh:T.height(x,z);data[o+2]=z-oz;data[o+3]=T.routeSup(info.id,i)?sg*40:sg;data[o+4]=dist[i];
+   cy+=data[o+1];
+  }
+  cx+=pts[i][0];cz+=pts[i][1];
+ }
+ const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
+ gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
+ gl.bindVertexArray(null);
+ cx/=n;cz/=n;
+ let rad=0;for(let k=i0;k<=i1;k++)rad=Math.max(rad,Math.hypot(pts[k][0]-cx,pts[k][1]-cz));
+ const S=buildRoadProps(info,i0,i1,ox,oz);if(S)makePortVAOs(S);
+ return {ox,oz,cx,cz,cy:cy/(n*2),rad:rad+ROAD_HALF+30,buf,vao,count:n*2,S,rid:info.id};
+}
+// ---- roadside: what makes a road a supply line - telegraph poles, kilometre posts, guard rails on the drops,
+// and a checkpoint wherever a major road crosses from one power's territory into another's ----
+const roadCheckpoints=new Map();
+function buildRoadProps(info,i0,i1,ox,oz){
+ const {pts,dist}=info,major=info.id[0]!=='T',L=[[],[],[],[],[]],B=L[0],G=L[1],C=L[2];
+ const put=(Li,x,y,z,yaw,su,sv,sh,col,kind)=>Li.push(x-ox,y,z-oz,yaw,sv,sh,su,col[0],col[1],col[2],kind||0);
+ const wood=[.36,.27,.18],grey=[.6,.6,.58],white=[.88,.88,.86],red=[.75,.12,.08],sand=[.62,.55,.40],olive=[.30,.34,.24];
+ const poleGap=major?60:85;
+ for(let i=Math.max(1,i0);i<=i1&&i<pts.length-1;i++){
+  if(T.routeSup(info.id,i))continue;                                  // a stretch merged into a greater road carries none of its own furniture
+  const a=pts[i-1],b=pts[i+1],tx=b[0]-a[0],tz=b[1]-a[1],l=Math.hypot(tx,tz)||1,nx=-tz/l,nz=tx/l,yaw=Math.atan2(tx/l,tz/l),d0=dist[i-1]||0,d1=dist[i];
+  // telegraph poles on the left side
+  if(Math.floor(d1/poleGap)!==Math.floor(d0/poleGap)){const x=pts[i][0]+nx*10,z=pts[i][1]+nz*10,h=T.height(x,z);if(h>1.5){put(B,x,h,z,yaw,.3,.3,major?9:7,wood);put(B,x,h+(major?8.4:6.4),z,yaw,.18,2.4,.18,wood);}}
+  // kilometre posts on the major roads
+  if(major&&Math.floor(d1/1000)!==Math.floor(d0/1000)){const x=pts[i][0]-nx*8.6,z=pts[i][1]-nz*8.6,h=T.height(x,z);if(h>1.5){put(B,x,h,z,yaw,.35,.25,1.1,white);put(B,x,h+.85,z,yaw,.37,.27,.28,red);}}
+  // guard rails where the ground falls away beside the road
+  if(major&&i%2===0)for(const sg of [-1,1]){const x=pts[i][0]+nx*sg*8,z=pts[i][1]+nz*sg*8,h=T.height(x,z),hr=T.height(pts[i][0],pts[i][1]);
+   if(hr-T.height(pts[i][0]+nx*sg*16,pts[i][1]+nz*sg*16)>4){put(B,x,h+.45,z,yaw,Math.min(16,(dist[i+1]-dist[i-1])),.12,.32,grey);put(B,x,h,z,yaw,.15,.15,.75,grey);}}
+  // a border checkpoint
+  if(major){const f0=facOfSeed(facNearest(pts[i][0],pts[i][1])),f1=facOfSeed(facNearest(pts[i+1][0],pts[i+1][1]));
+   if(f0!==f1){const x=pts[i][0],z=pts[i][1],h=T.height(x,z),key=info.id+':'+i;
+    for(const sg of [-1,1]){const sx=x+nx*sg*9.5,sz=z+nz*sg*9.5,sh=T.height(sx,sz);
+     put(B,sx,sh,sz,yaw,7,1.3,1.3,sand);put(B,sx-tx/l*3,sh,sz-tz/l*3,yaw,1.3,4,1.3,sand);                  // sandbag walls
+     const fc=FACTIONS[sg<0?f0:f1].col;put(B,sx+tx/l*5,sh,sz+tz/l*5,yaw,.35,.35,10,white);put(B,sx+tx/l*5,sh+7,sz+tz/l*5+0,yaw,.25,5,3.4,fc,12);}
+    {const hx=x-nx*15,hz=z-nz*15,hh=T.height(hx,hz);put(G,hx,hh,hz,yaw,6,5,3.2,olive,1);}                     // guard hut
+    for(let k=0;k<4;k++)put(B,x+nx*(k-1.5)*1.75,h+1.05,z+nz*(k-1.5)*1.75,yaw+Math.PI/2,1.75,.22,.22,k%2?white:red);   // boom barrier, red and white
+    put(B,x+nx*6.5,h,z+nz*6.5,yaw,.5,.5,1.4,grey);
+    roadCheckpoints.set(key,{x,z,nx,nz,fa:f0,fb:f1});}}
+ }
+ // v2.1 overpasses: wherever this road is lifted over another, a concrete deck with parapets on piers
+ for(const c of T.crossingsNear((pts[i0][0]+pts[i1][0])/2,(pts[i0][1]+pts[i1][1])/2,Math.hypot(pts[i1][0]-pts[i0][0],pts[i1][1]-pts[i0][1])/2+60)){
+  if(c.upId!==info.id||c.need<=0)continue;
+  // only the piece that holds the crossing's nearest point builds it
+  let bi=-1,bd=1e9;for(let i=0;i<pts.length;i++){const d=Math.hypot(pts[i][0]-c.x,pts[i][1]-c.z);if(d<bd){bd=d;bi=i;}}
+  if(bi<i0||bi>i1||(bi===i1&&i1<pts.length-1))continue;
+  const conc=[.62,.61,.58],dark=[.42,.41,.39],dx=-c.lz,dz=c.lx;   // dx,dz: along this (upper) road, roughly
+  let tx=0,tz=0;{const a=pts[Math.max(0,bi-1)],b=pts[Math.min(pts.length-1,bi+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;tx=(b[0]-a[0])/l;tz=(b[1]-a[1])/l;}
+  const yaw=Math.atan2(tx,tz),len=2*34+16,nx=-tz,nz=tx,top=c.deck;
+  put(B,c.x,top-1.4,c.z,yaw,len,16.5,1.4,conc,0);                                        // the deck
+  for(const sg of [-1,1]){put(B,c.x+nx*sg*8,top,c.z+nz*sg*8,yaw,len,.5,1.1,conc,0);}     // parapets
+  for(const along of [-26,0,26]){if(!along)continue;
+   for(const sg of [-1,1]){const px=c.x+tx*along+nx*sg*5,pz=c.z+tz*along+nz*sg*5,gy=T.height(px,pz);if(top-1.4-gy>1)put(B,px,gy,pz,yaw,1.8,1.8,top-1.4-gy,dark,0);}   // piers either side of the road below
+   const hx=c.x+tx*along,hz=c.z+tz*along,gy=T.height(hx,hz);if(top-2-gy>1)put(B,hx,top-2.2,hz,yaw,2.2,15,.9,dark,0);}       // pier caps
+  for(const sg of [-1,1]){const ax=c.x+tx*sg*(34+6),az=c.z+tz*sg*(34+6),gy=T.height(ax,az);if(top-gy>.5)put(B,ax,gy,az,yaw,3,17,top-gy-1.3,dark,0);}   // abutments
+ }
+ if(!B.length&&!G.length&&!C.length)return null;
+ return {L:L.map(a=>new Float32Array(a)),n:L.map(a=>a.length/11),ox,oz,vao:[null,null,null,null,null],bufs:[],obs:new Float32Array(0),nObs:0,ux:1,uz:0,vx:0,vz:1};
+}
+function drawRoadProps(planes,vp,common,tris){
+ gl.useProgram(progBld.p);common(progBld);setU(progBld,'uVP',vp);
+ for(const p of roadPieces.values()){
+  if(!p.S)continue;const cx=p.cx-cam.x,cz=p.cz-cam.z;if(Math.hypot(cx,cz)-p.rad>1800)continue;
+  if(!visible(planes,cx,p.cy-cam.y,cz,p.rad+20))continue;
+  drawStructSet(p.S,tris);
+ }
+ if(typeof drawFrontStructs==='function')drawFrontStructs(planes,tris);
+ if(typeof drawOutposts==='function')drawOutposts(planes,tris);
+}
+// two guards at every checkpoint near you
+function emitCheckpoints(t){
+ if(!opts.life)return;
+ for(const [k,c] of roadCheckpoints){const D=Math.hypot(c.x-cam.x,c.z-cam.z);if(D>9000){roadCheckpoints.delete(k);continue;}if(D>UNIT_DRAW_R[UNIT.SOLDIER])continue;
+  for(const sg of [-1,1]){const w=Math.sin(t*.4+sg)*3,x=c.x+c.nx*sg*7+(-c.nz)*w,z=c.z+c.nz*sg*7+c.nx*w;emit(UNIT.SOLDIER,x,Math.max(T.height(x,z),0),z,headingOf(-c.nz*Math.cos(t*.4+sg),c.nx*Math.cos(t*.4+sg)),0,Math.abs(Math.cos(t*.4+sg)),sg,1);}}
+}
+function updateRoads(){
+ if(frameNo-roadScanFrame<20)return;
+ roadScanFrame=frameNo;
+ const R=Q.road+600;
+ let built=0;
+ for(const r of T.roadsNear(cam.x,cam.z,R)){
+  const info=routeInfo(r),n=info.pts.length;
+  for(let p0=0;p0<n-1;p0+=ROAD_PIECE){
+   const key=r.id+':'+p0;
+   if(roadPieces.has(key))continue;
+   const i1=Math.min(n-1,p0+ROAD_PIECE);
+   let near=false;
+   for(let i=p0;i<=i1&&!near;i+=4)near=Math.hypot(info.pts[i][0]-cam.x,info.pts[i][1]-cam.z)<R;
+   if(near&&built<4){roadPieces.set(key,buildRoadPiece(info,p0,i1));built++;}
+  }
+ }
+ for(const [k,p] of roadPieces)if(Math.hypot(p.cx-cam.x,p.cz-cam.z)>R+p.rad+600){gl.deleteBuffer(p.buf);gl.deleteVertexArray(p.vao);if(p.S){for(const b of p.S.bufs)gl.deleteBuffer(b);for(const v of p.S.vao)if(v)gl.deleteVertexArray(v);}roadPieces.delete(k);}
+}
+function drawRoads(planes,vp,common,stats){
+ gl.useProgram(progRoad.p);common(progRoad);setU(progRoad,'uVP',vp);setU(progRoad,'uFarR',Q.road);gl.uniform4fv(progRoad.u.uHoles,roadHoleUniforms());
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+ for(const p of roadPieces.values()){
+  const cx=p.cx-cam.x,cz=p.cz-cam.z;
+  if(Math.hypot(cx,cz)-p.rad>Q.road)continue;
+  if(!visible(planes,cx,p.cy-cam.y,cz,p.rad))continue;
+  setU(progRoad,'uOrigRel',[p.ox-cam.x,p.oz-cam.z]);setU(progRoad,'uMain',RM.main.has(p.rid)?1:0);
+  gl.bindVertexArray(p.vao);gl.drawArrays(gl.TRIANGLE_STRIP,0,p.count);
+  stats.tris+=p.count-2;
+ }
+ gl.bindVertexArray(null);gl.depthMask(true);gl.disable(gl.BLEND);
+}
+
+// ---------- shells, tracers, splashes and hits ----------
+// Guns and aircraft cannon fire real projectiles: they fly a ballistic arc, leave a glowing tracer, throw a splash on the sea, burst on land and
+// damage the harbour garrisons. Their meshes (a tracer, a fireball and a splash column) are extra unit kinds drawn with the other units.
+function shellMesh(){const M=mesh(),c=[1,.88,.45];cylX(M,-3,0,0,5,.32,8,c,7);cyl(M,[2,0,0],[4.4,0,0],.32,0,8,[1,.96,.72],7,false);return M;}
+function blastMesh(){const M=mesh(),s=[];for(let i=0;i<=6;i++){const u=i/6*2-1,e=Math.sqrt(Math.max(0,1-u*u))*.98+.02;s.push([u,0,e,e]);}loft(M,s,[1,.62,.22],7,10,2);return M;}
+function splashMesh(){const M=mesh();cyl(M,[0,0,0],[0,1.7,0],.55,.18,12,[.88,.94,.98],0,true);cyl(M,[0,0,0],[0,1.1,0],.85,.3,12,[.8,.9,.96],0,true);return M;}
+
+const shells=[],shellFx=[],sinking=[];
+const UNIT_HP=[500,60,80,160,20];                       // hit points of the harbour units by kind
+const UNIT_HIT_R=[60,4,5,5,1.6],UNIT_HIT_H=[28,4,5,5,2.4];
+const xhair=document.createElement('div');
+xhair.style.cssText='position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:1.5px solid rgba(255,255,255,.55);border-radius:50%;display:none;box-shadow:0 0 6px rgba(0,0,0,.6)';
+xhair.innerHTML='<i style="position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;background:#fff;border-radius:50%"></i>';
+document.getElementById('ui').appendChild(xhair);
+
+// where the camera's crosshair meets something: a hostile (ray against each contact), a building, the land or the sea; looking at the sky it is
+// a point far along the ray. Worked out once per frame; it starts past your own vehicle.
+let aimF=-1,aimK=0,aimP=null;
+// v2.5 auto-ranging: the guns lock onto the enemy nearest the crosshair (within ~3 degrees; held to ~8) and aim where it will be when the
+// round arrives - its course and speed are tracked frame to frame - so a target 2 km out can be hit by holding the sight near it. Z toggles.
+const rangeLock={on:true,c:null,vx:0,vz:0,lastF:-1};
+function updateRangeLock(dt){
+ const L=rangeLock;
+ if(!L.on||!player||!VS||VS.type==='plane'||camMode!=='ship'||game.state!=='playing'){L.c=null;return;}
+ if(L.lastF===frameNo)return;L.lastF=frameNo;
+ const f=fwdVec(),ang=c=>{const dx=c.x-cam.x,dy=c.y-cam.y,dz=c.z-cam.z,d=Math.hypot(dx,dy,dz)||1;return Math.acos(clamp((dx*f[0]+dy*f[1]+dz*f[2])/d,-1,1));};
+ if(L.c){                                                          // follow the locked contact: the one nearest where it should be now
+  const px=L.c.x+L.vx*dt,pz=L.c.z+L.vz*dt;let best=null,bd=Math.max(40,Math.hypot(L.vx,L.vz)*dt*4+25);
+  for(const c of contacts){const d=Math.hypot(c.x-px,c.z-pz);if(d<bd){bd=d;best=c;}}
+  if(best&&ang(best)<.14){if(dt>0){const k=Math.min(1,dt*3);L.vx+=((best.x-L.c.x)/dt-L.vx)*k;L.vz+=((best.z-L.c.z)/dt-L.vz)*k;if(Math.hypot(L.vx,L.vz)>120){L.vx=0;L.vz=0;}}L.c=best;return;}
+  L.c=null;
+ }
+ let best=null,ba=.055;for(const c of contacts){const a=ang(c);if(a<ba&&c.d<9000){ba=a;best=c;}}
+ if(best){L.c=best;L.vx=0;L.vz=0;}
+}
+function rangeLockPoint(){
+ const L=rangeLock;if(!L.c||!player)return null;
+ const c=L.c,v=gunSpeed(),ox=player.x,oy=(player.y||0)+(VS.type==='ship'?8:2.5),oz=player.z,ty=c.L?Math.max(1.5,c.y-6):c.y;
+ let tx=c.x,tz=c.z;
+ for(let i=0;i<4;i++){const R=Math.hypot(tx-ox,tz-oz),el=R<40?0:ballistic(v,R,ty-oy),tf=R/Math.max(1,v*Math.cos(el));tx=c.x+L.vx*tf;tz=c.z+L.vz*tf;}
+ const p=[tx,ty,tz];p.lock=true;return p;
+}
+function aimPoint(){
+ const key=cam.x+cam.y*3.1+cam.z*7.3+cam.yaw*101+cam.pitch*307;
+ if(aimF===frameNo&&aimK===key&&aimP)return aimP;
+ {const lp=rangeLock.c?rangeLockPoint():null;if(lp){aimF=frameNo;aimK=key;aimP=lp;return lp;}}
+ const f=fwdVec(),t0=player&&camMode==='ship'?Math.max(20,Math.hypot(player.x-cam.x,(player.y||0)-cam.y,player.z-cam.z)+(VS?VS.length*.55:10)):40;
+ let tHit=16000,hit=null;
+ for(const c of contacts){
+  const ox=c.x-cam.x,oy=c.y-cam.y,oz=c.z-cam.z,tc=ox*f[0]+oy*f[1]+oz*f[2];if(tc<t0||tc>tHit)continue;
+  let dx=ox-f[0]*tc,dy=oy-f[1]*tc,dz=oz-f[2]*tc,r=c.r;
+  if(c.L){const ch=Math.cos(c.hd),sh=-Math.sin(c.hd),along=clamp(dx*ch+dz*sh,-c.L*.45,c.L*.45);dx-=ch*along;dz-=sh*along;}   // a hull: distance to its keel line
+  if(dx*dx+dy*dy+dz*dz<r*r){tHit=tc;hit=[cam.x+f[0]*tc,cam.y+f[1]*tc,cam.z+f[2]*tc];}
+ }
+ let t=t0,prev=t0;
+ for(let i=0;i<400&&t<tHit;i++){
+  const x=cam.x+f[0]*t,y=cam.y+f[1]*t,z=cam.z+f[2]*t,h=Math.max(T.height(x,z),0);
+  if(y<=h||shellStructHit(x,y,z)){
+   let a=prev,b=t;for(let k=0;k<10;k++){const m=(a+b)/2,mx=cam.x+f[0]*m,my=cam.y+f[1]*m,mz=cam.z+f[2]*m;if(my<=Math.max(T.height(mx,mz),0)||shellStructHit(mx,my,mz))b=m;else a=m;}
+   hit=[cam.x+f[0]*b,cam.y+f[1]*b,cam.z+f[2]*b];hit[1]=Math.max(hit[1],0);break;
+  }
+  prev=t;t+=Math.max(4,t*.02);
+ }
+ if(!hit){const d=f[1]>0?2200:Math.min(tHit,6000);hit=[cam.x+f[0]*d,Math.max(0,cam.y+f[1]*d),cam.z+f[2]*d];hit.sky=true;}
+ aimF=frameNo;aimK=key;aimP=hit;return hit;
+}
+// launch angle that lands a shell of speed v at range R and height difference dy
+function ballistic(v,R,dy){
+ const g=9.81,x=Math.max(R,40),d=v*v*v*v-g*(g*x*x+2*dy*v*v);
+ return d<0?.75:Math.atan((v*v-Math.sqrt(d))/(g*x));
+}
+function spawnShell(x,y,z,vx,vy,vz,dmg,size,g,life){shells.push({x,y,z,vx,vy,vz,dmg,size:(size||1)*(typeof FIRE_K==='number'?FIRE_K:1),g:g??9.81,life:life||40,age:0,trail:[]});}
+
+// v2.5 the player's own vehicle as a height map (1.5 m cells, highest point of the mesh in each, muzzle flashes left out): a round whose
+// first stretch of flight would pass through the superstructure, another turret or the deck is not fired
+let hullField=null;
+function buildHullField(M){
+ hullField=null;if(!VS||VS.type==='plane'||!M||!M.P)return;
+ const cs=1.5,P=M.P,G=M.G,flash=new Set();(M.parts||[]).forEach((pt,i)=>{if(pt&&pt.kind==='flash')flash.add(i+1);});
+ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<P.length;i+=3){x0=Math.min(x0,P[i]);x1=Math.max(x1,P[i]);z0=Math.min(z0,P[i+2]);z1=Math.max(z1,P[i+2]);}
+ const nx=Math.ceil((x1-x0)/cs)+1,nz=Math.ceil((z1-z0)/cs)+1,h=new Float32Array(nx*nz).fill(-1e9);
+ for(let v=0;v<P.length/3;v++){if(flash.has(G[v]))continue;const i=Math.floor((P[v*3]-x0)/cs),j=Math.floor((P[v*3+2]-z0)/cs),k=j*nx+i;if(P[v*3+1]>h[k])h[k]=P[v*3+1];}
+ // fill the gaps between sparse vertices: a cell takes the lower of its two highest neighbours, so big flat panels (decks, sides) are solid
+ const h2=Float32Array.from(h);for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(h[k]>-1e8)continue;const a=Math.max(h[k-1],h[k+1]),b=Math.max(h[k-nx],h[k+nx]);const m=Math.min(a,b);if(m>-1e8)h2[k]=m;}
+ hullField={x0,z0,nx,nz,cs,h:h2};
+}
+function shotBlocked(G){
+ const F=hullField;if(!F||!player)return false;
+ const e=player,ch=Math.cos(e.hd),sh=Math.sin(e.hd),ce=Math.cos(G.wantEl),dx0=Math.cos(G.wantHdg)*ce,dy0=Math.sin(G.wantEl),dz0=-Math.sin(G.wantHdg)*ce;
+ const maxS=Math.max(30,VS.length*1.15);
+ for(let s=3.5;s<maxS;s+=1.2){
+  const x=G.x+dx0*s-e.x,y=G.y+dy0*s-(e.y||0),z=G.z+dz0*s-e.z,lx=ch*x-sh*z,lz=sh*x+ch*z;
+  const i=Math.floor((lx-F.x0)/F.cs),j=Math.floor((lz-F.z0)/F.cs);if(i<0||j<0||i>=F.nx||j>=F.nz)continue;
+  if(y<F.h[j*F.nx+i]+.25)return true;
+ }
+ return false;
+}
+// one gun (a muzzle flash part) fires: work out where its muzzle is in the world and send a shell along its barrel.
+// v2.5: a gun that is not laid on its target, or whose round would pass through your own ship, holds its fire
+function fireFromPart(d){
+ const G=gunShot(d),v=G.v;
+ if(!G.onTarget)return;
+ if(shotBlocked(G)){const lob=gunLob(G);if(lob===null)return;G.wantEl=lob;}   // v4.9 a gun with its own ship in the way lobs the round over it (the high-angle shot to the same point)
+ let hdg=G.wantHdg,el=G.wantEl;                                      // laid on: the round goes exactly to the aim point
+ const ce=Math.cos(el),wx=G.x,wy=G.y,wz=G.z;
+ const bz=d.bz&&d.bz.length?d.bz:[0],dmg=Math.max(25,VS.firepower*(VS.type==='ship'?1.4:1))/bz.length*(d.i1?3:d.med?.4:1);   // v4.2 every barrel fires its own round; the turret's damage is shared between them
+ bz.forEach((o,i)=>{const ox=Math.sin(hdg)*o,oz=Math.cos(hdg)*o,oy=d.by2?d.by2[i]||0:0;
+  spawnShell(wx+ox,wy+oy,wz+oz,Math.cos(hdg)*ce*v,Math.sin(el)*v,-Math.sin(hdg)*ce*v,dmg,d.bore?Math.max(.35,d.bore*5.6):1.6*titanFireK(),9.81);   // the shell is as wide as the barrel it leaves
+  shells[shells.length-1].pg=true;
+  if(VS.type==='ship')for(let q=0;q<3;q++)shellFx.push({kind:'smoke',x:wx+ox+Math.cos(hdg)*q*6,y:wy+oy+q,z:wz+oz-Math.sin(hdg)*q*6,age:-q*.06,life:3.5+q,size:(4+dmg*bz.length*.03)*(d.i1?2:1)*(1+q*.3)/Math.sqrt(bz.length),tint:1.15,op:.6});   // v4.9 a white cloud hangs at every muzzle
+  shellFx.push({kind:'puff',x:wx+ox,y:wy+oy,z:wz+oz,age:0,life:.35,size:(3+dmg*bz.length*.02)*(titanFireK()>1?3:1)/Math.sqrt(bz.length)});});
+ camShake(VS.type==='ship'?Math.min(.35,.06+dmg*.0012):.14);if(VS.type==='tank'){const sup=titanSuper();tankKick(hdg,(sup?3:clamp(dmg*bz.length/120,.3,1.2))*1.6);tankBlast(wx,wy,wz,hdg,sup?4:clamp(dmg*bz.length/150,.3,1.2));if(sup){for(const q of shells.slice(-bz.length)){q.dmg*=sup.k;q.size*=sup.sz;q.gus=sup.rad;q.life=sup.life;}say('Super-gun fired - reloading');}}
+}
+
+function shellImpact(s,x,y,z,onLand){
+ if(s.gus){const R=s.gus;s.gus=0;explode({rad:R,dmg:s.dmg*.9,kind:'shell',vx:s.vx,vy:s.vy,vz:s.vz},x,y,z,onLand);shellFx.push({kind:'smoke',x,y,z,age:.2,life:9,size:R*1.3},{kind:'dust',x,y,z,age:0,life:4,size:R*1.7});}
+ const size=5+Math.min(s.dmg,300)*.12*Math.min(2.5,Math.max(.3,s.size/1.6));
+ if(onLand&&s.dmg>=20&&!(s.foe&&s.src===undefined)&&typeof blastInfantry==='function'){blastInfantry(x,y,z,size*.7,s.dmg*.6,s.src);if(s.src===undefined&&!s.foe)blastConvoy(x,y,z,size*.5);}   // shell bursts among troops (and your rounds among a convoy)
+ if(typeof worldImpact==='function')worldImpact(x,y,z,size,s.dmg,s.vx,s.vy,s.vz,onLand);
+ if(size>9)camShakeAt(x,y,z,size*.6);
+ if(onLand){shellFx.push({kind:'blast',x,y:y+1,z,age:0,life:.5,size:size*.55},{kind:'dust',x,y,z,age:0,life:2.2,size:size*.8});if(size>9)shellFx.push({kind:'smoke',x,y,z,age:.1,life:4,size});}
+ else{shellFx.push({kind:'splash',x,y:0,z,age:0,life:1.9,size});foamTrail.push({x,z,age:0,life:4,a:.9,r0:size*.3,r1:size*1.8});}
+}
+function killUnit(e){
+ e.dead=true;careerKillUnit(e);
+ if(e.kind===UNIT.SHIP){e.sinkT=.01;sinking.push(e);
+  for(let i=0;i<7;i++){const k=(i/6-.5)*150,c=Math.cos(e.hd),s=Math.sin(e.hd);shellFx.push({kind:'blast',x:e.x+c*k,y:e.y+14,z:e.z-s*k,age:-i*.18,life:.8,size:16+Math.random()*14});}
+  toast('Target destroyed');
+ }else{
+  shellFx.push({kind:'blast',x:e.x,y:e.y+2,z:e.z,age:0,life:.8,size:e.kind===UNIT.SOLDIER?6:14});
+  const i=units.indexOf(e);if(i>=0)units.splice(i,1);
+ }
+}
+function hitUnits(s,x,y,z){
+ for(const e of units){
+  if(e===player||e.dead||(e.kind>UNIT.SOLDIER&&!e.ai)||e.kind===UNIT.FOAM)continue;
+  const r=UNIT_HIT_R[e.kind];if(Math.abs(e.x-x)>r||Math.abs(e.z-z)>r)continue;
+  if(Math.hypot(e.x-x,e.z-z)>r||y<e.y-3||y>e.y+UNIT_HIT_H[e.kind])continue;
+  e.hp=(e.hp??UNIT_HP[e.kind])-s.dmg;
+  shellFx.push({kind:'blast',x,y,z,age:0,life:.6,size:8+Math.min(s.dmg,200)*.06});
+  if(e.hp<=0)killUnit(e);
+  return true;
+ }
+ return false;
+}
+function updateShells(dt){
+ xhair.style.display='none';                           // the v1.8 gunsight (updateGunsight) replaces the plain ring
+ if(dt<=0)return;
+ for(let i=shells.length-1;i>=0;i--){
+  const s=shells[i];s.age+=dt;
+  s.trail.push([s.x,s.y,s.z]);if(s.trail.length>9)s.trail.shift();
+  const speed=Math.hypot(s.vx,s.vy,s.vz),n=Math.max(1,Math.ceil(speed*dt/3)),h=dt/n;let gone=s.age>s.life;
+  for(let k=0;k<n&&!gone;k++){
+   s.vy-=s.g*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;
+   const gh=T.height(s.x,s.z);
+   if(!s.foe&&sitesNear.length&&salvShell(s)){gone=true;}
+   else if(s.y<=Math.max(gh,0)){shellImpact(s,s.x,Math.max(gh,0),s.z,gh>.3);gone=true;}
+   else if(shellStructHit(s.x,s.y,s.z)){shellImpact(s,s.x,s.y,s.z,true);gone=true;}
+   else if(typeof treeStruck==='function'&&treeStruck(s.x,s.y,s.z)){shellImpact(s,s.x,s.y,s.z,true);gone=true;}
+   else if(s.foe?((s.hp!==false&&hitPlayer(s))||(s.src!==undefined&&hitWar(s))):((hitFoes(s)||hitForts(s)||hitUnits(s,s.x,s.y,s.z)||hitWar(s))&&(hitMark(s.dmg),salvMarkHit(s),true)))gone=true;   // nobody is hit by their own side's rounds
+   else if(s.y<-50)gone=true;
+  }
+  if(gone)shells.splice(i,1);
+ }
+ for(let i=shellFx.length-1;i>=0;i--){const f=shellFx[i];f.age+=dt;if(f.age>f.life)shellFx.splice(i,1);
+  else if(f.kind==='blast'&&f.size>=8&&!f.sm&&f.age>=0&&shellFx.length<1200){f.sm=1;shellFx.push({kind:'smoke',x:f.x,y:f.y,z:f.z,age:-.08,life:4+f.size*.14,size:f.size*1.15,tint:.3,op:.8,rise:1.6});}}   // v4.9 every big blast leaves a black cloud
+ for(let i=sinking.length-1;i>=0;i--){const e=sinking[i];e.sinkT+=dt;if(e.sinkT>24){const j=units.indexOf(e);if(j>=0)units.splice(j,1);sinking.splice(i,1);}}
+}
+// a plane's rounds and rockets start at the guns, but the points of their trail stay where they were fired while the plane flies on:
+// anything behind the plane's nose is not drawn, so the tracers always stream forward from the guns
+function aheadOfPlane(x,y,z){
+ if(!player||!VS||VS.type!=='plane')return true;
+ const e=player,cp=Math.cos(e.pitch||0);
+ return (x-e.x)*Math.cos(e.hd)*cp+(y-e.y)*Math.sin(e.pitch||0)-(z-e.z)*Math.sin(e.hd)*cp>VS.length*.2;
+}
+function emitShells(){
+ for(const s of shells){
+  const d=Math.hypot(s.x-cam.x,s.y-cam.y,s.z-cam.z),sc=s.size*(1.5+d*.0055),hd=Math.atan2(-s.vz,s.vx),pt=Math.atan2(s.vy,Math.hypot(s.vx,s.vz));
+  if(s.pl&&!aheadOfPlane(s.x,s.y,s.z))continue;
+  if(d<UNIT_DRAW_R[UNIT.PROJ])emit(UNIT.PROJ,s.x,s.y,s.z,hd,pt,0,0,shellScale(s,d));      // v2.8: the shell itself
+  if(d>600)emit(UNIT.SHELL,s.x,s.y,s.z,hd,pt,0,0,sc*.55*Math.min(1,(d-600)/600));   // v4.2 the glow only helps far off; up close the shell itself shows
+  if(UNIT.STREAK!==undefined){const sp=Math.hypot(s.vx,s.vy,s.vz);emit(UNIT.STREAK,s.x,s.y,s.z,hd,pt,0,0,sc*.1*Math.min(1.4,.35+sp/500));}
+  else for(let i=0;i<Math.min(3,s.trail.length);i++){const q=s.trail[s.trail.length-1-i];if(s.pl&&!aheadOfPlane(q[0],q[1],q[2]))break;emit(UNIT.SHELL,q[0],q[1],q[2],hd,pt,0,0,sc*(.45-i*.1));}
+ }
+ for(const f of shellFx){
+  if(f.age<0)continue;
+  const k=f.age/f.life;
+  if(f.kind==='blast'||f.kind==='puff')emit(UNIT.BLAST,f.x,f.y,f.z,f.size,0,Math.pow(1-k,1.2),0,f.size*(.3+1.25*Math.sqrt(k))*(1-k*k*k*.6));   // v3.8 a soft fireball that glows and fades
+  else if(f.kind==='spray'){if(UNIT.SPRAY===undefined)sprayKind();const S=f.size;emit(UNIT.SPRAY,f.x,f.y-k*k*S*.35,f.z,f.hd||0,0,Math.min(1,k*8)*Math.pow(1-k,1.3)*.9,0,S*(.4+.8*Math.sqrt(k)));}   // v4.9 a bow spray sheet
+  else if(f.kind==='splash'){                                   // v4.9 a column that shoots up and collapses, a crown of smaller jets, white mist drifting off, foam left on the water
+   const S=f.size,rise=k<.18?k/.18:Math.pow(1-(k-.18)/.82,1.3),sd=(f.x*.13+f.z*.07)%6.283;
+   emit(UNIT.SPLASH,f.x,f.y,f.z,0,0,0,0,S*.58*rise+.01);
+   if(S>2.5)for(let j=0;j<5;j++){const a=sd+j*1.2566,r=S*(.22+.4*k);emit(UNIT.SPLASH,f.x+Math.cos(a)*r,f.y,f.z+Math.sin(a)*r,0,0,0,0,S*.24*Math.max(0,rise-.08)+.01);}
+   emit(UNIT.SMOKE,f.x+WIND_X*.5*f.age,f.y+S*(.35+1.1*k),f.z+WIND_Z*.5*f.age,S,0,(k<.1?k/.1:1)*(1-k)*.7,2.4,S*.42*(.45+k)+.01);
+   emit(UNIT.FOAM,f.x,f.y+.35,f.z,0,0,Math.min(1,k*6)*(1-k)*.9,0,S*(.3+.85*Math.sqrt(k)));
+  }else if(f.kind==='dust'){                                       // v3.7 earth thrown up: a soft cloud that billows out, drifts and thins away
+   const a=(k<.08?k/.08:1)*Math.pow(1-k,1.6)*.8,g=f.size*.5*(.4+.95*Math.sqrt(k)),dr=k*f.size*.35;
+   emit(UNIT.DUST,f.x+dr*.6,f.y+k*f.size*.3,f.z+dr*.3,f.size,0,a,0,g+.01);
+   if(f.size<28)emit(UNIT.DUST,f.x-dr*.4,f.y+k*f.size*.18,f.z-dr*.5,f.size*2.3,0,a*.6,0,g*1.35+.01);}   // big blasts: one cloud is enough
+  else if(f.kind==='smoke'){const a=Math.max(0,f.age),wx=(f.wx??WIND_X*.7)*a,wz=(f.wz??WIND_Z*.7)*a,fade=(k<.07?k/.07:1)*Math.pow(1-k,1.25);   // v4.9 soft, see-through smoke that drifts on the wind and thins away
+   if(f.column)emit(UNIT.SMOKE,f.x+wx,f.y+k*f.size*1.6,f.z+wz,f.size*.7,0,fade*.62,f.tint||.58,f.size*.55*(.3+Math.sqrt(k))+.01);
+   else emit(UNIT.SMOKE,f.x+wx,f.y+k*f.size*(f.rise||1.1),f.z+wz,f.size*.7,0,fade*(f.op||.7),f.tint||1,f.size*.34*(.45+1.15*Math.sqrt(k))+.01);}
+ }
+}
+

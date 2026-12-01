@@ -1,0 +1,442 @@
+// ---------- the world war: the powers fight each other all the time, with or without you ----------
+// Strategic layer: every minute or two a battle breaks out on a border near you (attacker against defender, over one territory).
+//  Far away it is fought "off screen": flashes and smoke on the horizon, and a dice roll decides it. Within 7 km it is fought for real:
+//  warships, fighters and tanks of both sides spawn and engage each other (and you, if you are an enemy of theirs). Losses decide it.
+//  The winner takes the territory (war.own, saved); the war feed and the war map report it. The Azure Compact and the Verdant League
+//  are allies; everyone else is at war with everyone. Your home waters are never lost.
+// Tactical layer: hostile ships pick the nearest enemy (you or another power's ship), fighters dogfight, tanks duel; their rounds hit
+//  whatever side they are aimed at, and nobody is shot by their own side.
+const ALLIES=[];                                                     // v3.6: no alliances - every power is at war with every other
+const atWar=(a,b)=>a!==b&&!ALLIES.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a));
+const HOME_KEYS=new Set([0,1,2,3].map(f=>terrKey(capitalOf(f))));
+{const h=safeHomePort();if(h)HOME_KEYS.add(terrKey(facNearest(h.x,h.z)));}
+const battles=[],air=[],armour=[];let battleSeq=1,warT=25,warFxT=0;
+// ---- the war feed: the last few events, top right ----
+ui.insertAdjacentHTML('beforeend','<div id="feed"></div>');
+const feed=[];
+// v3.4: the top-right feed only carries the big moments (theatre, season, orders, territory taken, your own salvage); routine war chatter is dropped
+function news(html,ms){if(!/#ffd36b|#f2b84b| took <b>/.test(html))return;feed.push({html,t:Math.min(ms||8000,9000)/1000});while(feed.length>2)feed.shift();renderFeed();}
+function renderFeed(){$('feed').innerHTML=feed.map(f=>`<div class="fi panel" style="opacity:${Math.min(1,f.t/2)}">${f.html}</div>`).join('');}
+const fTag=fid=>`<b style="color:${FACTIONS[fid].css}">${FACTIONS[fid].tag}</b>`;
+// ---- strategic layer ----
+function findFront(){
+ const px=camMode==='ship'&&player?player.x:cam.x,pz=camMode==='ship'&&player?player.z:cam.z;
+ for(let tries=0;tries<40;tries++){
+  const a=Math.random()*6.2832,d=tries<20?2500+Math.random()*4000:4000+Math.random()*20000,x=px+Math.cos(a)*d,z=pz+Math.sin(a)*d;
+  const b=Math.random()*6.2832,x2=x+Math.cos(b)*1800,z2=z+Math.sin(b)*1800;
+  const s1=facNearest(x,z),s2=facNearest(x2,z2);if(s1.i===s2.i&&s1.j===s2.j)continue;
+  const f1=facOfSeed(s1),f2=facOfSeed(s2);if(!atWar(f1,f2))continue;
+  let A=[f1,s1],B=[f2,s2];if(Math.random()<.5)[A,B]=[B,A];                   // A attacks B
+  if(HOME_KEYS.has(terrKey(B[1]))){if(HOME_KEYS.has(terrKey(A[1])))continue;[A,B]=[B,A];}   // home waters are only ever a base to attack from
+  const att=A[0],def=B[0],key=terrKey(B[1]),tname=terrName(B[1]);
+  if(battles.some(q=>q.key===key))continue;
+  const mx=(x+x2)/2,mz=(z+z2)/2,land=T.height(mx,mz)>3;
+  return {id:battleSeq++,x:mx,z:mz,att,def,key,land,sea:T.height(mx,mz)<-30,t:0,dur:260+Math.random()*120,phys:false,reinT:35,artT:2,lossA:0,lossD:0,name:tname};
+ }
+ return null;
+}
+// v5.6 the nearest town to (x,z) within R metres (battles are fought for towns when there is one)
+function townWithin(x,z,R){let best=null,bd=R;const i0=Math.floor((x-R)/TOWN_CELL),i1=Math.floor((x+R)/TOWN_CELL),j0=Math.floor((z-R)/TOWN_CELL),j1=Math.floor((z+R)/TOWN_CELL);
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const t=townAt(i,j);if(!t)continue;const d=Math.hypot(t.x-x,t.z-z);if(d<bd){bd=d;best=t;}}return best;}
+function startBattle(local){
+ let b=null;for(let k=0;k<(local?12:1);k++){const c=findFront();if(!c)continue;if(!local||sameBloc(c.att,PF)||sameBloc(c.def,PF)){b=c;break;}}   // a local battle has our side in it
+ if(!b)return;
+ if(local){const t=townWithin(b.x,b.z,3000);if(t){b.x=t.x;b.z=t.z;b.land=true;b.sea=false;b.town=t;b.name=(t.name||b.name);}b.local=true;b.dur+=180;}
+ battles.push(b);warMapDirty=true;
+ const mine=sameBloc(b.def,PF),ours=sameBloc(b.att,PF);
+ news(`${fTag(b.att)} attacking ${fTag(b.def)} at <b>${b.name}</b>`);
+ if(b.def===PF)toast(FACTIONS[b.att].name+' forces are attacking '+b.name+'! Help hold it - the battle is on the war map (N).',6500);
+ else if(ours&&b.att===PF)toast(FACTIONS[PF].name+' forces are pushing into '+b.name+'. Join the attack - see the war map (N).',5500);
+}
+function endBattle(b,i){
+ battles.splice(i,1);warMapDirty=true;
+ if(b.off)return;                                                   // an offensive is decided by the pilots' points (mmoOffResolve)
+ if(MMO.on&&!b.phys&&!MMO.host){news(`Fighting dies down at <b>${b.name}</b>`,8000);return;}   // far-off battles: only the war host rolls the dice
+ let win;
+ if(b.phys&&b.lossA+b.lossD>0)win=b.lossD>b.lossA||(b.lossD===b.lossA&&Math.random()<.5);
+ else win=Math.random()<clamp((b.def===PF?.38:.48)+((supplyHit[b.def]||0)-(supplyHit[b.att]||0))*.04,.15,.85);   // off screen: the Compact holds a little better, and cut supply lines tell
+ if(!win){news(`${fTag(b.def)} held <b>${b.name}</b> against ${fTag(b.att)}`);return;}
+ const was=war.own[b.key];war.own[b.key]=b.att;mmoSetTerr(b.key,b.att,'battle');
+ if(b.att===PF){war.caps++;}if(b.def===PF)war.lost++;
+ war.log.push({t:Date.now(),port:'battle',terr:b.name,from:b.def,to:b.att});war.log=war.log.slice(-12);warSave();
+ facCache.clear();rebuildTerritory(b.key);
+ news(`${fTag(b.att)} took <b>${b.name}</b> from ${fTag(b.def)}`,30000);
+ if(b.def===PF)toast(b.name+' has fallen to the '+FACTIONS[b.att].name+'. Take it back!',6500);
+ else if(b.att===PF)toast('The '+FACTIONS[PF].name+' has taken '+b.name+'!',5500);
+}
+// ---- spawning a battle for real ----
+function seaSpot(x,z,r){for(let i=0;i<12;i++){const a=Math.random()*6.28,d=Math.random()*r,X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(T.height(X,Z)<-35&&T.height(X+150,Z)<-20&&T.height(X-150,Z)<-20&&T.height(X,Z+150)<-20&&T.height(X,Z-150)<-20)return [X,Z];}return null;}
+function landSpot(x,z,r){for(let i=0;i<14;i++){const a=Math.random()*6.28,d=Math.random()*r,X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d,h=T.height(X,Z);if(h>3&&h<400&&Math.abs(T.height(X+8,Z)-h)<5&&T.portW(X,Z)<.01)return [X,Z];}return null;}
+function spawnBattle(b){
+ b.phys=true;const ax=Math.random()*6.2832,c=Math.cos(ax),s=Math.sin(ax);b.axis=[c,s];
+ for(const k of ['A','D'])battleWave(b,k,true);
+ news(`Battle at <b>${b.name}</b>: ${fTag(b.att)} and ${fTag(b.def)} forces engaged ${Math.round(Math.hypot(b.x-(player?player.x:cam.x),b.z-(player?player.z:cam.z))/100)/10} km away`);
+}
+// one side's forces: a full order of battle at the start (v1.9: a line of 3-5 warships, two ranks of armour, four rifle squads, a fighter
+// squadron), smaller reinforcement waves after that, arriving from behind their own lines
+function battleWave(b,k,first){
+ const [c,s]=b.axis,sg=k==='A'?-1:1,fid=k==='A'?b.att:b.def,back=first?800:1500,cx=b.x+c*sg*back,cz=b.z+s*sg*back,hd=headingOf(b.x-cx,b.z-cz);
+ const W_=ladWar(),WK=W_<=2?.5:W_===3?.75:W_>=5?1.3:1,sc=n=>Math.max(1,Math.round(n*WK));   // the ladder scales every wave
+ const nShips=sc(first?3+Math.floor(Math.random()*3):1);
+ for(let n=0;n<nShips;n++){const q=seaSpot(cx-s*(n-(nShips-1)/2)*290,cz+c*(n-(nShips-1)/2)*290,300);if(q){const f=addFoe(q[0],q[1],hd,fid);f.bid=b.id;f.bside=k;f.war=true;f.v=f.K.speed*.6;}}
+ if(b.land){
+  const nSq=sc(first?4:1);
+  for(let sq=0;sq<nSq;sq++){const q=landSpot(b.x+c*sg*380-s*(sq-(nSq-1)/2)*110,b.z+s*sg*380+c*(sq-(nSq-1)/2)*110,90);
+   if(q)for(let n=0;n<8;n++)addSoldier(q[0]+(Math.random()-.5)*16,q[1]+(Math.random()-.5)*16,fid,{bid:b.id,side:k,hd});}
+  let nT=sc(first?7:2);
+  if(!first&&W_>=3&&Math.random()<.45){const q=landSpot(b.x+c*sg*700,b.z+s*sg*700,200);if(q){airDrop(fid,q[0],q[1],2,{bid:b.id,bside:k,from:[c*sg,s*sg]});nT=0;}}   // v2.1: tanks by parachute
+  for(let n=0;n<nT;n++){const rank=n<4?0:1,col=rank?n-5:n-1.5,q=landSpot(b.x+c*sg*(first?450+rank*120:900)-s*col*65,b.z+s*sg*(first?450+rank*120:900)+c*col*65,120);
+   if(q)armour.push({x:q[0],z:q[1],y:T.height(q[0],q[1]),hd,pitch:0,fid,hp:525,hp0:525,bid:b.id,side:k,fireT:3+Math.random()*4,tgt:null,tgtT:0,dead:false,deadT:0});}
+ }
+ const nF=W_<=2?0:sc(first?5:2),fx=b.x+c*sg*(first?1800:3200),fz=b.z+s*sg*(first?1800:3200);
+ for(let n=0;n<nF;n++)air.push({x:fx-s*(n-(nF-1)/2)*70,z:fz+c*(n-(nF-1)/2)*70,y:620+n*35,hd,pitch:0,roll:0,v:105+Math.random()*15,fid,hp:150,bid:b.id,side:k,tgt:null,tgtT:0,fireT:0,burst:0,breakT:0,dead:false,fall:0,ang:Math.random()*6});
+}
+// a live battle near you keeps going: reinforcements every ~45 s while it lasts (up to a cap per side), and both sides' artillery
+// shelling the other's front from out of sight - real rounds that fly in high arcs and hit what they land on
+function battleLife(b,dt){
+ if(!b.phys)return;
+ const near=player&&Math.hypot(b.x-player.x,b.z-player.z)<7000;
+ b.reinT-=dt;
+ if(b.reinT<=0&&b.t<b.dur-45){b.reinT=40+Math.random()*15;
+  for(const k of ['A','D']){const alive=foes.filter(f=>!f.dead&&f.bid===b.id&&f.bside===k).length+armour.filter(a=>!a.dead&&a.bid===b.id&&a.side===k).length+air.filter(a=>!a.dead&&a.bid===b.id&&a.side===k).length;
+   if(alive<(ladWar()>=5?18:ladWar()<=2?8:14))battleWave(b,k,false);}
+  if(near)news(`Reinforcements arriving at <b>${b.name}</b>`,8000);
+ }
+ if(!near||!b.axis)return;
+ b.artT-=dt;if(b.artT>0)return;b.artT=.55+Math.random()*.7;
+ const k=Math.random()<.5?'A':'D',sg=k==='A'?-1:1,fid=k==='A'?b.att:b.def,[c,s]=b.axis;
+ // aim at something of the other side's if there is anything, else at their side of the front
+ const other=k==='A'?'D':'A',pool=[...armour.filter(a=>!a.dead&&a.bid===b.id&&a.side===other),...foes.filter(f=>!f.dead&&f.bid===b.id&&f.bside===other)];
+ const tg=pool.length&&Math.random()<.7?pool[Math.floor(Math.random()*pool.length)]:null;
+ const tx=(tg?tg.x:b.x-c*sg*350)+(Math.random()-.5)*140,tz=(tg?tg.z:b.z-s*sg*350)+(Math.random()-.5)*140;
+ const src=armour.filter(a=>!a.dead&&a.bid===b.id&&a.side===k);if(!src.length)return;
+ const gu=src[Math.floor(Math.random()*src.length)],gx=gu.x,gz=gu.z;shellFx.push({kind:'puff',x:gx,y:gu.y+3.5,z:gz,age:0,life:.35,size:4});
+ warShoot(fid,gx,Math.max(T.height(gx,gz),0)+3.5,gz,{x:tx,y:Math.max(T.height(tx,tz),0),z:tz},310,60,1.4,9.81,.004,playerIsFoeOf(fid));
+}
+function warLoss(o){const b=battles.find(q=>q.id===o.bid);if(b){if(o.bside==='A'||o.side==='A')b.lossA++;else b.lossD++;}}
+// ---- rounds from one power hitting another ----
+const playerIsFoeOf=fid=>facRel(FACTIONS[fid])<0;
+function hitWar(s){
+ const src=s.src;                                                  // undefined: the player's round
+ if(src===undefined&&!s.foe&&mmoHit(s))return true;                // another pilot of the other bloc (v2.4)
+ for(const g of foes){
+  if(g.dead||src===undefined||!atWar(src,g.fid))continue;
+  const dx=s.x-g.x,dz=s.z-g.z;if(Math.abs(dx)>g.L||Math.abs(dz)>g.L)continue;
+  const c=Math.cos(g.hd),sn=Math.sin(g.hd),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+  if(Math.abs(lx)>g.L*.5||Math.abs(lz)>g.B*.6||s.y<g.y-4||s.y>g.y+24*g.scale)continue;
+  g.hp-=s.dmg;shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:8+Math.min(s.dmg,200)*.06});
+  if(g.hp<=0)killFoeAI(g,src);return true;
+ }
+ for(const a of air){
+  if(a.dead||(src===undefined?!playerIsFoeOf(a.fid):!atWar(src,a.fid)))continue;
+  const dx=s.x-a.x,dy=s.y-a.y,dz=s.z-a.z;if(dx*dx+dy*dy+dz*dz>81)continue;
+  a.hp-=s.dmg;shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.35,size:4});if(a.hp<=0)downAir(a,src);return true;
+ }
+ for(const k of armour){
+  if(k.dead||(src===undefined?!playerIsFoeOf(k.fid):!atWar(src,k.fid)))continue;
+  if(s.ric===k||!tankBox(k.x,k.y,k.z,k.hd,9,4.5,8,s))continue;
+  {const tur=s.y>k.y+2.4,hd=tur&&k.th!==undefined?k.th:k.hd,H=armourHit(hd,s,tur);
+   if(H.rico){s.ric=k;ricochet(s,hd,H.face);if(src===undefined)say('Ricochet!');return false;}
+   if(src===undefined&&H.face==='rear')say('Rear armour hit!');k.hp-=s.dmg*H.mul;}shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.5,size:6});if(k.hp<=0)killArmour(k,src);return true;
+ }
+ if(hitInfantry(s,src))return true;
+ if(hitTraffic(s,src))return true;
+ if(hitConvoy(s,src))return true;
+ // a heavy round bursting among troops or vehicles also catches what is next to it
+ return false;
+}
+function killFoeAI(g,src){
+ g.dead=true;g.kb=src;g.sinkT=.01;warLoss(g);
+ for(let i=0;i<6;i++){const k=(i/5-.5)*g.L*.8;shellFx.push({kind:'blast',x:g.x+Math.cos(g.hd)*k,y:g.y+12,z:g.z-Math.sin(g.hd)*k,age:-i*.16,life:.8,size:14+Math.random()*12});}
+ if(player&&Math.hypot(g.x-player.x,g.z-player.z)<9000)news(`${fTag(g.fid)} ship sunk by ${fTag(src)}`);
+}
+function downAir(a,src){
+ if(a.dead)return;a.dead=true;a.kb=src===undefined?'p':src;a.fall=.01;warLoss(a);
+ if(src===undefined){game.score+=60;ladEv('air');if(typeof award==='function')award(45,FACTIONS[a.fid].tag+' fighter shot down',{rep:gladRep(a.fid,3)});}
+ else if(player&&Math.hypot(a.x-player.x,a.z-player.z)<6000&&Math.random()<.5)news(`${fTag(a.fid)} fighter shot down`,9000);
+}
+function killArmour(k,src){
+ if(k.dead)return;k.dead=true;k.kb=src===undefined?'p':src;k.deadT=0;warLoss(k);
+ for(let i=0;i<4;i++)shellFx.push({kind:'blast',x:k.x+(Math.random()-.5)*5,y:k.y+2+Math.random()*3,z:k.z+(Math.random()-.5)*5,age:-i*.15,life:.8,size:9+Math.random()*6});
+ if(src===undefined){game.score+=80;ladEv('armour');if(typeof award==='function')award(50,FACTIONS[k.fid].tag+' tank destroyed',{rep:gladRep(k.fid,3)});}
+}
+function warAreaDamage(x,y,z,r,dmg){
+ salvArea(x,y,z,r,dmg);SALV_HIT.x=x;SALV_HIT.y=y;SALV_HIT.z=z;SALV_HIT.t=performance.now();
+ blastInfantry(x,y,z,r,dmg);blastConvoy(x,y,z,r);trafficArea(x,y,z,r,dmg);
+ for(const a of air){if(a.dead||!playerIsFoeOf(a.fid))continue;const d=Math.hypot(a.x-x,a.y-y,a.z-z);if(d<r){a.hp-=dmg*(1-.6*d/r);if(a.hp<=0)downAir(a);}}
+ for(const k of armour){if(k.dead||!playerIsFoeOf(k.fid))continue;const d=Math.hypot(k.x-x,k.z-z)-5;if(d<r&&y<k.y+r){k.hp-=dmg*(1-.6*Math.max(0,d)/r);if(k.hp<=0)killArmour(k);}}
+}
+function warTargets(){
+ const out=[];
+ for(const a of air)if(!a.dead&&playerIsFoeOf(a.fid))out.push({ref:a,get x(){return a.x;},get z(){return a.z;},get ay(){return a.y;},get dead(){return a.dead;}});
+ for(const k of armour)if(!k.dead&&playerIsFoeOf(k.fid))out.push({ref:k,get x(){return k.x;},get z(){return k.z;},get ay(){return k.y+2.5;},get dead(){return k.dead;}});
+ for(const o of trafficTargets())out.push(o);
+ mmoTargets(out);
+ return out;
+}
+// one round from a war unit at a target (anything with x, y, z and optionally hd and v)
+function warShoot(src,mx,my,mz,tg,v,dmg,size,g,spread,hostileToPlayer){
+ const S=leadSolve(mx,my,mz,tg,v,g),el=S.el+(Math.random()-.5)*spread,hdg=S.hdg+(Math.random()-.5)*spread,ce=Math.cos(el);
+ spawnShell(mx,my,mz,Math.cos(hdg)*ce*v,Math.sin(el)*v,-Math.sin(hdg)*ce*v,dmg,size,g,Math.min(30,S.tf+4));
+ const s=shells[shells.length-1];s.foe=true;s.src=src;s.hp=hostileToPlayer;
+}
+// ---- fighters ----
+function updateAir(t,dt){
+ const pl=player&&VS&&VS.type==='plane'&&game.state==='playing'&&game.hull>0?player:null;
+ for(let i=air.length-1;i>=0;i--){
+  const a=air[i];
+  if(a.dead){                                                       // going down in flames
+   a.fall+=dt;a.pitch=Math.max(-1.1,a.pitch-dt*.5);a.roll+=dt*2.5;a.y+=Math.sin(a.pitch)*a.v*dt;a.x+=Math.cos(a.hd)*a.v*.8*dt;a.z-=Math.sin(a.hd)*a.v*.8*dt;
+   if(Math.random()<dt*20)shellFx.push({kind:'smoke',x:a.x,y:a.y,z:a.z,age:0,life:4,size:6,tint:.3,op:.85,wx:0,wz:0});
+   const gh=Math.max(T.height(a.x,a.z),0);if(a.y<=gh+1){if(gh>0)shellFx.push({kind:'blast',x:a.x,y:gh+2,z:a.z,age:0,life:1,size:18},{kind:'smoke',x:a.x,y:gh,z:a.z,age:.2,life:6,size:14});else shellFx.push({kind:'splash',x:a.x,y:0,z:a.z,age:0,life:2,size:16});air.splice(i,1);}
+   continue;
+  }
+  if(a.transport)continue;                                          // transports fly their own route (updateDrops)
+  if(a.wing)continue;                                               // v4.2 your air wing flies itself (wingTick)
+  const b=battles.find(q=>q.id===a.bid);
+  if(Math.hypot(a.x-cam.x,a.z-cam.z)>16000||(!b&&!a.escort&&!a.bot&&!a.army&&Math.random()<dt*.02)){air.splice(i,1);continue;}
+  a.tgtT-=dt;
+  if(a.tgtT<=0){a.tgtT=1.2;a.tgt=airPick(a,pl);}
+  let tx,ty,tz;const T0=a.tgt&&!a.tgt.dead?a.tgt:null;
+  a.breakT=Math.max(0,a.breakT-dt);airEvade(a,pl,dt);
+  if(T0){const P=leadSolve(a.x,a.y,a.z,T0,680,0);tx=P.x;ty=P.y;tz=P.z;}
+  else if((a.bot||a.army)&&a.wp){tx=a.wp[0];tz=a.wp[1];ty=450;a.ang+=dt*.2;tx+=Math.cos(a.ang)*700;tz+=Math.sin(a.ang)*700;}
+  else if(a.escort&&player){const q=escortSpot(a,140,60);tx=q[0];tz=q[1];ty=Math.max(player.y,Math.max(T.height(a.x,a.z),0)+150);}   // v2.2 escort fighters fly on your wing
+  else{a.ang+=dt*a.v/1400;const cx=b?b.x:a.x,cz=b?b.z:a.z;tx=cx+Math.cos(a.ang)*1400;tz=cz+Math.sin(a.ang)*1400;ty=700;}
+  const want=headingOf(tx-a.x,tz-a.z),err=wrapPi(want-a.hd),turn=clamp(err,-.62*dt,.62*dt);
+  if(a.breakT<=0)a.hd+=turn;else if(a.brk)a.hd+=a.brk*.95*dt;
+  a.roll+=(clamp(-err*1.5,-1.1,1.1)*(a.breakT>0?.3:1)-a.roll)*Math.min(1,dt*2.2);
+  let vy=clamp((ty-a.y)*.5,-40,28);if(a.breakT>0)vy=22;
+  const floor=Math.max(T.height(a.x,a.z),T.height(a.x+Math.cos(a.hd)*a.v*2.5,a.z-Math.sin(a.hd)*a.v*2.5),0)+90;if(a.y<floor)vy=Math.max(vy,26);
+  a.y+=vy*dt;a.pitch=Math.atan2(vy,a.v);a.x+=Math.cos(a.hd)*a.v*dt;a.z-=Math.sin(a.hd)*a.v*dt;
+  if(T0){
+   const D=Math.hypot(tx-a.x,ty-a.y,tz-a.z);
+   if(D<180)a.breakT=3.5;
+   a.fireT-=dt;
+   if(D<950&&Math.abs(err)<.13&&a.fireT<=0){a.burst++;a.fireT=a.burst%10?.09:1.4;
+    const c=Math.cos(a.hd),s=-Math.sin(a.hd);warShoot(a.fid,a.x+c*7,a.y,a.z+s*7,T0,680,9,.45,0,.012,playerIsFoeOf(a.fid));}
+  }
+ }
+}
+// ---- tanks ----
+function updateArmour(t,dt){
+ const pt=player&&VS&&VS.type==='tank'&&game.state==='playing'&&game.hull>0?player:null;
+ for(let i=armour.length-1;i>=0;i--){
+  const k=armour[i];
+  if(Math.hypot(k.x-cam.x,k.z-cam.z)>12000){armour.splice(i,1);continue;}
+  if(k.dead){k.deadT+=dt;if(Math.random()<dt*6&&k.deadT<40)shellFx.push({kind:'smoke',x:k.x,y:k.y+3,z:k.z,age:0,life:7,size:9,tint:.28,op:.85,rise:2.4});if(k.deadT>70)armour.splice(i,1);continue;}
+  k.tgtT-=dt;
+  if(k.tgtT<=0){k.tgtT=1.5;k.tgt=armPick(k,pt);}
+  const T0=k.tgt&&!k.tgt.dead?k.tgt:null;
+  if(k.th===undefined)k.th=k.hd;if(!T0)k.th+=clamp(wrapPi(k.hd-k.th),-dt*.5,dt*.5);
+  let tx=k.x,tz=k.z;
+  if(k.goal){tx=k.goal[0];tz=k.goal[1];if(Math.hypot(tx-k.x,tz-k.z)<8){k.goal=null;k.dug=true;tx=k.x;tz=k.z;}}
+  if(k.bot&&!T0&&k.wp&&!k.dug&&Math.hypot(k.wp[0]-k.x,k.wp[1]-k.z)>40){tx=k.wp[0];tz=k.wp[1];}
+  if(k.escort&&player&&!T0){const q=escortSpot(k,40,22);if(Math.hypot(q[0]-k.x,q[1]-k.z)>25){tx=q[0];tz=q[1];}}   // v2.2 escort tanks follow you
+  if(T0){const D=Math.hypot(T0.x-k.x,T0.z-k.z);k.aim=D<1700?leadSolve(k.x+Math.cos(k.th)*7.5,k.y+3.7,k.z-Math.sin(k.th)*7.5,T0,560,9.81).hdg:headingOf(T0.x-k.x,T0.z-k.z);k.th+=clamp(wrapPi(k.aim-k.th),-dt*.7,dt*.7);if(D>650&&!k.dug&&!k.goal){tx=T0.x;tz=T0.z;}
+   k.fireT-=dt;if(k.fireT<=0&&D<1600&&Math.abs(wrapPi(k.aim-k.th))<.04&&losClear(k.x,k.y+3.7,k.z,T0.x,(T0.y||0)+1.5,T0.z)){k.fireT=4+Math.random()*3;k.shotAt=performance.now();const c=Math.cos(k.th),s=-Math.sin(k.th);
+    warShoot(k.fid,k.x+c*7.5,k.y+3.7,k.z+s*7.5,T0,560,45,1.3,9.81,.012,playerIsFoeOf(k.fid));aiTankFireFx(k,c,s);shellFx.push({kind:'puff',x:k.x+c*8.5,y:k.y+3.7,z:k.z+s*8.5,age:0,life:.4,size:5},{kind:'dust',x:k.x+c*6,y:k.y,z:k.z+s*6,age:0,life:1.2,size:6});}}
+  const dx=tx-k.x,dz=tz-k.z,dd=Math.hypot(dx,dz);
+  if(dd>10){const want=headingOf(dx,dz),err=wrapPi(want-k.hd);k.hd+=clamp(err,-dt*.6,dt*.6);const sp=7*Math.max(0,Math.cos(err)),nx=k.x+Math.cos(k.hd)*sp*dt,nz=k.z-Math.sin(k.hd)*sp*dt;if(T.height(nx,nz)>1.5){k.x=nx;k.z=nz;if(Math.random()<dt*3)shellFx.push({kind:'dust',x:k.x,y:k.y,z:k.z,age:0,life:1.5,size:4});}}
+  else if(k.aim!==undefined)k.hd+=clamp(wrapPi(k.aim-k.hd),-dt*.5,dt*.5);
+  k.y=T.height(k.x,k.z);k.pitch=Math.atan2(T.height(k.x+Math.cos(k.hd)*4,k.z-Math.sin(k.hd)*4)-k.y,4);
+ }
+}
+// ---- drawing ----
+function emitWar(t){
+ emitDrops();emitRemotes();emitRide();emitSalv(t);emitField(t);
+ for(const a of air){if(a.transport||Math.hypot(a.x-cam.x,a.z-cam.z)>UNIT_DRAW_R[UNIT.PLANEAI])continue;if(a.heli){emitHeli(a.x,a.y-3,a.z,a.hd,a.pitch,a.roll,a.fid,a.dead?.2:1,t);continue;}
+  aiCrew(a,'plane');{const pk=a.node&&Math.hypot(a.x-cam.x,a.y-cam.y,a.z-cam.z)<2500?aiPlaneKind(a.node):null;if(pk!=null){emit(pk,a.x,a.y,a.z,a.hd,a.pitch,a.roll,a.fid+1,1);continue;}}
+  emit(UNIT.PLANEAI,a.x,a.y,a.z,a.hd,a.pitch,a.roll,a.fid+1,1);}
+ for(const k of armour){if(Math.hypot(k.x-cam.x,k.z-cam.z)>UNIT_DRAW_R[UNIT.TANKAI])continue;if(!k.dead&&k.aim!==undefined){if(k.th===undefined)k.th=k.hd;}tankTurHd=k.dead?k.hd+.6:(k.th??k.hd);aiCrew(k,'tank');{const w=aiTankEmit(k);if(!(Math.hypot(k.x-cam.x,k.z-cam.z)<1200&&emitAITank(k,w)))emit(UNIT.TANKAI,k.x,k.y+(k.dead?-.5:.05),k.z,k.hd,k.pitch+(k.dead?.08:0),w,k.fid+1,1);}tankTurRec=0;tankTurHd=null;}
+}
+// distant battles: gun flashes and smoke on the horizon, flak bursts over a real one
+function battleFx(dt){
+ warFxT-=dt;if(warFxT>0)return;warFxT=.12;
+ for(const b of battles){
+  const D=Math.hypot(b.x-cam.x,b.z-cam.z);if(D>26000)continue;
+  if(!b.phys||D>5000){if(Math.random()<.12){const a=Math.random()*6.28,r=Math.random()*700,x=b.x+Math.cos(a)*r,z=b.z+Math.sin(a)*r,gh=Math.max(T.height(x,z),0);
+   shellFx.push({kind:'smoke',x,y:gh+10,z,age:0,life:7,size:30+Math.random()*25});}}   // v3.6: smoke only - no shells from nowhere
+  if(b.phys&&Math.random()<.5){const live=air.filter(a=>!a.dead&&a.bid===b.id);if(live.length){const a=live[Math.floor(Math.random()*live.length)];
+   /* v3.6: no flak bursts from nowhere */}}
+ }
+}
+function updateWorldWar(t,dt){
+ const live=(game.state==='playing'||game.state==='docking')&&player&&dt>0;
+ updateWarGround(t,dt);
+ for(let i=feed.length-1;i>=0;i--){feed[i].t-=dt;if(feed[i].t<=0){feed.splice(i,1);renderFeed();}}
+ if(frameNo%15===0&&feed.length)renderFeed();
+ $('feed').style.display=(game.state==='playing'||game.state==='docking')?'block':'none';
+ if(!live){if(game.state==='menu'||game.state==='garage'){battles.length=0;air.length=0;armour.length=0;infantry.length=0;cargo.length=0;}emitWar(t);return;}
+ warT-=dt;if(warT<=0){const W_=ladWar();warT=(40+Math.random()*45)*(W_>=5?.7:W_<=1?1.5:1);if(!CW.on&&W_>0&&battles.length<(W_>=5?5:W_<=2?2:4))startBattle();
+  else if(CW.on&&W_>0&&battles.length<2){const near=BF.list&&BF.list[0];if(!near||near.d>12000){warT=Math.min(warT,30);startBattle(true);}}}   // v5.6 there is always a fight within reach   // the ladder decides how hot the war runs
+ const px=camMode==='ship'?player.x:cam.x,pz=camMode==='ship'?player.z:cam.z;
+ for(let i=battles.length-1;i>=0;i--){
+  const b=battles[i];b.t+=dt;
+  if(!b.phys&&ladWar()>=2&&Math.hypot(b.x-px,b.z-pz)<7000&&b.t<b.dur-30)spawnBattle(b);   // step 2 of the ladder: the war stays on the horizon
+  if(b.t>=b.dur)endBattle(b,i);
+ }
+ for(const b of battles)battleLife(b,dt);
+ updateFronts(t,dt);                                               // v2.1 standing front lines and air drops
+ updateSupport(dt);                                                // v2.2 call-ins
+ wingTick(t,dt);shipAATick(dt);foeAATick(dt);updateAir(t,dt);updateArmour(t,dt);battleFx(dt);emitWar(t);
+}
+window.__ww={battles,air,armour,feed,startBattle,spawnBattle,endBattle,atWar,news,get warT(){return warT;},set warT(v){warT=v;}};
+
+// ---------- soldiers at war: infantry squads in land battles, and the defenders a base or town turns out when it is attacked ----------
+// Every soldier here is a real combatant: it picks the nearest enemy in rifle range (a soldier or tank of a power at war with it, or you if
+// you are its enemy), fires, can be hit, and falls when killed. (The troops of base life are the same men off duty: when a base is
+// on alert they stop drilling and working, and these defenders stand to instead.)
+const infantry=[];
+let soldierSeq=0;
+function addSoldier(x,z,fid,o){const e={x,z,y:T.height(x,z),hd:Math.random()*6.28,fid,hp:22,at:(soldierSeq++)%3===0,walk:0,phase:Math.random()*6.28,tgt:null,tgtT:Math.random(),fireT:1+Math.random()*2,dead:false,deadT:0,hold:false,...o};infantry.push(e);return e;}
+function updateInfantry(dt){
+ const pv=player&&VS&&game.state==='playing'&&game.hull>0?player:null;
+ for(let i=infantry.length-1;i>=0;i--){
+  const e=infantry[i];
+  if(Math.hypot(e.x-cam.x,e.z-cam.z)>6000){infantry.splice(i,1);continue;}
+  if(e.dead){e.deadT+=dt;if(e.deadT>45)infantry.splice(i,1);continue;}
+  e.tgtT-=dt;
+  if(e.tgtT<=0){e.tgtT=1+Math.random();let best=null,bd=560;
+   for(const o of infantry)if(!o.dead&&atWar(e.fid,o.fid)){const d=Math.hypot(o.x-e.x,o.z-e.z);if(d<bd){bd=d;best=o;}}
+   for(const o of armour)if(!o.dead&&atWar(e.fid,o.fid)){const d=Math.hypot(o.x-e.x,o.z-e.z);if(d<bd){bd=d;best=o;}}
+   if(pv&&playerIsFoeOf(e.fid)){const d=Math.hypot(pv.x-e.x,pv.z-e.z);if(d<bd&&(VS.type!=='plane'||pv.y-e.y<300)){bd=d;best=pv;}}
+   e.tgt=best;}
+  const T0=e.tgt&&!e.tgt.dead?e.tgt:null;let moving=false;
+  if(T0){const dx=T0.x-e.x,dz=T0.z-e.z,D=Math.hypot(dx,dz);e.hd=headingOf(dx,dz);
+   if(!e.hold&&D>170){const nx=e.x+dx/D*2.6*dt,nz=e.z+dz/D*2.6*dt;if(T.height(nx,nz)>1){e.x=nx;e.z=nz;moving=true;}}
+   e.fireT-=dt;
+   if(e.fireT<=0&&e.at&&T0.hp0>100&&D<420){e.fireT=7+Math.random()*3;warShoot(e.fid,e.x,e.y+(e.fs?2.7:1.6),e.z,T0,240,70,.9,2,.02,playerIsFoeOf(e.fid));shellFx.push({kind:'smoke',x:e.x,y:e.y+1.6,z:e.z,age:0,life:1.5,size:2.5});}   // an anti-tank rocket
+   else if(e.fireT<=0&&D<(e.mg?700:520)){e.burst=(e.burst||0)+1;e.fireT=e.mg?(e.burst%14?.11:1.8+Math.random()):1.1+Math.random()*1.6;if(T0.walk!==undefined&&cwFar(e,T0))cwRifle(e,T0);else warShoot(e.fid,e.x,e.y+(e.fs?2.6:1.45),e.z,T0,e.mg?750:600,e.mg?5:4,e.mg?.36:.32,0,e.mg?.022:.014,playerIsFoeOf(e.fid));}
+  }else if(e.goal){const dx=e.goal[0]-e.x,dz=e.goal[1]-e.z,D=Math.hypot(dx,dz);if(D>2){e.hd=headingOf(dx,dz);e.x+=dx/D*Math.min(D,3.2*dt);e.z+=dz/D*Math.min(D,3.2*dt);moving=true;}}
+  e.walk+=((moving?1:0)-e.walk)*Math.min(1,dt*5);if(moving||e.y===undefined||!((frameNo+i)&15))e.y=Math.max(T.height(e.x,e.z),0);
+ }
+}
+function killSoldier(e,src){if(e.dead)return;e.dead=true;e.kb=src===undefined?'p':src;e.deadT=0;warLoss(e);if(src===undefined){game.score+=10;ladEv('infantry');if(typeof award==='function')award(6,FACTIONS[e.fid].tag+' soldier',{quiet:true});}}
+function emitInfantry(){
+ for(const e of infantry){if(Math.hypot(e.x-cam.x,e.z-cam.z)>UNIT_DRAW_R[UNIT.SOLDIER])continue;
+  if(e.dead)emit(UNIT.SOLDIER,e.x,e.y+.25,e.z,e.hd,1.45,0,e.phase,1);else emit(UNIT.SOLDIER,e.x,e.y,e.z,e.hd,0,e.walk,e.phase,1);}
+}
+// rounds and blasts against soldiers (called from hitWar / warAreaDamage)
+function hitInfantry(s,src){
+ for(const e of infantry){
+  if(e.dead||(src===undefined?!playerIsFoeOf(e.fid):!atWar(src,e.fid)))continue;
+  const dx=s.x-e.x,dz=s.z-e.z;if(dx*dx+dz*dz>2.6||s.y<e.y-.2||s.y>e.y+2.2)continue;
+  e.hp-=s.dmg;shellFx.push({kind:'puff',x:s.x,y:s.y,z:s.z,age:0,life:.2,size:.8});if(e.hp<=0)killSoldier(e,src);return true;
+ }
+ return false;
+}
+function blastInfantry(x,y,z,r,dmg,src){for(const e of infantry){if(e.dead)continue;if(src===undefined?!playerIsFoeOf(e.fid):!atWar(src,e.fid))continue;const d=Math.hypot(e.x-x,e.z-z);if(d<r*1.3&&y<e.y+r){e.hp-=dmg*(1-.6*d/(r*1.3));if(e.hp<=0)killSoldier(e,src);}}}
+
+// ---------- base defence: alarm, flak and defenders ----------
+// A base or town is on alert while an enemy is within reach: a power it is at war with (fighters, tanks, troops, warships), or you if it
+// is hostile to you. On alert its flak sites fire at enemy aircraft, its coastal gun (towns by the sea) fires at enemy ships, and it turns
+// out defenders who hold positions facing the threat. Thirty quiet seconds stand them down again.
+const alerts=new Map();
+function threatNear(x,z,fid,R){
+ let best=null,bd=R;const chk=(o,d)=>{if(d<bd){bd=d;best=o;}};
+ for(const a of air)if(!a.dead&&atWar(fid,a.fid))chk(a,Math.hypot(a.x-x,a.z-z));
+ for(const k of armour)if(!k.dead&&atWar(fid,k.fid))chk(k,Math.hypot(k.x-x,k.z-z));
+ for(const e of infantry)if(!e.dead&&atWar(fid,e.fid))chk(e,Math.hypot(e.x-x,e.z-z));
+ for(const f of foes)if(!f.dead&&atWar(fid,f.fid))chk(f,Math.hypot(f.x-x,f.z-z));
+ if(player&&game.state==='playing'&&game.hull>0&&facRel(FACTIONS[fid])<0)chk(player,Math.hypot(player.x-x,player.z-z));
+ return best;
+}
+function flak(fid,x,y,z,tg){
+ const err=25+Math.random()*90,a=Math.random()*6.28,b=(Math.random()-.5)*2,bx=tg.x+Math.cos(a)*err,by=tg.y+b*err*.5,bz=tg.z+Math.sin(a)*err;
+ shellFx.push({kind:'blast',x:bx,y:by,z:bz,age:0,life:.14,size:7},{kind:'smoke',x:bx,y:by,z:bz,age:.05,life:3.4,size:10});
+ shellFx.push({kind:'puff',x,y:y+2,z,age:0,life:.18,size:2.5});
+ if(err<45){if(tg===player){game.hull=Math.max(0,game.hull-.035*ladFoe().dmg);hitFlash=Math.max(hitFlash,.6);if(!game.warned.flak){game.warned.flak=1;toast('Flak! Stay low and fast over enemy bases, or knock out their guns',4500);}}
+  else if(tg.hp!==undefined){tg.hp-=45;if(tg.hp<=0)downAir(tg,fid);}}
+}
+function siteAlert(id,x,z,fid,R,dt,o){
+ let st=alerts.get(id);if(!st){st={on:false,calm:0,men:[],aaT:0,gunT:3};alerts.set(id,st);}
+ const th=threatNear(x,z,fid,R);
+ if(th){st.calm=0;if(!st.on){st.on=true;if(player&&Math.hypot(x-player.x,z-player.z)<5000)news(`${fTag(fid)} alarm at <b>${o.name}</b>`,9000);}}
+ else if(st.on){st.calm+=dt;if(st.calm>30){st.on=false;for(const m of st.men){const i=infantry.indexOf(m);if(i>=0&&!m.dead)infantry.splice(i,1);}st.men=[];}}
+ if(!st.on)return st;
+ // defenders: up to n riflemen on positions between the site and the threat
+ const live=st.men.filter(m=>!m.dead).length;
+ if(th&&live<o.men&&st.men.length<o.men*2){const a=Math.atan2(th.z-z,th.x-x)+(Math.random()-.5)*1.6,r=o.r*(.6+Math.random()*.4),px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+  if(T.height(px,pz)>1.5)st.men.push(addSoldier(x+(Math.random()-.5)*30,z+(Math.random()-.5)*30,fid,{hold:true,goal:[px,pz],home:id}));}
+ // flak
+ st.aaT-=dt;
+ if(o.aa&&o.aa.length&&st.aaT<=0){st.aaT=.45;let tg=null,bd=2600;
+  for(const a of air)if(!a.dead&&atWar(fid,a.fid)){const d=Math.hypot(a.x-x,a.z-z);if(d<bd){bd=d;tg=a;}}
+  if(player&&VS&&VS.type==='plane'&&!player.gnd&&facRel(FACTIONS[fid])<0){const d=Math.hypot(player.x-x,player.z-z);if(d<bd){bd=d;tg=player;}}
+  if(tg){const s=o.aa[Math.floor(Math.random()*o.aa.length)];flak(fid,s[0],s[1],s[2],tg);}}
+ return st;
+}
+function updateBaseDefence(dt){
+ for(const p of portNear){
+  if(Math.hypot(p.x-cam.x,p.z-cam.z)>4500)continue;
+  const S=portStructs.get(p.id),fid=portFaction(p).id;
+  const aa=S&&S.aa?S.aa.map(([u,v])=>[p.x+p.ux*u+p.vx*v,3.2,p.z+p.uz*u+p.vz*v]):null;
+  siteAlert(p.id,p.x-p.ux*150,p.z-p.uz*150,fid,2400,dt,{name:portName(p.id),men:10,r:200,aa});
+ }
+ for(const t of townNear){
+  const S=townStructs.get(t.id);if(!S||Math.hypot(t.x-cam.x,t.z-cam.z)>4000)continue;
+  const fid=t.fac.id,st=siteAlert(t.id,t.x,t.z,fid,1600,dt,{name:'the town of '+terrName({i:t.ci,j:t.cj}).split(' ')[0],men:t.big?8:5,r:t.R*.8,aa:null});
+  // the coastal gun of a naval outpost fires on enemy ships
+  const B=S.mil&&S.mil.batt;
+  if(B&&st.on){st.gunT-=dt;let tg=null,bd=2000;for(const f of foes)if(!f.dead&&atWar(fid,f.fid)){const d=Math.hypot(f.x-B.x,f.z-B.z);if(d<bd){bd=d;tg=f;}}
+   if(player&&VS&&VS.type==='ship'&&facRel(FACTIONS[fid])<0){const d=Math.hypot(player.x-B.x,player.z-B.z);if(d<bd){bd=d;tg=player;}}
+   B.tg=tg;if(tg&&st.gunT<=0){st.gunT=6+Math.random()*3;B.fired=true;warShoot(fid,B.x,B.y+6,B.z,tg,320,55,1.5,9.81,.02,facRel(FACTIONS[fid])<0);shellFx.push({kind:'puff',x:B.x,y:B.y+6,z:B.z,age:0,life:.4,size:8});}}
+  else if(B)B.tg=null;
+ }
+}
+const isAlert=id=>{const s=alerts.get(id);return !!(s&&s.on);};
+
+// ---------- towns: garrison life, moored patrol boats and the outpost gun ----------
+function updateTownLife(t,dt){
+ for(const tw of townNear){
+  const S=townStructs.get(tw.id);if(!S||!S.mil)continue;const M=S.mil,fid=tw.fac.id,D=Math.hypot(tw.x-cam.x,tw.z-cam.z);if(D>3000)continue;
+  for(const b of M.boats){const rp=ridePose(b.x,b.z,b.hd,t,22);emit(UNIT.BOATAI,b.x,rp.y+.2,b.z,b.hd,rp.pitch*.6,rp.roll*.6,fid+1,1);}
+  if(M.batt){const B=M.batt,V=battPose(tw.id+':g',B.tg?headingOf(B.tg.x-B.x,B.tg.z-B.z):B.hd+.5*Math.sin(t*.08),B.tg?clamp(ballistic(320,Math.hypot(B.tg.x-B.x,B.tg.z-B.z),-B.y)||.05,.02,.5):.05,dt||1/60,B.tg?.5:.12);
+   if(B.fired){V.rec=1;B.fired=false;}const c=Math.cos(V.aim),s=-Math.sin(V.aim),rb=V.rec*V.rec*1.3;
+   emit(UNIT.BATT,B.x,B.y,B.z,B.hd,0,0,fid+1,1);emit(UNIT.BATT_TUR,B.x,B.y+3.4,B.z,V.aim,0,0,fid+1,1);emit(UNIT.BATT_GUN,B.x+c*(2.6-rb),B.y+5.9,B.z+s*(2.6-rb),V.aim,V.el,0,fid+1,1);}
+  if(!opts.life||isAlert(tw.id)||D>1300)continue;
+  if(M.post){for(const sg of [-1,1]){const c=(t*.8+sg*2.5)%14,f=c<7?c/7:2-c/7,a=t*0+sg,px=M.post.x+Math.cos(a)*(4+f*6),pz=M.post.z+Math.sin(a)*(4+f*6);emit(UNIT.SOLDIER,px,Math.max(T.height(px,pz),0),pz,headingOf(Math.cos(a)*(c<7?1:-1),Math.sin(a)*(c<7?1:-1)),0,1,sg*2,1);}}
+  if(M.tower)emit(UNIT.SOLDIER,M.tower.x,M.tower.y,M.tower.z,t*.2,0,0,1,1);
+  // a patrol pair walking the main street
+  {const len=tw.R*1.6,d=(t*1.3+tw.ci*37)%(2*len),f=d<len?d:2*len-d,u=-len/2+f,dir=d<len?1:-1;
+   for(const sg of [-1,1]){const x=tw.x+(S.ux*u+S.vx*sg*1.6),z=tw.z+(S.uz*u+S.vz*sg*1.6);emit(UNIT.SOLDIER,x,Math.max(T.height(x,z),0),z,headingOf(S.ux*dir,S.uz*dir),0,1,sg+1,1);}}
+ }
+}
+
+// ---------- supply lines: convoys are real targets ----------
+// Road convoys carry a power's supplies. Major supply lines (the roads between bases) run long convoys - a scout jeep, an armoured escort,
+// a column of trucks and a rearguard; the town roads see a truck or two. A convoy vehicle can be destroyed (it burns where it stopped).
+// Every supply vehicle a power loses weakens its next battles a little (see endBattle); it recovers over time.
+const convoyLive=[],convoyDead=new Set(),wrecks=[],supplyHit=[0,0,0,0];
+function hitConvoy(s,src){
+ for(const c of convoyLive){
+  const dx=s.x-c.x,dz=s.z-c.z;if(dx*dx+dz*dz>20||s.y>c.y+4.5||s.y<c.y-1)continue;
+  if(src!==undefined&&!atWar(src,c.fid))continue;
+  killConvoy(c,src);shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:8});return true;
+ }
+ return false;
+}
+function blastConvoy(x,y,z,r,src){for(const c of convoyLive){if(convoyDead.has(c.key))continue;if(Math.hypot(c.x-x,c.z-z)<r*.8+3&&y<c.y+r)killConvoy(c,src);}}
+function killConvoy(c,src){
+ if(convoyDead.has(c.key))return;convoyDead.add(c.key);if(convoyDead.size>4000)convoyDead.clear();
+ wrecks.push({x:c.x,y:c.y,z:c.z,hd:c.hd,kind:c.kind,t:0});supplyHit[c.fid]=Math.min(12,supplyHit[c.fid]+1);
+ for(let i=0;i<3;i++)shellFx.push({kind:'blast',x:c.x+(Math.random()-.5)*4,y:c.y+2+Math.random()*2,z:c.z+(Math.random()-.5)*4,age:-i*.12,life:.8,size:8+Math.random()*5});
+ if(src===undefined){
+  if(facRel(FACTIONS[c.fid])<0){game.score+=40;ladEv('armour');mmoTre(20);award(30,FACTIONS[c.fid].tag+' supply vehicle destroyed',{rep:gladRep(c.fid,2)});if(supplyHit[c.fid]%3===1)news(`${fTag(c.fid)} supply line hit - their next battles are weaker`,12000);}
+  else{addRep(c.fid,-25,'attacked a convoy');toast('That was a '+FACTIONS[c.fid].name+' convoy!',3500);}
+ }
+}
+function updateWrecks(dt){
+ for(let i=wrecks.length-1;i>=0;i--){const w=wrecks[i];w.t+=dt;if(w.t>90){wrecks.splice(i,1);continue;}
+  if(Math.hypot(w.x-cam.x,w.z-cam.z)>UNIT_DRAW_R[UNIT.TRUCK])continue;
+  emit(w.kind,w.x,w.y-.3,w.z,w.hd,.06,0,0,1);
+  if(w.t<50&&Math.random()<dt*5)shellFx.push({kind:'smoke',x:w.x,y:w.y+2,z:w.z,age:0,life:4,size:5});}
+}
+function updateWarGround(t,dt){
+ if(game.state==='menu'||game.state==='garage'){infantry.length=0;alerts.clear();}
+ else if(dt>0){updateInfantry(dt);updateBaseDefence(dt);for(let i=0;i<5;i++)supplyHit[i]=Math.max(0,(supplyHit[i]||0)-dt/240);}
+ emitInfantry();updateTownLife(t,dt);updateWrecks(dt);
+}
+
+window.__v16={infantry,alerts,convoyLive,roadCheckpoints,wrecks,supplyHit,addSoldier,hitConvoy,get townNear(){return townNear;}};

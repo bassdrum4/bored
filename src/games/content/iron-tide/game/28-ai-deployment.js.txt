@@ -1,0 +1,261 @@
+// ---------- v2.7 AI tank turrets that turn, and AI pilots so the war is never empty ----------
+// TURRETS: the AI tank mesh is split in two: the hull (UNIT.TANKAI) and the turret with its gun (UNIT.TANKTUR, turned about its own pivot).
+//   emit() draws the turret with every AI tank; tankTurHd (set just before an emit) is the way it points - at the target for war tanks.
+// AI PILOTS: named computer pilots (call sign + "AI") of both blocs keep the area round you busy: warships at sea, tanks on land, fighters
+//   in the air, matched to what you are driving. Friendly ones fight beside you and talk on the radio; enemy ones hunt you. Fewer spawn
+//   when real pilots are online. They are ordinary war units (foes / armour / air) carrying .bot = {cs}.
+UNIT.TANKTUR=unitList.length;unitList.push([]);UNIT_DRAW_R.push(UNIT_DRAW_R[UNIT.TANKAI]);
+let tankTurHd=null,tankPivot=[0,0];
+(function(){
+ const tk=defaultSpec('tank');tk.p.paint=2;const M=scaleMesh(tankMesh(tk),TANK_K*1.8);   // v4.9 the same mid-war size as the hit box
+ const tur=new Set(),flash=new Set();
+ M.parts.forEach((d,i)=>{const id=i+1;if(d.kind==='turret'||(d.parent&&tur.has(d.parent)))tur.add(id);if(d.kind==='flash')flash.add(id);});
+ const tp=M.parts.findIndex(d=>d.kind==='turret');const pv=tp>=0?M.parts[tp].pivot:[0,0,0];tankPivot=[pv[0],pv[2]];
+ const H=mesh(),Tm=mesh(),hg=new Map(),tg=new Map(),AH=[],AT=[];
+ M.parts.forEach((d,i)=>{const id=i+1;if(tur.has(id)||flash.has(id)){if(d.kind==='barrel'||d.kind==='flash'){AT.push(d);tg.set(id,AT.length);}}
+  else if(d.kind==='wheel'||d.kind==='tread'){AH.push(d);hg.set(id,AH.length);}});
+ for(let v=0;v<M.G.length;v+=3){const g=M.G[v],onT=tur.has(g)||flash.has(g),O=onT?Tm:H,dx=onT?pv[0]:0,dz=onT?pv[2]:0,gi=onT?(tg.get(g)||0):(hg.get(g)||0);
+  for(let k=v;k<v+3;k++){O.P.push(M.P[k*3]-dx,M.P[k*3+1],M.P[k*3+2]-dz);O.N.push(M.N[k*3],M.N[k*3+1],M.N[k*3+2]);O.C.push(M.C[k*4],M.C[k*4+1],M.C[k*4+2],M.C[k*4+3]);O.G.push(gi);}}
+ H.parts=AH;Tm.parts=AT;AI_U={H:aiPartU(AH,0,0),T:aiPartU(AT,pv[0],pv[2])};
+ if(Tm.P.length){unitMeshSrc[UNIT.TANKAI]=H;unitMesh[UNIT.TANKAI]=uploadUnitMesh(H);bindUnitVAO(UNIT.TANKAI);addUnitKind(Tm);extraDrawKinds.push(UNIT.TANKTUR);}
+ else addUnitKind(mesh());
+})();
+// ---------- v6.4 AI tanks and aircraft are players in tech-tree vehicles (every tree, TT1 and TT2) ----------
+// An AI tank drives a real Service Tree tank (a TT2 hover tank when you are in TT2) within a tier of yours: its own hull and a turret that
+// turns onto its target, with that tank's health. An AI aircraft flies a real Service Tree aircraft. Up close they are drawn with the real
+// model; far away (where the detail cannot be seen) the light stand-ins are used, so a big battle stays smooth.
+const AI_VEH=new Map(),AI_REF={};
+function aiNode(dom){
+ const tt2=!!(VS&&VS.tt2),pt=vehicle?(VS&&VS.tt2&&NODE.has(VS.tt2)?NODE.get(VS.tt2).t:specTier(vehicle)):1;
+ const pool=TREE[dom].filter(n=>!!n.tt2===tt2&&!n.custom&&Math.abs(n.t-pt)<=1&&(n.t<7||pt>=7));
+ return pool.length?pool[Math.floor(Math.random()*pool.length)]:null;
+}
+function aiRefHp(t){if(!AI_REF[t]){const n=TREE[DOM_OF[t]].find(q=>q.t===1&&!q.tt2);AI_REF[t]=n?vehicleStats(nodeSpec(n)).hp:1;}return AI_REF[t];}
+function aiTankKinds(id){
+ let K=AI_VEH.get(id);if(K!==undefined)return K;K=null;
+ try{
+  const M=MESHES.tank(nodeSpec(NODE.get(id))),tur=new Set(),flash=new Set();
+  M.parts.forEach((d,i)=>{const g=i+1;if(d.kind==='turret'||(d.parent&&tur.has(d.parent)))tur.add(g);if(d.kind==='flash')flash.add(g);});
+  const tp=M.parts.findIndex(d=>d.kind==='turret'),pv=tp>=0?M.parts[tp].pivot:[0,0,0];
+  const H=mesh(),Tm=mesh(),hg=new Map(),tg=new Map(),AH=[],AT=[];
+  M.parts.forEach((d,i)=>{const g=i+1;if(tur.has(g)||flash.has(g)){if(d.kind==='barrel'){AT.push(d);tg.set(g,AT.length);}}else if(d.kind==='wheel'||d.kind==='tread'){AH.push(d);hg.set(g,AH.length);}});
+  for(let v=0;v<M.G.length;v+=3){const g=M.G[v];if(flash.has(g))continue;const onT=tur.has(g),O=onT?Tm:H,dx=onT?pv[0]:0,dz=onT?pv[2]:0,gi=onT?(tg.get(g)||0):(hg.get(g)||0);
+   for(let q=v;q<v+3;q++){O.P.push(M.P[q*3]-dx,M.P[q*3+1],M.P[q*3+2]-dz);O.N.push(M.N[q*3],M.N[q*3+1],M.N[q*3+2]);O.C.push(M.C[q*4],M.C[q*4+1],M.C[q*4+2],M.C[q*4+3]);O.G.push(gi);}}
+  H.parts=AH;Tm.parts=AT;
+  const reg=(Mx,u)=>{const k0=unitList.length;unitList.push([]);const k=addUnitKind(Mx);if(k!==k0)throw 0;UNIT_DRAW_R[k]=1300;unitFlags[k]={rad:12,roll:0,det:1,lod:-1,lodD:0};KIND_AIU.set(k,u);extraDrawKinds.push(k);if(solidKinds)solidKinds.splice(solidKinds.length-lodKinds.length,0,k);return k;};
+  const kh=reg(H,aiPartU(AH,0,0)),kt=Tm.P.length?reg(Tm,aiPartU(AT,pv[0],pv[2])):-1;
+  K={hull:kh,tur:kt,pv:[pv[0],pv[2]]};
+ }catch(e){K=null;}
+ AI_VEH.set(id,K);return K;
+}
+function aiPlaneKind(id){
+ const key='P'+id;let k=AI_VEH.get(key);if(k!==undefined)return k;k=null;
+ try{const M=MESHES.plane(nodeSpec(NODE.get(id))),F=mesh();const drop=new Set(M.parts.map((d,i)=>d.kind==='flash'||d.kind==='ab'?i+1:0).filter(Boolean));
+  for(let v=0;v<M.G.length;v+=3){if(drop.has(M.G[v]))continue;for(let q=v;q<v+3;q++){F.P.push(M.P[q*3],M.P[q*3+1],M.P[q*3+2]);F.N.push(M.N[q*3],M.N[q*3+1],M.N[q*3+2]);F.C.push(M.C[q*4],M.C[q*4+1],M.C[q*4+2],M.C[q*4+3]);F.G.push(0);}}
+  const k0=unitList.length;unitList.push([]);k=addUnitKind(F);if(k!==k0)throw 0;UNIT_DRAW_R[k]=2600;unitFlags[k]={rad:30,roll:0,det:1,lod:-1,lodD:0};extraDrawKinds.push(k);if(solidKinds)solidKinds.splice(solidKinds.length-lodKinds.length,0,k);}
+ catch(e){k=null;}
+ AI_VEH.set(key,k);return k;
+}
+// the first time an AI unit is seen it is given its vehicle (and that vehicle's health, scaled from the tier 1 one it used to have)
+function aiCrew(u,type){
+ if(u.node!==undefined)return;u.node=null;if(u.bot===undefined&&u.wing)return;
+ const n=aiNode(DOM_OF[type]);if(!n)return;u.node=n.id;u.vname=n.name;
+ const st=vehicleStats(nodeSpec(n)),k=st.hp/aiRefHp(type);if(u.hp0){u.hp*=k;u.hp0*=k;}
+}
+function emitAITank(k,walk){
+ const K=k.node&&aiTankKinds(k.node);if(!K)return false;
+ const x=k.x,y=k.y+(k.dead?-.5:.05),z=k.z,hd=k.hd,pitch=k.pitch+(k.dead?.08:0),ph=k.fid+1;
+ unitList[K.hull].push(x-cam.x,y,z-cam.z,hd,pitch,walk,ph,1);
+ if(K.tur>=0){const c=Math.cos(hd),s=Math.sin(hd),th=k.dead?hd+.6:(k.th??hd);unitList[K.tur].push(x+c*K.pv[0]+s*K.pv[1]-cam.x,y,z-s*K.pv[0]+c*K.pv[1]-cam.z,th,pitch,tankTurRec||0,ph,1);}
+ return true;
+}
+function emitTankTurret(x,y,z,hd,pitch,phase,scale){
+ {const F=kindFlags(UNIT.TANKAI),dx=x-cam.x,dz=z-cam.z;if(F.lod>=0&&dx*dx+dz*dz>(F.lodD*(opts.detail||1))**2)return;}   // far tanks are the low-detail stand-in, turret included
+ const c=Math.cos(hd),s=Math.sin(hd),sc=scale||1,px=tankPivot[0]*sc,pz=tankPivot[1]*sc,th=tankTurHd===null?hd:tankTurHd;
+ unitList[UNIT.TANKTUR].push(x+c*px+s*pz-cam.x,y,z-s*px+c*pz-cam.z,th,pitch,tankTurRec,phase,sc);
+}
+// ---- AI pilots ----
+const BOT_WORDS=['VIPER','HAWK','WOLF','RAVEN','COBRA','LANCER','SABRE','GHOST','ROOK','TALON','BISON','HUNTER','JACKAL','MAKO','ORCA','PIKE','ARROW','FALCON','STORM','ANVIL'];
+let botT=2,botChatT=25,botSeq=1;
+function botName(){botSeq++;return BOT_WORDS[Math.floor(Math.random()*BOT_WORDS.length)]+'-'+(10+Math.floor(Math.random()*89));}
+function allBots(){const o=[];for(const f of foes)if(f.bot&&!f.dead)o.push({u:f,t:'ship',x:f.x,z:f.z,y:f.y,fid:f.fid});for(const k of armour)if(k.bot&&!k.dead)o.push({u:k,t:'tank',x:k.x,z:k.z,y:k.y,fid:k.fid});for(const a of air)if(a.bot&&!a.dead)o.push({u:a,t:'plane',x:a.x,z:a.z,y:a.y,fid:a.fid});return o;}
+function botTick(dt){
+ if(!player||!VS||game.state!=='playing'||tut.on)return;
+ botT-=dt;if(botT>0)return;botT=4;
+ const real=[...MMO.remotes.values()].filter(r=>r.p.vt).length,bots=allBots().filter(b=>Math.hypot(b.x-player.x,b.z-player.z)<9000);
+ const wantF=Math.max(0,4-real*2),wantE=Math.max(0,Math.min(4,ladFoe().cap+1)-real);
+ const nF=bots.filter(b=>sameBloc(b.fid,PF)).length,nE=bots.length-nF;
+ if(CW.on){}else if(nF<wantF)spawnBot(true);else if(nE<wantE)spawnBot(false);
+ // give idle bots somewhere to go: toward the nearest enemy they know of, or a point near you
+ for(const b of bots){const u=b.u;if(!u.wpT||u.wpT<performance.now()){u.wpT=performance.now()+20000+Math.random()*20000;const a=Math.random()*6.28,r=600+Math.random()*1800;u.wp=[player.x+Math.cos(a)*r,player.z+Math.sin(a)*r];}}
+}
+function spawnBot(friendly){
+ const fids=FACTIONS.filter(F=>friendly?sameBloc(F.id,PF):!sameBloc(F.id,PF)).map(F=>F.id),fid=fids[Math.floor(Math.random()*fids.length)];
+ const r=Math.random(),want=r<.6?VS.type:r<.8?'plane':(T.height(player.x,player.z)<0?'ship':'tank');
+ const a=Math.random()*6.28,R=friendly?1200+Math.random()*1500:3500+Math.random()*2000,cx=player.x+Math.cos(a)*R,cz=player.z+Math.sin(a)*R,cs=botName();
+ let ok=false;
+ if(want==='ship'){const q=seaSpot(cx,cz,1200);if(q){const f=addFoe(q[0],q[1],Math.random()*6.28,fid);f.bot={cs};f.v=f.K.speed*.6;ok=true;}}
+ else if(want==='tank'){const q=landSpot(cx,cz,500);if(q){addArmourAt(q[0],q[1],fid,{hd:Math.random()*6.28,bot:{cs},friendly});ok=true;}}
+ else{air.push({x:cx,z:cz,y:Math.max(T.height(cx,cz),0)+400+Math.random()*300,hd:Math.random()*6.28,pitch:0,roll:0,v:110+Math.random()*20,fid,hp:180,bot:{cs},tgt:null,tgtT:0,fireT:0,burst:0,breakT:0,dead:false,fall:0,ang:Math.random()*6});ok=true;}
+ if(false)radioAdd(cs+' (AI)',['On station, joining you.','Moving up - who needs help?','Checking in. Weapons hot.','Coming to your position.'][Math.floor(Math.random()*4)],fid,false,false);
+}
+// a few lines of radio from the friendly AI, about what is actually around
+function botChatter(dt){
+ if(!player||game.state!=='playing')return;botChatT-=dt;if(botChatT>0)return;botChatT=30+Math.random()*35;
+ const fr=allBots().filter(b=>sameBloc(b.fid,PF)&&Math.hypot(b.x-player.x,b.z-player.z)<7000);if(!fr.length)return;
+ const b=fr[Math.floor(Math.random()*fr.length)],cs=b.u.bot.cs;
+ const en=contacts.length?contacts[Math.floor(Math.random()*Math.min(3,contacts.length))]:null;
+ const brg=en?Math.round(((Math.atan2(en.x-player.x,-(en.z-player.z))*57.3)+360)%360):0;
+ const lines=[en?`Contact: ${en.label.toLowerCase()} ${fmtD(en.d)} out, bearing ${String(brg).padStart(3,'0')}.`:null,
+  `Pushing toward ${terrName(facNearest(b.x,b.z))}. Cover me.`,
+  en?`Engaging the ${en.label.toLowerCase()} - anyone close, help out.`:'Sector quiet here. Moving on.',
+  'Watch the skies, their fighters are about.','Front line is holding. Keep the pressure on.'].filter(Boolean);
+ /* v3.4: AI pilots no longer chat on the radio */
+}
+// call-sign tags over friendly AI pilots (same pool as the human pilots' tags)
+function drawBotTags(n0){
+ let n=n0;if(game.state!=='playing'||camMode!=='ship'||!player)return n;
+ for(const b of allBots()){if(!sameBloc(b.fid,PF))continue;const D=Math.hypot(b.x-player.x,b.z-player.z);if(D>5000)continue;
+  const s=toScreen(b.x,b.y+(b.t==='ship'?18:b.t==='tank'?6:4),b.z);if(!s)continue;
+  let el=tagEls[n];if(!el){el=document.createElement('div');el.style.cssText='position:absolute;left:0;top:0;pointer-events:none;font:600 11px system-ui;letter-spacing:.08em;text-shadow:0 1px 2px #000;white-space:nowrap;z-index:5';ui.appendChild(el);tagEls.push(el);}
+  el.style.display='block';el.style.color=FACTIONS[b.fid].css;el.style.opacity=.85;el.style.transform=`translate(${Math.round(s[0])}px,${Math.round(s[1])}px) translate(-50%,-120%)`;
+  const t=b.u.bot.cs+' · AI · '+fmtD(D);if(el.textContent!==t)el.textContent=t;n++;}
+ return n;
+}
+window.__bots={allBots,spawnBot};
+
+
+// ---------- v2.8 deployment rides and real shells ----------
+// Deploying to a front is a ride in, not a teleport:
+//   TANK   rides in the hold of a big four-engined transport (C-130 style, the TRANSPORT model at 1.35x) from 5 km behind the line; over the
+//          drop zone (or on SPACE) it rolls out of the ramp and comes down under a cargo parachute.
+//   PLANE  takes off from the airfield (harbour runway) of your side nearest that front.
+//   SHIP   is carried in the stern well dock of the MOTHERSHIP - a 340 m wave-piercing carrier, dark hull, cyan light strips - which runs in
+//          at 50 m/s and floods its dock to launch you (on arrival or SPACE), then turns away and leaves.
+// While a ride runs, rideStep() owns the player (stepPlayer defers to it), the camera pulls back, and the HUD shows the distance to go.
+// SHELLS: every shell in flight is drawn as a real projectile (UNIT.PROJ: boat-tailed body, copper driving band, ogive nose, glowing
+//   tracer base), sized by calibre and drawn a little larger with distance so it stays visible; the old glow stays as a short tracer.
+UNIT.MOTHER=unitList.length;UNIT.PROJ=UNIT.MOTHER+1;unitList.push([],[]);UNIT_DRAW_R.push(22000,4000);
+(function(){
+ const M=mesh(),hull=[.16,.18,.21],deck=[.11,.12,.14],dark=[.06,.07,.08],glow=[.35,.95,1],trim=[.30,.33,.37],glass=[.05,.2,.28];
+ const S=[[-170,25,27,13,-9],[-120,28,30,13,-11],[-40,30,31,13.5,-12],[40,29,30.5,14,-12],[100,22,26,15,-11],[140,12,18,16.5,-8],[172,1,3,18,-3]];
+ const dY=shipHull(M,S,{top:hull,under:[.10,.11,.13],deck,bw:.3,n:24});
+ // the flight deck and hangar over the after two thirds, open at the stern for the well dock
+ prism(M,octo(-40,0,240,54,10),dY(-40),dY(-40)+12,hull,0,.98);
+ box(M,-160,dY(-160)-12,0,26,22,44,dark);                                 // the well dock mouth
+ box(M,-150,dY(-150)+11.5,0,10,.6,46,glow);                                // dock lights over the mouth
+ for(const sg of [-1,1]){box(M,-40,dY(-40)+6,sg*27.4,236,.5,.3,glow);box(M,30,dY(30)-2,sg*30.6,250,.35,.3,glow);}   // light strips along both sides
+ for(let x=-150;x<=80;x+=28)box(M,x,dY(-40)+12.05,0,14,.06,1.2,[.5,.55,.6]);     // flight deck centre-line markings
+ // the angular island: a raked tower with a glass band and twin sensor masts
+ prism(M,octo(55,-14,62,20,8),dY(55)+12,dY(55)+30,trim,0,.86);
+ prism(M,octo(58,-14,44,15,6),dY(55)+30,dY(55)+40,trim,0,.8);
+ box(M,58,dY(55)+33,-14,40,2.2,15.6,glass);
+ for(const z of [-20,-8]){cylY(M,52,dY(55)+40,z,.7,22,6,trim);box(M,52,dY(55)+56,z,1,1,7,glow);}
+ // a bow wedge and forward weapon blisters
+ prism(M,octo(130,0,50,20,8),dY(130),dY(130)+6,hull,0,.7);
+ for(const z of [-9,9]){cylY(M,120,dY(120)+6,z,3.4,2.4,10,trim);cylX(M,121,dY(120)+7.6,z,9,.5,6,dark);}
+ addUnitKind(M);
+ // v4.2 a shell, drawn properly: tracer glow out of the base, boat tail, two copper driving bands with a groove, a long olive body with
+ // a yellow high-explosive band, the bourrelet, and a curved ogive nose with its fuze. 1 unit ~ a 1 m body at scale 1
+ const P=mesh(),steel=[.44,.45,.43],olive=[.38,.41,.24],copper=[.78,.45,.22],yel=[.9,.74,.16],tr=[1,.78,.38],R0=.2;
+ cyl(P,[-1.15,0,0],[-.6,0,0],.0,.13,10,[1,.62,.25],7,false);cyl(P,[-.6,0,0],[-.52,0,0],.13,.15,10,tr,7,true);      // the tracer burning out of the base
+ cyl(P,[-.52,0,0],[-.32,0,0],.15,R0,14,steel,0,false);                                                              // boat tail
+ cylX(P,-.32,0,0,.06,R0*1.06,14,copper);cylX(P,-.26,0,0,.03,R0*.98,14,[.3,.2,.12]);cylX(P,-.23,0,0,.06,R0*1.06,14,copper);   // driving bands
+ cylX(P,-.17,0,0,.47,R0,14,olive);cylX(P,.3,0,0,.07,R0*1.01,14,yel);cylX(P,.37,0,0,.2,R0,14,olive);                  // body and its band
+ cylX(P,.57,0,0,.05,R0*1.03,14,steel);                                                                               // bourrelet
+ const og=[[.62,1],[.72,.96],[.82,.87],[.91,.73],[.99,.55],[1.06,.34],[1.1,.2]];
+ for(let i=0;i<og.length-1;i++)cyl(P,[og[i][0],0,0],[og[i+1][0],0,0],R0*og[i][1],R0*og[i+1][1],14,i<2?olive:steel,0,false);   // curved ogive nose
+ cyl(P,[1.1,0,0],[1.16,0,0],R0*.2,R0*.08,8,[.7,.62,.3],0,true);                                                      // fuze
+ addUnitKind(P);
+ // v3.7 a tracer streak: one smooth glowing taper along the line of flight, in place of a string of separate glow beads
+ UNIT.STREAK=unitList.length;unitList.push([]);UNIT_DRAW_R.push(9000);
+ const Q=mesh();cyl(Q,[-30,0,0],[-6,0,0],.02,.16,6,[1,.62,.25],7,false);cyl(Q,[-6,0,0],[0,0,0],.16,.26,6,[1,.86,.5],7,false);addUnitKind(Q);
+ extraDrawKinds.push(UNIT.MOTHER,UNIT.PROJ,UNIT.STREAK);
+})();
+// ---- rides ----
+var ride=null;
+const RIDE_PLANE_K=1.15;
+function waterFrac(ax,az,bx,bz){const L=Math.hypot(bx-ax,bz-az),n=Math.ceil(L/120);let w=0;for(let k=0;k<=n;k++){const t=k/n*(1-Math.min(.5,250/L));if(T.height(ax+(bx-ax)*t,az+(bz-az)*t)<-5)w++;}return w/(n+1);}   // the last 250 m may be shallow
+const waterLine=(ax,az,bx,bz)=>waterFrac(ax,az,bx,bz)>=1;
+// a tank's ride: from 5 km behind the drop zone, inbound at 110 m/s
+function startAirRide(px,pz,nx,nz){
+ const sx=px+nx*5000,sz=pz+nz*5000,hd=headingOf(px-sx,pz-sz);
+ ride={kind:'air',x:sx,z:sz,y:Math.max(T.height(sx,sz),T.height(px,pz),0)+260,hd,v:110,tx:px,tz:pz,phase:'fly',t:0,dist0:orbit.dist};
+ orbit.dist=Math.max(orbit.dist,95);rideHold();
+ toast('Aboard the transport. You drop over the front - or press SPACE to jump now.',5000);
+}
+// a ship's ride: in the mothership's well dock, on a clear line of water ending off the front
+function startSeaRide(px,pz,nx,nz){
+ let s=null;
+ for(const back of [3500,2600,1800,1200,800])for(const sw of [0,.4,-.4,.8,-.8,1.2,-1.2,1.6,-1.6,2.2,-2.2,3.14]){const c=Math.cos(sw),sn=Math.sin(sw),dx=nx*c-nz*sn,dz=nx*sn+nz*c,sx=px+dx*back,sz=pz+dz*back;
+  if(!s&&T.height(sx,sz)<-15&&waterLine(sx,sz,px,pz))s=[sx,sz];}
+ if(!s){let bf=.6;for(const back of [1500,1000,700])for(let a=0;a<6.28;a+=.4){const sx=px+Math.cos(a)*back,sz=pz+Math.sin(a)*back;if(T.height(sx,sz)>-15)continue;const f=waterFrac(sx,sz,px,pz);if(f>bf){bf=f;s=[sx,sz];}}}   // a short run in, mostly over water
+ if(!s)return false;
+ const k=Math.max(1,(VS.length+90)/260);
+ ride={kind:'sea',x:s[0],z:s[1],y:0,hd:headingOf(px-s[0],pz-s[1]),v:50,tx:px,tz:pz,phase:'fly',t:0,k,dist0:orbit.dist};
+ orbit.dist=Math.max(orbit.dist,420*k);rideHold();
+ toast('Aboard the mothership, in the well dock. You launch off the front - or press SPACE to launch now.',5500);
+ return true;
+}
+function rideHold(){player.v=0;helm.throttle=0;game.port=null;}
+function rideRelease(){
+ if(!ride)return;
+ const c=Math.cos(ride.hd),s=-Math.sin(ride.hd);
+ if(ride.kind==='air'){player.gnd=false;ride.phase='fall';ride.fx=player.x;ride.fz=player.z;ride.vy=-2;ride.vh=ride.v*.4;ride.chute=0;ride.ft=0;toast('Tank away - parachute deploying',2500);}
+ else{ride.phase='leave';player.x=ride.x-c*(170*ride.k+VS.length*.55);player.z=ride.z-s*(170*ride.k+VS.length*.55);player.hd=ride.hd;player.v=Math.min(VS.cruise||14,16);helm.throttle=.75;
+  orbit.dist=ride.dist0;toast('Launched from the mothership. She turns for home - the front is yours.',4000);}
+}
+// runs instead of the player's physics while a ride is on. Returns true while it owns the player.
+function rideStep(dt){
+ const R=ride;if(!R)return false;
+ R.t+=dt;const c=Math.cos(R.hd),s=-Math.sin(R.hd);
+ if(R.phase==='fly'||R.phase==='leave'||R.phase==='fall'){                          // the carrier itself keeps moving
+  if(R.phase==='leave'||R.phase==='fall'){R.lt=(R.lt||0)+dt;if(R.lt>3)R.hd+=dt*.08;}
+  R.x+=Math.cos(R.hd)*R.v*dt;R.z-=Math.sin(R.hd)*R.v*dt;
+  if(R.kind==='air'){const fl=Math.max(T.height(R.x,R.z),0)+(R.phase==='fly'?240:520);R.y+=clamp(fl-R.y,-15,15)*dt;}
+ }
+ if(R.phase==='fly'){
+  const D=Math.hypot(R.tx-R.x,R.tz-R.z);
+  if(R.kind==='air'){player.x=R.x;player.z=R.z;player.y=R.y-3;player.hd=R.hd;player.pitch=0;player.roll=0;}
+  else{player.x=R.x-c*(150*R.k-VS.length*.5);player.z=R.z-s*(150*R.k-VS.length*.5);player.y=0;player.hd=R.hd;player.pitch=0;player.roll=0;}
+  player.v=R.v;
+  if(D<140)rideRelease();
+  return true;
+ }
+ if(R.phase==='fall'){
+  R.ft+=dt;if(R.ft>1.2)R.chute=Math.min(1,R.chute+dt*.9);
+  R.vy+=(-9.81+(R.chute?(-R.vy-12)*2.4*R.chute+9.81*R.chute:0))*dt;   // ~12 m/s under the canopyR.vh*=Math.exp(-(.3+R.chute)*dt);
+  R.fx+=c*R.vh*dt;R.fz+=s*R.vh*dt;
+  player.x=R.fx;player.z=R.fz;player.y+=R.vy*dt;player.hd=R.hd;player.v=0;
+  const gh=Math.max(T.height(player.x,player.z),0);
+  if(player.y<=gh+.3){player.y=gh;player.gnd=true;groundPose(player,1);orbit.dist=R.dist0;
+   for(let k=0;k<6;k++)shellFx.push({kind:'dust',x:player.x+(Math.random()-.5)*10,y:gh,z:player.z+(Math.random()-.5)*10,age:0,life:2.2,size:10});
+   R.phase='done';R.doneT=0;toast('Down safe. Tank, roll out!',2500);return false;}
+  return true;
+ }
+ // after the drop or the launch the carrier flies or sails on for a while, then is gone
+ R.doneT=(R.doneT||0)+dt;if(R.doneT>40||Math.hypot(R.x-player.x,R.z-player.z)>15000)ride=null;
+ return false;
+}
+function emitRide(){
+ const R=ride;if(!R)return;
+ if(R.kind==='air'){emit(UNIT.TRANSPORT,R.x,R.y,R.z,R.hd,0,0,PF+1,RIDE_PLANE_K);
+  if(R.phase==='fall'&&R.chute>0)emit(UNIT.CHUTE,player.x,player.y,player.z,R.hd+R.t*.2,Math.sin(R.t*1.3)*.05,0,0,R.chute*1.15);}
+ else{emit(UNIT.MOTHER,R.x,0,R.z,R.hd,0,0,PF+1,R.k);}
+}
+function rideHud(){
+ const R=ride;if(!R||R.phase!=='fly')return '';
+ const D=Math.hypot(R.tx-R.x,R.tz-R.z);
+ return `<br><span style="color:#ffd36b">${R.kind==='air'?'IN THE TRANSPORT':'IN THE MOTHERSHIP'} &middot; ${fmtD(D).toUpperCase()} TO GO &middot; SPACE TO ${R.kind==='air'?'JUMP':'LAUNCH'} NOW</span>`;
+}
+addEventListener('keydown',e=>{if(e.code==='Space'&&ride&&ride.phase==='fly'&&game.state==='playing'){e.preventDefault();rideRelease();}});
+// the plane's way in: the airfield of your side nearest the front
+function airfieldNear(x,z){
+ let best=null,bd=1e18;
+ for(const R of [12000,30000,60000]){for(const p of T.portsIn(x-R,z-R,x+R,z+R)){if(facRel(portFaction(p))<0)continue;const d=Math.hypot(p.x-x,p.z-z);if(d<bd){bd=d;best=p;}}if(best)break;}
+ return best;
+}
+// shells as real projectiles
+function shellScale(s,d){return Math.max(.35,s.size*.9)*(1+d*.0025);}
+window.__ride={get ride(){return ride;},rideRelease,startAirRide,startSeaRide,airfieldNear};
+
