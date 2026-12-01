@@ -183,7 +183,7 @@ export const HIGH_SCORE_GAMES = [
   highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,
     when: snapshot => snapshot.real === true && snapshot.finished === true }),
-  highScore('squaretato', 'Squaretato', 'waves', { metric: 'score', min: 1, max: 9999, key: 'bored.high.squaretato-waves-v3', read: () => Math.max(readNumber('bored.high.squaretato-waves-v3') || 0, Math.floor((readNumber('bored.high.squaretato') || 0) / 100000)), when: snapshot => snapshot.scoreReady === true }),
+  highScore('squaretato', 'Potato', 'waves', { metric: 'score', min: 1, max: 9999, key: 'bored.high.squaretato-waves-v3', read: () => Math.max(readNumber('bored.high.squaretato-waves-v3') || 0, Math.floor((readNumber('bored.high.squaretato') || 0) / 100000)), when: snapshot => snapshot.scoreReady === true }),
   highScore("ballistic-chickens", "Ballistic Chickens", "m", { metric: "meters", when: snapshot => snapshot.finished === true }),
   // Biggest single-game profit (chips won minus the bet) from a real game that
   // was won, either mode. The game is sandboxed, so src/hub/roulette.js posts it
