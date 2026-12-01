@@ -1,0 +1,623 @@
+// ---------- aircraft: airframe, wings, engines, tail, weapons and canopy are chosen separately ----------
+GARAGE.plane={label:'Planes',groups:[
+ {key:'airframe',label:'Airframe',opts:[
+  {name:'Light fighter', L:13, R:.85,cruise:210,stall:50,hp:.25,fuel:.55,agi:1.5, note:'Nimble and fragile'},
+  {name:'Interceptor',   L:17, R:1.0,cruise:265,stall:66,hp:.30,fuel:.60,agi:1.1, note:'Built for speed'},
+  {name:'Strike fighter',L:16, R:1.1,cruise:235,stall:58,hp:.50,fuel:.80,agi:1.25,note:'Balanced all-rounder'},
+  {name:'Ground attacker',L:15,R:1.25,cruise:175,stall:46,hp:.90,fuel:.80,agi:1.0, note:'Armoured, slow and tough',tub:1},
+  {name:'Scout',         L:11, R:.7, cruise:150,stall:36,hp:.20,fuel:1.1, agi:1.3, note:'Light, with long range'},
+  {name:'Bomber',        L:27, R:1.7,cruise:190,stall:60,hp:.85,fuel:1.4, agi:.55, note:'Big, heavy, steady'},
+  {name:'Transport',     L:32, R:2.3,cruise:160,stall:50,hp:.95,fuel:1.7, agi:.4,  note:'Huge range, hardly turns',hump:1},
+  {name:'Stealth fighter',L:19, R:1.0,cruise:262,stall:64,hp:.45,fuel:.85, agi:1.35,note:'Fast and agile - opens at Step 4'},
+  {name:'Gunship',       L:30, R:2.1,cruise:150,stall:46,hp:1.25,fuel:1.5,agi:.5,  note:'Slow, armoured, carries a lot - opens at Step 5',tub:1},
+  {name:'Heavy bomber',  L:38, R:2.0,cruise:205,stall:62,hp:1.15,fuel:1.9,agi:.38, note:'The heaviest bomb load - opens at Step 7'},
+  // v3.0 service-tree airframes
+  {name:'Warbird',       L:12, R:.9, cruise:170,stall:42,hp:.4, fuel:.9, agi:1.35,note:'Rugged prop attacker - Service Tree, air tier 2'},
+  {name:'Air superiority fighter',L:19,R:1.05,cruise:275,stall:64,hp:.55,fuel:.9,agi:1.45,note:'Twin jets, built to win the sky - Service Tree, air tier 4'},
+  {name:'Tank hunter',   L:17, R:1.35,cruise:185,stall:48,hp:1.1,fuel:.9, agi:.95, note:'An armoured tub with rockets - Service Tree, air tier 4',tub:1},
+  {name:'Heavy interceptor',L:22,R:1.25,cruise:300,stall:72,hp:.7,fuel:1.1,agi:1.05,note:'The fastest thing in the sky - Service Tree, air tier 5'},
+  {name:'Strategic bomber',L:44,R:2.3,cruise:215,stall:66,hp:1.4,fuel:2.4,agi:.32, note:'Four jets, enormous range - Service Tree, air tier 6'},
+  {name:'Phantom',       L:20, R:1.0,cruise:290,stall:62,hp:.65,fuel:1.0, agi:1.55,note:'Sixth-generation fighter - Service Tree, air tier 6'}]},
+ {key:'wings',label:'Wings',opts:[
+  {name:'Straight',   speed:.95,stall:.90,agi:1.10,hp:1,  note:'Gentle and forgiving'},
+  {name:'Swept',      speed:1.08,stall:1.0,agi:1,   hp:1,  note:'Fast'},
+  {name:'Delta',      speed:1.12,stall:1.15,agi:1.05,hp:1.05,note:'Fast, lands quickly'},
+  {name:'Forward-swept',speed:.98,stall:.95,agi:1.30,hp:.9,note:'Very agile'},
+  {name:'Broad',      speed:.85,stall:.75,agi:.9,  hp:1.15,note:'Slow and sturdy'}]},
+ {key:'engine',label:'Engine',opts:[
+  {name:'Single propeller',speed:.62,fuel:.6, note:'Light and thrifty'},
+  {name:'Twin propeller',  speed:.72,fuel:.85,note:'Reliable'},
+  {name:'Turbofan',        speed:.95,fuel:.75,note:'Efficient jet'},
+  {name:'Turbojet',        speed:1.0,fuel:1.0,note:'Classic jet'},
+  {name:'Twin jet',        speed:1.1,fuel:1.4,note:'Powerful'},
+  {name:'Afterburner',     speed:1.18,fuel:1.7,note:'Fast and thirsty',ab:1}]},
+ {key:'tail',label:'Tail',opts:[{name:'Single fin'},{name:'Twin fins'},{name:'V-tail'},{name:'T-tail'}]},
+ {key:'weapon',label:'Weapons',hide:true,opts:[
+  {name:'None',dmg:0},{name:'Cannon pods',dmg:14},{name:'Missile rails',dmg:46},{name:'Bomb racks',dmg:70},{name:'Rocket pods',dmg:38}]},
+ {key:'canopy',label:'Canopy',opts:[{name:'Bubble'},{name:'Framed'},{name:'Long glasshouse'},{name:'Stealth blister'}]},
+ {key:'paint',label:'Paint',opts:PAINTS}
+]};
+
+// the span of each wing, as a multiple of half the airframe length
+const PLANE_SPAN=[1.25,.98,.88,1.02,1.7];
+// v4.2 the bombers are slow, heavy aircraft (cruise in m/s), and each wears its own service paint
+const BOMBER_SPD={A2b:115,A3b:115,A3c:120,A4c:105,A5b:100,A5c:160,A6b:170,A7:120};
+const BOMBER_LOOK={A2b:[.36,.38,.24],A3b:[.33,.38,.29],A3c:[.45,.44,.32],A4c:[.72,.74,.76],A5b:[.26,.28,.3],A5c:[.8,.81,.82],A6b:[.2,.21,.23]};
+function planeStats(spec){
+ const a=pick(spec,'airframe'),w=pick(spec,'wings'),en=pick(spec,'engine'),K=airKit(spec);
+ const mods=shipLayout(spec),wt=layoutWeight(mods),tanks=mods.filter(m=>m.t==='G').length,cap=K?K.cap:PLANE_CAP[spec.p.airframe];
+ const cruise=(K&&BOMBER_SPD[spec.node]?BOMBER_SPD[spec.node]:SPEED_K*a.cruise*w.speed*en.speed)*(1-.12*wt/cap),L=K?K.len:a.L,span=K?planeDims(spec).sp*2:L*.38*2*PLANE_SPAN[spec.p.wings]*(a.L>24?.8:1);
+ return {type:'plane',name:a.name,length:L,beam:span,cruise,flank:cruise*(en.ab?1.4:1.22),hp:a.hp*w.hp*HP_MUL.plane,fuel:a.fuel*en.fuel*(1+.3*tanks),weight:wt,cap,
+  firepower:mods.reduce((t,m)=>t+modDef(m.t).dmg,0)+(K?airGuns(spec).reduce((t,g)=>t+g.dmg,0):0),radius:Math.max(L,span)*.95,camDist:K?Math.max(L,span*.6)*(L>40?1.7:3.0)+16:L*3.4+16,camH:L*.1+2,
+  stall:Math.min(a.stall*w.stall,cruise*.55),agility:a.agi*w.agi,gearH:K?K.gearH:a.R+1.15};
+}
+
+// a flat slab between two quadrilaterals (a top ring and a bottom ring of 4 points each)
+function slab(M,A,B,col,part=0){
+ const all=[...A,...B],cx=all.reduce((s,p)=>s+p[0],0)/8,cy=all.reduce((s,p)=>s+p[1],0)/8,cz=all.reduce((s,p)=>s+p[2],0)/8;
+ const face=(a,b,c,d)=>{
+  const n=cross3(sub(b,a),sub(c,a)),mx=(a[0]+b[0]+c[0]+d[0])/4-cx,my=(a[1]+b[1]+c[1]+d[1])/4-cy,mz=(a[2]+b[2]+c[2]+d[2])/4-cz;
+  if(n[0]*mx+n[1]*my+n[2]*mz>=0)quad(M,a,b,c,d,col,part);else quad(M,d,c,b,a,col,part);
+ };
+ face(A[0],A[1],A[2],A[3]);face(B[0],B[1],B[2],B[3]);
+ for(let i=0;i<4;i++){const j=(i+1)%4;face(A[i],A[j],B[j],B[i]);}
+}
+// a wing panel on one side: root leading edge x0, root chord c0, tip offset (sweep), tip chord c1, root z0 out to tip z1, thickness t, tip rise
+function panel(M,sg,x0,c0,sweep,c1,z0,z1,y,rise,t,col,lines){
+ const r=[[x0,y,sg*z0],[x0-c0,y,sg*z0],[x0-sweep-c1,y+rise,sg*z1],[x0-sweep,y+rise,sg*z1]];
+ const th=[t,t*.3,t*.16,t*.55];                                                 // thick at the root leading edge, a thin trailing edge, thinner at the tip
+ slab(M,r,r.map((p,i)=>[p[0],p[1]-th[i],p[2]]),col);
+ // a point on the upper surface: s runs root to tip, f runs leading to trailing edge
+ const P=(sp,f)=>{const a=[r[0][0]+(r[1][0]-r[0][0])*f,r[0][1],r[0][2]],b=[r[3][0]+(r[2][0]-r[3][0])*f,r[3][1],r[3][2]];
+  return [a[0]+(b[0]-a[0])*sp,a[1]+(b[1]-a[1])*sp+.012,a[2]+(b[2]-a[2])*sp];};
+ if(lines){
+  const dk=shade(col,.42),w=Math.max(.025,t*.14);
+  const span=(f,s0,s1)=>{const a=P(s0,f),b=P(s1,f);quad(M,[a[0]-w,a[1],a[2]],[a[0]+w,a[1],a[2]],[b[0]+w,b[1],b[2]],[b[0]-w,b[1],b[2]],dk);};
+  const chord=(sp,f0,f1)=>{const a=P(sp,f0),b=P(sp,f1);quad(M,[a[0],a[1],a[2]-w],[a[0],a[1],a[2]+w],[b[0],b[1],b[2]+w],[b[0],b[1],b[2]-w],dk);};
+  span(.13,.08,.97);span(.74,.1,.97);chord(.6,.74,1);chord(.1,.74,1);chord(.97,.74,1);       // slat, flap and aileron hinge lines
+  for(const f of [.3,.5])chord(.35,f-.001,f+.001);
+ }
+ return P;
+}
+// a vertical fin standing at height y0 and offset z, lean outwards by `lean` per unit height
+function fin(M,x0,c0,h,sweep,c1,y0,z,lean,t,col){
+ const A=[[x0,y0,z+t],[x0-c0,y0,z+t],[x0-sweep-c1,y0+h,z+t+lean*h],[x0-sweep,y0+h,z+t+lean*h]];
+ slab(M,A,A.map(p=>[p[0],p[1],p[2]-2*t]),col);
+}
+// ---------- v4.0 aircraft: every Service Tree plane is its own design, built at its true size ----------
+// Before, all sixteen planes were the same generic airframe blown up 1.75x per tier (a 131 m "F-35", a 230 m Sky Fortress). Now each one is modelled in
+// real metres from its own section list, wing stations, engines, tail and canopy (an AIR kit, keyed by the tree node), so a fighter is fighter-sized
+// with a pilot-sized canopy and a heavy bomber is big because it has a long hull, many engines, rows of small windows and gun turrets.
+// A kit part is used while its garage row is at the design's own setting; change the Wings, Engine, Tail or Canopy row and that part is swapped for
+// the ordinary garage one, sized to this airframe, so every row still does something.
+const airAt=(M,z,fn,y=0,x=0)=>{const s0=M.P.length;fn();xformRange(M,s0,0,x,y,z);};
+// wing stations from a simple planform: root at z0, tip at sp, root leading edge x0, root chord c0, sweep of the tip sw, tip chord c1, height y,
+// tip rise, root thickness tk; g={f,dy} puts a kink at span fraction f that sits dy above (or below) the root: a gull wing
+const airW=(z0,sp,x0,c0,sw,c1,y,rise,tk,g)=>{const S=[[z0,x0,x0-c0,y,tk]];
+ if(g){const t=g.f,z=z0+(sp-z0)*t;S.push([z,x0-sw*t,x0-sw*t-(c0+(c1-c0)*t),y+g.dy,tk*(1-.45*t)]);}
+ S.push([sp,x0-sw,x0-sw-c1,y+(g?g.dy:0)+rise,tk*.55]);return S;};
+function airFuselage(c){
+ const K=c.K,S=K.prof,sec=s=>[s[0]*c.L,(s[3]||0)*c.R,s[1]*c.R,s[2]*c.R],pow=K.pow||2.3,seg=K.seg||18;
+ let n=S.length;if(K.nose!=null){n=S.findIndex(s=>s[0]>=K.nose)+1;if(n<2)n=S.length;}
+ loft(c.M,S.slice(0,n).map(sec),c.body,0,seg,pow);
+ if(n<S.length){loft(c.M,S.slice(n-1).map(sec),K.gnose?GLASS:c.light,0,seg,pow);
+  if(K.gnose)for(let i=n-1;i<S.length-1;i++){const s=sec(S[i]);loft(c.M,[[s[0]-.03,s[1],s[2]*1.02,s[3]*1.03],[s[0]+.03,s[1],s[2]*1.02,s[3]*1.03]],c.dark,0,seg,pow);}}   // glazing bars
+ for(const u of K.joins||[]){const p=airProfAt(K,u);if(p)loft(c.M,[[u*c.L-.02,p[2]*c.R,p[0]*c.R*1.012,p[1]*c.R*1.012],[u*c.L+.02,p[2]*c.R,p[0]*c.R*1.012,p[1]*c.R*1.012]],c.dark,0,seg,pow);}
+}
+// a canopy seated on the fuselage top between x0 and x1: h is how far it stands above the skin, w its half width
+function airGlass(c,x0,x1,h,w,pow=2.4,frames=[.3,.62],col=GLASS){
+ const M=c.M,o=[];
+ for(let i=0;i<=8;i++){const u=i/8*2-1,e=Math.sqrt(Math.max(0,1-u*u))*.97+.03,x=x0+(x1-x0)*(u+1)/2;o.push([x,c.top(x)-h*.6,h*1.6*e,w*e]);}
+ loft(M,o,col,0,12,pow);
+ for(const f of frames){const u=f*2-1,e=Math.sqrt(1-u*u)*.97+.03,x=x0+(x1-x0)*f,t=Math.max(.02,(x1-x0)*.012);loft(M,[[x-t,c.top(x)-h*.6,h*1.6*e*1.03,w*e*1.04],[x+t,c.top(x)-h*.6,h*1.6*e*1.03,w*e*1.04]],c.dark,0,12,pow);}
+}
+// flight-deck windows on a big aircraft: a band of panes wrapped over the top of the nose at x
+function airPanes(c,x,n,w,h,rows=1){
+ const M=c.M;
+ for(let j=0;j<rows;j++){const xx=x-j*w*.9,p=airProfAt(c.K,xx/c.L);if(!p)continue;const ry=p[0]*c.R,rz=p[1]*c.R,yc=p[2]*c.R;
+  for(let i=0;i<n;i++){const a=(i-(n-1)/2)/Math.max(1,n-1)*1.7*(j?1.15:1),y=yc+ry*Math.cos(a)*(j?.86:1),z=rz*Math.sin(a)*(j?1.0:1);box(M,xx,y-h*.75,z,w*.8,h,w*.8,GLASS);}}
+}
+// a propeller on a hub facing +x: nb blades of radius r, with a spinner
+function airProp(c,x,y,z,r,nb,spin=1,sl=.5,sr=.26){
+ const M=c.M;
+ part(M,{kind:'prop',pivot:[x,y,z],axis:[1,0,0],spin},()=>{
+  for(let k=0;k<nb;k++){const an=k/nb*6.2832+.4,cs=Math.cos(an),sn=Math.sin(an);
+   cyl(M,[x,y+cs*r*.1,z+sn*r*.1],[x,y+cs*r,z+sn*r],.09+r*.04,.05+r*.022,4,[.1,.1,.11],0,false);
+   cyl(M,[x,y+cs*r*.87,z+sn*r*.87],[x,y+cs*r,z+sn*r],.062+r*.026,.05+r*.022,4,[.95,.75,.12],0,false);}
+  cyl(M,[x-.06,y,z],[x+sl,y,z],sr,.03,10,[.08,.08,.09],0,false);});
+}
+// an engine nacelle from x0 (tail) to x1 (front)
+const airPod=(c,x0,x1,y,z,r,col,tp=.3)=>airAt(c.M,z,()=>{const l=x1-x0;loft(c.M,[[x0,y,r*tp,r*tp],[x0+l*.3,y,r*.78,r*.78],[x0+l*.62,y,r,r],[x1-l*.05,y,r,r],[x1,y,r*.9,r*.9]],col,0,12);});
+const airFace=(c,x,y,z,r)=>{cylX(c.M,x-.03,y,z,.05,r*.84,12,[.05,.05,.06]);cylX(c.M,x-.02,y,z,.14,r*.3,8,c.metal);};   // the dark front of a radial engine
+// a jet pod: intake lip at the front (x1), fan face, exhaust at the back
+function airFan(c,x0,x1,y,z,r,col){
+ const M=c.M,l=x1-x0;
+ airAt(M,z,()=>loft(M,[[x0,y,r*.6,r*.6],[x0+l*.28,y,r*.9,r*.9],[x0+l*.62,y,r,r],[x1-l*.05,y,r,r],[x1,y,r*.9,r*.9]],col||c.light,0,12));
+ cylX(M,x1-.04,y,z,.06,r*.8,12,[.04,.04,.05]);cylX(M,x1-.03,y,z,.05+r*.25,r*.24,8,c.metal);
+ cylX(M,x0-.1,y,z,.12,r*.5,10,[.06,.06,.07]);cylX(M,x0-.11,y,z,.02,r*.4,10,c.NOZ,7);
+}
+// a leg with a wheel (or a pair) that reaches the ground: nose legs fold back, main legs fold sideways
+function airGear(c,x,z,yt,wr,nose,twin,sgn){
+ const M=c.M,yb=-c.GH+wr,lr=.04+wr*.17;
+ part(M,{kind:'gear',pivot:[x,yt,z],axis:nose?[0,0,1]:[1,0,0],sign:nose?-1:(sgn||Math.sign(z)||1)},gid=>{
+  cyl(M,[x,yt,z],[x,yb,z],lr,lr,6,c.metal,0,false);
+  cyl(M,[x-wr*1.3,yt,z],[x,yb+(yt-yb)*.45,z],lr*.6,lr*.6,5,c.metal,0,false);
+  part(M,{kind:'wheel',parent:gid,pivot:[x,yb,z],axis:[0,0,1],r:wr},()=>{
+   for(const k of twin?[-1,1]:[0])cylZ(M,x,yb,z+k*wr*.55-wr*.2,wr*.4,wr,10,[.05,.05,.06]);
+   box(M,x,yb-wr*.06,z,wr*1.5,wr*.12,twin?wr*1.6:wr*.46,[.62,.62,.66]);});});
+}
+// a four-wheel bogie on one leg (heavy aircraft)
+function airBogie(c,x,z,yt,wr,sgn){
+ const M=c.M,yb=-c.GH+wr,lr=.06+wr*.2;
+ part(M,{kind:'gear',pivot:[x,yt,z],axis:[1,0,0],sign:sgn||Math.sign(z)||1},gid=>{
+  cyl(M,[x,yt,z],[x,yb,z],lr,lr,6,c.metal,0,false);box(M,x,yb-lr*.5,z,wr*2.6,lr,lr*1.4,c.metal);
+  part(M,{kind:'wheel',parent:gid,pivot:[x,yb,z],axis:[0,0,1],r:wr},()=>{
+   for(const dx of [-1.15,1.15])for(const k of [-1,1])cylZ(M,x+dx*wr,yb,z+k*wr*.6-wr*.22,wr*.44,wr,10,[.05,.05,.06]);});});
+}
+// insignia on the fuselage sides at x = u*L
+function airMarks(c,u,r){
+ const {M,L,R,acc}=c,p=airProfAt(c.K,u);if(!p)return;const x=u*L,y=p[2]*R,z=p[1]*R,rr=r||Math.min(.75,p[0]*R*.55);
+ for(const sg of [-1,1]){cylZ(M,x,y,sg>0?z-.03:-z-.02,.05,rr,16,acc);cylZ(M,x,y,sg>0?z-.02:-z-.035,.055,rr*.62,16,shade(acc,.35));}
+}
+// a row of small windows along both sides
+function airWindows(c,u0,u1,step,yk,w,h,col,em){
+ for(let x=u0*c.L;x<u1*c.L;x+=step){const p=airProfAt(c.K,x/c.L);if(!p)continue;const y=(p[2]+p[0]*yk)*c.R,z=p[1]*c.R*Math.sqrt(Math.max(.05,1-yk*yk*.8));for(const sg of [-1,1])box(c.M,x,y-h/2,sg*z,w,h,.08,col||GLASS,em?7:0);}
+}
+// hull frames: thin seams round the fuselage every `step` metres (they are what makes a long hull read as long)
+function airFrames(c,u0,u1,step){
+ const K=c.K,seam=shade(c.body,.72);
+ for(let x=u0*c.L;x<u1*c.L;x+=step){const p=airProfAt(K,x/c.L);if(p)loft(c.M,[[x-.03,p[2]*c.R,p[0]*c.R*1.008,p[1]*c.R*1.008],[x+.03,p[2]*c.R,p[0]*c.R*1.008,p[1]*c.R*1.008]],seam,0,K.seg||18,K.pow||2.3);}
+}
+// a single fin (or several, at fz) with its rudder, and a tailplane with elevators: fractions of L for chords, metres for heights and spans
+function airTail(c,o){
+ const {M,L}=c,t=o.t||.06,y0=o.fy!=null?o.fy:c.top((o.fx-o.fc*.5)*L)-.05;
+ for(const z of o.fz||[0]){const ln=(o.lean||0)*Math.sign(z);fin(M,o.fx*L,o.fc*L,o.fh,o.fs*L,o.ft*L,y0,z,ln,t,c.body);c.rud(o.fx*L,o.fc*L,o.fh,o.fs*L,o.ft*L,y0,z,ln,t);}
+ if(o.hsp)for(const sg of [-1,1]){const tk=o.htk||t*1.5,P=panel(M,sg,o.hx*L,o.hc*L,o.hs*L,o.ht*L,o.hz0||.05,o.hsp,o.hy,o.hrise||0,tk,c.body);c.csurf(P,.1,.96,.62,tk,{kind:'elev',axis:[0,0,1]});}
+}
+// ---- gun positions crewed by your gunners: they pick their own targets and fire by themselves (updateGunners) ----
+const AIR_GUN={mg:{dmg:6,cd:.11,r:950,v:760,size:.42,bar:.035,len:1.1},c25:{dmg:9,cd:.06,r:1500,v:900,size:.5,bar:.05,len:1.6},
+ c40:{dmg:30,cd:.5,r:1900,v:820,size:.85,bar:.07,len:2.4},h105:{dmg:150,cd:3.6,r:2300,v:560,size:1.7,bar:.14,len:2.6}};
+function airGunDraw(c,g){
+ const M=c.M,T=AIR_GUN[g.k],r=g.rr||.5,{x,y,z}=g,mt=c.metal;
+ if(g.look==='top'||g.look==='ball'){const up=g.look==='top'?1:-1;
+  cylY(M,x,up>0?y-.05:y-r*.85,z,up>0?r:r*.55,r*.9,12,GLASS,0,up>0?r*.55:r);cylY(M,x,up>0?y-.06:y-.02,z,r*1.08,.08,12,c.dark);
+  for(const dz of [-.3,.3])cylX(M,g.d[0]>=0?x:x-T.len,y+up*r*.4,z+dz*r,T.len,T.bar,5,mt);}
+ else if(g.look==='tail'){cylX(M,x-.1,y,z,.5,r*.8,10,GLASS);for(const dz of [-.3,.3])cylX(M,x-T.len,y,z+dz*r,T.len,T.bar,5,mt);}
+ else if(g.look==='chin'){cylY(M,x,y-r*.7,z,r*.7,r*.7,10,c.dark,0,r);for(const dz of [-.3,.3])cylX(M,x,y-r*.35,z+dz*r,T.len,T.bar,5,mt);}
+ else{const sg=Math.sign(g.d[2])||-1,dy=g.d[1]*T.len;                                         // a gun out through the side
+  box(M,x,y-r*.5,z-sg*.04,r*1.5,r,.1,c.dark);cyl(M,[x,y,z-sg*.2],[x,y+dy,z+sg*T.len],T.bar*1.3,T.bar,6,mt);if(T.bar>.06)cyl(M,[x,y,z-sg*.2],[x,y+dy*.45,z+sg*T.len*.45],T.bar*2.2,T.bar*2.2,8,c.dark);}
+}
+// the dims-only context a kit needs to say where its gunners and stores are
+function airCtx(spec){
+ const d=planeDims(spec),K=d.K,{L,R}=d,kp=u=>airProfAt(K,u);
+ const c={spec,d,K,L,R,sp:d.sp,top:x=>{const p=kp(x/L);return p?(p[2]+p[0])*R:0;},bot:x=>{const p=kp(x/L);return p?(p[2]-p[0])*R:0;},wid:x=>{const p=kp(x/L);return p?p[1]*R:0;},
+  we:z=>wingStn(d,z),wu:(x,z)=>wingUnder(d,x,z)};
+ c.st=(f,k)=>{const e=wingStn(d,f*d.sp);return (e.xle+e.xte)/2+(k||0)*(e.xle-e.xte);};
+ c.pair=(t,f,k)=>[-1,1].map(sg=>({t,x:c.st(f,k),z:sg*f*d.sp,r:0}));
+ c.at=(t,u,z=0)=>({t,x:u*L,z,r:0});
+ c.two=(t,u,z)=>[c.at(t,u,-z),c.at(t,u,z)];
+ return c;
+}
+function airGuns(spec){const K=airKit(spec);if(!K||!K.guns)return [];const c=airCtx(spec);return K.guns(c).map(g=>({cone:.3,...AIR_GUN[g.k],...g}));}
+
+// ================= the sixteen designs =================
+// prof rows: [x as a fraction of the length (-.5 tail .. +.5 nose), half height / R, half width / R, centre height / R]
+Object.assign(AIR,{
+// ---- tier 1: Sparrow - a light prop trainer (T-6 Texan) ----
+A1:{af:0,st:{wings:0,engine:0,tail:0,canopy:1},len:8.8,R:.6,cap:16,gearH:1.6,intg:1,joins:[-.2,.1,.36],
+ prof:[[-.5,.1,.06,.3],[-.4,.3,.22,.22],[-.25,.6,.5,.1],[-.1,.85,.78,.03],[.05,1,.92,0],[.22,1.05,1,0],[.36,1.1,1.08,0],[.44,1.1,1.08,0],[.46,.96,.96,0]],
+ wing:{stn:airW(.42,5.8,1.85,2.3,.25,1.2,-.3,.32,.2)},
+ canopy(c){airGlass(c,-.9,2.0,.52,.4,3,[.2,.42,.64,.84]);},
+ tail(c){airTail(c,{fx:-.3,fc:.17,fh:1.35,fs:.07,ft:.07,t:.045,hx:-.31,hc:.14,hs:.04,ht:.08,hsp:1.9,hy:c.R*.3});},
+ engine(c){const x=.46*c.L;airFace(c,x,0,0,c.R*1.1);airProp(c,x+.14,0,0,1.15,2,1,.3,.2);cylX(c.M,.26*c.L,-c.R*.75,c.R*.85,.7,.05,5,c.metal);},
+ gear(c){airGear(c,.31*c.L,0,c.bot(.31*c.L)+.1,.22,1);for(const sg of [-1,1])airGear(c,.07*c.L,sg*1.45,c.wu(.07*c.L,1.45)+.05,.29);},
+ extra(c){airMarks(c,-.22);},
+ load(c){return [...c.pair('A',.3,.3),...c.pair('E',.55,0)];}},
+// ---- tier 2: Kestrel - a light prop fighter (P-51 Mustang) ----
+A2a:{af:0,st:{wings:0,engine:0,tail:0,canopy:0},len:9.9,R:.56,cap:28,gearH:1.95,intg:1,joins:[-.22,.06,.3],
+ prof:[[-.5,.12,.05,.35],[-.4,.36,.2,.25],[-.25,.66,.5,.1],[-.1,.94,.82,0],[.05,1.1,.92,-.06],[.2,1.1,.94,-.06],[.33,.98,.86,0],[.42,.72,.66,.05],[.468,.46,.44,.08]],
+ wing:{stn:airW(.4,5.65,2.0,2.65,.3,1.2,-.34,.34,.2)},
+ canopy(c){airGlass(c,-.75,1.45,.5,.36,2.2,[.74]);},
+ tail(c){airTail(c,{fx:-.3,fc:.16,fh:1.5,fs:.05,ft:.08,t:.045,hx:-.31,hc:.14,hs:.035,ht:.075,hsp:2.0,hy:c.R*.42});},
+ engine(c){const {M,L,R}=c,x=.468*L,y=.08*R;airProp(c,x+.05,y,0,1.62,4,1,.62,.26);
+  for(const sg of [-1,1])for(let i=0;i<6;i++)cylX(M,.3*L+i*.22,R*.3,sg*R*.86,.16,.04,4,c.metal);},                              // exhaust stacks
+ gear(c){airGear(c,.3*c.L,0,c.bot(.3*c.L)+.1,.2,1);for(const sg of [-1,1])airGear(c,.1*c.L,sg*1.75,c.wu(.1*c.L,1.75)+.05,.33);},
+ extra(c){const {M,L,R}=c;loft(M,[[-.2*L,-R*1.12,.04,.1],[-.1*L,-R*1.3,R*.34,R*.42],[.02*L,-R*1.34,R*.36,R*.46],[.06*L,-R*1.3,R*.3,R*.42]],c.body,0,10,3);
+  cylX(M,.06*L-.01,-R*1.3,0,.04,R*.26,8,[.04,.04,.05]);airMarks(c,-.24);},                                                         // the belly radiator scoop
+ load(c){return [...c.pair('A',.28,.36),...c.pair('A',.39,.36),...c.pair('E',.55,0),...c.pair('C',.76,0)];}},
+// ---- tier 2: Rook - a twin-engined light bomber (A-20 Havoc) ----
+A2b:{af:4,st:{wings:0,engine:1,tail:0,canopy:1},len:14.6,R:.8,cap:40,gearH:2.3,pow:2.6,nose:.4,gnose:1,joins:[-.26,-.05,.14,.3],
+ prof:[[-.5,.12,.08,.55],[-.4,.34,.24,.45],[-.25,.66,.52,.25],[-.1,.98,.82,.08],[.05,1.2,1,0],[.2,1.25,1,0],[.32,1.12,.95,-.04],[.4,.9,.8,-.1],[.455,.66,.6,-.16],[.49,.36,.34,-.2],[.5,.12,.12,-.2]],
+ wing:{stn:airW(.66,9.35,2.7,3.5,.5,1.4,.22,.5,.34)},
+ canopy(c){airGlass(c,1.6,4.0,.5,.44,2.8,[.3,.62]);},
+ tail(c){airTail(c,{fx:-.3,fc:.19,fh:2.3,fs:.07,ft:.08,t:.06,hx:-.34,hc:.13,hs:.03,ht:.07,hsp:3.4,hy:c.R*.75,hrise:.45});},
+ engine(c){for(const sg of [-1,1]){const z=sg*2.7,y=c.we(2.7).y-.28;airPod(c,-.16*c.L,.31*c.L,y,z,.62,c.body);airFace(c,.31*c.L,y,z,.62);airProp(c,.31*c.L+.14,y,z,1.6,3,sg,.36,.2);}},
+ gear(c){airGear(c,.33*c.L,0,c.bot(.33*c.L)+.1,.3,1);for(const sg of [-1,1])airGear(c,.04*c.L,sg*2.7,c.we(2.7).y-.7,.44,0,0,1);},
+ guns(c){return [{k:'mg',look:'top',x:-.1*c.L,y:c.top(-.1*c.L),z:0,d:[-.3,.95,0],cone:.05,rr:.42}];},
+ extra(c){airMarks(c,-.25);},
+ load(c){return [...c.two('A',.3,.34),c.at('E',.1),c.at('E',-.05),...c.pair('E',.52,0),...c.pair('E',.7,0)];}},
+// ---- tier 3: Forktail - a twin-boom heavy fighter (P-38 Lightning) ----
+A3a:{af:4,st:{wings:0,engine:1,tail:1,canopy:0},lock:['engine','tail'],len:11.6,R:.66,cap:28,gearH:1.95,intg:1,
+ prof:[[-.1,.2,.2,.05],[-.03,.62,.56,.05],[.07,.96,.9,0],[.2,1,1,0],[.32,.92,.9,0],[.42,.66,.62,-.03],[.48,.34,.32,-.05],[.5,.1,.1,-.05]],
+ wing:{stn:airW(.5,7.9,2.5,3.1,.8,1.0,.08,.36,.34),flap:[.03,.2],rd:.6},
+ canopy(c){airGlass(c,.6,3.0,.46,.4,2.2,[.7]);},
+ engine(c){for(const sg of [-1,1]){const z=sg*2.45,x=.365*c.L;cylX(c.M,x-.03,0,z,.05,.42,12,c.dark);airProp(c,x+.04,0,z,1.55,3,sg,.6,.3);}},
+ tail(c){const {M,L,body}=c,tx=-.5*L;
+  for(const sg of [-1,1]){const z=sg*2.45;fin(M,tx+.15*L,.14*L,1.2,.035*L,.075*L,.2,z,0,.05,body);fin(M,tx+.13*L,.1*L,-.55,.02*L,.06*L,.05,z,0,.05,body);c.rud(tx+.15*L,.14*L,1.2,.035*L,.075*L,.2,z,0,.05);}
+  const A=[[tx+.13*L,.2,-2.95],[tx+.05*L,.2,-2.95],[tx+.05*L,.2,2.95],[tx+.13*L,.2,2.95]];slab(M,A,A.map(p=>[p[0],p[1]-.1,p[2]]),body);
+  part(M,{kind:'elev',axis:[0,0,1],pivot:[tx+.05*L,.15,0]},()=>{const B=[[tx+.05*L,.205,-2.35],[tx+.005*L,.205,-2.35],[tx+.005*L,.205,2.35],[tx+.05*L,.205,2.35]];slab(M,B,B.map(p=>[p[0],p[1]-.085,p[2]]),shade(body,1.12));});},
+ gear(c){airGear(c,.33*c.L,0,c.bot(.33*c.L)+.1,.26,1);for(const sg of [-1,1])airGear(c,-.02*c.L,sg*2.45,-.3,.4,0,0,1);},
+ extra(c){const {M,L,R,body,dark,metal,acc}=c;
+  for(const sg of [-1,1]){const z=sg*2.45;                                                                                            // the two booms, each with its radiators and turbocharger
+   airAt(M,z,()=>loft(M,[[-.5*L,.12,.1,.08],[-.44*L,.1,.26,.2],[-.3*L,.05,.34,.3],[-.1*L,0,.46,.42],[.08*L,0,.52,.5],[.3*L,0,.52,.5],[.365*L,0,.42,.42]],body,0,14));
+   for(const s2 of [-1,1])box(M,-.17*L,-.22,z+s2*.42,1.3,.44,.2,dark);box(M,.02*L,.46,z,1.1,.12,.44,dark);
+   cylZ(M,-.33*L,.05,sg>0?z+.27:z-.32,.05,.3,14,acc);cylZ(M,-.33*L,.05,sg>0?z+.28:z-.335,.055,.19,14,shade(acc,.35));}
+  for(const [y,zz,l] of [[.12,0,.75],[-.06,-.17,.5],[-.06,.17,.5],[.24,-.13,.5],[.24,.13,.5]])cylX(M,.47*L,y-.05*R,zz,l,y===.12?.05:.032,5,metal);},   // a cannon and four guns in the nose
+ load(c){return [c.at('B',.27),...c.two('A',.13,.27),...c.pair('E',.2,0),...c.pair('C',.66,0)];}},
+// ---- tier 3: Stormdiver - a gull-winged dive bomber (Ju 87 Stuka) ----
+A3b:{af:10,st:{wings:0,engine:0,tail:0,canopy:2},len:11.1,R:.62,cap:40,gearH:2.15,intg:1,joins:[-.22,.06,.3],
+ prof:[[-.5,.1,.06,.3],[-.4,.32,.2,.22],[-.25,.62,.48,.1],[-.1,.9,.78,.02],[.05,1.08,.92,0],[.2,1.12,.95,0],[.33,1.08,.9,-.05],[.42,.88,.72,-.08],[.47,.58,.52,-.02]],
+ wing:{stn:airW(.42,6.9,2.3,3.2,.6,1.5,-.1,.85,.3,{f:.3,dy:-.55}),ail:[.62,.96],flap:[.34,.58],rd:.66},
+ canopy(c){airGlass(c,-1.5,1.9,.5,.38,3.2,[.16,.36,.56,.78]);},
+ tail(c){const {M,L,R}=c;airTail(c,{fx:-.31,fc:.17,fh:1.55,fs:.02,ft:.11,t:.05,hx:-.33,hc:.14,hs:.01,ht:.1,hsp:2.2,hy:R*.62});
+  for(const sg of [-1,1])cyl(M,[-.39*L,R*.55,sg*1.5],[-.4*L,-R*.1,sg*.14],.03,.03,4,c.metal,0,false);},                                // tailplane struts
+ engine(c){const {M,L,R}=c,x=.47*L;airProp(c,x+.05,-.02*R,0,1.6,3,1,.5,.3);
+  loft(M,[[.2*L,-R*1.15,.05,.2],[.3*L,-R*1.4,R*.4,R*.5],[.42*L,-R*1.36,R*.36,R*.5],[.45*L,-R*1.25,R*.26,R*.42]],c.body,0,10,3);cylX(M,.45*L-.01,-R*1.25,0,.04,R*.24,8,[.04,.04,.05]);   // chin radiator
+  for(const sg of [-1,1])for(let i=0;i<5;i++)cylX(M,.32*L+i*.24,R*.25,sg*R*.86,.18,.045,4,c.metal);},
+ gear(c){const {M,GH,L}=c;
+  for(const sg of [-1,1]){const zk=c.d.stn.length>2?c.d.stn[1][0]:2.36,z=sg*zk,x=.1*L,yt=c.wu(x,zk),wr=.37,yb=-GH+wr;                    // fixed, spatted legs under the wing kink
+   airAt(M,z,()=>loft(M,[[x-.85,yb+wr*.2,.04,.04],[x-.4,yb+wr*.5,wr*1.0,.2],[x+.1,yb+wr*.75,wr*1.3,.27],[x+.5,yb+wr*.5,wr*.9,.22],[x+.68,yb+wr*.3,.06,.06]],c.body,0,10));
+   box(M,x+.05,yb+wr*1.2,z,.55,Math.max(.1,yt-yb-wr*1.2+.12),.27,c.body);
+   part(M,{kind:'wheel',pivot:[x,yb,z],axis:[0,0,1],r:wr},()=>{cylZ(M,x,yb,z-.1,.2,wr,10,[.05,.05,.06]);box(M,x,yb-.03,z,wr*1.5,.06,.22,[.62,.62,.66]);});}
+  const tx=-.43*L,ty=c.bot(tx);cyl(M,[tx+.1,ty+.05,0],[tx-.1,ty-.38,0],.04,.04,5,c.metal,0,false);cylZ(M,tx-.1,ty-.45,-.05,.1,.17,8,[.05,.05,.06]);},
+ guns(c){return [{k:'mg',look:'top',x:-.12*c.L,y:c.top(-.12*c.L)+.12,z:0,d:[-.75,.55,0],cone:.35,rr:.3}];},
+ extra(c){const {M,L}=c;airMarks(c,-.26);
+  for(const sg of [-1,1]){const w=c.we(4.6),x=w.xle-(w.xle-w.xte)*.3;box(M,x,c.wu(x,4.6)-.16,sg*4.6,.1,.16,2.4,c.dark);for(const dz of [-1,0,1])box(M,x,c.wu(x,4.6+dz)-.16,sg*(4.6+dz),.3,.16,.05,c.dark);}   // dive brakes under the outer wing
+  for(const sg of [-1,1])cyl(M,[.06*L,c.bot(.06*L),sg*.2],[.2*L,c.bot(.2*L)-.2,sg*.2],.03,.03,4,c.metal,0,false);},                 // the swing cradle for the big bomb
+ load(c){return [...c.pair('A',.42,.4),c.at('F',.06),...c.pair('E',.6,0),...c.pair('E',.78,0)];}},
+// ---- tier 3: Longhorn - a twin-engined medium bomber with a twin tail (B-25 Mitchell) ----
+A3c:{af:5,st:{wings:0,engine:1,tail:1,canopy:2},len:16.1,R:1.0,cap:56,gearH:2.75,pow:3,nose:.4,gnose:1,joins:[-.3,-.12,.06,.24],
+ prof:[[-.5,.34,.22,.36],[-.42,.56,.4,.3],[-.25,.86,.7,.12],[-.08,1.06,.92,.02],[.1,1.16,1,0],[.25,1.16,1,0],[.36,1.02,.9,-.05],[.4,.9,.82,-.08],[.45,.7,.66,-.13],[.49,.44,.44,-.18],[.5,.2,.2,-.2]],
+ wing:{stn:airW(.85,10.3,3.3,3.7,.7,1.5,.36,.12,.44,{f:.24,dy:.42}),flap:[.27,.56],rd:.62},
+ canopy(c){airGlass(c,3.4,5.9,.5,.6,3,[.3,.62]);},
+ tail(c){const {M,L,R,body}=c,y=c.top(-.43*L)-.1;
+  for(const sg of [-1,1]){const P=panel(M,sg,-.36*L,.13*L,.01*L,.1*L,.05,3.4,y,.12,.12,body);c.csurf(P,.08,.92,.62,.12,{kind:'elev',axis:[0,0,1]});
+   fin(M,-.355*L,.14*L,1.5,.02*L,.09*L,y+.1,sg*3.4,0,.05,body);fin(M,-.36*L,.12*L,-.75,.01*L,.08*L,y,sg*3.4,0,.05,body);c.rud(-.355*L,.14*L,1.5,.02*L,.09*L,y+.1,sg*3.4,0,.05);}},
+ engine(c){for(const sg of [-1,1]){const zk=3.1,z=sg*zk,y=c.we(zk).y-.42;airPod(c,-.2*c.L,.3*c.L,y,z,.72,c.body);airFace(c,.3*c.L,y,z,.72);airProp(c,.3*c.L+.14,y,z,1.85,3,sg,.4,.22);}},
+ gear(c){airGear(c,.34*c.L,0,c.bot(.34*c.L)+.1,.36,1);for(const sg of [-1,1])airGear(c,.03*c.L,sg*3.1,c.we(3.1).y-1.0,.55,0,0,1);},
+ guns(c){const L=c.L;return [{k:'mg',look:'top',x:-.2*L,y:c.top(-.2*L),z:0,d:[-.2,.97,0],cone:.05,rr:.5},{k:'mg',look:'tail',x:-.5*L,y:c.top(-.49*L)-.3,z:0,d:[-1,0,0],cone:.55,rr:.4}];},
+ extra(c){airMarks(c,-.27);airWindows(c,-.2,-.1,.9,.2,.5,.4);},
+ load(c){return [c.at('J',.3),...c.two('A',.2,.5),c.at('E',.06),c.at('E',-.08),...c.pair('E',.17,0),...c.pair('E',.46,0),...c.pair('C',.64,0)];}},
+// ---- tier 4: Falchion - an early swept-wing jet fighter (F-86 Sabre) ----
+A4a:{af:1,st:{wings:1,engine:3,tail:0,canopy:0},len:12.2,R:.8,cap:34,gearH:1.55,intg:1,joins:[-.3,-.1,.12,.36],
+ prof:[[-.5,.5,.5,.14],[-.4,.64,.6,.1],[-.2,.88,.84,.03],[0,1,1,0],[.2,1.02,1,0],[.36,.96,.92,0],[.45,.82,.78,0],[.5,.7,.68,0]],
+ wing:{stn:airW(.62,5.8,2.5,3.1,3.4,1.5,-.36,.25,.22)},
+ canopy(c){airGlass(c,1.3,4.0,.52,.42,2.2,[.72]);},
+ tail(c){airTail(c,{fx:-.27,fc:.2,fh:2.2,fs:.17,ft:.07,t:.05,hx:-.33,hc:.12,hs:.11,ht:.05,hsp:2.5,hy:c.R*.55,hrise:.4});},
+ engine(c){const {M,L,R}=c;cylX(M,-.5*L-.25,.14*R,0,.3,R*.46,12,c.metal);cylX(M,-.5*L-.26,.14*R,0,.03,R*.38,12,c.NOZ,7);},
+ gear(c){airGear(c,.3*c.L,0,c.bot(.3*c.L)+.1,.22,1);for(const sg of [-1,1])airGear(c,-.02*c.L,sg*1.5,c.wu(-.02*c.L,1.5)+.05,.3);},
+ extra(c){const {M,L,R,metal}=c;cylX(M,.5*L-.02,0,0,.05,R*.56,14,[.03,.03,.04]);cylX(M,.5*L-.05,0,0,.09,R*.72,14,c.light);cylX(M,.5*L-.01,0,0,.04,R*.57,14,[.03,.03,.04]);   // the open nose intake
+  for(const sg of [-1,1]){for(let i=0;i<3;i++)box(M,.39*L-i*.07,R*(-.1+i*.22),sg*R*.9,.3,.07,.05,[.03,.03,.04]);                         // gun ports
+   const w=c.we(3.6),x=w.xle-.9;box(M,x,w.y-.02,sg*3.6,1.5,.22,.04,c.dark);}                                                             // wing fences
+  airMarks(c,-.2);},
+ load(c){return [...c.two('A',.3,.3),...c.two('A',.19,.3),...c.pair('E',.36,0),...c.pair('C',.58,0),...c.pair('9',.8,0)];}},
+// ---- tier 4: Razorback - an armoured tank buster built round a rotary cannon (A-10) ----
+A4b:{af:12,st:{wings:4,engine:3,tail:1,canopy:1},len:16.3,R:.85,cap:84,gearH:2.0,joins:[-.28,-.06,.14,.3],
+ prof:[[-.5,.26,.22,.25],[-.4,.5,.42,.15],[-.2,.86,.78,.05],[0,1,1,0],[.2,1.06,1,0],[.33,1,.92,0],[.42,.76,.68,-.05],[.48,.46,.42,-.1],[.5,.2,.2,-.12]],
+ wing:{stn:airW(.68,8.75,2.6,3.3,.2,2.0,-.42,.75,.4,{f:.36,dy:0}),ail:[.62,.96],flap:[.05,.33],rd:.7},
+ canopy(c){airGlass(c,3.6,6.1,.62,.44,2.3,[.68]);},
+ tail(c){const {M,L,body}=c,y=c.top(-.44*L)-.12;
+  for(const sg of [-1,1]){const P=panel(M,sg,-.37*L,.11*L,0,.11*L,.05,2.9,y,0,.12,body);c.csurf(P,.06,.94,.62,.12,{kind:'elev',axis:[0,0,1]});
+   fin(M,-.365*L,.12*L,2.4,.02*L,.085*L,y,sg*2.9,0,.05,body);fin(M,-.37*L,.1*L,-.4,0,.09*L,y-.1,sg*2.9,0,.05,body);c.rud(-.365*L,.12*L,2.4,.02*L,.085*L,y,sg*2.9,0,.05);}},
+ engine(c){const {M,L,R}=c;for(const sg of [-1,1]){const z=sg*1.42,y=R*1.25;airFan(c,-.33*L,-.13*L,y,z,.66,c.body);box(M,-.23*L,R*.3,sg*.95,1.9,y-R*.3,.3,c.body);}},
+ gear(c){const {M,L}=c;airGear(c,.33*L,-.25,c.bot(.33*L)+.1,.3,1);
+  for(const sg of [-1,1]){const z=sg*2.7,x=.07*L;airAt(M,z,()=>loft(M,[[x-1.7,c.wu(x,2.7)-.25,.05,.05],[x-.8,c.wu(x,2.7)-.3,.34,.3],[x+.5,c.wu(x,2.7)-.3,.36,.32],[x+1.3,c.wu(x,2.7)-.22,.08,.08]],c.body,0,10));airGear(c,x,z,c.wu(x,2.7)-.45,.42,1);}},
+ extra(c){const {M,L,R,metal,dark}=c;
+  cylX(M,.47*L,-R*.42,-.08,.9,.13,8,metal);for(let k=0;k<7;k++){const a=k/7*6.2832;cylX(M,.47*L,-R*.42+Math.cos(a)*.09,-.08+Math.sin(a)*.09,1.05,.025,4,dark);}   // the seven-barrel gun under the nose
+  for(const sg of [-1,1])box(M,c.we(8.75).xle-1.2,c.we(8.75).y-.36,sg*8.72,2.0,.34,.08,c.body);                                          // drooped wing tips
+  airMarks(c,-.12);},
+ load(c){return [c.at('4',.3),c.at('E',.02),...c.pair('K',.2,0),...c.pair('6',.42,0),...c.pair('5',.55,0),...c.pair('E',.67,0),...c.pair('6',.79,0),...c.pair('9',.9,0)];}},
+// ---- tier 4: Bastion - a four-engined heavy bomber with guns all round (B-17 Flying Fortress) ----
+A4c:{af:9,st:{wings:0,engine:1,tail:0,canopy:2},len:22.7,R:1.15,cap:88,gearH:3.0,nose:.44,gnose:1,joins:[-.34,-.2,-.06,.1,.26,.38],
+ prof:[[-.5,.36,.3,.3],[-.44,.5,.42,.28],[-.3,.76,.66,.15],[-.12,.96,.9,.05],[.05,1.06,1,0],[.22,1.06,1,0],[.34,1,.92,0],[.42,.82,.76,-.05],[.44,.74,.7,-.07],[.475,.52,.52,-.1],[.5,.24,.24,-.12]],
+ wing:{stn:airW(.9,15.8,5.2,5.8,1.5,1.8,-.3,.75,.62),flap:[.1,.52],rd:.6},
+ canopy(c){airGlass(c,5.6,8.4,.6,.7,3,[.3,.62]);},
+ tail(c){const {M,L,body}=c;airTail(c,{fx:-.27,fc:.2,fh:4.3,fs:.1,ft:.06,t:.08,hx:-.33,hc:.13,hs:.03,ht:.06,hsp:6.6,hy:c.R*.4,htk:.16});
+  const A=[[.02*L,c.top(.02*L)-.05,.05],[-.3*L,c.top(-.3*L)-.05,.05],[-.3*L,c.top(-.3*L)+1.5,.05],[-.28*L,c.top(-.3*L)+1.5,.05]];slab(M,A,A.map(p=>[p[0],p[1],-.05]),body);},   // the long dorsal fillet
+ engine(c){for(const sg of [-1,1])for(const zk of [4.75,9.3]){const z=sg*zk,w=c.we(zk),y=w.y-.3;airPod(c,w.xle-3.4,w.xle+1.5,y,z,.72,c.body,.4);airFace(c,w.xle+1.5,y,z,.72);airProp(c,w.xle+1.64,y,z,1.78,3,sg,.4,.22);}},
+ gear(c){airGear(c,.33*c.L,0,c.bot(.33*c.L)+.1,.42,1,1);for(const sg of [-1,1])airGear(c,.12*c.L,sg*4.75,c.we(4.75).y-.9,.7,0,0,1);},
+ guns(c){const L=c.L,R=c.R;return [{k:'mg',look:'top',x:.2*L,y:c.top(.2*L),z:0,d:[.1,.99,0],cone:.05,rr:.55},{k:'mg',look:'ball',x:-.08*L,y:c.bot(-.08*L),z:0,d:[0,-1,0],cone:.12,rr:.55},
+  {k:'mg',look:'tail',x:-.5*L,y:c.top(-.49*L)-.4,z:0,d:[-1,0,0],cone:.55,rr:.42},{k:'mg',look:'side',x:-.2*L,y:c.bot(-.2*L)+R*1.0,z:-c.wid(-.2*L),d:[0,-.15,-1],cone:.45,rr:.5},
+  {k:'mg',look:'side',x:-.22*L,y:c.bot(-.22*L)+R*1.0,z:c.wid(-.22*L),d:[0,-.15,1],cone:.45,rr:.5},{k:'mg',look:'chin',x:.43*L,y:c.bot(.43*L)+.1,z:0,d:[1,-.25,0],cone:.6,rr:.45}];},
+ extra(c){airMarks(c,-.3);airWindows(c,.02,.16,1.1,.25,.45,.4);airFrames(c,-.4,.4,2.2);},
+ load(c){return [...c.two('A',.33,.4),c.at('E',.16),c.at('E',.08),c.at('E',0),c.at('E',-.08),...c.pair('F',.165,0),...c.pair('E',.44,0),...c.pair('E',.74,0),...c.pair('E',.86,0)];}},
+// ---- tier 5: Adder - a light, agile jet fighter with one big engine (F-16) ----
+A5a:{af:2,st:{wings:2,engine:5,tail:0,canopy:0},len:15.6,R:.82,cap:44,gearH:1.75,nose:.38,joins:[-.3,-.1,.12],
+ prof:[[-.5,.64,.64,0],[-.4,.74,.76,0],[-.2,.92,.96,0],[0,1,1.05,0],[.15,1,1,0],[.28,.86,.8,.05],[.38,.62,.55,.05],[.46,.32,.3,.02],[.5,.06,.06,0]],
+ wing:{stn:airW(.8,5.2,1.6,4.7,3.6,1.1,.1,0,.2),ail:[.5,.95],flap:[.08,.46],rd:.4},
+ canopy(c){airGlass(c,3.0,6.1,.62,.42,2.1,[.66]);},
+ tail(c){const {M,L,R,body}=c;airTail(c,{fx:-.2,fc:.23,fh:3.0,fs:.2,ft:.08,t:.05,hx:-.33,hc:.17,hs:.12,ht:.07,hsp:2.9,hy:.05,hrise:-.35,htk:.1});
+  for(const sg of [-1,1])fin(M,-.34*L,.1*L,-.6,.04*L,.05*L,-R*.6,sg*.5,sg*.3,.03,body);},                                                // ventral fins
+ engine(c){c.jet(-.5*c.L+c.R*1.9,0,0,c.R*.6,1);},
+ gear(c){airGear(c,.18*c.L,0,c.bot(.18*c.L)-.3,.24,1);for(const sg of [-1,1])airGear(c,-.08*c.L,sg*1.0,c.bot(-.08*c.L)+.2,.34);},
+ extra(c){const {M,L,R,body,dark}=c;
+  loft(M,[[-.1*L,-R*.95,.05,R*.3],[.0*L,-R*1.2,R*.3,R*.56],[.16*L,-R*1.25,R*.32,R*.58],[.22*L,-R*1.2,R*.26,R*.52]],body,0,12,3);cylX(M,.22*L-.02,-R*1.2,0,.04,R*.22,10,[.03,.03,.04]);   // the chin intake
+  for(const sg of [-1,1]){const A=[[.33*L,.1,sg*R*.55],[.1*L,.1,sg*R*.6],[.1*L,.1,sg*.82],[.15*L,.1,sg*1.25]];slab(M,A,A.map(p=>[p[0],p[1]-.12,p[2]]),body);                 // leading-edge strakes
+   cylX(M,c.we(5.2).xte-.3,c.we(5.2).y-.06,sg*5.2,2.2,.07,6,dark);}                                                                    // wing-tip rails
+  cylX(M,.5*L-.02,0,0,.6,.02,5,c.metal);airMarks(c,-.22);},
+ load(c){return [c.at('4',.2),...c.pair('E',.33,.08),...c.pair('L',.5,.05),...c.pair('D',.69,0),...c.pair('9',.87,0)];}},
+// ---- tier 5: Wraith - a four-engined gunship that pours fire down its port side (AC-130) ----
+A5b:{af:8,st:{wings:4,engine:1,tail:0,canopy:1},len:29.8,R:2.05,cap:104,gearH:2.75,pow:2.6,nose:.455,joins:[-.3,-.16,-.02,.12,.26,.38],
+ prof:[[-.5,.2,.15,.78],[-.42,.45,.36,.6],[-.3,.76,.72,.34],[-.15,.98,.96,.1],[0,1.02,1,0],[.2,1.02,1,0],[.34,1,.98,0],[.42,.86,.86,-.08],[.455,.7,.7,-.16],[.485,.46,.46,-.24],[.5,.2,.2,-.28]],
+ wing:{stn:airW(1.0,20.2,3.8,5.0,.7,2.5,2.1,.4,.72),flap:[.06,.56],rd:.7},
+ canopy(c){airPanes(c,.425*c.L,7,.7,.7,2);},
+ tail(c){const {M,L,body}=c;airTail(c,{fx:-.3,fc:.2,fh:6.6,fs:.08,ft:.08,t:.12,hx:-.36,hc:.13,hs:.03,ht:.06,hsp:8.0,hy:c.R*.75,htk:.22});
+  const A=[[-.06*L,c.top(-.06*L)-.05,.08],[-.32*L,c.top(-.32*L)-.05,.08],[-.32*L,c.top(-.32*L)+1.9,.08],[-.3*L,c.top(-.32*L)+1.9,.08]];slab(M,A,A.map(p=>[p[0],p[1],-.08]),body);},
+ engine(c){for(const sg of [-1,1])for(const zk of [5.0,10.2]){const z=sg*zk,w=c.we(zk),y=w.y-.72;airPod(c,w.xle-3.2,w.xle+2.5,y,z,.62,c.body,.45);cylX(c.M,w.xle+2.2,y-.45,z,.4,.26,8,[.04,.04,.05]);airProp(c,w.xle+2.56,y,z,2.05,4,sg,.8,.34);}},
+ gear(c){const {M,L,R,body}=c;airGear(c,.37*L,0,c.bot(.37*L)+.1,.5,1,1);
+  for(const sg of [-1,1]){const z=sg*R*.94;airAt(M,z,()=>loft(M,[[-.14*L,-R*.72,.1,.1],[-.08*L,-R*.72,R*.36,R*.26],[.08*L,-R*.72,R*.38,R*.28],[.15*L,-R*.72,.1,.1]],body,0,10,2.6));   // the wheel sponsons
+   for(const x of [-.05*L,.04*L])airGear(c,x,z,-R*.75,.62,0,0,1);}},
+ guns(c){const L=c.L,R=c.R,y=-R*.2,z=x=>-c.wid(x*L);return [{k:'c25',look:'side',x:.24*L,y,z:z(.24),d:[0,-.42,-.9],cone:.5,rr:.7},{k:'c40',look:'side',x:-.04*L,y,z:z(-.04),d:[0,-.42,-.9],cone:.5,rr:.8},
+  {k:'h105',look:'side',x:-.14*L,y,z:z(-.14),d:[0,-.42,-.9],cone:.55,rr:1.0}];},
+ extra(c){const {M,L,R,dark}=c;airMarks(c,-.22,.9);airFrames(c,-.4,.42,2.6);airWindows(c,.06,.2,2.2,.3,.5,.5);
+  box(M,0,c.we(1).y-.75,0,5.2,.75,R*1.7,c.body);                                                                                        // the wing box over the fuselage
+  cylY(M,.44*L,c.bot(.44*L)-.4,0,.42,.45,10,dark);box(M,-.3*L,c.bot(-.3*L)-.02,0,.2*L,.06,R*1.2,shade(c.body,.7));},                   // sensor ball under the nose, the ramp
+ load(c){return [...c.two('J',.3,.95),...c.two('4',.2,.9),...c.pair('6',.375,0),...c.pair('5',.62,0),...c.pair('8',.72,0),...c.pair('8',.82,0),...c.pair('K',.91,0)];}},
+// ---- tier 5: Thunderhead - an eight-engined strategic bomber (B-52) ----
+A5c:{af:14,st:{wings:1,engine:4,tail:0,canopy:2},len:48.5,R:1.9,cap:150,gearH:3.3,pow:3,nose:.47,joins:[],
+ prof:[[-.5,.36,.3,.25],[-.44,.56,.46,.2],[-.3,.86,.76,.08],[-.1,1,.92,0],[.1,1.06,.95,0],[.3,1.06,.95,0],[.4,.98,.9,-.03],[.45,.8,.75,-.1],[.47,.7,.66,-.14],[.49,.46,.44,-.22],[.5,.2,.2,-.28]],
+ wing:{stn:airW(.9,28.2,9.7,8.2,18.4,2.9,1.55,-.5,.95),ail:[.7,.95],flap:[.08,.6],rd:.72},
+ canopy(c){airPanes(c,.435*c.L,6,.75,.65,2);},
+ tail(c){airTail(c,{fx:-.3,fc:.17,fh:7.8,fs:.1,ft:.07,t:.14,hx:-.36,hc:.12,hs:.07,ht:.045,hsp:7.9,hy:c.R*.3,htk:.24});},
+ engine(c){const {M,L,dark}=c;for(const sg of [-1,1])for(const f of [.36,.63]){const zk=c.sp*f,z=sg*zk,w=c.we(zk),r=.62,yu=c.wu(w.xle-1,zk),y=yu-r*2.0,xf=w.xle+2.6;
+  box(M,xf-3.0,y+r*.6,z,3.6,yu-y-r*.6+.1,.24,dark);for(const dz of [-1.05,1.05])airFan(c,xf-3.8,xf,y,z+dz*r,r);}},
+ gear(c){const {M,L,R}=c;for(const x of [.17*L,-.12*L])for(const sg of [-1,1])airGear(c,x,sg*R*.5,c.bot(x)+.2,.62,0,1,sg);
+  for(const sg of [-1,1]){const zk=c.sp*.8,w=c.we(zk),x=(w.xle+w.xte)/2;airGear(c,x,sg*zk,c.wu(x,zk),.3,0,0,1);}},                         // tip outriggers
+ guns(c){const L=c.L;return [{k:'c25',look:'tail',x:-.5*L,y:c.top(-.5*L)-.35,z:0,d:[-1,0,0],cone:.5,rr:.55}];},
+ extra(c){const {M,L,R,dark}=c;airMarks(c,-.2,.9);airFrames(c,-.44,.44,3.2);
+  for(const sg of [-1,1]){for(let zz=3;zz<c.sp*.96;zz+=3.4){const w=c.we(zz);box(M,(w.xle+w.xte)/2,w.y,sg*zz,w.xle-w.xte,.03,.08,shade(c.body,.72));}   // wing ribs
+   const w=c.we(c.sp*.9);cylX(M,w.xle-3.2,c.wu(w.xle-1,c.sp*.9)-.5,sg*c.sp*.9,4.4,.42,10,c.body);}                                        // outboard tanks
+  for(const sg of [-1,1])box(M,-.02*L,c.bot(0)-.02,sg*R*.34,.3*L,.05,.1,dark);for(const sg of [-1,1])cylY(M,.455*L,c.bot(.455*L)-.25,sg*.6,.3,.3,8,dark);},   // bomb-bay doors, chin sensors
+ load(c){return [c.at('E',.1,-.78),c.at('E',.1,.78),c.at('E',.02,-.78),c.at('E',.02,.78),c.at('E',-.06,-.78),c.at('E',-.06,.78),
+  ...c.pair('F',.155,.05),...c.pair('F',.25,.05),...c.pair('6',.45,0),...c.pair('6',.54,0),...c.pair('E',.73,0),...c.pair('E',.8,0),...c.pair('E',.87,0)];}},
+// ---- tier 6: Nightbolt - a single-engined stealth fighter-bomber (F-35) ----
+A6a:{af:7,st:{wings:2,engine:5,tail:2,canopy:3},len:16.4,R:.95,cap:58,gearH:1.8,pow:2.9,nose:.38,
+ prof:[[-.5,.5,.6,.05],[-.38,.72,.96,0],[-.2,.86,1.26,0],[0,.96,1.36,0],[.15,.96,1.26,0],[.28,.86,.96,.05],[.38,.62,.62,.05],[.46,.32,.3,0],[.5,.06,.06,0]],
+ wing:{stn:airW(1.18,5.6,1.2,5.6,3.0,1.3,.18,0,.22),ail:[.5,.95],flap:[.06,.46],rd:.42},
+ canopy(c){airGlass(c,3.0,6.2,.58,.46,3.4,[.6],[.42,.34,.16]);},
+ tail(c){const {M,L,R,body}=c;
+  for(const sg of [-1,1]){fin(M,-.24*L,.2*L,2.7,.13*L,.08*L,R*.5,sg*1.15,sg*.42,.05,body);c.rud(-.24*L,.2*L,2.7,.13*L,.08*L,R*.5,sg*1.15,sg*.42,.05);
+   const P=panel(M,sg,-.3*L,.2*L,.13*L,.07*L,1.0,3.5,.08,0,.11,body);c.csurf(P,.06,.96,.5,.11,{kind:'elev',axis:[0,0,1]});}},
+ engine(c){c.jet(-.5*c.L+c.R*1.6,.03,0,c.R*.56,1);},
+ gear(c){airGear(c,.24*c.L,0,c.bot(.24*c.L)+.1,.26,1);for(const sg of [-1,1])airGear(c,-.06*c.L,sg*1.3,c.bot(-.06*c.L)+.2,.36);},
+ extra(c){const {M,L,R,body,dark}=c;
+  for(const sg of [-1,1]){const A=[[.22*L,R*.25,sg*R*.98],[.22*L,-R*.5,sg*R*.9],[.19*L,-R*.5,sg*R*1.32],[.17*L,R*.25,sg*R*1.36]];slab(M,A,A.map(p=>[p[0]+.05,p[1],p[2]]),[.03,.03,.04]);   // the side intakes
+   box(M,-.02*L,c.bot(-.02*L)-.01,sg*.7,.3*L,.03,.05,dark);box(M,-.02*L,c.bot(-.02*L)-.01,sg*1.15,.3*L,.03,.04,dark);}                    // weapon-bay doors
+  box(M,.41*L,c.bot(.41*L)-.14,0,.5,.16,.36,[.2,.26,.3]);airMarks(c,-.16,.4);},                                                         // the sensor window under the nose
+ load(c){return [c.at('4',.22),...c.two('L',.04,.66),...c.two('8',-.14,.7),...c.pair('D',.46,0),...c.pair('D',.65,0),...c.pair('9',.84,0)];}},
+// ---- tier 6: Revenant - a flying-wing stealth bomber with no tail at all (B-2) ----
+A6b:{af:14,st:{wings:2,engine:4,tail:2,canopy:3},lock:['wings','engine','tail','canopy'],len:21,R:1.7,cap:150,gearH:2.9,pow:2.1,seg:20,
+ prof:[[-.47,.06,.3,.1],[-.36,.3,1.3,.12],[-.2,.62,2.2,.16],[0,.95,2.5,.2],[.2,1,2.1,.2],[.36,.72,1.3,.12],[.46,.3,.5,.02],[.5,.05,.05,0]],
+ wing:{stn:[[0,10.5,-9.9,.42,1.5],[6,6.6,-6,.36,1.15],[10.5,3.69,-8.9,.3,.85],[17.5,-.86,-4.35,.24,.55],[26.2,-6.5,-10,.18,.22]],ail:[.72,.97],flap:null,rd:.52},
+ canopy(c){airPanes(c,.4*c.L,4,.85,.5,1);},
+ tail(c){}, engine(c){},
+ gear(c){airGear(c,.26*c.L,0,c.bot(.26*c.L)+.2,.5,1,1);for(const sg of [-1,1])airBogie(c,-.08*c.L,sg*5.2,c.wu(-.08*c.L,5.2),.5,sg);},
+ extra(c){const {M,L,R,body,dark}=c,D=c.d;
+  for(const sg of [-1,1]){
+   airAt(M,sg*4.2,()=>loft(M,[[-.3*L,.5,.06,.5],[-.12*L,.75,.5,1.0],[.06*L,.8,.55,1.05],[.16*L,.6,.3,.9],[.19*L,.5,.06,.6]],body,0,12,2.6));   // the engine humps on top
+   for(const dz of [-.5,.5])box(M,.17*L,.62,sg*(4.2+dz),.12,.42,.78,[.03,.03,.04]);                                                     // intakes
+   box(M,-.3*L,.42,sg*4.2,1.6,.05,1.7,[.05,.05,.06]);                                                                                     // exhaust troughs
+   const P=(z,f)=>{const w=wingStn(D,z);return [w.xle+(w.xte-w.xle)*f,w.y+.012,sg*z];};                                                   // elevons on the inner trailing edge
+   for(const [za,zb] of [[6.6,10],[11,17]]){const q4=[P(za,.8),P(zb,.8),P(zb,1),P(za,1)];
+    part(M,{kind:'elev',axis:[0,0,1],pivot:[(q4[0][0]+q4[1][0])/2,q4[0][1],(q4[0][2]+q4[1][2])/2]},()=>slab(M,q4.map(q=>[q[0],q[1]+.02,q[2]]),q4.map(q=>[q[0],q[1]-.1,q[2]]),shade(body,1.12)));}
+   box(M,-.04*L,c.bot(-.04*L)-.01,sg*1.25,.34*L,.04,.07,dark);}
+  box(M,-.04*L,c.bot(-.04*L)-.01,0,.34*L,.04,.07,dark);},
+ load(c){return [...c.two('F',.14,1.3),...c.two('F',-.04,1.3),...c.pair('8',.19,.05),...c.pair('8',.285,.05),...c.pair('K',.4,0),...c.pair('K',.5,0),...c.pair('L',.61,0),...c.pair('L',.7,0)];}},
+// ---- tier 7: Sky Fortress - nothing real is this big: two decks, twelve engines, a ring of turrets ----
+A7:{af:14,st:{wings:1,engine:4,tail:0,canopy:2},len:88,R:4.4,cap:330,gearH:6.6,pow:2.8,seg:22,nose:.47,
+ prof:[[-.5,.3,.25,.3],[-.44,.5,.42,.25],[-.3,.85,.78,.1],[-.1,1,.96,0],[.1,1.05,1,0],[.3,1.05,1,0],[.4,.98,.92,-.03],[.45,.8,.76,-.1],[.47,.7,.66,-.14],[.49,.46,.44,-.22],[.5,.2,.2,-.28]],
+ wing:{stn:airW(2.4,54,18.5,17,29,5.2,3.6,1.6,2.3),ail:[.72,.96],flap:[.06,.62],rd:.76},
+ canopy(c){airPanes(c,.44*c.L,9,.95,.8,3);},
+ tail(c){const {M,L,body}=c;airTail(c,{fx:-.29,fc:.19,fh:15.5,fs:.11,ft:.07,t:.3,hx:-.35,hc:.13,hs:.07,ht:.05,hsp:17,hy:c.R*.35,htk:.55});
+  const A=[[-.02*L,c.top(-.02*L)-.1,.2],[-.31*L,c.top(-.31*L)-.1,.2],[-.31*L,c.top(-.31*L)+4.2,.2],[-.29*L,c.top(-.31*L)+4.2,.2]];slab(M,A,A.map(p=>[p[0],p[1],-.2]),body);},
+ engine(c){const {M,dark}=c;for(const sg of [-1,1])for(const f of [.25,.47,.69]){const zk=c.sp*f,z=sg*zk,w=c.we(zk),r=1.2,yu=c.wu(w.xle-2,zk),y=yu-r*2.0,xf=w.xle+4.6;
+  box(M,xf-5.4,y+r*.6,z,6.4,yu-y-r*.6+.2,.5,dark);for(const dz of [-1.05,1.05])airFan(c,xf-6.8,xf,y,z+dz*r,r);}},
+ gear(c){const L=c.L,R=c.R;airGear(c,.36*L,0,c.bot(.36*L)+.3,.8,1,1);for(const x of [.14*L,-.1*L])for(const sg of [-1,1])airBogie(c,x,sg*R*.62,c.bot(x)+.5,.85,sg);
+  for(const sg of [-1,1]){const zk=c.sp*.82,w=c.we(zk),x=(w.xle+w.xte)/2;airGear(c,x,sg*zk,c.wu(x,zk),.5,0,1,1);}},
+ guns(c){const L=c.L,R=c.R,o=[];
+  for(const u of [.26,-.16])o.push({k:'c25',look:'top',x:u*L,y:c.top(u*L),z:0,d:[0,1,0],cone:.05,rr:1.0});
+  for(const u of [.3,-.22])o.push({k:'c25',look:'ball',x:u*L,y:c.bot(u*L),z:0,d:[0,-1,0],cone:.1,rr:1.0});
+  for(const sg of [-1,1])o.push({k:'c40',look:'side',x:-.03*L,y:-R*.1,z:sg*c.wid(-.03*L),d:[0,-.25,sg],cone:.4,rr:1.1});
+  o.push({k:'c25',look:'tail',x:-.5*L,y:c.top(-.5*L)-.7,z:0,d:[-1,0,0],cone:.5,rr:.9},{k:'c25',look:'chin',x:.455*L,y:c.bot(.455*L)+.2,z:0,d:[1,-.3,0],cone:.6,rr:.9});return o;},
+ extra(c){const {M,L,R,dark,body}=c,LIT=[1,.85,.55],seam=shade(body,.72);
+  airMarks(c,-.2,2.0);airFrames(c,-.45,.45,4);
+  airWindows(c,-.26,.4,2.4,.34,.7,.6,LIT,1);airWindows(c,-.18,.38,2.4,-.12,.7,.6,LIT,1);                                               // two decks of lit cabin windows
+  loft(M,[[-.2*L,R*.95,.3,1.2],[-.1*L,R*1.12,1.0,1.8],[.22*L,R*1.14,1.1,1.9],[.33*L,R*.95,.3,1.2]],body,0,14,2.8);                         // the long upper deck
+  for(let x=-.08*L;x<.22*L;x+=2.4)for(const sg of [-1,1])box(M,x,R*1.14+.1,sg*1.88,.7,.55,.08,LIT,7);
+  for(const sg of [-1,1]){
+   for(let zz=6;zz<c.sp*.97;zz+=6){const w=c.we(zz);box(M,(w.xle+w.xte)/2,w.y,sg*zz,w.xle-w.xte,.04,.14,seam);}                             // wing ribs every 6 m
+   const w=c.we(c.sp*.9);cylX(M,w.xle-5.5,c.wu(w.xle-2,c.sp*.9)-.9,sg*c.sp*.9,8,.8,12,body);                                               // tip tanks
+   box(M,.02*L,c.bot(0)-.03,sg*R*.3,.36*L,.08,.2,dark);}
+  for(const x of [.3*L,.12*L,-.06*L,-.24*L])box(M,x,c.top(x)+(Math.abs(x)<.25*L&&x>-.1*L?1.5:0),0,.8,1.5,.14,dark);                          // blade aerials
+  cylY(M,-.38*L,c.top(-.38*L)-.1,0,1.6,.9,14,dark,0,1.1);},                                                                              // the radar dome aft
+ load(c){const o=[...c.two('J',.37,1.25),...c.two('J',.31,1.25)];for(const u of [.2,.12,.04,-.04])o.push(...c.two('F',u,2.15));o.push(c.at('I',-.17),c.at('I',-.27));
+  return [...o,...c.pair('5',.13,.05),...c.pair('5',.19,.05),...c.pair('L',.32,.02),...c.pair('L',.37,.02),...c.pair('6',.415,.02),...c.pair('F',.55,0),...c.pair('F',.625,0),...c.pair('K',.77,0),...c.pair('K',.83,0),...c.pair('8',.9,0)];}}
+});
+
+// store size (1 = a fighter's missiles and bombs), internal bay half-width in metres, and whether guns are built into the wings and nose
+{const SK={A1:.7,A2a:.75,A2b:.85,A3a:.8,A3b:.9,A3c:.95,A4a:.9,A4b:1,A4c:1.05,A5a:1,A5b:1.1,A5c:1.25,A6a:1,A6b:1.25,A7:1.7},
+ BAY={A2b:.4,A3c:.4,A4c:.5,A5c:1.0,A6a:1.4,A6b:27,A7:2.6},INTG=['A1','A2a','A2b','A3a','A3b','A3c','A4a','A4b','A4c','A5a','A5b','A6a'];
+ for(const k in AIR){AIR[k].sk=SK[k]||.9;AIR[k].bay=BAY[k]||0;AIR[k].intg=INTG.includes(k)?1:0;}}
+// the wing on one side, built strip by strip from its stations [z, leading edge x, trailing edge x, top y, thickness]
+// returns P(s,f): a point on the upper surface, s from root to tip along the span and f from the leading to the trailing edge
+function wingBuild(M,sg,d,col,lines){
+ const S=d.stn;
+ for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1];
+  const r=[[a[1],a[3],sg*a[0]],[a[2],a[3],sg*a[0]],[b[2],b[3],sg*b[0]],[b[1],b[3],sg*b[0]]],th=[a[4],a[4]*.3,b[4]*.3,b[4]];
+  slab(M,r,r.map((p,k)=>[p[0],p[1]-th[k],p[2]]),col);}
+ const z0=S[0][0],z1=S[S.length-1][0];
+ const P=(s,f)=>{const z=z0+(z1-z0)*s,w=wingStn(d,z);return [w.xle+(w.xte-w.xle)*f,w.y+.012,sg*z];};
+ if(lines){
+  const dk=shade(col,.42),w=Math.max(.025,d.tk*.14);
+  const cuts=(s0,s1)=>{const o=[s0];for(const st of S){const s=(st[0]-z0)/(z1-z0);if(s>s0+.001&&s<s1-.001)o.push(s);}o.push(s1);return o;};
+  const span=(f,s0,s1)=>{const c=cuts(s0,s1);for(let i=0;i<c.length-1;i++){const a=P(c[i],f),b=P(c[i+1],f);quad(M,[a[0]-w,a[1],a[2]],[a[0]+w,a[1],a[2]],[b[0]+w,b[1],b[2]],[b[0]-w,b[1],b[2]],dk);}};
+  const chord=(sp,f0,f1)=>{const a=P(sp,f0),b=P(sp,f1);quad(M,[a[0],a[1],a[2]-w],[a[0],a[1],a[2]+w],[b[0],b[1],b[2]+w],[b[0],b[1],b[2]-w],dk);};
+  span(.13,.08,.97);span(.74,.1,.97);chord(.6,.74,1);chord(.1,.74,1);chord(.97,.74,1);       // slat, flap and aileron hinge lines
+ }
+ return P;
+}
+function planeMesh(spec){
+ const a=pick(spec,'airframe'),d=planeDims(spec),K=d.K,wi=spec.p.wings,en=spec.p.engine,tl=spec.p.tail,cn=spec.p.canopy,pal=(spec.p.paint===0?(BOMBER_LOOK[spec.node]?{...SVC_PAL.plane,top:BOMBER_LOOK[spec.node]}:(PLOOK[spec.node]||SVC_PAL.plane)):PAINTS[spec.p.paint]);
+ const st=planeStats(spec),M=mesh(),L=d.L,R=d.R,half=d.sp,GH=st.gearH,big=L>24;
+ const PH=a.name==='Phantom';                                  // v3.2: the sixth-gen fighter wears stealth grey whatever the paint
+ const body=PH?[.30,.33,.36]:pal.top,under=PH?[.2,.22,.24]:shade(pal.top,.62),dark=PH?[.12,.13,.15]:shade(pal.top,.45),light=PH?[.38,.41,.44]:shade(pal.top,1.2),acc=PH?[.95,.68,.18]:pal.accent,metal=[.16,.17,.19],NOZ=[1,.55,.2];
+ const prop=en<=1;
+ const stock=row=>!!K&&!!K[row]&&(spec.p[row]===K.st[row]||(K.lock&&K.lock.includes(row)));    // this part of the design is as drawn (not swapped in the garage)
+ // radius along the length as a fraction of R: a long tapered tail, the full body, then a blunt cowling or a pointed radome (garage airframes)
+ const PROF=prop?[[-.5,.2],[-.42,.28],[-.3,.5],[-.18,.82],[-.08,.97],[0,1],[.16,1],[.26,1],[.32,.96],[.38,.84],[.44,.62]]
+               :[[-.5,.22],[-.42,.3],[-.3,.52],[-.18,.84],[-.08,.98],[0,1],[.16,1],[.26,1],[.32,.94],[.38,.8],[.43,.6],[.47,.34],[.5,.07]];
+ const prof=x=>{for(let i=0;i<PROF.length-1;i++){const a=PROF[i],b=PROF[i+1];if(x<=b[0]){const t=(x-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*t*t*(3-2*t);}}return PROF[PROF.length-1][1];};
+ const kp=u=>airProfAt(K,u);
+ const top=x=>{if(K){const p=kp(x/L);return p?(p[2]+p[0])*R:0;}return prof(x/L)*R;};
+ const bot=x=>{if(K){const p=kp(x/L);return p?(p[2]-p[0])*R:0;}return -prof(x/L)*R;};
+ const wid=x=>{if(K){const p=kp(x/L);return p?p[1]*R:0;}return prof(x/L)*R*1.03;};
+ const tyb=K?((kp(-.44)||[0,0,0])[2])*R:0;                       // how high the tail cone sits (swapped-in garage tails and jets stand on it)
+ // ---- control surfaces: hinged panels on the wings and tail that deflect with the controls (07_vparts.js) ----
+ const csurf=(P,s0,s1,f0,t,def)=>{
+  const th=Math.max(.06,t*.32),col=shade(body,1.12);
+  const a=P(s0,f0),b=P(s1,f0),c=P(s1,1),d=P(s0,1),q4=[a,b,c,d];
+  part(M,{...def,pivot:[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2]},()=>slab(M,q4.map(q=>[q[0],q[1]+.02,q[2]]),q4.map(q=>[q[0],q[1]-th,q[2]]),col));
+ };
+ const rud=(x0,c0,h,sweep,c1,y0,z,lean,t)=>{
+  const f0=.66,base=f=>[x0-c0*f,y0,z+t],top=f=>[x0-sweep-c1*f,y0+h,z+t+lean*h];
+  const a=base(f0),b=base(1),c=top(1),d=top(f0),q4=[a,b,c,d],ax=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],al=Math.hypot(ax[0],ax[1],ax[2]);
+  part(M,{kind:'rud',pivot:[(a[0]+d[0])/2,(a[1]+d[1])/2,(a[2]+d[2])/2-t],axis:[ax[0]/al,ax[1]/al,ax[2]/al]},
+   ()=>slab(M,q4.map(q=>[q[0],q[1],q[2]+.015]),q4.map(q=>[q[0],q[1],q[2]-2*t-.015]),shade(body,1.12)));
+ };
+ const pw=(x,y,z,r)=>{cylX(M,x,y,z,r*1.1,r,10,metal);
+  const hx=x+r*1.15;
+  part(M,{kind:'prop',pivot:[hx,y,z],axis:[1,0,0],spin:1},()=>{
+   for(const rot of [0,1.5708,3.1416,4.712]){const c=Math.cos(rot),s=Math.sin(rot);
+    cyl(M,[hx,y,z],[hx,y+c*r*2.4,z+s*r*2.4],.1+r*.1,.07,4,[.1,.1,.11],0,false);
+    cyl(M,[hx,y+c*r*1.9,z+s*r*1.9],[hx,y+c*r*2.4,z+s*r*2.4],.1+r*.1,.07,4,[.95,.75,.12],0,false);}   // yellow tips make the spin readable
+   cyl(M,[hx,y,z],[hx+r*.75,y,z],r*.46,.03*r,10,[.08,.08,.09],0,false);                                  // spinner cone
+  });};
+ const jet=(x,y,z,r,ab)=>{cylX(M,x-r*3,y,z,r*3,r,10,metal);cylX(M,x-r*3.4,y,z,r*.5,r*.78,10,ab?NOZ:[.04,.04,.05],ab?7:0);
+  if(ab)part(M,{kind:'ab',pivot:[x-r*3.4,y,z]},()=>{cyl(M,[x-r*3.4,y,z],[x-r*3.4-r*8,y,z],r*.74,0,8,[1,.55,.18],7,false);cyl(M,[x-r*3.4,y,z],[x-r*3.4-r*3.2,y,z],r*.5,r*.2,8,[1,.9,.6],7,false);});};
+ const c={M,spec,d,K,L,R,sp:half,GH,body,under,dark,light,acc,metal,NOZ,top,bot,wid,csurf,rud,jet,pw,we:z=>wingStn(d,z),wu:(x,z)=>wingUnder(d,x,z)};
+ // ---- fuselage ----
+ if(K)(K.fus||airFuselage)(c);
+ else{
+  const fus=(x0,x1,n,k=1)=>{const o=[];for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,r=prof(x)*k;o.push([x*L,0,r*R*.97,r*R*1.03]);}return o;};
+  loft(M,fus(-.5,.26,12),body,0,20,2.3);
+  loft(M,fus(.26,PROF[PROF.length-1][0],7),light,0,20,2.3);
+  for(const bx of [-.3,-.14,.06,.2,.31])loft(M,[[bx*L-.003*L,0,prof(bx)*R*.99,prof(bx)*R*1.04],[bx*L+.003*L,0,prof(bx)*R*.99,prof(bx)*R*1.04]],dark,0,20,2.3);   // panel joins
+  if(!a.hump&&!big)loft(M,[[-.38*L,R*.66,R*.1,R*.22],[-.2*L,R*.9,R*.28,R*.4],[0,R*.96,R*.3,R*.44],[.12*L,R*.86,R*.12,R*.3]],body,0,12,2.6);   // dorsal spine
+  box(M,0,-R*.98,0,L*.5,R*.2,R*.9,under);                                          // belly
+  if(a.tub)box(M,.2*L,-R*.8,0,L*.3,R*.9,R*1.35,shade(body,.85));                   // armoured tub under the nose
+  if(a.hump)box(M,-.02*L,R*.8,0,L*.5,R*.6,R*1.5,body);                              // transport hump
+  if(big)for(let i=0;i<7;i++)box(M,-.3*L+i*.08*L,R*.15,R*1.0,.4,.5,.1,GLASS);      // windows
+ }
+ // ---- canopy ----
+ if(stock('canopy'))K.canopy(c);
+ else{
+  const cx=big?.36*L:.15*L;
+  // a canopy is a lofted glass shape: u runs back to front, e rounds it off at both ends. It is seated on the fuselage: it never runs past the
+  // start of the nose taper, each ring sits on the local top of the body and narrows with it
+  const NOSE=(prop?.3:(big?.34:.33))*L,seat=x=>K?{y:top(x)-R*.22,k:Math.min(1,Math.max(.35,wid(x)/R))}:{y:prof(x/L)*R*1.0-R*.22,k:Math.min(1,Math.max(.35,prof(x/L)))};
+  const glass=(len,ry,rz,lift,pow,fwd=0)=>{const x1=Math.min(cx+len/2+fwd*len*.3,NOSE),x0=Math.min(cx-len/2,x1-len*.7),o=[];
+   for(let i=0;i<=8;i++){const u=i/8*2-1,e=Math.sqrt(Math.max(0,1-u*u))*.98+.02,x=x0+(x1-x0)*(u+1)/2,S=seat(x);o.push([x,S.y+lift,ry*e*S.k,rz*e*S.k]);}loft(M,o,GLASS,0,14,pow);
+   for(const u of [-.45,.1]){const e=Math.sqrt(1-u*u),x=x0+(x1-x0)*(u+1)/2,S=seat(x);loft(M,[[x-.004*L,S.y+lift,ry*e*1.03*S.k,rz*e*1.03*S.k],[x+.004*L,S.y+lift,ry*e*1.03*S.k,rz*e*1.03*S.k]],dark,0,14,pow);}};   // frame hoops
+  const cr=Math.min(R,1.3);                                                          // a cockpit is pilot-sized, however wide the hull
+  if(cn===0)glass(Math.min(.2*L,4),cr*.46,cr*.5,0,2,.5);
+  else if(cn===1){const fx=Math.min(cx,NOSE-.09*L),fy=seat(fx).y,fl=Math.min(.16*L,3.2);box(M,fx,fy,0,fl,cr*.55,cr*.8,GLASS);box(M,fx,fy,0,fl*.075,cr*.6,cr*.85,dark);box(M,fx+fl*.44,fy,0,fl*.075,cr*.6,cr*.85,dark);}
+  else if(cn===2)glass(Math.min(.3*L,6),cr*.4,cr*.5,-cr*.04,3);
+  else glass(Math.min(.26*L,5),cr*.26,cr*.56,-cr*.08,3.4,.8);
+ }
+ // ---- wings ----
+ const kw=d.kw,tip=d.stn[d.stn.length-1];
+ for(const sg of [-1,1]){
+  const P=wingBuild(M,sg,d,body,true),ai=(kw&&kw.ail)||[.62,.96],fp=kw&&kw.flap!==undefined?kw.flap:[.2,.55];
+  csurf(P,ai[0],ai[1],.76,d.tk,{kind:'ail',axis:[0,0,1],sg});if(fp)csurf(P,fp[0],fp[1],.76,d.tk,{kind:'flap',axis:[0,0,1]});
+  const rs=(kw&&kw.rd)||.52,rc=P(rs,.45),ch=P(rs,0)[0]-P(rs,1)[0],rr=Math.min(R*.55,ch*.3,1.6);
+  cylY(M,rc[0],rc[1],rc[2],rr,.02,18,acc);cylY(M,rc[0],rc[1]+.012,rc[2],rr*.65,.02,18,shade(acc,.35));cylY(M,rc[0],rc[1]+.024,rc[2],rr*.31,.02,12,acc);   // roundel on the wing
+  const ts=wingStn(d,half*.97);box(M,(ts.xle+ts.xte)/2,ts.y+.02,sg*half*.97,(ts.xle-ts.xte)*.8,Math.min(.1,d.tk*.4),.02*half+Math.min(.3,R*.3),acc);       // wing-tip stripe
+ }
+ // ---- tail ----
+ if(stock('tail'))K.tail(c);
+ else{
+  const tx=-.44*L,fh=.24*L,ty=tyb;
+  if(tl===0){fin(M,tx+.06*L,.16*L,fh,.1*L,.07*L,ty+R*.5,0,0,.07,body);rud(tx+.06*L,.16*L,fh,.1*L,.07*L,ty+R*.5,0,0,.07);for(const sg of [-1,1]){const P=panel(M,sg,tx+.02*L,.12*L,.05*L,.06*L,R*.3,.19*L,ty+R*.15,0,.1,body);csurf(P,.12,.96,.6,.1,{kind:'elev',axis:[0,0,1]});}}
+  else if(tl===1){for(const sg of [-1,1]){fin(M,tx+.06*L,.14*L,fh*.9,.08*L,.06*L,ty+R*.4,sg*.14*L,0,.07,body);rud(tx+.06*L,.14*L,fh*.9,.08*L,.06*L,ty+R*.4,sg*.14*L,0,.07);const P=panel(M,sg,tx+.02*L,.12*L,.05*L,.06*L,R*.3,.17*L,ty+R*.15,0,.1,body);csurf(P,.12,.96,.6,.1,{kind:'elev',axis:[0,0,1]});}}
+  else if(tl===2){for(const sg of [-1,1]){const A=[[tx+.06*L,ty+R*.4,sg*R*.3],[tx-.1*L,ty+R*.4,sg*R*.3],[tx-.17*L,ty+R*.4+.2*L,sg*.17*L],[tx-.03*L,ty+R*.4+.2*L,sg*.17*L]];slab(M,A,A.map(p=>[p[0],p[1]-.1,p[2]]),body);}}
+  else{fin(M,tx+.06*L,.16*L,fh*1.1,.1*L,.07*L,ty+R*.5,0,0,.07,body);rud(tx+.06*L,.16*L,fh*1.1,.1*L,.07*L,ty+R*.5,0,0,.07);for(const sg of [-1,1]){const P=panel(M,sg,tx-.04*L,.1*L,.04*L,.05*L,0,.17*L,ty+R*.5+fh*1.1,0,.1,body);csurf(P,.12,.96,.6,.1,{kind:'elev',axis:[0,0,1]});}}
+ }
+ // ---- engines ----
+ if(stock('engine'))K.engine(c);
+ else{
+  const wy=d.wy,er=Math.min(R,1.6);
+  if(en===0)pw(.5*L-.05*L-(K?er*.3:0),K?(kp(.44)||[0,0,0])[2]*R:0,0,er*.5);
+  else if(en===1)for(const sg of [-1,1]){const z=sg*Math.min(half*.4,R+half*.28);cylX(M,.08*L,wy-.05,z,.25*L,er*.35,8,metal);pw(.33*L,wy-.05+er*.05,z,er*.42);}
+  else if(en===2)for(const sg of [-1,1]){const z=sg*half*.32;cylX(M,.1*L,wy-er*.55,z,.3*L,er*.5,10,metal);cylX(M,.4*L,wy-er*.55,z,.02*L,er*.38,10,[.03,.03,.04]);cylX(M,-.1*L,wy-er*.55,z,.02*L+.1,er*.38,10,[.04,.04,.05]);}
+  else if(en===3){jet(-.5*L+R*.2,tyb,0,er*.5,0);for(const sg of [-1,1])prism(M,octo(.17*L,sg*R*1.0,.16*L,R*.35,R*.08),-R*.55,R*.15,dark,0,.82);}
+  else if(en===4)for(const sg of [-1,1]){jet(-.5*L+R*.4,tyb-R*.1,sg*er*.55,er*.42,0);prism(M,octo(.17*L,sg*R*1.0,.16*L,R*.35,R*.08),-R*.55,R*.15,dark,0,.82);}
+  else{jet(-.5*L+R*.3,tyb,0,er*.55,1);for(const sg of [-1,1])prism(M,octo(.17*L,sg*R*1.0,.16*L,R*.35,R*.08),-R*.55,R*.15,dark,0,.82);}
+ }
+ if(!prop&&!K)cylX(M,.5*L-.01*L,0,0,.07*L,R*.022,5,metal);                                 // pitot tube on the nose
+ if(PH){                                                       // chines along the nose, leading-edge extensions, bay doors, a gold canopy
+  const wy=d.wy;
+  for(const sg of [-1,1]){prism(M,octo(.24*L,sg*R*.92,.42*L,R*.55,R*.12),-R*.12,R*.06,body,0,.85);prism(M,octo(.02*L,sg*R*1.25,.3*L,R*.7,R*.15),wy-.05,wy+.12,body,0,.8);
+   box(M,-.05*L,-R*1.0,sg*R*.42,.32*L,.04,R*.02+.05,dark);box(M,.33*L,R*.05,sg*R*.86,.06*L,R*.12,.04,[.95,.68,.18],7);}
+  box(M,-.05*L,-R*1.0,0,.32*L,.04,.06,dark);
+ }
+ // ---- stores under the wings and belly: the placed modules (07_vbuild.js) ----
+ {const PF=planeFrame(spec);buildMods(M,shipLayout(spec),{R,dark,metal,body,yAt:PF.yAt,wingDrop:PF.wingDrop,intg:!!(K&&K.intg),su:PF.su,bay:K?K.bay||0:0,D:d});}
+ // ---- landing gear: wheels touch y = -gearH ----
+ if(K&&K.gear)K.gear(c);
+ else{
+  const wr=.35+R*.22;
+  for(const [x,z] of [[.3*L,0],[-.06*L,-R*1.8],[-.06*L,R*1.8]]){
+   const nose=z===0;                                                   // the nose leg folds back, the main legs fold in under the wings
+   part(M,{kind:'gear',pivot:[x,-R*.5,z],axis:nose?[0,0,1]:[1,0,0],sign:nose?-1:Math.sign(z)},gid=>{
+    cyl(M,[x,-R*.5,z],[x,-GH+wr,z],.1+R*.07,.1+R*.07,6,metal,0,false);
+    part(M,{kind:'wheel',parent:gid,pivot:[x,-GH+wr,z],axis:[0,0,1],r:wr},()=>{                  // the tyre rolls on its own axle; a pale bar across the hub makes the spin readable
+     cylZ(M,x,-GH+wr,z-wr*.45,wr*.9,wr,10,[.05,.05,.06]);
+     box(M,x,-GH+wr,z,wr*1.5,wr*.12,wr*.97,[.62,.62,.66]);
+    });
+   });
+  }
+ }
+ // ---- lamps: red and green at the wing tips, a flashing beacon ----
+ const ls=Math.min(.35,.1+R*.2);
+ for(const sg of [-1,1])box(M,(tip[1]+tip[2])/2,tip[3]-ls*.3,sg*half,ls,ls,ls,sg<0?[1,.1,.1]:[.1,1,.25],7);
+ if(K){const bx=K.prof[0][0]>-.3?.1*L:-.12*L,by=top(bx);part(M,{kind:'blink',pivot:[bx,by,0],freq:1.3,phase:0,duty:.3},()=>box(M,bx,by-.02,0,ls,ls,ls,[1,.25,.2],7));}
+ else{part(M,{kind:'blink',pivot:[-.5*L+.3,R*.32+.1,0],freq:1.3,phase:0,duty:.3},()=>box(M,-.5*L+.3,R*.3,0,.34,.34,.34,[1,.25,.2],7));
+  box(M,-.2*L,R*.4,0,.14*L,R*.05+.04,R*1.1,acc);                                          // national-style stripe
+  for(const sg of [-1,1]){const x=-.2*L,y=R*.18,z=sg*prof(-.2)*R*1.03;
+   cylZ(M,x,y,sg>0?z:z-.02,.03,R*.42,18,acc);cylZ(M,x,y,sg>0?z+.012:z-.032,.03,R*.28,18,shade(acc,.35));}}   // fuselage roundel
+ if(K&&K.extra)K.extra(c);
+ if(K&&K.guns)for(const g of airGuns(spec))airGunDraw(c,g);
+ return M;
+}
+// ---- the gunners: every crewed gun position looks for its own hostile inside its arc and fires on it ----
+function planeDir(v){
+ const e=player,c=Math.cos(e.hd),s=Math.sin(e.hd),cp=Math.cos(e.pitch||0),sp=Math.sin(e.pitch||0),cr=Math.cos(e.roll||0),sr=Math.sin(e.roll||0);
+ const y1=v[1]*cr-v[2]*sr,z1=v[1]*sr+v[2]*cr,x2=v[0]*cp-y1*sp,y2=v[0]*sp+y1*cp;
+ return [c*x2+s*z1,y2,-s*x2+c*z1];
+}
+function updateGunners(dt){
+ const G=wep.gunners;if(!G||!G.length||!player||!VS||VS.type!=='plane'||player.gnd)return;
+ wep.gScan=(wep.gScan||0)-dt;
+ if(wep.gScan<=0){wep.gScan=.4;const H=hostiles();
+  for(const g of G){g.tg=null;if(!H.length)continue;const p=mountWorld(g),f=planeDir(g.dn);let bd=g.r;
+   for(const t of H){const dx=t.x-p[0],dy=t.ay-p[1],dz=t.z-p[2],D=Math.hypot(dx,dy,dz);if(D<bd*(g.look==='side'?1.3:1)&&D>20&&(dx*f[0]+dy*f[1]+dz*f[2])/D>(g.look==='side'?.22:g.cone)){bd=D;g.tg=t;}}}}
+ if(pa.mouse){const ap=aimPoint();if(ap&&!ap.sky)for(const g of G){if(g.look!=='side')continue;const p=mountWorld(g),f=planeDir(g.dn),dx=ap[0]-p[0],dy=ap[1]-p[1],dz=ap[2]-p[2],D=Math.hypot(dx,dy,dz)||1;if(D<g.r*1.4&&(dx*f[0]+dy*f[1]+dz*f[2])/D>.15)g.tg={x:ap[0],ay:ap[1],z:ap[2],dead:false};}}
+ for(const g of G){g.t-=dt;const t=g.tg;if(!t||g.t>0)continue;
+  if(t.dead||(t.ref&&t.ref.dead)){g.tg=null;continue;}
+  const p=mountWorld(g),dx=t.x-p[0],dy=t.ay-p[1],dz=t.z-p[2],D=Math.hypot(dx,dy,dz)||1;if(D>g.r*(g.look==='side'?1.5:1.15)){g.tg=null;continue;}
+  const tt=D/g.v,sp=.012,ax=dx/D+(Math.random()-.5)*sp,ay=(dy+1.5*tt*tt)/D+(Math.random()-.5)*sp,az=dz/D+(Math.random()-.5)*sp;
+  spawnShell(p[0]+ax*2,p[1]+ay*2,p[2]+az*2,ax*g.v,ay*g.v,az*g.v,g.dmg,g.size,3,Math.min(5,g.r/g.v*1.5));
+  if(g.dmg>100)shellFx.push({kind:'puff',x:p[0],y:p[1],z:p[2],age:0,life:.35,size:5});
+  g.t=g.cd*(.9+Math.random()*.2);}
+}
+

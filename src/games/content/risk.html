@@ -979,7 +979,7 @@
         <details class="risk-how"><summary>How to play</summary>
           <p><b>1. Deploy:</b> click your territories to place 1 army, or Shift-click to place up to 5. This works during setup and reinforcement.<br />
           <b>2. Attack:</b> choose a territory with 2+ armies, then an adjacent enemy. Each click rolls dice.<br />
-          <b>3. Fortify:</b> move armies between connected territories, then end your turn.<br />
+          <b>3. Fortify:</b> make one transfer between connected friendly territories, leaving at least one army behind, then end your turn.<br />
           Hold continents for bonus armies. Conquer the world to win.</p>
         </details>
       </div>
@@ -4768,7 +4768,7 @@
           } else if (state.phase === "ATTACK" && action.type === "CLICK")
             attackLogic(action.target);
           else if (state.phase === "FORTIFY" && action.type === "CLICK")
-            fortifyLogic(action.target);
+            fortifyLogic(action.target, action.count, action.source);
           else if (action.type === "PHASE") {
             saveHistory();
             advancePhase();
@@ -4933,46 +4933,45 @@
         }
       }
 
-      function fortifyLogic(name) {
-        if (!isHost) return;
+      function fortifyLogic(name, count, source) {
+        if (!isHost || state.phase !== "FORTIFY" || state.fortified) return;
+        const pid = state.turnIndex;
         const t = state.territories[name];
-        if (state.phase !== "FORTIFY") return;
-        if (t.owner === state.turnIndex) {
-          if (state.selected && state.selected !== name) {
-            if (isConnected(state.selected, name, state.turnIndex)) {
-              const src = state.territories[state.selected];
-              if (src.armies > 1) {
-                src.armies--;
-                t.armies++;
-                state.fortified = true;
-              }
-            } else {
-              state.selected = name;
-            }
-          } else if (state.selected === name) {
-            state.selected = null;
-          } else {
-            state.selected = name;
-          }
+        if (!t || t.owner !== pid) return;
+        const from = state.selected;
+        if (source !== undefined) {
+          const src = state.territories[from];
+          if (source !== from || from === name || !src || src.owner !== pid ||
+              !isConnected(from, name, pid) || !Number.isInteger(count) ||
+              count < 1 || count >= src.armies) return;
+          saveHistory();
+          src.armies -= count;
+          t.armies += count;
+          state.fortified = true;
+          state.selected = null;
+          return;
         }
+        if (from === name) state.selected = null;
+        else if (t.armies > 1) state.selected = name;
       }
 
-      function isConnected(startNode, endNode, pid) {
-        let visited = new Set();
-        let queue = [startNode];
+      function fortifyReachable(startNode, pid) {
+        const visited = new Set();
+        if (state.territories[startNode]?.owner !== pid) return visited;
+        const queue = [startNode];
         visited.add(startNode);
-        while(queue.length > 0) {
-          let curr = queue.shift();
-          if (curr === endNode) return true;
-          (ADJ[curr] || []).forEach(adj => {
-             const t = state.territories[adj];
-             if (t && t.owner === pid && !visited.has(adj)) {
-               visited.add(adj);
-               queue.push(adj);
-             }
-          });
+        for (let i = 0; i < queue.length; i++) {
+          for (const adj of ADJ[queue[i]] || []) {
+            if (state.territories[adj]?.owner === pid && !visited.has(adj)) {
+              visited.add(adj);
+              queue.push(adj);
+            }
+          }
         }
-        return false;
+        return visited;
+      }
+      function isConnected(startNode, endNode, pid) {
+        return fortifyReachable(startNode, pid).has(endNode);
       }
 
       function endTurn() {
@@ -5013,7 +5012,7 @@
            toRemove.push("WILD");
            counts["WILD"]--;
            let needed = 2;
-           for(let t of ["INFANTRY", "CAVALRY", "ARTILLERY"]) {
+           for(let t of ["INFANTRY", "CAVALRY", "ARTILLERY", "WILD"]) {
              while(counts[t] > 0 && needed > 0) { toRemove.push(t); counts[t]--; needed--; }
            }
         } else if (counts["INFANTRY"] >= 3) {
@@ -5028,6 +5027,7 @@
            return;
         }
 
+        if (toRemove.length !== 3) return;
         toRemove.forEach(r => {
            let idx = cards.indexOf(r);
            if (idx > -1) cards.splice(idx, 1);
@@ -5050,6 +5050,7 @@
         if (state.phase === "GAME_OVER") return;
         let prevTurn = null;
         if (state.phase === "REINFORCE") {
+           if (state.reserves > 0 || (state.players[state.turnIndex]?.cards || []).length >= 5) return;
            state.phase = "ATTACK";
            state.historyStack = [];
         } else if (state.phase === "ATTACK") {
@@ -5248,7 +5249,7 @@
               (a) => territories[a] && territories[a].owner !== myIdx,
             );
           });
-          if (canAttack) return "ATTACK";
+          if (canAttack && s.phase !== "FORTIFY") return "ATTACK";
           // FORTIFY: if player can move armies (has source with armies>1 and a friendly target), remain FORTIFY
           const canFortify = owned.some(([name, t]) => {
             if (!t || (t.armies || 0) <= 1) return false;
@@ -5257,7 +5258,7 @@
               (a) => territories[a] && territories[a].owner === myIdx,
             );
           });
-          if (canFortify) return "FORTIFY";
+          if (canFortify && s.phase !== "ATTACK") return "FORTIFY";
           // Default: no actions available -> stay in current phase to avoid breaking game state
           return s.phase || "LOBBY";
         } catch (e) {
@@ -5420,37 +5421,35 @@
           if(state.chat.length>100) state.chat=state.chat.slice(-100);
         };
         if (state.phase==="REINFORCE") {
+          while ((state.players[pid].cards || []).length >= 5 && hasValidSet(state.players[pid].cards || [])) {
+            const before = state.players[pid].cards.length;
+            processTrade(pid);
+            if (state.players[pid].cards.length >= before) break;
+          }
           if (hasValidSet(state.players[pid].cards || [])) processTrade(pid);
           const pool=Math.max(0,state.reserves)+Math.max(0,Number(state.botReserves?.[pid])||0);
           const fronts=Object.keys(state.territories)
             .filter(n=>state.territories[n].owner===pid)
             .map(n=>({n,score:riskFrontAssessment(pid,n)}))
-            .filter(c=>c.score>-1e5).sort((a,b)=>b.score-a.score);
+            .sort((a,b)=>b.score-a.score);
           state.botReserves=state.botReserves||{};
           if(fronts.length && pool>0) {
-            // A whole reserve must not land on one territory: a single 100-army
-            // dump decides the war before the player can react. Each front takes
-            // a bounded share this turn; whatever the line cannot absorb is
-            // carried by the bot, because reserves are reset at the next turn.
-            const ceiling=diff===1?18:diff===2?24:30;
-            const weights=[1,.6,.35];
+            // Deploy every army this turn, distributing extra troops across fronts.
+            const weights=fronts.map((_,i)=>[1,.6,.35][i]??.25);
+            const total=weights.reduce((sum,w)=>sum+w,0);
             let left=pool;
             fronts.forEach((front,index)=>{
-              if(left<=0)return;
-              const share=Math.min(left,Math.max(1,Math.round(ceiling*(weights[index]??.25))));
+              const share=Math.min(left,Math.floor(pool*weights[index]/total));
               state.territories[front.n].armies+=share;
               left-=share;
             });
-            state.botReserves[pid]=left;
+            for(let i=0;left>0;i++,left--) state.territories[fronts[i%fronts.length].n].armies++;
             report(state.players[pid].name+" reinforced "+fronts[0].n+".");
           } else if (pool>0) {
             const fallback=Object.keys(state.territories).find(n=>state.territories[n].owner===pid);
-            const share=Math.min(pool,diff===1?18:30);
-            if(fallback)state.territories[fallback].armies+=share;
-            state.botReserves[pid]=pool-share;
-          } else {
-            state.botReserves[pid]=0;
+            if(fallback)state.territories[fallback].armies+=pool;
           }
+          state.botReserves[pid]=0;
           state.reserves=0;
           broadcastState();
           next(210,()=>{
@@ -5607,7 +5606,10 @@
           canvas.width = 1000;
           canvas.height = 750;
           ctx.clearRect(0, 0, 1000, 750);
-          for (let name in ADJ) {
+          const fortifyTargets = state.phase === "FORTIFY" && !state.fortified &&
+             state.territories[state.selected]?.armies > 1
+             ? fortifyReachable(state.selected, state.turnIndex) : new Set();
+           for (let name in ADJ) {
             const from = LOCS.find((l) => l[2] === name);
             ADJ[name].forEach((targetName) => {
               const to = LOCS.find((l) => l[2] === targetName);
@@ -5753,6 +5755,17 @@
               return;
             }
             const isSelected = state.selected === name;
+             const isDestination = !isSelected && fortifyTargets.has(name);
+             if (isDestination || (isSelected && state.phase === "FORTIFY")) {
+               ctx.beginPath();
+               ctx.arc(x, y, 24, 0, Math.PI * 2);
+               ctx.lineWidth = 3;
+               ctx.strokeStyle = isSelected ? "#fff" : "#00ff88";
+               ctx.shadowBlur = 12;
+               ctx.shadowColor = ctx.strokeStyle;
+               ctx.stroke();
+               ctx.shadowBlur = 0;
+             }
             ctx.beginPath();
             ctx.arc(x, y, 18, 0, Math.PI * 2);
             ctx.fillStyle = C_FILLS[contId];
@@ -5776,7 +5789,7 @@
           console.error("drawLoop error", e);
         }
       }
-      canvas.addEventListener("pointerdown", (e) => {
+      canvas.addEventListener("pointerdown", async (e) => {
         if (state.phase === "LOBBY" || state.phase === "GAME_OVER") return;
         // Prevent clicks during AI turn
         if (
@@ -5787,9 +5800,11 @@
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (1000 / rect.width),
           my = (e.clientY - rect.top) * (750 / rect.height);
-        let hit = LOCS.find(
-          (l) => Math.hypot(mx - l[0] * 10, my - l[1] * 7.5) < 25,
-        );
+        let hit = null, nearest = 25;
+         for (const loc of LOCS) {
+           const distance = Math.hypot(mx - loc[0] * 10, my - loc[1] * 7.5);
+           if (distance < nearest) { nearest = distance; hit = loc; }
+         }
         if (hit) {
           // If a pending special action exists (e.g., ARTILLERY), handle it first
           if (
@@ -5837,6 +5852,32 @@
             return;
           }
           const action = { type: "CLICK", target: hit[2], count: e.shiftKey ? 5 : 1 };
+          if (state.phase === "FORTIFY") {
+            if (state.turnIndex !== myPlayerIndex || state.fortified) return;
+            const target = hit[2], source = state.selected;
+            const t = state.territories[target], src = state.territories[source];
+            if (!t || t.owner !== myPlayerIndex) return;
+            if (source && source !== target && src?.armies > 1 &&
+                isConnected(source, target, myPlayerIndex)) {
+              const game = state;
+              const max = src.armies - 1;
+              const entered = await BoredDialogs.prompt(
+                "Move armies from " + source + " to " + target + " (1–" + max + "):", String(max));
+              if (entered === null || entered === undefined || String(entered).trim() === "") return;
+              if (state !== game || state.phase !== "FORTIFY" || state.turnIndex !== myPlayerIndex ||
+                  state.selected !== source || state.fortified) return;
+              const count = Number(entered);
+              if (!Number.isInteger(count) || count < 1 || count > max) {
+                systemAlert("Enter a whole number from 1 to " + max);
+                return;
+              }
+              action.source = source;
+              action.count = count;
+            } else if (target !== source && t.armies < 2) {
+              systemAlert("Choose a source with at least two armies.");
+              return;
+            }
+          }
           if (isHost) {
             processAction(action, myPlayerIndex);
             broadcastState(); // Sync to clients
@@ -6003,13 +6044,13 @@
             if (state.phase === "REINFORCE") {
               instr = "DEPLOY TROOPS";
               btn.innerText = "NEXT PHASE";
-              btn.disabled = state.reserves > 0;
+              btn.disabled = state.reserves > 0 || (state.players[myPlayerIndex]?.cards || []).length >= 5;
             } else if (state.phase === "ATTACK") {
               instr = "SELECT -> ATTACK";
               btn.innerText = "END ATTACKS";
               btn.disabled = false;
             } else if (state.phase === "FORTIFY") {
-              instr = "MOVE TROOPS (ONCE)";
+              instr = state.fortified ? "FORTIFICATION COMPLETE" : "MOVE TROOPS (ONCE)";
               btn.innerText = "END TURN";
               btn.disabled = false;
             }
@@ -6025,9 +6066,9 @@
           else help.textContent=`${deployingNow?deployingNow.name:"The other commander"} is placing their opening armies. Your turn follows.`;
         }
         else if (cpuTurn) help.textContent="Computer commanders are taking their turns. Your turn is next.";
-        else if (state.phase==="REINFORCE") help.textContent="Click a friendly territory to place 1 army, or Shift-click for up to 5. Attack comes next.";
+        else if (state.phase==="REINFORCE") help.textContent=(state.players[state.turnIndex]?.cards || []).length >= 5 ? "Trade a card set before attacking. Deploy all reinforcements." : "Receive one army per three territories (minimum three), plus continent and card bonuses. Click to place 1 or Shift-click for up to 5.";
         else if (state.phase==="ATTACK") help.textContent="Tap an army of 2+ then an adjacent enemy to roll dice. Repeat or end attacks.";
-        else if (state.phase==="FORTIFY") help.textContent="Optional: move armies between connected territories. Then end your turn.";
+        else if (state.phase==="FORTIFY") help.textContent=state.fortified ? "Fortification complete. End your turn, or undo to change your move." : state.selected ? "Choose a green-highlighted destination, then enter the number of armies to move. Click the source again to deselect." : "Optional: select a friendly territory with two or more armies. You may make one transfer along a friendly route.";
         else help.textContent="Conquer every territory to win.";
 
         const sBody = document.getElementById("stats-body");

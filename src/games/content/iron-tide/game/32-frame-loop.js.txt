@@ -1,0 +1,233 @@
+// ---------- the frame loop: adaptive resolution, water fallbacks, then update and draw everything ----------
+let adaptT=0,slowN=0,dtAvg=1/60,simNow=performance.now()/1000;
+let last=performance.now(),fpsAcc=0,fpsN=0,fps=0,readyFrames=0;
+function pollWater(){
+ if(!waterQ.pending||!waterQ.q)return;
+ if(!gl.getQueryParameter(waterQ.q,gl.QUERY_RESULT_AVAILABLE))return;
+ waterQ.pending=false;waterQ.samples=gl.getQueryParameter(waterQ.q,gl.QUERY_RESULT)?1:0;
+ // over open sea with the camera not looking at the sky, some of the ocean must reach the screen; if none ever does, switch to the other depth path
+ const overSea=T.height(cam.x,cam.z)<-5&&cam.pitch<.45;
+ if(!waterQ.samples&&overSea&&!window.__noWater)waterQ.zero++;else if(waterQ.samples)waterQ.zero=0;
+ if(waterQ.zero>=40&&waterMode===0&&ensureWaterFallback(1)){waterMode=1;waterQ.zero=0;toast('Sea not drawing - switched water to the alternate renderer',5000);}
+ else if(waterQ.zero>=60&&(waterMode===1||(waterMode===0&&triedWaterB&&!progWaterB))&&ensureWaterFallback(2)){waterMode=2;waterQ.zero=0;toast('Sea still not drawing - switched to the simple water renderer',5000);}
+}
+// every second or so over open sea, read one pixel back: a NaN there means the ocean shader is poisoning the picture on this graphics driver
+const seaPix=new Float32Array(4);let seaBad=0,seaOk=0;
+function checkSea(){
+ // v3.1: readPixels stalls the whole GPU pipeline (a visible hitch every two seconds); once the sea has read back clean a few times, stop checking
+ if(seaOk>=4||frameNo%120!==0||window.__noWater||T.height(cam.x,cam.z)>-5||cam.pitch>.3||!fbResolve)return;
+ try{
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbResolve);
+  gl.readPixels(Math.floor(W*.15),Math.floor(H*.22),1,1,gl.RGBA,gl.FLOAT,seaPix);
+  if(gl.getError()!==gl.NO_ERROR)return;
+  if(seaPix.every(Number.isFinite)){seaBad=0;seaOk++;}else if(++seaBad>=2){waterQ.zero=Math.max(waterQ.zero,60);seaBad=0;}
+ }catch(x){}
+}
+const stats={drawn:0,chunks:0,tris:0,trees:0,units:0,ready:false};
+window.__world={cam,stats,chunks,giantAt,GCELL,portNear:()=>portNear,unitList,units,helm,orbit,__T:T,get player(){return player;},get mode(){return camMode;},setTime:t=>{tod=t;},get ready(){return stats.ready;}};
+function shadowPass(A,common){
+ const L=A.lightDir;
+ SH.P[3]=0;
+ if(!SH.ok||!Q.sh||SH.auto||L[1]<.08||window.__noShadow)return;     // sun (or moon) too low: long smeared shadows look worse than none
+ shadowTarget(Q.sh);if(!SH.ok)return;
+ gpuMark('shadow');
+ const fx=player?player.x:cam.x,fz=player?player.z:cam.z,fy=player?Math.max(0,T.height(fx,fz)):Math.max(0,T.height(fx,fz)),R=Q.shR;
+ const fw=fwdVec(),fl=Math.hypot(fw[0],fw[2])||1;            // shift the square a little ahead of the camera: that is where the eye looks
+ shadowMatrix(L,fx+fw[0]/fl*R*.35,fy,fz+fw[2]/fl*R*.35,R,Q.sh,[cam.x,cam.y,cam.z]);
+ SH.cx=fx+fw[0]/fl*R*.35-cam.x;SH.cz=fz+fw[2]/fl*R*.35-cam.z;SH.R2=(R*1.6)*(R*1.6);
+ gl.activeTexture(gl.TEXTURE0+SHADOW_UNIT);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);   // never sample the map while drawing it
+ gl.bindFramebuffer(gl.FRAMEBUFFER,SH.fb);gl.viewport(0,0,Q.sh,Q.sh);
+ gl.depthMask(true);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+ gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);
+ const planes=frustum(SH.vp),vp=SH.vp,keep=[progUnit,progBld,progTree],dummy={tris:0,units:0,trees:0,v:0};
+ progUnit=progUnitS;progBld=progBldS;progTree=progTreeS;
+ try{
+  const skip=new Set([UNIT.SPLASH,UNIT.BLAST,UNIT.SHELL,UNIT.FOAM,UNIT.DUST,UNIT.SMOKE,UNIT.SPRAY].filter(k=>k!==undefined));
+  if(!Q.shTrees)for(const k of PLANT_K)skip.add(k);
+  if(!solidKinds)return;                                          // the main pass builds the kind list on its first frame
+  const kinds=solidKinds.filter(k=>!skip.has(k)&&!lodKinds.includes(k));
+  drawUnitKinds(planes,vp,common,dummy,kinds,true);
+  drawPorts(planes,vp,common,dummy);drawTowns(planes,vp,common,dummy);
+  if(Q.shTrees)drawVegetation(planes,vp,common,dummy);
+ }finally{
+  progUnit=keep[0];progBld=keep[1];progTree=keep[2];
+  gl.bindVertexArray(null);gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.activeTexture(gl.TEXTURE0+SHADOW_UNIT);gl.bindTexture(gl.TEXTURE_2D,SH.tex);gl.activeTexture(gl.TEXTURE0);
+ }
+ SH.P[3]=1;
+}
+const MANUAL=params.has('manual');
+let manualT=1000;
+const freeVel=[0,0,0];
+function frame(now){
+ if(!MANUAL)requestAnimationFrame(frame);
+ simNow=now/1000;                                  // v3.9 the one clock the water is drawn with: the ships float on it too
+ // the frame time is smoothed: the browser's timer jitters by a millisecond or two, and feeding that straight into the camera and the
+ // vehicles made motion judder even at a steady frame rate. A real hitch (over 3x the average) is let through at once.
+ const rawDt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
+ if(game.state==='paused'&&!MMO.on){clearInput();return;} // Freeze offline simulation; retain the last rendered frame.
+ frameNo++;
+ if(PERF.on){PERF.ft.push(rawDt*1000);if(PERF.ft.length>600)PERF.ft.shift();PERF.t0=performance.now();PERF.callsF=(PERF.callsF||0)*.9+PERF.calls*.1;PERF.trisF=(PERF.trisF||0)*.9+PERF.tris*.1;PERF.calls=0;PERF.tris=0;perfCollect();}
+ dtAvg=rawDt>dtAvg*3||rawDt<dtAvg*.33?rawDt:dtAvg+(rawDt-dtAvg)*.2;
+ const dt=MANUAL?rawDt:dtAvg;
+ fpsAcc+=rawDt;fpsN++;if(fpsAcc>.5){fps=fpsN/fpsAcc;fpsAcc=0;fpsN=0;
+  // the frame-rate governor (AUTO resolution only): shave the resolution a little at a time, never below 70% - a smeared picture looks worse
+  // than a lower setting, so after a few cuts it steps the quality down instead and goes back to full resolution
+  // it only runs during play: loading and the menus stutter while the world streams in, and judging the machine by that used to
+  // knock the quality (and the resolution) down for the whole session before the game had even started
+  if(!MANUAL&&document.visibilityState==='visible'&&opts.res==='auto'&&game.state==='playing'&&stats.ready){
+   adaptT+=.5;
+   if(qi<qiChosen&&fps>58&&adaptT>20&&dyn>=1){qi++;applyQuality(true);adaptT=-3;}      // the machine copes again: give back the quality it took
+   const floor=(qi===0?.6:.7)/Math.max(1,Math.min(window.devicePixelRatio||1,Q.dpr));   // v5.0 on Low it may go to 60%      // v3.4: the governor may go down to 70% of one pixel per CSS pixel (the sharpening pass keeps it crisp)
+   // v3.1: aim for a smooth 60 - start trimming at 46 fps, not 34 (smoothness matters more than detail in a fight)
+   if(fps<50&&adaptT>(fps<30?.5:1)&&dyn>floor+.01){dyn=Math.max(floor,dyn-.1);adaptT=0;slowN++;W=0;}
+   else if(fps<50&&adaptT>1&&qi>0&&dyn<=floor+.01&&!qLocked){qi--;slowN=0;applyQuality(true);adaptT=-3;}   // v5.8 never below the quality the player picked   // at the floor: trim draw distance and effects instead of pixels
+   else if(fps<35&&adaptT>1&&qi===0&&dyn<=floor+.01&&!SH.auto&&!qLocked){SH.auto=true;adaptT=-3;}   // v5.0 last resort on Low: drop the sun shadows
+   else if(SH.auto&&fps>45&&adaptT>20){SH.auto=false;adaptT=-3;}
+   else if(fps>55&&adaptT>6&&dyn<1){dyn=Math.min(1,dyn+.05);adaptT=0;W=0;}
+  }else if(opts.res!=='auto'&&dyn!==1){dyn=1;W=0;}
+ }
+ resize();
+ // the player's ship and its chase camera, or the free camera
+ if(camMode==='ship'&&player){if(game.state==='playing'||game.state==='paused'){if(game.state==='paused')clearInput();stepPlayer(dt);}chaseCamera(dt);}
+ else{
+ const f=fwdVec(),right=norm(cross(f,[0,1,0]));
+ const sp=speedBase*(keys.ShiftLeft||keys.ShiftRight?6:1)*(keys.AltLeft?.15:1);
+ let mx=0,my=0,mz=0;
+ if(keys.KeyW||keys.ArrowUp){mx+=f[0];my+=f[1];mz+=f[2];}
+ if(keys.KeyS||keys.ArrowDown){mx-=f[0];my-=f[1];mz-=f[2];}
+ if(keys.KeyD||keys.ArrowRight){mx+=right[0];mz+=right[2];}
+ if(keys.KeyA||keys.ArrowLeft){mx-=right[0];mz-=right[2];}
+ if(keys.Space||keys.KeyE)my+=1;
+ if(keys.ControlLeft||keys.KeyQ)my-=1;
+ // the free camera eases in and out of motion instead of starting and stopping dead
+ const kv=Math.min(1,dt*7);freeVel[0]+=(mx*sp-freeVel[0])*kv;freeVel[1]+=(my*sp-freeVel[1])*kv;freeVel[2]+=(mz*sp-freeVel[2])*kv;
+ cam.x+=freeVel[0]*dt;cam.y+=freeVel[1]*dt;cam.z+=freeVel[2]*dt;
+ }
+ const ground=Math.max(T.height(cam.x,cam.z),0)+3+seaGain(wind)*5;
+ if(cam.y<ground)cam.y=ground;
+ tod=(tod+todSpeed*dt)%1;
+ updateWeather(dt);updateShelter();updateShore();
+ const A=applyWeather(atmo(tod));
+ const t=now/1000;
+ // chunks
+ select(cam.x,cam.y,cam.z);dispatch(cam.x,cam.z);dropOld();
+ updateVegetation(cam.x,cam.y,cam.z,MANUAL?60:3);updatePorts();updateTowns();updateRoads();updateUnits(now/1000,dt);physStep(now/1000,dt);if(typeof updateTrees==='function')updateTrees(dt);
+ // A normal launch can expose the menu once its first world view exists; direct-play/test launches still wait for full streaming.
+ const menuReady=!MANUAL&&!params.has("x")&&!params.has("play")&&!params.has("free")&&stats.drawn>0;
+ gameTick(dt,stats.ready||menuReady);
+ if(PERF.on){const t1=performance.now();PERF.cpu.upd=PERF.cpu.upd*.9+(t1-PERF.t0)*.1;PERF.t0=t1;}
+ if(window.__noDraw)return;
+ // matrices
+ const aspect=W/H,fovy=opts.fov*(W<H?1.15:1)*sightK,tanY=Math.tan(fovy/2);          // field of view from the settings, a little wider on a portrait screen
+ const cf=fwdVec(),cr=norm(cross(cf,[0,1,0])),cu=cross(cr,cf);
+ const view=new Float32Array([cr[0],cu[0],-cf[0],0, cr[1],cu[1],-cf[1],0, cr[2],cu[2],-cf[2],0, 0,0,0,1]);
+ const proj=perspective(fovy,aspect,.5,FAR),vp=mul(proj,view);
+ pollWater();
+ const planes=frustum(vp);viewVP=vp;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fbScene);gl.viewport(0,0,W,H);
+ gl.clearColor(0,0,0,1);gl.clearDepth(1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const common=(p)=>{
+  setU(p,'uCam',[cam.x,cam.y,cam.z]);setU(p,'uSunDir',A.sun);setU(p,'uSunCol',A.sc);setU(p,'uLightDir',A.lightDir);setU(p,'uLightCol',A.lightCol);
+  setU(p,'uMoonDir',A.moon);setU(p,'uSkyTop',A.top);setU(p,'uSkyHor',A.hor);setU(p,'uAmbUp',A.ambUp);setU(p,'uAmbDown',A.ambDown);
+  setU(p,'uTime',t);setU(p,'uNight',A.night);setU(p,'uFcoef',FCOEF);setU(p,'uCloudH',2600);setU(p,'uCover',coverNow());setU(p,'uFogScale',fogScaleNow());
+  if(p.u.uShadowVP){setU(p,'uShadowVP',SH.vp);setU(p,'uShadowP',SH.P);}
+ };
+ shadowPass(A,common);gl.bindFramebuffer(gl.FRAMEBUFFER,fbScene);gl.viewport(0,0,W,H);
+ // terrain
+ gpuMark('terrain');
+ gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+ gl.useProgram(progTerrain.p);common(progTerrain);setU(progTerrain,'uVP',vp);setU(progTerrain,'uN',gridN);setU(progTerrain,'uDetail',Q.detail?1:0);setI(progTerrain,'uHT',0);
+ gl.uniform1i(progTerrain.u.uShadeN,Q.detail?collectShadows(A.lightDir):0);   // v5.0 Low skips the per-pixel crown-shadow loopgl.uniform4fv(progTerrain.u.uShade,shadowData);
+ gl.bindVertexArray(gridVAO);gl.activeTexture(gl.TEXTURE0);
+ let drawn=0;stats.tris=0;stats.trees=0;
+ for(const c of shown){
+  const cx=c.x0+c.size/2-cam.x,cz=c.z0+c.size/2-cam.z,cy=(c.minH+c.maxH)/2-cam.y,rad=c.size*.72+(c.maxH-c.minH)*.5;
+  if(!visible(planes,cx,cy,cz,rad))continue;
+  setU(progTerrain,'uBias',c.lvl*2.5e-5);
+  setU(progTerrain,'uOff',[c.x0-cam.x,c.z0-cam.z]);setU(progTerrain,'uSize',c.size);setU(progTerrain,'uSkirt',Math.max(2,c.size*.05));
+  gl.bindTexture(gl.TEXTURE_2D,c.tex);gl.drawElements(gl.TRIANGLES,gridCount,gl.UNSIGNED_SHORT,0);drawn++;stats.tris+=gridCount/3;
+ }
+ // trees
+ gpuMark('roads');drawRoads(planes,vp,common,stats);
+ gpuMark('trees');drawVegetation(planes,vp,common,stats);
+ gpuMark('units');stats.units=0;drawUnits(planes,vp,common,stats);
+ gpuMark('towns');
+ {const tr={v:0};drawPorts(planes,vp,common,tr);drawTowns(planes,vp,common,tr);drawRoadProps(planes,vp,common,tr);stats.tris+=tr.v;gl.bindVertexArray(null);}
+ gl.depthMask(true);gl.disable(gl.BLEND);
+ // sky
+ gpuMark('sky');
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
+ gl.useProgram(progSky.p);common(progSky);
+ setU(progSky,'uRight',cr);setU(progSky,'uUp',cu);setU(progSky,'uFwd',cf);setU(progSky,'uTan',[tanY*aspect,tanY]);
+ gl.bindVertexArray(emptyVAO);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.depthMask(true);
+ // ocean
+ gpuMark('water');
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+ const wp=waterMode===2&&progWaterC?progWaterC:(waterMode===0||!progWaterB)?progWater:progWaterB,wv=wp===progWaterC?waterVAOC:wp===progWater?waterVAO:waterVAOB;
+ gl.useProgram(wp.p);common(wp);setU(wp,'uVP',vp);setU(wp,'uWind',wind);setU(wp,'uRain',wx.rain);if(wp.u.uShel)gl.uniform3fv(wp.u.uShel,shelterData);if(wp.u.uShip)gl.uniform4fv(wp.u.uShip,shipWaterData());
+ if(wp.u.uShore){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,shore.tex);setI(wp,'uShore',2);setU(wp,'uShoreO',[shore.ox,shore.oz,1/SHORE_EXT]);gl.activeTexture(gl.TEXTURE0);}
+ const snap=10,cxs=Math.round(cam.x/snap)*snap,czs=Math.round(cam.z/snap)*snap;
+ setU(wp,'uCenterRel',[cxs-cam.x,czs-cam.z]);setU(wp,'uCenterWorld',[cxs,czs]);
+ if(game.debug)gl.getError();
+ const useQ=!window.__noWater&&!waterQ.pending&&gl.createQuery;
+ if(useQ){if(!waterQ.q)waterQ.q=gl.createQuery();gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE,waterQ.q);}
+ if(!window.__noWater){gl.bindVertexArray(wv);gl.drawElements(gl.TRIANGLES,waterCount,gl.UNSIGNED_INT,0);stats.tris+=waterCount/3;}
+ if(useQ){gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);waterQ.pending=true;}
+ if(game.debug)waterQ.err=gl.getError();
+ gl.depthMask(true);gl.disable(gl.BLEND);
+ gpuMark('effects');drawFoam(planes,vp,common,stats);
+ drawRain(vp,common);
+ gpuMark('post');
+ // resolve multisampling, then bloom
+ if(Q.msaa){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbScene);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fbResolve);gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);}
+ checkSea();
+ gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(emptyVAO);
+ let src=texScene,sw=W,sh=H;
+ if(Q.bloom){
+  gl.useProgram(progDown.p);
+  for(let i=0;i<bloomFB.length;i++){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,bloomFB[i]);gl.viewport(0,0,bloomTex[i].w,bloomTex[i].h);
+   gl.bindTexture(gl.TEXTURE_2D,src);setI(progDown,'uTex',0);setU(progDown,'uTexel',[1/sw,1/sh]);setU(progDown,'uFirst',i===0?1:0);
+   gl.drawArrays(gl.TRIANGLES,0,3);src=bloomTex[i];sw=bloomTex[i].w;sh=bloomTex[i].h;
+  }
+  gl.useProgram(progUp.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  for(let i=bloomFB.length-1;i>0;i--){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,bloomFB[i-1]);gl.viewport(0,0,bloomTex[i-1].w,bloomTex[i-1].h);
+   gl.bindTexture(gl.TEXTURE_2D,bloomTex[i]);setI(progUp,'uTex',0);setU(progUp,'uTexel',[1/bloomTex[i].w,1/bloomTex[i].h]);
+   gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  gl.disable(gl.BLEND);
+ }
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
+ gl.useProgram(progFinal.p);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texScene);setI(progFinal,'uScene',0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,Q.bloom?bloomTex[0]:texScene);setI(progFinal,'uBloom',1);
+ setU(progFinal,'uExposure',A.exposure*.8);setU(progFinal,'uBloomK',Q.bloom?.9:0);setU(progFinal,'uRes',[W,H]);setU(progFinal,'uFxaa',Q.msaa?0:1);setU(progFinal,'uRain',wx.rain);setU(progFinal,'uRainK',0);setU(progFinal,'uTime',t);
+ setU(progFinal,'uSharp',opts.sharp);setU(progFinal,'uLook',LOOKS[opts.look]||LOOKS.vivid);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.activeTexture(gl.TEXTURE0);
+ gpuMark(null);
+ if(PERF.on){PERF.cpu.sub=PERF.cpu.sub*.9+(performance.now()-PERF.t0)*.1;if(frameNo%15===0)PERF.el.textContent=perfReport();}
+ // bookkeeping and HUD
+ stats.drawn=drawn;stats.chunks=chunks.size;
+ stats.ready=wanted.length+inflight===0&&shown.length>0;
+ if(stats.ready)readyFrames++;else readyFrames=0;
+ window.__ready=readyFrames>3;
+ if(loadEl&&window.__ready&&loadEl.style.display!=='none')loadEl.style.display='none';
+ if(frameNo%6===0){
+  const hh=Math.floor(tod*24),mm=Math.floor((tod*24-hh)*60);
+  if(game.debug)hudEl.firstElementChild.textContent=
+   `x ${cam.x.toFixed(0)}  z ${cam.z.toFixed(0)}  altitude ${(cam.y).toFixed(0)} m   ${hh.toString().padStart(2,'0')}:${mm.toString().padStart(2,'0')}   ${fps.toFixed(0)} fps   ${Q.name} quality   ${drawn} chunks drawn, ${chunks.size} cached, ${(stats.tris/1000).toFixed(0)}k triangles`+`  water ${'ABC'[waterMode]} ${waterQ.samples} err ${waterQ.err} ${GPU_NAME}`+'';
+ }
+ drawMap();
+}
+addEventListener('resize',()=>{W=0;});
+if(MANUAL){window.__step=(n,dtMs)=>{for(let i=0;i<(n||1);i++){manualT+=(dtMs||16);frame(manualT);}};window.__frame=()=>{window.__noDraw=false;manualT+=16;frame(manualT);return canvas.toDataURL('image/png');};}
+else requestAnimationFrame(frame);
+})();
+
+
+

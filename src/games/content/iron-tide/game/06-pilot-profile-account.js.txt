@@ -1,0 +1,638 @@
+// ---------- v2.1 pilot profiles, the objective, and training ----------
+// PROFILE: every player enlists with a call sign. The profile lives in this browser (irontide.profile) and, when the page runs with the
+//   artifact database and the viewer is signed in to Claude, it is tied to their account: a public pilot card at pilots/<uid> (call sign,
+//   rank, step, captures - read by everyone for the roster) and a private cloud save at data/users/<uid>/save (career, ladder, war map).
+//   A new browser on the same account restores from the cloud save; otherwise the local save wins and is pushed up every ~45 s.
+// OBJECTIVE: the Azure Compact must secure its theatre - the territories around home - by holding OBJ_SHARE of them with its ally.
+//   Securing a theatre pays out and widens the war to the next, bigger theatre (war.th).
+// TRAINING: a guided first sortie for a new pilot (TUT steps, each with a check); K skips it, Enter moves past the reading steps.
+const PROFILE_KEY='bored.iron-tide.profile';
+let profile=null;try{const p=JSON.parse(store.get(PROFILE_KEY));if(p&&p.callsign)profile=p;}catch(e){}
+function profileSave(){if(profile)store.set(PROFILE_KEY,JSON.stringify(profile));}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cloud={db:null,user:null,uid:null,ok:false,ro:false,status:'Checking your account…',roster:[],last:{card:'',save:''},pushT:30,busy:false,rosterOff:null};
+// ---- saves in your Bored account -------------------------------------------
+// Inside Bored the game has no account of its own: the hub's saves bridge (window.__boredSaves) keeps one copy of the
+// pilot per Bored account, in slot "auto", behind the same version check Civ Lite and Poké Idle use, so a copy from
+// another device is never replaced without asking. Standalone, or in the downloaded file, none of this runs and the
+// game's own account server is used exactly as before.
+// The account keeps a version that goes up on every write. This device remembers, per account, the version it last saw
+// and the time (bored.at) of the snapshot that matched it. bored.at moves only when the snapshot changes, so a tab left
+// open is not progress. When the account has a version this device has not seen:
+//   * this device has nothing new: the account's copy is loaded - the usual way to move between devices;
+//   * both were played: the player picks which pilot to keep.
+const BORED=(()=>{try{const b=window.__boredSaves;return b&&typeof b.call==='function'?b:null;}catch(e){return null;}})();
+const BORED_SLOT='auto',BORED_KEY='bored.iron-tide.sync.v1',BORED_AT='bored.iron-tide.at',BORED_OWNER='bored.iron-tide.owner',BORED_BACKOFF=[5,15,45,120,300];
+const bored={on:!!BORED,state:BORED?'start':'off',acct:null,row:null,note:null,at:0,text:'',busy:false,booting:false,again:false,ask:null,error:false,tries:0,conflict:false,foreign:false};
+const boredOwner=()=>{try{return store.get(BORED_OWNER)||'';}catch(e){return '';}};
+function boredClaim(){if(bored.acct)try{store.set(BORED_OWNER,bored.acct);}catch(e){}bored.foreign=false;}
+function boredNotes(){try{const a=JSON.parse(store.get(BORED_KEY)||'null');return a&&typeof a==='object'&&!Array.isArray(a)?a:{};}catch(e){return {};}}
+function boredNote(){const n=bored.acct?boredNotes()[bored.acct]:null;return n&&Number.isFinite(n.v)&&Number.isFinite(n.at)?n:null;}
+function boredSetNote(n){if(!bored.acct)return;try{const a=boredNotes();if(n)a[bored.acct]=n;else delete a[bored.acct];localStorage.setItem(BORED_KEY,JSON.stringify(a));}catch(e){}}
+const agoText=t=>{const m=Math.max(0,Math.round((Date.now()-(t||0))/60000));return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
+function boredAtLoad(){let at=0;try{at=+store.get(BORED_AT)||0;}catch(e){}bored.at=Number.isFinite(at)&&at>0?at:(profile?Date.now():0);try{if(bored.at)store.set(BORED_AT,String(bored.at));}catch(e){}bored.text=JSON.stringify(cloudSnapshot());}
+function boredTouch(){const t=JSON.stringify(cloudSnapshot());if(t!==bored.text){bored.text=t;bored.at=Date.now();try{store.set(BORED_AT,String(bored.at));}catch(e){}}return t;}
+function boredHeader(){
+ const p=profile||{},rank=RANKS[Math.max(0,Math.min(RANKS.length-1,rankOf()|0))][0];
+ return {v:1,at:bored.at,kind:'auto',name:String(p.callsign||'Pilot').slice(0,40),
+  meta:(rank+' · step '+(ladStep()+1)+' · '+(war.caps|0)+' captured').slice(0,200),
+  xp:Math.max(0,Math.round(career.xp||0)),caps:war.caps|0,wins:p.wins|0,th:war.th|0};
+}
+function boredStatus(){
+ if(!BORED)return '';
+ if(bored.state==='start')return 'Checking your Bored account…';
+ if(!bored.acct)return 'Pilot saved in this browser. Sign in to Bored and it follows you to any device.';
+ if(bored.foreign)return 'This pilot belongs to another Bored account on this browser, so it stays on this device.';
+ if(bored.ask)return 'Two different saves: choose which to keep.';
+ if(bored.conflict)return 'Another device saved this pilot. Reload to choose which to keep.';
+ if(bored.error)return 'Couldn\'t reach your Bored account. Trying again.';
+ if(!bored.row)return 'Saving your pilot to your Bored account…';
+ return 'In your Bored account, saved there '+agoText(bored.row.stamp)+'.';
+}
+const boredSaved=()=>!BORED||!bored.acct?'':bored.conflict?'saved on another device - reload to choose':bored.row?'in your Bored account, saved '+agoText(bored.row.stamp):'not saved yet';
+function boredShow(){cloud.status=boredStatus();const el=$('su-status');if(el&&$('signup').classList.contains('on'))el.textContent=cloud.status;renderPilot();}
+function boredApply(state,head){
+ if(typeof state!=='string')return false;
+ let s=null;try{s=JSON.parse(state);}catch(e){return false;}
+ if(!s||typeof s!=='object')return false;
+ cloudRestore(s);
+ const at=head&&Number.isFinite(head.at)?head.at:bored.at;
+ bored.at=at||Date.now();try{store.set(BORED_AT,String(bored.at));}catch(e){}
+ bored.text=JSON.stringify(cloudSnapshot());
+ return true;
+}
+async function boredList(){const got=await BORED.call('list'),r=(got&&got.saves||[]).find(x=>x&&x.slot===BORED_SLOT);return r?{version:Number(r.version)||0,stamp:Number(r.stamp)||0,header:r.header&&typeof r.header==='object'?r.header:{}}:null;}
+async function boredDownload(msg){
+ const acct=bored.acct;if(!acct)return false;
+ let got=null;try{got=await BORED.call('get',{slot:BORED_SLOT});}catch(e){toast(e&&e.retry?'Couldn\'t reach your Bored account. Try again in a moment.':'That save can\'t be opened.');return false;}
+ if(bored.acct!==acct)return false;
+ if(!boredApply(got.state,got.header)){toast('The pilot in your Bored account can\'t be opened.');return false;}
+ bored.row={version:Number(got.version)||0,stamp:Number(got.stamp)||Date.now(),header:got.header||{}};
+ try{warSave();if(typeof careerSave==='function')careerSave();if(typeof ladSave==='function')ladSave();}catch(e){}   // fill in fields this build adds, so the restored save is not re-sent as a new version
+ // What just landed is now the baseline: an idle tick or a close re-uploads nothing.
+ bored.text=JSON.stringify(cloudSnapshot());bored.at=bored.row.stamp;try{store.set(BORED_AT,String(bored.at));}catch(e){}
+ bored.note={v:bored.row.version,at:bored.at};boredSetNote(bored.note);
+ boredClaim();bored.ask=null;bored.conflict=false;
+ if(profile&&msg)toast(msg,6000);
+ if(profile&&$('signup').classList.contains('on'))showScreen('menu');
+ boredShow();return true;
+}
+function boredAsk(row){
+ bored.ask={row};boredShow();
+ if($('bs-here'))$('bs-here').textContent=(profile?String(profile.callsign).toUpperCase():'THIS DEVICE')+' · played '+agoText(bored.at);
+ if($('bs-there')) $('bs-there').textContent=String((row.header&&row.header.name)||'A PILOT').toUpperCase()+' · saved '+agoText(row.stamp);
+ if($('boredsync'))$('boredsync').classList.add('on');
+}
+async function boredReconcile(){
+ const acct=bored.acct;if(!acct)return;
+ let row=null;try{row=await boredList();bored.error=false;}catch(e){bored.error=!!(e&&e.retry);throw e;}
+ if(bored.acct!==acct)return;
+ bored.row=row;bored.note=boredNote();bored.ask=null;bored.state='ready';
+ // One browser, two players: a pilot another account on this device already holds never goes into this account.
+ bored.foreign=!!profile&&!!boredOwner()&&boredOwner()!==acct;
+ if(bored.foreign){if(row)await boredDownload((boredOwner()?'That pilot belongs to another Bored account; here is yours.':''));return;}
+ if(!row){if(profile)await boredPush(true);return;}
+ const note=bored.note;
+ if(note&&row.version===note.v){if(bored.at>note.at)await boredPush(true);return;}
+ if(!profile){await boredDownload('Picked up your pilot from your Bored account.');return;}
+ if(!note){boredAsk(row);return;}
+ if(bored.at<=note.at){await boredDownload('Your other device played since: here\'s that pilot.');return;}
+ boredAsk(row);
+}
+async function boredPush(force,leaving){if(testSession)return;
+ if(!BORED||!bored.acct||bored.state!=='ready'||bored.ask||bored.conflict||bored.foreign)return;
+ if(bored.busy){bored.again=true;return;}
+ const acct=bored.acct,state=boredTouch();
+ if(!force&&bored.note&&bored.row&&bored.row.version===bored.note.v&&bored.note.at===bored.at)return;   // nothing new: a close or a tick writes nothing
+ bored.busy=true;
+ try{
+  const head=boredHeader();
+  const got=await BORED.call('put',{slot:BORED_SLOT,header:head,state,expected:bored.note?bored.note.v:0,leaving:!!leaving});
+  if(bored.acct!==acct)return;
+  bored.note={v:Number(got&&got.version)||0,at:bored.at};boredSetNote(bored.note);
+  bored.row={version:bored.note.v,stamp:Number(got&&got.stamp)||Date.now(),header:head};
+  boredClaim();bored.error=false;bored.tries=0;
+ }catch(e){
+  if(bored.acct!==acct)return;
+  if(e&&e.conflict){
+   bored.conflict=true;bored.row=Object.assign({},bored.row,e.conflict);
+   if(game.state==='playing'||game.state==='docked')toast('Another device saved this pilot. Your progress here is safe; reload to choose which to keep.',12000,{label:'RELOAD',fn:()=>location.reload()});
+  }else{
+   bored.error=!!(e&&e.retry);
+   if(e&&e.retry&&bored.tries<BORED_BACKOFF.length){const wait=BORED_BACKOFF[bored.tries++]*1000;setTimeout(()=>{if(bored.acct&&!bored.conflict)boredPush(false).catch(()=>{});},wait);}
+  }
+ }finally{bored.busy=false;boredShow();if(bored.again){bored.again=false;if(!bored.conflict)boredPush(false).catch(()=>{});}}
+}
+async function boredInit(){
+ if(!BORED||bored.booting)return;
+ bored.booting=true;bored.state='start';bored.error=false;boredShow();
+ try{
+  const st=await BORED.call('status');
+  bored.acct=st&&st.signedIn?String(st.account||''):null;
+  bored.state='ready';
+  if(!bored.acct){boredShow();if(profile&&$('signup').classList.contains('on'))showScreen('menu');return;}
+  boredAtLoad();bored.note=boredNote();
+  await boredReconcile();
+ }catch(e){bored.state='ready';bored.error=!!(e&&e.retry);}
+ finally{bored.booting=false;boredShow();if(profile&&$('signup').classList.contains('on')&&!bored.ask)showScreen('menu');}
+}
+if(BORED){
+ try{BORED.on(ev=>{if(!ev||ev.event!=='account')return;if(game.state==='playing'||game.state==='docked'){toast('Your Bored account changed. Reload to sync this pilot.',12000,{label:'RELOAD',fn:()=>location.reload()});return;}bored.acct=null;bored.row=null;bored.note=null;bored.conflict=false;boredInit().catch(()=>{});});}catch(e){}
+ try{BORED.onLeave(()=>{if(profile)boredPush(false,true).catch(()=>{});});}catch(e){}
+}
+ui.insertAdjacentHTML('beforeend',`
+<style>
+#signup .box,#brief .box{max-width:560px}
+#signup{background:radial-gradient(120% 90% at 50% 40%,rgba(6,9,12,.55),rgba(6,9,12,.92))}
+#signup .box{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:76vh;overflow:auto;padding:24px 28px 26px;border-top:3px solid var(--acc)}
+.su-brand{position:absolute;left:50%;top:5vh;transform:translateX(-50%);text-align:center;pointer-events:none;white-space:nowrap}
+.su-brand small{display:block;font-size:12px;letter-spacing:.55em;color:var(--acc)}
+.su-brand b{display:block;font-size:clamp(40px,6.4vw,76px);font-weight:800;letter-spacing:.08em;line-height:1;margin:6px 0 4px;background:linear-gradient(180deg,#fff 0%,#e8e2cf 55%,#b9a77b 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 18px rgba(0,0,0,.5))}
+.su-brand span{font-size:14px;letter-spacing:.24em;color:#b9c2bd}
+@media (max-height:760px){.su-brand{display:none}#signup .box{top:50%;max-height:92vh}}
+.su-tabs{display:grid;grid-template-columns:1fr 1fr;margin:-4px 0 18px;border:1px solid var(--line)}
+.su-tabs button{padding:11px 8px;font:600 12px/1 inherit;font-family:inherit;letter-spacing:.2em;color:var(--dim);background:rgba(255,255,255,.03);border:0;cursor:pointer}
+.su-tabs button.on{color:#17110a;background:linear-gradient(90deg,#f2b84b,#d9952c)}
+#signup #su-user{text-transform:none;font-size:18px;letter-spacing:.06em}#signup #su-pass{font-size:18px;letter-spacing:.06em;text-transform:none}
+#signup .btn+.btn{margin-top:8px}
+#signup #su-pass1{text-transform:none;font-size:18px;letter-spacing:.06em;margin-top:0}
+.su-side{margin:0;text-align:left;border-width:1px;border-style:solid;border-left-width:4px}.su-side.sel{box-shadow:inset 0 0 0 1px currentColor}
+/* main menu: account chip, pilot strip */
+#m-acctbar{position:absolute;right:4vw;top:22px;display:none;align-items:center;gap:10px;pointer-events:auto}
+#m-acctbar button{display:flex;align-items:center;gap:10px;padding:9px 16px;font:600 12px/1 inherit;font-family:inherit;letter-spacing:.18em;color:var(--ink);background:rgba(10,15,20,.78);border:1px solid var(--line);cursor:pointer;backdrop-filter:blur(6px);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px))}
+#m-acctbar button:hover{border-color:var(--acc)}
+#m-acctbar i{width:9px;height:9px;border-radius:50%;background:#7a8189;box-shadow:0 0 0 3px rgba(255,255,255,.06)}#m-acctbar i.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+#m-acctbar em{font-style:normal;color:var(--dim);letter-spacing:.12em}
+#m-acctbar .cta{background:linear-gradient(90deg,#f2b84b,#d9952c);color:#17110a;border-color:#f2b84b}#m-acctbar .cta em{color:#3a2a0e}
+@media (max-height:820px){#m-roster{display:none}}
+#m-pilot .pl-save{cursor:pointer;color:var(--acc);pointer-events:auto}#m-pilot .pl-save:hover{text-decoration:underline}
+#acct{background:rgba(2,8,16,.7)}#acct .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,92vw);padding:26px}
+#acct input{width:100%;box-sizing:border-box;margin:8px 0 6px;padding:12px 14px;font:600 18px system-ui;letter-spacing:.08em;color:var(--ink);background:rgba(6,16,26,.8);border:1px solid var(--line);border-radius:8px;outline:none}#acct input:focus{border-color:var(--acc)}#acct #ac-user{text-transform:none}
+#acct #ac-in .btn,#acct #ac-back{margin-top:8px}
+#signup input{width:100%;box-sizing:border-box;margin:14px 0 6px;padding:12px 14px;font:600 20px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);background:rgba(6,16,26,.8);border:1px solid var(--line);border-radius:8px;outline:none}
+#signup input:focus{border-color:var(--acc)}
+#brief ol{margin:10px 0 14px 18px;padding:0;line-height:1.6;color:var(--ink)}#brief li{margin:4px 0}
+#m-pilot{margin:14px 0 0;font-size:12px;letter-spacing:.12em;color:var(--dim);line-height:1.6}
+#m-roster{margin-top:10px;font-size:12px;line-height:1.55;color:var(--dim)}#m-roster b{color:var(--ink);font-weight:600}
+#tut{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:min(560px,86vw);padding:14px 18px;display:none;z-index:7;pointer-events:none;border-left:3px solid #ffd36b}
+#tut small{display:block;color:#ffd36b;letter-spacing:.16em;font-size:11px;margin-bottom:4px}#tut p{margin:0;line-height:1.5}#tut em{display:block;margin-top:6px;font-style:normal;color:var(--dim);font-size:12px}
+#boredsync{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(2,8,16,.86);pointer-events:auto}
+#boredsync.on{display:flex}
+#boredsync .box{position:static;transform:none;width:min(520px,92vw);max-height:88vh;overflow:auto;padding:26px}
+</style>
+<style>#su-tabs,#su-pass1,#su-guest,#su-acct,#su-loginpane,#acct,#m-acct,#m-acctchip{display:none!important}</style>
+<div id="signup" class="screen"><div class="su-brand"><small>LAND &middot; SEA</small><b>${GAME_TITLE}</b><span>One war that never stops.</span></div><div class="box panel">
+ <div class="su-tabs" id="su-tabs" style="display:none"><button id="su-t-new" class="on">NEW PILOT</button><button id="su-t-login">I HAVE AN ACCOUNT</button></div>
+ <div id="su-newpane">
+ <h2 class="t" id="su-h">ENLIST</h2><div class="sub" id="su-s">Create your pilot profile</div>
+ <p style="line-height:1.55;margin:12px 0 0">Pick a call sign and the power you fight for. The campaign, the fronts and the war map are yours alone for now - the shared front lines are still being built.</p>
+ <input id="su-name" maxlength="16" placeholder="CALL SIGN" autocomplete="username" spellcheck="false">
+ <input id="su-pass1" type="password" maxlength="128" placeholder="PASSWORD (6+ CHARACTERS)" autocomplete="new-password" style="display:none">
+ <div id="su-fac" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 10px"></div>
+ <div id="su-status" style="font-size:12px;color:var(--dim);min-height:34px;line-height:1.45"></div>
+ <button class="btn pri" id="su-go">ENLIST</button>
+ <button class="btn sm" id="su-guest" style="display:none;width:100%;text-align:center">PLAY AS A GUEST (NO PASSWORD - THIS COMPUTER ONLY)</button>
+ <button class="btn" id="su-acct" style="display:none">ALREADY HAVE AN ACCOUNT? LOG IN</button>
+ </div>
+ <div id="su-loginpane" style="display:none">
+ <h2 class="t">WELCOME BACK</h2><div class="sub">Log in to load your pilot</div>
+ <p style="line-height:1.55;margin:12px 0 4px">Your pilot, salvage and unlocks come back exactly as you left them.</p>
+ <input id="su-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
+ <input id="su-pass" type="password" maxlength="128" placeholder="PASSWORD" autocomplete="current-password">
+ <div id="su-lstatus" style="font-size:12px;color:var(--dim);min-height:34px;line-height:1.45"></div>
+ <button class="btn pri" id="su-login">LOG IN</button>
+ </div>
+</div></div>
+<div id="boredsync"><div class="box panel">
+ <h2 class="t">TWO SAVES</h2><div class="sub">Your Bored account has a pilot this device hasn't seen, and this device has progress the account hasn't. Keep one - the other is replaced.</div>
+ <p style="line-height:1.55;margin:14px 0 4px"><b>This device</b><br><span id="bs-here" style="color:var(--dim)"></span></p>
+ <p style="line-height:1.55;margin:4px 0 16px"><b>Your Bored account</b><br><span id="bs-there" style="color:var(--dim)"></span></p>
+ <button class="btn pri" id="bs-device">KEEP THIS DEVICE'S PILOT</button>
+ <button class="btn" id="bs-account">USE THE ACCOUNT'S PILOT</button>
+</div></div>
+<div id="acct" class="screen"><div class="box panel">
+ <h2 class="t">ACCOUNT</h2><div class="sub" id="ac-sub">Save your pilot online</div>
+ <p id="ac-info" style="line-height:1.55;margin:12px 0 4px">Make an account to keep your pilot, salvage and unlocks safe online. Log in on any computer - the website or the downloaded game file - and carry on where you left off.</p>
+ <div id="ac-form"><input id="ac-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
+ <input id="ac-pass" type="password" maxlength="128" placeholder="PASSWORD" autocomplete="current-password">
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn pri" id="ac-login">LOG IN</button><button class="btn" id="ac-reg">CREATE ACCOUNT</button></div></div>
+ <div id="ac-in" style="display:none"><button class="btn" id="ac-sync">SAVE NOW</button><button class="btn" id="ac-out">LOG OUT</button></div>
+ <div id="ac-status" style="font-size:12px;color:var(--dim);min-height:34px;line-height:1.45;margin-top:8px"></div>
+ <button class="btn" id="ac-back">BACK</button>
+</div></div>
+<div id="brief" class="screen"><div class="box panel">
+ <h2 class="t">THE WAR FOR THE ARCHIPELAGO</h2><div class="sub" id="br-sub">YOUR ORDERS</div>
+ <p style="line-height:1.55;margin:12px 0 4px" id="br-side"></p>
+ <p style="line-height:1.55;margin:8px 0 2px"><b>The point of the game: secure the theatre.</b> <span id="br-goal"></span></p>
+ <ol>
+  <li><b>Climb the ladder.</b> The whole arsenal is open from the start. Finish each step's orders to unlock new hulls, weapons, paint and support call-ins - and to face a tougher enemy.</li>
+  <li><b>Hold the fronts.</b> Every land border with an enemy is a trench line that never stops fighting. Break their tanks and artillery to tip battles our way.</li>
+  <li><b>Take their bases.</b> Silence a base's guns and hold it to raise our flag over that territory.</li>
+  <li><b>Manage your war.</b> Ammunition, fuel and armour are limited. Put in at a friendly base to rearm, refuel and repair - and to bank your salvage.</li>
+ </ol>
+ <div id="br-prog" style="font-size:12px;letter-spacing:.1em;color:var(--dim);margin-bottom:12px"></div>
+ <button class="btn pri" id="br-train">START TRAINING</button><button class="btn" id="br-menu">TO THE MENU</button>
+</div></div>
+<div id="tut" class="panel"><small id="tut-k"></small><p id="tut-t"></p><em id="tut-e"></em></div>`);
+SCREENS.push('signup','brief','acct');
+$('m-set').insertAdjacentHTML('afterend','<button class="btn" id="m-brief">THE OBJECTIVE</button><button class="btn" id="m-train">TRAINING</button><div id="m-pilot"></div><div id="m-roster"></div>');
+// ---- the theatre and the objective ----
+const OBJ_SHARE=.8;
+if(typeof war.th!=='number'){try{const w=JSON.parse(localStorage.getItem(WAR_KEY));war.th=w&&typeof w.th==='number'?w.th:1;}catch(e){war.th=1;}}
+const theatreR=()=>22000*(1+.5*(war.th-1));
+let objCache=null,objT=0;
+function theatre(){
+ const R=theatreR(),h=capitalOf(PF),ci=Math.floor(h.x/FAC_CELL),cj=Math.floor(h.z/FAC_CELL),n=Math.ceil(R/FAC_CELL)+1;
+ let total=0,allied=0,ours=0;
+ for(let j=cj-n;j<=cj+n;j++)for(let i=ci-n;i<=ci+n;i++){const s=facSeed(i,j);if(Math.hypot(s.x-h.x,s.z-h.z)>R)continue;total++;const f=facOfSeed(s);if(sameBloc(f,PF))allied++;if(f===PF)ours++;}
+ return objCache={total,allied,ours,goal:Math.ceil(total*OBJ_SHARE),th:war.th,R};
+}
+function objLineHtml(){const o=objCache||theatre();return `<br><span style="color:var(--dim)">THEATRE ${o.th} &middot; ALLIED ${o.allied}/${o.total} &middot; GOAL ${o.goal}</span>`;}
+function objCheck(dt){
+ objT-=dt;if(objT>0)return;objT=6;const o=theatre();
+ if(o.allied>=o.goal&&game.state==='playing'){
+  const bonus=2500*o.th;career.credits=(career.credits||0)+bonus;careerDirty=true;award(800*o.th,'Theatre '+o.th+' secured');
+  const on=opts.banners;opts.banners=true;showBanner('VICTORY','THEATRE '+o.th+' SECURED',`${FACTIONS[PF].tag} AND ALLIES HOLD ${o.allied} OF ${o.total} · +${bonus} CREDITS · THE WAR MOVES OUT`,'#ffd36b');opts.banners=on;
+  news(`<b style="color:#ffd36b">THEATRE ${o.th} SECURED</b> &middot; the front widens to theatre ${o.th+1}`,40000);
+  war.th++;warSave();theatre();if(profile){profile.wins=(profile.wins||0)+1;profileSave();}
+ }
+}
+function renderBrief(){
+ const o=theatre();
+ $('br-goal').innerHTML=`The ${FACTIONS[PF].name} and the ${FACTIONS[FACTIONS.findIndex(F=>F.id!==PF&&sameBloc(F.id,PF))].name} must hold <b>${o.goal}</b> of the <b>${o.total}</b> territories within ${Math.round(o.R/1000)} km of home (${Math.round(OBJ_SHARE*100)}%). Secure it and the war moves out to the next theatre.`;
+ $('br-prog').textContent=`THEATRE ${o.th} · ALLIED ${o.allied} OF ${o.total} · ${FACTIONS[PF].tag} ${o.ours} · LADDER STEP ${ladStep()+1} OF ${LADDER.length}`;
+ $('br-sub').textContent=profile?'ORDERS FOR '+profile.callsign.toUpperCase():'YOUR ORDERS';
+ {const al=FACTIONS.find(F=>F.id!==PF&&sameBloc(F.id,PF)),en=FACTIONS.filter(F=>!sameBloc(F.id,PF));
+  $('br-side').innerHTML=`Four powers fight over the islands. You fly the flag of the <b style="color:${FACTIONS[PF].css}">${FACTIONS[PF].name}</b>, allied with the ${al.name}. The ${en[0].name} and the ${en[1].name} want every harbour your side holds. The other blocs are your enemies; for now the fighting is all on this machine.`;}
+}
+// ---- the menu's pilot line and roster ----
+function renderPilot(){
+ const el=$('m-pilot');if(!el)return;
+ if(!profile){el.textContent='';return;}
+ const r=RANKS[rankOf()][0].toUpperCase(),link=BORED?(bored.acct?(bored.row?'SAVED TO YOUR BORED ACCOUNT &middot; '+agoText(bored.row.stamp).toUpperCase():'SAVING TO YOUR BORED ACCOUNT&hellip;'):'SAVED IN THIS BROWSER &middot; SIGN IN TO BORED TO KEEP IT'):cloud.server?'SAVED TO ACCOUNT '+esc(String(cloud.uid).toUpperCase()):!(window.claude&&window.claude.use)?'SAVED IN THIS BROWSER &middot; <span class="pl-save" onclick="document.getElementById(\'m-acctchip\').click()">SAVE ONLINE &rsaquo;</span>':cloud.ok&&!cloud.ro?'SAVED TO YOUR ACCOUNT':cloud.ok?'ACCOUNT READ-ONLY HERE · SAVED IN THIS BROWSER':'SAVED IN THIS BROWSER';
+ el.innerHTML=`PILOT <b style="color:var(--ink)">${esc(profile.callsign.toUpperCase())}</b> &middot; ${r}<br>${link}`;
+ const ro=$('m-roster');
+ if(cloud.roster.length){ro.innerHTML='<div style="letter-spacing:.14em;margin-bottom:3px">TOP PILOTS</div>'+cloud.roster.slice(0,8).map((p,i)=>`${i+1}. <b>${esc(String(p.callsign||'?').toUpperCase().slice(0,16))}</b> &middot; ${esc(RANKS[Math.max(0,Math.min(RANKS.length-1,p.rank|0))][0])} &middot; step ${(p.step|0)+1}${p.caps?` &middot; ${p.caps|0} captured`:''}`).join('<br>');}
+ else ro.textContent='';
+}
+$('m-brief').onclick=()=>{renderBrief();showScreen('brief');};
+$('br-menu').onclick=()=>{showScreen('menu');renderPilot();};
+$('br-train').onclick=()=>openBootPick();
+$('m-train').onclick=()=>openBootPick();            // v3.2: training is boot camp
+// ---- enlisting ----
+let suFid=-1;
+function renderSignupFactions(){
+ const el=$('su-fac');if(!el)return;const c=pilotCounts(),bl=[c[0]+c[1],c[2]+c[3]],small=bl[0]<=bl[1]?0:1;
+ if(suFid<0)suFid=small===0?(c[0]<=c[1]?0:1):(c[2]<=c[3]?2:3);
+ el.innerHTML=FACTIONS.map(F=>`<button class="btn sm su-side ${F.id===suFid?'sel':''}" data-fac="${F.id}" style="border-color:${F.css};color:${F.css};background:${F.id===suFid?F.css+'33':'rgba(255,255,255,.03)'}"><b style="color:${F.id===suFid?'#fff':F.css}">${F.id===suFid?'&#10003; ':''}${F.name.toUpperCase()}</b><br><small style="opacity:.75">${BLOC[F.id]===small&&bl[0]!==bl[1]?'UNDERDOG &middot; +25% XP':'&nbsp;'}</small></button>`).join('');
+ for(const b of el.querySelectorAll('[data-fac]'))b.onclick=()=>{suFid=+b.dataset.fac;renderSignupFactions();};
+}
+function showSignup(){
+ showScreen('signup');$('su-status').textContent=/Logged in as guest/.test(cloud.status||'')?'':cloud.status;renderSignupFactions();
+ try{const bp=window.__boredPlayer||(parent&&parent.__boredPlayer);const nm=bp&&bp.name?String(bp.name).replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,16):'';if(nm&&!$('su-name').value)$('su-name').value=nm;}catch(e){}   // your Bored name is the call sign to start with
+ setTimeout(()=>{try{$('su-name').focus();}catch(e){}},50);
+}
+$('su-name').addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')$('su-go').click();});
+function showSideChoice(){
+ showSignup();$('su-h').textContent='CHOOSE YOUR SIDE';$('su-s').textContent='Pilot '+profile.callsign.toUpperCase()+' - which power do you fight for?';
+ const n=$('su-name');n.value=profile.callsign;n.style.display='none';$('su-go').textContent='JOIN THIS SIDE';
+}
+let suGuest=false;const SU_ONLINE=false;   // Bored owns accounts: there is nothing to register and nothing to log in to here
+$('su-go').onclick=()=>{
+ if(profile&&profile.fid===undefined){const f=suFid>=0?suFid:0;profile.fid=f;profile.season=MMO.season.n;profileSave();if(f!==PF)setFaction(f,false);
+  $('su-name').style.display='';$('su-go').textContent='ENLIST';cloudPush(true);renderBrief();showScreen('brief');renderPilot();return;}
+ const name=$('su-name').value.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,16);
+ if(name.length<2){$('su-status').textContent='Call signs need at least two letters or digits.';return;}
+ if(SU_ONLINE&&!cloud.server&&!suGuest){                          // v5.7 the call sign is also the account name: one form makes the pilot and the account
+  const pw=$('su-pass1').value,st=$('su-status');
+  if(!/^[A-Za-z0-9_-]{3,16}$/.test(name)){st.textContent='Call signs are 3-16 letters, numbers, _ or - (no spaces).';return;}
+  if(pw.length<6){st.textContent='Pick a password of at least 6 characters - you will use it to log in on any computer.';return;}
+  st.textContent='Creating your pilot…';$('su-go').disabled=true;
+  api('/register',{method:'POST',body:{username:name,password:pw}}).then(d=>{
+   ACCT.token=d.token;ACCT.user=d.username;store.set('bored.iron-tide.token',d.token);store.set('bored.iron-tide.user',d.username);$('su-pass1').value='';
+   acctSignedIn(d.username);$('su-go').disabled=false;suGuest=true;$('su-go').click();suGuest=false;
+  }).catch(e=>{$('su-go').disabled=false;st.textContent=e.status===409?'That call sign is taken. Pick another - or if it is yours, use I HAVE AN ACCOUNT.':(e.message||'Could not reach the game server.')+' You can still play as a guest.';});
+  return;}
+ const fid=suFid>=0?suFid:0;
+ profile={callsign:name,created:Date.now(),tutorialDone:false,wins:0,fid,season:MMO.season.n};profileSave();boredClaim();
+ if(fid!==PF)setFaction(fid,false);
+ cloudPush(true);
+ renderPilot();openBootPick();                                   // v3.2: straight into boot camp
+};
+// ---- the cloud: account-linked card and save ----
+const cloudSnapshot=()=>({career:store.get(CAREER_KEY)||'',ladder:store.get(LADDER_KEY)||'',war:store.get(WAR_KEY)||'',profile:store.get(PROFILE_KEY)||'',salvage:store.get('bored.iron-tide.salvage')||''});
+async function cloudPush(force){if(testSession)return;
+ if(BORED){if(profile)await boredPush(force);return;}
+ if(cloud.server){if(!profile||cloud.busy)return;cloud.busy=true;try{careerSave();ladSave();await serverPush(force);}catch(e){}cloud.busy=false;return;}
+ if(!cloud.ok||cloud.ro||!profile||cloud.busy)return;
+ cloud.busy=true;
+ try{
+  careerSave();ladSave();
+  const card={callsign:profile.callsign,xp:Math.round(career.xp),rank:rankOf(),step:ladStep(),caps:war.caps|0,kills:career.stats.kills|0,wins:profile.wins|0,th:war.th|0,...mmoCardExtra(),updated:Date.now()};
+  const cs=JSON.stringify({...card,updated:0});
+  if(force||cs!==cloud.last.card){await cloud.db.doc('pilots/'+cloud.uid).set(card);cloud.last.card=cs;}
+  const snap=cloudSnapshot(),ss=JSON.stringify(snap);
+  if(force||ss!==cloud.last.save){await cloud.db.doc('data/users/'+cloud.uid+'/save').set({...snap,t:Date.now()});cloud.last.save=ss;}
+ }catch(e){if(e&&e.code==='invalid_argument'){cloud.ro=true;renderPilot();}}
+ cloud.busy=false;
+}
+// ---- v3.4 Iron Tide accounts: username + password on the iron-tide-game Netlify server ----
+// Works on the website and in the downloaded HTML file (both talk to the same server). Inside claude.ai the Claude account is used instead.
+const API=(/(^|\.)iron-tide-game\.netlify\.app$/.test(location.hostname)?'':'https://iron-tide-game.netlify.app')+'/api';
+const ACCT={token:store.get('bored.iron-tide.token')||'',user:store.get('bored.iron-tide.user')||'',card:null};
+// v3.5 three ways to reach the server: straight to Netlify; through the Google Apps Script relay when the game is served by it
+// (google.script.run); or through the relay's web address from a downloaded file (RELAY_URL) - for networks that block netlify.app
+const RELAY_URL=(store.get('bored.iron-tide.relay')||'%%RELAY_URL%%').replace(/^%%.*%%$/,'');
+const GAS=typeof google!=='undefined'&&google.script&&google.script.run;
+let RELAY_ON=!!(GAS||RELAY_URL);
+function relayCall(path,method,body,token){
+ if(GAS)return new Promise((res,rej)=>google.script.run.withSuccessHandler(t=>{try{res(JSON.parse(t));}catch(e){rej(e);}}).withFailureHandler(rej).relay('/api'+path,method,body,token));
+ return fetch(RELAY_URL,{method:'POST',body:JSON.stringify({p:'/api'+path,m:method,b:body,t:token})}).then(r=>r.json());   // text/plain: no preflight
+}
+async function api(path,opt){
+ const o=opt||{},method=o.method||'GET',body=o.body?JSON.stringify(o.body):undefined;
+ let status,d=null;
+ if(RELAY_ON){const r=await relayCall(path,method,body||null,ACCT.token||'');status=r.status;try{d=JSON.parse(r.body);}catch(e){}}
+ else{const h={'Content-Type':'application/json'};if(ACCT.token)h.Authorization='Bearer '+ACCT.token;
+  const r=await fetch(API+path,{method,headers:h,body,keepalive:!!o.keepalive});status=r.status;try{d=await r.json();}catch(e){}}
+ if(!(status>=200&&status<300))throw Object.assign(new Error((d&&d.error)||('Server error '+status)),{status});
+ return d;
+}
+const acctCard=()=>({callsign:profile?profile.callsign:ACCT.user,xp:Math.round(career.xp||0),rank:rankOf(),kills:career.stats.kills|0,fid:PF});
+async function serverPush(force,keepalive){
+ if(BORED||!cloud.server||!profile)return;
+ const snap=cloudSnapshot(),ss=JSON.stringify(snap);
+ if(NET.on){let extra={};try{extra=mmoCardExtra();}catch(e){}
+  const card={callsign:profile.callsign,xp:Math.round(career.xp),rank:rankOf(),step:ladStep(),caps:war.caps|0,kills:career.stats.kills|0,wins:profile.wins|0,th:war.th|0,fid:PF,...extra,updated:Date.now()};
+  const cs=JSON.stringify({...card,updated:0});if(force||cs!==cloud.last.card){NET.write({op:'set',path:'pilots/'+String(cloud.uid).toLowerCase(),data:card});cloud.last.card=cs;}}
+ if(!force&&ss===cloud.last.save)return;
+ await api('/save',{method:'PUT',body:{save:snap,card:acctCard()},keepalive});cloud.last.save=ss;
+}
+// ---- v3.4 the live world on the Netlify server: a small stand-in for the claude.ai database and room, kept fresh by polling /api/sync ----
+const NET={on:false,since:0,cache:new Map(),docL:new Map(),colL:new Map(),q:{writes:[],emits:[],leases:[],reads:[],cols:[]},wait:[],busy:false,timer:null,
+ peer:'p'+Math.random().toString(36).slice(2,10),pres:null,peersSeen:new Set(),room:null,
+ write(w){return this.push('writes',w);},
+ push(kind,item){return new Promise((res,rej)=>{this.q[kind].push(item);this.wait.push({kind,i:this.q[kind].length-1,res,rej});this.soon();});},
+ soon(){clearTimeout(this.sT);this.sT=setTimeout(()=>this.sync(),40);}};
+const netCol=p=>p.slice(0,p.lastIndexOf('/'));
+function netSnapDoc(path){const d=NET.cache.get(path);return{id:path.slice(path.lastIndexOf('/')+1),exists:d!==undefined&&d!==null,data:()=>d===undefined?undefined:d,metadata:{hasPendingWrites:false}};}
+function netColSnap(col,changes){
+ const docs=[];for(const [p,d] of NET.cache)if(d!=null&&netCol(p)===col)docs.push(netSnapDoc(p));
+ return{docs,size:docs.length,empty:!docs.length,docChanges:()=>changes};
+}
+function netNotify(changed,pending){
+ const byCol=new Map();
+ for(const {path,type} of changed){
+  for(const cb of NET.docL.get(path)||[])try{cb(netSnapDoc(path));}catch(e){}
+  const c=netCol(path);if(!byCol.has(c))byCol.set(c,[]);const d=netSnapDoc(path);d.metadata.hasPendingWrites=!!pending;byCol.get(c).push({type,doc:d});
+ }
+ for(const [c,ch] of byCol)for(const cb of NET.colL.get(c)||[])try{cb(netColSnap(c,ch));}catch(e){}
+}
+function netApplyLocal(path,data){const had=NET.cache.get(path)!=null;if(data==null)NET.cache.delete(path);else NET.cache.set(path,data);netNotify([{path,type:data==null?'removed':had?'modified':'added'}],true);}
+const netDoc=path=>({id:path.slice(path.lastIndexOf('/')+1),path,
+ get:async()=>{const r=await NET.push('reads',path);NET.cache.set(path,r.exists?r.data:null);return{id:path.slice(path.lastIndexOf('/')+1),exists:r.exists,data:()=>r.data,metadata:{hasPendingWrites:false}};},
+ set:async d=>{netApplyLocal(path,d);const r=await NET.write({op:'set',path,data:d});if(r&&r.error)throw new Error(r.error);},
+ update:async d=>{netApplyLocal(path,{...(NET.cache.get(path)||{}),...d});const r=await NET.write({op:'update',path,data:d});if(r&&r.error)throw new Error(r.error);},
+ delete:async()=>{netApplyLocal(path,null);await NET.write({op:'delete',path});},
+ acquire:async o=>NET.push('leases',{path,holder:o&&o.holder,ttlMs:o&&o.ttlMs}),
+ onSnapshot(cb){if(!NET.docL.has(path))NET.docL.set(path,[]);NET.docL.get(path).push(cb);setTimeout(()=>{try{cb(netSnapDoc(path));}catch(e){}},0);return()=>{const L=NET.docL.get(path);const i=L.indexOf(cb);if(i>=0)L.splice(i,1);};}});
+const netColRef=col=>{const ref={orderBy:()=>ref,limit:()=>ref,where:()=>ref,
+ get:async()=>{const r=await NET.push('cols',col);for(const x of r||[])NET.cache.set(col+'/'+x.id,x.data);return{docs:(r||[]).map(x=>({id:x.id,exists:true,data:()=>x.data,ref:netDoc(col+'/'+x.id)})),size:(r||[]).length,docChanges:()=>[]};},
+ add:async d=>{const r=await NET.write({op:'add',path:col,data:d});if(r&&r.id){NET.cache.set(col+'/'+r.id,d);netNotify([{path:col+'/'+r.id,type:'added'}],true);}return netDoc(col+'/'+(r&&r.id));},
+ doc:id=>netDoc(col+'/'+id),
+ onSnapshot(cb){if(!NET.colL.has(col))NET.colL.set(col,[]);NET.colL.get(col).push(cb);
+  setTimeout(()=>{const ch=[];for(const [p,d] of NET.cache)if(d!=null&&netCol(p)===col)ch.push({type:'added',doc:netSnapDoc(p)});try{cb(netColSnap(col,ch));}catch(e){}},0);
+  return()=>{const L=NET.colL.get(col);const i=L.indexOf(cb);if(i>=0)L.splice(i,1);};}};return ref;};
+const netDb={doc:netDoc,collection:netColRef};
+function netRoom(){
+ const H={},R={peersCb:null,
+  on(t,cb){(H[t]=H[t]||[]).push(cb);return()=>{};},
+  emit(t,data){return NET.push('emits',{topic:t,data});},
+  onPeers(cb){R.peersCb=cb;return()=>{};},
+  presence(p){NET.pres=p;return Promise.resolve();},
+  _msgs(list){for(const m of list){if(NET.seenMsg.has(m.id))continue;NET.seenMsg.add(m.id);for(const cb of H[m.topic]||[])try{cb({topic:m.topic,data:m.data,peer:m.peer,isMe:m.peer===NET.peer});}catch(e){}}
+   if(NET.seenMsg.size>600)NET.seenMsg=new Set([...NET.seenMsg].slice(-300));},
+  _peers(list){if(!R.peersCb)return;const now=new Set(list.map(p=>p.peer)),left=[...NET.peersSeen].filter(p=>!now.has(p)).map(peer=>({peer}));NET.peersSeen=now;
+   try{R.peersCb({peers:list.map(p=>({peer:p.peer,presence:p.presence,isMe:p.peer===NET.peer,sameTab:p.peer===NET.peer})),left});}catch(e){}}};
+ return R;
+}
+NET.seenMsg=new Set();
+NET.sync=async function(){
+ if(!NET.on||!ACCT.token)return;
+ if(NET.busy){NET.again=true;return;}
+ NET.busy=true;const q=NET.q,wait=NET.wait;NET.q={writes:[],emits:[],leases:[],reads:[],cols:[]};NET.wait=[];
+ try{
+  const r=await api('/sync',{method:'POST',body:{since:NET.since,peer:NET.peer,presence:NET.pres,...q}});
+  const changed=[];
+  if(r.full){const seen=new Set(r.docs.map(d=>d.path));for(const p of [...NET.cache.keys()])if(!seen.has(p)){NET.cache.delete(p);changed.push({path:p,type:'removed'});}}
+  for(const d of r.docs){const had=NET.cache.get(d.path)!=null;if(JSON.stringify(NET.cache.get(d.path))===JSON.stringify(d.data))continue;
+   if(d.data==null){NET.cache.delete(d.path);if(had)changed.push({path:d.path,type:'removed'});}else{NET.cache.set(d.path,d.data);changed.push({path:d.path,type:had?'modified':'added'});}}
+  NET.since=r.now;
+  if(changed.length)netNotify(changed,false);
+  if(NET.room){NET.room._msgs(r.msgs||[]);NET.room._peers(r.peers||[]);}
+  for(const w of wait){const v=w.kind==='writes'?r.results[w.i]:w.kind==='leases'?r.leases[w.i]:w.kind==='reads'?r.reads[w.i]:w.kind==='cols'?r.cols[q.cols[w.i]]:true;w.res(v);}
+ }catch(e){for(const w of wait)w.rej(e);if(e.status===401){NET.on=false;cloud.status='Your login ran out - log in again from ACCOUNT.';}}
+ NET.busy=false;if(NET.again){NET.again=false;NET.soon();}
+};
+function netLoop(){clearTimeout(NET.timer);if(!NET.on)return;const fast=document.visibilityState==='visible'&&(game.state==='playing'||game.state==='docked');NET.sync().finally(()=>{NET.timer=setTimeout(netLoop,RELAY_ON?(fast?3000:8000):(fast?1500:5000));});}
+async function netStart(){
+ if(NET.on||!ACCT.token)return;
+ NET.on=true;NET.since=0;
+ try{await NET.sync();}catch(e){}
+ if(!NET.on)return;
+ NET.room=netRoom();MMO.netRoom=NET.room;
+ mmoStart(netDb,String(cloud.uid));
+ netLoop();
+}
+window.addEventListener('pagehide',()=>{if(NET.on)try{fetch(API+'/sync',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+ACCT.token},body:JSON.stringify({peer:NET.peer,leave:true})});}catch(e){}});
+function acctSignedIn(name){
+ cloud.server=true;cloud.ok=true;cloud.ro=false;cloud.uid=name;
+ cloud.status='Logged in as '+name+' - your pilot saves online.';
+ if(String(name).toLowerCase()==='jimbo'&&!OWNER)setTimeout(()=>{try{ownerReady();}catch(e){}},300);   // v6.2 the owner's account: full access (every unlock, the War Room OWNER tab)
+ if(String(name).toLowerCase()==='jimbo')setTimeout(()=>{if(cloud.uid!==name||career.jimboGrant)return;career.jimboGrant=1;career.credits=(career.credits||0)+1000000;careerSave();try{serverPush(true).catch(()=>{});}catch(e){}toast('Test account: 1,000,000 credits added.',6000);},3000);   // the owner's test account, granted once
+ acctChip();
+ acctRoster();renderPilot();acctRender();
+ netStart();
+}
+async function acctRoster(){try{const d=await api('/pilots');cloud.roster=(d.pilots||[]).map(p=>({callsign:p.callsign,xp:p.xp,rank:p.rank,kills:p.kills,fid:p.fid}));renderPilot();}catch(e){}}
+// a guest account made and kept in this browser, so the HTML joins the server without a log-in; logging in from ACCOUNT replaces it
+async function acctGuest(){
+ let g=null;try{g=JSON.parse(store.get('bored.iron-tide.guest')||'null');}catch(e){}
+ for(let i=0;i<4;i++){
+  try{
+   if(!g){g={u:'guest'+Math.floor(1e6+Math.random()*9e6),p:Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>b.toString(36).padStart(2,'0')).join('')};
+    const d=await api('/register',{method:'POST',body:{username:g.u,password:g.p}});store.set('bored.iron-tide.guest',JSON.stringify(g));return d;}
+   return await api('/login',{method:'POST',body:{username:g.u,password:g.p}});
+  }catch(e){if(e.status===409||e.status===401){g=null;continue;}throw e;}
+ }
+ throw new Error('guest');
+}
+async function serverInit(){
+ acctChip();
+ if(!ACCT.token){                                              // v4.9 nobody logged in: join the shared war at once as a guest
+  acctRoster();cloud.status='';renderPilot();return;                // v5.7 no silent guest accounts: the sign-up screen makes a real one (or a guest, on request)
+ }
+ try{
+  const d=await api('/me');
+  if(d.save&&!profile){cloudRestore(d.save);if(profile)toast('Welcome back, '+profile.callsign+'. Your pilot was loaded from your account.',6000);if(profile&&$('signup').classList.contains('on'))showScreen('menu');}
+  acctSignedIn(d.username);
+  if(profile)serverPush(true).catch(()=>{});
+ }catch(e){
+  if(e.status===401){ACCT.token='';store.set('bored.iron-tide.token','');cloud.status='Your login ran out - log in again from ACCOUNT.';}
+  else cloud.status='Could not reach the game server - playing offline. Your pilot is saved in this browser.';
+  renderPilot();
+ }
+}
+function acctRender(){
+ if(BORED){$('ac-form').style.display='none';$('ac-in').style.display='none';$('ac-sub').textContent=bored.acct?'Saved in your Bored account':'Saved in this browser';$('ac-info').textContent=bored.acct?'Your pilot, salvage, unlocks and war progress save to your Bored account automatically. Sign in on another device with the same Bored account to pick up where you left off.':'Sign in to Bored and your pilot follows you to any device.';$('ac-status').textContent=boredStatus();return;}
+ const on=cloud.server;
+ $('ac-form').style.display=on?'none':'';$('ac-in').style.display=on?'':'none';
+ $('ac-sub').textContent=on?'Logged in as '+cloud.uid:'Save your pilot online';
+ $('ac-info').textContent=on?'Your pilot, salvage, unlocks and war progress save to your account automatically. Log in with the same username on any computer to pick up where you left off.':'Make an account to keep your pilot, salvage and unlocks safe online. Log in on any computer - the website or the downloaded game file - and carry on where you left off.';
+}
+async function acctSubmit(kind,f){
+ f=f||{u:'ac-user',p:'ac-pass',s:'ac-status'};
+ const u=$(f.u).value.trim(),pw=$(f.p).value,st=$(f.s);
+ if(!/^[A-Za-z0-9_-]{3,16}$/.test(u)){st.textContent='Usernames are 3-16 letters, numbers, _ or -.';return;}
+ if(pw.length<6){st.textContent='Passwords need at least 6 characters.';return;}
+ st.textContent=kind==='login'?'Logging in…':'Creating your account…';
+ try{
+  const d=await api(kind==='login'?'/login':'/register',{method:'POST',body:{username:u,password:pw}});
+  ACCT.token=d.token;ACCT.user=d.username;store.set('bored.iron-tide.token',d.token);store.set('bored.iron-tide.user',d.username);$(f.p).value='';
+  const m=await api('/me');
+  if(kind==='login'&&m.save){cloudRestore(m.save);st.textContent='Loaded your pilot from the account.';toast('Welcome back'+(profile?', '+profile.callsign:'')+'.',4000);if(profile&&$('signup').classList.contains('on')){showScreen('menu');}}
+  else if(kind==='login'&&!profile){st.textContent='Logged in. This account has no pilot yet - enlist one and it will save here.';}
+  else if(profile){st.textContent='Account created - your current pilot is now saved to it.';}
+  else st.textContent='Account ready. Enlist a pilot and it will save to this account.';
+  acctSignedIn(d.username);
+  if(profile)await serverPush(true);
+ }catch(e){st.textContent=e.message||'Could not reach the game server.';}
+}
+{const online=!(window.claude&&window.claude.use)&&!BORED;
+ const tab=w=>{$('su-t-new').classList.toggle('on',w==='new');$('su-t-login').classList.toggle('on',w==='login');$('su-newpane').style.display=w==='new'?'':'none';$('su-loginpane').style.display=w==='login'?'':'none';if(w==='login')setTimeout(()=>$('su-user').focus(),30);};
+ if(online){$('su-tabs').style.display='';$('su-pass1').style.display='';$('su-guest').style.display='';$('su-go').textContent='CREATE PILOT';
+  for(const id of ['su-pass1'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')$('su-go').click();});
+  const was=store.get('bored.iron-tide.user')||'';if(was&&!/^guest\d+$/.test(was)&&!profile){tab('login');$('su-user').value=was;}}
+ $('su-guest').onclick=async()=>{const st=$('su-status');st.textContent='Starting as a guest…';
+  try{const d=await acctGuest();ACCT.token=d.token;ACCT.user=d.username;store.set('bored.iron-tide.token',d.token);store.set('bored.iron-tide.user',d.username);acctSignedIn(d.username);}catch(e){}
+  suGuest=true;$('su-go').click();suGuest=false;};
+ $('su-t-new').onclick=()=>tab('new');$('su-t-login').onclick=()=>tab('login');
+ $('su-login').onclick=async()=>{await acctSubmit('login',{u:'su-user',p:'su-pass',s:'su-lstatus'});if(cloud.server&&!profile)tab('new');};
+ for(const id of ['su-user','su-pass'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')$('su-login').click();});}
+// the account chip in the top right of the main menu
+function acctChip(){
+ const bar=$('m-acctbar'),b=$('m-acctchip');if(!bar)return;
+ if(BORED||(window.claude&&window.claude.use)){bar.style.display='none';return;}
+ bar.style.display='flex';
+ if(cloud.server){b.className='';b.innerHTML=`<i class="on"></i>${esc(String(cloud.uid).toUpperCase())}<em>ONLINE</em>`;}
+ else{b.className='cta';b.innerHTML=`LOG IN<em>/ SIGN UP &middot; SAVE ONLINE</em>`;}
+}
+$('m-acctchip').onclick=()=>{acctRender();$('ac-status').textContent=cloud.server?'':(cloud.status||'');showScreen('acct');};
+$('m-acct').onclick=()=>{acctRender();$('ac-status').textContent=cloud.server?'':(cloud.status||'');showScreen('acct');};
+$('ac-back').onclick=()=>{showScreen(profile?'menu':'signup');renderPilot();};
+if(BORED){
+ $('bs-device').onclick=()=>{const row=bored.ask&&bored.ask.row;bored.ask=null;if(row){bored.note={v:row.version,at:0};boredSetNote(bored.note);bored.row=row;}boredClaim();if($('boredsync'))$('boredsync').classList.remove('on');boredPush(true).catch(()=>{});showScreen(profile?'menu':'signup');boredShow();};
+ $('bs-account').onclick=()=>{bored.ask=null;if($('boredsync'))$('boredsync').classList.remove('on');boredDownload('Loaded the pilot from your Bored account.').catch(()=>{});};
+}
+$('ac-login').onclick=()=>acctSubmit('login');
+$('ac-reg').onclick=()=>acctSubmit('register');
+for(const id of ['ac-user','ac-pass'])$(id).addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter')acctSubmit('login');});
+$('ac-sync').onclick=async()=>{$('ac-status').textContent='Saving…';try{await serverPush(true);$('ac-status').textContent='Saved.';}catch(e){$('ac-status').textContent=e.message;}};
+$('ac-out').onclick=()=>{serverPush(true).catch(()=>{});ACCT.token='';ACCT.user='';store.set('bored.iron-tide.token','');store.set('bored.iron-tide.user','');cloud.server=false;cloud.ok=false;cloud.uid=null;cloud.status='Logged out. Your pilot is still saved in this browser.';acctChip();acctRender();$('ac-status').textContent=cloud.status;renderPilot();if(NET.on){NET.on=false;setTimeout(()=>location.reload(),400);}};
+window.addEventListener('pagehide',()=>{if(BORED){if(profile)boredPush(false,true).catch(()=>{});}else if(cloud.server&&profile)serverPush(false,true).catch(()=>{});});
+function cloudRestore(s){
+ try{
+  if(s.career){store.set(CAREER_KEY,s.career);const c=JSON.parse(s.career);if(c&&typeof c.xp==='number'){const b=careerBlank();career={...b,...c,rep:[0,1,2,3].map(i=>+(c.rep&&c.rep[i])||0),stats:{...b.stats,...(c.stats||{})},mastery:c.mastery||{},disc:c.disc||{}};}}
+  if(s.ladder){store.set(LADDER_KEY,s.ladder);ladder=null;ladHudDirty=true;}
+  if(s.war){store.set(WAR_KEY,s.war);const w=JSON.parse(s.war);if(w){war.own=w.own&&typeof w.own==='object'?w.own:{};war.caps=w.caps|0;war.lost=w.lost|0;war.log=Array.isArray(w.log)?w.log:[];war.th=typeof w.th==='number'?w.th:1;facCache.clear();for(const k of Object.keys(war.own))rebuildTerritory(k);}}
+  if(s.profile){const p=JSON.parse(s.profile);if(p&&p.callsign){profile=p;profileSave();}}
+  if(s.salvage){store.set('bored.iron-tide.salvage',s.salvage);SALV=null;}
+  objCache=null;
+ }catch(e){}
+}
+(async function cloudInit(){
+ if(BORED){await boredInit();return;}
+ const use=window.claude&&window.claude.use;
+ if(!use){cloud.status='Your profile is saved in this browser.';serverInit();if($('signup').classList.contains('on'))$('su-status').textContent=cloud.status;return;}
+ try{
+  const [db0,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+  // v3.9 this host hands documents back locked (frozen); the game edits what it receives (the front lines, territories), which threw
+  // "Cannot add property ..., object is not extensible" every frame. Every document read now comes back as an ordinary editable copy.
+  const thawData=v=>{if(!v||typeof v!=='object')return v;try{return structuredClone(v);}catch(e){return JSON.parse(JSON.stringify(v));}};
+  const wSnap=x=>x&&{id:x.id,exists:x.exists,ref:x.ref,metadata:x.metadata,data:()=>thawData(x.data())};
+  const wQuery=q=>q&&{docs:(q.docs||[]).map(wSnap),size:q.size,empty:q.empty,docChanges:()=>(q.docChanges?q.docChanges():[]).map(c=>({type:c.type,doc:wSnap(c.doc),oldIndex:c.oldIndex,newIndex:c.newIndex}))};
+  const wDoc=r=>({id:r.id,path:r.path,get:async()=>wSnap(await r.get()),set:(...a)=>r.set(...a),update:(...a)=>r.update(...a),delete:(...a)=>r.delete(...a),
+   acquire:(...a)=>r.acquire(...a),onSnapshot:(cb,err)=>r.onSnapshot(x=>cb(wSnap(x)),err),collection:c=>wCol(r.collection(c))});
+  const wCol=r=>({id:r.id,path:r.path,orderBy:(...a)=>wCol(r.orderBy(...a)),limit:(...a)=>wCol(r.limit(...a)),where:(...a)=>wCol(r.where(...a)),
+   get:async()=>wQuery(await r.get()),add:async(...a)=>wDoc(await r.add(...a)),doc:id=>wDoc(r.doc(id)),onSnapshot:(cb,err)=>r.onSnapshot(x=>cb(wQuery(x)),err)});
+  const db=db0?{doc:p=>wDoc(db0.doc(p)),collection:c=>wCol(db0.collection(c))}:db0;
+  try{if(user&&user.isOwner&&user.isOwner()&&/(^|[#&])owner\b/.test(location.hash))ownerReady();}catch(e){}   // v5.5 owner mode (everything unlocked) only on request (#owner): the owner progresses like any player
+  const uid=user?await user.id():null;
+  if(!db||!uid){cloud.status='Not signed in to the game database - your profile is saved in this browser.';}
+  else{
+   cloud.db=db;cloud.user=user;cloud.uid=uid;cloud.ok=true;
+   if(user.can){try{const w=await user.can('data.write');if(w===false)cloud.ro=true;}catch(e){}}
+   cloud.status=cloud.ro?'Signed in, but this share is view-only: your profile is saved in this browser.':'Signed in: your pilot is saved to your account and follows you to other devices.';
+   const [card,save]=await Promise.all([db.doc('pilots/'+uid).get(),db.doc('data/users/'+uid+'/save').get()]);
+   if(save.exists&&!profile){cloudRestore(save.data());if(profile){toast('Welcome back, '+profile.callsign+'. Your career was restored from your account.',6000);if($('signup').classList.contains('on'))showScreen('menu');}}
+   if(card.exists&&profile&&card.data().callsign&&card.data().callsign!==profile.callsign&&!save.exists){/* keep the local call sign */}
+   mmoStart(db,uid);
+   cloud.rosterOff=db.collection('pilots').orderBy('xp','desc').limit(10).onSnapshot(q=>{cloud.roster=q.docs.map(d=>d.data()).filter(Boolean);renderPilot();},()=>{});
+   if(profile)cloudPush(false);
+  }
+ }catch(e){cloud.status='Your profile is saved in this browser.';}
+ if($('signup').classList.contains('on'))$('su-status').textContent=cloud.status;
+ renderPilot();
+})();
+function pilotTick(dt){
+ if(game.state==='playing'||game.state==='docked'){cloud.pushT-=dt;if(cloud.pushT<=0){cloud.pushT=45;cloudPush(false);}}
+ if(game.state==='playing'){objCheck(dt);tutTick(dt);}else if(tut.on)$('tut').style.display='none';
+}
+// ---- training ----
+let tutWanted=false;
+const tut={on:false,i:0,t:0,base:{}};
+const TUT=[
+ {k:'ENGINES',t:'This is your ship. Hold <b>W</b> to ring the engines up to ahead (S slows and reverses, X stops).',ok:()=>helm.throttle>.3},
+ {k:'STEERING',t:'Steer with <b>A</b> and <b>D</b>. A ship needs speed to turn - bring her round at least 60 degrees.',start:()=>{tut.base.hd=player.hd;},ok:()=>Math.abs(wrapPi(player.hd-tut.base.hd))>1.05},
+ {k:'LOOKING',t:'The mouse is your aim: just move it to look around. Look back over your stern.',start:()=>{tut.base.yaw=orbit.yaw;tut.base.acc=0;},ok:()=>{tut.base.acc+=Math.abs(wrapPi(orbit.yaw-tut.base.yaw));tut.base.yaw=orbit.yaw;return tut.base.acc>2.6;}},
+ {k:'GUNNERY',t:'Aim with the mouse and hold the <b>left button</b> to fire the main guns. The ring shows where the shells will land. Fire 3 salvos.',start:()=>{tut.base.shots=shotsFired;},ok:()=>shotsFired-tut.base.shots>=3},
+ {k:'AMMUNITION',t:'Ammunition is limited: each weapon has a magazine and a reserve. When a magazine runs dry it reloads - or press <b>R</b> to reload now. Do it.',ok:()=>SLOT_ORDER.some(k=>wep.slots[k]&&wep.slots[k].rl>0)||SLOT_ORDER.every(k=>!wep.slots[k]||!wep.slots[k].mounts.length||wep.slots[k].ammo>=wep.slots[k].max)},
+ {k:'THE WAR MAP',t:'Press <b>N</b> for the war map: who holds each territory, where the battles are. <b>M</b> changes the minimap range.',ok:()=>warOpen},
+ {k:'YOUR ORDERS',t:'Your ladder orders are in the panel on the left, with the theatre goal. Enemy ships show as brackets with their distance. Sink raiders to climb.',read:true},
+ {k:'HARBOURS',t:'Low on ammunition, fuel or armour - or carrying salvage? Move slowly into a friendly base and press <b>F</b>: it rearms, refuels and repairs you, and the garage has new gear as you climb.',read:true},
+ {k:'TRAINING COMPLETE',t:'That is everything. Hold the fronts, climb the ladder and secure the theatre. Good hunting.',read:true,last:true}
+];
+let shotsFired=0;
+function tutStart(){tut.on=true;tut.i=0;tut.t=0;tut.base={};tutShow();}
+function tutShow(){
+ const S=TUT[tut.i];if(S.start)S.start();tut.t=0;
+ $('tut-k').textContent='TRAINING '+(tut.i+1)+' / '+TUT.length+' · '+S.k;$('tut-t').innerHTML=S.t;
+ $('tut-e').textContent=S.read?(S.last?'Enter to finish':'Enter to continue')+' · K skips training':'K skips training';
+ $('tut').style.display='block';
+}
+function tutNext(){
+ if(TUT[tut.i].last||tut.i>=TUT.length-1){tutEnd();return;}
+ tut.i++;tutShow();
+}
+function tutEnd(){tut.on=false;$('tut').style.display='none';if(profile){profile.tutorialDone=true;profileSave();cloudPush(false);}}
+function tutTick(dt){
+ if(!tut.on)return;$('tut').style.display='block';
+ tut.t+=dt;const S=TUT[tut.i];
+ if(!S.read&&tut.t>.6&&S.ok()){toast('Done: '+S.k.toLowerCase(),1500);tutNext();}
+}
+addEventListener('keydown',e=>{
+ if(!tut.on||game.state!=='playing')return;
+ if(e.code==='KeyK')tutEnd();
+ else if(e.code==='Enter'&&TUT[tut.i].read)tutNext();
+});
+// a new pilot's first voyage is a training sortie
+function tutMaybeStart(){if(boot&&!boot.done)return false;
+ if(tutWanted||(profile&&!profile.tutorialDone)){tutWanted=false;if(VS&&VS.type==='ship'){setTimeout(tutStart,1200);return true;}}
+ tutWanted=false;return false;
+}
+window.__pilot={get profile(){return profile;},cloud,theatre,tut,tutStart,tutEnd,showSignup,cloudPush,TUT,get shots(){return shotsFired;}};
+
+window.__game={game,openGarage,garage,garageType,renderGarage,previewVehicle,deployFromGarage,setWater(m){waterMode=m;},tp(x,z,hd){player.x=x;player.z=z;if(hd!==undefined)player.hd=hd;player.v=0;},refreshPort,dockCandidate,startDock,callTug,newVoyage,startService,setPortTab,castOff,portName,saveGame,loadGame,hasSave,get state(){return game.state;}};
+window.__dev={forestAt:(x,z)=>forestAt(x,z),treeList:()=>{const o=[];for(const [id,n] of NODE){try{const sp=nodeSpec(n),st=vehicleStats(sp),M=MESHES[n.type](sp);let y0=1e9,y1=-1e9;for(let i=1;i<M.P.length;i+=3){y0=Math.min(y0,M.P[i]);y1=Math.max(y1,M.P[i]);}const c=k=>M.parts.filter(d=>d.kind===k).length,guns=M.parts.filter(d=>d.kind==='flash').map(d=>(d.bz||[0]).length);
+ o.push({id,tt:n.tt2?2:1,tier:n.t,type:n.type,name:n.name,role:n.role,length:+st.length.toFixed(1),beam:+st.beam.toFixed(1),height:+(y1-y0).toFixed(1),turrets:c('turret'),guns,radars:c('radar'),props:c('prop'),forge:M.forge||''});}catch(e){o.push({id,err:e.message});}}return o;},ff:d=>{const n=shells.length;fireFromPart(d);return [n,shells.length,shells.slice(-1).map(q=>[q.x|0,q.y|0,q.z|0,q.vx|0,q.vy|0,q.vz|0,q.life])];},sb:d=>{const G=gunShot(d);return [shotBlocked(G),gunLob(G),game.state,d.shot,pa.fireT];},pp:()=>pParts,gs:d=>gunShot(d),aiKinds:()=>({tank:aiTankKinds('L4d'),hover:aiTankKinds('VRK-T1R'),ship:foeShipKind('S4a'),plane:aiPlaneKind('A5a')}),allNodes:()=>{const out=[];for(const [id,n] of NODE){try{const sp=nodeSpec(n),M=MESHES[n.type](sp);let bad=0;for(const v of M.P)if(!isFinite(v)){bad++;break;}out.push([id,n.type,M.P.length/9|0,M.parts.length,bad?'NaN':'',M.forge||'']);}catch(e){out.push([id,n.type,0,0,'ERR '+e.message]);}}return out;},setVehicle:s=>setVehicle(s),nodeSpec:n=>nodeSpec(typeof n==='string'?NODE.get(n):n),get VS(){return VS;},aiu:k=>{const u=KIND_AIU.get(k);if(!u)return null;let n=0;for(let i=4;i<u[2].length;i+=4)if(u[2][i+3]===5)n++;return n;},parts:()=>pParts.map(d=>d.kind),giants:()=>{const o=[];for(const R of giantRegions.values())for(const g of R.giants)o.push([g.x,g.y,g.z,g.height,g.crown]);return o;}};   // test hooks (screenshots, checks)
+

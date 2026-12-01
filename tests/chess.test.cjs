@@ -24,7 +24,7 @@ function element(id) {
   };
 }
 
-function boot() {
+function boot(online = null) {
   const nodes = {};
   for (const id of ['hud', 'board', 'status', 'hint', 'new', 'mode', 'level', 'setup', 'begin', 'level-field']) {
     nodes[id] = element(id);
@@ -35,6 +35,7 @@ function boot() {
   };
   const sandbox = { document, console, setTimeout, clearTimeout };
   sandbox.window = sandbox;
+  if (online) sandbox.__boredTogether = online;
   const context = vm.createContext(sandbox);
   vm.runInContext(script, context, { filename: 'chess.html' });
   const run = code => vm.runInContext(code, context);
@@ -125,4 +126,41 @@ test('chess: a restored saved game skips the overlay and keeps its difficulty', 
   game.click(E2);
   game.click(E4);
   assert.ok(game.state().plies > 4, 'the restored board is playable');
+});
+
+test('chess: online Black sees a rotated board and clicks send canonical moves', () => {
+  const submitted = [];
+  const online = seat => ({
+    context: { seat, canPlay: true },
+    submit(payload) { submitted.push(payload); return Promise.resolve(); },
+    finishTurn() {},
+    error(error) { throw error; }
+  });
+  const white = boot(online(1));
+  const indices = game => game.nodes.board.children.map(square => Number(square.dataset.index));
+  const normal = Array.from({ length: 64 }, (_, i) => i);
+  assert.deepEqual(indices(boot()), normal, 'offline stays White-oriented');
+  assert.deepEqual(indices(white), normal, 'online White stays White-oriented');
+  const clickDisplay = (game, index) => game.click(Number(game.nodes.board.children[index].dataset.index));
+  clickDisplay(white, E2);
+  clickDisplay(white, E4);
+  assert.equal(submitted.length, 1);
+
+  const blackOnline = online(2);
+  blackOnline.context.state = submitted[0];
+  const black = boot(blackOnline);
+  assert.deepEqual(indices(black), normal.slice().reverse());
+  assert.match(black.nodes.board.children[63].attributes['aria-label'], /a8, black rook/);
+  assert.match(black.nodes.board.children[0].attributes['aria-label'], /h1, white rook/);
+  // e7 and e5 appear at display indices 51 and 35 on Black's board.
+  clickDisplay(black, 51);
+  assert.equal(black.state().selected, 12);
+  clickDisplay(black, 35);
+  assert.equal(black.state().plies, 2);
+  assert.equal(black.state().turn, 'w');
+  assert.equal(black.state().board[12], '');
+  assert.equal(black.state().board[28], 'p');
+  assert.equal(submitted.length, 2);
+  assert.deepEqual(Array.from(submitted[1].game.board), Array.from(black.state().board));
+  assert.deepEqual(indices(black), normal.slice().reverse(), 'orientation stays fixed after moving');
 });

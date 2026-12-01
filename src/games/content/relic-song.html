@@ -4067,6 +4067,11 @@ const heldIn = n => P.zones < 2 || n.mode !== "line" ? P.held.size > 0 : [...P.h
 const laneOfKey = code => opts.wide ? keyRegion(code, P.keys.length === 6 ? 6 : 4) : P.keys.indexOf(code);
 // A key the moving line takes on EZ: any region key, Space, or a bound key.
 const lineKey = code => keyRegion(code, 4) >= 0 || code === "Space" || boundKeys().has(code);
+// A key that can keep a hold held: on the line one of its zone (or, in the leniency band, the neighbour's; any line key on
+// EZ), on the highway one of its lane (its bind, or with Wide lanes its region).
+const holdTakes = (n, code) => n.mode === "line" ? (P.zones < 2 ? lineKey(code) : zoneTakes(n, code)) : laneOfKey(code) === n.lane;
+// A hold being held that this key can keep, and that the key isn't keeping already.
+const backupFor = code => P.notes.find(n => n.state === 1 && n.key !== code && holdTakes(n, code));
 // Which mode a key plays: the mode of the first note still waiting within the early-miss window, else the screen's. So a
 // note right on a switch (the first line note, as the break ends) takes an early press, and the last highway note a late one.
 function pressMode() {
@@ -4099,6 +4104,9 @@ function press(lane, code, mode = P.mode) {
     if (near) best = n; else early = n;
     break;
   }
+  // A second key on a hold being held is its backup: held, it keeps the hold if the first key comes up. It never counts as
+  // empty, toward a smash, or as early for anything else.
+  if (!best && !drag && backupFor(code)) return;
   // A hand on the keyboard: more separate keys within SPAM.smash than the notes due + 1, and none of them count.
   if (smashed(code, t)) { if (best) missNote(best); return; }
   if (best) {
@@ -4152,19 +4160,29 @@ function ghost(t) {
 function release(lane, code, why = "keyup") {
   if (!P) return;
   P.held.delete(code);
-  if (lane >= 0) { const g = document.querySelectorAll("#guides .glow")[lane]; if (g) g.classList.remove("down"); }
+  if (lane >= 0 && ![...P.held].some(c => laneOfKey(c) === lane)) { const g = document.querySelectorAll("#guides .glow")[lane]; if (g) g.classList.remove("down"); }
   if (P.paused || P.done) return;
   const t = now();
-  for (const n of P.notes) if (n.state === 1 && n.key === code) { holdLog(n, why); judgeTail(n, t >= n.tEnd - WIN.good ? "Perfect" : "Miss"); }
+  // A hold lives on while any key that can take it is still down: it moves to another such key that isn't keeping a
+  // hold of its own (one key keeps one hold), and only ends when there's none.
+  for (const n of P.notes) {
+    if (n.state !== 1 || n.key !== code) continue;
+    const next = [...P.held].find(c => c !== "auto" && holdTakes(n, c) && !P.notes.some(o => o.state === 1 && o.key === c));
+    if (next) { n.key = next; holdLog(n, "key", next); continue; }
+    holdLog(n, why); judgeTail(n, t >= n.tEnd - WIN.good ? "Perfect" : "Miss");
+  }
 }
 // Test mode only: every line hold's life, to see what ends one before its tail (__relicSong.holdLog, and the console):
-// when it started, with which key, and what ended it (keyup, blur, a smash taking it back, its end, the song's end),
-// when, and what the line did meanwhile (its mode, and any teleport, flip, spin, snap or speed change under it).
+// when it started, with which key (and the keys that took it over, in keys), and what ended it (keyup, blur, a smash
+// taking it back, its end, the song's end), when, and what the line did meanwhile (its mode, and any teleport, flip,
+// spin, snap or speed change under it).
 function holdLog(n, what, code) {
   if (!P.test || n.mode !== "line") return;
   const t = now();
   if (what === "start") { n.log = { b: +n.b.toFixed(2), key: code, from: +t.toFixed(3), mode: P.mode }; P.holdLog.push(n.log); return; }
   if (!n.log || n.log.end) return;
+  // Its key came up and another held key took it over.
+  if (what === "key") { (n.log.keys = n.log.keys || [n.log.key]).push(code); return; }
   const steps = (P.B.lines || [])[n.line] || [], moves = [...new Set(steps.filter(g => g.at >= n.rel - 1e-6 && g.at <= n.rel + n.len && /teleport|flip|spin|snap|speed/.test(g.kind)).map(g => g.kind))];
   Object.assign(n.log, { end: what, at: +t.toFixed(3), tail: +n.tEnd.toFixed(3), early: +Math.max(0, n.tEnd - t).toFixed(3), endMode: P.mode, moves });
   if (what !== "end" && n.tEnd - t > WIN.good) console.log("Relic Song: a line hold at beat " + n.log.b + " ended " + Math.round(1000 * (n.tEnd - t)) + " ms early (" + what + ")", JSON.stringify(n.log));
@@ -4927,9 +4945,13 @@ addEventListener("keydown", e => {
     // Autoplay plays every key itself; R starts the song again.
     if (P.auto) { if (e.code === "KeyR" && !e.shiftKey) { e.preventDefault(); retry(); } return; }
     if (e.repeat) { e.preventDefault(); return; }
-    const lane = laneOfKey(e.code), mode = pressMode();
+    const lane = laneOfKey(e.code), plays = m => m === "line" ? lineKey(e.code) : lane >= 0;
+    // A key that can back up a hold being held goes to the hold's mode when the screen's doesn't take it (a line hold
+    // right on the switch, while the highway is still up).
+    let mode = pressMode();
+    if (!plays(mode)) { const h = backupFor(e.code); if (h) mode = h.mode; }
     // The highway wants its lane keys; on the moving line any bound key plays (either row).
-    if (mode === "line" ? lineKey(e.code) : lane >= 0) { e.preventDefault(); press(mode === "line" ? -1 : lane, e.code, mode); }
+    if (plays(mode)) { e.preventDefault(); press(mode === "line" ? -1 : lane, e.code, mode); }
     return;
   }
   if (!$("#result").hidden) {

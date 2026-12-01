@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {createWorld,createArena,MAX,TARGET,SIZE} from './arena.mjs';
 function unpack(data,board=new Uint16Array(SIZE)){
- const b=Buffer.from(data,'base64'),full=b[0],n=b.readUInt16LE(6);let k=8+b[5]*6;
- for(let j=0;j<n;j++){const packed=full?b.readUInt16LE(k):b.readUIntLE(k,3),i=full?j:packed&8191;board[i]=full?packed:packed>>13;k+=full?2:3}
- assert.equal(k,b.length);return board;
+ const b=Buffer.from(data,'base64'),full=b[0],n=b.readUInt16LE(6);let k=8+b[5]*10;
+ for(let j=0;j<n;j++){const packed=full?b[k]:b.readUIntLE(k,3),i=full?j:packed&8191;board[i]=full?packed:packed>>13;k+=full?1:3}
+ let points=0;for(let i=0;i<b[5];i++)points+=b.readUInt16LE(8+i*10+8);assert.equal(k+points*3,b.length);return board;
 }
 test('public world maintains bounded bot counts and reconstructable compact deltas',()=>{
  const world=createWorld();world.add(1,false,'One');world.bots();assert.equal(world.actors.size,TARGET);
  world.remove(2);world.add(2,false,'Two');world.bots();assert.equal([...world.actors.values()].filter(a=>!a.bot).length,2);
  let previous=world.packet(),board=unpack(previous.data),bytes=0;
- for(let i=0;i<350;i++){world.step();if(i%3===0)world.step();const frame=world.packet(previous.packed);unpack(frame.data,board);assert.deepEqual(board,frame.packed);bytes+=frame.data.length+21;previous=frame}
+ for(let i=0;i<350;i++){world.step();if(i%3===0)world.step();const frame=world.packet(previous.packed,previous.paths);unpack(frame.data,board);assert.deepEqual(board,frame.packed);bytes+=frame.data.length+21;previous=frame}
  console.log('Average SSE frame bytes:',Math.round(bytes/350));
  assert.ok(bytes/350<1600,'deltas should be compact');world.remove(1);world.bots();assert.equal(world.actors.size,TARGET);
 });
@@ -19,11 +19,18 @@ test('two HTTP clients share one room, send controls, and leave',async()=>{
  const origin='https://example.test',arena=createArena({origins:new Set([origin]),readBody:async req=>{let s='';for await(const c of req)s+=c;return s},reply:(res,code,m)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(m))},verify:async jwt=>({id:jwt,handle:'Verified '+jwt})});
  const server=http.createServer((req,res)=>{void arena.handle(req,res)});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port,headers={origin,'content-type':'text/plain'},controllers=[];
- async function join(jwt){const controller=new AbortController();controllers.push(controller);const res=await fetch(base+'/arena/join',{method:'POST',headers,body:JSON.stringify({jwt}),signal:controller.signal});assert.equal(res.status,200);const reader=res.body.getReader(),decoder=new TextDecoder();let buf='';async function next(kind){for(;;){let i;while((i=buf.indexOf('\n\n'))!==-1){const event=buf.slice(0,i);buf=buf.slice(i+2);if(event.startsWith('event: '+kind+'\n'))return event.split('\ndata: ')[1]}const r=await reader.read();assert.ok(!r.done);buf+=decoder.decode(r.value,{stream:true})}}
+ async function join(jwt){const controller=new AbortController();controllers.push(controller);const res=await fetch(base+'/arena/join',{method:'POST',headers,body:JSON.stringify({jwt,v:2}),signal:controller.signal});assert.equal(res.status,200);const reader=res.body.getReader(),decoder=new TextDecoder();let buf='';async function next(kind){for(;;){let i;while((i=buf.indexOf('\n\n'))!==-1){const event=buf.slice(0,i);buf=buf.slice(i+2);if(event.startsWith('event: '+kind+'\n'))return event.split('\ndata: ')[1]}const r=await reader.read();assert.ok(!r.done);buf+=decoder.decode(r.value,{stream:true})}}
  return {hello:JSON.parse(await next('hello')),next,controller};}
  try{const a=await join('alpha');await a.next('frame');const b=await join('beta');await b.next('frame');let roster=JSON.parse(await a.next('roster'));if(roster.filter(x=>!x.bot).length===1)roster=JSON.parse(await a.next('roster'));assert.equal(roster.filter(x=>!x.bot).length,2);assert.ok(roster.some(x=>x.name==='Verified beta'));
  const input=await fetch(base+'/arena/input',{method:'POST',headers,body:JSON.stringify({session:a.hello.session,turn:1})});assert.equal(input.status,200);assert.equal(arena.world.actors.get(a.hello.id).input,1);
  await fetch(base+'/arena/input',{method:'POST',headers,body:JSON.stringify({session:b.hello.session,leave:true})});assert.equal([...arena.world.actors.values()].filter(x=>!x.bot).length,1);
  a.controller.abort();await new Promise(r=>setTimeout(r,100));assert.equal(arena.world.actors.size,0);
  }finally{for(const c of controllers)c.abort();arena.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
+
+test('arena bots wait for a safe spawn rather than appearing during a collision',()=>{
+ const world=createWorld(),a=world.add(1,false,'One'),b=world.add(2,true,'Bot');
+ world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
+ assert.equal(b.respawn,world.sequence+15);
+ world.owner.fill(a.id);world.engine.respawn(b);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
 });

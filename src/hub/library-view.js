@@ -24,6 +24,9 @@ function element(tag, className, text) {
 }
 const searchInput = $('#q');
 const gameGrid = $('#grid');
+function arenaCountLabel(n){return Number.isInteger(n)?n+' '+(n===1?'player':'players')+' in arena':'Public arena';}
+function arenaCountNode(){return element('span','arena-player-count',arenaCountLabel(window.__boredArenaCount));}
+window.addEventListener('bored:arena-count',e=>{for(const node of document.querySelectorAll('.arena-player-count'))node.textContent=arenaCountLabel(e.detail);});
 
 // Popularity is a public, aggregated seven-day ranking — never raw analytics.
 // The database only recalculates on Mondays. Keep the last known ranks on
@@ -225,6 +228,7 @@ function shelfGame(slug, note) {
   button.appendChild(previewFor(slug));
   const text = element('span', 'shelf-copy');
   text.append(element('span', 'shelf-name', name + '\u00a0↗'), element('span', 'shelf-note', note));
+  if(slug==='paper-io')text.appendChild(arenaCountNode());
   button.appendChild(text);
   button.onclick = () => openGame(slug);
   if (!DEVELOPER_NOTES[slug]) return button;
@@ -308,6 +312,7 @@ function renderLibrary() {
     const title = element('span', 'name', name);
     if (FRESH_GAMES.includes(slug)) title.appendChild(element('span', 'badge', 'NEW'));
     text.append(title, element('span', 'detail', (slug === POKE_CENTER ? 'Collection hub · daily activities and progress' : META[slug][1]).replace(/\s*[^\w\s]?\s*internet required\.?$/i, '').trim()));
+    if(slug==='paper-io')text.appendChild(arenaCountNode());
     const best = cardBest(slug);
     if (best) text.appendChild(best);
     card.appendChild(text);

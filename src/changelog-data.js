@@ -2,15 +2,26 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1251,
+  "count": 1262,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"625984b1","date":"2026-12-01","author":"Claude","subject":"fix(relic-song): a hold stays held while any key that can take it is down"},
+  {"sha":"114858e1","date":"2026-12-01","author":"Daniel Lowe","subject":"Spread full Risk reserves even with only one frontline","pr":467},
+  {"sha":"93f4dd28","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Pap.io trail rendering and defer safe bot respawns","pr":466},
+  {"sha":"13f8e103","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Risk fortification and reinforcement rules in both modes","pr":465},
+  {"sha":"20e4ca9a","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix online chess board perspective","pr":464},
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"800ae933","date":"2026-11-30","author":"Daniel Lowe","subject":"Fix CI: isolate fixture migrations without losing cloud-save coverage","pr":463},
+  {"sha":"7e148996","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Squaretato character choices and make crate bonuses explicit","pr":462},
+  {"sha":"4a37c1bb","date":"2026-11-30","author":"Daniel Lowe","subject":"Persist Pulse Runner progress immediately and repair invalid save fields","pr":460},
+  {"sha":"6b5e28fa","date":"2026-11-30","author":"Daniel Lowe","subject":"Squaretato: Cartoon Chaos, expanded arena and escalating waves","pr":459},
+  {"sha":"bc7c1339","date":"2026-11-30","author":"Daniel Lowe","subject":"Split Iron Tide into maintainable subsystem sources","pr":456},
+  {"sha":"b0f041ba","date":"2026-11-30","author":"Daniel Lowe","subject":"Unify Pap.io engine and renderer, show live arena population","pr":458},
   {"sha":"2b67ea20","date":"2026-11-30","author":"Daniel Lowe","subject":"Increase collectible badge size to match player names","pr":455},
   {"sha":"afaca6db","date":"2026-11-30","author":"Daniel Lowe","subject":"Add optimized public Pap.io arena on existing Render server","pr":454},
   {"sha":"5572d92e","date":"2026-11-30","author":"Daniel Lowe","subject":"Add collectible badges and selectable player cosmetics","pr":453},

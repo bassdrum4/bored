@@ -89,11 +89,16 @@ export function mountRenderPresence(){
     clearTimeout(retry);retry=0;
     const old=controller;controller=null;old?.abort();
   }
+  function publishArenaCount(n){
+    if(window.__boredArenaCount===n)return;
+    window.__boredArenaCount=n;
+    window.dispatchEvent(new CustomEvent("bored:arena-count",{detail:n}));
+  }
   function stop(){
     clearTimeout(preferenceRetry);preferenceRetry=0;
     cancel();notify('leave');
     sid='';cursor='';lastCredentials=null;pollFail=0;pollMode=false;
-    ready=false;counts=null;names=[];namesReady=false;
+    ready=false;counts=null;names=[];namesReady=false;publishArenaCount(null);
   }
   // A single failed preference read must not strand the panel on "Connecting…".
   function schedulePreferenceRetry(){
@@ -123,6 +128,7 @@ export function mountRenderPresence(){
     if(m?.t==='renew'||m?.t==='idle')return;
     if(m?.t!=='ok'||!Number.isInteger(m.a)||!Number.isInteger(m.g)||m.a<0||m.g<0||m.a+m.g>1000||typeof m.cursor!=='string')throw Error('Invalid presence frame');
     cursor=m.cursor;pollFail=0;
+    publishArenaCount(Number.isInteger(m.arena)&&m.arena>=0&&m.arena<=16?m.arena:null);
     if(m.record)showRecordToast(m.record);
     if(visible===false)return;
     if(m.hunt)showHuntToast(m.hunt);
@@ -173,7 +179,7 @@ export function mountRenderPresence(){
         if(!renew&&alive())throw Error('Stream closed');
       }
     }catch{
-      if(alive()){failed=true;pollFail++;if(!pollMode)pollMode=true;if(pollFail>=3){ready=false;counts=null;names=[];namesReady=false;cursor='';}render();}
+      if(alive()){failed=true;pollFail++;if(!pollMode)pollMode=true;if(pollFail>=3){ready=false;counts=null;names=[];namesReady=false;cursor='';publishArenaCount(null);}render();}
     }finally{
       clearTimeout(timeout);
       if(controller===ctl){

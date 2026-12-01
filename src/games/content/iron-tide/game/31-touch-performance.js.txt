@@ -1,0 +1,119 @@
+// ---------- v3.5 touch controls: phones and tablets only - the keyboard and mouse controls are untouched ----------
+// A stick on the left drives (W A S D), dragging anywhere else looks and aims, and buttons on the right stand in for the mouse buttons and keys.
+const TOUCH=(()=>{try{return (navigator.maxTouchPoints>0||'ontouchstart' in window)&&matchMedia('(pointer: coarse)').matches;}catch(e){return false;}})();
+if(TOUCH){
+ NOLOCK=true;                                                       // no pointer capture on a touch screen
+ document.documentElement.classList.add('touch');
+ document.head.insertAdjacentHTML('beforeend',`<style>
+ #touch{position:fixed;inset:0;z-index:9;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ #touch.on{display:block}
+ #t-look{position:absolute;inset:0}
+ #t-stick{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(10,15,20,.35);border:2px solid rgba(255,255,255,.18)}
+ #t-stick i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:rgba(242,184,75,.55);border:2px solid rgba(255,255,255,.4);transition:transform .05s}
+ .t-btn{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;font:700 12px/1 system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:rgba(10,15,20,.5);border:2px solid rgba(255,255,255,.25);text-shadow:0 1px 3px #000}
+ .t-btn.down{background:rgba(242,184,75,.6);border-color:#ffd27a}
+ #t-fire{right:max(28px,env(safe-area-inset-right));bottom:max(36px,env(safe-area-inset-bottom));width:96px;height:96px;font-size:15px;background:rgba(200,60,40,.55)}
+ #t-alt{right:calc(max(28px,env(safe-area-inset-right)) + 104px);bottom:max(30px,env(safe-area-inset-bottom));width:64px;height:64px}
+ #t-row{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(max(36px,env(safe-area-inset-bottom)) + 108px);display:grid;grid-template-columns:repeat(4,50px);gap:8px}
+ #t-row .t-btn{position:static;width:50px;height:50px;font-size:10px;line-height:1.15;text-align:center}
+ #t-pause{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);width:44px;height:44px;border-radius:10px}
+ #t-rot{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(3,6,10,.92);color:#fff;font:600 16px system-ui;letter-spacing:.08em;text-align:center;padding:30px}
+ #t-rot b{font-size:44px}
+ @media (orientation:portrait){html.touch.playing #t-rot{display:flex}}
+ html.touch #gauges{transform:scale(.72);transform-origin:left top;top:8px;bottom:auto;left:10px}
+ html.touch #terr{left:50%!important;transform:translateX(-50%);top:86px!important}
+ html.touch #threats{transform:scale(.62);transform-origin:left top;top:150px!important;left:10px!important;max-height:none}
+ html.touch #map{width:100px;height:100px;top:max(10px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));bottom:auto}
+ html.touch #feed{display:none!important}
+ #t-stick{bottom:max(18px,env(safe-area-inset-bottom))}
+ html.touch #compass{display:none!important}
+ html.touch .btn{min-height:44px}
+ </style>`);
+ document.body.insertAdjacentHTML('beforeend',`<div id="touch"><div id="t-look"></div><div id="t-stick"><i></i></div>
+  <div class="t-btn" id="t-fire">FIRE</div><div class="t-btn" id="t-alt">ALT</div>
+  <div id="t-row"><div class="t-btn" data-k="KeyF">DOCK<br>F</div><div class="t-btn" data-k="KeyR">RELOAD<br>R</div><div class="t-btn" data-k="KeyG">UPGR<br>G</div><div class="t-btn" data-k="KeyB">HANGAR</div><div class="t-btn" data-k="KeyM">MAP</div><div class="t-btn" data-k="KeyN">WAR</div><div class="t-btn" data-k="KeyX">STOP<br>X</div><div class="t-btn" data-k="Space">SPACE</div><div class="t-btn" data-k="Enter">NEXT</div><div class="t-btn" data-k="KeyK">K</div></div>
+  <div class="t-btn" id="t-pause" data-k="Escape">II</div></div><div id="t-rot"><b>&#8635;</b>Turn your phone sideways to play</div>`);
+ const T=document.getElementById('touch'),stick=document.getElementById('t-stick'),knob=stick.firstElementChild;
+ const key=(code,down)=>{const ev=new KeyboardEvent(down?'keydown':'keyup',{code,key:code,bubbles:true});window.dispatchEvent(ev);};
+ const held={KeyW:false,KeyA:false,KeyS:false,KeyD:false};
+ const setHeld=(code,on)=>{if(held[code]===on)return;held[code]=on;key(code,on);};
+ // the stick
+ let sid=null,sc=[0,0];
+ stick.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];sid=t.identifier;const r=stick.getBoundingClientRect();sc=[r.left+r.width/2,r.top+r.height/2];stickMove(t);},{passive:false});
+ function stickMove(t){let dx=t.clientX-sc[0],dy=t.clientY-sc[1];const L=Math.hypot(dx,dy),M=56;if(L>M){dx*=M/L;dy*=M/L;}
+  knob.style.transform=`translate(${dx}px,${dy}px)`;const dz=16;setHeld('KeyW',dy<-dz);setHeld('KeyS',dy>dz);setHeld('KeyA',dx<-dz);setHeld('KeyD',dx>dz);}
+ const stickEnd=()=>{sid=null;knob.style.transform='';for(const k in held)setHeld(k,false);};
+ // looking: drag anywhere on the open screen
+ let lid=null,last=[0,0];
+ const look=document.getElementById('t-look');
+ look.addEventListener('touchstart',e=>{e.preventDefault();if(lid!==null)return;const t=e.changedTouches[0];lid=t.identifier;last=[t.clientX,t.clientY];},{passive:false});
+ function lookMove(t){const k=opts.sens*2.2,dx=(t.clientX-last[0])*k,dy=(t.clientY-last[1])*k*(opts.invert?-1:1);last=[t.clientX,t.clientY];
+  if(planeFlying()){planeAimMove(dx,dy);}
+  else if(camMode==='ship'&&player){orbit.yaw-=dx*.0022*sightK;orbit.pitch=clamp(orbit.pitch+dy*.0022*sightK,VS&&VS.type!=='plane'?-1.45:-.12,1.35);orbit.idle=0;}
+  else{cam.yaw-=dx*.0022;cam.pitch=clamp(cam.pitch-dy*.0022,-1.5,1.5);}}
+ T.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches){if(t.identifier===sid)stickMove(t);else if(t.identifier===lid)lookMove(t);else if(fireId.has(t.identifier))lookMove2(t);}},{passive:false});
+ // the fire button also aims: slide your thumb while holding it
+ const fireId=new Map();
+ function lookMove2(t){const p=fireId.get(t.identifier);const save=last;last=p;lookMove(t);fireId.set(t.identifier,[t.clientX,t.clientY]);last=save;}
+ const end=e=>{for(const t of e.changedTouches){if(t.identifier===sid)stickEnd();if(t.identifier===lid)lid=null;if(fireId.has(t.identifier)){fireId.delete(t.identifier);if(!fireId.size){pa.mouse=false;document.getElementById('t-fire').classList.remove('down');}}}};
+ T.addEventListener('touchend',end);T.addEventListener('touchcancel',end);
+ const fire=document.getElementById('t-fire');
+ fire.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();for(const t of e.changedTouches)fireId.set(t.identifier,[t.clientX,t.clientY]);pa.mouse=true;fire.classList.add('down');},{passive:false});
+ const alt=document.getElementById('t-alt');
+ alt.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();wep.rmb=true;alt.classList.add('down');},{passive:false});
+ alt.addEventListener('touchend',e=>{e.preventDefault();wep.rmb=false;alt.classList.remove('down');});
+ for(const b of T.querySelectorAll('[data-k]')){
+  b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();b.classList.add('down');key(b.dataset.k,true);},{passive:false});
+  const release=e=>{e.preventDefault();b.classList.remove('down');key(b.dataset.k,false);};b.addEventListener('touchend',release);b.addEventListener('touchcancel',release);
+ }
+ // show the controls only while driving; menus stay plain taps
+ setInterval(()=>{const on=game.state==='playing'&&!document.querySelector('#fieldpick.on')&&!(typeof warOpen!=='undefined'&&warOpen&&document.getElementById('warmap').classList.contains('modal'));
+  T.classList.toggle('on',on);document.documentElement.classList.toggle('playing',game.state==='playing');const next=T.querySelector('[data-k="Enter"]'),skip=T.querySelector('[data-k="KeyK"]');if(next)next.style.display=(tut.on&&TUT[tut.i]?.read)||(!testSession&&boot&&!boot.done&&BOOT_STEPS[boot.step]?.read)?'':'none';if(skip)skip.style.display=tut.on?'':'none';
+  if(!on){if(sid!==null)stickEnd();lid=null;if(pa.mouse&&fireId.size){fireId.clear();pa.mouse=false;fire.classList.remove('down');}}},150);
+}
+// ---------- v3.8 performance overlay (F3): where every frame's time goes, measured on the player's own machine ----------
+// CPU: the game update and the draw submission, timed with performance.now. GPU: each part of the picture timed on the graphics card
+// with EXT_disjoint_timer_query_webgl2 (where the browser offers it). Stutters: frames over 25 / 50 ms in the last 10 s.
+// F4 copies a plain-text report to the clipboard to paste into the chat.
+const PERF={on:false,ext:null,q:{},pend:[],cur:null,gpu:{},cpu:{upd:0,sub:0},ft:[],calls:0,tris:0,el:null,t0:0};
+function perfInit(){
+ if(PERF.el)return;
+ try{PERF.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');}catch(e){}
+ const d=document.createElement('div');d.id='perf';d.style.cssText='position:fixed;right:10px;top:120px;z-index:40;min-width:250px;padding:10px 12px;background:rgba(6,9,12,.86);border:1px solid rgba(255,255,255,.18);font:600 11px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#d8e0e4;white-space:pre;pointer-events:none;display:none';
+ document.body.appendChild(d);PERF.el=d;
+ // count draw calls and triangles while the overlay is open
+ const P=WebGL2RenderingContext.prototype,wrap=(n,f)=>{const o=P[n];P[n]=function(...a){if(PERF.on){PERF.calls++;PERF.tris+=f(a);}return o.apply(this,a);};};
+ wrap('drawArrays',a=>a[2]/3);wrap('drawElements',a=>a[1]/3);wrap('drawArraysInstanced',a=>a[2]*a[3]/3);wrap('drawElementsInstanced',a=>a[1]*a[4]/3);
+}
+function gpuMark(name){                     // ends the previous GPU section and starts the next (null = just end)
+ if(!PERF.on||!PERF.ext)return;
+ if(PERF.cur){gl.endQuery(PERF.ext.TIME_ELAPSED_EXT);PERF.pend.push(PERF.cur);PERF.cur=null;}
+ if(name&&PERF.pend.length<200){const q=gl.createQuery();gl.beginQuery(PERF.ext.TIME_ELAPSED_EXT,q);PERF.cur={name,q};}
+}
+function perfCollect(){
+ if(!PERF.ext)return;const dis=gl.getParameter(PERF.ext.GPU_DISJOINT_EXT);const keep=[];
+ for(const p of PERF.pend){if(gl.getQueryParameter(p.q,gl.QUERY_RESULT_AVAILABLE)){if(!dis){const ms=gl.getQueryParameter(p.q,gl.QUERY_RESULT)/1e6;const g=PERF.gpu[p.name]||(PERF.gpu[p.name]=0);PERF.gpu[p.name]=g*.9+ms*.1;}gl.deleteQuery(p.q);}else keep.push(p);}
+ PERF.pend=keep;
+}
+function perfReport(){
+ const ft=PERF.ft,n=ft.length||1,avg=ft.reduce((a,b)=>a+b,0)/n,srt=ft.slice().sort((a,b)=>b-a),low=srt[Math.floor(n*.01)]||0;
+ const s25=ft.filter(x=>x>25).length,s50=ft.filter(x=>x>50).length;
+ let gpuTot=0;const g=Object.entries(PERF.gpu).map(([k,v])=>{gpuTot+=v;return k.padEnd(9)+v.toFixed(2).padStart(6)+' ms';});
+ let rend='?';try{const di=gl.getExtension('WEBGL_debug_renderer_info');rend=di?gl.getParameter(di.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){}
+ return ['IRON TIDE PERFORMANCE  (F3 hide · F4 copy)',
+  `FPS        ${(1000/avg).toFixed(0).padStart(6)}   frame ${avg.toFixed(1)} ms`,
+  `worst 1%   ${low.toFixed(1).padStart(6)} ms`,
+  `stutters   ${s25} >25ms  ${s50} >50ms  (last 10 s)`,
+  `CPU update ${PERF.cpu.upd.toFixed(2).padStart(6)} ms`,
+  `CPU draw   ${PERF.cpu.sub.toFixed(2).padStart(6)} ms`,
+  PERF.ext?`GPU total  ${gpuTot.toFixed(2).padStart(6)} ms`:'GPU        (timer not available in this browser)',
+  ...g.map(x=>'  '+x),
+  `draws ${Math.round(PERF.callsF||0)}  tris ${Math.round((PERF.trisF||0)/1000)}k`,
+  `res ${W}x${H}  scale ${dyn.toFixed(2)}  quality ${qi}/${qiChosen}`,
+  `vehicle ${VS?VS.type+' '+(VS.node||''):'-'}  state ${game.state}`,
+  `gpu ${String(rend).slice(0,60)}`].join('\n');
+}
+addEventListener('keydown',e=>{
+ if(e.code==='F3'){e.preventDefault();perfInit();PERF.on=!PERF.on;PERF.el.style.display=PERF.on?'block':'none';PERF.ft=[];PERF.gpu={};}
+ if(e.code==='F4'&&PERF.on){e.preventDefault();const t=perfReport();try{navigator.clipboard.writeText(t).then(()=>toast('Performance report copied - paste it into the chat',3500),()=>toast('Could not copy - take a screenshot instead',3500));}catch(_){toast('Could not copy - take a screenshot instead',3500);}}
+});

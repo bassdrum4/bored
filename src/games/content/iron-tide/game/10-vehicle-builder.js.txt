@@ -1,0 +1,631 @@
+// ---------- the vehicle builder: free placement of weapons and sensors on a ship, a tank or a plane ----------
+// A spec may carry spec.mods = [{t, x, z, r}]: module kind, position in metres (+x forward, +z to starboard) and facing angle.
+// Without mods the layout comes from the older option rows (see defaultMods), so every old build code still works.
+// Each hull has a weight capacity; modules need space on the deck, hull or wing, must stay off the superstructure and cannot overlap one another.
+// Every weapon module belongs to a fire slot: LMB (primary), RMB (secondary), Q and E.
+
+const GUN_W=[0,4,9,18,34,52],TANK_W=[5,9,14,22,26];                                // weight of each main-gun option
+const SLOT_NAME={p:'LMB',s:'RMB',q:'Q',e:'E',v:'V'};
+// v3.1: which button each weapon fires on. A weapon goes on its usual button unless another kind already uses it; then it moves to V.
+function assignSlots(list){const used={};return list.map(m=>{const d=modDef(m.t);if(!d||!d.slot||d.slot==='-')return '-';let sl=d.slot;
+ if(used[sl]&&used[sl]!==d.wk){sl='v';if(used.v&&used.v!==d.wk)return null;}used[sl]=used[sl]||d.wk;return sl;});}
+let _MT=null;
+const MISSILE_CD=1.5,MISSILE_RELOAD=180;  // v2.3: missiles fire 1.5 s apart; each one fired is replaced on its own 3-minute timer (a harbour rearms at once)
+function modTable(){
+ if(_MT)return _MT;
+ const T={},add=(t,type,o)=>{T[t]={t,type,w:1,dmg:0,slot:'-',wk:'',ammo:0,cd:0,...o};};
+ const sg=GARAGE.ship.groups.find(x=>x.key==='guns').opts;
+ [...'abcde'].forEach((t,i)=>{const g=sg[i+1];add(t,'ship',{grp:'gun',name:g.name,w:GUN_W[i+1],dmg:g.dmg,n:g.n,cs:g.cs,slot:'p',wk:'gun',gi:i+1});});
+ add('f','ship',{grp:'sec',name:'Close-in gun',w:3,dmg:6,slot:'s',wk:'burst',ammo:90,cd:.09,short:'CIWS'});
+ add('g','ship',{grp:'sec',name:'Missile cells',w:8,dmg:30,slot:'q',wk:'missile',ammo:8,cd:MISSILE_CD,short:'VLS'});
+ add('h','ship',{grp:'sec',name:'Missile launcher',w:7,dmg:24,slot:'q',wk:'missile',ammo:4,cd:MISSILE_CD,short:'SSM'});
+ add('i','ship',{grp:'sec',name:'Torpedo tubes',w:6,dmg:18,slot:'e',wk:'torp',ammo:3,cd:1.6,short:'TT'});
+ add('j','ship',{grp:'sens',name:'Lattice mast',w:1,short:'MAST'});
+ add('k','ship',{grp:'sens',name:'Radome',w:3,short:'DOME'});
+ add('l','ship',{grp:'sens',name:'Phased array',w:5,short:'AESA'});
+ add('m','ship',{grp:'sens',name:'Rotating dish',w:3,short:'DISH'});
+ add('M','ship',{grp:'sec',name:'Flak cannon',w:5,dmg:14,slot:'s',wk:'burst',ammo:120,cd:.16,short:'FLAK'});                  // v2.2 ladder modules
+ add('N','ship',{grp:'sec',name:'Rocket artillery',w:9,dmg:26,slot:'e',wk:'rocket',ammo:24,cd:3,short:'MLRS'});
+ add('O','ship',{grp:'sec',name:'Heavy missile battery',w:14,dmg:60,slot:'q',wk:'missile',ammo:6,cd:MISSILE_CD,short:'HVY'});
+ const tg=GARAGE.tank.groups.find(x=>x.key==='gun').opts;
+ [...'nopqr'].forEach((t,i)=>{const g=tg[i];add(t,'tank',{grp:'gun',name:g.name+' turret',w:TANK_W[i],dmg:g.dmg,gi:i,slot:'p',wk:'gun',short:g.name.replace(' mm','')});});
+ add('s','tank',{grp:'sec',name:'Machine gun',w:1,dmg:6,slot:'s',wk:'burst',ammo:150,cd:.07,short:'MG'});
+ add('t','tank',{grp:'sec',name:'Missile pod',w:4,dmg:34,slot:'q',wk:'missile',ammo:4,cd:MISSILE_CD,short:'ATGM'});
+ add('u','tank',{grp:'sec',name:'Rocket launcher',w:5,dmg:16,slot:'e',wk:'rocket',ammo:12,cd:2.2,short:'RKT'});
+ add('v','tank',{grp:'sec',name:'Smoke dischargers',w:1,short:'SMK'});
+ add('w','tank',{grp:'sens',name:'Optics mast',w:1,short:'OPT'});
+ add('x','tank',{grp:'sens',name:'Radar dish',w:3,short:'RDR'});
+ add('y','tank',{grp:'sec',name:'Autocannon',w:3,dmg:12,slot:'s',wk:'burst',ammo:120,cd:.14,short:'AC'});
+ add('z','tank',{grp:'sec',name:'Heavy anti-tank missile',w:6,dmg:70,slot:'q',wk:'missile',ammo:2,cd:MISSILE_CD,short:'HATM'});
+ add('A','plane',{grp:'gun',name:'Machine guns',w:2,dmg:6,slot:'p',wk:'cannon',ammo:400,cd:.06,short:'MG'});
+ add('B','plane',{grp:'gun',name:'Autocannon',w:4,dmg:14,slot:'p',wk:'cannon',ammo:200,cd:.1,short:'CAN'});
+ add('C','plane',{grp:'sec',name:'Rocket pod',w:4,dmg:38,slot:'s',wk:'rocket',ammo:8,cd:.22,short:'RKT'});
+ add('D','plane',{grp:'sec',name:'Guided missile',w:4,dmg:60,slot:'q',wk:'missile',ammo:2,cd:MISSILE_CD,short:'AAM'});
+ add('E','plane',{grp:'sec',name:'Bomb',w:6,dmg:90,slot:'e',wk:'bomb',ammo:1,cd:.5,short:'BMB'});
+ add('F','plane',{grp:'sec',name:'Heavy bomb',w:12,dmg:170,slot:'e',wk:'bomb',ammo:1,cd:.9,short:'HVY'});
+ add('G','plane',{grp:'sens',name:'Drop tank',w:5,short:'FUEL'});
+ add('H','plane',{grp:'sens',name:'Radar pod',w:3,short:'RDR'});
+ add('I','plane',{grp:'sec',name:'Tank drop',w:18,dmg:0,slot:'e',wk:'drop',ammo:1,cd:2.5,short:'DROP'});   // v2.1: a friendly tank under a parachute
+ add('J','plane',{grp:'gun',name:'Heavy cannon',w:7,dmg:30,slot:'p',wk:'cannon',ammo:80,cd:.2,short:'HC'});
+ add('K','plane',{grp:'sec',name:'Cluster bomb',w:8,dmg:70,slot:'e',wk:'bomb',ammo:1,cd:.6,short:'CLU'});
+ add('L','plane',{grp:'sec',name:'Long-range missile',w:6,dmg:90,slot:'q',wk:'missile',ammo:1,cd:MISSILE_CD,short:'LRM'});
+ // v3.1: eighteen more weapons. They reuse a model (look) but have their own damage, ammunition, rate and weight.
+ add('P','ship',{grp:'sec',name:'Twin 40 mm Bofors',w:4,dmg:9,slot:'s',wk:'burst',ammo:140,cd:.12,short:'40MM',look:'M'});
+ add('W','ship',{grp:'sec',name:'57 mm rapid gun',w:7,dmg:22,slot:'s',wk:'burst',ammo:60,cd:.35,short:'57MM',look:'M'});
+ add('Q','ship',{grp:'sec',name:'Light missile pod',w:4,dmg:16,slot:'q',wk:'missile',ammo:12,cd:MISSILE_CD,short:'LMP',look:'h'});
+ add('R','ship',{grp:'sec',name:'Cruise missile',w:18,dmg:120,slot:'q',wk:'missile',ammo:2,cd:MISSILE_CD,short:'CRM',look:'O'});
+ add('S','ship',{grp:'sec',name:'Heavy torpedo',w:10,dmg:45,slot:'e',wk:'torp',ammo:2,cd:2.4,short:'HTT',look:'i'});
+ add('U','ship',{grp:'sec',name:'Rocket pods',w:5,dmg:12,slot:'e',wk:'rocket',ammo:40,cd:2,short:'RKP',look:'N'});
+ add('X','tank',{grp:'sec',name:'Heavy machine gun',w:2,dmg:9,slot:'s',wk:'burst',ammo:200,cd:.08,short:'HMG',look:'s'});
+ add('1','tank',{grp:'sec',name:'Grenade launcher',w:3,dmg:16,slot:'s',wk:'burst',ammo:60,cd:.3,short:'GL',look:'y'});
+ add('Y','tank',{grp:'sec',name:'Mortar',w:4,dmg:30,slot:'e',wk:'rocket',ammo:8,cd:3,short:'MRT',look:'u'});
+ add('3','tank',{grp:'sec',name:'Heavy rocket rack',w:8,dmg:28,slot:'e',wk:'rocket',ammo:16,cd:2.6,short:'HRR',look:'u'});
+ add('Z','tank',{grp:'sec',name:'Twin missile launcher',w:5,dmg:26,slot:'q',wk:'missile',ammo:6,cd:MISSILE_CD,short:'TML',look:'t'});
+ add('2','tank',{grp:'sec',name:'Anti-air missiles',w:5,dmg:40,slot:'q',wk:'missile',ammo:4,cd:MISSILE_CD,short:'SAM',look:'z'});
+ add('4','plane',{grp:'gun',name:'Rotary cannon',w:5,dmg:9,slot:'p',wk:'cannon',ammo:600,cd:.035,short:'ROT',look:'B'});
+ add('5','plane',{grp:'sec',name:'Twin rocket pod',w:7,dmg:30,slot:'s',wk:'rocket',ammo:16,cd:.18,short:'2RKT',look:'C'});
+ add('6','plane',{grp:'sec',name:'Air-to-ground missile',w:6,dmg:85,slot:'q',wk:'missile',ammo:2,cd:MISSILE_CD,short:'AGM',look:'L'});
+ add('9','plane',{grp:'sec',name:'Short-range missile',w:3,dmg:45,slot:'q',wk:'missile',ammo:4,cd:MISSILE_CD,short:'SRM',look:'D'});
+ add('7','plane',{grp:'sec',name:'Aerial torpedo',w:10,dmg:140,slot:'e',wk:'bomb',ammo:1,cd:.9,short:'ATT',look:'F'});
+ add('8','plane',{grp:'sec',name:'Glide bomb',w:9,dmg:120,slot:'e',wk:'bomb',ammo:1,cd:.8,short:'GLB',look:'E'});
+ return _MT=T;
+}
+const modDef=t=>modTable()[t]||null;
+const MOD_ORDER={ship:'abcdefPMWNOgQRhiSUjklm',tank:'nopqrsXy1tZz2uY3vwx',plane:'AB4JC5D9L6EK8F7GHI'};
+const MAX_DISH=2;
+const BUILD_TXT={
+ ship:{title:'DECK LAYOUT',hint:'pick a module, then click the deck',groups:[['gun','MAIN GUNS'],['sec','SECONDARY'],['sens','SENSORS']],mount:'gun mounts'},
+ tank:{title:'HULL LAYOUT',hint:'pick a module, then click the hull',groups:[['gun','TURRETS'],['sec','WEAPONS'],['sens','SENSORS']],mount:'turrets'},
+ plane:{title:'HARDPOINTS',hint:'pick a store, then click the wing or fuselage',groups:[['gun','GUNS'],['sec','ORDNANCE'],['sens','PODS AND TANKS']],mount:'guns'}};
+const HULL_KEY={ship:'hull',tank:'chassis',plane:'airframe'};
+
+// ---- hull geometry shared by the mesh and the placement rules (ships) ----
+const hullQ=h=>h.q||Math.max(h.d?.62:.28,(h.L/185+h.B/31)/2);
+const gunScale=(h,def)=>def.cs*Math.min(1,h.gk||(h.d?Math.max(.6,h.B/31):h.B/31))*1.1;
+function hullSec(h){
+ if(h.form){const F=h.form,N=30,sec=[],L=h.L,hb=h.B/2,fb=h.fb*(F.fbK||1);       // v4.0 Service Tree hull lines
+  for(let i=0;i<=N;i++){const t=i/N,st=t<F.sT?F.sW+(1-F.sW)*sm01(t/F.sT):1,u=Math.max(0,(t-F.bT)/(1-F.bT));
+   const bw=Math.max(.02*hb,hb*st*(F.wedge?Math.pow(Math.max(0,1-u),.62):Math.pow(Math.max(0,1-Math.pow(u,1.9)),.62))),bdF=hb*st*(F.wedge?Math.pow(Math.max(0,1-u),.6):Math.pow(Math.max(0,1-Math.pow(u,2.6)),.5));   // v4.9 wedge: an arrowhead plan, straight sides to a point
+   const bd=Math.max(.02*hb,(bw+(bdF-bw)*Math.min(1,.7+(F.flare||0)*3))*(1-(F.tumble||0)))+hb*.13*sm01((t-.6)/.25)*Math.max(0,1-u*1.15);   // v4.8 every bow flares out to throw the sea off the deck
+   const yd=fb*(1+(F.sheer||0)*sm01((t-.55)/.45))-(F.sR||0)*L*(1-sm01(t/.3));
+   sec.push([(t-.5)*L,bw,bd,yd,t>.86?(F.rake||0)*L*sm01((t-.86)/.14):0]);}
+  return sec;}
+ const N=30,sec=[],L=h.L,hb=h.B/2,sf=h.sf??.64,sh=h.sh??.2,rk=h.rk??.14,tb=h.tb||0,fc=h.fc;
+ for(let i=0;i<=N;i++){
+  const t=i/N,stern=t<.2?sf+(1-sf)*sm01(t/.2):1,bow=t>.55?Math.pow(Math.max(0,1-Math.pow((t-.55)/.45,h.bowP)),.62):1;
+  const bw=Math.max(.04*hb,hb*stern*bow);
+  sec.push([(t-.5)*L,bw,tb?bw*tb:bw*1.04+hb*.03*sm01((t-.3)/.5)+hb*.13*sm01((t-.6)/.25)*(t>.55?Math.max(0,1-(t-.55)/.45*1.15):1),h.fb*(1+sh*sm01((t-.6)/.4)-.08*(1-sm01(t/.3)))+(fc&&t>=fc[0]?fc[1]:0),t>.82?(t-.82)*L*rk:0]);
+ }
+ return sec;
+}
+function secAt(sec,L,x,k){const N=sec.length-1,f=Math.max(0,Math.min(N-.001,(x/L+.5)*N)),i=Math.floor(f),t=f-i;return sec[i][k]*(1-t)+sec[i+1][k]*t;}
+const flatDeck=h=>({len:h.flat===1?h.L*.92:h.L*.78,cx:h.flat===1?0:h.L*.1,wid:h.B*(h.flat===1?1.2:1.04)});
+function deckHalf(h,sec,x){
+ if(h.flat){const f=flatDeck(h);return Math.abs(x-f.cx)<=f.len/2-1?f.wid/2-.6:0;}
+ return secAt(sec,h.L,x,2)-.7;
+}
+function deckY(h,sec,x){
+ if(h.flat&&h.fd)return h.fd;
+ if(h.flat)return secAt(sec,h.L,flatDeck(h).cx,3)+(h.flat===1?h.L*.035:.9)+.5;
+ return secAt(sec,h.L,x,3);
+}
+// rectangles the bridge and funnels occupy: modules may not stand on them
+function keepouts(spec){
+ const h=pick(spec,'hull'),L=h.L,hb=h.B/2,l=L/185,w=h.B/31,flat=h.flat||0,bs=spec.p.bridge,fn=spec.p.funnel;
+ const xc=flat===1?-L*.06:flat===2?-L*.2:L*.04,zoff=flat?hb*(flat===1?1.02:.5):0,out=[];
+ const bl=bs===3?[-4*l,8*l]:bs===4?[-6*l,6*l]:[-11*l,14*l],bz=(bs===3?9:bs===4?7:9.5)*w;
+ out.push({x0:xc+bl[0],x1:xc+bl[1],z0:zoff-bz,z1:zoff+bz,name:'bridge'});
+ const xf=xc-.14*L-3*l;
+ if(fn===1)out.push({x0:xf-6*l,x1:xf+6*l,z0:(flat?zoff:0)-7*w,z1:(flat?zoff:0)+7*w,name:'funnel'});
+ if(fn===2)out.push({x0:xf-3*l,x1:xf+9*l,z0:(flat?zoff:0)-10*w,z1:(flat?zoff:0)+10*w,name:'funnels'});
+ return out;
+}
+
+// ---- tank geometry ----
+const TANK_CAP=[18,32,54,36,44,80,64,52,115,24,40,60,50,130],TANK_TURRETS=[1,2,3,1,1,4,2,1,5,1,2,2,1,4];
+function tankDims(spec){
+ const c=pick(spec,'chassis'),s=c.ds||c.L/7.2,rn=spec.p.running,y0=c.yb||(rn===0?.74:.9)*s;
+ return {c,s,L:c.L,W:c.W,H:c.H,hullTop:y0+c.H*.62};
+}
+// ---- aircraft geometry: the plan view of the wings, as in the mesh ----
+const PLANE_CAP=[12,14,22,34,8,72,44,26,64,120,16,28,40,30,150,34];
+const PLANE_PROP=[[-.5,.2],[-.42,.28],[-.3,.5],[-.18,.82],[-.08,.97],[0,1],[.16,1],[.26,1],[.32,.96],[.38,.84],[.44,.62]];
+const AIR={};                                                                 // v4.0 the Service Tree aircraft designs (filled in with the plane meshes)
+const airKit=spec=>{if(!spec||spec.type!=='plane'||!spec.node)return null;const K=AIR[spec.node];return K&&spec.p.airframe===K.af?K:null;};
+const airStoreU=K=>.95*(K.sk||.9);                                            // the size of this design's missiles and bombs
+// a design's fuselage at u (-.5 tail .. .5 nose): [half height, half width, centre height] as multiples of R, or null off the ends
+function airProfAt(K,u){const S=K.prof;if(u<S[0][0]||u>S[S.length-1][0])return null;
+ for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1];if(u<=b[0]){const t=(u-a[0])/((b[0]-a[0])||1);return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,(a[3]||0)+((b[3]||0)-(a[3]||0))*t];}}return null;}
+function planeW(wi,L,sp){const x0=.1*L;return [[x0,.22*L,0,.14*L],[x0+.06*L,.26*L,sp*.7,.08*L],[.18*L,.62*L,.3*L,.08*L],[x0-.1*L,.24*L,-sp*.45,.1*L],[x0,.28*L,sp*.05,.22*L]][wi];}
+function planeDims(spec){
+ const a=pick(spec,'airframe'),wi=spec.p.wings,K=airKit(spec);
+ if(K){
+  const L=K.len,R=K.R,kw=(wi===K.st.wings||(K.lock&&K.lock.includes('wings')))?K.wing:null;let stn;
+  if(kw)stn=kw.stn;
+  else{const r=K.wing.stn[0],sp=L*.38*PLANE_SPAN[wi]*(L>24?.8:1),W=planeW(wi,L,sp),tr=wi===4?r[4]*1.3:r[4];   // a garage wing, sized to this airframe
+   stn=[[r[0],W[0],W[0]-W[1],r[3],tr],[sp,W[0]-W[2],W[0]-W[2]-W[3],r[3]+(wi===4?sp*.04:0),tr*.55]];}
+  return {a,K,kw,L,R,stn,sp:stn[stn.length-1][0],wi,wy:stn[0][3],tk:stn[0][4],z0:stn[0][0],idx:spec.p.airframe};
+ }
+ const L=a.L,R=a.R,sp=L*.38*PLANE_SPAN[wi]*(a.L>24?.8:1),tk=Math.max(.14,R*.16),W=planeW(wi,L,sp);
+ const wy=a.hump?R*.95:(wi===4?R*.55:-R*.15),tr=wi===4?tk*1.3:tk,z0=R*.8;
+ const stn=[[z0,W[0],W[0]-W[1],wy,tr],[sp,W[0]-W[2],W[0]-W[2]-W[3],wy+(wi===4?sp*.04:0),tr*.55]];
+ return {a,K:null,kw:null,L,R,sp,wi,W,wy,tk,stn,z0,idx:spec.p.airframe};
+}
+// leading edge, trailing edge, top height and thickness of the wing at spanwise position z
+function wingStn(d,z){
+ const S=d.stn,az=Math.abs(z);let i=0;while(i<S.length-2&&az>S[i+1][0])i++;
+ const A=S[i],B=S[i+1],t=Math.max(0,Math.min(1,(az-A[0])/((B[0]-A[0])||1)));
+ return {xle:A[1]+(B[1]-A[1])*t,xte:A[2]+(B[2]-A[2])*t,y:A[3]+(B[3]-A[3])*t,tk:A[4]+(B[4]-A[4])*t};
+}
+const wingAt=(d,z)=>wingStn(d,z);
+const WING_DROP=R=>R*.36+.2;
+function wingUnder(d,x,z){const w=wingStn(d,z),f=Math.max(0,Math.min(1,(w.xle-x)/Math.max(.01,w.xle-w.xte)));return w.y-w.tk*(1-.7*f);}
+// the farthest the wing or fuselage reaches sideways at x
+function planeHalf(d,x){
+ let best=0;const fx=x/d.L;
+ if(d.K){const p=airProfAt(d.K,fx);if(p)best=p[1]*d.R*.9;}
+ else{const prof=(()=>{for(let i=0;i<PLANE_PROP.length-1;i++){const a=PLANE_PROP[i],b=PLANE_PROP[i+1];if(fx<=b[0]){const t=(fx-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*t;}}return .5;})();
+  if(fx>=-.5&&fx<=.46)best=prof*d.R*.9;}
+ const z0=d.stn[0][0],z1=d.sp;
+ for(let k=0;k<=32;k++){const z=z0+(z1-z0)*k/32,e=wingStn(d,z);if(x<=e.xle&&x>=e.xte)best=Math.max(best,z);}
+ return best;
+}
+
+// ---- the frame: everything the placement rules and the editor need to know about a vehicle ----
+function shipFrame(spec){
+ const h=pick(spec,'hull'),sec=hullSec(h),flat=h.flat?flatDeck(h):null;
+ const dk=x=>deckY(h,sec,x);
+ return {type:'ship',h,L:h.L,zs:h.B/2,xmin:-h.L*.47,xmax:h.L*.47,cap:h.cap,q:hullQ(h),maxGuns:10,maxMods:18,fixed:false,
+  halfAt:x=>deckHalf(h,sec,x),keep:keepouts(spec),yAt:(x)=>h.flat?dk(0):dk(x),
+  polys:()=>{const o=[];for(const s of sec)o.push([s[0],-s[2]]);for(let i=sec.length-1;i>=0;i--)o.push([sec[i][0],sec[i][2]]);return [o];},
+  extraDraw:(ctx,px,pz,sc)=>{if(flat){ctx.fillStyle='rgba(60,70,75,.75)';ctx.fillRect(px(flat.cx-flat.len/2),pz(-flat.wid/2),flat.len*sc,flat.wid*sc);ctx.strokeRect(px(flat.cx-flat.len/2),pz(-flat.wid/2),flat.len*sc,flat.wid*sc);}}};
+}
+function tankFrame(spec){
+ const D=tankDims(spec),{c,L,W,s}=D,ci=spec.p.chassis;
+ return {type:'tank',D,L,zs:W/2,xmin:c.d?-.5*L:-.44*L,xmax:c.d?.5*L:c.casemate===1?.5*L:.28*L,cap:c.cap||TANK_CAP[ci],q:s,maxGuns:c.mg||TANK_TURRETS[ci],maxMods:c.d?30:12,fixed:false,casemate:c.casemate||0,
+  halfAt:()=>W*(c.d?.46:.38),keep:[],yAt:x=>{if(c.name==='Behemoth'&&x<-.18*L&&x>-.44*L)return D.hullTop+.7*D.s;const cm=c.casemate;if(cm){const cx=cm===1?.04*L:-.18*L,len=cm===1?L*.5:L*.4;if(x>cx-len/2&&x<cx+len/2-.05*L)return D.hullTop+c.H*.55;}return D.hullTop;},
+  polys:()=>[[[-.5*L,-.43*W],[.3*L,-.43*W],[.5*L,-.2*W],[.5*L,.2*W],[.3*L,.43*W],[-.5*L,.43*W]]],
+  extraDraw:(ctx,px,pz,sc)=>{ctx.fillStyle='rgba(20,24,28,.85)';for(const sg of [-1,1])ctx.fillRect(px(-.5*L),pz(sg>0?.43*W:-W/2),L*sc,(W/2-.43*W)*sc);}};
+}
+function planeFrame(spec){
+ const d=planeDims(spec),{L,R,K}=d;
+ if(K){
+  const su=airStoreU(K),Rs=(su-.5)/.28,P=K.prof,kp=x=>airProfAt(K,x/L),bot=x=>{const p=kp(x);return p?(p[2]-p[0])*R:-R;},wid=x=>{const p=kp(x);return p?p[1]*R:0;},onW=(x,z)=>Math.abs(z)>wid(x)+.05;
+  return {type:'plane',D:d,L,zs:d.sp,xmin:(P[0][0]+.06)*L,xmax:(P[P.length-1][0]-.06)*L,cap:K.cap,q:Rs,su,maxGuns:4,maxMods:40,fixed:true,
+   halfAt:x=>planeHalf(d,x),keep:[],
+   yAt:(x,z)=>onW(x,z)?wingUnder(d,x,z)-WING_DROP(Rs):bot(x)-(Rs*.3+.15),
+   wingDrop:(x,z)=>onW(x,z)?WING_DROP(Rs):0,
+   polys:()=>[fusPoly(d),...wingPolys(d)],extraDraw:null};
+ }
+ const top=PLANE_CAP[d.idx];
+ return {type:'plane',D:d,L,zs:d.sp,xmin:-.38*L,xmax:.42*L,cap:top,q:R,maxGuns:4,maxMods:12,fixed:true,
+  halfAt:x=>planeHalf(d,x),keep:[],
+  // v3.7 stores hang from the real underside of the wing at that spot (it thins towards the tip and the trailing edge, and broad wings rise at the tip)
+  yAt:(x,z)=>Math.abs(z)>R*1.05?wingUnder(d,x,z)-WING_DROP(R):-R*.98,
+  wingDrop:(x,z)=>Math.abs(z)>R*1.05?WING_DROP(R):0,
+  polys:()=>[fusPoly(d),...wingPolys(d)],
+  extraDraw:null};
+}
+function wingPolys(d){const S=d.stn;return [1,-1].map(sg=>[...S.map(s=>[s[1],sg*s[0]]),...S.slice().reverse().map(s=>[s[2],sg*s[0]])]);}
+function fusPoly(d){
+ if(d.K){const P=d.K.prof,o=P.map(s=>[s[0]*d.L,-s[2]*d.R]);for(let i=P.length-1;i>=0;i--)o.push([P[i][0]*d.L,P[i][2]*d.R]);return o;}
+ const o=[],N=16;for(let i=0;i<=N;i++){const fx=-.5+i/N*.96;let r=.5;for(let k=0;k<PLANE_PROP.length-1;k++){const a=PLANE_PROP[k],b=PLANE_PROP[k+1];if(fx<=b[0]){r=a[1]+(b[1]-a[1])*(fx-a[0])/(b[0]-a[0]);break;}}o.push([fx*d.L,-r*d.R]);}
+ for(let i=N;i>=0;i--)o.push([o[i][0],-o[i][1]]);return o;}
+function frameOf(spec){return spec.type==='tank'?tankFrame(spec):spec.type==='plane'?planeFrame(spec):shipFrame(spec);}
+
+function modRadius(t,F){
+ const d=modDef(t),q=F.q;
+ if(F.type==='ship'){
+  if(d.grp==='gun')return 6.8*gunScale(F.h,d)+.7;
+  return ({f:1.6*q+.5,g:3.6*q+.5,h:3.4*q+.5,i:3.0*q+.5,j:1.0*q+.4,k:2.6*q+.5,l:2.6*q+.5,m:2.4*q+.5,M:1.9*q+.5,N:3.2*q+.5,O:4.6*q+.5})[t];
+ }
+ if(F.type==='tank'){const W=F.D.W,s=q;
+  if(d.grp==='gun')return W*(.27+.03*d.gi)+.15;
+  return ({s:.4*s+.1,t:.7*s+.1,u:.65*s+.1,v:.55*s+.1,w:.35*s+.1,x:.55*s+.1,y:.5*s+.1,z:.8*s+.1})[t];}
+ const R=q;
+ return ({A:.3+R*.1,B:.45+R*.12,C:.5+R*.2,D:.45+R*.14,E:.5+R*.22,F:.9+R*.3,G:.8+R*.25,H:.45+R*.14,I:1.2+R*.35,J:.55+R*.14,K:.6+R*.24,L:.5+R*.16})[t];
+}
+
+// ---- layouts ----
+const HULL_GUN=[1,1,2,2,3,4,0,0,3,3,5,2,1,2,5,4,0,4];                                                // the usual main gun for each hull when the old gun row says None
+function defaultShipMods(spec){
+ if(spec.node&&SHIP_DES[spec.node]){const d=desShipMods(spec);if(d)return d;}
+ const h=pick(spec,'hull'),L=h.L,hb=h.B/2,out=[],cap=h.cap;
+ if(h.load)return h.load(h);
+ let tier=spec.p.guns>0?spec.p.guns:HULL_GUN[spec.p.hull];
+ while(tier>0&&h.slots.length*GUN_W[tier]>cap*.8)tier--;
+ if(tier>0)for(const f of h.slots)out.push({t:'abcde'[tier-1],x:f*L,z:0,r:f>0?0:Math.PI});
+ let sd=spec.p.second;if(sd===0&&L>=60)sd=1;
+ const fl=h.flat?flatDeck(h):null,zs=h.flat?fl.wid*.38:hb*.5;
+ if(sd===1){
+  const pts=h.flat?[[fl.cx+fl.len*.4,zs],[fl.cx+fl.len*.4,-zs],[fl.cx-fl.len*.4,-zs],[fl.cx,-zs]]:[[.40*L,0],[-.42*L,0],[.135*L,hb*.5],[.135*L,-hb*.5]];
+  for(const [x,z] of pts)out.push({t:'f',x,z,r:0});
+ }
+ else if(sd===2)out.push({t:'g',x:.19*L,z:0,r:0});
+ else if(sd===3)for(const z of [-1,1])for(const x of [-.06*L,-.22*L])out.push({t:'h',x,z:z*hb*.55,r:-z*Math.PI/2});
+ else if(sd===4)for(const z of [-1,1])for(const x of [-.30*L,-.38*L])out.push({t:'i',x,z:z*hb*.55,r:-z*Math.PI/2});
+ return out;
+}
+function defaultTankMods(spec){
+ const {c,L,W}=tankDims(spec),out=[],gi=spec.p.gun,F=tankFrame(spec);
+ if(c.load)return c.load(c);
+ if(c.name==='Mobile fortress'){                              // v3.2: lives up to its name - three main turrets in a row, guns either side
+  out.push({t:'nopqr'[gi],x:.22*L,z:0,r:0},{t:'nopqr'[Math.max(0,gi-1)],x:-.08*L,z:0,r:0},{t:'nopqr'[gi],x:-.38*L,z:0,r:0});
+  for(const z of [-1,1])out.push({t:'s',x:.05*L,z:z*W*.4,r:0});
+  return out;}
+ if(c.name==='Behemoth'){                                     // v3.2: two main turrets, sponson guns either side and a missile rack
+  out.push({t:'nopqr'[gi],x:.16*L,z:0,r:0},{t:'nopqr'[Math.max(0,gi-1)],x:-.24*L,z:0,r:0});
+  for(const z of [-1,1])out.push({t:'v',x:.0*L,z:z*W*.36,r:0});
+  out.push({t:'t',x:-.42*L,z:W*.28,r:0},{t:'s',x:-.42*L,z:-W*.28,r:0});
+  return out;}
+ out.push({t:'nopqr'[gi],x:c.casemate===1?.29*L:c.casemate===2?.0*L:-.04*L,z:0,r:0});
+ const sd=spec.p.second;
+ if(sd===1)out.push({t:'s',x:-.17*L,z:-W*.2,r:0});
+ else if(sd===2)for(const z of [-1,1])out.push({t:'v',x:.08*L,z:z*W*.34,r:0});
+ else if(sd===3)out.push({t:'t',x:-.17*L,z:W*.3,r:0});
+ return out;
+}
+function defaultPlaneMods(spec){
+ {const K=airKit(spec);if(K&&K.load)return K.load(airCtx(spec));}
+ const d=planeDims(spec),{a,L,R,sp}=d,out=[],wpn=spec.p.weapon;
+ const st=(f,k)=>{const e=wingAt(d,f*sp);return (e.xle+e.xte)/2+(k||0)*(e.xle-e.xte);};
+ const fs=a.L>24?[.4,.62]:[.38,.62],t={1:'B',2:'D',3:'E',4:'C'}[wpn];
+ if(t)for(const sg of [-1,1])for(const f of fs)out.push({t,x:st(f,0),z:sg*sp*f,r:0});
+ if(!t&&d.idx===5)for(const sg of [-1,1])for(const f of fs)out.push({t:'E',x:st(f,0),z:sg*sp*f,r:0});
+ if(a.L<20||wpn===1)for(const sg of [-1,1])out.push({t:'A',x:st(.2,.2),z:sg*Math.max(R*1.3,sp*.2),r:0});
+ return out;
+}
+function defaultMods(spec){
+ const raw=spec.type==='tank'?defaultTankMods(spec):spec.type==='plane'?defaultPlaneMods(spec):defaultShipMods(spec);
+ const cap=frameOf(spec).cap;
+ let wt=0;const kept=[];for(const m of raw){const w=modDef(m.t).w;if(wt+w<=cap){kept.push(m);wt+=w;}}   // drop what the hull cannot carry
+ return kept;
+}
+const _kitFit=new WeakMap();
+const hasDesign=spec=>spec.type==='plane'?!!airKit(spec):!!pick(spec,HULL_KEY[spec.type]).d;
+function kitModsFit(spec){let ok=_kitFit.get(spec.mods);if(ok===undefined){const F=frameOf(spec);ok=spec.mods.every(m=>{const d=modDef(m.t);return !!d&&d.type===spec.type&&m.x>=F.xmin&&m.x<=F.xmax&&Math.abs(m.z)<=F.halfAt(m.x)+.05;});_kitFit.set(spec.mods,ok);}return ok;}
+const _modsStale=spec=>spec.type==='ship'&&spec.node&&typeof SHIP_DES!=='undefined'&&SHIP_DES[spec.node]&&spec.mods&&spec.modsV!==(SHIP_DES[spec.node].mv||5);   // v4.9 a design can bump its own layout version (mv) to redraw saved layouts   // layouts saved before the v4 ships are redrawn to the new decks
+const shipLayout=spec=>spec.mods&&!_modsStale(spec)&&(!hasDesign(spec)||kitModsFit(spec))?spec.mods:defaultMods(spec);
+function ensureMods(spec){if(!spec.mods||shipLayout(spec)!==spec.mods)spec.mods=defaultMods(spec).map(m=>({...m}));if(spec.type==='ship')spec.modsV=(spec.node&&typeof SHIP_DES!=='undefined'&&SHIP_DES[spec.node]&&SHIP_DES[spec.node].mv)||5;return spec.mods;}
+const layoutWeight=list=>list.reduce((s,m)=>s+modDef(m.t).w,0);
+
+// why a module cannot stand here ('' when it can); `list` holds the other modules, which it must not overlap
+function modCheck(spec,m,list){
+ const F=frameOf(spec),def=modDef(m.t),R=modRadius(m.t,F);
+ if(def.type!==F.type)return 'Wrong kind of vehicle';
+ if(!ladModOk(m.t))return def.name+' opens at Step '+(ladModStep(m.t)+1)+' of the ladder';
+ if(def.slot&&def.slot!=='-'&&assignSlots([...list,m]).pop()===null)return 'Both '+SLOT_NAME[def.slot]+' and V already fire other weapons - pick a weapon that shares a button';
+ if((m.t==='m'||m.t==='x')&&list.filter(o=>o.t===m.t).length>=(m.t==='m'?MAX_DISH:1))return 'No more than '+(m.t==='m'?MAX_DISH+' rotating dishes':'one radar dish');
+ if(layoutWeight(list)+def.w>F.cap)return 'Over the weight limit ('+F.cap+')';
+ for(let k=0;k<9;k++){
+  const a=k*.7854,px=m.x+(k<8?Math.cos(a)*R:0),pz=m.z+(k<8?Math.sin(a)*R:0);
+  if(px<F.xmin||px>F.xmax)return F.type==='plane'?'Off the end of the airframe':'Too close to the bow or stern';
+  if(Math.abs(pz)>F.halfAt(px))return F.type==='ship'?'Hangs over the edge of the deck':F.type==='tank'?'Hangs over the edge of the hull':'Not on the wing or fuselage';
+ }
+ if(spec.type==='ship'&&typeof SHIP_DES!=='undefined'&&SHIP_DES[spec.node]){const D=SHIP_DES[spec.node],L0=pick(spec,'hull').L;   // v4.3 the flight deck is for aircraft
+  if(D.cls==='cv'||(spec.node==='S7'&&m.x<-.15*L0&&m.x>-.5*L0))return 'Keep the flight deck clear - the air wing needs it';}
+ for(const o of F.keep){
+  const nx=Math.max(o.x0,Math.min(o.x1,m.x)),nz=Math.max(o.z0,Math.min(o.z1,m.z));
+  if(Math.hypot(m.x-nx,m.z-nz)<R)return 'On top of the '+o.name;
+ }
+ for(const o of list)if(Math.hypot(m.x-o.x,m.z-o.z)<R+modRadius(o.t,F)-.4)return 'Overlaps another module';
+ return '';
+}
+// a new hull: keep the same modules, scaled to the new hull, and drop what no longer fits
+function remapLayout(spec,old){
+ if(!spec.mods)return 0;
+ const key=HULL_KEY[spec.type],g=GARAGE[spec.type].groups.find(x=>x.key===key).opts,ho=g[old],hn=g[spec.p[key]];
+ const kx=hn.L/ho.L,kz=spec.type==='ship'?hn.B/ho.B:spec.type==='tank'?hn.W/ho.W:hn.L/ho.L,keep=[];let dropped=0;
+ const sp=spec.mods;spec.mods=[];
+ for(const m of sp){const n={t:m.t,x:m.x*kx,z:m.z*kz,r:m.r};if(!modCheck(spec,n,keep)){keep.push(n);}else dropped++;}
+ spec.mods=keep;return dropped;
+}
+
+// ---- build codes: the option letters, then '.', then 7 characters per module ----
+const b36=(v,n)=>Math.max(0,Math.min(36**n-1,Math.round(v))).toString(36).padStart(n,'0');
+function encodeMods(spec){
+ const F=frameOf(spec);
+ return spec.mods.map(m=>m.t+b36((m.x/F.L+.5)*500,2)+b36((m.z/F.zs+1.5)*160,2)+b36(((((m.r+Math.PI)%6.2832)+6.2832)%6.2832)/6.2832*1000,2)).join('');
+}
+function decodeMods(spec,s){
+ const F=frameOf(spec),out=[];
+ for(let i=0;i+7<=s.length;i+=7){
+  const t=s[i],d=modDef(t);if(!d||d.type!==spec.type)return null;
+  const x=(parseInt(s.substr(i+1,2),36)/500-.5)*F.L,z=(parseInt(s.substr(i+3,2),36)/160-1.5)*F.zs,r=parseInt(s.substr(i+5,2),36)/1000*6.2832-Math.PI;
+  if(!isFinite(x+z+r))return null;
+  out.push(spec.type==='ship'?{t,x:Math.round(x*2)/2,z:Math.round(z*2)/2,r:Math.round(r*100)/100}:{t,x,z,r});
+ }
+ return out;
+}
+// where each weapon sits on the vehicle (height included), for the fire slots
+function modMounts(spec){
+ const F=frameOf(spec),k=(spec.type==='tank'?TANK_K:1)*sizeKOf(spec);
+ const L=shipLayout(spec),sl=assignSlots(L);
+ return L.map((m,i)=>({...m,def:modDef(m.t),sl:sl[i]||'-',y:(F.yAt(m.x,m.z)+(m.h||0))*k,x:m.x*k,z:m.z*k}));
+}
+
+// ---- the module meshes: built facing +x at the origin on the deck, then turned and moved into place ----
+function xformRange(M,s0,a,tx,ty,tz){
+ const c=Math.cos(a),s=Math.sin(a);
+ for(let i=s0;i<M.P.length;i+=3){
+  const x=M.P[i],z=M.P[i+2];M.P[i]=x*c+z*s+tx;M.P[i+2]=-x*s+z*c+tz;M.P[i+1]+=ty;
+  const nx=M.N[i],nz=M.N[i+2];M.N[i]=nx*c+nz*s;M.N[i+2]=-nx*s+nz*c;
+ }
+}
+function buildMod(M,m,c,idx){
+ if(modDef(m.t)&&modDef(m.t).look)m={...m,t:modDef(m.t).look};
+ const def=modDef(m.t);
+ if(def.type==='tank')return buildTankMod(M,m,c,idx);
+ if(def.type==='plane')return buildPlaneMod(M,m,c,idx);
+ const y=c.yAt(m.x)+(m.h||0),s0=M.P.length,q=c.q,ca=Math.cos(m.r),sa=Math.sin(m.r),{dark,light,top}=c;
+ const fin=(px,py,pz)=>[m.x+px*ca+pz*sa,y+py,m.z-px*sa+pz*ca];
+ if(def.grp==='gun'&&c.gs){treeGun(M,m,c,idx,fin,ca,sa,def);}
+ else if(def.grp==='gun'){
+  const sc=gunScale(c.h,def),n=def.n,by=5.2*sc,delay=idx*.14,rec=2.4*sc;
+  if(m.h)cylY(M,0,-m.h-.3,0,6.9*sc,m.h+.2,18,shade(top,.85));
+  cylY(M,0,-.2,0,6.8*sc,3.2*sc,16,dark);cylY(M,0,2.9*sc,0,7.1*sc,.4*sc,18,shade(dark,1.4));          // the fixed barbette and its roller path
+  part(M,{kind:'turret',pivot:fin(0,0,0),axis:[0,1,0],rest:m.r,rate:.55/Math.max(.5,sc),arc:2.6},tid=>{
+   cylY(M,0,3*sc,0,6.2*sc,3.4*sc,12,top,0,5.3*sc);
+   const gw=Math.max(3,3.2*n*sc+3*sc);
+   prism(M,octo(3.6*sc,0,6*sc,gw,1.3*sc),3.2*sc,5.8*sc,top,0,.86);                                   // an armoured, sloped gun house
+   box(M,-1.2*sc,5.8*sc,0,.7*sc,.5*sc,gw*.9,dark);                                                    // rangefinder
+   for(const sg of [-1,1])box(M,-1.2*sc,5.9*sc,sg*gw*.46,.9*sc,.6*sc,.5*sc,light);
+   for(let b=0;b<n;b++)box(M,3.4*sc,by-.45*sc,(b-(n-1)/2)*1.7*sc,.7*sc,.9*sc,1.1*sc,dark);             // gun shields at the trunnions
+   part(M,{kind:'barrel',parent:tid,pivot:fin(0,by,0),dir:1,cr:ca,sr:sa,rec,delay},()=>{
+    for(let b=0;b<n;b++){const z=(b-(n-1)/2)*1.7*sc;
+     cylX(M,3.5*sc,by,z,19*sc,.55*sc,8,dark);cylX(M,20*sc,by,z,2.4*sc,.72*sc,8,[.05,.05,.06]);
+     cylX(M,8*sc,by,z,2.6*sc,.68*sc,8,shade(dark,1.3));cylX(M,14*sc,by,z,.7*sc,.66*sc,8,[.05,.05,.06]);}
+   });
+   part(M,{kind:'flash',parent:tid,pivot:fin(22.5*sc,by,0),dir:1,cr:ca,sr:sa,rec,delay,bore:.55*sc,bz:Array.from({length:n},(_,b)=>(b-(n-1)/2)*1.7*sc)},()=>{
+    for(let b=0;b<n;b++){const z=(b-(n-1)/2)*1.7*sc,tip=22.5*sc;
+     cyl(M,[tip,by,z],[tip+9*sc,by,z],1.5*sc,0,7,[1,.72,.32],7,false);cyl(M,[tip,by,z],[tip+3.6*sc,by,z],2.3*sc,.4*sc,7,[1,.92,.6],7,false);}
+   });
+  });
+ }else if(m.t==='f'){const r=1*q+.4;cylY(M,0,0,0,r,1.6*q,8,light);cylY(M,0,1.6*q,0,r*.8,r*.8,8,WHITE);cylX(M,0,1.6*q+r*.4,0,2.6*q,.2*q+.05,6,dark);}
+ else if(m.t==='g'){
+  box(M,0,0,0,6.4*q,.3,4.4*q,shade(dark,.8));
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=0;j++){
+   const cx=i*2.1*q,cz=(j+.5)*2.1*q,open=(i===1&&j===0);
+   box(M,cx,.3,cz,1.9*q,.1,1.9*q,shade(dark,.6));                                                  // cell frame
+   if(open){
+    box(M,cx,.4,cz,1.5*q,.02,1.5*q,[.02,.02,.03]);                                                  // the dark well
+    const s1=M.P.length;missileGeo(M,0,0,0,3.4*q,'ssm',false,8);msPlace(M,s1,cx,.4+1.1*q-1.7*q,cz,0,Math.PI/2);   // the missile rising out of it
+    const hx=cx-.8*q;quad(M,[hx,.4,cz-.8*q],[hx,.4,cz+.8*q],[hx-.35*q,.4+1.45*q,cz+.8*q],[hx-.35*q,.4+1.45*q,cz-.8*q],shade(dark,1.8),0);   // hatch swung open
+   }else{
+    box(M,cx,.4,cz,1.6*q,.05,1.6*q,shade(dark,1.7));box(M,cx,.45,cz,1.0*q,.02,1.0*q,shade(dark,1.35));box(M,cx-.7*q,.46,cz,.12*q,.03,1.5*q,shade(dark,.7));   // closed hatch with its stiffening plate and hinge
+   }
+  }}
+ else if(m.t==='h'){box(M,0,0,0,2.8*q,.7*q,3.2*q,dark);box(M,.2*q,.7*q,0,1.2*q,.5*q,2.2*q,shade(dark,1.3));for(let k=0;k<4;k++){const z=(k&1?.7:-.7)*q,yy=.9*q+(k>>1)*1.0*q;canisterGeo(M,.85*q,yy+.65*q,z,4.3*q,.42*q,0,.31,[.46,.5,.43],'ssm');}}
+ else if(m.t==='i'){box(M,0,0,0,3.4*q,1.1*q,2.2*q,dark);for(let k=0;k<3;k++)cylX(M,-1.0*q,1.1*q,(k-1)*.7*q,4.2*q,.28*q,6,top);}
+ else if(m.t==='j'){
+  const hm=9*q+2,r0=.9*q+.2;
+  for(const [dx,dz] of [[1,1],[1,-1],[-1,1],[-1,-1]])cyl(M,[dx*r0,0,dz*r0],[dx*r0*.3,hm,dz*r0*.3],.09*q+.05,.05*q+.03,5,dark);
+  for(let k=1;k<4;k++){const t=k/4,rr=r0*(1-t*.7);box(M,0,hm*t,0,rr*2,.08*q+.05,.1,dark);}
+  box(M,0,hm*.7,0,.3,.25,r0*3,dark);cylY(M,0,hm,0,.05*q+.04,3*q+1,4,dark);}
+ else if(m.t==='k'){cylY(M,0,0,0,.7*q,1.8*q,8,dark);cylY(M,0,1.8*q,0,2.3*q,1.8*q,14,WHITE,0,1.1*q);}
+ else if(m.t==='l'){cylY(M,0,0,0,.8*q,1.8*q,8,dark);box(M,0,1.8*q,0,3.4*q,3.4*q,3.4*q,dark);for(const [dx,dz] of [[2.0,0],[-2.0,0],[0,2.0],[0,-2.0]])box(M,dx*q,2.2*q,dz*q,dz?3.2*q:.5*q,2.8*q,dz?.5*q:3.2*q,shade(top,1.4));}
+ else if(m.t==='m'){cylY(M,0,0,0,.45*q+.1,4*q,6,dark);part(M,{kind:'radar',pivot:fin(0,4*q,0),axis:[0,1,0],rate:1.7+idx*.3},()=>{box(M,0,4*q,0,1,.5*q+.2,6*q+2,dark);box(M,-.5,4.4*q,0,.3,2*q,.3,dark);});}
+ else if(m.t==='M'){const r=1.3*q+.4;cylY(M,0,0,0,r,1.2*q,10,dark);part(M,{kind:'turret',pivot:fin(0,0,0),axis:[0,1,0],rest:m.r,rate:1.2,arc:3},()=>{cylY(M,0,1.2*q,0,r*.85,1.1*q,10,light,0,r*.6);box(M,.2*q,1.4*q,0,1.4*q,.9*q,1.4*q,top);for(const z of [-.38,.38])cylX(M,.7*q,1.9*q,z*q,3.6*q,.13*q+.03,6,dark);});}   // v2.2 flak: twin barrels on a training mount
+ else if(m.t==='N'){box(M,0,0,0,3.4*q,.8*q,3*q,dark);box(M,-.2*q,.8*q,0,2.6*q,.5*q,2.4*q,shade(dark,1.3));const s1=M.P.length;box(M,0,0,0,3.6*q,1.4*q,2.4*q,top);for(let i=0;i<3;i++)for(let j=0;j<4;j++)box(M,1.81*q,.25*q+i*.4*q,(j-1.5)*.55*q,.02,.28*q,.38*q,[.04,.04,.05]);msPlace(M,s1,0,1.6*q,0,0,.35);}   // rocket artillery: a tilted box of tubes
+ else if(m.t==='O'){box(M,0,0,0,8.6*q,.45,6*q,shade(dark,.8));for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const cx=i*2.7*q,cz=j*1.9*q;box(M,cx,.45,cz,2.4*q,.12,1.6*q,shade(dark,.6));box(M,cx,.57,cz,2.0*q,.05,1.3*q,shade(dark,1.6));}box(M,-4.6*q,0,0,.6*q,1.6*q,6*q,top);}   // heavy missile battery: nine big cells and a blast screen
+ xformRange(M,s0,m.r,m.x,y,m.z);
+}
+function buildMods(M,mods,c){mods.forEach((m,i)=>{if(!m.ghost)buildMod(M,m,c,i);});}
+
+// ---- tank modules: turrets with their guns, machine guns, launchers and sensors ----
+function buildTankMod(M,m,c,idx){
+ if(modDef(m.t)&&modDef(m.t).look)m={...m,t:modDef(m.t).look};
+ const def=modDef(m.t),y=c.yAt(m.x,m.z),s0=M.P.length,{s,L,W,H,body,dark,light,metal}=c,ca=Math.cos(m.r),sa=Math.sin(m.r);
+ const fin=(px,py,pz)=>[m.x+px*ca+pz*sa,y+py,m.z-px*sa+pz*ca];
+ if(def.grp==='gun'){
+  const gn=GARAGE.tank.groups.find(g=>g.key==='gun').opts[def.gi],tu=c.tu,cm=c.casemate,tg=tu===3&&!cm?2:1;
+  const kt=1+.1*def.gi,Wd=W*kt,Ld=L*kt,tH=H*.5*Math.sqrt(kt),delay=idx*.12,rec=gn.len*s*.1;
+  const muzzles=[];
+  const barrel=(x,yy,z,len,r)=>{
+   muzzles.push([x+len,yy,z,r]);cylX(M,x,yy,z,len,r,8,dark);if(c.L>=30){cylX(M,x,yy,z,len*.4,r*1.45,12,dark);cylX(M,x+len*.4,yy,z,len*.22,r*1.2,12,dark);cylX(M,x+len-r*3,yy,z,r*2.4,r*1.7,12,metal);}
+   if(gn.rail&&c.L<30){cylX(M,x+len*.15,yy+r*1.3,z,len*.8,r*.35,6,metal);cylX(M,x+len*.15,yy-r*1.3,z,len*.8,r*.35,6,metal);box(M,x+len,yy,z,.2*s,.2*s,.2*s,LAMP,7);}
+   else{cylX(M,x+len-.45*s,yy,z,.45*s,r*1.45,8,metal);if(gn.r>=.14)cylX(M,x+len*.45,yy,z,.5*s,r*1.5,8,metal);}
+  };
+  const flash=parent=>{const mz=muzzles[0];part(M,{kind:'flash',parent,pivot:fin(mz[0],mz[1],mz[2]),dir:1,cr:ca,sr:sa,rec,delay,bore:mz[3],bz:muzzles.map(q=>q[2]-mz[2]),by2:muzzles.map(q=>q[1]-mz[1])},()=>{for(const q of muzzles){
+   const r=Math.max(.2*s,q[3]*3);cyl(M,[q[0],q[1],q[2]],[q[0]+3.2*s,q[1],q[2]],r,0,7,gn.rail&&c.L<30?[.55,.8,1]:FLASHC,7,false);cyl(M,[q[0],q[1],q[2]],[q[0]+1.1*s,q[1],q[2]],r*1.6,r*.3,7,gn.rail&&c.L<30?[.85,.95,1]:[1,.92,.6],7,false);}});};
+  const TS=c.tur?c.tur(m,def):null;
+  if(TS){part(M,{kind:'turret',pivot:fin(0,0,0),axis:[0,1,0],rest:m.r,rate:1.1/Math.max(.7,TS.w/2.6),arc:7},tid=>{
+   const R=TDRAW[TS.k](M,TS,c,{fin,tid});if(!m.r)tankTurretKit(M,TS,c,fin,R);const G=TS.gun||{},len=G.len||gn.len,r=G.r||gn.r,zs=TS.zs||R.zs||[0];
+   part(M,{kind:'barrel',parent:tid,pivot:fin(R.fx,R.gy,0),dir:1,cr:ca,sr:sa,rec:len*.1,delay},()=>{for(const z of zs)barrel(R.fx,R.gy,z,len,r);});
+   flash(tid);});}
+  else if(cm){                                                              // v2.7: the casemate gun sits on a traversing mount, so it turns like a turret
+   const gy=H*.55*.5+(cm===2?.25*s:0);
+   part(M,{kind:'turret',pivot:fin(0,0,0),axis:[0,1,0],rest:m.r,rate:.9/Math.max(.7,s),arc:7},tid=>{
+    cylY(M,0,gy*.55,0,.42*s,gy*.5,10,dark);box(M,-.04,gy*.5,0,.3*s,H*.32,.8*s,dark);
+    part(M,{kind:'barrel',parent:tid,pivot:fin(0,gy,0),dir:1,cr:ca,sr:sa,rec,delay},()=>barrel(0,gy,0,gn.len*s,gn.r*s));
+    flash(tid);});
+  }else{
+   part(M,{kind:'turret',pivot:fin(0,0,0),axis:[0,1,0],rest:m.r,rate:1.1/Math.max(.7,s*kt),arc:7},tid=>{
+    const gy=tH*.55;
+    if(tu===0){cylY(M,0,0,0,Wd*.30,tH,14,body,0,Wd*.27);box(M,Wd*.27,tH*.2,0,.5*s,tH*.6,Wd*.42,dark);}
+    else if(tu===1){wedge(M,0,0,0,Ld*.38,tH,Wd*.66,-.06*Ld,body);box(M,Ld*.2,tH*.2,0,.3*s,tH*.6,Wd*.4,dark);}
+    else if(tu===2){cylY(M,0,0,0,Wd*.31,tH*.5,16,body);cylY(M,0,tH*.5,0,Wd*.29,tH*.3,16,light,0,Wd*.2);cylY(M,0,tH*.8,0,Wd*.2,tH*.2,12,body,0,.1*Wd);box(M,Wd*.28,tH*.2,0,.5*s,tH*.55,Wd*.4,dark);}
+    else if(tu===3){box(M,0,0,0,Ld*.36,tH,Wd*.78,body);box(M,0,tH,0,Ld*.36,.05,Wd*.78,shade(body,.85));box(M,Ld*.18,tH*.2,0,.3*s,tH*.6,Wd*.7,dark);}
+    if(tu===3&&c.tm){const q=c.tm,hx=Ld*.18,hz=Wd*.39,sm=shade(body,.72);                     // the Titan's turrets, detailed in real metres
+     for(let x=-hx+5*q;x<hx;x+=5*q){box(M,x,tH,0,.25*q,.12*q,Wd*.78,sm);for(const sg of [-1,1])box(M,x,0,sg*hz,.25*q,tH,.12*q,sm);}
+     for(let y=4*q;y<tH;y+=4*q)for(const sg of [-1,1])box(M,0,y,sg*hz,Ld*.36,.2*q,.12*q,sm);
+     for(const sg of [-1,1]){for(let x=-hx+1.5*q;x<hx;x+=3*q)box(M,x,tH,sg*(hz-.5*q),.15*q,1.1*q,.15*q,metal);box(M,0,tH+1.05*q,sg*(hz-.5*q),Ld*.35,.12*q,.12*q,metal);
+      for(let x=-hx+3*q;x<hx-3*q;x+=3.4*q)box(M,x,tH*.62,sg*(hz+.03),1.2*q,.9*q,.1*q,[1,.85,.55],7);
+      box(M,hx*.45,tH*.68,sg*(hz+2*q),5*q,2.6*q,4*q,dark);cylX(M,hx*.45+2.5*q,tH*.68+1.3*q,sg*(hz+2*q),.3*q,1*q,10,GLASS);}   // rangefinder ears
+     for(let i=0;i<4;i++)for(let j=0;j<2;j++)box(M,-hx+4*q+i*3.6*q,tH+.03,(j-.5)*4*q,3.2*q,.15*q,3.2*q,dark);              // blowout panels
+     for(const [x,z] of [[0,hz*.5],[0,-hz*.5],[hx*.5,0]]){box(M,x,tH,z,2.4*q,.5*q,2.4*q,shade(body,.85));cylY(M,x,tH+.5*q,z,.9*q,.25*q,10,dark);}
+     for(let y=.6*q;y<tH;y+=.6*q)box(M,-hx-.2*q,y,hz*.6,.3*q,.1*q,1.1*q,metal);box(M,-hx-.05*q,0,hz*.6,.1*q,tH,1.4*q,dark);}   // rear door and ladder
+    else{box(M,-.1*Ld,0,0,Ld*.5,tH*.7,Wd*.62,body);box(M,.18*Ld,0,0,Ld*.14,tH*.5,Wd*.5,light);box(M,-.1*Ld,tH*.7,0,Ld*.5,.05,Wd*.62,shade(body,.85));}
+    const fx=tu===3?Ld*.18:tu===4?Ld*.25:Wd*.3;
+    part(M,{kind:'barrel',parent:tid,pivot:fin(fx,gy,0),dir:1,cr:ca,sr:sa,rec,delay},()=>{for(let b=0;b<tg;b++)barrel(fx,gy-(tu===4?tH*.12:0),(b-(tg-1)/2)*(.55*Wd*.5),gn.len*s,gn.r*s);});
+    flash(tid);
+    box(M,-.02*Ld,tH+.02,Wd*.18,.9*s,.25*s,.9*s,dark);cylY(M,-.02*Ld,tH+.2,Wd*.18,.38*s,.18*s,8,dark);
+    cylY(M,-.10*Ld,tH+.28,Wd*.18,.24*s,.22*s,12,light);cylY(M,-.10*Ld,tH+.50,Wd*.18,.14*s,.06*s,10,LAMP,7);
+   });
+  }
+ }
+ else if(m.t==='s'){box(M,0,0,0,.5*s,.2*s,.5*s,dark);cylX(M,0,.18*s,0,1.1*s,.05*s,6,dark);cylX(M,.55*s,.18*s,0,.3*s,.07*s,6,metal);}
+ else if(m.t==='t'){box(M,0,0,0,.9*s,.5*s,.5*s,dark);for(let k=0;k<2;k++)for(let j=0;j<2;j++)canisterGeo(M,.4*s,.4*s+j*.2*s+.1*s,(k-.5)*.28*s,1.25*s,.095*s,0,.16,[.42,.46,.36],'asm',7);}
+ else if(m.t==='u'){box(M,0,0,0,.8*s,.35*s,.8*s,dark);box(M,0,.35*s,0,.5*s,.06*s,.7*s,shade(dark,1.4));for(let k=0;k<3;k++)for(let j=0;j<4;j++)canisterGeo(M,.15*s,.5*s+k*.012*s,(j-1.5)*.17*s,.955*s,.065*s,0,.342,[.5,.52,.42],'tip',6);}
+ else if(m.t==='v'){for(let k=0;k<3;k++)cyl(M,[0,.1*s,(k-1)*.18*s],[.25*s,.4*s,(k-1)*.18*s],.07*s,.07*s,6,dark);box(M,-.1*s,0,0,.4*s,.12*s,.6*s,metal);}
+ else if(m.t==='w'){cylY(M,0,0,0,.05*s,1.2*s,6,dark);box(M,0,1.2*s,0,.3*s,.22*s,.22*s,dark);box(M,.16*s,1.25*s,0,.04*s,.1*s,.12*s,[.2,.5,.7],7);}
+ else if(m.t==='y'){box(M,0,0,0,.6*s,.28*s,.6*s,dark);cylX(M,.1*s,.2*s,0,1.5*s,.07*s,6,metal);cylX(M,1.5*s,.2*s,0,.25*s,.1*s,6,dark);box(M,-.15*s,.28*s,0,.4*s,.18*s,.4*s,shade(dark,1.3));}   // v2.2 autocannon
+ else if(m.t==='z'){box(M,0,0,0,1.1*s,.55*s,.6*s,dark);for(let k=0;k<2;k++)canisterGeo(M,.5*s,.45*s+k*.24*s,0,1.6*s,.12*s,0,.12,[.36,.40,.30],'asm',7);}   // heavy ATGM launcher
+ else if(m.t==='x'){cylY(M,0,0,0,.08*s,.9*s,6,dark);part(M,{kind:'radar',pivot:fin(0,.9*s,0),axis:[0,1,0],rate:2.4},()=>{box(M,0,.9*s,0,.12*s,.28*s,1.1*s,dark);box(M,-.06*s,1.05*s,0,.05*s,.3*s,.05*s,dark);});}
+ xformRange(M,s0,m.r,m.x,y,m.z);
+}
+
+// ---- plane stores: guns, rockets, missiles, bombs, tanks and pods hang under the wings or the belly ----
+function buildPlaneMod(M,m,c,idx){
+ if(modDef(m.t)&&modDef(m.t).look)m={...m,t:modDef(m.t).look};
+ const def=modDef(m.t),y=c.yAt(m.x,m.z),s0=M.P.length,R=c.su?(c.su-.5)/.28:c.R,{dark,metal,body}=c,wd=c.wingDrop?c.wingDrop(m.x,m.z):0,pyl=(h)=>wd?(box(M,0,R*.06,0,.9+R*.3,wd-R*.06+.08,.12,dark),box(M,0,wd-.04,0,1.1+R*.4,.08,R*.12+.1,dark)):box(M,0,R*.12,0,.9+R*.3,h,.1,dark);
+ const u=c.su||.5+R*.28;
+ if(c.bay&&Math.abs(m.z)<c.bay&&def.grp==='sec')return;                         // carried inside the fuselage: it drops from the bay doors
+ if(c.intg&&def.grp==='gun'){                                                     // a gun built in: barrels out of the wing's leading edge, or a blister on the nose
+  const b=({A:[.9,.03],B:[1.3,.05],J:[1.8,.075]})[m.t]||[1,.04];
+  if(wd){const w=wingStn(c.D,m.z),yy=wd+w.tk*.32;cylX(M,w.xle-m.x-.6,yy,0,b[0]+.6,b[1],6,metal);cylX(M,w.xle-m.x-.2,yy,0,.22,b[1]*2.2,6,dark);}
+  else{const yy=R*.3+.15-b[1]*1.2;box(M,0,yy-b[1]*1.5,0,b[0]*.8,b[1]*3,b[1]*4,dark);cylX(M,0,yy,0,b[0],b[1],6,metal);}
+  xformRange(M,s0,0,m.x,y,m.z);return;
+ }
+ if(m.t==='A'){cylX(M,-u*.9,0,0,u*1.8,R*.07+.07,6,metal);cylX(M,u*.8,0,0,u*.5,R*.04+.04,5,dark);pyl(R*.22);}
+ else if(m.t==='B'){cylX(M,-u*1.4,0,0,u*2.4,R*.16+.1,8,dark);cylX(M,u*.9,0,0,u*1.2,R*.05+.04,6,metal);pyl(R*.26);}
+ else if(m.t==='C'){rocketPodGeo(M,-u*.05,0,0,u*2.3,R*.2+.14,shade(body,.55).map((v,k)=>v*.5+[.42,.44,.38][k]*.5));pyl(R*.3);}
+ else if(m.t==='D'){missileGeo(M,u*.15,0,0,u*3.1,'aam',false,10);pyl(R*.22);}
+ else if(m.t==='E'){bombGeo(M,u*.55,u*2.3,R*.2+.1,10);pyl(R*.3);}
+ else if(m.t==='F'){bombGeo(M,u*.6,u*3.0,R*.3+.12,10);pyl(R*.4);}
+ else if(m.t==='G'){cylX(M,-u*1.4,0,0,u*2.8,R*.26+.14,10,[.75,.76,.74]);cylX(M,u*1.4,0,0,u*.6,R*.14+.06,8,[.75,.76,.74]);cylX(M,-u*1.7,0,0,u*.4,R*.14+.06,8,[.7,.7,.68]);pyl(R*.34);}
+ else if(m.t==='J'){cylX(M,-u*1.6,0,0,u*3,R*.2+.14,10,dark);cylX(M,u*1.4,0,0,u*1.6,R*.07+.06,6,metal);pyl(R*.28);}   // v2.2 heavy cannon pod
+ else if(m.t==='K'){bombGeo(M,u*.5,u*2.6,R*.24+.12,10);box(M,-u*.2,-R*.05,0,u*.9,.06,R*.5+.2,[.8,.7,.15]);pyl(R*.32);}   // cluster bomb with a yellow band
+ else if(m.t==='L'){missileGeo(M,u*.2,0,0,u*4.2,'aam',false,10);pyl(R*.24);}                                                  // long-range missile
+ else if(m.t==='I'){box(M,-u*1.6,-R*.55,0,u*3.2,R*.5+.3,R*.7+.4,[.36,.38,.3]);box(M,-u*.4,-R*.05,0,u*1.2,R*.2+.15,R*.5+.3,[.62,.6,.5]);pyl(R*.2);}   // a tank pallet with its chute pack
+ else if(m.t==='H'){cylX(M,-u*1.2,0,0,u*2.2,R*.17+.1,8,dark);cylX(M,u,0,0,u*.8,R*.17+.1,8,WHITE);part(M,{kind:'blink',pivot:[m.x,y-R*.2,m.z],freq:1.1,phase:idx*.3,duty:.3},()=>box(M,0,-R*.2,0,.12,.12,.12,[.2,1,.35],7));pyl(R*.26);}
+ xformRange(M,s0,0,m.x,y,m.z);
+}
+
+// ---- the builder panel in the garage ----
+const bld={armed:null,sel:-1,hover:null,drag:null,bad:'',tick:0};
+const MOD_COL={gun:'#ffa24d',sec:'#ff6b5b',sens:'#6fe3a0'};
+let bldPreviewT=0;
+function bldSchedule(){clearTimeout(bldPreviewT);bldPreviewT=setTimeout(()=>{previewVehicle();},60);}
+const isFixedMod=(F,m)=>F.fixed||(F.type==='tank'&&F.casemate&&modDef(m.t).slot==='p');
+function bldView(cv,spec){
+ const F=frameOf(spec),polys=F.polys();let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+ for(const p of polys)for(const [x,z] of p){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+ if(F.type==='ship'&&spec.p&&pick(spec,'hull').flat){const fl=flatDeck(pick(spec,'hull'));z0=Math.min(z0,-fl.wid/2);z1=Math.max(z1,fl.wid/2);}
+ const w=x1-x0,hh=z1-z0,s=Math.min((cv.width-14)/(w*1.06),(cv.height-12)/(hh*1.1)),cx=cv.width/2-(x0+x1)/2*s;
+ return {F,polys,s,cx,cy:cv.height/2-(z0+z1)/2*s};
+}
+function bldToWorld(v,px,py){return {x:(px-v.cx)/v.s,z:(py-v.cy)/v.s};}
+function bldDraw(){
+ const cv=$('gm-deck'),spec=garageSpec();if(!cv)return;
+ const ctx=cv.getContext('2d'),v=bldView(cv,spec),{F,polys,s,cx,cy}=v,mods=shipLayout(spec);
+ ctx.clearRect(0,0,cv.width,cv.height);
+ const px=x=>cx+x*s,pz=z=>cy+z*s;
+ ctx.strokeStyle='rgba(120,180,220,.10)';ctx.lineWidth=1;
+ const gstep=F.L>60?10:F.L>20?5:1;
+ for(let x=-Math.floor(F.L/gstep)*gstep;x<=F.L/2;x+=gstep){ctx.beginPath();ctx.moveTo(px(x),0);ctx.lineTo(px(x),cv.height);ctx.stroke();}
+ ctx.fillStyle='rgba(90,120,145,.55)';ctx.strokeStyle='rgba(200,230,250,.8)';ctx.lineWidth=1.5;
+ if(F.extraDraw&&F.type==='tank')F.extraDraw(ctx,px,pz,s);
+ ctx.fillStyle='rgba(90,120,145,.55)';
+ for(const p of polys){ctx.beginPath();p.forEach(([x,z],i)=>i?ctx.lineTo(px(x),pz(z)):ctx.moveTo(px(x),pz(z)));ctx.closePath();ctx.fill();ctx.stroke();}
+ if(F.extraDraw&&F.type==='ship')F.extraDraw(ctx,px,pz,s);
+ ctx.fillStyle='rgba(40,50,60,.8)';ctx.strokeStyle='rgba(220,230,240,.5)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+ for(const o of F.keep){ctx.fillRect(px(o.x0),pz(o.z0),(o.x1-o.x0)*s,(o.z1-o.z0)*s);ctx.strokeRect(px(o.x0),pz(o.z0),(o.x1-o.x0)*s,(o.z1-o.z0)*s);}
+ ctx.setLineDash([]);
+ ctx.fillStyle='rgba(220,230,240,.5)';ctx.font='9px system-ui';ctx.textAlign='left';ctx.fillText(F.type==='ship'?'BOW ▶':'FRONT ▶',cv.width-48,10);
+ mods.forEach((m,i)=>{
+  const d=modDef(m.t),R=modRadius(m.t,F)*s,col=MOD_COL[d.grp];
+  ctx.fillStyle=col+'cc';ctx.strokeStyle=i===bld.sel?'#fff':'rgba(0,0,0,.6)';ctx.lineWidth=i===bld.sel?2.5:1;
+  ctx.beginPath();ctx.arc(px(m.x),pz(m.z),Math.max(3,R),0,6.2832);ctx.fill();ctx.stroke();
+  if(d.slot!=='-'&&(d.grp==='gun'||d.wk==='burst'||F.type==='plane'||d.wk==='missile'||d.wk==='rocket'||d.wk==='torp'||d.wk==='bomb')){
+   const fx=Math.cos(m.r),fz=-Math.sin(m.r);
+   ctx.strokeStyle='#14202b';ctx.lineWidth=Math.max(1.5,R*.22);ctx.lineCap='round';
+   ctx.beginPath();ctx.moveTo(px(m.x),pz(m.z));ctx.lineTo(px(m.x)+fx*Math.max(5,R*1.45),pz(m.z)+fz*Math.max(5,R*1.45));ctx.stroke();ctx.lineCap='butt';
+  }
+  if(R>9){ctx.fillStyle='#10202c';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillText(d.short||'',px(m.x),pz(m.z)+3);}
+ });
+ const gh=bld.armed&&bld.hover?{t:bld.armed,x:bld.hover.x,z:bld.hover.z}:null;
+ if(gh){const R=modRadius(gh.t,F)*s,ok=!modCheck(spec,gh,mods);ctx.strokeStyle=ok?'#6fe3a0':'#ff6b5b';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(px(gh.x),pz(gh.z),Math.max(4,R),0,6.2832);ctx.stroke();ctx.setLineDash([]);}
+}
+function renderBuilder(){
+ const el=$('gm-build'),spec=garageSpec(),F=frameOf(spec),txt=BUILD_TXT[spec.type];
+ el.style.display='block';
+ const mods=shipLayout(spec),wt=layoutWeight(mods),guns=mods.filter(m=>modDef(m.t).slot==='p').length;
+ if(!$('gm-deck')){
+  el.innerHTML=`<div id="gm-btitle" style="font-size:11px;letter-spacing:.14em;color:var(--dim);margin:2px 0 6px"></div>
+  <canvas id="gm-deck" style="width:100%;height:190px;display:block;border:1px solid var(--line);border-radius:2px;background:radial-gradient(100% 100% at 50% 50%,rgba(30,40,46,.9),rgba(8,12,15,.95));touch-action:none;cursor:crosshair"></canvas>
+  <div id="gm-load" style="margin:8px 0 4px"></div><div id="gm-pal"></div><div id="gm-bctl" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div><div id="gm-bmsg" style="min-height:16px;font-size:12px;color:var(--warn)"></div>`;
+  const cv=$('gm-deck');
+  cv.onpointerdown=e=>bldDown(e);cv.onpointermove=e=>bldMove(e);cv.onpointerup=e=>bldUp(e);cv.onpointerleave=()=>{bld.hover=null;bldDraw();};
+  cv.addEventListener('wheel',e=>{if(bld.sel>=0){e.preventDefault();bldRotate(e.deltaY>0?-.2618:.2618);}},{passive:false});
+ }
+ $('gm-btitle').innerHTML=`${txt.title} &nbsp;<span style="opacity:.7">${txt.hint}</span>`;
+ const cv=$('gm-deck'),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ if(r.width&&(cv.width!==Math.round(r.width*dpr)||cv.height!==Math.round(190*dpr))){cv.width=Math.round(r.width*dpr);cv.height=Math.round(190*dpr);}
+ $('gm-load').innerHTML=`<div class="gstat"><span style="text-align:left;color:var(--dim)">LOAD</span><div><i style="width:${Math.min(100,wt/F.cap*100)}%;background:${wt>F.cap*.9?'var(--warn)':'var(--acc)'}"></i></div><span>${wt} / ${F.cap}</span></div><div class="gload-sub">${mods.length} module${mods.length===1?'':'s'} fitted &middot; ${F.cap-wt>0?(F.cap-wt)+' weight to spare':'at the weight limit'} &middot; weight is the only limit</div>`;
+ const ids=[...MOD_ORDER[spec.type]];
+ $('gm-pal').innerHTML=txt.groups.map(([g,label])=>`<div class="mhead" style="--mc:${MOD_COL[g]}">${label}</div><div class="mgridw">`+
+  ids.filter(t=>modDef(t).grp===g).map(t=>{const d=modDef(t),on=bld.armed===t,key=SLOT_NAME[d.slot];
+   if(!ladModOk(t))return `<button class="mcard lock" disabled title="Opens at Step ${ladModStep(t)+1} of the ladder" style="--mc:${MOD_COL[g]}"><b>&#128274; ${d.name}</b><span>STEP ${ladModStep(t)+1}</span></button>`;
+   const fit=wt+d.w<=F.cap,n=mods.filter(m=>m.t===t).length;
+   return `<button class="mcard ${on?'on':''} ${fit?'':'heavy'}" data-mod="${t}" style="--mc:${MOD_COL[g]}"><b>${d.name}${n?` <em>&times;${n}</em>`:''}</b><span>${d.dmg?'DMG '+d.dmg+' &middot; ':''}WT ${d.w}${d.ammo?' &middot; '+d.ammo+' rds':''}</span>${key?`<i>${key}</i>`:''}</button>`;}).join('')+'</div>').join('');
+ for(const b of $('gm-pal').querySelectorAll('button'))b.onclick=()=>{bld.armed=bld.armed===b.dataset.mod?null:b.dataset.mod;bld.sel=-1;renderBuilder();bldDraw();};
+ const ctl=[['ROTATE ↺',()=>bldRotate(.2618)],['ROTATE ↻',()=>bldRotate(-.2618)],['MIRROR',bldMirror],['REMOVE',bldRemove],['CLEAR',bldClear],['RESET',bldReset]];
+ $('gm-bctl').innerHTML=ctl.map(([n],i)=>`<button class="btn sm" data-c="${i}" style="padding:5px 9px;font-size:11px">${n}</button>`).join('');
+ for(const b of $('gm-bctl').querySelectorAll('button'))b.onclick=()=>ctl[+b.dataset.c][1]();
+ $('gm-bmsg').textContent=bld.bad;
+ bldDraw();
+}
+function bldMsg(t){bld.bad=t;const e=$('gm-bmsg');if(e)e.textContent=t;}
+function bldFind(pt){
+ const spec=garageSpec(),F=frameOf(spec),mods=shipLayout(spec);let best=-1,bd=1e9;
+ mods.forEach((m,i)=>{const d=Math.hypot(m.x-pt.x,m.z-pt.z);if(d<modRadius(m.t,F)+(F.type==='ship'?1:.25)&&d<bd){bd=d;best=i;}});
+ return best;
+}
+const snap=v=>Math.round(v*2)/2;
+const snapU=(F,v)=>F.type==='ship'?Math.round(v*2)/2:Math.round(v*20)/20;
+function bldPt(e){const cv=$('gm-deck'),r=cv.getBoundingClientRect(),k=cv.width/r.width,spec=garageSpec(),v=bldView(cv,spec),p=bldToWorld(v,(e.clientX-r.left)*k,(e.clientY-r.top)*k);return {x:snapU(v.F,p.x),z:snapU(v.F,p.z)};}
+function bldDown(e){
+ const spec=garageSpec(),F=frameOf(spec),pt=bldPt(e),hit=bldFind(pt);bldMsg('');
+ if(hit>=0){bld.sel=hit;bld.armed=null;const m=shipLayout(spec)[hit];bld.drag={i:hit,dx:m.x-pt.x,dz:m.z-pt.z,moved:false};try{$('gm-deck').setPointerCapture(e.pointerId);}catch(_){}renderBuilder();return;}
+ if(bld.armed){
+  const mods=ensureMods(spec),d=modDef(bld.armed),m={t:bld.armed,x:pt.x,z:pt.z,r:F.type==='ship'&&d.grp==='gun'&&pt.x<0?Math.PI:0},why=modCheck(spec,m,mods);
+  if(why){bldMsg(why);bldDraw();return;}
+  mods.push(m);bld.sel=mods.length-1;renderGarage();bldSchedule();return;
+ }
+ bld.sel=-1;renderBuilder();
+}
+function bldMove(e){
+ const spec=garageSpec(),pt=bldPt(e);bld.hover=pt;
+ if(bld.drag){
+  const mods=ensureMods(spec),m=mods[bld.drag.i],n={...m,x:snapU(frameOf(spec),pt.x+bld.drag.dx),z:snapU(frameOf(spec),pt.z+bld.drag.dz)},why=modCheck(spec,n,mods.filter((_,i)=>i!==bld.drag.i));
+  if(!why){m.x=n.x;m.z=n.z;bld.drag.moved=true;bldMsg('');bldSchedule();}else bldMsg(why);
+ }
+ bldDraw();
+}
+function bldUp(e){if(bld.drag&&bld.drag.moved)previewVehicle();bld.drag=null;}
+function bldRotate(da){
+ const spec=garageSpec();if(bld.sel<0)return bldMsg('Select a module first');
+ const m=ensureMods(spec)[bld.sel];if(isFixedMod(frameOf(spec),m))return bldMsg('This one is fixed and always points forward');
+ m.r=Math.round(wrapPi(m.r+da)*100)/100;bldMsg('');bldDraw();bldSchedule();
+}
+function bldRemove(){const spec=garageSpec();if(bld.sel<0)return bldMsg('Select a module first');ensureMods(spec).splice(bld.sel,1);bld.sel=-1;renderGarage();previewVehicle();}
+function bldMirror(){
+ const spec=garageSpec();if(bld.sel<0)return bldMsg('Select a module first');
+ const mods=ensureMods(spec),m=mods[bld.sel],n={t:m.t,x:m.x,z:-m.z,r:Math.round(wrapPi(-m.r)*100)/100};
+ if(Math.abs(m.z)<(frameOf(spec).type==='ship'?1:.2))return bldMsg('Already on the centreline');
+ const why=modCheck(spec,n,mods);if(why)return bldMsg(why);
+ mods.push(n);bld.sel=mods.length-1;renderGarage();previewVehicle();
+}
+function bldClear(){const spec=garageSpec();spec.mods=[];bld.sel=-1;bldMsg('');renderGarage();previewVehicle();}
+function bldReset(){const spec=garageSpec();delete spec.mods;ensureMods(spec);bld.sel=-1;bldMsg('');renderGarage();previewVehicle();}
+addEventListener('keydown',e=>{
+ if(game.state!=='garage')return;
+ if(e.code==='Escape'&&bld.armed){bld.armed=null;renderBuilder();e.stopPropagation();}
+ else if((e.code==='Delete'||e.code==='Backspace')&&bld.sel>=0)bldRemove();
+ else if(e.code==='KeyR'&&bld.sel>=0)bldRotate(e.shiftKey?-.2618:.2618);
+},true);
+window.__build={shipLayout,defaultMods,modCheck,modDef,modRadius,frameOf,specCode:s=>specCode(s),specFromCode:c=>specFromCode(c),remapLayout,layoutWeight,ensureMods,bld:()=>bld,modMounts,
+ keepouts:s=>frameOf(s).keep,hullSec,
+ spec:(p,mods,type)=>{const s=defaultSpec(type||'ship');Object.assign(s.p,p||{});if(mods)s.mods=mods;return s;},stats:s=>vehicleStats(s)};
+

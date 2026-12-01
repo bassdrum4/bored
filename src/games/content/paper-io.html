@@ -43,12 +43,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 /* Original territory-capture game. Continuous steering on a fine ownership
    grid; the grid is invisible and its contours are softened for display. */
 const W=96,H=64,PAPER=W*H,CELL=10,STEP=72,ME=1;
+const arenaMode=new URL(document.baseURI).searchParams.get('arena')==='1';
+let arenaSelf=0;
 const SCORE_MAX=1536; // one full stage, preserving the original leaderboard scale
 const RUN_MAX=15360000; // generous shared score validation ceiling
 const FOE=[2,3,4,5,6,7,8,9,10,11,12,13];
 const botCount=level=>Math.min(FOE.length,6+level-1);
-const FILL=[null,'#e5a27d','#8db7a3','#a1a9d2','#d8b96e','#c9a0bf','#8ebac4','#c7bc9a','#d5a2a2','#b0c68d','#b9a4d5','#d5b29a','#92c4bd','#b7b7b7'];
-const INK=[null,'#a75036','#477b64','#626eae','#a17b30','#94638c','#47818e','#83764f','#9b505c','#617b39','#76559c','#986849','#387c76','#686868'];
+const FILL=[null,'#e5a27d','#8db7a3','#a1a9d2','#d8b96e','#c9a0bf','#8ebac4','#c7bc9a','#d5a2a2','#b0c68d','#b9a4d5','#d5b29a','#92c4bd','#b7b7b7','#e0a1c7','#a0aacc','#c5b594'];
+const INK=[null,'#a75036','#477b64','#626eae','#a17b30','#94638c','#47818e','#83764f','#9b505c','#617b39','#76559c','#986849','#387c76','#686868','#a95391','#4e609a','#8a7546'];
 const NAMES=[null,'You','Fern','Slate','Gold','Plum','Tide','Ash','Rose','Moss','Iris','Clay','Mint','Smoke'];
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
 const KEY_BEST='bored.ink-claim.cells-v1';
@@ -88,69 +90,26 @@ let running=false,finished=false,stageReady=false,stage=1,peak=0,peakCells=0,fra
 const held=new Set(),touches=new Map();
 let camera={x:W*CELL/2,y:H*CELL/2},hudHTML='';
 const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
+// BEGIN SHARED PAPIO ENGINE (mirrored from server/papio-engine.mjs)
+function createPapioEngine(state,{die,rebuildLand=()=>{},steering=()=>0}){
+const W=96,H=64,PAPER=W*H,STEP=72,ME=1;
+const DX=[0,1,0,-1],DY=[-1,0,1,0],MOODS=['bored','asleep','pleased','shrug','surprised'];
+const index=(x,y)=>y*W+x,inBounds=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
 function racer(id,x,y,dir,bot){
+  const {owner,trail,racers,stage,chosen}=state();
   return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),prevAngle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
 }
 function home(r){
+  const {owner,trail,racers,stage,chosen}=state();
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
     const x=r.x+dx,y=r.y+dy;if(inBounds(x,y)&&dx*dx+dy*dy<=5)owner[index(x,y)]=r.id;
   }
   rebuildLand();
 }
-function reset(play){
-  stage=1;peak=peakCells=0;startStage(play);
-}
-function startStage(play){
-  cancelAnimationFrame(frameId);frameId=lastTime=carried=0;
-  owner=new Int8Array(PAPER);trail=new Map();stageReady=false;finished=false;running=play;
-  held.clear();touches.clear();
-  racers=[racer(ME,W>>1,H>>1,0,false)];
-  home(racers[0]);
-  const starts=[[24,15,1],[71,18,2],[26,44,0],[71,46,3],[48,8,2],[48,55,0],[8,30,1],[87,32,3],[12,8,1],[84,8,2],[12,55,0],[84,55,3]];
-  FOE.slice(0,botCount(stage)).forEach((id,i)=>{const r=racer(id,...starts[i],true);racers.push(r);home(r)});
-  camera={x:racers[0].fx*CELL,y:racers[0].fy*CELL};
-  rebuildAvatars();$('#faces').hidden=false;$('#over').hidden=play;if(play)recordPeak();updateHud();draw(1);
-  if(play)frameId=requestAnimationFrame(frame);
-}
-function recordPeak(){
-  const n=countOwner(ME),score=Math.min(RUN_MAX,(stage-1)*SCORE_MAX+(stage>1&&n<=21?0:normalized(n)));
-  peak=Math.max(peak,Math.floor(score/SCORE_MAX*100));
-  if(score>peakCells){peakCells=score;if(score>best&&running){best=score;try{localStorage.setItem(KEY_BEST,String(best))}catch{}}}
-}
-function updateHud(){
-  const standings=racers.map(r=>({id:r.id,n:countOwner(r.id)})).sort((a,b)=>b.n-a.n||a.id-b.id);
-  $('#stage').textContent='Stage '+stage;
-  $('#area').textContent=pct(countOwner(ME));
-  $('#best').textContent='Run '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · Best '+(best/SCORE_MAX*100).toFixed(1)+'%';
-  const html=standings.map(({id,n})=>'<div><i style="background:'+INK[id]+'"></i>'+NAMES[id]+'<b>'+pct(n)+'</b></div>').join('');
-  if(html!==hudHTML){$('#standings').innerHTML=html;hudHTML=html}
-}
-function clearLine(r){for(const c of r.line)if(trail.get(c)===r.id)trail.delete(c);r.line=[];r.inkPoints=[];r.anchor=null}
-function completeStage(){
-  recordPeak();running=false;finished=true;stageReady=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
-  $('#over-title').textContent='Stage '+stage+' cleared';
-  $('#over-detail').textContent='Run total: '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · '+botCount(stage+1)+' opponents next';
-  $('#faces').hidden=true;$('#public-arena').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
-}
-function die(r,reason){
-  if(r.id===ME){
-    running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
-    $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
-    $('#faces').hidden=false;$('#public-arena').hidden=!!window.__boredWeekly;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
-  }
-  clearLine(r);for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
-  const free=(x,y)=>{
-    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.x-x)<5&&Math.abs(q.y-y)<5))return false;
-    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
-    return true;
-  };
-  let pos=null;
-  for(let i=0;i<250&&!pos;i++){const x=3+Math.floor(Math.random()*(W-6)),y=3+Math.floor(Math.random()*(H-6));if(free(x,y))pos=[x,y]}
-  if(!pos)outer:for(let y=3;y<H-3;y++)for(let x=3;x<W-3;x++)if(free(x,y)){pos=[x,y];break outer}
-  r.active=!!pos;
-  if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),true),{mood});home(r)}else rebuildLand();
-}
+function clearLine(r){
+  const {owner,trail,racers,stage,chosen}=state();for(const c of r.line)if(trail.get(c)===r.id)trail.delete(c);r.line=[];r.inkPoints=[];r.anchor=null}
 function claim(r){
+  const {owner,trail,racers,stage,chosen}=state();
   const blocked=new Uint8Array(PAPER),outside=new Uint8Array(PAPER),queue=[];
   for(let i=0;i<PAPER;i++)if(owner[i]===r.id)blocked[i]=1;
   for(const c of r.line)blocked[c]=1;
@@ -163,6 +122,7 @@ function claim(r){
   clearLine(r);rebuildLand();
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
+  const {owner,trail,racers,stage,chosen}=state();
   if(!inBounds(x,y)){die(r,'Out of bounds');return false}
   if(x===r.x&&y===r.y)return true;
   const c=index(x,y),inked=trail.get(c);
@@ -170,7 +130,7 @@ function visit(r,x,y,bx=r.fx,by=r.fy){
   if(inked===r.id&&r.bot){die(r,'You crossed your trail');return false}
   if(inked!==undefined&&inked!==r.id){
     const other=racers.find(q=>q.id===inked);
-    if(other){die(other,'Your trail was cut');if(!running)return false}
+    if(other){die(other,'Your trail was cut',r);if(!state().running)return false}
   }
   const previous=index(r.x,r.y);
   r.x=x;r.y=y;
@@ -206,6 +166,7 @@ function crossesTrail(r,ax,ay,bx,by){
 // Grid traversal still records all cells for gap-free territory filling,
 // while collision tests use the actual movement within each exposed cell.
 function travel(r,tx,ty){
+  const {owner,trail,racers,stage,chosen}=state();
   const sx=r.fx,sy=r.fy,dx=tx-sx,dy=ty-sy,ex=Math.floor(tx),ey=Math.floor(ty);
   const ix=Math.sign(dx),iy=Math.sign(dy);
   let x=r.x,y=r.y,guard=8,ax=sx,ay=sy;
@@ -226,17 +187,13 @@ function travel(r,tx,ty){
   if(!check(tx,ty))return false;
   r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
 }
-function steering(){
-  let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
-  for(const side of touches.values()){if(side<0)left=true;if(side>0)right=true}
-  return Number(right)-Number(left);
-}
-function stepPlayer(r){
+function stepPlayer(r,turn=steering()){
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
-  r.angle+=steering()*STEP*.0038;
+  r.angle+=turn*STEP*.0038;
   travel(r,r.fx+Math.cos(r.angle)*.96,r.fy+Math.sin(r.angle)*.96);
 }
 function stepBot(r){
+  const {owner,trail,racers,stage,chosen}=state();
   if(!r.active)return;
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
   const options=[0,1,2,3].filter(d=>d!==(r.dir+2)%4&&inBounds(r.x+DX[d],r.y+DY[d])&&trail.get(index(r.x+DX[d],r.y+DY[d]))!==r.id);
@@ -244,7 +201,8 @@ function stepBot(r){
   const aggression=Math.min(8,stage-1);
   const returning=r.line.length>17;
   // Later opponents hunt nearby exposed player trails instead of only wandering.
-  const targets=[];if(aggression&&!returning)for(const [c,id] of trail)if(id===ME)targets.push(c);
+  const humans=new Set(racers.filter(q=>!q.bot).map(q=>q.id));
+  const targets=[];if(aggression&&!returning)for(const [c,id] of trail)if(humans.has(id))targets.push(c);
   let target=null,nearest=5+aggression*2;
   for(const c of targets){const dist=Math.abs(r.x-c%W)+Math.abs(r.y-Math.floor(c/W));if(dist<nearest){nearest=dist;target=c}}
   const homes=[];if(returning)for(let i=0;i<PAPER;i++)if(owner[i]===r.id)homes.push(i);
@@ -259,11 +217,85 @@ function stepBot(r){
   r.angle=Math.atan2(DY[r.dir],DX[r.dir]);
   travel(r,r.fx+DX[r.dir],r.fy+DY[r.dir]);
 }
+function retire(r){
+  const {owner}=state();clearLine(r);r.active=false;
+  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  rebuildLand();
+}
+function respawn(r){
+  const {owner,trail,racers}=state();
+  if(r.active)retire(r);
+  const free=(x,y)=>{
+    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.fx-(x+.5))<7&&Math.abs(q.fy-(y+.5))<7))return false;
+    // Reserve a neutral buffer around the entire starting patch.
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    return true;
+  };
+  let pos=null;
+  for(let i=0;i<250&&!pos;i++){const x=3+Math.floor(Math.random()*(W-6)),y=3+Math.floor(Math.random()*(H-6));if(free(x,y))pos=[x,y]}
+  if(!pos)outer:for(let y=3;y<H-3;y++)for(let x=3;x<W-3;x++)if(free(x,y)){pos=[x,y];break outer}
+  r.active=!!pos;
+  if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
+}
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn};
+}
+// END SHARED PAPIO ENGINE
+const {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn}=createPapioEngine(()=>({owner,trail,racers,stage,chosen,running}),{die,rebuildLand,steering});
+function reset(play){
+  stage=1;peak=peakCells=0;startStage(play);
+}
+function startStage(play){
+  cancelAnimationFrame(frameId);frameId=lastTime=carried=0;
+  owner=new Int8Array(PAPER);trail=new Map();stageReady=false;finished=false;running=play;
+  held.clear();touches.clear();
+  racers=[racer(ME,W>>1,H>>1,0,false)];
+  home(racers[0]);
+  const starts=[[24,15,1],[71,18,2],[26,44,0],[71,46,3],[48,8,2],[48,55,0],[8,30,1],[87,32,3],[12,8,1],[84,8,2],[12,55,0],[84,55,3]];
+  FOE.slice(0,botCount(stage)).forEach((id,i)=>{const r=racer(id,...starts[i],true);racers.push(r);home(r)});
+  camera={x:racers[0].fx*CELL,y:racers[0].fy*CELL};
+  rebuildAvatars();$('#faces').hidden=false;$('#over').hidden=play;if(play)recordPeak();updateHud();draw(1);
+  if(play)frameId=requestAnimationFrame(frame);
+}
+function recordPeak(){
+  const n=countOwner(ME),score=Math.min(RUN_MAX,(stage-1)*SCORE_MAX+(stage>1&&n<=21?0:normalized(n)));
+  peak=Math.max(peak,Math.floor(score/SCORE_MAX*100));
+  if(score>peakCells){peakCells=score;if(score>best&&running){best=score;try{localStorage.setItem(KEY_BEST,String(best))}catch{}}}
+}
+function updateHud(){
+  const standings=racers.map(r=>({id:r.id,n:countOwner(r.id)})).sort((a,b)=>b.n-a.n||a.id-b.id);
+  $('#stage').textContent='Stage '+stage;
+  $('#area').textContent=pct(countOwner(ME));
+  $('#best').textContent='Run '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · Best '+(best/SCORE_MAX*100).toFixed(1)+'%';
+  const html=standings.map(({id,n})=>'<div><i style="background:'+INK[id]+'"></i>'+NAMES[id]+'<b>'+pct(n)+'</b></div>').join('');
+  if(html!==hudHTML){$('#standings').innerHTML=html;hudHTML=html}
+}
+function completeStage(){
+  recordPeak();running=false;finished=true;stageReady=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
+  $('#over-title').textContent='Stage '+stage+' cleared';
+  $('#over-detail').textContent='Run total: '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · '+botCount(stage+1)+' opponents next';
+  $('#faces').hidden=true;$('#public-arena').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
+}
+function die(r,reason){
+  if(r.id===ME){
+    running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
+    $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
+    $('#faces').hidden=false;$('#public-arena').hidden=!!window.__boredWeekly;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
+  }
+  retire(r);r.respawnDelay=15;
+}
+function steering(){
+  let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
+  for(const side of touches.values()){if(side<0)left=true;if(side>0)right=true}
+  return Number(right)-Number(left);
+}
 function tick(){
   stepPlayer(racers[0]);if(!running)return;recordPeak();
   if(countOwner(ME)===PAPER){completeStage();return;}
   for(const r of racers.slice(1)){stepBot(r);if(!running)return}
-  for(const r of racers){if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}}
+  for(const r of racers){
+    if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}
+    if(!r.active&&r.bot&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
+  }
   updateHud();
 }
 function frame(now){
@@ -274,9 +306,10 @@ function frame(now){
 }
 // Trace the exposed edges of the ownership grid, rounding contour corners.
 // Shared internal edges are never drawn. Holes use opposite winding.
-function rebuildLand(){
-  landPaths=new Map();
-  for(const id of [ME,...FOE]){
+function rebuildLand(changedIds=null){
+  if(!changedIds)landPaths=new Map();
+  for(const id of changedIds||new Set(owner)){
+    if(!id)continue;landPaths.delete(id);
     const edges=new Map(),all=[];
     const add=(x,y,d)=>{const e={x,y,d,used:false},k=y*(W+1)+x;all.push(e);if(!edges.has(k))edges.set(k,[]);edges.get(k).push(e)};
     const same=(x,y)=>inBounds(x,y)&&owner[index(x,y)]===id;
@@ -321,17 +354,34 @@ function trailVisibleAt(r,t){
   const [x,y]=r.inkPoints[0],dx=r.fx-r.px,dy=r.fy-r.py;
   return ((r.px+dx*t-x)*dx+(r.py+dy*t-y)*dy)>=-1e-8;
 }
+function visibleTrailEnd(r,t){
+  const last=r.inkPoints.length-1;
+  if(t>=1)return Math.max(0,last-1);
+  const first=Math.max(1,Math.min(last,r.renderStart??last));
+  const dx=r.fx-r.px,dy=r.fy-r.py,len2=dx*dx+dy*dy;
+  let end=first-1;
+  if(len2<1e-8)return end;
+  for(let i=first;i<last;i++){
+    const [x,y]=r.inkPoints[i];
+    if(((x-r.px)*dx+(y-r.py)*dy)/len2>t+1e-8)break;
+    end=i;
+  }
+  return end;
+}
 function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
   if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
   // Roughly 22 cells along the shorter edge of the screen, independent of aspect.
   const zoom=Math.max(1.15,Math.min(4,Math.min(w,h)/(22*CELL)));
-  const me=headAt(racers[0],t);camera.x=me.x;camera.y=me.y;
+  const focus=arenaMode?racers.find(r=>r.id===arenaSelf&&r.active):racers[0];
+  if(focus){const me=headAt(focus,t);camera.x=me.x;camera.y=me.y;}
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
   ctx.fillStyle='#f6f2e7';ctx.fillRect(0,0,W*CELL,H*CELL);
   ctx.strokeStyle='#b7b1a2';ctx.lineWidth=2;ctx.strokeRect(0,0,W*CELL,H*CELL);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,W*CELL,H*CELL);ctx.clip();
   ctx.fillStyle='#dcd6c8';
   for(let y=Math.max(0,Math.floor((camera.y-h/zoom/2)/30)*30);y<H*CELL&&y<camera.y+h/zoom/2;y+=30)
     for(let x=Math.max(0,Math.floor((camera.x-w/zoom/2)/30)*30);x<W*CELL&&x<camera.x+w/zoom/2;x+=30){
@@ -341,9 +391,13 @@ function draw(t){
     if(!r.active||!r.line.length||!trailVisibleAt(r,t))continue;
     const head=headAt(r,t);
     ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
-    for(let i=1;i<r.inkPoints.length-1;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
+    // A network frame can contain multiple future points. Do not draw past
+    // the interpolated head and then double back toward it.
+    const end=visibleTrailEnd(r,t);
+    for(let i=1;i<=end;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
     ctx.lineTo(head.x,head.y);ctx.strokeStyle=INK[r.id];ctx.lineWidth=CELL*.72;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
   }
+  ctx.restore();
   for(const r of racers){
     const face=avatars.get(r.id);if(!face)continue;
     face.style.display=r.active?'':'none';
@@ -357,6 +411,7 @@ function draw(t){
 }
 
 const key=e=>e.key.length===1?e.key.toLowerCase():e.key;
+if(!arenaMode){
 addEventListener('keydown',e=>{
   const k=key(e);if(e.shiftKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','a','d'].includes(k))return;
   e.preventDefault();if(arenaFrame)return;if(!running){if(finished)return;reset(true)}held.add(k);
@@ -371,19 +426,21 @@ $('#again').onclick=()=>{if(stageReady){stage++;startStage(true)}else reset(true
 if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';
 addEventListener('resize',()=>{if(!running)draw(1)});
 reset(false);renderPicker();
+}
 
 let arenaFrame=null;
 const arenaButton=$('#public-arena');
-if(window.__boredWeekly)arenaButton.hidden=true;
+if(window.__boredWeekly||arenaMode)arenaButton.hidden=true;
 arenaButton.onclick=()=>{
   if(arenaFrame||running||stageReady||window.__boredWeekly)return;
   arenaFrame=document.createElement('iframe');
-  arenaFrame.title='Pap.io Public Arena';arenaFrame.src=new URL('games/content/paper-io-arena/index.html',BO_URL).href;
+  arenaFrame.title='Pap.io Public Arena';arenaFrame.src=new URL('games/content/paper-io.html?arena=1',BO_URL).href;
   arenaFrame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;z-index:20';
   document.body.append(arenaFrame);arenaFrame.focus();
 };
 window.__papioLeaveArena=()=>{arenaFrame?.remove();arenaFrame=null;};
-window.__boredSnapshot=()=>({slug:'paper-io',area:peak,cells:peakCells,stage,finished});
+window.__boredSnapshot=()=>({slug:'paper-io',area:peak,cells:peakCells,stage,finished:!arenaMode&&finished});
+if(arenaMode){const script=document.createElement('script');script.src=new URL('games/content/paper-io-arena/client.js',BO_URL).href;document.body.append(script);}
 </script>
 </body>
 </html>

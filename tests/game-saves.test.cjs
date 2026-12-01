@@ -233,8 +233,10 @@ async function concurrency(t,env) {
 }
 
 test('cloud saves on PGlite',async t=>{
-  let env;
-  try { env=await pgliteEnv(); } catch(e) { t.skip('PGlite is not installed here: '+e.message); return; }
+  try { require.resolve('@electric-sql/pglite'); }
+  catch(e) { if(e.code!=='MODULE_NOT_FOUND') throw e; t.skip('PGlite is not installed here'); return; }
+  // SQL or fixture initialization errors must fail CI, not silently skip these tests.
+  const env=await pgliteEnv();
   t.after(()=>env.close());
   await scenarios(t,env);
 });
