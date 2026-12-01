@@ -57,7 +57,7 @@ export function frameBadgeRuntime(initial, initialStyles) {
 }
 
 export function frameBadgeHead(tiers, base, styles = {}) {
-  const url = new URL('./hub/name-badges.css', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const url = new URL('./hub/name-badges.css?v=2', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   const data = JSON.stringify(tiers).replace(/</g, '\u003c');
   const styleData = JSON.stringify(styles).replace(/</g, '\u003c');
   // Append canonical styles after any legacy game styles have been parsed.
