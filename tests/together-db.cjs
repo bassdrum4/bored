@@ -5,11 +5,17 @@ const root = path.resolve(__dirname, '..');
 const consent = { consent_version:'2026-10-26-v3' };
 const ids = Array.from({length:7},(_,i)=>`00000000-0000-4000-8000-00000000000${i+1}`);
 
-// These fixtures build only the multiplayer schema, not unrelated analytics,
- // cloud saves, cron, or storage-maintenance infrastructure.
+// Replay multiplayer migrations, not the entire application's database history.
+// Include named Together migrations and cross-feature patches that actually
+// reference its schema/RPCs (e.g. Mahjong and Tank 2). New unrelated migrations
+// must not require unrelated tables in these disposable multiplayer databases.
 function togetherMigrationFiles(dir) {
-  const unrelated = /engagement_and_retention_analytics|bored_analytics_funnels_rollups|low_io_storage_tuning|drop_unused_telemetry_indexes|product_events_retention|prune_analytics_events|subtractive_product_analytics|bound_maintenance_jobs|krillion_static_days|krillion_verified_static_cleanup|bored_combined_analytics_access/;
-  return fs.readdirSync(dir).filter(f=>f.endsWith('.sql') && !unrelated.test(f)).sort();
+  return fs.readdirSync(dir).filter(file => {
+    if (!file.endsWith('.sql')) return false;
+    if (/^\d+_together_/.test(file)) return true;
+    const sql = fs.readFileSync(path.join(dir,file),'utf8');
+    return /\bbored_together\s*\.|\bpublic\s*\.\s*bt_\w+/i.test(sql);
+  }).sort();
 }
 // Production SQL, real PostgreSQL WASM execution, isolated auth fixtures. Nothing
 // in this suite contacts production or inserts demo accounts into Supabase.
