@@ -4386,7 +4386,7 @@ ui.innerHTML=`
  <div id="pt-ops" style="display:none"></div>
  <div id="pt-nav" style="display:none"></div>
  <div id="pt-car" style="display:none"></div>
- <div style="margin-top:20px;display:flex;gap:10px"><button class="btn pri" id="b-cast" style="margin:0">CAST OFF</button><button class="btn" id="b-garage" style="margin:0;width:auto">GARAGE</button><button class="btn" id="b-swap" style="margin:0;width:auto" title="Switch to any vehicle you own - a ship, a tank or an aircraft - right here">CHANGE VEHICLE</button><button class="btn" id="b-dep" style="margin:0;width:auto">DEPLOY TO A FRONT</button></div>
+ <div style="margin-top:20px;display:flex;gap:10px"><button class="btn pri" id="b-cast" style="margin:0">CAST OFF</button><button class="btn" id="b-garage" style="margin:0;width:auto">GARAGE</button><button class="btn" id="b-swap" style="margin:0;width:auto" title="Switch to any ship or tank you own - right here">CHANGE VEHICLE</button><button class="btn" id="b-dep" style="margin:0;width:auto">DEPLOY TO A FRONT</button></div>
 </div></div>`;
 
 // ---- screens and states ----
@@ -4484,7 +4484,7 @@ function friendlyPortNear(x,z,R){
  const l=T.portsIn(x-R,z-R,x+R,z+R).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
  return l.find(q=>facRel(portFaction(q))>=0)||l[0]||null;
 }
-async function copyBuildCode(c){if(!c)return;try{await navigator.clipboard.writeText(c);toast('Build code copied');}catch(_){const el=document.createElement('textarea');el.value=c;el.readOnly=true;el.setAttribute('aria-label','Build code');el.style.cssText='display:block;width:100%;box-sizing:border-box;margin:8px 0;pointer-events:auto';toast('Clipboard unavailable. Select and copy the code below.',15000);$('toast').appendChild(el);el.focus();el.select();}}
+async function copyBuildCode(c){if(!c)return;try{await navigator.clipboard.writeText(c);toast('Build code copied');}catch(_){const el=document.createElement('textarea');el.value=c;el.readOnly=true;el.setAttribute('aria-label','Build code');el.style.cssText='display:block;width:100%;box-sizing:border-box;margin:8px 0;pointer-events:auto;user-select:text';toast('Clipboard unavailable. Select and copy the code below.',15000);$('toast').appendChild(el);el.focus();el.select();}}
  $('gm-code').addEventListener('click',e=>copyBuildCode(e.currentTarget.dataset.code));
 function openGarage(from){
  {const mt=$('gm-mode-tree');if(mt){mt.disabled=false;mt.title='';}}
@@ -16392,7 +16392,7 @@ const docOn=id=>doctrines().act.includes(id);
 {const TIPS={'m-cont':'Carry on with your current pilot and vehicle','m-new':'Choose a compatible location for your selected vehicle','m-gar':'Fit out your vehicles: parts, paint and weapons','m-tree':'The Service Tree: unlock and buy vehicles with salvage. Lost tiers are bought back here',
  'm-war':'The War Room: the fronts, your side, the team project and doctrines','m-set':'Graphics, controls and sound','m-train':'Practice the basics with no risk','m-pilot':'Your pilot record','m-roster':'Everyone fighting right now',
  'p-res':'Back into the fight (Esc)','p-tree':'Service Tree (B)','p-war':'War Room (L)','p-dep':'Pick a front to deploy to','p-set':'Settings','p-quit':'Back to the main menu','p-tow':'Get towed back to the nearest friendly base',
- 'b-cast':'Leave the base and head out','b-garage':'Fit out the vehicle you are in','b-swap':'Swap to any ship, tank or aircraft you own - right here at this base','b-dep':'Jump straight to a front','b-fuel':'Fill the tanks','b-hull':'Repair the damage',
+ 'b-cast':'Leave the base and head out','b-garage':'Fit out the vehicle you are in','b-swap':'Swap to any ship or tank you own - right here at this base','b-dep':'Jump straight to a front','b-fuel':'Fill the tanks','b-hull':'Repair the damage',
  'g-fuel':'Fuel left: put in at a friendly base to refuel','g-hull':'Hull points: each tick on the bar is 1000 HP','g-cargo':'Salvage you are carrying: bank it at a friendly base','g-eng':'Engine or throttle setting (W / S, or 1-4 in a plane)','g-rud':'Steering'};
  const apply=()=>{for(const [id,t] of Object.entries(TIPS)){const e=document.getElementById(id);if(e&&!e.title)e.title=t;}};apply();setInterval(apply,3000);}
 setInterval(()=>{const el=document.getElementById('tpbar');if(!el)return;
@@ -16634,6 +16634,7 @@ let hgTT=1;
 let TEST=null;
 const testEl=document.createElement('div');testEl.className='panel';testEl.style.cssText='position:absolute;right:14px;top:180px;display:none;padding:7px 12px;font-size:12px;letter-spacing:.14em;border-left:3px solid #ffd36b;pointer-events:none';
 document.getElementById('ui').append(testEl);
+function testStorageReady(){try{const k='bored.iron-tide.test-storage';localStorage.setItem(k,'1');const ok=localStorage.getItem(k)==='1';localStorage.removeItem(k);return ok&&[...MEMSTORE].every(([key,val])=>localStorage.getItem(key)===val);}catch(_){return false;}}
 function endTestDrive(){if(testSession){if(TEST)TEST.remaining=null;location.reload();}}
 setInterval(()=>{if(!TEST||TEST.remaining===null){testEl.style.display='none';return;}const now=performance.now();
  if(game.state==='playing'||game.state==='docking'||game.state==='docked')TEST.remaining-=Math.min(1,(now-TEST.last)/1000);
@@ -16693,7 +16694,7 @@ function renderHangar(){
  const go=$('hg-go');if(go)go.onclick=()=>{S.pick[d]=sel.id;salvSave();const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   if(hgFrom==='port'&&game.port){garage.from='port';garage.port=game.port;closeHangar();deployFromGarage();return;}   // v3.7 at a dock: swap to it right here
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();};
- const tst=$('hg-test');if(tst)tst.onclick=()=>{if(MMO.on||testSession){toast('Test drives are available in the local campaign only.');return;}if(hgFrom==='play'||hgFrom==='port')saveGame();careerSave();ladSave();salvSave();warSave();TEST={remaining:null,last:0,id:sel.id};testSession=true;salvLoad().cargo=0;const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
+ const tst=$('hg-test');if(tst)tst.onclick=()=>{if(MMO.on||testSession){toast('Test drives are available in the local campaign only.');return;}if(hgFrom==='play'||hgFrom==='port')saveGame();careerSave();ladSave();salvSave();warSave();if(!testStorageReady()){toast('Test drives need persistent browser storage to protect your campaign. Open the game directly or allow storage.',6500);return;}TEST={remaining:null,last:0,id:sel.id};testSession=true;salvLoad().cargo=0;const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();toast('TEST DRIVE: '+sel.name+' for 2 minutes - nothing earned is kept',4500);};
  const toCust=n=>{S.pick[d]=n.id;salvSave();garage.specs[n.type]=nodeSpec(n);if(hgFrom==='port'&&game.port){closeHangar();openGarage('port');garageType(n.type);return;}const fromPlay=hgFrom==='play';closeHangar();if(fromPlay&&game.state==='paused')setState('menu');openGarage('menu');garageType(n.type);};
  const ga=$('hg-gar');if(ga)ga.onclick=()=>toCust(sel);
@@ -16998,7 +16999,7 @@ if(TOUCH){
  }
  // show the controls only while driving; menus stay plain taps
  setInterval(()=>{const on=game.state==='playing'&&!document.querySelector('#fieldpick.on')&&!(typeof warOpen!=='undefined'&&warOpen&&document.getElementById('warmap').classList.contains('modal'));
-  T.classList.toggle('on',on);document.documentElement.classList.toggle('playing',game.state==='playing');
+  T.classList.toggle('on',on);document.documentElement.classList.toggle('playing',game.state==='playing');const next=T.querySelector('[data-k="Enter"]'),skip=T.querySelector('[data-k="KeyK"]');if(next)next.style.display=(tut.on&&TUT[tut.i]?.read)||(!testSession&&boot&&!boot.done&&BOOT_STEPS[boot.step]?.read)?'':'none';if(skip)skip.style.display=tut.on?'':'none';
   if(!on){if(sid!==null)stickEnd();lid=null;if(pa.mouse&&fireId.size){fireId.clear();pa.mouse=false;fire.classList.remove('down');}}},150);
 }
 // ---------- v3.8 performance overlay (F3): where every frame's time goes, measured on the player's own machine ----------
