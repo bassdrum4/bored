@@ -2800,7 +2800,7 @@ const terrKey=s=>s.i+','+s.j;
 const WAR_KEY='bored.iron-tide.war';
 const war=(()=>{let w=null;try{w=JSON.parse(localStorage.getItem(WAR_KEY));}catch(e){}w=w&&typeof w==='object'?w:{};
  return {wk:typeof w.wk==='number'?w.wk:undefined,th:typeof w.th==='number'?w.th:1,own:w.own&&typeof w.own==='object'?w.own:{},caps:w.caps|0,lost:w.lost|0,log:Array.isArray(w.log)?w.log.slice(-12):[],fp:w.fp&&typeof w.fp==='object'?w.fp:{}};})();
-function warSave(){try{localStorage.setItem(WAR_KEY,JSON.stringify(war));}catch(e){}}
+function warSave(){if(testSession)return;try{localStorage.setItem(WAR_KEY,JSON.stringify(war));}catch(e){}}
 function facBaseOfSeed(s){
  if(s.i===FAC_HOME.i&&s.j===FAC_HOME.j)return 0;
  const r=hsh(s.i,s.j,803);return r<.26?0:r<.5?1:r<.77?2:3;
@@ -3793,7 +3793,7 @@ function addRep(fid,d,why){
  else if(repWord(before)!==repWord(career.rep[fid]))toast(F.name+': '+repWord(career.rep[fid]),3500);
 }
 // award experience (and the same amount of mastery for the vehicle in use). opts.rep = [[fid, amount], ...]; opts.quiet skips the feed line
-function award(xp,why,opts){
+function award(xp,why,opts){if(testSession)return;
  opts=opts||{};
  if(xp>0&&typeof docOn==='function')xp*=salvMul('xp');
  if(xp>0&&MMO){xp=mmoXpMul(xp);mmoContrib(xp);}
@@ -4195,7 +4195,8 @@ const game={state:'loading',fuel:1,hull:1,kills:0,score:0,wp:null,dock:null,serv
 const ui=document.getElementById('ui');
 const $=id=>document.getElementById(id);
 const MEMSTORE=new Map();   // v3.5 inside a sandboxed embed (Google Sites) the browser may refuse storage: keep it in memory for the visit instead
-const store={get(k){try{const v=localStorage.getItem(k);return v===null&&MEMSTORE.has(k)?MEMSTORE.get(k):v;}catch(e){return MEMSTORE.has(k)?MEMSTORE.get(k):null;}},set(k,v){MEMSTORE.set(k,v);try{localStorage.setItem(k,v);}catch(e){}}};
+var testSession=false;
+const store={get(k){try{const v=localStorage.getItem(k);return v===null&&MEMSTORE.has(k)?MEMSTORE.get(k):v;}catch(e){return MEMSTORE.has(k)?MEMSTORE.get(k):null;}},set(k,v){if(testSession)return;MEMSTORE.set(k,v);try{localStorage.setItem(k,v);}catch(e){}}};
 // player options (settings screen); anything missing from an older save falls back to the default
 const OPTS_KEY='bored.iron-tide.opts',OPTS_DEF={fov:1,sens:1,invert:false,follow:true,life:true,cycle:true,sea:null,wx:'auto',
  sharp:.6,look:'vivid',haze:'clear',res:'auto',terr:true,buoys:true,banners:true,
@@ -4390,7 +4391,7 @@ ui.innerHTML=`
 const SCREENS=['menu','pause','settings','port','garage'];
 function showScreen(name){for(const s of SCREENS)$(s).classList.toggle('on',s===name);}
 let settingsFrom='menu';
-function setState(s){
+function setState(s){if(s==='menu'&&testSession){endTestDrive();return;}
  if(s==='playing'&&game.state!=='playing'&&game.state!=='paused'&&typeof escSortie!=='undefined')escSortie++;   // v4.6 a new sortie: your group forms up
  game.state=s;
  if(s!=='loading'&&loadEl)loadEl.style.display='none';
@@ -4410,7 +4411,7 @@ function lockPointer(){if(!locked&&!NOLOCK&&canvas.requestPointerLock){try{const
 
 // ---- saving ----
 const hasSave=()=>!!store.get(SAVE_KEY);
-function saveGame(){
+function saveGame(){if(testSession)return;
  if(!player)return;
  store.set(SAVE_KEY,JSON.stringify({x:player.x,z:player.z,hd:player.hd,fuel:game.fuel,hull:game.hull,kills:game.kills,score:game.score,y:player.y,v:player.v,gnd:!!player.gnd,thr:helm.throttle,tod,wp:game.wp,code:vehicle?specCode(vehicle):null,node:vehicle&&vehicle.node||null,wx:wx.kind,auto:wx.auto,t:Date.now()}));
 }
@@ -4443,12 +4444,12 @@ function resetShip(){
  if(VS.type==='tank')groundPose(player,1);
  if(VS.type==='plane'){player.y=groundY(player.x,player.z)+VS.gearH;player.v=0;player.gnd=true;helm.throttle=0;planeAim.init=null;}   // a new sortie starts on the runway, engines idling
 }
-function beginPlay(){
+function beginPlay(){if(testSession&&TEST&&TEST.remaining===null){TEST.remaining=120;TEST.last=performance.now();}
  orbit.yaw=player.hd-Math.PI/2;orbit.pitch=VS.type==='ship'?.1:.2;orbit.dist=VS.camDist;orbit.idle=9;
  setState('playing');lockPointer();
 }
 function newVoyage(){
- resetShip();ride=null;if(pendingDeploy){deployAt(pendingDeploy);pendingDeploy=null;}tod=.34;beginPlay();if(!tutMaybeStart()&&!(boot&&!boot.done))setTimeout(ladBrief,2500);
+ resetShip();ride=null;if(pendingDeploy){deployAt(pendingDeploy);pendingDeploy=null;}tod=.34;beginPlay();if(!testSession&&!tutMaybeStart()&&!(boot&&!boot.done))setTimeout(ladBrief,2500);
  toast({ship:'W / S set the engine order, A / D steer. LMB main guns, RMB close-in guns, Q missiles, E torpedoes (whatever you have fitted). Look for the base lights and press F to dock.',tank:'W / S drive, A / D steer. LMB cannon, RMB machine gun, Q missile, E rockets. Water, buildings and steep slopes block the way.',plane:'You are on the runway. Hold W for full power, keep the ring level, then lift it above the horizon once the speed passes the stall speed to take off. The camera follows the ring. LMB guns, RMB rockets, Q missile, E bomb. F near a base to land.'}[VS.type],7000);
 }
 function continueVoyage(){
@@ -4539,8 +4540,8 @@ function garageCameraPan(){
  cam.x-=r[0]*off;cam.z-=r[2]*off;
 }
 function deployFromGarage(){
- if(!ladTypeOk(garage.type))garageType('ship');
- const fx=ladFix(garageSpec());garage.specs[garage.type]=fx.spec;if(fx.changed)toast('Locked parts were swapped for what this step allows.',4200);
+ if(!testSession&&!ladTypeOk(garage.type))garageType('ship');
+ if(!testSession){const fx=ladFix(garageSpec());garage.specs[garage.type]=fx.spec;if(fx.changed)toast('Locked parts were swapped for what this step allows.',4200);}
  const spec=garageSpec();setVehicle(spec);
  if(garage.from==='port'){
   const p=garage.port,b=berthFor(p,spec.type);
@@ -4825,7 +4826,7 @@ $('p-set').onclick=()=>{settingsFrom='pause';showScreen('settings');};
 $('p-tow').onclick=()=>{setState('playing');callTug();};
 $('p-quit').onclick=()=>{saveGame();setState('menu');};
 let delArm=0;
-$('p-del').onclick=async()=>{
+$('p-del').onclick=async()=>{if(testSession)return;
  const b=$('p-del');
  if(!delArm){delArm=1;b.textContent='CLICK AGAIN TO DELETE THIS PILOT';setTimeout(()=>{delArm=0;if($('p-del'))$('p-del').textContent='DELETE THIS PILOT';},4000);return;}
  delArm=0;b.disabled=true;b.textContent='DELETING…';
@@ -4999,7 +5000,7 @@ async function boredReconcile(){
  if(bored.at<=note.at){await boredDownload('Your other device played since: here\'s that pilot.');return;}
  boredAsk(row);
 }
-async function boredPush(force,leaving){
+async function boredPush(force,leaving){if(testSession)return;
  if(!BORED||!bored.acct||bored.state!=='ready'||bored.ask||bored.conflict||bored.foreign)return;
  if(bored.busy){bored.again=true;return;}
  const acct=bored.acct,state=boredTouch();
@@ -5221,7 +5222,7 @@ $('su-go').onclick=()=>{
 };
 // ---- the cloud: account-linked card and save ----
 const cloudSnapshot=()=>({career:store.get(CAREER_KEY)||'',ladder:store.get(LADDER_KEY)||'',war:store.get(WAR_KEY)||'',profile:store.get(PROFILE_KEY)||'',salvage:store.get('bored.iron-tide.salvage')||''});
-async function cloudPush(force){
+async function cloudPush(force){if(testSession)return;
  if(BORED){if(profile)await boredPush(force);return;}
  if(cloud.server){if(!profile||cloud.busy)return;cloud.busy=true;try{careerSave();ladSave();await serverPush(force);}catch(e){}cloud.busy=false;return;}
  if(!cloud.ok||cloud.ro||!profile||cloud.busy)return;
@@ -5526,7 +5527,7 @@ addEventListener('keydown',e=>{
  else if(e.code==='Enter'&&TUT[tut.i].read)tutNext();
 });
 // a new pilot's first voyage is a training sortie
-function tutMaybeStart(){
+function tutMaybeStart(){if(boot&&!boot.done)return false;
  if(tutWanted||(profile&&!profile.tutorialDone)){tutWanted=false;if(VS&&VS.type==='ship'){setTimeout(tutStart,1200);return true;}}
  tutWanted=false;return false;
 }
@@ -7334,7 +7335,7 @@ function structHit(cx,cz,hd,hl,hw,y0,y1,crush){
 const CRUSH_KEY='bored.iron-tide.crush';
 const crushed=(()=>{try{return new Set(JSON.parse(localStorage.getItem(CRUSH_KEY))||[]);}catch(e){return new Set();}})();
 let crushSaveT=0;
-function crushSave(){try{localStorage.setItem(CRUSH_KEY,JSON.stringify([...crushed].slice(-3000)));}catch(e){}}
+function crushSave(){if(testSession)return;try{localStorage.setItem(CRUSH_KEY,JSON.stringify([...crushed].slice(-3000)));}catch(e){}}
 function crushable(o,k){const h=o[k+3]-o[k+2],a=o[k+4]*2,b=o[k+5]*2;return h<=9.5&&((a*b<=260&&Math.max(a,b)<=26)||(Math.min(a,b)<=1.6&&h<=4.6));}
 // hide every instance that sits inside obstacle i's footprint (the walls, roof and chimney of a house all go together)
 function hideInObstacle(S,i,upload){
@@ -9470,7 +9471,7 @@ function cwUnpack(d){
   g.m=+q[1]||0;g.v=q[2]|0;g.x0=q[3];g.z0=q[4];g.x1=q[5];g.z1=q[6];g.t0=d.t+q[7]*1000;g.until=d.t+q[8]*1000;g.key=q[9]||'';g.ln=q[10]||0;g.home=[q[11],q[12]];g.spd=CW_SPD[g.ty];g.pe=q[13]?q[13].split('|'):null;g._plk=null;}
  return true;
 }
-function cwSave(t){try{localStorage.setItem(CW_KEY,JSON.stringify(cwPack(t)));}catch(e){}}
+function cwSave(t){if(testSession)return;try{localStorage.setItem(CW_KEY,JSON.stringify(cwPack(t)));}catch(e){}}
 function cwLoad(t){
  let d=null;try{d=JSON.parse(localStorage.getItem(CW_KEY));}catch(e){}
  if(!d||!d.t||t-d.t>7*864e5||!cwUnpack(d))return false;
@@ -15835,7 +15836,7 @@ function openDeploy(from){
  for(const b of $('dp-list').querySelectorAll('[data-dp]'))b.onclick=()=>chooseDeploy(L[+b.dataset.dp]);
  showScreen('deploy');if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();
 }
-$('dp-back').onclick=()=>{if(hgReturn){const f=hgReturn;hgReturn=null;showScreen(f==='play'?null:'menu');openHangar(f);return;}if(deployFrom==='garage')showScreen('garage');else if(deployFrom==='port')showScreen('port');else if(deployFrom==='pause')showScreen('pause');else showScreen('menu');};
+$('dp-back').onclick=()=>{if(testSession){endTestDrive();return;}if(hgReturn){const f=hgReturn;hgReturn=null;showScreen(f==='play'?null:'menu');openHangar(f);return;}if(deployFrom==='garage')showScreen('garage');else if(deployFrom==='port')showScreen('port');else if(deployFrom==='pause')showScreen('pause');else showScreen('menu');};
 function chooseDeploy(D){
  pendingDeploy=D.kind==='home'?null:D;hgReturn=null;
  if(deployFrom==='port'){game.port=null;}
@@ -16621,11 +16622,12 @@ let hgTT=1;
 let TEST=null;
 const testEl=document.createElement('div');testEl.className='panel';testEl.style.cssText='position:absolute;right:14px;top:180px;display:none;padding:7px 12px;font-size:12px;letter-spacing:.14em;border-left:3px solid #ffd36b;pointer-events:none';
 document.getElementById('ui').append(testEl);
-setInterval(()=>{if(!TEST){testEl.style.display='none';return;}const left=Math.max(0,TEST.until-performance.now())/1000;
- if(game.state==='playing'){testEl.style.display='block';testEl.innerHTML=`<b style="color:#ffd36b">TEST DRIVE</b> &nbsp;${NODE.get(TEST.id).name} &nbsp;${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`;}
- if(left<=0){TEST=null;testEl.style.display='none';const S=salvLoad();S.cargo=0;salvSave();
-  for(const t of ['ship','tank','plane']){const id=S.pick[DOM_OF[t]];garage.specs[t]=id&&NODE.has(id)&&nodeOwned(id)?nodeSpec(NODE.get(id)):null;}
-  if(game.state==='playing'||game.state==='paused')setState('menu');toast('Test drive over - unlock it in the hangar to keep it',5000);}},500);
+function endTestDrive(){if(testSession)location.reload();}
+setInterval(()=>{if(!TEST||TEST.remaining===null){testEl.style.display='none';return;}const now=performance.now();
+ if(game.state==='playing'||game.state==='docking'||game.state==='docked')TEST.remaining-=Math.min(1,(now-TEST.last)/1000);
+ TEST.last=now;const left=Math.max(0,Math.ceil(TEST.remaining));testEl.style.display=game.state==='playing'?'block':'none';
+ testEl.textContent='TEST DRIVE · '+NODE.get(TEST.id).name+' · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+ if(left<=0)endTestDrive();},250);
 const nodeCost=n=>n.tt2?TT2_COST[n.t-1]:TIER_COST[n.t-1];
 const nodePaid=n=>n.tt2&&n.t>1?'tech':'bank';
 const nodeCur=n=>nodePaid(n)==='tech'?'&#9881; ':'&#9670; ';
@@ -16679,7 +16681,7 @@ function renderHangar(){
  const go=$('hg-go');if(go)go.onclick=()=>{S.pick[d]=sel.id;salvSave();const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   if(hgFrom==='port'&&game.port){garage.from='port';garage.port=game.port;closeHangar();deployFromGarage();return;}   // v3.7 at a dock: swap to it right here
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();};
- const tst=$('hg-test');if(tst)tst.onclick=()=>{TEST={until:performance.now()+120000,id:sel.id};const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
+ const tst=$('hg-test');if(tst)tst.onclick=()=>{if(MMO.on||testSession){toast('Test drives are available in the local campaign only.');return;}if(hgFrom==='play')saveGame();careerSave();ladSave();salvSave();warSave();TEST={remaining:null,last:0,id:sel.id};testSession=true;salvLoad().cargo=0;const spec=nodeSpec(sel);garage.specs[sel.type]=spec;garage.type=sel.type;
   garage.from='menu';hgReturn=hgFrom;closeHangar();deployFromGarage();toast('TEST DRIVE: '+sel.name+' for 2 minutes - nothing earned is kept',4500);};
  const toCust=n=>{S.pick[d]=n.id;salvSave();garage.specs[n.type]=nodeSpec(n);if(hgFrom==='port'&&game.port){closeHangar();openGarage('port');garageType(n.type);return;}const fromPlay=hgFrom==='play';closeHangar();if(fromPlay&&game.state==='paused')setState('menu');openGarage('menu');garageType(n.type);};
  const ga=$('hg-gar');if(ga)ga.onclick=()=>toCust(sel);
@@ -16863,7 +16865,7 @@ if(boot&&!boot.done&&boot.v!==37){const old=['break','fill','upgrade','bank'][bo
 addEventListener('keydown',e=>{if(e.code==='Enter'&&boot&&!boot.done&&game.state==='playing'&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))){const st=BOOT_STEPS[boot.step];if(st&&st.read)bootEv(st.id);}});
 {const st=document.createElement('style');st.textContent='#bootcard .bk{display:inline;font-weight:800;color:#f2b84b}#t6ab{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:none;z-index:6;padding:7px 14px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.16em;color:#9aa3a0;background:rgba(10,14,18,.72);border:1px solid rgba(255,255,255,.15);border-radius:4px;pointer-events:none;text-align:center}#t6ab small{display:block;font-size:10px;opacity:.8}#t6ab.rdy{color:#f2b84b;border-color:#f2b84b}#t6ab.act{color:#7be08f;border-color:#7be08f}';document.head.appendChild(st);const d=document.createElement('div');d.id='t6ab';document.body.appendChild(d);}
 const bootEl=document.createElement('div');bootEl.id='bootcard';ui.appendChild(bootEl);let bootKey='';
-function bootTick(){
+function bootTick(){if(testSession)return;
  ui.classList.toggle('bootmode',!!(boot&&!boot.done));
  if(!boot||boot.done||game.state!=='playing'){if(bootKey){bootKey='';bootEl.classList.remove('on');}return;}
  const S=salvLoad(),st=BOOT_STEPS[boot.step];
