@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1271,
+  "count": 1272,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9ae44628","date":"2026-12-01","author":"Codebuff","subject":"fix(puzzle-box): a picker wheel laid over the stage, so a puzzle keeps the frame"},
   {"sha":"df7fc4f6","date":"2026-12-01","author":"Codebuff","subject":"fix(pulse-runner): score the best percent of every level, 100 a level"},
   {"sha":"b74c9a4c","date":"2026-12-01","author":"bassdrum4","subject":"Add Game Boy: bring your own cartridge"},
   {"sha":"38d7d10a","date":"2026-12-01","author":"Codebuff","subject":"Civ Lite: peace treaties, an industrial era and an Enormous map; a card web for the Puzzle Drawer; steadier arena camera"},
