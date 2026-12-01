@@ -704,7 +704,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     return s;
   }
   // One unlocked choice: a tile of one size, the whole tile the button. Equipped is filled in, with a check.
-  function tile({ art, name, on, onPick, action = 'Equip', label }) {
+  // (Named pickTile, not tile: the Home page's game tiles are drawn by tile(slug, p) in this same scope.)
+  function pickTile({ art, name, on, onPick, action = 'Equip', label }) {
     const b = el('button', 'pc-tile-pick' + (on ? ' on' : ''));
     b.type = 'button';
     b.setAttribute('aria-pressed', String(!!on));
@@ -862,20 +863,20 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const titleOn = p.equipped.title || '';
     const titleHas = items.titles.filter(t => t.have), hatHas = items.hats.filter(h => h.have);
     const titles = lockerSection('titles', 'Titles', 'Shows on your trainer card.', tileRow(
-      tile({ art: titleArt(true), name: 'No title', on: !titleOn || !titleHas.some(t => t.id === titleOn), onPick: () => commit(equip(readWallet(), 'title', '')) }),
-      ...titleHas.map(t => tile({ art: titleArt(true), name: t.name, on: titleOn === t.id, onPick: () => commit(equip(readWallet(), 'title', t.id)) })),
+      pickTile({ art: titleArt(true), name: 'No title', on: !titleOn || !titleHas.some(t => t.id === titleOn), onPick: () => commit(equip(readWallet(), 'title', '')) }),
+      ...titleHas.map(t => pickTile({ art: titleArt(true), name: t.name, on: titleOn === t.id, onPick: () => commit(equip(readWallet(), 'title', t.id)) })),
       lockedChip(items.titles.filter(t => !t.have))));
     const hatOn = p.equipped.hat || '';
     const hats = lockerSection('hats', 'Hats', 'Worn by your buddy, here and beside your name.', tileRow(
-      tile({ art: hatArt(true), name: 'No hat', on: !hatOn || !hatHas.some(h => h.id === hatOn), onPick: () => commit(equip(readWallet(), 'hat', '')) }),
-      ...hatHas.map(h => tile({ art: hatArt(true), name: h.name, on: hatOn === h.id, onPick: () => commit(equip(readWallet(), 'hat', h.id)) })),
+      pickTile({ art: hatArt(true), name: 'No hat', on: !hatOn || !hatHas.some(h => h.id === hatOn), onPick: () => commit(equip(readWallet(), 'hat', '')) }),
+      ...hatHas.map(h => pickTile({ art: hatArt(true), name: h.name, on: hatOn === h.id, onPick: () => commit(equip(readWallet(), 'hat', h.id)) })),
       lockedChip(items.hats.filter(h => !h.have))));
     const noteOn = noteSkinOf(p);
     const notes = lockerSection('notes', 'Note skins', 'The notes you hit in Relic Song.', tileRow(
-      ...items.notes.filter(s => s.have).map(s => tile({ art: noteArt(s.id), name: s.name, on: noteOn === s.id, onPick: () => commit(equip(readWallet(), 'note', s.id)) })),
+      ...items.notes.filter(s => s.have).map(s => pickTile({ art: noteArt(s.id), name: s.name, on: noteOn === s.id, onPick: () => commit(equip(readWallet(), 'note', s.id)) })),
       lockedChip(items.notes.filter(s => !s.have))));
     const looks = lockerSection('looks', 'Other looks', 'Poké Idle\'s special editions. They\'re worn in Poké Idle\'s box, so switch them there.', tileRow(
-      ...items.looks.filter(l => l.have).map(l => tile({ art: lookArt(l), name: l.name, on: false, action: 'In Poké Idle ›', label: 'Open Poké Idle to wear ' + l.name, onPick: e => openGame('poke-idle', null, e.currentTarget) })),
+      ...items.looks.filter(l => l.have).map(l => pickTile({ art: lookArt(l), name: l.name, on: false, action: 'In Poké Idle ›', label: 'Open Poké Idle to wear ' + l.name, onPick: e => openGame('poke-idle', null, e.currentTarget) })),
       lockedChip(items.looks.filter(l => !l.have))));
     const cosmetics = el('div', 'pc-locker-grid');
     cosmetics.append(titles, hats, notes, looks);
