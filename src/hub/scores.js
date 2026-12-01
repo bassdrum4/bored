@@ -138,14 +138,14 @@ export const HIGH_SCORE_GAMES = [
     key: 'bored.high.water-sort-levels-v2',
     note: 'Levels sorted in total'
   }),
-  // The map is 48 x 32, so cells separate two runs that round to the same
-  // percentage. Only a finished run posts, like Air Hockey.
+  // Normalize the 96 x 64 arena to the original 1536-point territory scale.
+  // Only a finished run posts, like Air Hockey.
   highScore("paper-io", "Ink Claim", "cells", {
     metric: "cells", min: 1, max: 1536,
     when: snapshot => snapshot.finished === true,
     key: 'bored.high.paper-io-cells-v1',
-    format: value => Math.round(value) + ' cells · ' + (value / 15.36).toFixed(1) + '%',
-    note: 'Cells of paper claimed in a finished run'
+    format: value => (value / 15.36).toFixed(1) + '%',
+    note: 'Peak territory share in a finished run'
   }),
   // The drawer keeps a count of every puzzle solved, so closing it does not
   // throw the score away.
