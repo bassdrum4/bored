@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1281,
+  "count": 1282,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"86385eae","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: four distinct starting potato varieties","pr":474},
   {"sha":"41094dd5","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: integrate approved character sprite sheet","pr":473},
   {"sha":"424f7545","date":"2026-12-01","author":"Daniel Lowe","subject":"Describe Supporter badge without a donation duration"},
   {"sha":"74bb5ed8","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: rename, illustrated items and automatic bulk rewards","pr":472},
