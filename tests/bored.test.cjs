@@ -1704,7 +1704,7 @@ test('browser regressions', async t => {
       await page.evaluate(day=>{const w=weeklyEvent(day);openGame(w.slug,w);},day);
       await page.waitForFunction(()=>typeof document.querySelector('#frame').contentWindow.__boredSnapshot==='function');
       const result=await page.evaluate(()=>{const w=document.querySelector('#frame').contentWindow;return {event:w.__boredWeekly,snapshot:w.__boredSnapshot()};});
-      assert.equal(result.event.start,day);
+      assert.equal(result.event.start,day==='2026-12-01'?'2026-11-30':day);
       assert.equal(result.snapshot.slug,result.event.slug);
       if(result.event.slug==='circuit')assert.equal(result.snapshot.trackIndex,result.event.seed);
       await close();

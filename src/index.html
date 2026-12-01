@@ -127,10 +127,11 @@ try {
       <h2 id="weekly-heading">The Weekly</h2><p id="weekly-goal"></p><p id="weekly-summary" aria-live="polite"></p>
     </div>
     <div class="weekly-actions"><button id="weekly-play" class="action primary-action" type="button" disabled>Play challenge &#8594;</button></div>
-    <details id="weekly-details"><summary>Leaderboard &amp; history</summary><div class="weekly-detail-content">
-      <label for="weekly-history">Event</label> <select id="weekly-history"></select>
-      <p id="weekly-count"></p><p id="weekly-personal" role="status"></p><ol id="weekly-board" style="list-style:none;padding:0"></ol>
-    </div></details>
+    <div id="weekly-rankings" aria-labelledby="weekly-rankings-heading">
+      <div class="weekly-board-heading"><h3 id="weekly-rankings-heading">Leaderboard</h3><span id="weekly-count"></span></div>
+      <ol id="weekly-board" aria-label="Weekly rankings"></ol>
+      <p id="weekly-personal" role="status"></p>
+    </div>
   </section>
   <section id="library" aria-labelledby="library-heading" tabindex="-1">
     <div class="section-heading"><div><h2 id="library-heading">All Games<span class="wordmark-dot">.</span></h2></div><div class="section-links"><span id="game-finder"><button id="game-finder-open" class="text-button" type="button" aria-haspopup="dialog" aria-controls="game-finder-dialog">Help me choose &#8599;</button></span></div></div>

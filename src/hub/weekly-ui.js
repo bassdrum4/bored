@@ -17,12 +17,13 @@ export function createWeekly({previewFor,openGame}) {
   $('weekly-count').textContent=rows?(rows.length?rows[0].participants+' participants':'No entries yet'):'Leaderboard unavailable';
   if(w.id===weeklyEvent()?.id)$('weekly-summary').textContent=rows?(rows.length?rows[0].participants+' competing'+(mine?' · You #'+mine.rank:''):'Be the first to enter'):'Leaderboard unavailable';
   if(!rows){list.textContent='Try again shortly.';return;}
+  if(!rows.length){list.textContent='No scores yet. Be the first.';return;}
   for(const row of rows){
    const li=document.createElement('li'), name=document.createElement('span'), score=document.createElement('strong');
    name.textContent=row.handle;name.dataset.boredHandle=row.handle;addMedal(name,row.handle);
    score.textContent=weeklyFormat(w,Number(row.value));
    li.append(document.createTextNode('#'+row.rank+' '),name,score);list.append(li);
-   if(w.end<=weeklyDate()&&row.rank<=3)li.dataset.podium=String(row.rank);
+   if(row.rank<=3)li.dataset.podium=String(row.rank);
   }
   if(w.end<=weeklyDate()&&rows.length)$('weekly-count').textContent+=' · Champion: '+rows[0].handle;
  }
@@ -43,23 +44,21 @@ export function createWeekly({previewFor,openGame}) {
  function render(){
   const date=weeklyDate(),w=weeklyEvent(date);
   const next=WEEKS.find(x=>x.start>date);
-  const choice=$('weekly-history'),shown=w||next;
+  const shown=w||next;
   $('weekly-state').textContent=w?'Ends '+new Date(w.end+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'})+' at midnight':next?'Starts '+next.start:'Season complete';
   $('weekly-heading').textContent=shown?shown.title:'The Weekly';
   $('weekly-goal').textContent=shown?shown.goal:'More events coming soon.';
   $('weekly-play').disabled=!w;
   if(shown&&$('weekly-preview').dataset.slug!==shown.slug){$('weekly-preview').replaceChildren(previewFor(shown.slug));$('weekly-preview').dataset.slug=shown.slug;}
-  const history=WEEKS.filter(x=>x.start<=date);
-  const old=choice.value;
-  choice.replaceChildren(...history.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.title+' · '+x.start;return o;}));
-  choice.value=history.some(x=>x.id===old)?old:(w||history.at(-1))?.id||'';
-  if(w&&selected!==w.id&&(!selected||old===selected&&WEEKS.find(x=>x.id===selected)?.end===w.start))choice.value=w.id;
-  selected=choice.value;
-  const board=WEEKS.find(x=>x.id===selected);
-  if(board)void load(board);else{$('weekly-board').replaceChildren();$('weekly-personal').textContent='';$('weekly-count').textContent='';$('weekly-summary').textContent='';}
+  if(selected!==w?.id){
+   selected=w?.id||'';generation++;
+   $('weekly-board').textContent=w?'Loading rankings…':'';
+   $('weekly-personal').textContent='';$('weekly-count').textContent='';$('weekly-summary').textContent='';
+  }
+  $('weekly-rankings').hidden=!w;
+  if(w)void load(w);
   if(w&&hasIdentity()&&Number.isInteger(local(w)))void send(w,local(w));
  }
- $('weekly-history').onchange=()=>{selected=$('weekly-history').value;const w=WEEKS.find(x=>x.id===selected);if(w)void load(w,true);};
  $('weekly-play').onclick=()=>{const w=weeklyEvent();if(w)openGame(w.slug,w,$('weekly-play'));};
  async function send(w,v){
   const id=getSession()?.user?.id;

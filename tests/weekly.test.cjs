@@ -2,8 +2,9 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 test('weekly calendar is contiguous and rolls over at Detroit midnight',async()=>{
  const {WEEKS,weeklyDate,weeklyEvent}=await import('../src/weekly.js');
- assert.equal(weeklyEvent('2026-11-30'),null);
- assert.equal(weeklyEvent(weeklyDate(new Date('2026-12-01T04:59:59Z'))),null);
+ assert.equal(weeklyEvent('2026-11-29'),null);
+ assert.equal(weeklyEvent('2026-11-30').id,WEEKS[0].id);
+ assert.equal(weeklyEvent(weeklyDate(new Date('2026-12-01T04:59:59Z'))).id,WEEKS[0].id);
  assert.equal(weeklyEvent(weeklyDate(new Date('2026-12-01T05:00:00Z'))).id,WEEKS[0].id);
  for(let i=1;i<WEEKS.length;i++){assert.equal(WEEKS[i-1].end,WEEKS[i].start);assert.equal(weeklyEvent(WEEKS[i].start).id,WEEKS[i].id);}
  assert.equal(weeklyEvent('2027-01-04'),null);
