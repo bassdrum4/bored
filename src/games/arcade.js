@@ -13,9 +13,9 @@ function arcadeGame(kind) {
   function write(key, value) {
     try { if (!inMatch()) localStorage.setItem('bored.best.' + key, String(value)); } catch (error) { /* storage blocked */ }
   }
-  const shuffle = list => {
+  const shuffle = (list, random = Math.random) => {
     for (let i = list.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(random() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
     return list;
@@ -87,7 +87,7 @@ function arcadeGame(kind) {
       }
       if (score > best) { best = score; write(kind, best); }
       stats.textContent = 'Score ' + score + ' / Best ' + best;
-      undo.disabled = !previous;
+      undo.disabled = !previous || !!window.__boredWeekly;
       if (!canMove()) status.textContent = 'No moves left. Undo or start a new game.';
       else if (cells.includes(2048) && !won) { won = true; status.textContent = '2048! You did it. Keep going for a bigger tile.'; }
     }
@@ -131,7 +131,7 @@ function arcadeGame(kind) {
     }
     button('New game', () => { if (RESUME) RESUME.clear(); reset(); });
     const undo = button('Undo', () => {
-      if (!previous) return;
+      if (!previous || window.__boredWeekly) return;
       ({ cells, score, won } = previous); previous = null; undoUsed = true; status.textContent = 'Move undone.'; draw();
     });
     const arrows = document.createElement('div'); arrows.className = 'arrows'; $('#app').appendChild(arrows);
@@ -370,6 +370,13 @@ function arcadeGame(kind) {
     let hits = 0, shots = 0, normalHits = 0, normalShots = 0, blindHits = 0;
     let end = 0, previewEnd = 0, recallEnd = 0, timer, active = false, finished = false;
     let phase = 'ready', wave = [], nextMemoryTarget = 0, best = 0, runNormal = true;
+    let weeklyRand = null;
+    function resetWeeklyRand() {
+      if (!window.__boredWeekly) return;
+      let state = window.__boredWeekly.seed >>> 0;
+      weeklyRand = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+    }
+    const random = () => weeklyRand ? weeklyRand() : Math.random();
     window.__boredSnapshot = () => ({
       slug: kind, hits, normalHits, blindHits, finished,
       accuracy: shots ? hits / shots * 100 : 0,
@@ -390,13 +397,13 @@ function arcadeGame(kind) {
     function position() {
       const diameter = Number(size.value), gap = diameter / 2 + 8;
       target.style.width = target.style.height = diameter + 'px';
-      target.style.left = gap + Math.random() * Math.max(0, board.clientWidth - gap * 2) + 'px';
-      target.style.top = gap + Math.random() * Math.max(0, board.clientHeight - gap * 2) + 'px';
+      target.style.left = gap + random() * Math.max(0, board.clientWidth - gap * 2) + 'px';
+      target.style.top = gap + random() * Math.max(0, board.clientHeight - gap * 2) + 'px';
     }
     function hideMarkers() { for (const marker of markers) marker.hidden = true; }
     function startWave(now) {
       // One target per grid cell avoids accidental overlap on narrow phones.
-      const cells = shuffle(Array.from({ length: 9 }, (_, i) => i)).slice(0, 5);
+      const cells = shuffle(Array.from({ length: 9 }, (_, i) => i), random).slice(0, 5);
       const width = board.clientWidth || 320, height = board.clientHeight || 260;
       const margin = Math.max(20, Number(size.value) / 2 + 4);
       wave = cells.map(cell => {
@@ -427,7 +434,7 @@ function arcadeGame(kind) {
       if (finished) return;
       active = false; finished = true; phase = 'done';
       clearInterval(timer); target.hidden = true; hideMarkers();
-      size.disabled = false; start.textContent = 'Play again';
+      size.disabled = !!window.__boredWeekly; start.textContent = 'Play again';
       if (hits > best) { best = hits; write(bestKey(), best); }
       status.textContent = 'Time! ' + normalHits + ' normal + ' + blindHits +
         ' Blindfire = ' + hits + ' hits (' + (shots ? Math.round(hits / shots * 100) : 0) + '% accuracy).';
@@ -477,6 +484,7 @@ function arcadeGame(kind) {
     const start = button('Start challenge', () => {
       clearInterval(timer); hits = shots = normalHits = normalShots = blindHits = 0;
       best = read(bestKey()); active = true; finished = false; phase = 'normal';
+      resetWeeklyRand(); if(window.__boredWeekly)size.value='64';
       runNormal = size.value === '64'; end = performance.now() + 20000;
       hideMarkers(); size.disabled = true; target.hidden = false; position();
       start.textContent = 'Restart'; status.textContent = 'Round 1: hit visible targets for 20 seconds.';
@@ -490,6 +498,7 @@ function arcadeGame(kind) {
       // making a memorized pattern impossible to hit at old coordinates.
       else if (phase === 'blind-preview' || phase === 'blind-recall') startWave(performance.now());
     });
+    if(window.__boredWeekly)size.disabled=true;
     best = read(bestKey()); status.textContent = 'Ready for Normal + Blindfire.'; draw();
   }
 }

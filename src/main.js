@@ -6,8 +6,10 @@ import {
 } from './games/catalog.js';
 import { DISCOVERY, COLLECTIONS, PREVIEWS, inCollection } from './games/discovery.js';
 import { nativeHTML } from './games/arcade.js';
-import { dailyDate as defaultDailyDate, dailyChallenge, dailyCheck, dailyResultCheck, parseDailyId, dailyStreak, installDailyAdapter, seedNumber, seedCode, CHALLENGES } from './daily.js';
-import { readStored, writeStored, writeRaw, removeStored, readStoredPrefix } from './hub/store.js';
+import { dailyDate as defaultDailyDate, installDailyAdapter } from './daily.js';
+import { createWeekly } from './hub/weekly-ui.js';
+import { weeklyEvent } from './weekly.js';
+import { readStored, writeStored, writeRaw, removeStored } from './hub/store.js';
 import {
   backendReady, request, getSession, getHandle, setHandle, loadRules, scoreRules, ANON_TOKEN,
   freshSession, ensureProfile, authErrorMessage, suggestedHandle,
@@ -29,7 +31,6 @@ import { createMagmaBridge } from './hub/magma.js';
 import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
 import { tradesBridge } from './hub/trades.js';
-import { submitDailyResult } from './hub/daily-sync.js';
 import { activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress } from './hub/player-storage.js';
 import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
@@ -197,13 +198,12 @@ let launchSelector = '';
 // The element that opened the current game, kept as a node so a control built
 // on the fly (a leaderboard row's Play button) still takes focus back on close.
 let launchFocus = null;
-let activeChallenge = null;
+let activeChallenge = null, activeWeeklyOwner = null;
 let hintTimer = 0;
 let focusTimer = 0;
 // Bumped whenever the frame should stop accepting a document, so a download
 // that finishes after the player moved on cannot paint over the current game.
 let loadToken = 0;
-const dailyResults = new Map();
 
 let category = 'All';
 let visibleGames = [];
@@ -368,7 +368,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     const shelf = from.closest?.('#favorite-list, #recent-list, #grid');
     launchSelector = shelf ? '#' + shelf.id + ' [data-slug="' + slug + '"]' : from.id ? '#' + from.id : '';
   }
-  if (activeSlug) { pollDaily(); captureBest({ leaving: true }); try { gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch {} }
+  if (activeSlug) { pollWeekly(); captureBest({ leaving: true }); try { gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch {} }
   $('#duel-finish').hidden = true;
   const previousTogether = activeTogether;
   activeTogether = multiplayer;
@@ -383,6 +383,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   analytics.end('switch');
   closeMenu();
   activeChallenge = challenge;
+  activeWeeklyOwner = activePlayerId();
   const external = EXTERNS[slug];
   const adminPreview = Object.hasOwn(ADMIN_PREVIEWS, slug);
   // Admin preview content can be updated independently by a contributor.
@@ -404,11 +405,11 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     history.pushState(null, '', '#' + slug);
   }
   const from = origin || document.activeElement;
-  const launchSource = challenge ? 'daily' : from?.closest?.('#recent') ? ($('#recent').dataset.shelf === 'discover' ? 'library' : 'recent') : from?.closest?.('#leaderboard') ? 'leaderboard' : from?.id === 'random' ? 'random' : from?.closest?.('#grid, #favorites') ? 'library' : 'other';
+  const launchSource = challenge ? 'weekly' : from?.closest?.('#recent') ? ($('#recent').dataset.shelf === 'discover' ? 'library' : 'recent') : from?.closest?.('#leaderboard') ? 'leaderboard' : from?.id === 'random' ? 'random' : from?.closest?.('#grid, #favorites') ? 'library' : 'other';
   // F-14 now tracks its own genuine flight phases, actions, and mission
   // outcomes in Supabase. A second host session would double-count every
   // Bored-launched flight, so defer to the native game for this slug.
-  if (slug !== 'f-14' && !secretZero) analytics.start(slug, { source: multiplayer ? 'together' : launchSource, daily: !!challenge, external: !!external, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
+  if (slug !== 'f-14' && !secretZero) analytics.start(slug, { source: multiplayer ? 'together' : launchSource, weekly: !!challenge, external: !!external, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
   // The first time a player opens Poké Gacha, the wallet starts earning and
   // pays the capped backpay for what they had already done.
   if (slug === 'poke-gacha' && !multiplayer) {
@@ -461,7 +462,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       // A duel brings the match's own seed instead of the day's, injected before
       // the game's script reads it; adding the daily one afterwards would
       // overwrite it and let a re-deal reroll the shared board.
-      html = multiplayer?.mode === 'duel' ? html : injectSeed(html);
+      html = multiplayer?.mode === 'duel' || challenge ? html : injectSeed(html);
       if (multiplayer) html = multiplayer.document(html);
       else if (slug === 'ashcrown' || slug === 'shotgun-roulette') { activeLobby = createLobbyBridge({ frame: gameFrame, game: slug, deps: lobbyDeps }); html = activeLobby.document(html); }
       // Civ Lite and Poké Idle keep their saves in the player's account. A live or turn-by-turn match lives on the
@@ -501,10 +502,11 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup());
       head += huntFrameHead(activeHunt, token);
+      if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
         : sandboxed ? ANALYTICS_FRAME_BRIDGE + head
-        : resumeScript(slug, { online: !!multiplayer || !!activeHunt }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
+        : resumeScript(slug, { online: !!multiplayer || !!activeHunt || !!challenge }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
       const ownsEsc = OWNS_ESCAPE.has(slug);
       showHint(multiplayer
         ? multiplayer.mode === 'duel' ? 'One run on the same board · Esc sends it to the other player'
@@ -573,7 +575,7 @@ function closeGame({ force = false } = {}) {
   // A closed match stops watching its frame, so a finished run is only sent
   // while the game is still open.
   activeTogether?.stop?.();
-  pollDaily();
+  pollWeekly();
   // Leaving is not a pause: the run has ended as far as the player is concerned,
   // so a spec that accumulates keeps what it has reached.
   captureBest({ leaving: true });
@@ -614,11 +616,11 @@ function closeGame({ force = false } = {}) {
   closeTracks();
   if (activeLobby) { activeLobby.dispose(); activeLobby = null; }
   if ($('#invite-dialog')?.open) $('#invite-dialog').close();
-  const wasDaily = activeChallenge;
+  const wasWeekly = activeChallenge;
   activeChallenge = null;
   $('#challenge-progress').hidden = true;
   syncSharedScores();
-  renderDaily();
+  renderWeekly();
   // A card that was on screen when the game opened wins; a rebuilt control
   // (the leaderboard re-renders) has been replaced, so its selector is used.
   const returnTo = (launchFocus?.isConnected ? launchFocus : null) ||
@@ -627,7 +629,7 @@ function closeGame({ force = false } = {}) {
     $(`#recent-list [data-slug="${previousSlug}"]`) ||
     $(`#grid [data-slug="${previousSlug}"]`) || searchInput;
   launchFocus = null;
-  const target = wasDaily ? $('#daily-play') : returnTo;
+  const target = wasWeekly ? $('#weekly-play') : returnTo;
   target.focus();
   // Back on the hub, a guest who just set a best is offered an account while
   // the run is still something they can keep.
@@ -688,7 +690,7 @@ function syncIdleAdmin(snapshot) {
 }
 
 function captureBest({ leaving = false } = {}) {
-  if (activeHunt || activeTogether) return false;
+  if (activeHunt || activeTogether || activeChallenge) return false;
   if (!activeSlug || playerPanel.hidden) return false;
   const raw = rawGameSnapshot();
   if (activeSlug === 'poke-idle') syncIdleAdmin(raw);
@@ -796,21 +798,12 @@ async function syncSharedScores() {
 // storage, so without this a student who plays inside the Google Sites embed
 // starts from nothing everywhere else.
 
-const DAILY_PREFIX = 'bored.daily.';
-// A daily result is a few hundred bytes; a year of them is a page of JSON.
-const DAILY_LIMIT = 60;
-
 function localPlayerState() {
-  const daily = Object.entries(readStoredPrefix(DAILY_PREFIX))
-    .filter(([, result]) => result && result.id)
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .slice(0, DAILY_LIMIT);
   return {
     library: { favorites: [...favorites], recent: recentGames, favoriteEvents },
     bests: Object.fromEntries(LB_GAMES
       .map(game => [cloudScoreKey(game.id), bestValue(game)])
       .filter(([, value]) => Number.isFinite(value) && value > 0)),
-    daily: Object.fromEntries(daily),
     wallet: readWallet(),
     hunt: readHunt()
   };
@@ -865,10 +858,6 @@ function mergePlayerState(data) {
     if (key && writeRaw(key, cloud)) changed = true;
   }
 
-  for (const [id, result] of Object.entries(data.daily || {})) {
-    if (!result || result.id !== id || readStored(DAILY_PREFIX + id, null)) continue;
-    if (writeStored(DAILY_PREFIX + id, result)) changed = true;
-  }
   if (data.wallet && mergeStoredWallet(data.wallet)) renderBuddy();
   if (mergeHunt(data.hunt)) { renderArchive(); changed = true; }
   return changed;
@@ -886,11 +875,10 @@ function activateProfile() {
   cloudPendingOwner = null;
   const id = activePlayerId();
   activatePlayerStorage(id ? 'user:' + id : 'guest');
-  dailyResults.clear();
   loadLibrary();
   renderRecent();
   renderLibrary();
-  renderDaily();
+  renderWeekly();
   renderBuddy();
 }
 
@@ -1048,7 +1036,7 @@ async function flushCloudPush() {
       const merged = await pushPlayerState(localPlayerState());
       if (!merged || getSession()?.user?.id !== id) return;
       if (mergePlayerState(merged)) {
-        saveLibrary(); renderRecent(); renderLibrary(); renderDaily();
+        saveLibrary(); renderRecent(); renderLibrary(); renderWeekly();
       }
     } catch { /* Offline: the next save or login retries from durable local state. */ }
   })();
@@ -1071,27 +1059,17 @@ async function restorePlayerState() {
   try {
     const cloud = await pullPlayerState();
     if (getSession()?.user?.id !== id) return;
-    if (!cloud) { syncSavedDailyResults(); return; }
+    if (!cloud) return;
     if (mergePlayerState(cloud)) {
       saveLibrary();
       renderRecent();
       renderLibrary();
-      renderDaily();
+      renderWeekly();
     }
     requestCloudPush();
-    syncSavedDailyResults();
   } catch { /* Nothing to restore yet. */ }
 }
 
-function syncSavedDailyResults() {
-  const saved = Object.entries(readStoredPrefix(DAILY_PREFIX))
-    .filter(([id, result]) => result?.id === id)
-    .slice(-DAILY_LIMIT);
-  for (const [, result] of saved) {
-    // Keep daily play working during outages. The RPC is first-write-wins.
-    void submitDailyResult(result);
-  }
-}
 
 onScoresPosted(result => {
   const handle = getHandle();
@@ -1130,91 +1108,11 @@ onScoresPosted(result => {
   loadLeaderboard(true);
 });
 
-/* ── Daily challenge ──────────────────────────────────────────────────────── */
+/* Weekly competition */
 
-function readDaily(challenge) {
-  let result = dailyResults.get(challenge.id) || null;
-  const stored = readStored(DAILY_PREFIX + challenge.id, null);
-  if (stored) result = stored;
-  return result && dailyResultCheck(challenge.id, result).complete ? result : null;
-}
-
-function renderDaily() {
-  const challenge = dailyChallenge(challengeDate());
-  const result = readDaily(challenge);
-  $('#daily-date').textContent = challenge.date + ' · RESETS AT MIDNIGHT DETROIT TIME';
-  $('#daily-heading').textContent = ORDER.find(([slug]) => slug === challenge.slug)[1] + ' · ' + challenge.label;
-  $('#daily-goal').textContent = challenge.goal;
-  $('#daily-meta').textContent = gameMeta(challenge.slug);
-  $('#daily-state').textContent = result ? 'Completed ✓' : 'Ready to play';
-  $('#daily').classList.toggle('completed', !!result);
-  if ($('#daily-preview').dataset.slug !== challenge.slug) {
-    const preview = previewFor(challenge.slug);
-    const image = preview.querySelector('img');
-    if (image) { image.loading = 'eager'; image.fetchPriority = 'high'; }
-    $('#daily-preview').replaceChildren(preview);
-    $('#daily-preview').dataset.slug = challenge.slug;
-  }
-  $('#daily-status').textContent = result
-    ? '✓ Automatically verified. Your completed result is saved.'
-    : 'Same goal for everyone. Retry as much as you want.';
-  $('#daily-play').textContent = result ? 'Play again →' : 'Play today’s challenge →';
-  renderStreak();
-}
-
-// Days with a verified completion. Completions are stored one key each
-// (`bored.daily.<id>`), so they have to be gathered before they can be counted,
-// and each is re-checked against its own challenge so a partial or rewritten
-// entry cannot inflate the run.
-function completedDailyDates() {
-  const days = [];
-  for (const [id, result] of Object.entries(readStoredPrefix(DAILY_PREFIX))) {
-    if (!result || result.id !== id) continue;
-    // The day comes from the stored id, not from today's schedule: a new
-    // calendar version or a retuned goal is not allowed to delete a day the
-    // player already earned, which is what used to break streaks.
-    const parsed = parseDailyId(id);
-    if (!parsed || !dailyResultCheck(id, result).complete) continue;
-    days.push(parsed.date);
-  }
-  return days;
-}
-
-// One quiet line. It stays out of the way until there is something worth saying,
-// and a streak that has not started yet is not worth saying anything about.
-function renderStreak() {
-  const line = $('#daily-streak');
-  if (!line) return;
-  const { current, best } = dailyStreak(completedDailyDates(), challengeDate());
-  if (!current && !best) { line.hidden = true; line.textContent = ''; return; }
-  line.hidden = false;
-  line.textContent = current
-    ? current + '-day streak' + (best > current ? ' · best ' + best : '')
-    : 'Longest streak: ' + best + (best === 1 ? ' day' : ' days');
-}
-
-function pollDaily() {
-  if (!activeChallenge || playerPanel.hidden) return;
-  try {
-    const snapshot = snapshotFor();
-    if (!snapshot) return;
-    const check = dailyCheck(activeChallenge, snapshot);
-    let result = readDaily(activeChallenge);
-    if (check.complete && !result) {
-      analytics.event('daily_complete');
-      result = { id: activeChallenge.id, snapshot: { ...snapshot } };
-      dailyResults.set(activeChallenge.id, result);
-      writeStored(DAILY_PREFIX + activeChallenge.id, result);
-      void submitDailyResult(result);
-      requestCloudPush();
-      renderDaily();
-    }
-    const message = result
-      ? '✓ Challenge complete! ' + activeChallenge.goal
-      : activeChallenge.goal + ' · ' + check.progress;
-    if ($('#challenge-progress').textContent !== message) $('#challenge-progress').textContent = message;
-  } catch { /* Wait for the next game frame to finish loading. */ }
-}
+let weekly;
+function renderWeekly() { weekly?.render(); }
+function pollWeekly() { if (activeChallenge && !playerPanel.hidden && activeWeeklyOwner === activePlayerId()) weekly?.poll(activeChallenge,snapshotFor()); }
 
 const { renderLeaderboard, loadLeaderboard } = createLeaderboardView({
   state: uiState, openGame,
@@ -1228,7 +1126,7 @@ const { renderLeaderboard, loadLeaderboard } = createLeaderboardView({
 
 const { renderAccount, openAuthDialog, initAccount } = createAccountUI({
   state: uiState, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
-  loadLibrary, renderRecent, renderLibrary, renderDaily, renderLeaderboard, loadLeaderboard,
+  loadLibrary, renderRecent, renderLibrary, renderWeekly, renderLeaderboard, loadLeaderboard,
   syncSharedScores, restorePlayerState
 });
 
@@ -1280,10 +1178,7 @@ $('#game-feedback').onclick = () => {
   openFeedbackDialog({ slug: activeSlug, title });
 };
 $('#restart').onclick = restartGame;
-$('#daily-play').onclick = () => {
-  const challenge = dailyChallenge(challengeDate());
-  openGame(challenge.slug, challenge);
-};
+weekly = createWeekly({previewFor,openGame});
 
 menuButton.onclick = event => {
   const open = menuPanel.hidden;
@@ -1447,14 +1342,14 @@ addEventListener('keydown', event => {
   } else if (event.key === '/' && !activeSlug && !typing) { event.preventDefault(); searchInput.focus(); }
 });
 
-// A run ends in a burst of frames, so the daily check and the best-score check
+// A run ends in a burst of frames, so the weekly check and the best-score check
 // run on one steady tick instead of per frame.
 setInterval(() => {
-  pollDaily();
+  pollWeekly();
   captureBest();
 }, 250);
-addEventListener('focus', renderDaily);
-setInterval(renderDaily, 60000);
+addEventListener('focus', renderWeekly);
+setInterval(renderWeekly, 60000);
 
 // Boot paints the hub once, synchronously, from whatever is already stored.
 // These calls used to share one stack: a single bad stored value threw here and
@@ -1466,7 +1361,7 @@ function bootStep(label, run) {
 bootStep('player storage', () => activatePlayerStorage(activePlayerId() ? 'user:' + activePlayerId() : 'guest'));
 bootStep('library state', loadLibrary);
 bootStep('hunt', () => initHunt({playZero: () => openGame('game-zero'), changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
-bootStep('daily challenge', renderDaily);
+bootStep('weekly challenge', renderWeekly);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
 bootStep('buddy', renderBuddy);
@@ -1540,7 +1435,7 @@ const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('si
   onWalletChange: () => { requestCloudPush(); renderBuddy(); } });
 function startPokeAnalytics() {
   if (activeSlug) return;
-  analytics.start('poke-center', { source: document.activeElement?.closest?.('#grid, #favorites') ? 'library' : 'other', hub: true, daily: false, external: false, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
+  analytics.start('poke-center', { source: document.activeElement?.closest?.('#grid, #favorites') ? 'library' : 'other', hub: true, weekly: false, external: false, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
 }
 // Signing in or out, or coming back to the tab, can change what the Poké Center shows.
 const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
@@ -1653,9 +1548,9 @@ initPreferences({
 // The original single-file hub exposed these globals; keep them for the test
 // suite and for anyone poking at the console.
 Object.assign(window, {
-  openGame, closeGame, renderDaily, readDaily, dailyChallenge, dailyCheck,
-  CHALLENGES, ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, DISCOVERY, COLLECTIONS, PREVIEWS, LB_GAMES, HIGH_SCORE_GAMES,
+  openGame, closeGame, renderWeekly, weeklyEvent,
+  ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, DISCOVERY, COLLECTIONS, PREVIEWS, LB_GAMES, HIGH_SCORE_GAMES,
   captureHighScore: captureBest, accountStandings, boardGames, isLocalOnly, scoreRules
 });
-Object.defineProperty(window, 'currentDaily', { get: () => activeChallenge });
+Object.defineProperty(window, 'currentWeekly', { get: () => activeChallenge });
 Object.defineProperty(window, 'current', { get: () => activeSlug });
