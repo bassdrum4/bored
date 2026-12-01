@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1238,
+  "count": 1239,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,7 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"740196a9","date":"2026-11-30","author":"Daniel Lowe","subject":"Revamp scavenger hunt difficulty order without losing saves","pr":445},
   {"sha":"a4c64c06","date":"2026-11-30","author":"Daniel Lowe","subject":"Open The Weekly immediately and show rankings on the card","pr":443},
   {"sha":"0d58da1e","date":"2026-11-30","author":"Daniel Lowe","subject":"Give Ink Claim Bo avatars and fix false self-collisions","pr":441},
   {"sha":"8bacc9db","date":"2026-11-30","author":"Daniel Lowe","subject":"Replace daily challenges with curated weekly competitions","pr":439},
