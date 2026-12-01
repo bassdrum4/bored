@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1263,
+  "count": 1266,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -23,6 +23,9 @@ export const CHANGELOG = [
   {"sha":"6b5e28fa","date":"2026-11-30","author":"Daniel Lowe","subject":"Squaretato: Cartoon Chaos, expanded arena and escalating waves","pr":459},
   {"sha":"bc7c1339","date":"2026-11-30","author":"Daniel Lowe","subject":"Split Iron Tide into maintainable subsystem sources","pr":456},
   {"sha":"b0f041ba","date":"2026-11-30","author":"Daniel Lowe","subject":"Unify Pap.io engine and renderer, show live arena population","pr":458},
+  {"sha":"81c02601","date":"2026-11-30","author":"Daniel Lowe","subject":"Pause supported solo games when chat opens"},
+  {"sha":"06d598a3","date":"2026-11-30","author":"Daniel Lowe","subject":"Run shortcut tests in CI and retain one shared toast stack"},
+  {"sha":"947261ed","date":"2026-11-30","author":"Daniel Lowe","subject":"Make chat accessible in games with Ctrl+B and mention replies"},
   {"sha":"2b67ea20","date":"2026-11-30","author":"Daniel Lowe","subject":"Increase collectible badge size to match player names","pr":455},
   {"sha":"afaca6db","date":"2026-11-30","author":"Daniel Lowe","subject":"Add optimized public Pap.io arena on existing Render server","pr":454},
   {"sha":"5572d92e","date":"2026-11-30","author":"Daniel Lowe","subject":"Add collectible badges and selectable player cosmetics","pr":453},
