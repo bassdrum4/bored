@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1239,
+  "count": 1241,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,8 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"cdd22713","date":"2026-11-30","author":"Daniel Lowe","subject":"Fix Iron Tide playability and campaign safety","pr":444},
+  {"sha":"ade5e837","date":"2026-11-30","author":"Vettel Xu","subject":"Poké Center: Home's game tiles are back","pr":442},
   {"sha":"740196a9","date":"2026-11-30","author":"Daniel Lowe","subject":"Revamp scavenger hunt difficulty order without losing saves","pr":445},
   {"sha":"a4c64c06","date":"2026-11-30","author":"Daniel Lowe","subject":"Open The Weekly immediately and show rankings on the card","pr":443},
   {"sha":"0d58da1e","date":"2026-11-30","author":"Daniel Lowe","subject":"Give Ink Claim Bo avatars and fix false self-collisions","pr":441},
