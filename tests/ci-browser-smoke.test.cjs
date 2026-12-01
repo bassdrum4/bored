@@ -15,10 +15,32 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   page=await browser.newPage();watch(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width:1100,height:800});
+  await page.evaluateOnNewDocument(()=>{
+    const RealDate=Date;
+    class TestDate extends RealDate {
+      constructor(...args){super(...(args.length?args:['2026-12-01T01:30:00Z']));}
+    }
+    window.Date=TestDate;
+  });
   await page.setRequestInterception(true);
-  page.on('request',r=>r.url().startsWith(site.origin)||!/^https?:/.test(r.url())?r.continue():r.abort());
+  page.on('request',r=>{
+    if(r.url().includes('/rest/v1/rpc/weekly_board')){
+      const preflight=r.method()==='OPTIONS';
+      return r.respond({status:preflight?204:200,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'},contentType:'application/json',body:preflight?'':JSON.stringify([{rank:1,handle:'Test Racer',value:2345,participants:1}])});
+    }
+    return r.url().startsWith(site.origin)||!/^https?:/.test(r.url())?r.continue():r.abort();
+  });
   await page.goto(site.url);
   await page.waitForFunction(()=>document.querySelector('#hub-loading')?.hidden&&document.querySelectorAll('#grid .card').length>0);
+  await page.waitForFunction(()=>document.querySelector('#weekly-board')?.textContent.includes('Test Racer'));
+  assert.equal(await page.$eval('#weekly-play',b=>b.disabled),false);
+  assert.equal(await page.$eval('#weekly-rankings',el=>el.getBoundingClientRect().height>0),true);
+  assert.equal(await page.$('#weekly-history'),null);
+  await page.$eval('#weekly-play',b=>b.click());
+  await page.waitForFunction(()=>document.querySelector('#frame').contentWindow.__boredSnapshot?.().slug==='circuit');
+  assert.equal(await page.evaluate(()=>document.querySelector('#frame').contentWindow.__boredSnapshot().trackIndex),1);
+  await page.evaluate(()=>closeGame());
+  await page.waitForFunction(()=>document.querySelector('#player').hidden);
   await page.evaluate(()=>openGame('snake'));
   await page.waitForFunction(()=>!document.querySelector('#player').hidden&&document.querySelector('#frame').contentWindow.__boredSnapshot?.().slug==='snake');
   await page.evaluate(()=>closeGame());

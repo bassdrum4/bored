@@ -40,7 +40,7 @@ body[data-bored-view="settings"] #together-home,
 body[data-bored-view="together"] #together-home { display: none!important; }
 
 /* Existing old-style sections stay in the same order and occupy more width. */
-#daily { margin-top: 26px; }
+#weekly { margin-top: 26px; }
 :is(#recent,#favorites) { margin-top: 32px; }
 :is(#recent,#favorites) .shelf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #library { margin-top: 38px; border-top: 3px double var(--ink); padding-top: 24px; }
@@ -286,19 +286,19 @@ html[data-reduce-motion="true"] *::after {
 }
 
 
-/* Play-first homepage: game choices appear above this compact daily invitation. */
-#daily {
+/* Play-first homepage: game choices appear above this compact weekly invitation. */
+#weekly {
   grid-template-columns: minmax(0, 1.7fr) minmax(160px, .55fr);
   gap: 22px;
   padding: 16px 20px;
 }
-#daily .daily-kicker { margin-bottom: 5px; }
-#daily h2 { font-size: clamp(23px, 2.4vw, 29px); margin-bottom: 6px; }
-#daily-goal { font-size: 15px; line-height: 1.4; margin-bottom: 4px; }
-#daily .daily-actions { margin: 10px 0 7px; }
-#daily .primary-action { padding: 10px 14px; }
-#daily .daily-visual { max-width: 220px; justify-self: end; }
-#daily .preview-caption { display: none; }
+#weekly .weekly-kicker { margin-bottom: 5px; }
+#weekly h2 { font-size: clamp(23px, 2.4vw, 29px); margin-bottom: 6px; }
+#weekly-goal { font-size: 15px; line-height: 1.4; margin-bottom: 4px; }
+#weekly .weekly-actions { margin: 10px 0 7px; }
+#weekly .primary-action { padding: 10px 14px; }
+#weekly .weekly-visual { max-width: 220px; justify-self: end; }
+#weekly .preview-caption { display: none; }
 
 /* The picture and description carry the card; secondary game details stay quiet. */
 .grid .card .text { padding: 13px 14px; }
@@ -308,8 +308,8 @@ html[data-reduce-motion="true"] *::after {
 /* Keep desktop navigation intact. On narrow screens, move secondary pages to More. */
 #mobile-more-nav { display: none; }
 @media (max-width: 700px) {
-  #daily { grid-template-columns: minmax(0, 1fr); padding: 15px; gap: 0; }
-  #daily .daily-visual { display: none; }
+  #weekly { grid-template-columns: minmax(0, 1fr); padding: 15px; gap: 0; }
+  #weekly .weekly-visual { display: none; }
   .site-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* These three are in More on the bottom bar. The ids are spelled with the element so these
      rules outrank the flex cell rule above, which also matches them. */

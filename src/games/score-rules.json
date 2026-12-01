@@ -152,7 +152,7 @@
     "max_value": 10000000
   },
   "paper-io": {
-    "label": "Paper cells claimed in one run",
+    "label": "Peak territory share (normalized to 1536 points)",
     "better": "high",
     "max_value": 1536
   },
@@ -196,6 +196,11 @@
     "label": "Points",
     "better": "high",
     "max_value": 999
+  },
+  "pulse-runner": {
+    "label": "Endless distance",
+    "better": "high",
+    "max_value": 10000000
   },
   "puzzle-box": {
     "label": "Puzzles solved in total",

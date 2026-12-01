@@ -59,8 +59,8 @@ test('discovery keeps its controls and fits small screens', async t => {
       'first-time visitors should see four playable games, not an empty shelf');
     // Game suggestions lead, followed by the compact daily invitation and library.
     assert.ok(await page.evaluate(() =>
-      document.querySelector('#recent').offsetTop < document.querySelector('#daily').offsetTop &&
-      document.querySelector('#daily').offsetTop < document.querySelector('#library').offsetTop));
+      document.querySelector('#recent').offsetTop < document.querySelector('#weekly').offsetTop &&
+      document.querySelector('#weekly').offsetTop < document.querySelector('#library').offsetTop));
     assert.equal(await page.$eval('#leaderboard', el => el.hidden), true);
   });
 
@@ -186,7 +186,7 @@ test('discovery keeps its controls and fits small screens', async t => {
     assert.equal(await page.$eval('#sort', el => el.value), 'popular');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
     await page.click('#home-nav');
-    assert.equal(await page.$eval('#daily', el => el.hidden), false);
+    assert.equal(await page.$eval('#weekly', el => el.hidden), false);
     assert.equal(await page.$eval('#library', el => el.hidden), false);
     await page.click('#recent .section-links a[href="#library"]');
     assert.equal(new URL(page.url()).hash, '#library');

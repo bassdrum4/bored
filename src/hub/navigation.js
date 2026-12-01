@@ -15,7 +15,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     } else {
       togetherUI.close();
     }
-    for (const id of ['daily', 'game-finder', 'library']) $(id).hidden = !isHome;
+    for (const id of ['weekly', 'game-finder', 'library']) $(id).hidden = !isHome;
     $('recent').hidden = !isHome || $('recent').dataset.shelf === 'empty';
     $('favorites').hidden = !isHome || !$('favorite-list').children.length;
     $('leaderboard').hidden = next !== 'leaderboard';
@@ -85,9 +85,9 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     // The Poké Center's tabs are #poke/<tab>; the page is still poke.
     const hash = location.hash.slice(1).replace(/^poke\/[a-z]+$/, 'poke');
     if (PAGES.has(hash)) setView(hash, { scroll: hash === 'library' });
-    else if (hash === 'daily') {
+    else if (hash === 'weekly') {
       setView('home');
-      $('daily').scrollIntoView({ block: 'start' });
+      $('weekly').scrollIntoView({ block: 'start' });
     } else if (!hash) {
       // A just-closed game should return to the page the player came from.
       setView(view);

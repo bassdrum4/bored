@@ -53,7 +53,7 @@ export function summarizeEvents(events, handles = {}) {
   return { sessions: list, games, players,
     sources: groups(s => s.latest?.details?.source || 'unknown'),
     devices: groups(s => (s.latest?.details?.device || 'unknown') + (s.latest?.details?.embedded ? ' · embedded' : ' · direct')),
-    modes: groups(s => s.latest?.details?.daily ? 'Daily challenge' : 'Free play'),
+    modes: groups(s => s.latest?.details?.weekly ? 'Weekly challenge' : s.latest?.details?.daily ? 'Retired daily challenge' : 'Free play'),
     days: [...days.values()].sort((a, b) => a.id.localeCompare(b.id)),
     hours: Array.from({ length: 24 }, (_, hour) => hours.get(String(hour).padStart(2, '0')) || { id: String(hour).padStart(2, '0'), active: 0, users: new Set(), sessions: new Set() }),
     totals: { active: list.reduce((n, s) => n + s.active, 0), visible: list.reduce((n, s) => n + s.visible, 0),

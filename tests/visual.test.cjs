@@ -30,11 +30,11 @@ test('visual release captures and live F-14 embed', async t => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(shots, 'release-hub-' + width + '.png') });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.click('#daily-play');
+    await page.evaluate(() => {const w=weeklyEvent('2026-12-01');openGame(w.slug,w);});
     await page.waitForFunction(() => typeof document.querySelector('#frame').contentWindow.__boredSnapshot === 'function');
     // Let the original game's entrance animation finish before judging its contrast.
     await new Promise(resolve => setTimeout(resolve, 900));
-    await page.screenshot({ path: path.join(shots, 'release-daily-' + width + '.png') });
+    await page.screenshot({ path: path.join(shots, 'release-weekly-' + width + '.png') });
     await leave(page);
     for (const slug of ['2048', 'memory', 'connect-four', 'aim-lab']) {
       await page.evaluate(id => openGame(id), slug);

@@ -1,650 +1,343 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ink Claim</title>
 <style>
-/* Shared chassis for the ported wavde/games puzzles and board games.
-   Original games: Tejas Wavde, MIT (see CREDITS.md). Palette retuned to the
-   arcade's cream-and-ink house style; structure kept so the game code's own
-   stylesheets keep working. */
-
-:root {
-  --bg: #f5f2ea;
-  --bg-2: #efeade;
-  --panel: #fffdf7;
-  --panel-2: #f7f3e8;
-  --fg: #191713;
-  --muted: #6b6558;
-  --dim: #9a9384;
-  --border: #d8d2c4;
-  --border-hi: #b3aa96;
-  --accent: #a8471f;
-  --accent-2: #2f6b4f;
-  --danger: #a8352c;
-
-  --paper: #f7f3e8;
-  --paper-hover: #fffdf7;
-  --paper-given: #e2dbc9;
-  --paper-light: #fffdf7;
-  --card-face: #fffdf7;
-  --ink: #191713;
-  --ink-soft: #4a4438;
-  --ink-faint: #8b8272;
-  --ink-error: #a8352c;
-  --solved: #d7e5d8;
-  --rule: #d8d2c4;
-  --cell: #fffdf7;
-  --select: #f3ddc9;
-  --select-ring: #a8471f;
-
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --r-sm: 2px;
-  --r-md: 4px;
-  --tap: 40px;
-}
-
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-
-html, body {
-  margin: 0;
-  padding: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--fs-md);
-  line-height: 1.5;
-  min-height: 100dvh;
-  -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
-}
-a { color: var(--fg); text-decoration: none; }
-
-.wrap {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 14px 12px max(14px, env(safe-area-inset-bottom));
-}
-
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 12px;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.status {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  margin: 0 0 8px;
-  min-height: 1.4em;
-}
-.status strong, .status b { color: var(--fg); font-weight: 600; }
-.status .ok { color: var(--accent-2); }
-.status .hot { color: var(--accent); }
-.status .bad { color: var(--danger); }
-
-button, .btn {
-  background: var(--panel-2);
-  color: var(--fg);
-  border: 1px solid var(--border-hi);
-  border-radius: var(--r-sm);
-  padding: 7px 12px;
-  min-height: var(--tap);
-  font: inherit;
-  font-size: var(--fs-sm);
-  letter-spacing: .02em;
-  cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-}
-button:hover, .btn:hover { border-color: var(--fg); }
-button:disabled { opacity: .45; cursor: not-allowed; }
-button.ghost, .btn.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
-button.ghost:hover { color: var(--fg); border-color: var(--border-hi); }
-
-.tool-btn { display: inline-flex; align-items: center; gap: 6px; }
-.tool-btn .glyph { color: var(--dim); }
-.tool-btn:hover .glyph { color: var(--accent); }
-
-:focus { outline: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.game-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
-  padding-top: 10px;
-  margin-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.chips {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-2);
-}
-.chip {
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  padding: 5px 10px;
-  min-height: 30px;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  cursor: pointer;
-  border-radius: var(--r-sm);
-}
-.chip:hover { color: var(--fg); }
-.chip[aria-pressed="true"], .chip.active { background: var(--panel); color: var(--accent); border: 1px solid var(--border); }
-
-select {
-  font: inherit;
-  font-size: var(--fs-sm);
-  color: var(--fg);
-  background: var(--panel-2);
-  border: 1px solid var(--border-hi);
-  border-radius: var(--r-sm);
-  padding: 7px 8px;
-  min-height: var(--tap);
-}
-
-.kbd {
-  display: inline-block;
-  background: var(--bg-2);
-  border: 1px solid var(--border-hi);
-  border-radius: var(--r-sm);
-  padding: 1px 6px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.muted { color: var(--muted); }
-.banner {
-  border: 1px solid var(--accent);
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-sm);
-  margin: 10px 0;
-}
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-}
-
-@media (max-width: 560px) {
-  .wrap { padding: 10px 8px 24px; }
-  .panel { padding: 10px; }
-}
-
-</style>
-<style>
-  .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-  h1 { margin: 0; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
-  #hud { font-size: 11px; color: var(--muted); letter-spacing: .05em; }
-  #hud b { color: var(--fg); font-weight: 600; }
-  #stage { position: relative; border: 1px solid var(--border-hi); background: var(--panel);
-           touch-action: none; line-height: 0; border-radius: 3px; overflow: hidden; }
-  canvas { display: block; width: 100%; height: auto; }
-  #over { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center;
-          background: rgba(245, 242, 234, .94); font-size: 12px; color: var(--muted); }
-  #over strong { display: block; font: 600 16px/1.3 ui-monospace, monospace; color: var(--fg); letter-spacing: .04em; }
-  #over button { min-height: 34px; padding: 6px 14px; }
-  #over[hidden] { display: none; }
-  #note { margin: 6px 0 0; font-size: 11px; color: var(--muted); text-align: center; min-height: 1.3em; }
-  html, body { background: #e8edf4; font-family: system-ui, sans-serif; color: #26354a; }
-  .wrap { max-width: 1040px; padding: 12px; }
-  .panel { padding: 12px; border: 1px solid #d3dce9; border-radius: 16px; background: #f9fbff; box-shadow: 0 8px 28px #273e5d12; }
-  .bar { align-items: center; flex-wrap: wrap; gap: 6px; }
-  h1 { font: 800 18px/1.3 system-ui, sans-serif; letter-spacing: -.04em; text-transform: none; }
-  #hud { margin: 4px 0; color: #61718a; font-size: 13px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  #hud b { color: #26354a; }
-  #area { color: #a54c2a !important; font-size: 19px; }
-  #stage { border: 2px solid #c5d0de; border-radius: 12px; background: #f4f6fa; }
-  canvas { width: 100%; height: auto; aspect-ratio: 3 / 2; }
-  #over { line-height: 1.45; background: #eef3f9e8; color: #52637a; padding: 16px; }
-  #over strong { font: 800 26px/1.2 system-ui, sans-serif; color: #26354a; letter-spacing: -.035em; }
-  #over button { font: 700 15px system-ui, sans-serif; color: white; background: #a54c2a; border: none; border-radius: 10px; padding: 12px 26px; }
-  #note { font: 12px/1.5 system-ui, sans-serif; color: #61718a; }
-  #standings { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 9px; font-size: 12px; color: #42536a; }
-  #standings span { display: inline-flex; align-items: center; gap: 4px; }
-  #standings i { width: 10px; height: 10px; border-radius: 3px; background: var(--swatch); }
-  @media (max-width: 560px) { .wrap { padding: 5px; } .panel { padding: 7px; } #hud { font-size: 11px; } }
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#e2ddd1;color:#393b35;font:600 13px system-ui,sans-serif}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;top:18px;left:58px;pointer-events:none;line-height:1.1}
+#area{font-size:clamp(27px,5vw,42px);font-weight:800;letter-spacing:-.06em;color:#994b32}
+#best{display:block;margin-top:5px;font-size:12px;color:#56564e}
+#standings{position:absolute;top:18px;right:18px;min-width:104px;pointer-events:none;font-variant-numeric:tabular-nums}
+#standings div{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:12px}
+#standings i{width:9px;height:9px;border-radius:50%;flex:none}
+#standings b{margin-left:auto;font-weight:700}
+#note{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);text-align:center;color:#504e45;background:#f5f1e5c9;padding:5px 10px;border-radius:20px;pointer-events:none;white-space:nowrap;font-size:12px}
+#over{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#eee9ddc9;gap:12px;padding:20px}
+#over[hidden]{display:none}
+#over strong{font-size:clamp(28px,6vw,48px);letter-spacing:-.055em}
+#bo-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.bo-racer{position:absolute;width:var(--size);height:var(--size);left:0;top:0;transform:translate(-50%,-50%);will-change:transform;overflow:visible;filter:drop-shadow(0 1px 1px #19171328)}
+#faces{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+#faces button{background:transparent;border:2px solid transparent;border-radius:8px;padding:3px;line-height:0;cursor:pointer}
+#faces button[aria-pressed="true"]{border-color:#a75036;background:#fff8e6}
+#faces svg{width:42px;height:42px;display:block}
+#over #again{justify-self:center;border:0;border-radius:30px;background:#a75036;color:white;font:700 17px system-ui;padding:12px 38px;cursor:pointer;touch-action:manipulation}
+#over button:focus-visible{outline:3px solid #343a35;outline-offset:4px}
+@media(max-width:500px){#hud{top:12px;left:48px}#standings{top:12px;right:12px;min-width:80px}#standings div{font-size:10px}#note{font-size:10px;bottom:9px}}
 </style>
 </head>
 <body>
-<main class="wrap">
-  <div class="panel">
-    <div class="bar">
-      <h1>Ink Claim</h1>
-      <p id="hud">Area <b id="area">0%</b> · Peak cells <b id="cells">0</b> · Best <b id="best">0</b></p>
-    </div>
-    <div id="standings" aria-label="Territory standings"></div>
-    <div id="stage">
-      <canvas id="map" width="480" height="320" aria-label="Territory map"></canvas>
-      <div id="over" hidden>
-        <strong id="over-title">Run over</strong>
-        <span id="over-detail">You claimed 0% of the map.</span>
-        <button id="again" type="button">Claim again</button>
-      </div>
-    </div>
-    <p id="note">Arrows or WASD to turn. Close your loop to fill it.</p>
-  </div>
-</main>
+<canvas id="map" aria-label="Ink Claim territory arena"></canvas>
+<div id="bo-layer" aria-hidden="true"></div>
+<div id="hud"><b id="area">0%</b><span id="best">Best 0%</span></div>
+<div id="standings" aria-label="Territory standings"></div>
+<div id="note">← / → or A / D to steer · Hold to curve</div>
+<div id="over"><strong id="over-title">Ink Claim</strong><span id="over-detail">Make a loop. Keep your trail safe.</span><div id="faces" aria-label="Choose your Bo face"></div><button id="again" type="button">Play</button></div>
 <script>
-/* Ink Claim: claim paper by closing loops, and don't let anyone cross your ink.
-   Territory-trail capture is an old, unprotected mechanic (Qix, Splix); this is
-   an original implementation, no code or art from any of those games.
-   Racers move one grid cell at a time so loops and cuts stay exact, but the
-   page draws between steps: solid land and a continuous trail. */
-const W = 48, H = 32, CELL = 10, STEP = 72, PAPER = W * H;
-const ME = 1, FOE = [2, 3];
-const FILL = [null, '#f0a36d', '#71c8b2', '#9ca8ed'];
-const INK = [null, '#a54c2a', '#247b70', '#555cae'];
-const NAMES = [null, 'You', 'Mint', 'Indigo'];
-const VIEW_W = W * CELL, VIEW_H = H * CELL;
-const KEY_BEST = 'bored.ink-claim.cells-v1';
-
-const $ = selector => document.querySelector(selector);
-const canvas = $('#map');
-const context = canvas.getContext('2d');
-const readBest = () => {
-  try {
-    const value = Number(localStorage.getItem(KEY_BEST));
-    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
-  } catch { return 0; }
-};
-const writeBest = value => { try { localStorage.setItem(KEY_BEST, String(value)); } catch {} };
-
-let owner = new Int8Array(PAPER);   // closed land only; a trail is not land
-let trail = new Map();              // cell index -> racer id of the ink line on it
-let racers = [];
-let landPaths = new Map();          // racer id -> Path2D of its land, rebuilt on a claim
-let running = false;
-let finished = false;
-let peak = 0;                       // best share of the paper this run, in percent
-let peakCells = 0;                  // the same run in cells, which is what the board ranks
-let best = readBest();   // cells, the unit the board ranks
-let frameId = 0, lastTime = 0, carried = 0;
-
-const index = (x, y) => y * W + x;
-const inBounds = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-const countOwner = id => {
-  let n = 0;
-  for (let i = 0; i < owner.length; i++) if (owner[i] === id) n++;
-  return n;
-};
-
-function newRacer(id, x, y, dir, bot) {
-  return { id, x, y, prevX: x, prevY: y, dir, queued: dir, bot, active: true, line: [], anchor: null, nextTurn: 5 + Math.floor(Math.random() * 7) };
+/* Original territory-capture game. Continuous steering on a fine ownership
+   grid; the grid is invisible and its contours are softened for display. */
+const W=96,H=64,PAPER=W*H,CELL=10,STEP=72,ME=1;
+const SCORE_MAX=1536; // original leaderboard scale: equivalent share of old map
+const FOE=[2,3,4,5,6,7];
+const FILL=[null,'#e5a27d','#8db7a3','#a1a9d2','#d8b96e','#c9a0bf','#8ebac4','#c7bc9a'];
+const INK=[null,'#a75036','#477b64','#626eae','#a17b30','#94638c','#47818e','#83764f'];
+const NAMES=[null,'You','Fern','Slate','Gold','Plum','Tide','Ash'];
+const DX=[0,1,0,-1],DY=[-1,0,1,0];
+const KEY_BEST='bored.ink-claim.cells-v1';
+const $=s=>document.querySelector(s),canvas=$('#map'),ctx=canvas.getContext('2d');
+const MOODS=['bored','asleep','pleased','shrug','surprised'];
+const BO_URL=new URL(/\/games\/content\/[^/]*$/.test(new URL(document.baseURI).pathname)?'../../bo.svg':'./bo.svg',document.baseURI).href;
+const SVG_NS='http://www.w3.org/2000/svg';
+const FACE_KEY='bored.ink-claim.face';
+let chosen='bored';
+try{const saved=localStorage.getItem(FACE_KEY);if(MOODS.includes(saved))chosen=saved}catch{}
+const avatars=new Map();
+function makeFace(mood,color){
+  const svg=document.createElementNS(SVG_NS,'svg');
+  svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');
+  if(color)svg.style.setProperty('--red',color);
+  const use=document.createElementNS(SVG_NS,'use');use.setAttribute('href',BO_URL+'#'+mood);svg.appendChild(use);
+  return svg;
 }
-
-// A 3x3 patch of land to start from, so the first loop has something to close onto.
-function home(racer) {
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-    const x = racer.x + dx, y = racer.y + dy;
-    if (inBounds(x, y)) owner[index(x, y)] = racer.id;
+function renderPicker(){
+  const picker=$('#faces');picker.replaceChildren();
+  for(const mood of MOODS){
+    const b=document.createElement('button');b.type='button';b.title=mood;b.setAttribute('aria-label',mood+' Bo');b.setAttribute('aria-pressed',String(chosen===mood));
+    b.appendChild(makeFace(mood,INK[ME]));b.onclick=()=>{chosen=mood;try{localStorage.setItem(FACE_KEY,mood)}catch{};if(racers[0])racers[0].mood=mood;rebuildAvatars();renderPicker();draw(1)};
+    picker.appendChild(b);
+  }
+}
+function rebuildAvatars(){
+  $('#bo-layer').replaceChildren();avatars.clear();
+  for(const r of racers){const face=makeFace(r.mood,INK[r.id]);face.classList.add('bo-racer');$('#bo-layer').appendChild(face);avatars.set(r.id,face)}
+}
+const index=(x,y)=>y*W+x,inBounds=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const pct=n=> (100*n/PAPER).toFixed(1)+'%';
+const normalized=n=>Math.min(SCORE_MAX,Math.round(n*SCORE_MAX/PAPER));
+const readBest=()=>{try{return Math.min(SCORE_MAX,Math.max(0,Math.floor(Number(localStorage.getItem(KEY_BEST))||0)))}catch{return 0}};
+let best=readBest(),owner=new Int8Array(PAPER),trail=new Map(),racers=[],landPaths=new Map();
+let running=false,finished=false,peak=0,peakCells=0,frameId=0,lastTime=0,carried=0;
+const held=new Set(),touches=new Map();
+let camera={x:W*CELL/2,y:H*CELL/2},hudHTML='';
+const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
+function racer(id,x,y,dir,bot){
+  return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
+}
+function home(r){
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+    const x=r.x+dx,y=r.y+dy;if(inBounds(x,y)&&dx*dx+dy*dy<=5)owner[index(x,y)]=r.id;
   }
   rebuildLand();
 }
-
-function start() {
-  cancelAnimationFrame(frameId);
-  frameId = 0;
-  lastTime = 0;
-  carried = 0;
-  owner = new Int8Array(PAPER);
-  trail = new Map();
-  peak = 0;
-  peakCells = 0;
-  finished = false;
-  running = true;
-  racers = [newRacer(ME, W >> 1, H >> 1, 0, false)];
+function reset(play){
+  cancelAnimationFrame(frameId);frameId=lastTime=carried=0;
+  owner=new Int8Array(PAPER);trail=new Map();peak=peakCells=0;finished=false;running=play;
+  held.clear();touches.clear();
+  racers=[racer(ME,W>>1,H>>1,0,false)];
   home(racers[0]);
-  const starts = [[6, 6, 2], [W - 7, H - 7, 3]];
-  FOE.forEach((id, i) => {
-    const [x, y, dir] = starts[i];
-    const racer = newRacer(id, x, y, dir, true);
-    home(racer);
-    racers.push(racer);
-  });
-  $('#over').hidden = true;
-  $('#note').textContent = 'Arrows / WASD / swipe · Return to your color to claim land · Cut exposed rival trails';
-  recordPeak();
-  updateHud();
-  draw(0);
-  frameId = requestAnimationFrame(frame);
+  const starts=[[24,15,1],[71,18,2],[26,44,0],[71,46,3],[48,8,2],[48,55,0]];
+  FOE.forEach((id,i)=>{const r=racer(id,...starts[i],true);racers.push(r);home(r)});
+  camera={x:racers[0].fx*CELL,y:racers[0].fy*CELL};
+  rebuildAvatars();$('#over').hidden=play;recordPeak();updateHud();draw(1);
+  if(play)frameId=requestAnimationFrame(frame);
 }
-
-function recordPeak() {
-  const cells = countOwner(ME);
-  if (cells > peakCells) {
-    peakCells = cells;
-    peak = Math.round(cells / PAPER * 100);
-    if (peakCells > best) { best = peakCells; writeBest(best); }
+function recordPeak(){
+  const n=countOwner(ME),score=normalized(n);
+  peak=Math.max(peak,Math.round(n/PAPER*100));
+  if(score>peakCells){peakCells=score;if(score>best&&running){best=score;try{localStorage.setItem(KEY_BEST,String(best))}catch{}}}
+}
+function updateHud(){
+  const standings=racers.map(r=>({id:r.id,n:countOwner(r.id)})).sort((a,b)=>b.n-a.n||a.id-b.id);
+  $('#area').textContent=pct(countOwner(ME));
+  $('#best').textContent='Best '+(best/SCORE_MAX*100).toFixed(1)+'%';
+  const html=standings.map(({id,n})=>'<div><i style="background:'+INK[id]+'"></i>'+NAMES[id]+'<b>'+pct(n)+'</b></div>').join('');
+  if(html!==hudHTML){$('#standings').innerHTML=html;hudHTML=html}
+}
+function clearLine(r){for(const c of r.line)if(trail.get(c)===r.id)trail.delete(c);r.line=[];r.inkPoints=[];r.anchor=null}
+function die(r,reason){
+  if(r.id===ME){
+    running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
+    $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
+    $('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
   }
-}
-function updateHud() {
-  const standings = racers.map(r => ({ id: r.id, cells: countOwner(r.id) }))
-    .sort((a, b) => b.cells - a.cells || a.id - b.id);
-  $('#area').textContent = (countOwner(ME) / PAPER * 100).toFixed(1) + '%';
-  $('#cells').textContent = String(peakCells);
-  $('#best').textContent = String(best);
-  $('#standings').innerHTML = standings.map(({ id, cells }) =>
-    '<span><i style="--swatch:' + INK[id] + '"></i>' + NAMES[id] + ' ' +
-    (cells / PAPER * 100).toFixed(1) + '%</span>').join('');
-}
-
-/* ── turns ───────────────────────────────────────────────────────────────── */
-// 0 up, 1 right, 2 down, 3 left
-const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
-function turn(dir) {
-  const me = racers[0];
-  if (!running || !me) return;
-  if (dir === (me.dir + 2) % 4) return;   // no reversing into your own neck
-  me.queued = dir;
-}
-
-function die(racer, reason) {
-  if (racer.id === ME) {
-    running = false;
-    finished = true;
-    cancelAnimationFrame(frameId);
-    frameId = 0;
-    if (peakCells > best) { best = peakCells; writeBest(best); }
-    $('#over').hidden = false;
-    $('#over-title').textContent = reason || 'Run over';
-    $('#over-detail').textContent = peak + '% of the map. ' + peakCells + ' cells.';
-    updateHud();
-    draw(1);
-    return;
-  }
-  loseLand(racer);
-}
-
-// A cut or a crash costs a bot its line and its land; it comes back somewhere else.
-function loseLand(racer) {
-  clearLine(racer.id, false);
-  for (let i = 0; i < PAPER; i++) if (owner[i] === racer.id) owner[i] = 0;
-  const candidates = [];
-  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-    let free = true;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const cell = index(x + dx, y + dy);
-      if (owner[cell] || trail.has(cell)) free = false;
-    }
-    if (free && !racers.some(r => r !== racer && r.active && Math.abs(r.x - x) <= 2 && Math.abs(r.y - y) <= 2)) candidates.push([x,y]);
-  }
-  racer.active = candidates.length > 0;
-  if (racer.active) {
-    [racer.x, racer.y] = candidates[Math.floor(Math.random() * candidates.length)];
-    racer.prevX = racer.x;
-    racer.prevY = racer.y;
-    racer.dir = racer.queued = Math.floor(Math.random() * 4);
-    racer.nextTurn = 5;
-    home(racer);
-  } else rebuildLand();
-}
-function clearLine(id, redraw = true) {
-  for (const [cell, held] of [...trail]) if (held === id) trail.delete(cell);
-  const racer = racers.find(entry => entry.id === id);
-  if (racer) { racer.line = []; racer.anchor = null; }
-  if (redraw) rebuildLand();
-}
-
-/* ── the fill ────────────────────────────────────────────────────────────── */
-// Everything neutral that cannot reach the edge once the new ink is in place
-// belongs to whoever closed the loop. A flood from the border finds the rest.
-function claim(id) {
-  const blocked = new Uint8Array(PAPER);
-  for (let i = 0; i < owner.length; i++) blocked[i] = owner[i] === id ? 1 : 0;
-  for (const [cell, held] of trail) if (held === id) blocked[cell] = 1;
-  const outside = new Uint8Array(PAPER);
-  const queue = [];
-  for (let x = 0; x < W; x++) { queue.push(index(x, 0), index(x, H - 1)); }
-  for (let y = 0; y < H; y++) { queue.push(index(0, y), index(W - 1, y)); }
-  while (queue.length) {
-    const cell = queue.pop();
-    if (outside[cell] || blocked[cell]) continue;
-    outside[cell] = 1;
-    const x = cell % W, y = (cell - x) / W;
-    if (x > 0) queue.push(cell - 1);
-    if (x < W - 1) queue.push(cell + 1);
-    if (y > 0) queue.push(cell - W);
-    if (y < H - 1) queue.push(cell + W);
-  }
-  for (let i = 0; i < owner.length; i++) if (!outside[i] && owner[i] !== id) owner[i] = id;
-  rebuildLand();
-}
-
-/* ── one grid step ───────────────────────────────────────────────────────── */
-function steerBot(racer) {
-  const options = [0,1,2,3].filter(dir => {
-    if (dir === (racer.dir + 2) % 4) return false;
-    const x = racer.x + DX[dir], y = racer.y + DY[dir];
-    return inBounds(x,y) && trail.get(index(x,y)) !== racer.id;
-  });
-  if (!options.length) return;
-  const returning = racer.line.length >= 12;
-  const homes = [];
-  if (returning) for (let i = 0; i < PAPER; i++) if (owner[i] === racer.id) homes.push(i);
-  const reconsider = --racer.nextTurn <= 0;
-  if (reconsider) racer.nextTurn = 4 + Math.floor(Math.random() * 5);
-  const score = dir => {
-    const x = racer.x + DX[dir], y = racer.y + DY[dir], cell = index(x,y);
-    if (returning && homes.length) {
-      let distance = W + H;
-      for (const h of homes) distance = Math.min(distance, Math.abs(x - h % W) + Math.abs(y - Math.floor(h / W)));
-      return -distance * 3 + Math.random();
-    }
-    const cut = trail.has(cell) && trail.get(cell) !== racer.id ? 3 : 0;
-    const straight = dir === racer.dir && !reconsider ? 4 : 0;
-    return cut + straight + (owner[cell] !== racer.id ? 1 : 0) + Math.random() * 2;
+  clearLine(r);for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  const free=(x,y)=>{
+    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.x-x)<5&&Math.abs(q.y-y)<5))return false;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    return true;
   };
-  racer.dir = options.map(dir => ({dir, score: score(dir)})).sort((a,b) => b.score-a.score)[0].dir;
+  let pos=null;
+  for(let i=0;i<250&&!pos;i++){const x=3+Math.floor(Math.random()*(W-6)),y=3+Math.floor(Math.random()*(H-6));if(free(x,y))pos=[x,y]}
+  if(!pos)outer:for(let y=3;y<H-3;y++)for(let x=3;x<W-3;x++)if(free(x,y)){pos=[x,y];break outer}
+  r.active=!!pos;
+  if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),true),{mood});home(r)}else rebuildLand();
 }
-function stepRacer(racer) {
-  if (!racer.active) return;
-  if (racer.bot) steerBot(racer);
-  else racer.dir = racer.queued;
-  racer.prevX = racer.x;
-  racer.prevY = racer.y;
-  const nx = racer.x + DX[racer.dir], ny = racer.y + DY[racer.dir];
-  if (!inBounds(nx, ny)) { die(racer, 'You left the paper'); return; }
-  const cell = index(nx, ny), inked = trail.get(cell);
-  if (inked !== undefined) {
-    if (inked === racer.id) { die(racer, 'You crossed your own line'); return; }
-    const other = racers.find(entry => entry.id === inked);
-    if (other && other.id === ME) { die(other, 'Your trail was cut'); return; }
-    if (other) loseLand(other);
-  }
-  const held = owner[cell];
-  racer.x = nx;
-  racer.y = ny;
-  if (held === racer.id) {
-    if (racer.line.length) { claim(racer.id); clearLine(racer.id, false); }
-  } else {
-    if (!racer.line.length) racer.anchor = index(racer.prevX, racer.prevY);
-    trail.set(cell, racer.id);
-    racer.line.push(cell);
-  }
+function claim(r){
+  const blocked=new Uint8Array(PAPER),outside=new Uint8Array(PAPER),queue=[];
+  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)blocked[i]=1;
+  for(const c of r.line)blocked[c]=1;
+  const add=c=>{if(!blocked[c]&&!outside[c]){outside[c]=1;queue.push(c)}};
+  for(let x=0;x<W;x++){add(index(x,0));add(index(x,H-1))}
+  for(let y=0;y<H;y++){add(index(0,y));add(index(W-1,y))}
+  for(let p=0;p<queue.length;p++){const c=queue[p],x=c%W,y=Math.floor(c/W);
+    if(x>0)add(c-1);if(x<W-1)add(c+1);if(y>0)add(c-W);if(y<H-1)add(c+W)}
+  for(let i=0;i<PAPER;i++)if(!outside[i])owner[i]=r.id;
+  clearLine(r);rebuildLand();
 }
-function tick() {
-  for (const racer of racers) {
-    stepRacer(racer);
-    recordPeak();
-    if (!running) return;
+function visit(r,x,y,bx=r.fx,by=r.fy){
+  if(!inBounds(x,y)){die(r,'Out of bounds');return false}
+  if(x===r.x&&y===r.y)return true;
+  const c=index(x,y),inked=trail.get(c);
+  // Player self-collision is geometric, not based on revisiting a coarse cell.
+  if(inked===r.id&&r.bot){die(r,'You crossed your trail');return false}
+  if(inked!==undefined&&inked!==r.id){
+    const other=racers.find(q=>q.id===inked);
+    if(other){die(other,'Your trail was cut');if(!running)return false}
   }
-  for (const racer of racers) {
-    if (racer.active && !countOwner(racer.id)) {
-      die(racer, 'Your territory was taken');
-      if (!running) return;
+  const previous=index(r.x,r.y);
+  r.x=x;r.y=y;
+  if(owner[c]===r.id){if(r.line.length)claim(r)}
+  else{if(!r.line.length){r.anchor=previous;r.inkPoints=[[bx,by]]}if(inked!==r.id){trail.set(c,r.id);r.line.push(c)}}
+  return true;
+}
+// Collision uses the same continuous centerline as the visible trail. Ignore
+// the attached tail immediately behind the head, but not older intersections.
+function intersects(ax,ay,bx,by,cx,cy,dx,dy){
+  const eps=1e-8,orient=(x,y,u,v,p,q)=>(u-x)*(q-y)-(v-y)*(p-x);
+  if(Math.max(ax,bx)+eps<Math.min(cx,dx)||Math.max(cx,dx)+eps<Math.min(ax,bx)||
+     Math.max(ay,by)+eps<Math.min(cy,dy)||Math.max(cy,dy)+eps<Math.min(ay,by))return false;
+  const a=orient(ax,ay,bx,by,cx,cy),b=orient(ax,ay,bx,by,dx,dy);
+  const c=orient(cx,cy,dx,dy,ax,ay),d=orient(cx,cy,dx,dy,bx,by);
+  return ((a<=eps&&b>=-eps)||(b<=eps&&a>=-eps))&&((c<=eps&&d>=-eps)||(d<=eps&&c>=-eps));
+}
+function crossesTrail(r,ax,ay,bx,by){
+  if(r.bot||r.inkPoints.length<3||Math.hypot(bx-ax,by-ay)<1e-8)return false;
+  const p=r.inkPoints;let distance=0;
+  for(let i=p.length-1;i>0;i--){
+    let [cx,cy]=p[i-1],[dx,dy]=p[i];
+    const len=Math.hypot(dx-cx,dy-cy);
+    if(distance+len<=2.25){distance+=len;continue}
+    // Trim the portion still attached to the head, rather than ignoring
+    // entire cells or entire simulation frames.
+    if(distance<2.25&&len>0){const k=(2.25-distance)/len;dx+=(cx-dx)*k;dy+=(cy-dy)*k}
+    if(intersects(ax,ay,bx,by,cx,cy,dx,dy))return true;
+    distance+=len;
+  }
+  return false;
+}
+// Grid traversal still records all cells for gap-free territory filling,
+// while collision tests use the actual movement within each exposed cell.
+function travel(r,tx,ty){
+  const sx=r.fx,sy=r.fy,dx=tx-sx,dy=ty-sy,ex=Math.floor(tx),ey=Math.floor(ty);
+  const ix=Math.sign(dx),iy=Math.sign(dy);
+  let x=r.x,y=r.y,guard=8,ax=sx,ay=sy;
+  const check=(bx,by)=>{
+    if(r.line.length&&owner[index(r.x,r.y)]!==r.id&&crossesTrail(r,ax,ay,bx,by)){
+      r.fx=bx;r.fy=by;die(r,'You crossed your trail');return false;
     }
+    ax=bx;ay=by;return true;
+  };
+  while((x!==ex||y!==ey)&&guard--){
+    const tX=x===ex?Infinity:((ix>0?x+1:x)-sx)/dx;
+    const tY=y===ey?Infinity:((iy>0?y+1:y)-sy)/dy;
+    const t=Math.max(0,Math.min(1,Math.min(tX,tY))),bx=sx+dx*t,by=sy+dy*t;
+    if(!check(bx,by))return false;
+    if(tX<=tY)x+=ix;else y+=iy;
+    if(!visit(r,x,y,bx,by))return false;
   }
+  if(!check(tx,ty))return false;
+  r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
+}
+function steering(){
+  let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
+  for(const side of touches.values()){if(side<0)left=true;if(side>0)right=true}
+  return Number(right)-Number(left);
+}
+function stepPlayer(r){
+  r.px=r.fx;r.py=r.fy;
+  r.angle+=steering()*STEP*.0038;
+  travel(r,r.fx+Math.cos(r.angle)*.96,r.fy+Math.sin(r.angle)*.96);
+}
+function stepBot(r){
+  if(!r.active)return;
+  r.px=r.fx;r.py=r.fy;
+  const options=[0,1,2,3].filter(d=>d!==(r.dir+2)%4&&inBounds(r.x+DX[d],r.y+DY[d])&&trail.get(index(r.x+DX[d],r.y+DY[d]))!==r.id);
+  if(!options.length){die(r,'');return}
+  const returning=r.line.length>17;
+  const homes=[];if(returning)for(let i=0;i<PAPER;i++)if(owner[i]===r.id)homes.push(i);
+  const reconsider=--r.nextTurn<=0;if(reconsider)r.nextTurn=4+Math.floor(Math.random()*7);
+  const score=d=>{
+    const x=r.x+DX[d],y=r.y+DY[d],c=index(x,y);
+    if(returning&&homes.length){let dist=W+H;for(const h of homes)dist=Math.min(dist,Math.abs(x-h%W)+Math.abs(y-Math.floor(h/W)));return -dist*3+Math.random()}
+    return (d===r.dir&&!reconsider?4:0)+(trail.has(c)?3:0)+(owner[c]!==r.id?1:0)+Math.random()*2;
+  };
+  r.dir=options.map(d=>[d,score(d)]).sort((a,b)=>b[1]-a[1])[0][0];
+  r.angle=Math.atan2(DY[r.dir],DX[r.dir]);
+  travel(r,r.fx+DX[r.dir],r.fy+DY[r.dir]);
+}
+function tick(){
+  stepPlayer(racers[0]);recordPeak();if(!running)return;
+  for(const r of racers.slice(1)){stepBot(r);if(!running)return}
+  for(const r of racers){if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}}
   updateHud();
 }
-
-// Steps run on a fixed clock; the page draws the gap between two steps, so a
-// racer slides from cell to cell instead of hopping.
-function frame(now) {
-  if (!running) return;
-  const dt = lastTime ? Math.min(180, now - lastTime) : STEP;
-  lastTime = now;
-  carried += dt;
-  let guard = 6;
-  while (carried >= STEP && guard-- > 0) {
-    carried -= STEP;
-    tick();
-    if (!running) return;
-  }
-  draw(carried / STEP);
-  frameId = requestAnimationFrame(frame);
+function frame(now){
+  if(!running)return;
+  carried+=lastTime?Math.min(144,now-lastTime):0;lastTime=now;
+  while(carried>=STEP){carried-=STEP;tick();if(!running)return}
+  draw(carried/STEP);frameId=requestAnimationFrame(frame);
 }
-
-/* ── drawing ─────────────────────────────────────────────────────────────── */
-function rebuildLand() {
-  landPaths = new Map();
-  for (const id of [ME, ...FOE]) {
-    const path = new Path2D();
-    let any = false;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (owner[index(x, y)] !== id) continue;
-      path.rect(x * CELL, y * CELL, CELL, CELL);
-      any = true;
+// Trace the exposed edges of the ownership grid, rounding contour corners.
+// Shared internal edges are never drawn. Holes use opposite winding.
+function rebuildLand(){
+  landPaths=new Map();
+  for(const id of [ME,...FOE]){
+    const edges=new Map(),all=[];
+    const add=(x,y,d)=>{const e={x,y,d,used:false},k=y*(W+1)+x;all.push(e);if(!edges.has(k))edges.set(k,[]);edges.get(k).push(e)};
+    const same=(x,y)=>inBounds(x,y)&&owner[index(x,y)]===id;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(same(x,y)){
+      if(!same(x,y-1))add(x,y,1);if(!same(x+1,y))add(x+1,y,2);
+      if(!same(x,y+1))add(x+1,y+1,3);if(!same(x-1,y))add(x,y+1,0);
     }
-    if (any) landPaths.set(id, path);
+    if(!all.length)continue;
+    const path=new Path2D();
+    for(const first of all){
+      if(first.used)continue;
+      let e=first,points=[];
+      do{
+        e.used=true;points.push([e.x*CELL,e.y*CELL]);
+        const x=e.x+DX[e.d],y=e.y+DY[e.d],choices=edges.get(y*(W+1)+x)||[];
+        if(x===first.x&&y===first.y)break;
+        const next=[1,0,3,2].map(o=>(e.d+o)%4).map(d=>choices.find(q=>!q.used&&q.d===d)).find(Boolean);
+        if(!next)break;e=next;
+      }while(points.length<=all.length);
+      if(points.length<3)continue;
+      const before=(a,b)=>[b[0]+(a[0]-b[0])*.32,b[1]+(a[1]-b[1])*.32];
+      path.moveTo(...before(points.at(-1),points[0]));
+      for(let i=0;i<points.length;i++){
+        const a=points[(i+points.length-1)%points.length],b=points[i],c=points[(i+1)%points.length];
+        path.lineTo(...before(a,b));path.quadraticCurveTo(...b,...before(c,b));
+      }
+      path.closePath();
+    }
+    landPaths.set(id,path);
+  }
+}
+const headAt=(r,t)=>({x:(r.px+(r.fx-r.px)*t)*CELL,y:(r.py+(r.fy-r.py)*t)*CELL});
+function draw(t){
+  const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
+  const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
+  if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
+  // Roughly 22 cells along the shorter edge of the screen, independent of aspect.
+  const zoom=Math.max(1.15,Math.min(4,Math.min(w,h)/(22*CELL)));
+  const me=headAt(racers[0],t);camera.x=me.x;camera.y=me.y;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
+  ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
+  ctx.fillStyle='#f6f2e7';ctx.fillRect(0,0,W*CELL,H*CELL);
+  ctx.strokeStyle='#b7b1a2';ctx.lineWidth=2;ctx.strokeRect(0,0,W*CELL,H*CELL);
+  ctx.fillStyle='#dcd6c8';
+  for(let y=Math.max(0,Math.floor((camera.y-h/zoom/2)/30)*30);y<H*CELL&&y<camera.y+h/zoom/2;y+=30)
+    for(let x=Math.max(0,Math.floor((camera.x-w/zoom/2)/30)*30);x<W*CELL&&x<camera.x+w/zoom/2;x+=30){
+      ctx.beginPath();ctx.arc(x+5,y+5,.65,0,Math.PI*2);ctx.fill()}
+  for(const [id,path] of landPaths){ctx.fillStyle=FILL[id];ctx.fill(path)}
+  for(const r of racers){
+    if(!r.active||!r.line.length)continue;
+    const head=headAt(r,t);
+    ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
+    for(let i=1;i<r.inkPoints.length-1;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
+    ctx.lineTo(head.x,head.y);ctx.strokeStyle=INK[r.id];ctx.lineWidth=CELL*.72;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
+  }
+  for(const r of racers){
+    const face=avatars.get(r.id);if(!face)continue;
+    face.style.display=r.active?'':'none';
+    if(!r.active)continue;
+    const head=headAt(r,t),x=w/2+(head.x-camera.x)*zoom,y=h/2+(head.y-camera.y)*zoom;
+    // Bo's expressions stay upright while the character turns.
+    face.style.setProperty('--size',Math.max(20,14*zoom)+'px');
+    face.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)';
   }
 }
 
-function headAt(racer, between) {
-  return {
-    x: (racer.prevX + .5 + (racer.x - racer.prevX) * between) * CELL,
-    y: (racer.prevY + .5 + (racer.y - racer.prevY) * between) * CELL
-  };
-}
-function draw(between) {
-  const rect = canvas.getBoundingClientRect();
-  const scale = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-  const width = Math.max(VIEW_W, Math.round(rect.width * scale));
-  const height = Math.round(width * VIEW_H / VIEW_W);
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  context.setTransform(width / VIEW_W, 0, 0, height / VIEW_H, 0, 0);
-  context.fillStyle = '#f4f6fa';
-  context.fillRect(0, 0, VIEW_W, VIEW_H);
-  context.fillStyle = '#e1e7ef';
-  for (let y = CELL; y < VIEW_H; y += CELL * 2) for (let x = CELL; x < VIEW_W; x += CELL * 2)
-    context.fillRect(x, y, .8, .8);
-  for (const [id, path] of landPaths) {
-    context.fillStyle = FILL[id];
-    context.fill(path);
-  }
-  const point = cell => [(cell % W + .5) * CELL, (Math.floor(cell / W) + .5) * CELL];
-  for (const racer of racers) {
-    if (!racer.active || !racer.line.length) continue;
-    const head = headAt(racer, between);
-    context.beginPath();
-    context.moveTo(...point(racer.anchor ?? index(racer.prevX, racer.prevY)));
-    for (let i = 0; i < racer.line.length - 1; i++) context.lineTo(...point(racer.line[i]));
-    context.lineTo(head.x, head.y);
-    context.strokeStyle = INK[racer.id];
-    context.lineWidth = CELL * .58;
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.stroke();
-  }
-  for (const racer of racers) {
-    if (!racer.active) continue;
-    const head = headAt(racer, between);
-    context.save();
-    context.translate(head.x, head.y);
-    context.rotate(Math.atan2(DY[racer.dir], DX[racer.dir]));
-    context.fillStyle = '#26354a30';
-    context.fillRect(-4, -3, 11, 10);
-    context.beginPath();
-    context.roundRect(-5.5, -5.5, 11, 11, 2.5);
-    context.fillStyle = INK[racer.id];
-    context.fill();
-    context.strokeStyle = '#fff';
-    context.lineWidth = 1.25;
-    context.stroke();
-    context.fillStyle = '#fff';
-    context.beginPath();
-    context.moveTo(3.2, 0);
-    context.lineTo(-.8, -2.1);
-    context.lineTo(-.8, 2.1);
-    context.closePath();
-    context.fill();
-    context.restore();
-  }
-}
-
-/* ── input ───────────────────────────────────────────────────────────────── */
-const KEYS = {
-  ArrowUp: 0, w: 0, W: 0, ArrowRight: 1, d: 1, D: 1,
-  ArrowDown: 2, s: 2, S: 2, ArrowLeft: 3, a: 3, A: 3
-};
-addEventListener('keydown', event => {
-  if (!Object.hasOwn(KEYS, event.key)) return;
-  event.preventDefault();
-  if (!running) start();
-  turn(KEYS[event.key]);
+const key=e=>e.key.length===1?e.key.toLowerCase():e.key;
+addEventListener('keydown',e=>{
+  const k=key(e);if(e.shiftKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','a','d'].includes(k))return;
+  e.preventDefault();if(!running){if(finished)return;reset(true)}held.add(k);
 });
-
-let touchStart = null;
-canvas.addEventListener('pointerdown', event => {
-  if (!running) { start(); return; }
-  touchStart = { x: event.clientX, y: event.clientY };
-  canvas.setPointerCapture?.(event.pointerId);
+addEventListener('keyup',e=>held.delete(key(e)));
+addEventListener('blur',()=>{held.clear();touches.clear()});
+canvas.addEventListener('pointerdown',e=>{
+  if(!running)return;canvas.setPointerCapture?.(e.pointerId);touches.set(e.pointerId,e.clientX<canvas.getBoundingClientRect().width/2?-1:1);
 });
-canvas.addEventListener('pointerup', event => {
-  if (!touchStart || !running) return;
-  const dx = event.clientX - touchStart.x, dy = event.clientY - touchStart.y;
-  touchStart = null;
-  if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-  turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
-});
-
-canvas.addEventListener('pointercancel', () => { touchStart = null; });
-$('#again').onclick = start;
-window.addEventListener('resize', () => { if (!running) draw(1); });
-start();
-
-window.__boredSnapshot = () => ({
-  slug: 'paper-io',
-  area: peak,
-  cells: peakCells,
-  finished: finished
-});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>touches.delete(e.pointerId));
+$('#again').onclick=()=>reset(true);
+if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';
+addEventListener('resize',()=>{if(!running)draw(1)});
+reset(false);renderPicker();
+window.__boredSnapshot=()=>({slug:'paper-io',area:peak,cells:peakCells,finished});
 </script>
 </body>
 </html>

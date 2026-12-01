@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pulse Runner</title>
+<meta name="author" content="Carston Broderick">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05050c">
+<style>
+html,body{margin:0;height:100%;background:#05050c;overflow:hidden;-webkit-user-select:none;user-select:none}
+html.phone,html.phone body{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+body{display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",system-ui,sans-serif}
+canvas{display:block;outline:none;touch-action:none}
+#io{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,10,.7);z-index:5}
+#io .box{background:#141428;border:2px solid #4dd2ff;border-radius:14px;padding:18px;width:min(640px,90vw);color:#fff}
+#io textarea{width:100%;height:220px;box-sizing:border-box;background:#0a0a16;color:#cfe;border:1px solid #335;border-radius:8px;font:12px monospace;padding:8px}
+#io button{margin:10px 8px 0 0;padding:8px 14px;border:0;border-radius:8px;background:#2ec4ff;color:#001;font-weight:700;cursor:pointer}
+#io button.alt{background:#333a5a;color:#fff}
+</style></head><body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="io"><div class="box"><b>Export / Import level</b><p style="margin:6px 0 10px;color:#aab;font-size:13px">Copy this text to share your level, or paste a level's text here and press Import.</p>
+<textarea id="ioText" spellcheck="false"></textarea>
+<button id="ioCopy">Copy</button><button id="ioImport">Import</button><button id="ioClose" class="alt">Close</button></div></div>
+<script>
+// ---- engine.js ----
+'use strict';
+// ===== Pulse Runner engine: pure physics, shared by the game and the test bot =====
+const U = 48;            // pixels per world unit (one grid cell)
+const CEIL = 9;          // world ceiling height (units)
+const DT = 1 / 240;      // fixed physics step
+const SPEEDS = [8.4, 10.4, 12.96, 15.6];   // slow, normal, fast, faster (units/s)
+const HS = { cube: 0.5, ship: 0.4, ball: 0.45, wave: 0.22, ufo: 0.45, robot: 0.5, spider: 0.5, swing: 0.45 };
+const INNER = { cube: 0.15, ship: 0.12, ball: 0.14, wave: 0.08, ufo: 0.14, robot: 0.15, spider: 0.15, swing: 0.14 };
+const MINI = 0.6;        // size factor for mini
+const MINI_V = 0.82;     // impulse factor for mini
+const P = {
+  cubeG: 92, cubeJump: 20, cubeMax: 30,
+  shipUp: 52, shipDown: 44, shipMax: 10.5,
+  ballG: 72, ballMax: 22, ballFlip: 6,
+  ufoG: 70, ufoMax: 14, ufoFlap: 12,
+  robotJump: 13, robotHold: 0.22, robotG: 100, robotMax: 30,
+  spiderG: 92, spiderMax: 30,
+  swingG: 60, swingMax: 9,
+  padV: { cube: 28, ship: 14, ball: 20, wave: 0, ufo: 16, robot: 26, spider: 28, swing: 12 },
+  orbV: { cube: 20, ship: 12, ball: 17, wave: 0, ufo: 14, robot: 18, spider: 20, swing: 11 },
+  bluePadV: 16, blueOrbV: 13,
+  buffer: 0.1,
+};
+const PORTAL_MODE = { pCube: 'cube', pShip: 'ship', pBall: 'ball', pWave: 'wave', pUfo: 'ufo', pRobot: 'robot', pSpider: 'spider', pSwing: 'swing' };
+const SPEED_PORTAL = { s0: 0, s1: 1, s2: 2, s3: 3 };
+const SIZE_PORTAL = { mMini: true, mNorm: false };
+const SPIKE_BOX = {           // [x0, y0, x1, y1] inside the cell
+  spike: [0.36, 0.08, 0.64, 0.58],
+  spikeD: [0.36, 0.42, 0.64, 0.92],
+  spikeS: [0.38, 0.02, 0.62, 0.34],
+  spikeSD: [0.38, 0.66, 0.62, 0.98],
+};
+const OBJ_KIND = {};
+['block'].forEach(t => OBJ_KIND[t] = 'block');
+Object.keys(SPIKE_BOX).forEach(t => OBJ_KIND[t] = 'spike');
+['padY', 'padYD', 'padB', 'padBD'].forEach(t => OBJ_KIND[t] = 'pad');
+['orbY', 'orbB'].forEach(t => OBJ_KIND[t] = 'orb');
+Object.keys(PORTAL_MODE).concat(['gFlip', 'gNorm'], Object.keys(SPEED_PORTAL), Object.keys(SIZE_PORTAL)).forEach(t => OBJ_KIND[t] = 'portal');
+const HEAD_DEATH = { cube: true, robot: true };   // modes that die when hitting a block's underside
+
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+function compileLevel(objs, opts) {
+  opts = opts || {};
+  const cells = new Map();
+  objs.forEach(o => {
+    if (!OBJ_KIND[o.t]) return;
+    const k = (o.x | 0) + ',' + (o.y | 0), cur = cells.get(k);
+    if (cur && cur.t === 'block') return;          // blocks win over anything placed in the same cell
+    if (cur && o.t !== 'block') return;            // otherwise first object wins
+    cells.set(k, { t: o.t, x: o.x | 0, y: o.y | 0 });
+  });
+  const list = [...cells.values()];
+  list.sort((a, b) => a.x - b.x || a.y - b.y);
+  const cols = {};
+  let maxX = 0;
+  list.forEach((o, i) => { o.id = i; (cols[o.x] = cols[o.x] || []).push(o); if (o.x > maxX) maxX = o.x; });
+  const length = opts.length || Math.max(40, maxX + 14);
+  return Object.assign({}, opts, { objs: list, cols, length });
+}
+
+function newState() {
+  return { cx: 0, cy: 0.5, vy: 0, mode: 'cube', gdir: 1, spd: 1, mini: false, boost: 0, grounded: true,
+    dead: false, won: false, t: 0, rot: 0, buf: 0, used: new Set(), events: [], teleFrom: 0 };
+}
+function cloneState(s) {
+  const c = Object.assign({}, s);
+  c.used = new Set(s.used);
+  c.events = [];
+  return c;
+}
+function hsOf(s) { return HS[s.mode] * (s.mini ? MINI : 1); }
+
+function die(s) { if (!s.dead) { s.dead = true; s.events.push('death'); } }
+
+function spiderTeleport(s, L) {
+  const hs = hsOf(s), ng = -s.gdir;
+  const x0 = s.cx - hs + 1e-6, x1 = s.cx + hs - 1e-6;
+  s.teleFrom = s.cy;
+  let target;
+  if (ng === -1) {
+    let surf = CEIL; const top = s.cy + hs - 0.05;
+    for (let c = Math.floor(x0); c <= Math.floor(x1); c++) {
+      const arr = L.cols[c]; if (!arr) continue;
+      for (const o of arr) if (o.t === 'block' && o.y >= top && o.y < surf) surf = o.y;
+    }
+    target = surf - hs;
+  } else {
+    let surf = 0; const bot = s.cy - hs + 0.05;
+    for (let c = Math.floor(x0); c <= Math.floor(x1); c++) {
+      const arr = L.cols[c]; if (!arr) continue;
+      for (const o of arr) if (o.t === 'block' && o.y + 1 <= bot && o.y + 1 > surf) surf = o.y + 1;
+    }
+    target = surf + hs;
+  }
+  s.gdir = ng; s.cy = target; s.vy = 0; s.grounded = false;
+  s.events.push('tele');
+}
+
+function step(s, L, hold, press) {
+  if (s.dead || s.won) return;
+  const dt = DT;
+  s.t += dt;
+  if (press) s.buf = P.buffer; else if (s.buf > 0) s.buf -= dt;
+  const sp = SPEEDS[s.spd];
+  const vm = s.mini ? MINI_V : 1;
+  const pcx = s.cx, pcy = s.cy;
+  s.cx += sp * dt;
+  const g = s.gdir;
+  switch (s.mode) {
+    case 'cube':
+      if (s.grounded && (hold || s.buf > 0)) { s.vy = P.cubeJump * g * vm; s.grounded = false; s.buf = 0; }
+      s.vy = clamp(s.vy - P.cubeG * g * dt, -P.cubeMax, P.cubeMax);
+      break;
+    case 'ship': {
+      const k = s.mini ? 1.2 : 1;
+      s.vy = clamp(s.vy + (hold ? P.shipUp : -P.shipDown) * k * g * dt, -P.shipMax, P.shipMax);
+      break;
+    }
+    case 'ball':
+      if (s.grounded && s.buf > 0) {
+        s.buf = 0; s.gdir = -s.gdir; s.vy = -s.gdir * P.ballFlip; s.grounded = false; s.events.push('flip');
+      }
+      s.vy = clamp(s.vy - P.ballG * s.gdir * dt, -P.ballMax, P.ballMax);
+      break;
+    case 'wave':
+      s.vy = (hold ? 1 : -1) * g * sp * (s.mini ? 2 : 1);
+      break;
+    case 'ufo':
+      if (s.buf > 0) { s.buf = 0; s.vy = P.ufoFlap * g * vm; s.grounded = false; s.events.push('flap'); }
+      s.vy = clamp(s.vy - P.ufoG * g * dt, -P.ufoMax, P.ufoMax);
+      break;
+    case 'robot':
+      if (s.grounded && (hold || s.buf > 0)) { s.vy = P.robotJump * g * vm; s.boost = P.robotHold; s.grounded = false; s.buf = 0; }
+      else if (s.boost > 0 && hold) { s.boost -= dt; s.vy = P.robotJump * g * vm; }
+      else { s.boost = 0; s.vy = clamp(s.vy - P.robotG * g * dt, -P.robotMax, P.robotMax); }
+      break;
+    case 'spider':
+      if (s.grounded && s.buf > 0) { s.buf = 0; spiderTeleport(s, L); }
+      else s.vy = clamp(s.vy - P.spiderG * g * dt, -P.spiderMax, P.spiderMax);
+      break;
+    case 'swing':
+      if (s.buf > 0) { s.buf = 0; s.gdir = -s.gdir; s.events.push('flip'); }
+      s.vy = clamp(s.vy - P.swingG * s.gdir * dt, -P.swingMax, P.swingMax);
+      break;
+  }
+  s.cy += s.vy * dt;
+  collide(s, L, pcy);
+  if (s.dead) return;
+  interact(s, L, pcx);
+  if (s.dead) return;
+  // visual rotation (screen space, + = clockwise)
+  if (s.mode === 'cube') {
+    if (!s.grounded) s.rot += 7.0 * s.gdir * dt / (s.mini ? 0.82 : 1);
+    else { const q = Math.PI / 2, tg = Math.round(s.rot / q) * q; s.rot += (tg - s.rot) * Math.min(1, dt * 30); }
+  } else if (s.mode === 'ball') s.rot += (sp / 0.45) * s.gdir * dt;
+  else if (s.mode === 'ship' || s.mode === 'wave' || s.mode === 'swing') s.rot = -Math.atan2(s.vy, sp) * (s.mode === 'wave' ? 1 : 0.5);
+  else s.rot = 0;
+  if (s.cx >= L.length) { s.won = true; s.events.push('win'); }
+}
+
+function collide(s, L, pcy) {
+  const hs = hsOf(s);
+  let grounded = false;
+  if (s.cy - hs < 0) { s.cy = hs; if (s.vy < 0) s.vy = 0; if (s.gdir === 1) grounded = true; }
+  if (s.cy + hs > CEIL) { s.cy = CEIL - hs; if (s.vy > 0) s.vy = 0; if (s.gdir === -1) grounded = true; }
+  const headDeath = HEAD_DEATH[s.mode];
+  const c0 = Math.floor(s.cx - hs) - 1, c1 = Math.floor(s.cx + hs);
+  for (let c = c0; c <= c1; c++) {
+    const arr = L.cols[c];
+    if (!arr) continue;
+    for (let i = 0; i < arr.length; i++) {
+      const o = arr[i];
+      if (o.t !== 'block') continue;
+      const l = s.cx - hs, r = s.cx + hs, b = s.cy - hs, t = s.cy + hs;
+      if (r <= o.x + 1e-6 || l >= o.x + 1 - 1e-6 || t <= o.y + 1e-6 || b >= o.y + 1 - 1e-6) continue;
+      const top = o.y + 1, bot = o.y;
+      const pb = pcy - hs, pt = pcy + hs;
+      const above = pb >= top - 0.03 || (top - b < 0.2 && s.vy <= 0);
+      const below = !above && (pt <= bot + 0.03 || (t - bot < 0.2 && s.vy >= 0));
+      if (above) {
+        if (headDeath && s.gdir === -1) { die(s); return; }
+        s.cy = top + hs; if (s.vy < 0) s.vy = 0; if (s.gdir === 1) grounded = true;
+      } else if (below) {
+        if (headDeath && s.gdir === 1) { die(s); return; }
+        s.cy = bot - hs; if (s.vy > 0) s.vy = 0; if (s.gdir === -1) grounded = true;
+      } else {
+        const ih = INNER[s.mode] * (s.mini ? MINI : 1);
+        if (s.cx + ih > o.x && s.cx - ih < o.x + 1 && s.cy + ih > o.y && s.cy - ih < o.y + 1) { die(s); return; }
+      }
+    }
+  }
+  s.grounded = grounded;
+  if (grounded) s.boost = 0;
+}
+
+function boxHit(s, hs, x0, y0, x1, y1) {
+  return s.cx + hs > x0 && s.cx - hs < x1 && s.cy + hs > y0 && s.cy - hs < y1;
+}
+
+function interact(s, L, pcx) {
+  let hs = hsOf(s);
+  const vm = s.mini ? MINI_V : 1;
+  const c0 = Math.floor(pcx - hs) - 1, c1 = Math.floor(s.cx + hs) + 1;
+  for (let c = c0; c <= c1; c++) {
+    const arr = L.cols[c];
+    if (!arr) continue;
+    for (let i = 0; i < arr.length; i++) {
+      const o = arr[i];
+      const kind = OBJ_KIND[o.t];
+      if (kind === 'spike') {
+        const bx = SPIKE_BOX[o.t], h = hs - 0.04 * (s.mini ? MINI : 1);
+        if (boxHit(s, h, o.x + bx[0], o.y + bx[1], o.x + bx[2], o.y + bx[3])) { die(s); return; }
+      } else if (kind === 'pad') {
+        if (s.used.has(o.id)) continue;
+        const ceil = o.t === 'padYD' || o.t === 'padBD';
+        const y0 = ceil ? o.y + 0.7 : o.y, y1 = ceil ? o.y + 1 : o.y + 0.3;
+        if (!boxHit(s, hs, o.x + 0.05, y0, o.x + 0.95, y1)) continue;
+        s.used.add(o.id);
+        if (o.t === 'padY' || o.t === 'padYD') {
+          if (s.mode === 'wave') continue;
+          s.vy = P.padV[s.mode] * s.gdir * vm;
+        } else {
+          s.gdir = -s.gdir;
+          s.vy = -s.gdir * P.bluePadV * (s.mode === 'ship' || s.mode === 'swing' ? 0.4 : s.mode === 'ufo' ? 0.6 : 1) * vm;
+        }
+        s.grounded = false; s.boost = 0;
+        s.events.push('pad');
+      } else if (kind === 'orb') {
+        if (s.buf <= 0 || s.used.has(o.id)) continue;
+        const ox = o.x + 0.5, oy = o.y + 0.5;
+        const dx = Math.max(Math.abs(ox - s.cx) - hs, 0), dy = Math.max(Math.abs(oy - s.cy) - hs, 0);
+        if (dx * dx + dy * dy > 0.5 * 0.5) continue;
+        if (o.t === 'orbY' && s.mode === 'wave') continue;
+        s.used.add(o.id);
+        s.buf = 0;
+        if (o.t === 'orbY') s.vy = P.orbV[s.mode] * s.gdir * vm;
+        else { s.gdir = -s.gdir; s.vy = -s.gdir * P.blueOrbV * (s.mode === 'ship' || s.mode === 'swing' ? 0.4 : 1) * vm; }
+        s.grounded = false; s.boost = 0;
+        s.events.push('orb');
+      } else if (kind === 'portal') {
+        const px = o.x + 0.5;
+        if (!(pcx < px && s.cx >= px)) continue;
+        if (PORTAL_MODE[o.t]) {
+          const m = PORTAL_MODE[o.t];
+          if (m !== s.mode) {
+            s.mode = m; s.boost = 0;
+            if (m !== 'cube' && m !== 'robot') s.vy *= 0.5;
+            hs = hsOf(s);
+            s.cy = clamp(s.cy, hs, CEIL - hs);
+            s.grounded = false;
+            s.events.push('portal');
+          }
+        } else if (o.t === 'gFlip' || o.t === 'gNorm') {
+          const gd = o.t === 'gFlip' ? -1 : 1;
+          if (gd !== s.gdir) { s.gdir = gd; s.vy *= 0.5; s.grounded = false; s.events.push('portal'); }
+        } else if (o.t in SIZE_PORTAL) {
+          const m = SIZE_PORTAL[o.t];
+          if (m !== s.mini) { s.mini = m; hs = hsOf(s); s.cy = clamp(s.cy, hs, CEIL - hs); s.events.push('portal'); }
+        } else {
+          const sp = SPEED_PORTAL[o.t];
+          if (sp !== s.spd) { s.spd = sp; s.events.push('speed'); }
+        }
+      }
+    }
+  }
+}
+
+// ---- levels.js ----
+// ===== Built-in levels (original designs) =====
+function makeBuilder() {
+  const objs = [];
+  const b = {
+    objs,
+    o(t, x, y) { objs.push({ t, x, y }); return b; },
+    blk(x, y, w = 1, h = 1) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) b.o('block', x + i, y + j); return b; },
+    spk(x, y = 0, n = 1) { for (let i = 0; i < n; i++) b.o('spike', x + i, y); return b; },
+    spkD(x, y = CEIL - 1, n = 1) { for (let i = 0; i < n; i++) b.o('spikeD', x + i, y); return b; },
+    spkS(x, y = 0, n = 1) { for (let i = 0; i < n; i++) b.o('spikeS', x + i, y); return b; },
+    // a 2-wide (or w-wide) column with an opening from gb (inclusive) to gt (exclusive)
+    pillar(x, gb, gt, w = 2) { b.blk(x, 0, w, gb); b.blk(x, gt, w, CEIL - gt); return b; },
+    // a wavy tunnel: floor height follows a sine, opening of `gap`
+    tunnel(x0, x1, base, amp, period, gap) {
+      for (let x = x0; x < x1; x++) {
+        const f = Math.max(0, Math.round(base + amp * Math.sin((x - x0) / period)));
+        b.blk(x, 0, 1, f); b.blk(x, f + gap, 1, Math.max(0, CEIL - f - gap));
+      }
+      return b;
+    },
+  };
+  return b;
+}
+
+// builder: blocks always win a cell; other objects never overwrite a block
+const LEVEL_DEFS = [
+  {
+    id: 'neon-steps', name: 'Neon Steps', difficulty: 'Easy', stars: 1, track: 0, hue: 215, length: 470,
+    build(b) {
+      b.spk(16); b.spk(26);
+      b.blk(34, 0, 6, 1); b.spk(43);
+      b.spk(50, 0, 2);
+      b.blk(57, 0, 3, 1); b.blk(60, 0, 3, 2); b.blk(63, 0, 3, 3); b.spk(67);
+      b.o('padY', 76, 0); b.spk(78, 0, 3);
+      b.spk(89); b.spk(94); b.spk(99, 0, 2);
+      b.blk(107, 0, 10, 1); b.spk(112, 1);
+      b.spk(121);
+      b.spk(127, 0, 5); b.o('orbY', 129, 2);
+      // ship 1
+      b.o('pShip', 140, 3);
+      b.spk(146, 0, 4); b.blk(150, 0, 2, 3); b.spk(152, 0, 6); b.blk(158, 6, 2, 3);
+      b.spk(160, 0, 6); b.blk(166, 0, 2, 4); b.spk(168, 0, 6); b.blk(174, 5, 2, 4);
+      b.spk(176, 0, 6); b.blk(182, 0, 2, 3); b.spk(184, 0, 6);
+      b.o('pCube', 192, 3);
+      // floating steps over a pit
+      b.blk(204, 0, 4, 1); b.blk(210, 1, 4, 1); b.blk(216, 2, 4, 1); b.spk(208, 0, 14);
+      // pad up to a high deck
+      b.o('padY', 232, 0); b.blk(235, 2, 10, 1); b.spk(234, 0, 13); b.spk(241, 3);
+      b.spk(256); b.spk(261, 0, 2); b.blk(267, 0, 2, 1); b.spk(269); b.spk(277, 0, 2);
+      b.blk(285, 0, 3, 1); b.blk(288, 0, 6, 2); b.spk(300, 0, 2);
+      b.spk(309); b.spk(313);
+      // ship 2: wavy tunnel
+      b.o('pShip', 322, 3);
+      b.tunnel(330, 380, 2, 1.6, 5, 4);
+      b.o('pCube', 386, 3);
+      b.spk(396); b.spk(401, 0, 2); b.blk(407, 0, 12, 1); b.spk(414, 1);
+      b.spk(425, 0, 2); b.o('padY', 432, 0); b.spk(434, 0, 3); b.spk(444); b.spk(449, 0, 2);
+    },
+  },
+  {
+    id: 'crystal-drift', name: 'Crystal Drift', difficulty: 'Normal', stars: 3, track: 1, hue: 285, length: 520,
+    build(b) {
+      b.spk(15, 0, 2);
+      b.blk(23, 0, 3, 1); b.spk(26, 0, 2);
+      b.spk(36, 0, 3);
+      b.blk(45, 0, 4, 1); b.blk(51, 1, 4, 1); b.spk(49, 0, 8);
+      // upside-down run
+      b.o('gFlip', 64, 3);
+      b.spkD(76, 8, 2); b.spkD(84);
+      b.blk(90, 8, 4, 1); b.spkD(94, 8, 2);
+      b.o('padBD', 104, 8);
+      b.spk(114, 0, 2);
+      // ball corridor
+      b.o('pBall', 121, 2);
+      b.blk(123, 5, 70, 1);
+      b.spk(131, 0, 3); b.spkD(139, 4, 3); b.spk(147, 0, 3); b.spkD(154, 4, 2);
+      b.spk(160, 0, 2); b.spkD(166, 4, 2); b.spk(172, 0, 4); b.spkD(180, 4, 4);
+      b.o('gNorm', 189, 2); b.o('pCube', 191, 2);
+      // ship pillars
+      b.o('pShip', 200, 3);
+      b.pillar(210, 1, 4); b.pillar(218, 4, 7); b.pillar(226, 2, 5); b.pillar(234, 5, 8);
+      b.pillar(242, 1, 4); b.pillar(250, 3, 6);
+      b.o('pCube', 260, 3);
+      // speed up
+      b.o('s2', 266, 3);
+      b.spk(276); b.spk(284, 0, 2);
+      b.spk(293, 0, 6); b.o('orbY', 295, 2);
+      b.o('gFlip', 308, 3);
+      b.spkD(320, 8, 2); b.blk(327, 8, 3, 1); b.spkD(330);
+      b.o('gNorm', 340, 3);
+      b.spk(350, 0, 2); b.blk(358, 0, 2, 1); b.blk(362, 0, 3, 2);
+      b.spk(370, 0, 2);
+      // fast ship tunnel
+      b.o('pShip', 380, 3);
+      b.tunnel(388, 440, 3, 2, 4, 4);
+      b.o('pCube', 446, 3);
+      b.spk(458); b.spk(465, 0, 3); b.o('padY', 476, 0); b.spk(478, 0, 4); b.spk(492, 0, 2);
+    },
+  },
+  {
+    id: 'hover-garden', name: 'Hover Garden', difficulty: 'Normal', stars: 3, track: 4, hue: 140, length: 460,
+    build(b) {
+      b.spk(16); b.spk(24, 0, 2); b.blk(32, 0, 4, 1); b.spk(36, 0, 2);
+      // ufo intro
+      b.o('pUfo', 46, 3);
+      const P1 = [[56, 1, 5], [64, 3, 7], [72, 0, 4], [80, 4, 8], [88, 2, 6], [96, 1, 5]];
+      P1.forEach(p => b.pillar(...p));
+      b.spk(58, 0, 46);
+      b.o('pCube', 106, 3);
+      // mini cube under a low roof
+      b.o('mMini', 116, 3);
+      b.blk(124, 3, 18, 1); b.spk(127); b.spk(132); b.spk(136, 0, 2);
+      b.o('mNorm', 146, 3);
+      b.spk(154, 0, 2); b.o('padY', 162, 0); b.spk(164, 0, 3);
+      // ufo tunnel
+      b.o('pUfo', 176, 3);
+      b.tunnel(184, 240, 3, 2, 5, 4);
+      b.o('pCube', 244, 3);
+      b.spk(254); b.blk(260, 0, 3, 1); b.blk(263, 0, 3, 2); b.spk(266, 0, 3);
+      b.spk(278, 0, 2); b.spk(286, 0, 3);
+      // ufo between spikes
+      b.o('pUfo', 294, 3);
+      [[308, 2, 6], [318, 4, 8], [328, 1, 5], [336, 3, 7]].forEach(p => b.pillar(...p));
+      b.spk(300, 0, 42); b.spkD(300, 8, 42);
+      b.o('pCube', 344, 3);
+      b.o('mMini', 350, 3); b.blk(356, 3, 20, 1); b.spk(360); b.spk(365, 0, 2); b.spk(371); b.o('mNorm', 380, 3);
+      b.spk(390, 0, 2); b.spk(398); b.o('padY', 406, 0); b.spk(408, 0, 3); b.spk(420, 0, 2); b.spk(430);
+    },
+  },
+  {
+    id: 'iron-stride', name: 'Iron Stride', difficulty: 'Hard', stars: 4, track: 5, hue: 195, length: 440,
+    build(b) {
+      b.spk(16, 0, 2);
+      b.o('pRobot', 26, 3);
+      b.blk(36, 0, 1, 1); b.spk(37, 0, 2);
+      b.blk(46, 0, 2, 3); b.spk(48, 0, 3);
+      b.spk(60); b.blk(59, 2, 4, 1);
+      b.spk(68); b.blk(67, 2, 4, 1);
+      b.blk(76, 0, 2, 2); b.spk(78, 0, 3);
+      b.spk(86, 0, 18); b.blk(88, 2, 3, 1); b.blk(94, 4, 3, 1); b.blk(100, 1, 3, 1);
+      b.o('pShip', 112, 3); b.o('s2', 113, 3);
+      b.tunnel(122, 170, 3, 2.2, 4, 3);
+      b.o('pRobot', 176, 3); b.o('s1', 177, 3);
+      b.spk(186, 0, 3); b.blk(194, 0, 1, 1); b.blk(195, 0, 1, 2); b.blk(196, 0, 1, 3); b.spk(197, 0, 4);
+      b.spk(208); b.blk(207, 2, 3, 1); b.spk(214, 0, 2); b.blk(213, 3, 4, 1);
+      // mini robot under a roof: taps only
+      b.o('mMini', 222, 3);
+      b.blk(228, 2, 24, 1); b.spk(232); b.spk(237, 0, 2); b.spk(243); b.spk(248, 0, 2);
+      b.o('mNorm', 256, 3);
+      b.o('pShip', 262, 3);
+      [[272, 2, 5], [279, 5, 8], [286, 1, 4], [293, 4, 7], [300, 2, 5]].forEach(p => b.pillar(...p));
+      b.o('mMini', 306, 3);
+      [[312, 3, 5], [318, 5, 7], [324, 2, 4]].forEach(p => b.pillar(...p));
+      b.o('mNorm', 330, 3);
+      b.o('pRobot', 336, 3);
+      b.spk(346, 0, 2); b.blk(352, 0, 2, 2); b.spk(354, 0, 2);
+      b.spk(366, 0, 3); b.spk(377); b.blk(376, 2, 3, 1); b.spk(386, 0, 2);
+      b.o('padY', 394, 0); b.spk(396, 0, 4); b.spk(408, 0, 3); b.spk(418, 0, 2); b.spk(426);
+    },
+  },
+  {
+    id: 'voltage-spiral', name: 'Voltage Spiral', difficulty: 'Hard', stars: 6, track: 2, hue: 10, length: 640,
+    build(b) {
+      b.o('s2', 6, 3);
+      b.spk(18, 0, 3);
+      b.blk(28, 0, 2, 1); b.spk(30, 0, 3);
+      b.blk(40, 0, 2, 1); b.blk(42, 0, 2, 2); b.blk(44, 0, 2, 3); b.spk(46, 0, 6); b.o('orbY', 49, 4);
+      b.spk(60, 0, 3);
+      b.o('orbB', 70, 2); b.spk(68, 0, 8);
+      b.spkD(79, 8, 2); b.o('orbB', 88, 6); b.spkD(86, 8, 6);
+      b.spk(94, 0, 3);
+      // wave
+      b.o('pWave', 104, 3);
+      b.pillar(112, 2, 5, 1); b.pillar(118, 5, 8, 1); b.pillar(124, 1, 4, 1); b.pillar(130, 4, 7, 1);
+      b.pillar(136, 2, 5, 1); b.pillar(141, 5, 8, 1); b.pillar(146, 3, 6, 1); b.pillar(151, 0, 3, 1);
+      b.pillar(156, 4, 7, 1);
+      b.o('pCube', 164, 3);
+      // ball with blue orbs
+      b.o('pBall', 176, 2);
+      b.spk(184, 0, 3); b.spkD(192, 8, 3); b.spk(199, 0, 2); b.spkD(205, 8, 2);
+      b.spk(210, 0, 6); b.o('orbB', 212, 4);
+      b.spk(222, 0, 3); b.spkD(228, 8, 3);
+      b.o('gNorm', 236, 3); b.o('pShip', 238, 3);
+      // tight fast ship
+      b.o('s3', 244, 3);
+      b.tunnel(252, 320, 3, 2.4, 3.5, 3);
+      b.o('s2', 326, 3);
+      b.o('pCube', 328, 3);
+      b.spk(338, 0, 2); b.spk(345, 0, 3);
+      b.blk(354, 0, 1, 1); b.blk(355, 0, 1, 2); b.spk(356, 0, 4);
+      b.o('padY', 368, 0); b.spk(369, 0, 3); b.blk(372, 2, 9, 1); b.spk(372, 0, 11); b.spk(378, 3);
+      b.spk(390, 0, 3);
+      // wave 2, faster
+      b.o('pWave', 400, 3); b.o('s3', 402, 3);
+      for (let i = 0; i < 9; i++) { const x = 410 + i * 7; const gb = [1, 5, 2, 6, 1, 4, 0, 5, 2][i]; b.pillar(x, gb, gb + 3, 1); }
+      b.o('s2', 476, 3); b.o('pBall', 478, 3);
+      b.blk(480, 5, 60, 1);
+      b.spk(486, 0, 3); b.spkD(492, 4, 3); b.spk(497, 0, 3); b.spkD(503, 4, 3);
+      b.spk(509, 0, 2); b.spkD(514, 4, 2); b.spk(519, 0, 3); b.spkD(526, 4, 5);
+      b.o('gNorm', 538, 3); b.o('pCube', 540, 3);
+      b.spk(550, 0, 3); b.spk(560, 0, 2); b.blk(566, 0, 2, 1); b.spk(568, 0, 3);
+      b.spk(580, 0, 6); b.o('orbY', 582, 2);
+      b.spk(596, 0, 3); b.spk(606, 0, 2); b.spk(613, 0, 3);
+    },
+  },
+  {
+    id: 'web-circuit', name: 'Web Circuit', difficulty: 'Harder', stars: 7, track: 6, hue: 300, length: 520,
+    build(b) {
+      b.o('s2', 5, 3);
+      b.spk(16, 0, 2); b.spk(24, 0, 3);
+      b.o('pSpider', 34, 3);
+      b.spk(42, 0, 3); b.spkD(48, 8, 3); b.spk(54, 0, 3); b.spkD(59, 8, 3); b.spk(64, 0, 2); b.spkD(68, 8, 2);
+      b.spk(74, 0, 8); b.spkD(84, 8, 5);
+      // spider corridor
+      b.blk(92, 5, 58, 1);
+      b.spk(98, 0, 2); b.spkD(102, 4, 2); b.spk(106, 0, 2); b.spkD(109, 4, 2); b.spk(112, 0, 3);
+      b.spkD(117, 4, 3); b.spk(122, 0, 2); b.spkD(126, 4, 2); b.spk(130, 0, 3); b.spkD(136, 4, 3); b.spk(142, 0, 3);
+      b.o('gNorm', 151, 3); b.o('pBall', 153, 3);
+      b.blk(156, 5, 48, 1);
+      b.spk(162, 0, 3); b.spkD(168, 4, 3); b.spk(174, 0, 2); b.spkD(179, 4, 2); b.spk(184, 0, 3); b.spkD(190, 4, 3); b.spk(196, 0, 3);
+      b.o('gNorm', 205, 3); b.o('pSpider', 208, 3);
+      // walls
+      b.blk(216, 0, 6, 3); b.blk(226, 6, 6, 3); b.spk(234, 0, 5); b.spkD(240, 8, 5); b.blk(248, 0, 6, 4); b.spk(250, 4);
+      b.o('gNorm', 258, 3); b.o('pCube', 262, 3);
+      b.spk(272, 0, 3);
+      b.o('gFlip', 280, 3); b.spkD(290, 8, 2); b.spkD(296, 8, 5); b.o('orbB', 297, 7);
+      b.spk(308, 0, 2);
+      b.o('pSpider', 316, 3); b.o('s3', 317, 3);
+      b.spk(324, 0, 3); b.spkD(329, 8, 3); b.spk(334, 0, 3);
+      b.blk(344, 0, 3, 4); b.spkD(345, 8, 4);
+      b.spk(356, 0, 2); b.spkD(360, 8, 2); b.spk(363, 0, 2);
+      b.o('gNorm', 366, 3); b.o('s2', 367, 3); b.o('pBall', 369, 3);
+      b.blk(372, 6, 38, 1);
+      b.spk(378, 0, 3); b.spkD(385, 5, 3); b.spk(392, 0, 4); b.spkD(400, 5, 3);
+      b.o('gNorm', 410, 3); b.o('pSpider', 413, 3);
+      b.spk(420, 0, 4); b.blk(426, 4, 4, 1); b.spkD(426, 8, 6); b.spk(433, 0, 3);
+      b.o('gNorm', 440, 3); b.o('pCube', 444, 3);
+      b.spk(452, 0, 3); b.spk(462, 0, 2); b.blk(468, 0, 2, 1); b.spk(470, 0, 3); b.spk(484, 0, 3); b.spk(494, 0, 2); b.spk(502);
+    },
+  },
+  {
+    id: 'pendulum', name: 'Pendulum', difficulty: 'Harder', stars: 7, track: 7, hue: 175, length: 430,
+    build(b) {
+      b.spk(16, 0, 2);
+      b.o('pSwing', 26, 3);
+      [[40, 2, 7], [50, 1, 5], [60, 4, 8], [70, 2, 6], [80, 3, 7], [90, 1, 5]].forEach(p => b.pillar(...p));
+      b.spk(32, 0, 66); b.spkD(32, 8, 66);
+      b.o('pWave', 100, 3);
+      [[108, 1, 5], [114, 4, 8], [120, 0, 4], [126, 3, 7], [132, 5, 9]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('pUfo', 140, 3);
+      [[150, 1, 4], [158, 4, 7], [166, 2, 5], [174, 5, 8], [182, 1, 4]].forEach(p => b.pillar(...p));
+      b.spk(146, 0, 42);
+      b.o('pSwing', 192, 3); b.o('s2', 193, 3);
+      [[204, 1, 5], [213, 4, 8], [222, 2, 6], [231, 4, 8], [240, 1, 5], [249, 3, 7], [258, 2, 6]].forEach(p => b.pillar(...p));
+      b.spk(198, 0, 68); b.spkD(198, 8, 68);
+      b.o('mMini', 266, 3);
+      [[274, 2, 5], [282, 5, 8], [290, 2, 5]].forEach(p => b.pillar(...p));
+      b.spk(268, 0, 28); b.spkD(268, 8, 28);
+      b.o('mNorm', 298, 3); b.o('pWave', 300, 3);
+      [[308, 2, 5], [313, 5, 8], [318, 1, 4], [323, 4, 7], [328, 2, 5]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('mMini', 333, 3);
+      [[338, 4, 6], [343, 1, 3], [348, 5, 7]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('mNorm', 353, 3); b.o('pCube', 356, 3);
+      b.spk(366, 0, 3); b.spk(376, 0, 2); b.o('padY', 384, 0); b.spk(386, 0, 4); b.spk(398, 0, 3); b.spk(408, 0, 2);
+    },
+  },
+  {
+    id: 'shrink-ray', name: 'Shrink Ray', difficulty: 'Insane', stars: 8, track: 8, hue: 330, length: 490,
+    build(b) {
+      b.o('s2', 4, 3); b.o('mMini', 8, 3);
+      b.blk(18, 3, 33, 1); b.spk(22); b.spk(28, 0, 2); b.spk(35); b.spk(41); b.spk(47, 0, 2);
+      b.spk(54, 0, 3);
+      b.o('pWave', 60, 3);
+      [[68, 2, 4], [72, 5, 7], [76, 1, 3], [80, 4, 6], [84, 6, 8], [88, 2, 4], [92, 0, 2], [96, 4, 6], [100, 1, 3]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('pShip', 106, 3);
+      b.tunnel(112, 160, 3, 2.5, 3, 2);
+      b.o('pBall', 164, 3);
+      b.blk(166, 3, 38, 1);
+      b.spk(172, 0, 2); b.spkD(177, 2, 2); b.spk(181, 0, 2); b.spkD(185, 2, 2); b.spk(189, 0, 3); b.spkD(195, 2, 3);
+      b.o('gNorm', 205, 3); b.o('pUfo', 208, 3);
+      [[218, 2, 4], [226, 4, 6], [234, 2, 4], [242, 5, 7], [250, 3, 5], [258, 1, 3]].forEach(p => b.pillar(...p));
+      b.spk(212, 0, 50); b.spkD(212, 8, 50);
+      b.o('pRobot', 264, 3);
+      b.blk(270, 0, 1, 1); b.spk(271, 0, 3); b.blk(280, 2, 6, 1); b.spk(282);
+      b.spk(292, 0, 2); b.blk(298, 0, 2, 2); b.spk(300, 0, 3);
+      b.o('pSpider', 308, 3);
+      b.spk(314, 0, 3); b.spkD(318, 8, 3); b.spk(322, 0, 3); b.spkD(326, 8, 3); b.blk(331, 0, 2, 4);
+      b.spk(336, 0, 2); b.spkD(339, 8, 2);
+      b.o('gNorm', 344, 3); b.o('pSwing', 346, 3);
+      [[356, 2, 5], [364, 5, 8], [372, 1, 4], [380, 4, 7], [388, 2, 5]].forEach(p => b.pillar(...p));
+      b.spk(350, 0, 44); b.spkD(350, 8, 44);
+      b.o('gNorm', 396, 3); b.o('pCube', 398, 3); b.o('mNorm', 400, 3); b.o('s3', 402, 3);
+      b.spk(412, 0, 2); b.spk(422, 0, 3); b.spk(434, 0, 2); b.o('padY', 444, 0); b.spk(446, 0, 5); b.spk(462, 0, 3);
+    },
+  },
+  {
+    id: 'fracture-point', name: 'Fracture Point', difficulty: 'Insane', stars: 9, track: 9, hue: 50, length: 440,
+    build(b) {
+      b.o('s2', 4, 3);
+      b.spk(16, 0, 3); b.blk(25, 0, 1, 1); b.blk(26, 0, 1, 2); b.spk(27, 0, 4);
+      b.o('pRobot', 38, 3);
+      b.spk(46); b.blk(45, 2, 3, 1); b.blk(52, 0, 2, 3); b.spk(54, 0, 3); b.spk(64, 0, 2); b.blk(63, 3, 4, 1);
+      b.o('pShip', 72, 3); b.o('s3', 73, 3);
+      b.tunnel(80, 128, 3.5, 2, 4, 3);
+      b.o('s2', 132, 3); b.o('pSpider', 134, 3);
+      b.spk(140, 0, 3); b.spkD(144, 8, 3); b.blk(149, 0, 2, 4); b.spk(151, 0, 3); b.spkD(155, 8, 3); b.spk(159, 0, 3);
+      b.o('gNorm', 164, 3); b.o('pSwing', 166, 3);
+      [[176, 1, 4], [184, 4, 7], [192, 2, 5], [200, 5, 8]].forEach(p => b.pillar(...p));
+      b.spk(168, 0, 38); b.spkD(168, 8, 38);
+      b.o('gNorm', 207, 3); b.o('pWave', 208, 3); b.o('mMini', 209, 3);
+      [[216, 2, 4], [220, 5, 7], [224, 1, 3], [228, 4, 6], [232, 0, 2], [236, 3, 5]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('mNorm', 240, 3);
+      b.o('pBall', 244, 3);
+      b.blk(246, 5, 40, 1);
+      b.spk(250, 0, 3); b.spkD(256, 4, 3); b.spk(262, 0, 3); b.spkD(268, 4, 3); b.spk(274, 0, 3); b.spkD(280, 4, 3);
+      b.o('gNorm', 287, 3); b.o('pUfo', 290, 3);
+      [[298, 2, 5], [306, 5, 8], [314, 1, 4], [322, 4, 7]].forEach(p => b.pillar(...p));
+      b.spk(292, 0, 36); b.spkD(292, 8, 36);
+      b.o('pCube', 332, 3); b.o('s3', 333, 3);
+      b.spk(342, 0, 3); b.spk(354, 0, 3); b.blk(364, 0, 2, 1); b.spk(366, 0, 3);
+      b.o('padY', 378, 0); b.spk(380, 0, 5); b.spk(394, 0, 3); b.spk(406, 0, 2); b.spk(414, 0, 3);
+    },
+  },
+  {
+    id: 'event-horizon', name: 'Event Horizon', difficulty: 'Extreme', stars: 10, track: 10, hue: 265, length: 560,
+    build(b) {
+      b.o('s3', 4, 3);
+      b.spk(18, 0, 3); b.spk(30, 0, 3); b.blk(38, 0, 1, 1); b.spk(39, 0, 3);
+      b.spk(50, 0, 7); b.o('orbY', 53, 2);
+      b.o('pShip', 64, 3);
+      b.tunnel(70, 122, 4, 2, 4, 3);
+      b.o('pWave', 126, 3); b.o('mMini', 127, 3);
+      [2, 5, 1, 4, 6, 2, 0, 3, 6, 1].forEach((gb, i) => b.pillar(134 + i * 3, gb, gb + 2, 1));
+      b.o('mNorm', 166, 3); b.o('pSpider', 168, 3);
+      b.spk(174, 0, 2); b.spkD(177, 8, 2); b.spk(180, 0, 2); b.spkD(183, 8, 2);
+      b.blk(187, 0, 2, 4); b.spk(189, 0, 3); b.spkD(193, 8, 3);
+      b.o('gNorm', 197, 3); b.o('pSwing', 199, 3);
+      [[206, 2, 5], [213, 5, 8], [220, 1, 4], [227, 4, 7], [234, 2, 5], [241, 5, 8]].forEach(p => b.pillar(...p));
+      b.spk(201, 0, 48); b.spkD(201, 8, 48);
+      b.o('gNorm', 251, 3); b.o('pBall', 253, 3); b.o('mMini', 254, 3);
+      b.blk(256, 3, 34, 1);
+      b.spk(260, 0, 2); b.spkD(264, 2, 2); b.spk(268, 0, 2); b.spkD(272, 2, 2); b.spk(276, 0, 2); b.spkD(280, 2, 2); b.spk(284, 0, 2);
+      b.o('gNorm', 291, 3); b.o('mNorm', 292, 3); b.o('pUfo', 294, 3);
+      [[302, 2, 5], [309, 5, 8], [316, 1, 4], [323, 4, 7], [330, 2, 5]].forEach(p => b.pillar(...p));
+      b.spk(296, 0, 40); b.spkD(296, 8, 40);
+      b.o('pWave', 338, 3);
+      [[344, 2, 5], [349, 5, 8], [354, 1, 4], [359, 4, 7], [364, 0, 3], [369, 3, 6], [374, 6, 9]].forEach(p => b.pillar(p[0], p[1], p[2], 1));
+      b.o('pRobot', 380, 3);
+      b.spk(388, 0, 2); b.blk(387, 2, 4, 1); b.blk(396, 0, 2, 3); b.spk(398, 0, 4); b.spk(408, 0, 2); b.blk(407, 3, 4, 1);
+      b.o('pShip', 416, 3); b.o('mMini', 417, 3);
+      b.tunnel(422, 470, 3, 2, 4, 2);
+      b.o('mNorm', 474, 3); b.o('pCube', 476, 3);
+      b.spk(486, 0, 3); b.spk(498, 0, 3); b.o('padY', 508, 0); b.spk(510, 0, 6); b.spk(526, 0, 3); b.spk(536, 0, 3);
+    },
+  },
+];
+
+// Player height when crossing each portal (recorded from a solver run), so every
+// portal ring is drawn around where the player actually passes. key: "type@x"
+const PORTAL_Y = {"neon-steps":{"pShip@140":1.88,"pCube@192":4.44,"pShip@322":0.5,"pCube@386":8.41},"crystal-drift":{"gFlip@64":0.5,"pBall@121":0.5,"gNorm@189":0.45,"pCube@191":0.5,"pShip@200":2.22,"pCube@260":2.73,"s2@266":0.5,"gFlip@308":0.5,"gNorm@340":8.5,"pShip@380":1.11,"pCube@446":7.89},"hover-garden":{"pUfo@46":2.47,"pCube@106":8.44,"mMini@116":0.5,"mNorm@146":0.5,"pUfo@176":2.47,"pCube@244":4.94,"pUfo@294":1.52,"pCube@344":3.32,"mMini@350":0.5,"mNorm@380":0.5},"iron-stride":{"pRobot@26":2.52,"pShip@112":0.96,"s2@113":1.5,"pRobot@176":6.25,"s1@177":6.38,"mMini@222":1.26,"mNorm@256":0.85,"pShip@262":1.93,"mMini@306":1.18,"mNorm@330":6.83,"pRobot@336":7.15},"voltage-spiral":{"s2@6":0.5,"pWave@104":1.62,"pCube@164":4.38,"pBall@176":0.5,"gNorm@236":0.45,"pShip@238":0.89,"s3@244":3.58,"s2@326":6.12,"pCube@328":7.29,"pWave@400":6.89,"s3@402":5.98,"s2@476":0.68,"pBall@478":0.68,"gNorm@538":0.45,"pCube@540":0.5},"web-circuit":{"s2@5":0.5,"pSpider@34":0.5,"gNorm@151":4.8,"pBall@153":4.24,"gNorm@205":4.81,"pSpider@208":3.52,"gNorm@258":8.5,"pCube@262":4.07,"gFlip@280":0.5,"pSpider@316":0.5,"s3@317":0.5,"gNorm@366":8.5,"s2@367":8.31,"pBall@369":6.21,"gNorm@410":0.45,"pSpider@413":0.5,"gNorm@440":8.5,"pCube@444":4.07},"pendulum":{"pSwing@26":2.63,"pWave@100":2.88,"pUfo@140":6.39,"pSwing@192":1.39,"s2@193":1.32,"mMini@266":1.52,"mNorm@298":3.43,"pWave@300":3.58,"mMini@333":7.32,"mNorm@353":7.32,"pCube@356":7.43},"shrink-ray":{"s2@4":0.5,"mMini@8":0.5,"pWave@60":0.3,"pShip@106":1.1,"pBall@164":1.34,"gNorm@205":0.47,"pUfo@208":3.29,"pRobot@264":0.35,"pSpider@308":7.85,"gNorm@344":8.7,"pSwing@346":7.58,"gNorm@396":2.56,"pCube@398":1.36,"mNorm@400":1.21,"s3@402":3.24},"fracture-point":{"s2@4":0.5,"pRobot@38":0.5,"pShip@72":1.16,"s3@73":1.59,"s2@132":4.76,"pSpider@134":4.11,"gNorm@164":8.5,"pSwing@166":7.38,"gNorm@207":4.92,"pWave@208":4.63,"mMini@209":3.82,"mNorm@240":1.25,"pBall@244":0.6,"gNorm@287":0.45,"pUfo@290":3.84,"pCube@332":2.35,"s3@333":1.82},"event-horizon":{"s3@4":0.5,"pShip@64":1.44,"pWave@126":3.28,"mMini@127":2.24,"mNorm@166":0.22,"pSpider@168":0.5,"gNorm@197":8.5,"pSwing@199":7.76,"gNorm@251":5.69,"pBall@253":5.68,"mMini@254":5.54,"gNorm@291":6.39,"mNorm@292":5.07,"pUfo@294":2.22,"pWave@338":6.54,"pRobot@380":1.86,"pShip@416":2.57,"mMini@417":2.64,"mNorm@474":4.04,"pCube@476":4.77}};
+function placePortals(def, objs) {
+  const ys = PORTAL_Y[def.id]; if (!ys) return;
+  const taken = new Set(objs.filter(o => OBJ_KIND[o.t] !== 'portal').map(o => o.x + ',' + o.y));
+  objs.forEach(o => {
+    if (OBJ_KIND[o.t] !== 'portal') return;
+    const y = ys[o.t + '@' + o.x]; if (y === undefined) return;
+    const want = Math.max(1, Math.min(CEIL - 2, Math.floor(y - 1)));
+    for (const c of [want, want + 1, want - 1]) if (c >= 0 && c < CEIL && !taken.has(o.x + ',' + c)) { o.y = c; break; }
+  });
+}
+function buildLevel(def) {
+  const b = makeBuilder();
+  def.build(b);
+  placePortals(def, b.objs);
+  return compileLevel(b.objs, { id: def.id, name: def.name, track: def.track, hue: def.hue, length: def.length });
+}
+
+// ---- endless.js ----
+// ===== Endless mode: seeded procedural level, generated in chunks as you run =====
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const ENDLESS_MODES = ['cube', 'ship', 'ball', 'wave', 'ufo', 'robot', 'spider', 'swing'];
+// modes unlock in the same order the built-in levels introduce them (by section number)
+const UNLOCK = [['cube', 0], ['ship', 1], ['ball', 3], ['ufo', 5], ['robot', 8], ['wave', 10], ['spider', 12], ['swing', 14]];
+const MINI_AT = 7;
+// sections that work whichever way gravity points (used when we can't know it, e.g. after swing)
+const GRAVITY_FREE = { ship: 1, wave: 1, ufo: 1, swing: 1, spider: 1, ball: 1 };
+const FLIP_T = { spike: 'spikeD', spikeD: 'spike', spikeS: 'spikeSD', spikeSD: 'spikeS', padY: 'padYD', padYD: 'padY', padB: 'padBD', padBD: 'padB' };
+const MODE_PORTAL = { cube: 'pCube', ship: 'pShip', ball: 'pBall', wave: 'pWave', ufo: 'pUfo', robot: 'pRobot', spider: 'pSpider', swing: 'pSwing' };
+
+function newEndless(seed) {
+  return { endless: true, id: 'endless', name: 'Endless', seed, cols: {}, length: Infinity, hue: 200, track: 8,
+    nextId: 0, genX: 22, pruneX: 0, rng: mulberry32(seed), blockSet: new Set(), lastMode: 'cube', lastMini: false, chunks: 0, exitY: 0.5, exitG: 1, seen: {} };
+}
+function endlessAdd(L, t, x, y) {
+  x |= 0; y |= 0;
+  if (y < 0 || y >= CEIL) return;
+  const arr = L.cols[x] || (L.cols[x] = []);
+  const i = arr.findIndex(o => o.y === y);
+  if (i >= 0) { if (arr[i].t === 'block' || t !== 'block') return; arr.splice(i, 1); }
+  arr.push({ t, x, y, id: L.nextId++ });
+  if (t === 'block') L.blockSet.add(x * 16 + y);
+}
+// keep the world generated ~70 units ahead and drop what's far behind
+function endlessEnsure(L, cx) {
+  while (L.genX < cx + 70) endlessChunk(L);
+  while (L.pruneX < cx - 30) { delete L.cols[L.pruneX]; L.pruneX++; }
+}
+
+// portal cell whose 3-tall ring is centred on where the player will be
+function portalCell(y) { return Math.max(1, Math.min(CEIL - 2, Math.floor(y - 1))); }
+function endlessChunk(L) {
+  const r = L.rng;
+  const ri = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const pick = a => a[Math.floor(r() * a.length)];
+  let mir = false;                               // build this section upside-down
+  const A = (t, x, y) => mir ? endlessAdd(L, FLIP_T[t] || t, x, CEIL - 1 - y) : endlessAdd(L, t, x, y);
+  const blk = (x, y, w = 1, h = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) A('block', x + i, y + j); };
+  const spk = (x, y = 0, n = 1) => { for (let i = 0; i < n; i++) A('spike', x + i, y); };
+  const spkD = (x, y = CEIL - 1, n = 1) => { for (let i = 0; i < n; i++) A('spikeD', x + i, y); };
+  const pillar = (x, gb, gt, w = 2) => { blk(x, 0, w, gb); blk(x, gt, w, CEIL - gt); };
+  const tier = Math.min(3, Math.floor(L.genX / 450));
+
+  let avail = UNLOCK.filter(u => L.chunks >= u[1]).map(u => u[0]);
+  if (L.exitG === 0) avail = avail.filter(m => GRAVITY_FREE[m]);
+  const fresh = UNLOCK.find(u => L.chunks >= u[1] && !L.seen[u[0]] && avail.includes(u[0]));
+  let mode;
+  if (fresh) mode = fresh[0];                    // introduce a newly unlocked mode straight away
+  else { mode = pick(avail); if (mode === L.lastMode && avail.length > 1) mode = pick(avail); }
+  L.seen[mode] = true;
+  const mini = L.chunks >= MINI_AT && ['cube', 'ship', 'wave', 'ufo'].includes(mode) && r() < 0.25;
+  let exitG = L.exitG;
+  let x = L.genX;
+  // transition: reset gravity, set size, switch mode, then open runway to settle
+  // transition portals go where the previous section leaves the player
+  const py = portalCell(L.exitY);
+  if (mini !== L.lastMini) A(mini ? 'mMini' : 'mNorm', x + 1, py);
+  if (mode !== L.lastMode) A(MODE_PORTAL[mode], x + 2, py);
+  let exitY = 0.5;
+  x += 12;
+  const start = x;
+  mir = (mode === 'cube' || mode === 'robot') && L.exitG === -1;
+
+  // pillars whose openings wander up and down by at most `maxStep`
+  const pillars = (n, gap, spacing, w, maxStep) => {
+    x += 6;                                    // extra run-up before the first wall
+    let gb = Math.min(CEIL - gap, ri(1, 3));   // first opening is low, reachable from the ground
+    for (let i = 0; i < n; i++) {
+      if (i) gb = Math.max(0, Math.min(CEIL - gap, gb + ri(-maxStep, maxStep)));
+      pillar(x, gb, gb + gap, w); x += spacing;
+    }
+    exitY = gb + gap / 2;                      // player leaves through the last opening
+  };
+
+  switch (mode) {
+    case 'cube': {
+      const n = ri(4, 6);
+      for (let i = 0; i < n; i++) {
+        const opts = ['spk1', 'spk2', 'step', 'pad'];
+        if (!mini) opts.push('orb');
+        if (!mini && tier >= 1) opts.push('spk3');
+        const o = pick(opts);
+        if (o === 'spk1') { spk(x); x += 7; }
+        else if (o === 'spk2') { spk(x, 0, 2); x += 8; }
+        else if (o === 'spk3') { spk(x, 0, 3); x += 9; }
+        else if (o === 'step') { const w = ri(2, 4); blk(x, 0, w, 1); spk(x + w, 0, 2); x += w + 9; }
+        else if (o === 'pad') { A('padY', x, 0); spk(x + 2, 0, mini ? 2 : 3); x += 11; }
+        else if (o === 'orb') { spk(x, 0, 5); A('orbY', x + 2, 2); x += 12; }
+      }
+      break;
+    }
+    case 'ship':
+      pillars(ri(5, 7), mini ? 3 : (tier >= 2 ? 3 : 4), tier >= 2 ? 7 : 8, 2, 3);
+      break;
+    case 'ufo':
+      pillars(ri(4, 6), 4, 9, 2, 2);
+      spk(start - 2, 0, x - start + 2); spkD(start - 2, CEIL - 1, x - start + 2);
+      break;
+    case 'wave':
+      pillars(ri(6, 8), mini ? 2 : 3, mini ? 5 : 6, 1, 3);
+      break;
+    case 'ball': {                              // full height: works from floor or ceiling
+      const n = ri(6, 9), sp = tier >= 1 ? 6 : 7;
+      x += 2;
+      for (let i = 0; i < n; i++) {
+        const k = ri(2, tier >= 2 ? 4 : 3), floor = i % 2 === 0;
+        // hazards on one side: spikes, or a short wall topped with a spike
+        if (r() < 0.3 && i > 0) {
+          const h = ri(2, 3);
+          if (floor) { blk(x, 0, 2, h); spk(x, h, 2); } else { blk(x, CEIL - h, 2, h); spkD(x, CEIL - 1 - h, 2); }
+        } else if (floor) spk(x, 0, k); else spkD(x, CEIL - 1, k);
+        // a floating block in the middle of the next crossing: flip early or late, not through it
+        if (i < n - 1 && i > 0 && r() < (tier >= 1 ? 0.5 : 0.3)) blk(x + k + 1, 4, 1, 1);
+        x += sp;
+      }
+      exitY = (n - 1) % 2 === 0 ? CEIL - 0.5 : 0.5;
+      exitG = (n - 1) % 2 === 0 ? -1 : 1;
+      break;
+    }
+    case 'robot': {
+      const n = ri(4, 6);
+      for (let i = 0; i < n; i++) {
+        const o = pick(['spk1', 'spk2', 'tall', 'low']);
+        if (o === 'spk1') { spk(x); x += 8; }
+        else if (o === 'spk2') { spk(x, 0, 2); x += 9; }
+        else if (o === 'tall') { blk(x, 0, 2, ri(2, 3)); spk(x + 2, 0, 2); x += 11; }
+        else { spk(x); blk(x - 1, 2, 4, 1); x += 9; }
+      }
+      break;
+    }
+    case 'spider': {
+      // alternate which side is safe; some steps use walls or a mid-air ledge you must teleport onto
+      const n = ri(6, 9), sp = tier >= 1 ? 5 : 6;
+      let needCeil = true;
+      for (let i = 0; i < n; i++) {
+        const k = ri(2, tier >= 2 ? 4 : 3), roll = r();
+        if (needCeil) {
+          if (roll < 0.3 && i > 0) { blk(x, 0, 2, ri(3, 5)); x += sp + 1; }      // tall floor wall
+          else { spk(x, 0, k); x += sp; }
+        } else {
+          if (roll < 0.3 && i > 0 && i < n - 1) {                                  // ledge: drop onto it from the ceiling
+            blk(x, 4, 3, 1); spk(x - 1, 0, 4); spkD(x + 1, CEIL - 1, 5); x += sp + 5;
+          } else if (roll < 0.5 && i > 0) { blk(x, CEIL - ri(3, 5), 2, 5); x += sp + 1; }  // hanging wall
+          else { spkD(x, CEIL - 1, k); x += sp; }
+        }
+        needCeil = !needCeil;
+      }
+      // last step decides which side we leave on
+      exitY = needCeil ? 0.5 : CEIL - 0.5;
+      exitG = needCeil ? 1 : -1;
+      break;
+    }
+    case 'swing':
+      pillars(ri(4, 6), 4, 9, 2, 2);
+      spk(start - 2, 0, x - start + 2); spkD(start - 2, CEIL - 1, x - start + 2);
+      exitG = 0;                                // swing can leave either way up
+      break;
+  }
+  if (mir) exitY = CEIL - exitY;
+  L.genX = x + 4;
+  L.lastMode = mode; L.lastMini = mini; L.exitY = exitY; L.exitG = exitG; L.chunks++;
+}
+
+// ---- audio.js ----
+// ===== Audio: synthesized music + sound effects (Web Audio, no files) =====
+const TRACKS = [
+  { name: 'Lumen', bpm: 128, root: 57, prog: [0, 5, 2, 6], arp: [0, 2, 1, 2, 0, 2, 1, 3], seed: 3 },
+  { name: 'Prism', bpm: 140, root: 62, prog: [0, 3, 5, 4], arp: [0, 1, 2, 3, 2, 1, 0, 2], seed: 11 },
+  { name: 'Overdrive', bpm: 160, root: 54, prog: [0, 6, 5, 6, 0, 3, 4, 4], arp: [0, 3, 1, 3, 2, 3, 1, 3], seed: 29 },
+  { name: 'Drift', bpm: 120, root: 60, prog: [0, 4, 5, 3], arp: [0, 2, 1, 2, 3, 2, 1, 2], seed: 41 },
+  { name: 'Hover', bpm: 118, root: 55, prog: [0, 5, 3, 4], arp: [0, 1, 2, 1, 3, 1, 2, 1], seed: 53 },
+  { name: 'Ironclad', bpm: 132, root: 52, prog: [0, 0, 5, 6], arp: [0, 2, 0, 3, 0, 2, 1, 2], seed: 67 },
+  { name: 'Silk', bpm: 146, root: 59, prog: [0, 2, 5, 4], arp: [0, 1, 2, 3, 1, 2, 3, 2], seed: 71 },
+  { name: 'Sway', bpm: 124, root: 61, prog: [0, 6, 5, 4], arp: [0, 2, 1, 3, 2, 1, 0, 1], seed: 83 },
+  { name: 'Quantum', bpm: 170, root: 56, prog: [0, 5, 6, 4, 0, 3, 6, 4], arp: [0, 3, 2, 3, 1, 3, 2, 3], seed: 97 },
+  { name: 'Singularity', bpm: 176, root: 53, prog: [0, 1, 5, 6], arp: [0, 3, 1, 3, 2, 3, 1, 0], seed: 101 },
+  { name: 'Horizon', bpm: 182, root: 58, prog: [0, 5, 2, 6, 0, 5, 3, 4], arp: [0, 3, 2, 1, 3, 2, 1, 2], seed: 113 },
+];
+const MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+const Sound = {
+  ctx: null, master: null, musicGain: null, sfxGain: null, delay: null, noiseBuf: null,
+  muted: false, playing: false, track: null, startTime: 0, nextStep: 0, tempo: 1,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    comp.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.8; this.master.connect(comp);
+    this.musicGain = ctx.createGain(); this.musicGain.gain.value = 0.55; this.musicGain.connect(this.master);
+    this.sfxGain = ctx.createGain(); this.sfxGain.gain.value = 0.7; this.sfxGain.connect(this.master);
+    // echo for leads
+    const d = this.delay = ctx.createDelay(1); d.delayTime.value = 0.3;
+    const fb = ctx.createGain(); fb.gain.value = 0.32; const dl = ctx.createGain(); dl.gain.value = 0.35;
+    d.connect(fb); fb.connect(d); d.connect(dl); dl.connect(this.musicGain);
+    const len = ctx.sampleRate;
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    setInterval(() => this.schedule(), 25);
+  },
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02); },
+  freq(m) { return 440 * Math.pow(2, (m - 69) / 12); },
+  env(g, t, a, peak, dec) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
+  },
+  osc(type, f, t, dur, peak, dest, a = 0.005) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    this.env(g, t, a, peak, dur); o.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + a + dur + 0.05);
+    return o;
+  },
+  noise(t, dur, peak, type, fq, dest) {
+    const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = fq;
+    const g = this.ctx.createGain(); this.env(g, t, 0.002, peak, dur);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  },
+  // ---- instruments ----
+  kick(t) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    this.env(g, t, 0.002, 0.9, 0.28); o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + 0.35);
+  },
+  snare(t) { this.noise(t, 0.16, 0.35, 'highpass', 1200, this.musicGain); this.osc('triangle', 190, t, 0.08, 0.2, this.musicGain); },
+  hat(t, open) { this.noise(t, open ? 0.12 : 0.035, open ? 0.1 : 0.08, 'highpass', 7500, this.musicGain); },
+  bass(t, m, dur) {
+    const o = this.ctx.createOscillator(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = this.freq(m);
+    f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
+    this.env(g, t, 0.004, 0.32, dur); o.connect(f); f.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + dur + 0.05);
+  },
+  lead(t, m, dur, vol) {
+    const g = this.ctx.createGain(); g.gain.value = 1; g.connect(this.musicGain); g.connect(this.delay);
+    this.osc('square', this.freq(m), t, dur, vol, g);
+    this.osc('square', this.freq(m) * 1.006, t, dur, vol * 0.6, g);
+  },
+  pad(t, notes, dur) {
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(this.musicGain);
+    notes.forEach(m => {
+      [-0.08, 0.08].forEach(det => {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.value = this.freq(m) * Math.pow(2, det / 12);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.025, t + 0.3);
+        g.gain.setValueAtTime(0.025, t + dur - 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(f); o.start(t); o.stop(t + dur + 0.05);
+      });
+    });
+  },
+  // ---- sequencer ----
+  start(trackIdx, offset = 0) {
+    if (!this.ctx) return;
+    this.stop(true);
+    this.track = TRACKS[trackIdx % TRACKS.length];
+    this.tempo = 1;
+    const spb = 60 / this.track.bpm / 4; // seconds per 16th
+    const now = this.ctx.currentTime + 0.05;
+    this.startTime = now - offset;
+    this.nextStep = Math.ceil(offset / spb - 1e-6);
+    this.playing = true;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(0.55, now);
+  },
+  // change tempo without jumping in the song (used by endless mode speed-ups)
+  setTempo(m) {
+    if (!this.ctx || !this.playing || !this.track) { this.tempo = m; return; }
+    const now = this.ctx.currentTime, bpm = this.track.bpm;
+    const pos = (now - this.startTime) / (60 / (bpm * this.tempo) / 4);
+    this.tempo = m;
+    this.startTime = now - pos * (60 / (bpm * this.tempo) / 4);
+  },
+  stop(hard) {
+    if (!this.ctx) return;
+    this.playing = false;
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+    this.musicGain.gain.linearRampToValueAtTime(0, now + (hard ? 0.03 : 0.25));
+  },
+  rng(n) { let x = Math.sin(n * 127.1 + this.track.seed * 311.7) * 43758.5453; return x - Math.floor(x); },
+  schedule() {
+    if (!this.playing || !this.ctx) return;
+    const tr = this.track, spb = 60 / (tr.bpm * this.tempo) / 4;
+    while (this.startTime + this.nextStep * spb < this.ctx.currentTime + 0.12) {
+      const t = this.startTime + this.nextStep * spb;
+      if (t >= this.ctx.currentTime - 0.01) this.playStep(this.nextStep, t, spb);
+      this.nextStep++;
+    }
+  },
+  playStep(n, t, spb) {
+    const tr = this.track, s = n % 16, bar = Math.floor(n / 16);
+    const deg = tr.prog[bar % tr.prog.length];
+    const chord = [0, 2, 4, 6].map(i => {
+      const k = deg + i; return tr.root + MINOR[k % 7] + 12 * Math.floor(k / 7);
+    });
+    const intro = bar < 2, phrase = Math.floor(bar / 4);
+    if (s === 0) this.pad(t, chord.slice(0, 3).map(m => m), spb * 16);
+    if (!intro) {
+      if (s % 4 === 0) this.kick(t);
+      if (s === 4 || s === 12) this.snare(t);
+      if (s % 2 === 1) this.hat(t, s === 7 || s === 15);
+      if (s % 2 === 0 || s === 7) this.bass(t, chord[0] - 24 + (s === 6 || s === 14 ? 12 : 0), spb * 1.6);
+    } else {
+      if (s % 2 === 0) this.hat(t, false);
+      if (bar === 1 && s >= 12) this.snare(t);
+    }
+    // arpeggio
+    if (!intro || bar === 1) {
+      const a = tr.arp[s % tr.arp.length];
+      this.lead(t, chord[a] + 12, spb * 0.9, 0.035);
+    }
+    // melody on alternating phrases
+    if (phrase % 2 === 1 && (s % 4 === 0 || this.rng(n) > 0.72)) {
+      const r = this.rng(n * 3 + 1);
+      const m = s % 4 === 0 ? chord[Math.floor(r * 3)] : tr.root + MINOR[Math.floor(r * 7)];
+      this.lead(t, m + 24, spb * (s % 4 === 0 ? 1.8 : 0.9), 0.04);
+    }
+  },
+  // ---- sfx ----
+  sfx(name) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, d = this.sfxGain;
+    switch (name) {
+      case 'death':
+        this.noise(t, 0.45, 0.6, 'lowpass', 1800, d);
+        { const o = this.osc('sawtooth', 420, t, 0.4, 0.25, d); o.frequency.exponentialRampToValueAtTime(50, t + 0.4); }
+        break;
+      case 'orb': { const o = this.osc('sine', 600, t, 0.12, 0.25, d); o.frequency.exponentialRampToValueAtTime(1300, t + 0.1); } break;
+      case 'pad': { const o = this.osc('triangle', 300, t, 0.15, 0.3, d); o.frequency.exponentialRampToValueAtTime(900, t + 0.12); } break;
+      case 'portal': this.noise(t, 0.3, 0.25, 'bandpass', 2400, d); this.osc('sine', 880, t, 0.2, 0.12, d); break;
+      case 'speed': this.noise(t, 0.25, 0.2, 'highpass', 3000, d); break;
+      case 'flip': this.osc('triangle', 520, t, 0.06, 0.12, d); break;
+      case 'flap': this.osc('sine', 420, t, 0.07, 0.12, d); break;
+      case 'tele': { const o = this.osc('sawtooth', 300, t, 0.09, 0.1, d); o.frequency.exponentialRampToValueAtTime(1500, t + 0.08); } break;
+      case 'move': this.osc('square', 660, t, 0.04, 0.06, d); break;
+      case 'select': this.osc('square', 880, t, 0.08, 0.08, d); this.osc('square', 1320, t + 0.06, 0.1, 0.07, d); break;
+      case 'place': this.osc('sine', 500, t, 0.04, 0.1, d); break;
+      case 'erase': this.osc('sine', 260, t, 0.05, 0.1, d); break;
+      case 'win':
+        [0, 4, 7, 12, 16].forEach((iv, i) => this.osc('square', this.freq(69 + iv), t + i * 0.09, 0.3, 0.09, d));
+        break;
+    }
+  },
+};
+
+// ---- game.js ----
+// ===== Pulse Runner: rendering, input, menus, editor, saving =====
+const W = 960, H = 540, CAMY = -1.75, PLAYER_SCREEN_X = 7;
+// ---------- device check: phone/tablet vs PC ----------
+const IS_PHONE = (() => {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua)) return true;
+    if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;          // iPadOS reports as a Mac
+    return matchMedia('(hover: none) and (pointer: coarse)').matches;              // touch-only device
+  } catch (e) { return false; }
+})();
+document.documentElement.classList.add(IS_PHONE ? 'phone' : 'pc');
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const C1 = '#ffd23f', C2 = '#2ec4ff', DARK = '#0b0b14';
+const COL = { padY: '#ffe14d', padYD: '#ffe14d', padB: '#4dd2ff', padBD: '#4dd2ff', orbY: '#ffe14d', orbB: '#4dd2ff',
+  pCube: '#5dff7a', pShip: '#ff5ad8', pBall: '#ff9d3b', pWave: '#3ff3ff', gFlip: '#6f86ff', gNorm: '#ffe14d',
+  s0: '#ff9d3b', s1: '#4dd2ff', s2: '#5dff7a', s3: '#ff5ad8',
+  pUfo: '#b388ff', pRobot: '#ff5a5a', pSpider: '#c6ff3d', pSwing: '#ffffff', mMini: '#ff7ad9', mNorm: '#7dff9a' };
+const DIFF_COL = { Easy: '#7dff9a', Normal: '#4dd2ff', Hard: '#ffe14d', Harder: '#ff9d3b', Insane: '#ff5ad8', Extreme: '#ff4040' };
+
+// ---------- sizing ----------
+let scale = 1;
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+  canvas.style.width = Math.floor(W * scale) + 'px';
+  canvas.style.height = Math.floor(H * scale) + 'px';
+  canvas.width = Math.floor(W * scale * dpr);
+  canvas.height = Math.floor(H * scale * dpr);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- storage ----------
+const SAVE_KEY = 'pulseRunner.save.v1';
+let save = { prog: {}, custom: [null, null, null], muted: false, endless: { best: 0, runs: 0 } };
+try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = Object.assign(save, JSON.parse(raw)); } catch (e) {}
+while (save.custom.length < 3) save.custom.push(null);
+if (!save.endless) save.endless = { best: 0, runs: 0 };
+// Bored reads the saved best from completed endless runs only.
+window.__boredSnapshot = () => ({
+  slug: 'pulse-runner',
+  score: Number.isSafeInteger(save.endless.best) ? save.endless.best : 0,
+  finished: Number.isSafeInteger(save.endless.best) && save.endless.best > 0
+});
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+function prog(id) { return save.prog[id] || (save.prog[id] = { best: 0, attempts: 0, done: false }); }
+Sound.muted = !!save.muted;
+
+// ---------- level list ----------
+const BUILTIN = LEVEL_DEFS.map(d => ({ def: d, L: buildLevel(d) }));
+function customLevel(i) {
+  const c = save.custom[i];
+  if (!c || !c.objs.length) return null;
+  return compileLevel(c.objs.map(a => ({ t: a[0], x: a[1], y: a[2] })), { id: 'custom-' + i, name: 'Custom Level ' + (i + 1), track: c.track || 0, hue: [160, 330, 45][i] });
+}
+function blockSetOf(L) { if (!L.blockSet) { L.blockSet = new Set(); L.objs.forEach(o => { if (o.t === 'block') L.blockSet.add(o.x * 16 + o.y); }); } return L.blockSet; }
+
+// ---------- input ----------
+const input = { hold: false, pressQueued: false, keys: {} };
+const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW'];
+let mouse = { x: 0, y: 0, down: false, right: false, inside: false };
+window.addEventListener('keydown', e => {
+  if (ioOpen && e.target.tagName === 'TEXTAREA') { if (e.code === 'Escape') closeIO(); return; }
+  Sound.init();
+  if (JUMP_KEYS.includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
+  if (JUMP_KEYS.includes(e.code)) { if (!e.repeat) input.pressQueued = true; input.hold = true; }
+  input.keys[e.code] = true;
+  if (!e.repeat) onKey(e.code, e);
+});
+window.addEventListener('keyup', e => {
+  input.keys[e.code] = false;
+  if (JUMP_KEYS.includes(e.code)) input.hold = JUMP_KEYS.some(k => input.keys[k]);
+});
+window.addEventListener('blur', () => { input.hold = false; input.keys = {}; input.ptrHold = 0; pointers.clear(); if (screen === 'play' && game && !game.paused && !game.s.dead && !game.s.won) pauseGame(); });
+function mousePos(e) { const r = canvas.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H; }
+// on-screen buttons, rebuilt every frame by the draw functions
+let ui = [];
+function btn(x, y, w, h, fn, hold) { ui.push({ x, y, w, h, fn, hold }); }
+function hitBtn() { for (let i = ui.length - 1; i >= 0; i--) { const b = ui[i]; if (mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h) return b; } return null; }
+function drawBtn(label, x, y, w, h, fn, color = '#fff', size = 16, hold) {
+  const hov = mouse.inside && mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
+  roundRect(x, y, w, h, Math.min(12, h / 2)); ctx.fillStyle = hov ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.45)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  text(label, x + w / 2, y + h / 2 + 1, size, color, 'center', 700);
+  btn(x, y, w, h, fn, hold);
+}
+const pointers = new Map();
+function grabFocus() { try { window.focus(); canvas.focus({ preventScroll: true }); } catch (e) {} }
+window.addEventListener('load', grabFocus);
+input.ptrHold = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse') e.preventDefault();   // don't block focus for mouse clicks on PC
+  grabFocus(); Sound.init(); mousePos(e); mouse.inside = true;
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  if (ioOpen) return;
+  const b = hitBtn();
+  if (b) {
+    if (b.hold) { pointers.set(e.pointerId, { kind: 'hold', b }); b.hold(true); }
+    else { pointers.set(e.pointerId, { kind: 'ui' }); b.fn(); }
+    return;
+  }
+  if (screen === 'play' && game && !game.paused && !game.s.won) {
+    if (e.pointerType === 'mouse' && !IS_PHONE) return;   // PC gameplay is keyboard-only
+    pointers.set(e.pointerId, { kind: 'jump' }); input.pressQueued = true; input.ptrHold++;
+  } else if (screen === 'editor') {
+    pointers.set(e.pointerId, { kind: 'edit' });
+    if (e.button === 2) mouse.right = true; else mouse.down = true;
+    editorMouseDown(e.button);
+  }
+});
+canvas.addEventListener('pointermove', e => { mousePos(e); mouse.inside = true; if (screen === 'editor') editorMouseMove(); });
+canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') mouse.inside = false; });
+function pointerEnd(e) {
+  Sound.init();
+  const p = pointers.get(e.pointerId); pointers.delete(e.pointerId);
+  if (e.pointerType !== 'mouse') mouse.inside = false;
+  if (!p) return;
+  if (p.kind === 'jump') input.ptrHold = Math.max(0, input.ptrHold - 1);
+  else if (p.kind === 'hold') p.b.hold(false);
+  else if (p.kind === 'edit') { mouse.down = false; mouse.right = false; if (editor) editor.lastCell = null; }
+}
+window.addEventListener('pointerup', pointerEnd);
+window.addEventListener('pointercancel', pointerEnd);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { if (screen === 'editor') { e.preventDefault(); editor.camX = Math.max(-4, editor.camX + (e.deltaY + e.deltaX) / 40); } }, { passive: false });
+
+// ---------- state ----------
+let screen = 'menu';
+let menuIdx = 0, selIdx = 0, clock = 0;
+let game = null, editor = null;
+let particles = [], rings = [], streaks = [], toast = null;
+function showToast(msg) { toast = { msg, t: 2 }; }
+
+function toggleMute() { Sound.setMuted(!Sound.muted); save.muted = Sound.muted; persist(); showToast(Sound.muted ? 'Sound off' : 'Sound on'); }
+function onKey(code, e) {
+  if (code === 'KeyM' && screen !== 'editor') { toggleMute(); return; }
+  if (screen === 'menu') menuKey(code);
+  else if (screen === 'select') selectKey(code);
+  else if (screen === 'play') playKey(code);
+  else if (screen === 'editor') editorKey(code, e);
+}
+
+// ---------- menu ----------
+const MENU = ['Play', 'Endless', 'Level Editor', 'Sound'];
+function menuKey(code) {
+  if (code === 'ArrowUp' || code === 'KeyW') { menuIdx = (menuIdx + MENU.length - 1) % MENU.length; Sound.sfx('move'); }
+  if (code === 'ArrowDown' || code === 'KeyS') { menuIdx = (menuIdx + 1) % MENU.length; Sound.sfx('move'); }
+  if (code === 'Enter' || code === 'Space') {
+    Sound.sfx('select');
+    if (menuIdx === 0) { screen = 'select'; selIdx = Math.min(selIdx, BUILTIN.length - 1); }
+    else if (menuIdx === 1) startEndless();
+    else if (menuIdx === 2) { screen = 'select'; selIdx = BUILTIN.length; }
+    else { Sound.setMuted(!Sound.muted); save.muted = Sound.muted; persist(); }
+  }
+}
+
+// ---------- level select ----------
+let clearArm = -1, clearArmT = 0;
+function selectKey(code) {
+  const n = BUILTIN.length + 3;
+  if (code === 'ArrowLeft' || code === 'KeyA') { selIdx = (selIdx + n - 1) % n; Sound.sfx('move'); }
+  if (code === 'ArrowRight' || code === 'KeyD') { selIdx = (selIdx + 1) % n; Sound.sfx('move'); }
+  if (code === 'Escape') { screen = 'menu'; Sound.sfx('move'); }
+  const ci = selIdx - BUILTIN.length;
+  if (code === 'Enter' || code === 'Space') {
+    if (ci < 0) { Sound.sfx('select'); startGame(BUILTIN[selIdx].L, false); }
+    else { const L = customLevel(ci); Sound.sfx('select'); if (L) startGame(L, false); else openEditor(ci); }
+  }
+  if (code === 'KeyE' && ci >= 0) { Sound.sfx('select'); openEditor(ci); }
+  if ((code === 'Delete' || code === 'Backspace') && ci >= 0 && save.custom[ci]) {
+    if (clearArm === ci && clearArmT > 0) { save.custom[ci] = null; delete save.prog['custom-' + ci]; persist(); showToast('Slot cleared'); clearArm = -1; }
+    else { clearArm = ci; clearArmT = 2; showToast('Press Delete again to clear this slot'); }
+  }
+}
+
+// ---------- gameplay ----------
+function startEndless() { startGame(newEndless(1), false, true); }
+function startGame(L, fromEditor, endless) {
+  game = { L, s: newState(), deadT: 0, winT: 0, paused: false, fromEditor, endless: !!endless, trail: [], acc: 0, attempt: 0, flash: 0, ts: 1 };
+  particles = []; rings = [];
+  newAttempt();
+  screen = 'play';
+}
+function newAttempt() {
+  if (game.endless) {
+    game.L = newEndless((Math.random() * 2 ** 31) | 0);
+    game.L.track = 4 + Math.floor(Math.random() * (TRACKS.length - 4));
+    save.endless.runs++; persist();
+    game.attempt = save.endless.runs;
+    game.ts = 1; game.runT = 0; game.nextRamp = RAMP_EVERY; game.speedPop = 0; game.result = null;
+  } else {
+    const p = prog(game.L.id);
+    if (!game.fromEditor) { p.attempts++; persist(); }
+    game.attempt = game.fromEditor ? (game.attempt + 1) : p.attempts;
+  }
+  game.s = newState(); game.deadT = 0; game.winT = 0; game.trail = []; game.acc = 0;
+  particles = []; rings = []; streaks = []; input.pressQueued = false;
+  Sound.start(game.L.track, 0);
+}
+const RAMP_EVERY = 8, RAMP_STEP = 0.1, RAMP_MAX = 3;
+function endRun() {
+  const g = game, score = Math.floor(g.s.cx), prev = save.endless.best;
+  if (score > prev) save.endless.best = score;
+  persist();
+  g.result = { score, best: save.endless.best, newBest: score > prev, speed: g.ts, time: g.runT };
+  reportScore({ game: 'pulse-runner', mode: 'endless', score, best: save.endless.best, speed: +g.ts.toFixed(2), seconds: +g.runT.toFixed(1), seed: g.L.seed, run: save.endless.runs });
+}
+// lets a website hosting the game pick up scores (for an online leaderboard)
+function reportScore(detail) {
+  try { window.dispatchEvent(new CustomEvent('pulserunner:score', { detail })); } catch (e) {}
+  try { if (window.parent && window.parent !== window) window.parent.postMessage(Object.assign({ type: 'pulserunner:score' }, detail), '*'); } catch (e) {}
+  try { if (typeof window.PulseRunnerScoreHook === 'function') window.PulseRunnerScoreHook(detail); } catch (e) {}
+}
+function pauseGame() { game.paused = true; Sound.stop(); }
+function resumeGame() { game.paused = false; game.acc = 0; Sound.start(game.L.track, game.s.t); if (game.endless) Sound.setTempo(game.ts); }
+function quitGame() {
+  Sound.stop();
+  if (game.fromEditor) { screen = 'editor'; } else screen = game.endless ? 'menu' : 'select';
+  game = null;
+}
+function playKey(code) {
+  const s = game.s;
+  if (game.endless && s.dead) {
+    if (game.deadT < 0.4) return;
+    if (code === 'Enter' || code === 'KeyR') newAttempt();
+    else if (code === 'Escape' || code === 'KeyQ') quitGame();
+    return;
+  }
+  if (s.won) {
+    if (code === 'Enter' || code === 'Escape') quitGame();
+    else if (code === 'KeyR') { game.attempt = game.fromEditor ? 0 : game.attempt; newAttempt(); }
+    return;
+  }
+  if (game.paused) {
+    if (code === 'Escape' || code === 'Enter') resumeGame();
+    else if (code === 'KeyR') { game.paused = false; newAttempt(); }
+    else if (code === 'KeyQ') quitGame();
+    return;
+  }
+  if (code === 'Escape') { if (game.fromEditor) quitGame(); else pauseGame(); }
+  else if (code === 'KeyR') newAttempt();
+}
+function updateGame(dt) {
+  const g = game, s = g.s;
+  if (g.paused) return;
+  if (s.dead) {
+    g.deadT += dt;
+    if (g.deadT > 1.0 && !g.endless) newAttempt();
+    return;
+  }
+  if (s.won) { g.winT += dt; if (Math.random() < 0.3) burst(s.cx + 4 + Math.random() * 8, 2 + Math.random() * 6, `hsl(${Math.random() * 360},100%,65%)`, 18, 6); return; }
+  if (g.endless) {
+    g.runT += dt; if (g.speedPop > 0) g.speedPop -= dt;
+    if (g.runT >= g.nextRamp && g.ts < RAMP_MAX) {
+      g.nextRamp += RAMP_EVERY; g.ts = Math.min(RAMP_MAX, +(g.ts + RAMP_STEP).toFixed(2));
+      Sound.setTempo(g.ts); g.speedPop = 1.3; g.flash = Math.max(g.flash, 0.08);
+    }
+    endlessEnsure(g.L, s.cx);
+  }
+  g.acc += Math.min(dt, 0.05) * g.ts;   // whole game runs faster: more physics ticks per second
+  let press = input.pressQueued; input.pressQueued = false;
+  while (g.acc >= DT) {
+    g.acc -= DT;
+    step(s, g.L, input.hold || input.ptrHold > 0, press); press = false;
+    for (const ev of s.events) handleEvent(ev);
+    s.events.length = 0;
+    if (s.dead || s.won) break;
+  }
+  if (s.mode === 'wave') { g.trail.push([s.cx, s.cy]); if (g.trail.length > 60) g.trail.shift(); }
+  else if (g.trail.length) g.trail.shift();
+  if ((s.mode === 'swing' || s.mode === 'ufo') && Math.random() < 0.5) particles.push({ x: s.cx - 0.4, y: s.cy, vx: -2, vy: (Math.random() - 0.5) * 2, life: 0.35, max: 0.35, c: s.mode === 'ufo' ? C1 : C2, sz: 0.14 });
+  if (s.mode === 'robot' && s.boost > 0) for (let i = 0; i < 2; i++) particles.push({ x: s.cx + (Math.random() - 0.5) * 0.2, y: s.cy - s.gdir * 0.75 * (s.mini ? MINI : 1), vx: -3, vy: -s.gdir * (3 + Math.random() * 3), life: 0.3, max: 0.3, c: Math.random() < 0.5 ? '#ff9d3b' : '#fff3a0', sz: 0.14 });
+  if (s.mode === 'ship' && Math.random() < 0.8) particles.push({ x: s.cx - 0.45, y: s.cy - 0.1 * s.gdir, vx: -2 - Math.random() * 2, vy: (Math.random() - 0.5) * 2, life: 0.4, max: 0.4, c: C2, sz: 0.18 });
+  if (s.mode === 'cube' && s.grounded && Math.random() < 0.35) particles.push({ x: s.cx - 0.4, y: s.gdir === 1 ? s.cy - 0.5 : s.cy + 0.5, vx: -3, vy: s.gdir * (1 + Math.random() * 2), life: 0.3, max: 0.3, c: '#ffffff', sz: 0.1 });
+  if (g.endless) return;
+  const pct = Math.min(100, s.cx / g.L.length * 100);
+  const p = prog(g.L.id);
+  if (!g.fromEditor && pct > p.best) { p.best = pct; }
+}
+function handleEvent(ev) {
+  const s = game.s;
+  Sound.sfx(ev);
+  if (ev === 'death') {
+    Sound.stop();
+    burst(s.cx, s.cy, C1, 40, 12); burst(s.cx, s.cy, C2, 20, 8);
+    rings.push({ x: s.cx, y: s.cy, r: 0.2, life: 0.5, max: 0.5, c: '#ffffff' });
+    game.flash = 0.25;
+    if (game.endless) endRun();
+    else if (!game.fromEditor) persist();
+  } else if (ev === 'win') {
+    Sound.stop(); Sound.sfx('win');
+    if (!game.fromEditor) { const p = prog(game.L.id); p.best = 100; p.done = true; persist(); }
+  } else if (ev === 'tele') { streaks.push({ x: s.cx, y0: s.teleFrom, y1: s.cy, life: 0.25 }); }
+  else if (ev === 'orb' || ev === 'pad') rings.push({ x: s.cx, y: s.cy, r: 0.3, life: 0.35, max: 0.35, c: '#ffffff' });
+  else if (ev === 'portal' || ev === 'speed') { rings.push({ x: s.cx, y: s.cy, r: 0.5, life: 0.4, max: 0.4, c: C2 }); game.flash = 0.12; }
+}
+function burst(x, y, c, n, sp) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = Math.random() * sp;
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6 + Math.random() * 0.5, max: 1.1, c, sz: 0.12 + Math.random() * 0.18 });
+  }
+}
+function updateFx(dt) {
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.97; p.vy *= 0.97; p.life -= dt; }
+  particles = particles.filter(p => p.life > 0);
+  for (const r of rings) { r.r += dt * 6; r.life -= dt; }
+  rings = rings.filter(r => r.life > 0);
+  for (const k of streaks) k.life -= dt;
+  streaks = streaks.filter(k => k.life > 0);
+  if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
+  if (clearArmT > 0) clearArmT -= dt;
+  if (editor && editor.clearT > 0) editor.clearT -= dt;
+}
+
+// ---------- drawing helpers ----------
+let camX = 0;
+const sx = x => (x - camX) * U;
+const sy = y => H - (y - CAMY) * U;
+function glowText(txt, x, y, size, color, align = 'center', glow = 12) {
+  ctx.font = `800 ${size}px "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.shadowColor = color; ctx.shadowBlur = glow;
+  ctx.fillStyle = color; ctx.fillText(txt, x, y);
+  ctx.shadowBlur = 0;
+}
+function text(txt, x, y, size, color, align = 'center', weight = 600) {
+  ctx.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(txt, x, y);
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+function drawBackground(hue, scroll, pulse) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `hsl(${hue},65%,${20 + pulse * 4}%)`);
+  g.addColorStop(1, `hsl(${hue + 25},70%,7%)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // parallax squares
+  ctx.lineWidth = 2;
+  for (let layer = 0; layer < 2; layer++) {
+    const f = layer ? 0.25 : 0.1, sz = layer ? 120 : 200, a = layer ? 0.07 : 0.05;
+    ctx.strokeStyle = `hsla(${hue + 40},90%,75%,${a})`;
+    const off = (scroll * U * f) % (sz * 2);
+    for (let i = -1; i < W / (sz * 2) + 2; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = i * sz * 2 - off + (j % 2) * sz, y = j * sz * 0.9 - 40 + layer * 50;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(0.3 + layer * 0.4); ctx.strokeRect(-sz / 2, -sz / 2, sz, sz); ctx.restore();
+      }
+    }
+  }
+}
+function drawGround(hue, scroll) {
+  const gy = sy(0), cy = sy(CEIL);
+  ctx.fillStyle = `hsl(${hue},55%,10%)`;
+  ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillRect(0, 0, W, cy);
+  ctx.strokeStyle = `hsla(${hue},80%,60%,0.18)`; ctx.lineWidth = 2;
+  const off = (scroll * U) % (U * 4);
+  for (let x = -off; x < W; x += U * 4) {
+    ctx.beginPath(); ctx.moveTo(x, gy + 6); ctx.lineTo(x - 40, H); ctx.stroke();
+  }
+  ctx.shadowColor = `hsl(${hue},100%,70%)`; ctx.shadowBlur = 10;
+  ctx.fillStyle = `hsl(${hue},100%,80%)`;
+  ctx.fillRect(0, gy - 1, W, 3);
+  ctx.fillRect(0, cy - 2, W, 3);
+  ctx.shadowBlur = 0;
+}
+
+function drawObjects(L, hue, x0, x1, usedSet) {
+  const bs = blockSetOf(L);
+  const fill = `hsl(${hue},55%,9%)`, edge = `hsl(${hue},95%,70%)`, inner = `hsla(${hue},90%,70%,0.14)`;
+  // blocks first
+  for (let c = Math.floor(x0) - 1; c <= x1; c++) {
+    const arr = L.cols[c]; if (!arr) continue;
+    for (const o of arr) {
+      if (o.t !== 'block') continue;
+      const X = sx(o.x), Y = sy(o.y + 1);
+      ctx.fillStyle = fill; ctx.fillRect(X, Y, U + 0.5, U + 0.5);
+      ctx.strokeStyle = inner; ctx.lineWidth = 2; ctx.strokeRect(X + 9, Y + 9, U - 18, U - 18);
+    }
+  }
+  ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.beginPath();
+  for (let c = Math.floor(x0) - 1; c <= x1; c++) {
+    const arr = L.cols[c]; if (!arr) continue;
+    for (const o of arr) {
+      if (o.t !== 'block') continue;
+      const X = sx(o.x), Y = sy(o.y + 1), k = o.x * 16 + o.y;
+      if (!bs.has(k + 1)) { ctx.moveTo(X, Y); ctx.lineTo(X + U, Y); }
+      if (!bs.has(k - 1)) { ctx.moveTo(X, Y + U); ctx.lineTo(X + U, Y + U); }
+      if (!bs.has(k - 16)) { ctx.moveTo(X, Y); ctx.lineTo(X, Y + U); }
+      if (!bs.has(k + 16)) { ctx.moveTo(X + U, Y); ctx.lineTo(X + U, Y + U); }
+    }
+  }
+  ctx.stroke();
+  for (let c = Math.floor(x0) - 2; c <= x1 + 1; c++) {
+    const arr = L.cols[c]; if (!arr) continue;
+    for (const o of arr) if (o.t !== 'block') drawThing(o.t, sx(o.x), sy(o.y), usedSet && usedSet.has(o.id));
+  }
+}
+// draw a non-block object in a cell whose bottom-left is (X, Y) in screen px
+function drawThing(t, X, Y, used) {
+  const kind = OBJ_KIND[t];
+  if (kind === 'spike') {
+    const down = t === 'spikeD' || t === 'spikeSD', small = t === 'spikeS' || t === 'spikeSD';
+    const h = U * (small ? 0.45 : 0.92), base = down ? Y - U : Y, dir = down ? 1 : -1;
+    ctx.beginPath(); ctx.moveTo(X + 3, base); ctx.lineTo(X + U / 2, base + dir * h); ctx.lineTo(X + U - 3, base); ctx.closePath();
+    const g = ctx.createLinearGradient(0, base, 0, base + dir * h); g.addColorStop(0, '#000'); g.addColorStop(1, '#2a2a3a');
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#f4f4ff'; ctx.lineWidth = 2; ctx.stroke();
+  } else if (kind === 'pad') {
+    const top = t === 'padYD' || t === 'padBD', c = COL[t];
+    const by = top ? Y - U : Y;
+    ctx.globalAlpha = used ? 0.45 : 1;
+    ctx.shadowColor = c; ctx.shadowBlur = 14; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.ellipse(X + U / 2, by, U * 0.42, U * 0.24, 0, top ? 0 : Math.PI, top ? Math.PI : Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  } else if (kind === 'orb') {
+    const c = COL[t], cx = X + U / 2, cy = Y - U / 2, pulse = Math.sin(clock * 6) * 0.04;
+    ctx.globalAlpha = used ? 0.35 : 1;
+    ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, U * (0.44 + pulse), 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowColor = c; ctx.shadowBlur = 16; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, U * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(cx - 4, cy - 4, U * 0.08, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (kind === 'portal') {
+    const c = COL[t], cx = X + U / 2, cy = Y - U / 2;
+    if (SPEED_PORTAL[t] !== undefined) {
+      const n = SPEED_PORTAL[t] + 1;
+      ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.shadowColor = c; ctx.shadowBlur = 12;
+      for (let i = 0; i < n; i++) {
+        const ox = cx + (i - (n - 1) / 2) * 12;
+        ctx.beginPath(); ctx.moveTo(ox - 6, cy - 20); ctx.lineTo(ox + 6, cy); ctx.lineTo(ox - 6, cy + 20); ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      return;
+    }
+    ctx.shadowColor = c; ctx.shadowBlur = 18;
+    ctx.strokeStyle = c; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.ellipse(cx, cy, U * 0.34, U * 1.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, U * 0.22, U * 1.3, 0, 0, Math.PI * 2); ctx.stroke();
+    // icon
+    ctx.fillStyle = c; ctx.strokeStyle = DARK; ctx.lineWidth = 2;
+    const m = PORTAL_MODE[t];
+    ctx.save(); ctx.translate(cx, cy);
+    if (m) drawPlayerShape(m, 0, 0.38, 1, false);
+    else if (t in SIZE_PORTAL) {
+      const z = t === 'mMini' ? 0.22 : 0.5;
+      ctx.fillRect(-U * z / 2, -U * z / 2, U * z, U * z); ctx.strokeRect(-U * z / 2, -U * z / 2, U * z, U * z);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath();
+      if (t === 'mMini') { ctx.moveTo(-16, -22); ctx.lineTo(-7, -13); ctx.moveTo(16, 22); ctx.lineTo(7, 13); }
+      else { ctx.moveTo(-8, -20); ctx.lineTo(-17, -29); ctx.moveTo(8, 20); ctx.lineTo(17, 29); }
+      ctx.stroke();
+    }
+    else {
+      const up = t === 'gFlip' ? -1 : 1;
+      ctx.beginPath(); ctx.moveTo(0, up * 14); ctx.lineTo(-10, -up * 4); ctx.lineTo(10, -up * 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillRect(-4, up > 0 ? -16 : 4, 8, 12);
+    }
+    ctx.restore();
+  }
+}
+// draw a player shape centred on the current origin
+function drawPlayerShape(mode, rot, k, gdir, full = true, thrust = false) {
+  const S = U * k;
+  ctx.save(); ctx.rotate(rot);
+  ctx.lineJoin = 'round';
+  if (mode === 'cube') {
+    ctx.fillStyle = C1; ctx.fillRect(-S / 2, -S / 2, S, S);
+    ctx.strokeStyle = DARK; ctx.lineWidth = Math.max(2, S * 0.07); ctx.strokeRect(-S / 2, -S / 2, S, S);
+    ctx.fillStyle = C2; ctx.beginPath(); ctx.moveTo(0, -S * 0.32); ctx.lineTo(S * 0.32, 0); ctx.lineTo(0, S * 0.32); ctx.lineTo(-S * 0.32, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C1; ctx.fillRect(-S * 0.09, -S * 0.09, S * 0.18, S * 0.18);
+  } else if (mode === 'ship') {
+    ctx.scale(1, gdir);
+    if (full) { // small rider cube
+      ctx.fillStyle = C1; ctx.fillRect(-S * 0.22, -S * 0.5, S * 0.36, S * 0.36);
+      ctx.strokeStyle = DARK; ctx.lineWidth = 2; ctx.strokeRect(-S * 0.22, -S * 0.5, S * 0.36, S * 0.36);
+    }
+    ctx.fillStyle = C2; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-S * 0.55, -S * 0.12); ctx.lineTo(-S * 0.3, -S * 0.16); ctx.lineTo(S * 0.15, -S * 0.16);
+    ctx.lineTo(S * 0.6, S * 0.06); ctx.lineTo(S * 0.15, S * 0.3); ctx.lineTo(-S * 0.45, S * 0.3); ctx.lineTo(-S * 0.6, S * 0.1); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C1; ctx.beginPath(); ctx.moveTo(-S * 0.3, S * 0.02); ctx.lineTo(S * 0.25, S * 0.06); ctx.lineTo(-S * 0.3, S * 0.18); ctx.closePath(); ctx.fill();
+  } else if (mode === 'ball') {
+    ctx.fillStyle = C1; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, S * 0.46, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C2;
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, S * 0.34, i * Math.PI / 2, i * Math.PI / 2 + Math.PI / 4); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = C1; ctx.beginPath(); ctx.arc(0, 0, S * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (mode === 'ufo') {
+    ctx.scale(1, gdir);
+    ctx.fillStyle = C1; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, -S * 0.06, S * 0.26, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C2; ctx.beginPath(); ctx.ellipse(0, S * 0.08, S * 0.5, S * 0.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C1;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(i * S * 0.17, S * 0.1, S * 0.05, 0, Math.PI * 2); ctx.fill(); }
+  } else if (mode === 'robot') {          // moon lander
+    ctx.scale(1, gdir);
+    if (thrust) {
+      const fl = S * (0.35 + Math.random() * 0.25);
+      ctx.fillStyle = '#ff9d3b'; ctx.beginPath(); ctx.moveTo(-S * 0.11, S * 0.27); ctx.lineTo(S * 0.11, S * 0.27); ctx.lineTo(0, S * 0.27 + fl); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.moveTo(-S * 0.05, S * 0.27); ctx.lineTo(S * 0.05, S * 0.27); ctx.lineTo(0, S * 0.27 + fl * 0.55); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = '#d8deea'; ctx.lineWidth = Math.max(2, S * 0.06); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-S * 0.24, S * 0.12); ctx.lineTo(-S * 0.44, S * 0.44); ctx.moveTo(S * 0.24, S * 0.12); ctx.lineTo(S * 0.44, S * 0.44);
+    ctx.moveTo(-S * 0.52, S * 0.46); ctx.lineTo(-S * 0.36, S * 0.46); ctx.moveTo(S * 0.36, S * 0.46); ctx.lineTo(S * 0.52, S * 0.46);
+    ctx.moveTo(-S * 0.34, S * 0.3); ctx.lineTo(-S * 0.12, S * 0.16); ctx.moveTo(S * 0.34, S * 0.3); ctx.lineTo(S * 0.12, S * 0.16);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#3a3f55'; ctx.beginPath(); ctx.moveTo(-S * 0.07, S * 0.16); ctx.lineTo(S * 0.07, S * 0.16); ctx.lineTo(S * 0.12, S * 0.28); ctx.lineTo(-S * 0.12, S * 0.28); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = C1; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-S * 0.36, -S * 0.04); ctx.lineTo(S * 0.36, -S * 0.04); ctx.lineTo(S * 0.3, S * 0.17); ctx.lineTo(-S * 0.3, S * 0.17); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C2;
+    ctx.beginPath(); ctx.moveTo(-S * 0.24, -S * 0.04); ctx.lineTo(-S * 0.27, -S * 0.26); ctx.lineTo(-S * 0.12, -S * 0.42); ctx.lineTo(S * 0.12, -S * 0.42); ctx.lineTo(S * 0.27, -S * 0.26); ctx.lineTo(S * 0.24, -S * 0.04); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8f6ff'; ctx.beginPath(); ctx.arc(S * 0.05, -S * 0.23, S * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-S * 0.12, -S * 0.42); ctx.lineTo(-S * 0.18, -S * 0.56); ctx.stroke();
+    ctx.fillStyle = C1; ctx.beginPath(); ctx.arc(-S * 0.18, -S * 0.57, S * 0.04, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'spider') {
+    ctx.scale(1, gdir);
+    const wig = full ? Math.sin(clock * 30) * 0.15 : 0;
+    ctx.strokeStyle = C2; ctx.lineWidth = S * 0.09; ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) for (const k2 of [0.18, 0.36]) {
+      ctx.beginPath(); ctx.moveTo(sd * S * 0.15, 0); ctx.lineTo(sd * S * (k2 + 0.12), -S * 0.12); ctx.lineTo(sd * S * (k2 + 0.2 + wig * sd * 0.2), S * 0.46); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = C1; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, -S * 0.04, S * 0.32, S * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C2; ctx.beginPath(); ctx.arc(S * 0.14, -S * 0.08, S * 0.08, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (mode === 'swing') {
+    ctx.fillStyle = C2; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-S * 0.1, -S * 0.2); ctx.lineTo(-S * 0.35, -S * 0.48); ctx.lineTo(S * 0.15, -S * 0.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-S * 0.1, S * 0.2); ctx.lineTo(-S * 0.35, S * 0.48); ctx.lineTo(S * 0.15, S * 0.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C1;
+    ctx.beginPath(); ctx.moveTo(S * 0.46, 0); ctx.lineTo(S * 0.15, -S * 0.26); ctx.lineTo(-S * 0.38, -S * 0.2); ctx.lineTo(-S * 0.46, 0); ctx.lineTo(-S * 0.38, S * 0.2); ctx.lineTo(S * 0.15, S * 0.26); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C2; ctx.beginPath(); ctx.arc(S * 0.05, 0, S * 0.1, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'wave') {
+    ctx.fillStyle = C1; ctx.strokeStyle = C2; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(S * 0.42, 0); ctx.lineTo(-S * 0.3, -S * 0.28); ctx.lineTo(-S * 0.14, 0); ctx.lineTo(-S * 0.3, S * 0.28); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawFx() {
+  for (const k of streaks) {
+    ctx.globalAlpha = k.life / 0.25; ctx.fillStyle = C2;
+    ctx.fillRect(sx(k.x) - 6, Math.min(sy(k.y0), sy(k.y1)), 12, Math.abs(sy(k.y0) - sy(k.y1)));
+  }
+  ctx.globalAlpha = 1;
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.c;
+    const s = p.sz * U; ctx.fillRect(sx(p.x) - s / 2, sy(p.y) - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  for (const r of rings) {
+    ctx.globalAlpha = r.life / r.max; ctx.strokeStyle = r.c; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), r.r * U, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function beatPulse() {
+  if (!Sound.ctx || !Sound.playing) return 0;
+  const spb = 60 / (Sound.track.bpm * Sound.tempo), t = (Sound.ctx.currentTime - Sound.startTime) / spb;
+  return Math.max(0, 1 - (t - Math.floor(t)) * 4);
+}
+
+function drawGame() {
+  const g = game, s = g.s, L = g.L;
+  camX = s.cx - PLAYER_SCREEN_X;
+  const pct = Math.min(100, s.cx / L.length * 100);
+  const hue = L.endless ? 200 + s.cx * 0.25 : (L.hue || 200) + pct * 0.5;
+  drawBackground(hue, camX, beatPulse());
+  // finish line
+  const fx = sx(L.length);
+  if (fx < W + 40) {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(fx, sy(CEIL), W - fx, sy(0) - sy(CEIL));
+    ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 20; ctx.fillRect(fx - 2, sy(CEIL), 4, sy(0) - sy(CEIL)); ctx.shadowBlur = 0;
+  }
+  // attempt label
+  glowText((g.endless ? 'Run ' : 'Attempt ') + g.attempt, sx(5), sy(5.5), 40, 'rgba(255,255,255,0.9)', 'left', 8);
+  drawObjects(L, hue, camX, camX + W / U + 1, s.used);
+  drawGround(hue, camX);
+  // wave trail
+  if (g.trail.length > 1) {
+    ctx.strokeStyle = C2; ctx.lineWidth = s.mini ? 4 : 7; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.8;
+    ctx.beginPath(); g.trail.forEach(([x, y], i) => i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y))); ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (!s.dead) {
+    ctx.save(); ctx.translate(sx(s.cx), sy(s.cy));
+    const k = ({ cube: 1, ship: 0.95, ball: 1, wave: 0.75, ufo: 1, robot: 1, spider: 1, swing: 0.95 })[s.mode] * (s.mini ? MINI : 1);
+    drawPlayerShape(s.mode, s.rot, k, s.gdir, true, s.mode === 'robot' && s.boost > 0);
+    ctx.restore();
+  }
+  drawFx();
+  if (g.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${g.flash})`; ctx.fillRect(0, 0, W, H); g.flash -= 0.02; }
+  // HUD
+  const bw = 360, bx = (W - bw) / 2;
+  if (g.endless) {
+    const sc = Math.floor(s.cx), beat = sc > save.endless.best && save.endless.best > 0;
+    glowText(String(sc), W / 2, 24, 30, beat ? '#7dff9a' : '#fff', 'center', 10);
+    text(`speed ×${g.ts.toFixed(1)}`, W / 2 + 120, 22, 15, g.ts >= 2 ? '#ff5ad8' : g.ts >= 1.5 ? '#ffe14d' : '#cfd6ff', 'left', 800);
+    if (g.speedPop > 0 && !s.dead) {
+      ctx.globalAlpha = Math.min(1, g.speedPop);
+      glowText('SPEED UP! ×' + g.ts.toFixed(1), W / 2, 90, 34, '#ffe14d', 'center', 16);
+      ctx.globalAlpha = 1;
+    }
+  } else {
+  roundRect(bx, 12, bw, 14, 7); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
+  if (pct > 0) { roundRect(bx + 2, 14, Math.max(10, (bw - 4) * pct / 100), 10, 5); ctx.fillStyle = '#7dff9a'; ctx.fill(); }
+  text(Math.floor(pct) + '%', bx + bw + 12, 19, 16, '#fff', 'left', 700);
+  }
+  if (!g.paused && !s.won) drawBtn('II', 8, 4, 40, 30, () => pauseGame(), '#fff', 15);
+  text(L.name, 58, 19, 14, 'rgba(255,255,255,0.75)', 'left', 600);
+  if (g.endless) text('Best ' + save.endless.best, W - 14, 19, 14, 'rgba(255,255,255,0.75)', 'right', 600);
+  else if (!g.fromEditor) text('Best ' + Math.floor(prog(L.id).best) + '%', W - 14, 19, 14, 'rgba(255,255,255,0.75)', 'right', 600);
+  else text('TEST MODE', W - 14, 19, 14, '#ffe14d', 'right', 700);
+  if (g.paused) {
+    ctx.fillStyle = 'rgba(0,0,10,0.85)'; ctx.fillRect(0, 0, W, H);
+    glowText('PAUSED', W / 2, 180, 56, '#fff');
+    drawBtn('Resume', W / 2 - 240, 250, 150, 50, () => resumeGame(), '#7dff9a', 20);
+    drawBtn('Restart', W / 2 - 75, 250, 150, 50, () => { game.paused = false; newAttempt(); }, '#fff', 20);
+    drawBtn(g.fromEditor ? 'Editor' : 'Quit', W / 2 + 90, 250, 150, 50, () => quitGame(), '#ff8a8a', 20);
+    drawBtn(Sound.muted ? 'Sound: Off' : 'Sound: On', W / 2 - 75, 316, 150, 40, () => toggleMute(), '#cfd6ff', 15);
+    if (!IS_PHONE) text('Keyboard: Enter/Esc resume · R restart · Q quit · M sound', W / 2, 390, 14, 'rgba(207,214,255,0.7)');
+  }
+  if (g.endless && s.dead && g.result && g.deadT > 0.4) {
+    const r = g.result;
+    ctx.fillStyle = `rgba(0,0,10,${Math.min(0.78, (g.deadT - 0.4) * 2)})`; ctx.fillRect(0, 0, W, H);
+    glowText(r.newBest ? 'NEW BEST!' : 'GAME OVER', W / 2, 130, 54, r.newBest ? '#7dff9a' : '#ff6b6b', 'center', 20);
+    glowText(String(r.score), W / 2, 205, 64, '#fff', 'center', 14);
+    text(`Best ${r.best}   ·   Top speed ×${r.speed.toFixed(1)}   ·   ${r.time.toFixed(1)}s`, W / 2, 262, 18, '#cfd6ff');
+    drawBtn('↻ Retry', W / 2 - 200, 300, 190, 52, () => newAttempt(), '#7dff9a', 20);
+    drawBtn('Menu', W / 2 + 10, 300, 190, 52, () => quitGame(), '#fff', 20);
+    if (!IS_PHONE) text('Enter / R  retry     Esc  menu', W / 2, 380, 14, 'rgba(207,214,255,0.7)');
+  }
+  if (s.won && g.winT > 0.3) {
+    ctx.fillStyle = `rgba(0,0,10,${Math.min(0.6, g.winT)})`; ctx.fillRect(0, 0, W, H);
+    glowText('LEVEL COMPLETE!', W / 2, 190, 60, '#7dff9a', 'center', 20);
+    text(`${L.name}   ·   Attempts: ${g.attempt}   ·   Time: ${s.t.toFixed(1)}s`, W / 2, 260, 20, '#fff');
+    drawBtn(g.fromEditor ? 'Back to editor' : 'Continue', W / 2 - 200, 300, 190, 50, () => quitGame(), '#7dff9a', 20);
+    drawBtn('Play again', W / 2 + 10, 300, 190, 50, () => { newAttempt(); }, '#fff', 20);
+  }
+}
+
+// ---------- menu & select drawing ----------
+let demo = { y: 0, vy: 0, rot: 0 };
+function drawMenu(dt) {
+  camX += dt * 10.4;
+  drawBackground(230 + Math.sin(clock * 0.2) * 30, camX, beatPulse() * 0.5);
+  drawGround(230, camX);
+  // bouncing demo cube
+  demo.vy -= 92 * dt; demo.y += demo.vy * dt;
+  if (demo.y <= 0) { demo.y = 0; demo.vy = 0; if (Math.random() < 0.02) demo.vy = 20; }
+  if (demo.y > 0) demo.rot += 7 * dt; else demo.rot = Math.round(demo.rot / (Math.PI / 2)) * Math.PI / 2;
+  ctx.save(); ctx.translate(200, sy(demo.y + 0.5)); drawPlayerShape('cube', demo.rot, 1, 1); ctx.restore();
+  if (IS_PHONE && document.fullscreenEnabled && !document.fullscreenElement) drawBtn('⛶ Fullscreen', W - 150, 10, 140, 34, () => { document.documentElement.requestFullscreen().catch(() => {}); try { window.screen.orientation && window.screen.orientation.lock && window.screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }, '#fff', 14);
+  glowText('PULSE RUNNER', W / 2, 120, 76, '#ffffff', 'center', 26);
+  text('a rhythm platformer', W / 2, 172, 18, '#b9c4ff', 'center', 500);
+  MENU.forEach((m, i) => {
+    const label = m === 'Sound' ? 'Sound: ' + (Sound.muted ? 'Off' : 'On') : m === 'Endless' ? `Endless  ·  Best ${save.endless.best}` : m;
+    const y = 236 + i * 50, sel = i === menuIdx;
+    roundRect(W / 2 - 150, y - 22, 300, 44, 12);
+    ctx.fillStyle = sel ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.25)'; ctx.fill();
+    if (sel) { ctx.strokeStyle = C1; ctx.lineWidth = 2; ctx.stroke(); }
+    text(label, W / 2, y, 22, sel ? '#fff' : '#aab', 'center', 700);
+    btn(W / 2 - 150, y - 22, 300, 44, () => { menuIdx = i; menuKey('Enter'); });
+  });
+  text(IS_PHONE ? 'Tap anywhere to jump · hold to keep jumping or fly' : 'Space, ↑ or W to jump · ↑ ↓ + Enter in menus · M sound', W / 2, 446, 14, 'rgba(255,255,255,0.6)');
+}
+function drawSelect(dt) {
+  const n = BUILTIN.length + 3, ci = selIdx - BUILTIN.length;
+  let name, sub, hue, stars = 0, id, info;
+  if (ci < 0) {
+    const d = BUILTIN[selIdx].def; name = d.name; sub = d.difficulty; hue = d.hue; stars = d.stars; id = d.id;
+    info = [['▶ Play', 'Enter', '#7dff9a']];
+  } else {
+    const c = save.custom[ci]; name = 'Custom Level ' + (ci + 1); hue = [160, 330, 45][ci]; id = 'custom-' + ci;
+    sub = c && c.objs.length ? `${c.objs.length} objects · music: ${TRACKS[c.track || 0].name}` : 'Empty slot';
+    info = c && c.objs.length ? [['▶ Play', 'Enter', '#7dff9a'], ['✎ Edit', 'KeyE', '#ffe14d'], ['Clear', 'Delete', '#ff8a8a']] : [['✎ Build a level', 'KeyE', '#ffe14d']];
+  }
+  camX += dt * 3;
+  drawBackground(hue, camX, 0);
+  drawGround(hue, camX);
+  glowText(ci < 0 ? 'SELECT LEVEL' : 'CUSTOM LEVELS', W / 2, 56, 34, '#fff', 'center', 10);
+  const cw = 560, ch = 250, cx = (W - cw) / 2, cy = 100;
+  roundRect(cx, cy, cw, ch, 22); ctx.fillStyle = `hsla(${hue},70%,14%,0.85)`; ctx.fill();
+  ctx.strokeStyle = `hsl(${hue},95%,70%)`; ctx.lineWidth = 3; ctx.stroke();
+  glowText(name, W / 2, cy + 62, 44, '#fff', 'center', 14);
+  text(sub, W / 2, cy + 108, 20, DIFF_COL[sub] || `hsl(${hue},90%,80%)`, 'center', 700);
+  if (stars) text('★'.repeat(stars), W / 2, cy + 138, 20, '#ffe14d');
+  if (ci < 0) text(`Level ${selIdx + 1} of ${BUILTIN.length}`, cx + 18, cy + 22, 13, 'rgba(255,255,255,0.6)', 'left', 700);
+  const p = save.prog[id] || { best: 0, attempts: 0, done: false };
+  const bw = 380, bx = (W - bw) / 2, by = cy + 168;
+  roundRect(bx, by, bw, 16, 8); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  if (p.best > 0) { roundRect(bx + 2, by + 2, Math.max(12, (bw - 4) * p.best / 100), 12, 6); ctx.fillStyle = p.done ? '#7dff9a' : '#4dd2ff'; ctx.fill(); }
+  text(`Best ${Math.floor(p.best)}%   ·   Attempts ${p.attempts}${p.done ? '   ·   ✔ Complete' : ''}`, W / 2, by + 44, 16, '#e8ecff');
+  // arrows + dots
+  glowText('‹', cx - 40, cy + ch / 2, 70, '#fff', 'center', 8);
+  glowText('›', cx + cw + 40, cy + ch / 2, 70, '#fff', 'center', 8);
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i === selIdx ? '#fff' : 'rgba(255,255,255,0.3)';
+    ctx.beginPath(); ctx.arc(W / 2 + (i - (n - 1) / 2) * 22 + (i >= BUILTIN.length ? 10 : 0), cy + ch + 26, i === selIdx ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+  }
+  const bwid = 170, tot = info.length * bwid + (info.length - 1) * 14;
+  info.forEach(([lab, key, col], i) => drawBtn(lab, (W - tot) / 2 + i * (bwid + 14), cy + ch + 44, bwid, 44, () => selectKey(key), col, 18));
+  btn(0, cy - 40, cx, ch + 40, () => selectKey('ArrowLeft'));
+  btn(cx + cw, cy - 40, W - cx - cw, ch + 40, () => selectKey('ArrowRight'));
+  btn(cx, cy, cw, ch, () => selectKey('Enter'));
+  drawBtn('‹ Back', 12, 12, 90, 34, () => selectKey('Escape'), '#fff', 15);
+}
+
+// ---------- editor ----------
+const TOOLS = [
+  ['block', 'Block'], ['spike', 'Spike'], ['spikeD', 'Spike ↓'], ['spikeS', 'Small spike'], ['spikeSD', 'Small spike ↓'],
+  ['padY', 'Jump pad'], ['padYD', 'Jump pad (ceiling)'], ['padB', 'Gravity pad'], ['padBD', 'Gravity pad (ceiling)'],
+  ['orbY', 'Jump orb'], ['orbB', 'Gravity orb'],
+  ['pCube', 'Cube portal'], ['pShip', 'Ship portal'], ['pBall', 'Ball portal'], ['pWave', 'Wave portal'],
+  ['pUfo', 'UFO portal'], ['pRobot', 'Lander portal'], ['pSpider', 'Spider portal'], ['pSwing', 'Swing portal'],
+  ['mMini', 'Mini size'], ['mNorm', 'Normal size'],
+  ['gFlip', 'Gravity: upside-down'], ['gNorm', 'Gravity: normal'],
+  ['s0', 'Speed: slow'], ['s1', 'Speed: normal'], ['s2', 'Speed: fast'], ['s3', 'Speed: faster'],
+  ['erase', 'Eraser'],
+];
+const PAL = { x: 6, y: 490, s: 32, gap: 2 };
+const TOPBTN = [['test', '▶ Test  (Enter)'], ['save', 'Save  (S)'], ['music', 'Music  (T)'], ['io', 'Export / Import  (X)'], ['clear', 'Clear  (C)'], ['exit', 'Exit  (Esc)']];
+let topRects = [];
+
+function openEditor(slot) {
+  const c = save.custom[slot];
+  editor = { slot, objs: new Map(), camX: -3, tool: 0, track: c ? (c.track || 0) : slot % TRACKS.length, hover: null, lastCell: null, clearT: 0, dirty: false };
+  if (c) c.objs.forEach(a => editor.objs.set(a[1] + ',' + a[2], { t: a[0], x: a[1], y: a[2] }));
+  editor.L = null;
+  screen = 'editor';
+}
+function editorSave(silent) {
+  const objs = [...editor.objs.values()].map(o => [o.t, o.x, o.y]);
+  save.custom[editor.slot] = objs.length ? { track: editor.track, objs } : null;
+  persist(); editor.dirty = false;
+  if (!silent) showToast('Saved to slot ' + (editor.slot + 1));
+}
+function editorLevel() {
+  return compileLevel([...editor.objs.values()], { id: 'custom-' + editor.slot, name: 'Custom Level ' + (editor.slot + 1), track: editor.track, hue: [160, 330, 45][editor.slot] });
+}
+function editorAction(a) {
+  if (a === 'test') {
+    if (!editor.objs.size) { showToast('Place some objects first'); return; }
+    editorSave(true); Sound.sfx('select'); startGame(editorLevel(), true);
+  } else if (a === 'save') { editorSave(); Sound.sfx('select'); }
+  else if (a === 'music') {
+    editor.track = (editor.track + 1) % TRACKS.length; editor.dirty = true; showToast('Music: ' + TRACKS[editor.track].name);
+    Sound.start(editor.track, 0); clearTimeout(editor.prevT); editor.prevT = setTimeout(() => { if (screen === 'editor') Sound.stop(); }, 4000);
+  } else if (a === 'io') openIO();
+  else if (a === 'clear') {
+    if (editor.clearT > 0) { editor.objs.clear(); editor.dirty = true; editor.L = null; showToast('Cleared (Save to keep)'); editor.clearT = 0; }
+    else { editor.clearT = 2; showToast('Press C again to clear everything'); }
+  } else if (a === 'exit') { if (editor.dirty) editorSave(true); Sound.stop(); screen = 'select'; selIdx = BUILTIN.length + editor.slot; }
+}
+function editorKey(code, e) {
+  if (ioOpen) return;
+  if (code === 'Enter') editorAction('test');
+  else if (code === 'KeyS' && !e.shiftKey) editorAction('save');
+  else if (code === 'KeyT') editorAction('music');
+  else if (code === 'KeyX') editorAction('io');
+  else if (code === 'KeyC') editorAction('clear');
+  else if (code === 'Escape') editorAction('exit');
+  else if (code === 'KeyQ') { editor.tool = (editor.tool + TOOLS.length - 1) % TOOLS.length; }
+  else if (code === 'KeyE') { editor.tool = (editor.tool + 1) % TOOLS.length; }
+  else if (code.startsWith('Digit')) { const n = (+code.slice(5) + 9) % 10; if (n < TOOLS.length) editor.tool = n; }
+  else if (code === 'Home') editor.camX = -3;
+}
+function editorCell() {
+  if (mouse.y > PAL.y - 6 || mouse.y < 40) return null;
+  const x = Math.floor(editor.camX + mouse.x / U), y = Math.floor((H - mouse.y) / U + CAMY);
+  if (y < 0 || y >= CEIL || x < 0) return null;
+  return { x, y };
+}
+function editorApply(cell, erase) {
+  const k = cell.x + ',' + cell.y;
+  if (editor.lastCell === k) return;
+  editor.lastCell = k;
+  const t = TOOLS[editor.tool][0];
+  if (erase || t === 'erase') { if (editor.objs.delete(k)) { Sound.sfx('erase'); editor.dirty = true; editor.L = null; } }
+  else { const cur = editor.objs.get(k); if (!cur || cur.t !== t) { editor.objs.set(k, { t, x: cell.x, y: cell.y }); Sound.sfx('place'); editor.dirty = true; editor.L = null; } }
+}
+function editorMouseDown(button) {
+  if (ioOpen) return;
+  // palette
+  for (let i = 0; i < TOOLS.length; i++) {
+    const x = PAL.x + i * (PAL.s + PAL.gap);
+    if (mouse.x >= x && mouse.x <= x + PAL.s && mouse.y >= PAL.y && mouse.y <= PAL.y + PAL.s) { editor.tool = i; Sound.sfx('move'); return; }
+  }
+  for (const r of topRects) if (mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h) { editorAction(r.a); return; }
+  const cell = editorCell();
+  if (cell) editorApply(cell, button === 2);
+}
+function editorMouseMove() {
+  if (ioOpen) return;
+  const cell = editorCell();
+  editor.hover = cell;
+  if (cell && (mouse.down || mouse.right)) editorApply(cell, mouse.right);
+}
+function updateEditor(dt) {
+  const sp = (input.keys.ShiftLeft || input.keys.ShiftRight ? 40 : 16) * dt;
+  if (editor.scrollDir) editor.camX = Math.max(-4, editor.camX + editor.scrollDir * 2 * sp);
+  if (!ioOpen) {
+    if (input.keys.ArrowRight || input.keys.KeyD) editor.camX += sp;
+    if (input.keys.ArrowLeft || input.keys.KeyA) editor.camX = Math.max(-4, editor.camX - sp);
+  }
+}
+function drawEditor() {
+  if (!editor.L) { editor.L = editorLevel(); }
+  const L = editor.L, hue = L.hue;
+  camX = editor.camX;
+  drawBackground(hue, camX, 0);
+  // grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = Math.floor(camX); x < camX + W / U + 1; x++) { ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(CEIL)); }
+  for (let y = 0; y <= CEIL; y++) { ctx.moveTo(0, sy(y)); ctx.lineTo(W, sy(y)); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath();
+  for (let x = Math.ceil(camX / 10) * 10; x < camX + W / U + 1; x += 10) { ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(CEIL)); }
+  ctx.stroke();
+  drawObjects(L, hue, camX, camX + W / U + 1, null);
+  drawGround(hue, camX);
+  for (let x = Math.ceil(camX / 10) * 10; x < camX + W / U + 1; x += 10) text(String(x), sx(x) + 4, sy(0) + 12, 11, 'rgba(255,255,255,0.6)', 'left');
+  // start + end markers
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.translate(sx(0), sy(0.5)); drawPlayerShape('cube', 0, 1, 1); ctx.restore();
+  ctx.fillStyle = '#fff'; ctx.fillRect(sx(L.length) - 2, sy(CEIL), 4, sy(0) - sy(CEIL));
+  text('END', sx(L.length) + 6, sy(CEIL) + 14, 12, '#fff', 'left', 800);
+  // hover ghost
+  const cell = mouse.inside ? editorCell() : null;
+  if (cell) {
+    const t = TOOLS[editor.tool][0];
+    ctx.globalAlpha = 0.5;
+    if (t === 'erase') { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 3; ctx.strokeRect(sx(cell.x) + 3, sy(cell.y + 1) + 3, U - 6, U - 6); }
+    else if (t === 'block') { ctx.fillStyle = `hsl(${hue},95%,70%)`; ctx.fillRect(sx(cell.x), sy(cell.y + 1), U, U); }
+    else drawThing(t, sx(cell.x), sy(cell.y), false);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(sx(cell.x), sy(cell.y + 1), U, U);
+  }
+  // top bar
+  ctx.fillStyle = 'rgba(0,0,10,0.75)'; ctx.fillRect(0, 0, W, 36);
+  topRects = []; let x = 10;
+  ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+  for (const [a, label] of TOPBTN) {
+    const lab = a === 'music' ? `Music: ${TRACKS[editor.track].name}  (T)` : label;
+    const w = ctx.measureText(lab).width + 20;
+    const hov = mouse.inside && mouse.x >= x && mouse.x <= x + w && mouse.y >= 5 && mouse.y <= 31;
+    roundRect(x, 5, w, 26, 7); ctx.fillStyle = hov ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.09)'; ctx.fill();
+    text(lab, x + w / 2, 18, 13, a === 'test' ? '#7dff9a' : '#fff', 'center', 700);
+    topRects.push({ a, x, y: 5, w, h: 26 }); x += w + 8;
+  }
+  text(`Slot ${editor.slot + 1}${editor.dirty ? ' •' : ''}`, W - 10, 18, 13, '#ffe14d', 'right', 800);
+  drawBtn('◀', W - 160, 4, 44, 28, null, '#fff', 16, d => { editor.scrollDir = d ? -1 : 0; });
+  drawBtn('▶', W - 110, 4, 44, 28, null, '#fff', 16, d => { editor.scrollDir = d ? 1 : 0; });
+  // palette
+  ctx.fillStyle = 'rgba(0,0,10,0.8)'; ctx.fillRect(0, PAL.y - 8, W, H - PAL.y + 8);
+  TOOLS.forEach(([t], i) => {
+    const px = PAL.x + i * (PAL.s + PAL.gap), sel = i === editor.tool;
+    roundRect(px, PAL.y, PAL.s, PAL.s, 6); ctx.fillStyle = sel ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.08)'; ctx.fill();
+    if (sel) { ctx.strokeStyle = C1; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.save(); ctx.translate(px + PAL.s / 2, PAL.y + PAL.s / 2); ctx.scale(0.5, 0.5);
+    if (t === 'block') { ctx.fillStyle = `hsl(${hue},55%,12%)`; ctx.fillRect(-U / 2, -U / 2, U, U); ctx.strokeStyle = `hsl(${hue},95%,70%)`; ctx.lineWidth = 4; ctx.strokeRect(-U / 2, -U / 2, U, U); }
+    else if (t === 'erase') { ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-14, -14); ctx.lineTo(14, 14); ctx.moveTo(14, -14); ctx.lineTo(-14, 14); ctx.stroke(); }
+    else if (OBJ_KIND[t] === 'portal' && !SPEED_PORTAL.hasOwnProperty(t)) { ctx.scale(0.5, 0.5); drawThing(t, -U / 2, U / 2, false); }
+    else drawThing(t, -U / 2, U / 2, false);
+    ctx.restore();
+    if (i < 10) text(String((i + 1) % 10), px + 3, PAL.y + 7, 9, 'rgba(255,255,255,0.6)', 'left', 700);
+  });
+  const tip = TOOLS[editor.tool][1];
+  text(`${tip}   ·   Tap/drag to place · right-click or Eraser to erase · ◀ ▶, arrow keys or wheel to scroll · Q/E or 1-0 pick tool`, W / 2, PAL.y - 20, 12, 'rgba(255,255,255,0.75)');
+}
+
+// ---------- export / import overlay ----------
+let ioOpen = false;
+const io = document.getElementById('io'), ioText = document.getElementById('ioText');
+function openIO() {
+  const data = { v: 1, track: editor.track, objs: [...editor.objs.values()].map(o => [o.t, o.x, o.y]) };
+  ioText.value = JSON.stringify(data);
+  io.style.display = 'flex'; ioOpen = true; ioText.focus(); ioText.select();
+}
+function closeIO() { io.style.display = 'none'; ioOpen = false; canvas.focus(); }
+document.getElementById('ioClose').onclick = closeIO;
+document.getElementById('ioCopy').onclick = () => { ioText.select(); try { navigator.clipboard.writeText(ioText.value); showToast('Copied'); } catch (e) { document.execCommand('copy'); } };
+document.getElementById('ioImport').onclick = () => {
+  try {
+    const d = JSON.parse(ioText.value);
+    if (!d || !Array.isArray(d.objs)) throw 0;
+    editor.objs.clear();
+    d.objs.forEach(a => { if (Array.isArray(a) && OBJ_KIND[a[0]] && a[2] >= 0 && a[2] < CEIL && a[1] >= 0) editor.objs.set(a[1] + ',' + a[2], { t: a[0], x: a[1] | 0, y: a[2] | 0 }); });
+    editor.track = (d.track | 0) % TRACKS.length; editor.dirty = true; editor.L = null;
+    closeIO(); showToast(`Imported ${editor.objs.size} objects`);
+  } catch (e) { showToast('That text is not a valid level'); }
+};
+
+// ---------- main loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  updateFx(dt);
+  ui = [];
+  ctx.clearRect(0, 0, W, H);
+  if (screen === 'menu') drawMenu(dt);
+  else if (screen === 'select') drawSelect(dt);
+  else if (screen === 'play') { updateGame(dt); if (game) drawGame(); }
+  else if (screen === 'editor') { updateEditor(dt); drawEditor(); }
+  if (!IS_PHONE && !ioOpen && !document.hasFocus()) {
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    const msg = 'Click the game to use the keyboard', w = ctx.measureText(msg).width + 30;
+    roundRect((W - w) / 2, H - 60, w, 34, 10); ctx.fillStyle = 'rgba(255,225,77,0.92)'; ctx.fill();
+    text(msg, W / 2, H - 43, 15, '#111', 'center', 800);
+  }
+  if (toast) {
+    ctx.globalAlpha = Math.min(1, toast.t * 3);
+    ctx.font = '700 16px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(toast.msg).width + 30;
+    roundRect((W - w) / 2, H - 120, w, 34, 10); ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fill();
+    text(toast.msg, W / 2, H - 103, 16, '#fff', 'center', 700);
+    ctx.globalAlpha = 1;
+  }
+  if (IS_PHONE && window.innerHeight > window.innerWidth * 1.05) {
+    ctx.fillStyle = 'rgba(0,0,10,0.82)'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(W / 2, H / 2 - 60); ctx.rotate(Math.sin(clock * 2) * 0.5 - 0.5);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; roundRect(-40, -70, 80, 140, 12); ctx.stroke(); ctx.restore();
+    glowText('Turn your phone sideways', W / 2, H / 2 + 80, 44, '#fff');
+    text('Pulse Runner plays in landscape', W / 2, H / 2 + 135, 24, '#b9c4ff');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+</script></body></html>
