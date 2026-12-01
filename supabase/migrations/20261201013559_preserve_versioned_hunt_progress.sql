@@ -32,4 +32,3 @@ revoke all on function public.preserve_hunt_progress() from public, anon, authen
 drop trigger if exists player_state_preserve_hunt on public.player_state;
 create trigger player_state_preserve_hunt before update of data on public.player_state
 for each row execute function public.preserve_hunt_progress();
-
