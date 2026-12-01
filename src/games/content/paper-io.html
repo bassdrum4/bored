@@ -38,7 +38,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 <div id="hud"><span id="stage">Stage 1</span><b id="area">0%</b><span id="best">Best 0%</span></div>
 <div id="standings" aria-label="Territory standings"></div>
 <div id="note">← / → or A / D to steer · Hold to curve</div>
-<div id="over"><strong id="over-title">Ink Claim</strong><span id="over-detail">Make a loop. Keep your trail safe.</span><div id="faces" aria-label="Choose your Bo face"></div><button id="again" type="button">Play</button></div>
+<div id="over"><strong id="over-title">Ink Claim</strong><span id="over-detail">Make a loop. Keep your trail safe.</span><div id="faces" aria-label="Choose your Bo face"></div><button id="public-arena" type="button" style="font:700 14px system-ui;border:1px solid #a75036;color:#a75036;background:#fff8e6;padding:8px 18px;border-radius:20px;cursor:pointer">Public Arena · Multiplayer</button><button id="again" type="button">Play</button></div>
 <script>
 /* Original territory-capture game. Continuous steering on a fine ownership
    grid; the grid is invisible and its contours are softened for display. */
@@ -130,13 +130,13 @@ function completeStage(){
   recordPeak();running=false;finished=true;stageReady=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
   $('#over-title').textContent='Stage '+stage+' cleared';
   $('#over-detail').textContent='Run total: '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · '+botCount(stage+1)+' opponents next';
-  $('#faces').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
+  $('#faces').hidden=true;$('#public-arena').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
 }
 function die(r,reason){
   if(r.id===ME){
     running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
     $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
-    $('#faces').hidden=false;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
+    $('#faces').hidden=false;$('#public-arena').hidden=!!window.__boredWeekly;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
   }
   clearLine(r);for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
   const free=(x,y)=>{
@@ -359,7 +359,7 @@ function draw(t){
 const key=e=>e.key.length===1?e.key.toLowerCase():e.key;
 addEventListener('keydown',e=>{
   const k=key(e);if(e.shiftKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','a','d'].includes(k))return;
-  e.preventDefault();if(!running){if(finished)return;reset(true)}held.add(k);
+  e.preventDefault();if(arenaFrame)return;if(!running){if(finished)return;reset(true)}held.add(k);
 });
 addEventListener('keyup',e=>held.delete(key(e)));
 addEventListener('blur',()=>{held.clear();touches.clear()});
@@ -371,6 +371,18 @@ $('#again').onclick=()=>{if(stageReady){stage++;startStage(true)}else reset(true
 if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';
 addEventListener('resize',()=>{if(!running)draw(1)});
 reset(false);renderPicker();
+
+let arenaFrame=null;
+const arenaButton=$('#public-arena');
+if(window.__boredWeekly)arenaButton.hidden=true;
+arenaButton.onclick=()=>{
+  if(arenaFrame||running||stageReady||window.__boredWeekly)return;
+  arenaFrame=document.createElement('iframe');
+  arenaFrame.title='Pap.io Public Arena';arenaFrame.src=new URL('games/content/paper-io-arena/index.html',BO_URL).href;
+  arenaFrame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;z-index:20';
+  document.body.append(arenaFrame);arenaFrame.focus();
+};
+window.__papioLeaveArena=()=>{arenaFrame?.remove();arenaFrame=null;};
 window.__boredSnapshot=()=>({slug:'paper-io',area:peak,cells:peakCells,stage,finished});
 </script>
 </body>

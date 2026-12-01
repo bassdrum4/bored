@@ -1368,6 +1368,7 @@ bootStep('buddy', renderBuddy);
 void loadPopularity();
 // The shell's watchdog reads this. It also clears the watchdog's one retry so a
 // later reload can recover from a fresh load failure.
+window.__boredArenaToken = () => activeSlug === 'paper-io' && hasIdentity() ? getSession()?.access_token || null : null;
 window.__boredHubReady = true;
 setTimeout(() => { $('#hub-loading').hidden = true; }, Math.max(0, MIN_LOADING_MS - (performance.now() - (window.__boredBootStarted ?? 0))));
 try { sessionStorage.removeItem('bored.boot-retry'); } catch {}
