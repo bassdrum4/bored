@@ -89,7 +89,7 @@ const held=new Set(),touches=new Map();
 let camera={x:W*CELL/2,y:H*CELL/2},hudHTML='';
 const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
 function racer(id,x,y,dir,bot){
-  return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
+  return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),prevAngle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
 }
 function home(r){
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
@@ -232,13 +232,13 @@ function steering(){
   return Number(right)-Number(left);
 }
 function stepPlayer(r){
-  r.px=r.fx;r.py=r.fy;
+  r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
   r.angle+=steering()*STEP*.0038;
   travel(r,r.fx+Math.cos(r.angle)*.96,r.fy+Math.sin(r.angle)*.96);
 }
 function stepBot(r){
   if(!r.active)return;
-  r.px=r.fx;r.py=r.fy;
+  r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
   const options=[0,1,2,3].filter(d=>d!==(r.dir+2)%4&&inBounds(r.x+DX[d],r.y+DY[d])&&trail.get(index(r.x+DX[d],r.y+DY[d]))!==r.id);
   if(!options.length){die(r,'');return}
   const aggression=Math.min(8,stage-1);
@@ -309,6 +309,18 @@ function rebuildLand(){
   }
 }
 const headAt=(r,t)=>({x:(r.px+(r.fx-r.px)*t)*CELL,y:(r.py+(r.fy-r.py)*t)*CELL});
+// Use the same interpolation clock for position and heading, taking the short arc.
+function headingAt(r,t){
+  const delta=r.angle-r.prevAngle;
+  return r.prevAngle+Math.atan2(Math.sin(delta),Math.cos(delta))*t;
+}
+// A newly exposed trail starts at the boundary, not behind the interpolated head.
+function trailVisibleAt(r,t){
+  if(r.inkPoints.length<2)return false;
+  if(r.inkPoints.length>2)return true;
+  const [x,y]=r.inkPoints[0],dx=r.fx-r.px,dy=r.fy-r.py;
+  return ((r.px+dx*t-x)*dx+(r.py+dy*t-y)*dy)>=-1e-8;
+}
 function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
@@ -326,7 +338,7 @@ function draw(t){
       ctx.beginPath();ctx.arc(x+5,y+5,.65,0,Math.PI*2);ctx.fill()}
   for(const [id,path] of landPaths){ctx.fillStyle=FILL[id];ctx.fill(path)}
   for(const r of racers){
-    if(!r.active||!r.line.length)continue;
+    if(!r.active||!r.line.length||!trailVisibleAt(r,t))continue;
     const head=headAt(r,t);
     ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
     for(let i=1;i<r.inkPoints.length-1;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
@@ -338,8 +350,7 @@ function draw(t){
     if(!r.active)continue;
     const head=headAt(r,t),x=w/2+(head.x-camera.x)*zoom,y=h/2+(head.y-camera.y)*zoom;
     // Bo's artwork faces up at zero CSS rotation; game angles point right at zero.
-    const heading=Math.atan2(r.fy-r.py,r.fx-r.px);
-    const angle=(r.fx===r.px&&r.fy===r.py?r.angle:heading)+Math.PI/2;
+    const angle=headingAt(r,t)+Math.PI/2;
     face.style.setProperty('--size',Math.max(20,14*zoom)+'px');
     face.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%) rotate('+angle+'rad)';
   }
