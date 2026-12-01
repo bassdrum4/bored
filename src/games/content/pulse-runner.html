@@ -1065,18 +1065,52 @@ resize();
 
 // ---------- storage ----------
 const SAVE_KEY = 'pulseRunner.save.v1';
-let save = { prog: {}, custom: [null, null, null], muted: false, endless: { best: 0, runs: 0 } };
-try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = Object.assign(save, JSON.parse(raw)); } catch (e) {}
-while (save.custom.length < 3) save.custom.push(null);
-if (!save.endless) save.endless = { best: 0, runs: 0 };
+function cleanSave(raw) {
+  const out = { prog: Object.create(null), custom: [null, null, null], muted: false, endless: { best: 0, runs: 0 } };
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  if (!raw || typeof raw !== 'object') return out;
+  out.muted = raw.muted === true;
+  out.endless.best = count(raw.endless?.best);
+  out.endless.runs = count(raw.endless?.runs);
+  if (raw.prog && typeof raw.prog === 'object' && !Array.isArray(raw.prog)) {
+    for (const [id, p] of Object.entries(raw.prog)) {
+      if (!p || typeof p !== 'object') continue;
+      const done = p.done === true;
+      out.prog[id] = { best: done ? 100 : Number.isFinite(p.best) ? clamp(p.best, 0, 100) : 0, attempts: count(p.attempts), done };
+    }
+  }
+  if (Array.isArray(raw.custom)) {
+    for (let i = 0; i < 3; i++) {
+      const c = raw.custom[i];
+      if (!c || !Array.isArray(c.objs)) continue;
+      const objs = c.objs.filter(a => Array.isArray(a) && Object.hasOwn(OBJ_KIND, a[0]) &&
+        Number.isSafeInteger(a[1]) && a[1] >= 0 && a[1] <= 2147483647 &&
+        Number.isSafeInteger(a[2]) && a[2] >= 0 && a[2] < CEIL);
+      if (objs.length) out.custom[i] = { track: Number.isInteger(c.track) && c.track >= 0 && c.track < TRACKS.length ? c.track : 0, objs };
+    }
+  }
+  return out;
+}
+let save = cleanSave(null);
+try { save = cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) {}
 // Bored reads the saved best from completed endless runs only.
 window.__boredSnapshot = () => ({
   slug: 'pulse-runner',
   score: Number.isSafeInteger(save.endless.best) ? save.endless.best : 0,
   finished: Number.isSafeInteger(save.endless.best) && save.endless.best > 0
 });
-function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); return true; } catch (e) { return false; } }
 function prog(id) { return save.prog[id] || (save.prog[id] = { best: 0, attempts: 0, done: false }); }
+// Store each newly reached displayed percentage before any death/win handling.
+// This avoids per-frame writes and does not depend on iframe unload events.
+function recordProgress(g) {
+  if (!g || g.endless || g.fromEditor) return;
+  const p = prog(g.L.id);
+  const pct = Math.floor(clamp(g.s.cx / g.L.length * 100, 0, 100));
+  if (pct > p.best) { p.best = pct; persist(); }
+}
+window.addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 Sound.muted = !!save.muted;
 
 // ---------- level list ----------
@@ -1295,6 +1329,7 @@ function updateGame(dt) {
   while (g.acc >= DT) {
     g.acc -= DT;
     step(s, g.L, input.hold || input.ptrHold > 0, press); press = false;
+    recordProgress(g);
     for (const ev of s.events) handleEvent(ev);
     s.events.length = 0;
     if (s.dead || s.won) break;
@@ -1305,10 +1340,6 @@ function updateGame(dt) {
   if (s.mode === 'robot' && s.boost > 0) for (let i = 0; i < 2; i++) particles.push({ x: s.cx + (Math.random() - 0.5) * 0.2, y: s.cy - s.gdir * 0.75 * (s.mini ? MINI : 1), vx: -3, vy: -s.gdir * (3 + Math.random() * 3), life: 0.3, max: 0.3, c: Math.random() < 0.5 ? '#ff9d3b' : '#fff3a0', sz: 0.14 });
   if (s.mode === 'ship' && Math.random() < 0.8) particles.push({ x: s.cx - 0.45, y: s.cy - 0.1 * s.gdir, vx: -2 - Math.random() * 2, vy: (Math.random() - 0.5) * 2, life: 0.4, max: 0.4, c: C2, sz: 0.18 });
   if (s.mode === 'cube' && s.grounded && Math.random() < 0.35) particles.push({ x: s.cx - 0.4, y: s.gdir === 1 ? s.cy - 0.5 : s.cy + 0.5, vx: -3, vy: s.gdir * (1 + Math.random() * 2), life: 0.3, max: 0.3, c: '#ffffff', sz: 0.1 });
-  if (g.endless) return;
-  const pct = Math.min(100, s.cx / g.L.length * 100);
-  const p = prog(g.L.id);
-  if (!g.fromEditor && pct > p.best) { p.best = pct; }
 }
 function handleEvent(ev) {
   const s = game.s;
@@ -1766,8 +1797,10 @@ function openEditor(slot) {
 function editorSave(silent) {
   const objs = [...editor.objs.values()].map(o => [o.t, o.x, o.y]);
   save.custom[editor.slot] = objs.length ? { track: editor.track, objs } : null;
-  persist(); editor.dirty = false;
-  if (!silent) showToast('Saved to slot ' + (editor.slot + 1));
+  const saved = persist();
+  if (saved) editor.dirty = false;
+  if (!saved) showToast('Could not save: browser storage unavailable');
+  else if (!silent) showToast('Saved to slot ' + (editor.slot + 1));
 }
 function editorLevel() {
   return compileLevel([...editor.objs.values()], { id: 'custom-' + editor.slot, name: 'Custom Level ' + (editor.slot + 1), track: editor.track, hue: [160, 330, 45][editor.slot] });
@@ -1919,7 +1952,7 @@ document.getElementById('ioImport').onclick = () => {
     if (!d || !Array.isArray(d.objs)) throw 0;
     editor.objs.clear();
     d.objs.forEach(a => { if (Array.isArray(a) && OBJ_KIND[a[0]] && a[2] >= 0 && a[2] < CEIL && a[1] >= 0) editor.objs.set(a[1] + ',' + a[2], { t: a[0], x: a[1] | 0, y: a[2] | 0 }); });
-    editor.track = (d.track | 0) % TRACKS.length; editor.dirty = true; editor.L = null;
+    editor.track = Number.isInteger(d.track) && d.track >= 0 && d.track < TRACKS.length ? d.track : 0; editor.dirty = true; editor.L = null;
     closeIO(); showToast(`Imported ${editor.objs.size} objects`);
   } catch (e) { showToast('That text is not a valid level'); }
 };
