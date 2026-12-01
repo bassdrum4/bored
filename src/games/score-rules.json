@@ -152,7 +152,7 @@
     "max_value": 10000000
   },
   "paper-io": {
-    "label": "Paper cells claimed in one run",
+    "label": "Peak territory share (normalized to 1536 points)",
     "better": "high",
     "max_value": 1536
   },
