@@ -39,8 +39,9 @@ test('native PostgreSQL: competing moves, queues, crossed requests and leave rac
   const [a,b,c,d]=ids;
   for(const id of ids)await rpc(id,'enroll',consent);
   // Play-first: the challenger's game is active immediately, with their turn.
-  const active=await rpc(a,'challenge',{user_id:b});
-  const moves=await Promise.allSettled([0,1].map(column=>rpc(a,'move',{match_id:active.id,version:active.version,column,request_id:randomUUID()})));
+  const active=await rpc(a,'challenge',{user_id:b,game:'chess'});
+  const moves=await Promise.allSettled([0,1].map(ply=>rpc(a,'move',{match_id:active.id,version:active.version,
+    move:{game:{board:new Array(64).fill(''),turn:'w',ply}},request_id:randomUUID()})));
   assert.equal(moves.filter(r=>r.status==='fulfilled').length,1);
   assert.equal((await admin.query('select count(*)::int n from bored_together.moves')).rows[0].n,1);
   const queue=await Promise.all([rpc(c,'queue_join'),rpc(d,'queue_join'),rpc(c,'queue_join'),rpc(d,'queue_join')]);
@@ -55,7 +56,7 @@ test('native PostgreSQL: competing moves, queues, crossed requests and leave rac
   assert.equal(challenges.filter(r=>r.status==='fulfilled').length,2);
   assert.notEqual(challenges[0].value.id,challenges[1].value.id);
   assert.equal((await admin.query(
-    "select count(*)::int n from bored_together.matches where game='connect-four' and status='active' and ((p1=$1 and p2=$2) or (p1=$2 and p2=$1))",
+    "select count(*)::int n from bored_together.matches where game='chess' and status='active' and ((p1=$1 and p2=$2) or (p1=$2 and p2=$1))",
     [a,c]
   )).rows[0].n,2);
   // Same-type and different-type games can coexist. Retired social operations
@@ -90,10 +91,11 @@ test('native PostgreSQL: competing moves, queues, crossed requests and leave rac
   // Concurrent same-type challenges must not collide or share state.
   const parallel=await Promise.all([rpc(a,'challenge',{user_id:b}),rpc(a,'challenge',{user_id:b}),rpc(b,'challenge',{user_id:a})]);
   assert.equal(new Set(parallel.map(m=>m.id)).size,3);
-  const opening=await rpc(a,'move',{match_id:parallel[0].id,version:parallel[0].version,column:3,request_id:randomUUID()});
+  const opening=await rpc(a,'move',{match_id:parallel[0].id,version:parallel[0].version,
+    move:{game:{board:new Array(64).fill(''),turn:'w',ply:3}},request_id:randomUUID()});
   assert.equal(opening.turn_user,b);
   const untouched=await rpc(a,'match',{match_id:parallel[1].id});
-  assert.equal(untouched.state.board.filter(Boolean).length,0);
+  assert.equal(untouched.state.game,null,'an untouched position carries no board');
   await rpc(b,'delete',{match_id:parallel[0].id});
   assert.ok(!(await rpc(a,'dashboard')).matches.some(m=>m.id===parallel[0].id));
   // A fresh database must replay the scoped-lock migration rather than

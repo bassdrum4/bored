@@ -9756,6 +9756,9 @@ let generation = 0;
 const ONLINE = (() => { try { return window.__boredTogether || null; } catch (error) { return null; } })();
 const onlineSeat = () => Number(ONLINE?.context?.seat) === 2 ? 2 : 1;
 let onlineBusy = false, onlineDone = false;
+// A Bored Together match owns the board, bag and racks, so the local New game
+// would deal a table only this seat can see.
+if (ONLINE) $('#new').hidden = true;
 
 const label = player => ONLINE ? (player === onlineSeat() - 1 ? 'You' : 'Opponent')
   : mode === 'computer' ? (player === 0 ? 'You' : 'CPU')

@@ -429,6 +429,9 @@ let thinking = false, generation = 0, started = false;
 const ONLINE = (() => { try { return window.__boredTogether || null; } catch (error) { return null; } })();
 const onlineColor = () => Number(ONLINE?.context?.seat) === 2 ? 'b' : 'w';
 let onlineBusy = false, onlineDone = false;
+// A Bored Together match owns the position: resetting only this seat's board
+// would leave the two players on different games, so the control goes.
+if (ONLINE) $('#new').hidden = true;
 
 // The picker says how strong a level is, not only how deep it looks.
 for (const option of levelEl.options || []) {

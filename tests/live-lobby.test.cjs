@@ -31,7 +31,7 @@ function world(extra = {}) {
         seats: seats({ user: FRIEND, handle: 'Friend' }, { user: ME, handle: 'Me' }) }
     ],
     matches: [{ id: 'm1', game: 'ashcrown', status: 'active', turn_user: ME, opponent: { id: OTHER, handle: 'Other', email: 'other@example.com' } },
-              { id: 'm2', game: 'connect-four', status: 'active', turn_user: ME, opponent: { id: OTHER, handle: 'Other' } }]
+              { id: 'm2', game: 'chess', status: 'active', turn_user: ME, opponent: { id: OTHER, handle: 'Other' } }]
   }, extra);
   // The bridge keeps the functions it was given, so a test that wants a different answer swaps w.impl.
   w.impl = {

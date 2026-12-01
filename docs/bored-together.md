@@ -102,10 +102,16 @@ alone decides state, turn ownership and result. `finishTurn()` only closes the
 player after a confirmed save whose authoritative response says the turn ended
 or match completed. A legal Pool pot can retain the turn for several shots.
 
-Connect Four has been retired from new Together games. Its server rule stays in
-the SQL so an old active match does not break, and its single-player game in
-`arcade.js` is unchanged; the picker, the queue and the invite list no longer
-offer it. Pool's adapter is inside `content/8ball.html` and uses the
+Connect Four is retired from Together on both sides. The picker, the queue and
+the invite list no longer offer it, and the server no longer creates one: the
+game list in `bored_together.api`/`invite_api`, the default game, the rematch
+check and the table checks all refuse it, `connect_four`, its opening board and
+its move branch are dropped, and the open matches were cancelled. Rows already
+played stay as history, readable and never active. Its single-player game in
+`arcade.js` is unchanged. Each original game also hides its own reset control
+(`New game`, `Restart`, `Rematch`, `RESET SYSTEM`, the mode toggles) while a
+Together bridge is present, because only the match may restart a board.
+Pool's adapter is inside `content/8ball.html` and uses the
 original canvas, aiming guide, cue placement, power rail, keyboard controls,
 rendering and sound. The old Together-specific mini-game renderers were removed.
 Pool's existing shared `pool-engine.js`, validating Edge function, shot commit
@@ -509,7 +515,9 @@ PGlite databases, including privacy, opt-in, auth/role denial, the retired
 actions answering "Unknown operation", blocks, rate limits,
 legal/illegal/stale/duplicate moves, the new turn games (position handover,
 winnerSeat, draws), retired duels answering "Game unavailable", completed games,
-rematches, delete, leaving and retention. Independent Connect Four rules check seeded games and draws.
+rematches, delete, leaving and retention. A retirement test holds Connect Four
+to "Game unavailable" from every entry point and to the absence of its board,
+move and helper SQL.
 Pool tests retain physics parity with the original game, legal pots/retained
 turns, fouls, ball in hand, 8-ball outcomes, idempotency, service-role validation
 and concurrent-change protection.

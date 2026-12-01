@@ -48,11 +48,16 @@ async function inviteCall(db,user,action,args={}) {
 const dashboard=(db,u)=>call(db,u,'dashboard');
 // A challenge now opens the game for the challenger, who moves first; the
 // opponent only gets it once that turn is saved. Test setup can move straight in.
-async function challenge(db,a,b,game) {
-  return call(db,a,'challenge',game?{user_id:b,game}:{user_id:b});
+// Connect Four is retired server-side, so the suite's default turn game is chess:
+// the server stores the whole position it is handed and the mover claims the
+// result. `ply` numbers a position where the old column argument numbered a drop,
+// and `extra` still carries a version, a request id or a finished position.
+async function challenge(db,a,b,game='chess') {
+  return call(db,a,'challenge',{user_id:b,game});
 }
-async function move(db,m,u,column,extra={}) {
-  return call(db,u,'move',{match_id:m.id,version:m.version,column,request_id:randomUUID(),...extra});
+async function move(db,m,u,ply,extra={}) {
+  return call(db,u,'move',{match_id:m.id,version:m.version,request_id:randomUUID(),
+    move:{game:{board:new Array(64).fill(''),turn:'w',ply}},...extra});
 }
 
 async function serviceCommit(db,shot){

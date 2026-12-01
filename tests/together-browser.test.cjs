@@ -123,10 +123,10 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
     await page.waitForFunction(()=>!document.querySelector('#player').hidden);
   }
   async function exit(page){await page.$eval('#menu-toggle',button=>button.click());await page.waitForFunction(()=>!document.querySelector('#back').hidden);await page.$eval('#back',button=>button.click());await page.waitForFunction(()=>document.querySelector('#player').hidden);await refresh(page);}
-  async function drop(page,n,returns=true){
-    const game=await frame(page,'.columns');
-    await game.waitForSelector(`.columns button[aria-label="Drop in column ${n}"]:not([disabled])`);
-    await game.$eval(`.columns button[aria-label="Drop in column ${n}"]:not([disabled])`, button => button.click());
+  async function play(page,from,to,returns=true){
+    const game=await frame(page,'#board');
+    await game.waitForFunction(()=>document.querySelector('#setup').hidden,{timeout:20000});
+    await game.evaluate((from,to)=>__test.move(from,to),from,to);
     if(returns){
       try { await page.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:15000}); }
       catch(error) {
@@ -134,7 +134,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
           playerHidden:document.querySelector('#player')?.hidden,
           status:document.querySelector('#together-status')?.textContent,
           error:document.querySelector('#frame')?.contentDocument?.querySelector('#together-error')?.textContent,
-          gameStatus:document.querySelector('#frame')?.contentDocument?.querySelector('#status')?.textContent,
+          turn:document.querySelector('#frame')?.contentWindow?.__test?.state().turn,
           canPlay:document.querySelector('#frame')?.contentWindow?.__boredTogether?.context?.canPlay
         }));
         throw new Error('Turn did not auto-return: '+JSON.stringify(state),{cause:error});
@@ -183,21 +183,22 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   const a=await player(ids[0]),b=await player(ids[1]);await open(a);await open(b);
   await click(a,'Join Bored Together');await click(b,'Join Bored Together');
   assert.equal(await a.$('[role="tablist"]'),null,'no social subnavigation');
-  await challengePlayer(a,'connect-four','BananaWizard');
+  await challengePlayer(a,'chess','BananaWizard');
   // The picker is the directory: the member's address is how you recognise them.
   assert.equal((await call(db,ids[1],'dashboard')).matches.length,0,'nothing is sent before the first turn is saved');
-  const original=await frame(a,'.connect');
-  assert.equal(await original.$$eval('.columns button:not([disabled])',x=>x.length),7,'the challenger starts');
+  const original=await frame(a,'#board');
+  assert.equal(await original.$$eval('.sq',x=>x.length),64,'the challenger starts on a full board');
   assert.equal(await a.$eval('#frame',e=>e.getBoundingClientRect().width),await a.evaluate(()=>innerWidth),'normal player fills viewport');
+  assert.equal(await original.$eval('#new',e=>e.hidden),true,'a match offers no local New game');
   // A failed save leaves the original board open and offers recovery.
   let game;
-  outages.add(ids[0]);await drop(a,1,false);
+  outages.add(ids[0]);await play(a,'e2','e4',false);
   game=await frame(a,'#together-error');
-  assert.equal(await game.$$eval('.disc.p1',x=>x.length),0,'no optimistic disc after failed save');
+  assert.equal(await game.evaluate(()=>__test.state().plies),0,'no move is shown after a failed save');
   assert.equal(await a.$eval('#player',e=>e.hidden),false);
   outages.delete(ids[0]);await game.click('#together-error button');
   await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});await refresh(a);
-  const first=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='connect-four'&&m.status==='active');
+  const first=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='chess'&&m.status==='active');
   assert.match(await a.$eval(`[data-match-id="${first.id}"]`,e=>e.textContent),/Their turn/);
   assert.ok(!(await a.$eval(`[data-match-id="${first.id}"]`,e=>e.textContent)).includes('@'),'a game row never shows an address');
   // Now it is the other player's game, waiting for their turn.
@@ -206,29 +207,28 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await a.reload();await a.waitForSelector('#bt-your-games');
   assert.equal(await a.$eval('#player',e=>e.hidden),true,'refresh returns to the list');
   await launch(b,first.id);
-  game=await frame(b,'.connect');assert.equal(await game.$$eval('.disc.p1',x=>x.length),1,'other account restores saved board');
-  await exit(b);await launch(b,first.id);await drop(b,2);
+  game=await frame(b,'#board');assert.equal(await game.evaluate(()=>__test.state().turn),'b','other account restores saved board');
+  await exit(b);await launch(b,first.id);await play(b,'e7','e5');
   await refresh(a);await launch(a,first.id);
-  // A lost response after commit retries the SAME request ID, never two discs.
-  lostReplies.add(ids[0]);await drop(a,1,false);
-  await a.waitForFunction(()=>document.querySelector('#player').hidden || document.querySelector('#frame').contentDocument?.querySelector('#together-error'),{timeout:25000});
-  if (!(await a.$eval('#player',e=>e.hidden))) { game=await frame(a,'#together-error'); await game.click('#together-error button'); }
-  await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});
+  // A lost reply is never a second move: the turn is stored exactly once.
+  lostReplies.add(ids[0]);await play(a,'g1','f3',false);
+  await a.waitForFunction(()=>document.querySelector('#frame').contentDocument?.querySelector('#together-error'),{timeout:25000});
   assert.equal((await db.query('select count(*)::int n from bored_together.moves where match_id=$1',[first.id])).rows[0].n,3);
-  for(const [page,n] of [[b,2],[a,1],[b,2],[a,1]]){await refresh(page);await launch(page,first.id);await drop(page,n);}
+  await a.reload();await a.waitForSelector('#bt-your-games');
+  await refresh(b);await launch(b,first.id);await play(b,'d7','d5');
+  await refresh(a);await launch(a,first.id);
+  // A finished board travels like any other turn, so the row reads the result.
+  game=await frame(a,'#board');
+  await game.waitForFunction(()=>document.querySelector('#setup').hidden,{timeout:20000});
+  await game.evaluate(()=>{__test.place('6k1/5ppp/8/8/8/8/8/R6K','w','');__test.move('a1','a8');});
+  await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});
   await refresh(a);assert.match(await a.$eval(`[data-match-id="${first.id}"]`,e=>e.textContent),/You won/);
   // A rematch is played first as well: it opens for its creator and is sent on
   // the first saved turn.
-  await click(a,'Rematch');await frame(a,'.connect');await drop(a,1);
-  const rematch=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='connect-four'&&m.status==='active'&&m.id!==first.id);
+  await click(a,'Rematch');await frame(a,'#board');await play(a,'e2','e4');
+  const rematch=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='chess'&&m.status==='active'&&m.id!==first.id);
   await refresh(b);
   assert.match(await b.$eval(`[data-match-id="${rematch.id}"]`,e=>e.textContent),/Your turn/,'the rematch reaches its opponent');
-  await chooseGame(b,'connect-four');await click(b,'Find opponent');
-  assert.match(await b.$eval('#together-content',e=>e.textContent),/Finding an opponent/);
-  await b.reload();await b.waitForSelector('#bt-your-games');await click(b,'Cancel search');
-  await call(db,ids[4],'enroll',{consent_version:'2026-10-26-v3'});
-  await call(db,ids[4],'queue_join',{game:'connect-four'});
-  await chooseGame(b,'connect-four');await click(b,'Find opponent');await frame(b,'.connect');await exit(b);
   // Pool's existing authoritative engine/Edge handler remains intact, with original controls.
   await challengePlayer(a,'8ball','BananaWizard');
   game=await frame(a,'#c');assert.equal(await game.$eval('#menu',e=>e.classList.contains('hidden')),true,'original menu bypassed for a fresh game');
@@ -349,7 +349,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   const fromC=await call(db,ids[2],'challenge',{user_id:ids[0]});
   await refresh(a);
   assert.equal((await call(db,ids[0],'dashboard')).matches.some(m=>m.id===fromC.id),false,'an unplayed game is not listed for its opponent');
-  await call(db,ids[2],'move',{match_id:fromC.id,version:fromC.version,column:3,request_id:randomUUID()});
+  await call(db,ids[2],'move',{match_id:fromC.id,version:fromC.version,move:{game:{board:new Array(64).fill(''),turn:'w'}},request_id:randomUUID()});
   await refresh(a);
   assert.match(await a.$eval('.bt-match-row',e=>e.textContent),/Your turn/);
   for(const selector of ['.bt-tabs','.bt-sidebar','.bt-board','.bt-activity','#bt-email-visibility','input[aria-label="Review move number"]'])assert.equal(await a.$(selector),null,selector+' removed');
@@ -359,8 +359,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
     await a.screenshot({path:path.join(__dirname,`../_build/together/simple-${width}.png`),fullPage:true});
     assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'list no overflow '+width);
     // Only the player whose turn it is gets a button on the row.
-    const active=(await call(db,ids[0],'dashboard')).matches.find(m=>m.status==='active'&&m.turn_user===ids[0]&&m.game==='connect-four');
-    await launch(a,active.id);game=await frame(a,'.connect');
+    const active=(await call(db,ids[0],'dashboard')).matches.find(m=>m.status==='active'&&m.turn_user===ids[0]&&m.game==='chess');
+    await launch(a,active.id);game=await frame(a,'#board');
     assert.ok(await game.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'original board no overflow '+width);
     await a.screenshot({path:path.join(__dirname,`../_build/together/original-${width}.png`)});await exit(a);
     await launch(a,poolMatch.id);game=await frame(a,'#c');
@@ -370,18 +370,18 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   // Google Sites equivalent: nested frame with normal script/same-origin sandbox permissions.
   await a.setContent('<iframe title="Google Sites embed" style="width:100%;height:750px;border:0" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="'+site.url+'#together"></iframe>');
   const embed=await (await a.$('iframe')).contentFrame();await embed.waitForSelector('#bt-your-games');
-  const active=(await call(db,ids[0],'dashboard')).matches.find(m=>m.status==='active'&&m.turn_user===ids[0]&&m.game==='connect-four');
+  const active=(await call(db,ids[0],'dashboard')).matches.find(m=>m.status==='active'&&m.turn_user===ids[0]&&m.game==='chess');
   await embed.$eval(`[data-match-id="${active.id}"]`,e=>e.querySelector('button').click());
-  await embed.waitForFunction(()=>document.querySelector('#frame').contentDocument?.querySelector('.connect'));
+  await embed.waitForFunction(()=>document.querySelector('#frame').contentDocument?.querySelector('#board'));
   assert.ok(await embed.$eval('#player',e=>!e.hidden),'full player works within embedded site');
   await embed.$eval('#menu-toggle',button=>button.click());await embed.$eval('#back',button=>button.click());await embed.waitForFunction(()=>document.querySelector('#player').hidden);
   await a.goto(site.url+'?after-embed#together');await a.waitForSelector('#bt-your-games');
-  await chooseGame(a,'connect-four');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
+  await chooseGame(a,'chess');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
   assert.ok(await a.$('#bt-people'),'polling preserves the member list');
   await click(a,'Cancel');
   // Switching identities while an original game is open closes it synchronously.
   await db.query('delete from bored_together.limits');
-  await launch(a,active.id);await frame(a,'.connect');
+  await launch(a,active.id);await frame(a,'#board');
   await a.evaluate(()=>document.querySelector('#account-signout').click());
   await a.waitForFunction(()=>document.querySelector('#player').hidden);
   await a.waitForFunction(()=>document.querySelector('#together-content').textContent.includes('Join Bored Together'));

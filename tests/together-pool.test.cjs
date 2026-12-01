@@ -80,8 +80,8 @@ test('pool endpoint and SQL: complete saved game, repeat requests, auth and resu
  assert.equal(rematch.turn_user,b,'a rematch is played first too');
  await db.query('update bored_together.matches set state=$1::jsonb where id=$2',[JSON.stringify(position('early')),rematch.id]);
  const loss=await shotRequest(handler,b,{match_id:rematch.id,version:rematch.version,request_id:randomUUID(),move:{angle:2700,power:25}});assert.equal(loss.body.winner,a,'an early 8 awards the opponent, not the shooter');
- await call(db,a,'queue_join',{game:'8ball'});await call(db,c,'queue_join',{game:'connect-four'});
- assert.deepEqual((await call(db,c,'dashboard')).queue,['connect-four']);
+ await call(db,a,'queue_join',{game:'8ball'});await call(db,c,'queue_join',{game:'chess'});
+ assert.deepEqual((await call(db,c,'dashboard')).queue,['chess']);
  const matched=await call(db,b,'queue_join',{game:'8ball'});assert.equal(matched.game,'8ball');assert.equal(matched.source,'random');assert.ok(!JSON.stringify(matched).includes('email'));
  // A leave/block race after server computation cannot commit a stale result.
  const before=await call(db,a,'match',{match_id:matched.id});const {applyPoolShot}=await engine();const transition=applyPoolShot(before.state,{angle:0,power:80},1);

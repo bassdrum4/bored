@@ -826,6 +826,12 @@ function frame(ms){const now=ms/1000,dt=lastTime?Math.min(.045,now-lastTime):0;l
  * rebuild the same battle from that list, so neither side is watching a copy.
  */
 const online = (() => { try { return window.__boredTogether || null; } catch (error) { return null; } })();
+// A match fixes the field and the two seats. Restarting, rematching or switching
+// to solo would only reset this seat's battle, so those controls are dropped.
+if (online) for (const id of ['restartBtn', 'rematchBtn', 'soloBtn', 'twoBtn']) {
+  const button = $(id);
+  if (button) button.style.display = 'none';
+}
 function hullState(t) {
   // Full precision: rounding a hull is enough to move an explosion one tank-width
   // and change the damage by a point on the far side.

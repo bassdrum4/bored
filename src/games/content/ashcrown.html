@@ -9491,7 +9491,8 @@ function showEndModal() {
     '<th class="n">Tech</th><th class="n">Era</th><th class="n">Military</th><th class="n">Score</th></tr></thead><tbody>' +
     rows + '</tbody></table></div><p class="hint">Score is cities × 5 + pop + tech points + era points + military strength ÷ 20.</p></div>' +
     '<div class="modal-foot"><button class="btn" data-act="close">Look at the map</button>' +
-    (G.live ? '<button class="btn primary" data-act="live-leave-yes">Back to Bored Together</button>' : '<button class="btn primary" data-act="new-setup">New game</button>') + '</div>');
+    (G.live ? '<button class="btn primary" data-act="live-leave-yes">Back to Bored Together</button>'
+      : inMatch() ? '' : '<button class="btn primary" data-act="new-setup">New game</button>') + '</div>');
 }
 
 /* ── interface: what a click does ──────────────────────────────────────────── */

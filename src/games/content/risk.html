@@ -1309,7 +1309,7 @@
         </h1>
         <div id="winner-name" class="text-3xl text-white mb-6">PLAYER 1</div>
         <div class="text-cyan-300 mb-8">GLOBAL DOMINATION ACHIEVED</div>
-        <button onclick="resetGame()" class="cyber-button px-8 py-3">
+        <button onclick="resetGame()" id="victory-reset" class="cyber-button px-8 py-3">
           RESET SYSTEM
         </button>
       </div>
@@ -6468,6 +6468,8 @@ function onlineStart() {
   requestAnimationFrame(drawLoop);
 }
 if (ONLINE) {
+  // The match owns the world: a local reset would restart this seat's map only.
+  document.getElementById('victory-reset')?.remove();
   const baseAdvancePhase = advancePhase;
   advancePhase = function () {
     const before = state.turnIndex;

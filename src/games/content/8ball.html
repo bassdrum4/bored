@@ -1847,6 +1847,9 @@ async function saveOnlineShot(move){
   online.finishTurn();
 }
 if(online) restoreOnline();
+// A Bored Together match owns the table, so its end screen offers the result
+// and nothing that would rack a private one: no rematch, no start menu.
+if(online) for(const id of ['btnRematch','btnMenu']){const button=document.getElementById(id);if(button)button.style.display='none';}
 
 /* ── continue where you left off ─────────────────────────────────────────── */
 

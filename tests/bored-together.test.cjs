@@ -3,15 +3,6 @@ const assert = require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {database,call,as,ids,consent,enroll,dashboard,challenge,move,inviteCall}=require('./together-db.cjs');
 
-function reference(board,col,seat) {
-  const next=board.slice();let row=5;while(row>=0&&next[row*7+col])row--;
-  if(row<0)return null;next[row*7+col]=seat;
-  const won=[...Array(6)].some((_,r)=>[...Array(7)].some((_,c)=>[[0,1],[1,0],[1,1],[1,-1]].some(([dr,dc])=>
-    r+3*dr<6&&c+3*dc>=0&&c+3*dc<7&&[0,1,2,3].every(n=>next[(r+n*dr)*7+c+n*dc]===seat))));
-  return {state:{board:next},won,draw:next.every(Boolean)};
-}
-const play=(db,m,u,value)=>call(db,u,'submit_run',{match_id:m.id,version:m.version,value,request_id:randomUUID()});
-
 test('Together production SQL: consent, directory, blocks, moves, new turn games and retention',async t=>{
   const db=await database(); t.after(()=>db.close());
   const [a,b,c,non,d,e,anonymous]=ids;
@@ -88,25 +79,28 @@ test('Together production SQL: consent, directory, blocks, moves, new turn games
     let m=await move(db,started,a,0);
     const delivered=(await dashboard(db,b)).matches.find(x=>x.id===m.id);
     assert.equal(delivered.status,'active');assert.equal(delivered.turn_user,b);
-    await assert.rejects(move(db,m,b,7),/Invalid move|column/);
-    await assert.rejects(move(db,m,b,null),/column|Invalid move/);
-    const rid=randomUUID(), original=m;
+    await assert.rejects(move(db,m,b,undefined,{move:{game:'not-an-object'}}),/Invalid turn/);
+    await assert.rejects(move(db,m,b,undefined,{move:{}}),/Invalid turn/);
+    // A chess turn carries the position, and the log keeps the position out of
+    // its rows, so a reused request id is refused rather than replayed.
+    const rid=randomUUID();
     m=await move(db,m,b,1,{request_id:rid});
-    const retry=await move(db,original,b,1,{request_id:rid});
-    assert.equal(retry.version,m.version);assert.deepEqual(retry.state,m.state);
-    await assert.rejects(move(db,m,b,2,{request_id:rid}),/already used/);
+    await assert.rejects(move(db,m,b,1,{request_id:rid}),/already used/);
     await assert.rejects(move(db,m,a,2,{version:0}),/board changed/);
-    m=await move(db,m,a,0);m=await move(db,m,b,1);m=await move(db,m,a,0);m=await move(db,m,b,1);m=await move(db,m,a,0);
+    m=await move(db,m,a,3);m=await move(db,m,b,4);
+    // Chess carries the position and the mover claims the result, so a finished
+    // board ends the match and names the winner rather than the caller.
+    m=await move(db,m,a,5,{move:{game:{board:new Array(64).fill(''),turn:null},winner:1}});
     assert.equal(m.winner,a);assert.equal(m.status,'completed');assert.equal(m.turn_user,null);
-    await assert.rejects(move(db,m,b,2),/not your turn/);
+    await assert.rejects(move(db,m,b,6),/not your turn|over/);
     assert.ok(!JSON.stringify(m).includes('@example.test'),'a match never carries an address');
     const reopened=await call(db,a,'match',{match_id:m.id});
-    assert.deepEqual(reopened.state,m.state);assert.equal(reopened.moves.length,7);
-    assert.equal(reopened.moves.filter(x=>x.actor===a).length,4);
+    assert.deepEqual(reopened.state,m.state);assert.equal(reopened.moves.length,5);
+    assert.equal(reopened.moves.filter(x=>x.actor===a).length,3);
     finished=m;
   });
   await t.test('the retired duels are gone and the new turn games carry a position',async()=>{
-    for (const game of ['2048','mahjong']) {
+    for (const game of ['2048','mahjong','connect-four']) {
       await assert.rejects(call(db,a,'challenge',{user_id:b,game}),/Game unavailable/,game+' is retired from new matches');
       await assert.rejects(call(db,a,'queue_join',{game}),/Game unavailable/);
       await assert.rejects(inviteCall(db,a,'send',{user_id:c,game}),/Game unavailable/,game+' cannot be invited');
@@ -309,22 +303,11 @@ test('Together production SQL: consent, directory, blocks, moves, new turn games
   });
 });
 
-test('Connect Four SQL adapter agrees with independent rules over seeded games, full columns and draws',async t=>{
+test('Connect Four is retired server-side: its board and move SQL are gone',async t=>{
   const db=await database();t.after(()=>db.close());
-  let seed=42;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
-  let sawDraw=false;
-  // Bias toward non-winning moves to exercise full-board draw and late diagonals.
-  for(let game=0;game<100;game++) {
-    let board=Array(42).fill(0),seat=1;
-    for(let turn=0;turn<42;turn++) {
-      const options=Array.from({length:7},(_,c)=>({c,r:reference(board,c,seat)})).filter(x=>x.r);
-      const safe=options.filter(x=>!x.r.won), choices=safe.length?safe:options;
-      const {c,r}=choices[Math.floor(rand()*choices.length)];
-      const got=(await db.query('select bored_together.connect_four($1::jsonb,$2,$3) result',[JSON.stringify({board}),c,seat])).rows[0].result;
-      assert.deepEqual(got,r); board=r.state.board;
-      if(r.draw){sawDraw=true;break;}if(r.won)break;seat=3-seat;
-    }
-  }
-  assert.ok(sawDraw,'exercised full board draw');
-  await assert.rejects(db.query('select bored_together.connect_four($1::jsonb,0,1)',[JSON.stringify({board:Array(42).fill(1)})]),/column is full/);
+  const rule=(await db.query("select exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='bored_together' and p.proname='connect_four') present")).rows[0].present;
+  assert.equal(rule,false,'the move helper is dropped');
+  await assert.rejects(db.query("select bored_together.initial_state('connect-four',1)"),/Rules version unavailable/);
+  await assert.rejects(db.query("select bored_together.apply_move('connect-four',1,'{}'::jsonb,'{\"column\":3}'::jsonb,1)"),/Rules version unavailable/);
+  await assert.rejects(db.query("insert into bored_together.matches(game,mode,p1,p2,source,status,turn_user) values('connect-four','turns',$1,$2,'challenge','active',$1)",[ids[0],ids[1]]),/matches_game_check/);
 });
