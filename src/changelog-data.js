@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1266,
+  "count": 1268,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,10 +10,12 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"625984b1","date":"2026-12-01","author":"Claude","subject":"fix(relic-song): a hold stays held while any key that can take it is down"},
+  {"sha":"ca893de0","date":"2026-12-01","author":"Claude","subject":"SP looks: gacha.js reads sp-idle.js through typeof (the suites load it alone), and screenshots"},
   {"sha":"114858e1","date":"2026-12-01","author":"Daniel Lowe","subject":"Spread full Risk reserves even with only one frontline","pr":467},
   {"sha":"93f4dd28","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Pap.io trail rendering and defer safe bot respawns","pr":466},
   {"sha":"13f8e103","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Risk fortification and reinforcement rules in both modes","pr":465},
   {"sha":"20e4ca9a","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix online chess board perspective","pr":464},
+  {"sha":"b4a4843a","date":"2026-12-01","author":"Claude","subject":"SP looks: one system, set in the Poké Center, worn in every game"},
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
   {"sha":"800ae933","date":"2026-11-30","author":"Daniel Lowe","subject":"Fix CI: isolate fixture migrations without losing cloud-save coverage","pr":463},
