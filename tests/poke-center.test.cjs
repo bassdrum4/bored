@@ -170,3 +170,11 @@ test('secrets: Magma Storm records its two secrets once, only those two names, w
   assert.deepEqual(readWallet().entries['ms:secret:radio'], first, 'kept once');
   assert.equal(JSON.stringify(walletBalance(readWallet())), before, 'no currency moves');
 });
+
+test('the Poké Center module never declares the same function twice (a second one silently replaces the first)', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'poke-center.js'), 'utf8');
+  const names = [...source.matchAll(/^\s*function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map(m => m[1]);
+  const twice = names.filter((n, i) => names.indexOf(n) !== i);
+  assert.deepEqual(twice, [], 'declared twice: ' + twice.join(', '));
+});
