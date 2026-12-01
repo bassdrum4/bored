@@ -1,12 +1,7 @@
-// Add a note here using its exact game slug from catalog.js.
+// Add a note only when the site owner supplies its exact wording; never generate first-person notes.
+// Use the exact game slug from catalog.js. Keep credits and licensing separate.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
-  "water-sort": "Wrote this one myself. The board is a solved one mixed by undoing pours, so it can't deal you a board that's already lost.",
-  "paper-io": "The paper.io idea, my own code, no borrowed art. Felt like it should be on paper.",
-  "puzzle-box": "Ten puzzles from Tejas Wavde's open-source set (wavde/games, MIT). They stay separate pages so each keeps its own generator.",
-  "mancala": "Tejas's mancala (MIT). His Kalah AI does the work, I mostly changed the colours.",
-  "reversi": "Tejas's reversi too (MIT), in the arcade's paper and ink.",
-  "pulse-runner": "Carston Broderick strikes again! This time, with spikes, portals, and a level editor.",
   "thornfjord": "Enter Carston Broderick! This horn player, actor, mad scientist, full-ride-scholarship-winner-to-Michigan-State, and person is my friend! He makes great games",
   'sudoku': "For my friend, russell",
   'crossword': "For Elizabeth, who has the same name as my sister",
