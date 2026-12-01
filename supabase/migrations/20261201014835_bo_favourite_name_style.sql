@@ -1,6 +1,4 @@
 -- Founder personal name style; preserve referral counts and Prof Penguin.
-create or replace view` allows, and the
---    view keeps its existing grants.
 create or replace view public.recruiter_board with (security_invoker = false) as
 select p.handle, count(r.credited_at)::integer as credited,
 case when p.id in ('cc308bd5-433f-46ca-b0b0-71cfd705161d'::uuid,
