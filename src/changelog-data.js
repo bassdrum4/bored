@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1277,
+  "count": 1278,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"60786fdf","date":"2026-12-01","author":"Codebuff","subject":"Adopt a pending signup when the hub boots on a stored session"},
   {"sha":"fd188a51","date":"2026-12-01","author":"Codebuff","subject":"Adopt the guest profile as it is when a new account signs in"},
   {"sha":"910c2747","date":"2026-12-01","author":"Codebuff","subject":"Score the whole Trackbound career, including a park swept in freeplay"},
   {"sha":"bfa03609","date":"2026-12-01","author":"Codebuff","subject":"Hide each game's own reset control inside a Together match, and retire Connect Four server-side"},
