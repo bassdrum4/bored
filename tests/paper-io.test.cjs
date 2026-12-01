@@ -48,3 +48,16 @@ test('Ink Claim retains valid captures and the legacy leaderboard scale', () => 
       for(let i=0;i<k;i++)travel(r,r.fx+dx,r.fy+dy);
     running&&countOwner(ME)>n&&r.line.length===0&&normalized(PAPER)===1536`),true);
 });
+
+test('Full territory unlocks a harder stage without losing the score', () => {
+  const run=load();
+  assert.equal(run('reset(true); owner.fill(ME); tick(); stageReady&&finished&&peakCells===1536&&stage===1'),true);
+  assert.equal(run("$('#again').onclick(); stage===2&&running&&!finished&&racers.length===8&&peakCells===1536"),true);
+  assert.equal(run('owner.fill(ME); tick(); stageReady&&peakCells===3072&&window.__boredSnapshot().finished'),true);
+  assert.equal(run("$('#again').onclick(); die(racers[0],'Out'); finished&&peakCells===3072"),true);
+  assert.equal(run("$('#again').onclick(); stage===1&&running&&peakCells<1536"),true);
+});
+test('Partial territory never rounds up to a clear, and bot counts are bounded', () => {
+  const run=load();
+  assert.equal(run('normalized(PAPER-1)===1535&&pct(PAPER-1)!=="100.0%"&&botCount(1)===6&&botCount(99)===12'),true);
+});

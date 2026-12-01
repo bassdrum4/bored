@@ -152,9 +152,9 @@
     "max_value": 10000000
   },
   "paper-io": {
-    "label": "Peak territory share (normalized to 1536 points)",
+    "label": "Cumulative territory across stages (1536 points per stage)",
     "better": "high",
-    "max_value": 1536
+    "max_value": 15360000
   },
   "photo-puzzle": {
     "label": "Fastest 4x4 solve",
