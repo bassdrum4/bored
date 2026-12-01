@@ -259,6 +259,31 @@ test('an unconfirmed signup adopts what it stashed when this browser has no gues
   assert.equal(localStorage.getItem('bored.best.2048'), '256', 'the stashed signup progress still arrives');
 });
 
+test('a stored session at boot adopts the pending signup it left behind', () => {
+  const localStorage = new MemoryStorage();
+  const { activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup,
+    adoptBootSignup } = moduleUnderTest('src/hub/player-storage.js',
+    ['activePlayerScope', 'activatePlayerStorage', 'capturePlayerSnapshot', 'stashPendingSignup',
+      'adoptBootSignup'], { localStorage });
+
+  // The guest signs up, confirms by email and comes back with a stored
+  // session: the page boots on guest and switches straight to the account.
+  localStorage.setItem('bored.high.trackbound', '100');
+  activatePlayerStorage('guest');
+  stashPendingSignup('a11ce', capturePlayerSnapshot());
+  // The guest swept the park while waiting for the confirmation email.
+  localStorage.setItem('bored.high.trackbound', '105');
+
+  const previous = activePlayerScope();
+  assert.equal(previous, 'guest');
+  activatePlayerStorage('user:a11ce');
+  assert.equal(adoptBootSignup('a11ce', previous), true);
+  assert.equal(localStorage.getItem('bored.high.trackbound'), '105', 'the boot adopts the guest career');
+  assert.equal(adoptBootSignup('a11ce', previous), false, 'the pending signup is adopted once');
+  // No pending signup, so an existing account takes nothing from this browser.
+  assert.equal(adoptBootSignup('b0b', previous), false, 'an existing account takes nothing at boot');
+});
+
 test('a session saved by the old anonymous sign-in does not come back', () => {
   const storage = new MemoryStorage();
   storage.setItem('bored.session', JSON.stringify({

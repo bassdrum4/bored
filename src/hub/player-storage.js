@@ -83,6 +83,19 @@ export function stashPendingSignup(userId, snapshot) {
     put(PENDING + userId, JSON.stringify(snapshot));
 }
 
+/**
+ * Adopt the pending signup of the account a stored session just activated at
+ * boot. A signup confirmed by email can come back as a stored session rather
+ * than in the confirmation link, and the switch into the account parks this
+ * browser's guest profile, so that copy is adopted too when the page was on
+ * guest. Signing out and back in does not lose the signup it left behind.
+ */
+export function adoptBootSignup(userId, previousScope) {
+  if (!userId) return false;
+  return adoptSignupProgress(userId, null,
+    previousScope === 'guest' ? parkedPlayerSnapshot('guest') : null);
+}
+
 export function adoptSignupProgress(userId, snapshot = null, latest = null) {
   if (!userId) return false;
   try {
