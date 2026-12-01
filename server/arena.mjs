@@ -22,8 +22,7 @@ export function createWorld(){
   function kill(a,reason,killer){
     if(!a?.active)return;
     if(killer&&killer!==a)killer.kills=Math.min(255,killer.kills+1);
-    if(a.bot){spawn(a);return}
-    erase(a);a.active=false;a.respawn=sequence+20;
+    erase(a);a.active=false;a.respawn=sequence+(a.bot?15:20);
   }
   function step(){
     sequence++;

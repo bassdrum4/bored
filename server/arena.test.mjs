@@ -27,3 +27,10 @@ test('two HTTP clients share one room, send controls, and leave',async()=>{
  a.controller.abort();await new Promise(r=>setTimeout(r,100));assert.equal(arena.world.actors.size,0);
  }finally{for(const c of controllers)c.abort();arena.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
+
+test('arena bots wait for a safe spawn rather than appearing during a collision',()=>{
+ const world=createWorld(),a=world.add(1,false,'One'),b=world.add(2,true,'Bot');
+ world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
+ assert.equal(b.respawn,world.sequence+15);
+ world.owner.fill(a.id);world.engine.respawn(b);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
+});
