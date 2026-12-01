@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1272,
+  "count": 1273,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"17e5db26","date":"2026-12-01","author":"Codebuff","subject":"Add a hand-granted Supporter badge and gold name effect, and autosave badge picks."},
   {"sha":"9ae44628","date":"2026-12-01","author":"Codebuff","subject":"fix(puzzle-box): a picker wheel laid over the stage, so a puzzle keeps the frame"},
   {"sha":"df7fc4f6","date":"2026-12-01","author":"Codebuff","subject":"fix(pulse-runner): score the best percent of every level, 100 a level"},
   {"sha":"b74c9a4c","date":"2026-12-01","author":"bassdrum4","subject":"Add Game Boy: bring your own cartridge"},
