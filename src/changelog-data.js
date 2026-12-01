@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1256,
+  "count": 1257,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,7 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"800ae933","date":"2026-11-30","author":"Daniel Lowe","subject":"Fix CI: isolate fixture migrations without losing cloud-save coverage","pr":463},
   {"sha":"7e148996","date":"2026-11-30","author":"Daniel Lowe","subject":"Simplify Squaretato character choices and make crate bonuses explicit","pr":462},
   {"sha":"4a37c1bb","date":"2026-11-30","author":"Daniel Lowe","subject":"Persist Pulse Runner progress immediately and repair invalid save fields","pr":460},
   {"sha":"6b5e28fa","date":"2026-11-30","author":"Daniel Lowe","subject":"Squaretato: Cartoon Chaos, expanded arena and escalating waves","pr":459},
