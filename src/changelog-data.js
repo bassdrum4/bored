@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1257,
+  "count": 1258,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"20e4ca9a","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix online chess board perspective","pr":464},
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
   {"sha":"800ae933","date":"2026-11-30","author":"Daniel Lowe","subject":"Fix CI: isolate fixture migrations without losing cloud-save coverage","pr":463},
