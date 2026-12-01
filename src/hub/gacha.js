@@ -36,6 +36,7 @@ import {
   addAchievements, achievement, claimTrophies, claimDailyChips, CHIPS
 } from './rewards.js';
 import { readEquipped, TITLES } from './locker.js';
+import { idleSpOwned, idleLookOk, idleSpOf, isIdleLook } from './sp-idle.js';
 
 // Egg tiers: 0 Common 3★, 1 Rare 4★, 2 Epic 5★, 3 Legendary 6★, 4 the banner legendary (6★).
 export const EGG_TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Banner'];
@@ -383,11 +384,15 @@ export function gachaState(wallet, today = dailyDate()) {
   }
   // Candy and shard spends, in the order they were made.
   let buddy = null;
+  const idleOwned = idleSpOwned();
   // Grant-only SP skins this account was given (cfg:grant:sp:<id>), whatever lines it owns.
   const granted = Object.keys(entries).filter(id => id.startsWith('cfg:grant:sp:'))
     .map(id => object(entries[id].x).sp).filter(id => typeof id === 'string' && skinById(id)?.grant);
   const spends = Object.entries(entries).filter(([id]) => id.startsWith('spend:') || id.startsWith('cfg:'))
     .sort((a, b) => a[1].at - b[1].at || (a[0] < b[0] ? -1 : 1));
+  // The latest look set for every line, owned in tower defense or not: an SP look can be worn by a line the player
+  // only has in the Full Dex, Poké Idle or the buddy slot (src/hub/sp-looks.js).
+  const lookByLine = {};
   for (const [id, entry] of spends) {
     const x = object(entry.x);
     if (id.startsWith('cfg:buddy:')) {
@@ -396,6 +401,7 @@ export function gachaState(wallet, today = dailyDate()) {
     }
     if (id === 'cfg:starter' || id.startsWith('cfg:grant:')) continue;
     if (id.startsWith('cfg:look:')) {
+      if (validNum(x.l) && typeof x.look === 'string') lookByLine[x.l] = x.look;
       if (lines[x.l] && typeof x.look === 'string') lines[x.l].look = x.look;
       // A cut line keeps its shiny look elsewhere in Bored (Poké Idle draws every species).
       if (legacy[x.l] && (x.look === 'normal' || x.look === 'shiny')) legacy[x.l].look = x.look;
@@ -427,7 +433,17 @@ export function gachaState(wallet, today = dailyDate()) {
     // A look stays only while it is unlocked (a merge can never lock one, but be safe).
     // Only skins still in the list count; a look stays only while it is unlocked.
     l.skins = l.skins.filter(id => skinById(id));
-    if ((l.look === 'shiny' && !l.shiny) || (l.look !== 'normal' && l.look !== 'shiny' && !l.skins.includes(l.look))) l.look = 'normal';
+    // A Poké Idle special counts as one of the line's looks while Poké Idle holds it (src/hub/sp-idle.js).
+    const idleOk = isIdleLook(l.look) && idleLookOk(l.look, null, idleOwned) && lineOf(idleSpOf(l.look).species) === l.line;
+    if ((l.look === 'shiny' && !l.shiny) || (l.look !== 'normal' && l.look !== 'shiny' && !l.skins.includes(l.look) && !idleOk)) l.look = 'normal';
+  }
+  // Every line's SP look (a Poké Gacha skin or a Poké Idle special the player owns), TD line or not.
+  const spLines = {};
+  for (const [key, look] of Object.entries(lookByLine)) {
+    const line = Number(key), skin = skinById(look), idle = idleSpOf(look);
+    const ok = skin ? lineOf(skin.species) === line && ((lines[line] && lines[line].skins.includes(look)) || granted.includes(look))
+      : idle ? idleOwned.has(idle.id) && lineOf(idle.species) === line : false;
+    if (ok) spLines[line] = look;
   }
   for (const l of Object.values(legacy)) {
     // Once refunded, the entry says what was paid (its candy is spent by then).
@@ -441,10 +457,10 @@ export function gachaState(wallet, today = dailyDate()) {
   const full = collectorOwned(entries);
   if (buddy && !owned.has(buddy.species) && !full.has(buddy.species)) buddy = null;
   if (buddy && buddy.shiny && !owned.has(buddy.species) && !full.get(buddy.species)) buddy.shiny = false;
-  if (buddy && buddy.skin && !((lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) || granted.includes(buddy.skin)) && skinCovers(buddy.skin, buddy.species))) buddy.skin = null;
+  if (buddy && buddy.skin && !(idleLookOk(buddy.skin, buddy.species, idleOwned) || ((lines[lineOf(buddy.species)]?.skins.includes(buddy.skin) || granted.includes(buddy.skin)) && skinCovers(buddy.skin, buddy.species)))) buddy.skin = null;
   return {
     balance, eggs, hatched, owned: [...owned].sort((a, b) => a - b), lines,
-    pity: rarityCounters(pulls), dupe, buddy, pulls: pulls.length, granted,
+    pity: rarityCounters(pulls), dupe, buddy, pulls: pulls.length, granted, spLines, idleOwned: [...idleOwned],
     starter: starterPick, needsStarter: !starterPick,
     banner: bannerFor(today), today,
     login: !!entries['gacha:login:' + today],
@@ -670,7 +686,9 @@ export function setBuddy(wallet, species, { shiny = false, skin = null, today = 
   if (!td && !full.has(species)) return refuse(wallet, 'not-owned');
   const held = td ? state.lines[lineOf(species)] || {} : { shiny: full.get(species), skins: state.granted };
   if (td && shiny && !held.shiny && full.get(species)) held.shiny = true;
-  if ((shiny && !held.shiny) || (skin && !((held.skins || []).includes(skin) && skinCovers(skin, species)))) return refuse(wallet, 'locked');
+  // A Poké Idle special the player owns may be worn by its own species (a look only, src/hub/sp-idle.js).
+  const idleSkin = !!skin && idleLookOk(skin, species);
+  if ((shiny && !held.shiny) || (skin && !idleSkin && !((held.skins || []).includes(skin) && skinCovers(skin, species)))) return refuse(wallet, 'locked');
   const next = mergeWallet(wallet);
   const x = { s: species };
   if (shiny) x.sh = 1;
@@ -715,12 +733,23 @@ export function setLook(wallet, line, look, { today = dailyDate(), now = Date.no
  */
 export function lookFor(state, num) {
   const line = state.lines[lineOf(num)];
+  // An SP look covers some forms of its line: a skin the forms it was drawn for, a Poké Idle special its one species.
+  const covers = look => isIdleLook(look) ? idleSpOf(look)?.species === num : skinCovers(look, num);
   if (!line) {
+    const sp = state.spLines && state.spLines[lineOf(num)];
+    if (sp) return covers(sp) ? sp : 'normal';
     const cut = (state.legacy || []).find(l => l.line === lineOf(num));
     return cut && cut.shiny && cut.look === 'shiny' ? 'shiny' : 'normal';
   }
   if (line.look === 'normal' || line.look === 'shiny') return line.look;
-  return skinCovers(line.look, num) ? line.look : 'normal';
+  return covers(line.look) ? line.look : 'normal';
+}
+/** The art of an SP look on a species, relative to the hub: a skin's sp/<id>-<num>.png, or a Poké Idle special's own. */
+export function spArtPath(look, num) {
+  const idle = idleSpOf(look);
+  if (idle) return idle.art;
+  const skin = skinById(look);
+  return skin ? SKIN_DIR + skinFile(look, skin.forms.includes(num) ? num : skin.species) : null;
 }
 
 /** Three Regulars, once a day. The day's tokens are no longer granted here: the
@@ -1136,6 +1165,9 @@ export function gachaBridge({ onChange = () => {} } = {}) {
     buyShards: act((w, o) => buyShards(w, o)),
     buyPreset: act((w, o) => buyPreset(w, o)),
     skins: () => skinList(), looksOf, lookFor: num => lookFor(gachaState(readWallet()), num), skinDir: SKIN_DIR, skinFile, skinPrice,
+    // Any SP look's art (a skin's, or a Poké Idle special's) as a full URL, and its name: src/hub/sp-looks.js.
+    spArt: (look, num) => { const path = spArtPath(look, Number(num)); return path ? new URL(path, location.href).href : null; },
+    spName: look => idleSpOf(look)?.name || skinById(look)?.name || null,
     setLook: act((w, o) => setLook(w, o.line, o.look, o)),
     setSkill: act((w, o) => setSkill(w, o.line, o.skill, o)),
     claimLogin: act((w, o) => claimLogin(w, o)),
@@ -1176,7 +1208,7 @@ export function storedLooks() {
     try {
       if (!cached || Date.now() - at > 3000) { cached = gachaState(readWallet()); at = Date.now(); }
       const look = validNum(Number(num)) ? lookFor(cached, Number(num)) : 'normal';
-      return look === 'normal' || look === 'shiny' ? look : new URL(SKIN_DIR + skinFile(look, Number(num)), location.href).href;
+      return look === 'normal' || look === 'shiny' ? look : new URL(spArtPath(look, Number(num)), location.href).href;
     } catch { return 'normal'; }
   };
 }

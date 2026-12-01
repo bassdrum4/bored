@@ -10,13 +10,15 @@
 // Behind it: a soft disc in the buddy's first type (muted, the Center's --t-* colours), a thin ring in its
 // second type when it has one, a ground shadow, and a small sparkle for a shiny. The golden top hat sits on
 // top when it is equipped (src/hub/locker.js).
-import { mon, SKIN_DIR, skinFile } from './gacha.js';
+import { mon, spArtPath } from './gacha.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
 // The plain sprite, and the art Bored should try first (an SP skin's file when one is equipped).
 export function buddyArt(buddy) {
   const plain = SPRITES + (buddy.shiny ? 'shiny/' : '') + buddy.species + '.png';
-  return { plain, src: buddy.skin ? './' + SKIN_DIR + skinFile(buddy.skin, buddy.species) : plain };
+  // An SP look (a Poké Gacha skin or a Poké Idle special, src/hub/sp-looks.js) brings its own art.
+  const sp = buddy.skin ? spArtPath(buddy.skin, buddy.species) : null;
+  return { plain, src: sp ? './' + sp : plain };
 }
 
 // URL -> Promise of the opaque box { x, y, w, h } inside an image of { nw, nh }.

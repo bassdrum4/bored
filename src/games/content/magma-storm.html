@@ -1795,7 +1795,8 @@ const Scene = (() => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => { imgs[id] = img; };
-    img.src = SPRITE_DIR + id + ".png";
+    // A species number, or a full URL (the buddy's SP art, sent by the hub).
+    img.src = typeof id === "string" && id.includes("/") ? id : SPRITE_DIR + id + ".png";
     return null;
   }
   function dither() {
@@ -2470,7 +2471,7 @@ async function startStory(fresh) {
   else {
     srun = { r: newRunId(), s: 0, rv: 0, it: [], vb: 0, tg: story.taught ? 1 : 0, st: { f: 0, d: 0, u: 0 } };
     $("#lobby").hidden = true;
-    const buddy = story.buddy && story.buddy.species;
+    const buddy = story.buddy && (story.buddy.art || story.buddy.species);
     await Scene.play("snow", { say: "The *Long Freeze*. Everything is snowed in.", sub: "Stark Mountain is the only warm place left.", ms: 4200 });
     await Scene.play("tunnel", { buddy, heat: 0.35, say: "You climb in with your buddy to get warm.", sub: "The deeper you go, the hotter it gets.", ms: 4200 });
     if (story.offline) log("Story is offline here: nothing is saved and nothing pays out.");
@@ -2515,7 +2516,7 @@ async function stageEnd(won) {
     if (k < 3) {
       srun.s = k + 1;
       await ask("story-save", { save: srun });
-      await Scene.play("tunnel", { buddy: story.buddy && story.buddy.species, heat: 0.45 + k * 0.2, say: "Stage " + ROMAN[k] + " cleared.", sub: "Deeper. Hotter.", ms: 3400 });
+      await Scene.play("tunnel", { buddy: story.buddy && (story.buddy.art || story.buddy.species), heat: 0.45 + k * 0.2, say: "Stage " + ROMAN[k] + " cleared.", sub: "Deeper. Hotter.", ms: 3400 });
       return playStage();
     }
     const secret = (srun.vb & 14) === 14;
@@ -2533,13 +2534,13 @@ async function stageEnd(won) {
       await wait(2600);
       $("#skip").hidden = true;
     }
-    await Scene.play("sunrise", { buddy: story.buddy && story.buddy.species, say: "You climb out at *sunrise*.", sub: "The mountain glows behind you. Snow everywhere else.", ms: 6000 });
+    await Scene.play("sunrise", { buddy: story.buddy && (story.buddy.art || story.buddy.species), say: "You climb out at *sunrise*.", sub: "The mountain glows behind you. Snow everywhere else.", ms: 6000 });
     return finishStory(secret ? "secret" : "win");
   }
   if (k < 3) {
     srun.rv++;
     await ask("story-save", { save: srun });
-    await Scene.play("revive", { buddy: story.buddy && story.buddy.species, say: "Your buddy used *Revive*.", sub: "The tunnel is hot. You're still here. Try the chamber again.", ms: 4200 });
+    await Scene.play("revive", { buddy: story.buddy && (story.buddy.art || story.buddy.species), say: "Your buddy used *Revive*.", sub: "The tunnel is hot. You're still here. Try the chamber again.", ms: 4200 });
     return playStage();
   }
   // Lost to Heatran: the ending choice.

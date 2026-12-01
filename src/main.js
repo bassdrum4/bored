@@ -23,6 +23,7 @@ import { readWallet, walletBalance, mergeStoredWallet, observeStoredSnapshot, ac
 import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, mon as gachaMon } from './hub/gacha.js';
 import { buddyPicture } from './hub/buddy-picture.js';
 import { readEquipped, equippedStore } from './hub/locker.js';
+import { spBridge } from './hub/sp-looks.js';
 import { tdBridge } from './hub/td.js';
 import { createRouletteBridge, rouletteWonOn, ROULETTE } from './hub/roulette.js';
 import { createMagmaBridge } from './hub/magma.js';
@@ -920,6 +921,9 @@ window.__boredGacha = { ...gachaBridge({ onChange: () => { requestCloudPush(); r
   }) };
 // Pokédoku asks this for the look a player's line wears (normal, shiny or an SP skin).
 window.__boredLooks = storedLooks();
+// Poké Idle asks this what an evolution line wears (one SP look per line, shared with the Poké Center and every other
+// game, src/hub/sp-looks.js), and writes its own Look buttons back through it.
+window.__boredSp = spBridge({ onChange: () => { requestCloudPush(); renderBuddy(); } });
 // Shotgun Roulette asks over postMessage (see the bored:roulette case below); the wallet stays here.
 const roulette = createRouletteBridge({ onChange: () => requestCloudPush(), claims });
 // Magma Storm the same way (the bored:magma case below); it shares the casino's daily cap.
@@ -990,7 +994,8 @@ function offerBeginnerPackage() {
 // Until the list loads (or if it is empty) nothing rolls or sells SP.
 fetch('./' + SKIN_DIR + 'skins.json', { cache: 'no-store' })
   .then(response => response.ok ? response.json() : [])
-  .then(list => { setSkins(list); renderBuddy(); })
+  // The skins list arrives after the first paint: redraw what shows skins (the Poké Center's Locker included).
+  .then(list => { setSkins(list); renderBuddy(); try { repaintPoke(); } catch {} })
   .catch(() => {});
 
 // The equipped buddy sits beside the player's name in the header: the same picture as the Poké Center's

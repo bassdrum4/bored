@@ -22,6 +22,7 @@ import { request, freshSession, hasIdentity, getHandle, ANON_TOKEN } from './bac
 import { recordBest } from './scores.js';
 import { casinoDailyNet } from './casino.js';
 import { storedBuddy } from './gacha.js';
+import { buddySpArt } from './sp-looks.js';
 import { readStored, writeStored } from './store.js';
 
 export const ROULETTE = Object.freeze({
@@ -404,7 +405,7 @@ export function createRouletteBridge({ onChange = () => {}, claims = null, log =
       case 'story': {
         const state = storyState(readWallet());
         let buddy = null;
-        try { const b = storedBuddy(); if (b && Number.isInteger(b.species)) buddy = { species: b.species, shiny: !!b.shiny }; } catch {}
+        try { const b = storedBuddy(); if (b && Number.isInteger(b.species)) buddy = { species: b.species, shiny: !!b.shiny, art: buddySpArt(b) }; } catch {}
         return { ok: true, ...state, titles: state.endings.map(key => STORY.endings[key]), handle: String(getHandle() || '').slice(0, 40),
                  buddy, signedIn: hasIdentity(), ...status() };
       }

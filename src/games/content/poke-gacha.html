@@ -838,8 +838,11 @@ const skinFileOf = (id, num) => G && G.skinFile ? G.skinFile(id, num) : id + "-"
 const skinCovers = (id, num) => !!skinOf(id)?.forms?.includes(num);
 // The form a skin is drawn on: this one if the skin covers it, else the form it was drawn for.
 const skinForm = (id, num) => skinCovers(id, num) ? num : skinOf(id)?.species || num;
-const spriteUrl = (num, look) => isSkin(look) ? SKIN_DIR + skinFileOf(look, skinForm(look, num)) : SPRITE_DIR + (look === "shiny" ? "shiny/" : "") + num + ".png";
-const lookName = look => look === "normal" ? "Normal" : look === "shiny" ? "Shiny" : "SP " + (skinOf(look)?.name || "skin");
+// A Poké Idle special worn here (look "idle-<id>", src/hub/sp-looks.js) is a look only: its art, never its stats.
+const isIdleLook = look => typeof look === "string" && look.startsWith("idle-");
+const spriteUrl = (num, look) => isIdleLook(look) ? (G && G.spArt && G.spArt(look, num)) || SPRITE_DIR + num + ".png"
+  : isSkin(look) ? SKIN_DIR + skinFileOf(look, skinForm(look, num)) : SPRITE_DIR + (look === "shiny" ? "shiny/" : "") + num + ".png";
+const lookName = look => look === "normal" ? "Normal" : look === "shiny" ? "Shiny" : "SP " + ((G && G.spName && G.spName(look)) || skinOf(look)?.name || "skin");
 // Every Pokémon sprite at 1x, never scaled or cropped: cells are 96px, the largest sprite.
 const CELL = 96;
 function sprite(num, look = "normal", dark = false) {
@@ -1799,12 +1802,15 @@ function dexActions(line) {
     run: () => G.setLook({ line, look: looks[(looks.indexOf(l.look) + 1) % looks.length] }) });
   // With a skin on, the buddy is the line's newest form the skin covers (it must be owned).
   const skin = isSkin(l.look) ? skinOf(l.look) : null;
-  const who = skin ? (lineForms(line).filter(num => skinCovers(skin.id, num)).sort((a, b) => G.stageOf(b) - G.stageOf(a))[0] || skin.species) : tipOf(line);
+  // A Poké Idle special worn by the line (src/hub/sp-looks.js) dresses its one species; the buddy is that one.
+  const idleWho = isIdleLook(l.look) ? lineForms(line).find(num => G.lookFor(num) === l.look) : null;
+  const who = idleWho || (skin ? (lineForms(line).filter(num => skinCovers(skin.id, num)).sort((a, b) => G.stageOf(b) - G.stageOf(a))[0] || skin.species) : tipOf(line));
+  const spSkin = idleWho ? l.look : skin ? skin.id : null;
   const can = S.owned.includes(who);
-  const isBuddy = S.buddy && S.buddy.species === who && S.buddy.shiny === (l.look === "shiny") && (S.buddy.skin || null) === (skin ? skin.id : null);
+  const isBuddy = S.buddy && S.buddy.species === who && S.buddy.shiny === (l.look === "shiny") && (S.buddy.skin || null) === spSkin;
   list.push({ label: isBuddy ? "Your buddy" : "Set as buddy", right: isBuddy ? [check(true)] : "", off: isBuddy || !can,
     about: can ? "Show " + name(who) + " next to your name on Bored and the leaderboard." : "Evolve into " + name(who) + " to show this skin as your buddy.",
-    run: () => G.setBuddy({ species: who, shiny: l.look === "shiny", skin: skin ? skin.id : null }) });
+    run: () => G.setBuddy({ species: who, shiny: l.look === "shiny", skin: spSkin }) });
   return list;
 }
 function dexUpdate() {

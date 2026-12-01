@@ -170,3 +170,76 @@ test('secrets: Magma Storm records its two secrets once, only those two names, w
   assert.deepEqual(readWallet().entries['ms:secret:radio'], first, 'kept once');
   assert.equal(JSON.stringify(walletBalance(readWallet())), before, 'no currency moves');
 });
+
+test('the Poké Center module never declares the same function twice (a second one silently replaces the first)', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'poke-center.js'), 'utf8');
+  const names = [...source.matchAll(/^\s*function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map(m => m[1]);
+  const twice = names.filter((n, i) => names.indexOf(n) !== i);
+  assert.deepEqual(twice, [], 'declared twice: ' + twice.join(', '));
+});
+
+// SP looks (src/hub/sp-looks.js): one system over Poké Gacha skins and Poké Idle specials, read where they're owned.
+async function spWorld({ idle = {}, wallet = {} } = {}) {
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k),
+    key: i => [...store.keys()][i] ?? null, get length() { return store.size; } };
+  store.set('bored.poke-idle.story', JSON.stringify({ v: 1, mode: 'story', box: idle, story: {} }));
+  const fs = require('node:fs');
+  const gacha = await load('hub/gacha.js');
+  gacha.setSkins(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'games', 'content', 'poke-gacha', 'sp', 'skins.json'), 'utf8')));
+  const sp = await load('hub/sp-looks.js');
+  return { gacha, sp, wallet: { v: 1, entries: { on: { at: 1 }, ...wallet } } };
+}
+
+test('SP looks: Poké Idle specials and granted skins are both listed, read from where they are owned', async () => {
+  const { gacha, sp, wallet } = await spWorld({ idle: { 395: { xp: 1, special: 'prof-empoleon', look: 'special' } },
+    wallet: { 'cfg:grant:sp:prof-penguin': { at: 2, x: { sp: 'prof-penguin' } } } });
+  const owned = sp.ownedSpLooks(gacha.gachaState(wallet)).map(l => l.id);
+  assert.ok(owned.includes('prof-penguin'));
+  assert.ok(owned.includes('idle-prof-empoleon'));
+  assert.ok(!owned.includes('idle-bday-ceruledge'), 'not in the Idle save, so not owned');
+  // Grant-only skins never show as locked for anyone.
+  assert.ok(!sp.lockedSpLooks(gacha.gachaState({ v: 1, entries: {} })).some(l => l.id === 'prof-penguin'));
+});
+
+test('SP looks: one per line, a skin dresses the forms it covers and an Idle special only its species', async () => {
+  const { gacha, sp, wallet } = await spWorld({ idle: { 395: { xp: 1, special: 'prof-empoleon' } },
+    wallet: { 'cfg:grant:sp:prof-penguin': { at: 2, x: { sp: 'prof-penguin' } } } });
+  const line = gacha.lineOf(395);
+  let w = sp.setSpLook(wallet, line, 'prof-penguin', { now: 1000 }).wallet;
+  let st = gacha.gachaState(w);
+  assert.equal(sp.spLookFor(st, 394)?.id, 'prof-penguin');
+  assert.equal(sp.spLookFor(st, 395)?.id, 'prof-penguin');
+  assert.equal(sp.spLookFor(st, 393), null, 'Piplup is not drawn in that skin');
+  w = sp.setSpLook(w, line, 'idle-prof-empoleon', { now: 2000 }).wallet;
+  st = gacha.gachaState(w);
+  assert.equal(sp.spLookFor(st, 395)?.id, 'idle-prof-empoleon', 'the new one replaces the old');
+  assert.equal(sp.spLookFor(st, 394), null, 'and Prinplup goes back to normal');
+  assert.match(sp.spLookFor(st, 395).art, /prof-empoleon\.png$/);
+  w = sp.setSpLook(w, line, null, { now: 3000 }).wallet;
+  assert.equal(sp.spLookFor(gacha.gachaState(w), 395), null, 'off');
+});
+
+test('SP looks: a look the player does not own, or one from another line, is refused; nothing costs anything', async () => {
+  const { gacha, sp, wallet } = await spWorld();
+  const { walletBalance } = await load('hub/rewards.js');
+  assert.equal(sp.setSpLook(wallet, gacha.lineOf(395), 'idle-prof-empoleon').ok, false, 'not in the Idle save');
+  assert.equal(sp.setSpLook(wallet, gacha.lineOf(395), 'prof-penguin').ok, false, 'not granted');
+  const owned = (await spWorld({ idle: { 937: { xp: 1, special: 'bday-ceruledge' } } }));
+  assert.equal(owned.sp.setSpLook(owned.wallet, owned.gacha.lineOf(395), 'idle-bday-ceruledge').ok, false, 'Ceruledge is not on the Empoleon line');
+  const on = owned.sp.setSpLook(owned.wallet, owned.gacha.lineOf(937), 'idle-bday-ceruledge');
+  assert.equal(on.ok, true);
+  assert.deepEqual(walletBalance(on.wallet), walletBalance(owned.wallet), 'a look moves no currency');
+});
+
+test('SP looks: the buddy can wear an Idle special on its own species only, and its art comes from Poké Idle', async () => {
+  const { gacha, wallet } = await spWorld({ idle: { 395: { xp: 1, special: 'prof-empoleon' } },
+    wallet: { 'spend:cbuy:395': { at: 2, g: { dust: -10 }, x: { cb: 395 } }, 'spend:cbuy:394': { at: 3, g: { dust: -10 }, x: { cb: 394 } } } });
+  assert.equal(gacha.setBuddy(wallet, 394, { skin: 'idle-prof-empoleon' }).ok, false, 'Prinplup cannot wear it');
+  const set = gacha.setBuddy(wallet, 395, { skin: 'idle-prof-empoleon' });
+  assert.equal(set.ok, true);
+  assert.equal(gacha.gachaState(set.wallet).buddy.skin, 'idle-prof-empoleon');
+  assert.equal(gacha.spArtPath('idle-prof-empoleon', 395), 'games/content/pokedoku/sprites/prof-empoleon.png');
+  assert.match(gacha.spArtPath('prof-penguin', 395), /sp\/prof-penguin-395\.png$/);
+});

@@ -2240,12 +2240,34 @@ function renderLocs() {
   }).join("") + quest;
 }
 // How a party member looks: its Mega or Gigantamax form when it has one on.
-const lookOf = n => starkLook(n, megaOn(n) || (S.gmax === n && gmaxOf(n)) || special(n) || altOf(n) || mon(n));
+// SP looks, one setting for all of Bored (the arcade's src/hub/sp-looks.js, through window.__boredSp): each evolution
+// line wears at most one SP look, a Poké Gacha skin or one of this game's special editions. Here a special still
+// brings its stats, as its Look button always has; a Poké Gacha skin is art only, on the species it was drawn for.
+const SPB = (() => { try { for (let w = window; w; w = w === w.parent ? null : w.parent) if (w.__boredSp) return w.__boredSp; } catch {} return null; })();
+const spSeen = new Map();
+const spLookAt = n => { if (!SPB) return null; const hit = spSeen.get(n); if (hit && Date.now() - hit.at < 3000) return hit.sp; let sp = null; try { sp = SPB.lookFor(n); } catch {} spSeen.set(n, { sp, at: Date.now() }); return sp; };
+// A Poké Gacha SP skin on a mon that isn't wearing a Mega, Gigantamax or special: its art, nothing else.
+const skinLook = (n, m) => { if (!m || m.img || m.num !== n || m.kind) return m; const sp = spLookAt(n); return sp && sp.kind === "skin" ? { ...m, img: sp.art } : m; };
+// The arcade's setting wins over this save's own Look, for any line the player has set there or here.
+function spSync() {
+  if (!SPB || !S || !S.box) return;
+  let changed = false;
+  for (const [k, b] of Object.entries(S.box)) {
+    if (!b || !b.special) continue;
+    let v; try { v = SPB.lineLook(+k); } catch { v = undefined; }
+    if (v === undefined) continue;
+    const want = v === "idle-" + b.special ? "special" : b.look === "special" ? (b.shiny ? "shiny" : "normal") : b.look;
+    if (want !== b.look) { b.look = want; changed = true; }
+  }
+  spSeen.clear();
+  if (changed) { try { localStorage.setItem(slot, JSON.stringify(S)); } catch {} }
+}
+const lookOf = n => starkLook(n, megaOn(n) || (S.gmax === n && gmaxOf(n)) || special(n) || altOf(n) || skinLook(n, mon(n)));
 // The Stark Mountain look (a secret, cosmetic only): cooled basalt and embers, on Heatran and Mega Heatran.
 const starkOn = n => isStory() && +n === HEATRAN && !!S.story.starkLook && !!S.story.starkWear;
 const starkLook = (n, m) => starkOn(n) && (m.num === HEATRAN && !m.img) ? { ...m, stark: 1, img: SPRITE_DIR + (showsShiny(n) ? "shiny/" : "") + "stark-" + (m.kind === "mega" ? m.id : HEATRAN) + ".png" } : m;
 function monTile(n, opts = {}) {
-  const m = mon(n), b = S.box[n], look = opts.form ? lookOf(n) : special(n) || altOf(n) || m, fm = fighter(n), te = opts.foe ? bestEff(fm, opts.foe) : null;
+  const m = mon(n), b = S.box[n], look = opts.form ? lookOf(n) : special(n) || altOf(n) || skinLook(n, m), fm = fighter(n), te = opts.foe ? bestEff(fm, opts.foe) : null;
   // Year 3: frozen in its region (greyed, under frost), or Eternatus's empty slot once Galar is free without it.
   const fz = isFrozen(n), gone = fz && emptySlot(n);
   // In battle: how hard it hits this foe, type matchup × Defense or Sp. Def side, shown when it's 10% or more off even.
@@ -3357,7 +3379,11 @@ function partyClick(e) {
   const lk = e.target.closest("[data-look]");
   if (lk) {
     if (bossLocked() && (lk.dataset.look === "special" || lookKind(detail) === "special")) { toast("Change editions between battles."); return; }
-    S.box[detail].look = lk.dataset.look; save(); renderAll(); return;
+    S.box[detail].look = lk.dataset.look;
+    // The same setting as the arcade's Poké Center: SP on wears this special everywhere; Normal or Shiny takes any SP
+    // look off the line (a Poké Gacha skin included).
+    if (SPB) { try { const b = S.box[detail]; if (lk.dataset.look === "special" && b.special) SPB.set(+detail, "idle-" + b.special); else if (spLookAt(+detail) || SPB.lineLook(+detail) === "idle-" + b.special) SPB.set(+detail, null); } catch {} spSeen.clear(); }
+    save(); renderAll(); return;
   }
   const mg = e.target.closest("[data-mega]"), gx = e.target.closest("[data-gmax]");
   if (mg || gx) { if (bossLocked()) { toast("Change forms between battles."); return; } if (mg) setMega(detail, +mg.dataset.mega); else setGmax(detail); return; }
@@ -5253,6 +5279,7 @@ let screen = "title", panel = "save", cur = 0, awayText = "", titleMsg = "";
 function show(name) { const rb = $("#replaybar"); rb.hidden = !(S && S.replay); rb.textContent = REPLAY_LINE; screen = name; $("#title").hidden = name !== "title"; $("#pick").hidden = name !== "pick"; $("#game").hidden = name !== "game"; refitSprites(); }
 function boot() {
   B = null; awayText = ""; titleMsg = ""; hideTip();
+  spSync();
   let earned = [];
   if (S && isStory() && HOF_READY && S.story && S.story.hofLate) S.mail.got["story-y3-hof-late"] = 1;
   if (S) { migrateSave(); storySecrets(); deliverMail(); awayText = offline(); earned = checkAch(true); save(); }

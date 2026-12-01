@@ -15,6 +15,7 @@ import { STARTER_MISSIONS, LOGIN, mon, colTier, collectorSets, COLLECTOR, COL_TI
 import { DAILY_REWARD, DAILY_ALL, WEEKLY_REWARD, WEEKLY_ALL } from './td.js';
 import { DEX, DEX_TYPES } from './gacha-dex.js';
 import { pixelScale } from './buddy-picture.js';
+import { spLookFor } from './sp-looks.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
 const GENS = [[1, 151], [152, 251], [252, 386], [387, 493], [494, 649], [650, 721], [722, 809], [810, 905], [906, 1025]];
@@ -92,7 +93,7 @@ function select(label, value, options, onChange) {
   return wrap;
 }
 // A sprite in a fixed cell, at a whole-number scale or an exact divisor (src/hub/buddy-picture.js pixelScale).
-function cellSprite(num, { shiny = false, dark = false, room = 44 } = {}) {
+function cellSprite(num, { shiny = false, dark = false, room = 44, art = null } = {}) {
   const img = el('img', 'pc-cell-img' + (dark ? ' dark' : ''));
   img.alt = ''; img.decoding = 'async'; img.loading = 'lazy';
   img.onload = () => {
@@ -101,7 +102,9 @@ function cellSprite(num, { shiny = false, dark = false, room = 44 } = {}) {
     img.style.height = Math.round(img.naturalHeight * s) + 'px';
   };
   img.onerror = () => { if (shiny && !img.src.endsWith('/' + num + '.png')) img.src = SPRITES + num + '.png'; else img.hidden = true; };
-  img.src = SPRITES + (shiny ? 'shiny/' : '') + num + '.png';
+  // An owned species wearing an SP look shows its art (src/hub/sp-looks.js); falls back to the plain sprite.
+  if (art) img.onerror = () => { img.onerror = null; img.src = SPRITES + num + '.png'; };
+  img.src = art ? './' + art : SPRITES + (shiny ? 'shiny/' : '') + num + '.png';
   return img;
 }
 
@@ -113,6 +116,9 @@ export function createCollection(ui) {
   const v = ui.view;
   Object.assign(v, { gen: 0, type: '', own: 'all', tier: -1, set: '', sort: 'num', q: '', page: 0, at: null, pane: 'dex', last: null, msg: '', qtab: 'daily', ...v });
   const C = () => ui.gacha && ui.gacha.collector;
+  // The SP look an owned species wears, for its cell and detail (read once per render).
+  let spState = null;
+  const spArtOf = n => { try { return spState ? spLookFor(spState, n)?.art || null : null; } catch { return null; } };
   const say = text => { v.msg = text; ui.render(); };
   const REASONS = { chips: 'Not enough tokens.', dust: 'Not enough dust.', inactive: 'Open Poké TD once to start your wallet.', owned: 'Already in your collection.',
     limit: 'That limit is reached for now.', none: 'No extras to turn into dust.', unknown: 'Not now.' };
@@ -277,7 +283,7 @@ export function createCollection(ui) {
       cell.type = 'button'; cell.dataset.num = n;
       cell.setAttribute('role', 'option'); cell.setAttribute('aria-selected', String(n === v.at));
       cell.title = 'No. ' + n + ' ' + (own ? mon(n)?.name : '???');
-      cell.append(cellSprite(n, { shiny: shiny.has(n), dark: !own }));
+      cell.append(cellSprite(n, { shiny: shiny.has(n), dark: !own, art: own ? spArtOf(n) : null }));
       if ((cs.copies[n] || 0) > 1) cell.append(el('span', 'pc-cell-n', '×' + cs.copies[n]));
       if (shiny.has(n)) cell.append(el('span', 'pc-cell-star', '★'));
       if (wish.has(n)) cell.append(el('span', 'pc-cell-wish', '♥'));
@@ -301,7 +307,7 @@ export function createCollection(ui) {
     if (!n) { box.append(el('p', 'pc-choice-hint', 'Pick a Pokémon.')); return box; }
     const R = cs.rates?.now || COLLECTOR, own = cs.owned.includes(n), shiny = cs.shiny.includes(n), tier = colTier(n), m = mon(n), price = R.price[tier];
     const pic = el('div', 'pc-col-pic');
-    pic.append(cellSprite(n, { shiny, dark: !own, room: 120 }));
+    pic.append(cellSprite(n, { shiny, dark: !own, room: 120, art: own ? spArtOf(n) : null }));
     const name = el('h3', '', own ? m.name : '???');
     const facts = el('p', 'pc-panel-note', 'No. ' + String(n).padStart(4, '0') + ' · ' + COL_TIERS[tier] + ' · ' + (own ? m.types.join('/') + ' · ×' + (cs.copies[n] || 1) + (shiny ? ' · shiny' : '') : price + ' dust'));
     // An uncaught one's type sets would give its type away.
@@ -384,6 +390,7 @@ export function createCollection(ui) {
 
   function collectionTab(p) {
     const cs = p.collector;
+    spState = p.gachaState;
     if (!cs || !C()) return [el('p', 'pc-tab-intro', 'The Collection needs the latest Bored. Reload the page.')];
     const panes = [['dex', 'Full Dex'], ['sets', 'Sets · ' + cs.badges.length + '/' + cs.sets.length], ['shop', 'Dust shop'], ['history', 'History']];
     const sub = el('div', 'pc-subtabs');
