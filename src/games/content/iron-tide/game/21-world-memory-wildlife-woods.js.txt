@@ -1,0 +1,417 @@
+// ---------- the world remembers what was done to it ----------
+// Impacts dig craters and scorch the ground (terrainEdit in 02_chunks.js), leave holes in whatever they hit (07_zzzdecals.js), and wear down the
+// jungle giants: a trunk collects holes, a badly hurt tree leans, and a dead one falls over slowly and stays where it lands.
+
+// ---- giants: hit points, hits, lean, fall ----
+const TRUNK_TOP=.72;                                              // the trunk (not the crown) reaches this fraction of a giant's height
+const trunkR=(g,yf)=>g.trunk*(.35+.34*Math.exp(-Math.max(yf,0)/.045));      // the same flare as the mesh
+function treeInit(g){
+ if(g.maxHp===undefined){g.maxHp=g.trunk*g.trunk*.22;g.hp=g.maxHp;g.tilt=0;g.fd=0;g.w=0;g.state='stand';g.holes=0;g.hit=false;}
+ return g;
+}
+const _tl=[0,0,0];
+// a world point as an offset from the giant's base in the giant's own (upright) frame
+function treeToLocal(g,x,y,z,o){
+ let ox=x-g.x,oy=y-g.y,oz=z-g.z;
+ if(g.tilt){const fx=Math.cos(g.fd),fz=Math.sin(g.fd),a=ox*fx+oz*fz,c=Math.cos(g.tilt),s=Math.sin(g.tilt),a2=a*c-oy*s;oy=a*s+oy*c;ox+=(a2-a)*fx;oz+=(a2-a)*fz;}
+ o[0]=ox;o[1]=oy;o[2]=oz;
+}
+// a point and normal fixed to the giant, carried to where the giant is now
+function treeCarry(g,D,o){
+ const c=Math.cos(g.tilt),s=Math.sin(g.tilt),fx=Math.cos(g.fd),fz=Math.sin(g.fd);
+ let a=D.x*fx+D.z*fz,a2=a*c+D.y*s,y2=-a*s+D.y*c;
+ o[0]=g.x+D.x+(a2-a)*fx;o[1]=g.y+y2;o[2]=g.z+D.z+(a2-a)*fz;
+ a=D.nx*fx+D.nz*fz;a2=a*c+D.ny*s;y2=-a*s+D.ny*c;
+ o[3]=D.nx+(a2-a)*fx;o[4]=y2;o[5]=D.nz+(a2-a)*fz;
+}
+function treeNearCells(x,z,fn){
+ const ti=Math.floor(x/GCELL),tj=Math.floor(z/GCELL);
+ for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const g=treeGrid.get((ti+di)*131071+(tj+dj));if(g)fn(treeInit(g));}
+}
+// does this point lie inside a trunk? (a shot stops there)
+function treeStruck(x,y,z){
+ const ti=Math.floor(x/GCELL),tj=Math.floor(z/GCELL);
+ for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+  const g=treeGrid.get((ti+di)*131071+(tj+dj));if(!g)continue;
+  if(Math.abs(x-g.x)>g.height*.8||Math.abs(z-g.z)>g.height*.8)continue;
+  treeInit(g);treeToLocal(g,x,y,z,_tl);
+  const yf=_tl[1]/g.height;if(yf<0||yf>TRUNK_TOP)continue;
+  if(Math.hypot(_tl[0],_tl[2])<trunkR(g,yf)*.97)return g;
+ }
+ return null;
+}
+// damage near (x,y,z) reaches the trunk of every giant within R of its surface; falloff as for other area damage
+function treeBlast(x,y,z,R,dmg,vx,vz,size){
+ treeNearCells(x,z,g=>{
+  if(Math.abs(x-g.x)>g.height*.8+R||Math.abs(z-g.z)>g.height*.8+R)return;
+  treeToLocal(g,x,y,z,_tl);
+  const yf=_tl[1]/g.height;if(yf<-.03||yf>TRUNK_TOP+.03)return;
+  const d2=Math.hypot(_tl[0],_tl[2]),Rt=trunkR(g,Math.max(0,Math.min(TRUNK_TOP,yf))),gap=d2-Rt;
+  if(gap>R)return;
+  const k=gap<=0?1:1-.6*gap/R;
+  // holes and scorch where the trunk's surface faces the impact
+  const nx=d2>1e-3?_tl[0]/d2:1,nz=d2>1e-3?_tl[2]/d2:0,ly=Math.max(0,Math.min(g.height*TRUNK_TOP,_tl[1]));
+  if(g.holes<200){g.holes++;addDecal(nx*Rt*1.05,ly,nz*Rt*1.05,nx,0,nz,Math.max(2,Math.min(14,size*.3+g.trunk*.07)),DECAL_TYPE.WOOD,g);}
+  if(size>=8&&g.holes<200){g.holes++;addDecal(nx*Rt*1.05,ly,nz*Rt*1.05,nx,0,nz,Math.min(40,size*.8+g.trunk*.2),DECAL_TYPE.SCORCH,g);}
+  treeDamage(g,dmg*k,vx,vz,x,z);
+ });
+}
+function treeDamage(g,amount,vx,vz,fromX,fromZ){
+ if(g.state==='down')return;
+ g.hp-=amount;g.hit=true;
+ let dx=vx,dz=vz;if(Math.hypot(dx,dz)<1e-3){dx=g.x-fromX;dz=g.z-fromZ;}      // it goes over away from where the shot came from
+ if(g.state==='stand'){g.fd=Math.atan2(dz,dx)+(Math.random()-.5)*.3;if(g.hp<=0)treeFall(g);else treeLean(g);}
+}
+function treeLean(g){                                              // a tree below half health begins to lean, a little more with every hit
+ const f=g.hp/g.maxHp;if(f>=.5)return;
+ g.leanTo=(1-f/.5)*.12;treeToDynamic(g);
+}
+const felled=new Set();
+function treeFall(g){
+ g.state='fall';g.w=.01;g.tilt=Math.max(g.tilt,.02);treeToDynamic(g);felled.add(g);
+ if(Math.hypot(g.x-cam.x,g.z-cam.z)<4500)toast('A giant tree is going over!',3000);
+}
+function treeLand(g){
+ g.state='down';g.tilt=TREE_DOWN;g.w=0;
+ const f=[Math.cos(g.fd),Math.sin(g.fd)];
+ for(let k=0;k<7;k++){const s=g.height*(.1+.115*k);shellFx.push({kind:'dust',x:g.x+f[0]*s,y:Math.max(T.height(g.x+f[0]*s,g.z+f[1]*s),0),z:g.z+f[1]*s,age:-k*.08,life:4.5,size:g.crown*.16});}
+ const cx=g.x+f[0]*g.height*.8,cz=g.z+f[1]*g.height*.8;
+ shellFx.push({kind:'blast',x:cx,y:Math.max(T.height(cx,cz),0)+4,z:cz,age:0,life:1,size:g.crown*.12});
+ if(typeof areaDamage==='function')areaDamage(cx,Math.max(T.height(cx,cz),0),cz,g.crown*.3,140);     // whatever was under the crown
+ if(Math.hypot(g.x-cam.x,g.z-cam.z)<4500)toast('The giant has crashed down',2500);
+}
+const TREE_DOWN=1.45;
+function updateTrees(dt){
+ if(!dmgTrees.size||dt<=0||game.state==='paused')return;
+ for(const g of dmgTrees){
+  if(g.state==='stand'){g.tilt+=((g.leanTo||0)-g.tilt)*Math.min(1,dt*.4);}
+  else if(g.state==='fall'){
+   const L=g.height*.75,a=1.5*9.81/L*Math.sin(Math.max(g.tilt,.02))*1.5;       // a rod pivoting on its base, a little quicker than life
+   g.w+=a*dt;g.tilt+=g.w*dt;
+   if(g.tilt>=TREE_DOWN)treeLand(g);
+  }
+ }
+}
+// the lying trunk is an obstacle for ground vehicles: a capsule from the base along the fall direction
+function felledBlocks(g,x,z,r){
+ if(g.state!=='down')return false;
+ const L=g.height*TRUNK_TOP*Math.sin(g.tilt),fx=Math.cos(g.fd),fz=Math.sin(g.fd),px=x-g.x,pz=z-g.z;
+ const t=Math.max(0,Math.min(L,px*fx+pz*fz)),dx=px-fx*t,dz=pz-fz*t,rad=g.trunk*(.5-.14*t/L)+r;
+ return dx*dx+dz*dz<rad*rad;
+}
+
+// ---- impacts: every shell, bullet, rocket, missile and bomb that lands reports here ----
+// B is the size of the fireball in metres (what the blast effect uses), dmg its damage; (vx,vz) the direction it was travelling in.
+function worldImpact(x,y,z,B,dmg,vx,vy,vz,onLand){
+ const gh=T.height(x,z);
+ if(gh>.3&&onLand){
+  if(y-gh<3){                                                       // the ground
+   if(B>=8.5){const Rc=Math.min(20,B*.26);terrainEdit(x,z,Rc,Rc*.3,Rc*2.4,Math.min(1,.4+B*.02));roadHole(x,z,Rc);const h=groundNormal(x,z,_gn);addDecal(x,h,z,_gn[0],_gn[1],_gn[2],Rc*2.6,DECAL_TYPE.SCORCH);}
+   else addGroundHole(x,z,.7+B*.05);
+  }else{                                                            // a wall, a roof, a mast: a chip on the side that was hit
+   const l=Math.hypot(vx,vy,vz)||1;
+   if(B<30)addDecal(x,y,z,-vx/l,-vy/l,-vz/l,.3+B*.03,DECAL_TYPE.STONE);
+  }
+ }
+ if(onLand)treeBlast(x,y,z,Math.max(2,B*.55),dmg,vx,vz,B);
+}
+function groundNormal(x,z,o){const e=1.2,h0=T.height(x,z),gx=(T.height(x+e,z)-T.height(x-e,z))/(2*e),gz=(T.height(x,z+e)-T.height(x,z-e))/(2*e),l=Math.hypot(gx,1,gz);o[0]=-gx/l;o[1]=1/l;o[2]=-gz/l;return h0;}
+const _gn=[0,0,0];
+function addGroundHole(x,z,size){size*=1.8;const h=groundNormal(x,z,_gn);addDecal(x,h,z,_gn[0],_gn[1],_gn[2],size,DECAL_TYPE.DIRT);}
+
+window.__dmg={chunkPatch:(typeof chunkPatch==='function'?chunkPatch:null),rocksRefresh:(typeof rocksRefresh==='function'?rocksRefresh:null),physGroundChanged:(typeof physGroundChanged==='function'?physGroundChanged:null),treeStruck,treeBlast,treeInit,treeFall,treeLand,updateTrees,worldImpact,felled,dmgTrees,treeGrid,DECALS,addDecal,terrainEdit,get shore(){return shore;},shoreAt};
+
+// ---------- life: gulls over the harbours and behind the ship, dolphin pods offshore, sailing boats outside the breakwaters ----------
+// Looks only: nothing here collides or is saved. Every animal and boat is placed from the clock and a hash, so no state is kept.
+UNIT.GULL=unitList.length;UNIT.DOLPHIN=UNIT.GULL+1;UNIT.SAIL=UNIT.GULL+2;                   // appended after every other kind
+unitList.push([],[],[]);UNIT_DRAW_R.push(1600,1300,4500);
+(function(){
+ const pushKind=addUnitKind;
+ // a herring gull, about 0.55 m long with a 1.3 m span; part 6 marks the wings, which flap in the unit shader
+ const G=mesh(),wh=[.93,.93,.91],gr=[.60,.64,.68],bk=[.07,.07,.08],yl=[.95,.74,.16];
+ loft(G,[[-.2,.01,.004,.004],[-.15,.0,.035,.045],[-.02,0,.06,.07],[.12,.01,.055,.06],[.2,.03,.045,.045],[.26,.035,.004,.004]],wh,0,8);
+ cylX(G,.25,.03,0,.075,.012,5,yl);
+ tri(G,[-.15,.012,-.045],[-.3,.008,0],[-.15,.012,.045],wh,0);
+ for(const sg of [-1,1]){
+  quad(G,[.08,.03,sg*.05],[-.08,.03,sg*.05],[-.07,.04,sg*.33],[.1,.04,sg*.33],gr,6);
+  quad(G,[.1,.04,sg*.33],[-.07,.04,sg*.33],[-.03,.045,sg*.55],[.07,.045,sg*.55],gr,6);
+  tri(G,[.07,.045,sg*.55],[-.03,.045,sg*.55],[.03,.045,sg*.66],bk,6);
+ }
+ // a bottlenose dolphin, about 2.5 m: tapered body, beak, dorsal fin, flippers and flukes
+ const D=mesh(),dg=[.22,.26,.31],dl=[.55,.58,.6];
+ loft(D,[[-1.25,.06,.02,.02],[-1.05,.05,.07,.06],[-.7,.04,.17,.15],[-.15,0,.25,.22],[.4,0,.24,.21],[.78,-.02,.16,.16],[.95,-.05,.09,.09],[1.2,-.07,.035,.035]],dg,0,12);
+ loft(D,[[-.5,-.12,.06,.1],[0,-.16,.08,.17],[.5,-.14,.07,.15],[.8,-.1,.03,.08]],dl,0,10);     // pale belly
+ tri(D,[.1,.2,0],[-.4,.18,0],[-.3,.5,0],dg,0);tri(D,[-.3,.5,0],[-.4,.18,0],[-.48,.42,0],dg,0);
+ for(const sg of [-1,1]){
+  tri(D,[.45,-.1,sg*.18],[.2,-.12,sg*.2],[.1,-.22,sg*.48],dg,0);
+  tri(D,[-1.15,.06,0],[-1.42,.05,sg*.34],[-1.32,.06,sg*.05],dg,0);tri(D,[-1.15,.06,0],[-1.32,.06,sg*.05],[-1.25,.06,0],dg,0);
+  box(D,.86,.03,sg*.105,.04,.04,.02,bk);
+ }
+ // a small sloop, about 8.5 m: hard-chine hull, teak deck, coachroof, mast, boom, mainsail and jib
+ const S=mesh(),hw=[.88,.89,.87],teak=[.48,.34,.2],sail=[.94,.92,.86];
+ const plan=[[-3.9,-1.05],[-2.5,-1.32],[0,-1.38],[2.4,-1.08],[3.8,-.4],[4.25,0],[3.8,.4],[2.4,1.08],[0,1.38],[-2.5,1.32],[-3.9,1.05]];
+ prism(S,plan,1.15,-.35,hw,0,.42);                                                         // hull: wide deck edge tapering to a narrow bottom
+ prism(S,plan,1.15,1.2,teak,0,.985);                                                       // deck
+ prism(S,octo(-.4,0,3.0,1.6,.4),1.2,1.72,hw,0,.86);                                        // coachroof
+ for(const z of [-.74,.74])box(S,-.4,1.38,z,1.9,.16,.04,[.1,.14,.18]);                     // cabin windows
+ box(S,-.1,-1.3,0,1.6,1.0,.18,[.15,.15,.16]);box(S,-.2,-1.55,0,1.9,.3,.42,[.15,.15,.16]); // fin keel and bulb
+ box(S,-3.75,-.6,0,.4,1.0,.06,[.15,.15,.16]);                                              // rudder
+ for(const sg of [-1,1])for(let k=0;k<5;k++)box(S,-3+k*1.6,1.2,sg*1.12*(1-Math.max(0,(k-2.6)/4)),.04,.5,.04,[.75,.77,.78]);   // guardrail stanchions
+ box(S,-3.2,1.2,0,1.2,.35,1.6,teak);                                                        // cockpit seats
+ cylY(S,.8,1.72,0,.07,9.6,8,[.74,.76,.78],0,.045);                                          // mast
+ cylX(S,-2.6,2.1,0,3.4,.05,6,[.74,.76,.78]);                                                // boom
+ const tack=[.72,2.15,0],clew=[-2.55,2.15,.02],head=[.74,11.0,0],belly=[-.7,6.0,.38];
+ tri(S,tack,clew,belly,sail,0);tri(S,tack,belly,head,sail,0);                               // mainsail with a little camber
+ tri(S,[3.95,1.3,0],[-.05,1.75,.3],[1.0,6.4,.28],sail,0);tri(S,[3.95,1.3,0],[1.0,6.4,.28],[.84,9.8,0],sail,0);   // jib
+ box(S,.8,11.3,0,.03,.4,.02,[.8,.1,.1]);                                                    // wind indicator
+ pushKind(G);pushKind(D);pushKind(S);
+})();
+// sun height from the clock: gulls roost after dark, so far fewer are about
+const lifeDay=()=>-Math.cos(tod*6.2832);
+const sailLoops=new Map();
+function loopsOf(p){
+ let L=sailLoops.get(p.id);if(L)return L;
+ L=[];const [ci,cj]=p.id.split('_').map(Number);
+ for(let i=0;i<3;i++){
+  const r=k=>hsh(ci*53+i,cj*29+k,515);
+  if(r(0)<.3)continue;
+  const u=650+r(1)*500,v=(r(2)-.5)*1200,R=110+r(3)*150;
+  const cx=p.x+p.ux*u+p.vx*v,cz=p.z+p.uz*u+p.vz*v;
+  let ok=true;for(let a=0;a<6.28&&ok;a+=.785)if(T.height(cx+Math.cos(a)*R,cz+Math.sin(a)*R)>-4)ok=false;   // the whole circle must be open water
+  if(ok)L.push({cx,cz,R,w:(3+r(4)*2.5)/R*(r(5)<.5?1:-1),a0:r(6)*6.28});
+ }
+ sailLoops.set(p.id,L);return L;
+}
+function updateLife(t,dt){
+ if(!opts.life)return;
+ const day=lifeDay();
+ // gulls wheeling over each nearby harbour, banking into their turns
+ for(const p of portNear){
+  if(Math.hypot(p.x-cam.x,p.z-cam.z)>2400)continue;
+  const [ci,cj]=p.id.split('_').map(Number),n=day>-.1?10:3;
+  for(let i=0;i<n;i++){
+   const r1=hsh(ci*31+i,cj,71),r2=hsh(ci,cj*17+i,72),r3=hsh(ci+i,cj-i,73);
+   const u=-80+r1*260,v=(r2-.5)*420,cx=p.x+p.ux*u+p.vx*v,cz=p.z+p.uz*u+p.vz*v;
+   const R=22+r3*48,w=(.2+.14*r1)*(r2<.5?1:-1),a=t*w+r3*6.28;
+   const x=cx+Math.cos(a)*R,z=cz+Math.sin(a)*R,y=16+r2*38+4*Math.sin(t*.27+i*1.7);
+   emit(UNIT.GULL,x,y,z,headingOf(-Math.sin(a)*w,Math.cos(a)*w),.04*Math.sin(t*.6+i),.38*Math.sign(w),i*2.31+r1*9,1.35);
+  }
+ }
+ // a few gulls trail a ship under way, hanging over the wake
+ if(player&&VS&&VS.type==='ship'&&Math.abs(player.v)>2.5&&day>-.1){
+  const c=Math.cos(player.hd),s=-Math.sin(player.hd),L=VS.length;
+  for(let i=0;i<4;i++){
+   const back=L*.45+18+i*13+6*Math.sin(t*.4+i),side=(i%2?1:-1)*(6+i*4)+5*Math.sin(t*.5+i*2.1);
+   const x=player.x-c*back-s*side,z=player.z-s*back+c*side,y=(player.y||0)+VS.camH*.3+14+i*3+2*Math.sin(t*.8+i);
+   emit(UNIT.GULL,x,y,z,player.hd+.25*Math.sin(t*.35+i),0,.2*Math.sin(t*.7+i*1.3),i*3.7+.5,1.35);
+  }
+ }
+ // dolphin pods: one may live in each 1.6 km square of deep water; each dolphin porpoises in arcs as the pod travels
+ const C=1600,ci0=Math.floor(cam.x/C),cj0=Math.floor(cam.z/C);
+ for(let j=cj0-1;j<=cj0+1;j++)for(let i=ci0-1;i<=ci0+1;i++){
+  if(hsh(i,j,881)>.4)continue;
+  const ox=(i+.2+.6*hsh(i,j,882))*C,oz=(j+.2+.6*hsh(i,j,883))*C,PR=180+hsh(i,j,884)*160,dir=hsh(i,j,885)<.5?1:-1;
+  const pa=t*7.5/PR*dir+hsh(i,j,886)*6.28,px=ox+Math.cos(pa)*PR,pz=oz+Math.sin(pa)*PR;
+  if(Math.hypot(px-cam.x,pz-cam.z)>UNIT_DRAW_R[UNIT.DOLPHIN])continue;
+  if(T.height(px,pz)>-10)continue;
+  const tx=-Math.sin(pa)*dir,tz=Math.cos(pa)*dir,hd=headingOf(tx,tz),n=3+Math.floor(hsh(i,j,887)*4);
+  for(let k=0;k<n;k++){
+   const along=(k%3)*4.5-(k>2?6:0),side=((k*37)%7-3)*2.2;
+   const x=px+tx*along-tz*side,z=pz+tz*along+tx*side;
+   const per=3.4+hsh(i*7+k,j,888)*1.8,f=((t+hsh(i,j*5+k,889)*per)%per)/1.25;     // 1.25 s in the air (or breaking the surface) per cycle
+   if(f>1)continue;
+   const sea=waveH(x,z,t),y=sea-.9+2.1*Math.sin(Math.PI*f),slope=2.1*Math.PI*Math.cos(Math.PI*f)/(1.25*7.5);
+   emit(UNIT.DOLPHIN,x,y,z,hd,Math.atan(slope)*.9,0,0,1);
+   if(f<.1||f>.9)emit(UNIT.SPLASH,x+tx*(f<.5?0:1.2),sea,z+tz*(f<.5?0:1.2),0,0,0,0,.45*(f<.5?1-f/.1:(f-.9)/.1)+.01);
+  }
+ }
+ // sailing boats looping in the open water off each harbour mouth, heeled to the breeze
+ for(const p of portNear){
+  if(Math.hypot(p.x-cam.x,p.z-cam.z)>UNIT_DRAW_R[UNIT.SAIL]+1300)continue;
+  for(const B of loopsOf(p)){
+   const a=B.a0+t*B.w,x=B.cx+Math.cos(a)*B.R,z=B.cz+Math.sin(a)*B.R,hd=headingOf(-Math.sin(a)*B.w,Math.cos(a)*B.w);
+   const rp=ridePose(x,z,hd,t,8);
+   emit(UNIT.SAIL,x,rp.y,z,hd,rp.pitch*.8,rp.roll*1.2-(.12+.1*wind)*Math.sign(B.w),0,1);
+  }
+ }
+}
+
+// ---------- the bomb as dropped: its own mesh (built nose at +x, so it can tip nose-down as it falls) ----------
+UNIT.BOMB=unitList.length;unitList.push([]);UNIT_DRAW_R.push(30000);
+{const M=mesh();bombGeo(M,0,2.4,.17,14);addUnitKind(M);}
+
+// ---------- v3.7 woods: ordinary-sized pines and leafy trees on moist ground, streamed around the camera ----------
+// Placed by hash in 150 m blocks (so everyone sees the same woods), denser where the ground is wet, never on roads, harbours, towns
+// or the beach. Drawn as instances like every other unit; a block's trees are worked out once and kept.
+// ---- v4.9 Pandora forests: rainforest giants 40-80 m tall built like real trees - twisted, furrowed trunks on plank buttress roots,
+// limbs that carry the crown out, crowns made of hundreds of folded leaves with a pale midrib, hanging vines - plus a tall frond tree,
+// an understory fan tree, and ferns, broad leaves and spiral plants on the floor. Every kind has a cheap stand-in for the distance.
+// Mesh part codes for the plant shader: 0 bark, 2.xx leaf (the fraction runs across the leaf, .5 is the midrib), 3.xx flower. ----
+// v6.5 natural colours: brown-grey bark (it read as black) and real leaf greens (they were dark blue-teal); the Pandora purples stay rare
+const PD={bark:[.31,.26,.21],barkD:[.22,.18,.15],barkG:[.27,.27,.22],l1:[.11,.28,.13],l2:[.08,.24,.15],l3:[.15,.33,.12],l4:[.07,.20,.10],
+ purp:[.25,.12,.30],mag:[.42,.14,.34],vine:[.07,.19,.14],orng:[.62,.24,.10]};
+const pdJ=(c,k,s)=>{const r=hsh(k,s,91)-.5,g=hsh(s,k,92)-.5;return [Math.max(0,c[0]*(1+r*.3)),Math.max(0,c[1]*(1+g*.25)),Math.max(0,c[2]*(1+(r+g)*.2))];};
+// a tube along path(t) with radius rad(t,theta); frames are carried along the path so a bending limb does not twist
+function pdTube(M,path,rad,nu,nv,col,part){
+ const rings=[];let u=null;
+ for(let j=0;j<=nv;j++){
+  const t=j/nv,p=path(t),q=path(Math.min(1,t+.01)),o=path(Math.max(0,t-.01)),tg=unit(sub(q,o))||[0,1,0];
+  if(!u){u=unit(cross3(tg,Math.abs(tg[1])>.9?[1,0,0]:[0,1,0]));}
+  else{const d=u[0]*tg[0]+u[1]*tg[1]+u[2]*tg[2];u=unit([u[0]-tg[0]*d,u[1]-tg[1]*d,u[2]-tg[2]*d])||u;}
+  const v=cross3(tg,u),R=[];
+  for(let i=0;i<=nu;i++){const th=i/nu*6.2832,cs=Math.cos(th),sn=Math.sin(th),d=[u[0]*cs+v[0]*sn,u[1]*cs+v[1]*sn,u[2]*cs+v[2]*sn],r=rad(t,th);R.push([[p[0]+d[0]*r,p[1]+d[1]*r,p[2]+d[2]*r],d]);}
+  rings.push(R);
+ }
+ for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=rings[j][i],b=rings[j][i+1],c=rings[j+1][i+1],d=rings[j+1][i];
+  vert(M,a[0],a[1],col,part);vert(M,b[0],b[1],col,part);vert(M,c[0],c[1],col,part);vert(M,a[0],a[1],col,part);vert(M,c[0],c[1],col,part);vert(M,d[0],d[1],col,part);}
+}
+const pdFurrow=(r0,r1,k,sd)=>(t,th)=>(r0+(r1-r0)*t)*(1+.07*Math.sin(th*k+sd+t*2.)+.05*Math.sin(th*(k*2+1)-sd*2.));
+// a folded leaf or frond: the spine leaves p heading a, pitched el, and bends down by `bend` radians along its length;
+// lobes>0 notches the edge into leaflets (a fern)
+function pdFrond(M,p,a,el,L,W,bend,col,n,lobes,code){
+ code=code||2;const sx=-Math.sin(a),sz=Math.cos(a),ca=Math.cos(a),sa=Math.sin(a);
+ let x=p[0],y=p[1],z=p[2];const sp=[[x,y,z]];
+ for(let i=0;i<n;i++){const t=(i+.5)/n,e=el-bend*t*t,st=L/n;x+=ca*Math.cos(e)*st;y+=Math.sin(e)*st;z+=sa*Math.cos(e)*st;sp.push([x,y,z]);}
+ const row=i=>{const t=i/n,c=sp[i];let w=W*Math.pow(Math.sin(Math.PI*Math.min(.995,.05+t*.95)),.8);if(lobes)w*=.35+.65*Math.pow(Math.abs(Math.sin(t*lobes*Math.PI)),.6);
+  const f=w*.22;return [[c[0]+sx*w,c[1]-f,c[2]+sz*w],c,[c[0]-sx*w,c[1]-f,c[2]-sz*w]];};
+ const put=(A,B,C,ka,kb,kc)=>{const nn=unit(cross3(sub(B,A),sub(C,A)))||[0,1,0];vert(M,A,nn,col,code+ka);vert(M,B,nn,col,code+kb);vert(M,C,nn,col,code+kc);};
+ for(let i=0;i<n;i++){const r0=row(i),r1=row(i+1);
+  put(r0[0],r1[0],r1[1],.02,.02,.5);put(r0[0],r1[1],r0[1],.02,.5,.5);
+  put(r0[1],r1[1],r1[2],.5,.5,.98);put(r0[1],r1[2],r0[2],.5,.98,.98);}
+}
+// a plank buttress root: a thin curved wall from the trunk out across the ground, tall at the trunk and sinking away
+function pdFin(M,a,r0,len,h,th,col,n){
+ n=n||6;const dx=Math.cos(a),dz=Math.sin(a),sx=-dz,sz=dx;
+ const at=t=>{const r=r0*.75+len*t,wob=Math.sin(t*3.1+a*2.3)*.12*len*t;return [dx*r+sx*wob,dz*r+sz*wob,h*Math.pow(1-t,1.7)+.3,Math.max(.12,th*(1-t*.8))];};
+ for(const sg of [-1,1])for(let i=0;i<n;i++){const A=at(i/n),B=at((i+1)/n);
+  const q=(P,y)=>[P[0]+sx*P[3]*sg,y,P[1]+sz*P[3]*sg],nn=[sx*sg,0,sz*sg];
+  const p0=q(A,-3),p1=q(B,-3),p2=q(B,B[2]),p3=q(A,A[2]);vert(M,p0,nn,col,0);vert(M,p1,nn,col,0);vert(M,p2,nn,col,0);vert(M,p0,nn,col,0);vert(M,p2,nn,col,0);vert(M,p3,nn,col,0);}
+ for(let i=0;i<n;i++){const A=at(i/n),B=at((i+1)/n),p0=[A[0]+sx*A[3],A[2],A[1]+sz*A[3]],p1=[B[0]+sx*B[3],B[2],B[1]+sz*B[3]],p2=[B[0]-sx*B[3],B[2],B[1]-sz*B[3]],p3=[A[0]-sx*A[3],A[2],A[1]-sz*A[3]];
+  quad(M,p0,p1,p2,p3,col,0);}
+}
+// a lumpy leaf mass (fills a crown from below and stands in for it far away)
+function pdMass(M,cx,cy,cz,rx,ry,rz,seed,nu,nv,col){
+ const P=(u,w)=>{const th=u*6.2832,ph=w*Math.PI,x=Math.sin(ph)*Math.cos(th),y=Math.cos(ph),z=Math.sin(ph)*Math.sin(th),k=1+(hsh(Math.round(x*2.5+seed),Math.round(y*2.5),Math.round(z*2.5)+seed)-.5)*.6;return [cx+x*rx*k,cy+y*ry*k,cz+z*rz*k];};
+ for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=P(i/nu,j/nv),b=P((i+1)/nu,j/nv),c=P((i+1)/nu,(j+1)/nv),d=P(i/nu,(j+1)/nv);
+  for(const [A,B,C] of [[a,b,c],[a,c,d]]){const nn=unit(cross3(sub(B,A),sub(C,A)))||[0,1,0],m=[(A[0]+B[0]+C[0])/3-cx,(A[1]+B[1]+C[1])/3-cy,(A[2]+B[2]+C[2])/3-cz];
+   const f=nn[0]*m[0]+nn[1]*m[1]+nn[2]*m[2]<0?-1:1;for(const X of [A,B,C]){const r=unit([(X[0]-cx)/rx,(X[1]-cy)/ry,(X[2]-cz)/rz])||nn;vert(M,X,[r[0]*.6+nn[0]*f*.4,r[1]*.6+nn[1]*f*.4,r[2]*.6+nn[2]*f*.4],col,2.25);}}}
+}
+function pdVine(M,x,y,z,len,col){const w=.09,n=4;for(let i=0;i<n;i++){const t0=i/n,t1=(i+1)/n,o0=Math.sin(t0*5+x)*.25*t0,o1=Math.sin(t1*5+x)*.25*t1;
+ quad(M,[x-w+o0,y-len*t0,z],[x+w+o0,y-len*t0,z],[x+w*.7+o1,y-len*t1,z+.05],[x-w*.7+o1,y-len*t1,z+.05],col,2.2);
+ quad(M,[x+o0,y-len*t0,z-w],[x+o0,y-len*t0,z+w],[x+o1,y-len*t1,z+w*.7],[x+o1,y-len*t1,z-w*.7],col,2.2);}}
+// a crown cluster at the end of a limb: leaves radiating out and drooping, the odd one in purple
+function pdCluster(M,c,n,L,W,seed,cols,hi){
+ for(let i=0;i<n;i++){const a=i/n*6.2832+hsh(i,seed,3)*.5,el=.15+.5*hsh(seed,i,4),l=L*(.75+.45*hsh(i,seed,5)),k=hsh(i+seed,7,6);
+  const col=pdJ(k>.93?PD.purp:cols[i%cols.length],i,seed);pdFrond(M,[c[0]+Math.cos(a)*.6,c[1]+.3*hsh(i,seed,8),c[2]+Math.sin(a)*.6],a,el,l,W*(.8+.4*k),1.1+.6*k,col,hi?5:3,0);}
+}
+// ---- the umbrella giant: one furrowed trunk on six buttress fins, limbs spreading into a wide flat crown, vines hanging from it ----
+function pdUmbrellaM(hi){const M=mesh(),H=50,tw=hsh(3,4,5);
+ const tp=t=>[Math.sin(t*2.2)*1.6*t,-3+t*(H*.78+3),Math.cos(t*1.7)*1.1*t-1.1*t];
+ pdTube(M,tp,hi?pdFurrow(2.3,1.1,9,1.3):(t=>2.3-1.2*t),hi?9:4,hi?5:1,PD.bark,0);
+ if(hi)for(let i=0;i<5;i++)pdFin(M,i/5*6.2832+.4+hsh(i,2,2)*.4,2,4.5+3*hsh(i,3,3),5+3*hsh(i,4,4),.32,PD.barkD,3);
+ const top=tp(1),ends=[];
+ for(let i=0;i<7;i++){const a=i/7*6.2832+hsh(i,9,1)*.6,r=9+6*hsh(i,9,2),y0=top[1]-4-4*hsh(i,9,3),e=[Math.cos(a)*r,H*.86+2*hsh(i,9,4),Math.sin(a)*r];ends.push(e);
+  const s=[top[0]*.8,y0,top[2]*.8];
+  if(hi)pdTube(M,t=>[s[0]+(e[0]-s[0])*t,s[1]+(e[1]-s[1])*Math.sin(t*1.5708),s[2]+(e[2]-s[2])*t],t=>.75-.4*t,4,3,PD.bark,0);}
+ ends.push([top[0],H*.9,top[2]]);
+ if(hi){
+  ends.forEach((e,i)=>{pdMass(M,e[0],e[1]+.5,e[2],5.6,1.8,5.6,i,6,3,pdJ(PD.l4,i,2));pdCluster(M,e,9,5.4,1.3,i*7+1,[PD.l1,PD.l2,PD.l3],0);});
+  for(let i=0;i<10;i++){const e=ends[i%ends.length],a=i*2.4,r=2+4*hsh(i,5,5);pdVine(M,e[0]+Math.cos(a)*r,e[1]-.6,e[2]+Math.sin(a)*r,4+11*hsh(i,6,6),pdJ(PD.vine,i,3));}
+ }else{                                                        // v6.5 the far stand-in: limbs carrying a rounded crown of clumps (it was a flat disc on a pole)
+  for(let i=0;i<3;i++){const e=ends[i*2+1],s=[top[0]*.8,top[1]-5,top[2]*.8];pdTube(M,t=>[s[0]+(e[0]-s[0])*t,s[1]+(e[1]-s[1])*Math.sin(t*1.5708),s[2]+(e[2]-s[2])*t],t=>.8-.4*t,3,1,PD.bark,0);}
+  pdMass(M,0,H*.88,0,9,5.2,9,1,7,4,pdJ(PD.l4,1,1));
+  for(let i=0;i<6;i++){const e=ends[i];pdMass(M,e[0]*.85,e[1]+.5+1.5*hsh(i,3,7),e[2]*.85,6+1.5*hsh(i,4,7),3.6+1.2*hsh(i,5,7),6+1.5*hsh(i,6,7),i+3,5,3,pdJ([PD.l1,PD.l3,PD.l2][i%3],i,1));}
+ }
+ return M;}
+// ---- the strangler: several trunks winding round each other, huge fins, a tall rounded crown ----
+function pdRootM(hi){const M=mesh(),H=46;
+ if(!hi)pdTube(M,t=>[0,-3+t*(H*.72+3),0],t=>3-1.4*t,5,1,PD.bark,0);else for(let s=0;s<4;s++){const a0=s/4*6.2832;pdTube(M,t=>{const a=a0+t*2.6,r=2.6*(1-t*.55);return [Math.cos(a)*r,-3+t*(H*.72+3),Math.sin(a)*r];},pdFurrow(1.25,.6,7,s),6,6,s%2?PD.bark:PD.barkG,0);}
+ if(hi)for(let i=0;i<5;i++)pdFin(M,i/5*6.2832+.2,3,6+4*hsh(i,7,7),7+4*hsh(i,8,8),.4,PD.barkD,3);
+ const ends=[];for(let i=0;i<6;i++){const a=i/6*6.2832+.5,r=7+4*hsh(i,1,9),e=[Math.cos(a)*r,H*.84+3*hsh(i,2,9),Math.sin(a)*r];ends.push(e);
+  if(hi)pdTube(M,t=>[Math.cos(a)*1.5*(1-t)+e[0]*t,H*.66+(e[1]-H*.66)*Math.sin(t*1.5708),Math.sin(a)*1.5*(1-t)+e[2]*t],t=>.7-.35*t,4,3,PD.bark,0);}
+ ends.push([0,H*.95,0]);
+ if(hi){ends.forEach((e,i)=>{pdMass(M,e[0],e[1],e[2],5.8,3.4,5.8,i+11,6,3,pdJ(PD.l4,i,4));pdCluster(M,[e[0],e[1]+1.5,e[2]],8,5,1.4,i*5+3,[PD.l3,PD.l1,PD.l4],0);});
+  for(let i=0;i<10;i++){const e=ends[i%6],a=i*2.1,r=2+4.5*hsh(i,9,9);pdVine(M,e[0]+Math.cos(a)*r,e[1]-1.5,e[2]+Math.sin(a)*r,6+16*hsh(i,8,1),pdJ(PD.vine,i,5));}}
+ else{for(let i=0;i<3;i++){const e=ends[i*2],a=i/3*6.2832+.5;pdTube(M,t=>[Math.cos(a)*1.5*(1-t)+e[0]*t,H*.66+(e[1]-H*.66)*Math.sin(t*1.5708),Math.sin(a)*1.5*(1-t)+e[2]*t],t=>.8-.4*t,3,1,PD.bark,0);}   // v6.5 limbs and a tall rounded crown
+  pdMass(M,0,H*.88,0,9,7,9,2,7,4,pdJ(PD.l4,2,2));for(let i=0;i<5;i++){const e=ends[i];pdMass(M,e[0]*.85,e[1]+.5,e[2]*.85,5.5,4.2,5.5,i+20,5,3,pdJ([PD.l3,PD.l1,PD.l2][i%3],i,2));}}
+ return M;}
+// ---- the frond tree: tall, slim and ringed, a spiral head of long drooping fronds ----
+function pdSpiralM(hi){const M=mesh(),H=50;
+ pdTube(M,t=>[Math.sin(t*3)*.8*t,-3+t*(H*.82+3),0],hi?(t,th)=>(1.1-.55*t)*(1+.06*Math.sin(t*90)+.03*Math.sin(th*7)):(t=>1.1-.55*t),hi?6:4,hi?6:1,PD.barkG,0);
+ const n=hi?16:6;for(let i=0;i<n;i++){const t=i/n,y=H*(.66+.2*t),a=i*2.4;pdFrond(M,[Math.sin(3)*.8*(y/H),y,0],a,.65-.5*t+.25*hsh(i,1,4),14-5*t,1.7,2.2+.6*hsh(i,2,4),pdJ(i%7===0?PD.purp:i%2?PD.l2:PD.l1,i,6),hi?4:2,0);}
+ return M;}
+// ---- the understory fan tree: a bent trunk with a head of great paddle leaves ----
+function pdFanM(hi){const M=mesh(),H=20;
+ pdTube(M,t=>[Math.sin(t*1.8)*2.2,-2+t*(H*.8+2),Math.cos(t*1.3)*.6-.6],t=>.6-.28*t,hi?5:3,hi?4:1,PD.barkG,0);
+ const c=[Math.sin(1.8)*2.2,H*.8,Math.cos(1.3)*.6-.6],n=hi?10:5;
+ for(let i=0;i<n;i++){const a=i/n*6.2832+.2*hsh(i,3,3);pdFrond(M,c,a,.8+.3*hsh(i,4,4),7+2*hsh(i,5,5),2.1,2.3,pdJ(i%9===0?PD.mag:i%2?PD.l2:PD.l3,i,8),hi?3:2,0);}
+ return M;}
+// ---- the forest floor: ferns with curled tips, broad leaves and the odd orange spiral plant ----
+function pdFloorM(hi){const M=mesh();
+ for(let i=0;i<(hi?9:5);i++){const a=i/9*6.2832+.3*hsh(i,1,1);pdFrond(M,[0,0,0],a,1.05+.2*hsh(i,2,2),3+1.4*hsh(i,3,3),.55,2.6+.8*hsh(i,4,4),pdJ(i%4===0?PD.l4:PD.l3,i,9),hi?4:2,hi?8:0);}
+ for(let i=0;i<(hi?3:1);i++){const a=i*1.3+.6,x=Math.cos(a)*2.4,z=Math.sin(a)*2.4;pdFrond(M,[x,0,z],a,1.,2.6,1.1,1.6,pdJ(i%3===0?PD.purp:PD.l2,i,10),hi?3:2,0);}
+ if(hi)for(let s=0;s<1;s++){const ox=s?2.8:-2.2,oz=s?-1.5:2;                     // spiral plants: a tight cone of coiled orange leaf
+  for(let i=0;i<8;i++){const t=i/8,a=i*2.2,r=.55*(1-t)+.08;pdFrond(M,[ox+Math.cos(a)*r,t*2.4,oz+Math.sin(a)*r],a+1.57,.9,.8*(1-t)+.25,.35,.3,pdJ(PD.orng,i,s),2,0,3);}}
+ return M;}
+const PLANT_K=new Set();
+function pdKind(hiFn,lodD,rad,drawR){
+ const k=unitList.length;unitList.push([]);UNIT_DRAW_R.push(drawR);addUnitKind(hiFn(1));PLANT_K.add(k);
+ const lo=addUnitKind(hiFn(0));unitList.push([]);UNIT_DRAW_R.push(drawR);PLANT_K.add(lo);lodKinds.push(lo);
+ unitFlags[k]={rad,roll:0,det:0,lod:lo,lodD};unitFlags[lo]={rad,roll:0,det:0,lod:-1,lodD:0};return k;
+}
+
+UNIT.PINE=pdKind(pdUmbrellaM,110,60,1600);
+UNIT.BROAD=pdKind(pdRootM,110,60,1600);
+const WOOD_B=150,woodCache=new Map();
+// ---- v4.7 forests: real woods with edges and clearings instead of an even sprinkle. A large-scale forest map (wet ground plus a
+// slow noise) decides where the woods are; inside them trees stand close in clumps of mixed kinds - tall pines, narrow spruce,
+// leafy broadleaf and white-barked birch - with bushes under them near you. Far blocks draw half their trees to keep it light. ----
+UNIT.SPRUCE=pdKind(pdSpiralM,260,60,1600);
+UNIT.BIRCH=pdKind(pdFanM,90,30,900);
+UNIT.BUSH=pdKind(pdFloorM,45,8,220);
+// v6.6 Shape Forge trees: a rainforest giant, a broadleaf, a coast palm, a hill conifer, a shrub and a glowing willow, modelled part by part.
+// They join the woods by ground: palms on the coast, conifers up the hills, the rest mixed into the forests. Cheap enough to need no stand-in.
+function forgePlantM(key){const m=typeof FORGE_MODELS!=='undefined'&&FORGE_MODELS[key];if(!m)return mesh();const M=forgeMesh(m,'tree',{plant:true});M.parts=[];return M;}
+const FTREE={};
+for(const [k,key,rad,dr] of [['RAIN','iron-tide-tree-rainforest',40,1600],['LEAF','iron-tide-tree-broadleaf',14,1300],['PALM','iron-tide-tree-palm',10,1300],['CONE','iron-tide-tree-conifer',8,1400],['SHRUB','iron-tide-tree-shrub',3,260],['GLOW','iron-tide-tree-glow-willow',14,1300]]){
+ FTREE[k]=[];for(const sfx of ['','-2','-3']){if(sfx&&!(typeof FORGE_MODELS!=='undefined'&&FORGE_MODELS[key+sfx]))continue;   // v6.8 three shapes of every species
+  const M=forgePlantM(key+sfx),kk=unitList.length;unitList.push([]);UNIT_DRAW_R.push(dr);addUnitKind(M);PLANT_K.add(kk);unitFlags[kk]={rad,roll:0,det:0,lod:-1,lodD:0};FTREE[k].push(kk);}}
+const ftk=(k,h)=>{const L=FTREE[k];return L[Math.min(L.length-1,Math.floor(h*L.length))];};   // one of a species' shapes, by hash
+const wvn=(x,z,s)=>{const i=Math.floor(x),j=Math.floor(z),fx=x-i,fz=z-j,u=fx*fx*(3-2*fx),w=fz*fz*(3-2*fz),h=(a,b)=>hsh(a,b,s);
+ return h(i,j)*(1-u)*(1-w)+h(i+1,j)*u*(1-w)+h(i,j+1)*(1-u)*w+h(i+1,j+1)*u*w;};
+const forestMaskF=new Function(FOREST_SRC+';return forestMask;')(),forestAt=(x,z)=>forestMaskF(T,x,z);
+function woodBlock(bi,bj){
+ const key=bi*65536+bj;let L=woodCache.get(key);if(L)return L;L=[];
+ const cx=(bi+.5)*WOOD_B,cz=(bj+.5)*WOOD_B,f0=forestAt(cx,cz),G=6,cell=WOOD_B/G;      // v4.9 rainforest giants 40-80 m tall, about 25 m apart in deep forest
+ for(let k=0;k<G*G;k++){
+  const gi=k%G,gj=(k/G)|0;if(hsh(bi*13+k,bj,40)>f0*1.05+(hsh(bi,bj,41)<.12&&k<2?.5:0))continue;
+  const x=bi*WOOD_B+(gi+.1+.8*hsh(bi*7+k,bj,43))*cell,z=bj*WOOD_B+(gj+.1+.8*hsh(bi,bj*7+k,44))*cell;
+  const h=T.height(x,z);if(h<2||h>650)continue;
+  if(forestAt(x,z)<.08){if(h>=2&&h<9&&hsh(bi*5+k,bj*3,66)<.35&&T.pave(x,z)<.02&&T.roadDist(x,z)>15&&T.portW(x,z)<.005&&!inTown(x,z,25))L.push(x,h-.3,z,hsh(k,bi,67)*6.283,1.1+.8*hsh(k,bj,68),ftk('PALM',hsh(bi,k,71)));continue;}   // the wood's edge (v6.6: palms line the coast)
+  if(h<4||T.pave(x,z)>.02||T.roadDist(x,z)<20||T.portW(x,z)>.005||inTown(x,z,25))continue;
+  const r=hsh(bi-k,bj+k,46),Ht=40+40*Math.pow(hsh(bi+k,bj-k,45),1.6);
+  const hill=h>240?Math.min(1,(h-240)/160):0;                                      // v6.6 conifers take over up the hills
+  const vh=hsh(bi*3+k,bj*5-k,69);let sp=r<.3?'':r<.46?'':r<.56?'RAIN':r<.68?'':r<.82?'LEAF':r<.93?'':'GLOW';
+  let kind=r<.3?UNIT.PINE:r<.46?UNIT.BROAD:r<.68?UNIT.SPRUCE:UNIT.BIRCH;
+  if(hsh(bi+k,bj+k,58)<hill)sp='CONE';else if(h<12&&hsh(k,bi-bj,59)<.6)sp='PALM';if(sp)kind=ftk(sp,vh);
+  const s=sp==='RAIN'?Ht/58:sp==='LEAF'?1.4+1.2*hsh(k,bj,60):sp==='CONE'?1.1+.9*hsh(k,bj,61):sp==='PALM'?1.2+.8*hsh(k,bj,62):sp==='GLOW'?1.1+.6*hsh(k,bj,63):kind===UNIT.BIRCH?.85+.75*hsh(k,bj,54):Ht/(kind===UNIT.BROAD?46:50);
+  L.push(x,h-.3,z,hsh(k,bi+bj,47)*6.283,s,kind);
+  if(f0>.3&&k%4===0){const a=hsh(k,bj,55)*6.283,fx=x+Math.cos(a)*13,fz=z+Math.sin(a)*13;if(T.roadDist(fx,fz)>8)L.push(fx,T.height(fx,fz)-.3,fz,a,.7+.6*hsh(k,bi,56),UNIT.BIRCH);}   // understory fan trees
+  if(f0>.2&&k%2===0)for(let m=0;m<1;m++){const a=hsh(k*3+m,bj,52)*6.283,d=4+10*hsh(k,bi*3+m,57),bx=x+Math.cos(a)*d,bz=z+Math.sin(a)*d;if(T.roadDist(bx,bz)>5){const sh=hsh(k+m,bj,64)<.4;L.push(bx,T.height(bx,bz)-.2,bz,a,sh?1+1.2*hsh(k,m,65):.7+.9*hsh(k+m,bi,53),sh?ftk('SHRUB',hsh(m,k,70)):UNIT.BUSH);}}   // ferns and floor plants
+ }
+ if(woodCache.size>1200)woodCache.clear();
+ woodCache.set(key,L);return L;
+}
+let woodBuilt=0;
+function emitWoods(){
+ if(!T||typeof inTown!=='function')return;
+ const R=opts.detail>1.2?1300:1000,b0=Math.floor((cam.x-R)/WOOD_B),b1=Math.floor((cam.x+R)/WOOD_B),c0=Math.floor((cam.z-R)/WOOD_B),c1=Math.floor((cam.z+R)/WOOD_B);
+ woodBuilt=0;
+ for(let bj=c0;bj<=c1;bj++)for(let bi=b0;bi<=b1;bi++){
+  const dx=(bi+.5)*WOOD_B-cam.x,dz=(bj+.5)*WOOD_B-cam.z,d2=dx*dx+dz*dz;if(d2>(R+110)*(R+110))continue;
+  if(!woodCache.has(bi*65536+bj)){if(woodBuilt>=3)continue;woodBuilt++;}
+  const L=woodBlock(bi,bj),far=d2>550*550,near=d2<220*220;
+  for(let i=0,c=0;i<L.length;i+=6){const k=L[i+5];if(k===UNIT.BUSH&&!near)continue;if(far&&(c++&1))continue;emit(k,L[i],L[i+1],L[i+2],L[i+3],0,0,0,L[i+4]);}
+ }
+}
+

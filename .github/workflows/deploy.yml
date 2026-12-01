@@ -70,6 +70,8 @@ jobs:
           # Keep the launcher and its community bridge on the same cache generation.
           sed -i -E "s|(main\.js\?bored-build=)[^\"]+|\1$commit|" src/index.html
           sed -i -E "s|(tracks-bridge\.js\?bored-build=)[^']+|\1$commit|" src/main.js
+      - name: Assemble Iron Tide from source fragments
+        run: node scripts/build-iron-tide.mjs src/games/content/iron-tide.html
       # A unique name also avoids duplicate artifacts on full workflow re-runs.
       - name: Name artifact for this build attempt
         id: artifact-name

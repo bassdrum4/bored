@@ -1,0 +1,4 @@
+
+// v6.5 3D models made in Shape Forge (the Shelf), imported by forgeMesh() in game.js. Part list format: shape, size, position, rotation (degrees),
+// scale, colour, material, group; groups: moving parts with a pivot and an animation (turret, recoil, flash, roll, track, spin, blink, fold, flame, wiggle).
+const FORGE_MODELS=

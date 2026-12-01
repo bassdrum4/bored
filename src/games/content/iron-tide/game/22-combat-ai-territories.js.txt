@@ -1,0 +1,575 @@
+// ---------- combat AI: enemy tanks, infantry, aircraft and gunboats around the harbours, plus dust and smoke meshes ----------
+// Every harbour that comes within ~3 km gets its forces once: hostile harbours field tanks, infantry patrols and gunboats,
+// and every harbour keeps aircraft on patrol overhead. Hostile units (or friendly ones you have shot at) attack the player.
+UNIT.TANKAI=unitList.length;UNIT.PLANEAI=UNIT.TANKAI+1;UNIT.BOATAI=UNIT.TANKAI+2;UNIT.DUST=UNIT.TANKAI+3;UNIT.SMOKE=UNIT.TANKAI+4;
+unitList.push([],[],[],[],[]);UNIT_DRAW_R.push(5000,14000,8000,4000,16000);
+UNIT_HP[UNIT.TANKAI]=525;UNIT_HP[UNIT.PLANEAI]=150;UNIT_HP[UNIT.BOATAI]=800;
+UNIT_HIT_R[UNIT.TANKAI]=12.5;UNIT_HIT_R[UNIT.PLANEAI]=9;UNIT_HIT_R[UNIT.BOATAI]=11;
+UNIT_HIT_H[UNIT.TANKAI]=9.5;UNIT_HIT_H[UNIT.PLANEAI]=5;UNIT_HIT_H[UNIT.BOATAI]=7;
+UNIT_COL_R[UNIT.TANKAI]=10.5;UNIT_COL_R[UNIT.PLANEAI]=7;UNIT_COL_R[UNIT.BOATAI]=9;
+(function(){
+ const push=addUnitKind;
+ // garage meshes made rigid for AI use; the landing gear is left off the aircraft (it is always airborne)
+ const rigid=(M,drop)=>{
+  const bad=new Set();M.parts.forEach((d,i)=>{if(drop.includes(d.kind)||(d.parent&&bad.has(d.parent)))bad.add(i+1);});
+  const O=mesh();for(let v=0;v<M.G.length;v+=3){if(bad.has(M.G[v])||bad.has(M.G[v+1])||bad.has(M.G[v+2]))continue;for(let k=v;k<v+3;k++){O.P.push(M.P[k*3],M.P[k*3+1],M.P[k*3+2]);O.N.push(M.N[k*3],M.N[k*3+1],M.N[k*3+2]);O.C.push(M.C[k*4],M.C[k*4+1],M.C[k*4+2],M.C[k*4+3]);O.G.push(0);}}
+  return O;};
+ const tk=defaultSpec('tank');tk.p.paint=2;push(rigid(scaleMesh(tankMesh(tk),TANK_K*1.8),[]));   // v4.9 enemy tanks at a mid-war size
+ const pl=defaultSpec('plane');pl.p.paint=2;push(rigid(planeMesh(pl),['gear']));
+ // a fast patrol gunboat, about 23 m: a lofted hull with a flared bow and a faction-coloured band, guard rails, a stepped deckhouse with a raked
+ // wheelhouse, a mast with a radar bar, a shielded bow gun, a stern machine gun, life-raft canisters and a rigid inflatable on the aft deck
+ const B=mesh(),hg=[.38,.42,.45],dk=[.22,.24,.26],lg=[.55,.58,.60],gls=[.08,.12,.16],wht=[.86,.86,.84];
+ const S=[[-11,2.45,2.65,1.75,-.85],[-8,2.85,3.05,1.75,-1.05],[-3,3.0,3.15,1.8,-1.2],[2,2.9,3.1,1.9,-1.3],[6,2.35,2.85,2.1,-1.2],[9,1.35,2.05,2.35,-.95],[11.6,.12,.35,2.65,-.3]];
+ const dY=shipHull(B,S,{top:hg,under:[.30,.09,.07],deck:dk,bw:.3,n:20,band:[.8,1.2,-9.6,8.8,[.5,.5,.5],5]});
+ const hb=x=>{for(let i=0;i<S.length-1;i++)if(x<=S[i+1][0]){const t=(x-S[i][0])/(S[i+1][0]-S[i][0]);return S[i][2]+(S[i+1][2]-S[i][2])*t;}return S[S.length-1][2];};
+ // guard rails: stanchions along both deck edges with a top rail
+ for(const sg of [-1,1]){let pv=null;for(let x=-10.6;x<=9.6;x+=1.7){const y=dY(x)+.3,z=sg*(hb(x)-.12);cylY(B,x,y,z,.03,.75,4,lg);const top=[x,y+.75,z];if(pv)cyl(B,pv,top,.025,.025,4,lg,0,false);pv=top;}}
+ // deckhouse and wheelhouse, with a raked window band and side windows
+ prism(B,octo(-1.8,0,7.2,4.5,.8),1.8,3.0,hg,0,.96);
+ prism(B,octo(-1.3,0,5.0,3.9,.75),3.0,4.6,lg,0,.9);
+ wedge(B,1.15,3.4,0,.07,.85,2.9,-.2,gls);
+ for(const sg of [-1,1]){box(B,-1.6,3.5,sg*1.84,3.0,.7,.05,gls);cylX(B,-4.3,2.35,sg*2.18,1.4,.34,10,wht);box(B,-2.4,2.0,sg*2.2,.3,.5,.08,dk);}
+ box(B,-1.4,4.6,0,5.4,.12,4.3,dk);for(const sg of [-1,1])cylX(B,.6,4.82,sg*1.2,.45,.15,8,lg);                       // roof and searchlights
+ // mast: a raked pole with a yard, the radar bar on its pedestal and a masthead light
+ cyl(B,[-2.5,4.72,0],[-2.9,8.4,0],.13,.07,6,dk);box(B,-2.8,7.2,0,.12,.12,2.6,dk);
+ cylY(B,-1.4,4.72,0,.25,.5,8,dk);box(B,-1.4,5.22,0,.4,.18,2.8,lg);box(B,-2.9,8.4,0,.35,.35,.35,[1,.9,.6],7);
+ for(const sg of [-1,1])box(B,-2.8,7.0,sg*1.25,.14,.14,.14,sg<0?[1,.1,.1]:[.1,1,.2],7);
+ // bow gun: ring mount, sloped shield, barrel with a muzzle brake; ready-use locker beside it
+ cylY(B,6.3,dY(6.3),0,.95,.35,14,dk);prism(B,octo(6.3,0,2.0,1.6,.4),dY(6.3)+.35,dY(6.3)+1.3,hg,0,.78);
+ cylX(B,7.0,dY(6.3)+.85,0,3.4,.1,8,dk);cylX(B,10.3,dY(6.3)+.85,0,.32,.15,8,dk);box(B,4.4,dY(4.4),1.6,.8,.6,.5,dk);
+ // anchors in the bow flare
+ for(const sg of [-1,1])box(B,9.4,1.4,sg*1.75,.5,.5,.12,dk);
+ // stern: twin machine gun on a pedestal, a rigid inflatable in chocks, exhausts low on the transom
+ cylY(B,-8.8,dY(-8.8),0,.3,1.0,8,dk);box(B,-8.8,dY(-8.8)+1.0,0,.5,.35,.6,dk);for(const z of [-.12,.12])cylX(B,-8.6,dY(-8.8)+1.2,z,1.5,.045,6,[.06,.06,.07]);
+ loft(B,[[-7.6,2.35,.05,.05],[-7.4,2.35,.28,.62],[-5.6,2.35,.32,.7],[-4.3,2.4,.26,.55],[-4.05,2.45,.08,.12]],[.20,.22,.22],0,10);
+ for(const z of [-1.7,1.7])cylX(B,-11.12,.55,z,.3,.16,8,[.06,.06,.07]);
+ box(B,-10.9,.2,0,.2,1.5,3.6,dk);
+ push(B);
+ // dust and smoke: lumpy clusters of puffs (earth brown, sooty grey), scaled up and faded by the effects code
+ const puffs=(col)=>{const M=mesh();for(const [x,y,z,r] of [[0,.45,0,.55],[.4,.35,.2,.4],[-.35,.4,-.25,.42],[.1,.75,-.15,.38],[-.2,.25,.38,.34],[.25,.25,-.42,.3]]){
+  const S=[];for(let i=0;i<=6;i++){const a=i/6*Math.PI,rr=Math.max(.02,Math.sin(a))*r;S.push([x-Math.cos(a)*r,y,rr,rr]);}loft(M,S,col,0,10);M.P.forEach((v,k)=>{});}
+  return M;};
+ push(puffs([.50,.46,.40]));push(puffs([.30,.29,.28]));
+})();
+// ---------- v3.7 each side's small boats look different: the gunboat above, plus three more designs, picked by faction ----------
+UNIT.BOATV=unitList.length;unitList.push([],[],[]);UNIT_DRAW_R.push(UNIT_DRAW_R[UNIT.BOATAI],UNIT_DRAW_R[UNIT.BOATAI],UNIT_DRAW_R[UNIT.BOATAI]);
+(function(){
+ const dk=[.2,.21,.22],gls=[.08,.12,.16],blk=[.06,.06,.07];
+ // 1: a river monitor - low, beamy, one big turret amidships, a squat funnel and a pole mast
+ {const B=mesh(),hg=[.33,.36,.28];
+  const S=[[-11,3.2,3.4,1.2,-.7],[-6,3.5,3.7,1.25,-.9],[0,3.6,3.8,1.3,-1],[6,3.3,3.6,1.4,-.95],[9.5,2.2,2.8,1.6,-.8],[11.5,.6,1.2,1.8,-.3]];
+  const dY=shipHull(B,S,{top:hg,under:[.30,.09,.07],deck:[.24,.22,.18],bw:.3,n:20,band:[.6,1.0,-10,9.5,[.5,.5,.5],5]});
+  cylY(B,1.5,dY(1.5),0,2.2,1.5,16,hg);prism(B,octo(1.8,0,3.6,3.2,.9),dY(1.5)+1.5,dY(1.5)+2.4,hg,0,.85);
+  for(const z of [-.45,.45])cylX(B,3.2,dY(1.5)+2,z,6.2,.18,8,dk);
+  prism(B,octo(-4.5,0,4.2,3.4,.6),dY(-4.5),dY(-4.5)+2.2,hg,0,.95);box(B,-3.2,dY(-4.5)+1.5,0,1.2,.5,3,gls);
+  cylY(B,-6.6,dY(-6.6),0,.8,3.4,12,dk);cylY(B,-6.6,dY(-6.6)+3.4,0,.85,.25,12,blk);
+  cyl(B,[-5,dY(-5)+2.2,0],[-5,dY(-5)+9,0],.1,.06,6,dk);box(B,-5,dY(-5)+7,0,.12,.12,2.4,dk);
+  for(const z of [-1.5,1.5])cylY(B,7.4,dY(7.4),z,.3,.9,8,dk);
+  addUnitKind(B);}
+ // 2: a missile fast attack craft - sleek and angular, a low stealthy deckhouse, box launchers aft, a mast of flat panels
+ {const B=mesh(),hg=[.42,.45,.48];
+  const S=[[-11.5,2.3,2.4,1.5,-.6],[-6,2.6,2.75,1.55,-.95],[0,2.7,2.85,1.65,-1.1],[5,2.3,2.6,1.9,-1.05],[9,1.0,1.7,2.3,-.8],[12,.05,.2,2.7,-.2]];
+  const dY=shipHull(B,S,{top:hg,under:[.30,.09,.07],deck:[.3,.32,.34],bw:.3,n:20,band:[.5,.8,-10,8,[.5,.5,.5],5]});
+  prism(B,octo(1,0,7.5,4.2,1.4),dY(1),dY(1)+2.4,hg,0,.82);wedge(B,4.3,dY(1)+1.4,0,.07,.8,2.6,-.25,gls);
+  prism(B,octo(.2,0,2.6,2.2,.8),dY(1)+2.4,dY(1)+5.4,hg,0,.6);box(B,.2,dY(1)+5.4,0,.5,.3,.5,[1,.9,.6],7);
+  for(const sg of [-1,1])for(const k of [0,1]){const z=sg*(.75+k*.85);box(B,-6,dY(-6)+.9,z,3.6,.75,.7,dk);box(B,-4.15,dY(-6)+.9,z,.1,.6,.55,blk);}
+  for(const sg of [-1,1])cyl(B,[-5,dY(-5),sg*.9],[-5.5,dY(-5)+.85,sg*.9],.08,.08,4,dk,0,false);
+  cylY(B,7.2,dY(7.2),0,.7,.5,12,dk);cylX(B,7.6,dY(7.2)+.6,0,2.2,.07,6,dk);
+  for(const sg of [-1,1])box(B,1,-1.1,sg*2.1,1.6,.15,1.2,dk);                                  // foils
+  addUnitKind(B);}
+ // 3: an armoured motor gunboat, old style - straight stem, a tall funnel, an open bridge, gun tubs fore and aft and a flag
+ {const B=mesh(),hg=[.30,.31,.33],wd=[.42,.33,.22];
+  const S=[[-11,2.2,2.5,2.3,-.9],[-7,2.8,3,2.3,-1.1],[0,3,3.2,2.4,-1.3],[6,2.6,2.95,2.5,-1.2],[10,1.3,1.9,2.7,-.9],[11.5,.2,.5,2.9,-.4]];
+  const dY=shipHull(B,S,{top:hg,under:[.30,.09,.07],deck:wd,bw:.3,n:20,band:[1.1,1.5,-10,9.5,[.5,.5,.5],5]});
+  box(B,0,dY(0),0,7,1.9,3.8,hg);for(const sg of [-1,1])for(let x=-2.6;x<=2.6;x+=1.3)box(B,x,dY(0)+1.1,sg*1.91,.6,.4,.05,gls);
+  box(B,1.5,dY(0)+1.9,0,3,1.1,3.4,hg);box(B,1.5,dY(0)+3,0,3.2,.08,3.6,wd);
+  cylY(B,-1.8,dY(0)+1.9,0,.75,4.6,14,[.14,.14,.15]);cylY(B,-1.8,dY(0)+6.5,0,.8,.3,14,blk);
+  cyl(B,[3.6,dY(0)+1.9,0],[3.6,dY(0)+10,0],.1,.05,6,dk);box(B,3.6,dY(0)+8.2,0,.1,.1,3.2,dk);box(B,3.6,dY(0)+9.4,.0,.05,1,1.6,[.9,.9,.85],5);
+  for(const x of [6.8,-7.6]){cylY(B,x,dY(x),0,1.1,.9,14,hg);cylX(B,x+(x>0?.4:-.4)*1,dY(x)+.7,0,x>0?2.6:-2.6,.09,6,dk);}
+  for(const sg of [-1,1])cylX(B,-4.4,dY(-4.4)+.4,sg*2.3,1.8,.3,8,[.7,.3,.2]);
+  addUnitKind(B);}
+})();
+const aiSpawned=new Map();
+const aiHostile=e=>facRel(FACTIONS[e.fid])<0||e.hp<e.hp0;
+function aiSpawnPort(p){
+ const F=portFaction(p),hostile=facRel(F)<0,list=[];
+ const [ci,cj]=p.id.split('_').map(Number),R=k=>hsh(ci*97+k,cj*13,4242);
+ const at=(u,v)=>[p.x+p.ux*u+p.vx*v,p.z+p.uz*u+p.vz*v],hdIn=headingOf(-p.ux,-p.uz);
+ const mk=(kind,x,z,y,hd,extra)=>{const hp=UNIT_HP[kind]*(kind===UNIT.SOLDIER?1.5:1);const e={fid:F.id,id:unitSeq++,kind,x,y,z,hd,pitch:0,roll:0,v:0,phase:0,ai:true,hp,hp0:hp,fireT:2+Math.random()*4,tx:x,tz:z,wait:Math.random()*5,...extra};units.push(e);list.push(e);return e;};
+ if(hostile){
+  for(let i=0;i<3;i++){const q=at(-440-i*70,(i-1)*80);if(T.height(q[0],q[1])>1.5)mk(UNIT.TANKAI,q[0],q[1],T.height(q[0],q[1]),hdIn);}
+  for(let s=0;s<2;s++)for(let i=0;i<5;i++){const q=at(-170-i*3,(s?120:-120)+(i-2)*3.5);mk(UNIT.SOLDIER,q[0],q[1],T.height(q[0],q[1]),hdIn,{walk:0,phase:R(s*5+i)*6.28,inf:true});}
+  for(let i=0;i<4;i++){const q=at(720+i*260+(i>1?600:0),(i%2?1:-1)*(260+(i>1?500:0)));if(T.height(q[0],q[1])<-5)mk(UNIT.BOATAI,q[0],q[1],0,headingOf(p.ux,p.uz),{phase:F.id+1,ox:q[0],oz:q[1],ang:R(9+i)*6.28});}   // four gunboats patrol the approaches
+ }
+ for(let i=0;i<(hostile?3:1);i++)mk(UNIT.PLANEAI,p.x+p.ux*1500,p.z+p.uz*1500,420+i*140,R(i)*6.28,{v:95,ang:R(i+5)*6.28,phase:F.id+1,breakT:0});
+ aiSpawned.set(p.id,{p,list});
+}
+// one round from an AI weapon, led onto where the player will be
+function aiShoot(mx,my,mz,v,dmg,size,g,spread){
+ const S=leadSolve(mx,my,mz,VS.type==='ship'?{ref:player,L:1}:player,v,g),el=S.el+(Math.random()-.5)*spread,hdg=S.hdg+(Math.random()-.5)*spread,ce=Math.cos(el);
+ spawnShell(mx,my,mz,Math.cos(hdg)*ce*v,Math.sin(el)*v,-Math.sin(hdg)*ce*v,dmg,size,g,Math.min(30,S.tf+4));shells[shells.length-1].foe=true;
+}
+let aiWarnT=0;
+function updateAI(t,dt){
+ for(const p of portNear)if(!aiSpawned.has(p.id)&&Math.hypot(p.x-cam.x,p.z-cam.z)<3200)aiSpawnPort(p);
+ const live=game.state==='playing'&&player&&VS&&game.hull>0&&dt>0&&camMode==='ship';
+ aiWarnT=Math.max(0,aiWarnT-dt);
+ for(const [id,S] of aiSpawned){
+  const p=S.p;
+  if(Math.hypot(p.x-cam.x,p.z-cam.z)>9000){for(const e of S.list){const i=units.indexOf(e);if(i>=0)units.splice(i,1);}aiSpawned.delete(id);continue;}   // far away: stand the forces down; they return on the next visit
+  for(let i=S.list.length-1;i>=0;i--){
+   const e=S.list[i];if(e.dead){S.list.splice(i,1);continue;}
+   const dx=live?player.x-e.x:0,dz=live?player.z-e.z:0,D=live?Math.hypot(dx,dz):1e9,hostile=live&&aiHostile(e);
+   if(e.kind===UNIT.TANKAI){
+    if(hostile&&D<1700){
+     e.aim=headingOf(dx,dz);
+     if(VS.type==='tank'&&D>450){e.tx=player.x;e.tz=player.z;}else{e.tx=e.x;e.tz=e.z;}
+     e.fireT-=dt;if(e.fireT<=0&&D<1600&&Math.abs(wrapPi(e.aim-e.hd))<.35){const c=Math.cos(e.hd),s=Math.sin(e.hd);aiShoot(e.x+c*7.5,e.y+3.7,e.z-s*7.5,300,45,1.3,9.81,.03);shellFx.push({kind:'puff',x:e.x+c*8.5,y:e.y+3.7,z:e.z-s*8.5,age:0,life:.4,size:5});e.fireT=4+Math.random()*3;}
+    }else{e.aim=undefined;if(Math.hypot(e.tx-e.x,e.tz-e.z)<10){e.wait-=dt;if(e.wait<=0){const a=Math.random()*6.28,r=120+Math.random()*260,q=[p.x-p.ux*560+Math.cos(a)*r,p.z-p.uz*560+Math.sin(a)*r];if(T.height(q[0],q[1])>2){e.tx=q[0];e.tz=q[1];}e.wait=4+Math.random()*8;}}}
+    const ddx=e.tx-e.x,ddz=e.tz-e.z,dd=Math.hypot(ddx,ddz);
+    if(dd>8){const want=headingOf(ddx,ddz),err=wrapPi(want-e.hd);e.hd+=clamp(err,-dt*.7,dt*.7);const sp=6.5*Math.max(0,Math.cos(err));const nx=e.x+Math.cos(e.hd)*sp*dt,nz=e.z-Math.sin(e.hd)*sp*dt;if(T.height(nx,nz)>1.2){e.x=nx;e.z=nz;}else{e.tx=e.x;e.tz=e.z;}}
+    else if(e.aim!==undefined)e.hd+=clamp(wrapPi(e.aim-e.hd),-dt*.6,dt*.6);
+    e.y=T.height(e.x,e.z);e.pitch=Math.atan2(T.height(e.x+Math.cos(e.hd)*3,e.z-Math.sin(e.hd)*3)-e.y,3);
+   }else if(e.kind===UNIT.SOLDIER){
+    let moving=false;
+    if(hostile&&D<480){e.hd=headingOf(dx,dz);e.fireT-=dt;if(e.fireT<=0){aiShoot(e.x,e.y+1.4,e.z,420,3,.35,0,.05);e.fireT=1.4+Math.random()*2.2;}}
+    else{const ddx=e.tx-e.x,ddz=e.tz-e.z,dd=Math.hypot(ddx,ddz);
+     if(dd>1.5){e.hd=headingOf(ddx,ddz);const nx=e.x+ddx/dd*1.7*dt,nz=e.z+ddz/dd*1.7*dt;if(T.height(nx,nz)>1){e.x=nx;e.z=nz;moving=true;}else{e.tx=e.x;e.tz=e.z;}}
+     else{e.wait-=dt;if(e.wait<=0){const a=Math.random()*6.28,r=10+Math.random()*60;e.tx=e.x+Math.cos(a)*r;e.tz=e.z+Math.sin(a)*r;e.wait=3+Math.random()*7;}}}
+    e.walk+=((moving?1:0)-e.walk)*Math.min(1,dt*5);e.y=T.height(e.x,e.z);
+   }else if(e.kind===UNIT.BOATAI){
+    let tx,tz;
+    if(hostile&&D<3500){const a=Math.atan2(-dz,-dx)+.5;tx=player.x+Math.cos(a)*420;tz=player.z+Math.sin(a)*420;
+     e.fireT-=dt;if(e.fireT<=0&&D<1000){e.burst=(e.burst||0)+1;aiShoot(e.x+Math.cos(e.hd)*8,e.y+2.6,e.z-Math.sin(e.hd)*8,500,7,.5,0,.035);e.fireT=e.burst%8?.13:2.5+Math.random()*2;}}
+    else{e.ang+=dt*.045;tx=e.ox+Math.cos(e.ang)*320;tz=e.oz+Math.sin(e.ang)*320;}
+    const want=headingOf(tx-e.x,tz-e.z);e.hd+=clamp(wrapPi(want-e.hd),-dt*.45,dt*.45);
+    const sp=hostile&&D<3500?17:9,nx=e.x+Math.cos(e.hd)*sp*dt,nz=e.z-Math.sin(e.hd)*sp*dt;
+    if(T.height(nx+Math.cos(e.hd)*40,nz-Math.sin(e.hd)*40)<-2.5){e.x=nx;e.z=nz;e.v=sp;}else{e.hd+=dt*.9;e.v=2;}
+    e.wakeT=(e.wakeT||0)-dt;if(e.wakeT<=0&&e.v>5&&Math.hypot(e.x-cam.x,e.z-cam.z)<2500){e.wakeT=.3;foamTrail.push({x:e.x-Math.cos(e.hd)*10,z:e.z+Math.sin(e.hd)*10,age:0,life:6,a:.7,r0:2.5,r1:9});}
+   }else if(e.kind===UNIT.PLANEAI){
+    let tx,ty,tz,attack=false;
+    e.breakT=Math.max(0,e.breakT-dt);
+    if(hostile&&D<5500&&e.breakT<=0){attack=true;tx=player.x;tz=player.z;ty=(player.y||0)+(VS.type==='plane'?0:60);
+     if(aiWarnT<=0&&!e.warned){e.warned=1;aiWarnT=30;toast('Enemy aircraft inbound!',3500);}}
+    else{e.ang+=dt*e.v/1500;tx=p.x+Math.cos(e.ang+.5)*1500;tz=p.z+Math.sin(e.ang+.5)*1500;ty=480;}
+    const want=headingOf(tx-e.x,tz-e.z),err=wrapPi(want-e.hd),turn=clamp(err,-.55*dt,.55*dt);e.hd+=e.breakT>0?0:turn;
+    e.roll+=(clamp(-err*1.4,-1.05,1.05)*(e.breakT>0?0:1)-e.roll)*Math.min(1,dt*2);
+    let vy=clamp((ty-e.y)*.45,-38,26);if(e.breakT>0)vy=24;
+    const floor=Math.max(T.height(e.x,e.z),0)+70;if(e.y<floor)vy=Math.max(vy,25);
+    e.y+=vy*dt;e.pitch=Math.atan2(vy,e.v);e.x+=Math.cos(e.hd)*e.v*dt;e.z-=Math.sin(e.hd)*e.v*dt;
+    if(attack){const D3=Math.hypot(dx,dz,(player.y||0)-e.y);
+     if(D3<260){e.breakT=5;}
+     else if(D3<1200&&Math.abs(err)<.14){e.fireT-=dt;if(e.fireT<=0){aiShoot(e.x+Math.cos(e.hd)*6,e.y,e.z-Math.sin(e.hd)*6,650,9,.45,0,.03);e.fireT=.09;}}}
+   }
+  }
+ }
+ // draw
+ for(const e of units){
+  if(!e.ai||e.dead)continue;
+  if(Math.hypot(e.x-cam.x,e.z-cam.z)>UNIT_DRAW_R[e.kind])continue;
+  if(e.kind===UNIT.TANKAI)emit(UNIT.TANKAI,e.x,e.y+.05,e.z,e.hd,e.pitch,0,0,1);
+  else if(e.kind===UNIT.PLANEAI)emit(UNIT.PLANEAI,e.x,e.y,e.z,e.hd,e.pitch,e.roll,e.phase,1);
+  else if(e.kind===UNIT.BOATAI){const rp=ridePose(e.x,e.z,e.hd,t,22);emit(UNIT.BOATAI,e.x,rp.y+.2,e.z,e.hd,rp.pitch+.04,rp.roll,e.phase,1);}
+  else emit(UNIT.SOLDIER,e.x,e.y,e.z,e.hd,0,e.walk||0,e.phase,1);
+ }
+}
+
+// ---------- base life: vehicles and troops going about their work inside every nearby harbour ----------
+// Looks only, placed from the clock (no state is kept, nothing here collides or can be shot). Each harbour gets a plan the first time its
+// buildings exist: lanes and points in the yard are tested against the harbour's own obstacles so nobody drives or marches through a wall.
+//  - yard traffic: trucks, jeeps and carriers circling the yard roads
+//  - shuttles: trucks running between the quay and the sheds, stopping at each end to load
+//  - a drill squad marching laps of the parade ground, a pair of guards walking the fence, sentries pacing at the gate
+//  - work details: soldiers walking from job to job across the yard and stopping to work
+const basePlans=new Map();
+function basePlan(p,S){
+ let P=basePlans.get(p.id);if(P)return P;
+ const ob=[];
+ for(let i=0;i<S.nObs;i++){const k=i*7,o=S.obs;if(o[k+3]<-1e8)continue;const dx=o[k]-p.x,dz=o[k+1]-p.z;ob.push([dx*p.ux+dz*p.uz,dx*p.vx+dz*p.vz,o[k+4],o[k+5]]);}
+ const W=(u,v)=>[p.x+p.ux*u+p.vx*v,p.z+p.uz*u+p.vz*v];
+ const clear=(u,v,r)=>{for(const b of ob)if(Math.abs(u-b[0])<b[2]+r&&Math.abs(v-b[1])<b[3]+r)return false;const w=W(u,v);return T.height(w[0],w[1])>2.4;};
+ const lineClear=(a,b,r)=>{const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5);for(let i=0;i<=n;i++){const f=i/n;if(!clear(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,r))return false;}return true;};
+ const loopClear=(pts,r)=>pts.every((q,i)=>lineClear(q,pts[(i+1)%pts.length],r));
+ const rect=(u0,u1,v0,v1)=>[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+ P={loops:[],shuttles:[],drill:null,patrol:null,points:[]};
+ for(const [u0,u1,v0,v1] of [[-300,-60,40,190],[-300,-60,-190,-40],[-320,-40,25,200],[-320,-40,-200,-25],[-250,-90,60,150],[-250,-90,-150,-60],[-200,-70,30,110],[-200,-70,-110,-30]]){
+  const L=rect(u0,u1,v0,v1);if(P.loops.length<2&&loopClear(L,4))P.loops.push(L);
+ }
+ for(const v of [-150,-95,-75,75,95,150,-130,130]){
+  for(const [u0,u1] of [[-15,-190],[-15,-140],[-15,-100]]){if(P.shuttles.length<3&&lineClear([u0,v],[u1,v],3.5)){P.shuttles.push([[u0,v],[u1,v]]);break;}}
+ }
+ for(const [u0,v0] of [[-150,40],[-150,-80],[-230,40],[-230,-80],[-110,40],[-280,-40]]){const L=rect(u0,u0+40,v0,v0+34);if(!P.drill&&loopClear(L,3))P.drill=L;}
+ for(const sg of [1,-1]){const L=[[-330,sg*204],[-30,sg*204]];if(!P.patrol&&lineClear(L[0],L[1],1.2))P.patrol=L;}
+ for(let u=-320;u<=-20;u+=25)for(let v=-195;v<=195;v+=25)if(Math.abs(v)>16&&clear(u,v,2.5))P.points.push([u,v]);
+ basePlans.set(p.id,P);return P;
+}
+// position along a polyline at distance d (closed loops wrap; open lines run there and back)
+function alongPath(pts,d,closed){
+ const segs=closed?pts.length:pts.length-1;let tot=0;const len=[];
+ for(let i=0;i<segs;i++){const a=pts[i],b=pts[(i+1)%pts.length];len.push(Math.hypot(b[0]-a[0],b[1]-a[1]));tot+=len[i];}
+ let back=false;
+ if(closed)d=((d%tot)+tot)%tot;else{d=((d%(2*tot))+2*tot)%(2*tot);if(d>tot){d=2*tot-d;back=true;}}
+ for(let i=0;i<segs;i++){
+  if(d<=len[i]||i===segs-1){const a=pts[i],b=pts[(i+1)%pts.length],f=Math.min(1,d/(len[i]||1));let du=(b[0]-a[0])/(len[i]||1),dv=(b[1]-a[1])/(len[i]||1);if(back){du=-du;dv=-dv;}return {u:a[0]+(b[0]-a[0])*f,v:a[1]+(b[1]-a[1])*f,du,dv,tot};}
+  d-=len[i];
+ }
+}
+function updateBaseLife(t){
+ if(!opts.life)return;
+ for(const p of portNear){
+  const D=Math.hypot(p.x-cam.x,p.z-cam.z);if(D>2200)continue;
+  const S=portStructs.get(p.id);if(!S)continue;
+  const P=basePlan(p,S),[ci,cj]=p.id.split('_').map(Number),R=k=>hsh(ci*17+k,cj*29,515);
+  const put=(kind,u,v,du,dv,walk,ph,off)=>{                       // u,v port-local; du,dv the direction of travel; off sideways in metres
+   const x=p.x+p.ux*u+p.vx*v+(off?(-p.ux*dv+p.vx*du)*off:0),z=p.z+p.uz*u+p.vz*v+(off?(-p.uz*dv+p.vz*du)*off:0);
+   const dx=p.ux*du+p.vx*dv,dz=p.uz*du+p.vz*dv,y=Math.max(T.height(x,z),0);
+   if(kind!==UNIT.SOLDIER&&Math.hypot(x-cam.x,z-cam.z)>UNIT_DRAW_R[kind])return;
+   if(kind!==UNIT.SOLDIER&&Math.hypot(x-cam.x,z-cam.z)<900&&typeof shellStructHit==='function'&&shellStructHit(x,y+2,z))return;   // v3.7 never drive through a building
+   if(kind===UNIT.SOLDIER&&Math.hypot(x-cam.x,z-cam.z)>UNIT_DRAW_R[UNIT.SOLDIER])return;
+   emit(kind,x,y+(kind===UNIT.SOLDIER?0:.08),z,headingOf(dx,dz),0,walk,ph,1);
+  };
+  // yard traffic
+  P.loops.forEach((L,li)=>{const n=2+(R(li)<.5?1:0),sp=6+R(li+3)*3;
+   for(let k=0;k<n;k++){const q=alongPath(L,t*sp+k*(70+R(k+9)*30)+R(li+7)*500,true);put([UNIT.TRUCK,UNIT.JEEP,UNIT.APC][(k+li)%3],q.u,q.v,q.du,q.dv,0,0,3);}});
+  // shuttles: run 10 s, stop 8 s to load at each end
+  P.shuttles.forEach((L,si)=>{const len=Math.hypot(L[1][0]-L[0][0],L[1][1]-L[0][1]),run=10,stop=8,cyc=2*(run+stop),c=((t+R(si+20)*cyc)%cyc);
+   let f,dir;if(c<stop){f=0;dir=1;}else if(c<stop+run){f=(c-stop)/run;dir=1;}else if(c<2*stop+run){f=1;dir=-1;}else{f=1-(c-2*stop-run)/run;dir=-1;}
+   const ss=f*f*(3-2*f),u=L[0][0]+(L[1][0]-L[0][0])*ss,v=L[0][1]+(L[1][1]-L[0][1])*ss,du=(L[1][0]-L[0][0])/len*dir,dv=(L[1][1]-L[0][1])/len*dir;
+   put(UNIT.TRUCK,u,v,du,dv,0,0,0);});
+  // parked vehicles in the motor pool sheds and tank revetments
+  if(S.parked)for(const [u,v,k] of S.parked){const x=p.x+p.ux*u+p.vx*v,z=p.z+p.uz*u+p.vz*v;if(Math.hypot(x-cam.x,z-cam.z)>(k===9?UNIT_DRAW_R[UNIT.TANKAI]:UNIT_DRAW_R[1]))continue;
+   emit(k===9?UNIT.TANKAI:k,x,Math.max(T.height(x,z),0)+.08,z,headingOf(p.ux,p.uz),0,0,k===9?portFaction(p).id+1:0,1);}
+  if(D>1300||isAlert(p.id))continue;                               // troops only matter up close; on alert they have stood to (see base defence)
+  // drill squad: three files of four marching laps
+  if(P.drill){const q=alongPath(P.drill,t*1.5+R(30)*100,true);
+   for(let r=0;r<4;r++)for(let f=0;f<3;f++){const qq=alongPath(P.drill,t*1.5+R(30)*100-r*1.8,true);put(UNIT.SOLDIER,qq.u,qq.v,qq.du,qq.dv,1,t*0+r*.6+f*.2,(f-1)*1.4);}}
+  // a pair of guards walking the fence line
+  if(P.patrol){const q=alongPath(P.patrol,t*1.3+R(40)*300,false);put(UNIT.SOLDIER,q.u,q.v,q.du,q.dv,1,1.1,-.7);put(UNIT.SOLDIER,q.u,q.v,q.du,q.dv,1,2.9,.7);}
+  // sentries pacing at the gate
+  for(const sg of [-1,1]){const c=(t*.9+sg*3)%16,f=c<8?c/8:2-c/8,v=sg*(20+f*7),dv=c<8?sg:-sg;put(UNIT.SOLDIER,-350,v,0,dv,1,sg+3,0);}
+  // work details: each worker walks to a new job every 30 s, takes ~15 s to get there, then works in place
+  const pts=P.points;
+  if(pts.length>4)for(let w=0;w<8;w++){
+   const per=30,ph=R(50+w)*per,slot=Math.floor((t+ph)/per),c=(t+ph)-slot*per,pick=s=>pts[Math.floor(hsh(ci*7+w,cj*13+s,616)*pts.length)];
+   const a=pick(slot),b=pick(slot+1),dist=Math.hypot(b[0]-a[0],b[1]-a[1]),walkT=Math.min(per-4,dist/1.5),f=Math.min(1,c/walkT),moving=c<walkT;
+   const du=(b[0]-a[0])/(dist||1),dv=(b[1]-a[1])/(dist||1);
+   put(UNIT.SOLDIER,a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,moving?du:Math.cos(w+slot),moving?dv:Math.sin(w+slot),moving?1:0,w*1.7,0);
+  }
+ }
+}
+
+// ---------- the war: territories you can see, border buoys, coastal batteries, harbour capture, the war map ----------
+// The sea is already split into faction territories (see "factions"). This section makes them visible and contestable:
+//  - a territory chip on the HUD and a banner whenever you cross a border; the minimap tints every territory in its owner's colour
+//  - lines of lit buoys mark the borders at sea, in the colour of the more dangerous side
+//  - the two coastal batteries of every harbour are real models now: they track you, recoil when they fire and lie wrecked when destroyed
+//  - a hostile harbour can be TAKEN: silence its four guns, drive off its tanks and gunboats, then hold the harbour for 30 s (ship or tank).
+//    The whole territory then flies Azure Compact colours, for good (saved in irontide.war; Settings can reset the map)
+//  - N opens the war map: every territory around you, who holds it, the harbours and what you have captured
+// Ambient life that belongs to the war (picket boats, air patrols) is at the end.
+const TERR_SUFFIX=['Reach','Straits','Sound','Banks','Shoals','Marches','Narrows','Approaches'];
+function terrName(s){return NAME_A[Math.floor(hsh(s.i,s.j,2051)*NAME_A.length)]+NAME_B[Math.floor(hsh(s.i,s.j,2052)*NAME_B.length)]+' '+TERR_SUFFIX[Math.floor(hsh(s.i,s.j,2053)*TERR_SUFFIX.length)];}
+const CAP_TIME=30;                                     // seconds of holding a silenced harbour to take it
+const capProg=new Map();                               // port id -> 0..1
+let warMapDirty=true;
+
+// ---- HUD pieces: territory chip, border banner, capture panel, war map overlay ----
+ui.insertAdjacentHTML('beforeend',`<div id="terr" class="panel"><i></i><b></b><span></span></div>
+<div id="banner"><small></small><b></b><span></span></div>
+<div id="cap" class="panel"><div id="cap-t"></div><div class="bar"><i id="cap-b"></i></div><div id="cap-s"></div></div>
+<div id="warmap"><div class="wbox panel"><div class="wh"><h2 class="t">WAR MAP</h2><span class="sub" id="wm-sub"></span><button class="btn sm" id="wm-x">CLOSE &nbsp;<span class="kbd">N</span></button></div>
+<div class="wbody"><canvas id="wm-c" width="420" height="420"></canvas><div id="wm-leg"></div></div></div></div>`);
+// the pause menu and the settings get their war entries
+$('p-set').insertAdjacentHTML('beforebegin','<button class="btn" id="p-war">WAR MAP</button>');
+$('p-war').onclick=()=>openWarMap(true);
+$('wm-x').onclick=()=>closeWarMap();
+$('warmap').addEventListener('click',e=>{if(e.target.id==='warmap')closeWarMap();});
+
+let terrNow=null,bannerT=0,warOpen=false,warFromPause=false;
+function showBanner(top,main,sub,col){
+ if(!opts.banners)return;
+ const b=$('banner');b.querySelector('small').textContent=top;b.querySelector('b').textContent=main;const sp=b.querySelector('span');sp.textContent=sub;sp.style.color=col||'';
+ b.classList.remove('show');void b.offsetWidth;b.classList.add('show');bannerT=4.2;
+}
+function updateTerrHud(dt){
+ const playing=game.state==='playing'||game.state==='docking'||game.state==='paused';
+ const el=$('terr');
+ if(!playing||!player){el.style.display='none';terrNow=null;return;}
+ const px=camMode==='ship'?player.x:cam.x,pz=camMode==='ship'?player.z:cam.z;
+ const s=facNearest(px,pz),k=terrKey(s),F=FACTIONS[facOfSeed(s)],rel=facRel(F);
+ el.style.display='flex';
+ if(k!==terrNow||el.dataset.f!==String(F.id)+rel){
+  const first=terrNow===null;terrNow=k;el.dataset.f=String(F.id)+rel;
+  el.querySelector('i').style.background=F.css;el.querySelector('b').textContent=terrName(s).toUpperCase();
+  el.querySelector('span').textContent=F.tag+' · '+(rel<0?'HOSTILE':rel>0?'FRIENDLY':'NEUTRAL')+(war.own[k]===0?' · CAPTURED':'');
+  el.querySelector('span').style.color=rel<0?'var(--bad)':rel>0?'var(--ok)':'var(--dim)';
+  if(!first&&game.state==='playing')showBanner('ENTERING',terrName(s).toUpperCase(),F.name.toUpperCase()+' · '+(rel<0?'HOSTILE WATERS - THEIR GUNS WILL FIRE':rel>0?'FRIENDLY WATERS':'NEUTRAL WATERS'),rel<0?'#ff7a68':F.css);
+ }
+ if(bannerT>0){bannerT-=dt;if(bannerT<=0)$('banner').classList.remove('show');}
+}
+
+// ---- capture ----
+function portDefenders(p){
+ const S=aiSpawned.get(p.id);if(!S)return 0;let n=0;
+ for(const e of S.list)if(!e.dead&&(e.kind===UNIT.TANKAI||e.kind===UNIT.BOATAI)&&facRel(FACTIONS[e.fid])<0&&Math.hypot(e.x-p.x,e.z-p.z)<1400)n++;
+ return n;
+}
+let capTick=0,capShown=null;
+function updateCapture(dt){
+ const el=$('cap');
+ capTick+=dt;if(capTick<.2)return;const step=capTick;capTick=0;
+ for(const [id,v] of capProg){if(!capShown||capShown.id!==id){const nv=v-step/(CAP_TIME*2);if(nv<=0)capProg.delete(id);else capProg.set(id,nv);}}
+ capShown=null;
+ if(game.state!=='playing'||!player||!VS||camMode!=='ship'||game.hull<=0){el.style.display='none';return;}
+ let p=null,bd=1e9;for(const q of portNear){const d=Math.hypot(q.x-player.x,q.z-player.z);if(d<bd){bd=d;p=q;}}
+ if(!p||bd>950||!hostilePort(p)){el.style.display='none';return;}
+ const F=portFaction(p),name=portName(p.id);el.style.display='block';el.style.borderColor=F.css;
+ const guns=fortsOf(p).filter(f=>!f.dead),bat=guns.filter(f=>f.name==='BATTERY').length,tow=guns.length-bat;
+ const t=$('cap-t'),sb=$('cap-s'),bar=$('cap-b');let v=capProg.get(p.id)||0;capShown={id:p.id};
+ if(VS.type==='plane'){t.innerHTML=`<b style="color:${F.css}">${name.toUpperCase()}</b> &middot; ${F.tag} base`;sb.textContent='Aircraft cannot hold ground - bring a ship or a tank to capture it';bar.style.width=v*100+'%';return;}
+ if(!ladCaptureOk()){t.innerHTML=`<b style="color:${F.css}">${name.toUpperCase()}</b> &middot; ${F.tag} base`;sb.textContent='Taking bases opens at Step 5 of the ladder (High Command)';bar.style.width='0%';return;}
+ if(guns.length){t.innerHTML=`TAKE <b style="color:${F.css}">${name.toUpperCase()}</b>`;sb.textContent='Silence the guns first: '+[bat?bat+' batter'+(bat>1?'ies':'y'):'',tow?tow+' tower'+(tow>1?'s':''):''].filter(Boolean).join(', ')+' left';bar.style.width=v*100+'%';bar.style.background='var(--dim)';return;}
+ const def=portDefenders(p);
+ if(def){v=Math.max(0,v-step/(CAP_TIME*3));capProg.set(p.id,v);t.innerHTML=`<b style="color:var(--bad)">CONTESTED</b> &middot; ${name.toUpperCase()}`;sb.textContent=def+' defender'+(def>1?'s':'')+' (tanks or gunboats) still in the base';bar.style.width=v*100+'%';bar.style.background='var(--bad)';return;}
+ if(bd>700){t.innerHTML=`TAKE <b style="color:${F.css}">${name.toUpperCase()}</b>`;sb.textContent='Guns silent - move into the base to raise our flag';bar.style.width=v*100+'%';bar.style.background='var(--warn)';return;}
+ v=Math.min(1,v+step/CAP_TIME);capProg.set(p.id,v);
+ t.innerHTML=`CAPTURING <b>${name.toUpperCase()}</b> &middot; ${Math.floor(v*100)}%`;sb.textContent='Hold the base - stay inside and stay alive';bar.style.width=v*100+'%';bar.style.background='var(--acc)';
+ if(v>=1){capProg.delete(p.id);captureTerritory(p);el.style.display='none';}
+}
+// drop the built harbour and town meshes in a territory so they are rebuilt (flags, apron marking) in the new owner's colours
+function rebuildTerritory(key){
+ for(const [k,S] of portStructs)if(terrKey(facNearest(S.ox,S.oz))===key){for(const b of S.bufs)gl.deleteBuffer(b);for(const v of S.vao)if(v)gl.deleteVertexArray(v);portStructs.delete(k);}
+ for(const t of townCache.values())if(t&&terrKey(facNearest(t.x,t.z))===key){t.fac=factionAt(t.x,t.z);const S=townStructs.get(t.id);if(S){for(const b of S.bufs)gl.deleteBuffer(b);for(const v of S.vao)if(v)gl.deleteVertexArray(v);townStructs.delete(t.id);}}
+ portScan=-999;mapLast.mode=-1;warMapDirty=true;terrNow=null;
+}
+function captureTerritory(p){
+ const s=facNearest(p.x,p.z),key=terrKey(s),from=facOfSeed(s),F0=FACTIONS[from];
+ war.own[key]=PF;war.caps++;war.log.push({t:Date.now(),port:portName(p.id),terr:terrName(s),from,to:PF});war.log=war.log.slice(-12);warSave();
+ facCache.clear();
+ // whatever the old owner still has around here changes sides or stands down
+ for(const e of units)if(e.fid===from&&terrKey(facNearest(e.x,e.z))===key){e.fid=PF;if(e.ai&&e.phase>0&&e.phase<5)e.phase=1;if(e.hp!==undefined)e.hp0=e.hp;}
+ rebuildTerritory(key);
+ ladEv('capture');mmoTre(500);mmoSetTerr(key,PF,'capture');award(600,'Captured '+portName(p.id),{rep:[[from,-60],...gladRep(from,20)]});
+ career.credits=(career.credits||0)+1500;careerDirty=true;
+ showBanner('TERRITORY CAPTURED',terrName(s).toUpperCase(),'NOW HELD BY THE '+FACTIONS[PF].name.toUpperCase()+' · +1500 CREDITS · +600 XP',FACTIONS[PF].css);
+ toast(portName(p.id)+' is ours. Its base is open to you: rearm, refuel, repair and bank salvage.',6500);
+ for(let i=0;i<14;i++)shellFx.push({kind:'puff',x:p.x+p.ux*(Math.random()*300-150)+p.vx*(Math.random()*400-200),y:20+Math.random()*60,z:p.z+p.uz*(Math.random()*300-150)+p.vz*(Math.random()*400-200),age:-i*.18,life:1.6,size:10+Math.random()*12});
+ saveGame();
+}
+function resetWar(){
+ const keys=Object.keys(war.own);war.own={};war.caps=0;war.lost=0;war.log=[];warSave();facCache.clear();
+ for(const k of keys)rebuildTerritory(k);
+ warMapDirty=true;mapLast.mode=-1;terrNow=null;
+}
+
+// ---- the war map ----
+let wmBase=null,wmAt={x:1e9,z:1e9};
+const WM_SPAN=64000,WM_N=200;
+function openWarMap(fromPause){
+ warOpen=true;warFromPause=!!fromPause;$('warmap').classList.add('on');$('warmap').classList.toggle('modal',!!fromPause);drawWarMap();
+}
+function closeWarMap(){warOpen=false;$('warmap').classList.remove('on');}
+function drawWarMap(){
+ const c=$('wm-c'),g=c.getContext('2d'),W=c.width;
+ const cx0=player&&camMode==='ship'?player.x:cam.x,cz0=player&&camMode==='ship'?player.z:cam.z;
+ if(warMapDirty||!wmBase||Math.hypot(cx0-wmAt.x,cz0-wmAt.z)>WM_SPAN*.08){
+  warMapDirty=false;wmAt={x:cx0,z:cz0};
+  const n=WM_N,img=new ImageData(n,n),fac=new Int8Array(n*n);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const x=wmAt.x+(i/n-.5)*WM_SPAN,z=wmAt.z+(j/n-.5)*WM_SPAN,h=T.height(x,z),f=facOfSeed(facNearest(x,z)),o=(j*n+i)*4;fac[j*n+i]=f;
+   const fc=FACTIONS[f].col,land=h>0,k=land?.22:.42;
+   let r=land?(h<5?186:lerp(84,128,Math.min(1,h/700))):18,gg=land?(h<5?172:lerp(112,104,Math.min(1,h/700))):34,b=land?(h<5?132:lerp(62,74,Math.min(1,h/700))):52;
+   img.data[o]=lerp(r,fc[0]*255,k);img.data[o+1]=lerp(gg,fc[1]*255,k);img.data[o+2]=lerp(b,fc[2]*255,k);img.data[o+3]=255;
+  }
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const f=fac[j*n+i];if((i+1<n&&fac[j*n+i+1]!==f)||(j+1<n&&fac[(j+1)*n+i]!==f)){const o=(j*n+i)*4,fc=FACTIONS[f].col;img.data[o]=fc[0]*255*.6+90;img.data[o+1]=fc[1]*255*.6+90;img.data[o+2]=fc[2]*255*.6+90;}}
+  const off=document.createElement('canvas');off.width=n;off.height=n;off.getContext('2d').putImageData(img,0,0);wmBase=off;
+ }
+ g.imageSmoothingEnabled=true;g.drawImage(wmBase,0,0,W,W);
+ const toPx=(x,z)=>[((x-wmAt.x)/WM_SPAN+.5)*W,((z-wmAt.z)/WM_SPAN+.5)*W],half=WM_SPAN/2;
+ // territory names, captured stars
+ g.textAlign='center';g.font='600 9px Segoe UI, Arial, sans-serif';
+ const ci0=Math.floor((wmAt.x-half)/FAC_CELL)-1,ci1=Math.floor((wmAt.x+half)/FAC_CELL)+1,cj0=Math.floor((wmAt.z-half)/FAC_CELL)-1,cj1=Math.floor((wmAt.z+half)/FAC_CELL)+1;
+ const count=[0,0,0,0];
+ for(let j=cj0;j<=cj1;j++)for(let i=ci0;i<=ci1;i++){
+  const sd=facSeed(i,j),[px,py]=toPx(sd.x,sd.z);if(px<8||py<8||px>W-8||py>W-8)continue;
+  const f=facOfSeed(sd);count[f]++;
+  g.fillStyle='rgba(0,0,0,.55)';g.fillText(terrName(sd).toUpperCase(),px+1,py+1);g.fillStyle='rgba(240,246,250,.92)';g.fillText(terrName(sd).toUpperCase(),px,py);
+  if(war.own[terrKey(sd)]===PF){g.fillStyle=FACTIONS[PF].css;g.font='700 12px Segoe UI, Arial, sans-serif';g.fillText('★',px,py-10);g.font='600 9px Segoe UI, Arial, sans-serif';}
+ }
+ // harbours
+ for(const p of T.portsIn(wmAt.x-half,wmAt.z-half,wmAt.x+half,wmAt.z+half)){
+  const [px,py]=toPx(p.x,p.z),F=portFaction(p),r=facRel(F);
+  g.fillStyle=F.css;g.strokeStyle='#081018';g.lineWidth=1.5;
+  g.beginPath();if(r<0){g.moveTo(px,py-4.5);g.lineTo(px+4.5,py);g.lineTo(px,py+4.5);g.lineTo(px-4.5,py);g.closePath();}else g.rect(px-3.5,py-3.5,7,7);g.fill();g.stroke();
+ }
+ // battles being fought right now
+ for(const b of (typeof battles!=='undefined'?battles:[])){const [px,py]=toPx(b.x,b.z);if(px<0||py<0||px>W||py>W)continue;
+  const pul=.6+.4*Math.sin(performance.now()/180);g.strokeStyle=`rgba(255,90,60,${pul})`;g.lineWidth=2;g.beginPath();g.arc(px,py,9,0,6.283);g.stroke();
+  g.fillStyle='#ffd0c0';g.font='700 13px Segoe UI, Arial, sans-serif';g.textAlign='center';g.fillText('⚔',px,py+5);g.font='600 9px Segoe UI, Arial, sans-serif';}
+ drawFrontLines(g,toPx,W,false);mmoWarMap(g,toPx,W);cwWarMap(g,toPx,W);
+ // you
+ if(player){const [px,py]=toPx(camMode==='ship'?player.x:cam.x,camMode==='ship'?player.z:cam.z),h=camMode==='ship'?player.hd:Math.atan2(-Math.cos(cam.yaw),-Math.sin(cam.yaw));
+  const fx=Math.cos(h),fz=-Math.sin(h);g.fillStyle='#5dff4a';g.strokeStyle='#000';g.lineWidth=1.5;
+  g.beginPath();g.moveTo(px+fx*9,py+fz*9);g.lineTo(px-fz*5-fx*5,py+fx*5-fz*5);g.lineTo(px+fz*5-fx*5,py-fx*5-fz*5);g.closePath();g.fill();g.stroke();}
+ // scale bar
+ g.fillStyle='rgba(240,246,250,.9)';g.fillRect(12,W-16,W*10000/WM_SPAN,3);g.textAlign='left';g.fillText('10 km',12,W-22);
+ // legend
+ let h='';
+ for(const F of FACTIONS){const r=facRel(F);h+=`<div class="wl"><i style="background:${F.css}"></i><b>${F.name}</b><span>${count[F.id]} on this map &middot; <em style="color:${r<0?'var(--bad)':r>0?'var(--ok)':'var(--dim)'}">${r<0?'hostile':r>0?'friendly':'neutral'}</em></span></div>`;}
+ if(typeof battles!=='undefined'&&battles.length){h+=`<div class="wsep"></div><div class="sub" style="margin:0 0 6px">BATTLES NOW</div>`;for(const b of battles)h+=`<p class="wlog">⚔ ${b.name}: <span style="color:${FACTIONS[b.att].css}">${FACTIONS[b.att].tag}</span> vs <span style="color:${FACTIONS[b.def].css}">${FACTIONS[b.def].tag}</span> &middot; ${(Math.hypot(b.x-(player?player.x:cam.x),b.z-(player?player.z:cam.z))/1000).toFixed(1)} km</p>`;}
+ h+=`<div class="wsep"></div><div class="sub" style="margin:0 0 6px">YOUR WAR</div><p>Territories captured: <b>${war.caps}</b>${war.lost?' &middot; lost: <b>'+war.lost+'</b>':''}</p>`;
+ for(const L of war.log.slice(-6).reverse())h+=L.port==='battle'?`<p class="wlog">${L.to===PF?'★':'✕'} ${L.terr}: <span style="color:${FACTIONS[L.to].css}">${FACTIONS[L.to].tag}</span> took it from <span style="color:${FACTIONS[L.from].css}">${FACTIONS[L.from].tag}</span></p>`:`<p class="wlog">★ ${L.terr} &middot; ${L.port} <span style="color:${FACTIONS[L.from].css}">(from ${FACTIONS[L.from].tag})</span></p>`;
+ h+=`<div class="wsep"></div><p class="wkey"><i class="sq"></i> base you can use &nbsp; <i class="dm"></i> hostile base</p><p class="wkey">To take a hostile base: destroy its two coastal batteries and two gate towers, sink or knock out its gunboats and tanks, then hold the base for ${CAP_TIME} s in a ship or a tank.</p>`;
+ {const near=frontLines().filter(F=>sameBloc(F.fa,PF)||sameBloc(F.fb,PF)).map(F=>{const p=war.fp[F.key]||0,us=sameBloc(F.fa,PF)?1:-1;return {F,v:p*us};}).sort((A,B)=>Math.abs(B.v)-Math.abs(A.v)).slice(0,5);
+  if(near.length){h+=`<div class="wsep"></div><div class="sub" style="margin:0 0 6px">YOUR FRONTS</div>`;
+   for(const {F,v} of near)h+=`<p class="wlog">${v>8?'<b style="color:var(--ok)">▲ PUSHING</b>':v<-8?'<b style="color:var(--bad)">▼ FALLING BACK</b>':'<b style="color:var(--dim)">■ HOLDING</b>'} ${Math.round(Math.abs(v))}% &middot; ${F.name}</p>`;
+   h+=`<p class="wkey">Arrows show which way each line is moving. Fight near a front to push it for your side; at 100% the territory falls. Burn enemy supply convoys to starve their whole front; a ⚠ CUT OFF pocket fights at a third of its strength.</p>`;}}
+ h+=cwLegend();h+=mmoLegend();
+ $('wm-leg').innerHTML=h;
+ const here=player?facNearest(camMode==='ship'?player.x:cam.x,camMode==='ship'?player.z:cam.z):null;
+ $('wm-sub').textContent=here?'You are in '+terrName(here)+' ('+FACTIONS[facOfSeed(here)].tag+')':'';
+}
+addEventListener('keydown',e=>{
+ if(e.code==='KeyN'&&(game.state==='playing'||game.state==='paused')){if(warOpen)closeWarMap();else openWarMap(game.state==='paused');}
+ if(e.code==='Escape'&&warOpen&&warFromPause)closeWarMap();
+});
+
+// ---- coastal batteries: base, turret and twin guns as three unit kinds, so each battery can turn and elevate on its own ----
+UNIT.BATT=unitList.length;UNIT.BATT_TUR=UNIT.BATT+1;UNIT.BATT_GUN=UNIT.BATT+2;UNIT.BUOY=UNIT.BATT+3;UNIT.TORP=UNIT.BATT+4;
+unitList.push([],[],[],[],[]);UNIT_DRAW_R.push(3400,3400,3400,2600,2500);
+(function(){
+ const con=[.60,.60,.57],con2=[.50,.51,.49],sand=[.62,.55,.40],steel=[.33,.36,.35],dk=[.16,.17,.18],olive=[.36,.39,.30];
+ // base: an octagonal concrete emplacement with a parapet, a sandbag ring, a ready-ammunition bunker at the back and a rangefinder post
+ const B=mesh();
+ prism(B,octo(0,0,17,17,4.6),0,3.2,con,0,.93);                             // battered outer wall
+ prism(B,octo(0,0,16,16,4.3),3.2,3.55,con2,0,.98);                         // parapet cap
+ prism(B,octo(0,0,11.5,11.5,3.2),3.2,3.42,dk,0,1);                         // the turret well (dark ring the turret sits in)
+ // turn everything built since vertex v0 about the vertical axis by a and move it by (ox,oz)
+ const spin=(M,v0,a,ox,oz)=>{const c=Math.cos(a),s=Math.sin(a);for(let v=v0;v<M.P.length;v+=3){const x=M.P[v],z=M.P[v+2],nx=M.N[v],nz=M.N[v+2];M.P[v]=c*x-s*z+ox;M.P[v+2]=s*x+c*z+oz;M.N[v]=c*nx-s*nz;M.N[v+2]=s*nx+c*nz;}};
+ for(let i=0;i<22;i++){const a=(i+.5)/22*6.2832;if(Math.cos(a)>.88)continue;          // sandbags two high round the rim, left open towards the front (+x)
+  for(let k=0;k<2;k++){const v0=B.P.length;box(B,0,3.55+k*.42,0,.62,.42,1.5,k?[.58,.51,.37]:sand);spin(B,v0,a+(k?.07:0),Math.cos(a)*7.25,Math.sin(a)*7.25);}
+ }
+ box(B,-10.4,0,0,4.2,2.6,6.5,con2);box(B,-10.4,2.6,0,4.6,.35,7,con);       // ammunition bunker
+ box(B,-12.55,0,0,.1,2,1.4,dk);for(const z of [-2.2,2.2])box(B,-12.55,1.3,z,.1,.5,1,dk);   // steel door and vents
+ box(B,-6.3,3.55,-6.3,.35,2.6,.35,steel);box(B,-6.3,6.1,-6.3,.6,.6,2.6,steel);for(const z of [-7.6,-5])cylX(B,-6.6,6.4,z,.6,.32,8,dk);   // rangefinder
+ for(let k=0;k<4;k++)box(B,-1.5-k*.9,0,8.35+k*.2,.8,.7*(4-k),1.2,con2);      // steps up the side
+ // turret: a sloped armoured gunhouse with a long rear bustle, faction band, commander's cupola and periscopes
+ const R=mesh();
+ cylY(R,0,0,0,5.1,.6,24,steel,0,5.0);                                       // traverse ring
+ prism(R,[[-5.6,-3.6],[2.2,-4.1],[4.6,-2.6],[4.9,0],[4.6,2.6],[2.2,4.1],[-5.6,3.6],[-6.4,0]],.6,3.9,olive,0,.84);
+ prism(R,[[-5.6,-3.0],[2.0,-3.4],[4.0,-2.2],[4.2,0],[4.0,2.2],[2.0,3.4],[-5.6,3.0],[-6.1,0]],3.9,4.05,olive,0,.97);
+ for(const z of [-1,1])box(R,-1.2,1.3,z*3.86,7.6,.55,.08,[.5,.5,.5],5);      // faction band
+ cylY(R,-2.6,4.05,1.4,.85,.9,14,olive,0,.75);box(R,-2.6,4.95,1.4,.6,.12,.6,dk);            // cupola
+ for(const z of [-1.6,-.4])box(R,1.8,4.05,z,.35,.4,.25,dk);                  // periscopes
+ box(R,-6.15,1.2,0,.12,1.3,2.4,dk);for(let k=-1;k<=1;k++)box(R,-4.8,4.05,k*1.3,.8,.12,.5,dk);   // rear hatch and vents
+ box(R,3.8,1.2,0,1.6,1.9,4.4,steel);                                        // gun shield / mantlet face
+ // guns: two long barrels from the trunnions (the mesh origin), with sleeves, bore evacuators and muzzle brakes
+ const G=mesh();
+ box(G,.4,-1.05,0,2.0,2.1,4.0,steel);                                        // mantlet
+ for(const z of [-1.25,1.25]){
+  cyl(G,[0,0,z],[3.4,0,z],.46,.42,12,dk);cyl(G,[3.4,0,z],[13.2,0,z],.30,.24,12,steel);
+  cyl(G,[7.2,0,z],[8.4,0,z],.34,.34,12,steel);cyl(G,[13.2,0,z],[14.2,0,z],.34,.34,10,dk);
+ }
+ // a border buoy: float in the faction colour with a white band, a lattice tower, a flashing light and a cross topmark
+ const Y=mesh();
+ cylY(Y,0,-1.4,0,1.15,1.6,16,[.6,.6,.6],5,1.25);cylY(Y,0,.2,0,1.25,.35,16,[.92,.92,.9]);cylY(Y,0,.55,0,1.25,.25,16,[.6,.6,.6],5,1.05);
+ cylY(Y,0,-1.9,0,.25,.6,8,dk);                                               // counterweight
+ for(let k=0;k<3;k++){const a=k/3*6.2832;cyl(Y,[Math.cos(a)*.9,.8,Math.sin(a)*.9],[Math.cos(a)*.18,4.0,Math.sin(a)*.18],.06,.05,5,[.6,.6,.6],5);}
+ for(const y of [1.9,3.0])cylY(Y,0,y,0,.62-(y-1.9)*.3,.07,12,[.6,.6,.6],5);
+ cylY(Y,0,4.0,0,.22,.1,10,dk);cylY(Y,0,4.1,0,.14,.32,10,[1,.9,.55],7);cylY(Y,0,4.42,0,.2,.06,10,dk);
+ box(Y,0,4.6,0,.08,.9,.08,dk);box(Y,0,5.05,0,.7,.14,.12,[.6,.6,.6],5);box(Y,0,4.82,0,.12,.7,.7,[.6,.6,.6],5);   // cross topmark
+ for(const M of [B,R,G,Y,TORP_MESH])addUnitKind(M);
+})();
+const battVis=new Map();                                    // per battery: aim heading, gun elevation, recoil
+function battPose(key,want,el,dt,rate){
+ let v=battVis.get(key);if(!v){v={aim:want,el:0,rec:0};battVis.set(key,v);}
+ v.aim+=clamp(wrapPi(want-v.aim),-rate*dt,rate*dt);v.el+=clamp(el-v.el,-.15*dt,.15*dt);v.rec=Math.max(0,v.rec-dt*1.6);
+ return v;
+}
+function emitBatteries(t,dt){
+ for(const p of portNear){
+  if(Math.hypot(p.x-cam.x,p.z-cam.z)>UNIT_DRAW_R[UNIT.BATT]+400)continue;
+  const sea=headingOf(p.ux,p.uz),hostile=hostilePort(p);
+  for(const sg of [-1,1]){
+   const u=290,v=sg*168,x=p.x+p.ux*u+p.vx*v,z=p.z+p.uz*u+p.vz*v,y=4.2,key=p.id+':'+(sg<0?0:1);
+   const f=hostile?forts.get(key):null,dead=f&&f.dead;
+   let want=sea+sg*.35+.45*Math.sin(t*.07+sg*1.7+hsh(p.x|0,p.z|0,7)*6),el=.05,rate=.12;
+   if(f&&!dead&&player&&game.state==='playing'){const dx=player.x-x,dz=player.z-z,R=Math.hypot(dx,dz);if(R<f.range*1.35){want=headingOf(dx,dz);el=clamp(ballistic(320,R,(player.y||0)-y-6)||.05,.02,.5);rate=.45;}}
+   const V=battPose(key,want,el,dt,rate);if(f&&f.fired){V.rec=1;f.fired=false;}
+   const fid=portFaction(p).id+1,c=Math.cos(V.aim),s=-Math.sin(V.aim);
+   emit(UNIT.BATT,x,y,z,sea,0,0,fid,1);
+   if(dead){emit(UNIT.BATT_TUR,x,y+2.6,z,V.aim,.16,.22,fid,1);emit(UNIT.BATT_GUN,x+c*2.2,y+5.3,z+s*2.2,V.aim+.08,-.2,.25,fid,1);}
+   else{const rb=V.rec*V.rec*1.3;emit(UNIT.BATT_TUR,x,y+3.4,z,V.aim,0,0,fid,1);emit(UNIT.BATT_GUN,x+c*(2.6-rb),y+5.9,z+s*(2.6-rb),V.aim,V.el,0,fid,1);}
+  }
+ }
+}
+
+// ---- border buoys: wherever two territories meet at sea near you, a line of lit buoys marks the border ----
+let buoyList=[],buoyAt={x:1e9,z:1e9,k:''};
+function scanBuoys(cx,cz){
+ buoyList=[];const S=340,N=16,ox=Math.round(cx/S),oz=Math.round(cz/S);
+ const fAt=(i,j)=>facOfSeed(facNearest(i*S,j*S));
+ for(let j=oz-N;j<=oz+N;j++)for(let i=ox-N;i<=ox+N;i++){
+  const a=fAt(i,j);
+  for(const [di,dj] of [[1,0],[0,1]]){
+   const b=fAt(i+di,j+dj);if(a===b)continue;
+   const x=(i+di*.5)*S,z=(j+dj*.5)*S;if(T.height(x,z)>-9)continue;
+   const fa=FACTIONS[a],fb=FACTIONS[b],f=facRel(fa)<=facRel(fb)?fa:fb;
+   buoyList.push({x,z,f:f.id,ph:(f.id+1)+.05+.4*hsh(i,j,77)});
+  }
+ }
+}
+function emitBuoys(t){
+ if(!opts.buoys)return;
+ const k=Object.keys(war.own).length+':'+war.caps;
+ if(Math.hypot(cam.x-buoyAt.x,cam.z-buoyAt.z)>900||buoyAt.k!==k){buoyAt={x:cam.x,z:cam.z,k};scanBuoys(cam.x,cam.z);}
+ for(const b of buoyList){
+  if(Math.hypot(b.x-cam.x,b.z-cam.z)>UNIT_DRAW_R[UNIT.BUOY])continue;
+  const y=waveH(b.x,b.z,t),ph=b.ph;
+  emit(UNIT.BUOY,b.x,y,b.z,ph*3,.08*Math.sin(t*1.1+ph*5),.1*Math.sin(t*.9+ph*3),ph,1);
+ }
+}
+
+// ---- war life: picket gunboats circling off friendly and neutral harbours, and patrol flights over their territory ----
+// Looks only, placed from the clock like the rest of the ambient life: nothing here shoots or can be shot.
+const picketLoops=new Map();
+function picketsOf(p){
+ let L=picketLoops.get(p.id);if(L)return L;L=[];
+ const [ci,cj]=p.id.split('_').map(Number);
+ for(let i=0;i<2;i++){
+  const r=k=>hsh(ci*41+i,cj*67+k,733);
+  const u=1500+r(1)*700,v=(r(2)-.5)*1600,R=380+r(3)*260,cx=p.x+p.ux*u+p.vx*v,cz=p.z+p.uz*u+p.vz*v;
+  let ok=true;for(let a=0;a<6.28&&ok;a+=.523)if(T.height(cx+Math.cos(a)*R,cz+Math.sin(a)*R)>-8)ok=false;
+  if(ok)L.push({cx,cz,R,w:(10+r(4)*5)/R*(r(5)<.5?1:-1),a0:r(6)*6.28,wk:0});
+ }
+ picketLoops.set(p.id,L);return L;
+}
+function updateWarLife(t,dt){
+ if(!opts.life)return;
+ for(const p of portNear){
+  if(hostilePort(p)||Math.hypot(p.x-cam.x,p.z-cam.z)>UNIT_DRAW_R[UNIT.BOATAI]+2200)continue;
+  const fid=portFaction(p).id+1;
+  for(const B of picketsOf(p)){
+   const a=B.a0+t*B.w,x=B.cx+Math.cos(a)*B.R,z=B.cz+Math.sin(a)*B.R,hd=headingOf(-Math.sin(a)*B.w,Math.cos(a)*B.w),rp=ridePose(x,z,hd,t,22);
+   emit(UNIT.BOATAI,x,rp.y+.25,z,hd,rp.pitch+.05,rp.roll-.06*Math.sign(B.w),fid,1);
+   B.wk-=dt;if(B.wk<=0&&Math.hypot(x-cam.x,z-cam.z)<1800){B.wk=.35;foamTrail.push({x:x-Math.cos(hd)*10,z:z+Math.sin(hd)*10,age:0,life:5,a:.65,r0:2.4,r1:8});}
+  }
+ }
+ // a flight of three on a wide racetrack over each nearby friendly or neutral territory
+ const here=facNearest(cam.x,cam.z);
+ for(let j=here.j-1;j<=here.j+1;j++)for(let i=here.i-1;i<=here.i+1;i++){
+  const sd=facSeed(i,j),F=FACTIONS[facOfSeed(sd)];if(facRel(F)<0)continue;
+  const R=3200,w=95/R*(hsh(i,j,61)<.5?1:-1),a=hsh(i,j,62)*6.28+t*w,y=850+hsh(i,j,63)*500;
+  const x0=sd.x+Math.cos(a)*R,z0=sd.z+Math.sin(a)*R;if(Math.hypot(x0-cam.x,z0-cam.z)>UNIT_DRAW_R[UNIT.PLANEAI])continue;
+  const tx=-Math.sin(a)*Math.sign(w),tz=Math.cos(a)*Math.sign(w),hd=headingOf(tx,tz),bank=-.42*Math.sign(w);
+  for(let k=0;k<3;k++){const back=k?28:0,side=k===1?-24:k===2?24:0;
+   emit(UNIT.PLANEAI,x0-tx*back-tz*side,y+(k?-6:0)+2*Math.sin(t*.7+k),z0-tz*back+tx*side,hd,.02,bank,F.id+1,1);}
+ }
+}
+function updateWar(t,dt){
+ emitBatteries(t,dt);emitBuoys(t);updateWarLife(t,dt);
+ updateTerrHud(dt);updateCapture(dt);
+ if(warOpen){if((game.state!=='playing'&&game.state!=='paused')||(warFromPause&&game.state==='playing')||(!warFromPause&&game.state==='paused'))closeWarMap();else if(frameNo%30===0)drawWarMap();}
+}
+window.__war={war,captureTerritory,resetWar,terrName,openWarMap,closeWarMap,capProg,buoys:()=>buoyList,portDefenders,battVis};
+

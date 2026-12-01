@@ -1,0 +1,439 @@
+// ---------- mesh kit: vertex-colour meshes built from boxes, wedges, cylinders and lofted surfaces (shared by the units and the garage) ----------
+// A mesh is {P: positions, N: normals, C: rgb + part id, G: moving-part group per vertex, parts: the moving parts}. Models face +x with y up and z to starboard.
+// Moving parts: everything built inside part(M,def,build) belongs to one group that the unit shader can turn, slide or shrink about def.pivot
+// (kinds: turret, barrel, flash, wheel, prop, gear, radar, blink, ab - see 07_vparts.js). Group 0 is the rigid hull.
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=v=>{const l=Math.hypot(v[0],v[1],v[2]);return l<1e-9?[0,1,0]:[v[0]/l,v[1]/l,v[2]/l];};
+const mesh=()=>({P:[],N:[],C:[],G:[],grp:0,parts:[]});
+const vert=(M,p,n,c,part)=>{M.P.push(p[0],p[1],p[2]);M.N.push(n[0],n[1],n[2]);M.C.push(c[0],c[1],c[2],part);M.G.push(M.grp);};
+const tri=(M,a,b,c,col,part,flip)=>{const n=unit(cross3(sub(b,a),sub(c,a)));const m=flip?[-n[0],-n[1],-n[2]]:n;vert(M,a,m,col,part);vert(M,b,m,col,part);vert(M,c,m,col,part);};
+const quad=(M,a,b,c,d,col,part)=>{tri(M,a,b,c,col,part);tri(M,a,c,d,col,part);};
+// axis aligned box centred at (cx,?,cz) from y0 up: sizes along x, y, z
+function box(M,cx,y0,cz,sx,sy,sz,col,part=0){
+ // v3.4: every box has its edges chamfered - a narrow strip along each edge whose normal sits between its two faces, and a small corner
+ // facet - so the light runs round the edges like rounded steel instead of stopping at a knife edge. Tiny boxes stay plain.
+ const mn=Math.min(sx,sy,sz),b=Math.min(mn*.14,.45);
+ if(!(b>.035)||BEVEL_OFF){
+  const x0=cx-sx/2,x1=cx+sx/2,z0=cz-sz/2,z1=cz+sz/2,y1=y0+sy;
+  quad(M,[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],col,part);
+  quad(M,[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],col,part);
+  quad(M,[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],col,part);
+  quad(M,[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],col,part);
+  quad(M,[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],col,part);
+  quad(M,[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],col,part);
+  return;
+ }
+ const hx=sx/2,hy=sy/2,hz=sz/2,cy=y0+hy,ix=hx-b,iy=hy-b,iz=hz-b;
+ // a point on the box from signs: s = -1, 0 (inset) or +1 on each axis, with which axes sit on the outer face
+ const P=(a,bq,c)=>[cx+a,cy+bq,cz+c];
+ const N=(a,bq,c)=>unit([a,bq,c]);
+ const face=(n,pts)=>{vert(M,pts[0],n,col,part);vert(M,pts[1],n,col,part);vert(M,pts[2],n,col,part);vert(M,pts[0],n,col,part);vert(M,pts[2],n,col,part);vert(M,pts[3],n,col,part);};
+ // the six inset faces
+ face([0,0,1],[P(-ix,-iy,hz),P(ix,-iy,hz),P(ix,iy,hz),P(-ix,iy,hz)]);
+ face([0,0,-1],[P(ix,-iy,-hz),P(-ix,-iy,-hz),P(-ix,iy,-hz),P(ix,iy,-hz)]);
+ face([1,0,0],[P(hx,-iy,iz),P(hx,-iy,-iz),P(hx,iy,-iz),P(hx,iy,iz)]);
+ face([-1,0,0],[P(-hx,-iy,-iz),P(-hx,-iy,iz),P(-hx,iy,iz),P(-hx,iy,-iz)]);
+ face([0,1,0],[P(-ix,hy,iz),P(ix,hy,iz),P(ix,hy,-iz),P(-ix,hy,-iz)]);
+ face([0,-1,0],[P(-ix,-hy,-iz),P(ix,-hy,-iz),P(ix,-hy,iz),P(-ix,-hy,iz)]);
+ // twelve edge strips
+ for(const a of [-1,1])for(const c of [-1,1]){            // vertical edges (x,z corners)
+  const n=N(a,0,c),p=[P(a*hx,-iy,c*iz),P(a*ix,-iy,c*hz),P(a*ix,iy,c*hz),P(a*hx,iy,c*iz)];
+  if(a*c>0)face(n,[p[1],p[0],p[3],p[2]]);else face(n,p);
+ }
+ for(const a of [-1,1])for(const bb of [-1,1]){           // edges along z
+  const n=N(a,bb,0),p=[P(a*hx,bb*iy,-iz),P(a*ix,bb*hy,-iz),P(a*ix,bb*hy,iz),P(a*hx,bb*iy,iz)];
+  if(a*bb>0)face(n,p);else face(n,[p[1],p[0],p[3],p[2]]);
+ }
+ for(const bb of [-1,1])for(const c of [-1,1]){           // edges along x
+  const n=N(0,bb,c),p=[P(-ix,bb*iy,c*hz),P(-ix,bb*hy,c*iz),P(ix,bb*hy,c*iz),P(ix,bb*iy,c*hz)];
+  if(bb*c>0)face(n,[p[1],p[0],p[3],p[2]]);else face(n,p);
+ }
+ // eight corner facets
+ for(const a of [-1,1])for(const bb of [-1,1])for(const c of [-1,1]){
+  const n=N(a,bb,c),p0=P(a*hx,bb*iy,c*iz),p1=P(a*ix,bb*hy,c*iz),p2=P(a*ix,bb*iy,c*hz);
+  if(a*bb*c>0){vert(M,p0,n,col,part);vert(M,p1,n,col,part);vert(M,p2,n,col,part);}else{vert(M,p0,n,col,part);vert(M,p2,n,col,part);vert(M,p1,n,col,part);}
+ }
+}
+var BEVEL_OFF=false;
+// a slanted box: bottom rectangle at y0, top rectangle at y1 shifted forward (+x) by `lean`
+function wedge(M,cx,y0,cz,sx,sy,sz,lean,col,part=0){
+ const x0=cx-sx/2,x1=cx+sx/2,z0=cz-sz/2,z1=cz+sz/2,y1=y0+sy;
+ quad(M,[x0,y0,z1],[x1,y0,z1],[x1+lean,y1,z1],[x0+lean,y1,z1],col,part);
+ quad(M,[x1,y0,z0],[x0,y0,z0],[x0+lean,y1,z0],[x1+lean,y1,z0],col,part);
+ quad(M,[x1,y0,z1],[x1,y0,z0],[x1+lean,y1,z0],[x1+lean,y1,z1],col,part);
+ quad(M,[x0,y0,z0],[x0,y0,z1],[x0+lean,y1,z1],[x0+lean,y1,z0],col,part);
+ quad(M,[x0+lean,y1,z1],[x1+lean,y1,z1],[x1+lean,y1,z0],[x0+lean,y1,z0],col,part);
+}
+// a (possibly tapered) cylinder between two points, smooth sides, flat caps
+function cyl(M,a,b,r0,r1,seg,col,part=0,caps=true){
+ if(seg>=6)seg=Math.min(24,Math.max(seg,Math.round(seg*1.5),12));        // v3.4: rounder barrels, turrets and funnels
+ const ax=unit(sub(b,a)),h=Math.abs(ax[1])>.9?[1,0,0]:[0,1,0],u=unit(cross3(ax,h)),v=cross3(ax,u);
+ const ring=(c,r,k)=>{const t=k/seg*6.2832,cs=Math.cos(t),sn=Math.sin(t);return [c[0]+(u[0]*cs+v[0]*sn)*r,c[1]+(u[1]*cs+v[1]*sn)*r,c[2]+(u[2]*cs+v[2]*sn)*r];};
+ const nrm=k=>{const t=k/seg*6.2832,cs=Math.cos(t),sn=Math.sin(t);return unit([u[0]*cs+v[0]*sn,u[1]*cs+v[1]*sn,u[2]*cs+v[2]*sn]);};
+ for(let k=0;k<seg;k++){
+  const p0=ring(a,r0,k),p1=ring(a,r0,k+1),q0=ring(b,r1,k),q1=ring(b,r1,k+1),n0=nrm(k),n1=nrm(k+1);
+  vert(M,p0,n0,col,part);vert(M,p1,n1,col,part);vert(M,q1,n1,col,part);vert(M,p0,n0,col,part);vert(M,q1,n1,col,part);vert(M,q0,n0,col,part);
+  if(caps){
+   if(r1>0){vert(M,b,ax,col,part);vert(M,q0,ax,col,part);vert(M,q1,ax,col,part);}
+   if(r0>0){const m=[-ax[0],-ax[1],-ax[2]];vert(M,a,m,col,part);vert(M,p1,m,col,part);vert(M,p0,m,col,part);}
+  }
+ }
+}
+const cylY=(M,cx,y0,cz,r,h,seg,col,part=0,r1=r)=>cyl(M,[cx,y0,cz],[cx,y0+h,cz],r,r1,seg,col,part);
+const cylX=(M,x0,y,z,len,r,seg,col,part=0)=>cyl(M,[x0,y,z],[x0+len,y,z],r,r,seg,col,part);
+const cylZ=(M,x,y,z0,len,r,seg,col,part=0)=>cyl(M,[x,y,z0],[x,y,z0+len],r,r,seg,col,part);
+
+// open a moving part: the shapes made by build(id) turn together; def.parent is another part this one rides on (a barrel on its turret)
+const MAX_PARTS=PART_SLOTS-1;
+function part(M,def,build){
+ if(M.parts.length>=MAX_PARTS){if(build)build(0);return 0;}              // out of slots: the shapes simply stay rigid
+ M.parts.push(def);const id=M.parts.length,prev=M.grp;M.grp=id;
+ if(build)build(id);
+ M.grp=prev;return id;
+}
+
+// ---- shaped surfaces: lofted bodies, prisms and extrusions with smooth, bevelled forms ----
+// a grid of points P[i][j] (i along the body, j around it) drawn with smooth vertex normals; the ring wraps when closed
+function surface(M,P,col,part=0,closed=true){
+ const nu=P.length,nv=P[0].length,jn=closed?nv:nv-1,N=P.map(r=>r.map(()=>[0,0,0]));
+ for(let i=0;i<nu-1;i++)for(let j=0;j<jn;j++){
+  const j1=(j+1)%nv,a=P[i][j],b=P[i][j1],c=P[i+1][j];
+  const n=cross3(sub(b,a),sub(c,a));
+  for(const [ii,jj] of [[i,j],[i,j1],[i+1,j],[i+1,j1]]){const t=N[ii][jj];t[0]+=n[0];t[1]+=n[1];t[2]+=n[2];}
+ }
+ const nn=N.map(r=>r.map(unit));
+ for(let i=0;i<nu-1;i++)for(let j=0;j<jn;j++){
+  const j1=(j+1)%nv;
+  vert(M,P[i][j],nn[i][j],col,part);vert(M,P[i+1][j],nn[i+1][j],col,part);vert(M,P[i+1][j1],nn[i+1][j1],col,part);
+  vert(M,P[i][j],nn[i][j],col,part);vert(M,P[i+1][j1],nn[i+1][j1],col,part);vert(M,P[i][j1],nn[i][j1],col,part);
+ }
+}
+// a body along +x through sections [x, centre y, half height, half width]; pow>2 squares the cross-section off
+function loft(M,secs,col,part=0,seg=18,pow=2){
+ const e=2/pow,sp=v=>Math.sign(v)*Math.pow(Math.abs(v),e);
+ const P=secs.map(([x,yc,ry,rz])=>{const r=[];for(let j=0;j<seg;j++){const t=j/seg*6.2832;r.push([x,yc+ry*sp(Math.cos(t)),rz*sp(Math.sin(t))]);}return r;});
+ surface(M,P,col,part,true);
+ for(const [i,dir] of [[0,-1],[secs.length-1,1]]){                                    // flat end caps for blunt ends
+  const s=secs[i];if(s[2]+s[3]<.08)continue;
+  for(let j=0;j<seg;j++)vert(M,[s[0],s[1],0],[dir,0,0],col,part),vert(M,P[i][j],[dir,0,0],col,part),vert(M,P[i][(j+1)%seg],[dir,0,0],col,part);
+ }
+}
+// a convex outline in the xz plane raised from y0 to y1; the top outline shrinks by k about its centre (sloped sides)
+function prism(M,poly,y0,y1,col,part=0,k=1){
+ const n=poly.length,cx=poly.reduce((s,p)=>s+p[0],0)/n,cz=poly.reduce((s,p)=>s+p[1],0)/n;
+ const top=poly.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k]);
+ for(let i=0;i<n;i++){const j=(i+1)%n;quad(M,[poly[i][0],y0,poly[i][1]],[poly[j][0],y0,poly[j][1]],[top[j][0],y1,top[j][1]],[top[i][0],y1,top[i][1]],col,part);}
+ for(let i=1;i<n-1;i++)tri(M,[top[0][0],y1,top[0][1]],[top[i+1][0],y1,top[i+1][1]],[top[i][0],y1,top[i][1]],col,part);
+}
+// a rectangle with its corners cut by b
+const octo=(cx,cz,sx,sz,b)=>{const x=sx/2,z=sz/2;return [[cx-x+b,cz-z],[cx+x-b,cz-z],[cx+x,cz-z+b],[cx+x,cz+z-b],[cx+x-b,cz+z],[cx-x+b,cz+z],[cx-x,cz+z-b],[cx-x,cz-z+b]];};
+// a convex outline in the xy plane pushed out along z from z0 to z1 (track loops, plates)
+function extrudeZ(M,poly,z0,z1,col,part=0){
+ const n=poly.length,cx=poly.reduce((s,p)=>s+p[0],0)/n,cy=poly.reduce((s,p)=>s+p[1],0)/n;
+ for(let i=0;i<n;i++){const j=(i+1)%n;quad(M,[poly[i][0],poly[i][1],z0],[poly[j][0],poly[j][1],z0],[poly[j][0],poly[j][1],z1],[poly[i][0],poly[i][1],z1],col,part);}
+ for(const z of [z0,z1])for(let i=0;i<n;i++){const j=(i+1)%n;tri(M,[cx,cy,z],[poly[i][0],poly[i][1],z],[poly[j][0],poly[j][1],z],col,part);}
+}
+// a stadium outline: a flat loop of length len and height h around the point (cx,cy)
+function stadium(cx,cy,len,h,seg=8){
+ const r=h/2,p=[];
+ for(let i=0;i<=seg;i++){const t=-Math.PI/2+Math.PI*i/seg;p.push([cx+len/2-r+Math.cos(t)*r,cy+Math.sin(t)*r]);}
+ for(let i=0;i<=seg;i++){const t=Math.PI/2+Math.PI*i/seg;p.push([cx-len/2+r+Math.cos(t)*r,cy+Math.sin(t)*r]);}
+ return p;
+}
+
+// ---------- missile, rocket and launcher geometry (looks only: the same shapes are flown in the world and hung on planes, tanks and ships) ----------
+// Everything is built along +x with the nose at +x, then placed with msPlace. Lengths are in the units of the caller; radii follow from the length.
+const MS_FIN=[.27,.28,.31];
+function msOgive(Lo,R,n){                                                    // pointed tangent ogive: [distance from the tip, radius]
+ const rho=(R*R+Lo*Lo)/(2*R),out=[];
+ for(let i=0;i<=n;i++){const d=Lo*i/n;out.push([d,Math.max(R*.03,Math.sqrt(Math.max(0,rho*rho-(Lo-d)*(Lo-d)))+R-rho)]);}
+ return out;
+}
+// a surface of revolution about the x axis through sections [x, radius] listed from the tail to the nose
+function msRings(M,secs,col,part=0,seg=10){
+ const P=secs.map(([x,r])=>{const ring=[];for(let j=0;j<seg;j++){const t=j/seg*6.2832;ring.push([x,r*Math.cos(t),r*Math.sin(t)]);}return ring;});
+ surface(M,P,col,part,true);
+}
+function msDisc(M,x,r,dir,col,part=0,seg=10){                                // a flat cap facing along x
+ for(let j=0;j<seg;j++){const a=j/seg*6.2832,b=(j+1)/seg*6.2832;
+  vert(M,[x,0,0],[dir,0,0],col,part);vert(M,[x,r*Math.cos(a),r*Math.sin(a)],[dir,0,0],col,part);vert(M,[x,r*Math.cos(b),r*Math.sin(b)],[dir,0,0],col,part);}
+}
+function msQuad(M,a,b,c,d,col,part,out){                                     // a quad whose normal faces `out`
+ const n=cross3(sub(b,a),sub(c,a));
+ if(n[0]*out[0]+n[1]*out[1]+n[2]*out[2]<0)quad(M,d,c,b,a,col,part);else quad(M,a,b,c,d,col,part);
+}
+// a thin swept fin standing out of the body at angle `ang` about the x axis: front edge at xf, chords run toward the tail
+function msFin(M,xf,r0,rc,tc,span,sweep,thick,ang,col,part=0){
+ const ca=Math.cos(ang),sa=Math.sin(ang),h=thick/2;
+ const P=(x,rad,s)=>[x,rad*ca-s*sa,rad*sa+s*ca];
+ const rf=[xf,r0],rr=[xf-rc,r0],tr=[xf-sweep-tc,r0+span],tf=[xf-sweep,r0+span];
+ const nrm=[0,-sa,ca];
+ for(const s of [h,-h]){
+  const o=s>0?nrm:[-nrm[0],-nrm[1],-nrm[2]];
+  msQuad(M,P(rf[0],rf[1],s),P(rr[0],rr[1],s),P(tr[0],tr[1],s),P(tf[0],tf[1],s),col,part,o);
+ }
+ const edge=(a,b,out)=>msQuad(M,P(a[0],a[1],h),P(b[0],b[1],h),P(b[0],b[1],-h),P(a[0],a[1],-h),col,part,out);
+ const rad=[0,ca,sa];
+ edge(rf,tf,[-1,0,0]);edge(rr,tr,[1,0,0]);edge(tf,tr,rad);
+}
+function msFins(M,xf,r0,rc,tc,span,sweep,thick,n,off,col,part=0){
+ for(let k=0;k<n;k++)msFin(M,xf,r0,rc,tc,span,sweep,thick,off+k/n*6.2832,col,part);
+}
+// the pointed body: style picks proportions and paint; glow draws the exhaust plume
+const MS_STYLE={
+ aam:{r:.046,nose:.21,dome:.30,body:[.84,.85,.82],dome_c:[.12,.16,.20],band:[.93,.76,.12],band2:[.82,.2,.14],fin:MS_FIN},
+ asm:{r:.062,nose:.17,dome:.34,body:[.40,.44,.32],dome_c:[.10,.13,.16],band:[.88,.80,.20],band2:[.88,.88,.84],fin:[.22,.24,.20]},
+ ssm:{r:.052,nose:.19,dome:.28,body:[.80,.80,.76],dome_c:[.15,.15,.16],band:[.84,.16,.12],band2:[.2,.22,.26],fin:[.34,.35,.37]},
+ rocket:{r:.07,nose:.19,dome:0,body:[.66,.67,.62],dome_c:[.34,.38,.28],band:[.86,.74,.20],band2:[.34,.38,.28],fin:[.30,.31,.30]},
+};
+function missileGeo(M,cx,cy,cz,L,style,glow,seg=10,rk=1){
+ const S=MS_STYLE[style]||MS_STYLE.aam,s0=M.P.length,R=L*S.r*rk,hL=L/2;
+ const X=d=>hL-d;                                                          // distance from the nose -> x
+ const Ln=L*S.nose,nose=msOgive(Ln,R,6);
+ const body=S.body,dome=S.dome*Ln;
+ // seeker dome (or the fuze point of a rocket) over the first part of the nose, then the nose in body paint
+ const domeSecs=nose.filter(p=>p[0]<=dome+1e-6);
+ if(dome>0){
+  let dd=nose.find(p=>p[0]>dome);if(dd){const a=nose[nose.indexOf(dd)-1],t=(dome-a[0])/(dd[0]-a[0]);domeSecs.push([dome,a[1]+(dd[1]-a[1])*t]);}
+  msRings(M,domeSecs.map(([d,r])=>[X(d),r]).reverse(),S.dome_c,0,seg);
+  const rest=nose.filter(p=>p[0]>=dome);rest.unshift(domeSecs[domeSecs.length-1]);
+  msRings(M,rest.map(([d,r])=>[X(d),r]).reverse(),body,0,seg);
+ }else{                                                                     // warhead nose of a rocket: its own colour
+  msRings(M,nose.map(([d,r])=>[X(d),r]).reverse(),S.dome_c,0,seg);
+ }
+ // main tube with painted bands
+ const seams=style==='rocket'?[Ln,L*.34,L*.36,L*.93]:[Ln,L*.33,L*.345,L*.52,L*.535,L*.9];
+ const cols=style==='rocket'?[S.band2,S.band,body]:[body,S.band,body,S.band2,body];
+ for(let i=0;i<seams.length-1;i++)msRings(M,[[X(seams[i+1]),R],[X(seams[i]),R]],cols[i],0,seg);
+ // boat tail, nozzle
+ const nz=R*.62;
+ msRings(M,[[X(L),nz],[X(L*.985),nz*1.05],[X(L*.94),R*.92],[X(seams[seams.length-1]),R]],style==='rocket'?[.25,.25,.26]:[.2,.2,.22],0,seg);
+ msRings(M,[[X(L*1.005),nz*.8],[X(L),nz]],[.08,.08,.09],0,seg);
+ if(glow){msDisc(M,X(L*1.006),nz*.8,-1,[1,.9,.62],7,seg);}
+ else msDisc(M,X(L*1.005),nz*.8,-1,[.05,.05,.06],0,seg);
+ // lifting surfaces
+ if(style==='aam'){
+  msFins(M,X(L*.235),R*.9,L*.05,L*.025,R*1.5,L*.02,R*.12,4,0,S.fin);                 // canards
+  msFins(M,X(L*.80),R*.9,L*.16,L*.06,R*2.3,L*.10,R*.14,4,Math.PI/4,S.fin);          // tail fins
+ }else if(style==='asm'){
+  msFins(M,X(L*.58),R*.9,L*.18,L*.12,R*1.6,L*.04,R*.12,4,Math.PI/4,S.fin);           // wings
+  msFins(M,X(L*.88),R*.9,L*.10,L*.05,R*1.5,L*.04,R*.12,4,0,S.fin);
+ }else if(style==='ssm'){
+  msFins(M,X(L*.50),R*.9,L*.16,L*.10,R*2.2,L*.06,R*.14,2,Math.PI/2,S.fin);           // short wings
+  msFins(M,X(L*.30),R*.9,L*.04,L*.02,R*1.2,L*.01,R*.1,4,Math.PI/4,S.fin);
+  msFins(M,X(L*.90),R*.9,L*.12,L*.06,R*1.9,L*.05,R*.14,4,0,S.fin);
+ }else{                                                                       // rocket: four rectangular tail fins
+  msFins(M,X(L*.86),R*.9,L*.14,L*.12,R*1.45,L*.02,R*.1,4,Math.PI/4,S.fin);
+ }
+ if(glow){                                                                    // exhaust plume: hot core inside a long orange cone
+  const x0=X(L*1.006);
+  cyl(M,[x0,0,0],[x0-L*.60,0,0],nz*.95,0,seg,[1,.58,.20],7,false);
+  cyl(M,[x0,0,0],[x0-L*.26,0,0],nz*.55,0,seg,[1,.94,.74],7,false);
+ }
+ msShift(M,s0,cx,cy,cz);
+}
+// a general-purpose bomb lying along +x, centred on cx: streamlined olive body, yellow high-explosive bands, nose fuze, tail cone, cross fins with a ring, lugs on top
+function bombGeo(M,cx,L,r,seg=12){
+ const body=[.25,.29,.18],band=[.86,.68,.1],steel=[.36,.38,.38],dark=[.12,.13,.11],x=f=>cx+(.5-f)*L;                       // f runs from the nose (0, at +x) to the tail (1)
+ loft(M,[[x(.04),0,r*.36,r*.36],[x(.12),0,r*.62,r*.62],[x(.24),0,r*.9,r*.9],[x(.34),0,r,r],[x(.62),0,r,r],[x(.76),0,r*.82,r*.82],[x(.9),0,r*.46,r*.46],[x(.98),0,r*.3,r*.3]].sort((a,b)=>a[0]-b[0]),body,0,seg);
+ for(const f of [.14,.2])cyl(M,[x(f),0,0],[x(f+.025),0,0],r*(f<.17?.7:.84),r*(f<.17?.74:.87),seg,band,0,false);   // nose bands
+ cyl(M,[x(.48),0,0],[x(.5),0,0],r*1.01,r*1.01,seg,steel,0,false);                                                 // weld seam
+ cylX(M,x(.06),0,0,L*.07,r*.34,seg,steel);cylX(M,x(-.01),0,0,L*.02,r*.16,8,dark);                                  // fuze
+ for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4,c=Math.cos(a),sn=Math.sin(a);                                   // cross fins
+  const f0=[x(.8),c*r*.62,sn*r*.62],f1=[x(1.0),c*r*.32,sn*r*.32],f2=[x(1.0),c*r*1.35,sn*r*1.35],f3=[x(.86),c*r*1.35,sn*r*1.35];
+  quad(M,f0,f1,f2,f3,body,0);}
+ cyl(M,[x(.9),0,0],[x(1.0),0,0],r*1.38,r*1.38,seg,body,0,false);                                                   // fin ring
+ for(const f of [.4,.62])box(M,x(f),r*.95,0,L*.03,r*.25,r*.25,steel);                                               // suspension lugs
+}
+function msShift(M,s0,x,y,z){for(let i=s0;i<M.P.length;i+=3){M.P[i]+=x;M.P[i+1]+=y;M.P[i+2]+=z;}}
+// turn everything built since s0 by pitch (about +z) then heading (about +y) and move it to (x,y,z)
+function msPlace(M,s0,x,y,z,hd,pt){
+ const cp=Math.cos(pt),sp=Math.sin(pt),ch=Math.cos(hd),sh=Math.sin(hd);
+ for(let i=s0;i<M.P.length;i+=3){
+  for(const A of [M.P,M.N]){
+   const px=A[i],py=A[i+1],pz=A[i+2],x1=px*cp-py*sp,y1=px*sp+py*cp;
+   A[i]=x1*ch+pz*sh;A[i+1]=y1;A[i+2]=-x1*sh+pz*ch;
+  }
+  M.P[i]+=x;M.P[i+1]+=y;M.P[i+2]+=z;
+ }
+}
+// a launch canister along +x: round tube, dark rear grille, bands, open mouth with the missile's seeker showing (style names the missile inside)
+function canisterGeo(M,x,y,z,L,r,hd,pt,tube,style,seg=8){
+ const s0=M.P.length,hL=L/2;
+ msRings(M,[[-hL,r],[hL,r]],tube,0,seg);
+ msRings(M,[[-hL,r*1.06],[-hL+L*.05,r*1.06]],[tube[0]*.55,tube[1]*.55,tube[2]*.55],0,seg);   // rear and front reinforcing rings
+ msRings(M,[[hL-L*.06,r*1.06],[hL,r*1.06]],[tube[0]*.55,tube[1]*.55,tube[2]*.55],0,seg);
+ msRings(M,[[-L*.05,r*1.03],[L*.04,r*1.03]],[tube[0]*1.2,tube[1]*1.2,tube[2]*1.2].map(v=>Math.min(1,v)),0,seg);
+ msDisc(M,-hL-.002,r*1.0,-1,[.1,.1,.11],0,seg);
+ msDisc(M,hL-L*.03,r*.9,1,[.05,.05,.06],0,seg);                           // dark bore
+ if(style==='tip'){const nl=L*.22,nose=msOgive(nl,r*.75,3);msRings(M,nose.map(([d,rr])=>[hL-L*.03+nl-d,rr]).reverse(),[.8,.45,.15],0,seg);}
+ else if(style){const s1=M.P.length,ms=MS_STYLE[style]||MS_STYLE.aam;missileGeo(M,0,0,0,L*.7,style,false,seg,Math.min(1.6,r*.78/(L*.7*ms.r)));msShift(M,s1,hL+L*.04-L*.35,0,0);}   // missile nose sits just inside the mouth
+ msPlace(M,s0,x,y,z,hd,pt);
+}
+// a rocket pod: seven round tubes in a drum, rockets showing in the mouths. Length lp along +x, drum radius rp.
+function rocketPodGeo(M,cx,cy,cz,lp,rp,drum,seg=10){
+ const s0=M.P.length,hL=lp/2,dark=[drum[0]*.55,drum[1]*.55,drum[2]*.55];
+ msRings(M,[[-hL,rp*.74],[-hL+lp*.10,rp*.92],[-hL+lp*.18,rp],[hL-lp*.06,rp]],drum,0,seg);   // tail taper then drum
+ msRings(M,[[hL-lp*.06,rp*1.05],[hL,rp*1.05]],dark,0,seg);                                // front lip
+ msRings(M,[[-lp*.08,rp*1.03],[lp*.06,rp*1.03]],dark,0,seg);                              // middle strap
+ msDisc(M,-hL-.002,rp*.74,-1,[.12,.12,.12],0,seg);
+ msDisc(M,hL+.004,rp*1.0,1,[.10,.10,.11],0,seg);                                           // front plate
+ const pos=[[0,0]];for(let k=0;k<6;k++)pos.push([Math.cos(k*1.0472)*rp*.62,Math.sin(k*1.0472)*rp*.62]);
+ const tr=rp*.27;
+ for(const [py,pz] of pos){
+  cyl(M,[hL+.004,py,pz],[hL+.012,py,pz],tr*1.18,tr*1.18,8,[.04,.04,.05],0,true);          // tube mouth
+  const nl=lp*.14,s1=M.P.length;msRings(M,[[hL-lp*.02,tr*.82],[hL+nl*.4,tr*.82]],[.55,.57,.52],0,6);   // rocket body in the tube
+  const nose=msOgive(nl,tr*.82,3);
+  msRings(M,nose.map(([d,r])=>[hL+nl*.4+nl-d,r]).reverse(),[.74,.5,.16],0,6);                       // warhead
+  for(let i=s1;i<M.P.length;i+=3){M.P[i+1]+=py;M.P[i+2]+=pz;}
+ }
+ for(const zz of [-1,1])box(M,-lp*.04,rp*.96,zz*rp*.18,lp*.10,rp*.12,rp*.08,[.15,.15,.16]);  // hanger lugs
+ msShift(M,s0,cx,cy,cz);
+}
+
+// ---------- towns and villages ----------
+// Settlements sit on level, dry ground away from the harbours, one candidate per 1.7 km cell. A street grid of lots is laid out at a random angle;
+// the middle holds a church, a water tower and a flagpole in the colours of the territory, the outskirts are small houses. Everything is instanced
+// from the harbour box meshes, drawn like a port and solid for the collision code (the struct keeps the same fields as a port's).
+const TOWN_CELL=1700,TOWN_LOD=3200;
+const townCache=new Map(),townStructs=new Map();
+let townNear=[],townScan=-999;
+const PAL_TOWN=[[.74,.70,.60],[.66,.62,.56],[.58,.62,.64],[.70,.60,.50],[.62,.58,.52],[.78,.76,.70]];
+// the site comes from the terrain module (so the roads, built there too, can reach every town); here it only gains its colours
+function townAt(ci,cj){
+ const key=ci+','+cj;let t=townCache.get(key);if(t!==undefined)return t;
+ const s=T.townAt(ci,cj);t=s?{...s,fac:factionAt(s.x,s.z)}:null;
+ townCache.set(key,t);return t;
+}
+// is (x,z) inside a settlement (plus a margin)? used to keep the giant trees out of the streets
+function inTown(x,z,margin){
+ const ci=Math.floor(x/TOWN_CELL),cj=Math.floor(z/TOWN_CELL);
+ for(let j=cj-1;j<=cj+1;j++)for(let i=ci-1;i<=ci+1;i++){const t=townAt(i,j);if(t&&Math.hypot(t.x-x,t.z-z)<t.R+margin)return true;}
+ return false;
+}
+function buildTown(t){
+ const R=(k,a)=>hsh(t.ci*131+k,t.cj*71+a,777);
+ const sy=Math.sin(t.yaw),cy=Math.cos(t.yaw),ux=sy,uz=cy,vx=cy,vz=-sy;      // the model's z axis is u, its x axis is v (as in a port)
+ const L=[[],[],[],[],[]],B=L[0],G=L[1],C=L[2],D=L[3],OB=[];
+ const fc=t.fac.col;
+ const add=(Li,u,v,y,su,sv,sh,col,kind,nob)=>{
+  Li.push(ux*u+vx*v,y,uz*u+vz*v,t.yaw,sv,sh,su,col[0],col[1],col[2],kind);
+  if(nob||kind===3||kind===12||sh<2.2||Math.min(su,sv)<2)return;
+  OB.push(t.x+ux*u+vx*v,t.z+uz*u+vz*v,y,y+sh,su/2,sv/2,Li===C||Li===D?1:0);
+ };
+ const hAt=(u,v)=>T.height(t.x+ux*u+vx*v,t.z+uz*u+vz*v);
+ const dry=(u,v,r)=>{const x=t.x+ux*u+vx*v,z=t.z+uz*u+vz*v;return T.portW(x,z)<.01&&T.pave(x,z)<.04&&T.pave(x+r,z)<.08&&T.pave(x-r,z)<.08&&T.pave(x,z+r)<.08&&T.pave(x,z-r)<.08;};
+ // a footprint on the ground: returns [ymin,ymax] or null when it is too steep, wet or on a road
+ const site=(u,v,su,sv)=>{
+  let lo=1e9,hi=-1e9;
+  for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]){const h=hAt(u+a*su/2,v+b*sv/2);lo=Math.min(lo,h);hi=Math.max(hi,h);}
+  if(lo<3.5||hi-lo>4.5||!dry(u,v,Math.max(su,sv)/2))return null;
+  return [lo,hi];
+ };
+ const concrete=[.50,.49,.46],steel=[.50,.54,.54],white=[.9,.9,.88],dark=[.22,.24,.24];
+ const PU=34,PV=30,N=Math.ceil(t.R/PU)+1;
+ // churches, water tower, flag: in the middle, on the plaza
+ {
+  const kc=site(0,0,34,16);
+  if(kc){
+   add(B,0,0,kc[0]-1.2,36,18,kc[1]-kc[0]+1.4,concrete,2,true);
+   add(G,0,0,kc[1],30,14,10,fc,16);                                // nave with a roof in the territory colour
+   add(B,-17,0,kc[1],7,7,24,[.74,.70,.62],2);add(G,-17,0,kc[1]+24,7.6,7.6,6,fc,16);
+   add(B,-17,0,kc[1]+31.6,.5,.5,5,white,12);add(B,-17,0,kc[1]+34,.5,3,.5,white,12);
+  }
+  const kw=site(46,-52,14,14);
+  if(kw){
+   for(const a of [-1,1])for(const b of [-1,1])add(B,46+a*5,-52+b*5,kw[0]-.8,1.2,1.2,19,steel,0,true);
+   add(B,46,-52,kw[0]+18,13,13,.6,steel,0,true);add(C,46,-52,kw[0]+18.6,13,13,8,[.62,.66,.68],8);add(D,46,-52,kw[0]+26.6,13,13,5,[.55,.58,.6],8);
+   OB.push(t.x+ux*46+vx*-52,t.z+uz*46+vz*-52,kw[0],kw[0]+18,6.5,6.5,0);
+  }
+  const kf=site(-40,38,4,4);
+  if(kf){
+   add(B,-40,38,kf[0]-.5,.5,.5,26,[.82,.82,.8],0,true);
+   add(B,-40,38+5.8,kf[0]+20,.3,11,7,fc,12);add(B,-40,38+5.8,kf[0]+16,.35,11,1.2,[.95,.95,.92],12);
+  }
+ }
+ // street lamps at the crossings, then the lots
+ for(let iu=-N;iu<=N;iu++)for(let iv=-N;iv<=N;iv++){
+  const u=iu*PU,v=iv*PV,r=Math.hypot(u,v)/t.R;if(r>1)continue;
+  if(iu%4===0&&iv%4===0){
+   const h=hAt(u,v);if(h>3.5&&dry(u,v,2)){add(B,u,v,h,.4,.4,8,steel,0,true);add(B,u,v,h+8,1.4,1.4,.7,[1,.85,.55],3);}
+   continue;
+  }
+  if(iu%4===0||iv%4===0)continue;
+  if(Math.abs(u)<26&&Math.abs(v)<26)continue;                                     // the plaza
+  if(R(iu*53+iv*7,1)>(t.big?.92:.8)-.55*r)continue;
+  const lu=((iu%4)+4)%4,lv=((iv%4)+4)%4;                                         // position inside the block, for a little variety
+  const rr=R(iu*29+iv*13,2),rs=R(iu*17+iv*41,3),rt=R(iu*11+iv*3,4);
+  const cu=u+(R(iu*7+iv,5)-.5)*4,cv=v+(R(iu+iv*5,6)-.5)*4;
+  if(t.big&&r<.4&&rr<.7){                                                          // town centre: apartment blocks and shops
+   const su=PU*.72,sv=PV*.72,s=site(cu,cv,su,sv);if(!s)continue;
+   const h=Math.round((10+rs*rs*28)/3.3)*3.3;
+   add(B,cu,cv,s[0]-1.2,su+.8,sv+.8,s[1]-s[0]+1.4,concrete,2,true);
+   add(B,cu,cv,s[1],su,sv,h,PAL_TOWN[Math.floor(rt*PAL_TOWN.length)],1);
+   add(B,cu+su*.2,cv-sv*.15,s[1]+h,su*.3,sv*.3,2.2,steel,0);                      // roof plant
+  }else if(r<.78||rr<.45){                                                          // houses
+   const su=10+rs*7,sv=9+rt*5,s=site(cu,cv,su,sv);if(!s)continue;
+   const wh=4+rs*3.5;
+   add(B,cu,cv,s[0]-1.2,su+.8,sv+.8,s[1]-s[0]+1.4,concrete,2,true);
+   add(G,cu,cv,s[1],su,sv,wh,fc,16);
+   if(rt>.7)add(B,cu+su*.3,cv,s[1]+wh,1.6,1.6,wh*.5+2,[.4,.34,.3],0);               // chimney
+  }else{                                                                            // sheds and barns on the edge
+   const su=12+rs*10,sv=7+rt*4,s=site(cu,cv,su,sv);if(!s)continue;
+   add(B,cu,cv,s[0]-1,su+.6,sv+.6,s[1]-s[0]+1.2,concrete,2,true);
+   add(G,cu,cv,s[1],su,sv,3.4+rs*1.5,[.46,.36,.26],2);
+  }
+ }
+ // ---- the garrison: a military post on the road in from the nearest base, and a watchtower in a big town ----
+ const olive=[.30,.34,.24],sand=[.62,.55,.40],mil={post:null,boats:[],batt:null,tower:null};
+ {let gx=t.x+ux*400,gz=t.z+uz*400,bd=1e9;for(const p of T.portsIn(t.x-15000,t.z-15000,t.x+15000,t.z+15000)){const g=T.gateOf(p),d=Math.hypot(g.x-t.x,g.z-t.z);if(d<bd){bd=d;gx=g.x;gz=g.z;}}
+  const dx=gx-t.x,dz=gz-t.z,dl=Math.hypot(dx,dz)||1,du=(dx*ux+dz*uz)/dl,dv=(dx*vx+dz*vz)/dl;
+  for(const extra of [12,30,-10]){const pu=du*(t.R+extra)+dv*18,pv=dv*(t.R+extra)-du*18,k=site(pu,pv,14,14);if(!k)continue;
+   add(B,pu,pv,k[0]-1,16,16,k[1]-k[0]+1.2,concrete,2,true);
+   add(G,pu,pv,k[1],8,10,3.6,olive,1);                                                   // guard hut
+   for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]])add(B,pu+a*7.4,pv+b*7.4,k[1],b?11:1.3,a?11:1.3,1.3,sand,0,true);   // sandbags
+   add(B,pu+5,pv-5,k[1],.4,.4,14,[.82,.82,.8],0,true);add(B,pu+5,pv-5+3.2,k[1]+10,.3,6,4,fc,12);
+   mil.post={x:t.x+ux*pu+vx*pv,z:t.z+uz*pu+vz*pv,y:k[1],u:pu,v:pv};break;}
+ }
+ if(t.big){const k=site(-34,-40,7,7);if(k){for(const a of [-1,1])for(const b of [-1,1])add(B,-34+a*2.6,-40+b*2.6,k[0],.5,.5,12,[.4,.36,.3],0,true);
+  add(B,-34,-40,k[0]+12,7,7,.4,[.4,.36,.3],0);add(B,-34,-40,k[0]+12.4,6,6,2.6,olive,1);add(B,-34,-40,k[0]+15,7.4,7.4,.4,[.3,.3,.28],0);mil.tower={x:t.x+ux*-34+vx*-40,z:t.z+uz*-34+vz*-40,y:k[0]+14};}}
+ // ---- by the sea: a naval outpost - a jetty with two patrol boats alongside and a coastal gun covering the water ----
+ {let best=null;
+  for(let a=0;a<24&&!best;a++){const an=a/24*6.2832,cx=Math.cos(an),cz=Math.sin(an);let land=null;
+   for(let d=t.R*.6;d<t.R+520;d+=20){const x=t.x+cx*d,z=t.z+cz*d,h=T.height(x,z);if(h>1.5)land=[x,z,d];else if(h<-7&&land&&d-land[2]<60){best={sx:land[0],sz:land[1],cx,cz};break;}else if(h<-7)break;}}
+  if(best&&T.portW(best.sx,best.sz)<.01){
+   const hd=Math.atan2(-best.cz,best.cx),ju=(best.sx-t.x)*ux+(best.sz-t.z)*uz,jv=(best.sx-t.x)*vx+(best.sz-t.z)*vz,lu=best.cx*ux+best.cz*uz,lv=best.cx*vx+best.cz*vz;
+   for(let k=0;k<6;k++){const d=8+k*16,pu=ju+lu*d,pv=jv+lv*d;add(B,pu,pv,-6,lu*lu>lv*lv?16:7,lu*lu>lv*lv?7:16,8,concrete,0,true);}            // jetty in 16 m sections
+   for(let k=0;k<4;k++){const d=16+k*24;for(const sg of [-1,1])add(C,ju+lu*d-lv*sg*3.2,jv+lv*d+lu*sg*3.2,2,.6,.6,.8,[.2,.22,.22],0,true);}   // bollards
+   for(const sg of [-1,1])mil.boats.push({x:best.sx+best.cx*60-best.cz*sg*11,z:best.sz+best.cz*60+best.cx*sg*11,hd});
+   const bx=best.sx-best.cz*30,bz=best.sz+best.cx*30;if(T.height(bx,bz)>1.5)mil.batt={x:bx,z:bz,y:Math.max(2.5,T.height(bx,bz)),hd};
+   t.naval=true;
+  }
+ }
+ return {L:L.map(a=>new Float32Array(a)),n:L.map(a=>a.length/11),ox:t.x,oz:t.z,vao:[null,null,null,null,null],bufs:[],obs:new Float32Array(OB),nObs:OB.length/7,ux,uz,vx,vz,t,mil};
+}
+function updateTowns(){
+ if(frameNo-townScan<24&&townScan>0)return;townScan=frameNo;
+ townNear.length=0;
+ const ci0=Math.floor((cam.x-3400)/TOWN_CELL),ci1=Math.floor((cam.x+3400)/TOWN_CELL),cj0=Math.floor((cam.z-3400)/TOWN_CELL),cj1=Math.floor((cam.z+3400)/TOWN_CELL);
+ let built=0;
+ for(let j=cj0;j<=cj1;j++)for(let i=ci0;i<=ci1;i++){
+  const t=townAt(i,j);if(!t||Math.hypot(t.x-cam.x,t.z-cam.z)>3400)continue;
+  townNear.push(t);
+  if(!townStructs.has(t.id)&&built<1){const S=buildTown(t);S.id=t.id;applyCrushed(S);makePortVAOs(S);townStructs.set(t.id,S);built++;}
+ }
+ for(const [k,S] of townStructs){if(Math.hypot(S.ox-cam.x,S.oz-cam.z)>5200){for(const b of S.bufs)gl.deleteBuffer(b);for(const v of S.vao)if(v)gl.deleteVertexArray(v);townStructs.delete(k);}}
+}
+function drawTowns(planes,vp,common,tris){
+ gl.useProgram(progBld.p);common(progBld);setU(progBld,'uVP',vp);
+ for(const t of townNear){
+  const S=townStructs.get(t.id);if(!S)continue;
+  if(Math.hypot(S.ox-cam.x,S.oz-cam.z)>TOWN_LOD)continue;
+  if(!visible(planes,S.ox-cam.x,(T.height(S.ox,S.oz)+20)-cam.y,S.oz-cam.z,t.R*1.3+60))continue;
+  drawStructSet(S,tris);
+ }
+ gl.bindVertexArray(null);
+}
+window.__towns={townAt,townStructs,inTown,buildTown,townNear:()=>townNear};
+

@@ -1,0 +1,546 @@
+// ---------- factions ----------
+// The sea is split into territories (a jittered Voronoi map, 9 km cells). Every territory belongs to one of four powers; every harbour, town and
+// patrol inside it flies that power's colours. The territory nearest the start belongs to the player's friends, so the opening is calm.
+//   rel  1 friendly: you may dock, their patrols leave you alone     0 neutral: you may dock, they only fight back if you shoot first
+//  rel -1 hostile: forts and fleets open fire and the harbour is closed to you
+const FACTIONS=[
+ {id:0,name:'Azure Compact',  tag:'COMPACT',  rel:1, col:[.16,.42,.80],css:'#58a6ff',word:'friendly'},
+ {id:1,name:'Verdant League', tag:'LEAGUE',   rel:0, col:[.20,.60,.28],css:'#62d17a',word:'neutral'},
+ {id:2,name:'Crimson Dominion',tag:'DOMINION',rel:-1,col:[.78,.14,.12],css:'#ff6a5a',word:'hostile'},
+ {id:3,name:'Ashen Syndicate',tag:'SYNDICATE',rel:-1,col:[.86,.64,.10],css:'#f0c24a',word:'hostile'}
+];
+// v2.4: the player may fly for any power. PF is the player's faction; the two blocs (Compact + League, Dominion + Syndicate) are
+// allies; FACTIONS[i].rel is recomputed from PF: 1 own, 0 ally, -1 enemy. The profile carries fid; it is read here, before anything
+// (the home harbour, the start position) depends on it.
+let PF=(()=>{try{const p=JSON.parse(localStorage.getItem('bored.iron-tide.profile'));return p&&p.fid>=0&&p.fid<4?p.fid|0:0;}catch(e){return 0;}})();
+const BLOC=[0,1,2,3],sameBloc=(a,b)=>BLOC[a]===BLOC[b],WORD=['friendly','neutral','hostile'];
+function applyRels(){for(const F of FACTIONS){F.rel=F.id===PF?1:sameBloc(F.id,PF)?0:-1;F.word=F.rel>0?'friendly':F.rel===0?'allied':'hostile';}}
+applyRels();
+const FAC_CELL=9000;
+const facSeed=(i,j)=>({x:(i+.15+.7*hsh(i,j,801))*FAC_CELL,z:(j+.15+.7*hsh(i,j,802))*FAC_CELL,i,j});
+function facNearest(x,z){
+ const ci=Math.floor(x/FAC_CELL),cj=Math.floor(z/FAC_CELL);let best=null,bd=1e18;
+ for(let j=cj-1;j<=cj+1;j++)for(let i=ci-1;i<=ci+1;i++){const s=facSeed(i,j),d=(s.x-x)*(s.x-x)+(s.z-z)*(s.z-z);if(d<bd){bd=d;best=s;}}
+ return best;
+}
+const FAC_HOME=facNearest(0,0);
+const terrKey=s=>s.i+','+s.j;
+// ---- the war: who holds each territory now. The map starts from the hash below; captures are saved as overrides in irontide.war ----
+const WAR_KEY='bored.iron-tide.war';
+const war=(()=>{let w=null;try{w=JSON.parse(localStorage.getItem(WAR_KEY));}catch(e){}w=w&&typeof w==='object'?w:{};
+ return {wk:typeof w.wk==='number'?w.wk:undefined,th:typeof w.th==='number'?w.th:1,own:w.own&&typeof w.own==='object'?w.own:{},caps:w.caps|0,lost:w.lost|0,log:Array.isArray(w.log)?w.log.slice(-12):[],fp:w.fp&&typeof w.fp==='object'?w.fp:{}};})();
+function warSave(){if(testSession)return;try{localStorage.setItem(WAR_KEY,JSON.stringify(war));}catch(e){}}
+function facBaseOfSeed(s){
+ if(s.i===FAC_HOME.i&&s.j===FAC_HOME.j)return 0;
+ const r=hsh(s.i,s.j,803);return r<.26?0:r<.5?1:r<.77?2:3;
+}
+function facOfSeed(s){const o=war.own[terrKey(s)];return o===undefined?facBaseOfSeed(s):o;}
+const facCache=new Map();
+function factionAt(x,z){
+ const k=Math.round(x/300)+','+Math.round(z/300);let f=facCache.get(k);
+ if(f===undefined){f=facOfSeed(facNearest(x,z));if(facCache.size>4000)facCache.clear();facCache.set(k,f);}
+ return FACTIONS[f];
+}
+const portFaction=p=>factionAt(p.x,p.z);
+// a power's capital: the territory it started with nearest the origin (the Compact's is the origin's)
+const capCache=[];
+function capitalOf(f){
+ if(capCache[f])return capCache[f];if(f===0)return capCache[0]=FAC_HOME;
+ let best=null,bd=1e18;for(let j=-7;j<=7;j++)for(let i=-7;i<=7;i++){const s=facSeed(i,j);if(facBaseOfSeed(s)!==f)continue;const d=s.x*s.x+s.z*s.z;if(d<bd){bd=d;best=s;}}
+ return capCache[f]=best||FAC_HOME;
+}
+// how far from (x,z) the nearest water or land held by a hostile power lies (stepping out in rings, up to `max` metres)
+function hostileReach(x,z,max){
+ for(let R=600;R<=max;R+=600)for(let a=0;a<20;a++)if(factionAt(x+Math.cos(a*.31416)*R,z+Math.sin(a*.31416)*R).rel<0)return R;
+ return max;
+}
+// a new game starts in safe home waters: of the Compact harbours within 45 km of the origin, take the one deepest inside friendly
+// territory (furthest from any hostile border), so the first sortie never opens under enemy guns
+function safeHomePort(){
+ const pl=T.portsIn(-45000,-45000,45000,45000).filter(q=>portFaction(q).rel>0);
+ let best=null,bs=-1;
+ for(const q of pl){const sc=hostileReach(q.x+q.ux*1200,q.z+q.uz*1200,9000)-Math.hypot(q.x,q.z)*.02;if(sc>bs){bs=sc;best=q;}}
+ if(best)return best;
+ return T.portsIn(-40000,-40000,40000,40000).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z)).find(q=>portFaction(q).rel>=0)||null;
+}
+if(cam.x===camAtFirstPort[0]&&cam.z===camAtFirstPort[1]){
+ const home=safeHomePort();
+ if(home)gotoPort(home);
+}
+const hostilePort=p=>facRel(portFaction(p))<0;
+// the colour a faction flies, as 0-1 rgb
+window.__fac={FACTIONS,factionAt,portFaction,FAC_HOME,war,hostileReach,safeHomePort};
+
+// ---------- vegetation: a few jungle giants and scattered rocks, streamed around the camera ----------
+// Giants: 175-300 m tall, trunk 60-150 m wide, crown 250-600 m wide. They sit on a 700 m grid, one candidate per cell, and
+// each crown is kept inside its own cell, so no two crowns can ever touch. Rocks are small and only drawn nearby.
+const GCELL=700,GREG=6,GREGION=GCELL*GREG;               // one region batches 6 x 6 cells into a single buffer
+const ROCK_CELL=312,ROCK_STEP=26,ROCK_N=ROCK_CELL/ROCK_STEP;
+const GIANT_LOD=3200;                                    // beyond this the cheaper tree mesh is used
+const TREE_MESH={TREE:0,TREE_LOW:1,ROCK:2};
+
+// ---- meshes: smooth parametric surfaces in unit space (x,z in crown or trunk widths, y as a fraction of the height) ----
+function makeTreeMeshes(){
+ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+ const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit=v=>{const l=Math.hypot(v[0],v[1],v[2]);return l<1e-9?null:[v[0]/l,v[1]/l,v[2]/l];};
+ const sm=t=>t*t*(3-2*t);
+ // smooth 3D value noise 0..1, used to make every crown and rock lumpy in its own way
+ const vn=(x,y,z,s)=>{
+  const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),fx=sm(x-xi),fy=sm(y-yi),fz=sm(z-zi),h=(a,b,c)=>hsh(xi+a+s*131,yi+b+c*977,zi+c+s*17);
+  const l=(a,b,t)=>a+(b-a)*t;
+  return l(l(l(h(0,0,0),h(1,0,0),fx),l(h(0,1,0),h(1,1,0),fx),fy),l(l(h(0,0,1),h(1,0,1),fx),l(h(0,1,1),h(1,1,1),fx),fy),fz);
+ };
+ const builder=()=>({P:[],N:[],I:[],vert(p,n,part,y){this.P.push(p[0],p[1],p[2]);this.N.push(n[0],n[1],n[2]);this.I.push(part,y);}});
+ // A (nu+1) x (nv+1) lattice of points from fn(u,v), triangulated with smooth normals taken from neighbouring points.
+ function surface(B,nu,nv,fn,part){
+  const P=[];for(let j=0;j<=nv;j++){P[j]=[];for(let i=0;i<=nu;i++)P[j][i]=fn(i/nu,j/nv);}
+  const Nn=[];
+  for(let j=0;j<=nv;j++){Nn[j]=[];for(let i=0;i<=nu;i++){
+   const ip=i===nu?1:i+1,im=i===0?nu-1:i-1;                       // the first and last column are the same points
+   const du=sub(P[j][ip],P[j][im]),dv=sub(P[Math.min(j+1,nv)][i],P[Math.max(j-1,0)][i]);
+   let n=unit(cross3(du,dv));
+   if(!n)n=[0,j<nv/2?1:-1,0];                                  // the pole of a sphere
+   Nn[j][i]=n;
+  }}
+  const v=(i,j)=>B.vert(P[j][i],Nn[j][i],part,P[j][i][1]);
+  for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){v(i,j);v(i+1,j);v(i+1,j+1);v(i,j);v(i+1,j+1);v(i,j+1);}
+ }
+ // a lumpy ellipsoid (a leaf mass, or a rock)
+ function ellipsoid(B,cx,cy,cz,rx,ry,rz,seed,lump,nu,nv,part){
+  surface(B,nu,nv,(u,w)=>{
+   const th=u*6.2832,ph=w*Math.PI,x=Math.sin(ph)*Math.cos(th),y=Math.cos(ph),z=Math.sin(ph)*Math.sin(th);
+   const k=1+(vn(x*1.7+seed*3.1,y*1.7,z*1.7,seed)-.5)*lump+(vn(x*4.1,y*4.1+seed,z*4.1,seed+9)-.5)*lump*.35;
+   return [cx+x*rx*k,cy+y*ry*k,cz+z*rz*k];
+  },part);
+ }
+ // the trunk: a smooth column, flared where it meets the ground
+ function trunk(B,sides,heights,top){
+  surface(B,sides,heights.length-1,(u,w)=>{
+   const y=heights[Math.round(w*(heights.length-1))],th=u*6.2832,r=top+.34*Math.exp(-y/.045);
+   return [Math.cos(th)*r,y,Math.sin(th)*r];
+  },0);
+ }
+ // one buttress root: a tapering tube that leaves the trunk, sweeps outwards and sinks into the ground
+ function root(B,ang,len,rise,seed){
+  const ASPECT=2.5;                                              // trunk heights are roughly this many times the trunk width
+  const path=t=>{const a=ang+Math.sin(t*4.2+seed)*.16*t,rad=.28+(len-.28)*Math.pow(t,.82),y=rise*Math.pow(1-t,2.4)-.015;return [Math.cos(a)*rad,y,Math.sin(a)*rad];};
+  const rr=t=>.15*Math.pow(1-t,.85)+.028;
+  surface(B,6,9,(u,w)=>{
+   const p=path(w),q=path(Math.min(1,w+.02)),o=path(Math.max(0,w-.02));
+   const tg=unit([q[0]-o[0],(q[1]-o[1])*ASPECT,q[2]-o[2]])||[1,0,0];
+   const side=unit(cross3(tg,[0,1,0]))||[0,0,1],up=cross3(side,tg),th=u*6.2832,r=rr(w);
+   const ox=side[0]*Math.cos(th)+up[0]*Math.sin(th),oy=side[1]*Math.cos(th)+up[1]*Math.sin(th),oz=side[2]*Math.cos(th)+up[2]*Math.sin(th);
+   return [p[0]+ox*r,p[1]+oy*r/ASPECT,p[2]+oz*r];
+  },0);
+ }
+ // thin strips hanging from the rim of the crown
+ function vines(B,n,r0,r1,y0){
+  for(let i=0;i<n;i++){
+   const a=i*2.399+.7,r=r0+(r1-r0)*hsh(i,7,3),len=.14+.34*hsh(i,5,9),w=.0055,x=Math.cos(a)*r,z=Math.sin(a)*r,tx=-Math.sin(a)*w,tz=Math.cos(a)*w,nn=[Math.cos(a),0,Math.sin(a)],yt=y0-.03*hsh(i,2,2),yb=yt-len;
+   B.vert([x-tx,yt,z-tz],nn,2,yt);B.vert([x+tx,yt,z+tz],nn,2,yt);B.vert([x,yb,z],nn,2,yb);
+  }
+ }
+ const tree=builder(),low=builder(),rock=builder();
+ trunk(tree,12,[0,.012,.03,.06,.11,.2,.34,.52,.74],.35);
+ for(let i=0;i<7;i++)root(tree,i/7*6.2832+.3+(hsh(i,1,1)-.5)*.3,1.15+.5*hsh(i,2,1),.2+.12*hsh(i,3,1),i*1.7);
+ // v4.9 Pandora giant: great limbs carry a wide crown built of many flattened leaf clumps
+ const limb=(B,ang,rEnd,yEnd,seed)=>{const ASPECT=4,path=t=>{const a=ang+Math.sin(t*3+seed)*.12,rad=.15+(rEnd-.15)*t,y=.5+(yEnd-.5)*Math.sin(t*1.5708);return [Math.cos(a)*rad,y,Math.sin(a)*rad];};
+  surface(B,5,5,(u,w)=>{const p=path(w),q=path(Math.min(1,w+.02)),o=path(Math.max(0,w-.02)),tg=unit([q[0]-o[0],(q[1]-o[1])*ASPECT,q[2]-o[2]])||[1,0,0];
+   const side=unit(cross3(tg,[0,1,0]))||[0,0,1],up=cross3(side,tg),th=u*6.2832,r=.13*(1-.55*w);
+   return [p[0]+(side[0]*Math.cos(th)+up[0]*Math.sin(th))*r,p[1]+(side[1]*Math.cos(th)+up[1]*Math.sin(th))*r/ASPECT,p[2]+(side[2]*Math.cos(th)+up[2]*Math.sin(th))*r];},0);};
+ for(let i=0;i<8;i++){const a=i/8*6.2832+.3+(hsh(i,4,4)-.5)*.4,r=.27+.12*(i%3),y=.64+.06*(i%2);limb(tree,a,r*4.6,y,i);
+  ellipsoid(tree,Math.cos(a)*r,y+.05,Math.sin(a)*r,.19,.08,.19,6+i,.42,10,5,1);}
+ for(let i=0;i<5;i++){const a=i/5*6.2832+1.1;ellipsoid(tree,Math.cos(a)*.15,.8+.03*(i%2),Math.sin(a)*.15,.16,.075,.16,20+i,.4,10,5,1);}
+ for(let i=0;i<7;i++){const a=i/7*6.2832+.4,r=.24+.08*(i%3);ellipsoid(tree,Math.cos(a)*r,.56+(i%3)*.07,Math.sin(a)*r,.21,.15,.21,6+i,.34,12,6,1);}   // lower side clumps
+ for(let i=0;i<4;i++){const a=i/4*6.2832+1.1;ellipsoid(tree,Math.cos(a)*.16,.84+(i%2)*.04,Math.sin(a)*.16,.2,.14,.2,14+i,.32,12,6,1);}            // upper clumps
+ ellipsoid(tree,.03,.95,-.02,.16,.07,.16,4,.3,10,5,1);                           // crown top
+ // v5.3 a real branch structure: every great limb forks into smaller boughs, each ending in its own spray of leaves
+ const bough=(B,x0,y0,z0,x1,y1,z1,r0)=>{surface(B,5,3,(u,w)=>{const t=w,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t+Math.sin(t*3.1416)*.025,z=z0+(z1-z0)*t,th=u*6.2832,r=r0*(1-.6*t),
+   dx=x1-x0,dz=z1-z0,l=Math.hypot(dx,dz)||1,sx=-dz/l,sz=dx/l;return [x+sx*Math.cos(th)*r,y+Math.sin(th)*r*.25,z+sz*Math.cos(th)*r];},0);};
+ for(let i=0;i<8;i++){const a=i/8*6.2832+.3+(hsh(i,4,4)-.5)*.4,r=.27+.12*(i%3),y=.64+.06*(i%2),ex=Math.cos(a)*r*4.6,ez=Math.sin(a)*r*4.6;
+  for(let k=0;k<3;k++){const b=a+(k-1)*.55+(hsh(i,k,8)-.5)*.3,t=.45+.2*k,sx=Math.cos(a)*r*4.6*t*.22,sz=Math.sin(a)*r*4.6*t*.22,sy=.5+(y-.5)*t,
+    L=.13+.08*hsh(i,k,9),tx=sx+Math.cos(b)*L,tz=sz+Math.sin(b)*L,ty=sy+.06+.05*hsh(k,i,3);
+   bough(tree,sx,sy,sz,tx,ty,tz,.03);ellipsoid(tree,tx,ty+.02,tz,.075+.03*hsh(i,k,5),.04,.075+.03*hsh(k,i,6),30+i*3+k,.55,8,4,1);}}
+ vines(tree,24,.15,.5,.68);
+ trunk(low,7,[0,.1,.4,.74],.35);
+ // v6.5 a rounded, lumpy crown (the old one was three flat slabs that read as a disc on a pole from afar)
+ ellipsoid(low,0,.7,0,.5,.2,.5,1,.45,12,6,1);ellipsoid(low,0,.84,0,.34,.15,.34,2,.4,10,5,1);ellipsoid(low,0,.94,0,.16,.07,.16,3,.3,8,4,1);
+ for(let i=0;i<5;i++){const a=i/5*6.2832+.4;ellipsoid(low,Math.cos(a)*.36,.66+.05*(i%2),Math.sin(a)*.36,.2,.12,.2,30+i,.45,8,4,1);}
+ ellipsoid(rock,0,.28,0,.5,.34,.5,11,.45,14,7,1);
+ return [tree,low,rock].map(uploadMesh);
+}
+const treeMesh=makeTreeMeshes();
+
+// instance buffer layout: x, y, z, height | rotation, tint | crown width, trunk width  (8 floats)
+const INSTANCE_FLOATS=8;
+function instanceVAO(mesh,buf){
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ const attr=(loc,b,size,stride,off,div)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,stride,off);if(div)gl.vertexAttribDivisor(loc,1);};
+ attr(0,mesh.pos,3,0,0,0);attr(1,mesh.nor,3,0,0,0);attr(2,mesh.inf,2,0,0,0);
+ const S=INSTANCE_FLOATS*4;attr(3,buf,4,S,0,1);attr(4,buf,2,S,16,1);attr(5,buf,2,S,24,1);
+ gl.bindVertexArray(null);return vao;
+}
+
+// ---- giants ----
+const giantCache=new Map();
+function giantAt(ti,tj){
+ const key=ti+','+tj;let g=giantCache.get(key);
+ if(g!==undefined)return g;
+ g=null;
+ const t=Math.pow(hsh(ti,tj,1),1.4);                              // most are on the small side of the range
+ const height=150+110*t,crown=170+190*t,trunkW=34+46*t,r=crown/2;
+ const x=ti*GCELL+r+10+hsh(ti,tj,3)*(GCELL-crown-20),z=tj*GCELL+r+10+hsh(ti,tj,4)*(GCELL-crown-20);
+ const h0=T.height(x,z);
+ if(h0>8&&h0<650&&!inTown(x,z,r+30)){
+  // the ground under the trunk has to be fairly level, dry land and clear of harbours and roads
+  const e=trunkW*.5,hs=[h0,T.height(x+e,z),T.height(x-e,z),T.height(x,z+e),T.height(x,z-e)];
+  const lo=Math.min(...hs),hi=Math.max(...hs);
+  const m=T.moisture(x,z),forest=smooth(.55,.75,m)*(1-smooth(540,700,h0));
+  const clear=T.pave(x,z)<.04&&T.roadDist(x,z)>trunkW*.5+30&&T.portW(x,z)<.01&&T.portW(x+e,z)<.01&&T.portW(x-e,z)<.01&&T.portW(x,z+e)<.01&&T.portW(x,z-e)<.01;
+  if(lo>4&&(hi-lo)<trunkW*.4&&clear&&hsh(ti,tj,2)<.10+.9*forest){
+   g={x,z,y:lo-4,height,crown,trunk:trunkW,rot:hsh(ti,tj,6)*6.2832,tint:hsh(ti,tj,7)*(.6+.4*m)};
+  }
+ }
+ giantCache.set(key,g);return g;
+}
+const giantRegions=new Map();
+const treeGrid=new Map();                       // ti*131071+tj -> giant: every giant that has been built, for a shot to find the trunk it hit
+const dmgTrees=new Set();                       // giants that lean or lie down: drawn one by one (below) instead of from their region's buffer
+function buildGiantRegion(rx,rz){
+ const list=[],giants=[];let ymin=1e9,ymax=-1e9;
+ for(let j=0;j<GREG;j++)for(let i=0;i<GREG;i++){
+  const g=giantAt(rx*GREG+i,rz*GREG+j);if(!g)continue;
+  g.ti=rx*GREG+i;g.tj=rz*GREG+j;treeGrid.set(g.ti*131071+g.tj,g);g._idx=giants.length;
+  giants.push(g);
+  if(dmgTrees.has(g))list.push(g.x-rx*GREGION,g.y,g.z-rz*GREGION,0,0,0,0,0);        // a damaged tree is drawn on its own
+  else list.push(g.x-rx*GREGION,g.y,g.z-rz*GREGION,g.height,g.rot,g.tint,g.crown,g.trunk);
+  ymin=Math.min(ymin,g.y);ymax=Math.max(ymax,g.y+g.height);
+ }
+ const R={x0:rx*GREGION,z0:rz*GREGION,giants,ymin,ymax,count:giants.length,bufs:[],vao:[]};
+ if(R.count){
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.DYNAMIC_DRAW);R.bufs.push(b);
+  for(const g of giants)g._buf=b;
+  R.vao=[instanceVAO(treeMesh[TREE_MESH.TREE],b),instanceVAO(treeMesh[TREE_MESH.TREE_LOW],b)];
+ }
+ return R;
+}
+// ---- rocks ----
+const rockCells=new Map();
+function buildRockCell(cx,cz){
+ const x0=cx*ROCK_CELL,z0=cz*ROCK_CELL,list=[],keys=[];let ymin=1e9,ymax=-1e9;
+ for(let j=0;j<ROCK_N;j++)for(let i=0;i<ROCK_N;i++){
+  const ii=cx*ROCK_N+i,jj=cz*ROCK_N+j;
+  const r1=hsh(ii,jj,1),r2=hsh(ii,jj,2),r4=hsh(ii,jj,4),r5=hsh(ii,jj,5),r6=hsh(ii,jj,6),r7=hsh(ii,jj,7);
+  const lx=(i+.1+.8*r1)*ROCK_STEP,lz=(j+.1+.8*r2)*ROCK_STEP,px=x0+lx,pz=z0+lz;
+  const h=T.height(px,pz);
+  if(h<6||h>1500||T.portW(px,pz)>.01||T.pave(px,pz)>.04||T.roadDist(px,pz)<(r4>.95?9+r5*12:1.6+6.5*r5*r5)+10)continue;
+  const dx=(T.height(px+2,pz)-T.height(px-2,pz))/4,dz=(T.height(px,pz+2)-T.height(px,pz-2))/4;
+  const slope=1-1/Math.hypot(dx,1,dz),m=T.moisture(px,pz);
+  // sparse on the plains, thick on slopes and around outcrops, rare in wet ground
+  const p=(.12+.35*smooth(.12,.4,slope)+(clumpAt(px,pz,38)>.58?.25:0))*(1-.5*smooth(0,.1,m-.78));
+  if(r7>=p)continue;
+  const size=r4>.95?9+r5*12:1.6+6.5*r5*r5;                      // the occasional big outcrop
+  if(crushed.has('r:'+ii+','+jj))continue;                        // flattened by a tank earlier
+  list.push(lx,h-size*.16,lz,size,r6*6.2832,r4,size,size);keys.push(ii+','+jj);
+  ymin=Math.min(ymin,h);ymax=Math.max(ymax,h+size);
+ }
+ const C={x0,z0,ymin,ymax,list,keys,count:list.length/INSTANCE_FLOATS,bufs:[],vao:[null]};
+ if(C.count){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.STATIC_DRAW);C.bufs.push(b);C.vao[0]=instanceVAO(treeMesh[TREE_MESH.ROCK],b);}
+ return C;
+}
+
+// rocks sit on the ground: a crater under them means their cell is built again from the new ground
+function rocksRefresh(x0,z0,x1,z1){
+ for(const [k,C] of rockCells){
+  if(C.x0>x1+60||C.x0+ROCK_CELL<x0-60||C.z0>z1+60||C.z0+ROCK_CELL<z0-60)continue;
+  C.bufs.forEach(b=>gl.deleteBuffer(b));C.vao.forEach(a=>a&&gl.deleteVertexArray(a));rockCells.delete(k);
+ }
+}
+// build what is missing around the camera (nearest first) and drop what is far away
+function updateVegetation(camX,camY,camZ,budget){
+ if(camY-Math.max(0,T.height(camX,camZ))>3500)return;
+ const gR=Q.giant*1.25,rR=Q.rock*1.25,todo=[];
+ const scan=(map,size,R,mk)=>{
+  const c0=Math.floor((camX-R)/size),c1=Math.floor((camX+R)/size),d0=Math.floor((camZ-R)/size),d1=Math.floor((camZ+R)/size);
+  for(let dz=d0;dz<=d1;dz++)for(let dx=c0;dx<=c1;dx++){
+   const d=Math.hypot((dx+.5)*size-camX,(dz+.5)*size-camZ);
+   if(d<R+size*.71&&!map.has(dx+','+dz))todo.push([d,map,dx,dz,mk]);
+  }
+  for(const [k,v] of map)if(Math.hypot(v.x0+size/2-camX,v.z0+size/2-camZ)>R+size*2.5){
+   v.bufs.forEach(b=>gl.deleteBuffer(b));v.vao.forEach(a=>a&&gl.deleteVertexArray(a));map.delete(k);
+  }
+ };
+ scan(giantRegions,GREGION,gR,buildGiantRegion);scan(rockCells,ROCK_CELL,rR,buildRockCell);
+ todo.sort((a,b)=>a[0]-b[0]);
+ for(let i=0;i<todo.length&&i<budget;i++){const [,map,x,z,mk]=todo[i];map.set(x+','+z,mk(x,z));}
+}
+
+// a giant that leans or lies down stops being drawn from its region's buffer (its instance is zeroed there) and is drawn here with its tilt
+function treeToDynamic(g){
+ if(dmgTrees.has(g))return;dmgTrees.add(g);
+ if(g._buf){gl.bindBuffer(gl.ARRAY_BUFFER,g._buf);gl.bufferSubData(gl.ARRAY_BUFFER,g._idx*INSTANCE_FLOATS*4,new Float32Array(INSTANCE_FLOATS));}
+}
+let dynTree=null;
+function drawDamagedTrees(planes,vp,stats){
+ if(!dmgTrees.size)return;
+ if(!dynTree){const b=gl.createBuffer();dynTree={b,vao:[instanceVAO(treeMesh[TREE_MESH.TREE],b),instanceVAO(treeMesh[TREE_MESH.TREE_LOW],b)],data:new Float32Array(INSTANCE_FLOATS)};}
+ setU(progTree,'uFadeR',Q.giant);setU(progTree,'uLodR',GIANT_LOD);setU(progTree,'uType',1);setU(progTree,'uCellRel',[-cam.x,-cam.z]);
+ for(const g of dmgTrees){
+  const d=Math.hypot(g.x-cam.x,g.z-cam.z);if(d>Q.giant+g.height)continue;
+  const cx=g.x-cam.x,cz=g.z-cam.z,cy=g.y+g.height*.5-cam.y;
+  if(!visible(planes,cx,cy,cz,g.height*.85+g.crown*.3))continue;
+  const a=dynTree.data;a[0]=g.x;a[1]=g.y;a[2]=g.z;a[3]=g.height;a[4]=g.rot;a[5]=g.tint;a[6]=g.crown;a[7]=g.trunk;
+  gl.bindBuffer(gl.ARRAY_BUFFER,dynTree.b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STREAM_DRAW);
+  setU(progTree,'uTilt',g.tilt||0);setU(progTree,'uTiltDir',[Math.cos(g.fd||0),Math.sin(g.fd||0)]);
+  for(let lod=0;lod<2;lod++){setU(progTree,'uLod',lod);gl.bindVertexArray(dynTree.vao[lod]);gl.drawArraysInstanced(gl.TRIANGLES,0,treeMesh[lod].nV,1);}
+  stats.trees++;stats.tris+=(treeMesh[0].nV+treeMesh[1].nV)/3;
+ }
+ setU(progTree,'uTilt',0);
+}
+function drawVegetation(planes,vp,common,stats){
+ gl.useProgram(progTree.p);common(progTree);setU(progTree,'uVP',vp);setU(progTree,'uWind',wind);setU(progTree,'uTilt',0);
+ // giants: the detailed mesh up close, a cheap one beyond GIANT_LOD (the vertex shader hides each instance from the wrong one)
+ setU(progTree,'uFadeR',Q.giant);setU(progTree,'uLodR',GIANT_LOD);setU(progTree,'uType',1);
+ for(const R of giantRegions.values()){
+  if(!R.count)continue;
+  const cx=R.x0+GREGION/2-cam.x,cz=R.z0+GREGION/2-cam.z,cy=(R.ymin+R.ymax)/2-cam.y;
+  if(Math.hypot(cx,cz)-GREGION*.71>Q.giant+400)continue;
+  if(!visible(planes,cx,cy,cz,GREGION*.71+(R.ymax-R.ymin)*.5))continue;
+  setU(progTree,'uCellRel',[R.x0-cam.x,R.z0-cam.z]);
+  for(let lod=0;lod<2;lod++){
+   setU(progTree,'uLod',lod);
+   gl.bindVertexArray(R.vao[lod]);gl.drawArraysInstanced(gl.TRIANGLES,0,treeMesh[lod].nV,R.count);
+  }
+  stats.trees+=R.count;stats.tris+=R.count*(treeMesh[0].nV+treeMesh[1].nV)/6;
+ }
+ drawDamagedTrees(planes,vp,stats);
+ // rocks
+ setU(progTree,'uFadeR',Q.rock);setU(progTree,'uLodR',1e9);setU(progTree,'uLod',0);setU(progTree,'uType',2);
+ for(const C of rockCells.values()){
+  if(!C.count)continue;
+  const cx=C.x0+ROCK_CELL/2-cam.x,cz=C.z0+ROCK_CELL/2-cam.z,cy=(C.ymin+C.ymax)/2-cam.y;
+  if(Math.hypot(cx,cz)-ROCK_CELL*.71>Q.rock)continue;
+  if(!visible(planes,cx,cy,cz,ROCK_CELL*.71+(C.ymax-C.ymin)*.5+10))continue;
+  setU(progTree,'uCellRel',[C.x0-cam.x,C.z0-cam.z]);
+  gl.bindVertexArray(C.vao[0]);gl.drawArraysInstanced(gl.TRIANGLES,0,treeMesh[TREE_MESH.ROCK].nV,C.count);
+  stats.tris+=C.count*treeMesh[TREE_MESH.ROCK].nV/3;
+ }
+ gl.bindVertexArray(null);
+}
+
+// the nearest giant crowns, as shadow ellipses for the terrain shader (centre shifted away from the sun)
+const shadowData=new Float32Array(24*4);
+function collectShadows(lightDir){
+ const near=[],ly=Math.max(lightDir[1],.12),lx=lightDir[0]/ly,lz=lightDir[2]/ly,reach=2600;
+ for(const R of giantRegions.values()){
+  if(Math.hypot(R.x0+GREGION/2-cam.x,R.z0+GREGION/2-cam.z)>reach+GREGION*.71+300)continue;
+  for(const g of R.giants){
+   if(dmgTrees.has(g))continue;
+   const sx=g.x-lx*g.height*.78-cam.x,sz=g.z-lz*g.height*.78-cam.z,d=Math.hypot(sx,sz)-g.crown*.5;
+   if(d<reach)near.push([d,sx,sz,g.crown*.5]);
+  }
+ }
+ near.sort((a,b)=>a[0]-b[0]);
+ const n=Math.min(24,near.length);
+ for(let i=0;i<n;i++){shadowData[i*4]=near[i][1];shadowData[i*4+1]=near[i][2];shadowData[i*4+2]=near[i][3];}
+ return n;
+}
+
+// ---------- harbours: quays, cranes, containers, warehouses, a small town ----------
+function boxMeshes(){
+ const V=[];
+ function quad(a,b,c,d){V.push(...a,...b,...c,...a,...c,...d);}
+ const c=(x,y,z)=>[x,y,z];
+ function box(y0,y1,out){
+  const p=[[-.5,y0,-.5],[.5,y0,-.5],[.5,y0,.5],[-.5,y0,.5],[-.5,y1,-.5],[.5,y1,-.5],[.5,y1,.5],[-.5,y1,.5]];
+  quad(p[0],p[1],p[5],p[4]);quad(p[1],p[2],p[6],p[5]);quad(p[2],p[3],p[7],p[6]);quad(p[3],p[0],p[4],p[7]);
+  if(out)quad(p[4],p[5],p[6],p[7]);
+ }
+ const B=[];V.length=0;box(0,1,true);B.push(...V);
+ V.length=0;box(0,1,false);
+ const R=1.3;                      // roof ridge
+ quad([-.5,1,-.5],[.5,1,-.5],[.5,R,0],[-.5,R,0]);quad([.5,1,.5],[-.5,1,.5],[-.5,R,0],[.5,R,0]);
+ V.push(-.5,1,.5,-.5,1,-.5,-.5,R,0, .5,1,-.5,.5,1,.5,.5,R,0);
+ const G=V.slice();
+const Cy=[],S=22;
+ for(let i=0;i<S;i++){const a0=i/S*6.2832,a1=(i+1)/S*6.2832,x0=Math.cos(a0)*.5,z0=Math.sin(a0)*.5,x1=Math.cos(a1)*.5,z1=Math.sin(a1)*.5;
+  Cy.push(x0,0,z0,x1,0,z1,x1,1,z1, x0,0,z0,x1,1,z1,x0,1,z0, x0,1,z0,x1,1,z1,0,1,0);}
+ const Dm=[],RS=6,SG=18;
+ for(let r=0;r<RS;r++){const p0=r/RS*1.5708,p1=(r+1)/RS*1.5708;
+  for(let i=0;i<SG;i++){const a0=i/SG*6.2832,a1=(i+1)/SG*6.2832;
+   const P=(p,a)=>[Math.cos(p)*Math.cos(a)*.5,Math.sin(p),Math.cos(p)*Math.sin(a)*.5];
+   const A=P(p0,a0),B2=P(p0,a1),C=P(p1,a1),D=P(p1,a0);
+   Dm.push(...A,...B2,...C,...A,...C,...D);}}
+ const mk=a=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return {buf:b,nV:a.length/3};};
+// arch: a half-ellipse profile (x: -.5..+.5, y: 0..1) extruded along z, with flat end walls
+ const Ar=[],AS=24;
+ for(let i=0;i<AS;i++){
+  const t0=i/AS*3.14159,t1=(i+1)/AS*3.14159,x0=Math.cos(t0)*.5,y0=Math.sin(t0),x1=Math.cos(t1)*.5,y1=Math.sin(t1);
+  Ar.push(x0,y0,-.5,x1,y1,-.5,x1,y1,.5, x0,y0,-.5,x1,y1,.5,x0,y0,.5);
+  Ar.push(x0,y0,.5,x1,y1,.5,0,0,.5, x1,y1,-.5,x0,y0,-.5,0,0,-.5);
+ }
+ return [mk(B),mk(G),mk(Cy),mk(Dm),mk(Ar)];
+}
+const bldMesh=boxMeshes();
+// ten base layouts; each fills the four yard zones (south front, south back, north front, north back) with modules
+const BASE_PRESETS=[
+ {name:'Naval Base',z:['containers','hangars','fuel','barracks']},
+ {name:'Air Station',z:['helipads','hangars','aa','hangars']},
+ {name:'Fuel Depot',z:['fuel','bunkers','fuel','barracks']},
+ {name:'Army Garrison',z:['motorpool','barracks','tankpark','hq']},
+ {name:'Supply Hub',z:['containers','warehouses','containers','motorpool']},
+ {name:'Command HQ',z:['hq','comms','aa','barracks']},
+ {name:'Radar Station',z:['radar','comms','aa','barracks']},
+ {name:'Armour Depot',z:['tankpark','motorpool','tankpark','bunkers']},
+ {name:'Logistics Port',z:['warehouses','containers','fuel','motorpool']},
+ {name:'Coastal Fortress',z:['aa','bunkers','aa','barracks']}];
+const PAL_CONT=[[.33,.37,.27],[.40,.38,.30],[.28,.31,.24],[.50,.46,.36],[.36,.40,.42],[.30,.33,.30],[.45,.42,.32],[.24,.28,.22]];
+const PAL_WALL=[[.46,.48,.46],[.40,.44,.38],[.52,.50,.42],[.36,.40,.42],[.44,.46,.50],[.50,.48,.44]];
+function buildPort(p){
+ const [ci,cj]=p.id.split('_').map(Number);
+ const R=(k,a)=>hsh(ci*131+k,cj*71+a,555);
+ const L=[[],[],[],[],[]],B=L[0],G=L[1],C=L[2],D=L[3],A=L[4],yaw=Math.atan2(p.ux,p.uz),Q=3.2;
+ const OB=[];
+ const add=(Li,u,v,y,su,sv,sh,col,kind)=>{
+  if(Li===L[0]&&sh<=4.5&&Math.min(su,sv)<=1.2&&Math.max(su,sv)>30&&kind!==12&&kind!==3){   // a long fence or low wall: built as 20 m panels a tank can flatten one at a time
+   const n=Math.ceil(Math.max(su,sv)/20),along=su>sv;
+   for(let k=0;k<n;k++){const f=(k+.5)/n-.5;add(Li,u+(along?f*su:0),v+(along?0:f*sv),y,along?su/n:su,along?sv:sv/n,sh,col,kind);}
+   return;
+  }
+  Li.push(p.ux*u+p.vx*v,y,p.uz*u+p.vz*v,yaw,sv,sh,su,col[0],col[1],col[2],kind);
+  const top=y+sh,thin=Math.min(su,sv),len=Math.max(su,sv);                       // things you can bump into: not paint, lamps, bollards or the quay slab itself
+  if(kind===3||kind===12||kind===14||sh<1.6||(top-Q<1.6&&y<Q+2))return;
+  if(thin<1.4&&!(len>=6&&top-Q>=2.4))return;
+  OB.push(p.x+p.ux*u+p.vx*v,p.z+p.uz*u+p.vz*v,y,top,Math.max(su,1.2)/2,Math.max(sv,1.2)/2,Li===L[2]||Li===L[3]?1:0);};
+ const concrete=[.42,.41,.40],steel=[.50,.54,.54],navy=[.44,.48,.50],olive=[.30,.34,.24],dark=[.22,.24,.24],yellow=[.9,.72,.08],white=[.9,.9,.88],redc=[.8,.1,.07];
+ // piers: slab, bollards along both edges, a light post at the head
+ [-165,-55,55,165].forEach((v,i)=>{
+  add(B,73,v,-9.5,154,20,12.7,concrete,0);
+  add(B,73,v,Q,150,.5,.05,yellow,12);
+  for(let u=10;u<=146;u+=12){add(C,u,v-8.6,Q,.9,1.1,.9,dark,0);add(C,u,v+8.6,Q,.9,1.1,.9,dark,0);}
+  add(B,148,v,Q,.4,.4,10,steel,0);add(B,148,v,Q+10,1.2,2,.6,[1,.9,.6],3);
+  if(i%2===0)add(A,62,v,Q,92,13,7,navy,7);       // long arched shed
+ });
+ // quay edge line and the cranes
+ add(B,-3,0,Q,1.2,430,.07,yellow,12);
+ [-110,-55,55,110].forEach(v=>{
+  for(const du of [-6,-30])for(const dv of [-7,7])add(B,du,v+dv,Q,2.6,2.6,34,navy,0);
+  add(B,-18,v,Q+34,34,19,3,navy,0);
+  add(B,16,v,Q+38,100,3.4,2.6,navy,0);
+  add(B,-24,v,Q+36.5,10,8,6,dark,0);
+  add(B,64,v,Q+38,3,3.4,5,dark,0);
+  add(B,66,v,Q+41,1,1,1.4,redc,14);add(B,-18,v,Q+37,1,1,1.4,redc,14);
+  add(B,-24,v+4.4,Q+37,1.5,.2,2.5,[.9,.85,.6],3);
+ });
+ // ---- the yard: one of ten base presets fills four zones either side of the runway (the runway, quay, perimeter and batteries are common) ----
+ const preset=BASE_PRESETS[Math.floor(R(77,77)*BASE_PRESETS.length)];
+ const sand=[.62,.55,.40],earth=[.36,.33,.24],aaSites=[],parked=[];
+ const MOD={
+  containers(z){for(let v=z.v0+6,iv=0;v<z.v1-5;v+=13.6,iv++)for(let u=z.u1-4,iu=0;u>z.u0+4;u-=2.7,iu++){if(iu%8===7||R(iv*3+iu*17,1)<.2)continue;
+   const h=1+Math.floor(Math.pow(R(iv*5+(iu>>1)*11,2),1.3)*3);add(B,u,v,Q,2.5,12.2,2.6*h,PAL_CONT[Math.floor(R(iv*9+(iu>>2)*13,3)*PAL_CONT.length)],5);}},
+  hangars(z){const n=Math.floor((z.v1-z.v0)/44),su=Math.min(70,z.u1-z.u0-14);for(let k=0;k<n;k++){const v=z.v0+24+k*44;add(A,(z.u0+z.u1)/2,v,Q,su,36,13+R(k,5)*3,k%2?[.34,.38,.26]:[.30,.36,.25],7);add(B,(z.u0+z.u1)/2+su/2+6,v,Q,10,30,.12,[.2,.21,.21],12);}},
+  bunkers(z){for(let v=z.v0+16;v<z.v1-12;v+=30){add(D,z.u0+16,v,Q,26,24,9,[.2,.3,.15],11);add(B,z.u0+28,v,Q,3,7,5,concrete,0);}},
+  fuel(z){const cu=(z.u0+z.u1)/2,cv=(z.v0+z.v1)/2;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){add(C,cu+b*34,cv+a*46,Q,27,27,14,[.66,.67,.64],15);add(D,cu+b*34,cv+a*46,Q+14,27,27,3,[.6,.6,.58],8);}
+   add(B,cu+54,cv,Q,1.4,150,1.3,concrete,0);add(B,cu-54,cv,Q,1.4,150,1.3,concrete,0);add(B,cu,cv-72,Q,105,1.4,1.3,concrete,0);add(B,cu,cv+72,Q,105,1.4,1.3,concrete,0);},
+  barracks(z){for(let u=z.u1-14;u>z.u0+10;u-=40)for(let v=z.v0+24;v<z.v1-18;v+=44)add(G,u,v,Q,16,38,7,PAL_WALL[Math.floor(R(u|0,v|0)*6)],1);},
+  hq(z){const cu=(z.u0+z.u1)/2,cv=(z.v0+z.v1)/2;add(B,cu,cv,Q,24,48,13,[.46,.48,.44],1);for(let k=0;k<3;k++)add(B,cu+(k-1)*6,cv+(k-1)*11,Q+13,3,3,1.6,steel,0);
+   add(B,cu-28,cv-40,Q,1.6,1.6,60,white,4);add(B,cu-28,cv-40,Q+60,.8,.8,1.2,redc,14);add(B,cu+20,cv+44,Q,30,22,.15,[.2,.21,.21],12);
+   add(G,cu-30,cv+40,Q,14,24,6,PAL_WALL[2],1);},
+  radar(z){const cu=(z.u0+z.u1)/2,cv=(z.v0+z.v1)/2;add(B,cu,cv-40,Q,5,5,18,steel,0);add(D,cu,cv-40,Q+18,11,11,8,[.85,.86,.86],8);add(B,cu,cv-40,Q+26,.8,.8,.8,redc,14);
+   add(B,cu+10,cv+30,Q,5,5,24,steel,0);add(B,cu+10,cv+30,Q+24,26,1.6,6,steel,13);add(B,cu+10,cv+30,Q+30,1.2,1.2,1.4,redc,14);add(B,cu-30,cv+20,Q,16,12,5,PAL_WALL[3],1);},
+  motorpool(z){for(let k=0,u=z.u1-16;u>z.u0+14&&k<3;u-=36,k++){const v0=z.v0+8,v1=z.v1-8,vc=(v0+v1)/2,len=v1-v0;
+   for(const vv of [v0,vc,v1])for(const du of [-7,7])add(B,u+du,vv,Q,.5,.5,6,steel,0);add(B,u,vc,Q+6,16,len,.5,[.38,.40,.36],0);
+   for(let v=v0+6;v<v1-4;v+=9)parked.push([u,v,k%2?2:(v%2?1:3)]);}},
+  aa(z){for(const [fu,fv] of [[.3,.25],[.7,.75],[.3,.75],[.7,.25]]){const u=z.u0+(z.u1-z.u0)*fu,v=z.v0+(z.v1-z.v0)*fv;aaSite(u,v);}},
+  tankpark(z){for(let u=z.u1-12,k=0;u>z.u0+10;u-=26,k++)for(let v=z.v0+12;v<z.v1-10;v+=20){add(B,u,v-8,Q,14,1.6,2.6,earth,0);add(B,u,v+8,Q,14,1.6,2.6,earth,0);add(B,u-7,v,Q,1.6,17,2.6,earth,0);if(R(u|0,v|0)<.75)parked.push([u+1,v,9]);}},
+  warehouses(z){const n=Math.max(1,Math.floor((z.v1-z.v0)/66));for(let k=0;k<n;k++){const v=z.v0+34+k*66;add(G,(z.u0+z.u1)/2,v,Q,Math.min(90,z.u1-z.u0-16),50,11,PAL_WALL[(k+1)%6],2);}},
+  comms(z){for(let k=0;k<4;k++){const u=z.u0+20+k*((z.u1-z.u0-40)/3),v=z.v0+30+(k%2)*((z.v1-z.v0)-60);add(B,u,v,Q,.9,.9,46,steel,13);add(B,u,v,Q+46,1,1,1.2,redc,14);}
+   for(const k of [0,1]){const u=(z.u0+z.u1)/2+(k?-20:20),v=(z.v0+z.v1)/2;add(B,u,v,Q,3,3,5,concrete,0);add(D,u,v,Q+5,12,12,5,[.85,.86,.86],8);}add(B,(z.u0+z.u1)/2,(z.v0+z.v1)/2+40,Q,18,12,4.5,PAL_WALL[4],1);},
+  helipads(z){for(let k=0,v=z.v0+22;v<z.v1-18&&k<4;v+=42,k++){const u=(z.u0+z.u1)/2;add(B,u,v,Q,26,26,.22,[.20,.21,.21],12);add(B,u,v-3,Q+.22,7,.8,.03,white,12);add(B,u,v+3,Q+.22,7,.8,.03,white,12);add(B,u,v,Q+.22,.8,6,.03,white,12);}
+   add(B,z.u0+14,(z.v0+z.v1)/2,Q,8,8,9,PAL_WALL[1],1);add(B,z.u0+14,(z.v0+z.v1)/2,Q+9,9,9,3,[.3,.4,.45],0);},
+ };
+ // an anti-aircraft site: sandbag ring and a twin gun; its position is kept so the base can fire flak (see "base defence")
+ function aaSite(u,v){add(C,u,v,Q,9,9,1.3,sand,0);add(B,u,v,Q,2,2,1.8,olive,0);for(const dv of [-.4,.4])add(B,u+1.6,v+dv,Q+1.8,3.6,.25,.25,dark,0);aaSites.push([u,v]);}
+ const ZONES=[{u0:-190,u1:-62,v0:-205,v1:-26},{u0:-335,u1:-205,v0:-205,v1:-26},{u0:-185,u1:-62,v0:30,v1:205},{u0:-335,u1:-200,v0:30,v1:205}];
+ preset.z.forEach((m,i)=>MOD[m](ZONES[i]));
+ // every base keeps two flak sites by the quay end of the runway
+ aaSite(-30,-62);aaSite(-30,62);
+ // flagpole
+ {const fc=portFaction(p).col;
+  add(B,-150,34,Q,.4,.4,15,[.8,.8,.8],0);add(B,-150,38,Q+11.5,.2,8,3.5,fc,12);
+  for(const sg of [-1,1]){add(B,-358,sg*40,Q,.6,.6,34,[.8,.8,.8],0);add(B,-358,sg*40+sg*5.5,Q+26,.3,11,7,fc,12);add(B,-358,sg*40+sg*5.5,Q+22,.35,11,1.2,[.95,.95,.92],12);}
+  for(const sg of [-1,1]){add(B,438,sg*125+(sg>0?0:0),4,.5,.5,36,[.8,.8,.8],0);add(B,438,sg*125+sg*4.2,34,.3,8,5.5,fc,12);}
+  add(B,-300,138,Q,30,24,.15,fc,12);                    // the territory marking on the apron
+ }
+ // painted lane down the middle of the yard
+ // the runway: asphalt down the middle of the yard from the gate end to the quay, with edge lines, a centre line, threshold bars and edge lights
+ {const asp=[.15,.155,.16];
+  add(B,-168,0,Q,334,24,.12,asp,12);
+  for(const sg of [-1,1]){add(B,-168,sg*11.3,Q+.12,330,.5,.03,white,12);}
+  for(let u=-324;u<-14;u+=22)add(B,u,0,Q+.12,11,.7,.03,white,12);
+  for(const u of [-322,-12]){for(let k=-5;k<=5;k++)add(B,u,k*2,Q+.12,7,.9,.03,white,12);}
+  for(let u=-330;u<=-8;u+=26)for(const sg of [-1,1])add(B,u,sg*13.2,Q,.55,.55,.45,[1,.92,.7],3);
+  for(let k=-3;k<=3;k++){add(B,-335,k*3.6,Q,.5,.5,.4,[.2,1,.35],3);add(B,-3,k*3.6,Q,.5,.5,.4,[1,.2,.15],3);}
+ }
+ // perimeter: wall at the gate end, chain-link along the sides, gate house, corner towers
+ add(B,-345,-114,Q,.9,206,2.8,concrete,0);add(B,-345,116,Q,.9,200,2.8,concrete,0);
+ add(B,-178,-215,Q,333,.3,3.2,steel,9);add(B,-178,215,Q,333,.3,3.2,steel,9);
+ add(B,-352,-14,Q,6,6,5,olive,1);add(B,-352,14,Q,6,6,5,olive,1);add(B,-352,0,Q+4.2,3,28,.7,[.7,.5,.1],0);
+ for(const [u,v] of [[-345,-215],[-345,215],[-12,-215],[-12,215]]){add(B,u,v,Q,3,3,9,concrete,0);add(B,u,v,Q+9,6,6,3.2,dark,0);add(B,u,v,Q+12.2,7,7,.6,olive,0);add(B,u,v,Q+13,.8,.8,.6,redc,14);}
+ // helipad on the quay apron between the floodlights: the transport helicopter of the base lands here (see "helicopters", v1.7)
+ add(B,-48,78,Q,17,17,.14,[.20,.21,.21],12);for(const sg of [-1,1]){add(B,-48+sg*7.8,78,Q+.14,.5,16,.03,[.9,.72,.08],12);add(B,-48,78+sg*7.8,Q+.14,16,.5,.03,[.9,.72,.08],12);add(B,-48,78+sg*2.6,Q+.15,6,.6,.03,white,12);}
+ add(B,-48,78,Q+.15,.6,4.6,.03,white,12);
+ // floodlights along the quay and the main lane
+ for(let v=-200;v<=200;v+=50){if(Math.abs(v)<30)continue;add(B,-48,v,Q,.5,.5,13,steel,0);add(B,-48,v,Q+13,1.4,2.4,.7,[1,.85,.55],3);}
+ for(let u=-90;u>-330;u-=60){add(B,u,24,Q,.4,.4,9,steel,0);add(B,u,24,Q+9,1.2,2,.6,[1,.85,.55],3);}
+ // coastal gun batteries on the breakwaters: drawn as turning unit models (see "the war"); only a concrete apron is part of the harbour mesh
+ for(const sg of [-1,1])add(B,290,sg*168,4,19,19,.2,[.34,.34,.32],0);
+ // breakwater lights
+ add(B,430,125,4,7,7,4,[.9,.9,.9],0);add(B,430,125,8,5,5,16,[1,1,1],4);add(B,430,125,24,4.2,4.2,3.6,[1,.9,.6],3);add(B,430,125,27.6,6,6,.8,[.2,.2,.2],0);
+ add(B,430,-125,4,1.2,1.2,9,steel,0);add(B,430,-125,13,2.2,2.2,2,[.2,1,.35],3);
+ return {L:L.map(a=>new Float32Array(a)),n:L.map(a=>a.length/11),ox:p.x,oz:p.z,vao:[null,null,null,null,null],bufs:[],obs:new Float32Array(OB),nObs:OB.length/7,ux:p.ux,uz:p.uz,vx:p.vx,vz:p.vz,
+  preset:preset.name,aa:aaSites,parked};
+}
+const portStructs=new Map();let portNear=[],portScan=-999;
+function makePortVAOs(S){
+ S.bk=[];
+ for(let k=0;k<5;k++){
+  if(!S.n[k])continue;
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bldMesh[k].buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,S.L[k],gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,4,gl.FLOAT,false,44,0);gl.vertexAttribDivisor(2,1);
+  gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,3,gl.FLOAT,false,44,16);gl.vertexAttribDivisor(3,1);
+  gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,4,gl.FLOAT,false,44,28);gl.vertexAttribDivisor(4,1);
+  S.vao[k]=vao;S.bufs.push(b);S.bk[k]=b;
+ }
+ gl.bindVertexArray(null);
+}
+function updatePorts(){
+ if(frameNo-portScan<20&&portScan>0)return;portScan=frameNo;
+ portNear=T.portsIn(cam.x-3300,cam.z-3300,cam.x+3300,cam.z+3300).filter(p=>Math.hypot(p.x-cam.x,p.z-cam.z)<3300);
+ for(const p of portNear)if(!portStructs.has(p.id)){const S=buildPort(p);S.id=p.id+'b';applyCrushed(S);makePortVAOs(S);portStructs.set(p.id,S);}
+ for(const [k,S] of portStructs){if(Math.hypot(S.ox-cam.x,S.oz-cam.z)>5200){for(const b of S.bufs)gl.deleteBuffer(b);for(const v of S.vao)if(v)gl.deleteVertexArray(v);portStructs.delete(k);}}
+}
+// one instanced set of structures (a harbour or a town): five shape meshes, each drawn with its own smoothing mode
+const BLD_SMOOTH=[0,0,2,3,4];
+function drawStructSet(S,tris){
+ setU(progBld,'uOrigRel',[S.ox-cam.x,S.oz-cam.z]);
+ for(let k=0;k<5;k++){
+  const n=S.n[k];if(!n)continue;
+  setU(progBld,'uSmooth',BLD_SMOOTH[k]);
+  gl.bindVertexArray(S.vao[k]);gl.drawArraysInstanced(gl.TRIANGLES,0,bldMesh[k].nV,n);tris.v+=n*bldMesh[k].nV/3;
+ }
+}
+function drawPorts(planes,vp,common,tris){
+ gl.useProgram(progBld.p);common(progBld);setU(progBld,'uVP',vp);
+ for(const p of portNear){
+  const S=portStructs.get(p.id);if(!S)continue;
+  if(Math.hypot(S.ox-cam.x,S.oz-cam.z)>3000)continue;
+  if(!visible(planes,p.x-cam.x,20-cam.y,p.z-cam.z,720))continue;              // a whole harbour fits in ~700 m around its centre
+  drawStructSet(S,tris);
+ }
+}
+
+

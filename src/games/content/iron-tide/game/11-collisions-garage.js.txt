@@ -1,0 +1,220 @@
+// ---------- collisions ----------
+// Everything solid is a box or a circle on the ground plane with a height range: harbour structures (recorded when a port is built), rocks,
+// other ships, vehicles and hostile ships. The player's hull is an oriented box. A move that runs INTO something is refused; a vehicle that
+// is already overlapping something (a fresh spawn, a tug release) may move out of it again.
+function obbHitsBox(cx,cz,hd,hl,hw,ox,oz,hu,hv,ux,uz,vx,vz,round){
+ const fx=Math.cos(hd),fz=-Math.sin(hd),rx=Math.sin(hd),rz=Math.cos(hd),dx=ox-cx,dz=oz-cz;
+ const a=dx*fx+dz*fz,b=dx*rx+dz*rz;
+ if(round){
+  const qa=Math.max(-hl,Math.min(hl,a)),qb=Math.max(-hw,Math.min(hw,b));
+  return (a-qa)*(a-qa)+(b-qb)*(b-qb)<hu*hu;
+ }
+ if(Math.abs(a)>hl+hu*Math.abs(ux*fx+uz*fz)+hv*Math.abs(vx*fx+vz*fz))return false;
+ if(Math.abs(b)>hw+hu*Math.abs(ux*rx+uz*rz)+hv*Math.abs(vx*rx+vz*rz))return false;
+ const c=dx*ux+dz*uz,d=dx*vx+dz*vz;
+ if(Math.abs(c)>hu+hl*Math.abs(fx*ux+fz*uz)+hw*Math.abs(rx*ux+rz*uz))return false;
+ if(Math.abs(d)>hv+hl*Math.abs(fx*vx+fz*vz)+hw*Math.abs(rx*vx+rz*vz))return false;
+ return true;
+}
+const _all=[];
+function allStructs(){_all.length=0;for(const S of portStructs.values())_all.push(S);for(const S of townStructs.values())_all.push(S);return _all;}
+// harbour and town buildings, cranes, fences, tanks, hangars
+function structHit(cx,cz,hd,hl,hw,y0,y1,crush){
+ const reach=Math.hypot(hl,hw);
+ for(const S of allStructs()){
+  if(!S.nObs||Math.hypot(S.ox-cx,S.oz-cz)>620+reach)continue;
+  const o=S.obs;
+  for(let i=0;i<S.nObs;i++){
+   const k=i*7,hu=o[k+4],hv=o[k+5];
+   if(y1<o[k+2]||y0>o[k+3])continue;
+   const dx=o[k]-cx,dz=o[k+1]-cz,m=hu+hv+reach;
+   if(dx>m||dx<-m||dz>m||dz<-m)continue;
+   if(obbHitsBox(cx,cz,hd,hl,hw,o[k],o[k+1],hu,hv,S.ux,S.uz,S.vx,S.vz,o[k+6])){
+    if(crush&&(crushable(o,k)||(VS&&VS.type==='tank'&&VS.length>40&&o[k+3]-o[k+2]<VS.length*.35))){crushStruct(S,i,true);continue;}         // a tank rolls over it (v3.8 a giant one over almost anything)
+    return true;
+   }
+  }
+ }
+ return false;
+}
+// ---- crushing: a tank flattens fences, low walls, sheds, small houses, containers and rocks it drives into ----
+// Big things (warehouses, cranes, towers, churches, outcrops) still stop it. What is flattened stays flattened (saved in irontide.crush).
+const CRUSH_KEY='bored.iron-tide.crush';
+const crushed=(()=>{try{return new Set(JSON.parse(localStorage.getItem(CRUSH_KEY))||[]);}catch(e){return new Set();}})();
+let crushSaveT=0;
+function crushSave(){if(testSession)return;try{localStorage.setItem(CRUSH_KEY,JSON.stringify([...crushed].slice(-3000)));}catch(e){}}
+function crushable(o,k){const h=o[k+3]-o[k+2],a=o[k+4]*2,b=o[k+5]*2;return h<=9.5&&((a*b<=260&&Math.max(a,b)<=26)||(Math.min(a,b)<=1.6&&h<=4.6));}
+// hide every instance that sits inside obstacle i's footprint (the walls, roof and chimney of a house all go together)
+function hideInObstacle(S,i,upload){
+ const o=S.obs,k=i*7,hu=o[k+4]+.6,hv=o[k+5]+.6,cu=(o[k]-S.ox)*S.ux+(o[k+1]-S.oz)*S.uz,cv=(o[k]-S.ox)*S.vx+(o[k+1]-S.oz)*S.vz;
+ for(let s=0;s<5;s++){
+  const Lf=S.L[s];if(!Lf||!Lf.length)continue;let lo=1e9,hi=-1;
+  for(let q=0;q<Lf.length;q+=11){
+   const u=Lf[q]*S.ux+Lf[q+2]*S.uz,v=Lf[q]*S.vx+Lf[q+2]*S.vz,su=Lf[q+6],sv=Lf[q+4],sh=Lf[q+5];
+   if(sh<.3||Lf[q+10]===12)continue;
+   if(Math.abs(u-cu)<=hu&&Math.abs(v-cv)<=hv&&su/2<=hu+.6&&sv/2<=hv+.6){Lf[q+4]=Lf[q+5]=Lf[q+6]=0;lo=Math.min(lo,q);hi=Math.max(hi,q);}
+  }
+  if(upload&&hi>=0&&S.bk&&S.bk[s]){gl.bindBuffer(gl.ARRAY_BUFFER,S.bk[s]);gl.bufferSubData(gl.ARRAY_BUFFER,lo*4,Lf.subarray(lo,hi+11));}
+ }
+ o[k+3]=-1e9;                                                   // nothing left to bump into
+}
+function applyCrushed(S){for(let i=0;i<S.nObs;i++)if(crushed.has(S.id+':'+i))hideInObstacle(S,i,false);}
+function crushStruct(S,i,fx){
+ const o=S.obs,k=i*7,x=o[k],z=o[k+1],y=o[k+2],r=Math.max(o[k+4],o[k+5]);
+ crushed.add(S.id+':'+i);hideInObstacle(S,i,true);crushSaveT=1;
+ if(fx){
+  for(let n=0;n<Math.min(6,1+r/4);n++){const a=Math.random()*6.28,d=Math.random()*r;shellFx.push({kind:'dust',x:x+Math.cos(a)*d,y,z:z+Math.sin(a)*d,age:-n*.05,life:2.4,size:5+Math.min(9,r*.5)});}
+  if(player){player.v*=.82;}
+  for(let n=0;n<4;n++)try{physSpawn('box',x+(Math.random()-.5)*r,Math.max(y,T.height(x,z))+1.5,z+(Math.random()-.5)*r,{size:.4+Math.random()*.7,dens:1.6,rest:.3,fric:.5,kind:UNIT.SCRAP,debris:true,life:12+Math.random()*6,v:[(Math.random()-.5)*5,3+Math.random()*3,(Math.random()-.5)*5]});}catch(e){}   // rubble thrown off
+ }
+}
+// rocks: anything up to 8 m goes under the tracks; the big outcrops still block
+function crushRock(C,i){
+ const l=C.list,key='r:'+C.keys[i/INSTANCE_FLOATS];
+ crushed.add(key);crushSaveT=1;
+ const x=C.x0+l[i],z=C.z0+l[i+2],sz=l[i+3];
+ l[i+3]=0;l[i+6]=0;l[i+7]=0;
+ if(C.bufs[0]){gl.bindBuffer(gl.ARRAY_BUFFER,C.bufs[0]);gl.bufferSubData(gl.ARRAY_BUFFER,i*4,new Float32Array(l.slice(i,i+INSTANCE_FLOATS)));}
+ for(let n=0;n<3;n++)shellFx.push({kind:'dust',x:x+(Math.random()-.5)*sz,y:T.height(x,z),z:z+(Math.random()-.5)*sz,age:-n*.06,life:2,size:3+sz*.6});
+ if(player)player.v*=.9;
+}
+// rocks (only the boulders big enough to matter) for ground vehicles
+function rockHit(cx,cz,hd,hl,hw,crush){
+ const reach=Math.hypot(hl,hw)+30;
+ for(const C of rockCells.values()){
+  if(!C.list||Math.abs(C.x0+ROCK_CELL/2-cx)>ROCK_CELL/2+reach||Math.abs(C.z0+ROCK_CELL/2-cz)>ROCK_CELL/2+reach)continue;
+  const l=C.list;
+  for(let i=0;i<l.length;i+=INSTANCE_FLOATS){
+   const sz=l[i+3];if(sz<3)continue;
+   if(obbHitsBox(cx,cz,hd,hl,hw,C.x0+l[i],C.z0+l[i+2],sz*.42,sz*.42,1,0,0,1,1)){if(crush&&sz<=8&&C.keys){crushRock(C,i);continue;}return true;}
+  }
+ }
+ return false;
+}
+const UNIT_COL_R=[55,3.2,4.2,4.4,1];
+// other ships, vehicles and hostile ships. Returns the thing hit (or null)
+function unitHitBy(cx,cz,hd,hl,hw,self){
+ for(const e of units){
+  if(e===self||e===player||e.dead||e.kind>UNIT.SOLDIER||e.kind===UNIT.FOAM||e.kind===UNIT.SOLDIER)continue;
+  const r=UNIT_COL_R[e.kind];
+  if(Math.abs(e.x-cx)>r+hl+hw||Math.abs(e.z-cz)>r+hl+hw)continue;
+  if(obbHitsBox(cx,cz,hd,hl,hw,e.x,e.z,r,r,1,0,0,1,1))return e;
+ }
+ for(const f of foes){
+  if(f.dead)continue;
+  const r=f.B*.5+f.L*.18;
+  if(Math.abs(f.x-cx)>r+hl+hw||Math.abs(f.z-cz)>r+hl+hw)continue;
+  if(obbHitsBox(cx,cz,hd,hl,hw,f.x,f.z,r,r,1,0,0,1,1))return f;
+ }
+ return null;
+}
+// the player's footprint: a box a little smaller than the hull, so scraping a mooring is not a crash
+function footprint(){return [VS.length*(VS.type==='ship'?.42:.5),VS.beam*(VS.type==='ship'?.4:.5)];}
+function playerBlocked(x,z,hd,y){
+ const [hl,hw]=footprint(),e=player,yy=y===undefined?e.y:y,crush=VS.type==='tank'&&(Math.abs(e.v||0)>1.2||VS.length>40)&&game.state==='playing';   // v3.8 a giant tank flattens buildings even creeping   // a moving tank flattens what it can
+ if(structHit(x,z,hd,hl,hw,yy-1,yy+(VS.type==='ship'?32:4),crush))return {kind:'struct'};
+ if(VS.type==='tank'&&rockHit(x,z,hd,hl,hw,crush))return {kind:'rock'};
+ const u=unitHitBy(x,z,hd,hl,hw,e);if(u)return {kind:'unit',u};
+ return null;
+}
+// a hit on a unit: it takes damage from the ram and the player slows down
+function ramUnit(b,speed){
+ const u=b.u,dmg=Math.abs(speed)*(VS.type==='ship'?9:6);
+ if(u.hp!==undefined&&u.hp0!==undefined){provoke(u);u.hp-=dmg;if(u.hp<=0&&!u.dead)killFoe(u);}
+ else if(u.kind!==undefined){u.hp=(u.hp??UNIT_HP[u.kind])-dmg;if(u.hp<=0&&!u.dead)killUnit(u);}
+}
+// planes: a point-ish test against buildings
+function planeBlocked(x,y,z,hd){
+ const r=Math.max(4,VS.beam*.4);
+ return structHit(x,z,hd,r,r,y-2,y+3);
+}
+// shells burst against buildings
+function shellStructHit(x,y,z){
+ for(const S of allStructs()){
+  if(!S.nObs||Math.hypot(S.ox-x,S.oz-z)>620)continue;
+  const o=S.obs;
+  for(let i=0;i<S.nObs;i++){
+   const k=i*7;if(y<o[k+2]||y>o[k+3])continue;
+   const dx=x-o[k],dz=z-o[k+1],hu=o[k+4],hv=o[k+5];
+   if(Math.abs(dx)>hu+hv||Math.abs(dz)>hu+hv)continue;
+   const a=dx*S.ux+dz*S.uz,b=dx*S.vx+dz*S.vz;
+   if(o[k+6]?(a*a+b*b<hu*hu):(Math.abs(a)<hu&&Math.abs(b)<hv))return true;
+  }
+ }
+ return false;
+}
+window.__collide={playerBlocked,structHit,unitHitBy,planeBlocked,shellStructHit,footprint,allStructs,crushable,crushed,get basePlans(){return basePlans;}};
+
+window.__sim={slideMove,damagePower,damageHandling,damageHull:v=>damageHull(v),stepPlayer:dt=>stepPlayer(dt)};
+window.__ports={portStructs};
+
+// ---------- the garage: every vehicle is built from interchangeable parts ----------
+// A spec is {type, p:{group: option index}}. GARAGE lists the groups and options for each type; the mesh and the handling both come from the chosen parts.
+const SPEED_K=1.16;                       // everything moves a little faster than the base figures
+const sm01=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+const shade=(c,k)=>c.map(v=>Math.min(1,v*k));
+// 'Service colours' (paint 0) resolves to a palette that suits each vehicle type
+const SVC_PAL={ship:{name:'Fleet grey',top:[.47,.50,.52],under:[.34,.07,.06],accent:[.86,.86,.84]},
+ tank:{name:'Field olive',top:[.29,.31,.19],under:[.20,.19,.12],accent:[.86,.82,.60]},
+ plane:{name:'Air grey',top:[.55,.58,.60],under:[.70,.74,.77],accent:[.85,.25,.15]}};
+const PAINTS=[
+ {name:'Service colours',top:[.40,.44,.47],under:[.34,.07,.06],accent:[.86,.86,.84]},
+ {name:'Haze grey',  top:[.56,.61,.65],under:[.16,.18,.22],accent:[.90,.35,.12]},
+ {name:'Storm dark', top:[.20,.23,.26],under:[.05,.05,.06],accent:[.75,.78,.80]},
+ {name:'Desert sand',top:[.62,.54,.36],under:[.33,.26,.17],accent:[.25,.22,.15]},
+ {name:'Woodland',   top:[.25,.33,.21],under:[.12,.17,.10],accent:[.80,.78,.62]},
+ {name:'Arctic white',top:[.84,.87,.89],under:[.30,.36,.42],accent:[.85,.20,.14]},
+ {name:'Olive drab', top:[.33,.36,.22],under:[.17,.19,.11],accent:[.90,.85,.55]},
+ {name:'Signal red', top:[.52,.09,.07],under:[.18,.04,.04],accent:[.92,.92,.90]},
+ {name:'Midnight',   top:[.07,.11,.22],under:[.03,.04,.09],accent:[.45,.70,.95]},
+ {name:'Gunmetal',   top:[.11,.11,.12],under:[.04,.04,.05],accent:[.95,.70,.15]},
+ {name:'Splinter camo',top:[.36,.40,.33],under:[.15,.17,.14],accent:[.62,.66,.55]},
+ {name:'Night ops',  top:[.05,.06,.07],under:[.02,.02,.03],accent:[.80,.12,.10]},
+ {name:'Ice shelf',  top:[.70,.80,.86],under:[.22,.30,.38],accent:[.10,.35,.60]},
+ {name:'Victory gold',top:[.78,.60,.20],under:[.30,.22,.08],accent:[.96,.94,.88]}
+];
+const HUB=[.52,.53,.55],FLASHC=[1,.72,.32];
+const LAMP=[1,.9,.6],GLASS=[.10,.16,.22],WHITE=[.86,.86,.84];
+
+const GARAGE={ship:{label:'Ships',groups:[
+ {key:'hull',label:'Hull',opts:[
+  {name:'Patrol boat', L:42, B:7.6, fb:2.4, draft:1.1, bowP:1.5, slots:[.30],           cap:14, cruise:36, hp:.18, fuel:.35, note:'Tiny, fast and fragile'},
+  {name:'Corvette',    L:68, B:9.5, fb:3.4, draft:1.8, bowP:1.5, slots:[.30,-.28],      cap:26, cruise:32, hp:.30, fuel:.50, note:'Light escort'},
+  {name:'Frigate',     L:100,B:13.2,fb:4.4, draft:2.8, bowP:1.6, slots:[.30,-.30],      cap:44, cruise:30, hp:.50, fuel:.65, note:'Balanced all-rounder'},
+  {name:'Destroyer',   L:130,B:15.6,fb:5.2, draft:3.6, bowP:1.7, slots:[.32,.20,-.30],  cap:72, cruise:29, hp:.65, fuel:.80, note:'Fast and well armed'},
+  {name:'Cruiser',     L:165,B:20,  fb:6.4, draft:5.2, bowP:1.8, slots:[.34,.21,-.30],  cap:112, cruise:27, hp:.85, fuel:.90, note:'Heavy hitter'},
+  {name:'Battleship',  L:185,B:31,  fb:9.0, draft:8.6, bowP:2.0, slots:[.32,.21,-.20,-.32],cap:190, cruise:26,hp:1.0,fuel:1.0, note:'Slow and nearly unsinkable'},
+  {name:'Carrier',     L:235,B:34,  fb:11,  draft:9.0, bowP:1.9, slots:[], flat:1,      cap:100, cruise:25, hp:1.1, fuel:1.2, note:'Flat deck, no gun mounts'},
+  {name:'Assault ship',L:190,B:28,  fb:8,   draft:7.0, bowP:1.9, slots:[], flat:2,      cap:80, cruise:23, hp:.8,  fuel:.9,  note:'Flat deck, no gun mounts'},
+  // v2.2 ladder hulls
+  {name:'Stealth destroyer',L:150,B:17,fb:5.4,draft:4.0,bowP:2.0,slots:[.31,-.31],     cap:96, cruise:31, hp:.72, fuel:.9,  note:'Fast and sleek - opens at Step 2'},
+  {name:'Missile cruiser',L:176,B:21,fb:6.6, draft:5.6, bowP:1.8, slots:[.35,-.31],     cap:160, cruise:28, hp:.95, fuel:1.0, note:'Built round its launchers - opens at Step 5'},
+  {name:'Dreadnought', L:262,B:38,  fb:11.5,draft:10.5,bowP:2.1, slots:[.36,.24,.10,-.20,-.33],cap:310,cruise:24,hp:1.55,fuel:1.3,note:'The biggest gun platform afloat - opens at Step 6'},
+  {name:'Arsenal ship',L:212,B:30,  fb:7.2, draft:7.5, bowP:1.9, slots:[.36],           cap:250, cruise:24, hp:1.15,fuel:1.25,note:'A floating missile magazine - opens at Step 8'},
+  // v3.0 service-tree hulls (locked until their node is owned)
+  {name:'Hydrofoil raider',L:52,B:8.4,fb:2.6,draft:1.0,bowP:1.4,slots:[.28,-.25],     cap:22, cruise:44, hp:.24, fuel:.45, note:'Skims the waves - Service Tree, sea tier 2'},
+  {name:'Littoral strike ship',L:118,B:16,fb:4.8,draft:3.0,bowP:1.7,slots:[.31,-.29],  cap:80, cruise:34, hp:.6,  fuel:.75, note:'Missiles close to shore - Service Tree, sea tier 3'},
+  {name:'Monitor',     L:118,B:30,  fb:3.4, draft:3.2, bowP:2.2, slots:[.2],            cap:150, cruise:17, hp:1.25,fuel:.8,  note:'One huge turret on a raft of armour - Service Tree, sea tier 4'},
+  {name:'Battlecruiser',L:228,B:30, fb:8.4, draft:8.0, bowP:1.9, slots:[.34,.22,-.31],  cap:220, cruise:31, hp:1.2, fuel:1.2, note:'Battleship guns at destroyer speed - Service Tree, sea tier 5'},
+  {name:'Supercarrier',L:300,B:42,  fb:13,  draft:11,  bowP:1.9, slots:[], flat:1,      cap:140, cruise:27, hp:1.5, fuel:2.0, note:'A floating airfield - Service Tree, sea tier 6'},
+  {name:'Command cruiser',L:200,B:24,fb:7,  draft:6.4, bowP:1.85,slots:[.35,.22,-.31],  cap:200, cruise:29, hp:1.15,fuel:1.1, note:'Three turrets and a phased array - Service Tree, sea tier 6'}]},
+ {key:'bridge',label:'Bridge',opts:[
+  {name:'Tiered tower'},{name:'Island'},{name:'Stealth block'},{name:'Mast and pod'},{name:'Slender tower'}]},
+ {key:'funnel',label:'Funnels',opts:[{name:'None'},{name:'Single raked'},{name:'Twin stacks'}]},
+ {key:'guns',label:'Main guns',hide:true,opts:[
+  {name:'None',n:0,cs:0,dmg:0},{name:'Single 76 mm',n:1,cs:.45,dmg:12},{name:'Twin 127 mm',n:2,cs:.65,dmg:28},
+  {name:'Triple 203 mm',n:3,cs:.9,dmg:55},{name:'Twin 305 mm',n:2,cs:1.05,dmg:80},{name:'Twin 406 mm',n:2,cs:1.3,dmg:120}]},
+ {key:'second',label:'Secondary',hide:true,opts:[
+  {name:'None',dmg:0},{name:'Close-in guns',dmg:6},{name:'Missile cells',dmg:30},{name:'Missile launchers',dmg:24},{name:'Torpedo tubes',dmg:18}]},
+ {key:'radar',label:'Sensors',opts:[{name:'Mast'},{name:'Radome'},{name:'Phased array'},{name:'Rotating dish'}]},
+ {key:'engine',label:'Engines',opts:[
+  {name:'Diesel',speed:.92,fuel:1.15,flank:1.40,note:'Cheap and reliable'},{name:'Gas turbine',speed:1.10,fuel:.80,flank:1.55,note:'Fast, burns more'},
+  {name:'Nuclear',speed:1.00,fuel:4.0,flank:1.45,note:'Enormous range'},{name:'Hybrid',speed:1.04,fuel:1.50,flank:1.50,note:'Efficient'}]},
+ {key:'armour',label:'Armour',opts:[
+  {name:'Light plating',hp:.8,mass:0},{name:'Standard belt',hp:1,mass:.1},{name:'Heavy belt',hp:1.4,mass:.22},{name:'Citadel plating',hp:1.9,mass:.38}]},
+ {key:'paint',label:'Paint',opts:PAINTS}
+]}};
+
+const defaultSpec=type=>({type,p:Object.fromEntries(GARAGE[type].groups.map(g=>[g.key,0]))});
+function shipDefault(){const s=defaultSpec('ship');s.p.hull=5;s.p.bridge=0;s.p.funnel=1;s.p.guns=4;s.p.second=1;s.p.radar=3;s.p.engine=0;s.p.armour=1;s.p.paint=0;return s;}
+function randomSpec(type){const s=defaultSpec(type);for(const g of GARAGE[type].groups)s.p[g.key]=Math.floor(Math.random()*g.opts.length);return s;}

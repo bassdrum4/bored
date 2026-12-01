@@ -1,0 +1,445 @@
+// ---------- the live room: other pilots, player versus player, squads, radio, pings ----------
+function mmoRoom(room){
+ MMO.room=room;
+ room.onPeers(ch=>{
+  for(const p of ch.peers){if(p.isMe&&p.sameTab){MMO.peer=p.peer;continue;}if(p.isMe)continue;
+   const pr=p.presence||{};if(typeof pr.x!=='number'){MMO.remotes.delete(p.peer);continue;}
+   let r=MMO.remotes.get(p.peer);if(!r){r={peer:p.peer,ix:pr.x,iy:pr.y||0,iz:pr.z,ihd:pr.hd||0};MMO.remotes.set(p.peer,r);}
+   r.p=pr;r.fid=Math.max(0,Math.min(3,pr.fid|0));r.cs=String(pr.cs||'?').slice(0,16);r.t=performance.now();r.by=p.by;
+  }
+  for(const p of ch.left)MMO.remotes.delete(p.peer);
+ },()=>{});
+ room.on('hit',m=>{const d=m.data||{};if(m.isMe||d.to!==MMO.peer||!player||game.state!=='playing')return;
+  const r=MMO.remotes.get(m.peer);if(!r||sameBloc(r.fid,PF))return;
+  const dmg=Math.min(400,Math.max(0,+d.dmg||0))*(1-.07*upLvl('armour'));game.hull=Math.max(0,game.hull-dmg/(1300*VS.hp));hitFlash=Math.max(hitFlash,.45);camShake(.2);
+  MMO.hitBy={peer:m.peer,cs:r.cs,t:performance.now()};
+  if(game.hull<=0&&!MMO.killSent){MMO.killSent=true;room.emit('kill',{to:m.peer,cs:profile?profile.callsign:'?',vt:VS.type}).catch(()=>{});toast('Destroyed by '+r.cs+'. Press R for a tug.',5000);}
+ },()=>{});
+ room.on('kill',m=>{const d=m.data||{};if(m.isMe||d.to!==MMO.peer)return;
+  award(200,'Pilot '+String(d.cs||'?').slice(0,16)+' destroyed');ladEv(d.vt==='plane'?'air':d.vt==='tank'?'armour':'ship');
+  news(`You destroyed <b>${esc(String(d.cs||'?').slice(0,16))}</b>`,12000);},()=>{});
+ room.on('radio',m=>{const d=m.data||{},fid=d.fid|0;if(!sameBloc(fid,PF))return;if(d.ch==='sq'&&(!MMO.sq()||d.sq!==MMO.sq()))return;
+  radioAdd(String(d.cs||'?').slice(0,16),String(d.text||'').slice(0,140),fid,d.ch==='sq',m.isMe);},()=>{});
+ room.on('drop',m=>{if(!m.isMe)salvRemoteDrop(m.data||{});});              // v3.0: another pilot's cargo spilled
+ room.on('ping',m=>{const d=m.data||{};if(!sameBloc(d.fid|0,PF)||typeof d.x!=='number')return;
+  MMO.pings.push({x:d.x,z:d.z,cs:String(d.cs||'?').slice(0,16),t:performance.now(),fid:d.fid|0,wp:!!d.wp,sq:d.sq});if(MMO.pings.length>12)MMO.pings.shift();
+  if(!m.isMe)news(`<b style="color:${FACTIONS[d.fid|0].css}">${esc(String(d.cs||'?').slice(0,16))}</b>: ${d.wp?'squad waypoint set':'need help at <b>'+esc(String(d.terr||'').slice(0,40))+'</b>'}`,14000);},()=>{});
+}
+MMO.sq=()=>profile&&profile.sq||'';
+function presenceTick(dt){
+ if(!MMO.room)return;MMO.presT-=dt;if(MMO.presT>0)return;MMO.presT=.12;
+ const pr={cs:profile?profile.callsign:'?',fid:PF,sq:MMO.sq()||null};
+ if(player&&VS&&(game.state==='playing'||game.state==='docking')&&camMode==='ship'){
+  Object.assign(pr,{vt:VS.type,L:Math.round(VS.length),x:Math.round(player.x*10)/10,y:Math.round((player.y||0)*10)/10,z:Math.round(player.z*10)/10,hd:Math.round(player.hd*1000)/1000,
+   p:Math.round((player.pitch||0)*1000)/1000,r:Math.round((player.roll||0)*1000)/1000,v:Math.round((player.v||0)*10)/10,hull:Math.round(game.hull*100)});
+  if(game.hull>0)MMO.killSent=false;
+ }else Object.assign(pr,{vt:null,x:null,y:null,z:null});
+ MMO.room.presence(pr).catch(()=>{});
+}
+function remotesTick(dt){
+ const now=performance.now();
+ for(const [k,r] of MMO.remotes){const p=r.p;if(now-r.t>15000||typeof p.x!=='number'){MMO.remotes.delete(k);continue;}
+  const a=Math.min(1,dt*8);r.ix+=(p.x-r.ix)*a;r.iy+=((p.y||0)-r.iy)*a;r.iz+=(p.z-r.iz)*a;r.ihd+=wrapPi((p.hd||0)-r.ihd)*a;}
+}
+function emitRemotes(){
+ for(const r of MMO.remotes.values()){const p=r.p;if(!p.vt||Math.hypot(r.ix-cam.x,r.iz-cam.z)>8000)continue;
+  if(p.vt==='ship')emit(UNIT.ENEMY,r.ix,r.iy,r.iz,r.ihd,p.p||0,p.r||0,r.fid+1,Math.max(.25,(p.L||130)/FOE_L));
+  else if(p.vt==='tank')emit(UNIT.TANKAI,r.ix,r.iy,r.iz,r.ihd,p.p||0,0,r.fid+1,Math.max(.6,(p.L||9)/9.2));
+  else emit(UNIT.PLANEAI,r.ix,r.iy,r.iz,r.ihd,p.p||0,p.r||0,r.fid+1,Math.max(.6,(p.L||17)/17));}
+}
+// call-sign tags over other pilots (allies and squadmates; enemies come through the contact brackets)
+const tagEls=[];
+function drawTags(){
+ let n=0;
+ if(game.state==='playing'&&camMode==='ship')for(const r of MMO.remotes.values()){const p=r.p;if(!p.vt||!sameBloc(r.fid,PF))continue;
+  const D=Math.hypot(r.ix-player.x,r.iz-player.z);if(D>6000)continue;const s=toScreen(r.ix,r.iy+(p.vt==='ship'?(p.L||100)*.18:6),r.iz);if(!s)continue;
+  let el=tagEls[n];if(!el){el=document.createElement('div');el.style.cssText='position:absolute;left:0;top:0;pointer-events:none;font:600 11px system-ui;letter-spacing:.08em;text-shadow:0 1px 2px #000;white-space:nowrap;z-index:5';ui.appendChild(el);tagEls.push(el);}
+  const sq=MMO.sq()&&p.sq===MMO.sq();el.style.display='block';el.style.color=sq?'#7dff7a':FACTIONS[r.fid].css;
+  el.style.transform=`translate(${Math.round(s[0])}px,${Math.round(s[1])}px) translate(-50%,-120%)`;
+  const t=(sq?'◆ ':'')+r.cs.toUpperCase()+' · '+fmtD(D);if(el.textContent!==t)el.textContent=t;n++;}
+ n=drawBotTags(n);
+ for(let i=n;i<tagEls.length;i++)tagEls[i].style.display='none';
+}
+// enemy pilots: contact brackets, missile targets, and your rounds against them
+function mmoContacts(add){for(const r of MMO.remotes.values()){const p=r.p;if(!p.vt||sameBloc(r.fid,PF))continue;add(r.ix,r.iy+(p.vt==='ship'?10:3),r.iz,r.fid,'PILOT '+r.cs.toUpperCase(),(p.hull||100)/100,p.vt==='ship'?Math.max(30,(p.L||100)*.5):12);}}
+function mmoTargets(out){for(const r of MMO.remotes.values()){const p=r.p;if(!p.vt||sameBloc(r.fid,PF))continue;out.push({ref:r,get x(){return r.ix;},get z(){return r.iz;},get ay(){return r.iy+(p.vt==='ship'?8:2);},dead:false});}}
+const remoteR=p=>p.vt==='ship'?Math.max(12,(p.L||100)*.4):p.vt==='tank'?6:9;
+function mmoHit(s){
+ if(!MMO.room)return false;
+ for(const r of MMO.remotes.values()){const p=r.p;if(!p.vt||sameBloc(r.fid,PF))continue;
+  const R=remoteR(p),dx=s.x-r.ix,dy=s.y-(r.iy+(p.vt==='ship'?5:1.5)),dz=s.z-r.iz;if(dx*dx+dz*dz>R*R||Math.abs(dy)>R)continue;
+  MMO.room.emit('hit',{to:r.peer,dmg:Math.round(s.dmg)}).catch(()=>{});shellFx.push({kind:'blast',x:s.x,y:s.y,z:s.z,age:0,life:.6,size:8+Math.min(s.dmg,200)*.06});return true;}
+ return false;
+}
+function mmoArea(x,y,z,r,dmg){
+ if(MMO.room)for(const q of MMO.remotes.values()){const p=q.p;if(!p.vt||sameBloc(q.fid,PF))continue;const d=Math.hypot(q.ix-x,q.iz-z)-remoteR(p);if(d<r&&Math.abs(q.iy-y)<r+20)MMO.room.emit('hit',{to:q.peer,dmg:Math.round(dmg*(1-.6*Math.max(0,d)/r))}).catch(()=>{});}
+ if(MMO.on)outpostDamage(x,z,r,dmg);
+}
+// squads
+function squadMates(){const sq=MMO.sq();if(!sq)return [];return [...MMO.remotes.values()].filter(r=>r.p.sq===sq&&sameBloc(r.fid,PF)&&r.p.vt);}
+function squadNear(R){if(!player)return false;return squadMates().some(r=>Math.hypot(r.ix-player.x,r.iz-player.z)<R);}
+// radio and pings
+const radioEl=document.createElement('div');radioEl.id='radio';radioEl.style.cssText='position:absolute;left:18px;bottom:190px;width:min(420px,60vw);font:12px system-ui;line-height:1.45;pointer-events:none;z-index:6';ui.appendChild(radioEl);
+const radioIn=document.createElement('input');radioIn.maxLength=140;radioIn.placeholder='Radio to your side (start with /s for your squad) - Enter sends, Esc closes';
+radioIn.style.cssText='position:absolute;left:18px;bottom:160px;width:min(420px,60vw);display:none;padding:7px 10px;font:13px system-ui;color:var(--ink);background:rgba(6,16,26,.85);border:1px solid var(--acc);border-radius:6px;z-index:8;outline:none';
+ui.appendChild(radioIn);
+function radioAdd(cs,text,fid,sq,me){MMO.radio.push({cs,text,fid,sq,t:performance.now(),me});if(MMO.radio.length>8)MMO.radio.shift();radioDraw();}
+function radioDraw(){const now=performance.now();radioEl.innerHTML=MMO.radio.filter(m=>now-m.t<45000||radioIn.style.display==='block').slice(-6).map(m=>`<div style="background:rgba(4,12,20,.55);padding:2px 8px;border-radius:4px;margin-top:2px"><b style="color:${m.sq?'#7dff7a':FACTIONS[m.fid].css}">${m.sq?'[SQUAD] ':''}${esc(m.cs)}</b> ${esc(m.text)}</div>`).join('');}
+function radioOpen(){if(!MMO.room){toast('Radio needs the live channel (log in from ACCOUNT on the main menu)',3000);return;}radioIn.style.display='block';radioIn.value='';if(document.exitPointerLock)document.exitPointerLock();setTimeout(()=>radioIn.focus(),20);radioDraw();}
+radioIn.addEventListener('keydown',e=>{e.stopPropagation();
+ if(e.code==='Escape'){radioIn.style.display='none';radioIn.blur();lockPointer();}
+ if(e.code==='Enter'){let t=radioIn.value.trim();const sq=t.startsWith('/s ');if(sq)t=t.slice(3).trim();
+  if(t){if(sq&&!MMO.sq())toast('Join a squad first (L opens the War Room)',2500);else MMO.room.emit('radio',{fid:PF,ch:sq?'sq':'fac',sq:MMO.sq(),cs:profile?profile.callsign:'?',text:t.slice(0,140)}).catch(()=>{});}
+  radioIn.style.display='none';radioIn.blur();lockPointer();}});
+function sendPing(wp){
+ if(!MMO.room||!player)return;const [x,z]=VS.type==='plane'?[player.x,player.z]:(()=>{const a=aimPoint();return [a[0],a[2]];})();
+ if(wp&&!MMO.sq()){toast('Join a squad to set a squad waypoint',2500);return;}
+ MMO.room.emit('ping',{fid:PF,x:Math.round(x),z:Math.round(z),cs:profile?profile.callsign:'?',terr:terrName(facNearest(x,z)),wp:!!wp,sq:MMO.sq()}).catch(()=>{});
+ toast(wp?'Squad waypoint set':'Help request sent to your side',1800);
+}
+function mmoMap(mapX,span,n){
+ const now=performance.now();
+ for(const r of MMO.remotes.values()){if(!r.p.vt||!sameBloc(r.fid,PF))continue;const px=(r.ix-cam.x)/span*n+n/2,py=(r.iz-cam.z)/span*n+n/2;if(px<0||py<0||px>n||py>n)continue;
+  mapX.fillStyle=MMO.sq()&&r.p.sq===MMO.sq()?'#7dff7a':FACTIONS[r.fid].css;mapX.strokeStyle='#000';mapX.beginPath();mapX.arc(px,py,3.5,0,6.283);mapX.fill();mapX.stroke();}
+ for(const b of allBots()){if(!sameBloc(b.fid,PF))continue;const px=(b.x-cam.x)/span*n+n/2,py=(b.z-cam.z)/span*n+n/2;if(px<0||py<0||px>n||py>n)continue;mapX.fillStyle=FACTIONS[b.fid].css;mapX.strokeStyle='#000';mapX.beginPath();mapX.arc(px,py,2.6,0,6.283);mapX.fill();mapX.stroke();}
+ for(const p of MMO.pings){if(now-p.t>90000)continue;const px=(p.x-cam.x)/span*n+n/2,py=(p.z-cam.z)/span*n+n/2;if(px<0||py<0||px>n||py>n)continue;
+  mapX.strokeStyle=p.wp?'#7dff7a':'#ffd36b';mapX.lineWidth=2;mapX.beginPath();mapX.arc(px,py,5+2*Math.sin(now/200),0,6.283);mapX.stroke();mapX.lineWidth=1;}
+ for(const o of MMO.outposts.values()){const px=(o.x-cam.x)/span*n+n/2,py=(o.z-cam.z)/span*n+n/2;if(px<0||py<0||px>n||py>n)continue;mapX.fillStyle=FACTIONS[o.fid].css;mapX.fillRect(px-3,py-3,6,6);}
+ const o=MMO.off;if(o&&!o.done){const px=(o.x-cam.x)/span*n+n/2,py=(o.z-cam.z)/span*n+n/2;if(px>0&&py>0&&px<n&&py<n){mapX.strokeStyle='#ff5040';mapX.lineWidth=2;mapX.strokeRect(px-6,py-6,12,12);mapX.lineWidth=1;}}
+}
+function mmoWarMap(g,toPx,W){
+ const now=performance.now();
+ for(const o of MMO.outposts.values()){const [px,py]=toPx(o.x,o.z);if(px<0||py<0||px>W||py>W)continue;g.fillStyle=FACTIONS[o.fid].css;g.strokeStyle='#000';g.fillRect(px-4,py-4,8,8);g.strokeRect(px-4,py-4,8,8);}
+ for(const p of MMO.pings){if(now-p.t>90000)continue;const [px,py]=toPx(p.x,p.z);g.strokeStyle=p.wp?'#7dff7a':'#ffd36b';g.lineWidth=2;g.beginPath();g.arc(px,py,8,0,6.283);g.stroke();g.fillStyle='#fff';g.font='600 9px Segoe UI, Arial';g.textAlign='center';g.fillText(p.cs,px,py-11);}
+ for(const r of MMO.remotes.values()){if(!r.p.vt||!sameBloc(r.fid,PF))continue;const [px,py]=toPx(r.ix,r.iz);g.fillStyle=FACTIONS[r.fid].css;g.beginPath();g.arc(px,py,4,0,6.283);g.fill();g.fillStyle='#fff';g.font='600 9px Segoe UI, Arial';g.textAlign='center';g.fillText(r.cs,px,py-7);}
+ const o=MMO.off;if(o&&!o.done){const [px,py]=toPx(o.x,o.z);g.strokeStyle='#ff5040';g.lineWidth=2.5;g.strokeRect(px-10,py-10,20,20);g.fillStyle='#ffb0a0';g.font='700 10px Segoe UI, Arial';g.textAlign='center';g.fillText('OFFENSIVE',px,py-14);}
+ g.lineWidth=1;
+}
+function mmoLegend(){
+ if(!MMO.on)return '';
+ const sc=seasonCount(),o=MMO.off,st=offState();
+ let h=`<div class="wsep"></div><div class="sub" style="margin:0 0 6px">THE SHARED WAR &middot; SEASON ${MMO.season.n}</div><p>Compact + League hold <b>${sc.bloc[0]}</b>, Dominion + Syndicate <b>${sc.bloc[1]}</b> of ${sc.total} territories. A bloc that holds ${Math.round(SEASON_SHARE*100)}% wins the season.</p>`;
+ if(o&&!o.done)h+=`<p><b style="color:#ff8070">OFFENSIVE</b> ${fTag(o.att)} attack <b>${esc(o.name)}</b> &middot; ${st==='soon'?'starts in '+mmss((o.start-Date.now())/1000):st==='live'?'LIVE, '+mmss((o.end-Date.now())/1000)+' left':'resolving'}</p>`;
+ return h;
+}
+const mmss=v=>{v=Math.max(0,v);return Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');};
+// the HUD line: offensive countdown, squad, underdog
+function mmoLineHtml(){
+ if(!MMO.on)return '';
+ const o=MMO.off,st=offState();let h='';
+ if(o&&st==='soon')h+=`<br><span style="color:#ff8070">OFFENSIVE ${esc(o.name).toUpperCase()} IN ${mmss((o.start-Date.now())/1000)}</span>`;
+ if(o&&st==='live'){const D=player?Math.hypot(player.x-o.x,player.z-o.z):1e9;h+=`<br><span style="color:#ff8070">OFFENSIVE LIVE &middot; ${esc(o.name).toUpperCase()} &middot; ${mmss((o.end-Date.now())/1000)}${D<5000?' &middot; YOU ARE IN IT':' &middot; '+fmtD(D).toUpperCase()}</span>`;}
+ const sm=squadMates();if(MMO.sq())h+=`<br><span style="color:#7dff7a">SQUAD ${esc(MMO.sq())} &middot; ${sm.length} ONLINE${squadNear(1500)?' &middot; +20% XP':''}</span>`;
+ if(underdog())h+=`<br><span style="color:#ffd36b">UNDERDOG BONUS +25% XP</span>`;
+ return h;
+}
+// ---------- the War Room (L) ----------
+const wr=document.createElement('div');wr.id='warroom';wr.className='panel';
+wr.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,94vw);max-height:86vh;overflow:auto;padding:18px 22px;display:none;z-index:9;pointer-events:auto';
+ui.appendChild(wr);let wrTab='war';
+function openWarRoom(){if(document.exitPointerLock)document.exitPointerLock();wr.style.display='block';renderWarRoom();}
+function closeWarRoom(){wr.style.display='none';if(game.state==='playing')lockPointer();}
+function renderWarRoom(){
+ const tabs=[['war','THE WAR'],['doctrine','DOCTRINE'],['routes','SUPPLY ROUTES'],...(MMO.on?[['pilots','PILOTS'],['squad','SQUAD'],['treasury','TREASURY']]:[]),['side','YOUR SIDE'],...(OWNER?[['owner','OWNER']]:[])];if(!tabs.some(t=>t[0]===wrTab))wrTab='war';
+ let h=`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="t" style="margin:0">WAR ROOM</h2><button class="btn sm" id="wr-x" style="width:auto;margin:0">CLOSE (L)</button></div>
+ <div class="tabs" style="margin:10px 0 12px">${tabs.map(([k,n])=>`<button data-wr="${k}" class="${wrTab===k?'on':''}">${n}</button>`).join('')}</div>`;
+ if(!MMO.on&&!['owner','doctrine','routes'].includes(wrTab))h+=`<p style="color:var(--warn)">Local campaign. Shared-war features are unavailable in this session.</p>`;
+ const cnt=pilotCounts(),sc=seasonCount(),o=MMO.off,st=offState();
+ if(wrTab==='war'){
+  h+=`<div class="sub" style="margin:0 0 6px">SEASON ${MMO.season.n}</div><p>A bloc that holds ${Math.round(SEASON_SHARE*100)}% of the ${sc.total} territories within ${SEASON_R/1000} km of the centre wins the season early; otherwise the bloc holding more when the week ends (Monday 00:00 UTC) takes it. Its pilots get a badge and the map resets. Your vehicles, salvage and refits are never reset.</p>`;
+  for(const b of [0,1]){const pc=sc.bloc[b]/sc.total*100;h+=`<div class="gstat"><span style="text-align:left;color:var(--dim)">${b===0?'COMPACT + LEAGUE':'DOMINION + SYNDICATE'}</span><div><i style="width:${pc}%;background:${FACTIONS[b*2].css}"></i></div><span>${sc.bloc[b]}</span></div>`;}
+  h+=`<p style="color:var(--dim);font-size:12px">${FACTIONS.map(F=>`<b style="color:${F.css}">${F.tag}</b> ${sc.c[F.id]} territories, ${cnt[F.id]} pilots`).join(' &middot; ')}</p>`;
+  h+=`<div class="sub" style="margin:12px 0 6px">OFFENSIVE</div>`+(o&&!o.done?`<p>${fTag(o.att)} attack <b>${esc(o.name)}</b> held by ${fTag(o.def)}. ${st==='soon'?'Starts in '+mmss((o.start-Date.now())/1000):st==='live'?'<b style="color:#ff8070">Live</b> - '+mmss((o.end-Date.now())/1000)+' left':'Being decided'}. Everything you destroy within 5 km of it scores for your side; the side with more points takes the territory. Winners who fought get 1000 credits.</p>`:`<p style="color:var(--dim)">${o&&o.result?'Last: '+fTag(o.result.winner)+' held '+esc(o.name)+' ('+o.result.pa+' to '+o.result.pd+'). ':''}The next offensive is announced 10 minutes before it starts.</p>`);
+  if(MMO.season.hist.length)h+=`<div class="sub" style="margin:12px 0 6px">PAST SEASONS</div>`+MMO.season.hist.slice(-5).reverse().map(x=>`<p class="wlog">Season ${x.n}: ${x.winner===0?'Compact + League':'Dominion + Syndicate'}</p>`).join('');
+ }
+ if(wrTab==='pilots'){
+  const wk=weekId();h+=`<div class="sub" style="margin:0 0 6px">THIS WEEK'S TOP PILOTS (resets every Monday)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">`;
+  for(const F of FACTIONS){const L=MMO.pilots.filter(p=>(p.fid|0)===F.id&&p.week===wk&&p.wk>0).sort((a,b)=>b.wk-a.wk).slice(0,8);const tot=L.reduce((s,p)=>s+(p.wk|0),0);
+   h+=`<div><b style="color:${F.css}">${F.name}</b> <span style="color:var(--dim)">&middot; ${tot} pts</span>${L.map((p,i)=>`<div style="font-size:12px">${i+1}. ${esc(String(p.callsign||'?').slice(0,16))} &middot; ${p.wk|0}${p.id===MMO.uid?' (you)':''}${(p.badges||[]).length?' ★':''}</div>`).join('')||'<div style="font-size:12px;color:var(--dim)">nobody yet</div>'}</div>`;}
+  h+=`</div><p style="color:var(--dim);font-size:12px;margin-top:10px">Your week: <b>${Math.round(profile&&profile.wk||0)}</b> points${profile&&(profile.badges||[]).length?' &middot; badges: '+profile.badges.map(esc).join(', '):''}</p>`;
+ }
+ if(wrTab==='squad'){
+  const sq=MMO.sq(),mates=squadMates();
+  h+=sq?`<p>Squad <b style="color:#7dff7a">${esc(sq)}</b> &middot; ${mates.length} squadmate${mates.length===1?'':'s'} online: ${mates.map(r=>esc(r.cs)).join(', ')||'none right now'}</p><p style="color:var(--dim);font-size:12px">Share the code with your squad. Near each other (1.5 km) you earn +20% XP. Shift+J sets a squad waypoint, /s in the radio talks to the squad.</p><button class="btn sm" id="wr-leave" style="width:auto">LEAVE SQUAD</button>`
+   :`<p>Make a squad and give the code to your friends, or join theirs.</p><button class="btn sm pri" id="wr-make" style="width:auto">MAKE A SQUAD</button>`;
+  h+=`<div style="display:flex;gap:8px;margin-top:10px"><input id="wr-code" maxlength="12" placeholder="SQUAD CODE" style="flex:1;padding:8px 10px;font:600 14px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);background:rgba(6,16,26,.8);border:1px solid var(--line);border-radius:6px"><button class="btn sm" id="wr-join" style="width:auto;margin:0">JOIN</button></div>`;
+  const others=[...MMO.remotes.values()].filter(r=>sameBloc(r.fid,PF)&&r.p.sq&&r.p.sq!==sq);const codes=[...new Set(others.map(r=>r.p.sq))];
+  if(codes.length)h+=`<p style="color:var(--dim);font-size:12px;margin-top:10px">Squads on your side right now: ${codes.map(c=>`<a href="#" data-sq="${esc(c)}" style="color:#7dff7a">${esc(c)}</a>`).join(' &middot; ')}</p>`;
+ }
+ if(wrTab==='treasury'){
+  const f=PF,funds=factionFunds(f),v=votes(f);
+  {const tp=teamProject(),c=upCost(tp.id),pc=Math.min(100,Math.round(funds/c*100));
+   h+=`<p>The ${FACTIONS[f].name} treasury: <b>${funds}</b> funds. Convoy kills, captures, outposts and destroyed enemy outposts pay in. There is no vote: the whole side works on one <b>team project</b> at a time, and it is bought the moment the bar is full.</p>
+   <div class="svc"><div><h3>TEAM PROJECT &middot; ${tp.name.toUpperCase()} LEVEL ${upLvl(tp.id)+1}</h3><p>${tp.d}</p><div style="height:8px;background:rgba(255,255,255,.1);border-radius:4px;margin-top:8px"><i style="display:block;height:100%;width:${pc}%;background:#f2b84b;border-radius:4px"></i></div><p style="margin-top:6px">${funds} / ${c} &middot; ${pc}%</p></div></div>`;}
+  h+=`<p style="color:var(--dim);font-size:12px">Levels now: ${UPGRADES.map(u=>u.name+' '+upLvl(u.id)).join(' &middot; ')}</p>`;
+  for(const u of UPGRADES)if(0)h+=`<div class="svc" style="grid-template-columns:1fr auto"><div><h3>${u.name.toUpperCase()} &middot; LEVEL ${upLvl(u.id)}</h3><p>${u.d} &middot; next level ${upCost(u.id)} &middot; ${v[u.id]||0} vote${(v[u.id]||0)===1?'':'s'}</p></div><button class="btn sm ${profile&&profile.vote===u.id?'pri':''}" data-vote="${u.id}" style="width:auto">${profile&&profile.vote===u.id?'YOUR VOTE':'VOTE'}</button></div>`;
+ }
+ if(wrTab==='side'){
+  h+=`<p>You fly for the <b style="color:${FACTIONS[PF].css}">${FACTIONS[PF].name}</b>. ${underdog()?'<b style="color:#ffd36b">Your bloc is short of pilots this week: +25% XP.</b>':''}</p><p style="color:var(--dim);font-size:12px">Changing sides resets your standing with every power and moves you to your new home base. You can change once per season.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">`;
+  for(const F of FACTIONS)h+=`<button class="btn sm ${F.id===PF?'pri':''}" data-side="${F.id}" style="margin:0;border-color:${F.css}" ${F.id===PF?'disabled':''}>${F.name.toUpperCase()} &middot; ${cnt[F.id]} PILOTS</button>`;
+  h+=`</div>`;
+ }
+ if(wrTab==='doctrine')h+=doctrineTab();
+ if(wrTab==='routes')h+=routesTab();
+ if(wrTab==='owner')h+=ownerTab();
+ wr.innerHTML=h;
+ $('wr-x').onclick=closeWarRoom;
+ wireWarRoomSalv(wr);
+ for(const b of wr.querySelectorAll('[data-own]'))b.onclick=()=>ownerAction(b.dataset.own,b);
+ for(const b of wr.querySelectorAll('[data-wr]'))b.onclick=()=>{wrTab=b.dataset.wr;renderWarRoom();};
+ for(const b of wr.querySelectorAll('[data-vote]'))b.onclick=()=>{if(!profile)return;profile.vote=b.dataset.vote;profileSave();MMO.cardT=0;renderWarRoom();setTimeout(mmoTreasuryCheck,1500);};
+ for(const b of wr.querySelectorAll('[data-side]'))b.onclick=()=>{const f=+b.dataset.side;if(profile&&profile.sideSeason===MMO.season.n&&profile.sideChanged){toast('You already changed sides this season',2500);return;}
+  if(!b.dataset.arm){b.dataset.arm=1;b.textContent='CLICK AGAIN TO JOIN THE '+FACTIONS[f].tag;return;}
+  if(profile){profile.sideChanged=true;profile.sideSeason=MMO.season.n;}setFaction(f,true);closeWarRoom();};
+ for(const a of wr.querySelectorAll('[data-sq]'))a.onclick=e=>{e.preventDefault();setSquad(a.dataset.sq);};
+ const ci=$('wr-code');if(ci)ci.addEventListener('keydown',e=>e.stopPropagation());
+ if($('wr-make'))$('wr-make').onclick=()=>{const w=['WOLF','HAWK','IRON','STORM','VIPER','GHOST','RAVEN','TIDE'];setSquad(w[Math.floor(Math.random()*w.length)]+'-'+(10+Math.floor(Math.random()*90)));};
+ if($('wr-join'))$('wr-join').onclick=()=>{const c=$('wr-code').value.toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,12);if(c.length>=3)setSquad(c);};
+ if($('wr-leave'))$('wr-leave').onclick=()=>setSquad('');
+}
+function setSquad(code){if(!profile)return;profile.sq=code;profileSave();MMO.presT=0;toast(code?'Squad '+code+' - share the code with your squadmates':'You left the squad',3000);renderWarRoom();}
+// changing the power you fly for: relations, home harbour and start position all follow
+function setFaction(f,reset){
+ if(f<0||f>3)return;PF=f;applyRels();facCache.clear();warMapDirty=true;objCache=null;
+ if(profile){profile.fid=f;profileSave();}
+ if(reset){career.rep=[0,0,0,0];careerDirty=true;}
+ for(const key of Object.keys(war.own))rebuildTerritory(key);
+ const h=safeHomePort();
+ if(h){gotoPort(h);if(player){const b=berthFor(h,'ship');player.x=b.x;player.z=b.z;player.hd=b.hd;}
+  for(const u of [800,1000,1300,1700,2200,2800]){const x=h.x+h.ux*u,z=h.z+h.uz*u;if(T.height(x,z)<-10&&facRel(factionAt(x,z))>=0){game.start={x,z,hd:headingOf(h.ux,h.uz)};break;}}}
+ foes.length=0;MMO.cardT=0;
+ if(game.state==='playing'||game.state==='paused'||game.state==='docked')setState('menu');
+ toast('You now fly for the '+FACTIONS[f].name+'. Your home base is '+(h?portName(h.id):'ready')+'.',6000);
+}
+// ---------- per frame ----------
+function mmoTick(t,dt){
+ remotesTick(dt);drawTags();botTick(dt);botChatter(dt);
+ if(MMO.radio.length&&frameNo%30===0)radioDraw();
+ if(!MMO.on)return;
+ presenceTick(dt);
+ MMO.hostT-=dt;if(MMO.hostT<=0){MMO.hostT=20;mmoHostTick();}
+ MMO.offT-=dt;if(MMO.offT<=0){MMO.offT=10;mmoOffHost();}
+ MMO.seasonT-=dt;if(MMO.seasonT<=0){MMO.seasonT=30;mmoSeasonCheck();}
+ MMO.treasT-=dt;if(MMO.treasT<=0){MMO.treasT=40;mmoTreasuryCheck();}
+ MMO.cardT-=dt;if(MMO.cardT<=0){MMO.cardT=45;cloudPush(false);}
+ if(frameNo%60===0)outpostFlush();
+ if(game.state==='playing'){mmoOffLocal(dt);outpostTick(dt);}
+}
+addEventListener('keydown',e=>{
+ if(e.code==='KeyL'&&(game.state==='playing'||game.state==='menu'||game.state==='paused')){if(wr.style.display==='block')closeWarRoom();else openWarRoom();return;}
+ if(game.state!=='playing'||camMode!=='ship'||wr.style.display==='block')return;
+ if(e.code==='KeyY'){e.preventDefault();radioOpen();}
+ if(e.code==='KeyJ')sendPing(e.shiftKey);
+ if(e.code==='KeyO')buildOutpost();
+});
+addEventListener('keydown',e=>{if(e.code==='Escape'&&wr.style.display==='block'&&!(e.target&&e.target.tagName==='INPUT')){closeWarRoom();e.stopImmediatePropagation();}},true);   // Esc closes the War Room without pausing
+window.__mmo={MMO,setFaction,setSquad,seasonCount,openWarRoom,mmoSetTerr,buildOutpost,offState};
+
+
+// ---------- v2.6 every front, deployment, and the owner's account ----------
+// FRONT LINES: frontLines() walks every border between the two blocs over land within SEASON_R of the centre (cached; recomputed when the
+//   war map changes) - drawn on the war map and minimap, listed on the deploy screen.
+// DEPLOY: from the garage (menu), the harbour screen or the pause menu, pick where the sortie starts: home harbour, any front, the live
+//   offensive, or one of your side's outposts. Ships start in the nearest deep water on your side, tanks behind your trenches, planes
+//   in the air 3 km back, heading in. deployAt(D) runs after newVoyage().
+// OWNER: the artifact owner's account (user.isOwner()) has every unlock, the sandbox switch, and the War Room OWNER tab (start/end an
+//   offensive, reset the shared map, end the season, credits, ladder step). Nobody else gets these.
+var OWNER=false;
+let flCache=null,flDirtyT=0,flVer=-1;
+function frontLines(force){
+ const ver=JSON.stringify(war.own).length+Object.keys(war.own).length*7+PF;
+ if(flCache&&!force&&(ver===flVer||performance.now()-flDirtyT<20000))return flCache;
+ flVer=ver;flDirtyT=performance.now();
+ const n=Math.ceil(SEASON_R/FAC_CELL),seeds=[];
+ for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){const s=facSeed(i,j);if(Math.hypot(s.x,s.z)<SEASON_R)seeds.push(s);}
+ const out=[];
+ for(let p=0;p<seeds.length;p++)for(let q=p+1;q<seeds.length;q++){
+  const a=seeds[p],b=seeds[q];if(Math.abs(a.i-b.i)>2||Math.abs(a.j-b.j)>2||Math.hypot(a.x-b.x,a.z-b.z)>FAC_CELL*2.2)continue;
+  const fa=facOfSeed(a),fb=facOfSeed(b);if(sameBloc(fa,fb))continue;
+  const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2,dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),ex=dz/l,ez=-dx/l,ka=terrKey(a),kb=terrKey(b);
+  {const km=terrKey(facNearest(mx,mz));if(km!==ka&&km!==kb)continue;}                 // not neighbours: their bisector runs through a third territory
+  let run=null;const runs=[];
+  for(let t=-9000;t<=9000;t+=200){const x=mx+ex*t,z=mz+ez*t,s=facNearest(x,z),k=terrKey(s);
+   const ok=(k===ka||k===kb)&&T.heightNR(x,z)>4;if(!ok&&!run&&runs.length&&(k!==ka&&k!==kb))continue;
+   if(ok){if(!run){run=[];runs.push(run);}run.push([x,z]);}else run=null;}
+  for(const r of runs)if(r.length>=3)out.push({a,b,fa,fb,pts:r,n:[-dx/l,-dz/l],name:terrName(a)+' / '+terrName(b),key:ka+'~'+kb,mid:r[Math.floor(r.length/2)]});
+ }
+ return flCache=out;
+}
+function drawFrontLines(g,toPx,W,thin){
+ // v3.5: each line is drawn where the fighting has pushed it, in the colour of the side gaining ground, with an arrow showing the push
+ const cut=[];
+ for(const F of frontLines()){
+  const mine=sameBloc(F.fa,PF)||sameBloc(F.fb,PF),p=war.fp[F.key]||0,sh=frontShift(F.key),ox=-F.n[0]*sh,oz=-F.n[1]*sh;
+  const lead=Math.abs(p)<8?-1:p>0?F.fa:F.fb,col=lead<0?(mine?'rgba(255,80,60,.95)':'rgba(255,170,80,.6)'):FACTIONS[lead].css;
+  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=(thin?2.6:4.4);g.setLineDash([]);g.beginPath();
+  F.pts.forEach((q,i)=>{const [x,y]=toPx(q[0]+ox,q[1]+oz);if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.stroke();
+  g.strokeStyle=col;g.lineWidth=thin?1.6:2.6+Math.abs(p)/50;g.setLineDash(thin?[3,2]:[7,4]);g.beginPath();
+  F.pts.forEach((q,i)=>{const [x,y]=toPx(q[0]+ox,q[1]+oz);if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.stroke();g.setLineDash([]);
+  if(!thin&&lead>=0){                                                    // the push: an arrow into the losing side, and how far it has got
+   const [mx,my]=toPx(F.mid[0]+ox,F.mid[1]+oz),dir=p>0?-1:1,ax=F.n[0]*dir,az=F.n[1]*dir,L=8+Math.abs(p)/7;
+   g.strokeStyle=FACTIONS[lead].css;g.fillStyle=FACTIONS[lead].css;g.lineWidth=3;g.beginPath();g.moveTo(mx-ax*L*.4,my-az*L*.4);g.lineTo(mx+ax*L,my+az*L);g.stroke();
+   g.beginPath();g.moveTo(mx+ax*(L+6),my+az*(L+6));g.lineTo(mx+ax*L-az*5,my+az*L+ax*5);g.lineTo(mx+ax*L+az*5,my+az*L-ax*5);g.closePath();g.fill();
+   g.font='700 9px Segoe UI, Arial, sans-serif';g.textAlign='center';g.fillStyle='#fff';g.strokeStyle='rgba(0,0,0,.7)';g.lineWidth=3;
+   const tx=mx-ax*14,ty=my-az*14+3,lbl=Math.round(Math.abs(p))+'%';g.strokeText(lbl,tx,ty);g.fillText(lbl,tx,ty);}
+ }
+ if(!thin)for(const [k,v] of supplyMap){if(v>=1)continue;const [i,j]=k.split(',').map(Number),sd=facSeed(i,j),[x,y]=toPx(sd.x,sd.z);   // pockets cut off from their capital
+  if(x<-20||y<-20||x>W+20||y>W+20)continue;g.font='700 9px Segoe UI, Arial, sans-serif';g.textAlign='center';g.fillStyle='#ffb347';g.strokeStyle='rgba(0,0,0,.75)';g.lineWidth=3;
+  g.strokeText('⚠ CUT OFF',x,y+14);g.fillText('⚠ CUT OFF',x,y+14);}
+ g.setLineDash([]);g.lineWidth=1;
+}
+// ---- the deploy screen ----
+ui.insertAdjacentHTML('beforeend',`<div id="deploy" class="screen"><div class="box panel" style="max-width:640px;max-height:84vh;overflow:auto">
+ <h2 class="t">DEPLOY</h2><div class="sub" id="dp-sub">WHERE DOES THIS SORTIE START?</div><div id="dp-list" style="margin-top:12px"></div>
+ <button class="btn" id="dp-back" style="margin-top:12px">BACK</button></div></div>`);
+SCREENS.push('deploy');
+let deployFrom='menu',pendingDeploy=null;
+// ---------- v5.6 the battle finder: the nearest fight your side is in, on screen, and H to drop into it ----------
+// The world war (CW) moves real army, fleet and air groups; a group in contact with an enemy is 'hot'. Hot groups within 4 km of each other are one
+// battle. The finder shows the nearest battle with both sides present as a marker in the world and a line on the HUD, and H deploys you into it.
+const BF={t:0,list:[],best:null};
+function fightsNear(){
+ // contacts are worked out here from the groups' own positions (the war host's 'hot' flags never reach the other players)
+ const me=player?[player.x,player.z]:[cam.x,cam.z],t=CW.simT||0,G=[],R={L:4000,S:7000,A:6000};
+ for(const g of CW.G){if(!g.p||!g.p.length||!(t>0))g.p=cwPos(g,t);else g.p=cwPos(g,t);if(Math.hypot(g.p[0]-me[0],g.p[1]-me[1])<60000)G.push(g);}
+ const hot=new Set();
+ for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const a=G[i],b=G[j];if(!atWar(a.f,b.f))continue;
+  const r=a.ty===b.ty?R[a.ty]:(a.ty==='S'||b.ty==='S')?0:3000;if(!r)continue;
+  if(Math.abs(a.p[0]-b.p[0])<r&&Math.abs(a.p[1]-b.p[1])<r&&Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1])<r){hot.add(a);hot.add(b);}}
+ const out=[];
+ for(const g of hot){
+  let c=out.find(o=>Math.hypot(o.x-g.p[0],o.z-g.p[1])<5000);
+  if(!c){c={x:g.p[0],z:g.p[1],n:0,ty:{L:0,S:0,A:0},us:0,them:0,ux:0,uz:0};out.push(c);}
+  c.x=(c.x*c.n+g.p[0])/(c.n+1);c.z=(c.z*c.n+g.p[1])/(c.n+1);c.n++;c.ty[g.ty]=(c.ty[g.ty]||0)+1;
+  if(sameBloc(g.f,PF)){c.us++;c.ux+=g.p[0];c.uz+=g.p[1];}else if(atWar(g.f,PF))c.them++;}
+ for(const b of battles){const u=sameBloc(b.att,PF)?b.att:sameBloc(b.def,PF)?b.def:-1;if(u<0)continue;const c=capitalOf(PF),dx=c.x-b.x,dz=c.z-b.z,l=Math.hypot(dx,dz)||1;
+  out.push({x:b.x,z:b.z,n:1,ty:{L:b.land?1:0,S:b.land?0:1,A:0},us:1,them:1,ux:b.x+dx/l*1200,uz:b.z+dz/l*1200,name:b.name,town:!!b.town});}
+ return out.filter(c=>c.us&&c.them).map(c=>{c.d=Math.hypot(c.x-me[0],c.z-me[1]);c.kind=c.ty.S>=c.ty.L&&c.ty.S>=c.ty.A?'SEA':c.ty.L>=c.ty.A?'LAND':'AIR';return c;}).sort((a,b)=>a.d-b.d);
+}
+function fightDeploy(f){
+ let nx=f.ux/f.us-f.x,nz=f.uz/f.us-f.z,l=Math.hypot(nx,nz);                    // come in from our own side of the fighting
+ if(l<50){const c=capitalOf(PF);nx=c.x-f.x;nz=c.z-f.z;l=Math.hypot(nx,nz)||1;}
+ return {kind:'fight',x:f.x,z:f.z,nx:nx/l,nz:nz/l,name:f.kind[0]+f.kind.slice(1).toLowerCase()+' battle'};
+}
+function joinFight(){
+ if(!player||game.state!=='playing')return;
+ const f=BF.best;if(!f){toast('No battle your side is in right now - open the war map (N) to see the fronts',3500);return;}
+ if(f.d<2500){toast('You are already at the battle',2000);return;}
+ for(const t of hostiles())if(Math.hypot(t.x-player.x,t.z-player.z)<1500){toast('Not while you are under fire - break contact first',2500);return;}
+ deployAt(fightDeploy(f));
+}
+const bfEl=document.createElement('div'),bfMk=document.createElement('div');
+bfEl.className='panel';bfEl.style.cssText='position:absolute;left:50%;top:98px;transform:translateX(-50%);white-space:nowrap;display:none;padding:7px 12px;font-size:12px;letter-spacing:.1em;border-left:3px solid #ff5d4d;pointer-events:none';
+bfMk.style.cssText='position:absolute;left:0;top:0;display:none;transform:translate(-50%,-100%);text-align:center;font:600 11px/1.3 inherit;font-family:inherit;letter-spacing:.14em;color:#ffb3a8;text-shadow:0 1px 4px #000;pointer-events:none';
+document.getElementById('ui').append(bfEl,bfMk);
+function bfTick(dt){
+ const on=player&&game.state==='playing'&&camMode==='ship'&&CW.on;
+ if(!on){bfEl.style.display=bfMk.style.display='none';return;}
+ BF.t-=dt;if(BF.t<=0){BF.t=1;BF.list=fightsNear();const vt=VS&&VS.type;BF.best=BF.list.find(f=>vt==='plane'||(vt==='ship'?f.kind==='SEA'||f.ty.S>0||T.height(f.x,f.z)<0:f.kind!=='SEA'))||BF.list[0]||null;
+  const f=BF.best;
+  if(f){const dir=['N','NE','E','SE','S','SW','W','NW'][Math.round(bearingDeg(player.x,player.z,f.x,f.z)/45)%8];
+   bfEl.innerHTML=`<b style="color:#ff8a7d">&#9876; ${f.kind} BATTLE${f.name?' · '+esc(String(f.name)).toUpperCase():''}</b> &nbsp;${fmtD(f.d)} ${dir}`+(f.d>=2500?` &nbsp;<span class="kbd">H</span> JOIN`:` &nbsp;<span style="color:#ffd36b">YOU ARE IN IT</span>`);
+   bfEl.style.display='block';}
+  else bfEl.style.display='none';}
+ const f=BF.best;
+ if(f&&f.d>600){const y=Math.max(T.height(f.x,f.z),0)+60,sp=toScreen(f.x,y,f.z);
+  if(sp){bfMk.style.display='block';bfMk.style.left=sp[0]+'px';bfMk.style.top=sp[1]+'px';bfMk.innerHTML=`<div style="width:14px;height:14px;margin:0 auto 3px;border:2px solid #ff5d4d;transform:rotate(45deg);box-shadow:0 0 10px #ff5d4d"></div>${f.kind} BATTLE<br>${fmtD(f.d)}`;}
+  else bfMk.style.display='none';}
+ else bfMk.style.display='none';
+}
+addEventListener('keydown',e=>{if(e.code==='KeyH'&&!game.debug&&!e.repeat&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))joinFight();});
+function deployOptions(){
+ const opts_=[],me=player?[player.x,player.z]:[cam.x,cam.z],home=safeHomePort();
+ opts_.push({kind:'home',name:'Home base'+(home?' · '+portName(home.id):''),sub:'Safe behind the lines - the slow way to the war'});
+ for(const f of fightsNear().slice(0,3))opts_.push({...fightDeploy(f),hot:true,sub:'FIGHTING NOW · '+f.us+' of our groups against '+f.them+' · '+fmtD(f.d)+' away'});   // v5.6 live battles
+ const o=MMO.off,st=typeof offState==='function'?offState():null;
+ if(o&&(st==='live'||st==='soon'))opts_.push({kind:'off',name:'Offensive: '+o.name,sub:(st==='live'?'LIVE NOW':'starts in '+mmss((o.start-Date.now())/1000))+' · '+FACTIONS[o.att].tag+' attack',x:o.x,z:o.z,att:o.att,def:o.def,hot:true});
+ const lines=frontLines().filter(F=>sameBloc(F.fa,PF)||sameBloc(F.fb,PF)).map(F=>({F,d:Math.hypot(F.mid[0]-me[0],F.mid[1]-me[1])})).sort((p,q)=>p.d-q.d);
+ for(const {F,d} of lines.slice(0,10)){const us=sameBloc(F.fa,PF)?F.fa:F.fb,them=us===F.fa?F.fb:F.fa;
+  opts_.push({kind:'front',name:'Front: '+F.name,sub:`${FACTIONS[us].tag} against ${FACTIONS[them].tag} · ${(F.pts.length*.2).toFixed(1)} km of line · ${fmtD(d)} away`,F});}
+ if(MMO.on)for(const op of MMO.outposts.values())if(sameBloc(op.fid,PF))opts_.push({kind:'outpost',name:'Outpost of '+FACTIONS[op.fid].tag+(op.by?' ('+String(op.by).slice(0,16)+')':''),sub:'rearm and repair there with F · '+fmtD(Math.hypot(op.x-me[0],op.z-me[1]))+' away',x:op.x,z:op.z});
+ return opts_;
+}
+function openDeploy(from){
+ deployFrom=from;const L=deployOptions().filter(d=>{if(d.kind==='home')return true;d.spawn=resolveDeployment(d);return !!d.spawn;});
+ $('dp-sub').textContent='WHERE DOES YOUR '+(VS?VS.name.toUpperCase():'SORTIE')+' START?';
+ $('dp-list').innerHTML=L.map((d,i)=>`<div class="svc" style="grid-template-columns:1fr auto"><div><h3>${d.hot?'<span style="color:#ff8070">● </span>':''}${esc(d.name).toUpperCase()}</h3><p>${esc(d.sub)}</p></div><button class="btn sm ${i===0&&from!=='pause'?'':'pri'}" data-dp="${i}" style="width:auto">DEPLOY</button></div>`).join('');
+ for(const b of $('dp-list').querySelectorAll('[data-dp]'))b.onclick=()=>chooseDeploy(L[+b.dataset.dp]);
+ showScreen('deploy');if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();
+}
+$('dp-back').onclick=()=>{if(testSession){endTestDrive();return;}if(hgReturn){const f=hgReturn;hgReturn=null;showScreen(f==='play'?null:'menu');openHangar(f);return;}if(deployFrom==='garage')showScreen('garage');else if(deployFrom==='port')showScreen('port');else if(deployFrom==='pause')showScreen('pause');else showScreen('menu');};
+function chooseDeploy(D){
+ pendingDeploy=D.kind==='home'?null:D;hgReturn=null;
+ if(deployFrom==='port'){game.port=null;}
+ newVoyage();
+}
+// where a vehicle should start for a deployment point
+function resolveDeployment(D){
+ if(!D||!player||!VS)return null;
+ let tx,tz,nx=0,nz=1;                                   // n: toward our side
+ if(D.kind==='front'){const F=D.F,us=sameBloc(F.fa,PF);nx=us?F.n[0]:-F.n[0];nz=us?F.n[1]:-F.n[1];
+  let best=F.mid,bd=1e9;for(const p of F.pts){const d=Math.hypot(p[0]-player.x,p[1]-player.z);if(d<bd){bd=d;best=p;}}[tx,tz]=best;}
+ else if(D.kind==='off'){tx=D.x;tz=D.z;const c=capitalOf(PF),dx=c.x-tx,dz=c.z-tz,l=Math.hypot(dx,dz)||1;nx=dx/l;nz=dz/l;}
+ else if(D.kind==='fight'){tx=D.x;tz=D.z;nx=D.nx;nz=D.nz;}
+ else{tx=D.x;tz=D.z;const c=capitalOf(PF),dx=c.x-tx,dz=c.z-tz,l=Math.hypot(dx,dz)||1;nx=dx/l;nz=dz/l;}
+ let pos=null;
+ if(VS.type==='plane'){                                             // v2.8: planes go up from the airfield of your side nearest the front
+  pos=[tx+nx*2500,tz+nz*2500];}
+ if(VS.type==='ship'){for(const back of D.kind==='fight'?[900,1600,2500,3500,5000,7000,9000]:[900,1600,2500,3500,5000]){const q=seaSpot(tx+nx*back,tz+nz*back,D.kind==='fight'?1600:900);if(q&&facRel(factionAt(q[0],q[1]))>=0){pos=q;break;}}
+  if(!pos)return null;
+  }
+ else if(VS.type==='tank'){const backs=D.kind==='fight'?[500,900,1400,2200,3200,600,1200]:[D.kind==='outpost'?40:TRENCH_OFF+420];   // v5.6 a battle: anywhere firm on our side of it
+  for(const back of backs){for(const r of [80,200,400,800]){const q=landSpot(tx+nx*back,tz+nz*back,r);if(q){pos=q;break;}}if(pos)break;}
+  if(!pos)return null;
+  }
+ return pos?{pos,hd:headingOf(tx-pos[0],tz-pos[1])}:null;
+}
+function deployAt(D){
+ if(!D||!player||!VS)return;
+ const spawn=D.spawn||resolveDeployment(D);if(!spawn){toast('No suitable deployment point for this vehicle. Choose another front or vehicle.',4500);return;}
+ if(typeof escSortie!=='undefined')escSortie++;hgReturn=null;ride=null;const {pos,hd}=spawn;
+ player.x=pos[0];player.z=pos[1];player.hd=hd;player.v=0;player.pitch=0;player.roll=0;
+ if(VS.type==='ship'){player.y=.5;player.gnd=false;}
+ else if(VS.type==='tank'){player.y=T.height(pos[0],pos[1]);player.gnd=true;groundPose(player,1);}
+ else{player.y=Math.max(T.height(pos[0],pos[1]),0)+600;player.gnd=false;player.v=VS.cruise;helm.throttle=.75;planeAim.init=null;}
+ game.port=null;orbit.yaw=hd-Math.PI/2;cam.x=player.x;cam.z=player.z;
+ toast('Deployed: '+D.name+'. The world around you is loading in.',4500);
+}
+// ---- the owner's account ----
+function ownerReady(){
+ OWNER=true;ladHudDirty=true;
+ for(const id of ['s-lad-l','s-lad'])if($(id))$(id).style.display='';
+ garage.specs={ship:garage.specs.ship,tank:garage.specs.tank,plane:garage.specs.plane};
+ if(game.state==='garage')renderGarage();
+ toast('Owner account: every unlock is open to you, and the War Room has an OWNER tab',4500);
+}
+function ownerTab(){
+ if(!OWNER)return '';
+ return `<p>Only your account sees this. Every unlock is open to you whatever your ladder step (step ${ladStep()+1}).</p>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+  <button class="btn sm" data-own="off">START AN OFFENSIVE NOW</button><button class="btn sm" data-own="offend">END THE OFFENSIVE NOW</button>
+  <button class="btn sm" data-own="credits">+10,000 CREDITS</button><button class="btn sm" data-own="sandbox">${ladLoad().sandbox?'SANDBOX DIFFICULTY: ON':'SANDBOX DIFFICULTY: OFF'}</button>
+  <button class="btn sm" data-own="stepdn">LADDER STEP -1</button><button class="btn sm" data-own="stepup">LADDER STEP +1</button>
+  <button class="btn sm" data-own="reset">RESET THE SHARED MAP</button><button class="btn sm" data-own="season">END THE SEASON NOW</button></div>`;
+}
+async function ownerAction(a,btn){
+ if(!OWNER)return;
+ if((a==='reset'||a==='season')&&!btn.dataset.arm){btn.dataset.arm=1;btn.textContent='CLICK AGAIN TO CONFIRM';return;}
+ if(a==='credits'){career.credits=(career.credits||0)+10000;careerDirty=true;toast('+10,000 credits',2000);}
+ if(a==='sandbox'){ladLoad().sandbox=!ladLoad().sandbox;ladSave();ladHudDirty=true;}
+ if(a==='stepup'||a==='stepdn'){const L=ladLoad();L.step=Math.max(0,Math.min(LADDER.length-1,L.step+(a==='stepup'?1:-1)));L.prog={};ladSave();ladHudDirty=true;}
+ if(!MMO.on&&['off','offend','reset','season'].includes(a)){toast('That needs the shared war (log in from ACCOUNT on the main menu)',3000);renderWarRoom();return;}
+ if(a==='off'){const cap=player?{x:player.x,z:player.z}:capitalOf(PF);const pairs=frontPairs(cap.x,cap.z).filter(([p,q,fa,fb])=>!sameBloc(fa,fb));
+  if(!pairs.length){toast('No border between the blocs near you',2500);}
+  else{const [p,q,fa,fb]=pairs[Math.floor(Math.random()*pairs.length)],att=sameBloc(fa,PF)?fb:fa,def=att===fa?fb:fa,tgt=att===fa?q:p,now=Date.now();
+   await MMO.db.doc('world/offensive').set({id:'o'+now,key:terrKey(tgt),name:terrName(tgt),x:(p.x+q.x)/2,z:(p.z+q.z)/2,att,def,start:now+60000,end:now+16*60000,done:false}).catch(()=>{});toast('Offensive called: starts in 1 minute',2500);}}
+ if(a==='offend'&&MMO.off&&!MMO.off.done){const o={...MMO.off,end:Date.now()-6000};MMO.off=o;await mmoOffResolve();}
+ if(a==='reset'){const q=await MMO.db.collection('terr').get().catch(()=>null);if(q)for(const d of q.docs)await MMO.db.doc('terr/'+d.id).delete().catch(()=>{});toast('Shared map reset',2500);}
+ if(a==='season'){const sc=seasonCount(),b=sc.bloc[0]>=sc.bloc[1]?0:1,hist=[...MMO.season.hist,{n:MMO.season.n,winner:b,end:Date.now()}].slice(-10);
+  await MMO.db.doc('world/season').set({n:MMO.season.n+1,winner:b,hist,start:Date.now()}).catch(()=>{});
+  const q=await MMO.db.collection('terr').get().catch(()=>null);if(q)for(const d of q.docs)await MMO.db.doc('terr/'+d.id).delete().catch(()=>{});toast('Season ended',2500);}
+ renderWarRoom();
+}
+window.__deploy={frontLines,deployOptions,openDeploy,deployAt,get OWNER(){return OWNER;},set OWNER(v){if(v)ownerReady();else OWNER=false;}};
+
+

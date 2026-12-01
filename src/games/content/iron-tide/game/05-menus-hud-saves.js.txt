@@ -1,0 +1,722 @@
+// ---------- the game around the world: home screen, HUD, pause and settings, fuel and hull, harbours and the port screen, saving ----------
+const GAME_TITLE='IRON TIDE',GAME_VERSION='v7.0';
+try{document.getElementById('load').textContent='LOADING WORLD… '+GAME_VERSION;}catch(e){}
+const SAVE_KEY='bored.iron-tide.save.v1';
+const BURN_IDLE=.00004,BURN_AHEAD=.00048;                 // fuel (0..1) per second; flank speed burns 2.5 times the ahead rate
+const game={state:'loading',fuel:1,hull:1,kills:0,score:0,wp:null,dock:null,service:null,port:null,debug:params.has('debug'),cycle:true,start:null,warned:{}};
+const ui=document.getElementById('ui');
+const $=id=>document.getElementById(id);
+const MEMSTORE=new Map();   // v3.5 inside a sandboxed embed (Google Sites) the browser may refuse storage: keep it in memory for the visit instead
+var testSession=false;
+const store={get(k){try{const v=localStorage.getItem(k);return v===null&&MEMSTORE.has(k)?MEMSTORE.get(k):v;}catch(e){return MEMSTORE.has(k)?MEMSTORE.get(k):null;}},set(k,v){if(testSession)return;MEMSTORE.set(k,v);try{localStorage.setItem(k,v);}catch(e){}}};
+// player options (settings screen); anything missing from an older save falls back to the default
+const OPTS_KEY='bored.iron-tide.opts',OPTS_DEF={fov:1,sens:1,invert:false,follow:true,life:true,cycle:true,sea:null,wx:'auto',
+ sharp:.6,look:'vivid',haze:'clear',res:'auto',terr:true,buoys:true,banners:true,
+ shake:1,detail:1,traffic:true,hud:1,units:'auto',marks:'far',arrows:true,dist:'metric'};                                    // v1.7
+// picture styles for the final pass: vignette, saturation, contrast (S-curve), warmth
+const LOOKS={vivid:[.22,1.12,.18,1],natural:[.3,1.0,.06,1],cinematic:[.55,.9,.1,1.6]};
+const opts=(()=>{let o={};try{o=JSON.parse(store.get(OPTS_KEY))||{};}catch(e){}return {...OPTS_DEF,...o};})();
+function optsSave(){store.set(OPTS_KEY,JSON.stringify(opts));}
+// v2.5 distances in the chosen units: metric (m / km) or imperial (yd / mi). U swaps both distance and speed units
+function fmtD(m,fine){
+ if(opts.dist==='imperial'){const yd=m*1.0936;return yd<1000?(Math.round(yd/(fine?5:10))*(fine?5:10))+' yd':(m/1609.34).toFixed(fine?2:1)+' mi';}
+ return m<1000?(Math.round(m/(fine?5:10))*(fine?5:10))+' m':(m/1000).toFixed(fine?2:1)+' km';
+}
+function toggleUnits(){
+ if(opts.dist==='imperial'){opts.dist='metric';opts.units='auto';}else{opts.dist='imperial';opts.units='mph';}
+ optsSave();toast(opts.dist==='imperial'?'Imperial units: miles and mph':'Metric units: kilometres, km/h on land and knots at sea',2500);
+ for(const id of ['s-du','s-un'])if(document.getElementById(id))paintSeg(id,x=>id==='s-du'?x.dataset.v===opts.dist:x.dataset.v===opts.units);
+}
+// the speed readout: [metres per second to the unit, its label]; AUTO is knots at sea and km/h on land and in the air
+function speedUnit(ship){return opts.units==='mph'?[2.2369,'MPH']:opts.units==='kmh'?[3.6,'KM/H']:ship?[1.944,'KN']:[3.6,'KM/H'];}
+// HUD size: the gauges, compass, minimap and war panels scale together
+function applyHud(){const z=String(opts.hud||1);for(const id of ['gauges','compass','map','terr','feed','wep','threats'])if($(id))$(id).style.zoom=z;}
+
+// ---- harbour names, made up from the harbour's id ----
+const NAME_A=['Mar','Hal','Ker','Vos','Tal','Bren','Cor','Dun','Esk','Fal','Gar','Hol','Isk','Jor','Kal','Lyn','Mor','Nor','Orv','Pel','Quor','Rav','Sel','Tor','Ulv','Vel','Wyn','Yar'];
+const NAME_B=['wick','haven','mouth','stad','port','holm','ness','by','vik','sund','ford','bourne'];
+function portName(id){const [i,j]=id.split('_').map(Number);return NAME_A[Math.floor(hsh(i,j,2024)*NAME_A.length)]+NAME_B[Math.floor(hsh(i,j,4048)*NAME_B.length)];}
+const portLocal=(p,x,z)=>{const dx=x-p.x,dz=z-p.z;return [dx*p.ux+dz*p.uz,dx*p.vx+dz*p.vz];};
+function berthFor(p,type){
+ const at=(u,v)=>[p.x+p.ux*u+p.vx*v,p.z+p.uz*u+p.vz*v],hd=headingOf(p.ux,p.uz);
+ const t=type||(VS&&VS.type);
+ const big=VS&&VS.type===t?Math.max(0,VS.length*.55-30):0;                        // v3.8 big vehicles berth further out
+ if(t==='tank'){const q=at(-30-big,0);return {x:q[0],z:q[1],hd:hd+Math.PI};}              // tanks park on the apron facing inland
+ if(t==='plane'){const q=at(-326,0);return {x:q[0],z:q[1],hd};}                      // planes start on the runway threshold at the inland end of the yard and run seaward
+ for(const [u,v] of (big>40?[[98+big,0],[250+big,0]]:[[98+big,0],[98+big,110],[98+big,-110],[250+big,0]])){
+  const q=at(u,v);let free=true;
+  for(const e of units)if(e.kind===UNIT.SHIP&&e!==player&&Math.hypot(e.x-q[0],e.z-q[1])<95){free=false;break;}
+  if(free)return {x:q[0],z:q[1],hd};
+ }
+ const q=at(250+big,0);return {x:q[0],z:q[1],hd};
+}
+
+// a new voyage begins at sea off the harbour mouth, so the first thing you see is open water
+function mouthStart(){
+ const p=portNear.slice().sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
+ if(!p)return {x:player.x,z:player.z,hd:player.hd};
+ const hd=headingOf(p.ux,p.uz);
+ if(p)for(const u of [800,1000,1300,1700,2200]){
+  const x=p.x+p.ux*u,z=p.z+p.uz*u;
+  if(T.height(x,z)<-10&&T.height(x+p.ux*250,z+p.uz*250)<-10&&hullClear(x,z,hd)&&facRel(factionAt(x,z))>=0)return {x,z,hd};   // open water, still on our side of the border
+ }
+ return {x:player.x,z:player.z,hd:player.hd};
+}
+// ---- messages ----
+let toastTimer=0;
+function toast(text,ms,action){
+ const t=$('toast');if(!t)return;t.textContent=text;
+ const bc=document.getElementById('bootcard');t.style.top=bc&&bc.classList.contains('on')?'206px':'';   // the boot camp card sits where a toast would
+
+ if(action){const b=document.createElement('button');b.className='btn sm';b.style.cssText='margin:10px 0 0;display:block';b.textContent=action.label;b.onclick=e=>{e.stopPropagation();try{action.fn();}catch(_){}};t.appendChild(b);}
+ t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms||4200);
+}
+
+// ---- interface skeleton ----
+ui.innerHTML=`
+<canvas id="compass" width="1280" height="104"></canvas>
+<div id="toast" class="panel"></div>
+<div id="cross"></div>
+<div id="it-objective" class="panel" style="position:absolute;left:50%;top:66px;transform:translateX(-50%);padding:5px 10px;font-size:12px;display:none;max-width:80vw;text-align:center;pointer-events:none"></div><div id="wp"><div class="d"></div><span id="wpt"></span></div>
+<div id="gauges" class="panel">
+ <div class="speed"><b id="g-kn">0</b><span id="g-unit">KN</span><em id="g-hdg">000°</em></div>
+ <div id="g-wx" style="font-size:12px;letter-spacing:.12em;color:var(--dim);margin:-4px 0 10px;text-transform:uppercase"></div>
+ <div class="row"><label id="g-el">ENGINE</label><div class="tele"><i id="g-eng"></i></div><span id="g-engt">STOP</span></div>
+ <div class="row"><label id="g-rl">RUDDER</label><div class="rud"><i id="g-rud"></i></div><span id="g-rudt"></span></div>
+ <div class="row"><label>FUEL</label><div class="bar"><i id="g-fuel"></i></div><span id="g-fuelp"></span></div>
+ <div class="row hprow"><label>HULL</label><div class="bar hpt" id="g-hullbar"><i id="g-hull"></i></div><span id="g-hullp"></span></div>
+ <div class="row" id="g-cargo" style="grid-template-columns:62px 1fr 64px"><label>CARGO</label><div class="bar"><i style="width:0;background:#f2b84b"></i></div><span id="g-cargot">0</span></div>
+</div>
+<div id="prompt" class="panel"></div>
+<div id="tow" class="panel"><b id="tow-t"></b><div style="margin-top:6px;color:var(--dim);font-size:13px">Press <span class="kbd">R</span> for recovery to the nearest friendly base</div></div>
+
+<div id="menu" class="screen"><div class="box">
+ <h1><small><i>LAND</i><i>SEA</i></small>${GAME_TITLE}</h1>
+ <p class="tag">Four powers fight for the islands on land and at sea. Enemy aircraft support the war. Every campaign here is yours alone for now: harvest salvage from every fight, bring it home and climb the Service Tree. The shared front lines are still being built.</p>
+ <button class="btn pri" id="m-new">DEPLOY</button>
+ <div class="mgrid">
+ <button class="btn" id="m-cont">CONTINUE</button>
+ <button class="btn" id="m-tree">HANGAR</button>
+ <button class="btn" id="m-gar" style="display:none">GARAGE</button>
+ <button class="btn" id="m-acct" style="display:none">ACCOUNT</button>
+ <button class="btn" id="m-war">WAR ROOM</button>
+ <button class="btn" id="m-set">SETTINGS</button>
+ </div>
+</div><div id="m-card" class="panel"></div><div class="foot" id="m-foot"></div><div id="m-acctbar"><button id="m-acctchip"></button></div></div>
+
+<div id="garage" class="screen"><div class="gp">
+ <div class="gt"><h2 class="t">HANGAR</h2><span class="sub" id="gm-count" style="margin:0"></span></div>
+ <div class="hmode"><button id="gm-mode-tree">SERVICE TREE</button><button class="on">CUSTOMISE</button></div>
+ <div class="gtabs" id="gm-tabs"></div>
+ <div id="gm-lad" style="font-size:11px;letter-spacing:.12em;color:var(--dim);margin:-2px 0 10px;line-height:1.5"></div>
+ <div class="gname" id="gm-name"></div><div class="gcode" id="gm-code"></div>
+ <div id="gm-build"></div>
+ <div id="gm-groups"></div>
+ <div style="margin-top:14px" id="gm-stats"></div>
+ <div class="gbtn"><button class="btn sm" id="gm-rand">RANDOMISE</button><button class="btn sm" id="gm-share">BUILD CODE</button></div>
+ <div style="margin-top:12px"><button class="btn pri" id="gm-go">DEPLOY</button><button class="btn" id="gm-back">BACK</button></div>
+</div></div>
+
+<div id="pause" class="screen"><div class="box panel">
+ <h2 class="t">MENU</h2><div class="sub" style="opacity:.75"><span id="pause-mode">Paused</span></div><div class="sub" id="p-sub"></div>
+ <button class="btn pri" id="p-res">RESUME</button>
+ <button class="btn" id="p-set">SETTINGS &amp; CONTROLS</button>
+ <button class="btn" id="p-tow">CALL RECOVERY</button>
+ <button class="btn" id="p-dep">REDEPLOY TO A FRONT</button>
+ <button class="btn" id="p-tree">HANGAR (B)</button>
+ <button class="btn" id="p-quit">SAVE &amp; EXIT TO MENU</button>
+ 
+</div></div>
+
+<div id="settings" class="screen"><div class="box panel">
+ <h2 class="t">SETTINGS</h2><div class="sub">Changes apply immediately</div>
+ <div class="lab">GRAPHICS QUALITY</div><div class="seg" id="s-q"></div>
+ <div class="lab">DAY AND NIGHT</div><div class="seg" id="s-t"><button data-v="1">CYCLE</button><button data-v="0">HOLD THE HOUR</button></div>
+ <div class="lab">WEATHER</div><div class="seg" id="s-x"><button data-v="auto">AUTO</button><button data-v="clear">CLEAR</button><button data-v="overcast">OVERCAST</button><button data-v="rain">RAIN</button><button data-v="fog">FOG</button><button data-v="storm">STORM</button></div>
+ <div class="lab">SEA STATE</div><div class="seg" id="s-w"><button data-v=".2">CALM</button><button data-v=".65">MODERATE</button><button data-v=".95">ROUGH</button></div>
+ <div class="lab">WATER RENDERING (try ALTERNATE, then SIMPLE, if the sea is missing)</div><div class="seg" id="s-r"><button data-v="0">AUTOMATIC</button><button data-v="1">ALTERNATE</button><button data-v="2">SIMPLE</button></div>
+ <div class="lab">RENDER RESOLUTION</div><div class="seg" id="s-res"><button data-v="sharp">SHARP (FULL HIGH-DPI)</button><button data-v="auto">AUTO (SHARP, EASES OFF IF SLOW)</button><button data-v="full">STANDARD 1&times; (FASTEST)</button></div>
+ <div class="lab">SHARPENING</div><div class="seg" id="s-sh"><button data-v="0">OFF</button><button data-v=".35">LOW</button><button data-v=".6">MEDIUM</button><button data-v="1">HIGH</button></div>
+ <div class="lab">PICTURE STYLE</div><div class="seg" id="s-lk"><button data-v="vivid">VIVID</button><button data-v="natural">NATURAL</button><button data-v="cinematic">CINEMATIC</button></div>
+ <div class="lab">DISTANCE HAZE</div><div class="seg" id="s-hz"><button data-v="clear">CLEAR</button><button data-v="normal">ATMOSPHERIC</button></div>
+ <div class="lab">PERFORMANCE READOUT</div><div class="seg" id="s-d"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
+ <div class="lab">WILDLIFE AND SAILING BOATS</div><div class="seg" id="s-l"><button data-v="1">ON</button><button data-v="0">OFF</button></div>
+ <div class="lab">FIELD OF VIEW</div><div class="seg" id="s-f"><button data-v=".85">NARROW</button><button data-v="1">NORMAL</button><button data-v="1.2">WIDE</button><button data-v="1.4">ULTRA WIDE</button></div>
+ <div class="lab">MOUSE SENSITIVITY</div><div class="seg" id="s-m"><button data-v=".55">LOW</button><button data-v="1">NORMAL</button><button data-v="1.6">HIGH</button><button data-v="2.4">VERY HIGH</button></div>
+ <div class="lab">INVERT VERTICAL LOOK</div><div class="seg" id="s-i"><button data-v="0">OFF</button><button data-v="1">ON</button></div>
+ <div class="lab">TERRITORIES ON THE MINIMAP</div><div class="seg" id="s-tm"><button data-v="1">SHOW</button><button data-v="0">HIDE</button></div>
+ <div class="lab">BORDER BUOYS AT SEA</div><div class="seg" id="s-by"><button data-v="1">ON</button><button data-v="0">OFF</button></div>
+ <div class="lab">BORDER BANNERS</div><div class="seg" id="s-bn"><button data-v="1">ON</button><button data-v="0">OFF</button></div>
+ <div class="lab" id="s-lad-l" style="display:none">PROGRESSION (owner account only: sandbox sets the enemy to High Command difficulty)</div><div class="seg" id="s-lad" style="display:none"><button data-v="0">THE LADDER</button><button data-v="1">SANDBOX</button></div>
+ <div class="lab">WAR MAP (territories you have captured)</div><div class="seg"><button id="s-warreset">RESET THE WAR MAP</button></div>
+ <div class="lab">PROGRESS (lock the Service Tree again and start from tier 1 - your pilot, rank and kills are kept)</div><div class="seg"><button id="s-fresh">START FRESH</button></div>
+ <div class="lab">ENEMY MARKERS (brackets, health and distance over every hostile)</div><div class="seg" id="s-mk"><button data-v="off">OFF</button><button data-v="near">WITHIN 2.5 KM</button><button data-v="far">WITHIN 6 KM</button></div>
+ <div class="lab">ARROWS TO ENEMIES OFF SCREEN</div><div class="seg" id="s-ar"><button data-v="1">ON</button><button data-v="0">OFF</button></div>
+ <div class="lab">CAMERA SHAKE (your guns, hits, nearby explosions)</div><div class="seg" id="s-sk"><button data-v="0">OFF</button><button data-v=".55">SUBTLE</button><button data-v="1">NORMAL</button><button data-v="1.7">STRONG</button></div>
+ <div class="lab">VEHICLE DETAIL DISTANCE (far vehicles drawn simplified)</div><div class="seg" id="s-dt"><button data-v=".6">NEAR (FASTEST)</button><button data-v="1">NORMAL</button><button data-v="1.8">FAR</button><button data-v="4">MAXIMUM</button></div>
+ <div class="lab">SEA CONVOYS AND HELICOPTERS</div><div class="seg" id="s-tf"><button data-v="1">ON</button><button data-v="0">OFF</button></div>
+ <div class="lab">HUD SIZE</div><div class="seg" id="s-hs"><button data-v=".85">SMALL</button><button data-v="1">NORMAL</button><button data-v="1.2">LARGE</button><button data-v="1.4">EXTRA LARGE</button></div>
+ <div class="lab">DISTANCE UNITS (U swaps distance and speed units while playing)</div><div class="seg" id="s-du"><button data-v="metric">METRIC (M, KM)</button><button data-v="imperial">IMPERIAL (YD, MI)</button></div>
+ <div class="lab">SPEED UNITS</div><div class="seg" id="s-un"><button data-v="auto">AUTO (KN AT SEA, KM/H ON LAND)</button><button data-v="kmh">KM/H</button><button data-v="mph">MPH</button></div>
+ <div class="lab">CHASE CAMERA</div><div class="seg" id="s-c"><button data-v="1">SWINGS BEHIND</button><button data-v="0">STAYS WHERE I PUT IT</button></div>
+ <div class="lab">CONTROLS</div>
+ <div class="keys">
+  <div><span class="kbd">W</span><span class="kbd">S</span></div><div>Raise and lower the engine order (ahead, stop, astern)</div>
+  <div><span class="kbd">A</span><span class="kbd">D</span></div><div>Rudder to port and to starboard; the ship needs speed to turn</div>
+  <div><span class="kbd">LMB</span><span class="kbd">RMB</span></div><div>Primary and secondary weapon (what they fire depends on your build)</div>
+  <div><span class="kbd">Q</span><span class="kbd">E</span></div><div>Special weapons: missiles, rockets, torpedoes or bombs, depending on the modules you fitted</div>
+  <div><span class="kbd">Shift</span></div><div>Flank speed or afterburner (burns fuel much faster)</div>
+  <div><span class="kbd">X</span></div><div>Stop the engines</div>
+  <div><span class="kbd">Mouse</span></div><div>Click the view, then move the mouse to look around; wheel zooms</div>
+  <div><span class="kbd">F</span></div><div>Dock, land or enter when you are moving slowly inside a friendly base</div>
+  <div><span class="kbd">R</span></div><div>Reload every weapon now (weapons also reload by themselves when a magazine runs dry). Ammunition is limited: put in at a friendly base or outpost to rearm. When out of fuel or wrecked, R calls recovery</div>
+  <div><span class="kbd">L</span></div><div>War Room: the shared war, seasons, offensives, weekly top pilots, your squad, the faction treasury and your side</div>
+  <div><span class="kbd">Y</span><span class="kbd">J</span></div><div>Y radio to your side (start with /s for your squad) · J asks your side for help at the crosshair · Shift+J sets a squad waypoint</div>
+  <div><span class="kbd">O</span></div><div>Build a forward outpost where your tank stands (1200 credits): allies rearm and repair there with F</div>
+  <div><span class="kbd">G</span></div><div>Field upgrade: when your hold (plus your bank) covers the next tier, pick one of your two next vehicles and it is flown in where you are</div>
+  <div><span class="kbd">B</span></div><div>Service Tree: spend banked salvage on new vehicles (one of two at every tier) and refits. Salvage comes from wrecks, supply dumps, cargo balloons and everything you destroy - it goes straight into your hold (V fires a second kind of weapon). Bank it at a friendly base or outpost</div>
+  <div><span class="kbd">Z</span></div><div>Auto-ranging on or off: with it on, ship and tank guns lock onto the enemy nearest your crosshair and lead it, so long shots land</div>
+  <div><span class="kbd">AI</span></div><div>Pilots marked AI are computer pilots who keep the war busy when few people are online: yours fight beside you and talk on the radio, theirs hunt you</div>
+  <div><span class="kbd">U</span></div><div>Swap units: kilometres and km/h (knots at sea) or miles and mph</div>
+  <div><span class="kbd">M</span></div><div>Change the minimap range</div>
+  <div><span class="kbd">N</span></div><div>War map: territories, who holds them, and how to capture a hostile base</div>
+  <div><span class="kbd">C</span></div><div>Free camera (fly anywhere, no ship)</div>
+  <div><span class="kbd">Esc</span></div><div>Pause</div>
+ </div>
+ <div style="margin-top:20px"><details style="margin:12px 0"><summary>Profile management</summary><button class="btn" id="p-del">DELETE THIS PILOT</button></details><button class="btn sm pri" id="s-back">BACK</button></div>
+</div></div>
+
+<div id="port" class="screen"><div class="box panel">
+ <header><div class="sub" style="margin:0 0 4px" id="pt-kind">NAVAL BASE</div><h2 id="pt-name"></h2><div class="sub" id="pt-sub" style="margin:6px 0 0"></div></header>
+ <div class="tabs"><button data-tab="svc" class="on">SERVICES</button><button data-tab="ops">CONTRACTS</button><button data-tab="nav">NAVIGATION</button><button data-tab="car">CAREER</button></div>
+ <div id="pt-svc">
+  <div class="svc"><h3>FUEL</h3><button class="btn sm" id="b-fuel">REFUEL</button><div class="bar"><i id="pf-fuel"></i></div><p id="pf-fuelt"></p></div>
+  <div class="svc"><h3>HULL</h3><button class="btn sm" id="b-hull">REPAIR</button><div class="bar hpt" id="pf-hullbar"><i id="pf-hull"></i></div><p id="pf-hullt"></p></div>
+  <div class="svc"><h3>VEHICLE</h3><div></div><p style="grid-column:1/3" id="pt-vessel"></p></div>
+ </div>
+ <div id="pt-ops" style="display:none"></div>
+ <div id="pt-nav" style="display:none"></div>
+ <div id="pt-car" style="display:none"></div>
+ <div style="margin-top:20px;display:flex;gap:10px"><button class="btn pri" id="b-cast" style="margin:0">CAST OFF</button><button class="btn" id="b-garage" style="margin:0;width:auto">GARAGE</button><button class="btn" id="b-swap" style="margin:0;width:auto" title="Switch to any ship or tank you own - right here">CHANGE VEHICLE</button><button class="btn" id="b-dep" style="margin:0;width:auto">DEPLOY TO A FRONT</button></div>
+</div></div>`;
+
+// ---- screens and states ----
+const SCREENS=['menu','pause','settings','port','garage'];
+// Reorganise existing settings without replacing their control IDs or handlers.
+{const box=$('settings').querySelector('.box'),back=$('s-back').parentElement;
+ const cats={Graphics:['s-q','s-t','s-x','s-w','s-r','s-res','s-sh','s-lk','s-hz','s-l','s-dt','s-tf'],Gameplay:['s-tm','s-by','s-bn','s-mk','s-ar','s-hs','s-du','s-un'],Controls:['s-f','s-m','s-i','s-sk','s-c'],Advanced:['s-d','s-lad','s-warreset','s-fresh']};
+ for(const [title,ids] of Object.entries(cats)){const d=document.createElement('details');d.style.cssText='border-top:1px solid var(--line);padding:12px 0';d.open=title==='Graphics';const sum=document.createElement('summary');sum.textContent=title;sum.style.cssText='font-size:15px;font-weight:700;cursor:pointer';d.append(sum);box.insertBefore(d,back);
+ for(const id of ids){const el=$(id);if(!el)continue;const row=el.classList.contains('seg')?el:el.closest('.seg'),lab=row&&row.previousElementSibling;if(lab&&lab.classList.contains('lab'))d.append(lab);if(row)d.append(row);}
+ if(title==='Controls'){const keys=box.querySelector('.keys');if(keys){const lab=keys.previousElementSibling;if(lab&&lab.classList.contains('lab'))lab.remove();d.append(keys);}}}
+}
+function showScreen(name){for(const s of SCREENS)$(s).classList.toggle('on',s===name);if(typeof readUIZ==='function')requestAnimationFrame(readUIZ);}
+let settingsFrom='menu';
+function setState(s){if(s==='menu'&&testSession){endTestDrive();return;}
+ if(s==='playing'&&game.state!=='playing'&&game.state!=='paused'&&typeof escSortie!=='undefined')escSortie++;   // v4.6 a new sortie: your group forms up
+ game.state=s;
+ if(s!=='loading'&&loadEl)loadEl.style.display='none';
+ if(s==='docked'&&typeof wep!=='undefined'&&wep.slots){rearmAll();salvBank('base');}   // a harbour rearms you: magazines and reserves
+ const playing=s==='playing',hud=playing||s==='docking'||s==='docked'||s==='paused';
+ showScreen(s==='menu'?'menu':s==='paused'?'pause':s==='docked'?'port':s==='garage'?'garage':s==='settings'?'settings':null);
+ for(const id of ['compass','gauges'])$(id).style.display=(playing||s==='docking'||s==='paused')?'block':'none';
+ $('cross').style.display='none';
+ $('map').style.display=(playing||s==='docking')?'block':'none';
+ if(!playing){$('it-objective').style.display='none';$('prompt').style.display='none';$('wp').style.display='none';$('tow').style.display='none';if(document.exitPointerLock&&document.pointerLockElement)document.exitPointerLock();}
+ hudEl.style.display=game.debug?'block':'none';
+ if(s==='menu'){orbit.pitch=.16;orbit.dist=330;$('m-cont').disabled=!hasSave();if(!profile)showSignup();else if(profile.fid===undefined)showSideChoice();else renderPilot();$('m-foot').textContent=GAME_VERSION+' · '+(ladLoad().sandbox?'SANDBOX · EVERYTHING OPEN':'THE LADDER · STEP '+(ladStep()+1)+' OF '+LADDER.length+' · '+LADDER[ladStep()].name.toUpperCase());if(typeof renderMenuCard==='function')renderMenuCard();}
+ if(s==='paused')$('pause-mode').textContent=MMO.on?'Shared war continues':'Simulation paused';
+ if(s==='paused')$('p-sub').textContent=`${player?Math.abs(player.v*speedUnit(VS.type==='ship')[0]).toFixed(0):0} ${speedUnit(VS.type==='ship')[1].toLowerCase()}  ·  fuel ${Math.round(game.fuel*100)}%  ·  hull ${Math.round(game.hull*100)}%`+(boredSaved()?'  ·  '+boredSaved():'');
+}
+function lockPointer(){if(!locked&&!NOLOCK&&canvas.requestPointerLock){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(noLockOn);}catch(e){noLockOn();}}}
+
+// ---- saving ----
+const hasSave=()=>!!store.get(SAVE_KEY);
+function saveGame(){if(testSession)return;
+ if(!player)return;
+ store.set(SAVE_KEY,JSON.stringify({x:player.x,z:player.z,hd:player.hd,fuel:game.fuel,hull:game.hull,kills:game.kills,score:game.score,y:player.y,v:player.v,gnd:!!player.gnd,thr:helm.throttle,tod,wp:game.wp,code:vehicle?specCode(vehicle):null,node:vehicle&&vehicle.node||null,wx:wx.kind,auto:wx.auto,t:Date.now()}));
+}
+function loadGame(){
+ let s=null;try{s=JSON.parse(store.get(SAVE_KEY));}catch(e){}
+ if(!s||!player)return false;
+ {const sp=s.code&&specFromCode(s.code);if(sp){if(!CAN_FLY&&sp.type==='plane'){toast('Aircraft are not flown here - starting a new patrol in a ship.',6000);return false;}try{if(s.node&&NODE.has(s.node)&&NODE.get(s.node).type===sp.type&&nodeOwned(s.node))sp.node=s.node;}catch(e){}const fx=ladFix(sp);setVehicle(fx.spec);if(fx.spec.type!==sp.type){toast('Your saved '+sp.type+' is above this step of the ladder - starting a new patrol in a ship.',6000);return false;}}}
+ player.x=s.x;player.z=s.z;player.hd=s.hd;player.v=0;game.fuel=s.fuel;
+ if(VS.type==='plane'&&s.y!==undefined&&!s.gnd){player.y=s.y;player.v=s.v||VS.cruise*.8;player.gnd=false;helm.throttle=s.thr??.7;player.pitch=0;player.roll=0;}
+ else if(VS.type!=='ship'){player.gnd=true;player.v=0;helm.throttle=0;if(VS.type==='plane'){const b=berthFor(nearestPort());player.x=b.x;player.z=b.z;player.hd=b.hd;}player.y=T.height(player.x,player.z)+(VS.gearH||0);}
+game.hull=s.hull;game.kills=s.kills||0;game.score=s.score||0;game.wp=s.wp||null;tod=s.tod??tod;
+ if(s.wx){wx.auto=s.auto!==false;setWeather(s.wx);}
+ return true;
+}
+function resetShip(){
+ player.y=.5;player.gnd=VS.type!=='ship';
+ if(VS.type==='ship'){if(game.start){player.x=game.start.x;player.z=game.start.z;player.hd=game.start.hd;}}
+ else if(VS.type==='plane'){                                  // a new sortie begins on the runway of the nearest friendly harbour
+  const sx=game.start?game.start.x:player.x,sz=game.start?game.start.z:player.z;
+  const ps=T.portsIn(sx-9000,sz-9000,sx+9000,sz+9000).sort((a,b)=>Math.hypot(a.x-sx,a.z-sz)-Math.hypot(b.x-sx,b.z-sz)),pp=ps.find(q=>facRel(portFaction(q))>=0)||ps[0];
+  if(pp){const b=berthFor(pp);player.x=b.x;player.z=b.z;player.hd=b.hd;game.port=pp;}
+  else if(game.start){player.x=game.start.x;player.z=game.start.z;player.hd=game.start.hd;}
+  player.y=groundY(player.x,player.z)+VS.gearH;
+ }
+ else{                                                         // a tank starts on the apron of the nearest friendly harbour to the voyage start
+  const sx=game.start?game.start.x:player.x,sz=game.start?game.start.z:player.z,pp=friendlyPortNear(sx,sz,12000)||nearestPort();
+  const b=berthFor(pp);player.x=b.x;player.z=b.z;player.hd=b.hd;player.y=T.height(b.x,b.z);game.port=pp;}
+ player.v=0;player.roll=0;player.pitch=0;helm.throttle=0;helm.rudder=0;foamTrail.length=0;
+ game.fuel=1;game.hull=1;game.kills=0;game.score=0;game.wp=null;game.warned={};
+ if(VS.type==='tank')groundPose(player,1);
+ if(VS.type==='plane'){player.y=groundY(player.x,player.z)+VS.gearH;player.v=0;player.gnd=true;helm.throttle=0;planeAim.init=null;}   // a new sortie starts on the runway, engines idling
+}
+function beginPlay(){if(testSession&&TEST&&TEST.remaining===null){TEST.remaining=120;TEST.last=performance.now();}
+ orbit.yaw=player.hd-Math.PI/2;orbit.pitch=VS.type==='ship'?.1:.2;orbit.dist=VS.camDist;orbit.idle=9;
+ setState('playing');lockPointer();
+}
+function newVoyage(){
+ resetShip();ride=null;if(pendingDeploy){deployAt(pendingDeploy);pendingDeploy=null;}tod=.34;beginPlay();if(!testSession&&!tutMaybeStart()&&!(boot&&!boot.done))setTimeout(ladBrief,2500);
+ toast({ship:'W / S set the engine order, A / D steer. LMB main guns, RMB close-in guns, Q missiles, E torpedoes (whatever you have fitted). Look for the base lights and press F to dock.',tank:'W / S drive, A / D steer. LMB cannon, RMB machine gun, Q missile, E rockets. Water, buildings and steep slopes block the way.',plane:'You are on the runway. Hold W for full power, keep the ring level, then lift it above the horizon once the speed passes the stall speed to take off. The camera follows the ring. LMB guns, RMB rockets, Q missile, E bomb. F near a base to land.'}[VS.type],7000);
+}
+function continueVoyage(){
+ if(!loadGame()){newVoyage();return;}
+ beginPlay();toast('Welcome back, commander.');
+}
+
+
+// ---- the garage ----
+const garage={type:'ship',specs:{ship:null,tank:null,plane:null},from:'menu',port:null};
+const TYPE_LABEL={ship:'SHIPS',tank:'TANKS',plane:'PLANES'};
+const CAN_FLY=false, GARAGE_TYPES=['ship','tank'];   // aircraft belong to the other blocs (F-14 has the jets): the garage and hangar never offer one
+function vehicleLine(){
+ if(!VS)return '';
+ const kn=v=>{const u=speedUnit(VS.type==='ship');return Math.round(v*u[0])+' '+u[1].toLowerCase();};
+ return `<b style="color:var(--ink)">${VS.name}</b> &middot; ${Math.round(VS.length)} m &middot; cruise ${kn(VS.cruise)} &middot; health ${Math.round(VS.hp*1300)} HP &middot; firepower ${Math.round(VS.firepower)}`;
+}
+function nearestPort(){
+ return portNear.slice().sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0]||null;
+}
+// the nearest harbour within R of (x,z) that will take us in (not hostile); falls back to the nearest of any kind
+function friendlyPortNear(x,z,R){
+ const l=T.portsIn(x-R,z-R,x+R,z+R).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
+ return l.find(q=>facRel(portFaction(q))>=0)||l[0]||null;
+}
+async function copyBuildCode(c){if(!c)return;try{await navigator.clipboard.writeText(c);toast('Build code copied');}catch(_){const el=document.createElement('textarea');el.value=c;el.readOnly=true;el.setAttribute('aria-label','Build code');el.style.cssText='display:block;width:100%;box-sizing:border-box;margin:8px 0;pointer-events:auto;user-select:text';toast('Clipboard unavailable. Select and copy the code below.',15000);$('toast').appendChild(el);el.focus();el.select();}}
+ $('gm-code').addEventListener('click',e=>copyBuildCode(e.currentTarget.dataset.code));
+function openGarage(from){
+ {const mt=$('gm-mode-tree');if(mt){mt.disabled=false;mt.title='';}}
+ garage.from=from;garage.port=from==='port'?game.port:nearestPort();
+ if(!garage.specs.ship)garage.specs.ship=vehicle&&vehicle.type==='ship'?vehicle:ladDefault('ship');
+ for(const t of GARAGE_TYPES.slice(1))if(GARAGE[t]&&!garage.specs[t]&&ladTypeOk(t))garage.specs[t]=vehicle&&vehicle.type===t?vehicle:ladDefault(t);
+ for(const t in garage.specs)if(garage.specs[t]){if(!ladTypeOk(t))garage.specs[t]=null;else garage.specs[t]=ladFix(JSON.parse(JSON.stringify(garage.specs[t]))).spec;}   // the ladder may have moved (or been restarted)
+ garage.type=vehicle&&GARAGE[vehicle.type]&&ladTypeOk(vehicle.type)&&(CAN_FLY||vehicle.type!=='plane')?vehicle.type:'ship';
+ if(typeof salvGarageFix==='function')salvGarageFix(from);
+ $('gm-tabs').innerHTML=GARAGE_TYPES.map(t=>{const ok=GARAGE[t]&&ladTypeOk(t);return `<button data-t="${t}" ${ok?'':'disabled'} title="${ok?'':'Opens at Step '+(LAD_TYPE[t]+1)+' of the ladder'}">${ok?'':'&#128274; '}${TYPE_LABEL[t]}${ok?'':' &middot; STEP '+(LAD_TYPE[t]+1)}</button>`;}).join('');
+ for(const b of $('gm-tabs').children)b.onclick=()=>garageType(b.dataset.t);
+ $('gm-go').textContent=from==='port'?'ROLL OUT':'DEPLOY';
+ setState('garage');garageType(garage.type);
+}
+function garageType(t){
+ if(!CAN_FLY&&t==='plane')t='ship';
+ garage.type=t;
+ for(const b of $('gm-tabs').children)b.classList.toggle('on',b.dataset.t===t);
+ renderGarage();previewVehicle();
+}
+const garageSpec=()=>garage.specs[garage.type];
+function renderGarage(){
+ const spec=garageSpec(),T_=GARAGE[garage.type];
+ $('gm-groups').innerHTML=T_.groups.filter(gr=>!gr.hide).map(gr=>{
+  const o=gr.opts[spec.p[gr.key]];
+  const nl=gr.opts.filter((_,i)=>!ladOptOk(garage.type,gr.key,i)).length;
+  if(gr.key===HULL_KEY[garage.type]&&spec.node)return `<div class="grow vrow"><label>VEHICLE &middot; SERVICE TREE</label><div class="gsel fixed"><div>${o.name}<small>The garage fits out the vehicle you have. Change vehicle in the Service Tree (B).</small></div><button id="gm-tree">TREE</button></div></div>`;
+  return `<div class="grow"><label>${gr.label.toUpperCase()}${nl?` <span style="color:#ffd36b;opacity:.8">&middot; ${nl} locked</span>`:''}</label><div class="gsel"><button data-g="${gr.key}" data-d="-1">‹</button><div>${o.name}${o.note?`<small>${o.note}</small>`:''}</div><button data-g="${gr.key}" data-d="1">›</button></div></div>`;
+ }).join('');
+ {const tb=$('gm-tree');if(tb)tb.onclick=()=>openHangar(garage.from==='port'?'port':'menu');}
+ for(const b of $('gm-groups').querySelectorAll('button[data-g]'))b.onclick=()=>{
+  const gr=T_.groups.find(x=>x.key===b.dataset.g),n=gr.opts.length;
+  const was=spec.p[gr.key];let nv=(was+ +b.dataset.d+n)%n;
+  for(let k=0;k<n&&!ladOptOk(garage.type,gr.key,nv);k++)nv=(nv+ +b.dataset.d+n)%n;   // locked options are skipped
+  spec.p[gr.key]=nv;
+  if(gr.key===HULL_KEY[garage.type]){const lost=remapLayout(spec,was);if(lost)toast(lost+' module'+(lost>1?'s':'')+' did not fit the new hull and were removed.',4200);bld.sel=-1;}
+  renderGarage();previewVehicle();
+ };
+ const st=vehicleStats(spec);
+ $('gm-name').textContent=st.name.toUpperCase()+' CLASS';
+ {const full=specCode(spec),ci=full.indexOf('.'),el=$('gm-code');el.dataset.code=full;el.title='Click to copy the full build code';el.style.cursor='pointer';el.style.wordBreak='break-all';el.textContent=(ci>0?full.slice(0,ci)+'+MODS':full)+'  ·  '+specCount(garage.type).toLocaleString()+'+ BUILDS';}
+ {const lk=[];for(const gr of GARAGE[garage.type].groups)gr.opts.forEach((o,i)=>{const st=ladOptStep(garage.type,gr.key,i);if(!ladOptOk(garage.type,gr.key,i))lk.push(o.name+(salvGate(garage.type,gr.key,i)?' (Service Tree)':' (Step '+(st+1)+')'));});
+  for(const t of MOD_ORDER[garage.type])if(!ladModOk(t))lk.push(modDef(t).name+' (Step '+(ladModStep(t)+1)+')');
+  $('gm-lad').innerHTML=`<span style="color:#ffd36b">${ladGarageLine(garage.type)}</span>${lk.length?` <span title="${lk.join(' · ')}" style="cursor:help">&middot; ${lk.length} parts open later</span>`:''}`;}
+ renderBuilder();
+ const sc=({ship:[40,70],tank:[45,60],plane:[340,440]})[garage.type],kn=v=>garage.type==='ship'?Math.round(v*1.944)+' kn':Math.round(v*3.6)+' km/h',bar=(label,frac,text)=>`<div class="gstat"><span style="text-align:left;color:var(--dim)">${label}</span><div><i style="width:${Math.round(Math.max(.04,Math.min(1,frac))*100)}%"></i></div><span>${text}</span></div>`;
+ const rangeKm=st.fuel/BURN_AHEAD*st.cruise/1000;
+ $('gm-stats').innerHTML=bar('SPEED',st.cruise/sc[0],kn(st.cruise))+bar('FLANK',st.flank/sc[1],kn(st.flank))+bar('ARMOUR',st.hp/2,String(Math.round(st.hp*100)))+bar('FIREPOWER',st.firepower/400,String(Math.round(st.firepower)))+bar('RANGE',rangeKm/(garage.type==='plane'?900:260),Math.round(rangeKm)+' km')+(garage.type==='plane'?bar('AGILITY',st.agility/1.6,Math.round(st.agility*62)+'')+bar('LANDING',1.1-st.stall/90,Math.round(st.stall*3.6)+' km/h'):'')+bar('SIZE',st.length/240,Math.round(st.length)+' m');
+}
+// the chosen build stands where it will start, and the camera turns around it
+function previewVehicle(){
+ const spec=garageSpec();
+ setVehicle(spec);
+ const p=garage.port||nearestPort();if(!p)return;
+ const b=berthFor(p,spec.type);
+ player.x=b.x;player.z=b.z;player.hd=b.hd;player.v=0;player.pitch=0;player.roll=0;player.y=.5;player.gnd=true;
+ if(spec.type!=='ship'){player.y=T.height(player.x,player.z);groundPose(player,1);}
+ orbit.dist=VS.type==='ship'?VS.camDist*.95:VS.radius*2.4+6;orbit.pitch=.2;
+}
+function garageCameraPan(){
+ const f=fwdVec(),r=norm(cross(f,[0,1,0])),off=orbit.dist*.3;
+ cam.x-=r[0]*off;cam.z-=r[2]*off;
+}
+function deployFromGarage(){
+ if(!testSession&&!ladTypeOk(garage.type))garageType('ship');
+ if(!testSession){const fx=ladFix(garageSpec());garage.specs[garage.type]=fx.spec;if(fx.changed)toast('Locked parts were swapped for what this step allows.',4200);}
+ const spec=garageSpec();setVehicle(spec);
+ if(garage.from==='port'){
+  const p=garage.port,b=berthFor(p,spec.type);
+  player.x=b.x;player.z=b.z;player.hd=b.hd;player.v=0;game.fuel=1;game.hull=1;game.port=p;
+  openPort();toast('Your '+VS.name.toLowerCase()+' is ready.');
+ }else openDeploy('garage');                                        // v2.6: choose where the sortie starts
+}
+$('gm-rand').onclick=()=>{const old=garageSpec(),hk=HULL_KEY[garage.type],r=randomSpec(garage.type);if(old&&old.node){r.p[hk]=old.p[hk];r.node=old.node;delete r.mods;}garage.specs[garage.type]=ladFix(r).spec;if(old&&old.node)garage.specs[garage.type].node=old.node;renderGarage();previewVehicle();};
+$('gm-share').onclick=()=>copyBuildCode(specCode(garageSpec()));
+$('gm-go').onclick=()=>deployFromGarage();
+$('gm-back').onclick=()=>{if(garage.from==='port')setState('docked');else setState('menu');};
+$('b-garage').onclick=()=>{if(!game.service)openGarage('port');};
+$('b-swap').onclick=()=>{if(!game.service)openHangar('port');};   // v3.7 switch vehicle type at the dock
+$('b-dep').onclick=()=>{if(!game.service)openDeploy('port');};
+$('p-dep').onclick=()=>openDeploy('pause');
+$('p-tree').onclick=()=>openHangar('play');
+
+// ---- docking ----
+function dockCandidate(){
+ if(!player)return null;
+ for(const p of portNear){const [u,v]=portLocal(p,player.x,player.z);
+  if(VS.type==='ship'){if(u>10&&u<340&&Math.abs(v)<235)return p;}
+  else if(VS.type==='plane'){if(u>-700&&u<250&&Math.abs(v)<450&&player.y-Math.max(T.height(player.x,player.z),0)<160)return p;}
+  else if(u>-420&&u<120&&Math.abs(v)<300)return p;}
+ return null;
+}
+// planes land themselves once they are low and slow over the base; ground vehicles must just be crawling
+const dockSlow=()=>VS.type==='plane'?player.v<VS.stall*1.4:Math.abs(player.v)<5;
+function startDock(p){
+ const to=berthFor(p),far=Math.hypot(to.x-player.x,to.z-player.z);
+ game.port=p;game.dock={t:0,dur:VS.type==='plane'?Math.max(4.2,far/60):4.2,from:{x:player.x,z:player.z,hd:player.hd,y:player.y,pitch:player.pitch,roll:player.roll},to,v0:player.v};
+ helm.throttle=0;helm.rudder=0;setState('docking');
+}
+function dockStep(dt){
+ const d=game.dock;d.t+=dt;
+ const k=Math.min(1,d.t/d.dur),s=k*k*(3-2*k);
+ player.x=d.from.x+(d.to.x-d.from.x)*s;player.z=d.from.z+(d.to.z-d.from.z)*s;
+ player.hd=d.from.hd+wrapPi(d.to.hd-d.from.hd)*s;player.v=Math.max(0,(1-k)*Math.hypot(d.to.x-d.from.x,d.to.z-d.from.z)/d.dur*1.4);
+ if(VS.type==='plane'){const gy=T.height(player.x,player.z)+VS.gearH;player.y=d.from.y+(gy-d.from.y)*s;player.pitch=d.from.pitch*(1-s);player.roll=d.from.roll*(1-s);}
+ if(k>=1){game.dock=null;player.v=0;player.gnd=true;arriveInPort();}
+}
+function arriveInPort(){
+ careerDock(game.port);
+ if(game.wp&&game.port&&game.wp.id===game.port.id)game.wp=null;
+ saveGame();openPort();
+}
+function castOff(){
+ if(game.service)return;
+ helm.throttle=0;helm.rudder=0;orbit.yaw=player.hd-Math.PI/2;orbit.idle=9;game.port=null;
+ setState('playing');lockPointer();toast('Cast off. Fair winds.');
+}
+
+// ---- port screen ----
+let portTab='svc';
+function openPort(){
+ const p=game.port;
+ $('pt-name').textContent=portName(p.id);
+ {const S=portStructs.get(p.id);$('pt-kind').textContent=((S&&S.preset)||'Naval Base').toUpperCase();}
+ {const F=portFaction(p);$('pt-name').innerHTML=portName(p.id)+` <span style="font-size:13px;letter-spacing:.14em;color:${F.css};margin-left:10px;white-space:nowrap">${F.tag}</span>`;}
+ $('pt-sub').textContent=`${(Math.abs(p.x)/1000).toFixed(1)} km ${p.x>=0?'E':'W'}  ·  ${(Math.abs(p.z)/1000).toFixed(1)} km ${p.z>=0?'S':'N'} of the origin`;
+ setState('docked');setPortTab('svc');refreshPort();
+}
+function setPortTab(t){
+ portTab=t;
+ for(const b of document.querySelectorAll('#port .tabs button'))b.classList.toggle('on',b.dataset.tab===t);
+ $('pt-svc').style.display=t==='svc'?'block':'none';$('pt-nav').style.display=t==='nav'?'block':'none';$('pt-car').style.display=t==='car'?'block':'none';$('pt-ops').style.display=t==='ops'?'block':'none';
+ if(t==='ops')renderOps();if(t==='nav')renderNav();if(t==='car')renderCareer();
+}
+function refreshPort(){
+ $('pt-vessel').innerHTML=vehicleLine();$('b-cast').textContent=VS&&VS.type==='ship'?'CAST OFF':VS&&VS.type==='plane'?'TAKE OFF':'LEAVE BASE';
+ $('pf-fuel').style.width=game.fuel*100+'%';$('pf-hull').style.width=game.hull*100+'%';{const pb=$('pf-hullbar');if(pb){const tk=100000/maxHP();pb.style.setProperty('--tk',tk+'%');pb.classList.toggle('hpt',tk<100);}}
+ $('pf-hull').style.background=game.hull<.35?'var(--bad)':game.hull<.7?'var(--warn)':'var(--ok)';
+ $('pf-fuel').style.background=game.fuel<.2?'var(--bad)':game.fuel<.4?'var(--warn)':'var(--acc)';
+ $('pf-fuelt').textContent=game.fuel>.995?'Tanks are full.':`${Math.round(game.fuel*100)}% remaining  ·  about ${Math.round(game.fuel/BURN_AHEAD*VS.fuel/60)} minutes at full power`;
+ $('pf-hullt').textContent=game.hull>.995?'Hull is sound.':`Hull ${Math.round(game.hull*maxHP())} / ${maxHP()} HP`;
+ const busy=!!game.service;
+ $('b-fuel').disabled=busy||game.fuel>.995;$('b-hull').disabled=busy||game.hull>.995;$('b-cast').disabled=busy;
+ const quote=kind=>{const f=SERVICE_FREE[kind],g=game[kind];return Math.max(0,Math.round((1-Math.max(g,f))*servicePrice(kind)));};
+ $('b-fuel').textContent=game.service&&game.service.kind==='fuel'?'REFUELLING…':'REFUEL  ·  '+quote('fuel')+' CR';
+ $('b-hull').textContent=game.service&&game.service.kind==='hull'?'REPAIRING…':'REPAIR  ·  '+quote('hull')+' CR';
+ $('pt-sub').textContent=$('pt-sub').textContent.split('  ·  CREDITS')[0]+'  ·  CREDITS '+Math.round(career.credits||0);
+}
+function startService(kind){if(game.service)return;game.service={kind,t:0};refreshPort();}
+// Servicing costs credits. Below the emergency level (30% fuel, 50% hull) the harbour helps for free, so nobody is ever stranded without a way to earn.
+const SERVICE_PRICE={fuel:120,hull:450},SERVICE_FREE={fuel:.3,hull:.5};
+function maxHP(){return VS?Math.round(HP_PER*VS.hp):1000;}
+const servicePrice=kind=>SERVICE_PRICE[kind]*(kind==='hull'&&VS?.7+.3*Math.min(2.5,VS.hp/(HP_MUL[VS.type]||1)):1);
+function serviceStep(dt){
+ const sv=game.service;if(!sv)return;
+ sv.t+=dt;
+ const key=sv.kind==='fuel'?'fuel':'hull',rate=(sv.kind==='fuel'?.22:.16)*careerServiceMul(game.port);
+ const before=game[key],next=Math.min(1,before+rate*dt),free=SERVICE_FREE[sv.kind];
+ const cost=(Math.max(next,free)-Math.max(before,free))*servicePrice(sv.kind);
+ if(cost>(career.credits||0)){game.service=null;toast('Out of credits - take a contract to earn more.',4200);refreshPort();return;}
+ career.credits=(career.credits||0)-cost;careerDirty=true;
+ game[key]=next;
+ if(game[key]>=1){game[key]=1;game.service=null;saveGame();}
+ refreshPort();
+}
+function nearbyPorts(){
+ if(!game.port)return [];
+ const R=90000,here=game.port;
+ return T.portsIn(here.x-R,here.z-R,here.x+R,here.z+R).filter(q=>q.id!==here.id).map(q=>({p:q,d:Math.hypot(q.x-here.x,q.z-here.z)})).sort((a,b)=>a.d-b.d).slice(0,10);
+}
+function bearingDeg(ax,az,bx,bz){return ((Math.round(90-headingOf(bx-ax,bz-az)*57.2958)%360)+360)%360;}
+function renderNav(){
+ const list=nearbyPorts(),here=game.port;
+ let h=`<table class="nav"><tr><th>BASE</th><th>DISTANCE</th><th>BEARING</th><th>FUEL NEEDED</th><th></th></tr>`;
+ for(const {p,d} of list){
+  const need=d/VS.cruise*BURN_AHEAD/VS.fuel*1.15+.02,chip=need>game.fuel?'bad':need>game.fuel*.75?'warn':'ok';
+  const cur=game.wp&&game.wp.id===p.id;
+  h+=`<tr class="${cur?'cur':''}"><td>${portName(p.id)} <span style="color:${portFaction(p).css};font-size:10px;letter-spacing:.12em">${portFaction(p).tag}</span></td><td>${(d/1000).toFixed(1)} km</td><td>${String(bearingDeg(here.x,here.z,p.x,p.z)).padStart(3,'0')}°</td><td><span class="chip ${chip}">${Math.round(need*100)}%</span></td><td style="text-align:right"><button class="btn sm" data-wp="${p.id}">${cur?'CLEAR':'SET COURSE'}</button></td></tr>`;
+ }
+ h+='</table><div class="sub" style="margin:12px 0 0">A course puts a marker on your compass and in the world. Fuel figures assume steady full ahead.</div>';
+ $('pt-nav').innerHTML=h;
+ for(const b of $('pt-nav').querySelectorAll('button[data-wp]'))b.onclick=()=>{
+  const q=list.find(o=>o.p.id===b.dataset.wp).p;
+  if(game.wp&&game.wp.id===q.id)game.wp=null;else game.wp={id:q.id,x:q.x,z:q.z,name:portName(q.id)};
+  saveGame();renderNav();
+ };
+}
+
+// ---- tug ----
+function callTug(){
+ if(!player)return;
+ const R=90000,l=T.portsIn(player.x-R,player.z-R,player.x+R,player.z+R).sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z));
+ const p=l.find(q=>facRel(portFaction(q))>=0)||l[0];if(!p){toast('No friendly base within reach of recovery.');return;}   // a tug never hands you to the enemy
+ const b=berthFor(p);player.x=b.x;player.z=b.z;player.hd=b.hd;player.v=0;helm.throttle=0;helm.rudder=0;foamTrail.length=0;
+ game.fuel=Math.max(game.fuel,.15);game.port=p;game.warned={};game.towed=true;
+ cam.x=b.x;cam.z=b.z;orbit.yaw=b.hd-Math.PI/2;
+ toast((VS&&VS.type==='ship'?'A tug has':VS&&VS.type==='plane'?'A recovery flight has':'A recovery truck has')+' brought you in to '+portName(p.id)+'.');
+ if(VS.type!=='ship'){player.gnd=true;player.pitch=player.roll=0;player.y=T.height(b.x,b.z)+(VS.gearH||0);}
+ arriveInPort();deathRespawn();
+}
+
+// ---- fuel and hull while sailing ----
+// Damage is energy: a scrape costs almost nothing, ramming at full speed costs a quarter of the hull. And damage changes how the vehicle behaves:
+//   below 60% hull the engine loses output (down to 45%), below 40% steering and control get sloppy, below 50% the fuel lines leak (up to 3x burn)
+//   and the wreck smokes, then burns. Repairs in a harbour bring everything back.
+function damageHull(speed){
+ const k=Math.min(1.6,Math.abs(speed)/VS.cruise);
+ game.hull=Math.max(0,game.hull-(.004+.22*k*k)/(VS.hp/(HP_MUL[VS.type]||1)));
+ if(player&&k>.12){const c=Math.cos(player.hd),s=-Math.sin(player.hd),f=VS.length*.4;physDebris(player.x+c*f,player.y+(VS.type==='ship'?5:2),player.z+s*f,-c*(player.v||0)*.2,-s*(player.v||0)*.2,Math.min(10,Math.round(2+k*8)),Math.abs(speed));}     // scrap flies off the hull
+ if(game.hull<.5&&!game.warned.leak){game.warned.leak=1;toast('Fuel lines ruptured - you are losing fuel and power. Make for a friendly base.',5200);}
+}
+const damagePower=()=>game.hull>=.6?1:.45+.55*game.hull/.6;
+const damageHandling=()=>game.hull>=.4?1:.65+.35*game.hull/.4;
+let smokeT=0;
+function damageFx(dt){
+ const e=player;if(!e||game.hull>.5)return;
+ smokeT-=dt;if(smokeT>0)return;
+ const sev=1-game.hull/.5,L=VS.length,c=Math.cos(e.hd),s=-Math.sin(e.hd),o=(VS.type==='plane'?-.35:-.12)*L,h=VS.type==='ship'?9:VS.type==='tank'?3:1.2;
+ smokeT=.55-.35*sev;
+ shellFx.push({kind:'puff',x:e.x+c*o+(Math.random()-.5)*2,y:e.y+h,z:e.z+s*o+(Math.random()-.5)*2,age:0,life:1.1+sev,size:2.2+sev*4.5});
+ if(sev>.6)shellFx.push({kind:'blast',x:e.x+c*o,y:e.y+h*.8,z:e.z+s*o,age:0,life:.5,size:2.5+sev*3});
+}
+function engineDead(){return game.hull<=0||game.fuel<=0;}
+function burnFuel(dt,flank){
+ const k=Math.abs(helm.throttle),leak=game.hull<.5?1+(.5-game.hull)*4:1;
+ if(game.hull>.6)game.warned.leak=0;
+ game.fuel=Math.max(0,game.fuel-dt*leak*careerBurnMul()*(BURN_IDLE+BURN_AHEAD*k*k*(flank?2.5:1))/VS.fuel);
+ if(game.fuel<.15&&!game.warned.low){game.warned.low=1;toast('Fuel is low. Put in at a friendly base.');}
+ if(game.fuel>.3)game.warned.low=0;
+}
+
+// ---- HUD ----
+let compassKey='';
+function drawCompass(hdg){
+ const key=hdg.toFixed(1)+(game.wp&&player?':'+bearingDeg(player.x,player.z,game.wp.x,game.wp.z):'');   // redraw only when something on it moved
+ if(key===compassKey)return;compassKey=key;
+ const c=$('compass'),g=c.getContext('2d'),W=c.width,H=c.height,span=130,ppd=W/span;
+ g.clearRect(0,0,W,H);
+ g.fillStyle='rgba(7,16,27,.78)';g.fillRect(0,0,W,H);g.strokeStyle='rgba(150,196,228,.3)';g.lineWidth=2;g.strokeRect(1,1,W-2,H-2);
+ g.font='600 22px Segoe UI, Arial, sans-serif';g.textAlign='center';g.textBaseline='alphabetic';
+ for(let d=Math.ceil(hdg-span/2);d<=hdg+span/2;d++){
+  if(d%5)continue;
+  const x=W/2+(d-hdg)*ppd,dd=((d%360)+360)%360,major=dd%15===0,card=dd%90===0;
+  g.strokeStyle=card?'#e9eef2':'rgba(233,238,242,.55)';g.lineWidth=card?3:2;
+  g.beginPath();g.moveTo(x,H-4);g.lineTo(x,H-(card?30:major?22:13));g.stroke();
+  if(major){g.fillStyle=card?'#5cc8ff':'rgba(233,238,242,.85)';g.fillText(card?'NESW'[dd/90]:String(dd).padStart(3,'0'),x,card?32:34);}
+ }
+ // our heading, and the course marker
+ g.fillStyle='#ffffff';g.beginPath();g.moveTo(W/2,H-2);g.lineTo(W/2-8,H+8);g.lineTo(W/2+8,H+8);g.fill();
+ if(game.wp&&player){
+  const b=bearingDeg(player.x,player.z,game.wp.x,game.wp.z);let rel=((b-hdg+540)%360)-180;
+  const x=W/2+clamp(rel,-span/2+3,span/2-3)*ppd;
+  g.fillStyle='#ffb347';g.beginPath();g.moveTo(x,10);g.lineTo(x+11,24);g.lineTo(x,38);g.lineTo(x-11,24);g.closePath();g.fill();
+ }
+}
+let hudTick=0;
+function updateHud(dt){
+ const e=player;if(!e)return;
+ hudTick++;
+ const hdg=((Math.round(90-e.hd*57.2958)%360)+360)%360,ship=VS.type==='ship',su=speedUnit(ship),kn=Math.abs(e.v*su[0]);
+ drawCompass(((90-e.hd*57.2958)%360+360)%360);
+ if(hudTick%2===0){
+  setTx($('g-kn'),Math.round(kn));setTx($('g-unit'),su[1]);setTx($('g-hdg'),String(hdg).padStart(3,'0')+'°');
+  setSt($('g-eng'),'left',(((helm.throttle+.3)/1.3)*100)+'%');
+  const n=Math.round(Math.abs(helm.throttle)*100);setTx($('g-engt'),helm.throttle<-.02?'AST '+n:helm.throttle>.02?n+'%':'STOP');
+  setSt($('g-rud'),'left',(50+helm.rudder*50)+'%');setTx($('g-rudt'),Math.abs(helm.rudder)<.05?'':(helm.rudder>0?'P':'S')+Math.round(Math.abs(helm.rudder)*30));
+  setTx($('g-el'),VS.type==='plane'?'THROTTLE':'ENGINE');setTx($('g-rl'),VS.type==='plane'?'BANK':VS.type==='tank'?'STEER':'RUDDER');
+  if(VS.type==='plane'){
+   const agl=e.y-groundY(e.x,e.z)-VS.gearH,stall=!e.gnd&&e.v<VS.stall;
+   setTx($('g-wx'),stall?'STALL  ·  NOSE DOWN, ADD POWER':planeSet.warn===1?'LOW SPEED  ·  AUTO POWER':planeSet.warn===2?'PULL UP  ·  GROUND':e.gnd?'ON THE GROUND  ·  '+WEATHERS[wx.kind].name:'ALT '+Math.round(e.y)+' m  ·  GROUND '+Math.max(0,Math.round(agl))+' m  ·  '+WEATHERS[wx.kind].name);
+   setSt($('g-wx'),'color',stall?'var(--bad)':'');
+  }else{setTx($('g-wx'),WEATHERS[wx.kind].name+(VS.type==='ship'?'  ·  swell '+seaHeight(e.x,e.z).toFixed(1)+' m':VS.type==='plane'?'  ·  alt '+fmtD(Math.max(0,e.y-Math.max(T.height(e.x,e.z),0))):'  ·  '+FACTIONS[factionAt(e.x,e.z).id].tag+' ground'));setSt($('g-wx'),'color','');}
+  const f=$('g-fuel'),h=$('g-hull');
+  setSt(f,'width',game.fuel*100+'%');setSt(f,'background',game.fuel<.15?'var(--bad)':game.fuel<.3?'var(--warn)':'var(--acc)');setTx($('g-fuelp'),Math.round(game.fuel*100)+'%');
+  setSt(h,'width',game.hull*100+'%');setSt(h,'background',game.hull<.3?'var(--bad)':game.hull<.65?'var(--warn)':'var(--ok)');setTx($('g-hullp'),Math.round(game.hull*maxHP())+'');{const tk=Math.max(0.5,100000/maxHP());const hb=$('g-hullbar');if(hb&&hb._tk!==tk){hb._tk=tk;hb.style.setProperty('--tk',tk+'%');hb.classList.toggle('hpt',tk<100);}}
+ }
+ // dock prompt
+ const pr=$('prompt'),cand=game.state==='playing'?dockCandidate():null;
+ if(cand&&hostilePort(cand)){
+  const F=portFaction(cand);setHt(pr,`<b style="color:${F.css}">${F.name.toUpperCase()}</b> base &mdash; hostile, entry refused`);setSt(pr,'display','block');
+ }else if(cand){
+  const slow=dockSlow();
+  const verb=VS.type==='ship'?'Dock at':VS.type==='plane'?'Land at':'Enter base at';
+  setHt(pr,slow?`<span class="kbd">F</span> ${verb} <b>${portName(cand.id)}</b>`:`Slow to ${VS.type==='plane'?Math.round(VS.stall*1.4*3.6)+' km/h':Math.round(5*speedUnit(ship)[0])+' '+speedUnit(ship)[1].toLowerCase()} to enter <b>${portName(cand.id)}</b>`);setSt(pr,'display','block');
+ }else setSt(pr,'display','none');
+ // dead in the water
+ const dead=game.state==='playing'&&engineDead();
+ setSt($('tow'),'display',dead?'block':'none');
+ if(dead)setTx($('tow-t'),game.hull<=0?(VS.type==='ship'?'HULL BREACHED — ENGINES FLOODED':'VEHICLE WRECKED'):(VS.type==='ship'?'OUT OF FUEL — DEAD IN THE WATER':'OUT OF FUEL — STRANDED'));
+ // the course marker in the world
+ const wp=$('wp');
+ const objective=$('it-objective');if(objective){const S=salvLoad(),active=game.state==='playing'&&!testSession&&(!boot||boot.done);setSt(objective,'display',active?'block':'none');if(active){const next=fieldNext().filter(n=>!nodeOwned(n.id)).sort((a,b)=>fieldCost(a)-fieldCost(b))[0];const home=portNear.filter(p=>!hostilePort(p)).sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z))[0];const homeDist=home?' · '+fmtD(Math.hypot(home.x-e.x,home.z-e.z)):'';const cargo=S.cargo>=salvCargoCap()*.75;setTx(objective,cargo?'BANK SALVAGE · '+Math.round(S.cargo)+' carried'+homeDist:game.wp?'FOLLOW WAYPOINT · '+game.wp.name+' · '+fmtD(Math.hypot(game.wp.x-e.x,game.wp.z-e.z)):next?'COLLECT SALVAGE · '+next.name+' · '+Math.max(0,Math.ceil(fieldCost(next)-S.bank-S.cargo))+' more needed':'FIGHT HOSTILES · recover and bank salvage');}}
+ if(game.wp&&game.state==='playing'&&viewVP){
+  const s=toScreen(game.wp.x,40,game.wp.z),d=Math.hypot(game.wp.x-e.x,game.wp.z-e.z);
+  if(s&&s[0]>30&&s[0]<VW/UIZ-30&&s[1]>90&&s[1]<VH/UIZ-30){
+   setSt(wp,'display','block');setSt(wp,'left',s[0]+'px');setSt(wp,'top',s[1]+'px');setTx($('wpt'),game.wp.name+'  '+fmtD(d));
+  }else{const dx=game.wp.x-cam.x,dz=game.wp.z-cam.z,f=fwdVec(),r=norm(cross(f,[0,1,0])),side=dx*r[0]+dz*r[2],forward=dx*f[0]+dz*f[2],angle=Math.atan2(side,forward),rx=Math.sin(angle),ry=-Math.cos(angle),hw=VW/UIZ/2,hh=VH/UIZ/2,k=Math.min(Math.max(20,hw-80)/Math.max(.001,Math.abs(rx)),Math.max(20,hh-100)/Math.max(.001,Math.abs(ry)));setSt(wp,'display','block');setSt(wp,'left',(hw+rx*k)+'px');setSt(wp,'top',(hh+ry*k)+'px');const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle/(Math.PI/4))+8)%8];setTx($('wpt'),arrow+' '+game.wp.name+' · '+fmtD(d));}
+ }else setSt(wp,'display','none');
+}
+let viewVP=null;
+// the window size, cached: read once per resize rather than per marker per frame
+let VW=innerWidth,VH=innerHeight;addEventListener('resize',()=>{VW=innerWidth;VH=innerHeight;});
+function toScreen(x,y,z){
+ const m=viewVP;if(!m)return null;
+ const rx=x-cam.x,ry=y-cam.y,rz=z-cam.z,w=m[3]*rx+m[7]*ry+m[11]*rz+m[15];
+ if(w<=.5)return null;
+ const cx=(m[0]*rx+m[4]*ry+m[8]*rz+m[12])/w,cy=(m[1]*rx+m[5]*ry+m[9]*rz+m[13])/w;
+ return [(cx*.5+.5)*VW/UIZ,(1-(cy*.5+.5))*VH/UIZ,w];          // v2.9: in the HUD's own (possibly zoomed) pixels
+}
+// the HUD's zoom (small embed boxes scale it down, see the #ui media rules); screen positions are divided by it
+let UIZ=1;
+function readUIZ(){try{UIZ=parseFloat(getComputedStyle(document.getElementById('ui')).zoom)||1;}catch(e){UIZ=1;}}
+addEventListener('resize',readUIZ);setTimeout(readUIZ,0);
+
+// ---- per-frame game logic, called from the frame loop ----
+let autosave=0;
+function gameTick(dt,ready){
+ if(game.state==='loading'){
+  if(!player)return;                                       // wait until the harbour's garrison (and so our ship) exists
+  if(!game.start)game.start=mouthStart();
+  if(!ready)return;
+  if(params.has('x')||params.has('play')||params.has('free')){setState('playing');}
+  else setState('menu');
+  return;
+ }
+ pilotTick(dt);mmoTick(0,dt);
+ if(game.state==='menu')orbit.yaw+=dt*.12;
+ if(game.state==='garage')orbit.yaw+=dt*.3;
+ if(game.state==='docking'){dockStep(dt);if(VS.type==='tank')groundPose(player,1);}
+ if(game.state==='docked')serviceStep(dt);
+ if(game.state==='playing'){
+  updateHud(dt);damageFx(dt);
+  autosave+=dt;if(autosave>20){autosave=0;saveGame();}
+  if(crushSaveT>0){crushSaveT-=dt;if(crushSaveT<=0)crushSave();}
+ }else if(game.state==='docking')updateHud(dt);
+ if(game.state==='paused')updateHud(dt);
+}
+
+// ---- wiring ----
+$('m-new').onclick=()=>{if(!profile||profile.fid===undefined)return;const S=salvLoad();const t=vehicle&&GARAGE_TYPES.includes(vehicle.type)?vehicle.type:'ship',d=DOM_OF[t],id=S.pick[d];const n=id&&NODE.has(id)&&nodeOwned(id)?NODE.get(id):TREE[d].find(q=>nodeOwned(q.id));if(n){garage.type=t;garage.specs[t]=nodeSpec(n);setVehicle(garage.specs[t]);openDeploy('menu');}else openHangar('menu');};
+$('m-tree').onclick=()=>openHangar('menu');
+$('m-gar').onclick=()=>openGarage('menu');
+$('gm-mode-tree').onclick=()=>{if(garage.from==='port')return;hgDom=DOM_OF[garage.type]||'sea';hgSel=garageSpec()&&garageSpec().node&&NODE.has(garageSpec().node)?garageSpec().node:null;setState('menu');openHangar('menu');};
+$('m-war').onclick=()=>{if(typeof openWarRoom==='function')openWarRoom();};
+$('m-cont').onclick=()=>continueVoyage();
+$('m-set').onclick=()=>{settingsFrom='menu';showScreen('settings');};
+$('p-res').onclick=()=>{setState('playing');lockPointer();};
+$('p-set').onclick=()=>{settingsFrom='pause';showScreen('settings');};
+$('p-tow').onclick=()=>{setState('playing');callTug();};
+$('p-quit').onclick=()=>{saveGame();setState('menu');};
+let delArm=0;
+$('p-del').onclick=async()=>{if(testSession)return;
+ const b=$('p-del');
+ if(!delArm){delArm=1;b.textContent='CLICK AGAIN TO DELETE THIS PILOT';setTimeout(()=>{delArm=0;if($('p-del'))$('p-del').textContent='DELETE THIS PILOT';},4000);return;}
+ delArm=0;b.disabled=true;b.textContent='DELETING…';
+ try{if(BORED&&bored.acct)await BORED.call('delete',{slot:'auto'});}catch(e){}
+ for(const k of [SAVE_KEY,PROFILE_KEY,CAREER_KEY,LADDER_KEY,WAR_KEY,'bored.iron-tide.salvage','bored.iron-tide.sync.v1','bored.iron-tide.at','bored.iron-tide.owner'])try{localStorage.removeItem(k);}catch(e){}
+ location.reload();
+};
+$('s-back').onclick=()=>showScreen(settingsFrom==='pause'?'pause':'menu');
+$('b-fuel').onclick=()=>startService('fuel');
+$('b-hull').onclick=()=>startService('hull');
+$('b-cast').onclick=()=>castOff();
+for(const b of document.querySelectorAll('#port .tabs button'))b.onclick=()=>setPortTab(b.dataset.tab);
+// settings controls: each segmented row picks one value; every pick is remembered (quality and water keep their old keys so older saves still apply)
+function paintSeg(id,test){for(const b of $(id).children)b.classList.toggle('on',test(b));}
+function bindSeg(id,pick,isOn){for(const b of $(id).children)b.onclick=()=>{pick(b.dataset.v,b);optsSave();paintSeg(id,x=>isOn(x.dataset.v,x));};paintSeg(id,x=>isOn(x.dataset.v,x));}
+(function(){
+ const q=$('s-q');
+ QUALITY.forEach((Qo,i)=>{const b=document.createElement('button');b.textContent=Qo.name.toUpperCase();b.dataset.v=String(i);q.appendChild(b);});
+ {const sw=+store.get('bored.iron-tide.w');if(sw===1||sw===2)waterMode=sw;}
+ const saved=store.get('bored.iron-tide.q');if(saved!==null&&!params.has('q')&&QUALITY[+saved]){qi=+saved;qiChosen=qi;applyQuality();}
+ // choices remembered from last time
+ if(opts.cycle===false){game.cycle=false;todSpeed=0;}
+ if(typeof opts.sea==='number')seaBase=opts.sea;
+ if(opts.wx&&opts.wx!=='auto'&&!params.has('wx')){wx.auto=false;setWeather(opts.wx,false);}
+ bindSeg('s-q',v=>{qi=+v;qiChosen=qi;qLocked=true;store.set('bored.iron-tide.qlock','1');dyn=1;applyQuality();store.set('bored.iron-tide.q',v);},v=>+v===qi);
+ bindSeg('s-t',v=>{game.cycle=v==='1';todSpeed=game.cycle?1/(60*22):0;opts.cycle=game.cycle;},v=>v===(game.cycle===false?'0':'1'));
+ bindSeg('s-w',v=>{seaBase=+v;opts.sea=seaBase;},v=>Math.abs(+v-(seaBase??wind))<.2);
+ bindSeg('s-x',v=>{if(v==='auto'){wx.auto=true;wx.timer=60;}else{wx.auto=false;setWeather(v,true);}opts.wx=v;},v=>v===(wx.auto?'auto':wx.kind));
+ bindSeg('s-r',v=>{waterMode=+v;waterQ.zero=-1e9*(waterMode);store.set('bored.iron-tide.w',v);},v=>v===String(waterMode));
+ bindSeg('s-d',v=>{game.debug=v==='1';hudEl.style.display=game.debug?'block':'none';},v=>v===(game.debug?'1':'0'));
+ bindSeg('s-l',v=>{opts.life=v==='1';},v=>v===(opts.life?'1':'0'));
+ bindSeg('s-f',v=>{opts.fov=+v;},v=>Math.abs(+v-opts.fov)<.01);
+ bindSeg('s-m',v=>{opts.sens=+v;},v=>Math.abs(+v-opts.sens)<.01);
+ bindSeg('s-i',v=>{opts.invert=v==='1';},v=>v===(opts.invert?'1':'0'));
+ bindSeg('s-c',v=>{opts.follow=v==='1';},v=>v===(opts.follow?'1':'0'));
+ bindSeg('s-res',v=>{opts.res=v;dyn=1;W=0;},v=>v===opts.res);
+ bindSeg('s-sh',v=>{opts.sharp=+v;},v=>Math.abs(+v-opts.sharp)<.01);
+ bindSeg('s-lk',v=>{opts.look=v;},v=>v===opts.look);
+ bindSeg('s-hz',v=>{opts.haze=v;},v=>v===opts.haze);
+ bindSeg('s-tm',v=>{opts.terr=v==='1';mapLast.mode=-1;},v=>v===(opts.terr?'1':'0'));
+ bindSeg('s-by',v=>{opts.buoys=v==='1';},v=>v===(opts.buoys?'1':'0'));
+ bindSeg('s-bn',v=>{opts.banners=v==='1';},v=>v===(opts.banners?'1':'0'));
+ bindSeg('s-lad',v=>{ladLoad().sandbox=v==='1';ladSave();ladHudDirty=true;garage.specs={ship:null,tank:null,plane:null};toast(v==='1'?'Sandbox: every vehicle and weapon is open, at full difficulty.':'The ladder: Step '+(ladStep()+1)+', '+LADDER[ladStep()].name+'.',4500);},v=>v===(ladLoad().sandbox?'1':'0'));
+ bindSeg('s-sk',v=>{opts.shake=+v;if(+v>0){shakeS.trauma=0;camShake(.5);}},v=>Math.abs(+v-opts.shake)<.01);          // a sample kick so the choice can be felt
+ bindSeg('s-mk',v=>{opts.marks=v;},v=>v===opts.marks);
+ bindSeg('s-ar',v=>{opts.arrows=v==='1';},v=>v===(opts.arrows?'1':'0'));
+ bindSeg('s-dt',v=>{opts.detail=+v;},v=>Math.abs(+v-opts.detail)<.01);
+ bindSeg('s-tf',v=>{opts.traffic=v==='1';},v=>v===(opts.traffic?'1':'0'));
+ bindSeg('s-hs',v=>{opts.hud=+v;applyHud();},v=>Math.abs(+v-opts.hud)<.01);
+ bindSeg('s-un',v=>{opts.units=v;},v=>v===opts.units);
+ bindSeg('s-du',v=>{opts.dist=v;},v=>v===(opts.dist||'metric'));
+ applyHud();
+ function confirmInGame(message,action){if(testSession)return;const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(0,0,0,.75);pointer-events:auto';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');const box=document.createElement('div');box.className='panel';box.style.cssText='width:min(420px,85vw);padding:20px';const msg=document.createElement('p');msg.textContent=message;box.append(msg);const cancel=document.createElement('button');cancel.className='btn pri';cancel.textContent='CANCEL';const yes=document.createElement('button');yes.className='btn';yes.textContent='CONFIRM RESET';cancel.onclick=()=>overlay.remove();yes.onclick=()=>{overlay.remove();action();};box.append(cancel,yes);overlay.append(box);overlay.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape')overlay.remove();});document.body.append(overlay);cancel.focus();}
+ $('s-fresh').onclick=()=>confirmInGame('Start fresh? Every vehicle above tier 1, your credits, refits and the ladder steps go back to the start. Your pilot, rank and kills are kept.',()=>{
+  SALV={bank:0,total:0,cargo:0,own:{},refit:{land:{},sea:{},air:{}},dv:'----',wk:salvWeek(),sw:0,pick:{},seen:0,tv:38};store.set(SALV_KEY,JSON.stringify(SALV));SALV=null;salvLoad();salvSave();
+  ladder={step:0,prog:{},sandbox:false,seen:-1,t:Date.now()};ladSave();ladHudDirty=true;
+  garage.specs={ship:null,tank:null,plane:null};
+  try{cloudPush(true);}catch(e){}
+  toast('Fresh start: tier 1 vehicles only. Earn salvage and unlock the tree as you fight.',5000);});
+ $('s-warreset').onclick=()=>confirmInGame('Hand every captured territory back to its original owner?',()=>{resetWar();toast('The war map is back to how it began.');});
+})();
+addEventListener('keydown',e=>{
+ if(e.code==='Escape'){
+  if($('settings').classList.contains('on'))showScreen(settingsFrom==='pause'?'pause':'menu');
+  else if(game.state==='playing'){setState('paused');clearInput();}
+  else if(game.state==='paused'){setState('playing');lockPointer();}
+ }
+ if(e.code==='KeyF'&&game.state==='playing'){if(outpostResupply())return;const c=dockCandidate();if(c&&hostilePort(c))toast('The '+portFaction(c).name+' will not let you in. Their guns are tracking you - get out of range.',4500);else if(c&&dockSlow())startDock(c);else if(c)toast(VS.type==='plane'?'Too fast to land. Throttle back below '+Math.round(VS.stall*1.4*3.6)+' km/h.':'Too fast to dock. Slow down first.');}
+ if(e.code==='KeyR'&&game.state==='playing'){if(engineDead())callTug();else if(camMode==='ship')reloadAll();}
+});
+// leaving pointer lock (the browser eats Escape for that) pauses the game
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&game.state==='playing'&&!params.has('manual')&&camMode==='ship'&&player)setState('paused');});
