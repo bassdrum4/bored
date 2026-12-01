@@ -515,8 +515,12 @@ test('3D room: Hard brings the Griseous Orbs; Penguin\'s hat sits on the chair a
   assert.ok(d.orbs >= 1, 'an orb orbits Origin Giratina');
   assert.equal(d.chair && d.hat, true, 'the chair, with the hat on it');
   assert.equal(d.host, null, 'nobody hosts behind the opponent in Quick Play');
+  // The hat hangs on the chair's far post and is its own hitbox: the chair below it doesn't open the note, the hat does.
   const at = await page.evaluate(() => window.__r3points());
+  assert.ok(Math.abs(at.hat[0] - at.post[0]) <= 4 && Math.abs(at.hat[1] - at.post[1]) <= 6, 'the hat sits on the post');
   await page.mouse.click(...at.chair);
+  assert.equal(await page.$eval('#pnote', n => n.hidden), true);
+  await page.mouse.click(...at.hat);
   assert.match(await page.$eval('#pnote', n => n.hidden ? '' : n.textContent), /rematch/);
   assert.deepEqual(errors, []);
 });

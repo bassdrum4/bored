@@ -3183,13 +3183,16 @@ let D = MP_DRIVER;
   // behind the far charge box shows above it from about y 0.35 (world) at the seat, so: Sableye stands on the
   // chair with only its feet behind the box; Spiritomb's keystone sits just above the box; the big ones stand
   // further back, not lower (Dusknoir from the waist up, its hands at the edge; Giratina its whole upper body).
-  const SEATS = { 302: { size: 1.5, feet: 0.21, z: 2.95 }, 442: { size: 1.65, feet: 0.4, z: 2.95 }, 477: { size: 2.7, feet: -0.55, z: 3.6 },
+  // Sableye stands behind the far edge: the table's back rail covers its feet and lower legs (about the bottom 12%
+  // of the sprite; the rail's top hides everything under y 0.08 at the seat, from my eye).
+  const SEATS = { 302: { size: 1.5, feet: -0.04, z: 2.95 }, 442: { size: 1.65, feet: 0.4, z: 2.95 }, 477: { size: 2.7, feet: -0.55, z: 3.6 },
                   487: { size: 3.45, feet: -0.85, z: 3.9 }, 10007: { size: 3.45, feet: -0.85, z: 3.9 } };
   R3.seatFor = sprite => SEATS[sprite] || { size: 1.75, feet: 0, z: 2.95 };
   // Where Giratina watches from in Story I-III: high on the far wall, wide. From my seat only a band of wall
   // shows above the opponent's head, so it shows the top of its sprite (wings, head, eyes) with the wing tips off
   // the top of the screen and nothing below the opponent's head line: it frames the seat, never sits behind it.
   const WATCH = { y: 3.58, z: -7.5, size: 6.8, crop: 0.55, eyes: 4.2 };
+  const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SLOT_SIZE = 0.56;
   let T = null, renderer, rt, scene, cam, post, last = 0, hover = null, mouseIn = false, pickables = [], feltTop = null, laid = 0;
   let redSpot, gunPivot, gunBody, gunParts = [], muzzle, shells, giratina, myBuddy, dust, fogs = [];
@@ -3678,16 +3681,41 @@ let D = MP_DRIVER;
       part(0.4, 0.06, 0.03, chairWood, 0, top + 0.3, -S - 0.035, -0.09);
       part(0.22, 0.06, 0.03, chairWood, -0.09, top + 0.15, -S - 0.025, -0.09, 0.22);
       parts.rotation.z = 0.025;
+      // Prof Penguin's top hat (pokedoku/sprites/prof-penguin-hat.png, in prof-penguin.png's colours), hung on the
+      // top of the back post farther from the table as if tossed there and stuck: a flat sprite facing me, tilted
+      // ~20 degrees outward, the post up inside the crown and the gold crest hanging over it. About a third of the
+      // backrest wide. A few frost specks go on the crown here (the file itself is left as it is).
       const hat = new T.Group();
-      const black = lam({ color: 0x3a302c }), band = lam({ color: 0x8a5aa8 });
-      add(new T.CylinderGeometry(0.1, 0.105, 0.21, 10), black, 0, 0.12, 0, hat);
-      add(new T.CylinderGeometry(0.108, 0.108, 0.045, 10), band, 0, 0.04, 0, hat);
-      add(new T.CylinderGeometry(0.17, 0.17, 0.018, 12), lam({ map: canvasTex(16, 16, (g, w, h) => {
-        g.fillStyle = "#3a302c"; g.fillRect(0, 0, w, h);
-        for (let k = 0; k < 14; k++) { g.fillStyle = rnd() < .5 ? "#d8ccaa" : "#bfb38c"; g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1); }
-      }) }), 0, 0.009, 0, hat);
-      hat.position.set(0.03, top + 0.012, 0.04); hat.rotation.set(0, 0.5, -0.04);
+      const hatTex = crisp(new T.Texture(paint(1, 1, () => {})));
+      const hatImg = new Image(); hatImg.crossOrigin = "anonymous";
+      hatImg.onload = () => {
+        const c = paint(hatImg.width, hatImg.height, g => {
+          g.drawImage(hatImg, 0, 0);
+          const d = g.getImageData(0, 0, hatImg.width, hatImg.height), px = d.data;
+          // Frost: a few of the crown's mid-blue pixels (#205a94) turn the penguin's pale blue-grey (#bdcdde).
+          for (let i = 0, n = 0; i < px.length && n < 9; i += 4) {
+            if (px[i] === 0x20 && px[i + 1] === 0x5a && px[i + 2] === 0x94 && rnd() < 0.09) { px[i] = 0xbd; px[i + 1] = 0xcd; px[i + 2] = 0xde; n++; }
+          }
+          g.putImageData(d, 0, 0);
+        });
+        hatTex.image = c; hatTex.dispose(); hatTex.needsUpdate = true;
+      };
+      hatImg.src = SPRITE_DIR + "prof-penguin-hat.png";
+      // The chair is scaled 1.74; the backrest is 0.46 wide, so the hat is ~0.155 wide here (0.27 in the room), 28:20.
+      const hatSprite = new T.Sprite(new T.SpriteMaterial({ map: hatTex, alphaTest: 0.5, fog: false, transparent: false }));
+      hatSprite.scale.set(0.155, 0.111, 1);
+      // A small dark contact shadow where the brim meets the post.
+      const contact = new T.Sprite(new T.SpriteMaterial({ map: blobTex("#000", 0.9), transparent: true, depthWrite: false, fog: false }));
+      contact.scale.set(0.07, 0.035, 1);
+      contact.position.set(0, -0.008, 0);
+      hat.add(contact, hatSprite);
+      // The far post's top: (-S, top + 0.5, -S - 0.01) leaning back with the backrest; the crown's 40% line sits on it.
+      hat.position.set(-S, top + 0.5 - 0.011, -S - 0.035);
       parts.add(hat);
+      // Tilted ~20 degrees outward (away from the table, to my left). Drawn over its post, so the post goes up into the crown.
+      hatSprite.userData.base = 0.35;
+      for (const sp of [contact, hatSprite]) { sp.material.depthTest = false; sp.renderOrder = 5; }
+      contact.renderOrder = 4;
       const shade = add(new T.PlaneGeometry(0.9, 0.7), new T.MeshBasicMaterial({ map: blobTex("#000", 0.85), transparent: true, depthWrite: false }), -0.14, 0.003, -0.08, chair);
       shade.rotation.x = -Math.PI / 2;
       // The table is 1.2 above the floor (y -1.2), so the seat's 0.46 scales by 1.74 to sit at 0.8.
@@ -3699,7 +3727,7 @@ let D = MP_DRIVER;
       const spill = new T.PointLight(0xffd6a0, 3.4, 3.6, 1); chair.add(spill);
       spill.position.set(0.6, 0.95, 0.35);
       chair.visible = false;
-      chairProp = { chair, hat };
+      chairProp = { chair, hat, hatSprite: hat.children[1] };
     }
     // The rules, on a slip of paper on the felt by my left hand.
     {
@@ -3908,6 +3936,7 @@ let D = MP_DRIVER;
     sides.top.seatSize = sc.seat ? sc.seat.size : 0;
     sides.top.seatFeet = sc.seat ? sc.seat.feet : 0;
     sides.top.seatZ = sc.seat ? sc.seat.z : 2.95;
+
     seatSpot.intensity = sc.seat ? 0.4 : 0;
     if (sides.top.buddy) {
       const b = sides.top.buddy.material, mark = sc.seat ? FOE_MARK : 1;
@@ -3921,6 +3950,8 @@ let D = MP_DRIVER;
     if (mine && myPlate.userData.name !== sc.myName) { myPlate.userData.name = sc.myName; myPlate.material.map = plateTex(sc.myName || ""); myPlate.material.needsUpdate = true; }
     chairProp.chair.visible = !!sc.chair;
     chairProp.hat.visible = sc.chair === "hat";
+    // Hung: dim, the spotlight's spill on it (a sprite isn't lit by the room, so its colour is scaled the way items are).
+    if (chairProp.hat.visible) chairProp.hatSprite.material.color.setScalar(0.72 + 0.4 * lightAt(chairProp.hat.getWorldPosition(new T.Vector3())));
     rulesProp.visible = !!sc.rules;
     tracker.dev.visible = sc.tracker !== null && sc.tracker !== undefined;
     if (tracker.dev.visible && tracker.stage !== sc.tracker) { tracker.stage = sc.tracker; tracker.drawn = 0; }
@@ -3938,8 +3969,10 @@ let D = MP_DRIVER;
       orbs.push({ sprite, angle: orbPhase + orbs.length * 2 * Math.PI / Math.max(1, want) });
     }
     while (orbs.length > want) scene.remove(orbs.pop().sprite);
-    R3.props = [chairProp.chair, rulesProp];
-    chairProp.chair.userData.prop = { ok: () => !!sc.chair && !!sc.chairClick, click: () => sc.chairClick(), text: "" };
+    // In Story the chair answers a click; with the hat on it, only the hat does (its note).
+    R3.props = [chairProp.chair, chairProp.hatSprite, rulesProp];
+    chairProp.chair.userData.prop = { ok: () => sc.chair === "story" && !!sc.chairClick, click: () => sc.chairClick(), text: "" };
+    chairProp.hatSprite.userData.prop = { ok: () => sc.chair === "hat" && !!sc.chairClick, click: () => sc.chairClick(), text: "" };
     rulesProp.userData.prop = { ok: () => !!sc.rules && !!sc.rulesClick, click: () => sc.rulesClick(), text: "" };
   }
   function holderDir() {
@@ -3991,8 +4024,14 @@ let D = MP_DRIVER;
     if (event.button === 2) return R3.cancel();
     if (event.button !== 0) return;
     // Props (the chair, the rules) answer even when it isn't my turn.
-    if (R3.props) { caster.setFromCamera(mouse, cam); const hit = caster.intersectObjects(R3.props.filter(m => m.visible), true)[0];
-      if (hit && !R3.holding) { let o = hit.object; while (o && !o.userData.prop) o = o.parent; if (o && o.userData.prop.ok()) return o.userData.prop.click(); } }
+    // The nearest prop that answers takes the click (the hat over its post, the chair under the hat).
+    if (R3.props && !R3.holding) {
+      caster.setFromCamera(mouse, cam);
+      for (const hit of caster.intersectObjects(R3.props.filter(m => m.visible), true)) {
+        let o = hit.object; while (o && !o.userData.prop) o = o.parent;
+        if (o && o.userData.prop.ok()) return o.userData.prop.click();
+      }
+    }
     if (!D.canAct()) return;
     pick();
     if (!hover) return;
@@ -4114,7 +4153,8 @@ let D = MP_DRIVER;
   // Screen points (in the 1280x720 stage) of what a test clicks: the gun, a seat's sprite, my charge box, my items, the props.
   const onStage = o => { const v = o.getWorldPosition(new T.Vector3()).project(cam); return [Math.round((v.x + 1) / 2 * 1280), Math.round((1 - v.y) / 2 * 720)]; };
   R3.points = () => ({ gun: onStage(gunParts[3]), foe: sides.top.buddy && onStage(sides.top.buddy), me: onStage(sides.bottom.housing),
-    items: sides.bottom.items.map(it => it.key ? onStage(it.sprite) : null), chair: onStage(chairProp.chair.children[0].children[9]), rules: onStage(rulesProp) });
+    items: sides.bottom.items.map(it => it.key ? onStage(it.sprite) : null), chair: onStage(chairProp.chair.children[0].children[9]), rules: onStage(rulesProp),
+    hat: onStage(chairProp.hatSprite), post: (() => { const v = chairProp.chair.children[0].children[6].localToWorld(new T.Vector3(0, 0.26, 0)).project(cam); return [Math.round((v.x + 1) / 2 * 1280), Math.round((1 - v.y) / 2 * 720)]; })() });
   R3.debug = () => ({ orbs: orbs.length, orbPos: orbs.map(o => o.sprite.position.toArray().map(v => +v.toFixed(2))), host: host.look, chair: chairProp.chair.visible,
     hat: chairProp.hat.visible, chairAt: chairProp.chair.localToWorld(new T.Vector3(0, 0.5, 0)).project(cam).toArray().map(v => +v.toFixed(2)),
     machineAt: cord.machine.localToWorld(new T.Vector3(0, 0.6, 0)).project(cam).toArray().map(v => +v.toFixed(2)), tracker: tracker.dev.visible, rules: rulesProp.visible, revive: cord.machine.visible, giratina: giratina.visible, watcher: watcher.visible });
@@ -4329,6 +4369,8 @@ let D = MP_DRIVER;
       if (cut === cord.on) { cord.on = !cut; cord.paintFace(cord.on); }
       cord.lamp.intensity = cord.on ? 0.9 + Math.sin(t * 3) * 0.08 : 0;
     } else cord.whole.visible = cord.endA.visible = cord.endB.visible = false;
+    // The hat sways a hair (well under a degree, very slowly); never with reduced motion.
+    if (chairProp.hat.visible) chairProp.hatSprite.material.rotation = chairProp.hatSprite.userData.base + (STILL ? 0 : Math.sin(t * 0.45) * 0.012);
     // Destiny Bond's thread breathes.
     if (thread.visible) thread.material.opacity = 0.35 + 0.25 * Math.sin(t * 2.4);
     // Fog and motes drift.
