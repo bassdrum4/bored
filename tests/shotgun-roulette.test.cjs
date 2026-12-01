@@ -374,7 +374,7 @@ test('Story: the lobby, a stage table with its pieces, and leaving it', async t 
       shoot: document.querySelector('#shoot-foe').textContent,
       giratina: [...document.querySelectorAll('#hud button, #info, #log, #round-label, #sp-status')].some(node => /Giratina/.test(node.textContent)),
       // Giratina watches from the dark behind the opponent; the chair, the rules, the tracker and the Revive machine stand in the room.
-      seen: r3 ? d.host === 'watch' && d.giratina : (() => { const w = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
+      seen: r3 ? d.host === 'watch' && d.watcher && !d.giratina : (() => { const w = document.querySelector('#watcher').getBoundingClientRect(), f = document.querySelector('#dealer').getBoundingClientRect();
         return w.width > f.width * 2 && getComputedStyle(document.querySelector('#watcher img')).opacity > 0.3; })(),
       props: r3 ? d.chair && !d.hat && d.rules && d.tracker && d.revive : getComputedStyle(document.querySelector('#schair')).visibility === 'visible',
       // The web shoot buttons are gone in the 3D room: the gun and the seats are clicked instead.
