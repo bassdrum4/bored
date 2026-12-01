@@ -13,7 +13,7 @@ export const BADGES = Object.freeze([
   {id:'mission-control',name:'Mission Control',glyph:'\u2708',color:'#4384bf',rarity:'Uncommon',description:'Publish an F-14 community mission while signed in.'},
   {id:'crowd-pleaser',name:'Crowd Pleaser',glyph:'\u2756',color:'#ad4d9d',rarity:'Epic',description:'Have five other registered players record a run on one of your tracks.'},
   {id:'pioneer',name:'Pioneer',glyph:'\u2600',color:'#d28c38',rarity:'Limited',description:'Joined Bored before November 1, 2026.'},
-  {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Backed Bored for three months. Granted by an admin, never earned by playing.'}
+  {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Donated money to Bored.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));
 export function collectibleNodes(doc, ids, catalog=BADGE_LOOKUP) {
