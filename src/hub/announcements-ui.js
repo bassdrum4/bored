@@ -196,7 +196,6 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
         if (button.textContent === WRITE_IN && editor) {
           editor.hidden = false;
           editor.querySelector('textarea').focus();
-          reserveBannerSpace($('announcement-banner'));
           return;
         }
         const controls = [...buttons, ...(editor ? editor.querySelectorAll('button') : [])];
@@ -265,7 +264,6 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     const banner = $('announcement-banner');
     banner.replaceChildren(...(booting ? [] : unread.slice(0, 1).map(e => card(e, true))));
     banner.hidden = booting || !unread.length;
-    reserveBannerSpace(banner);
     if (!booting && !document.hidden && unread.length && !seenBannerImpressions.has(unread[0].id)) {
       seenBannerImpressions.add(unread[0].id);
       track('announcement_impression', { surface: 'announcement', announcement_id: unread[0].id });
@@ -274,23 +272,6 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     list.replaceChildren(...visible.map(e => card(e)));
     if (!visible.length) list.append(make('p', 'No announcements right now.'));
   }
-  // The banner is a fixed overlay. Now that it carries answers it can grow past
-  // the start of the page, so hold its height open above the hub instead of
-  // letting it sit on the header and swallow clicks meant for the nav.
-  function reserveBannerSpace(banner) {
-    const root = document.documentElement;
-    if (banner.hidden) {
-      root.style.removeProperty('--announcement-space');
-      return;
-    }
-    // The player hides the banner without unmounting it: keep the space the
-    // page already has rather than collapsing it under the game.
-    if (!banner.offsetHeight) return;
-    // 12px above the banner and 12px under it, kept to at most one screen.
-    const space = Math.min(banner.offsetHeight + 24, Math.max(0, window.innerHeight - 16));
-    root.style.setProperty('--announcement-space', space + 'px');
-  }
-
   async function acknowledge(item) {
     if (read(item)) return;
     const who = current();

@@ -6,11 +6,10 @@ there is no second arcade, login, popup or link-sharing requirement.
 
 ## One screen
 
-After explicit enrollment, the screen has **Start a Game**, **Play Random** and
-**Your Games**. Starting a game means choosing a game, then a member from the
-list of everyone in Bored Together — display name and email, the people you
-would recognise. There is no address to type. Random play means choosing a game
-and joining its saved queue.
+After explicit enrollment, the screen has **Start a Game** and **Your Games**.
+Starting a game means choosing a game, then a member from the list of everyone
+in Bored Together — display name and email, the people you would recognise.
+There is no address to type and no random queue: you pick the person.
 
 Starting a game also plays it: the original game opens straight away with the
 challenger's turn. The match stays private to them until the first saved turn
@@ -30,11 +29,13 @@ waits in Your Games for the next turn.
 
 The list contains every game, with the ones waiting on you first. The latest
 three completed matches remain at the bottom with a result and Rematch action;
-there is no history browser, records dashboard or replay. Small More menus hold
-Block, Unblock, **Delete game** — either player can remove a match for both of
-them, recording no winner — and Leave. Leaving removes you from the directory,
-drops games nobody has seen yet, cancels games you have not sent and forfeits the
-ones in progress.
+there is no history browser, records dashboard or replay. The page keeps only
+the controls that play a game (Play turn, Open, Rematch and the live room
+actions). Leaving Bored Together is one quiet disclosure at the foot of the
+page: it removes you from the directory, drops games nobody has seen yet,
+cancels games you have not sent and forfeits the ones in progress. Block,
+Unblock and **Delete game** — either player can remove a match for both of
+them, recording no winner — remain in the server dispatcher for old clients.
 
 A game that ends while you are away announces itself when you next open Bored
 Together: a popup says **YOU WON!**, **YOU LOST :(** or **DRAW**, naming the game
@@ -101,9 +102,10 @@ alone decides state, turn ownership and result. `finishTurn()` only closes the
 player after a confirmed save whose authoritative response says the turn ended
 or match completed. A legal Pool pot can retain the turn for several shots.
 
-Connect Four's adapter is inside its existing `arcade.js` implementation. It
-uses the original board, column buttons and keyboard input; CPU/local play still
-uses its original loop. Pool's adapter is inside `content/8ball.html` and uses the
+Connect Four has been retired from new Together games. Its server rule stays in
+the SQL so an old active match does not break, and its single-player game in
+`arcade.js` is unchanged; the picker, the queue and the invite list no longer
+offer it. Pool's adapter is inside `content/8ball.html` and uses the
 original canvas, aiming guide, cue placement, power rail, keyboard controls,
 rendering and sound. The old Together-specific mini-game renderers were removed.
 Pool's existing shared `pool-engine.js`, validating Edge function, shot commit
@@ -131,8 +133,8 @@ while a save is in flight does not cancel the server transaction; reopening
 always loads the saved state. There are no offline multiplayer moves.
 
 `mode` in `TOGETHER_ADAPTERS` is `turns` for every game the picker offers.
-Connect Four and Pool have a server-owned board; Tank 2, Civ Lite, Chess,
-Scrabble and Risk carry a position or a shot list and replay it on both screens.
+Pool has a server-owned board; Tank 2, Civ Lite, Chess, Scrabble and Risk carry
+a position or a shot list and replay it on both screens.
 The old `duel` mode (2048 and Mahjong) remains in the SQL for legacy rows but no
 new match can be created in it.
 
@@ -160,9 +162,8 @@ stored result is not silently trusted by either screen.
 Opening a match whose turn has just come back does not present the board as if
 it changed by itself: every earlier shot is fast-forwarded, then the newest one
 is played at its own speed — the shell, the explosion and the ground settling —
-so the player who was away sees what the other side did. Connect Four does the
-same for its newest disc. Pool and Civ Lite still arrive as their resulting
-table and board.
+so the player who was away sees what the other side did. Pool and Civ Lite still
+arrive as their resulting table and board.
 
 In an online match, mines resolve only while a shell is in the air, never during
 somebody's aim, so a round always ends on a shot both clients can reproduce and
@@ -231,7 +232,6 @@ mass account creation. Shared transaction advisory locks, match-row locks,
 participant checks, turn ownership, rule versions, stale-version checks and
 unique request IDs are unchanged.
 
-Connect Four moves contain only a column.
 Chess sends `{board, turn, castling, ep, half, full}`; Scrabble sends the
 board, both racks, the bag, the scores and the turn; Risk sends territories,
 armies, reserves, cards and the turn. Chess adds `winner: 1|2` or `draw`, and

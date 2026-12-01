@@ -16,7 +16,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   let liveGames = [], liveKey = '';
   const liveSelected = new Set();
   let liveCapacity = 2;
-  let flow = null, selectedGame = 'connect-four', people = null, outsiders = null, outsidersError = '';
+  let flow = null, selectedGame = 'battleship', people = null, outsiders = null, outsidersError = '';
   let pickerRequest = 0, peopleError = '';
   // The one corner note: dismissed stays dismissed for that set of games, so it
   // can only reappear when something new is actually waiting.
@@ -406,29 +406,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     content.append(intro);
     invitesPanel(content);
   }
-  function overflow(host, match) {
-    const opponent = match?.opponent;
-    const more = node('details', undefined, 'bt-more');
-    const summary = node('summary', 'More'); summary.setAttribute('aria-label', opponent ? 'Options for ' + opponent.handle : 'Bored Together options');
-    more.append(summary);
-    if (match) {
-      // Deleting removes the game for both players; nothing is awarded.
-      const remove = node('details');
-      remove.append(node('summary', 'Delete game'),
-        node('p', 'This deletes the game for both of you. No winner is recorded.', 'bt-caption'),
-        button('Confirm delete', () => togetherRPC('delete', { match_id: match.id })));
-      more.append(remove);
-    }
-    if (opponent) more.append(button('Block ' + opponent.handle, () => togetherRPC('block', { user_id: opponent.id })));
-    else {
-      for (const p of data.blocks || []) more.append(button('Unblock ' + p.handle, () => togetherRPC('unblock', { user_id: p.id })));
-      const leave = node('details'); leave.append(node('summary', 'Leave Bored Together'),
-        node('p', 'Leaving takes you off the member list, cancels games you have not sent and forfeits the ones in progress.', 'bt-caption'),
-        button('Confirm leave', () => togetherRPC('leave')));
-      more.append(leave);
-    }
-    host.append(more);
-  }
   // Live is an optional way to play Civ Lite, inside the normal game-selection flow.
   // Hosting does not require an invitation: friends can join the resulting room by code.
   function livePicker(host) {
@@ -514,10 +491,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     if (flow === 'live') { livePicker(host); return; }
     const box = node('section', undefined, 'bt-start');
     box.setAttribute('aria-label', 'Choose an opponent');
-    box.append(node('h4', 'Choose an opponent'), button('Find opponent', async () => {
-      const result = await togetherRPC('queue_join', { game: selectedGame });
-      clearPicker(); if (result.id) await launch(result.id);
-    }, true), node('p', 'Find a random opponent, or choose someone below.', 'bt-caption'));
+    box.append(node('h4', 'Choose an opponent'),
+      node('p', 'Pick someone below and play the first turn.', 'bt-caption'));
     if (TOGETHER_LIVE[selectedGame]) {
       box.append(button('Play live instead', () => { liveSelected.clear(); flow = 'live'; render(); }));
     }
@@ -656,7 +631,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       if (next.turn_user === owner) await launch(next.id);
       else status.textContent = 'They already started the rematch.';
     }));
-    overflow(actions, m);
     row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }
@@ -692,11 +666,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const actions = node('div', undefined, 'bt-actions');
     const rejoin = !lobby && !done && (mine?.controller === 'cpu' || !mine?.online);
     actions.append(button(invitedMe ? 'Join' : lobby ? 'Open lobby' : done ? 'View' : rejoin ? 'Rejoin' : 'Open', () => launchLive(g.id), !done));
-    if (lobby) {
-      const more = node('details', undefined, 'bt-more');
-      more.append(node('summary', 'More'), button(g.host === owner ? 'Cancel game' : 'Leave lobby', () => liveRPC('leave_lobby', { id: g.id })));
-      actions.append(more);
-    }
     row.append(gamePreview(g.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }
@@ -755,11 +724,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         grid.append(option);
       }
       start.append(grid);
-      const actions = node('div', undefined, 'bt-start-actions');
-      overflow(actions, null); start.append(actions);
     } else {
       const chosen = node('div', undefined, 'bt-start-actions');
-      chosen.append(node('strong', name(selectedGame)), button('Change game', clearPicker));
+      chosen.append(node('strong', name(selectedGame)));
       start.append(chosen);
       picker(start);
     }
@@ -789,12 +756,14 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       ? 'Their turn. Nothing to do until they play.' : 'Their turns. Nothing to do until they play.', waiting);
     group('Finished', null, completed);
     group('Finished live games', null, liveGames.filter(g => g.status === 'completed'), liveRow);
-    for (const game of data.queue) {
-      const row = node('div', undefined, 'bt-match-row');
-      row.append(node('p', 'Finding an opponent · ' + name(game)), button('Cancel search', () => togetherRPC('queue_cancel', { game })));
-      games.append(row);
-    }
     content.append(games);
+    // Leaving is the one account action that stays on the page: it belongs with
+    // the list, not behind a second menu.
+    const leave = node('details', undefined, 'bt-leave');
+    leave.append(node('summary', 'Leave Bored Together'),
+      node('p', 'Leaving takes you off the member list, cancels games you have not sent and forfeits the ones in progress.', 'bt-caption'),
+      button('Confirm leave', () => togetherRPC('leave')));
+    content.append(leave);
   }
   function render() {
     if (!visible) return;

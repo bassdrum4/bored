@@ -5,8 +5,8 @@
   --field:#fff9ed; --field-wash:#ffffff38; --thumb:#e7e2d6;
   --chip:#ede5d7; --chip-hover:#e5d9c7; --chip-rule:#d3c4af;
   --backdrop:rgba(25,23,19,.55); --shadow:rgba(25,23,19,.18); --shadow-soft:rgba(25,23,19,.1);
-  --banner-bg:#191713; --banner-ink:#f5f2ea; --banner-soft:#eee7dc;
-  --banner-rule:#80786f; --banner-edge:#191713; --banner-hover:#45403a; --banner-eyebrow:#e7a19a;
+  --banner-bg:#fffdf7; --banner-ink:#191713; --banner-soft:#4b443a;
+  --banner-rule:#d8d2c4; --banner-edge:#cdc4b2; --banner-hover:#f1ecdf; --banner-eyebrow:#b3261e;
   --mono:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace;
   --display:"Fraunces",Georgia,"Times New Roman",serif;
 }
@@ -29,7 +29,6 @@ html[data-theme="dark"] .bt-hero-art img,
 html[data-theme="dark"] .bt-match-art img{filter:saturate(.7) brightness(.86)}
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);min-height:100vh;
-  padding-top:var(--announcement-space,0px);
   font:17px/1.5 Georgia,"Times New Roman",serif;
   -webkit-font-smoothing:antialiased}
 ::selection{background:var(--red);color:var(--paper)}
@@ -520,6 +519,12 @@ dialog{margin:auto}
 .bt-more[open]{z-index:2}
 .bt-more[open]>button,.bt-more[open]>details{display:block;margin:8px 0}
 .bt-more[open]>details{max-width:260px}
+/* Leaving the directory is one quiet disclosure at the foot of the list, not
+   another control beside the games. */
+.bt-leave{margin-top:24px;border-top:1px solid var(--rule);padding-top:10px;color:var(--dim)}
+.bt-leave>summary{width:max-content}
+.bt-leave[open]>summary{margin-bottom:6px}
+.bt-leave .bt-caption{max-width:520px}
 .bt-home{padding:12px 0;border-bottom:1px solid var(--rule);font:12px/1.6 var(--mono)}
 .bt-home a{color:var(--red)}
 /* A waiting game in the corner: fixed, quiet, and never over a game or the list. */
@@ -583,18 +588,19 @@ body.playing #together-notice,.together-open #together-notice{display:none}
 .enjoyment-choices{display:flex;flex-wrap:wrap;gap:8px 16px;border:1px solid var(--rule);margin:12px 0;padding:12px}.enjoyment-choices label{white-space:nowrap}#enjoyment-dialog{max-width:min(460px,94vw)}#enjoyment-dialog form{display:grid;gap:10px}#enjoyment-dialog textarea{display:block;width:100%;box-sizing:border-box;min-height:54px}#enjoyment-dialog .dialog-actions{display:flex;gap:12px}
 
 
-/* Fixed, high-contrast message above the hub, but below the full-screen player.
-   The notice remains at the same viewport position until explicitly dismissed. */
+/* A fixed card that floats over the hub and never reserves space in it, so an
+   announcement does not push the page down. It sits below the full-screen player
+   and stays at the same viewport position until it is dismissed. */
 #announcement-toggle{display:inline-flex;align-items:center;gap:8px}
 #announcement-count{min-width:18px;text-align:center;color:var(--paper);border-color:var(--red)}
 #announcement-banner{
   position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;
   transform:translateX(-50%);z-index:45;
-  width:min(680px,calc(100vw - 24px));margin:0;
+  width:min(600px,calc(100vw - 24px));margin:0;
   max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;
-  border:1px solid var(--banner-edge);border-top:4px solid var(--red);border-radius:4px;
+  border:1px solid var(--banner-edge);border-top:3px solid var(--red);border-radius:4px;
   background:var(--banner-bg);color:var(--banner-ink);
-  box-shadow:0 12px 36px var(--shadow);
+  box-shadow:0 14px 34px var(--shadow),0 1px 0 #ffffffb0 inset;
 }
 body.playing #announcement-banner{display:none!important}
 #announcement-banner .announcement-card{position:relative;border:0;padding:14px 54px 16px 18px;gap:7px}

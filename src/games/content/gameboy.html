@@ -659,6 +659,12 @@
         throw new Error('That file could not be read as a Game Boy cartridge.');
       }
 
+      // binjgb reads the joypad through a callback, and the set_joyp_* calls
+      // below only update a C-side button set until one is installed. Without
+      // it the game runs but no key or on-screen button ever reaches it.
+      this.joypad = module._joypad_new();
+      if (this.joypad) module._emulator_set_default_joypad_callback(this.e, this.joypad);
+
       this.sound.attach(module, this.e);
       this.screen = new Screen(ui.lcd, module, this.e);
       if (save && save.byteLength) this.loadSave(save);
@@ -800,6 +806,7 @@
       this.tickSave();
       this.sound.close();
       this.module._emulator_delete(this.e);
+      if (this.joypad) { this.module._joypad_delete(this.joypad); this.joypad = 0; }
       this.module._free(this.romPtr);
       this.e = 0;
     }
