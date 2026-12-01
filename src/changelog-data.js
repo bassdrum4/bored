@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1252,
+  "count": 1253,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,7 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"bc7c1339","date":"2026-11-30","author":"Daniel Lowe","subject":"Split Iron Tide into maintainable subsystem sources","pr":456},
   {"sha":"b0f041ba","date":"2026-11-30","author":"Daniel Lowe","subject":"Unify Pap.io engine and renderer, show live arena population","pr":458},
   {"sha":"2b67ea20","date":"2026-11-30","author":"Daniel Lowe","subject":"Increase collectible badge size to match player names","pr":455},
   {"sha":"afaca6db","date":"2026-11-30","author":"Daniel Lowe","subject":"Add optimized public Pap.io arena on existing Render server","pr":454},
