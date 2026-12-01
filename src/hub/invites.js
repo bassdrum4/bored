@@ -8,6 +8,7 @@
 import { request, hasIdentity, getSession, getHandle, ANON_TOKEN } from './backend.js';
 import { readStored, writeStored, removeStored } from './store.js';
 import { dailyDate } from '../daily.js';
+import {collectibleNodes} from './badge-catalog.js';
 
 const DAYS_KEY = 'bored.invite.days';
 const CODE_KEY = 'bored.invite.code';
@@ -52,10 +53,10 @@ function wrapName(parent, handle, tier, style) {
   }
   if (!target) return null;
   const span = doc.createElement('span');
-  span.className = badgeClass(tier, style);
-  span.title = badgeLabel(tier, style);
+  span.className = 'bored-name-anchor'+(tier?' '+badgeClass(tier, style):'');
+  if(tier) span.title = badgeLabel(tier, style);
   span.textContent = target.nodeValue.slice(at, at + name.length);
-  span.setAttribute('aria-label', span.textContent + ' — ' + badgeLabel(tier, style));
+  if(tier) span.setAttribute('aria-label', span.textContent + ' — ' + badgeLabel(tier, style));
   const rest = target.splitText(at);
   rest.nodeValue = rest.nodeValue.slice(name.length);
   target.parentNode.insertBefore(span, rest);
@@ -64,6 +65,8 @@ function wrapName(parent, handle, tier, style) {
 
 let medalTiers = new Map();
 let medalStyles = new Map();
+let collectibles = new Map();
+export function collectibleLookup(){return Object.fromEntries(collectibles);}
 let medalsAt = 0;
 let medalFlight = null;
 let medalStamp = '';
@@ -90,18 +93,19 @@ export function medalStyleLookup() {
 /** Dresses the printed name itself in the inviter's tier, once. */
 export function addMedal(parent, handle) {
   if (!parent) return parent;
-  if (!handle) { delete parent.dataset.boredHandle; return parent; }
+  if (!handle) { delete parent.dataset.boredHandle; parent.querySelectorAll?.('.bored-collectible-set').forEach(el=>el.remove()); return parent; }
   const tier = medalFor(handle), style = medalStyle(handle);
   parent.dataset.boredHandle = String(handle);
-  const existing = parent.querySelector?.('.inv-name');
-  if (existing) {
-    if (!tier) existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));
-    else {
-      existing.className = badgeClass(tier, style);
-      existing.title = badgeLabel(tier, style);
-      existing.setAttribute('aria-label', existing.textContent + ' — ' + badgeLabel(tier, style));
-    }
-  } else if (tier) wrapName(parent, handle, tier, style);
+  const ids=collectibles.get(String(handle).trim().toLowerCase())||[];
+  parent.querySelectorAll?.('.bored-collectible-set').forEach(el=>el.remove());
+  let existing = parent.querySelector?.('.bored-name-anchor, .inv-name');
+  if(existing && !tier && !ids.length){existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));existing=null;}
+  else if(existing){
+    existing.className='bored-name-anchor'+(tier?' '+badgeClass(tier,style):'');
+    if(tier){existing.title=badgeLabel(tier,style);existing.setAttribute('aria-label',existing.textContent+' - '+badgeLabel(tier,style));}
+    else{existing.removeAttribute('title');existing.removeAttribute('aria-label');}
+  } else if(tier||ids.length) existing=wrapName(parent,handle,tier,style);
+  if(existing&&ids.length)existing.after(collectibleNodes(parent.ownerDocument,ids));
   return parent;
 }
 
@@ -120,18 +124,21 @@ export async function loadMedals(force = false) {
       // `style` arrives with 20261130200000_prof_penguin_name_style_and_sp_grant.sql; until that
       // migration runs the column is missing, so ask again without it rather than lose every medal.
       const board = '/rest/v1/recruiter_board?tier=gte.1&limit=5000&select=';
-      const rows = await request(board + 'handle,credited,tier,style', { token: ANON_TOKEN })
+      const rows = await request('/rest/v1/rpc/badge_display_board', {token: ANON_TOKEN})
+        .catch(() => request(board + 'handle,credited,tier,style', { token: ANON_TOKEN }))
         .catch(() => request(board + 'handle,credited,tier', { token: ANON_TOKEN }));
-      const next = new Map(), styles = new Map();
+      const next = new Map(), styles = new Map(), equipped = new Map();
       for (const row of Array.isArray(rows) ? rows : []) {
-        const tier = Number(row.tier) || inviteTier(row.credited);
-        if (!tier || !row.handle) continue;
+        const tier = row.tier == null ? inviteTier(row.credited) : Number(row.tier)||0;
+        if (!row.handle) continue;
         const key = String(row.handle).trim().toLowerCase();
         next.set(key, tier);
+        if(Array.isArray(row.equipped)&&row.equipped.length)equipped.set(key,row.equipped.slice(0,2));
         if (typeof row.style === 'string' && Object.hasOwn(NAME_STYLES, row.style)) styles.set(key, row.style);
       }
       medalTiers = next;
       medalStyles = styles;
+      collectibles = equipped;
       medalsAt = Date.now();
       if (typeof document !== 'undefined') {
         document.querySelectorAll('[data-bored-handle]').forEach(el => addMedal(el, el.dataset.boredHandle));
@@ -139,7 +146,7 @@ export async function loadMedals(force = false) {
     } catch {
       // A board with no medals on it is still a board.
     }
-    medalStamp = [...medalTiers].map(([handle, tier]) => handle + ':' + tier + (medalStyles.get(handle) ? ':' + medalStyles.get(handle) : '')).sort().join('|');
+    medalStamp = [...medalTiers].map(([handle, tier]) => handle + ':' + tier + (medalStyles.get(handle) ? ':' + medalStyles.get(handle) : '')).sort().join('|')+';'+JSON.stringify([...collectibles].sort());
     medalFlight = null;
     return medalStamp;
   })();

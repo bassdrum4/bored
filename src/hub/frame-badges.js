@@ -1,6 +1,8 @@
-export function frameBadgeRuntime(initial, initialStyles) {
+import {BADGE_LOOKUP, collectibleNodes} from './badge-catalog.js';
+export function frameBadgeRuntime(initial, initialStyles, initialCollectibles={}, catalog={}, nodes) {
   let tiers = initial || {};
   let styles = initialStyles || {};
+  let equipped=initialCollectibles||{};
   const key = name => String(name || '').trim().toLowerCase();
   const labels = ['', 'Plus One', 'Enabler', 'Bad Influence'];
   // A personal style replaces the tier's drawing and name (src/hub/invites.js NAME_STYLES).
@@ -20,6 +22,8 @@ export function frameBadgeRuntime(initial, initialStyles) {
     } else if (el.dataset.boredBadgeTitle) {
       el.removeAttribute('title'); delete el.dataset.boredBadgeTitle;
     }
+    el.querySelectorAll(':scope > .bored-collectible-set').forEach(node=>node.remove());
+    if(nodes&&equipped[key(name)]?.length)el.append(nodes(document,equipped[key(name)],catalog));
     return el;
   }
   // Use only names supplied by an account-aware game, not arbitrary page text.
@@ -50,16 +54,18 @@ export function frameBadgeRuntime(initial, initialStyles) {
     if (event.source !== parent || event.data?.type !== 'bored:medals') return;
     tiers = event.data.tiers || {};
     styles = event.data.styles || {};
+    equipped = event.data.collectibles || {};
     window.__boredMedals = tiers;
     window.__boredMedalStyles = styles;
     document.querySelectorAll('[data-bored-badge-handle]').forEach(el => paint(el, el.dataset.boredBadgeHandle, 0));
   });
 }
 
-export function frameBadgeHead(tiers, base, styles = {}) {
+export function frameBadgeHead(tiers, base, styles = {}, equipped = {}) {
   const url = new URL('./hub/name-badges.css', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  const data = JSON.stringify(tiers).replace(/</g, '\u003c');
-  const styleData = JSON.stringify(styles).replace(/</g, '\u003c');
+  const data = JSON.stringify(tiers).replace(/</g, '\\u003c');
+  const styleData = JSON.stringify(styles).replace(/</g, '\\u003c');
+  const safe=value=>JSON.stringify(value).replace(/</g,'\\u003c');
   // Append canonical styles after any legacy game styles have been parsed.
-  return '<script>(' + frameBadgeRuntime.toString() + ')(' + data + ',' + styleData + ');document.addEventListener("DOMContentLoaded",()=>{const link=document.createElement("link");link.rel="stylesheet";link.href=' + JSON.stringify(url) + ';document.head.append(link)},{once:true});</' + 'script>';
+  return '<script>(' + frameBadgeRuntime.toString() + ')(' + data + ',' + styleData + ',' + safe(equipped) + ',' + safe(BADGE_LOOKUP) + ',' + collectibleNodes.toString() + ');document.addEventListener("DOMContentLoaded",()=>{const link=document.createElement("link");link.rel="stylesheet";link.href=' + JSON.stringify(url) + ';document.head.append(link)},{once:true});</' + 'script>';
 }
