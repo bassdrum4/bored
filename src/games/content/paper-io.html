@@ -217,12 +217,18 @@ function stepBot(r){
   r.angle=Math.atan2(DY[r.dir],DX[r.dir]);
   travel(r,r.fx+DX[r.dir],r.fy+DY[r.dir]);
 }
+function retire(r){
+  const {owner}=state();clearLine(r);r.active=false;
+  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  rebuildLand();
+}
 function respawn(r){
   const {owner,trail,racers}=state();
-  clearLine(r);for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  if(r.active)retire(r);
   const free=(x,y)=>{
-    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.x-x)<5&&Math.abs(q.y-y)<5))return false;
-    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.fx-(x+.5))<7&&Math.abs(q.fy-(y+.5))<7))return false;
+    // Reserve a neutral buffer around the entire starting patch.
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
     return true;
   };
   let pos=null;
@@ -231,10 +237,10 @@ function respawn(r){
   r.active=!!pos;
   if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
 }
-return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,respawn};
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn};
 }
 // END SHARED PAPIO ENGINE
-const {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,respawn}=createPapioEngine(()=>({owner,trail,racers,stage,chosen,running}),{die,rebuildLand,steering});
+const {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn}=createPapioEngine(()=>({owner,trail,racers,stage,chosen,running}),{die,rebuildLand,steering});
 function reset(play){
   stage=1;peak=peakCells=0;startStage(play);
 }
@@ -275,7 +281,7 @@ function die(r,reason){
     $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
     $('#faces').hidden=false;$('#public-arena').hidden=!!window.__boredWeekly;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
   }
-  respawn(r);
+  retire(r);r.respawnDelay=15;
 }
 function steering(){
   let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
@@ -286,7 +292,10 @@ function tick(){
   stepPlayer(racers[0]);if(!running)return;recordPeak();
   if(countOwner(ME)===PAPER){completeStage();return;}
   for(const r of racers.slice(1)){stepBot(r);if(!running)return}
-  for(const r of racers){if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}}
+  for(const r of racers){
+    if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}
+    if(!r.active&&r.bot&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
+  }
   updateHud();
 }
 function frame(now){
@@ -345,6 +354,20 @@ function trailVisibleAt(r,t){
   const [x,y]=r.inkPoints[0],dx=r.fx-r.px,dy=r.fy-r.py;
   return ((r.px+dx*t-x)*dx+(r.py+dy*t-y)*dy)>=-1e-8;
 }
+function visibleTrailEnd(r,t){
+  const last=r.inkPoints.length-1;
+  if(t>=1)return Math.max(0,last-1);
+  const first=Math.max(1,Math.min(last,r.renderStart??last));
+  const dx=r.fx-r.px,dy=r.fy-r.py,len2=dx*dx+dy*dy;
+  let end=first-1;
+  if(len2<1e-8)return end;
+  for(let i=first;i<last;i++){
+    const [x,y]=r.inkPoints[i];
+    if(((x-r.px)*dx+(y-r.py)*dy)/len2>t+1e-8)break;
+    end=i;
+  }
+  return end;
+}
 function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
@@ -353,10 +376,12 @@ function draw(t){
   const zoom=Math.max(1.15,Math.min(4,Math.min(w,h)/(22*CELL)));
   const focus=arenaMode?racers.find(r=>r.id===arenaSelf&&r.active):racers[0];
   if(focus){const me=headAt(focus,t);camera.x=me.x;camera.y=me.y;}
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
   ctx.fillStyle='#f6f2e7';ctx.fillRect(0,0,W*CELL,H*CELL);
   ctx.strokeStyle='#b7b1a2';ctx.lineWidth=2;ctx.strokeRect(0,0,W*CELL,H*CELL);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,W*CELL,H*CELL);ctx.clip();
   ctx.fillStyle='#dcd6c8';
   for(let y=Math.max(0,Math.floor((camera.y-h/zoom/2)/30)*30);y<H*CELL&&y<camera.y+h/zoom/2;y+=30)
     for(let x=Math.max(0,Math.floor((camera.x-w/zoom/2)/30)*30);x<W*CELL&&x<camera.x+w/zoom/2;x+=30){
@@ -366,9 +391,13 @@ function draw(t){
     if(!r.active||!r.line.length||!trailVisibleAt(r,t))continue;
     const head=headAt(r,t);
     ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
-    for(let i=1;i<r.inkPoints.length-1;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
+    // A network frame can contain multiple future points. Do not draw past
+    // the interpolated head and then double back toward it.
+    const end=visibleTrailEnd(r,t);
+    for(let i=1;i<=end;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
     ctx.lineTo(head.x,head.y);ctx.strokeStyle=INK[r.id];ctx.lineWidth=CELL*.72;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
   }
+  ctx.restore();
   for(const r of racers){
     const face=avatars.get(r.id);if(!face)continue;
     face.style.display=r.active?'':'none';

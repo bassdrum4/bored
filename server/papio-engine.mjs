@@ -125,12 +125,18 @@ function stepBot(r){
   r.angle=Math.atan2(DY[r.dir],DX[r.dir]);
   travel(r,r.fx+DX[r.dir],r.fy+DY[r.dir]);
 }
+function retire(r){
+  const {owner}=state();clearLine(r);r.active=false;
+  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  rebuildLand();
+}
 function respawn(r){
   const {owner,trail,racers}=state();
-  clearLine(r);for(let i=0;i<PAPER;i++)if(owner[i]===r.id)owner[i]=0;
+  if(r.active)retire(r);
   const free=(x,y)=>{
-    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.x-x)<5&&Math.abs(q.y-y)<5))return false;
-    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    if(racers.some(q=>q!==r&&q.active&&Math.abs(q.fx-(x+.5))<7&&Math.abs(q.fy-(y+.5))<7))return false;
+    // Reserve a neutral buffer around the entire starting patch.
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
     return true;
   };
   let pos=null;
@@ -139,5 +145,5 @@ function respawn(r){
   r.active=!!pos;
   if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
 }
-return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,respawn};
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn};
 }

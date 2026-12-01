@@ -55,6 +55,9 @@ function receiveFrame(data){
   }
   for(const {r,start,length} of updates){
     if(start>r.inkPoints.length||k+length*3>bytes.length)throw Error('Arena trail out of sync');
+    r.renderStart=start;
+    // A replaced trail is a new lifecycle, not a continuation of an old path.
+    if(start===0&&r.inkPoints.length&&length){const p=bytes[k]|bytes[k+1]<<8|bytes[k+2]<<16;const x=(p&2047)/16,y=(p>>11)/16;if(Math.hypot(x-r.px,y-r.py)>3){r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle}}
     r.inkPoints.length=start;
     for(let j=0;j<length;j++){const p=bytes[k]|bytes[k+1]<<8|bytes[k+2]<<16;k+=3;r.inkPoints.push([(p&2047)/16,(p>>11)/16])}
     r.line=r.inkPoints.length?[1]:[];
