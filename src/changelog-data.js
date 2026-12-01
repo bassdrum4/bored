@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1249,
+  "count": 1251,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -11,6 +11,8 @@ export const CHANGELOG_META = {
 export const CHANGELOG = [
   {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"2b67ea20","date":"2026-11-30","author":"Daniel Lowe","subject":"Increase collectible badge size to match player names","pr":455},
+  {"sha":"afaca6db","date":"2026-11-30","author":"Daniel Lowe","subject":"Add optimized public Pap.io arena on existing Render server","pr":454},
   {"sha":"5572d92e","date":"2026-11-30","author":"Daniel Lowe","subject":"Add collectible badges and selectable player cosmetics","pr":453},
   {"sha":"42cc4825","date":"2026-11-30","author":"Daniel Lowe","subject":"Keep animated Bo in flow beside the name","pr":452},
   {"sha":"87e75039","date":"2026-11-30","author":"Daniel Lowe","subject":"Smooth Pap.io turning and trail rendering","pr":451},
