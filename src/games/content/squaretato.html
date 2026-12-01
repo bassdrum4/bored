@@ -49,17 +49,17 @@ const price=(base,w)=>Math.max(1,Math.floor(base*(1+.1*w)+w));
 const tierRoll=(w,luck)=>{let r=Math.random(),boost=Math.max(0,1+luck/100);return w>=8&&r<Math.min(.08,(w-7)*.0023*boost)?4:w>=4&&r<Math.min(.25,(w-3)*.02*boost)?3:w>=2&&r<Math.min(.60,(w-1)*.06*boost)?2:1};
 // All percentage-based stats are additive; flat stats retain their actual game units.
 const STAT_PERCENT=new Set(['steal','damage','attack','crit','dodge','speed']);
-const STAT_CHANCE=new Set(['steal','crit','dodge']);
 const STAT_UNITS={hp:'HP',regen:'regen points',melee:'melee damage',ranged:'ranged damage',element:'elemental damage',range:'range units',armor:'armor points',luck:'luck points',harvest:'harvesting points',engineering:'engineering points'};
 const statName=k=>STAT[k].replace(/ %$/,'');
-const statDelta=(k,v)=>{const signed=(v>0?'+':'')+v;return STAT_PERCENT.has(k)?signed+' percentage points '+statName(k):signed+' '+STAT_UNITS[k]};
+const statDelta=(k,v)=>{const signed=(v>0?'+':'')+v;return STAT_PERCENT.has(k)?statName(k)+' '+signed+' percentage points':signed+' '+STAT_UNITS[k]};
 const statValue=(k,v)=>{const n=Math.round(v*10)/10;return STAT_PERCENT.has(k)?n+'%':k==='hp'?n+' HP':k==='range'?n+' units':String(n)};
 const statText=s=>Object.entries(s).map(([k,v])=>statDelta(k,v)).join(' · ');
 function crateDetails(x){
  const n=el('div','crate-details'),before=getStats(run),after=getStats({...run,items:[...run.items,x.id]});
  for(const [k,v] of Object.entries(x.stats)){
-  const line=el('div','crate-stat');append(line,el('strong',v<0?'red':'green',statDelta(k,v)),el('small','muted',statName(k)+': '+statValue(k,before[k])+' → '+statValue(k,after[k])));
+  const line=el('div','crate-stat');append(line,el('strong',v<0?'red':'green',statDelta(k,v)),el('small','muted',statName(k)+' stat: '+statValue(k,before[k])+' → '+statValue(k,after[k])));
   if(k==='regen'){const a=regeneration(before[k]),b=regeneration(after[k]);line.append(el('small','muted','Actual healing: '+a.toFixed(2)+' → '+b.toFixed(2)+' HP/sec'))}
+  if(k==='crit'||k==='dodge'||k==='steal'){const chance=n=>k==='crit'?clamp(n+3,0,100):k==='dodge'?clamp(n,0,run.cid===18?90:60):clamp(n,0,100);line.append(el('small','muted','Effective chance: '+chance(before[k])+'% → '+chance(after[k])+'%'+(k==='steal'?' per eligible hit':'')))}
   n.append(line);
  }
  if(x.effect)n.append(append(el('div','crate-stat'),el('strong','gold','Special effect'),el('p','',effectText[x.effect]+(effectLimit[x.effect]?' ('+effectLimit[x.effect]+')':''))));
