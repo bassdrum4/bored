@@ -1,11 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="384" height="240" viewBox="0 0 384 240" role="img" aria-label="Ink Claim: a player drawing a curved trail between territories">
-<defs><pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".55" fill="#dcd6c8"/></pattern></defs>
+<defs><pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".55" fill="#dcd6c8"/></pattern><g id="frame">
+    <rect style="fill:var(--ink,#191713)" x="5" y="5" width="40" height="40"/>
+    <rect style="fill:#fffdf7;stroke:var(--ink,#191713);stroke-width:2" x="2" y="2" width="40" height="40"/>
+    <rect style="fill:var(--red,#b3261e)" x="33" y="33" width="6" height="6"/>
+  </g><symbol id="bored" viewBox="0 0 48 48">
+    <use href="#frame"/>
+    <rect style="fill:#fffdf7;stroke:var(--ink,#191713);stroke-width:1.5" x="9" y="15" width="10" height="8"/><rect style="fill:var(--ink,#191713)" x="9" y="15" width="10" height="4"/><rect style="fill:var(--ink,#191713)" x="9" y="20" width="3" height="3"/>
+    <rect style="fill:#fffdf7;stroke:var(--ink,#191713);stroke-width:1.5" x="25" y="15" width="10" height="8"/><rect style="fill:var(--ink,#191713)" x="25" y="15" width="10" height="4"/><rect style="fill:var(--ink,#191713)" x="25" y="20" width="3" height="3"/>
+    <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M15 32h14"/>
+  </symbol><symbol id="pleased" viewBox="0 0 48 48">
+    <use href="#frame"/>
+    <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M9 23l5-6 5 6M25 23l5-6 5 6M15 30l3 4h8l3-4"/>
+  </symbol></defs>
 <rect width="384" height="240" fill="#f6f2e7"/><rect width="384" height="240" fill="url(#dots)"/>
 <path d="M-10 90H52Q65 90 65 105V120Q65 130 80 130H105Q116 130 116 143V186Q116 198 102 198H70Q57 198 57 211V250H-10Z" fill="#e5a27d"/>
 <path d="M249 -10V50Q249 62 263 62H298Q310 62 310 74V100Q310 113 324 113H400V-10Z" fill="#8db7a3"/>
 <path d="M270 250V212Q270 198 285 198H314Q328 198 328 182V157Q328 143 342 143H400V250Z" fill="#a1a9d2"/>
 <path d="M93 146C111 143 126 135 139 118S170 82 195 87C211 90 218 105 192 120" stroke="#a75036" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<g transform="translate(192 120) rotate(150)"><ellipse rx="7" ry="5.8" fill="#a75036"/><circle cx="2.6" cy="-2" r="1.4" fill="#fff7e7"/><circle cx="2.6" cy="2" r="1.4" fill="#fff7e7"/></g>
-<path d="M300 71C287 90 267 103 262 128" stroke="#477b64" stroke-width="6" stroke-linecap="round" fill="none"/><g transform="translate(262 128) rotate(100)"><ellipse rx="6.4" ry="5.3" fill="#477b64"/><circle cx="2" cy="-1.8" r="1.2" fill="#fff7e7"/><circle cx="2" cy="1.8" r="1.2" fill="#fff7e7"/></g>
+<use href="#bored" x="182" y="110" width="20" height="20" style="--red:#a75036"/>
+<path d="M300 71C287 90 267 103 262 128" stroke="#477b64" stroke-width="6" stroke-linecap="round" fill="none"/><use href="#pleased" x="252" y="118" width="20" height="20" style="--red:#477b64"/>
 <g font-family="system-ui,sans-serif"><text x="16" y="35" font-size="29" font-weight="800" fill="#994b32">8.4%</text><text x="17" y="49" font-size="9" font-weight="600" fill="#56564e">Best 12.1%</text><g font-size="9" font-weight="600" fill="#393b35"><circle cx="324" cy="17" r="3.5" fill="#a75036"/><text x="332" y="20">You 8.4%</text><circle cx="324" cy="30" r="3.5" fill="#477b64"/><text x="332" y="33">Fern 6.1%</text></g></g>
 </svg>
