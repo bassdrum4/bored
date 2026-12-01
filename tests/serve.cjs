@@ -15,6 +15,7 @@ const TYPES = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8'
 };

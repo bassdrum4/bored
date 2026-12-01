@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Game Boy</title>
+<meta name="description" content="Play your own Game Boy cartridges. Bring a .gb or .gbc file; it stays in this browser and is never uploaded.">
+<style>
+  :root {
+    --bg: #f5f2ea;
+    --paper: #fffdf7;
+    --ink: #191713;
+    --muted: #6b6558;
+    --hair: #d8d2c4;
+    --shell: #2b2a26;
+    --accent: #4d5c47;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.45 var(--mono);
+    display: flex;
+    justify-content: center;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+  #app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 400px;
+    min-height: 100vh;
+    padding: 14px 16px 16px;
+    gap: 16px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--hair);
+  }
+  h1 {
+    font: 600 12px/1 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  #hud { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+  #hud b { font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  button {
+    font: 12px/1 var(--mono);
+    color: inherit;
+    background: none;
+    border: 1px solid var(--hair);
+    border-radius: 3px;
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { border-color: var(--ink); outline: none; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  button.primary:hover { background: #2e2b25; }
+
+  /* Insert a cartridge */
+  #insert { display: flex; flex-direction: column; gap: 14px; }
+  #drop {
+    background: var(--paper);
+    border: 1px dashed var(--hair);
+    border-radius: 4px;
+    padding: 24px 18px 20px;
+    text-align: center;
+  }
+  #drop.over { border-color: var(--ink); border-style: solid; }
+  #drop .big { font: 600 17px/1.25 Georgia, 'Times New Roman', serif; letter-spacing: .01em; }
+  #drop .note { margin: 8px auto 14px; max-width: 280px; font-size: 12px; color: var(--muted); }
+  #drop .note b { color: var(--ink); font-weight: 400; }
+  #drop .fine { margin-top: 12px; font-size: 10.5px; color: var(--muted); }
+  #msg { min-height: 17px; font-size: 11.5px; color: var(--ink); text-align: center; }
+  #msg:empty { min-height: 0; }
+
+  #shelf { display: flex; flex-direction: column; }
+  .shelf-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 2px 0 6px;
+    font-size: 10.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  #roms { list-style: none; border-top: 1px solid var(--hair); }
+  .rom { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+  .rom button.play {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    min-width: 0;
+  }
+  .rom button.play:hover .name { text-decoration: underline; }
+  .rom .name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+  .rom .meta { font-size: 10.5px; color: var(--muted); }
+  .rom button.remove { border: 0; padding: 4px 2px; font-size: 11px; color: var(--muted); }
+  .rom button.remove:hover { color: var(--ink); text-decoration: underline; }
+
+  /* Player */
+  #play { display: flex; flex-direction: column; gap: 12px; }
+  #bezel {
+    position: relative;
+    background: var(--shell);
+    border: 1px solid var(--ink);
+    border-radius: 4px;
+    padding: 10px;
+  }
+  #lcd {
+    display: block;
+    width: 100%;
+    aspect-ratio: 10 / 9;
+    background: #0f120e;
+    border-radius: 2px;
+    image-rendering: pixelated;
+    outline: none;
+  }
+  #paused {
+    position: absolute;
+    left: 18px;
+    bottom: 18px;
+    padding: 3px 6px;
+    border-radius: 2px;
+    background: rgba(25, 23, 19, .72);
+    color: var(--bg);
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  #now { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #title {
+    flex: 1;
+    min-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    letter-spacing: .06em;
+  }
+  #tools { display: flex; gap: 5px; flex-wrap: wrap; }
+  #tools button { padding: 6px 8px; font-size: 10.5px; }
+
+  #pad {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  @media (hover: none), (pointer: coarse) { #pad { display: flex; } }
+  #dpad { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 3px; }
+  #dpad button { padding: 0; border-radius: 2px; font-size: 10px; color: var(--muted); }
+  #dpad button[data-key="up"] { grid-area: 1 / 2; }
+  #dpad button[data-key="left"] { grid-area: 2 / 1; }
+  #dpad button[data-key="right"] { grid-area: 2 / 3; }
+  #dpad button[data-key="down"] { grid-area: 3 / 2; }
+  #face { display: flex; gap: 8px; }
+  #face button { width: 44px; height: 44px; border-radius: 3px; }
+  #startsel { display: flex; flex-direction: column; gap: 6px; }
+  #startsel button { padding: 5px 8px; font-size: 9.5px; color: var(--muted); letter-spacing: .06em; }
+  #pad button.held { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .hint { font-size: 10.5px; color: var(--muted); text-align: center; }
+  footer { font-size: 10.5px; line-height: 1.5; color: var(--muted); text-align: center; border-top: 1px solid var(--hair); padding-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Game Boy</h1>
+    <div id="hud"><span>cartridges <b id="count">0</b></span></div>
+  </header>
+
+  <main>
+    <section id="insert" aria-labelledby="insert-title">
+      <div id="drop">
+        <p class="big" id="insert-title">Insert a cartridge</p>
+        <p class="note">Drop a <b>.gb</b> or <b>.gbc</b> file, or choose one. It is saved in this browser and never uploaded.</p>
+        <button class="primary" id="choose" type="button">choose file</button>
+        <input id="file" type="file" accept=".gb,.gbc,application/octet-stream" hidden>
+        <p class="fine">No games or ROMs are included or hosted here.</p>
+      </div>
+      <p id="msg" role="status"></p>
+      <div id="shelf">
+        <div class="shelf-head"><span>On this shelf</span><span>stays on this device</span></div>
+        <ul id="roms"></ul>
+      </div>
+    </section>
+
+    <section id="play" hidden>
+      <div id="bezel">
+        <canvas id="lcd" width="160" height="144" tabindex="0" aria-label="Game Boy screen" role="img"></canvas>
+        <p id="paused" hidden>paused</p>
+      </div>
+      <div id="now">
+        <b id="title">Cartridge</b>
+        <div id="tools">
+          <button type="button" data-act="pause">pause</button>
+          <button type="button" data-act="mute">sound on</button>
+          <button type="button" data-act="reset">reset</button>
+          <button type="button" data-act="eject">eject</button>
+        </div>
+      </div>
+      <div id="pad" aria-label="On-screen controls">
+        <div id="dpad">
+          <button type="button" data-key="up" aria-label="Up">&#9650;</button>
+          <button type="button" data-key="left" aria-label="Left">&#9664;</button>
+          <button type="button" data-key="right" aria-label="Right">&#9654;</button>
+          <button type="button" data-key="down" aria-label="Down">&#9660;</button>
+        </div>
+        <div id="startsel">
+          <button type="button" data-key="select">select</button>
+          <button type="button" data-key="start">start</button>
+        </div>
+        <div id="face">
+          <button type="button" data-key="b" aria-label="B">B</button>
+          <button type="button" data-key="a" aria-label="A">A</button>
+        </div>
+      </div>
+      <p class="hint">Arrows move &middot; X = A &middot; Z = B &middot; Enter = start &middot; Shift = select</p>
+    </section>
+  </main>
+
+  <footer>Nothing you load leaves this browser. Emulation by binjgb (MIT).</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── Where things live ──────────────────────────────────────────────────────
+  // The hub opens every game as a srcdoc frame, so relative URLs resolve from
+  // the arcade root. Opened on its own, the document sits in games/content/.
+  const direct = /\/games\/content\/[^/]+\.html(?:[?#]|$)/.test(document.baseURI);
+  const EMU_BASE = new URL(direct ? '../emu/' : 'games/emu/', document.baseURI).href;
+
+  const DB_NAME = 'bored.gameboy';
+  const ROMS = 'roms';
+  const DATA = 'data';
+  const SAVES = 'saves';
+  const AUDIO_FRAMES = 4096;
+  const CPU_TICKS = 4194304;
+  const MAX_STEP = 5 / 60;
+  const MIN_ROM = 32 * 1024;
+  const MAX_ROM = 8 * 1024 * 1024;
+  const PALETTE = 79;
+
+  const $ = selector => document.querySelector(selector);
+  const ui = {
+    insert: $('#insert'), play: $('#play'), drop: $('#drop'), file: $('#file'),
+    choose: $('#choose'), msg: $('#msg'), shelf: $('#shelf'), list: $('#roms'),
+    count: $('#count'), title: $('#title'), lcd: $('#lcd'), paused: $('#paused'),
+    tools: $('#tools'), pad: $('#pad')
+  };
+
+  let machine = null;
+  let corePromise = null;
+  let storageOk = true;
+  let roms = [];          // metadata rows from the shelf
+  let sessionRoms = [];   // cartridges kept in memory when storage is unavailable
+
+  /* ── Cartridge shelf (IndexedDB, this browser only) ─────────────────────── */
+
+  let dbPromise = null;
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      let request;
+      try { request = indexedDB.open(DB_NAME, 1); }
+      catch (error) { reject(error); return; }
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(ROMS)) db.createObjectStore(ROMS, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(SAVES)) db.createObjectStore(SAVES, { keyPath: 'id' });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }).catch(error => { dbPromise = null; throw error; });
+    return dbPromise;
+  }
+
+  async function store(name, mode, run) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      let value;
+      let tx;
+      try { tx = db.transaction(name, mode); }
+      catch (error) { reject(error); return; }
+      tx.oncomplete = () => resolve(value);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      try {
+        const request = run(tx.objectStore(name));
+        if (request) request.onsuccess = () => { value = request.result; };
+      } catch (error) {
+        reject(error);
+        try { tx.abort(); } catch (ignored) {}
+      }
+    });
+  }
+
+  const allRoms = () => store(ROMS, 'readonly', s => s.getAll());
+  const getRom = id => store(ROMS, 'readonly', s => s.get(id));
+  const putRom = row => store(ROMS, 'readwrite', s => s.put(row));
+  const dropRom = id => store(ROMS, 'readwrite', s => s.delete(id));
+  const getData = id => store(DATA, 'readonly', s => s.get(id));
+  const putData = (id, bytes) => store(DATA, 'readwrite', s => s.put({ id, bytes }));
+  const dropData = id => store(DATA, 'readwrite', s => s.delete(id));
+  const getSave = id => store(SAVES, 'readonly', s => s.get(id));
+  const putSave = (id, bytes) => store(SAVES, 'readwrite', s => s.put({ id, bytes, at: Date.now() }));
+  const dropSave = id => store(SAVES, 'readwrite', s => s.delete(id));
+
+  /* ── Small helpers ──────────────────────────────────────────────────────── */
+
+  function say(text) {
+    ui.msg.textContent = text || '';
+  }
+
+  function sizeLabel(bytes) {
+    if (bytes >= 1024 * 1024) {
+      const mb = bytes / (1024 * 1024);
+      return (Number.isInteger(mb) ? mb : mb.toFixed(1)) + ' MB';
+    }
+    return Math.round(bytes / 1024) + ' KB';
+  }
+
+  function cartridgeId(file, bytes) {
+    let hash = 2166136261;
+    const key = file.name + '|' + bytes + '|' + (file.lastModified || 0);
+    for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(36);
+  }
+
+  // The cartridge header names the game, which is friendlier than a file name.
+  function readHeader(buffer) {
+    if (buffer.byteLength < 0x150) return null;
+    const head = new Uint8Array(buffer, 0, 0x150);
+    let title = '';
+    for (let i = 0x134; i < 0x144; i++) {
+      const code = head[i];
+      title += code >= 0x20 && code < 0x7f ? String.fromCharCode(code) : ' ';
+    }
+    title = title.replace(/\s+/g, ' ').trim();
+    const color = head[0x143] === 0x80 || head[0x143] === 0xc0;
+    return { title: title || '', color };
+  }
+
+  /* ── The shelf ──────────────────────────────────────────────────────────── */
+
+  async function refresh() {
+    try {
+      roms = await allRoms();
+      storageOk = true;
+    } catch (error) {
+      roms = sessionRoms.slice();
+      storageOk = false;
+    }
+    roms.sort((a, b) => b.added - a.added);
+    ui.count.textContent = String(roms.length);
+    ui.shelf.hidden = roms.length === 0;
+    ui.list.replaceChildren.apply(ui.list, roms.map(row));
+    if (!storageOk && roms.length) {
+      say('This browser is not keeping files between visits; cartridges last until you close the tab.');
+    }
+  }
+
+  function row(record) {
+    const item = document.createElement('li');
+    item.className = 'rom';
+
+    const playButton = document.createElement('button');
+    playButton.type = 'button';
+    playButton.className = 'play';
+    playButton.dataset.play = record.id;
+    playButton.setAttribute('aria-label', 'Play ' + record.title);
+
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = record.title;
+
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = (record.color ? 'Game Boy Color' : 'Game Boy') + ' \u00b7 ' + sizeLabel(record.size);
+
+    playButton.append(name, meta);
+
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'remove';
+    removeButton.dataset.remove = record.id;
+    removeButton.textContent = 'remove';
+    removeButton.setAttribute('aria-label', 'Remove ' + record.title);
+
+    item.append(playButton, removeButton);
+    return item;
+  }
+
+  ui.list.addEventListener('click', event => {
+    const playButton = event.target.closest('[data-play]');
+    if (playButton) { play(playButton.dataset.play); return; }
+    const removeButton = event.target.closest('[data-remove]');
+    if (removeButton) forget(removeButton.dataset.remove);
+  });
+
+  async function importFile(file) {
+    if (!file) return;
+    if (file.size < MIN_ROM || file.size > MAX_ROM) {
+      say('That file is ' + sizeLabel(file.size) + '. Game Boy cartridges are 32 KB to 8 MB.');
+      return;
+    }
+    let bytes;
+    try { bytes = await file.arrayBuffer(); }
+    catch (error) { say('That file could not be read.'); return; }
+
+    const header = readHeader(bytes);
+    if (!header) { say('That file is not a Game Boy cartridge.'); return; }
+
+    const record = {
+      id: cartridgeId(file, bytes.byteLength),
+      title: header.title || file.name.replace(/\.[^.]+$/, '') || 'Untitled cartridge',
+      file: file.name,
+      size: bytes.byteLength,
+      added: Date.now(),
+      color: header.color
+    };
+
+    try {
+      const existing = await getRom(record.id);
+      if (existing) record.added = existing.added;
+      await putRom(record);
+      await putData(record.id, bytes);
+    } catch (error) {
+      storageOk = false;
+      const existing = sessionRoms.findIndex(item => item.id === record.id);
+      const inMemory = Object.assign({}, record, { bytes });
+      if (existing >= 0) sessionRoms[existing] = inMemory; else sessionRoms.unshift(inMemory);
+    }
+
+    say('');
+    await refresh();
+    play(record.id);
+  }
+
+  async function forget(id) {
+    if (machine && machine.romId === id) stopMachine();
+    sessionRoms = sessionRoms.filter(item => item.id !== id);
+    try { await dropRom(id); await dropData(id); await dropSave(id); }
+    catch (error) { storageOk = false; }
+    await refresh();
+  }
+
+  /* ── Starting and stopping a cartridge ──────────────────────────────────── */
+
+  function loadCore() {
+    if (corePromise) return corePromise;
+    corePromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = EMU_BASE + 'binjgb.js';
+      script.onload = () => {
+        if (typeof Binjgb !== 'function') { reject(new Error('The emulator did not start.')); return; }
+        Binjgb({ locateFile: name => EMU_BASE + name }).then(resolve, reject);
+      };
+      script.onerror = () => reject(new Error('The emulator could not be downloaded. Check the connection and try again.'));
+      document.head.appendChild(script);
+    }).catch(error => { corePromise = null; throw error; });
+    return corePromise;
+  }
+
+  async function play(id) {
+    let record = roms.find(item => item.id === id) || sessionRoms.find(item => item.id === id);
+    if (!record) { try { record = await getRom(id); } catch (error) {} }
+    if (!record) return;
+
+    let bytes = record.bytes || null;
+    if (!bytes) {
+      try { const stored = await getData(id); bytes = stored && stored.bytes; }
+      catch (error) {}
+    }
+    if (!bytes) { say('That cartridge is no longer on this shelf.'); await refresh(); return; }
+
+    stopMachine();
+    ui.insert.hidden = true;
+    ui.play.hidden = false;
+    ui.title.textContent = record.title;
+    say('');
+
+    try {
+      const module = await loadCore();
+      let save = null;
+      try { const stored = await getSave(id); save = stored && stored.bytes; } catch (error) {}
+      machine = new Machine(module, { id: record.id, title: record.title, bytes }, save);
+      ui.lcd.focus({ preventScroll: true });
+    } catch (error) {
+      stopMachine();
+      ui.play.hidden = true;
+      ui.insert.hidden = false;
+      say(error && error.message ? error.message : 'That cartridge did not start.');
+    }
+  }
+
+  function stopMachine() {
+    if (!machine) return;
+    const current = machine;
+    machine = null;
+    current.destroy();
+    ui.paused.hidden = true;
+    ui.title.textContent = 'Cartridge';
+    const mute = ui.tools.querySelector('[data-act="mute"]');
+    if (mute) mute.textContent = 'sound on';
+  }
+
+  async function eject() {
+    stopMachine();
+    ui.play.hidden = true;
+    ui.insert.hidden = false;
+    say('');
+    await refresh();
+  }
+
+  async function resetMachine() {
+    if (!machine) return;
+    const saved = machine.readSave();
+    const record = machine.record;
+    stopMachine();
+    try {
+      const module = await loadCore();
+      machine = new Machine(module, record, saved);
+      ui.title.textContent = record.title;
+      ui.lcd.focus({ preventScroll: true });
+    } catch (error) {
+      ui.play.hidden = true;
+      ui.insert.hidden = false;
+      say(error && error.message ? error.message : 'That cartridge did not start.');
+    }
+  }
+
+  /* ── Sound ──────────────────────────────────────────────────────────────── */
+
+  class Sound {
+    constructor() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) throw new Error('This browser cannot play sound.');
+      this.ctx = new Ctx();
+      this.gain = this.ctx.createGain();
+      this.gain.gain.value = 0.5;
+      this.gain.connect(this.ctx.destination);
+      this.startSec = 0;
+      this.ctx.resume().catch(() => {});
+    }
+    get sampleRate() { return this.ctx.sampleRate; }
+    attach(module, emulator) {
+      this.module = module;
+      this.ptr = module._get_audio_buffer_ptr(emulator);
+      this.size = module._get_audio_buffer_capacity(emulator);
+      this.startSec = 0;
+    }
+    // binjgb hands over unsigned 8-bit stereo frames; its own desktop front end
+    // turns them into floats the same way.
+    push() {
+      if (!this.module || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const latency = 0.1;
+      if (!this.startSec || this.startSec < now) this.startSec = now + latency;
+      if (this.startSec > now + 0.5) return;
+      const pcm = new Uint8Array(this.module.HEAP8.buffer, this.ptr, this.size);
+      const frames = this.size >> 1;
+      const buffer = this.ctx.createBuffer(2, frames, this.ctx.sampleRate);
+      const left = buffer.getChannelData(0);
+      const right = buffer.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        left[i] = pcm[2 * i] / 255;
+        right[i] = pcm[2 * i + 1] / 255;
+      }
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.gain);
+      source.start(this.startSec);
+      this.startSec += frames / this.ctx.sampleRate;
+    }
+    suspend() { if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {}); }
+    resume() { this.ctx.resume().catch(() => {}); this.startSec = 0; }
+    close() { try { this.ctx.close(); } catch (error) {} }
+  }
+
+  class Screen {
+    constructor(canvas, module, emulator) {
+      this.ctx = canvas.getContext('2d', { alpha: false });
+      this.image = this.ctx.createImageData(160, 144);
+      this.module = module;
+      this.ptr = module._get_frame_buffer_ptr(emulator);
+      this.size = module._get_frame_buffer_size(emulator);
+      this.dirty = true;
+    }
+    upload() {
+      const pixels = new Uint8Array(this.module.HEAP8.buffer, this.ptr, this.size);
+      this.image.data.set(pixels);
+      this.dirty = true;
+    }
+    render() {
+      if (!this.dirty) return;
+      this.ctx.putImageData(this.image, 0, 0);
+      this.dirty = false;
+    }
+  }
+
+  /* ── The machine ────────────────────────────────────────────────────────── */
+
+  class Machine {
+    constructor(module, record, save) {
+      this.module = module;
+      this.record = record;
+      this.romId = record.id;
+      this.sound = new Sound();
+      this.muted = false;
+      this.paused = false;
+      this.autoPaused = false;
+      this.raf = 0;
+      this.lastSec = 0;
+      this.leftover = 0;
+
+      const size = (record.bytes.byteLength + 0x7fff) & ~0x7fff;
+      this.romPtr = module._malloc(size);
+      if (!this.romPtr) {
+        this.sound.close();
+        throw new Error('Not enough memory for that cartridge.');
+      }
+      new Uint8Array(module.HEAP8.buffer, this.romPtr, size).fill(0).set(new Uint8Array(record.bytes));
+
+      this.e = module._emulator_new_simple(this.romPtr, size, this.sound.sampleRate, AUDIO_FRAMES, 2);
+      if (!this.e) {
+        module._free(this.romPtr);
+        this.sound.close();
+        throw new Error('That file could not be read as a Game Boy cartridge.');
+      }
+
+      this.sound.attach(module, this.e);
+      this.screen = new Screen(ui.lcd, module, this.e);
+      if (save && save.byteLength) this.loadSave(save);
+      module._emulator_set_builtin_palette(this.e, PALETTE);
+
+      this.saveTimer = setInterval(() => this.tickSave(), 2000);
+      this.onPageHide = () => { this.tickSave(); };
+      this.onBlur = () => { if (!this.paused) this.pause(true); };
+      this.onFocus = () => { if (this.autoPaused) this.resume(); };
+      this.onVisibility = () => { if (document.hidden) { if (!this.paused) this.pause(true); this.tickSave(); } };
+      addEventListener('pagehide', this.onPageHide);
+      addEventListener('blur', this.onBlur);
+      addEventListener('focus', this.onFocus);
+      document.addEventListener('visibilitychange', this.onVisibility);
+
+      this.startLoop();
+    }
+
+    get ticks() { return this.module._emulator_get_ticks_f64(this.e); }
+
+    startLoop() {
+      this.lastSec = 0;
+      this.leftover = 0;
+      this.raf = requestAnimationFrame(this.frame);
+    }
+
+    stopLoop() {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+
+    frame = ms => {
+      this.raf = requestAnimationFrame(this.frame);
+      const sec = ms / 1000;
+      const delta = Math.max(sec - (this.lastSec || sec), 0);
+      this.lastSec = sec;
+      const target = this.ticks + Math.min(delta, MAX_STEP) * CPU_TICKS - this.leftover;
+      this.runUntil(target);
+      this.leftover = (this.ticks - target) | 0;
+      this.screen.render();
+    };
+
+    runUntil(target) {
+      const NEW_FRAME = 1;
+      const AUDIO_FULL = 2;
+      const UNTIL_TICKS = 4;
+      for (;;) {
+        const event = this.module._emulator_run_until_f64(this.e, target);
+        if (event & NEW_FRAME) this.screen.upload();
+        if (event & AUDIO_FULL) this.sound.push();
+        if (event & UNTIL_TICKS) break;
+      }
+    }
+
+    pause(auto) {
+      if (this.paused) return;
+      this.paused = true;
+      this.autoPaused = !!auto;
+      this.stopLoop();
+      this.releaseAll();
+      this.sound.suspend();
+      this.tickSave();
+      ui.paused.hidden = false;
+      const pauseButton = ui.tools.querySelector('[data-act="pause"]');
+      if (pauseButton) pauseButton.textContent = 'resume';
+    }
+
+    resume() {
+      if (!this.paused) return;
+      this.paused = false;
+      this.autoPaused = false;
+      this.sound.resume();
+      this.startLoop();
+      ui.paused.hidden = true;
+      const pauseButton = ui.tools.querySelector('[data-act="pause"]');
+      if (pauseButton) pauseButton.textContent = 'pause';
+    }
+
+    toggle() { if (this.paused) this.resume(); else this.pause(false); }
+
+    setMuted(muted) {
+      this.muted = muted;
+      this.gainValue = muted ? 0 : 0.5;
+      this.sound.gain.gain.value = this.gainValue;
+    }
+
+    loadSave(save) {
+      const module = this.module;
+      const bytes = save instanceof Uint8Array ? save : new Uint8Array(save);
+      const fileData = module._ext_ram_file_data_new(this.e);
+      if (!fileData) return;
+      try {
+        const size = module._get_file_data_size(fileData);
+        if (size === bytes.byteLength) {
+          new Uint8Array(module.HEAP8.buffer, module._get_file_data_ptr(fileData), size).set(bytes);
+          module._emulator_read_ext_ram(this.e, fileData);
+        }
+      } finally {
+        module._file_data_delete(fileData);
+      }
+    }
+
+    readSave() {
+      const module = this.module;
+      const fileData = module._ext_ram_file_data_new(this.e);
+      if (!fileData) return null;
+      try {
+        const size = module._get_file_data_size(fileData);
+        if (!size) return null;
+        module._emulator_write_ext_ram(this.e, fileData);
+        return new Uint8Array(module.HEAP8.buffer, module._get_file_data_ptr(fileData), size).slice();
+      } finally {
+        module._file_data_delete(fileData);
+      }
+    }
+
+    // Cartridges with a battery mark their save RAM dirty; keep a copy in the
+    // shelf so the next visit continues from the same place.
+    tickSave() {
+      if (!this.e) return;
+      if (!this.module._emulator_was_ext_ram_updated(this.e)) return;
+      const bytes = this.readSave();
+      if (bytes && bytes.byteLength) putSave(this.romId, bytes).catch(() => { storageOk = false; });
+    }
+
+    releaseAll() {
+      for (const key of Object.keys(PRESS)) press(key, false);
+    }
+
+    destroy() {
+      if (this.dead) return;
+      this.dead = true;
+      this.stopLoop();
+      clearInterval(this.saveTimer);
+      removeEventListener('pagehide', this.onPageHide);
+      removeEventListener('blur', this.onBlur);
+      removeEventListener('focus', this.onFocus);
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      this.tickSave();
+      this.sound.close();
+      this.module._emulator_delete(this.e);
+      this.module._free(this.romPtr);
+      this.e = 0;
+    }
+  }
+
+  /* ── Controls ───────────────────────────────────────────────────────────── */
+
+  const KEYS = {
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+    KeyX: 'a', KeyZ: 'b', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select'
+  };
+  const PRESS = {
+    up: '_set_joyp_up', down: '_set_joyp_down', left: '_set_joyp_left', right: '_set_joyp_right',
+    a: '_set_joyp_A', b: '_set_joyp_B', start: '_set_joyp_start', select: '_set_joyp_select'
+  };
+
+  function press(key, down) {
+    if (!machine) return;
+    const method = PRESS[key];
+    if (method) machine.module[method](machine.e, down ? 1 : 0);
+  }
+
+  addEventListener('keydown', event => {
+    const key = KEYS[event.code];
+    if (!key || !machine) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    press(key, true);
+  });
+
+  addEventListener('keyup', event => {
+    const key = KEYS[event.code];
+    if (!key) return;
+    event.preventDefault();
+    press(key, false);
+  });
+
+  ui.tools.addEventListener('click', event => {
+    const button = event.target.closest('button[data-act]');
+    if (!button || !machine) return;
+    const act = button.dataset.act;
+    if (act === 'pause') machine.toggle();
+    if (act === 'reset') resetMachine();
+    if (act === 'mute') {
+      machine.setMuted(!machine.muted);
+      button.textContent = machine.muted ? 'sound off' : 'sound on';
+    }
+    if (act === 'eject') eject();
+  });
+
+  ui.pad.addEventListener('pointerdown', event => {
+    const button = event.target.closest('button[data-key]');
+    if (!button || !machine) return;
+    event.preventDefault();
+    try { button.setPointerCapture(event.pointerId); } catch (error) {}
+    button.classList.add('held');
+    press(button.dataset.key, true);
+  });
+
+  function releasePad() {
+    for (const button of ui.pad.querySelectorAll('button.held')) {
+      press(button.dataset.key, false);
+      button.classList.remove('held');
+    }
+  }
+  addEventListener('pointerup', releasePad);
+  addEventListener('pointercancel', releasePad);
+
+  /* ── Inserting a cartridge ──────────────────────────────────────────────── */
+
+  ui.choose.addEventListener('click', () => ui.file.click());
+  ui.file.addEventListener('change', () => {
+    const file = ui.file.files && ui.file.files[0];
+    ui.file.value = '';
+    importFile(file);
+  });
+
+  ['dragenter', 'dragover'].forEach(type => ui.drop.addEventListener(type, event => {
+    event.preventDefault();
+    ui.drop.classList.add('over');
+  }));
+  ['dragleave', 'dragend'].forEach(type => ui.drop.addEventListener(type, () => ui.drop.classList.remove('over')));
+  ui.drop.addEventListener('drop', event => {
+    event.preventDefault();
+    ui.drop.classList.remove('over');
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) importFile(file);
+  });
+  addEventListener('dragover', event => event.preventDefault());
+  addEventListener('drop', event => event.preventDefault());
+
+  /* ── Boot ───────────────────────────────────────────────────────────────── */
+
+  window.__boredSnapshot = () => ({
+    slug: 'gameboy',
+    cartridges: roms.length,
+    playing: machine && !machine.paused ? 1 : 0
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
