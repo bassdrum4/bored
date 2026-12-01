@@ -629,6 +629,9 @@ canvas.dim{opacity:.4}
     }
   }
 
+
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!(state === "running")) return false; togglePause(); return true; };
   function gameOver() {
     state = "over";
     turns = [];

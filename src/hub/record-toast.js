@@ -16,11 +16,11 @@ export function showHuntToast(hunt){
   if(document.hidden||!hunt||typeof hunt.id!=='string'||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||!CLUES[hunt.clue])return;
   displayToast('hunt:'+hunt.id,'Scavenger Hunt','Discovery',hunt.handle,'found Clue '+CLUES[hunt.clue]);
 }
-export function showMentionToast(mention){
+export function showMentionToast(mention,onReply){
   if(!mention||typeof mention.id!=='string'||!Number.isFinite(mention.at)||Math.abs(Date.now()-mention.at)>20000||typeof mention.handle!=='string'||!mention.handle||typeof mention.text!=='string')return;
-  displayToast('chat:'+mention.id,'Chat',mention.kind==='reply'?'Replied to you':'Mentioned you',mention.handle,mention.text);
+  displayToast('chat:'+mention.id,'Chat',mention.kind==='reply'?'Replied to you':'Mentioned you',mention.handle,mention.text,onReply);
 }
-function displayToast(id,category,title,handle,message){
+function displayToast(id,category,title,handle,message,onReply){
   if(seen.has(id))return;
   seen.add(id);
   if(seen.size>100)seen.delete(seen.values().next().value);
@@ -49,6 +49,7 @@ function displayToast(id,category,title,handle,message){
   const dismiss=()=>{clearTimeout(timer);toast.remove();if(!stack.childElementCount){stack.remove();stack=null;}};
   const timer=setTimeout(dismiss,5000);
   close.addEventListener('click',dismiss,{once:true});
+  if(typeof onReply==='function'){const reply=document.createElement('button');reply.type='button';reply.textContent='Reply';reply.addEventListener('click',()=>{dismiss();onReply();},{once:true});actions.prepend(reply);}
   stack.append(toast);
 }
 function place() {

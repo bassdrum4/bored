@@ -1,4 +1,5 @@
 import './hub/dialogs.js';
+import { isChatShortcut } from './hub/chat-shortcut.js';
 import { gameZeroHTML } from './hub/game-zero.js';
 import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
 import {
@@ -275,6 +276,14 @@ window.addEventListener('bored:together-telemetry', event => analytics.track(eve
 const enjoyment = createEnjoymentUI({ analytics });
 createGameFinder({ openGame, track: (kind, details) => analytics.track(kind, details) });
 gameFrame.addEventListener('load', () => {
+  if (activeSlug && EXTERNS[activeSlug]) {
+    // Same-origin external games (such as F-14) do not use the injected document bridge.
+    try { gameFrame.contentWindow.addEventListener('keydown', event => {
+      if (!isChatShortcut(event)) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!event.repeat) window.dispatchEvent(new Event('bored:chat-toggle'));
+    }, true); } catch {} // Cross-origin embeds retain the game-menu action.
+  }
   if (activeSlug && !SANDBOXED_GAMES.includes(activeSlug)) analytics.ready(!!EXTERNS[activeSlug]);
   if (activeSlug && EXTERNS[activeSlug] && documentLoaderToken !== null) finishDocumentLoader(documentLoaderToken);
 });
@@ -472,7 +481,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       if (SAVE_GAMES[slug] && !multiplayer) { activeSaves = createSavesBridge({ frame: gameFrame, game: slug }); html = activeSaves.document(html); }
       // Public tracks: the game asks the hub for the list and for a post, so no account or token enters the page.
       if ((slug === 'trackbound' || slug === 'wallbound') && !multiplayer) { activeTracks = createTracksBridge({ frame: gameFrame, game: slug }); html = activeTracks.document(html); }
-      let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:close"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
+      let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};if((' + isChatShortcut.toString() + ')(e)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:chat-toggle"},"*");return}' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:close"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
       gameFrame.removeAttribute('src');
       // The resume helper runs before the game's own script, so a game can offer a
       // saved position while it wires itself up.
@@ -1213,6 +1222,12 @@ function onFullscreenChange() {
 addEventListener('fullscreenchange', onFullscreenChange);
 addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+// Use only explicit, opt-in pause hooks. Never freeze timers or synthesize game keys.
+window.addEventListener('bored:chat-open', event => {
+  if (!event.detail || !activeSlug || activeTogether || EXTERNS[activeSlug] || SANDBOXED_GAMES.includes(activeSlug)) return;
+  try { gameFrame.contentWindow?.__boredPauseForChat?.(); } catch {}
+});
+
 const f14Bridge = createF14Bridge(gameFrame, () => activeSlug === 'f-14');
 addEventListener('message', event => {
   void f14Bridge(event);
@@ -1226,6 +1241,11 @@ addEventListener('message', event => {
   }
   // The game that just closed may still send its parting save; that bridge checks its own frame and channel.
   if (closingSaves) closingSaves.message(event);
+  if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:chat-toggle' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) {
+    closeMenu();
+    window.dispatchEvent(new Event('bored:chat-toggle'));
+    return;
+  }
   if (!activeSlug || EXTERNS[activeSlug] || event.source !== gameFrame.contentWindow) return;
   if (activeTogether) activeTogether.message(event);
   if (activeSaves) activeSaves.message(event);

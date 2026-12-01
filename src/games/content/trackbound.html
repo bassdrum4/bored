@@ -5339,6 +5339,9 @@ function togglePause() {
   setScreens();
 }
 
+
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!(mode === "race" && race.state !== "finished" && !paused)) return false; togglePause(); return true; };
 /* ── input ────────────────────────────────────────────────────────────────── */
 const DRIVE_KEYS = { arrowup: 'gas', w: 'gas', arrowdown: 'brake', s: 'brake',
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };

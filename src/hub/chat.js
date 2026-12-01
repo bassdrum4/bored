@@ -1,5 +1,6 @@
 import './dialogs.js';
 import {showMentionToast} from './record-toast.js';
+import {isChatShortcut} from './chat-shortcut.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
@@ -11,19 +12,30 @@ if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?
 function mount(){
   let opened=false,controller=null,cursor='',mode='sse',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
-  let hoursClosed=false,hoursTimer=null;
+  let hoursClosed=false,hoursTimer=null,focusRequested=false;
+  const gameButton=$('game-chat-toggle'),menuToggle=$('menu-toggle'),frame=$('frame'),home=panel.parentElement;
+  function placePanel(){
+    const full=document.fullscreenElement||document.webkitFullscreenElement;
+    const parent=full&&full!==frame?full:home;
+    if(panel.parentElement!==parent)parent.append(panel);
+  }
+  document.addEventListener('fullscreenchange',placePanel);
+  document.addEventListener('webkitfullscreenchange',placePanel);
   function paintMention(unread){
     const report=Boolean(latestReport&&latestReport!==seenReport);
-    button.classList.toggle('has-mention',!hoursClosed&&(unread||report));
+    const hasUnread=!hoursClosed&&(unread||report);
+    for(const el of [button,gameButton,menuToggle])el?.classList.toggle('has-mention',hasUnread);
     const label=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':'Chat';
     button.setAttribute('aria-label',label);
+    gameButton?.setAttribute('aria-label',label);
   }
   function syncHours(){
     clearTimeout(hoursTimer);
     hoursClosed=chatClosed();
     button.hidden=false;button.disabled=hoursClosed;
-    button.title=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:'Chat';
-    if(hoursClosed&&opened)setOpen(false);
+    button.title=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:'Chat (Ctrl+B)';
+    if(gameButton){gameButton.hidden=false;gameButton.disabled=hoursClosed;gameButton.title=button.title;}
+    if(hoursClosed&&opened)setOpen(false,{focus:false});
     paintMention(latestMention!==seenMention);
     hoursTimer=setTimeout(syncHours,chatHoursChangeIn());
   }
@@ -49,7 +61,7 @@ function mount(){
     syncMentionAccount();
     if(!mentionAccount||e.detail?.account!==mentionAccount||typeof e.detail.mention!=='string')return;
     const {mention,detail}=e.detail;
-    if(mention!==latestMention&&mention!==seenMention&&detail?.id===mention)showMentionToast(detail);
+    if(!opened&&!chatClosed()&&mention!==latestMention&&mention!==seenMention&&detail?.id===mention)showMentionToast(detail,()=>{if(mentionAccount===e.detail.account)openFromMention(detail);});
     latestMention=mention;
     if(opened)clearMention();else paintMention(latestMention!==seenMention);
   });
@@ -113,7 +125,7 @@ function mount(){
     body.append(document.createTextNode(text.slice(start)));
   }
   function notice(text){status.textContent=text;}
-  function updateForm(){input.disabled=send.disabled=!opened||!enabled||!hasIdentity()||posting;input.placeholder=hasIdentity()?'Say something…':'Sign in to send messages';}
+  function updateForm(){input.disabled=send.disabled=!opened||!enabled||!hasIdentity()||posting;input.placeholder=hasIdentity()?'Say something…':'Sign in to send messages';if(focusRequested&&!input.disabled){focusRequested=false;input.focus();}}
   async function token(){return hasIdentity()?(await freshSession())?.access_token:null;}
   async function post(body,signal){
     const r=await fetch(origin+'/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal});
@@ -201,8 +213,26 @@ function mount(){
       if(enabled)void connect();else notice('Chat is disabled.');
     }catch(e){if(opened&&g===generation){notice(e.message);renderAdmin();}}
   }
-  function setOpen(value){if(value&&chatClosed())return;opened=value;panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));if(!value){hideSuggestions();roster=[];}button.setAttribute('aria-expanded',String(value));if(value){clearMention();mode='sse';failures=0;void restart();}else{generation++;cancel();enabled=false;updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());button.focus();}}
-  button.hidden=false;button.addEventListener('click',()=>setOpen(!opened));close.addEventListener('click',()=>setOpen(false));
+  function setOpen(value,{focus=true}={}){
+    if(value&&chatClosed())return;
+    if(value===opened){if(value&&focus){focusRequested=true;updateForm();}return;}
+    opened=value;
+    if(value){placePanel();if(document.pointerLockElement)document.exitPointerLock?.();}
+    panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));
+    for(const el of [button,gameButton])el?.setAttribute('aria-expanded',String(value));
+    if(value){clearMention();focusRequested=focus;mode='sse';failures=0;void restart();if(input.disabled)close.focus();}
+    else{focusRequested=false;hideSuggestions();roster=[];generation++;cancel();enabled=false;updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}}
+  }
+  function toggleChat(){if(!chatClosed())setOpen(!opened);}
+  function openFromMention(detail){
+    if(chatClosed())return;
+    setOpen(true);
+    if(hasIdentity())setReply({id:detail.id,handle:detail.handle});
+  }
+  button.hidden=false;button.addEventListener('click',toggleChat);close.addEventListener('click',()=>setOpen(false));
+  gameButton?.addEventListener('click',()=>{const menu=$('player-actions');if(menu&&!menu.hidden)menuToggle?.click();toggleChat();});
+  window.addEventListener('bored:chat-toggle',toggleChat);
+  window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}});
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(posting||!enabled||!hasIdentity())return;
