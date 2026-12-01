@@ -8,8 +8,8 @@ function pollWater(){
  // over open sea with the camera not looking at the sky, some of the ocean must reach the screen; if none ever does, switch to the other depth path
  const overSea=T.height(cam.x,cam.z)<-5&&cam.pitch<.45;
  if(!waterQ.samples&&overSea&&!window.__noWater)waterQ.zero++;else if(waterQ.samples)waterQ.zero=0;
- if(waterQ.zero>=40&&waterMode===0&&progWaterB){waterMode=1;waterQ.zero=0;toast('Sea not drawing - switched water to the alternate renderer',5000);}
- else if(waterQ.zero>=60&&waterMode===1&&progWaterC){waterMode=2;waterQ.zero=0;toast('Sea still not drawing - switched to the simple water renderer',5000);}
+ if(waterQ.zero>=40&&waterMode===0&&ensureWaterFallback(1)){waterMode=1;waterQ.zero=0;toast('Sea not drawing - switched water to the alternate renderer',5000);}
+ else if(waterQ.zero>=60&&(waterMode===1||(waterMode===0&&triedWaterB&&!progWaterB))&&ensureWaterFallback(2)){waterMode=2;waterQ.zero=0;toast('Sea still not drawing - switched to the simple water renderer',5000);}
 }
 // every second or so over open sea, read one pixel back: a NaN there means the ocean shader is poisoning the picture on this graphics driver
 const seaPix=new Float32Array(4);let seaBad=0,seaOk=0;
@@ -81,9 +81,9 @@ function frame(now){
    if(qi<qiChosen&&fps>58&&adaptT>20&&dyn>=1){qi++;applyQuality(true);adaptT=-3;}      // the machine copes again: give back the quality it took
    const floor=(qi===0?.6:.7)/Math.max(1,Math.min(window.devicePixelRatio||1,Q.dpr));   // v5.0 on Low it may go to 60%      // v3.4: the governor may go down to 70% of one pixel per CSS pixel (the sharpening pass keeps it crisp)
    // v3.1: aim for a smooth 60 - start trimming at 46 fps, not 34 (smoothness matters more than detail in a fight)
-   if(fps<50&&adaptT>1&&dyn>floor+.01){dyn=Math.max(floor,dyn-.1);adaptT=0;slowN++;W=0;}
+   if(fps<50&&adaptT>(fps<30?.5:1)&&dyn>floor+.01){dyn=Math.max(floor,dyn-.1);adaptT=0;slowN++;W=0;}
    else if(fps<50&&adaptT>1&&qi>0&&dyn<=floor+.01&&!qLocked){qi--;slowN=0;applyQuality(true);adaptT=-3;}   // v5.8 never below the quality the player picked   // at the floor: trim draw distance and effects instead of pixels
-   else if(fps<30&&adaptT>1&&qi===0&&dyn<=floor+.01&&!SH.auto){SH.auto=true;adaptT=-3;}   // v5.0 last resort on Low: drop the sun shadows
+   else if(fps<35&&adaptT>1&&qi===0&&dyn<=floor+.01&&!SH.auto&&!qLocked){SH.auto=true;adaptT=-3;}   // v5.0 last resort on Low: drop the sun shadows
    else if(SH.auto&&fps>45&&adaptT>20){SH.auto=false;adaptT=-3;}
    else if(fps>55&&adaptT>6&&dyn<1){dyn=Math.min(1,dyn+.05);adaptT=0;W=0;}
   }else if(opts.res!=='auto'&&dyn!==1){dyn=1;W=0;}
@@ -114,7 +114,9 @@ function frame(now){
  // chunks
  select(cam.x,cam.y,cam.z);dispatch(cam.x,cam.z);dropOld();
  updateVegetation(cam.x,cam.y,cam.z,MANUAL?60:3);updatePorts();updateTowns();updateRoads();updateUnits(now/1000,dt);physStep(now/1000,dt);if(typeof updateTrees==='function')updateTrees(dt);
- gameTick(dt,stats.ready);
+ // A normal launch can expose the menu once its first world view exists; direct-play/test launches still wait for full streaming.
+ const menuReady=!MANUAL&&!params.has("x")&&!params.has("play")&&!params.has("free")&&stats.drawn>0;
+ gameTick(dt,stats.ready||menuReady);
  if(PERF.on){const t1=performance.now();PERF.cpu.upd=PERF.cpu.upd*.9+(t1-PERF.t0)*.1;PERF.t0=t1;}
  if(window.__noDraw)return;
  // matrices

@@ -38,7 +38,8 @@ const NOISE_UNIT=7,SHADOW_UNIT=6;
 {
  const N=256,d=new Uint16Array(N*N*2),r=new Float32Array(N*N);let h=0x9e3779b9;
  for(let i=0;i<N*N;i++){h^=h<<13;h^=h>>>17;h^=h<<5;r[i]=(h>>>0)/4294967296;}
- const toHalf=v=>{const f=new Float32Array([v]),x=new Uint32Array(f.buffer)[0],e=((x>>>23)&255)-112;if(e<=0)return 0;return (e<<10)|((x>>>13)&1023);};
+ const halfFloat=new Float32Array(1),halfBits=new Uint32Array(halfFloat.buffer);
+ const toHalf=v=>{halfFloat[0]=v;const x=halfBits[0],e=((x>>>23)&255)-112;if(e<=0)return 0;return (e<<10)|((x>>>13)&1023);};
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const o=(y*N+x)*2;d[o]=toHalf(r[y*N+x]);d[o+1]=toHalf(r[((y+17)&255)*N+((x+37)&255)]);}
  const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+NOISE_UNIT);gl.bindTexture(gl.TEXTURE_2D,t);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,N,N,0,gl.RG,gl.HALF_FLOAT,d);
@@ -62,9 +63,10 @@ function program(vs,fs,name){
   vs=name==='terrain'?vs.replace('uniform mat4 uVP;','uniform mat4 uVP;\nuniform float uBias;').replace('gl_Position=clip;','gl_Position=logDepth(clip);gl_Position.z+=uBias*2.*gl_Position.w;'):vs.replace('gl_Position=clip;','gl_Position=logDepth(clip);');
  }
  const p=gl.createProgram(),a=compile(gl.VERTEX_SHADER,vs,name+' vertex'),b=compile(gl.FRAGMENT_SHADER,fs,name+' fragment');
- if(!a||!b)return null;
+ if(!a||!b){if(a)gl.deleteShader(a);if(b)gl.deleteShader(b);gl.deleteProgram(p);return null;}
  gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS)){fail(name+' link failed: '+gl.getProgramInfoLog(p));return null;}
+ gl.deleteShader(a);gl.deleteShader(b);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS)){fail(name+' link failed: '+gl.getProgramInfoLog(p));gl.deleteProgram(p);return null;}
  const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
  for(let i=0;i<n;i++){const info=gl.getActiveUniform(p,i);const nm=info.name.replace(/\[0\]$/,'');u[nm]=gl.getUniformLocation(p,info.name);}
  if(u.uNoiseTex||u.uShadowMap){gl.useProgram(p);if(u.uNoiseTex)gl.uniform1i(u.uNoiseTex,NOISE_UNIT);if(u.uShadowMap)gl.uniform1i(u.uShadowMap,SHADOW_UNIT);gl.useProgram(null);}
@@ -72,8 +74,14 @@ function program(vs,fs,name){
 }
 let progSky=program(SKY_VS,SKY_FS,'sky'),progTerrain=program(TERRAIN_VS,TERRAIN_FS,'terrain'),progWater=program(WATER_VS,WATER_FS,'water'),progTree=program(TREE_VS,TREE_FS,'tree'),progBld=program(BLD_VS,BLD_FS,'harbour'),progRoad=program(ROAD_VS,ROAD_FS,'road'),progUnit=program(UNIT_VS,UNIT_FS,'unit');
 // the same ocean again, but with the depth written by the vertex stage instead of the fragment stage: a fallback for graphics drivers that drop the first
-const progWaterB=program(WATER_VS.replace('gl_Position=clip;','gl_Position=logDepth(clip);'),WATER_FS.replace(/ gl_FragDepth=clamp\(log2\(vLogW\)\*uFcoef\*\.5,0\.,1\.\);\n/,'\n'),'water B');
-const progWaterC=program(WATER_C_VS,WATER_C_FS,'water C');
+let progWaterB=null,progWaterC=null;
+let triedWaterB=false,triedWaterC=false;
+// Driver-specific fallback programs and VAOs are only needed if the primary ocean path fails.
+function ensureWaterFallback(mode){
+ if(mode===1&&!triedWaterB){triedWaterB=true;progWaterB=program(WATER_VS.replace('gl_Position=clip;','gl_Position=logDepth(clip);'),WATER_FS.replace(/ gl_FragDepth=clamp\(log2\(vLogW\)\*uFcoef\*\.5,0\.,1\.\);\n/,'\n'),'water B');waterVAOB=makeWaterVAO(progWaterB);}
+ if(mode===2&&!triedWaterC){triedWaterC=true;progWaterC=program(WATER_C_VS,WATER_C_FS,'water C');waterVAOC=makeWaterVAO(progWaterC);}
+ return mode===1?!!progWaterB:!!progWaterC;
+}
 const progRain=program(RAIN_VS,RAIN_FS,'rain');
 const progDown=program(POST_VS,BLOOM_DOWN_FS,'bloom down'),progUp=program(POST_VS,BLOOM_UP_FS,'bloom up'),progFinal=program(POST_VS,FINAL_FS,'final');
 if(![progSky,progTerrain,progWater,progTree,progBld,progRoad,progUnit,progDown,progUp,progFinal].every(Boolean))return;
@@ -164,16 +172,16 @@ function buildGrid(N){
 
 // ---------- ocean mesh: rings around the camera, dense near, sparse far ----------
 const WATER_R=16000,W_RINGS=150,W_SEG=240;
-let waterVAO,waterVAOB,waterVAOC,waterCount;
+let waterVAO,waterVAOB,waterVAOC,waterCount,makeWaterVAO;
 (function(){
  const a=40,q=Math.pow(WATER_R/a+1,1/(W_RINGS-1));
  const pos=new Float32Array(W_RINGS*W_SEG*2);
  for(let r=0;r<W_RINGS;r++){const rad=a*(Math.pow(q,r)-1)+.5;for(let s=0;s<W_SEG;s++){const t=s/W_SEG*Math.PI*2+(r&1)*Math.PI/W_SEG;pos[(r*W_SEG+s)*2]=Math.cos(t)*rad;pos[(r*W_SEG+s)*2+1]=Math.sin(t)*rad;}}
- const idx=[];
- for(let r=0;r<W_RINGS-1;r++)for(let s=0;s<W_SEG;s++){const s2=(s+1)%W_SEG,a0=r*W_SEG+s,a1=r*W_SEG+s2,b0=(r+1)*W_SEG+s,b1=(r+1)*W_SEG+s2;idx.push(a0,a1,b0,a1,b1,b0);}
+ const idx=new Uint32Array((W_RINGS-1)*W_SEG*6);let k=0;
+ for(let r=0;r<W_RINGS-1;r++)for(let s=0;s<W_SEG;s++){const s2=(s+1)%W_SEG,a0=r*W_SEG+s,a1=r*W_SEG+s2,b0=(r+1)*W_SEG+s,b1=(r+1)*W_SEG+s2;idx[k++]=a0;idx[k++]=a1;idx[k++]=b0;idx[k++]=a1;idx[k++]=b1;idx[k++]=b0;}
  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.STATIC_DRAW);
- const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);
- const make=prog=>{
+ const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+ makeWaterVAO=prog=>{
   if(!prog)return null;
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);
@@ -181,7 +189,7 @@ let waterVAO,waterVAOB,waterVAOC,waterCount;
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
   gl.bindVertexArray(null);return vao;
  };
- waterVAO=make(progWater);waterVAOB=make(progWaterB);waterVAOC=make(progWaterC);waterCount=idx.length;
+ waterVAO=makeWaterVAO(progWater);waterCount=idx.length;
 })();
 const emptyVAO=gl.createVertexArray();
 
@@ -222,7 +230,7 @@ function resize(){
   fbScene=fbResolve;
  }
  let bw=W>>1,bh=H>>1;
- for(let i=0;i<5;i++){bw=Math.max(2,bw);bh=Math.max(2,bh);const t=makeTex(bw,bh,gl.LINEAR);bloomTex.push(t);bloomFB.push(fbWith(t));bloomTex[i].w=bw;bloomTex[i].h=bh;bw>>=1;bh>>=1;}
+ if(Q.bloom)for(let i=0;i<5;i++){bw=Math.max(2,bw);bh=Math.max(2,bh);const t=makeTex(bw,bh,gl.LINEAR);bloomTex.push(t);bloomFB.push(fbWith(t));bloomTex[i].w=bw;bloomTex[i].h=bh;bw>>=1;bh>>=1;}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 
@@ -323,7 +331,7 @@ function chunkAt(lvl,ix,iz){
 const wanted=[];       // chunks to request this frame
 function request(c){if(c.state==='new'){c.state='req';wanted.push(c);}}
 function dispatch(camX,camZ){
- wanted.sort((a,b)=>Math.hypot(a.x0+a.size/2-camX,a.z0+a.size/2-camZ)-Math.hypot(b.x0+b.size/2-camX,b.z0+b.size/2-camZ));
+ if(wanted.length>1&&inflight<nWorkers*3)wanted.sort((a,b)=>(a.x0+a.size/2-camX)**2+(a.z0+a.size/2-camZ)**2-((b.x0+b.size/2-camX)**2+(b.z0+b.size/2-camZ)**2));
  let budget=workerOK?nWorkers*2:1;
  while(wanted.length&&budget>0&&inflight<nWorkers*3){
   const c=wanted.shift();if(c.state!=='req')continue;
@@ -524,17 +532,20 @@ addEventListener('keyup',e=>{keys[e.code]=false;});
 function applyQuality(auto){
  const old=Q;Q=QUALITY[qi];
  if(Q.N!==gridN&&!auto){for(const c of chunks.values()){if(c.tex)gl.deleteTexture(c.tex);}chunks.clear();wanted.length=0;buildGrid(Q.N);}
- if(!auto||old.msaa!==Q.msaa||old.dpr!==Q.dpr||old.scale!==Q.scale){W=0;resize();}
+ if(!auto||old.msaa!==Q.msaa||old.dpr!==Q.dpr||old.scale!==Q.scale||old.bloom!==Q.bloom){W=0;resize();}
 }
 buildGrid(Q.N);
 
 // ---------- minimap ----------
 const mapC=document.getElementById('map'),mapX=mapC.getContext('2d');
-let mapMode=1,mapLast={x:1e9,z:1e9,mode:-1,t:0};
+let mapMode=1,mapLast={x:1e9,z:1e9,mode:-1,t:0},mapDrawAt=-Infinity,mapDrawMode=-1;
 const MAP_SPAN=[0,14000,60000,240000];
 function drawMap(){
- if(mapMode===0||(game.state!=='playing'&&game.state!=='docking')){mapC.style.display='none';return;}
- mapC.style.display='block';
+ if(mapMode===0||(game.state!=='playing'&&game.state!=='docking')){if(mapC.style.display!=='none')mapC.style.display='none';mapDrawMode=-1;return;}
+ if(mapC.style.display!=='block')mapC.style.display='block';
+ // Radar is independent of physics and only needs ~12 updates per second. Redraw immediately when its mode or territory changes.
+ const mapNow=performance.now();if(!MANUAL&&mapDrawMode===mapMode&&mapLast.mode===mapMode&&mapNow-mapDrawAt<83)return;
+ mapDrawAt=mapNow;mapDrawMode=mapMode;
  const span=MAP_SPAN[mapMode],n=mapMode===3?150:mapMode===2?150:120;
  if(mapLast.mode!==mapMode||Math.hypot(cam.x-mapLast.x,cam.z-mapLast.z)>span*.12){
   mapLast={x:cam.x,z:cam.z,mode:mapMode};
@@ -550,8 +561,7 @@ function drawMap(){
    img.data[o]=r;img.data[o+1]=g;img.data[o+2]=b;img.data[o+3]=255;
   }
   if(terr)for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){const f=fac[j*n+i];if(fac[j*n+i+1]!==f||fac[(j+1)*n+i]!==f){const o=(j*n+i)*4,fc=FACTIONS[f].col;img.data[o]=fc[0]*200+55;img.data[o+1]=fc[1]*200+55;img.data[o+2]=fc[2]*200+55;}}   // border lines
-  mapX.putImageData(img,0,0);
-  mapC.base=mapX.getImageData(0,0,n,n);
+  mapC.base=img; // Already in CPU memory; avoid a redundant canvas readback.
  }
  mapX.putImageData(mapC.base,0,0);cwEdgeDraw(mapX,(x,z)=>[(x-cam.x)/span*n+n/2,(z-cam.z)/span*n+n/2],n);
  if(span<=60000){const half=span/2;
