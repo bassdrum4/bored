@@ -317,6 +317,9 @@ $("pause").onclick=()=>{
   paused=!paused;$("pause").textContent=paused?"Resume":"Pause";
   $("status").textContent=paused?"Paused.":"Click stations to extend the selected line.";
 };
+
+// The hub may pause solo play while chat takes keyboard focus. Never toggle an already-paused run.
+window.__boredPauseForChat = () => { if (!(running && !paused && !finished)) return false; $("pause").click(); return true; };
 document.addEventListener("keydown",e=>{
   if(e.key>="1"&&e.key<="5"&&running){const i=Number(e.key)-1;if(lines[i]){selected=i;updateToolbar()}}
   if((e.key==="Backspace"||e.key==="Delete")&&running){e.preventDefault();undo()}

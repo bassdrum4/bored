@@ -1217,6 +1217,12 @@ function onFullscreenChange() {
 addEventListener('fullscreenchange', onFullscreenChange);
 addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+// Use only explicit, opt-in pause hooks. Never freeze timers or synthesize game keys.
+window.addEventListener('bored:chat-open', event => {
+  if (!event.detail || !activeSlug || activeTogether || EXTERNS[activeSlug] || SANDBOXED_GAMES.includes(activeSlug)) return;
+  try { gameFrame.contentWindow?.__boredPauseForChat?.(); } catch {}
+});
+
 const f14Bridge = createF14Bridge(gameFrame, () => activeSlug === 'f-14');
 addEventListener('message', event => {
   void f14Bridge(event);
