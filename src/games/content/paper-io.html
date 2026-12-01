@@ -52,7 +52,7 @@ const held=new Set(),touches=new Map();
 let camera={x:W*CELL/2,y:H*CELL/2},hudHTML='';
 const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
 function racer(id,x,y,dir,bot){
-  return {id,x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
+  return {id,x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
 }
 function home(r){
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
@@ -84,7 +84,7 @@ function updateHud(){
   const html=standings.map(({id,n})=>'<div><i style="background:'+INK[id]+'"></i>'+NAMES[id]+'<b>'+pct(n)+'</b></div>').join('');
   if(html!==hudHTML){$('#standings').innerHTML=html;hudHTML=html}
 }
-function clearLine(r){for(const c of r.line)if(trail.get(c)===r.id)trail.delete(c);r.line=[];r.anchor=null}
+function clearLine(r){for(const c of r.line)if(trail.get(c)===r.id)trail.delete(c);r.line=[];r.inkPoints=[];r.anchor=null}
 function die(r,reason){
   if(r.id===ME){
     running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
@@ -127,7 +127,7 @@ function visit(r,x,y){
   const previous=index(r.x,r.y);
   r.x=x;r.y=y;
   if(owner[c]===r.id){if(r.line.length)claim(r)}
-  else{if(!r.line.length)r.anchor=previous;trail.set(c,r.id);r.line.push(c)}
+  else{if(!r.line.length){r.anchor=previous;r.inkPoints=[[r.fx,r.fy]]}trail.set(c,r.id);r.line.push(c)}
   return true;
 }
 // Grid traversal visits each crossed cell in geometric order, including
@@ -142,7 +142,7 @@ function travel(r,tx,ty){
     if(tX<=tY)x+=ix;else y+=iy;
     if(!visit(r,x,y))return false;
   }
-  r.fx=tx;r.fy=ty;return true;
+  r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
 }
 function steering(){
   let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
@@ -236,13 +236,11 @@ function draw(t){
     for(let x=Math.max(0,Math.floor((camera.x-w/zoom/2)/30)*30);x<W*CELL&&x<camera.x+w/zoom/2;x+=30){
       ctx.beginPath();ctx.arc(x+5,y+5,.65,0,Math.PI*2);ctx.fill()}
   for(const [id,path] of landPaths){ctx.fillStyle=FILL[id];ctx.fill(path)}
-  const point=c=>[(c%W+.5)*CELL,(Math.floor(c/W)+.5)*CELL];
   for(const r of racers){
     if(!r.active||!r.line.length)continue;
     const head=headAt(r,t);
-    ctx.beginPath();ctx.moveTo(...point(r.anchor??r.line[0]));
-    // Only draw settled cells; the live endpoint follows the actual character.
-    for(let i=0;i<r.line.length-1;i++)ctx.lineTo(...point(r.line[i]));
+    ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
+    for(let i=1;i<r.inkPoints.length-1;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
     ctx.lineTo(head.x,head.y);ctx.strokeStyle=INK[r.id];ctx.lineWidth=CELL*.72;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
   }
   for(const r of racers){
