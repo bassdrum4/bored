@@ -11,7 +11,7 @@ alter table public.weekly_events enable row level security;
 alter table public.weekly_results enable row level security;
 revoke all on public.weekly_events,public.weekly_results from anon,authenticated;
 insert into public.weekly_events values
- ('2026-12-01-circuit','2026-12-01 00:00-05','2026-12-07 00:00-05',true,1000,360000),
+ ('2026-12-01-circuit','2026-11-30 20:27:56.929352-05','2026-12-07 00:00-05',true,1000,360000),
  ('2026-12-07-2048','2026-12-07 00:00-05','2026-12-14 00:00-05',false,1,4000000),
  ('2026-12-14-typing','2026-12-14 00:00-05','2026-12-21 00:00-05',false,1,250),
  ('2026-12-21-aim','2026-12-21 00:00-05','2026-12-28 00:00-05',false,1,300),

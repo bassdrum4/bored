@@ -781,4 +781,13 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 #weekly-board li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule)}
 #weekly-board li strong{font-variant-numeric:tabular-nums}
 #weekly-board li[data-podium="1"]{font-weight:700}
-#weekly-history{max-width:100%;font:inherit;color:var(--ink);background:var(--paper)}
+
+/* The current competition is visible without expanding a disclosure. */
+#weekly #weekly-rankings{grid-column:1/-1;min-width:0;border-top:1px solid var(--rule);padding-top:10px}
+.weekly-board-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.weekly-board-heading h3{font-family:var(--display);font-size:20px;font-weight:500;margin:0}
+#weekly-count,#weekly-personal{font:11px/1.5 var(--mono);color:var(--dim)}
+#weekly-board{list-style:none;padding:0;margin:5px 0;max-height:190px;overflow:auto}
+#weekly-board li{font:13px/1.5 var(--mono)}
+#weekly-board li>span{min-width:0;overflow-wrap:anywhere}
+#weekly-personal{margin:7px 0 0}
