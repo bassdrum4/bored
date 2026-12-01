@@ -1,5 +1,5 @@
 import './dialogs.js';
-import {showMentionToast} from './record-toast.js?v=2';
+import {showMentionToast} from './record-toast.js';
 import {isChatShortcut} from './chat-shortcut.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
@@ -61,7 +61,7 @@ function mount(){
     syncMentionAccount();
     if(!mentionAccount||e.detail?.account!==mentionAccount||typeof e.detail.mention!=='string')return;
     const {mention,detail}=e.detail;
-    if(!opened&&!chatClosed()&&mention!==latestMention&&mention!==seenMention&&detail?.id===mention)showMentionToast(detail,()=>openFromMention(detail));
+    if(!opened&&!chatClosed()&&mention!==latestMention&&mention!==seenMention&&detail?.id===mention)showMentionToast(detail,()=>{if(mentionAccount===e.detail.account)openFromMention(detail);});
     latestMention=mention;
     if(opened)clearMention();else paintMention(latestMention!==seenMention);
   });
