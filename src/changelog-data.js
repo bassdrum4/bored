@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1230,
+  "count": 1231,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9ee6fd2f","date":"2026-12-01","author":"Claude","subject":"Shotgun Roulette Story on R3: opponents in the far seat, the watcher, HP to spec"},
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
   {"sha":"7632b9d0","date":"2026-11-30","author":"Claude","subject":"feat(relic-song): Autoplay in test mode"},
   {"sha":"308da61e","date":"2026-11-30","author":"bassdrum4","subject":"Ink Claim moves like paper.io now"},
