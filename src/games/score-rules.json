@@ -197,6 +197,11 @@
     "better": "high",
     "max_value": 999
   },
+  "pulse-runner": {
+    "label": "Endless distance",
+    "better": "high",
+    "max_value": 10000000
+  },
   "puzzle-box": {
     "label": "Puzzles solved in total",
     "better": "high",
