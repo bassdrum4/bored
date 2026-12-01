@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1275,
+  "count": 1276,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"910c2747","date":"2026-12-01","author":"Codebuff","subject":"Score the whole Trackbound career, including a park swept in freeplay"},
   {"sha":"bfa03609","date":"2026-12-01","author":"Codebuff","subject":"Hide each game's own reset control inside a Together match, and retire Connect Four server-side"},
   {"sha":"d84e8630","date":"2026-12-01","author":"Codebuff","subject":"Float announcements over the page, restore Game Boy input, and trim Bored Together."},
   {"sha":"17e5db26","date":"2026-12-01","author":"Codebuff","subject":"Add a hand-granted Supporter badge and gold name effect, and autosave badge picks."},
