@@ -35,7 +35,7 @@ export function tierName(tier) {
 // styles.css, so dark mode and reduced motion never touch this file.
 const TIER_CLASS = { 1: 'inv-name inv-name-1', 2: 'inv-name inv-name-2', 3: 'inv-name inv-name-3' };
 // A personal style (recruiter_board.style) replaces the tier's drawing and name; the tier stays the same.
-export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' } };
+export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' }, bo: { className: 'inv-name inv-name-bo', label: "Bo's Favourite" } };
 const badgeClass = (tier, style) => NAME_STYLES[style]?.className || TIER_CLASS[tier];
 const badgeLabel = (tier, style) => NAME_STYLES[style]?.label || tierName(tier);
 
