@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createRoster, UUID } from './core.mjs';
 import { createEventPresence } from './event-presence.mjs';
 import { createChat, createChatStore } from './chat.mjs';
+import { createArena } from './arena.mjs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://djdpttltfmwkofdrvkem.supabase.co';
 const API_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Ayx7pzjm55vlzQ4u8se9KA_O97WK-QZ';
@@ -186,10 +187,13 @@ async function recordEvent(req,res){
     res.writeHead(204);res.end();
   }catch{seenRecords.delete(id);res.writeHead(503);res.end();}
 }
+const arena=createArena({origins:ORIGINS,readBody,reply,verify});
 const server = http.createServer((req,res)=>{
   if (req.method==='GET' && req.url==='/health') {
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
     res.end(JSON.stringify({ok:true,service:'bored-presence',version:1}));
+  } else if (['POST','OPTIONS'].includes(req.method) && ['/arena/join','/arena/input'].includes(req.url)) {
+    void arena.handle(req,res).catch(()=>{if(!res.headersSent)reply(res,500,{error:'Arena unavailable'},req.headers.origin);else res.destroy();});
   } else if (req.method==='POST' && req.url==='/leaderboard-record') {
     void recordEvent(req,res).catch(()=>{if(!res.headersSent){res.writeHead(500);res.end();}else res.destroy();});
   } else if (['POST','OPTIONS'].includes(req.method) && req.url==='/chat') {
@@ -281,7 +285,7 @@ const pollSweep = setInterval(()=>{
 },10000);
 pollSweep.unref();
 function shutdown(){
-  shuttingDown=true;chat.close();events.close();clearInterval(sweep);clearInterval(pollSweep);clearTimeout(flushTimer);
+  shuttingDown=true;arena.close();chat.close();events.close();clearInterval(sweep);clearInterval(pollSweep);clearTimeout(flushTimer);
   for(const ws of peers.keys())ws.close(1012,'Restarting');
   server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref();
 }
