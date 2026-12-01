@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1228,
+  "count": 1230,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"af787d0f","date":"2026-12-01","author":"bassdrum4","subject":"Iron Tide: Bored accounts only, no aircraft in the players' hands"},
+  {"sha":"7632b9d0","date":"2026-11-30","author":"Claude","subject":"feat(relic-song): Autoplay in test mode"},
   {"sha":"308da61e","date":"2026-11-30","author":"bassdrum4","subject":"Ink Claim moves like paper.io now"},
   {"sha":"6144d6e5","date":"2026-11-30","author":"bassdrum4","subject":"Say less on the new games"},
   {"sha":"644b2c95","date":"2026-11-30","author":"bassdrum4","subject":"Give the five new games real previews and comparable boards"},
@@ -39,6 +40,7 @@ export const CHANGELOG = [
   {"sha":"6bf938b0","date":"2026-11-30","author":"Claude","subject":"Magma Storm Story: name the opponent, not Heatran, on the locker plaque, the Will-O-Wisp tip and the room label"},
   {"sha":"66bacacf","date":"2026-11-30","author":"bassdrum4","subject":"Read Krillion's daily answers from the public mirror"},
   {"sha":"1318cee6","date":"2026-11-30","author":"Codebuff","subject":"Resume a saved Duck Life 3 duck instead of replaying the intro."},
+  {"sha":"8bccc223","date":"2026-11-30","author":"Claude","subject":"feat(relic-song): Autoplay in test mode"},
   {"sha":"86158410","date":"2026-11-30","author":"Codebuff","subject":"Show the Duck Life launcher on its card and only claim progress the games wrote."},
   {"sha":"68ac60ab","date":"2026-11-30","author":"Claude","subject":"Magma Storm: Story Mode and Double-Down"},
   {"sha":"0938197c","date":"2026-11-30","author":"Claude","subject":"fix(relic-song): line holds never break, line notes never overlap"},
