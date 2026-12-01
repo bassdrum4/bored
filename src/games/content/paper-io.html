@@ -20,7 +20,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #over[hidden]{display:none}
 #over strong{font-size:clamp(28px,6vw,48px);letter-spacing:-.055em}
 #bo-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.bo-racer{position:absolute;width:var(--size);height:var(--size);left:0;top:0;transform:translate(-50%,-50%);will-change:transform;overflow:visible;filter:drop-shadow(0 1px 1px #19171328)}
+.bo-racer{position:absolute;width:var(--size);height:var(--size);left:0;top:0;transform:translate(-50%,-50%);transform-origin:center;will-change:transform;overflow:visible;filter:drop-shadow(0 1px 1px #19171328)}
 #faces{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
 #faces button{background:transparent;border:2px solid transparent;border-radius:8px;padding:3px;line-height:0;cursor:pointer}
 #faces button[aria-pressed="true"]{border-color:#a75036;background:#fff8e6}
@@ -316,9 +316,11 @@ function draw(t){
     face.style.display=r.active?'':'none';
     if(!r.active)continue;
     const head=headAt(r,t),x=w/2+(head.x-camera.x)*zoom,y=h/2+(head.y-camera.y)*zoom;
-    // Bo's expressions stay upright while the character turns.
+    // Bo's artwork faces up at zero CSS rotation; game angles point right at zero.
+    const heading=Math.atan2(r.fy-r.py,r.fx-r.px);
+    const angle=(r.fx===r.px&&r.fy===r.py?r.angle:heading)+Math.PI/2;
     face.style.setProperty('--size',Math.max(20,14*zoom)+'px');
-    face.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)';
+    face.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%) rotate('+angle+'rad)';
   }
 }
 
