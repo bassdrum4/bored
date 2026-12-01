@@ -37,6 +37,17 @@
 @keyframes inv-penguin-frost{0%{background-position:100% 0}18%,100%{background-position:0 0}}
 @keyframes inv-penguin-snow{0%{opacity:0;background-position:left .2em top .62em,left .4em top .38em,right .2em top .62em,right .4em top .38em}25%,70%{opacity:1}100%{opacity:0;background-position:left 0 top .02em,left .08em top -.1em,right 0 top .02em,right .08em top -.1em}}
 @media (prefers-reduced-motion:reduce){.inv-name-penguin,.inv-name-penguin::after{animation:none}.inv-name-penguin{background-position:0 0}.inv-name-penguin::after{opacity:1;background-position:left .12em top .42em,left .34em top .16em,right .12em top .42em,right .34em top .16em}}
+/* Gold Supporter: the name of an account that has backed Bored for three months
+   (recruiter_board.style = 'gold'). Molten gold lettering with a slow shine,
+   a fine rule underneath and a spark; reduced motion keeps the colour and rule. */
+.inv-name-gold{font-weight:800;padding:0 .52em .1em;color:#a2711a;background:linear-gradient(100deg,#8a5a12 0 30%,#f6d97a 46%,#fff6d8 50%,#f6d97a 54%,#8a5a12 70% 100%) 0 0/260% 100% no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none;cursor:help;animation:inv-name-gold-shine 6.5s ease-in-out infinite}
+.inv-name-gold::before{content:"";position:absolute;left:.06em;right:.06em;bottom:.02em;height:2px;background:linear-gradient(90deg,transparent,#c8992c 18%,#ffecaa 50%,#c8992c 82%,transparent);opacity:.85;pointer-events:none}
+.inv-name-gold::after{content:"";position:absolute;top:-.3em;right:0;width:.4em;height:.4em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.5 4.5L12 6 7.5 7.5 6 12 4.5 7.5 0 6l4.5-1.5z' fill='%23e8c060'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.9;pointer-events:none;animation:inv-name-gold-spark 3.2s ease-in-out infinite}
+@keyframes inv-name-gold-shine{0%,100%{background-position:100% 0}45%,55%{background-position:0 0}}
+@keyframes inv-name-gold-spark{0%,100%{opacity:.35;transform:scale(.75) rotate(0)}50%{opacity:1;transform:scale(1) rotate(45deg)}}
+[data-theme="dark"] .inv-name-gold{color:#e7bf5c;background-image:linear-gradient(100deg,#a8791f 0 30%,#ffe9a3 46%,#fffdf0 50%,#ffe9a3 54%,#a8791f 70% 100%);filter:drop-shadow(0 0 .14em #f0c45555)}
+[data-theme="dark"] .inv-name-gold::before{background:linear-gradient(90deg,transparent,#e7bf5c 18%,#fff6d8 50%,#e7bf5c 82%,transparent)}
+@media (prefers-reduced-motion:reduce){.inv-name-gold{animation:none;background-position:0 0}.inv-name-gold::after{animation:none;opacity:.9;transform:none}}
 
 
 /* Collectibles use pseudo text so DOM consumers still read just the handle. */
@@ -44,6 +55,10 @@
 .bored-collectible-set:empty{display:none}
 .bored-collectible{display:inline-block;color:var(--badge-color);-webkit-text-fill-color:var(--badge-color);font-family:system-ui,sans-serif;font-size:1.08em;cursor:help}
 .bored-collectible::before{content:attr(data-glyph)}
+/* Supporter: the one collectible an admin grants by hand. Gold leaf with a slow sheen. */
+.bored-collectible[data-badge-id="supporter"]{color:#c8992c;-webkit-text-fill-color:transparent;background:linear-gradient(100deg,#a2711a,#f0cf74 45%,#fff3c4 52%,#f0cf74 60%,#a2711a) 0 0/240% 100%;-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 .12em #d9a52055);animation:supporter-sheen 5.2s ease-in-out infinite}
+@keyframes supporter-sheen{0%,100%{background-position:100% 0}50%{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.bored-collectible[data-badge-id="supporter"]{animation:none;background-position:0 0}}
 #badge-dialog{width:min(720px,calc(100% - 28px));max-height:min(90vh,760px);overflow:auto;border:1px solid var(--line,#8885);border-radius:18px;background:var(--paper,#fff);color:var(--ink,#222);padding:22px}
 #badge-dialog::backdrop{background:#0008}
 .badge-dialog-head,.badge-dialog-footer,.badge-preview-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -55,6 +70,8 @@
 .badge-collection-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:143px;padding:12px;border-radius:12px;border:1px solid var(--line,#8885);background:transparent;color:inherit;text-align:left;white-space:normal}
 .badge-collection-card:not(.badge-owned){opacity:.62}
 .badge-collection-card.badge-equipped{outline:2px solid var(--accent,#3978bb);outline-offset:-2px}
+.badge-collection-card[data-badge="supporter"].badge-owned{border-color:#c8992c}
+.badge-collection-card[data-badge="supporter"] .badge-collection-symbol{background:linear-gradient(100deg,#a2711a,#f0cf74 45%,#fff3c4 52%,#f0cf74 60%,#a2711a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .badge-collection-symbol{font-size:1.7rem;line-height:1}
 .badge-collection-card strong{font-size:.88rem}
 .badge-collection-card small,.badge-description{font-size:.74rem;color:var(--dim,#777)}

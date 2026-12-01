@@ -36,7 +36,7 @@ export function tierName(tier) {
 // styles.css, so dark mode and reduced motion never touch this file.
 const TIER_CLASS = { 1: 'inv-name inv-name-1', 2: 'inv-name inv-name-2', 3: 'inv-name inv-name-3' };
 // A personal style (recruiter_board.style) replaces the tier's drawing and name; the tier stays the same.
-export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' }, bo: { className: 'inv-name inv-name-bo', label: "Bo's Favourite" } };
+export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' }, bo: { className: 'inv-name inv-name-bo', label: "Bo's Favourite" }, gold: { className: 'inv-name inv-name-gold', label: 'Gold Supporter' } };
 const badgeClass = (tier, style) => NAME_STYLES[style]?.className || TIER_CLASS[tier];
 const badgeLabel = (tier, style) => NAME_STYLES[style]?.label || tierName(tier);
 
@@ -368,7 +368,7 @@ export async function renderInvites() {
   const earned = inviteTier(credited);
   const tier = Math.max(earned, medalFor(getHandle()));
   let progress = tier > earned
-    ? credited + (credited === 1 ? ' person in' : ' people in') + ' · ' + badgeLabel(tier, medalStyle(getHandle())) + ' · Developer grant.'
+    ? credited + (credited === 1 ? ' person in' : ' people in') + ' · ' + badgeLabel(tier, medalStyle(getHandle())) + ' · Granted.'
     : credited
     ? credited + (credited === 1 ? ' person in' : ' people in') + ' · ' + tierName(tier) + ' · ' + nextTierNote(credited)
     : 'No credit yet. It counts once someone you invite has played on two days.';

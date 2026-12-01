@@ -2,12 +2,16 @@ import {request, freshSession, hasIdentity, getSession, getHandle} from './backe
 import {BADGES, collectibleNodes} from './badge-catalog.js';
 import {NAME_STYLES} from './invites.js';
 
+// A pick is saved shortly after the player stops choosing, so the collection
+// needs no save button: badges and the name effect settle themselves.
+const SAVE_DELAY = 350;
+
 export function initBadgeCollection(onChange) {
   const dialog=document.querySelector('#badge-dialog'), open=document.querySelector('#badge-open');
   const cards=dialog.querySelector('.badge-collection-grid'), status=dialog.querySelector('.badge-collection-status');
   const effect=dialog.querySelector('#badge-effect'), preview=dialog.querySelector('#badge-preview');
-  const save=dialog.querySelector('#badge-save'), count=dialog.querySelector('#badge-count');
-  let data=null, selected=[], selection='auto', busy=false, epoch=0, uid='';
+  const count=dialog.querySelector('#badge-count');
+  let data=null, selected=[], selection='auto', busy=false, epoch=0, uid='', timer=0, pending=false;
   const current=()=>getSession()?.user?.id||'';
   function render() {
     count.textContent=data ? data.owned.length+' / '+BADGES.length+' collected' : 'Collection';
@@ -20,12 +24,15 @@ export function initBadgeCollection(onChange) {
     effect.disabled=busy||!data;
     const tier=selection==='none'?0:selection==='auto'||selection==='personal'?Number(data?.tier||0):Number(selection);
     const name=document.createElement('span');name.textContent=getHandle()||'Player';
-    if(tier){const style=(selection==='auto'||selection==='personal')&&data?.style;name.className=NAME_STYLES[style]?.className||'inv-name inv-name-'+tier;}
+    const style=(selection==='auto'||selection==='personal')?data?.style:'';
+    if(style&&NAME_STYLES[style])name.className=NAME_STYLES[style].className;
+    else if(tier)name.className='inv-name inv-name-'+tier;
     preview.replaceChildren(name,collectibleNodes(document,selected));
     cards.replaceChildren();
     for(const badge of BADGES) {
       const owned=data?.owned.includes(badge.id), equipped=selected.includes(badge.id);
       const button=document.createElement('button');button.type='button';button.className='badge-collection-card';
+      button.dataset.badge=badge.id;
       button.disabled=busy||!owned||(!equipped&&selected.length>=2);
       button.setAttribute('aria-pressed',String(equipped));button.classList.toggle('badge-owned',Boolean(owned));button.classList.toggle('badge-equipped',equipped);
       const symbol=document.createElement('span');symbol.className='badge-collection-symbol';symbol.style.color=badge.color;symbol.textContent=badge.glyph;symbol.setAttribute('aria-hidden','true');
@@ -33,25 +40,48 @@ export function initBadgeCollection(onChange) {
       const rarity=document.createElement('small');rarity.textContent=badge.rarity+' · '+(equipped?'Equipped':owned?'Collected':'Locked');
       const description=document.createElement('span');description.className='badge-description';description.textContent=badge.description;
       button.append(symbol,label,rarity,description);
-      button.addEventListener('click',()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();});
+      button.addEventListener('click',()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();});
       cards.append(button);
     }
-    const changed=data&&(selection!==data.effect||selected.join(',')!==data.equipped.join(','));
-    save.disabled=busy||!changed;
     dialog.querySelector('#badge-slots').textContent=selected.length+' / 2 equipped';
   }
+  // Every choice is a save: debounce while the player is still clicking, then
+  // let persist() compare against what the server last gave us.
+  function schedule() {
+    if(!data) return;
+    pending=true;
+    clearTimeout(timer);
+    status.textContent='Saving…';
+    timer=setTimeout(()=>{timer=0;void persist();},SAVE_DELAY);
+  }
+  async function persist() {
+    if(!data||busy) return;
+    pending=false;
+    if(selection===data.effect&&selected.join(',')===data.equipped.join(',')){status.textContent='Saved.';return;}
+    await load({p_equip:selected,p_effect:selection});
+  }
   async function load(body={}) {
-    const ticket=++epoch, account=current();busy=true;render();status.textContent='Checking your collection…';
+    const ticket=++epoch, account=current();
+    const saving=Object.keys(body).length>0;
+    busy=true;
+    status.textContent=saving?'Saving…':'Checking your collection…';
+    render();
     try{
       const session=await freshSession();if(!session||account!==current())throw new Error('Sign in first.');
       const next=await request('/rest/v1/rpc/my_badge_collection',{method:'POST',body,token:session.access_token});
       if(ticket!==epoch||account!==current())return;
       if(!next||!Array.isArray(next.owned)||!Array.isArray(next.equipped))throw new Error('Collection unavailable.');
       data=next;selected=[...next.equipped];selection=next.effect;uid=account;
-      status.textContent=Object.keys(body).length?'Saved.':'Choose up to two collected badges and one name effect.';
-      if(Object.keys(body).length)await onChange();
-    }catch(err){if(ticket===epoch&&account===current())status.textContent='Could not load or save badges. '+(err?.message||'Try again.');}
-    finally{if(ticket===epoch){busy=false;render();}}
+      status.textContent=saving?'Saved.':'Pick up to two badges and a name effect. Changes save as you choose them.';
+      if(saving)await onChange();
+    }catch(err){
+      if(ticket===epoch&&account===current()){
+        // A failed autosave snaps the picks back to what the server kept.
+        if(saving&&data){selected=[...data.equipped];selection=data.effect;}
+        pending=false;
+        status.textContent=(saving?'Could not save your badges. ':'Could not load your badges. ')+(err?.message||'Try again.');
+      }
+    }finally{if(ticket===epoch){busy=false;render();if(pending)void persist();}}
   }
   function show(){
     if(!hasIdentity())return;
@@ -62,12 +92,11 @@ export function initBadgeCollection(onChange) {
   }
   function identity(){
     open.hidden=!hasIdentity();
-    if(uid&&uid!==current()){epoch++;data=null;selected=[];selection='auto';busy=false;uid='';if(dialog.open)dialog.close();}
+    if(uid&&uid!==current()){epoch++;data=null;selected=[];selection='auto';busy=false;pending=false;clearTimeout(timer);uid='';if(dialog.open)dialog.close();}
   }
   open.addEventListener('click',show);
   dialog.querySelector('#badge-close').addEventListener('click',()=>dialog.close());
   dialog.querySelector('#badge-refresh').addEventListener('click',()=>{if(!busy)void load();});
-  effect.addEventListener('change',()=>{selection=effect.value;render();});
-  save.addEventListener('click',()=>{if(!busy&&data)void load({p_equip:selected,p_effect:selection});});
+  effect.addEventListener('change',()=>{selection=effect.value;render();schedule();});
   window.addEventListener('bored:identity',identity);identity();render();
 }

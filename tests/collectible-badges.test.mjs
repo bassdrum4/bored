@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import {BADGES, BADGE_LOOKUP, collectibleNodes} from '../src/hub/badge-catalog.js';
 import {frameBadgeHead} from '../src/hub/frame-badges.js';
 
-test('ten unique collectible badges have glyphs, conditions and rarity',()=>{
- assert.equal(BADGES.length,10);
- assert.equal(new Set(BADGES.map(b=>b.id)).size,10);
+test('every collectible badge is unique, labelled and fits the collection cap',()=>{
+ assert.ok(BADGES.length>=10);
+ assert.equal(new Set(BADGES.map(b=>b.id)).size,BADGES.length);
  assert.ok(BADGES.every(b=>b.glyph && b.description && b.rarity));
+ // player_badge_collections caps owned; the catalog must fit inside it.
+ assert.ok(BADGES.length<=16,'the catalog fits player_badge_collections.owned');
+});
+test('the supporter badge is hand-granted, never earned by play',()=>{
+ const supporter=BADGE_LOOKUP.supporter;
+ assert.ok(supporter,'the supporter badge exists');
+ assert.equal(supporter.manual,true);
+ assert.equal(BADGES.filter(b=>b.manual).length,1,'only supporters are admin-granted');
 });
 test('collectible renderer uses only known IDs, at most two slots and no username text',()=>{
  const doc={createElement(){return {dataset:{},style:{setProperty(){}},children:[],append(x){this.children.push(x);},setAttribute(k,v){this[k]=v;}};}};
