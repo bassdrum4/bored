@@ -1317,12 +1317,13 @@ function assignColors(civs) {
   return out;
 }
 
-// Four sizes, each built for a player count (about 130 tiles a player), like Civ.
+// Five sizes, each built for a player count (about 130 tiles a player), like Civ.
 const MAP_SIZES = {
   small:    { name: 'Small',    players: 2, cols: 20, rows: 14 },
   standard: { name: 'Standard', players: 4, cols: 28, rows: 18 },
   large:    { name: 'Large',    players: 6, cols: 34, rows: 22 },
-  huge:     { name: 'Huge',     players: 8, cols: 40, rows: 25 }
+  huge:     { name: 'Huge',     players: 8, cols: 40, rows: 25 },
+  enormous: { name: 'Enormous', players: 8, cols: 50, rows: 31 }
 };
 const sizeFor = count => (count <= 2 ? 'small' : count <= 4 ? 'standard' : count <= 6 ? 'large' : 'huge');
 const MAX_PLAYERS = 8;
@@ -2022,7 +2023,7 @@ function startGame(options) {
     open: [], deals: [], nextDeal: 1, embassies: [], mode: table.mode, teams: table.teams,
     cols: world.cols, rows: world.rows, tiles: world.tiles, conts: world.conts,
     units: [], cities: [], players: [],
-    dip: [], attitude: [], warSince: [], met: [], offers: [],
+    dip: [], attitude: [], warSince: [], met: [], offers: [], truce: {},
     log: [], seen: [], news: [], firsts: {},
     turn: 0, maxTurns: options.maxTurns || 0, cur: n - 1, viewer: null,
     handoff: false, pending: null, over: null, watch: !!options.watch,
@@ -3506,12 +3507,21 @@ function burnCity(c) {
 
 /* ── war and peace ─────────────────────────────────────────────────────────── */
 
+// A signed peace holds: neither side may declare war again during the truce.
+// Without it a beaten CPU signed peace and attacked again the next turn.
+const PEACE_TRUCE = 12;
+const truceUntil = (a, b) => (G.truce && G.truce[pairKey(a, b)]) || 0;
+
 function changeAttitude(a, b, delta) {
   if (a === b || a === null || b === null) return;
   G.attitude[a][b] = clamp((G.attitude[a][b] || 0) + delta, -100, 50);
 }
 function declareWar(a, b) {
   if (a === b || atWar(a, b) || !hasMet(a, b) || sameTeam(a, b)) return false;   // v5.1: teammates stay at peace
+  if (G.turn < truceUntil(a, b)) {
+    if (a === G.viewer) log('The treaty with ' + nameMark(pl(b)) + ' holds for ' + (truceUntil(a, b) - G.turn) + ' more turns.', '#41602f', null);
+    return false;
+  }
   G.dip[a][b] = G.dip[b][a] = 'war';
   G.warSince[a][b] = G.warSince[b][a] = G.turn;
   changeAttitude(b, a, -30);
@@ -3527,6 +3537,8 @@ function declareWar(a, b) {
 function makePeace(a, b) {
   if (!atWar(a, b)) return;
   G.dip[a][b] = G.dip[b][a] = 'peace';
+  G.truce = G.truce || {};
+  G.truce[pairKey(a, b)] = G.turn + PEACE_TRUCE;
   changeAttitude(a, b, 10);
   changeAttitude(b, a, 10);
   G.offers = G.offers.filter(o => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
@@ -3542,15 +3554,17 @@ function aiWantsPeace(f, other) {
   const ratio = aiPower(f, other);
   const since = G.warSince[f.i][other.i] || G.turn;
   const otherWars = G.players.filter(o => o.alive && o.i !== f.i && o.i !== other.i && atWar(f.i, o.i)).length;
-  let score = (G.attitude[f.i][other.i] || 0) * 0.5 + (G.turn - since) * 1.5 + otherWars * 20;
-  if (ratio < 0.8) score += 35;
-  if (ratio > 1.3) score -= 30;
-  if (aiStance(f, other) === 'attack') score -= 20;
-  if (isWarlike(f)) score -= 10;
-  if (deityCpu(f.i)) score -= 15;
-  if (G.turn - since < 5) score -= 25;
+  let score = (G.attitude[f.i][other.i] || 0) * 0.5 + (G.turn - since) * 2.2 + otherWars * 20;
+  if (ratio < 0.8) score += 30;               // losing: get out while it can
+  if (ratio < 1.1) score += 12;               // not clearly winning: a draw is fine
+  if (ratio > 1.6) score -= 25;               // only a clear advantage keeps it going
+  if (aiStance(f, other) === 'attack') score -= 12;
+  if (isWarlike(f)) score -= 6;
+  if (deityCpu(f.i)) score -= 8;
+  if (G.turn - since < 4) score -= 20;        // a war needs a few turns first
   if (stalemate(f.i, other.i)) score += 60;   // v4.7: a war that goes nowhere ends
-  return score > 15;
+  if (G.turn - since >= 12) score += 25;      // war weariness: nobody fights forever
+  return score > 0;
 }
 
 // Returns 'accepted', 'refused', 'sent' (waiting on a human) or ''.
@@ -4929,7 +4943,8 @@ function aiPickTech(f) {
   const base = {
     mining: 10, husbandry: 5, pottery: 8, archery: 6, sailing: 2, earlyempire: 7, bronze: 9, masonry: 6, riding: 5, writing: 8,
     ironworking: 7, construction: 7, stirrups: 5, math: 5, shipbuilding: 1, navigation: 2, future: 0,
-    education: 9, printing: 5, astronomy: 5, firearms: 7, cartography: 4, physics: 5
+    education: 9, printing: 5, astronomy: 5, firearms: 7, cartography: 4, physics: 5,
+    industrialization: 7, ballistics: 8, ordnance: 5, combustion: 6, electricity: 5
   };
   // Techs on the way to a project it hasn't built: science civs chase them hard.
   const goal = {};
@@ -5315,7 +5330,7 @@ function aiDiplomacy(f) {
     changeAttitude(f.i, o.i, near ? -1 : 1);
     // Someone's fleet is at sea, or about to sail: stop them.
     const racing = aiRacing(o);
-    if (racing && !atWar(f.i, o.i) && aiCanReach(f, o) && roll() < (o.voyage ? 0.7 : 0.4)) { declareWar(f.i, o.i); continue; }
+    if (racing && !atWar(f.i, o.i) && G.turn >= truceUntil(f.i, o.i) && aiCanReach(f, o) && roll() < (o.voyage ? 0.7 : 0.4)) { declareWar(f.i, o.i); continue; }
     if (atWar(f.i, o.i)) {
       if (aiRacing(o)) continue;
       if (aiWantsPeace(f, o) && roll() < (stalemate(f.i, o.i) ? 0.8 : 0.35)) {
@@ -5330,6 +5345,8 @@ function aiDiplomacy(f) {
       if (mood > 2 && roll() < (o.human ? 0.03 : 0.08)) proposeOpen(f.i, o.i);
     }
     if (G.turn < (deity ? 10 : 15) || !near) continue;
+    // A treaty it signed is a treaty it keeps, for as long as it runs.
+    if (G.turn < truceUntil(f.i, o.i)) continue;
     // It only starts a war it thinks it can win: its army has to beat the
     // rival's by its attack edge. Past that, neighbours rub each other the
     // wrong way, each CPU has its own temper, a bigger edge tempts it more,
@@ -5439,7 +5456,7 @@ const SCI = {
   warWonders: true,
   springHeal: 10,        // Pamukkale: HP a turn, anywhere
   springAfterFight: true, // ...even on a turn the unit attacked
-  wonderMax: { small: 3, standard: 4, large: 5, huge: 5 },   // a wonder covers 1 to this many tiles
+  wonderMax: { small: 3, standard: 4, large: 5, huge: 5, enormous: 6 },   // a wonder covers 1 to this many tiles
   geyserRate: 0.03,    // share of flat, hill and shallow tiles with a geyser
   gunpowderFlat: 0.03, // and with gunpowder underneath
   gunpowderHill: 0.06
@@ -5459,6 +5476,20 @@ TECH_ORDER.push(...ERA4);
 FUTURE.cost = TECH_COST[4];
 FUTURE.points = 2;
 
+// Era 5: the industrial and modern steps, one long chain behind the shuffled
+// era 4 techs rather than a single jump from muskets to the modern age. Each
+// one unlocks something you can build.
+TECH_COST[5] = 420;
+const ERA5 = ['industrialization', 'ballistics', 'ordnance', 'combustion', 'electricity'];
+Object.assign(TECHS, {
+  industrialization: { name: 'Industrialization', era: 5, needs: ['physics'], blurb: 'Unlocks the Factory' },
+  ballistics:        { name: 'Ballistics',        era: 5, needs: ['firearms', 'physics'], blurb: 'Unlocks the Rifleman' },
+  ordnance:          { name: 'Heavy Ordnance',    era: 5, needs: ['ballistics'], blurb: 'Unlocks the Artillery' },
+  combustion:        { name: 'Combustion',        era: 5, needs: ['industrialization', 'ballistics'], blurb: 'Unlocks the Tank' },
+  electricity:       { name: 'Electricity',       era: 5, needs: ['industrialization', 'physics'], blurb: 'Unlocks the Power plant' }
+});
+TECH_ORDER.push(...ERA5);
+
 UNITS.musketman = { name: 'Musketman', kind: 'melee', era: 4, str: 50, cost: 70, move: 2, tech: 'firearms', res: { gunpowder: 10 },
   blurb: 'The strongest foot soldier. Takes 10 gunpowder.' };
 UNITS.cannon = { name: 'Cannon', kind: 'siege', era: 4, str: 30, rs: 50, range: 2, cost: 80, move: 2, tech: 'physics', vsUnits: -15,
@@ -5469,6 +5500,19 @@ UNITS.battleship = { name: 'Battleship', kind: 'siege', naval: true, era: 4, str
   tech: 'cartography', tech2: 'firearms', vsUnits: -10, res: { iron: 10, gunpowder: 10 },
   blurb: 'Coastal cities only. Needs Cartography and Firearms. Shoots from 2 hexes at 50, −10 against units. Can’t take cities. Takes 10 iron and 10 gunpowder.' };
 UNIT_ORDER.push('musketman', 'cannon', 'battleship');
+// Era 5's units: the line infantry, the siege gun and the tank.
+UNITS.rifleman = { name: 'Rifleman', kind: 'melee', era: 5, str: 62, cost: 85, move: 2, tech: 'ballistics', res: { gunpowder: 10 },
+  blurb: 'Line infantry with a rifled musket. Takes 10 gunpowder.' };
+UNITS.artillery = { name: 'Artillery', kind: 'siege', era: 5, str: 45, rs: 70, range: 3, cost: 95, move: 2, tech: 'ordnance', vsUnits: -15,
+  res: { gunpowder: 10 }, blurb: 'Bombards a city from 3 hexes at 70, −15 against units. Takes 10 gunpowder.' };
+UNITS.tank = { name: 'Tank', kind: 'melee', era: 5, str: 78, cost: 110, move: 3, tech: 'combustion', res: { iron: 10, gunpowder: 10 },
+  blurb: 'Armoured and fast. Takes 10 iron and 10 gunpowder.' };
+UNIT_ORDER.push('rifleman', 'artillery', 'tank');
+BUILDINGS.factory = { name: 'Factory', cost: 110, tech: 'industrialization', needs: 'workshop', prod: 4,
+  blurb: 'Upgrades the Workshop: +4 production. Stands on the city center.' };
+BUILDINGS.powerplant = { name: 'Power plant', cost: 130, tech: 'electricity', needs: 'factory', prod: 4,
+  blurb: 'Upgrades the Factory: +4 more production. Stands on the city center.' };
+BUILDING_ORDER.splice(BUILDING_ORDER.indexOf('workshop') + 1, 0, 'factory', 'powerplant');
 BUILDINGS.university = { name: 'University', cost: 70, tech: 'education', needs: 'library',
   blurb: 'Upgrades the Library: +3 science. Stands on the Library’s hex.' };
 BUILDINGS.observatory = { name: 'Observatory', cost: 70, tech: 'astronomy', needs: 'university',
@@ -5561,7 +5605,7 @@ function dealOnce(seed) {
 function applyTree(tree) {
   for (const id of ERA4) TECHS[id].needs = tree.needs[id].slice();
   TECH_ORDER.length = 0;
-  TECH_ORDER.push(...Object.keys(TECHS).filter(id => TECHS[id].era < 4), ...tree.order);
+  TECH_ORDER.push(...Object.keys(TECHS).filter(id => TECHS[id].era < 4), ...tree.order, ...ERA5);
   for (const p of STEPS) PROJECTS[p].tech = tree.projects[p];
   for (const p of TRIPS) PROJECTS[p].tech = tree.projects.expedition;
 }
@@ -5740,7 +5784,7 @@ function noticeWonders(i) {
 // into the Score. Every player earns each one once, and the first civ in the
 // world to earn it gets double. Wonders, continents, eras, science steps and
 // trips are one moment per wonder, continent, era or project.
-const ERA_NAMES = { 1: 'Ancient', 2: 'Classical', 3: 'Medieval', 4: 'Renaissance' };
+const ERA_NAMES = { 1: 'Ancient', 2: 'Classical', 3: 'Medieval', 4: 'Renaissance', 5: 'Industrial' };
 const MOMENTS = {
   wonder:     { pts: 1, icon: 'reef', group: 'Natural wonders found', count: () => Object.keys(wonderTiles()).length,
                 title: k => 'Wonder found: ' + FEATURES[k].name, say: () => 'You were the first of your people to see it.' },
@@ -7273,7 +7317,7 @@ function buildTutorialIsland() {
     v: 4, seed: 7, rs: 0x2f6e2b1, map: 'pangaea', level: 'normal', size: 'small', victory: { conquest: true, science: true },
     wrap: false, borders: 'never', embassies: [], open: [], deals: [], nextDeal: 1, nextOffer: 0,
     cols, rows, tiles, conts, units: [], cities: [], players: [],
-    dip: [['peace', 'peace'], ['peace', 'peace']], attitude: [[0, 0], [0, 0]], warSince: [[0, 0], [0, 0]], met: [[true, true], [true, true]], offers: [],
+    dip: [['peace', 'peace'], ['peace', 'peace']], attitude: [[0, 0], [0, 0]], warSince: [[0, 0], [0, 0]], met: [[true, true], [true, true]], offers: [], truce: {},
     log: [], seen: [seen0, new Array(cols * rows).fill(0)],
     turn: 1, maxTurns: 0, cur: 0, viewer: 0, handoff: false, pending: null, over: null, watch: false,
     nextUnit: 1, nextCity: 1, names: ['Rome', 'Cinderhold'], wonderFound: {}, news: [], firsts: {},
@@ -8643,14 +8687,15 @@ const TECH_ROW = {
 };
 let techGridCache = null;
 function techGrid() {
-  const key = TECH_ORDER.join() + JSON.stringify(ERA4.map(id => TECHS[id].needs));
+  const tail = ERA4.concat(ERA5);
+  const key = TECH_ORDER.join() + JSON.stringify(tail.map(id => TECHS[id].needs));
   if (techGridCache && techGridCache.key === key) return techGridCache;
   const spot = {};
   for (const id of TECH_ORDER) if (TECHS[id].era < 4) spot[id] = { col: TECHS[id].era - 1, row: TECH_ROW[id] !== undefined ? TECH_ROW[id] : 6 };
   const depth = id => (TECHS[id].era < 4 ? 0 : 1 + Math.max(...TECHS[id].needs.map(depth)));
-  const deepest = Math.max(1, ...ERA4.map(depth));
+  const deepest = Math.max(1, ...tail.map(depth));
   for (let d = 1; d <= deepest; d++) {
-    const ids = ERA4.filter(id => depth(id) === d);
+    const ids = tail.filter(id => depth(id) === d);
     const bary = id => TECHS[id].needs.reduce((n, p) => n + spot[p].row, 0) / TECHS[id].needs.length;
     ids.sort((a, b) => bary(a) - bary(b));
     let last = -1;
@@ -8748,6 +8793,8 @@ function techTreeHTML(i) {
     html += '<span class="tera" style="left:' + (era - 1) * (TT_W + TT_GAP) + 'px">Era ' + era + ' · ' + eraCost(i, era) +
       (era === 4 ? ' · shuffled this game' : '') + '</span>';
   });
+  const era5Col = Math.min(...ERA5.map(id => techSpot(id).col));
+  html += '<span class="tera" style="left:' + era5Col * (TT_W + TT_GAP) + 'px">Era 5 · industrial</span>';
   html += '<span class="tera" style="left:' + techSpot('future').x + 'px">After the tree</span>';
   const edges = techEdges(i);
   edges.forEach(e => {

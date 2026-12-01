@@ -2065,3 +2065,79 @@ test('Photo Puzzle counts a solved 4x4 on any picture, not only an upload', asyn
   assert.equal(scoreValue('photo-puzzle', { ...solved, finished: false }), 0, 'an unsolved board is not a time');
   assert.equal(scoreValue('photo-puzzle', { ...solved, seconds: 4 }), 0, 'a sub-eight-second run is not a real 4x4');
 });
+
+/* ── Civ Lite: the peace treaty, the industrial era and the biggest map ────── */
+
+test('Civ Lite: a signed peace holds for a truce, then war is possible again', () => {
+  const r = civRig(FOUR);
+  r.run('G.turn = 40; G.met[0][2] = G.met[2][0] = true; G.dip[0][2] = G.dip[2][0] = "war"; G.warSince[0][2] = G.warSince[2][0] = 20; makePeace(0, 2)');
+  assert.equal(r.run('atWar(0, 2)'), false, 'the peace was signed');
+  assert.equal(r.run('atWar(0, 2)'), false);
+  assert.equal(r.run('truceUntil(0, 2)'), 52, 'twelve turns of treaty');
+  assert.equal(r.run('declareWar(0, 2)'), false, 'neither side breaks it the next turn');
+  assert.equal(r.run('declareWar(2, 0)'), false, 'not even the player who was attacked');
+  r.run('G.turn = 51');
+  assert.equal(r.run('declareWar(0, 2)'), false, 'it holds to the last turn');
+  r.run('G.turn = 52');
+  assert.equal(r.run('declareWar(0, 2)'), true, 'and then it is over');
+  // A save from before the field reads as no treaty rather than throwing.
+  const old = JSON.parse(r.run('JSON.stringify(G)'));
+  delete old.truce;
+  r.ctx.oldSave = JSON.stringify(old);
+  r.run('G = prepareState(JSON.parse(oldSave))');
+  assert.equal(r.run('truceUntil(0, 2)'), 0);
+});
+
+test('Civ Lite: the industrial era follows the shuffled one, with its own units and buildings', () => {
+  const r = civRig(FOUR);
+  assert.equal(r.run('ERA5.join()'), 'industrialization,ballistics,ordnance,combustion,electricity');
+  assert.equal(r.run('TECH_COST[5]'), 420);
+  assert.equal(r.run('ERA_NAMES[5]'), 'Industrial');
+  // Every era 5 tech needs a tech already behind it, and the chain starts in
+  // era 4: no jump straight from muskets to the modern age, and no tech with
+  // nothing before it.
+  for (const id of r.run('ERA5')) {
+    assert.ok(r.run('TECHS["' + id + '"].needs.length') > 0, id + ' has a prerequisite');
+    for (const need of r.run('TECHS["' + id + '"].needs')) {
+      assert.ok(r.run('TECHS["' + need + '"].era') >= 4, id + ' only follows era 4 or another modern step');
+    }
+  }
+  assert.ok(r.run('Object.keys(TECHS).some(id => TECHS[id].era === 5 && TECHS[id].needs.some(n => TECHS[n].era === 4))'),
+    'the modern era hangs off the shuffled one');
+  // The tree lays every one of them out, and keeps them hidden until a need is known.
+  const spot = r.run('JSON.stringify(techGrid().spot)');
+  for (const id of r.run('ERA5')) assert.ok(spot.includes('"' + id + '"'), id + ' has a column');
+  assert.equal(r.run('techVisible(0, "ballistics")'), false, 'unknown until an era 4 tech is in');
+  r.run('pl(0).techs.push("physics")');
+  assert.equal(r.run('techVisible(0, "ballistics")'), true, 'Ballistics follows Physics');
+  assert.equal(r.run('techReady(0, "ballistics")'), false, 'Firearms is still wanted');
+  r.run('pl(0).techs.push("firearms")');
+  assert.ok(r.run('researchChoices(0)').includes('ballistics'), 'and can then be picked');
+  // What it unlocks is real: a unit and a building that read off the tech.
+  assert.equal(r.run('UNITS.rifleman.tech'), 'ballistics');
+  assert.equal(r.run('UNITS.artillery.tech'), 'ordnance');
+  assert.equal(r.run('UNITS.tank.tech'), 'combustion');
+  assert.equal(r.run('BUILDINGS.factory.tech'), 'industrialization');
+  assert.equal(r.run('BUILDINGS.powerplant.tech'), 'electricity');
+  assert.ok(r.run('UNIT_ORDER.includes("rifleman") && UNIT_ORDER.includes("artillery") && UNIT_ORDER.includes("tank")'));
+  assert.ok(r.run('BUILDING_ORDER.includes("factory") && BUILDING_ORDER.includes("powerplant")'));
+  assert.ok(r.run('techGains(0, "ballistics")').some(g => g.name === 'Rifleman'), 'the tech panel lists the Rifleman');
+  // The real tree for this seed: every era 5 tech has a column past era 4's first.
+  const deepest = r.run('Math.max(...ERA5.map(id => techGrid().spot[id].col))');
+  assert.ok(deepest > r.run('Math.min(...ERA4.map(id => techGrid().spot[id].col))'), 'the modern steps sit deeper');
+});
+
+test('Civ Lite: the Enormous map is offered and builds a bigger board', () => {
+  const r = civRig(FOUR);
+  assert.equal(r.run('MAP_SIZES.enormous.cols'), 50);
+  assert.equal(r.run('MAP_SIZES.enormous.rows'), 31);
+  assert.ok(r.run('MAP_SIZES.enormous.cols > MAP_SIZES.huge.cols && MAP_SIZES.enormous.rows > MAP_SIZES.huge.rows'));
+  r.ctx.seats = FOUR;
+  r.run('startGame({ seats, seed: 99, size: "enormous", map: "pangaea", level: "normal", borders: "tech", mode: "ffa" })');
+  assert.equal(r.run('G.cols'), 50);
+  assert.equal(r.run('G.rows'), 31);
+  assert.equal(r.run('G.tiles.length'), 50 * 31);
+  // The turns play on just as they do on the Huge board.
+  for (let k = 0; k < 4; k++) r.run('G.handoff = false; endCurrentTurn()');
+  assert.ok(r.run('G.turn') > 0, 'the turns went on');
+});

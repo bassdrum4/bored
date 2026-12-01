@@ -374,8 +374,13 @@ function draw(t){
   if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
   // Roughly 22 cells along the shorter edge of the screen, independent of aspect.
   const zoom=Math.max(1.15,Math.min(4,Math.min(w,h)/(22*CELL)));
-  const focus=arenaMode?racers.find(r=>r.id===arenaSelf&&r.active):racers[0];
-  if(focus){const me=headAt(focus,t);camera.x=me.x;camera.y=me.y;}
+  // In the arena the camera belongs to your own racer, dead or alive: freezing
+  // it at the death spot and then snapping the whole board to the respawn is
+  // what made a death look like a glitch. Ease across instead.
+  const focus=arenaMode?racers.find(r=>r.id===arenaSelf):racers[0];
+  if(focus){const me=headAt(focus,t);
+    if(arenaMode){camera.x+=(me.x-camera.x)*.22;camera.y+=(me.y-camera.y)*.22}
+    else{camera.x=me.x;camera.y=me.y}}
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);

@@ -63,7 +63,10 @@ function receiveFrame(data){
     r.line=r.inkPoints.length?[1]:[];
   }
   if(k!==bytes.length)throw Error('Invalid trail payload');
+  const self=racers.find(r=>r.id===arenaSelf);
+  const wasActive=!!self?.active;
   for(const r of racers)if(!seen.has(r.id)){r.active=false;r.line=[];r.inkPoints=[]}
+  if(wasActive&&self&&!self.active){notice='Your land was taken — respawning…';noticeUntil=performance.now()+4000;lastHud=0}
   if(changedIds.size)rebuildLand(changedIds);
   lastFrame=performance.now();const first=!active;active=true;cover.hidden=true;hud();
   if(first)void sendInput();
@@ -80,6 +83,9 @@ async function sendInput(heartbeat=false){
   try{const response=await fetch(endpoint+'/arena/input',{...body({session:token,turn:value}),signal:AbortSignal.timeout(5000)});
     if(response.ok&&token===session){sent=value;retryMs=200}
     else if(response.status===404&&token===session)ctl?.abort();
+    // 429 means "not more than 45ms apart": the turn was fine to send, so try
+    // again right away. Doubling the delay here is what made steering stick.
+    else if(response.status===429&&token===session)retryMs=20;
     else retryMs=Math.min(2000,retryMs*2);
   }catch{retryMs=Math.min(2000,retryMs*2)}
   finally{sending=false;if(active&&token===session&&desired!==sent)setTimeout(()=>sendInput(),retryMs)}

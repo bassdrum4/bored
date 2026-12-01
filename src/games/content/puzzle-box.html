@@ -209,38 +209,66 @@ select {
 <style>
   html, body { height: 100%; }
   body { display: grid; grid-template-rows: auto auto 1fr; min-height: 100dvh; overflow: hidden; }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
            padding: 10px 12px 6px; border-bottom: 1px solid var(--border); }
   h1 { margin: 0; font: 600 12px/1.4 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
-  #hud { font-size: 11px; color: var(--muted); letter-spacing: .06em; }
+  #hud { margin: 0; justify-self: end; font-size: 11px; color: var(--muted); letter-spacing: .06em; }
   #hud b { color: var(--fg); font-weight: 600; }
-  nav { display: flex; gap: 4px; overflow-x: auto; padding: 8px 10px; border-bottom: 1px solid var(--border); scrollbar-width: thin; }
-  nav button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 32px;
-               padding: 5px 10px; font-size: 11px; letter-spacing: .04em;
-               text-transform: uppercase; border-color: var(--border); background: none; color: var(--muted); }
-  nav button .glyph { width: 14px; height: 14px; flex: 0 0 auto; stroke: currentColor; fill: none;
-                      stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-  nav button .glyph .solid { fill: currentColor; stroke: none; }
-  nav button[aria-current="true"] { color: var(--accent); border-color: var(--accent); }
-  nav button .tick { color: var(--accent-2); margin-left: 4px; }
+  #drawer { min-height: 28px; padding: 3px 9px; font-size: 10px; letter-spacing: .08em;
+            text-transform: uppercase; }
+
+  /* The launcher: cards strung on a web of threads. */
+  #launcher { position: relative; padding: 12px; border-bottom: 1px solid var(--border);
+              overflow: auto; overscroll-behavior: contain; max-height: min(56vh, 460px); }
+  #web { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 0; overflow: visible; }
+  #web path { fill: none; stroke: var(--border); stroke-width: 1; }
+  #web path.lit { stroke: var(--accent); stroke-width: 1.6; }
+  #web circle { fill: var(--border); }
+  #web circle.lit { fill: var(--accent); }
+  .cards { position: relative; z-index: 1; display: grid; gap: 10px;
+           grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
+  .card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+          min-height: 82px; padding: 8px 9px; text-align: left; background: var(--panel);
+          border: 1px solid var(--border); color: var(--fg); }
+  .card:hover, .card:focus-visible { border-color: var(--border-hi); background: var(--paper-hover); }
+  .card.near { border-color: var(--border-hi); }
+  .card[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .card .glyph { width: 18px; height: 18px; flex: 0 0 auto; stroke: var(--muted); fill: none;
+                 stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 2px; }
+  .card .glyph .solid { fill: var(--muted); stroke: none; }
+  .card:hover .glyph, .card:focus-visible .glyph, .card[aria-current="true"] .glyph { stroke: var(--accent); }
+  .card:hover .glyph .solid, .card[aria-current="true"] .glyph .solid { fill: var(--accent); }
+  .card .name { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+  .card .meta { font-size: 10px; letter-spacing: .04em; color: var(--muted); }
+  .card .tick { position: absolute; top: 7px; right: 8px; color: var(--accent-2); font-size: 11px; }
+
   main { min-height: 0; position: relative; }
   iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
   #intro { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 24px;
            text-align: center; color: var(--muted); font-size: 12px; line-height: 1.6; }
   #intro strong { display: block; font: 600 15px/1.3 ui-monospace, monospace; color: var(--fg); letter-spacing: .04em; }
   #intro[hidden] { display: none; }
+  @media (max-width: 560px) {
+    #launcher { max-height: min(52vh, 420px); padding: 10px; }
+    .cards { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+    .card { min-height: 74px; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>Puzzle Drawer</h1>
   <p id="hud">Solved <b id="solved">0</b> this sitting · <b id="alltime">0</b> total</p>
+  <button id="drawer" type="button" class="ghost" aria-expanded="true" aria-controls="launcher">Hide</button>
 </header>
-<nav id="picker" aria-label="Choose a puzzle"></nav>
+<section id="launcher" aria-label="Choose a puzzle">
+  <svg id="web" aria-hidden="true"></svg>
+  <div id="picker" class="cards"></div>
+</section>
 <main>
   <div id="intro">
     <strong>Ten puzzles.</strong>
-    <span>Pick one above. Easy, medium or hard, New for a fresh board,<br>and a clock on every one.</span>
+    <span>Pick a card. Easy, medium or hard, New for a fresh board,<br>and a clock on every one.</span>
   </div>
   <iframe id="pane" title="Puzzle" hidden></iframe>
 </main>
@@ -261,7 +289,17 @@ const PUZZLES = [
   ['futoshiki', 'Futoshiki'],
   ['calcudoku', 'Calcudoku']
 ];
-// A 16x16 mark per puzzle, so the picker is boards, not just names.
+// Which cards are strung together: the drawer's web. Two or three threads a
+// card, so the ten hang together instead of sitting in a strip.
+const WEB = [
+  ['akari', 'slitherlink'], ['akari', 'nonogram'], ['akari', 'tents'],
+  ['nonogram', 'nurikabe'], ['nonogram', 'sokoban'],
+  ['slitherlink', 'kakuro'], ['slitherlink', 'hashi'],
+  ['kakuro', 'futoshiki'], ['kakuro', 'calcudoku'],
+  ['futoshiki', 'calcudoku'], ['hashi', 'sokoban'],
+  ['nurikabe', 'tents'], ['tents', 'sokoban']
+];
+// A 16x16 mark per puzzle, so the cards are boards, not just names.
 const GLYPHS = {
   akari: '<circle cx="8" cy="9" r="2.4"/><path d="M8 2.4v2.2M8 13.4v-1.8M2.4 9h2.2M13.4 9h-1.8M4.2 5.2l1.4 1.4M11.8 5.2l-1.4 1.4"/>',
   nonogram: '<rect x="2.8" y="2.8" width="4.2" height="4.2"/><rect x="9" y="2.8" width="4.2" height="4.2" class="solid"/><rect x="2.8" y="9" width="4.2" height="4.2" class="solid"/><rect x="9" y="9" width="4.2" height="4.2"/>',
@@ -274,9 +312,13 @@ const GLYPHS = {
   futoshiki: '<rect x="2.2" y="3.6" width="4.4" height="4.4"/><rect x="9.4" y="8" width="4.4" height="4.4"/><path d="M7 5.8h1.6M8.2 4.8l1 1-1 1"/>',
   calcudoku: '<rect x="2.6" y="2.6" width="10.8" height="10.8"/><path d="M2.6 7.4h10.8M7.4 2.6v10.8"/>'
 };
+const SVG = 'http://www.w3.org/2000/svg';
 const KEY = 'bored.puzzle-box.solved';
 const $ = selector => document.querySelector(selector);
 const picker = $('#picker');
+const launcher = $('#launcher');
+const web = $('#web');
+const drawer = $('#drawer');
 const pane = $('#pane');
 const intro = $('#intro');
 
@@ -296,36 +338,129 @@ let active = null;
 let frameSrc = '';
 
 const lifetime = () => Object.values(everSolved).reduce((sum, entry) => sum + (Number(entry && entry.count) || 0), 0);
+const clock = seconds => {
+  const whole = Math.round(seconds);
+  return whole >= 60 ? Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0') : whole + 's';
+};
+
+function cardLine(id) {
+  const entry = everSolved[id];
+  if (!entry || !entry.count) return 'not yet';
+  return 'solved ' + entry.count + (entry.best ? ' · ' + clock(entry.best) : '');
+}
 
 function hud() {
   $('#solved').textContent = String(sitting);
   $('#alltime').textContent = String(lifetime());
-  for (const button of picker.children) {
-    const id = button.dataset.id;
-    button.setAttribute('aria-current', String(id === active));
-    const tick = button.querySelector('.tick');
+  for (const card of picker.children) {
+    const id = card.dataset.id;
+    card.setAttribute('aria-current', String(id === active));
+    const tick = card.querySelector('.tick');
     if (tick) tick.hidden = !everSolved[id];
+    const meta = card.querySelector('.meta');
+    if (meta) meta.textContent = cardLine(id);
   }
+  drawWeb();
 }
 
 for (const [id, name] of PUZZLES) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.id = id;
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card';
+  card.dataset.id = id;
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 16 16');
   icon.setAttribute('class', 'glyph');
   icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = GLYPHS[id] || '';
-  button.append(icon, name, Object.assign(document.createElement('span'), { className: 'tick', textContent: '✓', hidden: true }));
-  button.onclick = () => openPuzzle(id);
-  picker.append(button);
+  card.append(
+    icon,
+    Object.assign(document.createElement('span'), { className: 'name', textContent: name }),
+    Object.assign(document.createElement('span'), { className: 'meta', textContent: cardLine(id) }),
+    Object.assign(document.createElement('span'), { className: 'tick', textContent: '✓', hidden: true })
+  );
+  card.onclick = () => openPuzzle(id);
+  card.addEventListener('pointerenter', () => light(id));
+  card.addEventListener('pointerleave', () => light(null));
+  card.addEventListener('focus', () => light(id));
+  card.addEventListener('blur', () => light(null));
+  picker.append(card);
+}
+
+// The threads: one path per pair in WEB, drawn between the card centres so the
+// web follows the grid however it reflows.
+function threads() {
+  return [...web.querySelectorAll('path')];
+}
+let lit = null;
+function light(id) {
+  lit = id;
+  for (const thread of threads()) {
+    thread.classList.toggle('lit', !!id && (thread.dataset.a === id || thread.dataset.b === id));
+  }
+  for (const dot of web.querySelectorAll('circle')) dot.classList.toggle('lit', !!id && dot.dataset.id === id);
+  for (const card of picker.children) {
+    const mine = card.dataset.id;
+    card.classList.toggle('near', !!id && mine !== id &&
+      WEB.some(([a, b]) => (a === id && b === mine) || (b === id && a === mine)));
+  }
+}
+function drawWeb() {
+  if (launcher.hidden) return;
+  const nodes = new Map();
+  for (const card of picker.children) {
+    nodes.set(card.dataset.id, {
+      x: card.offsetLeft + card.offsetWidth / 2,
+      y: card.offsetTop + card.offsetHeight / 2
+    });
+  }
+  const width = Math.max(1, launcher.scrollWidth);
+  const height = Math.max(1, launcher.scrollHeight);
+  web.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  web.setAttribute('width', String(width));
+  web.setAttribute('height', String(height));
+  const made = [];
+  for (const [a, b] of WEB) {
+    const from = nodes.get(a), to = nodes.get(b);
+    if (!from || !to) continue;
+    // A shallow bow on each thread, so crossings read as a weave.
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const bow = Math.min(26, len * 0.16);
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', 'M' + from.x + ' ' + from.y +
+      ' Q' + ((from.x + to.x) / 2 - dy / len * bow) + ' ' +
+      ((from.y + to.y) / 2 + dx / len * bow) + ' ' + to.x + ' ' + to.y);
+    path.dataset.a = a;
+    path.dataset.b = b;
+    made.push(path);
+  }
+  const dots = [];
+  for (const [id, at] of nodes) {
+    const dot = document.createElementNS(SVG, 'circle');
+    dot.setAttribute('cx', String(at.x));
+    dot.setAttribute('cy', String(at.y));
+    dot.setAttribute('r', '1.6');
+    dot.dataset.id = id;
+    dots.push(dot);
+  }
+  web.replaceChildren(...made, ...dots);
+  // Fresh paths start unlit: put back whatever the pointer is over.
+  if (lit) light(lit);
 }
 
 // The drawer runs in two places: fetched into the hub's srcdoc frame, where
 // relative paths resolve against the arcade root, and opened on its own, where
 // they resolve beside this file. Pick the prefix from the base it actually has.
 const STANDALONE = /\/games\/content\/[^/]*$/.test(document.baseURI);
+
+function showLauncher(open) {
+  launcher.hidden = !open;
+  drawer.textContent = open ? 'Hide' : 'All puzzles';
+  drawer.setAttribute('aria-expanded', String(open));
+  if (open) requestAnimationFrame(drawWeb);
+}
+drawer.onclick = () => showLauncher(launcher.hidden);
 
 function openPuzzle(id) {
   const prefix = STANDALONE ? '' : './games/content/';
@@ -334,6 +469,7 @@ function openPuzzle(id) {
   intro.hidden = true;
   pane.hidden = false;
   if (frameSrc !== url) { frameSrc = url; pane.src = url; }
+  showLauncher(false);
   hud();
 }
 
@@ -357,6 +493,7 @@ window.addEventListener('message', event => {
   hud();
 });
 
+window.addEventListener('resize', drawWeb);
 hud();
 
 // The hub reads this: the score is every puzzle ever solved.
