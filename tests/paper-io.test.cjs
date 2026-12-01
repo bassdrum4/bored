@@ -71,3 +71,10 @@ test('New trail stays hidden until the rendered head reaches its origin', () => 
   const run=load();
   assert.equal(run('globalThis.r={px:1,py:2,fx:2,fy:2,inkPoints:[[1.75,2],[2,2]]}; !trailVisibleAt(r,.5)&&trailVisibleAt(r,.9)'),true);
 });
+
+test('browser simulation is byte-identical to the canonical server engine',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../src/games/content/paper-io.html'),'utf8').replace(/\r\n/g,'\n');
+  const source=fs.readFileSync(path.join(__dirname,'../server/papio-engine.mjs'),'utf8').replace(/\r\n/g,'\n');
+  const embedded=html.split('// BEGIN SHARED PAPIO ENGINE (mirrored from server/papio-engine.mjs)\n')[1].split('// END SHARED PAPIO ENGINE')[0];
+  assert.equal(embedded,source.slice(source.indexOf('export function')+7));
+});
