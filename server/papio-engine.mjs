@@ -31,7 +31,9 @@ function claim(r){
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
   const {owner,trail,racers,stage,chosen}=state();
-  if(!inBounds(x,y)){die(r,'Out of bounds');return false}
+  // Paper.io 2 lets you press against the arena edge instead of dying on it:
+  // the wall stops the racer, and only a cut trail ends a run.
+  if(!inBounds(x,y))return false
   if(x===r.x&&y===r.y)return true;
   const c=index(x,y),inked=trail.get(c);
   // Player self-collision is geometric, not based on revisiting a coarse cell.

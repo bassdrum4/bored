@@ -43,6 +43,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 /* Original territory-capture game. Continuous steering on a fine ownership
    grid; the grid is invisible and its contours are softened for display. */
 const W=96,H=64,PAPER=W*H,CELL=10,STEP=72,ME=1;
+const RESPAWN=20; // ticks without land before your patch comes back
 const arenaMode=new URL(document.baseURI).searchParams.get('arena')==='1';
 let arenaSelf=0;
 const SCORE_MAX=1536; // one full stage, preserving the original leaderboard scale
@@ -123,7 +124,9 @@ function claim(r){
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
   const {owner,trail,racers,stage,chosen}=state();
-  if(!inBounds(x,y)){die(r,'Out of bounds');return false}
+  // Paper.io 2 lets you press against the arena edge instead of dying on it:
+  // the wall stops the racer, and only a cut trail ends a run.
+  if(!inBounds(x,y))return false
   if(x===r.x&&y===r.y)return true;
   const c=index(x,y),inked=trail.get(c);
   // Player self-collision is geometric, not based on revisiting a coarse cell.
@@ -275,13 +278,20 @@ function completeStage(){
   $('#over-detail').textContent='Run total: '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · '+botCount(stage+1)+' opponents next';
   $('#faces').hidden=true;$('#public-arena').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
 }
+// A cut costs you the land, not the run: paper.io 2 keeps you in the match and
+// hands you a fresh patch, and the multiplayer arena already works this way.
 function die(r,reason){
-  if(r.id===ME){
-    running=false;finished=true;cancelAnimationFrame(frameId);frameId=0;held.clear();touches.clear();
-    $('#over-title').textContent=reason;$('#over-detail').textContent='Best this run: '+(peakCells/SCORE_MAX*100).toFixed(1)+'%';
-    $('#faces').hidden=false;$('#public-arena').hidden=!!window.__boredWeekly;$('#again').textContent='Play again';$('#over').hidden=false;updateHud();draw(1);return;
-  }
-  retire(r);r.respawnDelay=15;
+  retire(r);
+  r.respawnDelay=r.id===ME?RESPAWN:15;
+  if(r.id===ME){held.clear();touches.clear();flash(reason||'Your land was taken')}
+}
+// A short line in the hint strip. Counted in ticks, like the game clock, so a
+// paused machine does not age it.
+let flashTicks=0,flashHint='';
+function flash(text){
+  const note=$('#note');if(!note)return;
+  if(!flashHint)flashHint=note.textContent||'';
+  note.textContent=text;flashTicks=45;
 }
 function steering(){
   let left=held.has('ArrowLeft')||held.has('a'),right=held.has('ArrowRight')||held.has('d');
@@ -289,12 +299,14 @@ function steering(){
   return Number(right)-Number(left);
 }
 function tick(){
-  stepPlayer(racers[0]);if(!running)return;recordPeak();
+  if(flashTicks&&!--flashTicks){const note=$('#note');if(note&&flashHint)note.textContent=flashHint}
+  if(racers[0].active)stepPlayer(racers[0]);
+  if(!running)return;recordPeak();
   if(countOwner(ME)===PAPER){completeStage();return;}
   for(const r of racers.slice(1)){stepBot(r);if(!running)return}
   for(const r of racers){
     if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}
-    if(!r.active&&r.bot&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
+    if(!r.active&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
   }
   updateHud();
 }
@@ -379,7 +391,10 @@ function draw(t){
   // what made a death look like a glitch. Ease across instead.
   const focus=arenaMode?racers.find(r=>r.id===arenaSelf):racers[0];
   if(focus){const me=headAt(focus,t);
-    if(arenaMode){camera.x+=(me.x-camera.x)*.22;camera.y+=(me.y-camera.y)*.22}
+    const dx=me.x-camera.x,dy=me.y-camera.y;
+    // The camera is locked to you while you play; after a respawn it eases to
+    // the new patch instead of jumping the whole board across the screen.
+    if(arenaMode||Math.hypot(dx,dy)>6*CELL){camera.x+=dx*(arenaMode?.22:.18);camera.y+=dy*(arenaMode?.22:.18)}
     else{camera.x=me.x;camera.y=me.y}}
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);

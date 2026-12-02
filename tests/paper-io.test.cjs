@@ -54,7 +54,9 @@ test('Full territory unlocks a harder stage without losing the score', () => {
   assert.equal(run('reset(true); owner.fill(ME); tick(); stageReady&&finished&&peakCells===1536&&stage===1'),true);
   assert.equal(run("$('#again').onclick(); stage===2&&running&&!finished&&racers.length===8&&peakCells===1536"),true);
   assert.equal(run('owner.fill(ME); tick(); stageReady&&peakCells===3072&&window.__boredSnapshot().finished'),true);
-  assert.equal(run("$('#again').onclick(); die(racers[0],'Out'); finished&&peakCells===3072"),true);
+  // Paper.io 2 rules: a cut costs the land, not the run, and a fresh patch follows.
+  assert.equal(run("$('#again').onclick(); die(racers[0],'Cut'); running&&!finished&&!racers[0].active&&countOwner(ME)===0&&peakCells===3072"),true);
+  assert.equal(run('for(let i=0;i<25;i++)tick(); racers[0].active&&countOwner(ME)>0&&running&&peakCells===3072'),true);
   assert.equal(run("$('#again').onclick(); stage===1&&running&&peakCells<1536"),true);
 });
 test('Partial territory never rounds up to a clear, and bot counts are bounded', () => {
@@ -91,6 +93,13 @@ test('bot respawn is deferred and a new patch has a neutral buffer',()=>{
     !b.active&&b.respawnDelay===15&&countOwner(b.id)===0`),true);
   assert.equal(run(`respawn(b);b.active&&Array.from({length:49},(_,i)=>index(b.x+i%7-3,b.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===b.id)&&!trail.has(c))`),true);
   assert.equal(run(`retire(b);owner.fill(ME);respawn(b);!b.active&&countOwner(b.id)===0`),true);
+});
+test('paper.io 2 rules: the arena wall stops the racer instead of ending the run',()=>{
+  const run=load();
+  // Paper.io 1 killed you for touching the border; paper.io 2 lets you press
+  // into it, so a run only ends when a trail is cut.
+  assert.equal(run(`reset(true); globalThis.r=racers[0]; r.fx=95.2; r.fy=32.5; r.px=95.2; r.py=32.5; r.angle=0;
+    for(let i=0;i<8;i++)stepPlayer(r); running&&r.active&&!finished&&r.fx>94&&r.fy>0&&countOwner(ME)>=0`),true);
 });
 test('renderer does not draw future network trail points ahead of the head',()=>{
   const run=load();
