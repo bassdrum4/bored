@@ -305,3 +305,10 @@ identifier replacement inside strings, CSS classes, or dataset properties. New g
 `npm run games:check` and the required core checks. Run the affected game tests as well. The scaffolder adds the high-score hook;
 manual games must implement `window.__boredSnapshot()` with `{slug, metric, finished}` and a
 matching score spec. `--no-score` explicitly records an intentionally unscored game.
+
+## Single-player / Bored Together parity
+
+- The catalog slug and original game document are the shared source of truth. Never fork an ordinary game into a separate Together document to add multiplayer.
+- Changes to shared rules, visuals, controls, fixes and assets apply to both modes unless explicitly mode-specific. Keep turn ownership, hidden information, authoritative validation, room transport, multiplayer perspective and online save behavior separate.
+- For each changed shared rule, exercise local and Together behavior, including the next player's restored state. Update server validation in a migration if the wire rules change; preserve existing match/replay compatibility or explicitly version it. Never overwrite a saved match to synchronize a game.
+- Run the relevant game tests and Together parity checks before merging. The registry/loader parity test derives its game list from the actual turn and live adapters.
