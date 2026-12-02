@@ -25,7 +25,7 @@ export function createWeekly({previewFor,openGame}) {
    li.append(document.createTextNode('#'+row.rank+' '),name,score);list.append(li);
    if(row.rank<=3)li.dataset.podium=String(row.rank);
   }
-  if(w.end<=weeklyDate()&&rows.length)$('weekly-count').textContent+=' · Champion: '+rows[0].handle;
+  if(w.end<=weeklyDate()&&rows.length){const champ=document.createElement('span');champ.textContent=' · Champion: '+rows[0].handle;addMedal(champ,rows[0].handle);$('weekly-count').append(champ);}
  }
  async function load(w,force=false){
   const seq=++generation, token=getSession()?.access_token||ANON_TOKEN;

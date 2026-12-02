@@ -62,7 +62,7 @@ export function frameBadgeRuntime(initial, initialStyles, initialCollectibles={}
 }
 
 export function frameBadgeHead(tiers, base, styles = {}, equipped = {}) {
-  const url = new URL('./hub/name-badges.css?v=5', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const url = new URL('./hub/name-badges.css?v=6', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   const data = JSON.stringify(tiers).replace(/</g, '\\u003c');
   const styleData = JSON.stringify(styles).replace(/</g, '\\u003c');
   const safe=value=>JSON.stringify(value).replace(/</g,'\\u003c');

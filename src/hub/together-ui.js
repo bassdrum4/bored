@@ -127,6 +127,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       : first.outcome === 'lost' ? 'YOU LOST :(' : 'DRAW';
     $('#result-title').dataset.result = first.outcome;
     $('#result-copy').textContent = first.game + (first.who ? ' with ' + first.who : '');
+    if (first.who) addMedal($('#result-copy'), first.who);
     $('#result-note').textContent = pending.length > 1
       ? (pending.length - 1) + ' more finished ' + (pending.length === 2 ? 'game' : 'games') + ' in Your games.'
       : '';
@@ -167,7 +168,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         : 'with ' + (first.opponent?.handle || 'your opponent');
     const titleEl = $('#together-notice-title'), noteEl = $('#together-notice-note');
     if (titleEl.textContent !== title) titleEl.textContent = title;
-    if (noteEl.textContent !== note) noteEl.textContent = note;
+    if (noteEl.textContent !== note) {
+      noteEl.textContent = note;
+      addMedal(noteEl, waiting.length === 1 ? first.opponent?.handle : '');
+    }
     notice.hidden = false;
   }
   function resetIdentity() {
@@ -659,10 +663,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const players = node('ul', undefined, 'bt-live-seats');
     for (const s of g.seats || []) if (s.state !== 'left') players.append(liveSeatLine(g, s));
     const host0 = (g.seats || []).find(s => s.user === g.host);
-    const winner = done ? (g.winner == null ? 'Nobody won.' : ((g.seats || []).find(s => s.seat === g.winner)?.handle || 'A CPU') + ' won.') : '';
-    copy.append(head, players,
-      node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join to pick your civ.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
-        : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption'));
+    const winnerSeat = done && g.winner != null ? (g.seats || []).find(s => s.seat === g.winner) : null;
+    const winner = done ? (g.winner == null ? 'Nobody won.' : (winnerSeat?.handle || 'A CPU') + ' won.') : '';
+    const note = node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join to pick your civ.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
+      : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption');
+    if (lobby && invitedMe) addMedal(note, host0?.handle);
+    else if (done && winnerSeat?.handle) addMedal(note, winnerSeat.handle);
+    copy.append(head, players, note);
     const actions = node('div', undefined, 'bt-actions');
     const rejoin = !lobby && !done && (mine?.controller === 'cpu' || !mine?.online);
     actions.append(button(invitedMe ? 'Join' : lobby ? 'Open lobby' : done ? 'View' : rejoin ? 'Rejoin' : 'Open', () => launchLive(g.id), !done));
@@ -687,12 +694,14 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       const copy = node('div', undefined, 'bt-hero-copy');
       const heroOpponent = node('p', 'with ' + (match.opponent?.handle || 'your opponent'), 'bt-opponent');
       addMedal(heroOpponent, match.opponent?.handle);
+      const heroLine = node('p', duel ? runLine(match, true)
+        : unsent ? 'Play your first turn and it goes to ' + (match.opponent?.handle || 'them') + '.'
+        : 'The turn is yours.', 'bt-hero-line');
+      if (unsent && match.opponent?.handle) addMedal(heroLine, match.opponent.handle);
       copy.append(node('p', unsent ? 'Not sent yet' : 'Your move', 'eyebrow'),
         node('h3', name(match.game), 'bt-hero-title'),
         heroOpponent,
-        node('p', duel ? runLine(match, true)
-          : unsent ? 'Play your first turn and it goes to ' + (match.opponent?.handle || 'them') + '.'
-          : 'The turn is yours.', 'bt-hero-line'),
+        heroLine,
         node('p', unsent ? 'An unplayed game disappears after 7 days.'
           : yours.length > 1 ? (yours.length - 1) + ' more waiting below.' : 'Take it when you are ready.', 'bt-caption'));
       hero.append(gamePreview(match.game, 'bt-hero-art'), copy,

@@ -1625,7 +1625,12 @@
       var tooltip = document.getElementById("tooltip");
       function systemAlert(msg, type = "error") {
         const el = document.getElementById("custom-alert");
-        el.innerText = (type === "error" ? "[!] " : "[+] ") + msg;
+        const line = (type === "error" ? "[!] " : "[+] ") + msg;
+        // Alerts name players ("X was removed"); the same seat badges dress them.
+        // Read the bridge from the window: ONLINE is declared further down the script.
+        const online = window.__boredTogether;
+        if (online && window.__boredBadgeText) window.__boredBadgeText(el, line, online.context?.players || []);
+        else el.innerText = line;
         if (type === "error") {
           el.style.background = "#330000";
           el.style.borderColor = "red";
@@ -6098,7 +6103,7 @@
             .map(
               (s) => `
                     <div class="stats-row" style="opacity:0.8">
-                        <span style="color:#ffffff" class="w-16 truncate">${s.name} (SPECTATOR)</span>
+                        <span style="color:#ffffff" class="w-16 truncate">${riskPlayerName(s.name)} (SPECTATOR)</span>
                         <span class="w-8 text-center text-white">-</span>
                         <span class="w-8 text-center text-yellow-500">-</span>
                         <span class="w-8 text-center text-green-400">-</span>
@@ -6127,9 +6132,17 @@
             const dmMark = c.dm
               ? ' <span style="color:#ffcc00">(DM)</span>'
               : "";
-            return `<div class="chat-msg"><span class="chat-name" style="color:${playerColor}; font-weight:bold">${c.name}:</span>${dmMark} ${c.msg}</div>`;
+            return `<div class="chat-msg"><span class="chat-name" style="color:${playerColor}; font-weight:bold">${riskPlayerName(c.name)}:</span>${dmMark} <span class="chat-text">${c.msg}</span></div>`;
           })
           .join("");
+        // Chat prose names the players too ("X shelled Y"). A plain-text line is
+        // redrawn with the same badges as the seat rows; HTML lines keep their markup.
+        if (ONLINE && window.__boredBadgeText) {
+          const seatNames = Array.isArray(ONLINE.context?.players) ? ONLINE.context.players : [];
+          chat.querySelectorAll(".chat-text").forEach((node) => {
+            if (!/<[a-z][^>]*>/i.test(node.innerHTML)) window.__boredBadgeText(node, node.textContent, seatNames);
+          });
+        }
         chat.scrollTop = chat.scrollHeight;
         const dOverlay = document.getElementById("dice-overlay");
         let dH = "<div class='die-container'>";
@@ -6184,7 +6197,7 @@
         // Append MQTT-only spectators (white color)
         if (state.spectators && state.spectators.length) {
           listHtml += state.spectators
-            .map((s) => `<li style="color:#ffffff">${s.name} (SPECTATOR)</li>`)
+            .map((s) => `<li style="color:#ffffff">${riskPlayerName(s.name)} (SPECTATOR)</li>`)
             .join("");
         }
         document.getElementById("player-list").innerHTML = listHtml;
