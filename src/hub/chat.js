@@ -107,7 +107,9 @@ function mount(){
     input.setRangeText(replacement,at,end,'end');hideSuggestions();input.focus();
   }
   function setRoster(names){roster=Array.isArray(names)?names.filter(n=>typeof n==='string'&&n.length>0&&n.length<=160):[];if(!suggestions.hidden||document.activeElement===input)refreshSuggestions();}
-  window.addEventListener('bored:chat-roster',e=>{if(opened&&e.detail?.account===mentionAccount)setRoster(e.detail.names);});
+  // The roster outlives the panel: presence only names people while chat is watching, so the
+  // last snapshot is what makes the mention list work on the next open instead of staying empty.
+  window.addEventListener('bored:chat-roster',e=>{if(e.detail?.account===mentionAccount)setRoster(e.detail.names);});
   for(const event of ['input','click','keyup'])input.addEventListener(event,e=>{if(event!=='keyup'||!['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key))refreshSuggestions();});
   input.addEventListener('blur',()=>hideSuggestions());
   input.addEventListener('keydown',e=>{
@@ -270,7 +272,7 @@ function mount(){
       if(!controller)resume();
       if(input.disabled)close.focus();
     }else{
-      focusRequested=false;hideSuggestions();roster=[];updateForm();setReply(null);
+      focusRequested=false;hideSuggestions();updateForm();setReply(null);
       panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());
       if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}
     }
