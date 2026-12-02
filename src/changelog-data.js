@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1311,
+  "count": 1312,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a3bcc88d","date":"2026-12-02","author":"Codebuff","subject":"Drop the readout label a closed chat can never show"},
   {"sha":"42cb01ce","date":"2026-12-02","author":"Codebuff","subject":"Spend chat connections only where they are useful"},
   {"sha":"a28fc501","date":"2026-12-02","author":"Codebuff","subject":"Keep the mention roster when the chat panel closes"},
   {"sha":"2703c87e","date":"2026-12-02","author":"Codebuff","subject":"Keep the chat stream open for the page, not just the panel"},
