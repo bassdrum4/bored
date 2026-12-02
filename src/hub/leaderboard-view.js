@@ -1,5 +1,5 @@
 import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_TOKEN } from './backend.js';
-import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore } from './scores.js';
+import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore, compareTrackbound, formatBoardScore } from './scores.js';
 import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
@@ -116,26 +116,24 @@ function renderLeaderboard() {
         if (!spec) continue;
         const line = element('li', 'lb-line');
         if (spec.id === 'trackbound') {
-          // Trackmania reads as its career pace: the percent of author time the
-          // fifteen-track career averages to. One line, no times list — the
-          // percent already says how fast the career is.
-          const ownPace = careerPace(all, key);
-          const score = ownPace ? element('span', 'lb-line-score', paceText(ownPace))
-            : element('span', 'lb-line-score empty', 'no pace');
-          if (ownPace) score.setAttribute('aria-label', paceText(ownPace) + ' of author time');
+          const theirs = { value: Number(entry.value), pace: careerPace(all, key) };
+          const mine = { value: ownValue(spec, all, mineKey), pace: careerPace(all, mineKey) };
+          const shown = key === mineKey ? theirs : mine;
+          const score = element('span', 'lb-line-score', shown.value || shown.pace
+            ? formatBoardScore(shown, spec) : 'no score');
+          if (shown.pace) score.setAttribute('aria-label', paceText(shown.pace) + ' of author time');
           line.append(element('span', 'lb-line-name', spec.name), score);
           if (key !== mineKey) {
-            const myPace = careerPace(all, mineKey);
-            const verdict = !myPace || !ownPace ? ''
-              : myPace === ownPace ? ' · tied'
-                : myPace < ownPace ? " · you're ahead" : " · you're behind";
+            const comparison = compareTrackbound(mine, theirs);
+            const verdict = !mine.value && !mine.pace ? '' : comparison === 0 ? ' · tied'
+              : comparison < 0 ? " · you're ahead" : " · you're behind";
             const versus = element('span', 'lb-line-versus');
-            versus.append('them ', element('b', '', ownPace ? paceText(ownPace) : 'no pace'), verdict);
+            versus.append('them ', element('b', '', formatBoardScore(theirs, spec)), verdict);
             line.append(versus);
           }
-          if (!ownPace) {
+          if (!shown.pace) {
             line.appendChild(element('span', 'lb-career-pace',
-              'Career pace pending · open the game to sync tracks'));
+              'Complete and sync the campaign to rank by pace'));
           }
         } else {
           // The number on the row is the viewer's own best, since that is the one
