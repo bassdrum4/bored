@@ -831,3 +831,8 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 .game-rating-stars button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .game-rating-status{font:12px/1.4 var(--mono);color:var(--dim);margin:12px 0}
 .game-rating-close{font:12px/1.4 var(--mono);padding:6px 12px}
+
+/* The leaderboard is the final card footer, beneath the rating controls. */
+.card-leaderboard{min-width:0;padding:6px 12px;border-top:1px solid var(--rule)}
+.card-leaderboard .card-best{margin:0;padding:0;border:0}
+.row:has(>.card:focus-visible)>.card-leaderboard .card-best-tip{display:block}
