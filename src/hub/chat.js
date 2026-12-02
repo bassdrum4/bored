@@ -10,7 +10,7 @@ const $=id=>document.getElementById(id);
 const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
 if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?:\/|$)/.test(location.pathname))mount();
 function mount(){
-  let opened=false,controller=null,cursor='',mode='sse',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
+  let opened=false,controller=null,cursor='',mode='sse',transport='',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
   let hoursClosed=false,hoursTimer=null,focusRequested=false;
   const gameButton=$('game-chat-toggle'),menuToggle=$('menu-toggle'),frame=$('frame'),home=panel.parentElement;
@@ -159,7 +159,8 @@ function mount(){
   }
   function renderAdmin(){
     adminBar.hidden=!admin;adminBar.replaceChildren();if(!admin)return;
-    adminBar.append(action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
+    const wire=document.createElement('span');wire.className='bored-chat-transport';wire.textContent='Live: '+(transport||'connecting');wire.title='How this chat is connected right now: Server-Sent Events, long polling, or polling.';
+    adminBar.append(wire,action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
       action(latestReport&&latestReport!==seenReport?'Reports •':'Reports',()=>{const reviewing=latestReport;void command({mode:'admin',action:'reports'},result=>{
         const section=document.createElement('div');section.className='bored-chat-reports';
         for(const r of result.reports||[]){const item=document.createElement('p');item.textContent=r.handle+': '+r.message+' — '+new Date(r.created_at).toLocaleString();addMedal(item,r.handle);item.append(action('Ban 24h',()=>void command({mode:'admin',action:'ban',user:r.author,seconds:86400})),action('Unban',()=>void command({mode:'admin',action:'unban',user:r.author})));section.append(item);}
@@ -188,11 +189,13 @@ function mount(){
     const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>c.abort(),ms);};
     try{
       arm(mode==='sse'?30000:40000);
+      const started=Date.now();
       const r=await post({mode,cursor},c.signal);
       if(!active())return;
-      if(mode==='poll'){const f=await r.json();if(!active())return;accept(f);failures=0;}
+      if(mode==='poll'){const f=await r.json();if(!active())return;transport=f.t==='idle'&&Date.now()-started<5000?'Polling':'Long polling';renderAdmin();accept(f);failures=0;}
       else{
         if(!r.body||!r.headers.get('content-type')?.includes('text/event-stream'))throw Error('Streaming unavailable');
+        transport='SSE';
         const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
         while(active()){
           const {done,value}=await reader.read();if(done)break;
@@ -220,8 +223,8 @@ function mount(){
     if(value){placePanel();if(document.pointerLockElement)document.exitPointerLock?.();}
     panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));
     for(const el of [button,gameButton])el?.setAttribute('aria-expanded',String(value));
-    if(value){clearMention();focusRequested=focus;mode='sse';failures=0;void restart();if(input.disabled)close.focus();}
-    else{focusRequested=false;hideSuggestions();roster=[];generation++;cancel();enabled=false;updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}}
+    if(value){clearMention();focusRequested=focus;mode='sse';transport='';failures=0;void restart();if(input.disabled)close.focus();}
+    else{focusRequested=false;hideSuggestions();roster=[];generation++;cancel();enabled=false;transport='';updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}}
   }
   function toggleChat(){if(!chatClosed())setOpen(!opened);}
   function openFromMention(detail){
