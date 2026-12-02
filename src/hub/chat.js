@@ -224,7 +224,7 @@ function mount(){
   function planIdle(){
     clearTimeout(idleTimer);idleTimer=null;
     if(opened||!used||admin)return;
-    idleTimer=setTimeout(()=>{idleTimer=null;if(opened||!used||admin||hoursClosed||document.hidden)return;quiet=true;pause('resting','No stream is held while chat stays closed; it returns when the panel opens.');},180000);
+    idleTimer=setTimeout(()=>{idleTimer=null;if(opened||!used||admin||hoursClosed||document.hidden)return;quiet=true;pause(null);},180000);
   }
   function resume(){
     if(controller||retry||hoursClosed||document.hidden)return;
