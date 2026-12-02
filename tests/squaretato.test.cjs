@@ -1,7 +1,7 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');const html=read('src/games/content/squaretato.html');test('Squaretato uses a single Bored frame with a self-contained bundle',()=>{assert.match(html,/<canvas id="game"/);assert.doesNotMatch(html,/<iframe\b/);assert.doesNotMatch(html,/<script[^>]+src=/);const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new Function(code));assert.match(code,/bored\.squaretato\.save/);assert.doesNotMatch(code,/window\.(giveMoney|godMode|skipToWave|debugGame)|\.mp3/);assert.match(code,/window\.__boredSnapshot=/);assert.match(code,/touchcancel/);assert.match(code,/suspendSquaretato/);assert.match(read('src/main.js'),/OWNS_ESCAPE = new Set\([^\n]+squaretato/);});
 
 const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
-const model=new Function(code.slice(0,code.indexOf('function save()'))+';return {newRun,gain,combine,buy,canBuy,slots,survivalScore,runResult,rollShop,rollUpgrades,duration,rerollCost,getStats,price,xpNeed,difficulty,shopPrice,effectsOf,itemText,items,materialChance,regeneration,specialWaves,claimAllCrates,berryChance,berryLimit,ITEM_ART,STARTER_IDS,chars,POTATO_ITEM_SPRITES,weaponCount:weapons.length,itemCount:items.length,characterCount:chars.length};')();
+const model=new Function(code.slice(0,code.indexOf('function save()'))+';return {newRun,gain,combine,buy,canBuy,slots,survivalScore,runResult,rollShop,rollUpgrades,duration,rerollCost,getStats,price,xpNeed,difficulty,shopPrice,effectsOf,itemText,items,materialChance,regeneration,specialWaves,claimAllCrates,berryChance,berryLimit,ITEM_ART,STARTER_IDS,chars,POTATO_ITEM_SPRITES,ACTIVE_WEAPONS,ACTIVE_ITEMS,UPGRADE_NAMES,weaponCount:weapons.length,itemCount:items.length,characterCount:chars.length};')();
 test('20-wave timing and fresh-run economy',()=>{let r=model.newRun(0,6);assert.equal(model.duration(1),20);assert.equal(model.duration(9),60);assert.equal(model.duration(20),90);assert.equal(r.gear.length,1);assert.equal(r.money,0);model.gain(r,16);assert.equal(r.money,16);assert.equal(r.level,2);assert.equal(r.pending,1);assert.equal(model.getStats(r).hp,16);assert.ok(model.weaponCount>=16&&model.itemCount>=40&&model.characterCount>=12)});
 test('four distinct offers, early weapons, locked price and tier combining',()=>{let r=model.newRun(0,6);for(let i=0;i<80;i++){let o=model.rollShop(r);assert.equal(o.length,4);assert.equal(o.filter(x=>x.kind==='weapon').length,2);assert.equal(new Set(o.map(x=>x.kind+':'+x.id+':'+x.tier)).size,4);o[0].locked=true;assert.equal(model.rollShop(r,o)[0],o[0])}r.gear=[{id:6,tier:1},{id:6,tier:1}];assert.ok(model.combine(r,0,1));assert.deepEqual(r.gear,[{id:6,tier:2}]);r.gear=Array.from({length:6},()=>({id:6,tier:1}));r.money=100;assert.ok(model.buy(r,{kind:'weapon',id:6,tier:1,price:10}));assert.equal(r.gear.length,6);assert.equal(r.gear[0].tier,2);assert.equal(r.money,90);assert.ok(!model.canBuy(r,{kind:'weapon',id:3,tier:1,price:10}));assert.ok(model.rerollCost(5,1)>model.rerollCost(5,0));assert.equal(new Set(model.rollUpgrades(r).map(u=>u.k)).size,4)});
 
@@ -27,12 +27,12 @@ test('special items affect economy instead of only displaying stats',()=>{let r=
 
 test('item descriptions say when another copy stops paying off',()=>{
  const text=name=>model.itemText(model.items.find(x=>x.name===name));
- assert.match(text('Emergency Beacon'),/does not stack/);
- assert.match(text('Recycling Rig'),/two at most/);
- assert.match(text('Wild Spark'),/stacks up to 5/);
- assert.match(text('Chain Reactor'),/stacks up to 5/);
- assert.doesNotMatch(text('Bandage'),/stack/);
- assert.doesNotMatch(text('Bouncing Coil'),/stack/);
+ assert.match(text('Emergency Seed Potato'),/does not stack/);
+ assert.match(text('Compost Bin'),/two at most/);
+ assert.match(text('Sizzling Oil'),/stacks up to 5/);
+ assert.match(text('Chain Mash'),/stacks up to 5/);
+ assert.doesNotMatch(text('Potato Poultice'),/stack/);
+ assert.doesNotMatch(text('Bouncing Tater Tot'),/stack/);
 });
 
 test('rank counts only completed waves, not difficulty, kills or idle play',()=>{assert.equal(model.survivalScore(0,5,999),0);assert.equal(model.survivalScore(20,5,1234),20);assert.equal(model.survivalScore(20,0,0),20);assert.equal(model.survivalScore(10000),9999);let r=model.newRun(0,6,2);r.wave=4;r.kills=200;r.history=[{wave:1},{wave:2},{wave:3}];assert.equal(model.runResult(r),3)});
@@ -62,4 +62,14 @@ test('new potato varieties and illustrated items preserve the legacy IDs',()=>{
   assert.ok(model.items.some(item=>item.name===name));
   assert.match(src,/^data:image\/webp;base64,/);
  }
+});
+
+test('curated potato arsenal preserves legacy IDs and offers only active themed equipment',()=>{
+ assert.equal(model.ACTIVE_WEAPONS.length,11);
+ assert.equal(model.ACTIVE_ITEMS.length,43);
+ const weaponIds=new Set(model.ACTIVE_WEAPONS.map(w=>w.id)),itemIds=new Set(model.ACTIVE_ITEMS.map(x=>x.id));
+ for(const cid of model.STARTER_IDS)assert.ok(model.chars[cid].start.some(id=>weaponIds.has(id)));
+ for(let wave=1;wave<=65;wave++){const r=model.newRun(0,6);r.wave=wave;for(let i=0;i<20;i++){for(const o of model.rollShop(r))assert.ok((o.kind==='weapon'?weaponIds:itemIds).has(o.id));r.crates=1;r.legendary=0;model.claimAllCrates(r);assert.ok(itemIds.has(r.items.at(-1)));}}
+ assert.equal(Object.keys(model.UPGRADE_NAMES).length,16);
+ for(let tier=1;tier<=4;tier++)assert.ok(model.ACTIVE_ITEMS.filter(x=>x.tier===tier).length>=4);
 });
