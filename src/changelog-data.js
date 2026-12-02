@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1298,
+  "count": 1299,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"15a27b27","date":"2026-12-02","author":"Codebuff","subject":"fix(krillion): publish daily sheets, and let favorites take the shelf"},
   {"sha":"5c6950e2","date":"2026-12-02","author":"Daniel Lowe","subject":"Potato: restrained visual polish (CSS only)","pr":479},
   {"sha":"0729759f","date":"2026-12-02","author":"Codebuff","subject":"fix(hub): drop shelf ratings, cap favorites, restore Behind the Curtain"},
   {"sha":"4b0c85ee","date":"2026-12-02","author":"Codebuff","subject":"Show badges and name effects on every player name, and line up the Bad Influence flames"},
