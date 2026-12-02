@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1309,
+  "count": 1310,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a28fc501","date":"2026-12-02","author":"Codebuff","subject":"Keep the mention roster when the chat panel closes"},
   {"sha":"2703c87e","date":"2026-12-02","author":"Codebuff","subject":"Keep the chat stream open for the page, not just the panel"},
   {"sha":"bded0d3b","date":"2026-12-02","author":"Codebuff","subject":"Show admins which transport the chat panel is using"},
   {"sha":"cbd96f95","date":"2026-12-02","author":"Codebuff","subject":"feat(ink-claim): round arena, like paper.io 2"},
