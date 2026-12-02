@@ -30,7 +30,7 @@ export function createWorld(){
     for(const a of racers)if(a.active&&!a.bot)engine.stepPlayer(a,a.input);
     for(const a of racers)if(a.active&&a.bot)engine.stepBot(a);
     const counts=new Uint16Array(MAX+1);for(const id of owner)counts[id]++;
-    const winner=racers.find(a=>a.active&&counts[a.id]===SIZE);
+    const winner=racers.find(a=>a.active&&counts[a.id]===engine.area);
     if(winner){owner.fill(0);trail.clear();for(const a of racers){a.active=false;engine.clearLine(a)}for(const a of racers)spawn(a);return winner.name}
     for(const a of racers){if(a.active&&!counts[a.id])kill(a,'Your land was taken');if(!a.active&&sequence>=a.respawn)spawn(a)}
     return null;

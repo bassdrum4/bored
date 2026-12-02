@@ -2,7 +2,14 @@
 export function createPapioEngine(state,{die,rebuildLand=()=>{},steering=()=>0}){
 const W=96,H=64,PAPER=W*H,STEP=72,ME=1;
 const DX=[0,1,0,-1],DY=[-1,0,1,0],MOODS=['bored','asleep','pleased','shrug','surprised'];
-const index=(x,y)=>y*W+x,inBounds=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const index=(x,y)=>y*W+x;
+// Paper.io 2's arena is a circle. It rides on the square ownership grid, so the
+// round edge is a distance test rather than a new coordinate system: a cell is
+// playable when its centre sits inside the disc, and the corners are out of play.
+const arena={x:W/2,y:H/2,r:Math.min(W,H)/2-1};
+const inBounds=(x,y)=>{const dx=x+.5-arena.x,dy=y+.5-arena.y;return dx*dx+dy*dy<=arena.r*arena.r};
+const PLAYABLE=new Uint8Array(PAPER);let AREA=0;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(inBounds(x,y)){PLAYABLE[index(x,y)]=1;AREA++}
 function racer(id,x,y,dir,bot){
   const {owner,trail,racers,stage,chosen}=state();
   return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),prevAngle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
@@ -19,14 +26,17 @@ function clearLine(r){
 function claim(r){
   const {owner,trail,racers,stage,chosen}=state();
   const blocked=new Uint8Array(PAPER),outside=new Uint8Array(PAPER),queue=[];
-  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)blocked[i]=1;
+  // Outside the disc counts as outside the enclosure, so a loop that closes
+  // against the round wall never swallows the empty corners of the grid.
+  for(let i=0;i<PAPER;i++){
+    if(!PLAYABLE[i]){outside[i]=1;queue.push(i);continue}
+    if(owner[i]===r.id)blocked[i]=1;
+  }
   for(const c of r.line)blocked[c]=1;
   const add=c=>{if(!blocked[c]&&!outside[c]){outside[c]=1;queue.push(c)}};
-  for(let x=0;x<W;x++){add(index(x,0));add(index(x,H-1))}
-  for(let y=0;y<H;y++){add(index(0,y));add(index(W-1,y))}
   for(let p=0;p<queue.length;p++){const c=queue[p],x=c%W,y=Math.floor(c/W);
     if(x>0)add(c-1);if(x<W-1)add(c+1);if(y>0)add(c-W);if(y<H-1)add(c+W)}
-  for(let i=0;i<PAPER;i++)if(!outside[i])owner[i]=r.id;
+  for(let i=0;i<PAPER;i++)if(PLAYABLE[i]&&!outside[i])owner[i]=r.id;
   clearLine(r);rebuildLand();
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
@@ -136,9 +146,13 @@ function respawn(r){
   const {owner,trail,racers}=state();
   if(r.active)retire(r);
   const free=(x,y)=>{
+    if(!inBounds(x,y))return false;
     if(racers.some(q=>q!==r&&q.active&&Math.abs(q.fx-(x+.5))<7&&Math.abs(q.fy-(y+.5))<7))return false;
-    // Reserve a neutral buffer around the entire starting patch.
-    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    // Reserve a neutral buffer around the entire starting patch, inside the wall.
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+      if(!inBounds(x+dx,y+dy))return false;
+      if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    }
     return true;
   };
   let pos=null;
@@ -147,5 +161,5 @@ function respawn(r){
   r.active=!!pos;
   if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
 }
-return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn};
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn,arena,inBounds,playable:PLAYABLE,area:AREA};
 }

@@ -82,20 +82,29 @@ function rebuildAvatars(){
   $('#bo-layer').replaceChildren();avatars.clear();
   for(const r of racers){const face=makeFace(r.mood,INK[r.id]);face.classList.add('bo-racer');$('#bo-layer').appendChild(face);avatars.set(r.id,face)}
 }
-const index=(x,y)=>y*W+x,inBounds=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
-const pct=n=> (Math.floor(1000*n/PAPER)/10).toFixed(1)+'%';
-const normalized=n=>n>=PAPER?SCORE_MAX:Math.min(SCORE_MAX-1,Math.round(n*SCORE_MAX/PAPER));
+const index=(x,y)=>y*W+x;
+const pct=n=>(Math.floor(1000*Math.min(n,AREA)/AREA)/10).toFixed(1)+'%';
+const normalized=n=>n>=AREA?SCORE_MAX:Math.min(SCORE_MAX-1,Math.round(n*SCORE_MAX/AREA));
 const readBest=()=>{try{return Math.min(RUN_MAX,Math.max(0,Math.floor(Number(localStorage.getItem(KEY_BEST))||0)))}catch{return 0}};
 let best=readBest(),owner=new Int8Array(PAPER),trail=new Map(),racers=[],landPaths=new Map();
 let running=false,finished=false,stageReady=false,stage=1,peak=0,peakCells=0,frameId=0,lastTime=0,carried=0;
 const held=new Set(),touches=new Map();
 let camera={x:W*CELL/2,y:H*CELL/2},hudHTML='';
 const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
+// A stage is cleared by owning every playable cell of the round arena.
+const ownsArena=()=>{for(let i=0;i<PAPER;i++)if(PLAYABLE[i]&&owner[i]!==ME)return false;return true};
 // BEGIN SHARED PAPIO ENGINE (mirrored from server/papio-engine.mjs)
 function createPapioEngine(state,{die,rebuildLand=()=>{},steering=()=>0}){
 const W=96,H=64,PAPER=W*H,STEP=72,ME=1;
 const DX=[0,1,0,-1],DY=[-1,0,1,0],MOODS=['bored','asleep','pleased','shrug','surprised'];
-const index=(x,y)=>y*W+x,inBounds=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const index=(x,y)=>y*W+x;
+// Paper.io 2's arena is a circle. It rides on the square ownership grid, so the
+// round edge is a distance test rather than a new coordinate system: a cell is
+// playable when its centre sits inside the disc, and the corners are out of play.
+const arena={x:W/2,y:H/2,r:Math.min(W,H)/2-1};
+const inBounds=(x,y)=>{const dx=x+.5-arena.x,dy=y+.5-arena.y;return dx*dx+dy*dy<=arena.r*arena.r};
+const PLAYABLE=new Uint8Array(PAPER);let AREA=0;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(inBounds(x,y)){PLAYABLE[index(x,y)]=1;AREA++}
 function racer(id,x,y,dir,bot){
   const {owner,trail,racers,stage,chosen}=state();
   return {id,mood:id===ME?chosen:MOODS[(MOODS.indexOf(chosen)+id-1)%MOODS.length],x,y,fx:x+.5,fy:y+.5,px:x+.5,py:y+.5,dir,angle:Math.atan2(DY[dir],DX[dir]),prevAngle:Math.atan2(DY[dir],DX[dir]),bot,active:true,line:[],inkPoints:[],anchor:null,nextTurn:4+Math.floor(Math.random()*6)};
@@ -112,14 +121,17 @@ function clearLine(r){
 function claim(r){
   const {owner,trail,racers,stage,chosen}=state();
   const blocked=new Uint8Array(PAPER),outside=new Uint8Array(PAPER),queue=[];
-  for(let i=0;i<PAPER;i++)if(owner[i]===r.id)blocked[i]=1;
+  // Outside the disc counts as outside the enclosure, so a loop that closes
+  // against the round wall never swallows the empty corners of the grid.
+  for(let i=0;i<PAPER;i++){
+    if(!PLAYABLE[i]){outside[i]=1;queue.push(i);continue}
+    if(owner[i]===r.id)blocked[i]=1;
+  }
   for(const c of r.line)blocked[c]=1;
   const add=c=>{if(!blocked[c]&&!outside[c]){outside[c]=1;queue.push(c)}};
-  for(let x=0;x<W;x++){add(index(x,0));add(index(x,H-1))}
-  for(let y=0;y<H;y++){add(index(0,y));add(index(W-1,y))}
   for(let p=0;p<queue.length;p++){const c=queue[p],x=c%W,y=Math.floor(c/W);
     if(x>0)add(c-1);if(x<W-1)add(c+1);if(y>0)add(c-W);if(y<H-1)add(c+W)}
-  for(let i=0;i<PAPER;i++)if(!outside[i])owner[i]=r.id;
+  for(let i=0;i<PAPER;i++)if(PLAYABLE[i]&&!outside[i])owner[i]=r.id;
   clearLine(r);rebuildLand();
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
@@ -229,9 +241,13 @@ function respawn(r){
   const {owner,trail,racers}=state();
   if(r.active)retire(r);
   const free=(x,y)=>{
+    if(!inBounds(x,y))return false;
     if(racers.some(q=>q!==r&&q.active&&Math.abs(q.fx-(x+.5))<7&&Math.abs(q.fy-(y+.5))<7))return false;
-    // Reserve a neutral buffer around the entire starting patch.
-    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    // Reserve a neutral buffer around the entire starting patch, inside the wall.
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+      if(!inBounds(x+dx,y+dy))return false;
+      if(owner[index(x+dx,y+dy)]||trail.has(index(x+dx,y+dy)))return false;
+    }
     return true;
   };
   let pos=null;
@@ -240,10 +256,10 @@ function respawn(r){
   r.active=!!pos;
   if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
 }
-return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn};
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn,arena,inBounds,playable:PLAYABLE,area:AREA};
 }
 // END SHARED PAPIO ENGINE
-const {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn}=createPapioEngine(()=>({owner,trail,racers,stage,chosen,running}),{die,rebuildLand,steering});
+const {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn,arena,inBounds,playable:PLAYABLE,area:AREA}=createPapioEngine(()=>({owner,trail,racers,stage,chosen,running}),{die,rebuildLand,steering});
 function reset(play){
   stage=1;peak=peakCells=0;startStage(play);
 }
@@ -253,9 +269,10 @@ function startStage(play){
   held.clear();touches.clear();
   racers=[racer(ME,W>>1,H>>1,0,false)];
   home(racers[0]);
-  const starts=[[24,15,1],[71,18,2],[26,44,0],[71,46,3],[48,8,2],[48,55,0],[8,30,1],[87,32,3],[12,8,1],[84,8,2],[12,55,0],[84,55,3]];
+  // Opponents start on rings inside the disc, never in the corners.
+  const starts=[[31,32,1],[65,32,3],[48,15,2],[48,49,0],[38,14,1],[58,50,3],[38,50,0],[58,14,2],[27,24,1],[69,40,3],[27,40,2],[69,24,0]];
   FOE.slice(0,botCount(stage)).forEach((id,i)=>{const r=racer(id,...starts[i],true);racers.push(r);home(r)});
-  camera={x:racers[0].fx*CELL,y:racers[0].fy*CELL};
+  camera={x:arena.x*CELL,y:arena.y*CELL};
   rebuildAvatars();$('#faces').hidden=false;$('#over').hidden=play;if(play)recordPeak();updateHud();draw(1);
   if(play)frameId=requestAnimationFrame(frame);
 }
@@ -302,7 +319,7 @@ function tick(){
   if(flashTicks&&!--flashTicks){const note=$('#note');if(note&&flashHint)note.textContent=flashHint}
   if(racers[0].active)stepPlayer(racers[0]);
   if(!running)return;recordPeak();
-  if(countOwner(ME)===PAPER){completeStage();return;}
+  if(ownsArena()){completeStage();return;}
   for(const r of racers.slice(1)){stepBot(r);if(!running)return}
   for(const r of racers){
     if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}
@@ -384,24 +401,22 @@ function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
   if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
-  // Roughly 22 cells along the shorter edge of the screen, independent of aspect.
-  const zoom=Math.max(1.15,Math.min(4,Math.min(w,h)/(22*CELL)));
-  // In the arena the camera belongs to your own racer, dead or alive: freezing
-  // it at the death spot and then snapping the whole board to the respawn is
-  // what made a death look like a glitch. Ease across instead.
-  const focus=arenaMode?racers.find(r=>r.id===arenaSelf):racers[0];
-  if(focus){const me=headAt(focus,t);
-    const dx=me.x-camera.x,dy=me.y-camera.y;
-    // The camera is locked to you while you play; after a respawn it eases to
-    // the new patch instead of jumping the whole board across the screen.
-    if(arenaMode||Math.hypot(dx,dy)>6*CELL){camera.x+=dx*(arenaMode?.22:.18);camera.y+=dy*(arenaMode?.22:.18)}
-    else{camera.x=me.x;camera.y=me.y}}
+  // Paper.io 2 keeps the whole arena in view, so the camera stays on the disc
+  // instead of following the racer: the round wall and every opponent are
+  // always on screen, and a respawn never yanks the board around.
+  const zoom=Math.max(.4,Math.min(2.6,Math.min(w-26,h-26)/(2*arena.r*CELL)));
+  camera.x=arena.x*CELL;camera.y=arena.y*CELL;
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
-  ctx.fillStyle='#f6f2e7';ctx.fillRect(0,0,W*CELL,H*CELL);
-  ctx.strokeStyle='#b7b1a2';ctx.lineWidth=2;ctx.strokeRect(0,0,W*CELL,H*CELL);
-  ctx.save();ctx.beginPath();ctx.rect(0,0,W*CELL,H*CELL);ctx.clip();
+  // Paper.io 2's arena is a disc: the paper sits on the desk as a circle, the
+  // corners of the ownership grid are outside the match, and the land and trails
+  // are clipped to the wall so a capture never paints past it.
+  const ax=arena.x*CELL,ay=arena.y*CELL,ar=arena.r*CELL;
+  ctx.beginPath();ctx.arc(ax,ay,ar+CELL,0,Math.PI*2);ctx.fillStyle='#d6cfbf';ctx.fill();
+  ctx.beginPath();ctx.arc(ax,ay,ar,0,Math.PI*2);ctx.fillStyle='#f6f2e7';ctx.fill();
+  ctx.strokeStyle='#b7b1a2';ctx.lineWidth=2;ctx.stroke();
+  ctx.save();ctx.beginPath();ctx.arc(ax,ay,ar,0,Math.PI*2);ctx.clip();
   ctx.fillStyle='#dcd6c8';
   for(let y=Math.max(0,Math.floor((camera.y-h/zoom/2)/30)*30);y<H*CELL&&y<camera.y+h/zoom/2;y+=30)
     for(let x=Math.max(0,Math.floor((camera.x-w/zoom/2)/30)*30);x<W*CELL&&x<camera.x+w/zoom/2;x+=30){
