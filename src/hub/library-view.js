@@ -250,11 +250,12 @@ function renderRecent() {
   const hasHistory = state.recentGames.length > 0 || saved.length > 0;
   const isHome = !document.body.dataset.boredView || ['home', 'library'].includes(document.body.dataset.boredView);
   const favoriteList = $('#favorite-list');
-  // A player can pin every game; the home shelf stays four wide like Jump Back In.
-  const pinned = saved.slice(0, SHELF_LIMIT);
   const current = [...favoriteList.querySelectorAll('.shelf-play')].map(card => card.dataset.slug);
-  if (current.join('|') !== pinned.join('|')) favoriteList.replaceChildren(...pinned.map(slug => shelfGame(slug, 'Favorite')));
-  $('#favorites').hidden = !isHome || !pinned.length;
+  if (current.join('|') !== saved.join('|')) favoriteList.replaceChildren(...saved.map(slug => shelfGame(slug, 'Favorite')));
+  // More than six pins is a collection, not a shortcut row: Favorites takes the
+  // whole shelf and Jump Back In steps aside.
+  const favoritesTakeOver = saved.length > 6;
+  $('#favorites').hidden = !isHome || !saved.length;
   // New visitors get four playable starting points rather than an empty history shelf.
   // Rankings are aggregated, never individual player histories. Offline has a fixed fallback.
   // Every NEW-badged launch belongs here even before it has a rank.
@@ -266,7 +267,7 @@ function renderRecent() {
   const starterGames = [...new Set([...popular, 'clicker', 'block-blast', 'quickdraw', '2048'])].slice(0, SHELF_LIMIT);
   const shown = hasHistory ? recent.slice(0, SHELF_LIMIT) : starterGames;
   $('#recent').dataset.shelf = !shown.length ? 'empty' : hasHistory ? 'history' : 'discover';
-  $('#recent').hidden = !isHome || !shown.length;
+  $('#recent').hidden = !isHome || favoritesTakeOver || !shown.length;
   $('#recent-heading').textContent = hasHistory ? 'Jump Back In' : 'Start playing';
   $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) || onLaunchShelf(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
   $('#recent-empty').hidden = true;

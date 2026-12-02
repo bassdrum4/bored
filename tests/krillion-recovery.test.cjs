@@ -244,3 +244,28 @@ test('missing upstream reveal is explained and a later retry can start', async (
   assert.equal((await api('start')).runId, 'test');
   assert.equal(starts, 1);
 });
+
+test('the daily sheet comes from the sheets repo before the community mirror', async () => {
+  const { datasetDay } = await import('../src/games/content/krillion/dataset.mjs');
+  const urls = [];
+  const day = await datasetDay('2026-12-02', async url => {
+    urls.push(url);
+    return {
+      ok: true,
+      text: async () => JSON.stringify({
+        date: '2026-12-02',
+        prompts: Array.from({ length: 7 }, (_, i) => ({
+          text: `Name something ${i + 1}`,
+          answers: [['Zutano', 'krillion'], ['Bata', 'plankton'], ['Not A Real Tier', 'boss']]
+        }))
+      })
+    };
+  });
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /bored-krillion-sheets/);
+  assert.equal(day.prompts.length, 7);
+  assert.deepEqual(day.prompts[0].answers, [
+    { answer: 'Zutano', tier: 'krillion' },
+    { answer: 'Bata', tier: 'plankton' }
+  ]);
+});
