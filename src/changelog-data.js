@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1307,
+  "count": 1308,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"bded0d3b","date":"2026-12-02","author":"Codebuff","subject":"Show admins which transport the chat panel is using"},
   {"sha":"cbd96f95","date":"2026-12-02","author":"Codebuff","subject":"feat(ink-claim): round arena, like paper.io 2"},
   {"sha":"4d4933a3","date":"2026-12-02","author":"bassdrum4","subject":"Match Potato weapons to classic pixel art"},
   {"sha":"abd9f671","date":"2026-12-02","author":"Codebuff","subject":"feat(paper-io): play by paper.io 2's rules"},
