@@ -4,6 +4,7 @@ import { DEVELOPER_NOTES } from '../games/developer-notes.js';
 import { LB_GAMES, boardLeaders, boardTop, bestValue, formatScore, formatBoardScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
 import { backendReady, request, ANON_TOKEN } from './backend.js';
+import { createGameRatings } from './game-ratings.js';
 import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay } from './popularity.js';
 
 // A release keeps a place on the Popular shelf for two days after it lands.
@@ -24,6 +25,7 @@ function element(tag, className, text) {
 }
 const searchInput = $('#q');
 const gameGrid = $('#grid');
+const gameRatings = createGameRatings();
 function arenaCountLabel(n){return Number.isInteger(n)?n+' '+(n===1?'player':'players')+' in arena':'Public arena';}
 function arenaCountNode(){return element('span','arena-player-count',arenaCountLabel(window.__boredArenaCount));}
 window.addEventListener('bored:arena-count',e=>{for(const node of document.querySelectorAll('.arena-player-count'))node.textContent=arenaCountLabel(e.detail);});
@@ -231,9 +233,10 @@ function shelfGame(slug, note) {
   if(slug==='paper-io')text.appendChild(arenaCountNode());
   button.appendChild(text);
   button.onclick = () => openGame(slug);
-  if (!DEVELOPER_NOTES[slug]) return button;
+  if (slug === POKE_CENTER && !DEVELOPER_NOTES[slug]) return button;
   const wrapper = element('div', 'shelf-entry');
   wrapper.appendChild(button);
+  if (slug !== POKE_CENTER) wrapper.append(gameRatings.control(slug, name));
   addDeveloperNote(wrapper, slug, name);
   return wrapper;
 }
@@ -352,6 +355,7 @@ function renderLibrary() {
       together.onclick = () => window.dispatchEvent(new CustomEvent('bored:together-open', { detail: { game: slug } }));
       row.append(together);
     }
+    if (slug !== POKE_CENTER) row.append(gameRatings.control(slug, name));
     addDeveloperNote(row, slug, name);
     gameGrid.appendChild(row);
   }
@@ -365,6 +369,7 @@ function renderLibrary() {
   $('#results').textContent = entries.length + ' of ' + (ORDER.length + 1) + ' entries';
   $('#count').textContent = ORDER.length;
   $('#random').disabled = !state.visibleGames.length;
+  void gameRatings.load();
 }
 
 function showLibraryMessage() {
