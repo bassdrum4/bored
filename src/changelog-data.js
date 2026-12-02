@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1288,
+  "count": 1289,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"3ced1d16","date":"2026-12-01","author":"Daniel Lowe","subject":"Curate Potato weapons and upgrades around the potato theme","pr":482},
   {"sha":"0327243a","date":"2026-12-01","author":"Daniel Lowe","subject":"Restore classic animated playable potato sprites","pr":481},
   {"sha":"0013e62a","date":"2026-12-01","author":"Daniel Lowe","subject":"Make Potato a fully potato-themed survival game","pr":480},
   {"sha":"48d377d8","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Potato late-wave crate choices and drop scaling","pr":477},
