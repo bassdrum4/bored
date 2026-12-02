@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1303,
+  "count": 1305,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"abd9f671","date":"2026-12-02","author":"Codebuff","subject":"feat(paper-io): play by paper.io 2's rules"},
+  {"sha":"22b3b53c","date":"2026-12-02","author":"Codebuff","subject":"fix(basket-random): play the local build again"},
   {"sha":"b8aeeb4e","date":"2026-12-02","author":"Codebuff","subject":"fix(gameboy): write the battery save somewhere synchronous"},
   {"sha":"aa4d9aa2","date":"2026-12-02","author":"Codebuff","subject":"fix(gameboy): keep battery saves when the player leaves"},
   {"sha":"1d359573","date":"2026-12-02","author":"Codebuff","subject":"fix(trackbound): stop the course board from breaking and blanking"},
