@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1295,
+  "count": 1296,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4b0c85ee","date":"2026-12-02","author":"Codebuff","subject":"Show badges and name effects on every player name, and line up the Bad Influence flames"},
   {"sha":"744f8d0c","date":"2026-12-02","author":"Daniel Lowe","subject":"Place leaderboard below game ratings","pr":487},
   {"sha":"98957c92","date":"2026-12-02","author":"Daniel Lowe","subject":"Add game star ratings to library cards","pr":486},
   {"sha":"35d59473","date":"2026-12-02","author":"Daniel Lowe","subject":"Add Skatepark 3D as unreleased prototype"},
