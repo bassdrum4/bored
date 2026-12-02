@@ -8,6 +8,38 @@
 
 .character-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.crate-details{display:grid;gap:8px;margin:10px 0}.crate-stat{display:grid;gap:3px;text-align:left;background:#222c25;border:1px solid #64775b;border-radius:8px;padding:10px 12px}.crate-stat strong{font-size:15px}.crate-stat small{font-size:12px}.crate-stat p{margin:0}@media(max-width:760px){.character-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .item-art{width:54px;height:54px;display:block;flex:none}.item-art svg{display:block;width:100%;height:100%}.chip{display:inline-flex;align-items:center;gap:4px}.chip .item-art{width:25px;height:25px}.crate-details{margin-top:6px}.card>.item-art{margin-bottom:3px}
+
+/* Potato UI: matte, warm, low-noise styling; keep the existing pixel art in focus. */
+:root{--ink:#f5ead5;--muted:#c0b29b;--bg:#242a22;--panel:#35352b;--edge:#706951;--green:#b5d48b;--gold:#efc77e;--red:#f09b8b;font-family:system-ui,sans-serif}
+#overlay{background:rgba(28,32,25,.94)}
+#panel{border:2px solid #8b795b;border-radius:6px;box-shadow:0 5px 0 #191c17;padding:clamp(12px,2.5vw,28px)}
+h1,h2,h3{letter-spacing:-.025em}h1{font-weight:850}
+button,select{background:#49473a;border:2px solid #85785e;border-radius:4px;padding:8px 12px;box-shadow:none}
+button:hover:not(:disabled){background:#5b5543;border-color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.primary{background:#b5d48b;border-color:#d1e4ae;color:#242d1c}
+button.primary:hover:not(:disabled){background:#c8e29c;color:#242d1c}
+button.danger{background:#71463c;border-color:#ad7465}
+button.small{padding:5px 8px}
+.grid{gap:8px}.character-grid{gap:10px}
+.card{background:#2b2e25;border:1px solid #746b54;border-radius:4px;gap:7px;box-shadow:none}
+.card.selected{background:#3a3e2e;border:1px solid var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.card.tier1{border-color:#a6a28f}.card.tier2{border-color:#82b6cf}.card.tier3{border-color:#c19acb}.card.tier4{border-color:#e6a077}
+.card.locked{background:#42432e}
+.character-card .portrait{width:82px;height:82px;background:#454536;border-radius:3px;border:1px solid #6b654f;image-rendering:pixelated}
+.character-card h3{font-weight:800;letter-spacing:0}
+.character-card .trait{color:var(--gold);font-weight:700}
+.trait{color:var(--gold)}
+.chip{background:#454536;border-radius:3px}
+.crate-stat,.notice{background:#2b2e25;border:1px solid #746b54;border-radius:4px}
+.item-art{image-rendering:pixelated}
+#hud{text-shadow:0 1px 2px #191c17;align-items:flex-start}
+#health,.timer,#cash{background:rgba(35,39,29,.91);border:1px solid #85785e;border-radius:4px;padding:7px 10px}
+#health{width:min(230px,39vw)}.timer{min-width:72px;font-variant-numeric:tabular-nums}.timer small{letter-spacing:.05em}
+#cash{font-size:16px;font-variant-numeric:tabular-nums;text-align:right}
+.bar{height:11px;background:#1d211a;border:1px solid #151811;border-radius:2px}.bar>i{background:#e58b7c}.bar.xp>i{background:var(--green)}
+#pause{opacity:1;background:#37382d}
+@media(max-width:650px){#hud{padding:7px;gap:5px}#health,.timer,#cash{padding:5px 6px}#cash{font-size:13px}.timer{min-width:52px}.character-card .portrait{width:68px;height:68px}.card button{padding:6px}}
 </style></head><body>
 <canvas id="game" aria-label="Potato survival arena"></canvas><div id="hud" hidden><div id="health"></div><div id="clock" class="timer"></div><div id="cash" class="money"></div></div><button id="pause" hidden aria-label="Pause">Pause · Esc</button><div id="overlay"><main id="panel"></main></div>
 <script type="module">
