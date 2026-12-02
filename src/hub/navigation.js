@@ -16,7 +16,9 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
       togetherUI.close();
     }
     for (const id of ['weekly', 'game-finder', 'library']) $(id).hidden = !isHome;
-    $('recent').hidden = !isHome || $('recent').dataset.shelf === 'empty';
+    // More than six pins: Favorites fills the row and Jump Back In steps aside.
+    const favoritesTakeOver = $('favorite-list').children.length > 6;
+    $('recent').hidden = !isHome || favoritesTakeOver || $('recent').dataset.shelf === 'empty';
     $('favorites').hidden = !isHome || !$('favorite-list').children.length;
     $('leaderboard').hidden = next !== 'leaderboard';
     $('settings').hidden = next !== 'settings';
