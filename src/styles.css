@@ -810,3 +810,24 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 #weekly-personal{margin:7px 0 0}
 
 .arena-player-count{display:block;color:#477b64;font-size:0.75rem;font-weight:650;line-height:1.3;margin-top:3px}
+
+/* Game ratings are separate from the play and favorite buttons. */
+.row:has(> .game-rating){display:flex;flex-direction:column}
+.row:has(> .game-rating) > .card{flex:1;height:auto}
+.game-rating{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 12px;border-top:1px solid var(--rule);min-width:0;font:11px/1.4 var(--mono);color:var(--dim)}
+.game-rating-average{white-space:nowrap}
+.game-rating-button{font:11px/1.2 var(--mono);padding:4px 8px;min-height:26px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer}
+.game-rating-button[hidden]{display:none!important}
+.game-rating-button:hover,.game-rating-button:focus-visible{border-color:var(--ink);color:var(--ink)}
+.shelf-entry:has(> .game-rating){display:flex;flex-direction:column}
+.shelf-entry:has(> .game-rating) > .shelf-play{flex:1;height:auto}
+:is(#recent,#favorites) .shelf-entry:not(.note-host) .shelf-copy{padding-right:0}
+.shelf-entry .game-rating{padding:4px 8px;font-size:10px}
+.game-rating-dialog{width:min(340px,90vw);padding:20px;border:1px solid var(--ink);background:var(--paper);color:var(--ink);text-align:center;box-shadow:4px 4px 0 var(--ink)}
+.game-rating-dialog::backdrop{background:#0008}
+.game-rating-dialog h3{font:23px/1.3 var(--display);margin:0 0 12px}
+.game-rating-stars{display:flex;justify-content:center;gap:5px}
+.game-rating-stars button{font:30px/1 system-ui,sans-serif;border:0;padding:4px;background:none;color:#b88627;cursor:pointer;min-width:40px;min-height:40px}
+.game-rating-stars button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.game-rating-status{font:12px/1.4 var(--mono);color:var(--dim);margin:12px 0}
+.game-rating-close{font:12px/1.4 var(--mono);padding:6px 12px}
