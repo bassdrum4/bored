@@ -236,7 +236,6 @@ function shelfGame(slug, note) {
   if (slug === POKE_CENTER && !DEVELOPER_NOTES[slug]) return button;
   const wrapper = element('div', 'shelf-entry');
   wrapper.appendChild(button);
-  if (slug !== POKE_CENTER) wrapper.append(gameRatings.control(slug, name));
   addDeveloperNote(wrapper, slug, name);
   return wrapper;
 }
@@ -251,9 +250,11 @@ function renderRecent() {
   const hasHistory = state.recentGames.length > 0 || saved.length > 0;
   const isHome = !document.body.dataset.boredView || ['home', 'library'].includes(document.body.dataset.boredView);
   const favoriteList = $('#favorite-list');
+  // A player can pin every game; the home shelf stays four wide like Jump Back In.
+  const pinned = saved.slice(0, SHELF_LIMIT);
   const current = [...favoriteList.querySelectorAll('.shelf-play')].map(card => card.dataset.slug);
-  if (current.join('|') !== saved.join('|')) favoriteList.replaceChildren(...saved.map(slug => shelfGame(slug, 'Favorite')));
-  $('#favorites').hidden = !isHome || !saved.length;
+  if (current.join('|') !== pinned.join('|')) favoriteList.replaceChildren(...pinned.map(slug => shelfGame(slug, 'Favorite')));
+  $('#favorites').hidden = !isHome || !pinned.length;
   // New visitors get four playable starting points rather than an empty history shelf.
   // Rankings are aggregated, never individual player histories. Offline has a fixed fallback.
   // Every NEW-badged launch belongs here even before it has a rank.
