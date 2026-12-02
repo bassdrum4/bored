@@ -1,7 +1,7 @@
 import { ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, FEATURED_UNTIL, LAUNCHED, META, PAYLOAD_SLUGS, TOGETHER_GAMES } from '../games/catalog.js';
 import { DISCOVERY, PREVIEWS, inCollection } from '../games/discovery.js';
 import { DEVELOPER_NOTES } from '../games/developer-notes.js';
-import { LB_GAMES, boardLeaders, boardTop, bestValue, formatScore } from './scores.js';
+import { LB_GAMES, boardLeaders, boardTop, bestValue, formatScore, formatBoardScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
 import { backendReady, request, ANON_TOKEN } from './backend.js';
 import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay } from './popularity.js';
@@ -190,10 +190,10 @@ function cardBest(slug) {
   if (leader) {
     const tied = leader.handles || [leader.handle];
     if (tied.length === 1) {
-      line.textContent = 'Best ' + formatScore(leader.value, spec) + ' · ' + tied[0];
+      line.textContent = 'Best ' + formatBoardScore(leader, spec) + ' · ' + tied[0];
       addMedal(line, tied[0]);
     } else {
-      line.textContent = 'Best ' + formatScore(leader.value, spec) + ' · ' + tied.length + ' tied leaders';
+      line.textContent = 'Best ' + formatBoardScore(leader, spec) + ' · ' + tied.length + ' tied leaders';
       line.title = 'Tied: ' + tied.join(', ');
     }
   }
@@ -213,7 +213,7 @@ function cardBest(slug) {
     addMedal(tipName, row.handle);
     item.append(element('span', 'card-best-tip-rank', String(index + 1)),
       tipName,
-      element('span', 'card-best-tip-value', formatScore(row.value, spec)));
+      element('span', 'card-best-tip-value', formatBoardScore(row, spec)));
     tip.append(item);
   });
   wrap.append(line, tip);
