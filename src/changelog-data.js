@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1284,
+  "count": 1286,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"48d377d8","date":"2026-12-01","author":"Daniel Lowe","subject":"Fix Potato late-wave crate choices and drop scaling","pr":477},
+  {"sha":"15c38404","date":"2026-12-01","author":"Daniel Lowe","subject":"Rank Trackmania by career percentage","pr":478},
   {"sha":"2ac86c37","date":"2026-12-01","author":"PenguinV360","subject":"Add four Legendary badges: All In, Flawless, Graduate, Behind the Curtain","pr":470},
   {"sha":"a3810ebc","date":"2026-12-01","author":"Daniel Lowe","subject":"Enforce shared Bored Together game parity","pr":471},
   {"sha":"86385eae","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: four distinct starting potato varieties","pr":474},
