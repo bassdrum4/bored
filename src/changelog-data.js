@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1294,
+  "count": 1295,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -14,6 +14,7 @@ export const CHANGELOG = [
   {"sha":"35d59473","date":"2026-12-02","author":"Daniel Lowe","subject":"Add Skatepark 3D as unreleased prototype"},
   {"sha":"dcf9e818","date":"2026-12-02","author":"Daniel Lowe","subject":"Compact home game shortcuts into responsive shelves","pr":484},
   {"sha":"3119bb2f","date":"2026-12-02","author":"github-actions[bot]","subject":"feat(relic-song): improved Kanto melodies"},
+  {"sha":"30227d03","date":"2026-12-02","author":"Claude","subject":"Leaderboard: draw your own row's buddy from the header's source"},
   {"sha":"3ced1d16","date":"2026-12-01","author":"Daniel Lowe","subject":"Curate Potato weapons and upgrades around the potato theme","pr":482},
   {"sha":"0327243a","date":"2026-12-01","author":"Daniel Lowe","subject":"Restore classic animated playable potato sprites","pr":481},
   {"sha":"0013e62a","date":"2026-12-01","author":"Daniel Lowe","subject":"Make Potato a fully potato-themed survival game","pr":480},
