@@ -317,7 +317,7 @@ function renderLibrary() {
     text.append(title, element('span', 'detail', (slug === POKE_CENTER ? 'Collection hub · daily activities and progress' : META[slug][1]).replace(/\s*[^\w\s]?\s*internet required\.?$/i, '').trim()));
     if(slug==='paper-io')text.appendChild(arenaCountNode());
     const best = cardBest(slug);
-    if (best) text.appendChild(best);
+
     card.appendChild(text);
     card.onclick = () => openGame(slug);
 
@@ -356,6 +356,11 @@ function renderLibrary() {
       row.append(together);
     }
     if (slug !== POKE_CENTER) row.append(gameRatings.control(slug, name));
+    if (best) {
+      const footer = element('div', 'card-leaderboard');
+      footer.append(best);
+      row.append(footer);
+    }
     addDeveloperNote(row, slug, name);
     gameGrid.appendChild(row);
   }
