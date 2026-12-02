@@ -10,7 +10,7 @@ const $=id=>document.getElementById(id);
 const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
 if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?:\/|$)/.test(location.pathname))mount();
 function mount(){
-  let opened=false,controller=null,cursor='',mode='sse',transport='',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,replyTo=null,posting=false,generation=0;
+  let opened=false,controller=null,cursor='',mode='sse',transport='',transportNote='',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,negotiated=false,checkedAt=0,statusFailures=0,replyTo=null,posting=false,generation=0;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
   let hoursClosed=false,hoursTimer=null,focusRequested=false;
   const gameButton=$('game-chat-toggle'),menuToggle=$('menu-toggle'),frame=$('frame'),home=panel.parentElement;
@@ -38,6 +38,9 @@ function mount(){
     if(hoursClosed&&opened)setOpen(false,{focus:false});
     paintMention(latestMention!==seenMention);
     hoursTimer=setTimeout(syncHours,chatHoursChangeIn());
+    if(hoursClosed)pause('closed','Chat is outside its open hours, so no stream is held.');
+    else if(document.hidden)pause('paused','The tab is hidden, so the chat stream is released until it comes back.');
+    else resume();
   }
   function receiveReport(marker){if(typeof marker!=='string')return;latestReport=marker;paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
   function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;try{localStorage.setItem('bored.chat.report.seen.'+mentionAccount,seenReport);}catch{}paintMention(latestMention!==seenMention);}
@@ -56,7 +59,10 @@ function mount(){
   }
   syncMentionAccount();
   syncHours();
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHours();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)pause(hoursClosed?'closed':'paused',hoursClosed?'Chat is outside its open hours, so no stream is held.':'The tab is hidden, so the chat stream is released until it comes back.');
+    else{mode='sse';syncHours();}
+  });
   window.addEventListener('bored:chat-mention',e=>{
     syncMentionAccount();
     if(!mentionAccount||e.detail?.account!==mentionAccount||typeof e.detail.mention!=='string')return;
@@ -129,7 +135,7 @@ function mount(){
   async function token(){return hasIdentity()?(await freshSession())?.access_token:null;}
   async function post(body,signal){
     const r=await fetch(origin+'/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal});
-    if(!r.ok){let error='Chat is unavailable.';try{error=(await r.json()).error||error;}catch{}throw Error(error);}
+    if(!r.ok){let error='Chat is unavailable.';try{error=(await r.json()).error||error;}catch{}const err=Error(error);err.status=r.status;throw err;}
     return r;
   }
   function action(label,handler){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',handler);return b;}
@@ -159,8 +165,8 @@ function mount(){
   }
   function renderAdmin(){
     adminBar.hidden=!admin;adminBar.replaceChildren();if(!admin)return;
-    const wire=document.createElement('span');wire.className='bored-chat-transport';wire.textContent='Live: '+(transport||'connecting');wire.title='How this chat is connected right now: Server-Sent Events, long polling, or polling.';
-    adminBar.append(wire,action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
+    const readout=document.createElement('span');readout.className='bored-chat-transport';readout.textContent='Live: '+(transport||'connecting');readout.title=transportNote||'How this chat is connected right now: Server-Sent Events, long polling, or polling.';
+    adminBar.append(readout,action(enabled?'Disable chat':'Enable chat',()=>void command({mode:'admin',action:'enable',enabled:!enabled},()=>{restart();})),
       action(latestReport&&latestReport!==seenReport?'Reports •':'Reports',()=>{const reviewing=latestReport;void command({mode:'admin',action:'reports'},result=>{
         const section=document.createElement('div');section.className='bored-chat-reports';
         for(const r of result.reports||[]){const item=document.createElement('p');item.textContent=r.handle+': '+r.message+' — '+new Date(r.created_at).toLocaleString();addMedal(item,r.handle);item.append(action('Ban 24h',()=>void command({mode:'admin',action:'ban',user:r.author,seconds:86400})),action('Unban',()=>void command({mode:'admin',action:'unban',user:r.author})));section.append(item);}
@@ -172,30 +178,41 @@ function mount(){
     if(f.t==='idle'||f.t==='renew')return;
     if(f.t!=='chat'||typeof f.cursor!=='string')throw Error('Chat connection interrupted.');
     cursor=f.cursor;enabled=f.enabled===true;
-    if(!enabled){messages.clear();notice('Chat is disabled.');cancel();}
+    if(!enabled){messages.clear();notice('Chat is disabled.');setWire('off','Chat is switched off by an administrator.');cancel();}
     else{
       if(f.reset){messages.clear();for(const m of f.messages||[])messages.set(m.id,m);}
       for(const e of f.events||[]){if(e.type==='message')messages.set(e.message.id,e.message);else if(e.type==='delete')messages.delete(e.id);}
       while(messages.size>200)messages.delete(messages.keys().next().value);
       notice('');
     }
-    draw();updateForm();renderAdmin();
+    if(opened)draw();updateForm();renderAdmin();
   }
   function cancel(){clearTimeout(retry);retry=null;controller?.abort();controller=null;}
+  function setWire(label,note){if(transport===label&&transportNote===(note||''))return;transport=label;transportNote=note||'';if(admin)renderAdmin();}
+  // One stream per page, not per panel: it runs while chat is open, the server says chat is on,
+  // and the tab is visible. Hidden tabs release their slot so the server's peer and per-IP caps
+  // are spent on people who are actually looking at the arcade.
+  function wanted(){return negotiated&&enabled&&!hoursClosed&&!document.hidden;}
+  function pause(label,note){generation++;cancel();if(label)setWire(label,note);}
+  function resume(){
+    if(controller||retry||hoursClosed||document.hidden)return;
+    if(!negotiated||(!enabled&&Date.now()-checkedAt>120000)){void restart();return;}
+    if(enabled){setWire('');void connect();}
+  }
   async function connect(){
-    if(!opened||controller)return;
-    const g=generation,c=new AbortController();controller=c;let timer,renew=false,failed=false;
-    const active=()=>opened&&generation===g&&controller===c;
+    if(!wanted()||controller)return;
+    const g=generation,c=new AbortController();controller=c;let timer,renew=false,failed=false,busy=false;
+    const active=()=>wanted()&&generation===g&&controller===c;
     const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>c.abort(),ms);};
     try{
       arm(mode==='sse'?30000:40000);
       const started=Date.now();
       const r=await post({mode,cursor},c.signal);
       if(!active())return;
-      if(mode==='poll'){const f=await r.json();if(!active())return;transport=f.t==='idle'&&Date.now()-started<5000?'Polling':'Long polling';renderAdmin();accept(f);failures=0;}
+      if(mode==='poll'){const f=await r.json();if(!active())return;setWire(f.t==='idle'&&Date.now()-started<5000?'Polling':'Long polling');accept(f);failures=0;}
       else{
         if(!r.body||!r.headers.get('content-type')?.includes('text/event-stream'))throw Error('Streaming unavailable');
-        transport='SSE';
+        setWire('SSE');
         const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
         while(active()){
           const {done,value}=await reader.read();if(done)break;
@@ -206,15 +223,39 @@ function mount(){
         }
         if(!renew&&active())throw Error('Stream disconnected.');
       }
-    }catch(e){if(active()){failed=true;failures++;mode='poll';notice(failures>2?'Chat reconnecting…':e.message);if(failures>2){enabled=false;updateForm();}}}
-    finally{clearTimeout(timer);if(controller===c){controller=null;c.abort();if(opened&&generation===g&&(failed||enabled))retry=setTimeout(connect,failed?Math.min(1000*2**failures,30000):0);}}
+    }catch(e){
+      if(!active())return;
+      if(e?.status===403){enabled=false;negotiated=false;updateForm();setWire('off','Chat is switched off by an administrator.');if(opened)notice('Chat is disabled.');return;}
+      if(e?.status===429){busy=true;setWire('server busy','The chat server is at its connection limit, so this stream waits for a free slot instead of queueing more requests.');if(opened)notice('Chat is busy. Retrying shortly.');}
+      else{failed=true;failures++;mode='poll';setWire('','Chat lost its connection and is retrying on the fallback transport.');if(opened)notice(failures>2?'Chat reconnecting…':e.message);}
+    }
+    finally{
+      clearTimeout(timer);
+      if(controller===c){
+        controller=null;c.abort();
+        if(generation===g&&wanted()){
+          // Renewals get a little jitter so a roomful of tabs does not reconnect in lockstep;
+          // a full server is left alone for a minute rather than hammered.
+          const delay=busy?60000+Math.random()*60000:failed?Math.min(1000*2**failures,30000)+Math.random()*1500:renew?Math.random()*1200:0;
+          retry=setTimeout(()=>{retry=null;void connect();},delay);
+        }
+      }
+    }
   }
   async function restart(){
-    const g=++generation;cancel();enabled=false;admin=false;updateForm();notice('Connecting…');
-    try{const jwt=await token();const r=await post({mode:'status',jwt},AbortSignal.timeout(30000));const s=await r.json();if(!opened||g!==generation)return;
+    if(hoursClosed)return;
+    const g=++generation;cancel();enabled=false;admin=false;updateForm();if(opened)notice('Connecting…');
+    try{const jwt=await token();const r=await post({mode:'status',jwt},AbortSignal.timeout(30000));const s=await r.json();if(g!==generation)return;
+      negotiated=true;checkedAt=Date.now();statusFailures=0;
       enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else{latestReport='';paintMention(latestMention!==seenMention);}if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();
-      if(enabled)void connect();else notice('Chat is disabled.');
-    }catch(e){if(opened&&g===generation){notice(e.message);renderAdmin();}}
+      if(enabled)void connect();else{setWire('off','Chat is switched off by an administrator.');if(opened)notice('Chat is disabled.');}
+    }catch(e){
+      if(g!==generation)return;
+      checkedAt=Date.now();statusFailures++;
+      if(opened)notice(e.message);
+      setWire('','Chat could not check whether it is open; retrying.');
+      if(statusFailures<5&&!hoursClosed&&!document.hidden)retry=setTimeout(()=>{retry=null;if(!controller)void restart();},Math.min(15000*2**(statusFailures-1),120000)+Math.random()*10000);
+    }
   }
   function setOpen(value,{focus=true}={}){
     if(value&&chatClosed())return;
@@ -223,8 +264,16 @@ function mount(){
     if(value){placePanel();if(document.pointerLockElement)document.exitPointerLock?.();}
     panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));
     for(const el of [button,gameButton])el?.setAttribute('aria-expanded',String(value));
-    if(value){clearMention();focusRequested=focus;mode='sse';transport='';failures=0;void restart();if(input.disabled)close.focus();}
-    else{focusRequested=false;hideSuggestions();roster=[];generation++;cancel();enabled=false;transport='';updateForm();setReply(null);panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}}
+    if(value){
+      clearMention();focusRequested=focus;draw();updateForm();
+      if(retry){clearTimeout(retry);retry=null;}
+      if(!controller)resume();
+      if(input.disabled)close.focus();
+    }else{
+      focusRequested=false;hideSuggestions();roster=[];updateForm();setReply(null);
+      panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());
+      if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}
+    }
   }
   function toggleChat(){if(!chatClosed())setOpen(!opened);}
   function openFromMention(detail){
@@ -243,6 +292,7 @@ function mount(){
     try{const jwt=await token();if(!jwt)throw Error('Sign in first.');await post({mode:'send',jwt,text,reply:replyTo?.id},AbortSignal.timeout(15000));input.value='';hideSuggestions();setReply(null);}
     catch(err){notice(err.message);}finally{posting=false;updateForm();if(opened)input.focus();}
   });
-  window.addEventListener('bored:identity',()=>{syncMentionAccount();setRoster([]);hideSuggestions();if(opened){messages.clear();cursor='';setReply(null);void restart();}});
+  window.addEventListener('bored:identity',()=>{syncMentionAccount();setRoster([]);hideSuggestions();setReply(null);messages.clear();cursor='';if(!chatClosed())void restart();});
   window.addEventListener('pagehide',()=>{clearTimeout(hoursTimer);cancel();opened=false;generation++;panel.hidden=true;button.setAttribute('aria-expanded','false');});
+  window.addEventListener('pageshow',e=>{if(e.persisted)syncHours();});
 }
