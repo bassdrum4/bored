@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1301,
+  "count": 1302,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"aa4d9aa2","date":"2026-12-02","author":"Codebuff","subject":"fix(gameboy): keep battery saves when the player leaves"},
   {"sha":"1d359573","date":"2026-12-02","author":"Codebuff","subject":"fix(trackbound): stop the course board from breaking and blanking"},
   {"sha":"0c5c3b8a","date":"2026-12-02","author":"Codebuff","subject":"fix(hub): keep Jump Back In hidden once favorites fill the shelf"},
   {"sha":"15a27b27","date":"2026-12-02","author":"Codebuff","subject":"fix(krillion): publish daily sheets, and let favorites take the shelf"},
