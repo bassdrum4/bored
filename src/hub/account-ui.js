@@ -1,5 +1,5 @@
 import { backendReady, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
-import { capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress } from './player-storage.js';
+import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 export function createAccountUI({ state: ui, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
   loadLibrary, renderRecent, renderLibrary, renderWeekly, renderLeaderboard, loadLeaderboard,
@@ -120,7 +120,10 @@ async function submitAuth(event) {
         return;
       }
       activateProfile();
-      adoptSignupProgress(result.userId, guest);
+      // The guest keeps playing while the request is out, so the account adopts
+      // the profile this browser just parked, not only the snapshot the form
+      // captured before the request.
+      adoptSignupProgress(result.userId, guest, parkedPlayerSnapshot('guest'));
       // The profile row is what a recruit credit hangs off; a name collision is
       // handled the same way the next page load handles it.
       try { await ensureProfile(name); } catch {}
@@ -129,6 +132,10 @@ async function submitAuth(event) {
       applyPendingClaim();
       loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
     } else {
+      // An account created on this browser adopts this browser's guest profile;
+      // an existing account keeps its own bests and only takes the run the hub
+      // offered before the sign-in.
+      const fromGuest = activePlayerScope() === 'guest';
       await signIn(email, password);
       activateProfile();
       // The invite code a confirmation page carried in the metadata is claimed
@@ -137,7 +144,8 @@ async function submitAuth(event) {
       try { await syncInvite(); } catch {}
       // An email-confirmed signup may require a separate sign-in rather than
       // redirecting with a session. Transfer only that pending signup's data.
-      if (adoptSignupProgress(getSession()?.user?.id)) {
+      if (adoptSignupProgress(getSession()?.user?.id, null,
+        fromGuest ? parkedPlayerSnapshot('guest') : null)) {
         loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
       }
       // A run the guest chose to keep when offered an account.
@@ -187,10 +195,12 @@ async function consumeAuthRedirect() {
   }
   try {
     await adoptToken(access, refresh, Number(params.get('expires_in')) || 3600);
+    const fromGuest = activePlayerScope() === 'guest';
     activateProfile();
     try { await ensureProfile(); } catch {}
     try { await syncInvite(); } catch {}
-    if (adoptSignupProgress(getSession()?.user?.id)) {
+    if (adoptSignupProgress(getSession()?.user?.id, null,
+      fromGuest ? parkedPlayerSnapshot('guest') : null)) {
       loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
     }
     applyPendingClaim();

@@ -1,25 +1,5 @@
--- Four Legendary collectible badges: All In, Flawless, Graduate, Behind the Curtain.
--- Run in the Supabase SQL editor after 20261201154500_supporter_badge_and_gold_name.sql.
--- Additive: my_badge_collection() keeps every existing check and adds four more.
---
--- Evidence each one reads (nothing new is stored server-side; no new table):
---   all-in         wallet claim badge:all-in:sr | badge:all-in:ms (written by the hub the moment a
---                  Double or Nothing / Double-Down bank reaches 16x, even if the run is lost after),
---                  or a past 16x cash-out: shotgun_roulette_don.rounds >= 4, magma_storm_dd.wins >= 4
---   flawless       a clear with revives = 0 in BOTH shotgun_roulette_story and magma_storm_story
---                  (Shotgun also accepts its 'Never Fell' ending, sr:story:end:nofall, in the wallet)
---   graduate       wallet claim badge:graduate (from Poké Idle Classic's save: S.beat / the letter)
---   secret-keeper  both secret endings: sr:story:end:secret or badge:secret:sr, and
---                  ms:story:end:secret or badge:secret:ms
--- Wallet entries live in player_state.data->wallet->entries (src/hub/rewards.js, cloud.js).
--- Every table is guarded with to_regclass, so a missing board never breaks the badge check.
-
--- Fifteen badges now; leave room for more before the next cap change.
-alter table public.player_badge_collections
-  drop constraint if exists player_badge_collections_owned_check;
-alter table public.player_badge_collections
-  add constraint player_badge_collections_owned_check check (cardinality(owned) <= 24);
-
+-- Graduate: award the badge for completion of Poké Idle Classic, including existing saves.
+-- Existing collection cap (16) is sufficient.
 create or replace function public.my_badge_collection(p_equip text[] default null, p_effect text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -32,8 +12,6 @@ declare
   earned_tier integer := 0;
   personal_style text;
   entries jsonb := '{}'::jsonb;
-  feat boolean;
-  other boolean;
   new_equip text[];
   new_effect text;
 begin
@@ -75,36 +53,13 @@ begin
       where t.author=uid and r.user_id<>uid group by t.id having count(*)>=5
     ) then gained:=array_append(gained,'crowd-pleaser'); end if;
     if player.created_at < timestamptz '2026-11-01 04:00:00+00' then gained:=array_append(gained,'pioneer'); end if;
-    -- Legendary story badges (20261202000000). Wallet claims come from the hub's ledger in
-    -- player_state (src/hub/badge-claims.js); the story and bank tables are the casino boards.
+    -- Graduate claim from the player's synced wallet.
     if to_regclass('public.player_state') is not null then
       select coalesce(case when jsonb_typeof(s.data#>'{wallet,entries}')='object' then s.data#>'{wallet,entries}' end,'{}'::jsonb)
         into entries from public.player_state s where s.user_id=uid;
       entries := coalesce(entries,'{}'::jsonb);
     end if;
-    -- All In: a bank at 16x. Claims count from now on; past cash-outs at 16x count too.
-    -- Each table sits in its own if: plpgsql plans a whole expression, guard and all.
-    if not ('all-in'=any(collection.owned)) then
-      feat := entries ?| array['badge:all-in:sr','badge:all-in:ms'];
-      if not feat and to_regclass('public.shotgun_roulette_don') is not null then
-        feat := exists(select 1 from public.shotgun_roulette_don d where d.user_id=uid and d.rounds>=4); end if;
-      if not feat and to_regclass('public.magma_storm_dd') is not null then
-        feat := exists(select 1 from public.magma_storm_dd d where d.user_id=uid and d.wins>=4); end if;
-      if feat then gained:=array_append(gained,'all-in'); end if;
-    end if;
-    -- Flawless: a clear with no revives in each Story (Shotgun's 'Never Fell' ending is the same feat).
-    if not ('flawless'=any(collection.owned)) then
-      feat := entries ? 'sr:story:end:nofall';
-      if not feat and to_regclass('public.shotgun_roulette_story') is not null then
-        feat := exists(select 1 from public.shotgun_roulette_story r where r.user_id=uid and r.revives=0); end if;
-      other := false;
-      if feat and to_regclass('public.magma_storm_story') is not null then
-        other := exists(select 1 from public.magma_storm_story r where r.user_id=uid and r.revives=0); end if;
-      if feat and other then gained:=array_append(gained,'flawless'); end if;
-    end if;
     if entries ? 'badge:graduate' then gained:=array_append(gained,'graduate'); end if;
-    if (entries ?| array['sr:story:end:secret','badge:secret:sr']) and (entries ?| array['ms:story:end:secret','badge:secret:ms'])
-      then gained:=array_append(gained,'secret-keeper'); end if;
     select coalesce(array_agg(distinct v order by v),'{}') into collection.owned from unnest(collection.owned||gained) v;
     update public.player_badge_collections set owned=collection.owned, checked_at=now() where user_id=uid;
   end if;

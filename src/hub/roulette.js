@@ -24,7 +24,6 @@ import { casinoDailyNet } from './casino.js';
 import { storedBuddy } from './gacha.js';
 import { buddySpArt } from './sp-looks.js';
 import { readStored, writeStored } from './store.js';
-import { recordBadgeClaim, ALL_IN_MULTIPLIER } from './badge-claims.js';
 
 export const ROULETTE = Object.freeze({
   min: 10, max: 500, dailyCap: 3000,
@@ -460,8 +459,6 @@ export function createRouletteBridge({ onChange = () => {}, claims = null, log =
         if (Date.now() - run.last < DON_RULES.minRoundMs) return { ok: false, reason: 'early', rounds: run.rounds, bank: donBank(run.bet, run.rounds) };
         run.rounds++;
         run.last = Date.now();
-        // The All In badge: the bank reached 16x, whatever happens next (src/hub/badge-claims.js).
-        if (donBank(run.bet, run.rounds) >= run.bet * ALL_IN_MULTIPLIER && recordBadgeClaim('badge:all-in:sr', { b: run.bet })) changed();
         return { ok: true, rounds: run.rounds, bank: donBank(run.bet, run.rounds) };
       }
       case 'don-cashout': {

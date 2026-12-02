@@ -218,6 +218,72 @@ test('browser score and library keys follow their account, not the next person',
   assert.equal(adoptSignupProgress('a11ce'), false);
 });
 
+test('creating an account adopts the guest profile as it is at the switch', () => {
+  const localStorage = new MemoryStorage();
+  const { activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress,
+    parkedPlayerSnapshot } = moduleUnderTest('src/hub/player-storage.js',
+    ['activatePlayerStorage', 'capturePlayerSnapshot', 'stashPendingSignup', 'adoptSignupProgress',
+      'parkedPlayerSnapshot'], { localStorage });
+
+  localStorage.setItem('bored.high.trackbound', '100');
+  localStorage.setItem('bored.best.2048', '256');
+  activatePlayerStorage('guest');
+  const guest = capturePlayerSnapshot();
+  stashPendingSignup('a11ce', guest);
+  // The signup request is in flight and the guest sweeps the park: five more
+  // career points arrive after the form captured its snapshot.
+  localStorage.setItem('bored.high.trackbound', '105');
+
+  activatePlayerStorage('user:a11ce');
+  assert.equal(localStorage.getItem('bored.high.trackbound'), null, 'the guest keys are parked, not live');
+  assert.equal(adoptSignupProgress('a11ce', null, parkedPlayerSnapshot('guest')), true);
+  assert.equal(localStorage.getItem('bored.high.trackbound'), '105',
+    'the five points earned during the request are adopted');
+  assert.equal(localStorage.getItem('bored.best.2048'), '256', 'the rest of the guest profile comes across');
+  assert.equal(adoptSignupProgress('a11ce'), false, 'a signup adopts its guest profile once');
+});
+
+test('an unconfirmed signup adopts what it stashed when this browser has no guest copy', () => {
+  const localStorage = new MemoryStorage();
+  const { activePlayerScope, activatePlayerStorage, stashPendingSignup, adoptSignupProgress,
+    parkedPlayerSnapshot } = moduleUnderTest('src/hub/player-storage.js',
+    ['activePlayerScope', 'activatePlayerStorage', 'stashPendingSignup', 'adoptSignupProgress',
+      'parkedPlayerSnapshot'], { localStorage });
+  // Confirmed on another browser, so this browser's guest profile is empty.
+  localStorage.setItem('bored.player.active', 'guest');
+  assert.equal(activePlayerScope(), 'guest');
+  stashPendingSignup('b0b', { 'bored.best.2048': '256' });
+  activatePlayerStorage('user:b0b');
+  assert.deepEqual(parkedPlayerSnapshot('guest'), {});
+  assert.equal(adoptSignupProgress('b0b', null, parkedPlayerSnapshot('guest')), true);
+  assert.equal(localStorage.getItem('bored.best.2048'), '256', 'the stashed signup progress still arrives');
+});
+
+test('a stored session at boot adopts the pending signup it left behind', () => {
+  const localStorage = new MemoryStorage();
+  const { activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup,
+    adoptBootSignup } = moduleUnderTest('src/hub/player-storage.js',
+    ['activePlayerScope', 'activatePlayerStorage', 'capturePlayerSnapshot', 'stashPendingSignup',
+      'adoptBootSignup'], { localStorage });
+
+  // The guest signs up, confirms by email and comes back with a stored
+  // session: the page boots on guest and switches straight to the account.
+  localStorage.setItem('bored.high.trackbound', '100');
+  activatePlayerStorage('guest');
+  stashPendingSignup('a11ce', capturePlayerSnapshot());
+  // The guest swept the park while waiting for the confirmation email.
+  localStorage.setItem('bored.high.trackbound', '105');
+
+  const previous = activePlayerScope();
+  assert.equal(previous, 'guest');
+  activatePlayerStorage('user:a11ce');
+  assert.equal(adoptBootSignup('a11ce', previous), true);
+  assert.equal(localStorage.getItem('bored.high.trackbound'), '105', 'the boot adopts the guest career');
+  assert.equal(adoptBootSignup('a11ce', previous), false, 'the pending signup is adopted once');
+  // No pending signup, so an existing account takes nothing from this browser.
+  assert.equal(adoptBootSignup('b0b', previous), false, 'an existing account takes nothing at boot');
+});
+
 test('a session saved by the old anonymous sign-in does not come back', () => {
   const storage = new MemoryStorage();
   storage.setItem('bored.session', JSON.stringify({

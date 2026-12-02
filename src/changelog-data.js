@@ -2,13 +2,20 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1275,
+  "count": 1282,
   "newest": "2026-12-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"86385eae","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: four distinct starting potato varieties","pr":474},
+  {"sha":"41094dd5","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: integrate approved character sprite sheet","pr":473},
+  {"sha":"424f7545","date":"2026-12-01","author":"Daniel Lowe","subject":"Describe Supporter badge without a donation duration"},
+  {"sha":"74bb5ed8","date":"2026-12-01","author":"Daniel Lowe","subject":"Potato: rename, illustrated items and automatic bulk rewards","pr":472},
+  {"sha":"60786fdf","date":"2026-12-01","author":"Codebuff","subject":"Adopt a pending signup when the hub boots on a stored session"},
+  {"sha":"fd188a51","date":"2026-12-01","author":"Codebuff","subject":"Adopt the guest profile as it is when a new account signs in"},
+  {"sha":"910c2747","date":"2026-12-01","author":"Codebuff","subject":"Score the whole Trackbound career, including a park swept in freeplay"},
   {"sha":"bfa03609","date":"2026-12-01","author":"Codebuff","subject":"Hide each game's own reset control inside a Together match, and retire Connect Four server-side"},
   {"sha":"d84e8630","date":"2026-12-01","author":"Codebuff","subject":"Float announcements over the page, restore Game Boy input, and trim Bored Together."},
   {"sha":"17e5db26","date":"2026-12-01","author":"Codebuff","subject":"Add a hand-granted Supporter badge and gold name effect, and autosave badge picks."},

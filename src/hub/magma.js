@@ -18,7 +18,6 @@ import { request, freshSession, hasIdentity, getHandle, ANON_TOKEN } from './bac
 import { recordBest } from './scores.js';
 import { casinoDailyNet, CASINO_CAP } from './casino.js';
 import { readStored, writeStored } from './store.js';
-import { recordBadgeClaim, ALL_IN_MULTIPLIER } from './badge-claims.js';
 import { storedBuddy } from './gacha.js';
 import { buddySpArt } from './sp-looks.js';
 
@@ -427,8 +426,6 @@ export function createMagmaBridge({ onChange = () => {}, claims = null, log = (.
         if (Date.now() - run.last < DD_RULES.minGameMs) return { ok: false, reason: 'early', wins: run.wins, bank: ddBank(run.bet, run.wins) };
         run.wins++;
         run.last = Date.now();
-        // The All In badge: the bank reached 16x, whatever happens next (src/hub/badge-claims.js).
-        if (ddBank(run.bet, run.wins) >= run.bet * ALL_IN_MULTIPLIER && recordBadgeClaim('badge:all-in:ms', { b: run.bet })) changed();
         return { ok: true, wins: run.wins, bank: ddBank(run.bet, run.wins) };
       }
       case 'dd-cashout': {

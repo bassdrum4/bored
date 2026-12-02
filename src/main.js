@@ -33,7 +33,7 @@ import { createMagmaBridge } from './hub/magma.js';
 import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
 import { tradesBridge } from './hub/trades.js';
-import { activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress } from './hub/player-storage.js';
+import { activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
 import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
 import { createLeaderboardView } from './hub/leaderboard-view.js';
@@ -1385,7 +1385,15 @@ setInterval(renderWeekly, 60000);
 function bootStep(label, run) {
   try { run(); } catch (error) { console.error('Bored: ' + label + ' did not render.', error); }
 }
-bootStep('player storage', () => activatePlayerStorage(activePlayerId() ? 'user:' + activePlayerId() : 'guest'));
+bootStep('player storage', () => {
+  const id = activePlayerId();
+  const previous = activePlayerScope();
+  activatePlayerStorage(id ? 'user:' + id : 'guest');
+  // A signup confirmed by email can return as a stored session rather than in
+  // the confirmation link, so the account adopts its pending guest profile
+  // here, before the library and the cloud state are read.
+  if (id) adoptBootSignup(id, previous);
+});
 bootStep('library state', loadLibrary);
 bootStep('hunt', () => initHunt({playZero: () => openGame('game-zero'), changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
 bootStep('weekly challenge', renderWeekly);
@@ -1455,9 +1463,7 @@ window.addEventListener('bored:identity', () => {
   void refreshMedals(true);
 });
 void refreshMedals();
-// Before a badge check, feats this browser already holds (secret endings, Prof Penguin's
-// win) become wallet claims and are pushed at once, so the server's check can see them.
-initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats()){requestCloudPush();await flushCloudPush();}}});
+initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats())requestCloudPush();await flushCloudPush();}});
 initFeedback();
 initVoice();
 

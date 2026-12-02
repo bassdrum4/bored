@@ -27,6 +27,19 @@ export function capturePlayerSnapshot() {
   return snapshot;
 }
 
+/** The scope whose keys are live, or null before the first switch. */
+export function activePlayerScope() {
+  try { return localStorage.getItem(ACTIVE); } catch { return null; }
+}
+
+/** The profile this browser last parked for a scope, or null when it has none. */
+export function parkedPlayerSnapshot(scope) {
+  try {
+    const saved = localStorage.getItem(CACHE + scope);
+    return saved ? JSON.parse(saved) : null;
+  } catch { return null; }
+}
+
 function put(key, value) {
   try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
@@ -70,12 +83,30 @@ export function stashPendingSignup(userId, snapshot) {
     put(PENDING + userId, JSON.stringify(snapshot));
 }
 
-export function adoptSignupProgress(userId, snapshot = null) {
+/**
+ * Adopt the pending signup of the account a stored session just activated at
+ * boot. A signup confirmed by email can come back as a stored session rather
+ * than in the confirmation link, and the switch into the account parks this
+ * browser's guest profile, so that copy is adopted too when the page was on
+ * guest. Signing out and back in does not lose the signup it left behind.
+ */
+export function adoptBootSignup(userId, previousScope) {
+  if (!userId) return false;
+  return adoptSignupProgress(userId, null,
+    previousScope === 'guest' ? parkedPlayerSnapshot('guest') : null);
+}
+
+export function adoptSignupProgress(userId, snapshot = null, latest = null) {
   if (!userId) return false;
   try {
     const key = PENDING + userId;
     const saved = snapshot || JSON.parse(localStorage.getItem(key) || 'null');
     if (!saved) return false;
+    // A guest goes on playing while the signup request is out, so the copy
+    // this browser parked when the account switched in can be newer than the
+    // one the form stashed. Both only fill keys the account does not have, so
+    // an account's own best is never overwritten by a browser's guest play.
+    restoreSnapshot(latest, true);
     restoreSnapshot(saved, true);
     localStorage.removeItem(key);
     return true;
