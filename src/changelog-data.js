@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1292,
+  "count": 1293,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"98957c92","date":"2026-12-02","author":"Daniel Lowe","subject":"Add game star ratings to library cards","pr":486},
   {"sha":"35d59473","date":"2026-12-02","author":"Daniel Lowe","subject":"Add Skatepark 3D as unreleased prototype"},
   {"sha":"dcf9e818","date":"2026-12-02","author":"Daniel Lowe","subject":"Compact home game shortcuts into responsive shelves","pr":484},
   {"sha":"3119bb2f","date":"2026-12-02","author":"github-actions[bot]","subject":"feat(relic-song): improved Kanto melodies"},
