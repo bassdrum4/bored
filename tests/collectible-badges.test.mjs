@@ -30,3 +30,20 @@ test('frame injection is valid JS with collectible data and escapes script termi
  assert.equal(html.match(/<\/script>/g).length,1);
  assert.doesNotThrow(()=>new Function(html.slice(8,-9)));
 });
+
+test('Graduate is legendary and backfills a completed Classic save once, without currency',async()=>{
+ assert.equal(BADGE_LOOKUP.graduate.rarity,'Legendary');
+ assert.equal(BADGE_LOOKUP.graduate.glyph,'⚜');
+ const store=new Map();
+ globalThis.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ try {
+  const {claimStoredBadgeFeats}=await import('../src/hub/badge-claims.js');
+  const {readWallet}=await import('../src/hub/rewards.js');
+  assert.equal(claimStoredBadgeFeats(),false);
+  store.set('bored.poke-idle.save',JSON.stringify({v:1,box:{},beat:'2026-11-20'}));
+  assert.equal(claimStoredBadgeFeats(),true);
+  assert.equal(claimStoredBadgeFeats(),false);
+  assert.equal(readWallet().entries['badge:graduate'].x.d,'2026-11-20');
+  assert.ok(!readWallet().entries['badge:graduate'].g);
+ } finally {delete globalThis.localStorage;}
+});

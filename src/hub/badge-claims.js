@@ -1,0 +1,28 @@
+import { readWallet, writeWallet, mergeWallet } from './rewards.js';
+import { readStored } from './store.js';
+
+
+/** Record a claim once. True when the wallet gained it. */
+export function recordBadgeClaim(id, x = null, { now = Date.now() } = {}) {
+  const wallet = readWallet();
+  if (wallet.entries[id]) return false;
+  const next = mergeWallet(wallet);
+  next.entries[id] = { at: Math.floor(now / 1000), ...(x ? { x } : {}) };
+  writeWallet(next);
+  return true;
+}
+
+/**
+ * Feats this browser already shows in local flags and saves: written as claims on the
+ * badge picker's next check, so players who found them before the badges existed get them.
+ */
+export function claimStoredBadgeFeats({ now = Date.now() } = {}) {
+  let changed = false;
+  // Poké Idle Classic: finalWin() sets S.beat (the day) and files the graduation letter.
+  const save = readStored('bored.poke-idle.save', null);
+  const beat = save && typeof save === 'object' ? save.beat : null;
+  const letter = !!(save && save.mail && save.mail.got && save.mail.got['prof-graduation']);
+  if ((typeof beat === 'string' && beat) || letter)
+    changed = recordBadgeClaim('badge:graduate', typeof beat === 'string' ? { d: beat.slice(0, 20) } : null, { now }) || changed;
+  return changed;
+}

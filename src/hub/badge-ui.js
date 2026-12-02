@@ -6,7 +6,7 @@ import {NAME_STYLES} from './invites.js';
 // needs no save button: badges and the name effect settle themselves.
 const SAVE_DELAY = 350;
 
-export function initBadgeCollection(onChange) {
+export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
   const dialog=document.querySelector('#badge-dialog'), open=document.querySelector('#badge-open');
   const cards=dialog.querySelector('.badge-collection-grid'), status=dialog.querySelector('.badge-collection-status');
   const effect=dialog.querySelector('#badge-effect'), preview=dialog.querySelector('#badge-preview');
@@ -68,6 +68,8 @@ export function initBadgeCollection(onChange) {
     render();
     try{
       const session=await freshSession();if(!session||account!==current())throw new Error('Sign in first.');
+      if(!saving && account===current()){try{await claim();}catch{}}
+      if(account!==current())return;
       const next=await request('/rest/v1/rpc/my_badge_collection',{method:'POST',body,token:session.access_token});
       if(ticket!==epoch||account!==current())return;
       if(!next||!Array.isArray(next.owned)||!Array.isArray(next.equipped))throw new Error('Collection unavailable.');
