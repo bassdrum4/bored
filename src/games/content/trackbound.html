@@ -131,9 +131,9 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 .dot.author{background:#5d7f6a;border-color:#5d7f6a}
 .medalTable{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;font-size:10px;
   letter-spacing:.06em;color:var(--dim)}
-.medalTable span{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--rule);padding-top:4px}
-.medalTable b{color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
-.medalTable i{font-style:normal;font-size:10px;color:var(--dim)}
+.medalTable > span{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--rule);padding-top:4px}
+.medalTable > span b{color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+.medalTable > span i{font-style:normal;font-size:10px;color:var(--dim)}
 .result .row{margin-top:14px}
 .dist{display:flex;align-items:flex-end;gap:2px;height:30px;margin:8px 0 0}
 .dist i{flex:1;min-height:2px;background:var(--rule)}
@@ -239,7 +239,7 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 .editorActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #customTrackList li button,#publicTrackList li button{display:inline-flex;width:auto;padding:6px}
 #customTrackList li,#publicTrackList li{display:flex;align-items:center;gap:7px;padding:3px}
-#customTrackList li span,#publicTrackList li span{flex:1;font-size:11px}
+#customTrackList li > span,#publicTrackList li > span{flex:1;font-size:11px}
 
 /* A clear first choice, then one scrollable library. No second campaign column. */
 /* The home screen is a sheet of paper, not a window over the road: the menu is
@@ -270,7 +270,7 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 .menuHelp p{margin:5px 0 0;text-align:right}
 #customTrackList li button,#publicTrackList li button{border:1px solid var(--rule);border-radius:3px;padding:5px 7px}
 #customTrackList li,#publicTrackList li{gap:5px}
-#customTrackList li span,#publicTrackList li span{overflow-wrap:anywhere}
+#customTrackList li > span,#publicTrackList li > span{overflow-wrap:anywhere}
 @media(max-width:540px){
   #screenMenu .menuPanel{padding:13px}
   .menuModes button{min-height:34px;padding:7px 5px}
@@ -4993,7 +4993,8 @@ const courseTimes = row => ((row && Array.isArray(row.best) ? row.best : [])
 // made to wait for a list read before it can show a time.
 function localCourseTimes(track, ms) {
   const row = (Array.isArray(publicTracks) ? publicTracks : []).find(entry => entry.id === track);
-  const times = courseTimes(row);
+  // One "You" per board: a second lap replaces the old local time.
+  const times = courseTimes(row).filter(entry => entry.handle !== 'You');
   times.push({ handle: 'You', tier: null, ms: Math.round(ms) });
   times.sort((a, b) => a.ms - b.ms);
   return times.slice(0, 4);
@@ -5002,7 +5003,7 @@ function rememberRun(track, ms) {
   if (!Array.isArray(publicTracks)) return;
   publicTracks = publicTracks.map(row => {
     if (!row || row.id !== track) return row;
-    const times = courseTimes(row);
+    const times = courseTimes(row).filter(entry => entry.handle !== 'You');
     times.push({ handle: 'You', tier: null, ms: Math.round(ms) });
     times.sort((a, b) => a.ms - b.ms);
     return { ...row, best: times.slice(0, 4) };
@@ -5038,12 +5039,12 @@ async function postPublicRun(track, ms) {
   paintRunTimes(track, times);
   try { await api.call('run', { track, ms }); }
   catch (error) { /* the run is still saved on this device */ }
-  await paintCourseBoard(track);
+  await paintCourseBoard(track, times);
 }
 // The board for the course you just drove. It is read after the run is
 // reported, because that run may have just changed it; signed out, the public
 // times still arrive. A failure leaves the times already painted alone.
-async function paintCourseBoard(track) {
+async function paintCourseBoard(track, known = []) {
   const api = tracksAPI();
   if (!api) return;
   const seq = ++courseBoardSeq;
@@ -5055,7 +5056,15 @@ async function paintCourseBoard(track) {
   // A newer board owns the screen now.
   if (seq !== courseBoardSeq) return;
   const row = rows.find(entry => entry && entry.id === track);
-  paintRunTimes(track, courseTimes(row));
+  // The list can hold no times for this course: it may be brand new, or this
+  // device may be signed out and the lap was never posted. Keep the local lap
+  // the screen already shows instead of blanking the board over an empty list.
+  const times = courseTimes(row);
+  for (const entry of (Array.isArray(known) ? known : [])) {
+    if (entry.handle === 'You' && !times.some(other => other.ms === entry.ms)) times.push(entry);
+  }
+  times.sort((a, b) => a.ms - b.ms);
+  paintRunTimes(track, times.slice(0, 4));
 }
 async function postPublicTrack() {
   const validation = refreshEditor();

@@ -884,6 +884,28 @@ test('Trackbound reports a finished public course to its board', async () => {
   assert.ok(calls.some(call => call.op === 'list'), 'the course board is read back for the result screen');
 });
 
+test('Trackbound keeps the lap on a course board the server has no times for', async () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const track = '55555555-5555-4555-8555-555555555555';
+  const blocks = ['sprint', 'checkpoint', 'sprint'];
+  // The newest public course: it exists, but nobody's run has landed yet.
+  page.sandbox.__boredTracks = {
+    call: op => op === 'list'
+      ? Promise.resolve({ tracks: [{ id: track, name: 'Max Speed', handle: 'Ohio21',
+          code: T.encodeTrackCode(blocks), at: 1, best: [], mine: false }] })
+      : Promise.resolve({ ok: true })
+  };
+  assert.equal(T.startCustomTrack({ name: 'Max Speed', blocks }, track), true);
+  for (let i = 0; i < 120 * 14 && T.race.state !== 'finished'; i++) {
+    T.stepRace(1 / 120, { gas: true, brake: false, steer: 0, handbrake: false });
+  }
+  assert.equal(T.race.state, 'finished');
+  for (let i = 0; i < 5; i++) await page.flush();
+  assert.equal(page.element('resBoard').hidden, false,
+    'the empty list does not erase the lap just driven');
+});
+
 test('Trackbound reports times from My tracks when the saved copy is the posted version', async () => {
   const page = load();
   const T = page.sandbox.__test;
