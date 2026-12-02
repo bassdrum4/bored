@@ -753,7 +753,7 @@ function offerClaim(claim, returnTo) {
   // Bo is pleased with a new personal best, and startled when it beats the posted leader.
   // The board may not have loaded yet, in which case there is no leader to beat.
   const leader = boardLeaders(uiState.lbCache.get('top')?.rows || []).get(claim.slug);
-  const beatsLeader = leader && (spec.lower ? claim.value < leader.value : claim.value > leader.value);
+  const beatsLeader = leader && !leader.pace && (spec.lower ? claim.value < leader.value : claim.value > leader.value);
   setBo($('#claim-bo'), beatsLeader ? 'surprised' : 'pleased');
   const dialog = $('#claim-dialog');
   if (!dialog.open) {

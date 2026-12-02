@@ -7,9 +7,9 @@ import {
   backendReady, request, getSession, freshSession, scoreRules, rulesLoaded, loadRules, ensureProfile
 } from './backend.js';
 
-/* Extra Trackbound records are public leaderboard metadata, not another
-   scored game. They only break ties when everyone in the tied group has a
-   complete, layout-matched set of fifteen campaign records. */
+/* A verified complete campaign's pace is Trackmania's ranking metric.
+   Players without a verified pace rank below completed campaigns by points.
+   Pace metadata is not another scored game. */
 export const TRACKBOUND_PACE_ID = 'trackbound-career-pace';
 
 export function careerPaces(rows) {
@@ -23,22 +23,26 @@ export function careerPaces(rows) {
   return result;
 }
 
+// Negative means a is ahead; zero means a true shared rank.
+export function compareTrackbound(a, b) {
+  if (a.pace && b.pace) return a.pace - b.pace;
+  if (a.pace || b.pace) return a.pace ? -1 : 1;
+  return b.value - a.value;
+}
+
+export function formatBoardScore(row, game) {
+  if (game.id === 'trackbound' && row.pace)
+    return (row.pace / 100).toFixed(2) + '%';
+  return formatScore(row.value, game);
+}
+
 function sortGameScores(rows, game, paceByPlayer) {
-  rows.sort((a, b) => (game.lower ? a.value - b.value : b.value - a.value) || a.key.localeCompare(b.key));
-  if (game.id !== 'trackbound') return new Set();
-  const tiebroken = new Set();
-  for (let start = 0; start < rows.length;) {
-    let end = start + 1;
-    while (end < rows.length && rows[end].value === rows[start].value) end++;
-    const group = rows.slice(start, end);
-    if (group.length > 1 && group.every(entry => paceByPlayer.has(entry.key))) {
-      group.sort((a, b) => paceByPlayer.get(a.key) - paceByPlayer.get(b.key) || a.key.localeCompare(b.key));
-      rows.splice(start, group.length, ...group);
-      for (const entry of group) tiebroken.add(entry.key);
-    }
-    start = end;
+  if (game.id === 'trackbound') {
+    for (const row of rows) row.pace = paceByPlayer.get(row.key) || 0;
+    rows.sort((a, b) => compareTrackbound(a, b) || a.key.localeCompare(b.key));
+  } else {
+    rows.sort((a, b) => (game.lower ? a.value - b.value : b.value - a.value) || a.key.localeCompare(b.key));
   }
-  return tiebroken;
 }
 
 /* ── Ranking ───────────────────────────────────────────────────────────────── */
@@ -67,17 +71,15 @@ export function accountStandings(scores) {
   }
   for (const game of LB_GAMES) {
     const rows = scoresByGame.get(game.id);
-    const tiebroken = sortGameScores(rows, game, paceByPlayer);
+    sortGameScores(rows, game, paceByPlayer);
     let rank = 0;
     let previous = null;
-    let previousPace = null;
     for (let i = 0; i < rows.length; i++) {
       const current = rows[i];
-      const pace = tiebroken.has(current.key) ? paceByPlayer.get(current.key) : null;
-      if (previous !== current.value ||
-          (pace !== null && previousPace !== null && pace !== previousPace)) rank = i + 1;
-      previous = current.value;
-      previousPace = pace;
+      if (!previous || (game.id === 'trackbound'
+        ? compareTrackbound(previous, current) !== 0
+        : previous.value !== current.value)) rank = i + 1;
+      previous = current;
       if (rank > RANK_WINDOW) break;
       const account = accounts.get(current.key);
       account.points += rankPoints(rank);
@@ -448,19 +450,12 @@ export function boardLeaders(rows) {
       held.handles.sort((a, b) => a.localeCompare(b));
     }
   }
-  // A leaderboard-card co-leader is only a co-leader until the whole
-  // first-place group has verified career pace data. The same safeguard used
-  // by the overall ranking prevents an unsynced older account losing first.
-  const track = leaders.get('trackbound');
-  if (track?.handles.length > 1) {
-    const pace = new Map((rows || [])
-      .filter(row => row.game === 'trackbound-career-pace' &&
-        Number.isInteger(Number(row.value)) && Number(row.value) > 0)
-      .map(row => [String(row.handle || '').toLowerCase(), Number(row.value)]));
-    if (track.handles.every(handle => pace.has(handle.toLowerCase()))) {
-      const fastest = Math.min(...track.handles.map(handle => pace.get(handle.toLowerCase())));
-      track.handles = track.handles.filter(handle => pace.get(handle.toLowerCase()) === fastest);
-      track.handle = track.handles[0];
+  if (leaders.has('trackbound')) {
+    const ranked = boardTop(rows, 'trackbound', Infinity);
+    const first = ranked[0];
+    if (first) {
+      const handles = ranked.filter(row => compareTrackbound(first, row) === 0).map(row => row.handle);
+      leaders.set('trackbound', { ...first, handles });
     }
   }
   return leaders;
@@ -484,21 +479,13 @@ export function boardTop(rows, id, limit = 3) {
     const held = best.get(key);
     if (!held || (spec.lower ? value < held.value : value > held.value)) best.set(key, { handle, value });
   }
-  const ranked = [...best.values()]
-    .sort((a, b) => (spec.lower ? a.value - b.value : b.value - a.value) || a.handle.localeCompare(b.handle));
+  const ranked = [...best.values()];
   if (id === 'trackbound') {
     const pace = careerPaces(rows);
-    for (let start = 0; start < ranked.length;) {
-      let end = start + 1;
-      while (end < ranked.length && ranked[end].value === ranked[start].value) end++;
-      const tied = ranked.slice(start, end);
-      if (tied.length > 1 && tied.every(entry => pace.has(entry.handle.toLowerCase()))) {
-        tied.sort((a, b) => pace.get(a.handle.toLowerCase()) - pace.get(b.handle.toLowerCase()) ||
-          a.handle.localeCompare(b.handle));
-        ranked.splice(start, tied.length, ...tied);
-      }
-      start = end;
-    }
+    for (const row of ranked) row.pace = pace.get(row.handle.toLowerCase()) || 0;
+    ranked.sort((a, b) => compareTrackbound(a, b) || a.handle.localeCompare(b.handle));
+  } else {
+    ranked.sort((a, b) => (spec.lower ? a.value - b.value : b.value - a.value) || a.handle.localeCompare(b.handle));
   }
   return ranked.slice(0, limit);
 }

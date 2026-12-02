@@ -454,47 +454,40 @@ test('Trackbound never attributes an IndexedDB best to a different signed-in pla
     'switching identity while a race is open disables its old records');
 });
 
-test('Trackbound career pace breaks verified ties without penalizing old scores', async () => {
-  const { accountStandings, TRACKBOUND_PACE_ID, LB_GAMES } =
+test('Trackmania ranks completed campaigns by pace ahead of medal points everywhere', async () => {
+  const { accountStandings, TRACKBOUND_PACE_ID, LB_GAMES, boardTop, boardLeaders, formatBoardScore } =
     await import('../src/hub/scores.js');
-  assert.ok(!LB_GAMES.some(game => game.id === TRACKBOUND_PACE_ID),
-    'pace is not an extra scored game');
+  const spec = LB_GAMES.find(game => game.id === 'trackbound');
+  assert.ok(!LB_GAMES.some(game => game.id === TRACKBOUND_PACE_ID));
   const points = [
-    { game: 'trackbound', handle: 'Siv', value: 65 },
-    { game: 'trackbound', handle: 'Yo-Yo', value: 65 },
-    { game: 'trackbound', handle: 'Dnaiel', value: 60 }
+    { game: 'trackbound', handle: 'Siv', value: 105 },
+    { game: 'trackbound', handle: 'Yo-Yo', value: 105 },
+    { game: 'trackbound', handle: 'Evan', value: 105 },
+    { game: 'trackbound', handle: 'Penguin', value: 100 },
+    { game: 'trackbound', handle: 'Dnaiel', value: 99 }
   ];
   const old = accountStandings(points);
   assert.equal(old.find(r => r.handle === 'Siv').points, 5);
   assert.equal(old.find(r => r.handle === 'Yo-Yo').points, 5);
-  const partial = accountStandings([...points,
-    { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 9800 }]);
-  assert.equal(partial.find(r => r.handle === 'Siv').points, 5);
-  assert.equal(partial.find(r => r.handle === 'Yo-Yo').points, 5,
-    'a player without synchronized records keeps the tie');
-  const verified = accountStandings([...points,
-    { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 9800 },
-    { game: TRACKBOUND_PACE_ID, handle: 'Yo-Yo', value: 9600 }]);
-  assert.equal(verified.find(r => r.handle === 'Yo-Yo').points, 5,
-    'lower normalized career pace wins');
-  assert.equal(verified.find(r => r.handle === 'Siv').points, 4);
-  assert.equal(verified.find(r => r.handle === 'Dnaiel').points, 3,
-    'the next career tier keeps its place');
-  assert.equal(verified.find(r => r.handle === 'Siv').gamesPlayed, 1,
-    'pace does not count as an additional played game');
-  const { boardLeaders, boardTop } = await import('../src/hub/scores.js');
-  const withPace = [...points,
-    { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 9800 },
-    { game: TRACKBOUND_PACE_ID, handle: 'Yo-Yo', value: 9600 }];
-  assert.equal(boardLeaders(withPace).get('trackbound').handle, 'Yo-Yo',
-    'the library card names the pace winner');
-  assert.equal(boardTop(withPace, 'trackbound', 2)[0].handle, 'Yo-Yo',
-    'the game top three sorts by pace at equal career points');
-  assert.equal(boardLeaders([...points,
-    { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 9800 }
-  ]).get('trackbound').handles.length, 2,
-  'an old unsynced leader remains a co-leader');
-
+  const rows = [...points,
+    { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 8925 },
+    { game: TRACKBOUND_PACE_ID, handle: 'Yo-Yo', value: 9003 },
+    { game: TRACKBOUND_PACE_ID, handle: 'Penguin', value: 8738 },
+    { game: TRACKBOUND_PACE_ID, handle: 'Dnaiel', value: 9003 }];
+  const ranked = accountStandings(rows);
+  assert.equal(ranked.find(r => r.handle === 'Penguin').points, 5);
+  assert.equal(ranked.find(r => r.handle === 'Siv').points, 4);
+  assert.equal(ranked.find(r => r.handle === 'Yo-Yo').points, 3);
+  assert.equal(ranked.find(r => r.handle === 'Dnaiel').points, 3);
+  assert.equal(ranked.find(r => r.handle === 'Evan').points, 1);
+  assert.equal(ranked.find(r => r.handle === 'Penguin').gamesPlayed, 1);
+  assert.equal(boardLeaders(rows).get('trackbound').handle, 'Penguin');
+  const top = boardTop(rows, 'trackbound');
+  assert.deepEqual(top.map(r => r.handle), ['Penguin', 'Siv', 'Dnaiel']);
+  assert.equal(formatBoardScore(top[0], spec), '87.38%');
+  assert.equal(formatBoardScore(boardTop(rows, 'trackbound', 5)[4], spec), '105 points');
+  const partial = [...points, { game: TRACKBOUND_PACE_ID, handle: 'Siv', value: 9800 }];
+  assert.deepEqual(boardLeaders(partial).get('trackbound').handles, ['Siv']);
 });
 
 test('Trackbound keeps bests, ghosts and medals in IndexedDB', async () => {
