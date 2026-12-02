@@ -9,6 +9,7 @@
 .bored-chat button:disabled {opacity:.5;cursor:default}
 #bored-chat-status {font-size:.75rem;opacity:.8;margin:0;line-height:1.4}
 #bored-chat-status:empty {display:none}
+#bored-chat-wire {font-size:.72rem;opacity:.7;margin:0;line-height:1.4}
 #bored-chat-admin .bored-chat-transport {font-size:.72rem;letter-spacing:.04em;opacity:.72;white-space:nowrap;margin-right:auto}
 #bored-chat-list {flex:1; min-height:0;overflow:auto;overscroll-behavior:contain; padding:0 .3rem}
 .bored-chat-message {padding:.4rem 0;border-bottom:1px solid #8883;overflow-wrap:anywhere}

@@ -41,7 +41,29 @@ test('SSE sends counts and roster changes; guest receives no names',async t=>{
   await f.post({...f.account,mode:'leave'});
   assert.equal((await frame()).a,0);
 });
-test('long poll returns on change, otherwise idle; account auth cached and names on demand',async t=>{
+test('a watch toggle adds and drops names on the held stream without a reconnect',async t=>{
+  const f=await fixture(t),ac=new AbortController();t.after(()=>ac.abort());
+  const stream=await f.post({...f.account,mode:'sse'},ac.signal);
+  const reader=stream.body.getReader(),decoder=new TextDecoder();let buffer='';
+  async function frame(){
+    while(true){
+      const i=buffer.indexOf('\n\n');
+      if(i>=0){const part=buffer.slice(0,i);buffer=buffer.slice(i+2);if(part.startsWith('data: '))return JSON.parse(part.slice(6));continue;}
+      const {done,value}=await reader.read();assert.equal(done,false);buffer+=decoder.decode(value,{stream:true});
+    }
+  }
+  assert.equal((await frame()).n,undefined);
+  const watched=await f.post({...f.account,mode:'watch',watch:true});
+  assert.equal(watched.status,200);
+  const on=await frame();
+  assert.deepEqual(on.n,['Penguin']);assert.equal(on.a,1);
+  const off=await f.post({...f.account,mode:'watch',watch:false});
+  assert.equal(off.status,200);
+  assert.equal((await frame()).n,undefined);
+  assert.equal((await f.post({...f.guest,mode:'watch',watch:true})).status,200);
+});
+
+ test('long poll returns on change, otherwise idle; account auth cached and names on demand',async t=>{
   const f=await fixture(t);
   const first=await (await f.post({...f.account,mode:'poll'})).json();
   assert.equal(first.n,undefined);

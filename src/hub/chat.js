@@ -7,10 +7,11 @@ import {freshSession,hasIdentity,getSession} from './backend.js';
 import {chatClosed,chatHoursChangeIn,CHAT_HOURS} from './chat-hours.js';
 const origin=(()=>{try{const u=new URL(PRESENCE_ORIGIN);return u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:'';}catch{return '';}})();
 const $=id=>document.getElementById(id);
-const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
+const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),wire=$('bored-chat-wire'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
 if(button&&panel&&origin&&location.hostname==='bassdrum4.github.io'&&/^\/bored(?:\/|$)/.test(location.pathname))mount();
 function mount(){
   let opened=false,controller=null,cursor='',mode='sse',transport='',transportNote='',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,negotiated=false,checkedAt=0,statusFailures=0,replyTo=null,posting=false,generation=0;
+  let used=false,quiet=false,idleTimer=null,probeTimer=null,pendingSend=null,sendTimer=null;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
   let hoursClosed=false,hoursTimer=null,focusRequested=false;
   const gameButton=$('game-chat-toggle'),menuToggle=$('menu-toggle'),frame=$('frame'),home=panel.parentElement;
@@ -36,7 +37,7 @@ function mount(){
     button.title=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:'Chat (Ctrl+B)';
     if(gameButton){gameButton.hidden=false;gameButton.disabled=hoursClosed;gameButton.title=button.title;}
     if(hoursClosed&&opened)setOpen(false,{focus:false});
-    paintMention(latestMention!==seenMention);
+    paintMention(latestMention!==seenMention);paintWire();
     hoursTimer=setTimeout(syncHours,chatHoursChangeIn());
     if(hoursClosed)pause('closed','Chat is outside its open hours, so no stream is held.');
     else if(document.hidden)pause('paused','The tab is hidden, so the chat stream is released until it comes back.');
@@ -110,7 +111,10 @@ function mount(){
   // The roster outlives the panel: presence only names people while chat is watching, so the
   // last snapshot is what makes the mention list work on the next open instead of staying empty.
   window.addEventListener('bored:chat-roster',e=>{if(e.detail?.account===mentionAccount)setRoster(e.detail.names);});
-  for(const event of ['input','click','keyup'])input.addEventListener(event,e=>{if(event!=='keyup'||!['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key))refreshSuggestions();});
+  for(const event of ['input','click','keyup'])input.addEventListener(event,e=>{
+    if(event==='input'&&pendingSend&&!posting&&input.value.trim()!==pendingSend.text){dropQueued();notice('Message not sent. It is still in the box.');}
+    if(event!=='keyup'||!['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key))refreshSuggestions();
+  });
   input.addEventListener('blur',()=>hideSuggestions());
   input.addEventListener('keydown',e=>{
     if(suggestions.hidden)return;
@@ -188,17 +192,44 @@ function mount(){
       notice('');
     }
     if(opened)draw();updateForm();renderAdmin();
+    if(pendingSend&&!posting&&!sendTimer)scheduleSend(0);
   }
   function cancel(){clearTimeout(retry);retry=null;controller?.abort();controller=null;}
-  function setWire(label,note){if(transport===label&&transportNote===(note||''))return;transport=label;transportNote=note||'';if(admin)renderAdmin();}
+  // Non-admins get one quiet line when the connection is not simply working, instead of the
+  // admin-only transport readout.
+  function paintWire(){
+    if(!wire)return;
+    const text=!opened||admin||hoursClosed?'':
+      transport==='server busy'?'Chat is busy. Reconnecting shortly.':
+      transport==='off'?'Chat is disabled.':
+      transport==='closed'?'Chat is closed.':
+      transport==='Polling'?'Slow connection. Messages may arrive late.':'';
+    wire.textContent=text;wire.hidden=!text;
+  }
+  function setWire(label,note){if(transport===label&&transportNote===(note||''))return;transport=label;transportNote=note||'';if(admin)renderAdmin();paintWire();}
   // One stream per page, not per panel: it runs while chat is open, the server says chat is on,
   // and the tab is visible. Hidden tabs release their slot so the server's peer and per-IP caps
   // are spent on people who are actually looking at the arcade.
-  function wanted(){return negotiated&&enabled&&!hoursClosed&&!document.hidden;}
-  function pause(label,note){generation++;cancel();if(label)setWire(label,note);}
+  // A page that never opens chat holds no slot; a closed panel keeps its stream for a few
+  // minutes and then releases it. Admins keep theirs so report alerts still arrive.
+  function wanted(){return negotiated&&enabled&&!hoursClosed&&!document.hidden&&(admin||opened||(used&&!quiet));}
+  function pause(label,note){generation++;cancel();clearTimeout(probeTimer);probeTimer=null;if(label)setWire(label,note);}
+  // A room that is off or outside its hours is re-checked slowly, so an admin re-enabling chat
+  // is noticed without a reload and a tab that got a 403 can come back by itself.
+  function probe(delay=60000+Math.random()*60000){
+    clearTimeout(probeTimer);probeTimer=null;
+    if(hoursClosed||document.hidden)return;
+    probeTimer=setTimeout(()=>{probeTimer=null;if(!controller&&!hoursClosed&&!document.hidden)void restart();},delay);
+  }
+  function planIdle(){
+    clearTimeout(idleTimer);idleTimer=null;
+    if(opened||!used||admin)return;
+    idleTimer=setTimeout(()=>{idleTimer=null;if(opened||!used||admin||hoursClosed||document.hidden)return;quiet=true;pause('resting','No stream is held while chat stays closed; it returns when the panel opens.');},180000);
+  }
   function resume(){
     if(controller||retry||hoursClosed||document.hidden)return;
     if(!negotiated||(!enabled&&Date.now()-checkedAt>120000)){void restart();return;}
+    if(!wanted())return;
     if(enabled){setWire('');void connect();}
   }
   async function connect(){
@@ -227,7 +258,7 @@ function mount(){
       }
     }catch(e){
       if(!active())return;
-      if(e?.status===403){enabled=false;negotiated=false;updateForm();setWire('off','Chat is switched off by an administrator.');if(opened)notice('Chat is disabled.');return;}
+      if(e?.status===403){enabled=false;negotiated=false;updateForm();setWire('off','Chat is switched off by an administrator or outside its open hours.');if(opened)notice('Chat is disabled.');probe();return;}
       if(e?.status===429){busy=true;setWire('server busy','The chat server is at its connection limit, so this stream waits for a free slot instead of queueing more requests.');if(opened)notice('Chat is busy. Retrying shortly.');}
       else{failed=true;failures++;mode='poll';setWire('','Chat lost its connection and is retrying on the fallback transport.');if(opened)notice(failures>2?'Chat reconnecting…':e.message);}
     }
@@ -238,7 +269,7 @@ function mount(){
         if(generation===g&&wanted()){
           // Renewals get a little jitter so a roomful of tabs does not reconnect in lockstep;
           // a full server is left alone for a minute rather than hammered.
-          const delay=busy?60000+Math.random()*60000:failed?Math.min(1000*2**failures,30000)+Math.random()*1500:renew?Math.random()*1200:0;
+          const delay=busy?60000+Math.random()*60000:failed?400+Math.random()*Math.min(1000*2**failures,30000):renew?Math.random()*1200:0;
           retry=setTimeout(()=>{retry=null;void connect();},delay);
         }
       }
@@ -248,9 +279,14 @@ function mount(){
     if(hoursClosed)return;
     const g=++generation;cancel();enabled=false;admin=false;updateForm();if(opened)notice('Connecting…');
     try{const jwt=await token();const r=await post({mode:'status',jwt},AbortSignal.timeout(30000));const s=await r.json();if(g!==generation)return;
-      negotiated=true;checkedAt=Date.now();statusFailures=0;
-      enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else{latestReport='';paintMention(latestMention!==seenMention);}if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();
-      if(enabled)void connect();else{setWire('off','Chat is switched off by an administrator.');if(opened)notice('Chat is disabled.');}
+      negotiated=true;checkedAt=Date.now();statusFailures=0;clearTimeout(probeTimer);probeTimer=null;
+      enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else{latestReport='';paintMention(latestMention!==seenMention);}if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();paintWire();
+      if(enabled){if(wanted())void connect();}
+      else{
+        setWire(s.hours===true?'closed':'off',s.hours===true?'Chat is outside its open hours, so no stream is held.':'Chat is switched off by an administrator.');
+        if(opened)notice(s.hours===true?'Chat opens at '+CHAT_HOURS.opensAt:'Chat is disabled.');
+        if(s.hours!==true)probe();
+      }
     }catch(e){
       if(g!==generation)return;
       checkedAt=Date.now();statusFailures++;
@@ -267,12 +303,13 @@ function mount(){
     panel.hidden=!value;window.dispatchEvent(new CustomEvent('bored:chat-open',{detail:value}));
     for(const el of [button,gameButton])el?.setAttribute('aria-expanded',String(value));
     if(value){
-      clearMention();focusRequested=focus;draw();updateForm();
+      used=true;quiet=false;clearTimeout(idleTimer);idleTimer=null;
+      clearMention();focusRequested=focus;draw();updateForm();paintWire();
       if(retry){clearTimeout(retry);retry=null;}
       if(!controller)resume();
       if(input.disabled)close.focus();
     }else{
-      focusRequested=false;hideSuggestions();updateForm();setReply(null);
+      focusRequested=false;hideSuggestions();updateForm();paintWire();planIdle();setReply(null);
       panel.querySelectorAll('.bored-chat-reports').forEach(el=>el.remove());
       if(focus){if(document.body.classList.contains('playing'))frame?.focus();else button.focus();}
     }
@@ -288,13 +325,37 @@ function mount(){
   window.addEventListener('bored:chat-toggle',toggleChat);
   window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}});
-  form.addEventListener('submit',async e=>{
+  // A message that cannot go out yet — a full server, a dropped connection — stays in the box
+  // and retries instead of disappearing. Editing the text takes the decision back.
+  function scheduleSend(wait){clearTimeout(sendTimer);sendTimer=setTimeout(()=>{sendTimer=null;void flushSend();},wait);}
+  function dropQueued(){clearTimeout(sendTimer);sendTimer=null;pendingSend=null;}
+  async function flushSend(){
+    const job=pendingSend;
+    if(!job||posting||!enabled||!hasIdentity())return;
+    posting=true;updateForm();
+    try{
+      const jwt=await token();if(!jwt)throw Error('Sign in first.');
+      await post({mode:'send',jwt,text:job.text,reply:job.reply},AbortSignal.timeout(15000));
+      if(pendingSend===job){
+        pendingSend=null;notice('');
+        if(input.value.trim()===job.text){input.value='';hideSuggestions();setReply(null);}
+      }
+    }catch(err){
+      if(pendingSend!==job)return;
+      const retryable=!err?.status||err.status===429||err.status>=500;
+      job.attempts++;
+      if(retryable&&job.attempts<=5){
+        const wait=Math.min(4000*2**(job.attempts-1),60000)+Math.random()*2000;
+        notice('Message not sent yet. Retrying in '+Math.max(1,Math.round(wait/1000))+'s.');scheduleSend(wait);
+      }else{pendingSend=null;notice(err.message||'Message not sent.');}
+    }finally{posting=false;updateForm();if(opened&&!pendingSend)input.focus();}
+  }
+  form.addEventListener('submit',e=>{
     e.preventDefault();if(posting||!enabled||!hasIdentity())return;
-    const text=input.value.trim();if(!text)return;posting=true;updateForm();
-    try{const jwt=await token();if(!jwt)throw Error('Sign in first.');await post({mode:'send',jwt,text,reply:replyTo?.id},AbortSignal.timeout(15000));input.value='';hideSuggestions();setReply(null);}
-    catch(err){notice(err.message);}finally{posting=false;updateForm();if(opened)input.focus();}
+    const text=input.value.trim();if(!text)return;
+    pendingSend={text,reply:replyTo?.id,attempts:0};scheduleSend(0);
   });
-  window.addEventListener('bored:identity',()=>{syncMentionAccount();setRoster([]);hideSuggestions();setReply(null);messages.clear();cursor='';if(!chatClosed())void restart();});
-  window.addEventListener('pagehide',()=>{clearTimeout(hoursTimer);cancel();opened=false;generation++;panel.hidden=true;button.setAttribute('aria-expanded','false');});
+  window.addEventListener('bored:identity',()=>{syncMentionAccount();setRoster([]);hideSuggestions();setReply(null);dropQueued();messages.clear();cursor='';if(!chatClosed())void restart();});
+  window.addEventListener('pagehide',()=>{clearTimeout(hoursTimer);clearTimeout(idleTimer);clearTimeout(probeTimer);dropQueued();cancel();opened=false;generation++;panel.hidden=true;button.setAttribute('aria-expanded','false');});
   window.addEventListener('pageshow',e=>{if(e.persisted)syncHours();});
 }

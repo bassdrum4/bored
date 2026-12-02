@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {UUID} from './core.mjs';
+import {chatClosed} from './chat-hours.mjs';
 const DAY=86400000, LIMIT=200, BATCH=50;
 // Modern Supabase server keys are opaque API keys, not bearer JWTs.
 export function createChatStore(url,key,fetcher=fetch){
@@ -29,7 +30,7 @@ export async function moderate(text,{key=process.env.OPENAI_API_KEY,fetcher=fetc
   if(typeof result?.flagged!=='boolean')throw Error('Moderation unavailable');
   return !result.flagged;
 }
-export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMention=()=>{},onReport=()=>{},reportMarker=()=>null,onlineNames=()=>[],waitMs=25000,keepaliveMs=25000}){
+export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMention=()=>{},onReport=()=>{},reportMarker=()=>null,onlineNames=()=>[],waitMs=25000,keepaliveMs=25000,closedNow=chatClosed}){
   const messages=[],events=[],peers=new Set(),auth=new Map(),rates=new Map(),ipRates=new Map(),inflight=new Set();
   const epoch=randomUUID();let seq=0,state=null,stateAt=0,loading=null,flushTimer=null,closed=false;
   const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -112,9 +113,10 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
     if(!configured)return out(503,{error:'Chat is not configured yet.'});
     let s;try{s=await control();}catch{return out(503,{error:'Chat is unavailable.'});}
     if(mode==='status'){
+      const shut=closedNow();
       let admin=false,names,author;
       if(m.jwt)try{const a=await account(m.jwt);author=hash(a.id).slice(0,24);names=onlineNames();admin=await isAdmin(m.jwt);}catch{}
-      return out(200,{enabled:s.enabled,admin,author,...(names?{names}:{}),...(admin?{report:reportMarker()}:{})});
+      return out(200,{enabled:s.enabled&&!shut,hours:shut,admin,author,...(names?{names}:{}),...(admin?{report:reportMarker()}:{})});
     }
     if(mode==='admin'){
       let a;try{a=await account(m.jwt);if(!await isAdmin(m.jwt))throw Error();}catch{return out(403,{error:'Forbidden'});}
@@ -132,6 +134,8 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
         return out(200,{ok:true});
       }catch{return out(503,{error:'Moderation storage unavailable'});}
     }
+    // The page's own hours gate cannot be trusted; the room is closed on the server clock too.
+    if(closedNow())return out(403,{error:'Chat is closed.'});
     if(!s.enabled)return out(403,{error:'Chat is disabled.'});
     if(['send','report','delete'].includes(mode)){
       let a;try{a=await account(m.jwt);}catch{return out(401,{error:'Sign in to participate.'});}

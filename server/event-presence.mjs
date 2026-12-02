@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { UUID } from './core.mjs';
 
 // One event protocol; both HTTP transports share the same roster and snapshots.
-export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000,arenaCount=null}) {
+export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=24*60000,streamMs=24*60000,arenaCount=null}) {
   const sessions=new Map(), auth=new Map(), pending=new Map();
   let generation=0, closed=false;
   const mentions=new Map();
@@ -111,7 +111,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(closed||!origins.has(origin)){reply(res,403,{t:'err'},origin);return;}
     let m;
     try{m=JSON.parse(await readBody(req));}catch{reply(res,400,{t:'err'},origin);return;}
-    if(!UUID.test(m?.sid||'')||!['sse','poll','leave','hide','hunt'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
+    if(!UUID.test(m?.sid||'')||!['sse','poll','watch','leave','hide','hunt'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
     let identity;
     if((m.t==='guest'||m.t==='observer')&&UUID.test(m.id||''))identity={guest:true,id:m.id,observer:m.t==='observer'};
     else if(m.t==='auth'&&typeof m.jwt==='string'&&m.jwt.length<=7000&&m.jwt.split('.').length===3){
@@ -124,6 +124,15 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(res.destroyed)return;
     let s=sessions.get(m.sid);
     if(s&&(s.identity.id!==identity.id||s.identity.guest!==identity.guest||s.identity.observer!==identity.observer)){reply(res,403,{t:'err'},origin);return;}
+    // Opening or closing chat (or the Online panel) toggles names on the stream the tab already
+    // holds, so the roster stays fresh without a reconnect that drops counts and the cursor.
+    if(m.mode==='watch'){
+      if(!s||!s.connection){reply(res,200,{t:'idle'},origin);return;}
+      s.watch=!identity.guest&&m.watch===true;
+      reply(res,200,{t:'ok'},origin);
+      flush();
+      return;
+    }
     if(m.mode==='hunt'){
       if(!s?.connection||identity.observer||!Number.isInteger(m.clue)||m.clue<1||m.clue>13){reply(res,400,{t:'err'},origin);return;}
       const key=(identity.guest?'g:':'a:')+identity.id, now=Date.now();

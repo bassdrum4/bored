@@ -191,7 +191,7 @@ const arena=createArena({origins:ORIGINS,readBody,reply,verify,onCount:changed})
 const server = http.createServer((req,res)=>{
   if (req.method==='GET' && req.url==='/health') {
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
-    res.end(JSON.stringify({ok:true,service:'bored-presence',version:1}));
+    res.end(JSON.stringify({ok:true,service:'bored-presence',version:2}));
   } else if (['POST','OPTIONS'].includes(req.method) && ['/arena/join','/arena/input'].includes(req.url)) {
     void arena.handle(req,res).catch(()=>{if(!res.headersSent)reply(res,500,{error:'Arena unavailable'},req.headers.origin);else res.destroy();});
   } else if (req.method==='POST' && req.url==='/leaderboard-record') {
