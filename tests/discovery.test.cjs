@@ -121,13 +121,29 @@ test('discovery keeps its controls and fits small screens', async t => {
     }
     assert.equal(await page.$$eval('#recent-list [data-slug]', nodes => nodes.length), 4);
     assert.equal(await page.$$eval('#favorite-list [data-slug="memory"]', nodes => nodes.length), 1);
-    assert.ok(await page.evaluate(() => document.querySelector('#favorites').offsetTop < document.querySelector('#recent').offsetTop));
+    assert.ok(await page.evaluate(() => {
+      const favorites = document.querySelector('#favorites').getBoundingClientRect();
+      const recent = document.querySelector('#recent').getBoundingClientRect();
+      return Math.abs(favorites.top - recent.top) < 2 && favorites.right <= recent.left;
+    }), 'desktop shelves share a row');
+    await page.setViewport({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => {
+      const favorites = document.querySelector('#favorites').getBoundingClientRect();
+      const recent = document.querySelector('#recent').getBoundingClientRect();
+      return favorites.bottom <= recent.top && Math.abs(favorites.width - recent.width) < 2;
+    }), 'mobile shelves stack at full width');
+    await page.setViewport({ width: 1366, height: 900 });
     await page.click('#leaderboard-nav');
     assert.equal(await page.$eval('#favorites', e => e.hidden), true);
     await page.click('#home-nav');
     assert.equal(await page.$eval('#favorites', e => e.hidden), false);
     await page.$eval('[aria-label="Remove Memory from favorites"]', el => el.click());
     assert.equal(await page.$eval('#favorites', e => e.hidden), true);
+    assert.ok(await page.evaluate(() => {
+      const row = document.querySelector('#home-shelves').getBoundingClientRect();
+      const recent = document.querySelector('#recent').getBoundingClientRect();
+      return Math.abs(row.width - recent.width) < 2;
+    }), 'removing the last favorite expands recent games immediately');
   });
 
   await t.test('Surprise Me respects the search, including remote games', async () => {

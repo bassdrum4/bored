@@ -82,3 +82,22 @@
   #profile-label { max-width: 140px; }
   #account-buddy { display: none; }
 }
+
+/* Compact game shortcuts: hidden shelves consume no room, and a lone shelf fills the row. */
+#home-shelves { display: flex; gap: 12px; }
+#home-shelves > .shelf { flex: 1 1 0; min-width: 0; border: 1px solid var(--rule); padding: 10px 12px; }
+#home-shelves > #recent { flex-grow: 2; }
+#home-shelves h2 { font-size: 23px; }
+#home-shelves .section-heading { gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+#home-shelves .shelf-grid { gap: 8px; }
+#home-shelves .shelf-name { overflow-wrap: anywhere; }
+@media (min-width: 901px) {
+  #home-shelves:has(> #favorites:not([hidden])):has(> #recent:not([hidden])) .shelf-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+}
+@media (max-width: 900px) {
+  #home-shelves { flex-direction: column; gap: 8px; }
+  #home-shelves > .shelf { flex: none; }
+  #home-shelves > .shelf:not([hidden]) ~ .shelf { margin-top: 0; }
+}
