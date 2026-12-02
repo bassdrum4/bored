@@ -4194,7 +4194,7 @@ const Bus = {
 };
 
 // ---------- saves (Spec 2.7) ----------
-const SAVE_KEY = 'bored.skatepark3d.save';
+const SAVE_KEY = 'skatepark3d_save';
 function defaultSave() {
   return { version: 1, goalsDone: [], tricksLanded: [], stats: { speed: 0, ollie: 0, balance: 0, spin: 0 },
     unlocks: FREE_UNLOCKS.slice(), equip: { board: "board_default", shirt: "shirt_default", hat: "hat_red", skin: "skin_2" },
@@ -4242,7 +4242,7 @@ function detectDevice() {
   const small = Math.min(screen.width, screen.height) < 900;
   return (coarse && touch && (noHover || small)) ? 'phone' : 'pc';
 }
-let DEVICE = (() => { try { return localStorage.getItem('bored.skatepark3d.forceDevice') || SAVE.settings.device || detectDevice(); } catch (e) { return detectDevice(); } })();
+let DEVICE = (() => { try { return localStorage.getItem('forceDevice') || SAVE.settings.device || detectDevice(); } catch (e) { return detectDevice(); } })();
 if (DEVICE !== 'phone' && DEVICE !== 'pc') DEVICE = detectDevice();
 const IS_DEBUG = /[?&]debug/.test(location.search);
 
@@ -9047,7 +9047,7 @@ const UI = {
   go(where, el) {
     if (where === 'title') return this.title();
     if (where === 'start') { Audio2.init(); requestFullscreenLandscape(); return this.modeSelect(); }
-    if (where === 'switch') { DEVICE = DEVICE === 'phone' ? 'pc' : 'phone'; SAVE.settings.device = DEVICE; try { localStorage.setItem('bored.skatepark3d.forceDevice', DEVICE); } catch (e) { } writeSave(); applyDevice(); return this.title(); }
+    if (where === 'switch') { DEVICE = DEVICE === 'phone' ? 'pc' : 'phone'; SAVE.settings.device = DEVICE; try { localStorage.setItem('forceDevice', DEVICE); } catch (e) { } writeSave(); applyDevice(); return this.title(); }
     if (where === 'modes') return this.modeSelect();
     if (where === 'park') return this.parkSelect();
     if (where === 'parkRun') { this.hide(); return Modes.start('park', 'run'); }
@@ -9531,9 +9531,6 @@ function frame(now) {
   renderer.render(scene, camera);
   fpsT += dtReal; fpsN++; if (fpsT > 1) { if (IS_DEBUG) $('fps').textContent = fpsN + ' fps · ' + renderer.info.render.calls + ' calls · ' + (renderer.info.render.triangles / 1000).toFixed(0) + 'k tris'; fpsT = 0; fpsN = 0; }
 }
-let boredCompletedParkScore = 0;
-Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.max(0, Math.round(e.score)); });
-window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0 });
 boot();
 if (IS_DEBUG) toggleDebug();
 

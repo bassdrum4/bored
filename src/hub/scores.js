@@ -130,7 +130,6 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
-  highScore("skatepark3d", "Skatepark 3D", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   // Pulse Runner scores its levels, not an endless run: each built-in level's
   // best percent, added up, so one level finished is 100 and the whole set is
   // 100 for every level. A level left at 40% keeps the 40.
