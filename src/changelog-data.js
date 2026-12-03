@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1320,
-  "newest": "2026-12-02",
+  "count": 1321,
+  "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1a9fb49a","date":"2026-12-03","author":"Codebuff","subject":"Capture a gameplay preview for Skatepark 3D"},
   {"sha":"9aae9673","date":"2026-12-02","author":"Daniel Lowe","subject":"Use Bored's embedded-safe handoff confirmation","pr":495},
   {"sha":"54897d69","date":"2026-12-02","author":"Daniel Lowe","subject":"Add the unique Traveling Badge"},
   {"sha":"69d9e531","date":"2026-12-02","author":"Daniel Lowe","subject":"Release Carston's updated Skatepark 3D","pr":493},
