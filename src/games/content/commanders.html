@@ -413,6 +413,9 @@ function dBoss(){
   }
   cx.restore();
 
+}
+function dBossHUD(){
+  if(!boss)return;
   // Boss HP bar, tucked just under the top strip so it never covers the HUD
   const bw=200,bh=6,bx=(W-bw)/2,by=46;
   cx.fillStyle='#222';cx.fillRect(bx,by,bw,bh);
@@ -700,7 +703,7 @@ function render(){
     case'PLAY':case'BFIGHT':
       dPw();dEn();dBoss();dBl();dP();dPts();dFlts();
       if(flC&&flA>0){cx.fillStyle=flC;cx.globalAlpha=flA;cx.fillRect(-10,-10,W+20,H+20);cx.globalAlpha=1}
-      dHUD();dBanner();dTouchUI();
+      dHUD();dBossHUD();dBanner();dTouchUI();
       if(shopOpen)dShop();
       else if(paused)dPaused();
       break;
