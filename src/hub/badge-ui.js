@@ -1,5 +1,6 @@
 import {request, freshSession, hasIdentity, getSession, getHandle} from './backend.js';
 import {BADGES, collectibleNodes} from './badge-catalog.js';
+import {secretEndingProgress} from './badge-claims.js';
 import {NAME_STYLES} from './invites.js';
 import {initTravelingBadge} from './traveling-badge.js';
 
@@ -45,6 +46,12 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
       const rarity=document.createElement('small');rarity.textContent=badge.rarity+' · '+(equipped?'Equipped':owned?'Collected':'Locked');
       const description=document.createElement('span');description.className='badge-description';description.textContent=face.description;
       button.append(symbol,label,rarity,description);
+      if(data && !owned && badge.id==='secret-keeper'){
+        const progress=document.createElement('small');
+        progress.className='badge-description';
+        progress.textContent=secretEndingProgress()+' / 2 hidden endings found';
+        button.append(progress);
+      }
       const toggle=()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();};
       if(badge.id==='traveling-badge'){
         button.disabled=false;button.removeAttribute('aria-pressed');button.classList.add('traveling-card');
@@ -54,6 +61,7 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
         if(owned){const equip=document.createElement('button');equip.type='button';equip.textContent=equipped?'Unequip':'Equip';equip.disabled=busy||(!equipped&&selected.length>=2);equip.addEventListener('click',toggle);wrap.append(equip);}
         cards.append(wrap);
       }else{button.addEventListener('click',toggle);cards.append(button);}
+
     }
     dialog.querySelector('#badge-slots').textContent=selected.length+' / 2 equipped';
   }

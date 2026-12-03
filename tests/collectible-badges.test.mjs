@@ -36,7 +36,7 @@ test('Behind the Curtain stays hidden while locked and backfills both secret end
  assert.ok(b);
  assert.equal(b.rarity,'Legendary');assert.equal(b.glyph,'☾');assert.equal(b.color,'#6b4fa0');assert.equal([...b.glyph].length,1);
  assert.ok(!b.manual);
- assert.deepEqual(b.hidden,{name:'???',glyph:'?',description:'Some tables have more than one way out.'});
+ assert.deepEqual(b.hidden,{name:'???',glyph:'?',description:'Two stories. Two hidden endings. Not every victory is an escape.'});
  assert.equal(BADGES.filter(x=>x.hidden).length,1);
  const store=new Map();
  globalThis.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
@@ -52,6 +52,15 @@ test('Behind the Curtain stays hidden while locked and backfills both secret end
   const e=readWallet().entries;
   for(const id of ['badge:secret:sr','badge:secret:ms'])assert.ok(e[id]&&!e[id].g,id);
  } finally {delete globalThis.localStorage;}
+});
+
+test('secret badge progress counts each ending once, including legacy claims',async()=>{
+ const {secretEndingProgress}=await import('../src/hub/badge-claims.js');
+ assert.equal(secretEndingProgress({}),0);
+ assert.equal(secretEndingProgress({'sr:story:end:secret':{},'badge:secret:sr':{}}),1);
+ assert.equal(secretEndingProgress({'ms:story:end:secret':{}}),1);
+ assert.equal(secretEndingProgress({'badge:secret:ms':{},'sr:story:end:secret':{}}),2);
+ assert.equal(secretEndingProgress({'sr:story:end:win':{},'ms:story:end:stay':{}}),0);
 });
 
 test('Graduate is legendary and backfills a completed Classic save once, without currency',async()=>{

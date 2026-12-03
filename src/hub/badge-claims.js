@@ -2,6 +2,12 @@ import { readWallet, writeWallet, mergeWallet } from './rewards.js';
 import { readStored } from './store.js';
 
 
+/** Count distinct secret endings using the same ledger keys as badge eligibility. */
+export function secretEndingProgress(entries = readWallet().entries) {
+  return Number(Object.hasOwn(entries, 'sr:story:end:secret') || Object.hasOwn(entries, 'badge:secret:sr'))
+    + Number(Object.hasOwn(entries, 'ms:story:end:secret') || Object.hasOwn(entries, 'badge:secret:ms'));
+}
+
 /** Record a claim once. True when the wallet gained it. */
 export function recordBadgeClaim(id, x = null, { now = Date.now() } = {}) {
   const wallet = readWallet();
