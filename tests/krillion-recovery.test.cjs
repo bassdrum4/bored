@@ -269,3 +269,39 @@ test('the daily sheet comes from the sheets repo before the community mirror', a
     { answer: 'Bata', tier: 'plankton' }
   ]);
 });
+
+test('current estimated sheets require one gem per round and never fall back to the old mirror', async () => {
+  const { datasetDay } = await import('../src/games/content/krillion/dataset.mjs');
+  const date = '2026-12-03';
+  const sheet = () => ({date, scoringVersion:2, prompts:Array.from({length:7}, (_,i)=>({
+    text:'Prompt '+i, answers:[['Gem','krillion'],['Rare','deepcut']]
+  }))});
+  const urls = [];
+  const request = value => async url => {
+    urls.push(url);
+    return {ok:true,text:async()=>JSON.stringify(value)};
+  };
+  assert.equal((await datasetDay(date,request(sheet()))).prompts.length,7);
+  const bad = sheet(); bad.prompts[1].answers.push(['Other','krillion']);
+  await assert.rejects(datasetDay(date,request(bad)), /Invalid rarity/);
+  const legacy = sheet(); delete legacy.scoringVersion;
+  await assert.rejects(datasetDay(date,request(legacy)), /Unverified/);
+  const empty = sheet(); empty.prompts[0].answers[0][1]='rare';
+  await assert.rejects(datasetDay(date,request(empty)), /Invalid rarity/);
+  assert.equal(urls.length,4);
+  assert.ok(urls.every(url=>url.includes('bored-krillion-sheets')));
+});
+
+test('an inflated current official reveal fallback cannot start a run', async () => {
+  const { createRevealRun } = await import('../src/games/content/krillion/reveal-run.mjs');
+  const date = '2026-12-03';
+  const prompts = Array.from({length:7}, (_,i)=>({id:'p'+i,text:'Prompt '+i,answers:Array.from({length:4}, (_,j)=>({answer:'Gem '+j,tier:'krillion'}))}));
+  let starts = 0;
+  const api = createRevealRun({call:async path=>{
+    if(path==='today')return {date,prompts};
+    if(path.startsWith('reveal?'))return {date,prompts};
+    if(path==='start')starts++;
+  },sheet:async()=>{throw new Error('Missing current sheet')}});
+  await assert.rejects(api('start'), /invalid rarity tiers/);
+  assert.equal(starts,0);
+});

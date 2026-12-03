@@ -6,7 +6,7 @@
 // with the same rules the classroom sets use, and leaves the server with what
 // it is good at: the run, its clock, the daily board and the sounding.
 import { TIERS, matchAnswer } from './rules.mjs';
-import { alignDay } from './dataset.mjs';
+import { alignDay, STRICT_SCORING_FROM } from './dataset.mjs';
 
 const ROUNDS = 7;
 // A round of a big day holds a hundred thousand answers; the sheet shows the
@@ -70,7 +70,13 @@ export function createRevealRun({ call, sheet = null }) {
           }
           throw error;
         }
-        book = prepare(raw);
+        const fallback = prepare(raw);
+        // A genuinely official reveal may have zero to three gems. Reject a
+        // broken or inflated fallback instead of handing out hundreds of 100s.
+        if (today.date >= STRICT_SCORING_FROM && (fallback.date !== today.date || fallback.prompts.some(p => !p.answers.length || p.answers.filter(a => a.tier === 'krillion').length > 3))) {
+          throw new Error('Today’s answer sheet has invalid rarity tiers. Try again later.');
+        }
+        book = fallback;
         return book;
       })().catch(error => {
         // A failed download is worth retrying on the next press.

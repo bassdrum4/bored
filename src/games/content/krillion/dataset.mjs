@@ -1,11 +1,12 @@
 // The day's answer sheet. Our own sheets repo
 // (github.com/bassdrum4/bored-krillion-sheets) rebuilds the day from the
-// reference site's public answer-popularity aggregate twice a day, so nothing is
+// reference site's public answer-popularity aggregate throughout the day, so nothing is
 // derived per request. The community mirror of the old official reveal data
 // (github.com/Microhx/krillion-answers) is the fallback for older days.
 const OWN = 'https://raw.githubusercontent.com/bassdrum4/bored-krillion-sheets/main/data/';
 const BASE = 'https://raw.githubusercontent.com/Microhx/krillion-answers/main/data/daily/';
 const ROUNDS = 7;
+export const STRICT_SCORING_FROM = '2026-12-03';
 // A heavy day is a few megabytes per round; anything far past that is not a
 // sheet and must not be parsed.
 const LIMIT = 24 * 1024 * 1024;
@@ -52,6 +53,7 @@ const OWN_TIERS = new Set(Object.values(TIERS));
 
 async function ownDay(date, request) {
   const sheet = JSON.parse(await grab(request, OWN + encodeURIComponent(date) + '.json'));
+  if (date >= STRICT_SCORING_FROM && (sheet?.date !== date || sheet.scoringVersion !== 2)) throw new Error('Unverified answer sheet scoring version');
   if (sheet?.date && sheet.date !== date) throw new Error('The answer sheet is for another day');
   const prompts = Array.isArray(sheet?.prompts) ? sheet.prompts : [];
   if (prompts.length !== ROUNDS) throw new Error('No complete answer sheet for ' + date);
@@ -64,6 +66,7 @@ async function ownDay(date, request) {
           : { answer: String(row?.answer ?? ''), tier: String(row?.tier ?? '') })
         .filter(answer => answer.answer && OWN_TIERS.has(answer.tier));
       if (!answers.length || typeof prompt?.text !== 'string') throw new Error('No complete answer sheet for ' + date);
+      if (date >= STRICT_SCORING_FROM && (answers.length !== prompt.answers.length || answers.filter(a => a.tier === 'krillion').length !== 1)) throw new Error('Invalid rarity distribution');
       return { text: prompt.text, answers };
     })
   };
@@ -72,7 +75,10 @@ async function ownDay(date, request) {
 // The day as the mirror files it: meta.json names each round's text file.
 export async function datasetDay(date, request = fetch) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Invalid date');
-  try { return await ownDay(date, request); } catch { /* older days live on the mirror */ }
+  try { return await ownDay(date, request); } catch (error) {
+    // The historical mirror is not a trusted source of estimated tiers after the cutoff.
+    if (date >= STRICT_SCORING_FROM) throw error;
+  }
   const meta = JSON.parse(await grab(request, datasetUrl(date, 'meta.json')));
   const entries = Array.isArray(meta?.prompts) ? meta.prompts : [];
   if (entries.length !== ROUNDS || entries.some(entry => typeof entry?.file !== 'string' || !entry.file)) {
