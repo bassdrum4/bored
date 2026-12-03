@@ -235,7 +235,7 @@ export function loadGameDocument(slug) {
 
 // Async rules are server-owned; the existing catalog slug stays the game identity.
 export const TOGETHER_GAMES = Object.freeze({
-  battleship: Object.freeze({ name: "Battleship", rulesVersion: 1, mode: "turns", preview: "battleship", blurb: "Deploy your fleet, then fire one shot each turn." }),
+  battleship: Object.freeze({ name: "Battleship", rulesVersion: 1, mode: "turns", preview: "battleship", blurb: "Deploy your fleet, then pick official, shoot-until-miss or salvo rules." }),
   chess: Object.freeze({ name: 'Chess', rulesVersion: 1, mode: 'turns', preview: 'chess', blurb: 'Chess, one move each. No clock.' }),
   scrabble: Object.freeze({ name: 'Scrabble', rulesVersion: 1, mode: 'turns', preview: 'scrabble', blurb: 'Scrabble, one word each. The bag is shared.' }),
   risk: Object.freeze({ name: 'Risk', rulesVersion: 1, mode: 'turns', preview: 'risk', blurb: 'Risk, one turn each. The board waits for you.' }),
