@@ -4105,6 +4105,36 @@ const GOALS = [
   { id:"any_allgoals", mode:"any", text:"Complete every other goal", check:"goalCount", value:-1, reward:{color:"shirt_chb"} },
 ];
 
+// What a challenge is worth on the shared board: 1-10 by how hard it is to pull
+// off, and a flat 20 for each easter egg (see Eggs.unlock). The board ranks this
+// total, not a trick run, so it only ever grows as you work through the game.
+const GOAL_POINTS = {
+  // park
+  park_10k:2, park_40k:4, park_100k:7, park_combo15k:3, park_skate:4, park_combo_letters:5,
+  park_planter:3, park_hip:3, park_kink:5, park_pad:3, park_540:5, park_lines:8, park_rooftop:4, park_fence:4,
+  // downhill
+  dh_230:3, dh_145:7, dh_clean:4, dh_20k:4, dh_60k:7, dh_culverts:5, dh_guardrail:5,
+  dh_forest:4, dh_ditch:4, dh_topspeed:4, dh_lookout:3,
+  // town
+  town_rails:5, town_combo25k:4, town_benches:5, town_manualplaza:4, town_dock:3, town_gate2road:5,
+  town_movingcar:5, town_carroof:5, town_ollie_car:4, town_bumper:6, town_bus:5, town_pickup:4,
+  town_hitped:2, town_10peds:3, town_kfped:4, town_highfive:3, town_dog:2, town_hydrant:2,
+  town_busstop:2, town_trash:3, town_pigeons:4, town_carwash:1, town_fountain:1, town_hedge:2,
+  // any mode
+  any_x10:3, any_x20:6, any_360laser:5, any_christ2:6, any_alltricks:10, any_special3:4,
+  any_tapes:6, any_stairs:3, any_30m:5,
+  // park, later updates
+  park_mega:7, park_tower:6, park_downrail:6, park_mctwist:6, park_hillrail:5,
+  // the closet goals
+  park_250k:9, town_combo75k:8, dh_135:9, any_christ3:8, any_900:8, any_rag60:8,
+  any_x30:8, any_mc900:9, any_combo150k:9, any_goals40:9, any_allgoals:10,
+};
+const EGG_POINTS = 20;
+function challengePoints() {
+  const goals = (SAVE.goalsDone || []).reduce((total, id) => total + (GOAL_POINTS[id] || 1), 0);
+  return goals + (SAVE.eggsFound || []).length * EGG_POINTS;
+}
+
 const COLORS = {
   board_default:{ name:"Plain deck", board:0xc8833f },
   board_gold:{ name:"Gold deck", board:0xffc83a }, board_flame:{ name:"Flame deck", board:0xff4a1c },
@@ -8561,7 +8591,7 @@ const Modes = {
     Bus.emit('runEnd', { mode: 'park', score: sc });
     if (sc === 10000) { Eggs.unlock('ghost'); Eggs.ghostStart(); }
     writeSave();
-    UI.results({ title: 'Run complete', rows: [['Score', sc.toLocaleString()], ['Best combo', Score.bestCombo.toLocaleString()], ['Highest multiplier', 'x' + Score.bestMult], ['Goals done', SAVE.goalsDone.filter(id => GOALS.find(g => g.id === id).mode === 'park').length + ' / 14'], ['Bail of the run', Game.bailOfRun.toFixed(1) + ' m tumble']] });
+    UI.results({ title: 'Run complete', rows: [['Score', sc.toLocaleString()], ['Best combo', Score.bestCombo.toLocaleString()], ['Highest multiplier', 'x' + Score.bestMult], ['Goals done', SAVE.goalsDone.filter(id => GOALS.find(g => g.id === id).mode === 'park').length + ' / 14'], ['Challenge points', challengePoints().toLocaleString()], ['Bail of the run', Game.bailOfRun.toFixed(1) + ' m tumble']] });
   },
   finishDownhill(reached) {
     const D = Game.dh; if (D.finished) return; D.finished = true;
@@ -8699,7 +8729,7 @@ const Goals = {
     if (g.reward?.color) { if (!SAVE.unlocks.includes(g.reward.color)) SAVE.unlocks.push(g.reward.color); rw = 'Unlocked ' + (COLORS[g.reward.color]?.name || g.reward.color); }
     const ex = EXTRA_REWARDS[g.id]; if (ex) { if (!SAVE.unlocks.includes(ex)) SAVE.unlocks.push(ex); rw += (rw ? ' + ' : '') + 'Unlocked ' + COLORS[ex].name; }
     writeSave(); Audio2.goal();
-    Toast.show('<b>Goal complete!</b><br>' + g.text + '<br><small>' + rw + ' · ' + SAVE.goalsDone.length + '/' + GOALS.length + '</small>');
+    Toast.show('<b>Goal complete!</b><br>' + g.text + '<br><small>' + rw + ' · +' + (GOAL_POINTS[g.id] || 1) + ' pts · ' + SAVE.goalsDone.length + '/' + GOALS.length + '</small>');
   },
   saveProg() { try { localStorage.setItem(SAVE_KEY + '_prog', JSON.stringify(this.progress)); } catch (e) { } },
 };
@@ -8775,7 +8805,7 @@ const Eggs = {
     const msg = { gnome: 'All six gnomes found: you are the Gnome King', cat: 'The alley cat is riding your board!', arcade: 'You found the secret arcade', graffiti: 'You tagged the wall: SP3D', backyard: 'Secret backyard mini ramp!', lotCrew: 'The crew just lost their minds!', moon: 'MOON MODE: low gravity, huge pops, and every rooftop edge is grindable this session', pigeonKing: 'The Pigeon King has arrived on the park rooftop...', statue: 'The statue is feeling inspired', iceCream: 'Ice-cream sandwich!', ducks: 'All the rubber ducks (squeak!)', ufo: 'Something is watching from above...', night: 'NEON NIGHT: the whole town lights up', starfish: 'The Starfish!', bouncy: 'Boing!', ghost: 'Exactly 10,000... a ghost appears', credits: 'Skateable credits!' }[id] || id;
     SAVE.eggsFound = SAVE.eggsFound || []; if (!SAVE.eggsFound.includes(id)) SAVE.eggsFound.push(id);
     const got = (EGG_ITEMS[id] || []).filter(k => !SAVE.unlocks.includes(k)); got.forEach(k => SAVE.unlocks.push(k)); writeSave();
-    Toast.show('<b>???</b><br>' + msg + (got.length ? '<br><small>Unlocked ' + got.map(k => COLORS[k].name).join(' + ') + '</small>' : ''));
+    Toast.show('<b>???</b><br>' + msg + (got.length ? '<br><small>Unlocked ' + got.map(k => COLORS[k].name).join(' + ') + '</small>' : '') + '<br><small>+' + EGG_POINTS + ' challenge points</small>');
     if (id === 'moon') setMoon(true);
     if (id === 'pigeonKing') this.makePigeon();
     if (id === 'statue') { TownProps.statue.active = true; TownProps.statue.timer = 0; StatueBuddy.start(); }
@@ -9312,7 +9342,7 @@ const UI = {
         : `<tr><td class="todo">☐ ???</td><td></td></tr>`).join('');
     })();
     const st = SAVE.stats;
-    this.show(`<h2>Goals ${SAVE.goalsDone.length}/${GOALS.length}</h2><p style="font-size:14px">Stats — speed ${st.speed} · ollie ${st.ollie} · balance ${st.balance} · spin ${st.spin} &nbsp; Tapes ${SAVE.tapes.length}/5</p><div class="list"><table>${sec}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'goals');
+    this.show(`<h2>Goals ${SAVE.goalsDone.length}/${GOALS.length} · ${challengePoints()} pts</h2><p style="font-size:14px">Stats — speed ${st.speed} · ollie ${st.ollie} · balance ${st.balance} · spin ${st.spin} &nbsp; Tapes ${SAVE.tapes.length}/5</p><div class="list"><table>${sec}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'goals');
   },
   closet(tab) {
     tab = tab || this.closetTab || 'shirt'; this.closetTab = tab;
@@ -9722,7 +9752,8 @@ function frame(now) {
 }
 let boredCompletedParkScore = 0;
 Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.max(0, Math.round(e.score)); });
-window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0 });
+window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0,
+  challenges: challengePoints(), goals: (SAVE.goalsDone || []).length, eggs: (SAVE.eggsFound || []).length });
 boot();
 if (IS_DEBUG) toggleDebug();
 

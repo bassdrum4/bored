@@ -260,9 +260,9 @@
     "max_value": 999
   },
   "skatepark3d": {
-    "label": "Park run score",
+    "label": "Challenge points",
     "better": "high",
-    "max_value": 10000000
+    "max_value": 1200
   },
   "snake": {
     "label": "Apples eaten",
