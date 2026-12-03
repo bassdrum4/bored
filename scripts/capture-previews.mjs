@@ -187,6 +187,22 @@ try {
       }));
       await new Promise(resolve => setTimeout(resolve, 200));
     }
+    if (slug === 'skatepark3d') {
+      // The document opens on a title menu, and the card wants the downhill run
+      // at speed rather than the menu over an idle skater. Start the run from
+      // the game's own handle, skip the 3-2-1, hold push, and shoot the moment
+      // the skater leaves the first kicker.
+      await frame.waitForFunction(() => window.__G && window.__G.Game, { timeout: 30000 });
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      await frame.evaluate(() => {
+        const G = window.__G;
+        G.UI.hide();
+        G.Modes.start('downhill', 'run');
+        G.Game.countdown = 0;
+        G.Input.push = true;
+      });
+      await frame.waitForFunction(() => window.__G.Skater.state === 'air', { timeout: 20000 }).catch(() => {});
+    }
     if (slug === 'basket-random') {
       // The wrapper frames a vendored Construct build. Its cover lifts when the
       // build loads, then the build shows its own PLAY screen inside a nested
