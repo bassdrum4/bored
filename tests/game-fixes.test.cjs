@@ -2169,3 +2169,22 @@ test('Pulse Runner scores the best percent of every level, 100 a level', () => {
   assert.equal(read().percent, 200, 'custom levels and endless stay off the board');
   assert.equal(read().finished, true, 'and a real total is capturable');
 });
+
+
+test('Thornfjord leaderboard sums each campaign level best once, including restored saves', async () => {
+  const html = load('src/games/content/thornfjord.html');
+  const source = html.match(/function campaignStars\(\)\{[^\n]+\}/)[0];
+  const count = new Function('VF', 'SAVE', source + ';return campaignStars()');
+  const VF = { LEVELS: Array(5).fill({}) };
+  assert.equal(count(VF, { stars: {} }), 0);
+  assert.equal(count(VF, { stars: {0:1, 1:3, 2:2}, perks: {coins:true} }), 6);
+  assert.equal(count(VF, { stars: {0:3, 1:3, 2:3, 3:3, 4:3} }), 15);
+  assert.equal(count(VF, { stars: {0:3, 1:4, 2:-1, 3:'3', 5:3} }), 3);
+  assert.match(html, /loadSave\(\);campaignResult=campaignStars\(\)/);
+  assert.match(html, /campaignResult=Math\.max\(campaignResult,campaignStars\(\)\)/);
+  const { HIGH_SCORE_GAMES, scoreValue, formatScore } = await import('../src/hub/scores.js');
+  const game = HIGH_SCORE_GAMES.find(g => g.id === 'thornfjord');
+  assert.equal(scoreValue('thornfjord', {slug:'thornfjord',campaign:6}), 6);
+  assert.equal(scoreValue('thornfjord', {slug:'thornfjord',campaign:16}), 0);
+  assert.equal(formatScore(6, game), '6 stars');
+});
