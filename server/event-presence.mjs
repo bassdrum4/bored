@@ -7,6 +7,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
   let generation=0, closed=false;
   const mentions=new Map();
   let record=null,latestReport=null;
+  let chatMessages=[];
   const seenReports=new Set(), huntSeen=new Map();
   const tokenKey=t=>createHash('sha256').update(t).digest('hex');
   async function profile(token){
@@ -32,6 +33,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
   function snapshot(s){
     const value={t:'ok',...(s.identity.observer?{a:0,g:0}:roster.counts())};
     if(arenaCount)value.arena=arenaCount();
+    if(chatMessages.length)value.chatMessages=chatMessages.filter(m=>Date.now()-m.at<86400000);
     if(record&&Date.now()-record.at<20000)value.record=record;
     if(!s.identity.guest&&s.watch)value.n=roster.names();
     const mention=!s.identity.guest&&mentions.get(s.identity.id);
@@ -69,6 +71,12 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
       else if(c.res.writableLength>65536){c.res.destroy();} 
       else c.res.write('data: '+JSON.stringify(frame)+'\n\n');
     }
+  }
+  // Two most recent distinct authors let a client ignore its own messages without losing an unread message from somebody else. Only public author hashes and opaque markers travel on presence.
+  function chatMessage(message){
+    const marker={id:message.id,at:message.at,author:tokenKey(message.author).slice(0,24)};
+    chatMessages=[marker,...chatMessages.filter(m=>m.author!==marker.author)].slice(0,2);
+    changed();
   }
   function mark(id,message,kind){
     if(mentions.size>=1000&&!mentions.has(id))mentions.delete(mentions.keys().next().value);
@@ -193,5 +201,5 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     for(const [id,value] of mentions){if(now-value.at>=86400000)mentions.delete(id);else if(now-value.at>=20000)delete value.detail;}
   },Math.min(5000,keepaliveMs));sweep.unref?.();
   function announce(next){if(record?.id===next.id)return;record=next;flush();}
-  return {handle,flush,evict,mention,report,seedReports,reportMarker:()=>latestReport,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
+  return {handle,flush,evict,chatMessage,mention,report,seedReports,reportMarker:()=>latestReport,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
 }
