@@ -233,3 +233,83 @@ test('failed probes increase cooldown and ordinary refusals do not trip it', asy
   await assert.rejects(api.request('/b'), { status: 400 });
   assert.equal(calls, 6);
 });
+
+function receiptHarness(initial, rules, respond) {
+  const local = new Map(Object.entries(initial));
+  const calls = [], notices = [], published = [], timers = new Map();
+  let timer = 0;
+  const user = { user: { id: 'alpha' }, access_token: 'test-token' };
+  const deps = {
+    readStored: (k, fallback) => local.get(k) ?? fallback,
+    writeStored: (k, v) => { local.set(k, structuredClone(v)); return true; },
+    writeRaw: (k, v) => { local.set(k, v); return true; },
+    readNumber: k => Number(local.get(k) || 0),
+    backendReady: () => true, getSession: () => user,
+    request: async (path, options) => { calls.push(options.body); return respond(options.body); },
+    freshSession: async () => user, scoreRules: new Map(Object.entries(rules)),
+    rulesLoaded: () => true, loadRules: async () => true,
+    ensureProfile: async () => 'alpha',
+    setTimeout: (fn, ms) => { timers.set(++timer, {fn, ms}); return timer; },
+    clearTimeout: id => timers.delete(id)
+  };
+  const api = load('src/hub/scores.js', ['syncScores', 'recordBest', 'onScoreStatus', 'onScoresPosted'], deps);
+  api.onScoreStatus(s => notices.push(s));
+  api.onScoresPosted(r => published.push(r));
+  return { api, calls, notices, local, published, timers };
+}
+test('an exceptional result is preserved separately and cannot poison the normal best', async () => {
+  const h = receiptHarness({}, { circuit: {min_value:1500,max_value:360000} },
+    ({p_value}) => p_value < 1500 ? {status:'pending',best:null} : {status:'accepted',best:p_value});
+  const snap = centiseconds => ({slug:'circuit',finished:true,centiseconds});
+  h.api.recordBest('circuit', snap(1499));
+  assert.equal(h.local.get('bored.score-review.alpha').circuit, 1499);
+  assert.equal(h.api.recordBest('circuit', snap(1600)), true);
+  assert.equal(h.published.length, 0, 'no optimistic board insertion');
+  await h.api.syncScores();
+  assert.deepEqual(h.calls.map(c => c.p_value), [1499,1600]);
+  assert.equal(h.calls[0].p_receipt, true);
+  assert.deepEqual(h.notices.map(n => n.status), ['pending','accepted']);
+  assert.deepEqual(h.published.at(-1).rows, [{game:'circuit',value:1600}]);
+  assert.equal(h.local.get('bored.submitted.alpha').circuit, 1600);
+  await h.api.syncScores();
+  assert.equal(h.calls.length, 2, 'no repeated pending or accepted posts');
+});
+test('a single refused board does not prevent a second board from syncing', async () => {
+  const h = receiptHarness({'bored.best.2048':100,'snake.bestScore':15},
+    {'2048':{min_value:1,max_value:1000000},snake:{min_value:1,max_value:9999}},
+    ({p_game,p_value}) => {
+      if (p_game === '2048') throw Object.assign(new Error('Refused'), {status:400});
+      return {status:'accepted',best:p_value};
+    });
+  const result = await h.api.syncScores();
+  assert.ok(result.error);
+  assert.equal(h.local.get('bored.best.2048'),100);
+  assert.equal(h.local.get('bored.submitted.alpha').snake,15);
+  assert.equal(h.calls.length,2);
+});
+test('a network error leaves the score in storage and schedules a retry', async () => {
+  let fail = true;
+  const h = receiptHarness({'snake.bestScore':42}, {snake:{min_value:1,max_value:9999}},
+    ({p_value}) => {
+      if (fail) throw Object.assign(new Error('Offline'), {status:503,transient:true});
+      return {status:'accepted',best:p_value};
+    });
+  await h.api.syncScores();
+  assert.equal(h.local.get('snake.bestScore'),42);
+  assert.equal(h.local.get('bored.submitted.alpha'),undefined);
+  assert.equal(h.notices.at(-1).status,'retry');
+  assert.ok([...h.timers.values()].some(t=>t.ms===5000));
+  fail=false;
+  await h.api.syncScores();
+  assert.equal(h.local.get('bored.submitted.alpha').snake,42);
+  assert.equal(h.timers.size,0);
+});
+test('a definitively rejected score is not published and is not retried', async () => {
+  const h = receiptHarness({'bored.high.wordle':7}, {wordle:{min_value:1,max_value:6}},
+    () => ({status:'rejected',best:null}));
+  await h.api.syncScores();
+  await h.api.syncScores();
+  assert.equal(h.calls.length,1);
+  assert.equal(h.published.length,0);
+  assert.equal(h.notices.at(-1).status,'rejected');
+});
