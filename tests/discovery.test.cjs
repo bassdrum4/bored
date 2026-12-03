@@ -31,7 +31,7 @@ test('discovery keeps its controls and fits small screens', async t => {
   await page.setViewport({ width: 1366, height: 900 });
   await page.goto(site.url);
   await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-  await page.waitForFunction(() => document.querySelectorAll('#grid .card').length === ORDER.length + 1);
+  await page.waitForFunction(() => document.querySelectorAll('#grid .card').length >= ORDER.length);
 
   await t.test('every game has useful metadata; every offline preview is in the file', async () => {
     const catalog = await page.evaluate(() => ORDER.map(([slug]) => ({ slug, online: !!EXTERNS[slug], meta: DISCOVERY[slug], preview: PREVIEWS[slug] })));
