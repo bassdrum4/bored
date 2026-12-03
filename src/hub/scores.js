@@ -187,7 +187,7 @@ export const HIGH_SCORE_GAMES = [
     key: 'bored.high.reversi-margin-v1',
     note: 'Win margin on Hard'
   }),
-  highScore("thornfjord", "Thornfjord", "campaign", { metric: "campaign", min: 1, max: 15, when: snapshot => snapshot.campaign > 0, format: value => "Level " + Math.ceil(value / 3) + " · " + ((value - 1) % 3 + 1) + " stars" }),
+  highScore("thornfjord", "Thornfjord", "stars", { metric: "campaign", min: 1, max: 15, key: "bored.high.thornfjord-total-stars-v2", when: snapshot => snapshot.campaign > 0, format: value => value + (value === 1 ? " star" : " stars"), note: "Total best stars across campaign levels" }),
   highScore("relic-song", "Relic Song", "points", { metric: "total", min: 1, max: 50000000,
     when: snapshot => snapshot.real === true && snapshot.finished === true }),
   highScore('squaretato', 'Potato', 'waves', { metric: 'score', min: 1, max: 9999, key: 'bored.high.squaretato-waves-v3', read: () => Math.max(readNumber('bored.high.squaretato-waves-v3') || 0, Math.floor((readNumber('bored.high.squaretato') || 0) / 100000)), when: snapshot => snapshot.scoreReady === true }),
@@ -759,6 +759,14 @@ async function performScoreSync() {
   const receiptKey = 'bored.score-receipts.' + session.user.id;
   const receipts = readStored(receiptKey, {}) || {};
   const review = readStored(reviewKey(session.user.id), {}) || {};
+  // The old Thornfjord values encoded level and stars, not cumulative stars.
+  const thornfjordVersionKey = 'bored.thornfjord.score-version.' + session.user.id;
+  if (readNumber(thornfjordVersionKey) !== 2) {
+    delete submitted.thornfjord;
+    delete review.thornfjord;
+    for (const key of Object.keys(receipts)) if (key.startsWith('thornfjord:')) delete receipts[key];
+    if (writeStored(submittedKey, submitted) && writeStored(receiptKey, receipts) && writeStored(reviewKey(session.user.id), review)) writeRaw(thornfjordVersionKey, 2);
+  }
   for (const game of LB_GAMES) {
     if (isLocalOnly(game.id)) {
       if (game.logPosts && bestValue(game)) console.log(game.name + ': no score rule on the server yet, so the best stays in this browser.');

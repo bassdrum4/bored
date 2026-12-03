@@ -313,7 +313,7 @@
     "max_value": 10000000
   },
   "thornfjord": {
-    "label": "Highest campaign level won, then stars (1–15)",
+    "label": "Total campaign stars (1–15)",
     "better": "high",
     "max_value": 15
   },
