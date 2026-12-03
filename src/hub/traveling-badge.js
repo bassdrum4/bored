@@ -1,3 +1,4 @@
+import './dialogs.js';
 import {request,freshSession,hasIdentity,getSession} from './backend.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 
@@ -55,9 +56,10 @@ export function initTravelingBadge(onPassed=async()=>{}){
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(submitting||pass.disabled||ticket!==generation)return;
       const account=identity(),target=recipient.value,message=note.value;
-      if(!window.confirm('Pass the Traveling Badge to '+target+'? You cannot receive it again, and your message will become public.'))return;
-      submitting=true;recipient.disabled=note.disabled=close.disabled=true;validate();status.textContent='Passing the badge…';
+      submitting=true;recipient.disabled=note.disabled=close.disabled=true;validate();
       try{
+        if(!await globalThis.BoredDialogs.confirm('Pass the Traveling Badge to '+target+'? You cannot receive it again, and your message will become public.'))return;
+        status.textContent='Passing the badge…';
         const session=await freshSession();if(!session||account!==identity())throw Error('Sign in again.');
         const response=await fetch(PRESENCE_ORIGIN+'/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'traveling-badge-pass',jwt:session.access_token,recipient:target,message}),cache:'no-store'});
         const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Handoff failed.');
