@@ -260,7 +260,7 @@
     "max_value": 999
   },
   "skatepark3d": {
-    "label": "Challenge points",
+    "label": "Challenge and trick points",
     "better": "high",
     "max_value": 1200
   },

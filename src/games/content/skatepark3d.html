@@ -4024,6 +4024,17 @@ const TRICKS = [
   { id:"the900", name:"The 900", type:"special", dirs:[], action:"auto", points:2500, how:"Spin two and a half turns in one air" },
 ];
 const TRICK_BY_ID = Object.fromEntries(TRICKS.map(t => [t.id, t]));
+// What each trick is worth on the shared board the first time you land it: 1-10,
+// the same scale as a goal. Repeated landings still score in the run as before.
+const TRICK_POINTS = {
+  ollie:1, nollie:1, spin:1,
+  kickflip:2, heelflip:2, shoveit:2, indy:2, melon:2, nosegrab:2, tailgrab:2,
+  "5050":2, "50":2, nosegrind:2, boardslide:2, manual:2, nosemanual:2,
+  crooked:3, varialkf:3, varialhf:3, stalefish:3, japan:3, benihana:3,
+  dblkickflip:4, hardflip:4, impossible:4, inwardhf:4, airwalk:4,
+  "360flip":5, laserflip:5, christair:5,
+  madonna:6, mctwist:8, the900:10,
+};
 const DIR_ARROW = { U:"↑", D:"↓", L:"←", R:"→" };
 
 // data/goals.json (Spec Part 4.3) -- 58 goals. "check" names a reusable check.
@@ -4111,8 +4122,9 @@ const GOALS = [
 ];
 
 // What a challenge is worth on the shared board: 1-10 by how hard it is to pull
-// off, and a flat 20 for each easter egg (see Eggs.unlock). The board ranks this
-// total, not a trick run, so it only ever grows as you work through the game.
+// off, and a flat 20 for each easter egg (see Eggs.unlock). Tricks add 1-10 more
+// the first time each one is landed (TRICK_POINTS). The board ranks this total,
+// not a trick run, so it only ever grows as you work through the game.
 const GOAL_POINTS = {
   // park
   park_10k:2, park_40k:4, park_100k:7, park_combo15k:3, park_skate:4, park_combo_letters:5,
@@ -4135,9 +4147,13 @@ const GOAL_POINTS = {
   any_x30:8, any_mc900:9, any_combo150k:9, any_goals40:9, any_allgoals:10,
 };
 const EGG_POINTS = 20;
+function trickPoints() {
+  const landed = SAVE.tricksLanded || [];
+  return TRICKS.reduce((total, t) => total + (landed.includes(t.id) ? (TRICK_POINTS[t.id] || 1) : 0), 0);
+}
 function challengePoints() {
   const goals = (SAVE.goalsDone || []).reduce((total, id) => total + (GOAL_POINTS[id] || 1), 0);
-  return goals + (SAVE.eggsFound || []).length * EGG_POINTS;
+  return goals + (SAVE.eggsFound || []).length * EGG_POINTS + trickPoints();
 }
 
 const COLORS = {
@@ -4269,6 +4285,10 @@ function loadSave() {
 }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
 loadSave();
+// Nothing should wait for a bank or a menu to be written down: leaving the page,
+// backgrounding it, or closing the tab flushes the save as it stands.
+addEventListener('pagehide', writeSave);
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeSave(); });
 
 // ---------- input/detectDevice.js (Spec 2.2) -- run once, before the game starts ----------
 function detectDevice() {
@@ -6861,8 +6881,11 @@ const Score = {
   onLand(S) {
     if (!this.live) return;
     if (Game.mode === 'downhill' && Math.abs(S.speed) > 0.8 * TUNING.maxDownhillSpeed) { this.speedBonus++; Popup.show('Speed bonus +1', '#7fe3ff'); }
-    // mark tricks as landed (trick book)
-    for (const e of this.combo) if (TRICK_BY_ID[e.id] && !SAVE.tricksLanded.includes(e.id)) { SAVE.tricksLanded.push(e.id); Toast.show('New trick in your book: ' + TRICK_BY_ID[e.id].name); }
+    // mark tricks as landed (trick book) and keep them: a trick is worth its
+    // board points from the moment it is landed, banked combo or not
+    let learned = false;
+    for (const e of this.combo) if (TRICK_BY_ID[e.id] && !SAVE.tricksLanded.includes(e.id)) { SAVE.tricksLanded.push(e.id); Toast.show('New trick in your book: ' + TRICK_BY_ID[e.id].name); learned = true; }
+    if (learned) writeSave();
     this.graceT = 0;
     if (this.bankSoon) { this.bankSoon = false; this.graceT = TUNING.comboGrace; }
   },
@@ -8619,7 +8642,7 @@ const Modes = {
     Bus.emit('runEnd', { mode: 'park', score: sc });
     if (sc === 10000) { Eggs.unlock('ghost'); Eggs.ghostStart(); }
     writeSave();
-    UI.results({ title: 'Run complete', rows: [['Score', sc.toLocaleString()], ['Best combo', Score.bestCombo.toLocaleString()], ['Highest multiplier', 'x' + Score.bestMult], ['Goals done', SAVE.goalsDone.filter(id => GOALS.find(g => g.id === id).mode === 'park').length + ' / 14'], ['Challenge points', challengePoints().toLocaleString()], ['Bail of the run', Game.bailOfRun.toFixed(1) + ' m tumble']] });
+    UI.results({ title: 'Run complete', rows: [['Score', sc.toLocaleString()], ['Best combo', Score.bestCombo.toLocaleString()], ['Highest multiplier', 'x' + Score.bestMult], ['Goals done', SAVE.goalsDone.filter(id => GOALS.find(g => g.id === id).mode === 'park').length + ' / 14'], ['Tricks landed', SAVE.tricksLanded.length + ' / ' + TRICKS.length], ['Challenge points', challengePoints().toLocaleString()], ['Bail of the run', Game.bailOfRun.toFixed(1) + ' m tumble']] });
   },
   finishDownhill(reached) {
     const D = Game.dh; if (D.finished) return; D.finished = true;
@@ -9354,9 +9377,10 @@ const UI = {
       const known = SAVE.tricksLanded.includes(t.id);
       const combo = t.type === 'special' ? t.how : t.id === 'ollie' ? 'Hold + release Jump' : t.id === 'spin' ? 'Hold ← or → in the air' : t.dirs.map(d => DIR_ARROW[d]).join(' ') + (t.alt ? ' (or ' + t.alt.map(a => a.map(d => DIR_ARROW[d]).join(' ')).join(', ') + ')' : '') + ' + ' + { jump: 'Jump', flip: 'Flip', grab: 'Grab (hold)', grind: 'Grind near a rail', land: 'just before landing' }[t.action];
       const pts = t.points != null ? t.points + (t.perMeter ? ' + ' + t.perMeter + '/m' : '') : t.perSecond ? t.perSecond + '/s' : '+100 per 180°';
-      return `<tr><td>${known ? t.name : '???'}</td><td>${t.type}</td><td>${combo}</td><td>${pts}</td></tr>`;
+      const board = known ? ' · +' + (TRICK_POINTS[t.id] || 1) + ' board pts' : '';
+      return `<tr><td>${known ? t.name : '???'}</td><td>${t.type}</td><td>${combo}</td><td>${pts}${board}</td></tr>`;
     }).join('');
-    this.show(`<h2>Trick book</h2><p style="font-size:13px">Directions: ${DEVICE === 'phone' ? 'quick swipes on the right half' : 'WASD'}, each within about half a second, then the action. Names stay ??? until you land them. ${SAVE.tricksLanded.length}/${TRICKS.length} landed.</p><div class="list"><table>${rows}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'tricks');
+    this.show(`<h2>Trick book</h2><p style="font-size:13px">Directions: ${DEVICE === 'phone' ? 'quick swipes on the right half' : 'WASD'}, each within about half a second, then the action. Names stay ??? until you land them. ${SAVE.tricksLanded.length}/${TRICKS.length} landed · ${trickPoints()} board points from tricks.</p><div class="list"><table>${rows}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'tricks');
   },
   goals() {
     const sec = ['park', 'downhill', 'town', 'any'].map(m => {
@@ -9370,7 +9394,7 @@ const UI = {
         : `<tr><td class="todo">☐ ???</td><td></td></tr>`).join('');
     })();
     const st = SAVE.stats;
-    this.show(`<h2>Goals ${SAVE.goalsDone.length}/${GOALS.length} · ${challengePoints()} pts</h2><p style="font-size:14px">Stats — speed ${st.speed} · ollie ${st.ollie} · balance ${st.balance} · spin ${st.spin} &nbsp; Tapes ${SAVE.tapes.length}/5</p><div class="list"><table>${sec}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'goals');
+    this.show(`<h2>Goals ${SAVE.goalsDone.length}/${GOALS.length} · ${challengePoints()} pts</h2><p style="font-size:14px">Stats — speed ${st.speed} · ollie ${st.ollie} · balance ${st.balance} · spin ${st.spin} &nbsp; Tapes ${SAVE.tapes.length}/5 &nbsp; Tricks ${SAVE.tricksLanded.length}/${TRICKS.length} (+${trickPoints()} pts)</p><div class="list"><table>${sec}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'goals');
   },
   closet(tab) {
     tab = tab || this.closetTab || 'shirt'; this.closetTab = tab;
@@ -9783,7 +9807,8 @@ function frame(now) {
 let boredCompletedParkScore = 0;
 Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.max(0, Math.round(e.score)); });
 window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0,
-  challenges: challengePoints(), goals: (SAVE.goalsDone || []).length, eggs: (SAVE.eggsFound || []).length });
+  challenges: challengePoints(), goals: (SAVE.goalsDone || []).length, eggs: (SAVE.eggsFound || []).length,
+  tricks: (SAVE.tricksLanded || []).length, trickPoints: trickPoints() });
 boot();
 if (IS_DEBUG) toggleDebug();
 

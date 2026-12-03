@@ -130,9 +130,10 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
-  // The board ranks completion, not a trick run: every goal is worth 1-10 and
-  // every easter egg 20. The total only grows, so a run that is still going is
-  // already worth keeping when the player leaves.
+  // The board ranks completion, not a trick run: every goal is worth 1-10,
+  // every trick 1-10 the first time it is landed, and every easter egg 20. The
+  // total only grows, so a run that is still going is already worth keeping
+  // when the player leaves.
   highScore("skatepark3d", "Skatepark 3D", "points", { metric: "challenges", min: 1, resumable: true, when: snapshot => snapshot.challenges > 0 }),
   // Pulse Runner scores its levels, not an endless run: each built-in level's
   // best percent, added up, so one level finished is 100 and the whole set is
