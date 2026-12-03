@@ -4024,82 +4024,82 @@ const DIR_ARROW = { U:"↑", D:"↓", L:"←", R:"→" };
 // data/goals.json (Spec Part 4.3) -- 58 goals. "check" names a reusable check.
 const GOALS = [
   // Park (14)
-  { id:"park_10k", mode:"park", text:"Beat 10,000 points in one run", check:"runScore", value:10000, reward:{stat:"speed"} },
-  { id:"park_40k", mode:"park", text:"Beat 40,000 points in one run", check:"runScore", value:40000, reward:{stat:"ollie"} },
-  { id:"park_100k", mode:"park", text:"Beat 100,000 points in one run", check:"runScore", value:100000, reward:{color:"board_gold"} },
-  { id:"park_combo15k", mode:"park", text:"Land a 15,000-point combo", check:"comboScore", value:15000, reward:{stat:"balance"} },
-  { id:"park_skate", mode:"park", text:"Collect S-K-A-T-E letters in one run", check:"letters", set:"SKATE", reward:{color:"shirt_teal"} },
-  { id:"park_combo_letters", mode:"park", text:"Collect C-O-M-B-O letters in a single combo", check:"letters", set:"COMBO", reward:{stat:"spin"} },
-  { id:"park_planter", mode:"park", text:"Ollie the planter gap", check:"tag", event:"gap", tag:"planterGap", reward:{stat:"ollie"} },
-  { id:"park_hip", mode:"park", text:"Transfer across the bowl hip", check:"tag", event:"gap", tag:"bowlHip", reward:{stat:"spin"} },
-  { id:"park_kink", mode:"park", text:"Grind the full kinked rail", check:"tag", event:"railFull", tag:"kinkRail", reward:{stat:"balance"} },
-  { id:"park_pad", mode:"park", text:"Manual the whole manual pad", check:"tag", event:"manualFull", tag:"manualPad", reward:{stat:"balance"} },
-  { id:"park_540", mode:"park", text:"540 out of the halfpipe", check:"spin", value:540, tag:"halfpipe", reward:{stat:"spin"} },
-  { id:"park_lines", mode:"park", text:"Link all three signature lines in one combo", check:"lines", reward:{color:"board_flame"} },
-  { id:"park_rooftop", mode:"park", text:"Find the secret rooftop", check:"tag", event:"secret", tag:"rooftop", reward:{color:"shirt_purple"} },
-  { id:"park_fence", mode:"park", text:"Find the hidden fence gap", check:"tag", event:"secret", tag:"fenceGap", reward:{stat:"speed"} },
+  { id:"park_10k", mode:"park", text:"Score 10,000 points in one park run", check:"runScore", value:10000, reward:{stat:"speed"} },
+  { id:"park_40k", mode:"park", text:"Score 40,000 points in one park run", check:"runScore", value:40000, reward:{stat:"ollie"} },
+  { id:"park_100k", mode:"park", text:"Score 100,000 points in one park run", check:"runScore", value:100000, reward:{color:"board_gold"} },
+  { id:"park_combo15k", mode:"park", text:"Land a 15,000-point combo in the park", check:"comboScore", value:15000, reward:{stat:"balance"} },
+  { id:"park_skate", mode:"park", text:"Collect all 5 floating S-K-A-T-E letters in one park run", check:"letters", set:"SKATE", reward:{color:"shirt_teal"} },
+  { id:"park_combo_letters", mode:"park", text:"Collect all 5 floating C-O-M-B-O letters within a single combo (park)", check:"letters", set:"COMBO", reward:{stat:"spin"} },
+  { id:"park_planter", mode:"park", text:"Ollie the gap over the planter in the park plaza", check:"tag", event:"gap", tag:"planterGap", reward:{stat:"ollie"} },
+  { id:"park_hip", mode:"park", text:"Transfer across the hip in the park bowl", check:"tag", event:"gap", tag:"bowlHip", reward:{stat:"spin"} },
+  { id:"park_kink", mode:"park", text:"Grind the kinked rail from end to end", check:"tag", event:"railFull", tag:"kinkRail", reward:{stat:"balance"} },
+  { id:"park_pad", mode:"park", text:"Manual the original manual pad from one end to the other", check:"tag", event:"manualFull", tag:"manualPad", reward:{stat:"balance"} },
+  { id:"park_540", mode:"park", text:"Spin a 540 in the air out of the halfpipe", check:"spin", value:540, tag:"halfpipe", reward:{stat:"spin"} },
+  { id:"park_lines", mode:"park", text:"One combo, three lines: plaza ledge > manual pad > stair rail > funbox, then bowl > bowl hip > halfpipe deck, then the extension > kinked rail", check:"lines", reward:{color:"board_flame"} },
+  { id:"park_rooftop", mode:"park", text:"Find the secret rooftop (hint: a building on the park's north edge)", check:"tag", event:"secret", tag:"rooftop", reward:{color:"shirt_purple"} },
+  { id:"park_fence", mode:"park", text:"Find the hidden gap in the park fence (hint: north side, west of the gate)", check:"tag", event:"secret", tag:"fenceGap", reward:{stat:"speed"} },
   // Downhill (11)
-  { id:"dh_230", mode:"downhill", text:"Reach the bottom in under 2:45", check:"dhTime", value:165, reward:{stat:"speed"} },
-  { id:"dh_145", mode:"downhill", text:"Reach the bottom in under 2:00", check:"dhTime", value:120, reward:{color:"board_lightning"} },
-  { id:"dh_clean", mode:"downhill", text:"Reach the bottom without ragdolling", check:"dhClean", reward:{stat:"balance"} },
-  { id:"dh_20k", mode:"downhill", text:"Score 20,000 on the way down", check:"dhScore", value:20000, reward:{stat:"ollie"} },
-  { id:"dh_60k", mode:"downhill", text:"Score 60,000 on the way down", check:"dhScore", value:60000, reward:{color:"shirt_orange"} },
-  { id:"dh_culverts", mode:"downhill", text:"Clear both culvert gaps in one run", check:"dhCulverts", reward:{stat:"ollie"} },
-  { id:"dh_guardrail", mode:"downhill", text:"Grind the whole guardrail section", check:"tag", event:"railFull", tag:"guardrail", reward:{stat:"balance"} },
-  { id:"dh_forest", mode:"downhill", text:"Find the forest-trail shortcut", check:"tag", event:"secret", tag:"forestTrail", reward:{stat:"speed"} },
-  { id:"dh_ditch", mode:"downhill", text:"Find the drainage-ditch shortcut", check:"tag", event:"secret", tag:"ditch", reward:{stat:"speed"} },
-  { id:"dh_topspeed", mode:"downhill", text:"Hit top speed on the final straight", check:"tag", event:"topSpeed", tag:"finalStraight", reward:{stat:"speed"} },
-  { id:"dh_lookout", mode:"downhill", text:"Ragdoll off the summit lookout", check:"tag", event:"ragdoll", tag:"lookout", reward:{color:"shirt_red"} },
+  { id:"dh_230", mode:"downhill", text:"Downhill: reach the bottom in under 2:45", check:"dhTime", value:165, reward:{stat:"speed"} },
+  { id:"dh_145", mode:"downhill", text:"Downhill: reach the bottom in under 2:00", check:"dhTime", value:120, reward:{color:"board_lightning"} },
+  { id:"dh_clean", mode:"downhill", text:"Downhill: reach the bottom without ragdolling", check:"dhClean", reward:{stat:"balance"} },
+  { id:"dh_20k", mode:"downhill", text:"Downhill: score 20,000 points on the way down", check:"dhScore", value:20000, reward:{stat:"ollie"} },
+  { id:"dh_60k", mode:"downhill", text:"Downhill: score 60,000 points on the way down", check:"dhScore", value:60000, reward:{color:"shirt_orange"} },
+  { id:"dh_culverts", mode:"downhill", text:"Downhill: jump both culvert gaps in one run (use the orange kickers)", check:"dhCulverts", reward:{stat:"ollie"} },
+  { id:"dh_guardrail", mode:"downhill", text:"Downhill: grind a whole guardrail from one end to the other", check:"tag", event:"railFull", tag:"guardrail", reward:{stat:"balance"} },
+  { id:"dh_forest", mode:"downhill", text:"Downhill: find the forest-trail shortcut (a dirt path through the trees)", check:"tag", event:"secret", tag:"forestTrail", reward:{stat:"speed"} },
+  { id:"dh_ditch", mode:"downhill", text:"Downhill: find the concrete-ditch shortcut", check:"tag", event:"secret", tag:"ditch", reward:{stat:"speed"} },
+  { id:"dh_topspeed", mode:"downhill", text:"Downhill: hit 56 km/h on the long final stretch (hold jump to tuck)", check:"tag", event:"topSpeed", tag:"finalStraight", reward:{stat:"speed"} },
+  { id:"dh_lookout", mode:"downhill", text:"Downhill: ragdoll off the edge of the summit lookout", check:"tag", event:"ragdoll", tag:"lookout", reward:{color:"shirt_red"} },
   // Town (24)
-  { id:"town_rails", mode:"town", text:"Grind every handrail in town", check:"allTags", event:"grind", prefix:"townRail", count:4, reward:{stat:"balance"} },
-  { id:"town_combo25k", mode:"town", text:"Land a 25,000-point combo", check:"comboScore", value:25000, reward:{color:"board_neon"} },
-  { id:"town_benches", mode:"town", text:"Grind 5 plaza benches in one combo", check:"comboTagCount", prefix:"bench", value:5, reward:{stat:"balance"} },
-  { id:"town_manualplaza", mode:"town", text:"Manual across the whole plaza", check:"tag", event:"manualFull", tag:"plaza", reward:{stat:"balance"} },
-  { id:"town_dock", mode:"town", text:"Ollie onto the loading dock from the street", check:"tag", event:"gap", tag:"dockUp", reward:{stat:"ollie"} },
-  { id:"town_gate2road", mode:"town", text:"Skate from the park gate to the bottom of the road in one combo", check:"tag", event:"gap", tag:"gateToRoad", reward:{color:"board_stripes"} },
-  { id:"town_movingcar", mode:"town", text:"Land a trick on top of a moving car", check:"tag", event:"landOn", tag:"car", reward:{stat:"balance"} },
-  { id:"town_carroof", mode:"town", text:"Grind the roof of a moving car", check:"tag", event:"grind", tag:"carRoof", reward:{stat:"balance"} },
+  { id:"town_rails", mode:"town", text:"Grind all 4 town handrails (south terrace, school, loading dock, north stairs)", check:"allTags", event:"grind", prefix:"townRail", count:4, reward:{stat:"balance"} },
+  { id:"town_combo25k", mode:"town", text:"Land a 25,000-point combo in town", check:"comboScore", value:25000, reward:{color:"board_neon"} },
+  { id:"town_benches", mode:"town", text:"Grind 5 different benches around the fountain in one combo", check:"comboTagCount", prefix:"bench", value:5, reward:{stat:"balance"} },
+  { id:"town_manualplaza", mode:"town", text:"Manual 38 m in one go across the town plaza", check:"tag", event:"manualFull", tag:"plaza", reward:{stat:"balance"} },
+  { id:"town_dock", mode:"town", text:"Ollie up onto the loading dock from the street", check:"tag", event:"gap", tag:"dockUp", reward:{stat:"ollie"} },
+  { id:"town_gate2road", mode:"town", text:"In one combo, skate from the park gate east along Main Street to the far end (Open Play)", check:"tag", event:"gap", tag:"gateToRoad", reward:{color:"board_stripes"} },
+  { id:"town_movingcar", mode:"town", text:"Land a trick on the roof of a moving car", check:"tag", event:"landOn", tag:"car", reward:{stat:"balance"} },
+  { id:"town_carroof", mode:"town", text:"Grind the roof edge of a moving car", check:"tag", event:"grind", tag:"carRoof", reward:{stat:"balance"} },
   { id:"town_ollie_car", mode:"town", text:"Ollie over a moving car", check:"tag", event:"over", tag:"car", reward:{stat:"ollie"} },
-  { id:"town_bumper", mode:"town", text:"Hold onto a moving car's bumper for 100 m", check:"tag", event:"bumper100", tag:"car", reward:{stat:"speed"} },
-  { id:"town_bus", mode:"town", text:"Ride the bus roof all the way around the block", check:"tag", event:"busLoop", tag:"bus", reward:{color:"shirt_yellow"} },
-  { id:"town_pickup", mode:"town", text:"Ollie into the back of a pickup truck", check:"tag", event:"landOn", tag:"pickupBed", reward:{stat:"ollie"} },
-  { id:"town_hitped", mode:"town", text:"Hit a pedestrian (you both ragdoll)", check:"tag", event:"pedHit", tag:"ped", reward:{stat:"spin"} },
+  { id:"town_bumper", mode:"town", text:"Grab a moving car's back bumper (press Grab right behind it) and get towed 100 m", check:"tag", event:"bumper100", tag:"car", reward:{stat:"speed"} },
+  { id:"town_bus", mode:"town", text:"Ride the bus roof all the way around its loop", check:"tag", event:"busLoop", tag:"bus", reward:{color:"shirt_yellow"} },
+  { id:"town_pickup", mode:"town", text:"Ollie into the back of a moving pickup truck", check:"tag", event:"landOn", tag:"pickupBed", reward:{stat:"ollie"} },
+  { id:"town_hitped", mode:"town", text:"Crash into a pedestrian (you both ragdoll)", check:"tag", event:"pedHit", tag:"ped", reward:{stat:"spin"} },
   { id:"town_10peds", mode:"town", text:"Knock over 10 pedestrians in one session", check:"count", event:"pedHit", value:10, reward:{color:"shirt_black"} },
   { id:"town_kfped", mode:"town", text:"Kickflip over a pedestrian", check:"tag", event:"over", tag:"ped", trick:"kickflip", reward:{stat:"spin"} },
-  { id:"town_highfive", mode:"town", text:"High-five a pedestrian as you roll past", check:"tag", event:"highFive", tag:"ped", reward:{stat:"balance"} },
-  { id:"town_dog", mode:"town", text:"Stop and pet the dog by the fountain", check:"tag", event:"petDog", tag:"dog", reward:{color:"board_paw"} },
+  { id:"town_highfive", mode:"town", text:"High-five a pedestrian (press Grab as you roll right past one)", check:"tag", event:"highFive", tag:"ped", reward:{stat:"balance"} },
+  { id:"town_dog", mode:"town", text:"Stop right next to the dog by the fountain to pet it", check:"tag", event:"petDog", tag:"dog", reward:{color:"board_paw"} },
   { id:"town_hydrant", mode:"town", text:"Ollie over a fire hydrant", check:"tag", event:"over", tag:"hydrant", reward:{stat:"ollie"} },
   { id:"town_busstop", mode:"town", text:"Grind the bus-stop bench", check:"tag", event:"grind", tag:"busStop", reward:{stat:"balance"} },
-  { id:"town_trash", mode:"town", text:"Knock over 20 trash cans", check:"count", event:"trashHit", value:20, reward:{stat:"speed"} },
-  { id:"town_pigeons", mode:"town", text:"Scare all the pigeons off the plaza", check:"tag", event:"pigeonsGone", tag:"plaza", reward:{stat:"spin"} },
+  { id:"town_trash", mode:"town", text:"Knock over 20 trash cans in one session", check:"count", event:"trashHit", value:20, reward:{stat:"speed"} },
+  { id:"town_pigeons", mode:"town", text:"Scare every pigeon off the plaza", check:"tag", event:"pigeonsGone", tag:"plaza", reward:{stat:"spin"} },
   { id:"town_carwash", mode:"town", text:"Ride through the car wash", check:"tag", event:"zone", tag:"carWash", reward:{color:"shirt_blue"} },
-  { id:"town_fountain", mode:"town", text:"Jump into the fountain", check:"tag", event:"zone", tag:"fountain", reward:{stat:"ollie"} },
+  { id:"town_fountain", mode:"town", text:"Roll into the fountain", check:"tag", event:"zone", tag:"fountain", reward:{stat:"ollie"} },
   { id:"town_hedge", mode:"town", text:"Ragdoll into a hedge", check:"tag", event:"ragdoll", tag:"hedge", reward:{stat:"spin"} },
   // Any mode (9)
-  { id:"any_x10", mode:"any", text:"Hit a x10 multiplier", check:"mult", value:10, reward:{stat:"spin"} },
-  { id:"any_x20", mode:"any", text:"Hit a x20 multiplier", check:"mult", value:20, reward:{color:"board_rainbow"} },
-  { id:"any_360laser", mode:"any", text:"Land a 360 Flip and a Laser Flip in one combo", check:"comboHas", tricks:["360flip","laserflip"], reward:{stat:"spin"} },
-  { id:"any_christ2", mode:"any", text:"Land a Christ Air held for 2 seconds", check:"grabHold", trick:"christair", value:2, reward:{stat:"spin"} },
-  { id:"any_alltricks", mode:"any", text:"Land every trick in the trick book at least once", check:"allTricks", reward:{color:"board_gold"} },
+  { id:"any_x10", mode:"any", text:"Reach a x10 combo multiplier", check:"mult", value:10, reward:{stat:"spin"} },
+  { id:"any_x20", mode:"any", text:"Reach a x20 combo multiplier", check:"mult", value:20, reward:{color:"board_rainbow"} },
+  { id:"any_360laser", mode:"any", text:"Land a 360 Flip and a Laser Flip in the same combo", check:"comboHas", tricks:["360flip","laserflip"], reward:{stat:"spin"} },
+  { id:"any_christ2", mode:"any", text:"Hold a Christ Air for 2 seconds", check:"grabHold", trick:"christair", value:2, reward:{stat:"spin"} },
+  { id:"any_alltricks", mode:"any", text:"Land every trick in the trick book at least once (specials too)", check:"allTricks", reward:{color:"board_gold"} },
   { id:"any_special3", mode:"any", text:"Fill the special meter 3 times in one session", check:"count", event:"specialFull", value:3, reward:{stat:"balance"} },
   { id:"any_tapes", mode:"any", text:"Collect all 5 hidden tapes (2 in Park, 2 in Town, 1 on the road)", check:"tapes", value:5, reward:{color:"shirt_tape"} },
-  { id:"any_stairs", mode:"any", text:"Ragdoll down the whole stair set", check:"tag", event:"ragdoll", tag:"stairsFull", reward:{stat:"spin"} },
-  { id:"any_30m", mode:"any", text:"Ragdoll more than 30 m in one bail", check:"ragdollDist", value:30, reward:{color:"shirt_bandage"} },
+  { id:"any_stairs", mode:"any", text:"Ragdoll all the way down the park's stair set", check:"tag", event:"ragdoll", tag:"stairsFull", reward:{stat:"spin"} },
+  { id:"any_30m", mode:"any", text:"Ragdoll more than 20 m in one bail (try bailing off the Mega Ramp)", check:"ragdollDist", value:20, reward:{color:"shirt_bandage"} },
   // v6 park goals
   { id:"park_mega", mode:"park", text:"Clear the Mega Ramp gap", check:"tag", event:"gap", tag:"megaGap", reward:{color:"board_mega"} },
-  { id:"park_tower", mode:"park", text:"Launch-spring onto the Mega Ramp tower", check:"tag", event:"secret", tag:"megaTop", reward:{stat:"ollie"} },
-  { id:"park_downrail", mode:"park", text:"Grind the whole 54 m down-rail on the tiers", check:"tag", event:"railFull", tag:"megaDownRail", reward:{stat:"balance"} },
-  { id:"park_mctwist", mode:"any", text:"Land a McTwist", check:"comboHas", tricks:["mctwist"], reward:{stat:"spin"} },
-  { id:"park_hillrail", mode:"park", text:"Grind the whole hill-bomb rail", check:"tag", event:"railFull", tag:"hillRail", reward:{color:"shirt_green"} },
+  { id:"park_tower", mode:"park", text:"Use the launch spring to land on top of the Mega Ramp tower", check:"tag", event:"secret", tag:"megaTop", reward:{stat:"ollie"} },
+  { id:"park_downrail", mode:"park", text:"Grind the 54 m down-rail on the tiers from end to end", check:"tag", event:"railFull", tag:"megaDownRail", reward:{stat:"balance"} },
+  { id:"park_mctwist", mode:"any", text:"Land a McTwist (spin 540 while grabbing, out of a vert ramp)", check:"comboHas", tricks:["mctwist"], reward:{stat:"spin"} },
+  { id:"park_hillrail", mode:"park", text:"Grind the hill-bomb rail from end to end", check:"tag", event:"railFull", tag:"hillRail", reward:{color:"shirt_green"} },
   // closet goals (the hard ones)
-  { id:"park_250k", mode:"park", text:"Beat 250,000 points in one park run", check:"runScore", value:250000, reward:{color:"shirt_logo"} },
-  { id:"town_combo75k", mode:"town", text:"Land a 75,000-point combo", check:"comboScore", value:75000, reward:{color:"hat_black"} },
-  { id:"dh_135", mode:"downhill", text:"Reach the bottom in under 1:45", check:"dhTime", value:105, reward:{color:"hat_white"} },
-  { id:"any_christ3", mode:"any", text:"Hold a Christ Air for 3 seconds", check:"grabHold", trick:"christair", value:3, reward:{color:"hat_blue"} },
-  { id:"any_900", mode:"any", text:"Land a 900", check:"comboHas", tricks:["the900"], reward:{color:"shirt_flames"} },
-  { id:"any_rag60", mode:"any", text:"Ragdoll more than 60 m in one bail", check:"ragdollDist", value:60, reward:{color:"shirt_tiedye"} },
-  { id:"any_x30", mode:"any", text:"Hit a x30 multiplier", check:"mult", value:30, reward:{color:"shirt_jersey"} },
-  { id:"any_mc900", mode:"any", text:"Land a McTwist and a 900 in one combo", check:"comboHas", tricks:["mctwist","the900"], reward:{color:"tank_vert"} },
+  { id:"park_250k", mode:"park", text:"Score 250,000 points in one park run", check:"runScore", value:250000, reward:{color:"shirt_logo"} },
+  { id:"town_combo75k", mode:"town", text:"Land a 75,000-point combo in town", check:"comboScore", value:75000, reward:{color:"hat_black"} },
+  { id:"dh_135", mode:"downhill", text:"Downhill: reach the bottom in under 1:45 (you'll need the shortcuts)", check:"dhTime", value:105, reward:{color:"hat_white"} },
+  { id:"any_christ3", mode:"any", text:"Hold a Christ Air for 3 seconds (needs huge air: grab the moon power-up in the park, or use moon mode)", check:"grabHold", trick:"christair", value:3, reward:{color:"hat_blue"} },
+  { id:"any_900", mode:"any", text:"Land a 900 (two and a half spins in one air)", check:"comboHas", tricks:["the900"], reward:{color:"shirt_flames"} },
+  { id:"any_rag60", mode:"any", text:"Ragdoll more than 24 m in one bail (bail right off the Mega Ramp kicker)", check:"ragdollDist", value:24, reward:{color:"shirt_tiedye"} },
+  { id:"any_x30", mode:"any", text:"Reach a x30 combo multiplier", check:"mult", value:30, reward:{color:"shirt_jersey"} },
+  { id:"any_mc900", mode:"any", text:"Land a McTwist and a 900 in the same combo", check:"comboHas", tricks:["mctwist","the900"], reward:{color:"tank_vert"} },
   { id:"any_combo150k", mode:"any", text:"Land a 150,000-point combo", check:"comboScore", value:150000, reward:{color:"shirt_gurt"} },
   { id:"any_goals40", mode:"any", text:"Complete 40 goals", check:"goalCount", value:40, reward:{color:"shirt_bobr"} },
   { id:"any_allgoals", mode:"any", text:"Complete every other goal", check:"goalCount", value:-1, reward:{color:"shirt_chb"} },
@@ -4112,7 +4112,7 @@ const COLORS = {
   board_stripes:{ name:"Stripe deck", board:0xf4f4f4 }, board_paw:{ name:"Paw deck", board:0xd59ae8 },
   board_rainbow:{ name:"Rainbow deck", board:0xff66cc },
   board_mega:{ name:"Mega deck", board:0x8a2be2 }, shirt_green:{ name:"Green tee", shirt:0x3fa45b },
-  board_icecream:{ name:"Ice-cream sandwich deck", board:0x5a3a22 }, board_duck:{ name:"Rubber duck deck", board:0xffe14a },
+  board_hype:{ name:"Hype deck", board:0xff5fd2 }, board_icecream:{ name:"Ice-cream sandwich deck", board:0x5a3a22 }, board_duck:{ name:"Rubber duck deck", board:0xffe14a },
   board_starfish:{ name:"Starfish deck", board:0xff8fc4 }, board_boing:{ name:"Boing deck", board:0x7dff6a }, board_graffiti:{ name:"Graffiti deck", board:0xe23cff },
   shirt_default:{ name:"Red tee", shirt:0xd9483b },
   shirt_teal:{ name:"Teal tee", shirt:0x1fb5a8 }, shirt_purple:{ name:"Purple tee", shirt:0x8a4fd8 },
@@ -4156,12 +4156,12 @@ const EXTRA_REWARDS = { town_rails:"shirt_checker", dh_clean:"shirt_star", town_
 // what each easter egg gives you (unlock messages and hints just say ???)
 const EGG_ITEMS = { moon:["shirt_moon"], starfish:["board_starfish"], pigeonKing:["hat_pigeon"], statue:["shirt_marble"], iceCream:["board_icecream"], ducks:["board_duck"],
   ufo:["shirt_ufo"], night:["hat_midnight"], bouncy:["board_boing"], ghost:["shirt_ghost"], credits:["hat_credits"], gnome:["tank_gnome", "hat_gnome"],
-  cat:["shirt_cat"], arcade:["shirt_8bit"], graffiti:["board_graffiti"], backyard:["hat_backyard"] };
+  cat:["shirt_cat"], arcade:["shirt_8bit"], graffiti:["board_graffiti"], backyard:["hat_backyard"], lotCrew:["board_hype"] };
 const EGG_INFO = [
   ["moon", "Moon mode", "On the title screen: Up Up Down Down Left Right Left Right. Low gravity, huge pops, rooftop edges grindable"],
   ["starfish", "The Starfish", "While ragdolling: Left Right Left Right, then Grab"],
   ["pigeonKing", "Pigeon King", "Grind the ledge under the pigeons on the wire 3 times"],
-  ["statue", "Inspired statue", "Grind the statue base 10 times"],
+  ["statue", "Inspired statue", "Grind the statue base 10 times. The statue jumps down and skates along with you, doing tricks"],
   ["iceCream", "Ice-cream truck", "Grind the roof of the ice-cream truck"],
   ["ducks", "Rubber ducks", "Collect all 5 rubber ducks"],
   ["ufo", "UFO", "Stand still at the summit telescope for 10 s, then ollie into the beam. It takes you to the alien skate room; roll out the glowing door"],
@@ -4174,6 +4174,7 @@ const EGG_INFO = [
   ["arcade", "Arcade", "Stop at the arcade door and press Grab to knock (8-bit mode)"],
   ["graffiti", "Graffiti", "Grind the graffiti ledge in the alley"],
   ["backyard", "Backyard", "Find the secret backyard mini ramp"],
+  ["lotCrew", "Hype crew", "Land a trick right in front of the crew hanging out in the lot at the bottom of the downhill"],
 ];
 const EGG_REWARDS = Object.fromEntries(Object.values(EGG_ITEMS).flat().map(k => [k, "???"]));
 
@@ -4194,7 +4195,7 @@ const Bus = {
 };
 
 // ---------- saves (Spec 2.7) ----------
-const SAVE_KEY = 'skatepark3d_save';
+const SAVE_KEY = 'bored.skatepark3d.save';
 function defaultSave() {
   return { version: 1, goalsDone: [], tricksLanded: [], stats: { speed: 0, ollie: 0, balance: 0, spin: 0 },
     unlocks: FREE_UNLOCKS.slice(), equip: { board: "board_default", shirt: "shirt_default", hat: "hat_red", skin: "skin_2" },
@@ -4242,7 +4243,7 @@ function detectDevice() {
   const small = Math.min(screen.width, screen.height) < 900;
   return (coarse && touch && (noHover || small)) ? 'phone' : 'pc';
 }
-let DEVICE = (() => { try { return localStorage.getItem('forceDevice') || SAVE.settings.device || detectDevice(); } catch (e) { return detectDevice(); } })();
+let DEVICE = (() => { try { return localStorage.getItem('bored.skatepark3d.forceDevice') || SAVE.settings.device || detectDevice(); } catch (e) { return detectDevice(); } })();
 if (DEVICE !== 'phone' && DEVICE !== 'pc') DEVICE = detectDevice();
 const IS_DEBUG = /[?&]debug/.test(location.search);
 
@@ -4306,11 +4307,16 @@ const ComboBuffer = {
 
 // ---------- input/keyboard.js ----------
 const DEFAULT_BINDINGS = {
-  left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"], up: ["KeyW", "ArrowUp"], down: ["KeyS", "ArrowDown"],
+  left: ["KeyA"], right: ["KeyD"], up: ["KeyW"], down: ["KeyS"],
   jump: ["Space"], flip: ["KeyJ"], grab: ["KeyK"], grind: ["KeyL"], pause: ["Escape", "KeyP"],
 };
 const BIND_LABELS = { left: "Left / steer", right: "Right / steer", up: "Up / push", down: "Down / brake", jump: "Crouch + ollie", flip: "Flip", grab: "Grab", grind: "Grind", pause: "Pause" };
-function getBindings() { return Object.assign({}, DEFAULT_BINDINGS, SAVE.settings.bindings || {}); }
+function getBindings() {
+  const b = Object.assign({}, DEFAULT_BINDINGS, SAVE.settings.bindings || {});
+  // the arrow keys now swing the camera, so they never drive the skater
+  for (const k of Object.keys(b)) b[k] = b[k].filter(c => !c.startsWith('Arrow'));
+  return b;
+}
 let BINDINGS = getBindings();
 let rebindCallback = null;
 const keysDown = new Set();
@@ -4330,7 +4336,7 @@ window.addEventListener('keydown', e => {
   if (rebindCallback) { e.preventDefault(); rebindCallback(e.code); return; }
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
   const a = actionForCode(e.code);
-  if (a) e.preventDefault();
+  if (a || e.code.startsWith('Arrow')) e.preventDefault();
   noteInputKind('key');
   if (e.repeat) return;
   keysDown.add(e.code);
@@ -4685,7 +4691,7 @@ function boxSurface(cx, cz, w, d, top, yaw = 0, opts = {}) {
   return profileSurface([[-d / 2, top], [d / 2, top]], w, cx, cz, yaw, Object.assign({ kind: 'box' }, opts));
 }
 function fnSurface(minX, maxX, minZ, maxZ, h, opts = {}) {
-  return World.add({ kind: opts.kind || 'fn', tag: opts.tag || null, surface: opts.surface || 'concrete', minX, maxX, minZ, maxZ, h, base: opts.base || (() => -1000) });
+  return World.add({ kind: opts.kind || 'fn', tag: opts.tag || null, surface: opts.surface || 'concrete', minX, maxX, minZ, maxZ, h, grad: opts.grad, base: opts.base || (() => -1000) });
 }
 // quarter-pipe profile: circle radius R up to maxDeg, then deck
 function qpProfile(H, deck = 1.5, maxDeg = 82, n = 14) {
@@ -6000,6 +6006,7 @@ function applyCosmetics() {
 }
 
 function resetSkater(p, yaw) {
+  if (typeof Puff !== 'undefined') { Puff.last = null; Puff.offT = 0; }   // a respawn/teleport starts a fresh track record
   Skater.pos.copy(p); Skater.prev.copy(p); Skater.yaw = yaw; Skater.speed = 0; Skater.vel.set(0, 0, 0);
   Skater.state = 'rolling'; Skater.air = null; Skater.grind = null; Skater.manual = null; Skater.platform = null; Skater.bumper = null;
   Skater.crouching = false; Skater.crouchT = 0; Skater.grindBuffer = 0; Skater.normal.set(0, 1, 0); Skater.flipVis = { x: 0, y: 0, z: 0 };
@@ -6348,6 +6355,7 @@ function tryGrind(fromGround) {
   if (r.boost) { Popup.show('BOOSTER RAIL', '#39e0ff'); Audio2.boost(); }
   Bus.emit('grind', { tag: r.tag, rail: r });
   if (r.owner) Bus.emit('grind', { tag: r.owner.tag === 'bus' ? 'busRoof' : 'carRoof', moving: r.owner.moving });
+  if (r.owner && r.owner.moving) Popup.show('MOVING CAR GRIND x3', '#ffd54a');
   return true;
 }
 function updateGrind(dt) {
@@ -6363,7 +6371,9 @@ function updateGrind(dt) {
   const ds = G.speed * dt * G.dir;
   G.s += ds; G.dist += Math.abs(ds);
   G.minS = Math.min(G.minS, G.s); G.maxS = Math.max(G.maxS, G.s);
-  Score.continuous(G.entry, G.trick.perMeter * Math.abs(ds) * (r.boost ? 1.5 : 1));
+  // car grinds pay extra: x3 on a moving car or bus, x1.5 on a parked one
+  const carMul = r.owner ? (r.owner.moving ? 3 : 1.5) : r.tag === 'parkedCar' ? 1.5 : 1;
+  Score.continuous(G.entry, G.trick.perMeter * Math.abs(ds) * (r.boost ? 1.5 : 1) * carMul);
   // balance meter drifts; player tilts it back
   const drift = T.balanceDrift * (1 - 0.06 * stat('balance')) * (1 + G.t * 0.12);
   G.bvel += (Math.random() - 0.5) * drift * 3 * dt + G.balance * drift * 0.9 * dt;
@@ -6669,7 +6679,12 @@ class RagdollSim {
       const gr = World.ground(p.x, p.z, p.y + 0.35);
       if (gr.s && p.y < gr.h + r) {
         const vy = p.y - o.y; p.y = gr.h + r;
-        if (friction) { o.y = p.y + vy * 0.3; const vx = p.x - o.x, vz = p.z - o.z; o.x = p.x - vx * 0.86; o.z = p.z - vz * 0.86; }
+        if (friction) {
+          // on steep hillsides a body keeps tumbling downhill instead of sticking
+          const n = World.normal(gr.s, p.x, p.z, this._n || (this._n = new THREE.Vector3())), keep = n.y < 0.93 ? 0.965 : 0.86;
+          o.y = p.y + vy * 0.3; const vx = p.x - o.x, vz = p.z - o.z; o.x = p.x - vx * keep; o.z = p.z - vz * keep;
+          if (n.y < 0.93) { const pull = -gravityNow() * 0.012 * 0.6; o.x -= n.x * pull; o.z -= n.z * pull; }
+        }
         if (gr.s.tag) this.tags.add(gr.s.tag);
       }
     }
@@ -6688,7 +6703,7 @@ const Ragdoll = new RagdollSim();
 
 // ---------------- chase camera ----------------
 const CamRig = {
-  cam: null, pos: V3(0, 3, -5), look: V3(), yaw: 0, fov: 68, back: 4, up: 1.6, sideSwing: 0,
+  cam: null, pos: V3(0, 3, -5), look: V3(), yaw: 0, fov: 68, back: 4, up: 1.6, sideSwing: 0, offYaw: 0, offPitch: 0, idleT: 99,
   forwardH() { return V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); },
   snap() { const S = Skater; this.yaw = S.yaw; this.pos.copy(S.pos).add(V3(-Math.sin(S.yaw) * 4, 1.6, -Math.cos(S.yaw) * 4)); this.look.copy(S.pos).add(V3(Math.sin(S.yaw) * 1.5, 1.0, Math.cos(S.yaw) * 1.5)); if (this.cam) { this.cam.position.copy(this.pos); this.cam.lookAt(this.look); } },
   update(dt, alpha) {
@@ -6722,8 +6737,22 @@ const CamRig = {
       const vert = S.state === 'air' && S.air.lip;
       if (vert) { back += 2.2; up += 1.4; }
       this.sideSwing = lerp(this.sideSwing, S.state === 'grind' ? 0.45 : 0, dt * 3);
-      const yaw = this.yaw + this.sideSwing;
+      // free look: the arrow keys swing the camera round your head (up to see the sky); 5 s after you let go it eases back
+      const kL = keysDown.has('ArrowLeft'), kR = keysDown.has('ArrowRight'), kU = keysDown.has('ArrowUp'), kD = keysDown.has('ArrowDown');
+      if (kL || kR || kU || kD) { this.offYaw = wrapAngle(this.offYaw + ((kL ? 1 : 0) - (kR ? 1 : 0)) * dt * 2.4); this.offPitch = clamp(this.offPitch + ((kU ? 1 : 0) - (kD ? 1 : 0)) * dt * 1.5, -0.55, 1.3); this.idleT = 0; }
+      else { this.idleT += dt; if (this.idleT > 5) { const k = Math.exp(-dt * 2.5); this.offYaw *= k; this.offPitch *= k; } }
+      const free = Math.abs(this.offYaw) > 0.01 || Math.abs(this.offPitch) > 0.01;
+      const yaw = this.yaw + this.sideSwing + this.offYaw;
       const want = V3(sp.x - Math.sin(yaw) * back, sp.y + up, sp.z - Math.cos(yaw) * back);
+      let freeLook = null;
+      if (free) {
+        // the camera stays above your head (so you never block the view) and just tilts to look up or down
+        const pUp = Math.max(0, this.offPitch), R = Math.hypot(back, up - 1.3) * (1 + pUp * 0.25);
+        const e = Math.max(0.12, Math.atan2(up - 1.3, back) - Math.min(0, this.offPitch) * 0.8 - pUp * 0.35), hx = sp.x, hy = sp.y + 1.3, hz = sp.z;
+        want.set(hx - Math.sin(yaw) * Math.cos(e) * R, hy + Math.sin(e) * R, hz - Math.cos(yaw) * Math.cos(e) * R);
+        const lp = -Math.atan2(up - 1.3, back) * 0.6 + this.offPitch;   // where the view points: level-ish by default, up into the sky as you hold Up
+        freeLook = V3(hx + Math.sin(yaw) * Math.cos(lp) * 8, hy + Math.sin(lp) * 8, hz + Math.cos(yaw) * Math.cos(lp) * 8);
+      }
       if (vert) want.y = Math.max(want.y, S.air.takeoff.y + up);
       // keep the camera out of the ground and in front of walls: march from the skater's head outwards
       const head = V3(sp.x, sp.y + 1.3, sp.z), dir = V3().subVectors(want, head), dist = dir.length(); dir.divideScalar(dist || 1);
@@ -6733,7 +6762,7 @@ const CamRig = {
       const g = World.ground(want.x, want.z, want.y + 2);
       if (g.s && want.y < g.h + 0.6) want.y = g.h + 0.6;
       this.pos.lerp(want, ok < dist ? 0.5 : 1 - Math.exp(-dt * (S.state === 'air' ? 5 : 9)));
-      const lookAt = V3(sp.x + Math.sin(this.yaw) * 1.5, sp.y + (vert ? 1.6 : 1.0), sp.z + Math.cos(this.yaw) * 1.5);
+      const lookAt = freeLook || V3(sp.x + Math.sin(this.yaw) * 1.5, sp.y + (vert ? 1.6 : 1.0), sp.z + Math.cos(this.yaw) * 1.5);
       this.look.lerp(lookAt, 1 - Math.exp(-dt * 14));
       this.fov = lerp(this.fov, fov + clamp(Math.abs(S.speed) - 8, 0, 8) * 0.6, dt * 2);
     }
@@ -6999,9 +7028,13 @@ function buildTown(scene) {
   const statue = new THREE.Group(); statue.position.set(6, 0.8, 64);
   const sm = new THREE.MeshLambertMaterial({ color: 0x7a8a6e, flatShading: true });
   const sb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.06, 0.9), sm); sb.position.y = 0.1; statue.add(sb);
-  const sbody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.3), sm); sbody.position.y = 1.0; statue.add(sbody);
-  const shead = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), sm); shead.position.y = 1.8; statue.add(shead);
-  scene.add(statue); TownProps.statue = { group: statue, board: sb, flipT: -1, grinds: 0, active: false, timer: 0 };
+  const rider = new THREE.Group(); statue.add(rider);
+  const part = (w, h, d, x, y, z, rz = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sm); m.position.set(x, y, z); m.rotation.z = rz; m.castShadow = true; rider.add(m); return m; };
+  part(0.12, 0.7, 0.12, 0, 0.5, 0.2); part(0.12, 0.7, 0.12, 0, 0.5, -0.2);          // legs, feet over the bolts
+  part(0.24, 0.6, 0.4, 0, 1.15, 0);                                                    // torso (shoulders along the board)
+  part(0.09, 0.55, 0.09, 0, 1.15, 0.3, 0.5); part(0.09, 0.55, 0.09, 0, 1.15, -0.3, -0.5);   // arms out for balance
+  part(0.26, 0.28, 0.26, 0, 1.62, 0);                                                  // head
+  scene.add(statue); TownProps.statue = { group: statue, board: sb, rider, flipT: -1, grinds: 0, active: false, timer: 0, home: statue.position.clone() };
   // overhead wire with pigeons above a long ledge
   ledge(mb, 10, 97, 12, 0.6, 0.5, 0, 0x9aa0a6, 'wireLedge');
   mb.use('metal'); solidBox(mb, 3.5, 97.8, 0.25, 0.25, 5, 0, 0x5a4a3a, { tag: 'pole' }); solidBox(mb, 16.5, 97.8, 0.25, 0.25, 5, 0, 0x5a4a3a, { tag: 'pole' }); mb.use('smooth');
@@ -7371,6 +7404,8 @@ const AlleyEggs = {
     const gm = new MeshBuilder(); gm.use('paint');
     gm.cone(0, 0.42, 0, 0.13, 0.42, 6, 0xd9302b); gm.box(0, 0.12, 0, 0.26, 0.3, 0.22, 0, 0x2f6bd9); gm.box(0, 0.38, 0.09, 0.16, 0.09, 0.08, 0, 0xf4e0c8); gm.box(0, 0.26, 0.1, 0.2, 0.14, 0.06, 0, 0xffffff);
     const ggeo = gm.build().geometry;
+    // never leave a gnome inside a house: slide it to the nearest open patch of ground
+    for (const p of TownEggs.gnomes) if (World.inside(p.x, p.z, 0.4)) { let done = false; for (let d = 1; d < 12 && !done; d += 0.5) for (let k = 0; k < 12 && !done; k++) { const a = k / 12 * TAU, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (!World.inside(x, z, 0.4) && !World.inside(x, z, 1.2)) { p.x = x; p.z = z; done = true; } } }
     TownEggs.gnomes.forEach((p, i) => { const id = 'gnome_' + i; const m = new THREE.Mesh(ggeo, LEVEL_MAT); m.position.copy(p); m.scale.setScalar(1.6); m.castShadow = true; scene.add(m); Collectibles.push({ kind: 'gnome', id, pos: p.clone().setY(0.4), r: 1.0, mesh: m, taken: (SAVE.gnomes || []).includes(id) }); if ((SAVE.gnomes || []).includes(id)) m.visible = false; });
     // cat
     const cm = new MeshBuilder(); cm.use('paint');
@@ -7446,6 +7481,9 @@ const Fill = {
     mb.use('glass'); mb.box(x - Math.sin(yaw) * 0.25, 1.2, z - Math.cos(yaw) * 0.25, 1.6, 0.6, 2.2, yaw, 0x9fb7c8);
     mb.use('tire'); const f = frameOf(x, z, yaw); for (const [u, v] of [[1.35, 0.8], [1.35, -0.8], [-1.35, 0.8], [-1.35, -0.8]]) { const p = toWorld(f, u, v); mb.box(p.x, 0, p.z, 0.25, 0.6, 0.6, yaw, 0x222222); }
     boxSurface(x, z, 1.6, 2.2, 1.8, yaw, { tag: 'car' });
+    // grindable: both roof edges and both sides of the hood/trunk line
+    for (const v of [-0.78, 0.78]) { const a = toWorld(f, -1.3, v), b2 = toWorld(f, 0.8, v); World.addRail([V3(a.x, 1.82, a.z), V3(b2.x, 1.82, b2.z)], { tag: 'parkedCar', surface: 'metal' });
+      const c = toWorld(f, -2.05, v), d = toWorld(f, 2.05, v); World.addRail([V3(c.x, 1.22, c.z), V3(d.x, 1.22, d.z)], { tag: 'parkedCar', surface: 'metal' }); }
     return true;
   },
   foodTruck(mb, x, z, yaw) {
@@ -7547,9 +7585,9 @@ const DH = { samples: [], grid: new Map(), cell: 10, L: 0, H0: 140, halfW: 5, ch
 function buildRoadPath() {
   const pts = []; const step = 2;
   // legs sweep side to side; the sweep depends only on z so neighbouring legs stay parallel
-  const sweep = (z, amp) => { const u = clamp((z - 36) / 186, 0, 1); return amp * Math.sin(Math.PI * u) ** 2 * Math.sin(TAU * 2 * u); };
-  const leg = (x, z0, z1, amp) => { const L = Math.abs(z1 - z0), n = Math.round(L / step), i0 = pts.length;
-    for (let i = 0; i < n; i++) { const z = z0 + (z1 - z0) * i / n; pts.push([x + sweep(z, amp), z]); }
+  const sweep = (z, amp, zA = 36, zB = 222) => { const u = clamp((z - zA) / (zB - zA), 0, 1); return amp * Math.sin(Math.PI * u) ** 2 * Math.sin(TAU * 2 * u); };
+  const leg = (x, z0, z1, amp, zA = 36, zB = 222) => { const L = Math.abs(z1 - z0), n = Math.round(L / step), i0 = pts.length;
+    for (let i = 0; i < n; i++) { const z = z0 + (z1 - z0) * i / n; pts.push([x + sweep(z, amp, zA, zB), z]); }
     DH.legs.push({ x, z0, z1, i0, i1: pts.length - 1 }); };
   const arc = (cx, cz, r, a0, a1) => { const n = Math.round(Math.abs(a1 - a0) * r / step); for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } };
   DH.hairpins = [];
@@ -7561,7 +7599,7 @@ function buildRoadPath() {
   leg(324, 36, 222, 10); pin(300, 222, 0, Math.PI);
   leg(276, 222, 36, 10); pin(252, 36, 0, -Math.PI);
   leg(228, 36, 222, 10); pin(204, 222, 0, Math.PI);
-  leg(180, 222, 64, 10); arc(155, 64, 25, 0, -Math.PI / 2);
+  leg(180, 222, 64, 10, 64, 222); arc(155, 64, 25, 0, -Math.PI / 2);   // its sweep ends straight so the last bend joins smoothly
   { const n = Math.round((155 - 112) / step); for (let i = 0; i < n; i++) pts.push([155 - (155 - 112) * i / n, 39]); } pts.push([112, 39]);
   let s = 0; const out = [];
   for (let i = 0; i < pts.length; i++) { if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); out.push({ x: pts[i][0], z: pts[i][1], s }); }
@@ -7608,10 +7646,9 @@ function terrainH(x, z) {
   if (x < 122) h = 0;
   return h;
 }
-function culvertDip(s) {
-  for (const c of DH.culverts) { const u = s - c.s; if (u > -4.5 && u < 4.5) { const k = Math.abs(u) < 2.5 ? 1 : 1 - (Math.abs(u) - 2.5) / 2; return c.depth * k; } }
-  return 0;
-}
+// the road no longer dips at the culverts (the dip read as a hole and let the hillside show through);
+// a culvert gap is now a storm-drain grate across a flat road that you clear off the kicker
+function culvertDip(s) { return 0; }
 function downhillH(x, z) {
   if (x < 118) return null;
   if (inRect({ x, z }, DH.lookout)) return DH.lookout.h;
@@ -7623,8 +7660,10 @@ function downhillH(x, z) {
   let roadH = null, blendK = 0;
   if (r) {
     const h = roadBaseH(r.s) - culvertDip(r.s);
-    if (r.d <= DH.halfW) return h;
-    if (r.d < DH.halfW + 6) { roadH = roadBaseH(r.s); blendK = 1 - (r.d - DH.halfW) / 6; }
+    // a flat shoulder 1.8 m past the road edge: the hillside can never poke up through the asphalt,
+    // and the guardrails on the bends stand on level ground instead of inside the slope
+    if (r.d <= DH.halfW + 1.8) return h;
+    if (r.d < DH.halfW + 7) { roadH = roadBaseH(r.s); blendK = 1 - (r.d - DH.halfW - 1.8) / 5.2; }
   }
   for (const sc of DH.shortcuts) {
     const ex = sc.b.x - sc.a.x, ez = sc.b.z - sc.a.z, L2 = ex * ex + ez * ez;
@@ -7661,7 +7700,8 @@ function onStrip(x, z) {
 }
 function downhillCollH(x, z) {
   if (x < 118) return null;
-  const s = onStrip(x, z); if (s !== null) return s;
+  // the road is part of the same continuous triangle grid as the hillside (its vertices sit exactly on the road),
+  // so height never steps between road segments: no twitching on the way down
   return gridH(x, z);
 }
 // a standing figure built from boxes (used for the guys hanging out at the bottom lot)
@@ -7693,7 +7733,11 @@ function buildDownhill(scene) {
   short(2, 3, 196, 5, 'pipeline');
   short(4, 5, 120, 6, 'ditch', { channel: 0.9 });
   buildDownhillGrid();
-  fnSurface(118, 494, -4, 258, downhillCollH, { tag: 'downhill' });
+  fnSurface(118, 494, -4, 258, downhillCollH, { tag: 'downhill', grad: (x, z) => {
+    // on the road the slope is known exactly: use it so the board doesn't wobble between terrain triangles
+    const r = nearestRoad(x, z, DH.halfW + 0.5); if (!r || r.d > DH.halfW) return null;
+    const ds = 0.25, dh = ((roadBaseH(r.s + ds) - culvertDip(r.s + ds)) - (roadBaseH(r.s - ds) - culvertDip(r.s - ds))) / (2 * ds);
+    return [dh * r.tx, dh * r.tz]; } });
   World.addZone({ minX: DH.lookout.minX, maxX: DH.lookout.maxX, minZ: DH.lookout.minZ, maxZ: DH.lookout.maxZ, minY: DH.lookout.h - 2, tag: 'lookout' });
   for (const sc of DH.shortcuts) if (sc.tag !== 'pipeline') { const cx = (sc.a.x + sc.b.x) / 2, cz = (sc.a.z + sc.b.z) / 2, hw = Math.abs(sc.b.x - sc.a.x) / 2 - 8; World.addZone({ minX: cx - hw, maxX: cx + hw, minZ: cz - sc.w, maxZ: cz + sc.w, tag: sc.tag, secret: true }); }
   const onShort = (x, z, pad = 0) => DH.shortcuts.find(sc => { const ex = sc.b.x - sc.a.x, ez = sc.b.z - sc.a.z, L2 = ex * ex + ez * ez, t = ((x - sc.a.x) * ex + (z - sc.a.z) * ez) / L2; if (t < -0.05 || t > 1.05) return false; return Math.hypot(x - (sc.a.x + ex * t), z - (sc.a.z + ez * t)) < sc.w / 2 + pad; });
@@ -7706,9 +7750,10 @@ function buildDownhill(scene) {
   const deco = new MeshBuilder();
   // road ribbon
   for (let i = 0; i < S.length - 1; i++) {
+    if (S[i].x < 116 && S[i].z < 60) break;    // overlaps the end of the town street a little, so there is no gap
     const p = S[i], q = S[i + 1]; const ex = q.x - p.x, ez = q.z - p.z, Lq = Math.hypot(ex, ez); const nx = -ez / Lq, nz = ex / Lq;
     const n2 = i < S.length - 2 ? (() => { const r = S[i + 2]; const fx = r.x - q.x, fz = r.z - q.z, LL = Math.hypot(fx, fz); return [-fz / LL, fx / LL]; })() : [nx, nz];
-    const hp = roadBaseH(p.s) - culvertDip(p.s) + 0.04, hq = roadBaseH(q.s) - culvertDip(q.s) + 0.04;
+    const hp = roadBaseH(p.s) - culvertDip(p.s) + 0.06, hq = roadBaseH(q.s) - culvertDip(q.s) + 0.06;
     const H = DH.halfW, vp = p.s / 10, vq = q.s / 10;
     mb.quad([p.x + nx * H, hp, p.z + nz * H], [q.x + n2[0] * H, hq, q.z + n2[1] * H], [q.x - n2[0] * H, hq, q.z - n2[1] * H], [p.x - nx * H, hp, p.z - nz * H], 0xffffff, [[1, vp], [1, vq], [0, vq], [0, vp]]);
   }
@@ -7727,18 +7772,31 @@ function buildDownhill(scene) {
     for (const sd of [-1, 1]) { mb.box(cp.x + nx * 5.6 * sd, cp.h - 1, cp.z + nz * 5.6 * sd, 0.5, 5.5, 0.5, 0, PAL.yellow); boxSurface(cp.x + nx * 5.6 * sd, cp.z + nz * 5.6 * sd, 0.5, 0.5, 5.5, 0, { tag: 'post', base: cp.h - 1 }); }
     mb.tube([V3(cp.x - nx * 5.6, cp.h + 4.5, cp.z - nz * 5.6), V3(cp.x + nx * 5.6, cp.h + 4.5, cp.z + nz * 5.6)], 0.3, 4, PAL.yellow);
   }
-  // hairpin barriers: low grindable rails on the outside of each hairpin
-  for (const [cx, cz, a0, a1] of DH.hairpins) {
-    const pts = []; for (let i = 0; i <= 24; i++) { const a = a0 + (a1 - a0) * i / 24, r = 28 + DH.halfW + 0.6; const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; const nr = nearestRoad(x, z, 8); pts.push(V3(x, (nr ? roadBaseH(nr.s) : 0) + 0.55, z)); }
-    rail(mb, pts, 'hairpinBarrier', { postStep: 3, color: 0xd9d9d9, radius: 0.08 });
-  }
-  // long guardrail along the uphill (east) side of leg 3: grindable, with a solid wall under it
-  { const grPts = [], s0 = legS(2, 0.18), s1 = legS(2, 0.82);
-    for (let s = s0; s <= s1; s += 4) { const F = frameAt(s); let nx = F.nx, nz = F.nz; if (nx < 0) { nx = -nx; nz = -nz; } grPts.push(V3(F.x + nx * (DH.halfW + 0.4), roadBaseH(s) + 0.72, F.z + nz * (DH.halfW + 0.4))); }
-    rail(mb, grPts, 'guardrail', { postStep: 4, color: 0xd9d9d9, radius: 0.1 });
-    mb.use('metal'); for (let i = 0; i < grPts.length - 1; i++) { const a = grPts[i], b = grPts[i + 1];
-      mb.quad([a.x, a.y - 0.72, a.z], [a.x, a.y, a.z], [b.x, b.y, b.z], [b.x, b.y - 0.72, b.z], 0xc9ced4); mb.quad([b.x, b.y - 0.72, b.z], [b.x, b.y, b.z], [a.x, a.y, a.z], [a.x, a.y - 0.72, a.z], 0xaeb4ba);
-      boxSurface((a.x + b.x) / 2, (a.z + b.z) / 2, 0.3, Math.hypot(b.x - a.x, b.z - a.z) + 0.05, Math.max(a.y, b.y) - (Math.min(a.y, b.y) - 1.7), Math.atan2(b.x - a.x, b.z - a.z), { tag: 'guardrailWall', base: Math.min(a.y, b.y) - 1.7 }); } }
+  // guardrails: grindable steel rails with a solid barrier under them, on many stretches of the course
+  const guard = (li, f0, f1, side, tag = 'guardrail') => {
+    const pts = [], s0 = legS(li, f0), s1 = legS(li, f1);
+    const flush = () => { if (pts.length >= 3) { rail(mb, pts.slice(), tag, { postStep: 4, color: 0xd9d9d9, radius: 0.1 });
+      mb.use('metal'); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1];
+        mb.quad([a.x, a.y - 0.72, a.z], [a.x, a.y, a.z], [b.x, b.y, b.z], [b.x, b.y - 0.72, b.z], 0xc9ced4); mb.quad([b.x, b.y - 0.72, b.z], [b.x, b.y, b.z], [a.x, a.y, a.z], [a.x, a.y - 0.72, a.z], 0xaeb4ba);
+        boxSurface((a.x + b.x) / 2, (a.z + b.z) / 2, 0.3, Math.hypot(b.x - a.x, b.z - a.z) + 0.05, Math.max(a.y, b.y) - (Math.min(a.y, b.y) - 1.7), Math.atan2(b.x - a.x, b.z - a.z), { tag: 'guardrailWall', base: Math.min(a.y, b.y) - 1.7 }); } }
+      pts.length = 0; };
+    for (let s = s0; s <= s1; s += 4) {
+      const F = frameAt(s); let nx = F.nx, nz = F.nz; if ((side === 'east') !== (nx > 0)) { nx = -nx; nz = -nz; }
+      const x = F.x + nx * (DH.halfW + 0.4), z = F.z + nz * (DH.halfW + 0.4);
+      const blocked = onShort(x + nx * 2, z + nz * 2, 3) || DH.checkpoints.some(c => Math.abs(c.s - s) < 4) || DH.culverts.some(c => Math.abs(c.s - s) < 12);
+      if (blocked) { flush(); continue; }
+      pts.push(V3(x, roadBaseH(s) + 0.72, z));
+    }
+    flush();
+  };
+  // guardrails go on the turns: a full steel guardrail round the outside of every hairpin and the last big bend
+  const turnGuard = (cx, cz, r, a0, a1) => { const pts = []; const n = Math.max(8, Math.round(Math.abs(a1 - a0) * r / 3));
+    const flush = () => { if (pts.length >= 3) rail(mb, pts.slice(), 'guardrail', { postStep: 3, color: 0xc9ced4, radius: 0.09 }); pts.length = 0; };
+    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, nr = nearestRoad(x, z, r), rh = nr ? roadBaseH(nr.s) - culvertDip(nr.s) : 0;
+      const g = downhillH(x, z); if (g === null || Math.abs(g - rh) > 0.25) { flush(); continue; } pts.push(V3(x, rh + 0.75, z)); }
+    flush(); };
+  for (const [cx, cz, a0, a1] of DH.hairpins) turnGuard(cx, cz, 24 + DH.halfW + 0.45, a0, a1);
+  turnGuard(155, 64, 25 + DH.halfW + 0.45, 0.05, -Math.PI / 2 + 0.25);
   // ---- obstacles on the road ----
   DH.obstacles = [];
   const kicker = (s, lat, k = 0.8, len = 6) => { const F = frameAt(s), x = F.x + F.nx * lat, z = F.z + F.nz * lat, prof = qpProfile(k, 0.2, 30, len);
@@ -7777,14 +7835,20 @@ function buildDownhill(scene) {
   // leg 7: the long run home — a short chicane up top, then open road for top speed
   [0.12, 0.18].forEach((f, i) => jersey(legS(6, f), i ? -2.4 : 2.4));
   DH.obstacles.push({ s: legS(4, 0.55), lat: 3.0, r: 1.1, len: 2.5 });
-  { const F = frameAt(legS(4, 0.55)), x = F.x + F.nx * 3.0, z = F.z + F.nz * 3.0; mb.use('paint'); solidBox(mb, x, z, 2, 4.6, 2.0, F.yaw + 0.08, 0xe8e4dc, { tag: 'van', base: F.h - 0.05 }); mb.box(x, F.h + 1.95, z, 1.8, 0.1, 4.2, F.yaw + 0.08, 0xcfcac0); }
+  { const F = frameAt(legS(4, 0.55)), x = F.x + F.nx * 3.0, z = F.z + F.nz * 3.0; mb.use('paint'); solidBox(mb, x, z, 2, 4.6, 2.0, F.yaw + 0.08, 0xe8e4dc, { tag: 'van', base: F.h - 0.05 }); mb.box(x, F.h + 1.95, z, 1.8, 0.1, 4.2, F.yaw + 0.08, 0xcfcac0);
+    const f = frameOf(x, z, F.yaw + 0.08); for (const v of [-0.98, 0.98]) { const a = toWorld(f, -2.25, v), b = toWorld(f, 2.25, v); World.addRail([V3(a.x, F.h + 1.97, a.z), V3(b.x, F.h + 1.97, b.z)], { tag: 'parkedCar', surface: 'metal' }); } }
   kicker(legS(4, 0.75), -1.2, 0.9, 6);
   // culvert gaps: kicker before each trench + gap check
   for (const c of DH.culverts) {
     const F = frameAt(c.s - 9), kick = qpProfile(0.8, 0.2, 30, 6), yb = roadBaseH(c.s - 9 + 1.2);
     mb.use('wood'); profileSurface(kick, 6, F.x, F.z, F.yaw, { tag: 'kicker', base: yb - 0.08 }); mb.profile(kick, 6, F.x, F.z, F.yaw, PAL.orange, { base: yb - 0.08 });
     const m = at(c.s);
-    mb.use('concrete'); for (const sd of [-1, 1]) mb.box(m.x + F.nx * 6 * sd, m.h - 2.2, m.z + F.nz * 6 * sd, 2.2, 2.2, 2.2, F.yaw, 0x777777);
+    { // drain grate across the road: dark steel with yellow/black hazard stripes either side
+      const G = frameAt(c.s), w = DH.halfW + 0.2, hh = roadBaseH(c.s) + 0.075, at3 = (u, v) => [G.x + G.tx * u + G.nx * v, hh, G.z + G.tz * u + G.nz * v];
+      mb.use('metal'); mb.quad(at3(-2.4, -w), at3(-2.4, w), at3(2.4, w), at3(2.4, -w), 0x2a2e33);
+      for (let u = -2.2; u <= 2.2; u += 0.4) mb.quad(at3(u - 0.05, -w), at3(u - 0.05, w), at3(u + 0.05, w), at3(u + 0.05, -w), 0x4a5058);
+      mb.use('paint'); for (const e of [-2.7, 2.7]) for (let k = 0; k < 12; k++) { const v0 = -w + k * (2 * w / 12); mb.quad(at3(e - 0.25, v0), at3(e - 0.25, v0 + w / 12), at3(e + 0.25, v0 + w / 12), at3(e + 0.25, v0), k % 2 ? 0x111111 : 0xffc83a); }
+      mb.use('concrete'); for (const sd of [-1, 1]) { const p0 = at3(0, sd * (DH.halfW + 1.2)); mb.cylinder(p0[0], hh - 0.9, p0[2], 0.75, 1.0, 10, 0x8a8a8a); } }
     Gaps.push({ id: c.tag, tag: c.tag, label: 'Culvert Gap', points: 500, custom: (A, land) => { const ra = nearestRoad(A.takeoff.x, A.takeoff.z, 8), rl = nearestRoad(land.x, land.z, 8); return ra && rl && ra.s < c.s - 2.5 && rl.s > c.s + 2.5 && Math.abs(rl.s - ra.s) < 40 && A.maxY > land.y - 1; } });
   }
   mb.use('smooth');
@@ -7795,9 +7859,19 @@ function buildDownhill(scene) {
   // start gate: banner arch and a chequered line across the road
   { const zS = 245; mb.use('paint'); for (const sx of [-1, 1]) { mb.box(468 + sx * 6.2, LK.h, zS, 0.45, 5.6, 0.45, 0, 0x2a2a2a); boxSurface(468 + sx * 6.2, zS, 0.45, 0.45, 5.6, 0, { tag: 'post', base: LK.h }); }
     mb.box(468, LK.h + 4.6, zS, 12.8, 1.0, 0.3, 0, 0xd9302b); mb.box(468, LK.h + 4.75, zS - 0.17, 9, 0.6, 0.05, 0, 0xffffff);
-    for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) mb.box(463.5 + i, LK.h + 0.05, zS - 1 + j * 0.5 + 0.25, 1, 0.01, 0.5, 0, (i + j) % 2 ? 0x111111 : 0xf4f4f4); }
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) mb.box(463.5 + i, LK.h + 0.1, zS - 1 + j * 0.5 + 0.25, 1, 0.01, 0.5, 0, (i + j) % 2 ? 0x111111 : 0xf4f4f4); }
   rail(mb, [V3(LK.minX + 2, LK.h + 0.9, LK.maxZ - 0.4), V3(LK.maxX - 2, LK.h + 0.9, LK.maxZ - 0.4)], 'lookoutRail', { postStep: 2 });
-  mb.use('metal'); solidBox(mb, 478, 253, 0.15, 0.15, 1.2, 0, PAL.dark, { tag: 'telescope', base: LK.h }); mb.box(478, LK.h + 1.2, 253, 0.25, 0.25, 0.7, 0.4, 0x3b7bd9);
+  { // coin-op style telescope on a tripod, tube tilted up toward the view
+    const tx = 478, tz = 253, y0 = LK.h, top = V3(tx, y0 + 1.25, tz); mb.use('metal');
+    for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.3; mb.tube([V3(tx + Math.cos(a) * 0.55, y0, tz + Math.sin(a) * 0.55), top], 0.035, 5, 0x3a3f45); }
+    mb.cylinder(tx, y0 + 1.15, tz, 0.09, 0.18, 8, 0x2a2e33);                                            // head mount
+    const dir = V3(0.35, 0.42, -0.84).normalize(), back = top.clone().addScaledVector(dir, -0.45).add(V3(0, 0.12, 0)), front = top.clone().addScaledVector(dir, 0.75).add(V3(0, 0.12, 0));
+    mb.tube([back, front], 0.11, 10, 0x3b7bd9);                                                          // main tube
+    mb.tube([front, front.clone().addScaledVector(dir, 0.16)], 0.15, 10, 0x2a2e33);                       // dew shield / lens hood
+    mb.tube([back.clone().addScaledVector(dir, -0.18), back], 0.05, 8, 0x1e1e1e);                          // eyepiece
+    mb.tube([top.clone().add(V3(0, 0.1, 0)).addScaledVector(dir, 0.1), top.clone().add(V3(0, 0.3, 0)).addScaledVector(dir, 0.15)], 0.03, 5, 0x9aa3ad);   // finder scope
+    mb.use('glass'); mb.tube([front.clone().addScaledVector(dir, 0.15), front.clone().addScaledVector(dir, 0.16)], 0.13, 10, 0x9fd0ff);
+    boxSurface(tx, tz, 0.5, 0.5, 1.5, 0, { tag: 'telescope', base: y0 }); }
   DH.telescope = V3(478, LK.h, 253);
   DH.start = { pos: V3(468, LK.h, 250), yaw: Math.PI };
   // finish arch (inflatable) at the bottom
@@ -7814,11 +7888,9 @@ function buildDownhill(scene) {
     mb.use('smooth'); ledge(mb, 140, 12, 8, 0.6, 0.45, 0, 0xd8d2c6, 'lotLedge'); ledge(mb, 150, 22, 0.6, 6, 0.5, 0, 0xd8d2c6, 'lotLedge');
     mb.use('wood'); solidBox(mb, 133, 22, 1.6, 0.8, 0.75, 0.3, 0x9b6b43, { tag: 'bench' });
     mb.use('paint'); solidBox(mb, 128, 8, 1.8, 4.2, 1.5, 0.15, 0x3b7bd9, { tag: 'car' }); mb.box(128, 1.5, 8, 1.6, 0.6, 2.2, 0.15, 0x2b5bb9);   // parked car
+    { const f = frameOf(128, 8, 0.15); for (const v of [-0.88, 0.88]) { const a = toWorld(f, -2.05, v), b = toWorld(f, 2.05, v); World.addRail([V3(a.x, 1.52, a.z), V3(b.x, 1.52, b.z)], { tag: 'parkedCar', surface: 'metal' }); } }
     solidBox(mb, 156, 21.5, 0.9, 0.9, 0.6, 0, 0x2a2a2a, { tag: 'speaker' }); mb.box(156, 0.6, 21.5, 0.6, 0.06, 0.6, 0, 0xff3d6e);   // boombox on a crate
-    standingGuy(deco, 153.5, 19.5, 0, 0.6, 0xd9483b, 0x2d3e63, 0xc68642, 1);
-    standingGuy(deco, 155.2, 17.6, 0, -0.4, 0x222222, 0x4a4a4a, 0xe0ac7e, 2);
-    standingGuy(deco, 157.8, 18.4, 0, -1.9, 0x3fa45b, 0x2d3e63, 0x8d5524, 0);
-    standingGuy(deco, 161.6, 21.0, 0, 2.6, 0xf2c230, 0x333333, 0xf1c27d, 0);
+    for (const [x, z] of [[153.5, 19.5], [155.2, 17.6], [157.8, 18.4], [161.6, 21.0]]) boxSurface(x, z, 0.55, 0.55, 1.8, 0, { tag: 'ped', base: 0 });   // the crew (drawn and animated by LotCrew)
     lamp(mb, 136, 28); lamp(mb, 166, 6);
     for (const [x, z] of [[170, 30], [172, 18], [170, 6]]) tree(deco, x + 4, z, Math.max(0, downhillCollH(x + 4, z) - 0.3), 1.1); }
   // forest across the hillside (never on the road, fences, shortcuts or the lot)
@@ -7842,12 +7914,12 @@ function buildDownhill(scene) {
   }
   // collectibles: road tape + culvert duck
   const c1 = at(DH.culverts[0].s);
-  addCollectible('duck', 'duck_culvert', c1.x, c1.h - 1.8, c1.z, { r: 1.2 });
-  const tp = at(150); addCollectible('tape', 'tape_road', tp.x, tp.h + 2.6, tp.z + 2);
+  addCollectible('duck', 'duck_culvert', c1.x, c1.h + 1.6, c1.z, { r: 1.2 });
+  const tp = at(150); addCollectible('tape', 'tape_road', tp.x, tp.h + 1.9, tp.z);
   const mesh = mb.buildTextured({ tile: 130 }); scene.add(mesh); LevelGroup.downhill = mesh;
   const dm = deco.buildTextured({ tile: 130 }); scene.add(dm); LevelGroup.downhillDeco = dm;
   // final-straight zone
-  World.addZone({ minX: 118, maxX: 156, minZ: 33, maxZ: 45, tag: 'finalStraight' });
+  { const a = at(legS(6, 0.4)), b = at(legS(6, 1)); World.addZone({ minX: 165, maxX: 196, minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), tag: 'finalStraight' }); }
 }
 
 // ===================== 10b PUFF: the rescue cloud on the downhill =====================
@@ -7919,6 +7991,52 @@ const Puff = {
       Game.lastSafe && Game.lastSafe.copy(this.to); Bus.emit('puff', {});
     }
     return true;
+  },
+};
+
+// ===================== the crew in the bottom lot: boards in hand, and they go wild for a trick =====================
+const LotCrew = {
+  guys: [], hype: 0, group: null,
+  SPOTS: [[153.5, 19.5, 0.6, 0xd9483b, 0x2d3e63, 0xc68642, 0x8a2be2], [155.2, 17.6, -0.4, 0x222222, 0x4a4a4a, 0xe0ac7e, 0x39ff88], [157.8, 18.4, -1.9, 0x3fa45b, 0x2d3e63, 0x8d5524, 0xff4a1c], [161.6, 21.0, 2.6, 0xf2c230, 0x333333, 0xf1c27d, 0x6ad7ff]],
+  build(scene) {
+    const g = this.group = new THREE.Group(); scene.add(g);
+    this.SPOTS.forEach(([x, z, yaw, shirt, pants, skin, deck], i) => {
+      const guy = new THREE.Group(); guy.position.set(x, 0, z); guy.rotation.y = yaw; g.add(guy);
+      const lam = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+      const box = (w, h, d, m, x0, y0, z0, parent = guy) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x0, y0, z0); b.castShadow = true; parent.add(b); return b; };
+      const P = lam(pants), Sh = lam(shirt), Sk = lam(skin);
+      box(0.14, 0.9, 0.15, P, -0.11, 0.45, 0); box(0.14, 0.9, 0.15, P, 0.11, 0.45, 0);
+      box(0.4, 0.58, 0.22, Sh, 0, 1.17, 0);
+      const armL = new THREE.Group(), armR = new THREE.Group(); armL.position.set(-0.27, 1.42, 0); armR.position.set(0.27, 1.42, 0); guy.add(armL, armR);
+      box(0.11, 0.55, 0.12, Sh, 0, -0.27, 0, armL); box(0.11, 0.55, 0.12, Sh, 0, -0.27, 0, armR);
+      box(0.24, 0.27, 0.24, Sk, 0, 1.6, 0); box(0.27, 0.1, 0.27, lam([0x222222, 0xd9483b, 0x2f6be0, 0x3fa45b][i]), 0, 1.78, 0.03);
+      // a skateboard each: tucked under an arm, or standing on its tail beside them
+      const board = makeBoardMesh(deck);
+      if (i % 2) { board.rotation.set(Math.PI / 2, 0, 0.2); board.position.set(0.4, 0.42, 0.12); guy.add(board); }
+      else { board.rotation.set(0, 0, Math.PI / 2); board.position.set(-0.08, -0.05, 0.18); armR.add(board); }
+      this.guys.push({ guy, armL, armR, ph: i * 1.3, home: guy.position.clone() });
+    });
+    // landing a trick in front of them: they go wild (first time is an easter egg with a new deck)
+    Bus.on('comboBank', d => {
+      if (!d.ids || !d.ids.length || Skater.state === 'ragdoll') return;
+      const S = Skater.pos; if (Math.hypot(S.x - 157, S.z - 19.5) > 15 || S.y > 6) return;
+      this.hype = 6; Audio2.collect && Audio2.collect();
+      if (!Game.eggs.lotCrew) Eggs.unlock('lotCrew'); else Popup.show('THE CREW GOES WILD', '#ff5fd2');
+    });
+  },
+  update(dt) {
+    if (!this.group) return;
+    this.group.visible = Game.map === 'downhill' || Game.map === 'all';
+    if (!this.group.visible) return;
+    const t = Game.time; this.hype = Math.max(0, this.hype - dt);
+    for (const G of this.guys) {
+      if (this.hype > 0) {   // jumping, arms flung up, spinning round
+        const k = t * 7 + G.ph; G.guy.position.y = Math.abs(Math.sin(k)) * 0.55; G.armL.rotation.z = Math.PI * 0.85 + Math.sin(k * 1.3) * 0.3; G.armR.rotation.z = -Math.PI * 0.85 - Math.sin(k * 1.1) * 0.3;
+        G.guy.rotation.y += dt * (G.ph % 2 ? 2.5 : -1.5);
+      } else {               // hanging out: little sway, the odd arm movement
+        G.guy.position.y += (0 - G.guy.position.y) * Math.min(1, dt * 8); G.armL.rotation.z = Math.sin(t * 0.8 + G.ph) * 0.08; G.armR.rotation.z = -0.05; G.guy.rotation.x = Math.sin(t * 0.5 + G.ph) * 0.02;
+      }
+    }
   },
 };
 
@@ -8187,7 +8305,11 @@ const Traffic = {
       for (const v of this.vehicles) {
         if (S.platform && S.platform === v) continue; if (S.grind && S.grind.rail.owner === v) continue; if (S.bumper && S.bumper.car === v) continue;
         const l = this.local(v, S.pos);
-        const top = Math.max(...v.T.parts.map(p => p[2]));
+        // height of the part of the vehicle you are over (a pickup bed is much lower than its cab)
+        const part = v.T.parts.find(p => l.z >= p[0] - 0.25 && l.z <= p[1] + 0.25);
+        const top = part ? part[2] : Math.max(...v.T.parts.map(p => p[2]));
+        // coming down into a bed or onto a roof from just above its edge: hop up onto it instead of bailing
+        if (S.state === 'air' && part && Math.abs(l.x) < v.T.W / 2 && S.pos.y > top - 0.6 && S.pos.y < top && S.vel.y <= 1) { S.pos.y = top + 0.02; continue; }
         if (Math.abs(l.x) < v.T.W / 2 + 0.25 && Math.abs(l.z) < v.T.L / 2 + 0.25 && S.pos.y < top - 0.35) {
           const rel = (S.state === 'air' ? S.vel.clone() : surfaceForward(S.yaw, S.normal, V3()).multiplyScalar(S.speed)).sub(v.vel);
           if (rel.length() > 2.5 || v.speed > 2) { bail('car', 'car'); Ragdoll.p.forEach((p, k) => Ragdoll.o[k].addScaledVector(v.vel, -dt * 0.8)); break; }
@@ -8594,7 +8716,7 @@ function linesDone(tags) {
 Bus.on('ragdollEnd', d => {
   const s = d.start, e = d.end;
   if (s.x > 13 && s.x < 23 && s.z < -23.4 && s.y > 1.2 && d.tags.has('stairs') && e.z > -21) Bus.emit('ragdoll', { tag: 'stairsFull' });
-  if (s.x > DH.lookout.minX - 1 && s.x < DH.lookout.maxX && s.z > DH.lookout.minZ && s.z < DH.lookout.maxZ && s.y > DH.lookout.h - 2 && e.y < s.y - 6) Bus.emit('ragdoll', { tag: 'lookout' });
+  if (s.x > DH.lookout.minX - 3 && s.x < DH.lookout.maxX + 3 && s.z > DH.lookout.minZ - 3 && s.z < DH.lookout.maxZ + 3 && s.y > DH.lookout.h - 2 && (e.y < s.y - 3 || (!inRect(e, DH.lookout) && e.y < s.y - 0.8))) Bus.emit('ragdoll', { tag: 'lookout' });
   if (d.tags.has('hedge')) Bus.emit('ragdoll', { tag: 'hedge' });
 });
 Bus.on('ragdoll', d => Goals.handle('ragdoll', d));
@@ -8650,13 +8772,13 @@ const Eggs = {
   },
   unlock(id) {
     if (Game.eggs[id]) return; Game.eggs[id] = true; Audio2.goal();
-    const msg = { gnome: 'All six gnomes found: you are the Gnome King', cat: 'The alley cat is riding your board!', arcade: 'You found the secret arcade', graffiti: 'You tagged the wall: SP3D', backyard: 'Secret backyard mini ramp!', moon: 'MOON MODE: low gravity, huge pops, and every rooftop edge is grindable this session', pigeonKing: 'The Pigeon King has arrived on the park rooftop...', statue: 'The statue is feeling inspired', iceCream: 'Ice-cream sandwich!', ducks: 'All the rubber ducks (squeak!)', ufo: 'Something is watching from above...', night: 'NEON NIGHT: the whole town lights up', starfish: 'The Starfish!', bouncy: 'Boing!', ghost: 'Exactly 10,000... a ghost appears', credits: 'Skateable credits!' }[id] || id;
+    const msg = { gnome: 'All six gnomes found: you are the Gnome King', cat: 'The alley cat is riding your board!', arcade: 'You found the secret arcade', graffiti: 'You tagged the wall: SP3D', backyard: 'Secret backyard mini ramp!', lotCrew: 'The crew just lost their minds!', moon: 'MOON MODE: low gravity, huge pops, and every rooftop edge is grindable this session', pigeonKing: 'The Pigeon King has arrived on the park rooftop...', statue: 'The statue is feeling inspired', iceCream: 'Ice-cream sandwich!', ducks: 'All the rubber ducks (squeak!)', ufo: 'Something is watching from above...', night: 'NEON NIGHT: the whole town lights up', starfish: 'The Starfish!', bouncy: 'Boing!', ghost: 'Exactly 10,000... a ghost appears', credits: 'Skateable credits!' }[id] || id;
     SAVE.eggsFound = SAVE.eggsFound || []; if (!SAVE.eggsFound.includes(id)) SAVE.eggsFound.push(id);
     const got = (EGG_ITEMS[id] || []).filter(k => !SAVE.unlocks.includes(k)); got.forEach(k => SAVE.unlocks.push(k)); writeSave();
     Toast.show('<b>???</b><br>' + msg + (got.length ? '<br><small>Unlocked ' + got.map(k => COLORS[k].name).join(' + ') + '</small>' : ''));
     if (id === 'moon') setMoon(true);
     if (id === 'pigeonKing') this.makePigeon();
-    if (id === 'statue') { TownProps.statue.active = true; TownProps.statue.timer = 0; }
+    if (id === 'statue') { TownProps.statue.active = true; TownProps.statue.timer = 0; StatueBuddy.start(); }
     if (id === 'ufo') this.makeUfo();
     if (id === 'night') setNight(true);
     if (id === 'gnome') applyGnomeHat();
@@ -8709,9 +8831,8 @@ const Eggs = {
       const P = this.pigeon.g, target = V3(S.pos.x - Math.sin(S.yaw) * 4, S.pos.y + 3.5, S.pos.z - Math.cos(S.yaw) * 4);
       if (areaOf(S.pos) === 'park') { P.position.lerp(target, 1 - Math.exp(-dt * 1.2)); P.rotation.y = Math.atan2(S.pos.x - P.position.x, S.pos.z - P.position.z); P.rotation.z = Math.sin(Game.time * 8) * 0.08; }
     }
-    // statue kickflips every 10 s
-    const st = TownProps.statue;
-    if (st && st.active) { st.timer += dt; if (st.timer > 10) { st.timer = 0; st.flipT = 0; } if (st.flipT >= 0) { st.flipT += dt; const k = Math.min(1, st.flipT / 0.6); st.board.rotation.z = k * TAU; st.board.position.y = 0.1 + Math.sin(k * Math.PI) * 0.6; st.group.children[1].position.y = 1.0 + Math.sin(k * Math.PI) * 0.6; st.group.children[2].position.y = 1.8 + Math.sin(k * Math.PI) * 0.6; if (k >= 1) st.flipT = -1; } }
+    // the inspired statue comes to life and skates along with you
+    if (TownProps.statue && TownProps.statue.active) StatueBuddy.update(dt);
     // clock tower chimes every 10 minutes of play; stand on the spot for night skate
     Game.playTime += dt;
     if (Game.playTime >= this.chimeNext) {
@@ -8939,7 +9060,66 @@ const Neon = {
   },
 };
 
-// ===================== 12c ALIEN ROOM: where the UFO takes you =====================
+// ===================== 12c ALIEN ROOM + skating buddies =====================
+// one small trick animator shared by the statue buddy and the aliens: board flips/spins, body spins, grabs
+const TrickAnim = {
+  KINDS: ['kickflip', 'heelflip', 'shoveit', '360flip', 'varial', 'hardflip', 'spin360', 'bigspin', 'grab', 'dblflip'],
+  pick() { return this.KINDS[(Math.random() * this.KINDS.length) | 0]; },
+  // k: 0..1 through the trick. returns board rotation (x,y,z), whole-body spin, lift (0..1) and crouch
+  pose(kind, k) {
+    const e = k * k * (3 - 2 * k), o = { bx: 0, by: 0, bz: 0, spin: 0, lift: Math.sin(Math.PI * k), crouch: 0 };
+    switch (kind) {
+      case 'kickflip': o.bz = e * TAU; break;
+      case 'heelflip': o.bz = -e * TAU; break;
+      case 'dblflip': o.bz = e * TAU * 2; break;
+      case 'shoveit': o.by = e * Math.PI; break;
+      case '360flip': o.by = e * TAU; o.bz = e * TAU; break;
+      case 'varial': o.by = e * Math.PI; o.bz = e * TAU; break;
+      case 'hardflip': o.bx = e * TAU; o.by = e * Math.PI; break;
+      case 'spin360': o.spin = e * TAU; break;
+      case 'bigspin': o.by = e * TAU; o.spin = e * Math.PI; break;
+      case 'grab': o.crouch = Math.sin(Math.PI * k) * 0.45; o.spin = e * Math.PI; break;
+    }
+    return o;
+  },
+};
+// the statue buddy: hops off its plinth and follows you around, copying your airs and throwing in its own tricks
+const StatueBuddy = {
+  t: 0, trick: null, next: 2, vel: new THREE.Vector3(), yaw: 0, y: 0,
+  start() { const st = TownProps.statue; this.y = st.group.position.y; this.trick = { kind: 'kickflip', t: 0, dur: 0.8, h: 1.4 }; this.next = 3; Popup.show('THE STATUE IS SKATING!', '#d8d4cc'); },
+  update(dt) {
+    const st = TownProps.statue, g = st.group, S = Skater;
+    if (S.state === 'ragdoll') { this.vel.multiplyScalar(Math.exp(-dt * 3)); }
+    else {
+      // ride beside you and a little behind
+      const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), side = 2.2;
+      const tx = S.pos.x + fz * side + fx * 0.8, tz = S.pos.z - fx * side + fz * 0.8;   // alongside you, a touch ahead so you can see it
+      const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz);
+      if (d > 45) { g.position.set(tx, S.pos.y, tz); this.vel.set(0, 0, 0); }
+      else { this.vel.x += (dx * 3.2 - this.vel.x * 2.2) * dt; this.vel.z += (dz * 3.2 - this.vel.z * 2.2) * dt; const sp = Math.hypot(this.vel.x, this.vel.z); if (sp > 22) this.vel.multiplyScalar(22 / sp); }
+    }
+    g.position.x += this.vel.x * dt; g.position.z += this.vel.z * dt;
+    // stay on whatever ground is under it (never inside walls: if it would be, just glide through on your line)
+    const gr = World.ground(g.position.x, g.position.z, Math.max(this.y, S.pos.y) + 1.5);
+    const floor = gr.s ? gr.h : S.pos.y;
+    this.y += (floor - this.y) * Math.min(1, dt * 12);
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > 0.6) this.yaw = Math.atan2(this.vel.x, this.vel.z); else this.yaw += wrapAngle(S.yaw - this.yaw) * Math.min(1, dt * 3);
+    // tricks: copy your airs, and do its own every few seconds while rolling
+    this.next -= dt;
+    if (!this.trick && ((S.state === 'air' && S.air && S.air.t < 0.3) || S.state === 'grind' || this.next <= 0)) {
+      const kind = S.state === 'grind' ? (Math.random() < 0.5 ? 'spin360' : 'bigspin') : TrickAnim.pick();
+      this.trick = { kind, t: 0, dur: 0.75 + Math.random() * 0.25, h: 1.0 + Math.random() * 0.6 }; this.next = 3 + Math.random() * 3;
+    }
+    let P = { bx: 0, by: 0, bz: 0, spin: 0, lift: 0, crouch: 0 };
+    if (this.trick) { const T = this.trick; T.t += dt; const k = Math.min(1, T.t / T.dur); P = TrickAnim.pose(T.kind, k); P.lift *= T.h; if (k >= 1) this.trick = null; }
+    g.position.y = this.y + P.lift;
+    g.rotation.set(0, this.yaw + P.spin, 0);
+    st.board.rotation.set(P.bx, P.by, P.bz); st.board.position.y = 0.1 + P.lift * 0.08;
+    st.rider.position.y = -P.crouch; st.rider.rotation.x = Math.min(0.5, sp * 0.02);
+  },
+};
+
 // The room is built far outside the map (beyond the camera's draw distance from anywhere playable),
 // and only exists for collision while you are inside it. The only way in is the UFO beam; the only way
 // out is the one-way door, which drops you onto the loading dock in front of a (solid) roll-up door.
@@ -9003,8 +9183,13 @@ const AlienRoom = {
       const hop = (t * 0.7 + i * 0.37) % 3; if (hop < 0.55) { lift = Math.sin(hop / 0.55 * Math.PI) * 0.7; spin = i % 2 ? hop / 0.55 * TAU : 0; } }
     else if (i < 6) { const s = Math.sin(t * 1.1 + i), side = i === 4 ? -1 : 1; x = O.x + 12 + i * 2.5; z = O.z + side * (Math.abs(s) * 8.5); y = Math.max(0, Math.abs(s) * 8.5 - 7.2) * 1.2; yaw = s * Math.cos(t * 1.1 + i) >= 0 ? (side > 0 ? 0 : Math.PI) : (side > 0 ? Math.PI : 0); }
     else { const u = (t * 0.25) % 2, k = u < 1 ? u : 2 - u; x = O.x + 31 + k * 12; z = O.z - 6; y = 0.5 + 0.02; yaw = u < 1 ? Math.PI / 2 : -Math.PI / 2; }
-    g.position.set(x, y + lift, z); g.rotation.set(0, yaw, 0);
-    a.board.rotation.set(spin, 0, 0); a.board.position.y = 0; a.body.position.y = 0.08;
+    // trick schedule: every alien keeps throwing tricks (bigger ones when it is up in the air on the quarterpipes)
+    a.next = (a.next ?? Math.random() * 2) - (t - (a.lastT ?? t)); a.lastT = t;
+    if (!a.trick && a.next <= 0) { a.trick = { kind: i >= 4 && i < 6 ? ['spin360', 'bigspin', 'grab', '360flip', 'varial'][(Math.random() * 5) | 0] : TrickAnim.pick(), t0: t, dur: 0.7 + Math.random() * 0.3, h: 0.8 + Math.random() * 0.6 }; a.next = 1.2 + Math.random() * 1.8; }
+    let P = { bx: 0, by: 0, bz: 0, spin: 0, lift: 0, crouch: 0 };
+    if (a.trick) { const k = Math.min(1, (t - a.trick.t0) / a.trick.dur); P = TrickAnim.pose(a.trick.kind, k); P.lift *= a.trick.h; if (k >= 1) a.trick = null; }
+    g.position.set(x, y + Math.max(lift, P.lift), z); g.rotation.set(0, yaw + P.spin, 0);
+    a.board.rotation.set(P.bx, P.by, P.bz + spin); a.board.position.y = P.lift * 0.06; a.body.position.y = 0.08 - P.crouch;
   },
   enter() {
     if (typeof Puff !== 'undefined') { Puff.active = false; Puff.last = null; if (Puff.rope) Puff.rope.visible = false; }
@@ -9047,7 +9232,7 @@ const UI = {
   go(where, el) {
     if (where === 'title') return this.title();
     if (where === 'start') { Audio2.init(); requestFullscreenLandscape(); return this.modeSelect(); }
-    if (where === 'switch') { DEVICE = DEVICE === 'phone' ? 'pc' : 'phone'; SAVE.settings.device = DEVICE; try { localStorage.setItem('forceDevice', DEVICE); } catch (e) { } writeSave(); applyDevice(); return this.title(); }
+    if (where === 'switch') { DEVICE = DEVICE === 'phone' ? 'pc' : 'phone'; SAVE.settings.device = DEVICE; try { localStorage.setItem('bored.skatepark3d.forceDevice', DEVICE); } catch (e) { } writeSave(); applyDevice(); return this.title(); }
     if (where === 'modes') return this.modeSelect();
     if (where === 'park') return this.parkSelect();
     if (where === 'parkRun') { this.hide(); return Modes.start('park', 'run'); }
@@ -9085,7 +9270,7 @@ const UI = {
       <p style="margin-top:18px">Playing on: <b>${DEVICE === 'phone' ? 'Phone' : 'PC'}</b> <button class="btn small alt" data-go="switch">Switch</button></p>
       <button class="btn" data-go="start">START</button>
       <div class="row"><button class="btn alt small" data-go="goals">Goals ${SAVE.goalsDone.length}/${GOALS.length}</button><button class="btn alt small" data-go="tricks">Trick book</button><button class="btn alt small" data-go="settings">Settings</button><button class="btn alt small" data-go="closet">Closet</button><button class="btn alt small" data-go="credits">Credits</button></div>
-      <p style="font-size:13px;opacity:.6;margin-top:16px">${DEVICE === 'phone' ? 'Left thumb: stick · Right: swipe for trick directions + buttons' : 'WASD / arrows · Space ollie · J flip · K grab · L grind · Esc pause'}</p>`, 'title');
+      <p style="font-size:13px;opacity:.6;margin-top:16px">${DEVICE === 'phone' ? 'Left thumb: stick · Right: swipe for trick directions + buttons' : 'WASD · Arrows look around · Space ollie · J flip · K grab · L grind · Esc pause'}</p>`, 'title');
     this.prevScreen = () => this.title();
   },
   modeSelect() {
@@ -9113,7 +9298,7 @@ const UI = {
       const pts = t.points != null ? t.points + (t.perMeter ? ' + ' + t.perMeter + '/m' : '') : t.perSecond ? t.perSecond + '/s' : '+100 per 180°';
       return `<tr><td>${known ? t.name : '???'}</td><td>${t.type}</td><td>${combo}</td><td>${pts}</td></tr>`;
     }).join('');
-    this.show(`<h2>Trick book</h2><p style="font-size:13px">Directions: ${DEVICE === 'phone' ? 'quick swipes on the right half' : 'arrow keys or WASD'}, each within about half a second, then the action. Names stay ??? until you land them. ${SAVE.tricksLanded.length}/${TRICKS.length} landed.</p><div class="list"><table>${rows}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'tricks');
+    this.show(`<h2>Trick book</h2><p style="font-size:13px">Directions: ${DEVICE === 'phone' ? 'quick swipes on the right half' : 'WASD'}, each within about half a second, then the action. Names stay ??? until you land them. ${SAVE.tricksLanded.length}/${TRICKS.length} landed.</p><div class="list"><table>${rows}</table></div><button class="btn alt small" data-go="back">Back</button>`, 'tricks');
   },
   goals() {
     const sec = ['park', 'downhill', 'town', 'any'].map(m => {
@@ -9232,7 +9417,7 @@ const UI = {
       bm.lastChild.style.left = (50 + bal * 48) + '%'; bm.lastChild.style.background = Math.abs(bal) > 0.7 ? '#ff5a4a' : '#ffd54a';
     } else bm.classList.add('hidden');
     this.set('speedo', S.state === 'ragdoll' ? (Ragdoll.stillT > 0.2 && Ragdoll.t > 0.6 ? (DEVICE === 'phone' ? 'Tap to respawn' : 'Any key to respawn') : 'Tumble ' + Ragdoll.dist.toFixed(1) + ' m') : (Math.abs(S.speed) * 3.6).toFixed(0) + ' km/h');
-    this.set('hint', Game.runTime < 8 && Game.running ? (DEVICE === 'phone' ? 'Swipe right side for trick directions, then tap FLIP / GRAB / GRIND' : 'Tap arrows/WASD then J = flip, K = grab, L = grind · Space hold+release = ollie') : '');
+    this.set('hint', Game.runTime < 8 && Game.running ? (DEVICE === 'phone' ? 'Swipe right side for trick directions, then tap FLIP / GRAB / GRIND' : 'Arrow keys = look around · Tap WASD then J = flip, K = grab, L = grind · Space hold+release = ollie') : '');
   },
 };
 
@@ -9303,7 +9488,7 @@ function toggleDebug() {
   d.innerHTML = '<b>Tuning</b> <button id="dbgReset">reset</button>' + nums.map(k => `<label>${k}<input type="number" step="0.05" data-k="${k}" value="${TUNING[k]}"></label>`).join('') +
     '<hr><b>Goals</b><br>' + GOALS.map(g => `<button data-g="${g.id}" title="${g.text}">${g.id}</button>`).join('') +
     '<hr><b>Easter eggs</b><div style="font-size:11px;line-height:1.35;max-height:260px;overflow:auto">' + EGG_INFO.map(([id, name, how], i) => `<div style="margin:3px 0"><b>${i + 1}. ${name}</b> ${(SAVE.eggsFound || []).includes(id) ? '✔' : ''}<br>${how}<br><i>Unlocks: ${(EGG_ITEMS[id] || []).map(k => COLORS[k].name).join(' + ')}</i></div>`).join('') + '</div>' +
-    '<b>Trigger</b><br>' + ['moon', 'starfish', 'pigeonKing', 'ufo', 'iceCream', 'ducks', 'statue', 'night', 'bouncy', 'ghost', 'credits', 'gnome', 'cat', 'arcade', 'graffiti', 'backyard'].map(e => `<button data-e="${e}">${e}</button>`).join('') +
+    '<b>Trigger</b><br>' + ['moon', 'starfish', 'pigeonKing', 'ufo', 'iceCream', 'ducks', 'statue', 'night', 'bouncy', 'ghost', 'credits', 'gnome', 'cat', 'arcade', 'graffiti', 'backyard', 'lotCrew'].map(e => `<button data-e="${e}">${e}</button>`).join('') +
     '<hr><b>Teleport</b><br>' + [['park', -22, 0, -24], ['halfpipe', 16, 0, 17], ['bowl', -20, 0, 4], ['bigVert', -70, 0, -14], ['megaTower', -50, 14, -163], ['tiers', 76, 1.4, 0], ['deepEnd', 50, -3.6, -140], ['hill', 16, 6, -165], ['town', 0, 0, 37], ['plaza', 20, 0, 66], ['oldTown', -110, 0, 97], ['parking', -36, 3.2, 261], ['yard', -110, 0, 250], ['summit', 468, 140, 250], ['final', 175, 6, 80]].map(([n, x, y, z]) => `<button data-t="${x},${y},${z}">${n}</button>`).join('');
   d.querySelectorAll('input[data-k]').forEach(i => i.oninput = () => { TUNING[i.dataset.k] = +i.value; });
   d.querySelector('#dbgReset').onclick = () => { Object.assign(TUNING, TUNING_DEFAULTS); toggleDebug(); toggleDebug(); };
@@ -9398,7 +9583,7 @@ function boot() {
   // world
   buildPark(scene); buildTown(scene); buildDownhill(scene);
   initSkater(scene); Traffic.init(scene); buildCollectibleMeshes(scene); buildPadMeshes(scene); AlleyEggs.init(scene);
-  Goals.init(); Eggs.init(scene); AlienRoom.build(scene); Puff.build(scene);
+  Goals.init(); Eggs.init(scene); AlienRoom.build(scene); Puff.build(scene); LotCrew.build(scene);
   // far landscape ring so the horizon isn't empty
   const ring = new MeshBuilder(); for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, r = 520; ring.cone(150 + Math.cos(a) * r, -10, 110 + Math.sin(a) * r, 90 + (i % 3) * 25, 120 + (i % 4) * 30, 5, i % 2 ? 0x7d9a8a : 0x8fa99b); }
   const rm = ring.build({ receive: false }); rm.material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0xb8cad4 }); scene.add(rm); Game.ring = rm;
@@ -9418,7 +9603,7 @@ function boot() {
   UI.title();
   checkRotate();
   requestAnimationFrame(frame);
-  window.__G = { COLORS, Puff, AlienRoom, Neon,  Game, Skater, Score, World, Input, ComboBuffer, Modes, UI, TUNING, SAVE: () => SAVE, Goals, Ragdoll, Traffic, DH, Eggs, renderer, camera, scene, Collectibles, Bus, bail, tryGrind, resetSkater, CamRig, nearestRoad, areaOf, Popup, Toast, Credits, step, STEP, TRICK_BY_ID, Gaps, THREE_Raycaster: THREE.Raycaster, terrainMeshes: () => [LevelGroup.downhill], levelMeshes: () => [LevelGroup.park, LevelGroup.town] };
+  window.__G = { COLORS, TownProps, LotCrew, Puff, AlienRoom, Neon,  Game, Skater, Score, World, Input, ComboBuffer, Modes, UI, TUNING, SAVE: () => SAVE, Goals, Ragdoll, Traffic, DH, Eggs, renderer, camera, scene, Collectibles, Bus, bail, tryGrind, resetSkater, CamRig, nearestRoad, areaOf, Popup, Toast, Credits, step, STEP, TRICK_BY_ID, Gaps, THREE_Raycaster: THREE.Raycaster, terrainMeshes: () => [LevelGroup.downhill], levelMeshes: () => [LevelGroup.park, LevelGroup.town] };
 }
 
 // little 3D grass tufts (instanced, crossed cards) on lawns and the hillside; skipped on low quality
@@ -9436,12 +9621,15 @@ function scatterGrass(scene) {
   for (let i = 0; i < 9000; i++) { const x = 120 + r() * 370, z = r() * 256; const rd = nearestRoad(x, z, 40); if (!rd || rd.d < DH.halfW + 1.6) continue; if (DH.onShort && DH.onShort(x, z, 0.8)) continue; if (inRect({ x, z }, DH.lookout) || inRect({ x, z }, DH.lot)) continue; add(x, z); }
   // chunked by 40 m so chunks off screen are skipped
   const chunks = new Map();
-  for (const sp of spots) { const k = Math.floor(sp[0] / 40) + ',' + Math.floor(sp[2] / 40); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(sp); }
+  // chunks never straddle two maps, so each map can hide the others' grass
+  const areaKey = (x, z) => x >= 117.5 ? 'downhill' : z > 30 ? 'town' : 'park';
+  for (const sp of spots) { const k = areaKey(sp[0], sp[2]) + ',' + Math.floor(sp[0] / 40) + ',' + Math.floor(sp[2] / 40); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(sp); }
+  Game.grassChunks = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (const list of chunks.values()) {
     const im = new THREE.InstancedMesh(geo, mat, list.length); im.receiveShadow = true;
     list.forEach((sp, i) => { q.setFromAxisAngle(up, r() * TAU); const k = 0.7 + r() * 0.8; sc.set(k, k * (0.8 + r() * 0.5), k); m4.compose(pos.set(sp[0], sp[1] - 0.02, sp[2]), q, sc); im.setMatrixAt(i, m4); });
-    im.computeBoundingSphere(); scene.add(im);
+    im.computeBoundingSphere(); scene.add(im); Game.grassChunks.push({ im, area: areaKey(list[0][0], list[0][2]) });
   }
 }
 function makeManifest() {
@@ -9461,7 +9649,7 @@ function step(dt) {
   const S = Skater;
   S.prev.copy(S.pos);
   if (Game.map === 'all') Traffic.updateVehicles(dt);
-  Neon.update(dt); AlienRoom.update(dt);
+  Neon.update(dt); AlienRoom.update(dt); LotCrew.update(dt);
   if (!Modes.update(dt)) { Input.pressed.delete('jump_down'); return; }
   if (Puff.update(dt)) return;
   switch (S.state) {
@@ -9518,6 +9706,7 @@ function frame(now) {
   const lowQ = SAVE.settings.quality === 'low' || (SAVE.settings.quality === 'auto' && DEVICE === 'phone');
   // each mode shows only its own map; open play shows everything (low quality also hides far zones)
   const map = Game.running ? (Game.map || 'all') : 'all';
+  if (Game.grassChunks) for (const c of Game.grassChunks) c.im.visible = map === 'all' || map === c.area || (map === 'park' && c.area === 'park');
   LevelGroup.downhill.visible = map !== 'park' && (!lowQ || a === 'downhill' || S.pos.x > 40 || !Game.running); LevelGroup.downhillDeco.visible = LevelGroup.downhill.visible; if (LevelGroup.downhillScenery) LevelGroup.downhillScenery.visible = LevelGroup.downhill.visible;
   LevelGroup.park.visible = map !== 'downhill' && (!lowQ || a !== 'downhill' || S.pos.x < 200);
   LevelGroup.town.visible = map === 'all';
@@ -9531,6 +9720,9 @@ function frame(now) {
   renderer.render(scene, camera);
   fpsT += dtReal; fpsN++; if (fpsT > 1) { if (IS_DEBUG) $('fps').textContent = fpsN + ' fps · ' + renderer.info.render.calls + ' calls · ' + (renderer.info.render.triangles / 1000).toFixed(0) + 'k tris'; fpsT = 0; fpsN = 0; }
 }
+let boredCompletedParkScore = 0;
+Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.max(0, Math.round(e.score)); });
+window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0 });
 boot();
 if (IS_DEBUG) toggleDebug();
 
