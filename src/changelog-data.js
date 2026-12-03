@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1330,
+  "count": 1334,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -22,6 +22,10 @@ export const CHANGELOG = [
   {"sha":"9aae9673","date":"2026-12-02","author":"Daniel Lowe","subject":"Use Bored's embedded-safe handoff confirmation","pr":495},
   {"sha":"54897d69","date":"2026-12-02","author":"Daniel Lowe","subject":"Add the unique Traveling Badge"},
   {"sha":"69d9e531","date":"2026-12-02","author":"Daniel Lowe","subject":"Release Carston's updated Skatepark 3D","pr":493},
+  {"sha":"9a24305a","date":"2026-12-02","author":"Daniel Lowe","subject":"Improve hidden badge hint and progress: collectible-badges.test.mjs"},
+  {"sha":"3e83cfc3","date":"2026-12-02","author":"Daniel Lowe","subject":"Improve hidden badge hint and progress: badge-ui.js"},
+  {"sha":"378a5404","date":"2026-12-02","author":"Daniel Lowe","subject":"Improve hidden badge hint and progress: badge-claims.js"},
+  {"sha":"c127d218","date":"2026-12-02","author":"Daniel Lowe","subject":"Improve hidden badge hint and progress: badge-catalog.js"},
   {"sha":"33edef7d","date":"2026-12-02","author":"Daniel Lowe","subject":"Preserve exceptional scores and centralize leaderboard validation","pr":491},
   {"sha":"6b45609b","date":"2026-12-02","author":"Daniel Lowe","subject":"Keep browser unread test outside Render server root","pr":490},
   {"sha":"b607cf50","date":"2026-12-02","author":"Daniel Lowe","subject":"Notify players of unread chat messages over presence","pr":489},
