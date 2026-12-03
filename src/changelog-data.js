@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1317,
+  "count": 1318,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"69d9e531","date":"2026-12-02","author":"Daniel Lowe","subject":"Release Carston's updated Skatepark 3D","pr":493},
   {"sha":"33edef7d","date":"2026-12-02","author":"Daniel Lowe","subject":"Preserve exceptional scores and centralize leaderboard validation","pr":491},
   {"sha":"6b45609b","date":"2026-12-02","author":"Daniel Lowe","subject":"Keep browser unread test outside Render server root","pr":490},
   {"sha":"b607cf50","date":"2026-12-02","author":"Daniel Lowe","subject":"Notify players of unread chat messages over presence","pr":489},
