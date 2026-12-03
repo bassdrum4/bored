@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1322,
+  "count": 1323,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0ef8ed87","date":"2026-12-03","author":"Codebuff","subject":"Make Skatepark 3D rails easier to catch and say when one is in reach"},
   {"sha":"62391197","date":"2026-12-03","author":"Codebuff","subject":"Rank Skatepark 3D on challenges beaten, not trick runs"},
   {"sha":"1a9fb49a","date":"2026-12-03","author":"Codebuff","subject":"Capture a gameplay preview for Skatepark 3D"},
   {"sha":"9aae9673","date":"2026-12-02","author":"Daniel Lowe","subject":"Use Bored's embedded-safe handoff confirmation","pr":495},
