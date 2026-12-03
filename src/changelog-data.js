@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1326,
+  "count": 1327,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"db875f25","date":"2026-12-03","author":"bassdrum4","subject":"Merge Skatepark desktop HUD buttons and downhill drain fix"},
   {"sha":"d2402d5b","date":"2026-12-03","author":"Codebuff","subject":"Give Carston's account scoped analytics for Skatepark 3D"},
   {"sha":"bf5e7ad0","date":"2026-12-03","author":"Codebuff","subject":"Let Battleship pick its firing rules before the fleets deploy"},
   {"sha":"0c456266","date":"2026-12-03","author":"Codebuff","subject":"Score Skatepark 3D tricks on the board and save them as they land"},
