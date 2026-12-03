@@ -200,3 +200,23 @@ test('arena count is included in the existing presence updates, even for observe
   count=1;f.events.flush();
   assert.equal((await (await f.post({...f.guest,mode:'poll',cursor:guest.cursor})).json()).arena,1);
 });
+
+test('regular chat markers reach guests, accounts and observers over presence without exposing text',async t=>{
+  const f=await fixture(t);
+  const observer={t:'observer',id:randomUUID(),sid:randomUUID()};
+  const before=await (await f.post({...observer,mode:'poll'})).json();
+  const pending=f.post({...observer,mode:'poll',cursor:before.cursor});
+  const at=Date.now(),first={id:randomUUID(),author:f.id,at,text:'hello'};
+  f.events.chatMessage(first);
+  const update=await (await pending).json();
+  assert.deepEqual(Object.keys(update.chatMessages[0]).sort(),['at','author','id']);
+  assert.equal(update.chatMessages[0].id,first.id);
+  assert.notEqual(update.chatMessages[0].author,f.id);
+  const second={id:randomUUID(),author:randomUUID(),at:at+1};
+  const third={id:randomUUID(),author:second.author,at:at+2};
+  f.events.chatMessage(second);f.events.chatMessage(third);
+  for(const who of [f.guest,f.account,observer]){
+    const frame=await (await f.post({...who,mode:'poll'})).json();
+    assert.deepEqual(frame.chatMessages.map(m=>m.id),[third.id,first.id]);
+  }
+});

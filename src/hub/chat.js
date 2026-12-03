@@ -1,5 +1,6 @@
 import './dialogs.js';
 import {showMentionToast} from './record-toast.js';
+import {chatUnread,chatReadThrough} from './chat-unread.js';
 import {isChatShortcut} from './chat-shortcut.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
@@ -13,6 +14,7 @@ function mount(){
   let opened=false,controller=null,cursor='',mode='sse',transport='',transportNote='',messages=new Map(),retry=null,failures=0,admin=false,enabled=false,negotiated=false,checkedAt=0,statusFailures=0,replyTo=null,posting=false,generation=0;
   let used=false,quiet=false,idleTimer=null,probeTimer=null,pendingSend=null,sendTimer=null;
   let mentionAccount=null,latestMention='',seenMention='',latestReport='',seenReport='',ownAuthor='';
+  let chatAccount,chatMarkers=[],chatSeen=0;
   let hoursClosed=false,hoursTimer=null,focusRequested=false;
   const gameButton=$('game-chat-toggle'),menuToggle=$('menu-toggle'),frame=$('frame'),home=panel.parentElement;
   function placePanel(){
@@ -24,9 +26,10 @@ function mount(){
   document.addEventListener('webkitfullscreenchange',placePanel);
   function paintMention(unread){
     const report=Boolean(latestReport&&latestReport!==seenReport);
-    const hasUnread=!hoursClosed&&(unread||report);
+    const general=chatUnread(chatMarkers,chatSeen,ownAuthor);
+    const hasUnread=!hoursClosed&&(unread||report||general);
     for(const el of [button,gameButton,menuToggle])el?.classList.toggle('has-mention',hasUnread);
-    const label=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':'Chat';
+    const label=hoursClosed?'Chat opens at '+CHAT_HOURS.opensAt:report?'Chat, unread moderation report':unread?'Chat, unread reply or mention':general?'Chat, unread messages':'Chat';
     button.setAttribute('aria-label',label);
     gameButton?.setAttribute('aria-label',label);
   }
@@ -45,8 +48,15 @@ function mount(){
   }
   function receiveReport(marker){if(typeof marker!=='string')return;latestReport=marker;paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
   function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;try{localStorage.setItem('bored.chat.report.seen.'+mentionAccount,seenReport);}catch{}paintMention(latestMention!==seenMention);}
+  const chatSeenKey=()=> 'bored.chat.messages.seen.'+(chatAccount||'guest');
+  function markChatRead(items=chatMarkers){
+    const next=chatReadThrough(items,chatSeen);
+    if(next!==chatSeen){chatSeen=next;try{localStorage.setItem(chatSeenKey(),String(chatSeen));}catch{}}
+    paintMention(latestMention!==seenMention);
+  }
   function syncMentionAccount(){
     const id=hasIdentity()?getSession()?.user?.id:null;
+    if(id!==chatAccount){chatAccount=id;chatMarkers=[];chatSeen=0;try{chatSeen=Number(localStorage.getItem(chatSeenKey()))||0;}catch{}}
     if(id===mentionAccount)return;
     mentionAccount=id;latestMention='';seenMention='';latestReport='';seenReport='';ownAuthor='';
     try{if(id){seenMention=localStorage.getItem('bored.chat.mention.seen.'+id)||'';seenReport=localStorage.getItem('bored.chat.report.seen.'+id)||'';}}catch{}
@@ -58,11 +68,17 @@ function mount(){
     try{localStorage.setItem('bored.chat.mention.seen.'+mentionAccount,seenMention);}catch{}
     paintMention(false);
   }
+  window.addEventListener('bored:chat-messages',e=>{
+    syncMentionAccount();
+    if(e.detail?.account!==chatAccount||!Array.isArray(e.detail.markers))return;
+    chatMarkers=e.detail.markers;
+    if(opened&&!document.hidden)markChatRead();else paintMention(latestMention!==seenMention);
+  });
   syncMentionAccount();
   syncHours();
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)pause(hoursClosed?'closed':'paused',hoursClosed?'Chat is outside its open hours, so no stream is held.':'The tab is hidden, so the chat stream is released until it comes back.');
-    else{mode='sse';syncHours();}
+    else{if(opened){markChatRead();markChatRead(messages.values());}mode='sse';syncHours();}
   });
   window.addEventListener('bored:chat-mention',e=>{
     syncMentionAccount();
@@ -74,6 +90,7 @@ function mount(){
   });
   window.addEventListener('bored:chat-report',e=>{syncMentionAccount();if(mentionAccount&&e.detail?.account===mentionAccount)receiveReport(e.detail.report);});
   window.addEventListener('storage',e=>{
+    if(e.key===chatSeenKey()){chatSeen=Math.max(chatSeen,Number(e.newValue)||0);paintMention(latestMention!==seenMention);}
     if(mentionAccount&&e.key==='bored.chat.report.seen.'+mentionAccount){seenReport=e.newValue||'';paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
     if(mentionAccount&&e.key==='bored.chat.mention.seen.'+mentionAccount){seenMention=e.newValue||'';paintMention(Boolean(latestMention&&latestMention!==seenMention));}
   });
@@ -191,7 +208,7 @@ function mount(){
       while(messages.size>200)messages.delete(messages.keys().next().value);
       notice('');
     }
-    if(opened)draw();updateForm();renderAdmin();
+    if(opened){draw();if(!document.hidden)markChatRead(messages.values());}updateForm();renderAdmin();
     if(pendingSend&&!posting&&!sendTimer)scheduleSend(0);
   }
   function cancel(){clearTimeout(retry);retry=null;controller?.abort();controller=null;}
@@ -280,7 +297,7 @@ function mount(){
     const g=++generation;cancel();enabled=false;admin=false;updateForm();if(opened)notice('Connecting…');
     try{const jwt=await token();const r=await post({mode:'status',jwt},AbortSignal.timeout(30000));const s=await r.json();if(g!==generation)return;
       negotiated=true;checkedAt=Date.now();statusFailures=0;clearTimeout(probeTimer);probeTimer=null;
-      enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else{latestReport='';paintMention(latestMention!==seenMention);}if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();paintWire();
+      enabled=s.enabled===true;admin=s.admin===true;ownAuthor=typeof s.author==='string'?s.author:'';if(admin)receiveReport(s.report);else latestReport='';paintMention(latestMention!==seenMention);if(Array.isArray(s.names))setRoster(s.names);renderAdmin();updateForm();paintWire();
       if(enabled){if(wanted())void connect();}
       else{
         setWire(s.hours===true?'closed':'off',s.hours===true?'Chat is outside its open hours, so no stream is held.':'Chat is switched off by an administrator.');
@@ -304,7 +321,7 @@ function mount(){
     for(const el of [button,gameButton])el?.setAttribute('aria-expanded',String(value));
     if(value){
       used=true;quiet=false;clearTimeout(idleTimer);idleTimer=null;
-      clearMention();focusRequested=focus;draw();updateForm();paintWire();
+      clearMention();markChatRead();markChatRead(messages.values());focusRequested=focus;draw();updateForm();paintWire();
       if(retry){clearTimeout(retry);retry=null;}
       if(!controller)resume();
       if(input.disabled)close.focus();

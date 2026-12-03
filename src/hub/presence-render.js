@@ -130,6 +130,7 @@ export function mountRenderPresence(){
     cursor=m.cursor;pollFail=0;
     publishArenaCount(Number.isInteger(m.arena)&&m.arena>=0&&m.arena<=16?m.arena:null);
     if(m.record)showRecordToast(m.record);
+    if(Array.isArray(m.chatMessages))window.dispatchEvent(new CustomEvent('bored:chat-messages',{detail:{account:id===GUEST?null:id,markers:m.chatMessages}}));
     if(visible===false)return;
     if(m.hunt)showHuntToast(m.hunt);
     counts={a:m.a,g:m.g};ready=true;
