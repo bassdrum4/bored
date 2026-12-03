@@ -3964,7 +3964,12 @@ const TUNING = {
   ollieMin: 3.6, ollieMax: 4.6, // m/s pop velocity
   crouchMin: 0.1, crouchMax: 0.4, // s
   landTolerance: 40, sketchyFrom: 22, // degrees (loosened from spec's 35)
-  grindSnapRadius: 0.85,    // m (loosened from spec's 0.6)
+  grindSnapRadius: 1.6,     // m — ground reach (0.85 was too tight to hit by eye)
+  grindAirRadius: 1.5,      // m — reach while airborne (was 0.55)
+  grindAirBelow: 2.4,       // m the rail may sit below the feet in the air
+  grindAirAbove: 0.8,       // m the rail may sit above the feet in the air
+  grindBufferTime: 0.75,    // s an airborne grind press is remembered
+  grindPromptRadius: 2.8,   // m — the HUD says a rail is in reach
   comboInputWindow: 0.45,   // s between directions (loosened from spec's 0.3)
   comboGrace: 0.5,          // s
   ragdollSpeedMult: 1.5, ragdollSpin: 6,
@@ -4673,6 +4678,27 @@ const World = {
       }
     }
     return best;
+  },
+  // cheap yes/no version of nearestRail for the HUD prompt: no allocation, first hit wins
+  railInReach(p, radius = 2.8, below = 2.4, above = 1.3) {
+    const t = this._railTmp || (this._railTmp = { ab: new THREE.Vector3(), ap: new THREE.Vector3(), q: new THREE.Vector3() });
+    const ab = t.ab, ap = t.ap, q = t.q;
+    for (const r of this.rails) {
+      if (r.disabled) continue;
+      if (p.x < r.minX - radius || p.x > r.maxX + radius || p.z < r.minZ - radius || p.z > r.maxZ + radius) continue;
+      const n = this.segCount(r);
+      for (let i = 0; i < n; i++) {
+        const a = r.pts[i], b = r.pts[(i + 1) % r.pts.length];
+        ab.subVectors(b, a); ap.subVectors(p, a);
+        const abH = ab.x * ab.x + ab.z * ab.z;
+        let t = abH > 1e-8 ? (ap.x * ab.x + ap.z * ab.z) / abH : 0; t = clamp(t, 0, 1);
+        q.copy(a).addScaledVector(ab, t);
+        if (Math.hypot(p.x - q.x, p.z - q.z) > radius) continue;
+        const dy = q.y - p.y;
+        if (dy > -below && dy < above) return r;
+      }
+    }
+    return null;
   },
   zoneAt(p) {
     const out = [];
@@ -6217,7 +6243,7 @@ function updateAir(dt) {
     else { A.grab.t += dt; Score.continuous(A.grab.entry, A.grab.trick.perSecond * dt); }
   }
   if (A.flip) { A.flip.t += dt; }
-  if (Input.took('grind')) S.grindBuffer = 0.5;
+  if (Input.took('grind')) S.grindBuffer = TUNING.grindBufferTime;
   if (S.grindBuffer > 0) { S.grindBuffer -= dt; if (tryGrind(false)) return; }
   // gravity + air drift
   S.vel.y += gravityNow() * dt;
@@ -6359,8 +6385,10 @@ function land(g) {
 function tryGrind(fromGround) {
   const S = Skater;
   const feet = S.pos.clone();
-  const hit = World.nearestRail(feet, TUNING.grindSnapRadius, fromGround ? 0.2 : 1.1, fromGround ? 1.15 : 0.55);
-  if (!hit) { if (!Skater.grindBuffer || Skater.grindBuffer > 0.48) hintOnce('grind', 'No rail or ledge in reach — get closer'); return false; }
+  const hit = fromGround
+    ? World.nearestRail(feet, TUNING.grindSnapRadius, 0.25, 1.3)
+    : World.nearestRail(feet, TUNING.grindAirRadius, TUNING.grindAirBelow, TUNING.grindAirAbove);
+  if (!hit) { if (!Skater.grindBuffer || Skater.grindBuffer > TUNING.grindBufferTime - 0.05) hintOnce('grind', 'No rail or ledge in reach — get closer'); return false; }
   if (S.lastRail && S.lastRail.rail === hit.rail && Game.time - S.lastRail.t < 0.35) return false;
   S.grindBuffer = 0;
   if (!fromGround && S.vel.y > 2.5 && hit.point.y < S.pos.y - 0.3) return false;
@@ -9447,7 +9475,9 @@ const UI = {
       bm.lastChild.style.left = (50 + bal * 48) + '%'; bm.lastChild.style.background = Math.abs(bal) > 0.7 ? '#ff5a4a' : '#ffd54a';
     } else bm.classList.add('hidden');
     this.set('speedo', S.state === 'ragdoll' ? (Ragdoll.stillT > 0.2 && Ragdoll.t > 0.6 ? (DEVICE === 'phone' ? 'Tap to respawn' : 'Any key to respawn') : 'Tumble ' + Ragdoll.dist.toFixed(1) + ' m') : (Math.abs(S.speed) * 3.6).toFixed(0) + ' km/h');
-    this.set('hint', Game.runTime < 8 && Game.running ? (DEVICE === 'phone' ? 'Swipe right side for trick directions, then tap FLIP / GRAB / GRIND' : 'Arrow keys = look around · Tap WASD then J = flip, K = grab, L = grind · Space hold+release = ollie') : '');
+    const intro = Game.runTime < 8 && Game.running ? (DEVICE === 'phone' ? 'Swipe right side for trick directions, then tap FLIP / GRAB / GRIND' : 'Arrow keys = look around · Tap WASD then J = flip, K = grab, L = grind · Space hold+release = ollie') : '';
+    const railNear = !intro && Game.running && !Game.paused && S.state === 'rolling' && Math.abs(S.speed) > 0.8 && World.railInReach(S.pos, TUNING.grindPromptRadius, 2.4, 1.3);
+    this.set('hint', intro || (railNear ? (DEVICE === 'phone' ? 'Rail in reach — tap GRIND' : 'Rail in reach — press L') : ''));
   },
 };
 
