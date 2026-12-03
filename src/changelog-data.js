@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1329,
+  "count": 1330,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"43850234","date":"2026-12-03","author":"bassdrum4","subject":"Fix stale score-sync check with review receipt regression test"},
   {"sha":"e36e77d8","date":"2026-12-03","author":"bassdrum4","subject":"Restrict Poker leaderboard to standard stakes"},
   {"sha":"18e3a54b","date":"2026-12-03","author":"bassdrum4","subject":"Reject inflated Krillion answer sheets and unsafe fallbacks"},
   {"sha":"db875f25","date":"2026-12-03","author":"bassdrum4","subject":"Merge Skatepark desktop HUD buttons and downhill drain fix"},
