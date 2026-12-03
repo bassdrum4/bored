@@ -20,6 +20,18 @@ test('homepage sort is visible, combines with filters, and persists', async t =>
   await page.waitForSelector('#library #sort', { visible: true });
   await page.waitForFunction(() => document.querySelectorAll('#grid .card[data-slug]').length > 10);
   assert.equal(await page.$eval('#sort', el => el.value), 'popular');
+  // Shelf previews have their real source and priority before loading, without
+  // adding a developer-note control or a thicker frame than the library.
+  await page.waitForFunction(() => [...document.querySelectorAll('#recent-list img')].every(img => img.complete && img.naturalWidth > 0));
+  const shelf = await page.$eval('#recent-list', el => ({
+    borders: [...el.querySelectorAll('.shelf-play')].map(card => getComputedStyle(card).borderTopWidth),
+    notes: el.querySelectorAll('.developer-note-toggle,.developer-note-tip').length,
+    images: [...el.querySelectorAll('img')].map(img => ({ loading: img.loading, width: img.getBoundingClientRect().width }))
+  }));
+  assert.ok(shelf.borders.length && shelf.borders.every(width => width === '1px'));
+  assert.equal(shelf.notes, 0);
+  assert.ok(shelf.images.length && shelf.images.every(img => img.loading === 'eager' && img.width > 0));
+
   const slugs = () => page.$$eval('#grid .card[data-slug]', cards => cards.map(c => c.dataset.slug).filter(s => s !== 'poke-center'));
   await page.select('#sort', 'original');
   const newest = await slugs();

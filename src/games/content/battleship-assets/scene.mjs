@@ -565,7 +565,7 @@ function caption(text, tone) {
 }
 
 /* ------------------------------------------------------------ timeline */
-const T_AIM = 1.0, T_FIRE = 1.3, T_HIT = 3.5, T_END = 4.95;
+const T_AIM = 1.0, T_FIRE = 1.3, T_HIT = 3.5, T_END = 4.95, T_SINK_END = 7.1;
 let lastFrame = 0;
 
 function startShot(kind, cell, hit, sunk) {
@@ -585,7 +585,7 @@ function startShot(kind, cell, hit, sunk) {
     const yaw = Math.atan2(-dir.x, -dir.z);
     finish = resolve;
     slow = 1; blowout = 0; fovKick = 0; whip = 0;
-    // Brief plays the same beats on a compressed clock; skip and the 9 s guard are untouched.
+    // Brief plays the same beats on a compressed clock; skip and the timeout guard are untouched.
     // from: where the player left the camera, so the take opens on that exact frame.
     shot = { kind, cell, hit, sunk, gun, target, start, ctrl, dir, yaw, from: { p: camPos.clone(), l: look.clone() }, t: 0, impacted: false, fired: false, rate: (kind === 'in' ? 1.2 : 1) * (cineMode === 'brief' ? 2.15 : 1) };
     if (kind === 'in') { battery.visible = true; grid.visible = false }
@@ -605,6 +605,7 @@ const incoming = (i, hit, sunk) => startShot('in', i, hit, sunk);
 function impact(s) {
   if (s.impacted) return;
   s.impacted = true;
+  s.sinkStarted = elapsed;
   projectile.visible = false;
   reticle.visible = false;
   bearingLine.visible = false;
@@ -629,6 +630,7 @@ function impact(s) {
       const m = ownModels.find(g => g.userData.cells && g.userData.cells.includes(s.cell));
       if (m && m.userData.sinkStart == null) {
         m.userData.baseY = m.position.y;
+        m.visible = true;
         m.userData.sinkStart = elapsed;
         m.userData.sinkRoll = Math.random() < .5 ? -1 : 1;
       }
@@ -840,9 +842,9 @@ function update(now = 0) {
   for (const g of ownModels) {
     if (g.userData.sinkStart != null) {
       const st = elapsed - g.userData.sinkStart;
-      g.position.y = (g.userData.baseY || 0) - Math.min(16, st * 1.15);
-      g.rotation.z = Math.min(.65, st * .055) * (g.userData.sinkRoll || 1);
-      if (st > 22) g.visible = false;
+      g.position.y = (g.userData.baseY || 0) - Math.min(22, st * 9);
+      g.rotation.z = Math.min(.95, st * .48) * (g.userData.sinkRoll || 1);
+      if (st >= 2.5) g.visible = false;
       continue;
     }
     // A ship abeam of the turn camera would clip the edge of the frame; keep it out of the lens.
@@ -857,10 +859,10 @@ function update(now = 0) {
   for (const s of ships) {
     if (!s.sunk) continue;
     const t = elapsed - s.model.userData.sinkStart;
-    s.model.position.y = -Math.min(15, t * 1.1);
-    s.model.rotation.z = Math.min(.6, t * .05);
-    if (t < 14 && Math.random() < .28) puff(s.model.position.clone().add(new T.Vector3((Math.random() - .5) * 8, 3 + Math.random() * 5, (Math.random() - .5) * 8)), { color: 0x2b3338, size: 4, life: 2.4, rise: 5 + Math.random() * 4, gravity: -.4, grow: 2.6, opacity: .4 });
-    if (t > 20) s.model.visible = false;
+    s.model.position.y = -Math.min(22, t * 9);
+    s.model.rotation.z = Math.min(.95, t * .48);
+    if (t < 2.5 && Math.random() < .28) puff(s.model.position.clone().add(new T.Vector3((Math.random() - .5) * 8, 3 + Math.random() * 5, (Math.random() - .5) * 8)), { color: 0x2b3338, size: 4, life: 2.4, rise: 5 + Math.random() * 4, gravity: -.4, grow: 2.6, opacity: .4 });
+    if (t >= 2.5) s.model.visible = false;
   }
 
   // Damage stays: wrecks keep smoking for the rest of the round, one puff at a time.
@@ -916,11 +918,13 @@ function update(now = 0) {
       const shellPos = p.clone().addScaledVector(tan, -3.2 * clamp(1.3 / camera.aspect, 1, 1.4)).addScaledVector(UP, 2.2 - u * .7).addScaledVector(side, 2.6);
       const shellFocus = p.clone().lerp(s.target, .36 + u * .3);
 
-      const k = clamp((t - T_HIT) / (T_END - T_HIT), 0, 1);
+      const end = s.sunk ? T_SINK_END : T_END;
+      const k = clamp((t - T_HIT) / (end - T_HIT), 0, 1);
+      const hitCenter = s.sunk ? (s.kind === 'in' ? ownPos : pos)(s.sunk.cells[0]).add((s.kind === 'in' ? ownPos : pos)(s.sunk.cells.at(-1))).multiplyScalar(.5) : s.target;
       const a = .55 + k * 1.35, orbit = (42 - k * 8) * clamp(1.3 / camera.aspect, 1, 1.6);
       const h = (s.hit ? 5.5 : 4.5) + k * k * 21;
-      const hitPos = s.target.clone().add(new T.Vector3(Math.cos(a) * orbit, h, Math.sin(a) * orbit));
-      const hitFocus = s.target.clone().add(new T.Vector3(0, (s.hit ? 3.5 : 1.5) + k * 2, 0));
+      const hitPos = hitCenter.clone().add(new T.Vector3(Math.cos(a) * orbit, h, Math.sin(a) * orbit));
+      const hitFocus = hitCenter.clone().add(new T.Vector3(0, (s.hit ? 3.5 : 1.5) + k * 2, 0));
 
       // Windows overlap the beats they join, so the camera is always mid-move, never cut.
       const onShell = smooth(clamp((t - T_FIRE + .6) / 1, 0, 1));
@@ -964,7 +968,7 @@ function update(now = 0) {
         reticle.visible = false;
         if (s.hit && Math.random() < .5) puff(s.target.clone().add(new T.Vector3((Math.random() - .5) * 6, 1, (Math.random() - .5) * 6)), { color: 0x3a4046, size: 3, life: 2.2, rise: 3 + Math.random() * 4, gravity: -.8, grow: 2.4, opacity: .35 });
       }
-      if (t >= T_END) finishShot();
+      if (t >= end && (!s.sunk || elapsed - s.sinkStarted >= 2.5)) finishShot();
     } else {
       /* --- the reply: one take, waterline to the hit ----------------------- */
       // Same discipline as your own shot: nothing cuts. The camera eases off the frame
@@ -988,12 +992,14 @@ function update(now = 0) {
       const chasePos = p.clone().addScaledVector(tan, -6 * clamp(1.3 / camera.aspect, 1, 1.5)).addScaledVector(UP, 4.4 - u * 1.4).addScaledVector(side, 5);
       const chaseFocus = p.clone().lerp(s.target, .42 + u * .25);
 
-      const k = clamp((t - T_HIT) / (T_END - T_HIT), 0, 1);
+      const end = s.sunk ? T_SINK_END : T_END;
+      const k = clamp((t - T_HIT) / (end - T_HIT), 0, 1);
+      const hitCenter = s.sunk ? (s.kind === 'in' ? ownPos : pos)(s.sunk.cells[0]).add((s.kind === 'in' ? ownPos : pos)(s.sunk.cells.at(-1))).multiplyScalar(.5) : s.target;
       const a = .55 + k * 1.35, orbit = (42 - k * 8) * clamp(1.3 / camera.aspect, 1, 1.6);
       // Start down in the spray at the waterline and crane up as the smoke climbs.
       const h = (s.hit ? 5.5 : 4.5) + k * k * 21;
-      const hitPos = s.target.clone().add(new T.Vector3(Math.cos(a) * orbit, h, Math.sin(a) * orbit));
-      const hitFocus = s.target.clone().add(new T.Vector3(0, (s.hit ? 3.5 : 1.5) + k * 2, 0));
+      const hitPos = hitCenter.clone().add(new T.Vector3(Math.cos(a) * orbit, h, Math.sin(a) * orbit));
+      const hitFocus = hitCenter.clone().add(new T.Vector3(0, (s.hit ? 3.5 : 1.5) + k * 2, 0));
 
       // Windows overlap the beats they join. The camera leans off the waterline as the
       // guns fire and is already drifting onto the impact before the shell lands, so
@@ -1035,7 +1041,7 @@ function update(now = 0) {
         if (!s.impacted) impact(s);
         if (s.hit && Math.random() < .5) puff(s.target.clone().add(new T.Vector3((Math.random() - .5) * 6, 1, (Math.random() - .5) * 6)), { color: 0x3a4046, size: 3, life: 2.2, rise: 3 + Math.random() * 4, gravity: -.8, grow: 2.4, opacity: .35 });
       }
-      if (t >= T_END) finishShot();
+      if (t >= end && (!s.sunk || elapsed - s.sinkStarted >= 2.5)) finishShot();
     }
   } else if (holdPose && elapsed < holdPose.until) {
     /* --- between your shot and the reply: stay on the hit ------------------ */

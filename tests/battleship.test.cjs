@@ -15,6 +15,8 @@ test('Battleship validates fleets and shots; neither opponent fleet nor placemen
  const targets=other.flat();
  for(let i=0;i<targets.length;i++){
   v=await move(a,v,{fire:targets[i]});assert.equal(v.state.outgoing.at(-1).hit,true);
+  const expected=other.map((cells,index)=>({index,cells})).filter(ship=>ship.cells.every(cell=>targets.slice(0,i+1).includes(cell)));
+  assert.deepEqual(v.state.sunk,expected,'only fully hit ships may be revealed');
   if(i===targets.length-1)break;
   let w=await call(db,b,'match',{match_id:m.id});w=await move(b,w,{fire:99-i});v=await call(db,a,'match',{match_id:m.id});
   await assert.rejects(move(a,v,{fire:targets[i]}),/Already fired/);

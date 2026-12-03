@@ -295,8 +295,8 @@ section[id]{scroll-margin-top:20px}
 .shelf-copy{display:block;padding:12px}
 .shelf-name{display:block;font:19px/1.3 var(--display)}
 .shelf-note{display:block;font:12px/1.6 var(--mono);color:var(--dim);margin-top:6px}
-:is(#recent,#favorites) .shelf-play{flex-direction:row;align-items:center;border:3px solid var(--ink)}
-:is(#recent,#favorites) .game-preview{flex:0 0 64px;width:64px;align-self:stretch;aspect-ratio:auto;border:0;border-right:1px solid var(--rule)}
+:is(#recent,#favorites) .shelf-play{flex-direction:row;align-items:center;border:1px solid var(--rule)}
+:is(#recent,#favorites) .game-preview{position:relative;min-height:40px;flex:0 0 64px;width:64px;align-self:stretch;aspect-ratio:auto;border:0;border-right:1px solid var(--rule)}
 :is(#recent,#favorites) .external-preview>span:not(.external-mark){display:none}
 :is(#recent,#favorites) .shelf-copy{padding:10px;min-width:0}
 :is(#recent,#favorites) .shelf-name{font-size:16px}
@@ -332,9 +332,9 @@ section[id]{scroll-margin-top:20px}
 .card-best{display:block;font:10px/1.7 var(--mono);color:var(--dim);margin-top:8px;padding-top:7px;border-top:1px solid var(--rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-best-wrap{display:block;position:relative}
 .card-best-tip{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:4;padding:9px 11px;border:1px solid var(--ink);background:var(--paper);font:10px/1.6 var(--mono);color:var(--ink);text-align:left}
-.card-best-wrap:hover .card-best-tip,.card:focus-visible .card-best-tip{display:block}
+.card-best-wrap:hover .card-best-tip,.card-best-wrap:focus-visible .card-best-tip,.card:focus-visible .card-best-tip{display:block}
 .card-best-tip-title{display:block;color:var(--dim);letter-spacing:.05em;margin-bottom:5px}
-.card-best-tip-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+.card-best-tip-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:baseline}
 .card-best-tip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card-best-tip-value{color:var(--dim);white-space:nowrap}
 .badge{display:inline-block;vertical-align:middle;font-size:8px;margin-left:7px;line-height:1.3;background:var(--red);color:var(--paper);border-color:var(--red);letter-spacing:.06em}
@@ -839,3 +839,7 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 .card-leaderboard{min-width:0;padding:6px 12px;border-top:1px solid var(--rule)}
 .card-leaderboard .card-best{margin:0;padding:0;border:0}
 .row:has(>.card:focus-visible)>.card-leaderboard .card-best-tip{display:block}
+
+.card-best-tip-personal:not([hidden]){display:block;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);font-weight:600}
+
+:is(#recent,#favorites) .game-preview img{position:absolute;inset:0}

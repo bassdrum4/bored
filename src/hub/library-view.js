@@ -1,9 +1,9 @@
 import { ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, FEATURED_UNTIL, LAUNCHED, META, PAYLOAD_SLUGS, TOGETHER_GAMES } from '../games/catalog.js';
 import { DISCOVERY, PREVIEWS, inCollection } from '../games/discovery.js';
 import { DEVELOPER_NOTES } from '../games/developer-notes.js';
-import { LB_GAMES, boardLeaders, boardTop, bestValue, formatScore, formatBoardScore } from './scores.js';
+import { LB_GAMES, boardLeaders, boardTop, TRACKBOUND_PACE_ID, bestValue, formatScore, formatBoardScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
-import { backendReady, request, ANON_TOKEN } from './backend.js';
+import { backendReady, request, ANON_TOKEN, hasIdentity, getHandle } from './backend.js';
 import { createGameRatings } from './game-ratings.js';
 import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay } from './popularity.js';
 
@@ -110,30 +110,9 @@ document.addEventListener('keydown', event => {
     document.activeElement.blur();
   }
 });
-// The library draws one capture per game, and `loading="lazy"` still fetched all
-// seventy of them on load (about 230 KB of WebP/SVG decoded for cards below the
-// fold). The source is attached when a card comes within a screen of the
-// viewport instead: one shared observer, and an image leaves it once it has a src.
-let previewWatcher = null;
-function loadPreview(image, src) {
-  if (!('IntersectionObserver' in window)) { image.src = src; return; }
-  if (!previewWatcher) {
-    previewWatcher = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const target = entry.target;
-        previewWatcher.unobserve(target);
-        const pending = target.dataset.previewSrc;
-        if (pending) { target.src = pending; delete target.dataset.previewSrc; }
-      }
-    }, { rootMargin: '700px 0px' });
-  }
-  image.dataset.previewSrc = src;
-  previewWatcher.observe(image);
-}
 const POKE_CENTER = 'poke-center';
 const CENTER_NAME = 'Poké Center';
-function previewFor(slug) {
+function previewFor(slug, priority = false) {
   const preview = element('span', 'game-preview');
   preview.setAttribute('aria-hidden', 'true');
   if (slug === POKE_CENTER || PREVIEWS[slug]) {
@@ -141,9 +120,10 @@ function previewFor(slug) {
     image.alt = '';
     image.width = 384;
     image.height = 240;
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    loadPreview(image, slug === POKE_CENTER ? './games/previews/poke-center.webp' : PREVIEWS[slug]);
+    image.loading = priority ? 'eager' : 'lazy';
+    image.decoding = 'auto';
+    image.fetchPriority = priority ? 'high' : 'auto';
+    image.src = slug === POKE_CENTER ? './games/previews/poke-center.webp' : PREVIEWS[slug];
     preview.appendChild(image);
   } else {
     preview.classList.add('external-preview');
@@ -180,6 +160,29 @@ function boardData(slug) {
   return { leader: leaders.get(slug) || null, top: topThrees.get(slug) };
 }
 
+const personalBoards = new Map();
+async function personalBoard(slug) {
+  const complete = state.lbCache.get('overall');
+  if (complete && !complete.error && Date.now() - complete.at < 30000) return complete.rows;
+  const cached = personalBoards.get(slug);
+  if (cached && Date.now() - cached.at < 30000) return cached.promise;
+  const promise = (async () => {
+    const rows = [];
+    const game = slug === 'trackbound' ? 'in.(' + slug + ',' + TRACKBOUND_PACE_ID + ')' : 'eq.' + slug;
+    for (let offset = 0; offset < 50000; offset += 1000) {
+      const params = new URLSearchParams({select:'game,handle,value', game, order:'game.asc,handle.asc', limit:'1000', offset:String(offset)});
+      const page = await request('/rest/v1/leaderboard?' + params, {token: ANON_TOKEN});
+      if (!Array.isArray(page)) throw new Error('Invalid board');
+      rows.push(...page);
+      if (page.length < 1000) return rows;
+    }
+    throw new Error('Board too large');
+  })();
+  personalBoards.set(slug, {at:Date.now(), promise});
+  try { return await promise; }
+  catch (error) { if (personalBoards.get(slug)?.promise === promise) personalBoards.delete(slug); throw error; }
+}
+
 // One quiet byline: the posted high score and who holds it, or the best this
 // browser has when the game has not reached the shared board. Hovering or
 // keyboard-focusing it lists the top three players on that board.
@@ -201,14 +204,13 @@ function cardBest(slug) {
   }
   else if (Number.isFinite(own) && own > 0) line.textContent = 'Your best ' + formatScore(own, spec);
   else line.textContent = 'No score yet';
-  // One posted score is already named in the byline, so a one-row list would
-  // only repeat it. The tooltip sits beside `.card-best`, never inside it, so
-  // the byline text stays exactly what it says.
-  if (top.length < 2) return line;
+  // Keep the personal result separate from the public top three.
+  const mine = hasIdentity() ? String(getHandle() || '').toLowerCase() : '';
+  if (!top.length && !(own > 0)) return line;
   const wrap = element('span', 'card-best-wrap');
   const tip = element('span', 'card-best-tip');
   tip.setAttribute('role', 'tooltip');
-  tip.append(element('span', 'card-best-tip-title', 'Top ' + top.length + ' · ' + spec.name));
+  if (top.length) tip.append(element('span', 'card-best-tip-title', 'Top ' + top.length + ' · ' + spec.name));
   top.forEach((row, index) => {
     const item = element('span', 'card-best-tip-row');
     const tipName = element('span', 'card-best-tip-name', row.handle);
@@ -218,6 +220,28 @@ function cardBest(slug) {
       element('span', 'card-best-tip-value', formatBoardScore(row, spec)));
     tip.append(item);
   });
+  const personal = element('span', 'card-best-tip-personal');
+  personal.hidden = true;
+  tip.append(personal);
+  const showPersonal = (rank, score) => {
+    personal.textContent = (rank ? '#' + rank + ' - You' : 'Your best (not ranked)') + ' - ' + score;
+    personal.hidden = false;
+  };
+  const topIndex = top.findIndex(row => row.handle.toLowerCase() === mine);
+  if (topIndex >= 0) showPersonal(topIndex + 1, formatBoardScore(top[topIndex], spec));
+  else if (own > 0) showPersonal(null, formatScore(own, spec));
+  const reveal = async () => {
+    if (!mine || !backendReady() || topIndex >= 0 || !top.length) return;
+    try {
+      const ranked = boardTop(await personalBoard(slug), slug, Infinity);
+      if (!wrap.isConnected || !hasIdentity() || String(getHandle() || '').toLowerCase() !== mine) return;
+      const index = ranked.findIndex(row => row.handle.toLowerCase() === mine);
+      if (index >= 0) showPersonal(index + 1, formatBoardScore(ranked[index], spec));
+    } catch { /* Local best remains visible when the board is unavailable. */ }
+  };
+  wrap.addEventListener('pointerenter', reveal);
+  wrap.addEventListener('focus', reveal);
+  wrap.tabIndex = 0;
   wrap.append(line, tip);
   return wrap;
 }
@@ -227,17 +251,13 @@ function shelfGame(slug, note) {
   const button = element('button', 'shelf-play');
   button.type = 'button';
   button.dataset.slug = slug;
-  button.appendChild(previewFor(slug));
+  button.appendChild(previewFor(slug, true));
   const text = element('span', 'shelf-copy');
   text.append(element('span', 'shelf-name', name + '\u00a0↗'), element('span', 'shelf-note', note));
   if(slug==='paper-io')text.appendChild(arenaCountNode());
   button.appendChild(text);
   button.onclick = () => openGame(slug);
-  if (slug === POKE_CENTER && !DEVELOPER_NOTES[slug]) return button;
-  const wrapper = element('div', 'shelf-entry');
-  wrapper.appendChild(button);
-  addDeveloperNote(wrapper, slug, name);
-  return wrapper;
+  return button;
 }
 
 // Favorites are pinned independently of the recent history.
@@ -269,7 +289,7 @@ function renderRecent() {
   $('#recent').dataset.shelf = !shown.length ? 'empty' : hasHistory ? 'history' : 'discover';
   $('#recent').hidden = !isHome || favoritesTakeOver || !shown.length;
   $('#recent-heading').textContent = hasHistory ? 'Jump Back In' : 'Start playing';
-  $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) || onLaunchShelf(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
+  if ([...$('#recent-list').querySelectorAll('.shelf-play')].map(card => card.dataset.slug).join('|') !== shown.join('|')) $('#recent-list').replaceChildren(...shown.map(slug => shelfGame(slug, hasHistory ? 'Recently played' : (FRESH_GAMES.includes(slug) || onLaunchShelf(slug) ? 'Just added' : popularRankings.has(slug) ? 'Popular right now' : 'Easy to jump into'))));
   $('#recent-empty').hidden = true;
   $('#recent-empty').closest('.empty-note').hidden = true;
 }
@@ -279,7 +299,8 @@ function renderRecent() {
 
 function renderLibrary() {
   const filter = searchInput.value.trim().toLowerCase();
-  gameGrid.replaceChildren();
+  const nextGrid = document.createDocumentFragment();
+  const existingPreviews = new Map([...gameGrid.querySelectorAll('.card[data-slug]')].map(card => [card.dataset.slug, card.querySelector('.game-preview')]));
   const shelf = ORDER;
   state.visibleGames = shelf.filter(([slug, name]) => {
     const meta = META[slug];
@@ -314,18 +335,20 @@ function renderLibrary() {
     if (sortMode === 'az') entries.sort((a, b) => a[1].localeCompare(b[1]));
     else if (sortMode === 'popular') sortPopularGames(entries, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS });
   }
-  for (const [slug, name] of entries) {
+  for (const [index, [slug, name]] of entries.entries()) {
     const row = element('div', 'row');
     const card = element('button', 'card');
     card.type = 'button';
     card.dataset.slug = slug;
-    card.appendChild(previewFor(slug));
+    const preview = existingPreviews.get(slug) || previewFor(slug, index < 3);
+    card.appendChild(preview);
     const text = element('span', 'text');
     const title = element('span', 'name', name);
     if (FRESH_GAMES.includes(slug)) title.appendChild(element('span', 'badge', 'NEW'));
     text.append(title, element('span', 'detail', (slug === POKE_CENTER ? 'Collection hub · daily activities and progress' : META[slug][1]).replace(/\s*[^\w\s]?\s*internet required\.?$/i, '').trim()));
     if(slug==='paper-io')text.appendChild(arenaCountNode());
     const best = cardBest(slug);
+    if (best) card.addEventListener('focus', () => best.dispatchEvent(new Event('focus')));
 
     card.appendChild(text);
     card.onclick = () => openGame(slug);
@@ -371,9 +394,10 @@ function renderLibrary() {
       row.append(footer);
     }
     addDeveloperNote(row, slug, name);
-    gameGrid.appendChild(row);
+    nextGrid.appendChild(row);
   }
 
+  gameGrid.replaceChildren(nextGrid);
   renderHuntLibrary(gameGrid, filter, state.category);
   renderArchive();
   $('#empty').hidden = gameGrid.children.length > 0;
