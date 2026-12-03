@@ -1,5 +1,6 @@
 import {request, freshSession, hasIdentity, getSession, getHandle} from './backend.js';
 import {BADGES, collectibleNodes} from './badge-catalog.js';
+import {secretEndingProgress} from './badge-claims.js';
 import {NAME_STYLES} from './invites.js';
 
 // A pick is saved shortly after the player stops choosing, so the collection
@@ -43,6 +44,12 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
       const rarity=document.createElement('small');rarity.textContent=badge.rarity+' · '+(equipped?'Equipped':owned?'Collected':'Locked');
       const description=document.createElement('span');description.className='badge-description';description.textContent=face.description;
       button.append(symbol,label,rarity,description);
+      if(data && !owned && badge.id==='secret-keeper'){
+        const progress=document.createElement('small');
+        progress.className='badge-description';
+        progress.textContent=secretEndingProgress()+' / 2 hidden endings found';
+        button.append(progress);
+      }
       button.addEventListener('click',()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();});
       cards.append(button);
     }
