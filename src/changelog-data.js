@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1314,
+  "count": 1316,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"6b45609b","date":"2026-12-02","author":"Daniel Lowe","subject":"Keep browser unread test outside Render server root","pr":490},
+  {"sha":"b607cf50","date":"2026-12-02","author":"Daniel Lowe","subject":"Notify players of unread chat messages over presence","pr":489},
   {"sha":"e04ccabd","date":"2026-12-02","author":"bassdrum4","subject":"Polish home cards, personal leaderboard previews and Battleship sinking"},
   {"sha":"19ad3b8a","date":"2026-12-02","author":"Daniel Lowe","subject":"Add compact homepage game sorting","pr":488},
   {"sha":"a3bcc88d","date":"2026-12-02","author":"Codebuff","subject":"Drop the readout label a closed chat can never show"},
