@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1338,
+  "count": 1339,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"98eaa5cf","date":"2026-12-03","author":"bassdrum4","subject":"Keep Vettel ownership consistent across game discovery and scoped analytics"},
   {"sha":"1998f87d","date":"2026-12-03","author":"Daniel Lowe","subject":"Rank Thornfjord by total campaign stars","pr":496},
   {"sha":"0f384b86","date":"2026-12-03","author":"bassdrum4","subject":"Use supplied Skatepark 3D cover image"},
   {"sha":"f30cd0b9","date":"2026-12-03","author":"Daniel Lowe","subject":"Keep the boss health display above the updated HUD"},
