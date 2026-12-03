@@ -1161,7 +1161,7 @@ const { escapeHtml, frameStandIn, injectHead, injectSeed } = createGameDocument(
 
 searchInput.addEventListener('input', renderLibrary);
 const savedSort = readStored('bored.library.sort', 'popular');
-$('#sort').value = ['popular', 'original', 'az'].includes(savedSort) ? savedSort : 'popular';
+$('#sort').value = ['popular', 'original', 'oldest', 'az'].includes(savedSort) ? savedSort : 'popular';
 $('#sort').addEventListener('change', () => {
   writeStored('bored.library.sort', $('#sort').value);
   renderLibrary();

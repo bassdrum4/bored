@@ -308,7 +308,10 @@ section[id]{scroll-margin-top:20px}
 #q:focus{outline:2px solid var(--red);outline-offset:2px}
 #q::placeholder{font-style:normal}
 #random{padding:14px}
-.filters{margin:14px 0 0;gap:6px}
+.library-filter-row{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 12px;margin-top:14px}
+.filters{margin:0;gap:6px;flex:1 1 auto}
+.library-sort{display:flex;align-items:center;gap:6px;margin-left:auto;font:11px var(--mono);color:var(--dim);white-space:nowrap}
+.library-sort #sort{min-height:36px;max-width:140px;cursor:pointer}
 .filter{font-size:11px;min-height:36px;padding:8px 11px}
 .library-bar{margin:12px 0 0;flex-wrap:wrap;gap:8px}
 .library-bar label{margin-left:auto}
