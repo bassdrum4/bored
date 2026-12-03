@@ -2,16 +2,9 @@ import { request, freshSession, getSession } from './backend.js';
 import { getAnalyticsAccess } from './analytics-access.js';
 import { featureEventLabel } from './analytics-data.js';
 
-const GAME_NAMES = {
-  ashcrown: 'Civ Lite (Ashcrown)',
-  pokedoku: 'Pokédoku',
-  'poke-idle': 'Poké Idle',
-  'poke-gacha': 'Poké TD',
-  thornfjord: 'Thornfjord',
-  'pulse-runner': 'Pulse Runner',
-  'iron-tide': 'Iron Tide',
-  skatepark3d: 'Skatepark 3D'
-};
+import { ORDER } from '../games/catalog.js';
+
+const GAME_NAMES = { ...Object.fromEntries(ORDER), ashcrown: 'Civ Lite (Ashcrown)', 'poke-center': 'Poké Center' };
 const gameName = game => GAME_NAMES[game] || game;
 const $ = selector => document.querySelector(selector);
 const formatNumber = value => Number(value || 0).toLocaleString();

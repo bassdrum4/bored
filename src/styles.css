@@ -780,8 +780,8 @@ html[data-reduce-motion="true"] .invite-dot::after{opacity:.6;transform:scale(1)
 #invite-status{display:block;padding:0 24px 18px;min-height:1em;font:11px/1.6 var(--mono);color:var(--dim)}
 
 /* Vettel's game cards use a red rather than ink-colored hover offset. */
-.row:has(> .card:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"])):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
-:is(#recent,#favorites) .shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover,.shelf-play:is([data-slug="ashcrown"],[data-slug="pokedoku"],[data-slug="poke-idle"],[data-slug="poke-gacha"],[data-slug="relic-song"],[data-slug="shotgun-roulette"]):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
+.row:has(> .card.vettel-game):hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
+.shelf-play.vettel-game:hover{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
 
 /* Settings stay in one simple column. */
 .settings-layout{display:block!important;max-width:760px;margin-inline:auto}

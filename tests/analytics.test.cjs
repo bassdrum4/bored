@@ -72,7 +72,9 @@ test('frame telemetry bridge reports only readiness and trusted input, including
 
 test('scoped game analytics readers are omitted only from the games they can read', async () => {
   const { isSuppressedGame, filterGameReaderTelemetry } = await import('../src/hub/analytics-access.js');
-  const games = ['ashcrown','pokedoku','poke-idle','poke-gacha'];
+  const { VETTEL_GAMES } = await import('../src/games/discovery.js');
+  const games = VETTEL_GAMES;
+  for (const slug of ['relic-song','shotgun-roulette','magma-storm','poke-center']) assert.equal(isSuppressedGame('game-reader',slug,games),true);
   const rows = [
     { id:'1', game:'ashcrown', _table:'play_events' },
     { id:'2', game:'snake', _table:'play_events' },

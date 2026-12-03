@@ -31,7 +31,7 @@ test('discovery keeps its controls and fits small screens', async t => {
   await page.setViewport({ width: 1366, height: 900 });
   await page.goto(site.url);
   await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-  await page.waitForFunction(() => document.querySelectorAll('#grid .card').length === ORDER.length);
+  await page.waitForFunction(() => document.querySelectorAll('#grid .card').length === ORDER.length + 1);
 
   await t.test('every game has useful metadata; every offline preview is in the file', async () => {
     const catalog = await page.evaluate(() => ORDER.map(([slug]) => ({ slug, online: !!EXTERNS[slug], meta: DISCOVERY[slug], preview: PREVIEWS[slug] })));
@@ -67,7 +67,10 @@ test('discovery keeps its controls and fits small screens', async t => {
   await t.test('filters narrow the library by game type and creator', async () => {
     assert.ok(await page.$('#filters'), 'the filter row below the search box stays');
     await page.click('[data-filter="Vettel"]');
-    const vettel = ['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette'];
+    const { VETTEL_GAMES } = await import('../src/games/discovery.js');
+    const vettel = [...VETTEL_GAMES];
+    assert.ok(vettel.includes('magma-storm') && vettel.includes('poke-center'));
+    assert.ok(await page.$$eval('#grid .card', cards => cards.every(card => card.classList.contains('vettel-game'))));
     assert.deepEqual((await page.$$eval('#grid .card', cards => cards.map(card => card.dataset.slug))).sort(), vettel.sort());
     await page.type('#q', 'relic');
     assert.deepEqual(await page.$$eval('#grid .card', cards => cards.map(card => card.dataset.slug)), ['relic-song']);

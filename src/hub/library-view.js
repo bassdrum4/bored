@@ -251,6 +251,7 @@ function shelfGame(slug, note) {
   const button = element('button', 'shelf-play');
   button.type = 'button';
   button.dataset.slug = slug;
+  button.classList.toggle('vettel-game', inCollection(slug, 'vettel'));
   button.appendChild(previewFor(slug, true));
   const text = element('span', 'shelf-copy');
   text.append(element('span', 'shelf-name', name + '\u00a0↗'), element('span', 'shelf-note', note));
@@ -322,7 +323,8 @@ function renderLibrary() {
   // the playable random pool or daily challenges.
   const entries = [...state.visibleGames];
   const showCenter = (!filter || 'poké center poke pokemon pokémon collection trainer dashboard progress vettel'.includes(filter)) &&
-    (['All', 'Vettel', 'Pokemon'].includes(state.category) ||
+    (['All', 'Pokemon'].includes(state.category) ||
+      (state.category === 'Vettel' && inCollection(POKE_CENTER, 'vettel')) ||
       (state.category === 'Favorites' && state.favorites.has(POKE_CENTER)));
   if (showCenter) {
     if (sortMode === 'original' || sortMode === 'oldest') {
@@ -340,6 +342,7 @@ function renderLibrary() {
     const card = element('button', 'card');
     card.type = 'button';
     card.dataset.slug = slug;
+    card.classList.toggle('vettel-game', inCollection(slug, 'vettel'));
     const preview = existingPreviews.get(slug) || previewFor(slug, index < 3);
     card.appendChild(preview);
     const text = element('span', 'text');
