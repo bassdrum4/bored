@@ -50,6 +50,11 @@ body.phone #modeLbl{right:66px}body.phone #fps{right:66px}
 #stickKnob{position:absolute;width:56px;height:56px;border-radius:50%;background:#fff8;left:50%;top:50%;transform:translate(-50%,-50%)}
 .tbtn{position:absolute;border-radius:50%;background:#0005;border:3px solid #fffa;color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;font-size:14px}
 .tbtn.on{background:#fff6}
+#pcBtns{position:fixed;left:14px;bottom:14px;display:flex;gap:8px;z-index:5}
+#pcBtns button{display:flex;align-items:center;gap:7px;height:38px;padding:0 13px;border-radius:10px;background:#0007;border:2px solid #fff8;color:#fff;font:bold 15px "Trebuchet MS",system-ui,sans-serif;cursor:pointer;pointer-events:auto}
+#pcBtns button span{font-size:12px;letter-spacing:1px}
+#pcBtns button:hover{background:#ff3fbf55;border-color:#fff}
+#pcBtns.hidden{display:none}
 #tPause{position:fixed;right:10px;top:8px;width:44px;height:44px;border-radius:10px;background:#0006;border:2px solid #fff8;color:#fff;font-size:20px;pointer-events:auto;z-index:5}
 #swipeTrail{position:absolute;inset:0;pointer-events:none}
 /* menus */
@@ -106,6 +111,7 @@ kbd{background:#fff2;border-radius:4px;padding:1px 6px}
   <div class="tbtn" id="bPush" data-a="push">PUSH</div>
 </div>
 <button id="tPause" class="hidden">II</button>
+<div id="pcBtns" class="hidden"><button id="pcPause" title="Pause">&#10074;&#10074;<span>PAUSE</span></button><button id="pcRestart" title="Restart">&#8635;<span>RESTART</span></button></div>
 <div id="screens"></div>
 <div id="debug" class="hidden"></div>
 <script>
@@ -4431,6 +4437,11 @@ function noteInputKind(kind) {
     if (prev && typeof onInputKindChange === 'function') onInputKindChange(kind);
   }
 }
+function setupHudButtons() {
+  if (setupHudButtons.done) return; setupHudButtons.done = true;
+  $('pcPause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (Game.running && !Game.paused) UI.pause(); });
+  $('pcRestart').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (Game.running) UI.go('restart'); });
+}
 function setupTouch() {
   const sz = $('stickZone'), base = $('stickBase'), knob = $('stickKnob'), sw = $('swipeZone');
   const R = 55;
@@ -7925,11 +7936,11 @@ function buildDownhill(scene) {
     mb.use('wood'); profileSurface(kick, 6, F.x, F.z, F.yaw, { tag: 'kicker', base: yb - 0.08 }); mb.profile(kick, 6, F.x, F.z, F.yaw, PAL.orange, { base: yb - 0.08 });
     const m = at(c.s);
     { // drain grate across the road: dark steel with yellow/black hazard stripes either side
-      const G = frameAt(c.s), w = DH.halfW + 0.2, hh = roadBaseH(c.s) + 0.075, at3 = (u, v) => [G.x + G.tx * u + G.nx * v, hh, G.z + G.tz * u + G.nz * v];
+      const G = frameAt(c.s), w = DH.halfW + 0.2, hh = roadBaseH(c.s) + 0.075, at3 = (u, v, lift = 0.075) => [G.x + G.tx * u + G.nx * v, roadBaseH(c.s + u) + lift, G.z + G.tz * u + G.nz * v];   // follows the road's slope
       mb.use('metal'); mb.quad(at3(-2.4, -w), at3(-2.4, w), at3(2.4, w), at3(2.4, -w), 0x2a2e33);
-      for (let u = -2.2; u <= 2.2; u += 0.4) mb.quad(at3(u - 0.05, -w), at3(u - 0.05, w), at3(u + 0.05, w), at3(u + 0.05, -w), 0x4a5058);
-      mb.use('paint'); for (const e of [-2.7, 2.7]) for (let k = 0; k < 12; k++) { const v0 = -w + k * (2 * w / 12); mb.quad(at3(e - 0.25, v0), at3(e - 0.25, v0 + w / 12), at3(e + 0.25, v0 + w / 12), at3(e + 0.25, v0), k % 2 ? 0x111111 : 0xffc83a); }
-      mb.use('concrete'); for (const sd of [-1, 1]) { const p0 = at3(0, sd * (DH.halfW + 1.2)); mb.cylinder(p0[0], hh - 0.9, p0[2], 0.75, 1.0, 10, 0x8a8a8a); } }
+      for (let u = -2.2; u <= 2.2; u += 0.4) mb.quad(at3(u - 0.05, -w, 0.085), at3(u - 0.05, w, 0.085), at3(u + 0.05, w, 0.085), at3(u + 0.05, -w, 0.085), 0x4a5058);
+      mb.use('paint'); for (const e of [-2.7, 2.7]) for (let k = 0; k < 12; k++) { const v0 = -w + k * (2 * w / 12); mb.quad(at3(e - 0.25, v0), at3(e - 0.25, v0 + w / 12), at3(e + 0.25, v0 + w / 12), at3(e + 0.25, v0), k % 2 ? 0x222222 : 0xffc83a); }
+      mb.use('concrete'); for (const sd of [-1, 1]) { const p0 = at3(0, sd * (DH.halfW + 0.9), 0); mb.box(p0[0], p0[1] - 0.6, p0[2], 0.9, 0.7, 2.2, G.yaw, 0x9a958c); } }   // low concrete headwalls at each end of the drain
     Gaps.push({ id: c.tag, tag: c.tag, label: 'Culvert Gap', points: 500, custom: (A, land) => { const ra = nearestRoad(A.takeoff.x, A.takeoff.z, 8), rl = nearestRoad(land.x, land.z, 8); return ra && rl && ra.s < c.s - 2.5 && rl.s > c.s + 2.5 && Math.abs(rl.s - ra.s) < 40 && A.maxY > land.y - 1; } });
   }
   mb.use('smooth');
@@ -9309,6 +9320,7 @@ const UI = {
     $('hud').classList.toggle('hidden', !on);
     $('touch').classList.toggle('hidden', !(on && DEVICE === 'phone'));
     $('tPause').classList.toggle('hidden', !(on && DEVICE === 'phone'));
+    $('pcBtns').classList.toggle('hidden', !(on && DEVICE !== 'phone'));
   },
   go(where, el) {
     if (where === 'title') return this.title();
@@ -9634,6 +9646,7 @@ function setupGraphics(device) {
   onResize();
 }
 function setupControls(device) {
+  setupHudButtons();
   if (device === 'phone' && !setupControls.touchDone) { setupTouch(); setupControls.touchDone = true; }
 }
 function setupHud(device) { document.body.classList.toggle('phone', device === 'phone'); $('hud').style.fontSize = device === 'phone' ? '1.1em' : ''; }
