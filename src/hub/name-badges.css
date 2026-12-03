@@ -79,3 +79,26 @@
 .badge-collection-card strong{font-size:.88rem}
 .badge-collection-card small,.badge-description{font-size:.74rem;color:var(--dim,#777)}
 .badge-dialog-footer{margin-top:16px}
+
+/* A single, hand-carried collectible, not a conventional unlock. */
+.bored-collectible[data-badge-id="traveling-badge"]{cursor:pointer;filter:drop-shadow(0 0 .12em #b8873255)}
+.bored-collectible[data-badge-id="traveling-badge"]:focus-visible{outline:2px solid #b88732;outline-offset:3px}
+.traveling-card-wrap{display:flex;flex-direction:column;gap:5px}
+.traveling-card-wrap .traveling-card{flex:1;opacity:1;border-color:#b8873288}
+.traveling-card-wrap>button:not(.traveling-card){padding:6px;font-size:.8rem}
+.traveling-journey{width:min(560px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line,#8885);border-radius:18px;background:var(--paper,#fff);color:var(--ink,#222);padding:22px}
+.traveling-journey::backdrop{background:#0008}
+.traveling-journey h2{color:#b88732}
+.traveling-journey p{white-space:normal;overflow-wrap:anywhere}
+.traveling-status,.traveling-muted{color:var(--dim,#777);font-size:.85rem}
+.traveling-current{padding:12px;border:1px solid #b8873288;border-radius:10px;font-weight:700}
+.traveling-timeline{list-style:none;padding:0 0 0 13px;margin:18px 0;border-left:2px solid #b8873288}
+.traveling-stop{position:relative;padding:0 0 18px 12px;overflow-wrap:anywhere}
+.traveling-stop::before{content:'✧';position:absolute;left:-22px;top:0;color:#b88732;background:var(--paper,#fff)}
+.traveling-stop strong,.traveling-stop small{display:block}
+.traveling-stop small{color:var(--dim,#777)}
+.traveling-stop blockquote{margin:8px 0 0;padding:10px 12px;border-radius:8px;background:#b8873212;white-space:pre-wrap}
+.traveling-form{display:grid;gap:9px;border-top:1px solid var(--line,#8885);padding-top:12px}
+.traveling-form h3,.traveling-form p{margin:0}
+.traveling-form textarea,.traveling-form select{width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line,#8885);border-radius:8px;background:var(--paper,#fff);color:inherit;font:inherit}
+.traveling-form textarea{resize:vertical}

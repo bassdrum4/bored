@@ -46,6 +46,12 @@ export function frameBadgeRuntime(initial, initialStyles, initialCollectibles={}
     const span=document.createElement('span');span.textContent=String(text || '');
     return name ? paint(span,name).outerHTML : span.innerHTML;
   };
+  function journey(event){
+    if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
+    if(!event.target?.closest?.('[data-badge-id="traveling-badge"]'))return;
+    event.preventDefault();event.stopPropagation();parent.postMessage({type:'bored:traveling-badge'},'*');
+  }
+  document.addEventListener('click',journey,true);document.addEventListener('keydown',journey,true);
   window.__boredBadgeTier = name => Number(tiers[key(name)]) || 0;
   window.__boredBadge = paint;
   window.__boredMedals = tiers;
