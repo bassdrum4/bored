@@ -293,7 +293,8 @@ function renderLibrary() {
         state.category === 'Puzzle' ? ['Puzzle', 'Strategy'].includes(meta[0]) : meta[0] === state.category));
   });
   const sortMode = $('#sort').value;
-  if (sortMode === 'az') state.visibleGames.sort((a, b) => a[1].localeCompare(b[1]));
+  if (sortMode === 'oldest') state.visibleGames.reverse();
+  else if (sortMode === 'az') state.visibleGames.sort((a, b) => a[1].localeCompare(b[1]));
   else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS });
 
   // A collection hub participates in discovery and release order, but not
@@ -303,7 +304,13 @@ function renderLibrary() {
     (['All', 'Vettel', 'Pokemon'].includes(state.category) ||
       (state.category === 'Favorites' && state.favorites.has(POKE_CENTER)));
   if (showCenter) {
-    entries.unshift([POKE_CENTER, CENTER_NAME]);
+    if (sortMode === 'original' || sortMode === 'oldest') {
+      const centerDate = LAUNCHED[POKE_CENTER];
+      const index = entries.findIndex(([slug]) => sortMode === 'oldest'
+        ? (LAUNCHED[slug] || '') > centerDate
+        : (LAUNCHED[slug] || '') < centerDate);
+      entries.splice(index < 0 ? entries.length : index, 0, [POKE_CENTER, CENTER_NAME]);
+    } else entries.unshift([POKE_CENTER, CENTER_NAME]);
     if (sortMode === 'az') entries.sort((a, b) => a[1].localeCompare(b[1]));
     else if (sortMode === 'popular') sortPopularGames(entries, popularRankings, { freshGames: FRESH_GAMES, featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, days: LAUNCH_SHELF_DAYS });
   }

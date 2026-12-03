@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,700&amp;display=swap">
-<link rel="stylesheet" href="./styles.css?bored-build=20261202-shelf-borders">
+<link rel="stylesheet" href="./styles.css?bored-build=20261202-homepage-sort">
 <link rel="stylesheet" href="./hub/paper-layout.css">
 <link rel="stylesheet" href="./hub/game-finder.css">
 <link rel="stylesheet" href="./hub/presence.css">
@@ -151,7 +151,8 @@ try {
       <label class="sr-only" for="q">Search the game library</label><input id="q" type="search" placeholder="Search games" autocomplete="off" aria-label="Find a game or a category" aria-controls="grid">
       <button id="random" class="action" type="button">Surprise me &#8599;</button>
     </div>
-    <nav id="filters" class="filters" aria-label="Filter games">
+    <div class="library-filter-row">
+      <nav id="filters" class="filters" aria-label="Filter games">
       <button class="filter" type="button" data-filter="Vettel" aria-pressed="false">Vettels!</button>
       <button class="filter" type="button" data-filter="All" aria-pressed="true">All</button>
       <button class="filter" type="button" data-filter="Pokemon" aria-pressed="false">Pokémon</button>
@@ -166,6 +167,8 @@ try {
 
 
     </nav>
+      <div class="library-sort"><label for="sort">Sort by</label><select id="sort" aria-label="Sort games" title="Popular ranks by distinct players over the previous seven days, updated weekly on Monday; the four newest releases stay at the top"><option value="popular">Popular</option><option value="original">Newest</option><option value="oldest">Oldest</option><option value="az">A–Z</option></select></div>
+    </div>
     <div class="sr-only">
       <span id="results" role="status" aria-live="polite"></span>
 
@@ -216,8 +219,6 @@ try {
           </div></div>
           <div class="settings-row"><div><label for="setting-theme">Theme</label></div>
             <select id="setting-theme"><option value="light">Light</option><option value="dark">Dark</option></select></div>
-          <div class="settings-row"><div><label for="sort">Game order</label></div><select id="sort" aria-label="Sort games" title="Popular ranks by distinct players over the previous seven days, updated weekly on Monday; the four newest releases stay at the top"><option value="popular">Popular</option><option value="original">Newest</option><option value="az">A–Z</option></select></div>
-
         </section>
         <section class="settings-panel" aria-labelledby="comfort-heading">
           <div class="settings-panel-header"><div>
