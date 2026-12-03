@@ -19,8 +19,9 @@ import {
 import {
   LB_GAMES, HIGH_SCORE_GAMES, accountStandings, rankPoints, boardGames,
   isLocalOnly, bestValue, formatScore, recordBest, scoreValue, reportedValue, boardsOn,
-  syncScores, onScoresPosted, boardLeaders, queueTrackboundCareer
+  syncScores, onScoresPosted, onScoreStatus, boardLeaders, queueTrackboundCareer
 } from './hub/scores.js';
+import { showScoreToast } from './hub/record-toast.js';
 import { pullPlayerState, pushPlayerState, cloudScoreKey } from './hub/cloud.js';
 import { readWallet, walletBalance, mergeStoredWallet, observeStoredSnapshot, activateStoredWallet } from './hub/rewards.js';
 import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, mon as gachaMon } from './hub/gacha.js';
@@ -1086,6 +1087,16 @@ async function restorePlayerState() {
   } catch { /* Nothing to restore yet. */ }
 }
 
+
+onScoreStatus(({ game, score, status }) => {
+  const message = status === 'accepted' ? 'Score saved to the leaderboard.'
+    : status === 'pending' ? 'Score saved for verification.'
+    : status === 'rejected' ? 'Score reviewed and not eligible for the leaderboard.'
+    : 'Score sync interrupted; your local best is kept.';
+  if (lbNotice !== message) { lbNotice = message; renderAccount(); }
+  if (activeSlug === (game.page || game.id) || status === 'pending' || status === 'rejected')
+    showScoreToast(game, score, status, message);
+});
 
 onScoresPosted(result => {
   const handle = getHandle();

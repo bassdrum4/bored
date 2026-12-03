@@ -540,7 +540,7 @@ export function formatScore(value, game) {
  * what they just scored. `leaving` says the player is walking out of the game,
  * so a resumable spec keeps what the run has so far.
  */
-export function scoreValue(slug, snapshot, { leaving = false } = {}) {
+function rawScoreValue(slug, snapshot, { leaving = false } = {}) {
   const spec = highScoreSpec.get(slug);
   if (!spec || !snapshot || snapshot.slug !== (spec.page || slug)) return 0;
   if (spec.qualify && !spec.qualify(snapshot)) return 0;
@@ -548,7 +548,27 @@ export function scoreValue(slug, snapshot, { leaving = false } = {}) {
   const value = spec.transform ? spec.transform(snapshot) : Number(snapshot[spec.metric]);
   if (!Number.isFinite(value)) return 0;
   const rounded = Math.round(value);
-  return rounded > 0 && (!spec.min || rounded >= spec.min) && (!spec.max || rounded <= spec.max) ? rounded : 0;
+  return rounded > 0 && rounded <= 2147483647 ? rounded : 0;
+}
+
+export function scoreValue(slug, snapshot, options) {
+  const spec = highScoreSpec.get(slug);
+  const value = rawScoreValue(slug, snapshot, options);
+  return value && (!spec.min || value >= spec.min) && (!spec.max || value <= spec.max) ? value : 0;
+}
+
+function reviewKey(user) { return 'bored.score-review.' + user; }
+function rememberReview(slug, value, user) {
+  if (!user) return false;
+  const key = reviewKey(user);
+  const queue = readStored(key, {}) || {};
+  const receipts = readStored('bored.score-receipts.' + user, {}) || {};
+  if (['accepted', 'rejected'].includes(receipts[slug + ':' + value]?.status)) return false;
+  const spec = highScoreSpec.get(slug);
+  const old = Number(queue[slug]);
+  if (old && (spec?.lower ? old <= value : old >= value)) return false;
+  queue[slug] = value;
+  return writeStored(key, queue);
 }
 
 /**
@@ -559,16 +579,26 @@ export function scoreValue(slug, snapshot, { leaving = false } = {}) {
 export function recordBest(slug, snapshot, options) {
   const spec = highScoreSpec.get(slug);
   const value = scoreValue(slug, snapshot, options);
-  if (!spec || !value) return false;
-  const previous = bestValue(spec);
+  if (!spec) return false;
+  const raw = rawScoreValue(slug, snapshot, options);
+  const rule = scoreRules.get(slug);
+  const outside = n => (Number.isFinite(rule?.min_value) && n < rule.min_value) ||
+    (Number.isFinite(rule?.max_value) && n > rule.max_value);
+  if (raw && (!value || outside(raw))) {
+    if (rememberReview(slug, raw, getSession()?.user?.id)) requestScoreSync();
+    return false;
+  }
+  if (!value) return false;
+  let previous = bestValue(spec);
+  const previousRaw = Math.round(spec.read ? spec.read() : readNumber(spec.key));
+  if (previousRaw > 0 && previousRaw <= 2147483647 && (!previous || outside(previousRaw))) {
+    rememberReview(slug, previousRaw, getSession()?.user?.id);
+    previous = 0;
+  }
   if (previous && (spec.lower ? value >= previous : value <= previous)) return false;
   if (!writeRaw(spec.key, value)) return false;
-  // The board should move the moment the best does. Sync is debounced and the
-  // request still has to land; folding the local value into the cached board
-  // now is what keeps the leaderboard from arriving a second after the run.
-  // The sync reports again with the server's accepted value, and a later load
-  // replaces the whole board anyway, so a refused value cannot stick around.
-  if (getSession() && backendReady()) postedListener({ rows: [{ game: slug, value }], optimistic: true });
+  // Keep the local achievement immediately, but only fold confirmed scores
+  // into the shared leaderboard cache.
   requestScoreSync();
   return true;
 }
@@ -659,6 +689,22 @@ export function onScoresPosted(listener) {
 }
 
 let syncTimer = 0;
+let retryTimer = 0;
+let retryDelay = 5000;
+let syncFlight = null;
+let syncAgain = false;
+let scoreStatusListener = () => {};
+export function onScoreStatus(listener) { scoreStatusListener = listener; }
+function retryScores() {
+  if (!getSession() || retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = 0;
+    void syncScores();
+  }, retryDelay);
+  retryDelay = Math.min(60000, retryDelay * 2);
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (getSession()) void syncScores(); });
+
 
 /** Debounced because a run ends with several snapshots in a row. */
 function requestScoreSync() {
@@ -667,14 +713,28 @@ function requestScoreSync() {
   syncTimer = setTimeout(() => { syncScores(); }, 600);
 }
 
-export async function syncScores() {
+export function syncScores() {
+  if (syncFlight) { syncAgain = true; return syncFlight; }
+  syncFlight = performScoreSync().finally(() => {
+    syncFlight = null;
+    if (syncAgain) { syncAgain = false; requestScoreSync(); }
+  });
+  return syncFlight;
+}
+async function performScoreSync() {
   if (!backendReady() || !getSession()) return false;
   // Refresh before posting so a token that lapsed mid-session cannot cost a score.
-  if (!(await freshSession())) return false;
+  const owner = getSession()?.user?.id;
+  if (!(await freshSession())) { retryScores(); return false; }
   const session = getSession();
+  if (!session || session.user.id !== owner) return false;
+  try {
+    const scope = typeof localStorage !== 'undefined' && localStorage.getItem('bored.player.active');
+    if (scope && scope !== 'user:' + owner) return false;
+  } catch { return false; }
   // Posting a game the backend has no rule for trips scores_game_fkey, so wait
   // for the rule list instead of guessing at it.
-  if (!rulesLoaded() && !(await loadRules())) return false;
+  if (!rulesLoaded() && !(await loadRules())) { retryScores(); return false; }
   const submittedKey = 'bored.submitted.' + session.user.id;
   // The value the server last confirmed for each board. submit_score keeps the
   // better of the submitted and stored value atomically, so the accepted value
@@ -685,55 +745,85 @@ export async function syncScores() {
   try {
     if (!(await ensureProfile()) || getSession()?.user?.id !== session.user.id) return false;
   } catch (err) {
+    retryScores();
     return { error: err };
   }
   let posted = false;
+  let failure = null;
   const accepted = [];
+  const receiptKey = 'bored.score-receipts.' + session.user.id;
+  const receipts = readStored(receiptKey, {}) || {};
+  const review = readStored(reviewKey(session.user.id), {}) || {};
   for (const game of LB_GAMES) {
     if (isLocalOnly(game.id)) {
       if (game.logPosts && bestValue(game)) console.log(game.name + ': no score rule on the server yet, so the best stays in this browser.');
       continue;
     }
-    let score = bestValue(game);
-    if (!score || !Number.isFinite(score)) continue;
-    score = Math.round(score);
+    const raw = game.read ? game.read() : readNumber(game.key);
+    const candidates = [...new Set([review[game.id], raw].map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= 2147483647).map(Math.round))];
     const rule = scoreRules.get(game.id);
-    const floor = Number.isFinite(game.min) ? game.min : rule?.min_value;
-    const ceiling = Number.isFinite(game.max) ? game.max : rule?.max_value;
-    // Stored scores can come from older clients or a cloud restore; apply
-    // the same bounds at upload time as when capturing new gameplay.
-    if (score <= 0 || (Number.isFinite(floor) && score < floor) ||
-        (Number.isFinite(ceiling) && score > ceiling)) continue;
-    const previous = Number(submitted[game.id]);
-    // A cached confirmation above the board's ceiling cannot have come from the
-    // rule set in front of us (a ceiling lowered by a release, or a restored
-    // cloud value). Treat it as stale instead of letting it block every post.
-    const stalePrevious = Number.isFinite(ceiling) && Number.isFinite(previous) && previous > ceiling;
-    if (!stalePrevious && Number.isFinite(previous) && previous > 0 &&
-        (game.lower ? score >= previous : score <= previous)) continue;
-    if (getSession()?.user?.id !== session.user.id) return false;
-    try {
-      // The server applies score rules and atomically keeps the personal best.
-      // No client-side UPDATE or INSERT on scores is required.
-      const stored = await request('/rest/v1/rpc/submit_score', {
-        method: 'POST', body: { p_game: game.id, p_value: score }
-      });
+    for (const score of candidates) {
+      const receiptId = game.id + ':' + score;
+      const receipt = receipts[receiptId];
+      // Pending scores are rechecked if their configured range changes.
+      const bounds = String(rule?.min_value) + ':' + String(rule?.max_value);
+      if (['accepted', 'rejected'].includes(receipt?.status) ||
+          (receipt?.status === 'pending' && receipt.bounds === bounds &&
+          Date.now() - (receipt.checkedAt || 0) < 3600000)) continue;
+      const previous = Number(submitted[game.id]);
+      const inBounds = (!Number.isFinite(rule?.min_value) || score >= rule.min_value) &&
+        (!Number.isFinite(rule?.max_value) || score <= rule.max_value);
+      if (inBounds && Number.isFinite(previous) && previous > 0 &&
+          (game.lower ? score >= previous : score <= previous)) continue;
       if (getSession()?.user?.id !== session.user.id) return false;
-      const best = Number(stored);
-      if (!Number.isFinite(best)) return { error: new Error('Invalid score confirmation') };
-      submitted[game.id] = best;
-      accepted.push({ game: game.id, value: best });
-      if (game.logPosts) console.log(game.name + ': posted ' + formatScore(score, game) + ' to the main leaderboard; your best there is ' + formatScore(best, game) + '.');
-      writeStored(submittedKey, submitted);
-      if (best === score) posted = true;
-    } catch (err) {
-      if (game.logPosts) console.log(game.name + ': the main leaderboard refused ' + formatScore(score, game) + '.', err.message || err);
-      // A missing rule row means this game cannot post; every other game can.
-      if (err.status !== 401 && err.code !== '23503' && !/foreign key/i.test(err.message || '')) {
-        return { error: err };
+      try {
+        const result = await request('/rest/v1/rpc/submit_score', {
+          method: 'POST', token: session.access_token, body: { p_game: game.id, p_value: score, p_receipt: true }
+        });
+        if (getSession()?.user?.id !== session.user.id) return false;
+        // Numeric replies support old test fixtures; production returns a receipt.
+        const status = typeof result === 'number' ? 'accepted' : result?.status;
+        if (!['accepted', 'pending', 'rejected'].includes(status)) throw new Error('Invalid score confirmation');
+        const best = Number(typeof result === 'number' ? result : result.best);
+        if (status === 'accepted' && (!Number.isFinite(best) || best <= 0)) throw new Error('Invalid score confirmation');
+        if (status !== 'accepted') {
+          receipts[receiptId] = { status, bounds, checkedAt: Date.now() };
+          writeStored(receiptKey, receipts);
+          if (receipt?.status !== status) scoreStatusListener({ game, score, status });
+          continue;
+        }
+        if (!inBounds || review[game.id] === score) {
+          receipts[receiptId] = { status: 'accepted' };
+          writeStored(receiptKey, receipts);
+        } else if (receipt) { delete receipts[receiptId]; writeStored(receiptKey, receipts); }
+        const latestReview = readStored(reviewKey(session.user.id), {}) || {};
+        if (Number(latestReview[game.id]) === score) {
+          delete latestReview[game.id];
+          writeStored(reviewKey(session.user.id), latestReview);
+        }
+        submitted[game.id] = best;
+        accepted.push({ game: game.id, value: best });
+        writeStored(submittedKey, submitted);
+        if (best === score) {
+          posted = true;
+          scoreStatusListener({ game, score, status: 'accepted' });
+        }
+      } catch (err) {
+        failure = err;
+        // A failing board must not prevent independent scores from syncing.
+        scoreStatusListener({ game, score, status: 'retry' });
+        if (err.status === 401 || err.transient || err.status >= 500) break;
       }
     }
+    if (failure && (failure.status === 401 || failure.transient || failure.status >= 500)) break;
   }
-  if (posted) postedListener({ rows: accepted });
+  if (accepted.length) postedListener({ rows: accepted });
+  if (failure) {
+    if (failure.transient || failure.status === 401 || failure.status >= 500 || !failure.status) retryScores();
+    return { posted, error: failure };
+  }
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryDelay = 5000;
   return { posted };
 }

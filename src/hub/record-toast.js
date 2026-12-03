@@ -4,6 +4,21 @@ import { LB_GAMES, formatScore } from './scores.js';
 const seen = new Set();
 let stack;
 const CLUES=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII'];
+const lastScoreToast = new Map();
+export function showScoreToast(game, score, status, message) {
+  if (!game || !Number.isFinite(score)) return;
+  // Endless games can set a new best every few seconds. Don't cover the game
+  // with success messages, but never suppress a new pending/rejected state.
+  const key = game.id + ':' + status;
+  if ((status === 'accepted' || status === 'retry') &&
+      Date.now() - (lastScoreToast.get(key) || 0) < 30000) return;
+  lastScoreToast.set(key, Date.now());
+  const title = status === 'accepted' ? 'Score saved'
+    : status === 'pending' ? 'Verification pending'
+    : status === 'rejected' ? 'Score not eligible' : 'Score not synced';
+  displayToast('score:' + game.id + ':' + score + ':' + status, 'Your score', title,
+    game.name + ' · ' + formatScore(score, game), message);
+}
 export function showRecordToast(record) {
   if (!record || typeof record.id !== 'string' ||
       !Number.isFinite(record.at) || Math.abs(Date.now() - record.at) > 20000 ||
