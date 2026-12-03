@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1334,
+  "count": 1336,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f30cd0b9","date":"2026-12-03","author":"Daniel Lowe","subject":"Keep the boss health display above the updated HUD"},
+  {"sha":"6f1550eb","date":"2026-12-03","author":"Daniel Lowe","subject":"Refresh Commanders arcade visuals with original spacecraft art and layered space backdrop"},
   {"sha":"43850234","date":"2026-12-03","author":"bassdrum4","subject":"Fix stale score-sync check with review receipt regression test"},
   {"sha":"e36e77d8","date":"2026-12-03","author":"bassdrum4","subject":"Restrict Poker leaderboard to standard stakes"},
   {"sha":"18e3a54b","date":"2026-12-03","author":"bassdrum4","subject":"Reject inflated Krillion answer sheets and unsafe fallbacks"},
