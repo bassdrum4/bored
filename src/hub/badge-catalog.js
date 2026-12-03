@@ -18,6 +18,7 @@ export const BADGES = Object.freeze([
   // `hidden` is what the picker shows until the badge is collected.
   {id:'secret-keeper',name:'Behind the Curtain',glyph:'\u263e',color:'#6b4fa0',rarity:'Legendary',description:'Find both secret endings.',
     hidden:{name:'???',glyph:'?',description:'Some tables have more than one way out.'}},
+  {id:'traveling-badge',name:'The Traveling Badge',glyph:'\u2727',color:'#b88732',rarity:'Unique',transferable:true,description:'One badge. One holder. A story written as it travels from player to player.'},
   {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Donated money to Bored.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));
@@ -32,7 +33,8 @@ export function collectibleNodes(doc, ids, catalog=BADGE_LOOKUP) {
     node.dataset.glyph=b.glyph;
     node.style.setProperty('--badge-color',b.color);
     node.title=b.name+' - '+b.rarity;
-    node.setAttribute('role','img');
+    node.setAttribute('role',id==='traveling-badge'?'button':'img');
+    if(id==='traveling-badge'){node.tabIndex=0;node.title='The Traveling Badge — view journey';}
     node.setAttribute('aria-label',b.name);
     group.append(node);
   }

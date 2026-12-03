@@ -1,6 +1,7 @@
 import {request, freshSession, hasIdentity, getSession, getHandle} from './backend.js';
 import {BADGES, collectibleNodes} from './badge-catalog.js';
 import {NAME_STYLES} from './invites.js';
+import {initTravelingBadge} from './traveling-badge.js';
 
 // A pick is saved shortly after the player stops choosing, so the collection
 // needs no save button: badges and the name effect settle themselves.
@@ -13,6 +14,7 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
   const count=dialog.querySelector('#badge-count');
   let data=null, selected=[], selection='auto', busy=false, epoch=0, uid='', timer=0, pending=false;
   const current=()=>getSession()?.user?.id||'';
+  const showJourney=initTravelingBadge(async()=>{await onChange();if(dialog.open)await load();});
   function render() {
     count.textContent=data ? data.owned.length+' / '+BADGES.length+' collected' : 'Collection';
     effect.replaceChildren();
@@ -43,8 +45,15 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
       const rarity=document.createElement('small');rarity.textContent=badge.rarity+' · '+(equipped?'Equipped':owned?'Collected':'Locked');
       const description=document.createElement('span');description.className='badge-description';description.textContent=face.description;
       button.append(symbol,label,rarity,description);
-      button.addEventListener('click',()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();});
-      cards.append(button);
+      const toggle=()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();};
+      if(badge.id==='traveling-badge'){
+        button.disabled=false;button.removeAttribute('aria-pressed');button.classList.add('traveling-card');
+        rarity.textContent='Unique · '+(owned?'Current holder':'View journey');
+        button.addEventListener('click',showJourney);
+        const wrap=document.createElement('div');wrap.className='traveling-card-wrap';wrap.append(button);
+        if(owned){const equip=document.createElement('button');equip.type='button';equip.textContent=equipped?'Unequip':'Equip';equip.disabled=busy||(!equipped&&selected.length>=2);equip.addEventListener('click',toggle);wrap.append(equip);}
+        cards.append(wrap);
+      }else{button.addEventListener('click',toggle);cards.append(button);}
     }
     dialog.querySelector('#badge-slots').textContent=selected.length+' / 2 equipped';
   }

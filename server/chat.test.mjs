@@ -22,8 +22,9 @@ test('OpenAI request is text-only and moderation fails closed',async()=>{
 async function fixture(t,configured=true,closedNow=()=>false){
   const uid=randomUUID(),mod=randomUUID();
   const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
-  let enabled=true,bans={},reports=[],checks=0,reportAlerts=0,notifications=[],published=[];
+  let enabled=true,bans={},reports=[],checks=0,reportAlerts=0,notifications=[],published=[],transfers=[];
   const chat=createChat({configured,verify:async token=>{const id=JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub;return {id,handle:id===mod?'Admin':'Penguin'};},isAdmin:async token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub===mod,store:async(action,args)=>{
+    if(action==='pass_traveling_badge'){transfers.push(args);return {ok:true};}
     if(action==='state')return {enabled,bans:{...bans}};
     if(action==='report')reports.push(args);
     if(action==='reports')return reports;
@@ -35,7 +36,7 @@ async function fixture(t,configured=true,closedNow=()=>false){
   const server=http.createServer((req,res)=>void chat.handle(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{chat.close();server.closeAllConnections();server.close();});
   const post=(body,signal)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),signal});
-  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,notifications,published,reportAlerts:()=>reportAlerts,checks:()=>checks};
+  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,notifications,published,transfers,reportAlerts:()=>reportAlerts,checks:()=>checks};
 }
 test('chat verifies authors, moderates before delivery, persists reports and enforces admin bans',async t=>{
   const f=await fixture(t);
@@ -135,4 +136,28 @@ test('reply recipient comes from the original server-side message',async t=>{
   assert.equal(f.notifications[1].m.reply.id,sent.id);
   await f.post({mode:'send',jwt:f.admin,text:'another',reply:randomUUID()});
   assert.equal(f.notifications[2].parent,undefined);
+});
+
+test('traveling badge handoff verifies identity, moderates once, and never posts to chat',async t=>{
+  const f=await fixture(t,true,()=>true);
+  const body={mode:'traveling-badge-pass',recipient:'Next',message:'Keep it moving'};
+  assert.equal((await f.post(body)).status,401);
+  assert.equal((await f.post({...body,jwt:f.user,message:'flagged'})).status,422);
+  assert.equal((await f.post({...body,jwt:f.user,message:'offline'})).status,503);
+  assert.equal((await f.post({...body,jwt:f.user,message:'https://example.com'})).status,400);
+  assert.equal(f.transfers.length,0);
+  assert.equal((await f.post({...body,jwt:f.user,p_holder:'spoofed'})).status,200);
+  assert.deepEqual(f.transfers,[{p_holder:f.uid,p_recipient:'Next',p_message:'Keep it moving'}]);
+  assert.deepEqual(f.published,[]);
+});
+test('traveling badge storage uses the service-only RPC, not chat storage',async()=>{
+  let seen;
+  const store=createChatStore('https://example.supabase.co','sb_secret_test',async(url,opts)=>{
+    seen={url,opts};return {ok:true,json:async()=>({history:[]})};
+  });
+  const args={p_holder:'uuid',p_recipient:'Next',p_message:'Hello'};
+  await store('pass_traveling_badge',args);
+  assert.equal(seen.url,'https://example.supabase.co/rest/v1/rpc/pass_traveling_badge');
+  assert.deepEqual(JSON.parse(seen.opts.body),args);
+  assert.equal(seen.opts.headers.apikey,'sb_secret_test');
 });

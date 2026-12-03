@@ -1253,6 +1253,7 @@ addEventListener('message', event => {
   }
   // The game that just closed may still send its parting save; that bridge checks its own frame and channel.
   if (closingSaves) closingSaves.message(event);
+  if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:traveling-badge' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) { document.dispatchEvent(new Event('bored:traveling-badge')); return; }
   if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:chat-toggle' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) {
     closeMenu();
     window.dispatchEvent(new Event('bored:chat-toggle'));

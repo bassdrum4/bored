@@ -70,3 +70,10 @@ test('Graduate is legendary and backfills a completed Classic save once, without
   assert.ok(!readWallet().entries['badge:graduate'].g);
  } finally {delete globalThis.localStorage;}
 });
+
+test('the Traveling Badge is unique and has a keyboard-accessible journey link',()=>{
+ const badge=BADGE_LOOKUP['traveling-badge'];assert.equal(badge.rarity,'Unique');assert.equal(badge.transferable,true);
+ const doc={createElement(){return {dataset:{},style:{setProperty(){}},children:[],append(x){this.children.push(x);},setAttribute(k,v){this[k]=v;}};}};
+ const [node]=collectibleNodes(doc,['traveling-badge']).children;
+ assert.equal(node.role,'button');assert.equal(node.tabIndex,0);assert.equal(node.dataset.badgeId,'traveling-badge');
+});

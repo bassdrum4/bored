@@ -6,11 +6,15 @@ const DAY=86400000, LIMIT=200, BATCH=50;
 export function createChatStore(url,key,fetcher=fetch){
   if(typeof key!=='string'||!/^sb_secret_\S+$/.test(key))return null;
   return async(action,args)=>{
-    const r=await fetcher(url+'/rest/v1/rpc/bored_chat_control',{
+    const traveling=action==='pass_traveling_badge';
+    const r=await fetcher(url+'/rest/v1/rpc/'+(traveling?'pass_traveling_badge':'bored_chat_control'),{
       method:'POST',headers:{apikey:key,'content-type':'application/json'},
-      body:JSON.stringify({action,args}),signal:AbortSignal.timeout(8000),redirect:'error'
+      body:JSON.stringify(traveling?args:{action,args}),signal:AbortSignal.timeout(8000),redirect:'error'
     });
-    if(!r.ok)throw Error('Chat storage unavailable');
+    if(!r.ok){
+      if(traveling){const data=await r.json().catch(()=>null);if(['P0001','42501'].includes(data?.code))return {error:data.message};}
+      throw Error('Chat storage unavailable');
+    }
     return r.json();
   };
 }
@@ -111,6 +115,24 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
     let m;try{m=JSON.parse(await readBody(req));}catch{return out(400,{error:'Invalid request'});}
     const mode=m?.mode;
     if(!configured)return out(503,{error:'Chat is not configured yet.'});
+    // The Traveling Badge is not chat: it is available outside chat hours and never
+    // creates a chat event. Only this authenticated, moderated path can transfer it.
+    if(mode==='traveling-badge-pass'){
+      let a;try{a=await account(m.jwt);}catch{return out(401,{error:'Sign in first.'});}
+      if(!rate(rates,'traveling:'+a.id,4,60000))return out(429,{error:'Try again shortly.'});
+      const note=cleanMessage(m.message);
+      if(!note||[...note].length>240||typeof m.recipient!=='string'||!m.recipient||m.recipient.length>100)
+        return out(400,{error:'Write a message of 1–240 characters with no links or personal contact details.'});
+      if(inflight.has(a.id)||inflight.size>=12||!rate(rates,'global:traveling',30,60000))return out(429,{error:'Try again shortly.'});
+      inflight.add(a.id);
+      try{
+        if(!await moderateText(note))return out(422,{error:'Message did not pass moderation.'});
+        const result=await store('pass_traveling_badge',{p_holder:a.id,p_recipient:m.recipient,p_message:note});
+        if(result?.error)return out(409,{error:result.error});
+        return out(200,{ok:true});
+      }catch{return out(503,{error:'Could not pass the badge. Check the journey before trying again.'});}
+      finally{inflight.delete(a.id);}
+    }
     let s;try{s=await control();}catch{return out(503,{error:'Chat is unavailable.'});}
     if(mode==='status'){
       const shut=closedNow();
