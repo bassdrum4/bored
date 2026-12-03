@@ -190,7 +190,7 @@
   "poker": {
     "label": "Chips above the start stack",
     "better": "high",
-    "max_value": 100000
+    "max_value": 5000
   },
   "pong": {
     "label": "Points",
