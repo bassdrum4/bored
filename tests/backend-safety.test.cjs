@@ -274,6 +274,15 @@ test('an exceptional result is preserved separately and cannot poison the normal
   await h.api.syncScores();
   assert.equal(h.calls.length, 2, 'no repeated pending or accepted posts');
 });
+test('a native game score below its server floor is reviewed even with a better submitted best', async () => {
+  const h = receiptHarness({'bored.high.quickdraw':60,'bored.submitted.alpha':{quickdraw:50}},
+    {quickdraw:{min_value:100,max_value:2000}}, () => ({status:'pending',best:null}));
+  await h.api.syncScores();
+  assert.deepEqual(h.calls, [{p_game:'quickdraw',p_value:60,p_receipt:true}]);
+  assert.equal(h.published.length,0);
+  assert.equal(h.local.get('bored.submitted.alpha').quickdraw,50);
+  assert.equal(h.notices.at(-1).status,'pending');
+});
 test('a single refused board does not prevent a second board from syncing', async () => {
   const h = receiptHarness({'bored.best.2048':100,'snake.bestScore':15},
     {'2048':{min_value:1,max_value:1000000},snake:{min_value:1,max_value:9999}},
