@@ -160,6 +160,7 @@
     font-size: 12px;
     letter-spacing: .06em;
   }
+  .battery { flex: 0 0 auto; font-size: 10px; letter-spacing: .08em; color: var(--muted); }
   #tools { display: flex; gap: 5px; flex-wrap: wrap; }
   #tools button { padding: 6px 8px; font-size: 10.5px; }
 
@@ -218,6 +219,7 @@
       </div>
       <div id="now">
         <b id="title">Cartridge</b>
+        <span id="battery" class="battery" hidden></span>
         <div id="tools">
           <button type="button" data-act="pause">pause</button>
           <button type="button" data-act="mute">sound on</button>
@@ -268,12 +270,15 @@
   const MIN_ROM = 32 * 1024;
   const MAX_ROM = 8 * 1024 * 1024;
   const PALETTE = 79;
+  // Two battery-save writes closer together than this are coalesced; the copy
+  // is still made within a frame of the game's own write, not seconds later.
+  const SAVE_GAP = 50;
 
   const $ = selector => document.querySelector(selector);
   const ui = {
     insert: $('#insert'), play: $('#play'), drop: $('#drop'), file: $('#file'),
     choose: $('#choose'), msg: $('#msg'), shelf: $('#shelf'), list: $('#roms'),
-    count: $('#count'), title: $('#title'), lcd: $('#lcd'), paused: $('#paused'),
+    count: $('#count'), title: $('#title'), battery: $('#battery'), lcd: $('#lcd'), paused: $('#paused'),
     tools: $('#tools'), pad: $('#pad')
   };
 
@@ -336,10 +341,61 @@
   const putSave = (id, bytes) => store(SAVES, 'readwrite', s => s.put({ id, bytes, at: Date.now() }));
   const dropSave = id => store(SAVES, 'readwrite', s => s.delete(id));
 
+  // The shelf's write is asynchronous, and the hub tears a game's frame down in
+  // the same tick the player leaves — an IndexedDB transaction that has not
+  // committed by then never lands. So the newest battery save also goes to
+  // localStorage, which writes synchronously: closing the game can never be
+  // faster than the save. The shelf keeps the long-term copy, and a mirror that
+  // is newer than the shelf row is put back on it the next time it plays.
+  const MIRROR = 'gameboy.save.';
+
+  function toBase64(bytes) {
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(text);
+  }
+
+  function fromBase64(text) {
+    const raw = atob(text);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+
+  function mirrorSave(id, bytes) {
+    try { localStorage.setItem(MIRROR + id, JSON.stringify({ at: Date.now(), bytes: toBase64(bytes) })); }
+    catch (error) {}
+  }
+
+  function readMirror(id) {
+    try {
+      const raw = localStorage.getItem(MIRROR + id);
+      if (!raw) return null;
+      const held = JSON.parse(raw);
+      if (!held || typeof held.bytes !== 'string') return null;
+      const bytes = fromBase64(held.bytes);
+      return bytes.byteLength ? { at: held.at || 0, bytes } : null;
+    } catch (error) { return null; }
+  }
+
+  function dropMirror(id) {
+    try { localStorage.removeItem(MIRROR + id); } catch (error) {}
+  }
+
   /* ── Small helpers ──────────────────────────────────────────────────────── */
 
   function say(text) {
     ui.msg.textContent = text || '';
+  }
+
+  function batteryNote(text, title) {
+    if (!ui.battery) return;
+    ui.battery.hidden = !text;
+    ui.battery.textContent = text || '';
+    if (title) ui.battery.title = title;
+    else ui.battery.removeAttribute('title');
   }
 
   function sizeLabel(bytes) {
@@ -350,9 +406,22 @@
     return Math.round(bytes / 1024) + ' KB';
   }
 
-  function cartridgeId(file, bytes) {
+  // The cartridge's contents name it, so re-importing the same ROM — even a
+  // fresh download of it — lands on its old battery save instead of a new,
+  // empty slot.
+  function contentId(bytes) {
+    const view = new Uint8Array(bytes);
     let hash = 2166136261;
-    const key = file.name + '|' + bytes + '|' + (file.lastModified || 0);
+    for (let i = 0; i < view.length; i++) hash = Math.imul(hash ^ view[i], 16777619);
+    return (hash >>> 0).toString(36) + '-' + view.length.toString(36);
+  }
+
+  // Cartridges imported before the shelf keyed on contents used the file name,
+  // its size and modified time. Keep that formula so an old row and its save
+  // can move to the new key instead of being duplicated.
+  function legacyId(file, byteLength) {
+    let hash = 2166136261;
+    const key = file.name + '|' + byteLength + '|' + (file.lastModified || 0);
     for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
     return (hash >>> 0).toString(36);
   }
@@ -442,7 +511,7 @@
     if (!header) { say('That file is not a Game Boy cartridge.'); return; }
 
     const record = {
-      id: cartridgeId(file, bytes.byteLength),
+      id: contentId(bytes),
       title: header.title || file.name.replace(/\.[^.]+$/, '') || 'Untitled cartridge',
       file: file.name,
       size: bytes.byteLength,
@@ -453,6 +522,7 @@
     try {
       const existing = await getRom(record.id);
       if (existing) record.added = existing.added;
+      else await adoptLegacyCartridge(file, bytes.byteLength, record);
       await putRom(record);
       await putData(record.id, bytes);
     } catch (error) {
@@ -467,9 +537,29 @@
     play(record.id);
   }
 
+  // A cartridge imported before ids were content-based sits on the shelf under
+  // its old key. Move the row and its battery save across, so one cartridge
+  // does not turn into two and the old save keeps working.
+  async function adoptLegacyCartridge(file, byteLength, record) {
+    const oldId = legacyId(file, byteLength);
+    if (oldId === record.id) return;
+    let old = null;
+    try { old = await getRom(oldId); } catch (error) {}
+    if (!old) return;
+    try {
+      const stored = await getSave(oldId);
+      if (stored && stored.bytes) await putSave(record.id, stored.bytes);
+    } catch (error) {}
+    dropMirror(oldId);
+    record.added = old.added || record.added;
+    sessionRoms = sessionRoms.filter(item => item.id !== oldId);
+    try { await dropRom(oldId); await dropData(oldId); await dropSave(oldId); } catch (error) {}
+  }
+
   async function forget(id) {
     if (machine && machine.romId === id) stopMachine();
     sessionRoms = sessionRoms.filter(item => item.id !== id);
+    dropMirror(id);
     try { await dropRom(id); await dropData(id); await dropSave(id); }
     catch (error) { storageOk = false; }
     await refresh();
@@ -513,8 +603,24 @@
     try {
       const module = await loadCore();
       let save = null;
-      try { const stored = await getSave(id); save = stored && stored.bytes; } catch (error) {}
+      let savedAt = 0;
+      try {
+        const stored = await getSave(id);
+        save = stored && stored.bytes;
+        savedAt = (stored && stored.at) || 0;
+      } catch (error) {}
+      // A copy taken as the player left is newer than the shelf row whenever the
+      // shelf's own write was cut short; use it and let the shelf catch up.
+      const mirror = readMirror(id);
+      if (mirror && mirror.at > savedAt && (!save || mirror.bytes.byteLength === save.byteLength)) {
+        save = mirror.bytes;
+        putSave(id, mirror.bytes).catch(() => {});
+      }
       machine = new Machine(module, { id: record.id, title: record.title, bytes }, save);
+      const current = machine.readSave();
+      if (!current) batteryNote('no battery', 'This cartridge has no battery-backed save.');
+      else if (save && save.byteLength) batteryNote('battery: saved', 'Saved in this browser; the game writes it while you play.');
+      else batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
       ui.lcd.focus({ preventScroll: true });
     } catch (error) {
       stopMachine();
@@ -530,6 +636,7 @@
     machine = null;
     current.destroy();
     ui.paused.hidden = true;
+    batteryNote('');
     ui.title.textContent = 'Cartridge';
     const mute = ui.tools.querySelector('[data-act="mute"]');
     if (mute) mute.textContent = 'sound on';
@@ -551,6 +658,8 @@
     try {
       const module = await loadCore();
       machine = new Machine(module, record, saved);
+      batteryNote(saved && saved.byteLength ? 'battery: saved' : 'no battery',
+        saved && saved.byteLength ? 'Saved in this browser; the game writes it while you play.' : 'This cartridge has no battery-backed save.');
       ui.title.textContent = record.title;
       ui.lcd.focus({ preventScroll: true });
     } catch (error) {
@@ -670,11 +779,13 @@
       if (save && save.byteLength) this.loadSave(save);
       module._emulator_set_builtin_palette(this.e, PALETTE);
 
-      this.saveTimer = setInterval(() => this.tickSave(), 2000);
-      this.onPageHide = () => { this.tickSave(); };
+      this.saveDirty = false;
+      this.saveSoon = 0;
+      this.lastSaveAt = 0;
+      this.onPageHide = () => { this.tickSave(true); };
       this.onBlur = () => { if (!this.paused) this.pause(true); };
       this.onFocus = () => { if (this.autoPaused) this.resume(); };
-      this.onVisibility = () => { if (document.hidden) { if (!this.paused) this.pause(true); this.tickSave(); } };
+      this.onVisibility = () => { if (document.hidden) { if (!this.paused) this.pause(true); this.tickSave(true); } };
       addEventListener('pagehide', this.onPageHide);
       addEventListener('blur', this.onBlur);
       addEventListener('focus', this.onFocus);
@@ -705,6 +816,7 @@
       this.runUntil(target);
       this.leftover = (this.ticks - target) | 0;
       this.screen.render();
+      this.tickSave();
     };
 
     runUntil(target) {
@@ -726,7 +838,7 @@
       this.stopLoop();
       this.releaseAll();
       this.sound.suspend();
-      this.tickSave();
+      this.tickSave(true);
       ui.paused.hidden = false;
       const pauseButton = ui.tools.querySelector('[data-act="pause"]');
       if (pauseButton) pauseButton.textContent = 'resume';
@@ -782,12 +894,33 @@
     }
 
     // Cartridges with a battery mark their save RAM dirty; keep a copy in the
-    // shelf so the next visit continues from the same place.
-    tickSave() {
+    // shelf so the next visit continues from the same place. This runs with the
+    // frame rather than on a timer: a game writes its save over a second or two
+    // and the player can leave as soon as it says saved, so a copy that waits
+    // two seconds is a copy that never happens.
+    tickSave(force = false) {
       if (!this.e) return;
-      if (!this.module._emulator_was_ext_ram_updated(this.e)) return;
+      if (this.module._emulator_was_ext_ram_updated(this.e)) this.saveDirty = true;
+      if (!this.saveDirty) return;
+      const wait = SAVE_GAP - (Date.now() - this.lastSaveAt);
+      if (!force && wait > 0) { this.soonSave(wait); return; }
+      if (this.saveSoon) { clearTimeout(this.saveSoon); this.saveSoon = 0; }
       const bytes = this.readSave();
-      if (bytes && bytes.byteLength) putSave(this.romId, bytes).catch(() => { storageOk = false; });
+      this.saveDirty = false;
+      if (!bytes || !bytes.byteLength) return;
+      this.lastSaveAt = Date.now();
+      mirrorSave(this.romId, bytes);
+      putSave(this.romId, bytes).then(() => {
+        if (machine === this) batteryNote('battery: saved', 'Saved in this browser; the game writes it while you play.');
+      }).catch(() => {
+        storageOk = false;
+        if (machine === this) batteryNote('battery: not saving', 'This browser refused the save.');
+      });
+    }
+
+    soonSave(wait) {
+      if (this.saveSoon) return;
+      this.saveSoon = setTimeout(() => { this.saveSoon = 0; this.tickSave(true); }, wait + 16);
     }
 
     releaseAll() {
@@ -798,12 +931,12 @@
       if (this.dead) return;
       this.dead = true;
       this.stopLoop();
-      clearInterval(this.saveTimer);
+      clearTimeout(this.saveSoon);
       removeEventListener('pagehide', this.onPageHide);
       removeEventListener('blur', this.onBlur);
       removeEventListener('focus', this.onFocus);
       document.removeEventListener('visibilitychange', this.onVisibility);
-      this.tickSave();
+      this.tickSave(true);
       this.sound.close();
       this.module._emulator_delete(this.e);
       if (this.joypad) { this.module._joypad_delete(this.joypad); this.joypad = 0; }

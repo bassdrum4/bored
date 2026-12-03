@@ -34,7 +34,7 @@
 :is(#recent,#favorites) { margin-top: 20px; }
 :is(#recent,#favorites) .section-heading, #library .section-heading { margin-bottom: 10px; align-items: center; }
 :is(#recent,#favorites) h2, #library h2 { margin-top: 0; }
-:is(#recent,#favorites) .shelf-play { border-color: transparent; }
+:is(#recent,#favorites) .shelf-play { border-color: var(--rule); }
 :is(#recent,#favorites) .shelf-play:hover, :is(#recent,#favorites) .shelf-play:focus-visible { border-color: var(--ink); }
 :is(#recent,#favorites) .game-preview { border: 0; }
 :is(#recent,#favorites) .shelf-note { display: none; }
@@ -93,6 +93,10 @@
 #home-shelves .shelf-name { overflow-wrap: anywhere; }
 @media (min-width: 901px) {
   #home-shelves:has(> #favorites:not([hidden])):has(> #recent:not([hidden])) .shelf-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+  /* A long favorites list takes the whole shelf row, so keep its cards compact. */
+  #home-shelves:has(> #favorites:not([hidden])):not(:has(> #recent:not([hidden]))) #favorite-list {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   }
 }

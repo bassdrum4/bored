@@ -2,6 +2,7 @@ import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_T
 import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore, compareTrackbound, formatBoardScore } from './scores.js';
 import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
+import { storedBuddy } from './gacha.js';
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
 const $ = selector => document.querySelector(selector);
 function element(tag, className, text) {
@@ -221,8 +222,11 @@ function inList(handles) {
 // header's and the Poké Center's (src/hub/buddy-picture.js). A player with no buddy,
 // or a sprite that fails to load (an SP skin the species no longer wears falls back
 // to the plain sprite first), gets the default: their initial in an empty circle.
+// The signed-in player's own row draws the header's buddy (storedBuddy, src/main.js renderBuddy), so the
+// look they equipped shows here at once instead of whatever buddy_board last received.
 function avatar(key, name) {
-  const buddy = state.buddies?.map.get(key) || null;
+  const own = hasIdentity() && key === String(getHandle() || '').toLowerCase() ? storedBuddy() : null;
+  const buddy = own || state.buddies?.map.get(key) || null;
   const box = buddyPicture(buddy, { px: 28, name });
   box.classList.add('lb-avatar');
   if (!buddy) box.classList.add('none');

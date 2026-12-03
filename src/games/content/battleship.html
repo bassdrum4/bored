@@ -74,7 +74,7 @@ async function playCine(run,hold){
  if(!run||cineMode==='off')return;
  openCinema();
  let timer;
- try{await Promise.race([run(),new Promise(resolve=>timer=setTimeout(resolve,9000))]);}
+ try{await Promise.race([run(),new Promise(resolve=>timer=setTimeout(resolve,12000))]);}
  finally{clearTimeout(timer);window.ironTide?.skip();if(!hold)closeCinema();}
 }
 const showShot=(i,hit,sunk,hold)=>playCine(window.ironTide?()=>window.ironTide.fire(i,hit,sunk):null,hold);
@@ -84,7 +84,7 @@ addEventListener('keydown',e=>{if(document.body.dataset.cinema==='true'&&(e.key=
 addEventListener('pointerdown',e=>{if(document.body.dataset.cinema==='true'){e.preventDefault();window.ironTide?.skip();}},true);
 applyMode();
 addEventListener('iron-tide-ready',()=>{window.ironTide.setFleet(fleet);window.ironTide.sound(audio);applyMode();});const sceneUrl=new URL(location.pathname.endsWith('/battleship.html')?'./battleship-assets/scene.mjs':'./games/content/battleship-assets/scene.mjs',document.baseURI);import(sceneUrl.href).catch(e=>console.warn('3D unavailable; tactical board remains playable',e));
-async function online(move){if(busy)return;busy=true;busyNote='Saving / resolving turn...';render();try{ctx=await bridge.submit(move);sync();if(Number.isInteger(move.fire)){const result=shots.find(s=>s.cell===move.fire);if(result)await showShot(move.fire,result.hit);}busy=false;render();if(!ctx.canPlay||ctx.status!=='active')setTimeout(()=>bridge.finishTurn(),1000);}catch(e){busy=false;render();bridge.error(e,()=>online(move));}}
+async function online(move){if(busy)return;busy=true;busyNote='Saving / resolving turn...';render();try{ctx=await bridge.submit(move);sync();if(Number.isInteger(move.fire)){const result=shots.find(s=>s.cell===move.fire);if(result)await showShot(move.fire,result.hit,ctx.state?.sunk?.find(ship=>ship.cells.includes(move.fire)));}busy=false;render();if(!ctx.canPlay||ctx.status!=='active')setTimeout(()=>bridge.finishTurn(),1000);}catch(e){busy=false;render();bridge.error(e,()=>online(move));}}
 async function fire(i){if(busy||phase!=='battle'||shots.some(x=>x.cell===i))return;if(bridge){if(ctx.canPlay)online({fire:i});return;}const result=shot(enemy,i);shots.push(result);busy=true;busyNote='Firing.';render();const round=generation;const index=enemy.findIndex(s=>s.includes(i));const sunk=index>=0&&enemy[index].every(c=>shots.some(s=>s.cell===c&&s.hit))?{index,cells:enemy[index]}:null;// One frame for the whole turn: your shot, the pause, the reply. The board never
 // fades back in between them. showShot holds it open; the reply or the game-over
 // branch closes it. The finally covers a restart mid-turn.

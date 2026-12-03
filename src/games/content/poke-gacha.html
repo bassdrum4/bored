@@ -2595,11 +2595,14 @@ function wantList(give) {
     .sort((a, b) => (wish.has(b) - wish.has(a)) || (have.has(a) - have.has(b)) || a - b);
 }
 const monLine = (num, label) => { const s_ = el("span", "who"); s_.append(label ? label + " " : "", mini(num, "normal", !CS.owned.includes(num)), colName(num)); return s_; };
+// A player's handle drawn with the badges and name effect they wear everywhere else.
+const badgeName = (text, cls = "") => { const s_ = el("span", cls); if (window.__boredBadge) window.__boredBadge(s_, String(text || ""), 0); else s_.textContent = String(text || ""); return s_; };
+const tradeLabel = (o) => { const s_ = el("span"); s_.append(o.mine ? "You" : badgeName(o.handle), ": " + colName(o.give) + " → " + colName(o.want)); return s_; };
 function tradesView(box) {
   const items = tradeItems(), fees = G.trades.rules.fees;
   if (trade.at >= items.length) trade.at = items.length - 1;
   rows($("#full-rows"), items.map(it => it.kind === "new" ? { label: "New offer…" } : it.kind === "history" ? { label: "History (" + trade.history.length + ")" }
-    : { icon: mini(it.o.give, "normal"), label: (it.o.mine ? "You" : it.o.handle) + ": " + colName(it.o.give) + " → " + colName(it.o.want), right: [el("span", "dim", it.o.for_handle ? "for " + it.o.for_handle : "")] }),
+    : { icon: mini(it.o.give, "normal"), label: tradeLabel(it.o), right: it.o.for_handle ? [(() => { const s_ = el("span", "dim"); s_.append("for ", badgeName(it.o.for_handle)); return s_; })()] : undefined }),
     trade.at, (i, click) => { trade.at = i; fullFocus = "list"; if (click && items[i].kind !== "history") fullFocus = "acts"; colUpdate(); });
   const head = [el("div", "title", "TRADES"), el("div", "note", COL_NOTE)];
   if (!G.trades.signedIn()) { box.replaceChildren(...head, el("div", "", "Sign in to trade.")); return colSay("Trading needs an account (7 days old or more)."); }
@@ -2607,7 +2610,7 @@ function tradesView(box) {
   if (trade.loading) { box.replaceChildren(...head, el("div", "dim", "Loading…")); return colSay("Asking the server…"); }
   if (it.kind === "history") {
     const list = el("div", "rows scroll hist");
-    for (const t of trade.history) { const r = el("div"); r.append(el("span", "dim", String(t.done_at || "").slice(5, 10)), monLine(t.got, "+"), monLine(t.gave, "−"), el("span", "dim", t.other)); list.append(r); }
+    for (const t of trade.history) { const r = el("div"); r.append(el("span", "dim", String(t.done_at || "").slice(5, 10)), monLine(t.got, "+"), monLine(t.gave, "−"), badgeName(t.other, "dim")); list.append(r); }
     if (!trade.history.length) list.append(el("p", "dim", "No trades yet."));
     box.replaceChildren(...head, list);
     return colSay(trade.error || "Every finished trade, newest first. The server keeps the record.");
@@ -2616,7 +2619,8 @@ function tradesView(box) {
     const o = it.o, acts = o.mine ? [{ label: "Cancel this offer", run: () => G.trades.cancel({ id: o.id }) }] : [{ label: "Accept: give " + colName(o.want), off: !CS.owned.includes(o.want), run: () => G.trades.accept({ id: o.id }) }];
     const actBox = el("div", "rows"); actBox.id = "full-acts";
     rows(actBox, acts.map(a => ({ label: a.label, off: a.off })), fullFocus === "acts" ? 0 : -1, (i, click) => { fullFocus = "acts"; if (click) runTrade(acts[0]); else colUpdate(); });
-    box.replaceChildren(...head, el("div", "", (o.mine ? "You" : o.handle) + " give" + (o.mine ? "" : "s")), monLine(o.give), el("div", "", "and want"), monLine(o.want),
+    const offerHead = el("div"); offerHead.append(o.mine ? "You" : badgeName(o.handle), o.mine ? " give" : " gives");
+    box.replaceChildren(...head, offerHead, monLine(o.give), el("div", "", "and want"), monLine(o.want),
       el("div", "dim", "Fee: " + o.fee + " dust each · " + G.collector.tiers[o.tier]), actBox);
     return colSay(trade.error || (o.mine ? "Your offer: cancel it to free the mon." : CS.owned.includes(o.want) ? "Enter, then Enter again, to accept." : "You do not have " + colName(o.want) + " to give."));
   }

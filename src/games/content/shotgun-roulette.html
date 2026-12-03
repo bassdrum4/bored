@@ -2932,7 +2932,7 @@ function mpRender3D(act) {
     const s = M.p[i], row = el("div", "row");
     const flags = [s.left ? "LEFT" : s.out && "OUT", s.para && "PARA", s.band && "BAND", mpOnline[i] === false && !s.left && "AWAY"].filter(Boolean);
     row.append(el("span", "mark", M.phase === "turn" && M.turn === i ? ">" : ""),
-      (() => {const label=el(s.out ? "s" : "span","name");const n=inviteName(name,0);n.textContent=name.slice(0,12).toUpperCase();label.append(n);return label;})(),
+      (() => {const label=el(s.out ? "s" : "span","name");const n=inviteName(name,0);n.textContent=name.slice(0,12).toUpperCase();if(window.__boredBadge)window.__boredBadge(n,name,0);label.append(n);return label;})(),
       el("span", "hp", "ϟ".repeat(s.out ? 0 : s.hp) + "·".repeat(Math.max(0, s.max - (s.out ? 0 : s.hp)))),
       el("span", "won", "W" + M.wins[i] + (flags.length ? " " + flags.join(" ") : "")));
     return row;

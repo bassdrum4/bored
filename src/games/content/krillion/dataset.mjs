@@ -1,8 +1,9 @@
-// The day's answer sheet, read from a community mirror of the reference site's
-// own public reveal data: github.com/Microhx/krillion-answers. The reference
-// stopped answering /api/reveal, and the mirror publishes the same sheet every
-// morning, so the game fetches it at play time instead of vendoring a copy
-// that would be stale by tomorrow.
+// The day's answer sheet. Our own sheets repo
+// (github.com/bassdrum4/bored-krillion-sheets) rebuilds the day from the
+// reference site's public answer-popularity aggregate twice a day, so nothing is
+// derived per request. The community mirror of the old official reveal data
+// (github.com/Microhx/krillion-answers) is the fallback for older days.
+const OWN = 'https://raw.githubusercontent.com/bassdrum4/bored-krillion-sheets/main/data/';
 const BASE = 'https://raw.githubusercontent.com/Microhx/krillion-answers/main/data/daily/';
 const ROUNDS = 7;
 // A heavy day is a few megabytes per round; anything far past that is not a
@@ -45,9 +46,33 @@ async function grab(request, url) {
   return body;
 }
 
+// Our sheets: one JSON file per day, answers as compact [answer, tier] pairs.
+// Their tiers are already this game's ids, not the mirror's display names.
+const OWN_TIERS = new Set(Object.values(TIERS));
+
+async function ownDay(date, request) {
+  const sheet = JSON.parse(await grab(request, OWN + encodeURIComponent(date) + '.json'));
+  if (sheet?.date && sheet.date !== date) throw new Error('The answer sheet is for another day');
+  const prompts = Array.isArray(sheet?.prompts) ? sheet.prompts : [];
+  if (prompts.length !== ROUNDS) throw new Error('No complete answer sheet for ' + date);
+  return {
+    date,
+    prompts: prompts.map(prompt => {
+      const answers = (Array.isArray(prompt?.answers) ? prompt.answers : [])
+        .map(row => Array.isArray(row)
+          ? { answer: String(row[0] ?? ''), tier: String(row[1] ?? '') }
+          : { answer: String(row?.answer ?? ''), tier: String(row?.tier ?? '') })
+        .filter(answer => answer.answer && OWN_TIERS.has(answer.tier));
+      if (!answers.length || typeof prompt?.text !== 'string') throw new Error('No complete answer sheet for ' + date);
+      return { text: prompt.text, answers };
+    })
+  };
+}
+
 // The day as the mirror files it: meta.json names each round's text file.
 export async function datasetDay(date, request = fetch) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Invalid date');
+  try { return await ownDay(date, request); } catch { /* older days live on the mirror */ }
   const meta = JSON.parse(await grab(request, datasetUrl(date, 'meta.json')));
   const entries = Array.isArray(meta?.prompts) ? meta.prompts : [];
   if (entries.length !== ROUNDS || entries.some(entry => typeof entry?.file !== 'string' || !entry.file)) {

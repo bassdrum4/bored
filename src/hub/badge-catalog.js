@@ -1,5 +1,6 @@
 // One shared catalog, used by the hub and injected game-frame renderer.
 // Glyphs are plain text via CSS, so name textContent stays the actual handle.
+// `hidden` (name, glyph, description) masks a badge in the picker while it is locked.
 // `manual: true` marks a badge no play can earn: an admin grants it by writing
 // the row in player_badge_collections (see the supporter migration).
 export const BADGES = Object.freeze([
@@ -14,6 +15,9 @@ export const BADGES = Object.freeze([
   {id:'crowd-pleaser',name:'Crowd Pleaser',glyph:'\u2756',color:'#ad4d9d',rarity:'Epic',description:'Have five other registered players record a run on one of your tracks.'},
   {id:'pioneer',name:'Pioneer',glyph:'\u2600',color:'#d28c38',rarity:'Limited',description:'Joined Bored before November 1, 2026.'},
   {id:'graduate',name:'Graduate',glyph:'\u269c',color:'#c9a227',rarity:'Legendary',description:"Beat Prof Penguin's final showdown in Poké Idle."},
+  // `hidden` is what the picker shows until the badge is collected.
+  {id:'secret-keeper',name:'Behind the Curtain',glyph:'\u263e',color:'#6b4fa0',rarity:'Legendary',description:'Find both secret endings.',
+    hidden:{name:'???',glyph:'?',description:'Some tables have more than one way out.'}},
   {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Donated money to Bored.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));

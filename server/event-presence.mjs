@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { UUID } from './core.mjs';
 
 // One event protocol; both HTTP transports share the same roster and snapshots.
-export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=18*60000,streamMs=12*60000,arenaCount=null}) {
+export function createEventPresence({roster,verify,isAdmin=async()=>false,changed,hideAccount,reply,readBody,origins,clientSource,maxClients=1000,maxIp=800,waitMs=25000,ttlMs=90000,keepaliveMs=25000,authMs=24*60000,streamMs=24*60000,arenaCount=null}) {
   const sessions=new Map(), auth=new Map(), pending=new Map();
   let generation=0, closed=false;
   const mentions=new Map();
   let record=null,latestReport=null;
+  let chatMessages=[];
   const seenReports=new Set(), huntSeen=new Map();
   const tokenKey=t=>createHash('sha256').update(t).digest('hex');
   async function profile(token){
@@ -32,6 +33,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
   function snapshot(s){
     const value={t:'ok',...(s.identity.observer?{a:0,g:0}:roster.counts())};
     if(arenaCount)value.arena=arenaCount();
+    if(chatMessages.length)value.chatMessages=chatMessages.filter(m=>Date.now()-m.at<86400000);
     if(record&&Date.now()-record.at<20000)value.record=record;
     if(!s.identity.guest&&s.watch)value.n=roster.names();
     const mention=!s.identity.guest&&mentions.get(s.identity.id);
@@ -69,6 +71,12 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
       else if(c.res.writableLength>65536){c.res.destroy();} 
       else c.res.write('data: '+JSON.stringify(frame)+'\n\n');
     }
+  }
+  // Two most recent distinct authors let a client ignore its own messages without losing an unread message from somebody else. Only public author hashes and opaque markers travel on presence.
+  function chatMessage(message){
+    const marker={id:message.id,at:message.at,author:tokenKey(message.author).slice(0,24)};
+    chatMessages=[marker,...chatMessages.filter(m=>m.author!==marker.author)].slice(0,2);
+    changed();
   }
   function mark(id,message,kind){
     if(mentions.size>=1000&&!mentions.has(id))mentions.delete(mentions.keys().next().value);
@@ -111,7 +119,7 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(closed||!origins.has(origin)){reply(res,403,{t:'err'},origin);return;}
     let m;
     try{m=JSON.parse(await readBody(req));}catch{reply(res,400,{t:'err'},origin);return;}
-    if(!UUID.test(m?.sid||'')||!['sse','poll','leave','hide','hunt'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
+    if(!UUID.test(m?.sid||'')||!['sse','poll','watch','leave','hide','hunt'].includes(m.mode)){reply(res,400,{t:'err'},origin);return;}
     let identity;
     if((m.t==='guest'||m.t==='observer')&&UUID.test(m.id||''))identity={guest:true,id:m.id,observer:m.t==='observer'};
     else if(m.t==='auth'&&typeof m.jwt==='string'&&m.jwt.length<=7000&&m.jwt.split('.').length===3){
@@ -124,6 +132,15 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     if(res.destroyed)return;
     let s=sessions.get(m.sid);
     if(s&&(s.identity.id!==identity.id||s.identity.guest!==identity.guest||s.identity.observer!==identity.observer)){reply(res,403,{t:'err'},origin);return;}
+    // Opening or closing chat (or the Online panel) toggles names on the stream the tab already
+    // holds, so the roster stays fresh without a reconnect that drops counts and the cursor.
+    if(m.mode==='watch'){
+      if(!s||!s.connection){reply(res,200,{t:'idle'},origin);return;}
+      s.watch=!identity.guest&&m.watch===true;
+      reply(res,200,{t:'ok'},origin);
+      flush();
+      return;
+    }
     if(m.mode==='hunt'){
       if(!s?.connection||identity.observer||!Number.isInteger(m.clue)||m.clue<1||m.clue>13){reply(res,400,{t:'err'},origin);return;}
       const key=(identity.guest?'g:':'a:')+identity.id, now=Date.now();
@@ -184,5 +201,5 @@ export function createEventPresence({roster,verify,isAdmin=async()=>false,change
     for(const [id,value] of mentions){if(now-value.at>=86400000)mentions.delete(id);else if(now-value.at>=20000)delete value.detail;}
   },Math.min(5000,keepaliveMs));sweep.unref?.();
   function announce(next){if(record?.id===next.id)return;record=next;flush();}
-  return {handle,flush,evict,mention,report,seedReports,reportMarker:()=>latestReport,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
+  return {handle,flush,evict,chatMessage,mention,report,seedReports,reportMarker:()=>latestReport,announce,close(){closed=true;clearInterval(sweep);for(const s of sessions.values())remove(s);auth.clear();}};
 }

@@ -36,9 +36,9 @@ test('Ink Claim tests actual intersections rather than shared grid cells', () =>
   assert.equal(run('crossesTrail(r,10.2,10.8,10.8,10.8)'),false);
   assert.equal(run('crossesTrail(r,10.5,10.8,10.5,9.8)'),true);
   assert.equal(run('crossesTrail(r,11,12,10.2,12)'),false);
-  assert.equal(run(`owner.fill(0); r.x=10; r.y=10; r.fx=10.2; r.fy=10.8;
-    r.line=[index(10,10),index(11,10)]; trail.set(index(11,10),ME);
-    visit(r,11,10,11,10.8)&&running`),true);
+  assert.equal(run(`owner.fill(0); r.x=48; r.y=32; r.fx=48.2; r.fy=32.8;
+    r.line=[index(48,32),index(49,32)]; trail.set(index(49,32),ME);
+    visit(r,49,32,49,32.8)&&running`),true);
 });
 
 test('Ink Claim retains valid captures and the legacy leaderboard scale', () => {
@@ -54,12 +54,14 @@ test('Full territory unlocks a harder stage without losing the score', () => {
   assert.equal(run('reset(true); owner.fill(ME); tick(); stageReady&&finished&&peakCells===1536&&stage===1'),true);
   assert.equal(run("$('#again').onclick(); stage===2&&running&&!finished&&racers.length===8&&peakCells===1536"),true);
   assert.equal(run('owner.fill(ME); tick(); stageReady&&peakCells===3072&&window.__boredSnapshot().finished'),true);
-  assert.equal(run("$('#again').onclick(); die(racers[0],'Out'); finished&&peakCells===3072"),true);
+  // Paper.io 2 rules: a cut costs the land, not the run, and a fresh patch follows.
+  assert.equal(run("$('#again').onclick(); die(racers[0],'Cut'); running&&!finished&&!racers[0].active&&countOwner(ME)===0&&peakCells===3072"),true);
+  assert.equal(run('for(let i=0;i<25;i++)tick(); racers[0].active&&countOwner(ME)>0&&running&&peakCells===3072'),true);
   assert.equal(run("$('#again').onclick(); stage===1&&running&&peakCells<1536"),true);
 });
 test('Partial territory never rounds up to a clear, and bot counts are bounded', () => {
   const run=load();
-  assert.equal(run('normalized(PAPER-1)===1535&&pct(PAPER-1)!=="100.0%"&&botCount(1)===6&&botCount(99)===12'),true);
+  assert.equal(run('normalized(AREA-1)===1535&&pct(AREA-1)!=="100.0%"&&normalized(AREA)===1536&&botCount(1)===6&&botCount(99)===12'),true);
 });
 
 test('Bo heading interpolates smoothly through the angle seam', () => {
@@ -70,6 +72,29 @@ test('Bo heading interpolates smoothly through the angle seam', () => {
 test('New trail stays hidden until the rendered head reaches its origin', () => {
   const run=load();
   assert.equal(run('globalThis.r={px:1,py:2,fx:2,fy:2,inkPoints:[[1.75,2],[2,2]]}; !trailVisibleAt(r,.5)&&trailVisibleAt(r,.9)'),true);
+});
+
+test('the arena is a round disc, not the rectangle of its grid',()=>{
+  const run=load();
+  assert.equal(run('inBounds(48,32)&&inBounds(78,32)&&!inBounds(79,32)&&!inBounds(48,0)&&!inBounds(2,32)&&!inBounds(95,32)&&!inBounds(48,63)'),true);
+  assert.equal(run('arena.r===31&&arena.x===48&&arena.y===32&&AREA>2500&&AREA<PAPER&&pct(AREA)==="100.0%"'),true);
+});
+
+test('a loop closed against the wall never claims the corners of the grid',()=>{
+  const run=load();
+  assert.equal(run(`reset(true);globalThis.r=racers[0];
+    for(const [dx,dy,k] of [[1,0,4],[0,1,4],[-1,0,4],[0,-1,4]])
+      for(let i=0;i<k;i++)travel(r,r.fx+dx,r.fy+dy);
+    let stolen=0;for(let i=0;i<PAPER;i++)if(owner[i]&&!PLAYABLE[i])stolen++;
+    stolen===0&&countOwner(ME)>21&&r.line.length===0`),true);
+});
+
+test('respawns stay fully inside the round arena',()=>{
+  const run=load();
+  assert.equal(run(`reset(true);globalThis.b=racers[1];let ok=true;
+    for(let i=0;i<30;i++){retire(b);respawn(b);if(!b.active)continue;
+      for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(!inBounds(b.x+dx,b.y+dy))ok=false}
+    ok`),true);
 });
 
 test('browser simulation is byte-identical to the canonical server engine',()=>{
@@ -91,6 +116,13 @@ test('bot respawn is deferred and a new patch has a neutral buffer',()=>{
     !b.active&&b.respawnDelay===15&&countOwner(b.id)===0`),true);
   assert.equal(run(`respawn(b);b.active&&Array.from({length:49},(_,i)=>index(b.x+i%7-3,b.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===b.id)&&!trail.has(c))`),true);
   assert.equal(run(`retire(b);owner.fill(ME);respawn(b);!b.active&&countOwner(b.id)===0`),true);
+});
+test('paper.io 2 rules: the round wall stops the racer instead of ending the run',()=>{
+  const run=load();
+  // Paper.io 1 killed you for touching the border; paper.io 2 lets you press
+  // into it, so a run only ends when a trail is cut.
+  assert.equal(run(`reset(true); globalThis.r=racers[0]; r.x=78; r.y=32; r.fx=78.4; r.fy=32.5; r.px=78.4; r.py=32.5; r.angle=0; r.dir=1;
+    for(let i=0;i<10;i++)stepPlayer(r); running&&r.active&&!finished&&Math.abs(r.fx-78.4)<1e-9`),true);
 });
 test('renderer does not draw future network trail points ahead of the head',()=>{
   const run=load();

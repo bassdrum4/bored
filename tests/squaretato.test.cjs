@@ -75,3 +75,20 @@ test('curated potato arsenal preserves legacy IDs and offers only active themed 
  assert.equal(Object.keys(model.UPGRADE_NAMES).length,16);
  for(let tier=1;tier<=4;tier++)assert.ok(model.ACTIVE_ITEMS.filter(x=>x.tier===tier).length>=4);
 });
+test('weapon pixel art covers all stable weapon IDs, stays within the atlas, and is distinct',()=>{
+ const art=new Function(code.slice(0,code.indexOf('function save()'))+';return {weaponPixels,POTATO_WEAPON_PIXELS,weapons};')();
+ assert.equal(art.POTATO_WEAPON_PIXELS.length,art.weapons.length);
+ const signatures=new Set();
+ for(const w of art.weapons){
+  for(let tier=1;tier<=4;tier++){
+   const pixels=art.weaponPixels(w.id,tier);
+   assert.ok(pixels.length>20,w.name);
+   assert.ok(pixels.every(p=>p.x>=0&&p.x<16&&p.y>=0&&p.y<12&&/^#[0-9a-f]{6}$/i.test(p.color)),w.name);
+   assert.equal(art.weaponPixels(w.id,tier),pixels);
+   if(tier===1)signatures.add(JSON.stringify(pixels));
+  }
+ }
+ assert.equal(signatures.size,art.weapons.length);
+ assert.match(code,/drawWeaponArt\(g\.id,g\.tier\)/);
+ assert.match(code,/weaponArt\(x,o\.tier\)/);
+});

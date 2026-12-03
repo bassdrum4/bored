@@ -32,15 +32,19 @@ New clients use POST /presence/events with an authenticated fetch SSE stream fir
 JWTs are sent only in the HTTPS request body, never in URLs. An initial snapshot
 contains aggregate counts, and names only for a signed-in user with the dropdown
 open. Count/roster changes are batched by the shared five-second dispatcher.
-SSE keepalives are sent every 25 seconds; streams renew at most every 12 minutes
-(or before token expiry). If the initial stream or subsequent streaming fails,
+SSE keepalives are sent every 25 seconds; streams renew at most every 24 minutes
+(or before token expiry), and the reconnect is jittered so a roomful of tabs does
+not return at the same instant. Opening or closing chat (or the Online panel)
+sends a `watch` toggle on the stream the tab already holds instead of reconnecting,
+so the roster stays fresh without dropping the cursor or the counts; a server that
+does not know the mode answers 400 and the client reconnects as before. If the initial stream or subsequent streaming fails,
 the page switches to long polling: one request held for up to 25 seconds, returned
 early on a changed snapshot. No WebSocket attempts from new clients.
 
 The same in-memory roster deduplicates accounts and guest browser IDs across
 transports. A per-tab session identifies a connection; abandoned sessions expire
 after approximately 90–95 seconds. Explicit leave is best effort on page exit.
-Account verification is cached for at most 18 minutes and never past JWT expiry.
+Account verification is cached for at most 24 minutes and never past JWT expiry.
 An account opt-out persists in Supabase and invalidates live Render sessions;
 if delivery fails, periodic verification provides a fallback. A failed preference read
 is retried with backoff (and when the tab becomes visible) instead of leaving the Online

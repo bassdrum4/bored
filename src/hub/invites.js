@@ -315,7 +315,10 @@ export function initInvites() {
     setText('#invite-status', 'Adding…');
     try {
       const info = await claimInvite(code);
-      if (info?.credited_to) setText('#invite-status', 'Credited to ' + info.credited_to + '.');
+      if (info?.credited_to) {
+        setText('#invite-status', 'Credited to ' + info.credited_to + '.');
+        addMedal($('#invite-status'), info.credited_to);
+      }
       else setText('#invite-status', 'Saved. Your inviter gets credit once you have played on two days.');
       if (input) input.value = '';
       await renderInvites();
@@ -390,6 +393,7 @@ export async function renderInvites() {
   if (claimControls) claimControls.hidden = Boolean(info.credited_to) || !info.window_open;
   if (info.credited_to) {
     setText('#invite-claim-note', 'Credited to ' + info.credited_to + '.');
+    addMedal($('#invite-claim-note'), info.credited_to);
   } else if (!info.window_open) {
     setText('#invite-claim-note', 'The 3-day window for adding a code has closed.');
   } else if (Number(info.days_played) >= 1) {

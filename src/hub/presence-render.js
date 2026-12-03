@@ -130,6 +130,7 @@ export function mountRenderPresence(){
     cursor=m.cursor;pollFail=0;
     publishArenaCount(Number.isInteger(m.arena)&&m.arena>=0&&m.arena<=16?m.arena:null);
     if(m.record)showRecordToast(m.record);
+    if(Array.isArray(m.chatMessages))window.dispatchEvent(new CustomEvent('bored:chat-messages',{detail:{account:id===GUEST?null:id,markers:m.chatMessages}}));
     if(visible===false)return;
     if(m.hunt)showHuntToast(m.hunt);
     counts={a:m.a,g:m.g};ready=true;
@@ -185,7 +186,7 @@ export function mountRenderPresence(){
       if(controller===ctl){
         controller=null;ctl.abort();
         if(current(id,v)&&visible!==null&&!paused){
-          const wait=failed?(pollFail===1?250:Math.min(1000*2**Math.min(pollFail,6),60000)):0;
+          const wait=failed?(pollFail===1?250:Math.min(1000*2**Math.min(pollFail,6),60000)):renew?250+Math.random()*1750:0;
           retry=setTimeout(()=>{retry=0;void connect(id,v);},wait+Math.random()*Math.min(wait*.3,1000));
         }
       }
@@ -194,6 +195,16 @@ export function mountRenderPresence(){
   function reconnect(){
     if(visible===null||paused||!owner)return;
     cancel();cursor='';void connect(owner,epoch);
+  }
+  // Chat and the Online panel only need names while they are open. Toggling the watch flag on
+  // the stream the tab already holds keeps the roster fresh without a reconnect that drops the
+  // cursor and the counts. Older servers answer 400, and then the caller reconnects as before.
+  async function watchNames(on){
+    if(!endpoint||!sid||!lastCredentials||!controller||owner===GUEST)return false;
+    try{
+      const r=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...lastCredentials,sid,mode:'watch',watch:on===true}),cache:'no-store'});
+      return r.ok;
+    }catch{return false;}
   }
   async function refreshPreference(){
     if(!owner||!eligible||suspended||saving||reading||paused)return;
@@ -259,10 +270,10 @@ export function mountRenderPresence(){
       note.textContent='Could not save. Presence paused here; try again.';render();
     }
   });
-  window.addEventListener('bored:chat-open',e=>{const next=e.detail===true;if(next===chatOpen)return;chatOpen=next;if(owner!==GUEST&&!details.open)reconnect();});
+  window.addEventListener('bored:chat-open',e=>{const next=e.detail===true;if(next===chatOpen)return;chatOpen=next;if(owner!==GUEST&&!details.open)void watchNames(chatOpen).then(ok=>{if(!ok&&!paused&&owner!==GUEST)reconnect();});});
   details.addEventListener('toggle',()=>{
     names=[];namesReady=false;
-    if(owner!==GUEST)reconnect();
+    if(owner!==GUEST)void watchNames(details.open).then(ok=>{if(!ok&&!paused&&owner!==GUEST)reconnect();});
     render();
   });
   link.addEventListener('click',()=>{details.open=false;});

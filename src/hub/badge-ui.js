@@ -35,10 +35,13 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
       button.dataset.badge=badge.id;
       button.disabled=busy||!owned||(!equipped&&selected.length>=2);
       button.setAttribute('aria-pressed',String(equipped));button.classList.toggle('badge-owned',Boolean(owned));button.classList.toggle('badge-equipped',equipped);
-      const symbol=document.createElement('span');symbol.className='badge-collection-symbol';symbol.style.color=badge.color;symbol.textContent=badge.glyph;symbol.setAttribute('aria-hidden','true');
-      const label=document.createElement('strong');label.textContent=badge.name;
+      // A hidden badge keeps its secret until collected: a grey "?" card with a hint.
+      const face=!owned&&badge.hidden?{...badge,...badge.hidden,color:'var(--dim,#777)'}:badge;
+      if(face!==badge)button.classList.add('badge-hidden');
+      const symbol=document.createElement('span');symbol.className='badge-collection-symbol';symbol.style.color=face.color;symbol.textContent=face.glyph;symbol.setAttribute('aria-hidden','true');
+      const label=document.createElement('strong');label.textContent=face.name;
       const rarity=document.createElement('small');rarity.textContent=badge.rarity+' · '+(equipped?'Equipped':owned?'Collected':'Locked');
-      const description=document.createElement('span');description.className='badge-description';description.textContent=badge.description;
+      const description=document.createElement('span');description.className='badge-description';description.textContent=face.description;
       button.append(symbol,label,rarity,description);
       button.addEventListener('click',()=>{selected=equipped?selected.filter(id=>id!==badge.id):[...selected,badge.id];render();schedule();});
       cards.append(button);

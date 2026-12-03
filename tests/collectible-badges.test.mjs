@@ -31,6 +31,29 @@ test('frame injection is valid JS with collectible data and escapes script termi
  assert.doesNotThrow(()=>new Function(html.slice(8,-9)));
 });
 
+test('Behind the Curtain stays hidden while locked and backfills both secret endings',async()=>{
+ const b=BADGE_LOOKUP['secret-keeper'];
+ assert.ok(b);
+ assert.equal(b.rarity,'Legendary');assert.equal(b.glyph,'☾');assert.equal(b.color,'#6b4fa0');assert.equal([...b.glyph].length,1);
+ assert.ok(!b.manual);
+ assert.deepEqual(b.hidden,{name:'???',glyph:'?',description:'Some tables have more than one way out.'});
+ assert.equal(BADGES.filter(x=>x.hidden).length,1);
+ const store=new Map();
+ globalThis.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ try {
+  const {claimStoredBadgeFeats}=await import('../src/hub/badge-claims.js');
+  const {readWallet}=await import('../src/hub/rewards.js');
+  assert.equal(claimStoredBadgeFeats(),false);
+  store.set('bored.shotgun.secretEnding','true');
+  assert.equal(claimStoredBadgeFeats(),true);
+  store.set('bored.magma.secretEnding','true');
+  assert.equal(claimStoredBadgeFeats(),true);
+  assert.equal(claimStoredBadgeFeats(),false,'a second pass writes nothing');
+  const e=readWallet().entries;
+  for(const id of ['badge:secret:sr','badge:secret:ms'])assert.ok(e[id]&&!e[id].g,id);
+ } finally {delete globalThis.localStorage;}
+});
+
 test('Graduate is legendary and backfills a completed Classic save once, without currency',async()=>{
  assert.equal(BADGE_LOOKUP.graduate.rarity,'Legendary');
  assert.equal(BADGE_LOOKUP.graduate.glyph,'⚜');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {createChat,cleanMessage,moderate,createChatStore} from './chat.mjs';
+import {chatClosed} from './chat-hours.mjs';
 const origin='https://bassdrum4.github.io';
 test('local checks reject contact details, links, oversize and profanity',()=>{
   for(const s of ['https://example.com','me@example.com','123-456-7890','a'.repeat(301),'fuck','  '])assert.equal(cleanMessage(s),'');
@@ -18,10 +19,10 @@ test('OpenAI request is text-only and moderation fails closed',async()=>{
   await assert.rejects(moderate('hello',{key:'test',fetcher:async()=>({ok:false})}));
   await assert.rejects(moderate('hello',{key:'test',fetcher:async()=>({ok:true,json:async()=>({results:[]})})}));
 });
-async function fixture(t,configured=true){
+async function fixture(t,configured=true,closedNow=()=>false){
   const uid=randomUUID(),mod=randomUUID();
   const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
-  let enabled=true,bans={},reports=[],checks=0,reportAlerts=0,notifications=[];
+  let enabled=true,bans={},reports=[],checks=0,reportAlerts=0,notifications=[],published=[];
   const chat=createChat({configured,verify:async token=>{const id=JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub;return {id,handle:id===mod?'Admin':'Penguin'};},isAdmin:async token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub===mod,store:async(action,args)=>{
     if(action==='state')return {enabled,bans:{...bans}};
     if(action==='report')reports.push(args);
@@ -30,11 +31,11 @@ async function fixture(t,configured=true){
     if(action==='ban')bans[args.user]=new Date(Date.now()+600000).toISOString();
     if(action==='unban')delete bans[args.user];
     return {ok:true};
-  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',onReport:()=>reportAlerts++,onMention:(m,parent)=>notifications.push({m,parent}),waitMs:500,keepaliveMs:1000});
+  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',onMessage:m=>published.push(m),onReport:()=>reportAlerts++,onMention:(m,parent)=>notifications.push({m,parent}),waitMs:500,keepaliveMs:1000,closedNow});
   const server=http.createServer((req,res)=>void chat.handle(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{chat.close();server.closeAllConnections();server.close();});
   const post=(body,signal)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),signal});
-  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,notifications,reportAlerts:()=>reportAlerts,checks:()=>checks};
+  return {post,user:jwt(uid),admin:jwt(mod),uid,reports,notifications,published,reportAlerts:()=>reportAlerts,checks:()=>checks};
 }
 test('chat verifies authors, moderates before delivery, persists reports and enforces admin bans',async t=>{
   const f=await fixture(t);
@@ -49,6 +50,7 @@ test('chat verifies authors, moderates before delivery, persists reports and enf
   assert.equal(got.events[0].message.handle,'Penguin');assert.equal(got.events[0].message.text,'hello');
   assert.notEqual(got.events[0].message.author,f.uid);
   assert.equal(f.checks(),3);
+  assert.deepEqual(f.published.map(m=>m.id),[sent.id]);
   assert.equal((await f.post({mode:'report',jwt:f.user,id:sent.id})).status,200);
   assert.equal(f.reports[0].text,'hello');
   assert.equal((await f.post({mode:'admin',jwt:f.user,action:'ban',id:sent.id})).status,403);
@@ -56,6 +58,25 @@ test('chat verifies authors, moderates before delivery, persists reports and enf
   assert.equal((await f.post({mode:'send',jwt:f.user,text:'again'})).status,403);
   assert.equal((await f.post({mode:'admin',jwt:f.admin,action:'enable',enabled:false})).status,200);
   assert.equal((await f.post({mode:'poll'})).status,403);
+});
+test('chat hours are Detroit weekdays 7:40 AM to 3:25 PM',()=>{
+  assert.equal(chatClosed(new Date('2026-12-02T12:39:00Z')),false);
+  assert.equal(chatClosed(new Date('2026-12-02T12:40:00Z')),true);
+  assert.equal(chatClosed(new Date('2026-12-02T20:24:59Z')),true);
+  assert.equal(chatClosed(new Date('2026-12-02T20:25:00Z')),false);
+  assert.equal(chatClosed(new Date('2026-12-05T15:00:00Z')),false);
+});
+test('the server closes the room outside its hours without trusting the client',async t=>{
+  let shut=true;
+  const f=await fixture(t,true,()=>shut);
+  const status=await (await f.post({mode:'status',jwt:f.user})).json();
+  assert.equal(status.enabled,false);assert.equal(status.hours,true);
+  assert.equal((await f.post({mode:'poll'})).status,403);
+  assert.equal((await f.post({mode:'send',jwt:f.user,text:'hi'})).status,403);
+  shut=false;
+  const open=await (await f.post({mode:'status'})).json();
+  assert.equal(open.enabled,true);assert.equal(open.hours,false);
+  assert.equal((await f.post({mode:'poll'})).status,200);
 });
 test('missing keys leave chat closed',async t=>{
   const f=await fixture(t,false);

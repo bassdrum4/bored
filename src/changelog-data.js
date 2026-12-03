@@ -2,15 +2,41 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1291,
+  "count": 1317,
   "newest": "2026-12-02",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"33edef7d","date":"2026-12-02","author":"Daniel Lowe","subject":"Preserve exceptional scores and centralize leaderboard validation","pr":491},
+  {"sha":"6b45609b","date":"2026-12-02","author":"Daniel Lowe","subject":"Keep browser unread test outside Render server root","pr":490},
+  {"sha":"b607cf50","date":"2026-12-02","author":"Daniel Lowe","subject":"Notify players of unread chat messages over presence","pr":489},
+  {"sha":"e04ccabd","date":"2026-12-02","author":"bassdrum4","subject":"Polish home cards, personal leaderboard previews and Battleship sinking"},
+  {"sha":"19ad3b8a","date":"2026-12-02","author":"Daniel Lowe","subject":"Add compact homepage game sorting","pr":488},
+  {"sha":"a3bcc88d","date":"2026-12-02","author":"Codebuff","subject":"Drop the readout label a closed chat can never show"},
+  {"sha":"42cb01ce","date":"2026-12-02","author":"Codebuff","subject":"Spend chat connections only where they are useful"},
+  {"sha":"a28fc501","date":"2026-12-02","author":"Codebuff","subject":"Keep the mention roster when the chat panel closes"},
+  {"sha":"2703c87e","date":"2026-12-02","author":"Codebuff","subject":"Keep the chat stream open for the page, not just the panel"},
+  {"sha":"bded0d3b","date":"2026-12-02","author":"Codebuff","subject":"Show admins which transport the chat panel is using"},
+  {"sha":"cbd96f95","date":"2026-12-02","author":"Codebuff","subject":"feat(ink-claim): round arena, like paper.io 2"},
+  {"sha":"4d4933a3","date":"2026-12-02","author":"bassdrum4","subject":"Match Potato weapons to classic pixel art"},
+  {"sha":"abd9f671","date":"2026-12-02","author":"Codebuff","subject":"feat(paper-io): play by paper.io 2's rules"},
+  {"sha":"22b3b53c","date":"2026-12-02","author":"Codebuff","subject":"fix(basket-random): play the local build again"},
+  {"sha":"b8aeeb4e","date":"2026-12-02","author":"Codebuff","subject":"fix(gameboy): write the battery save somewhere synchronous"},
+  {"sha":"aa4d9aa2","date":"2026-12-02","author":"Codebuff","subject":"fix(gameboy): keep battery saves when the player leaves"},
+  {"sha":"1d359573","date":"2026-12-02","author":"Codebuff","subject":"fix(trackbound): stop the course board from breaking and blanking"},
+  {"sha":"0c5c3b8a","date":"2026-12-02","author":"Codebuff","subject":"fix(hub): keep Jump Back In hidden once favorites fill the shelf"},
+  {"sha":"15a27b27","date":"2026-12-02","author":"Codebuff","subject":"fix(krillion): publish daily sheets, and let favorites take the shelf"},
+  {"sha":"5c6950e2","date":"2026-12-02","author":"Daniel Lowe","subject":"Potato: restrained visual polish (CSS only)","pr":479},
+  {"sha":"0729759f","date":"2026-12-02","author":"Codebuff","subject":"fix(hub): drop shelf ratings, cap favorites, restore Behind the Curtain"},
+  {"sha":"4b0c85ee","date":"2026-12-02","author":"Codebuff","subject":"Show badges and name effects on every player name, and line up the Bad Influence flames"},
+  {"sha":"744f8d0c","date":"2026-12-02","author":"Daniel Lowe","subject":"Place leaderboard below game ratings","pr":487},
+  {"sha":"98957c92","date":"2026-12-02","author":"Daniel Lowe","subject":"Add game star ratings to library cards","pr":486},
+  {"sha":"35d59473","date":"2026-12-02","author":"Daniel Lowe","subject":"Add Skatepark 3D as unreleased prototype"},
   {"sha":"dcf9e818","date":"2026-12-02","author":"Daniel Lowe","subject":"Compact home game shortcuts into responsive shelves","pr":484},
   {"sha":"3119bb2f","date":"2026-12-02","author":"github-actions[bot]","subject":"feat(relic-song): improved Kanto melodies"},
+  {"sha":"30227d03","date":"2026-12-02","author":"Claude","subject":"Leaderboard: draw your own row's buddy from the header's source"},
   {"sha":"3ced1d16","date":"2026-12-01","author":"Daniel Lowe","subject":"Curate Potato weapons and upgrades around the potato theme","pr":482},
   {"sha":"0327243a","date":"2026-12-01","author":"Daniel Lowe","subject":"Restore classic animated playable potato sprites","pr":481},
   {"sha":"0013e62a","date":"2026-12-01","author":"Daniel Lowe","subject":"Make Potato a fully potato-themed survival game","pr":480},
