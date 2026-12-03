@@ -222,7 +222,7 @@ body.wide #keys{display:block}
   <h1>THORNFJORD</h1>
   <div class="small">grow &middot; sell &middot; defend</div>
   <div class="small">Created by Carston Broderick</div>
-  <div class="small">Bored leaderboard: campaign level and stars.</div>
+  <div class="small">Bored leaderboard: total campaign stars (out of 15).</div>
   <div class="small" id="cloudMsg" style="margin-top:4px">Saving on this device</div>
   <button class="big gold" id="btnContinue">Continue</button>
   <button class="big" id="btnCampaign">Campaign</button>
@@ -2972,7 +2972,8 @@ function importCode(str){const o=JSON.parse(decodeURIComponent(escape(atob(str.t
 
 // ===================== GAME STATE =====================
 let G=null, paused=false, speed=1, acc=0, sellAcc=0, saveAcc=0;
-// Keep completed live results available to the hub even if the player immediately returns to the menu.
+// Count each campaign level's best rating once; spending stars on perks does not reduce the score.
+function campaignStars(){return VF.LEVELS.reduce((total,_,level)=>{const stars=SAVE.stars?.[level];return total+(Number.isInteger(stars)&&stars>=1&&stars<=3?stars:0);},0);}
 let campaignResult=0;
 window.__boredSnapshot=()=>({slug:"thornfjord",campaign:campaignResult});
 const CATS={farm:['wheat','flax','potato','pigpen'],defense:['archer','brazier','ballista','tar','spikes','ditch','wall'],village:['stable','kennel','forge','fletcher','shrine']};
@@ -3785,8 +3786,8 @@ function onGameOver(){
     else{$('btnNext').textContent='Retry';$('btnNext').onclick=()=>startLevel(li,false);}
   }else if(G.over==='win'){
     const hp=G.houseHp/VF.houseMax(G);const sc=starGoals(G);const met=sc.filter(g=>g.ok).length;const stars=1+(met>=2?1:0)+(met===3?1:0);
-    if(Number.isInteger(G.level)&&G.level>=0&&G.level<VF.LEVELS.length)campaignResult=Math.max(campaignResult,G.level*3+stars);
     SAVE.stars[G.level]=Math.max(SAVE.stars[G.level]||0,stars);SAVE.unlocked=Math.max(SAVE.unlocked,G.level+2);SAVE.run=null;writeSave();
+    if(Number.isInteger(G.level)&&G.level>=0&&G.level<VF.LEVELS.length)campaignResult=Math.max(campaignResult,campaignStars());
     $('endTitle').textContent=G.level===4?'The Sea-King is defeated!':'Victory!';$('endStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
     $('endStats').innerHTML=sc.map(g=>`<div class="goal ${g.ok?'ok':''}">${g.ok?'★':'☆'} ${g.txt} <span>${g.val}</span></div>`).join('')+`<div class="small" style="margin-top:6px">Vikings slain: ${s.kills}</div>${G.level===4?'<br><b>Endless mode unlocked!</b>':''}`;
     const li=G.level;
@@ -3957,7 +3958,7 @@ function frameBody(now){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRun();if(G&&!G.over&&!paused){paused=true;show('ovPause');}}});
 window.addEventListener('pagehide',saveRun);
 
-buildThemes();setTheme('oak');loadSave();fixPerks();buildIcons();buildAbil();layout();openMenu();requestAnimationFrame(frame);
+buildThemes();setTheme('oak');loadSave();campaignResult=campaignStars();fixPerks();buildIcons();buildAbil();layout();openMenu();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
