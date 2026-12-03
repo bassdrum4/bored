@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1336,
+  "count": 1337,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0f384b86","date":"2026-12-03","author":"bassdrum4","subject":"Use supplied Skatepark 3D cover image"},
   {"sha":"f30cd0b9","date":"2026-12-03","author":"Daniel Lowe","subject":"Keep the boss health display above the updated HUD"},
   {"sha":"6f1550eb","date":"2026-12-03","author":"Daniel Lowe","subject":"Refresh Commanders arcade visuals with original spacecraft art and layered space backdrop"},
   {"sha":"43850234","date":"2026-12-03","author":"bassdrum4","subject":"Fix stale score-sync check with review receipt regression test"},
