@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1324,
+  "count": 1325,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"bf5e7ad0","date":"2026-12-03","author":"Codebuff","subject":"Let Battleship pick its firing rules before the fleets deploy"},
   {"sha":"0c456266","date":"2026-12-03","author":"Codebuff","subject":"Score Skatepark 3D tricks on the board and save them as they land"},
   {"sha":"0ef8ed87","date":"2026-12-03","author":"Codebuff","subject":"Make Skatepark 3D rails easier to catch and say when one is in reach"},
   {"sha":"62391197","date":"2026-12-03","author":"Codebuff","subject":"Rank Skatepark 3D on challenges beaten, not trick runs"},
