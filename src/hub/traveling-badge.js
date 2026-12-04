@@ -1,4 +1,5 @@
 import './dialogs.js';
+import {showTravelingBadgeWarning} from './record-toast.js';
 import {request,freshSession,hasIdentity,getSession} from './backend.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 
@@ -13,35 +14,42 @@ export function initTravelingBadge(onPassed=async()=>{}){
   title.id='traveling-badge-title';
   const close=make('button','Close');close.type='button';close.addEventListener('click',()=>dialog.close());
   header.append(title,close);
-  const intro=make('p','Only one exists. Each holder leaves a message when they pass it to someone new.');
+  const intro=make('p','Only one exists. You have 72 hours to pass it on. Only a voluntary handoff preserves your message.');
   const status=make('p','','traveling-status');status.setAttribute('role','status');
   const content=make('div',null,'traveling-content');
   dialog.append(header,intro,status,content);document.body.append(dialog);
-  let generation=0,submitting=false;
+  let generation=0,submitting=false,countdownTimer=0,checking=false,lastCheck=0,lastAccount='',knownExpiry=null;
+  const warned=new Set();
   const identity=()=>hasIdentity()?getSession()?.user?.id||'':'';
   function render(data,ticket){
     const list=Array.isArray(data?.history)?data.history:[];
-    content.replaceChildren();
+    clearInterval(countdownTimer);content.replaceChildren();
     if(!list.length){content.append(make('p','The journey has not begun yet.'));return;}
     const active=list.find(row=>!row.passed_at);
     const summary=make('p',active?'Currently held by '+active.handle+' · Stop '+list.length:'Journey paused','traveling-current');
     content.append(summary);
+    if(active?.expires_at){
+      const countdown=make('p','','traveling-current');content.append(countdown);
+      const tick=()=>{const ms=Date.parse(active.expires_at)-Date.now();const minutes=Math.max(0,Math.ceil(ms/60000));countdown.textContent=ms<=0?'Time expired ? automatic handoff pending.':Math.floor(minutes/60)+'h '+minutes%60+'m remaining'+(ms<=86400000?' ? Pass it on before time runs out.':'');if(ms<=0){clearInterval(countdownTimer);content.querySelector('.traveling-form')?.remove();}};
+      tick();countdownTimer=setInterval(tick,1000);
+    }
     const timeline=make('ol',null,'traveling-timeline');
     for(const row of list){
       const item=make('li',null,'traveling-stop');
       const head=make('strong',row.handle+(row.passed_at?'':' · Current holder'));
       const dates=make('small',date(row.received_at)+(row.passed_at?' – '+date(row.passed_at):' · still traveling'));
       item.append(head,dates);
-      if(row.passed_at)item.append(make('blockquote',row.message||''));
+      if(row.expired)item.append(make('p','Time expired ? no message left.','traveling-muted'));
+      else if(row.passed_at)item.append(make('blockquote',row.message||''));
       else item.append(make('p','Their message will appear when they pass it on.','traveling-muted'));
       timeline.append(item);
     }
     content.append(timeline);
     if(!data.is_holder||!identity())return;
     const recipients=Array.isArray(data.recipients)?data.recipients:[];
-    if(!recipients.length){content.append(make('p','No new recipients yet. Keep the badge until someone new joins.'));return;}
+    if(!recipients.length){content.append(make('p','No eligible recipients yet. The badge will move automatically when time expires and an eligible active player is available.'));return;}
     const form=make('form',null,'traveling-form');
-    form.append(make('h3','Pass it on'),make('p','Choose someone who has never held it. Your message becomes public and permanent only when the handoff succeeds. No personal details or links; messages are moderated.'));
+    form.append(make('h3','Pass it on'),make('p','Choose someone who has never held it or has waited for ten different holders. Your message becomes public and permanent only when the handoff succeeds. No personal details or links; messages are moderated.'));
     const recipient=make('select');recipient.id='traveling-recipient';recipient.required=true;
     const placeholder=make('option','Choose a player…');placeholder.value='';recipient.append(placeholder);
     for(const handle of recipients){const option=make('option',handle);option.value=handle;recipient.append(option);}
@@ -58,7 +66,7 @@ export function initTravelingBadge(onPassed=async()=>{}){
       const account=identity(),target=recipient.value,message=note.value;
       submitting=true;recipient.disabled=note.disabled=close.disabled=true;validate();
       try{
-        if(!await globalThis.BoredDialogs.confirm('Pass the Traveling Badge to '+target+'? You cannot receive it again, and your message will become public.'))return;
+        if(!await globalThis.BoredDialogs.confirm('Pass the Traveling Badge to '+target+'? You can receive it again only after ten different people have held it. Your message will become public.'))return;
         status.textContent='Passing the badge…';
         const session=await freshSession();if(!session||account!==identity())throw Error('Sign in again.');
         const response=await fetch(PRESENCE_ORIGIN+'/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'traveling-badge-pass',jwt:session.access_token,recipient:target,message}),cache:'no-store'});
@@ -78,12 +86,27 @@ export function initTravelingBadge(onPassed=async()=>{}){
       status.textContent=message;render(data,ticket);
     }catch(err){if(ticket===generation)status.textContent='Could not load the journey. Close and reopen to retry.';}
   }
+  async function checkExpiry(force=false){
+    const account=identity();if(!account||document.hidden||checking)return;
+    if(!force&&account===lastAccount&&Date.now()-lastCheck<900000)return;
+    checking=true;try{
+      const session=await freshSession();if(!session||account!==identity())return;
+      const expiry=await request('/rest/v1/rpc/traveling_badge_my_expiry',{method:'POST',body:{},token:session.access_token});
+      if(account!==identity())return;
+      const sameAccount=lastAccount===account;const changed=sameAccount&&knownExpiry!==expiry;knownExpiry=expiry;lastAccount=account;lastCheck=Date.now();
+      if(changed)await onPassed();
+      const ms=Date.parse(expiry)-Date.now(),key='traveling-badge-warning:'+account+':'+expiry;
+      if(ms>0&&ms<=86400000&&!warned.has(key)){warned.add(key);let already=false;try{already=localStorage.getItem(key)==='1';localStorage.setItem(key,'1');}catch{}if(!already)showTravelingBadgeWarning(expiry);}
+    }catch{}finally{checking=false;}
+  }
   function show(){if(submitting||dialog.open)return;dialog.showModal();void load();}
   dialog.addEventListener('cancel',event=>{if(submitting)event.preventDefault();});
-  dialog.addEventListener('close',()=>{generation++;content.replaceChildren();status.textContent='';});
+  dialog.addEventListener('close',()=>{clearInterval(countdownTimer);generation++;content.replaceChildren();status.textContent='';});
   document.addEventListener('bored:traveling-badge',show);
   function click(event){if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(!event.target?.closest?.(badgeSelector))return;event.preventDefault();event.stopPropagation();show();}
   document.addEventListener('click',click,true);document.addEventListener('keydown',click,true);
-  window.addEventListener('bored:identity',()=>{if(dialog.open&&!submitting)dialog.close();});
+  window.addEventListener('bored:identity',()=>{if(dialog.open&&!submitting)dialog.close();void checkExpiry();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkExpiry();});
+  setInterval(()=>void checkExpiry(),60000);void checkExpiry();
   return show;
 }
