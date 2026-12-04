@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1340,
+  "count": 1341,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"3f5d5e67","date":"2026-12-03","author":"bassdrum4","subject":"Improve pap.io HTTPS steering and solo camera"},
   {"sha":"d3d0becb","date":"2026-12-03","author":"bassdrum4","subject":"Allow special catalog entries in discovery browser readiness check"},
   {"sha":"98eaa5cf","date":"2026-12-03","author":"bassdrum4","subject":"Keep Vettel ownership consistent across game discovery and scoped analytics"},
   {"sha":"1998f87d","date":"2026-12-03","author":"Daniel Lowe","subject":"Rank Thornfjord by total campaign stars","pr":496},
