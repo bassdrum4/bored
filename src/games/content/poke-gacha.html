@@ -545,6 +545,15 @@ img.mirror { scale: -1 1 }
 #dust-note .row { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: 16px; line-height: 20px }
 #full-detail .dust-banner { border: 1px solid var(--gold); color: var(--gold); padding: 0 4px; font-size: 16px; line-height: 18px }
 #battle-result .reward-icons { display: flex; align-items: center; gap: 2px; white-space: nowrap }
+/* Polish: tabs clear the arcade's menu button; hover and press on tabs and list rows in the palette's own gold;
+   secondary text a step lighter so it reads on the panels (still the same eight colours). */
+:root { --dim: #9893b6 }
+#tabs { left: 24px }
+#tabs .panel[data-tab]:not(.on):hover { color: var(--gold) }
+#tabs.locked .panel[data-tab]:hover { color: var(--dim) }
+#tabs .panel[data-tab]:active, #tabs .help:active { transform: translateY(1px) }
+.rows > div:not(.off):hover { color: var(--gold) }
+.rows > div:not(.off):active { transform: translateX(1px) }
 </style>
 </head>
 <body>
@@ -4449,7 +4458,7 @@ function starterUpdate() {
   const gifts = G.starterGifts.map(n => ({ icon: mini(n), label: name(n), right: roleOf(n) ? roleOf(n).name : "" }));
   gifts.push({ label: p.sure ? "Yes, take " + name(num) : "Choose " + name(num), right: p.sure ? "Enter" : "" });
   rows($("#starter-gifts"), gifts, p.sure ? gifts.length - 1 : -1, (i, click) => { if (click && i === gifts.length - 1) starterEnter(); });
-  say(p.sure ? "Take " + name(num) + " for good? Enter: yes. Backspace: no."
+  say(p.sure ? "Take " + name(num) + " for good? Click Yes or press Enter. Backspace: no."
     : "Pick your first Pokémon. It comes with " + giftNames() + ", so your squad is four.");
 }
 const welcomeText = w => "Welcome pack: +" + (w.gold || 0) + " Gold voucher" + ((w.gold || 0) === 1 ? "" : "s") + " and " + (w.coins || 0) + " coins.";
@@ -4917,7 +4926,7 @@ function refreshTop() {
   const short = n => n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : String(n);
   if (col) purse.append(el("span", "num", short(CS.chips)), chipIcon(), el("span", "num", short(CS.dust)), dustIcon());
   else purse.append(el("span", "num", S.balance.coins), coin(), el("span", "num", S.balance.shards), shardIcon());
-  purse.title = col ? "Tokens and Collector dust" : "Coins and shards";
+  purse.title = col ? CS.chips + " tokens · " + CS.dust + " Collector dust" : S.balance.coins + " coins · " + S.balance.shards + " shards";
   $("#frame").classList.toggle("col", tab === "collector");
   // "?" and the gear share one small panel: tips for this screen, and Settings (sound, volume,
   // speed, effects, tutorials). M still turns the sound on and off anywhere.
