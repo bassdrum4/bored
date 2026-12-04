@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1351,
+  "count": 1352,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b7aaa0e6","date":"2026-12-03","author":"bassdrum4","subject":"Give Ink Claim bots one life per round"},
   {"sha":"471ba830","date":"2026-12-03","author":"bassdrum4","subject":"Improve Candy Kart combat parity and add four configurable arenas"},
   {"sha":"3340546d","date":"2026-12-03","author":"bassdrum4","subject":"Simplify Multiverse Chess into a play-first game"},
   {"sha":"58746029","date":"2026-12-03","author":"Claude","subject":"Add Candy Kart Mayhem (unscored kart battle)"},
