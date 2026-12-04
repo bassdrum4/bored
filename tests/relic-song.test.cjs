@@ -142,6 +142,18 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   const adv=await page.evaluate(()=>{const R=window.__relicSong,B=R.built(R.ADVANCED(),'hd');return {steep:B.chart.some(n=>n.mode==='line'&&R.steepAt(R.lineAt(B.lines[n.line],n.rel,n.line).rot)),own:B.chart.some(n=>n.lc&&n.line===1)&&B.chart.some(n=>n.lc&&n.line===0)};});
   assert.deepEqual(adv,{steep:true,own:true});
   // Boss sprites: one height for every single boss (Metagross no smaller than the rest).
+  // Prompt 4: signature gimmicks, Sssssssnakes / Magma Storm unlocks, the final's lock.
+  const sig=await page.evaluate(()=>{const R=window.__relicSong,arts=id=>[...new Set(R.built(R.SONGS.find(s=>s.id===id),'hd').arts.map(a=>a.art))].sort().join(',');
+    return {blue:arts('champion-blue'),lance:arts('champion-lance'),steven:arts('champion-steven'),cynthia:arts('champion-cynthia'),dealer:arts('the-dealer'),snakes:arts('sssssssnakes'),magma:arts('magma-storm'),
+      magmaDiffs:R.SONGS.find(s=>s.id==='magma-storm').diffs.join(','),hydrapple:R.SONGS.find(s=>s.id==='sssssssnakes').foe.name};});
+  assert.deepEqual(sig,{blue:'dive,gust',lance:'beam',steven:'magnet,meteor',cynthia:'slash',dealer:'cyl',snakes:'apples,caption,sand',magma:'vortex',magmaDiffs:'ez,hd,in,at',hydrapple:'Mega Hydrapple'});
+  const locks=await page.evaluate(()=>{const R=window.__relicSong,find=id=>R.SONGS.find(s=>s.id===id),snakes=find('sssssssnakes'),magma=find('magma-storm'),fin=find('relic-song');R.opts.test=0;
+    const out={};localStorage.clear();R.loadSave();R.save.badges[4]=1;R.save.champion=1;out.snakesNew=R.hiddenOpen(snakes);out.magma=R.hiddenOpen(magma);out.final=R.open(fin);
+    localStorage.setItem('bored.poke-idle.story',JSON.stringify({story:{ch:{'y3-hof':1}}}));out.snakesHof=R.hiddenOpen(snakes);
+    localStorage.setItem('bored.wallet',JSON.stringify({entries:{'ms:story:end:secret':{at:1}}}));out.magmaSecret=R.hiddenOpen(magma);
+    localStorage.clear();localStorage.setItem('bored.relic-song.save.v2',JSON.stringify({best:{},badges:{4:1},champs:{},ranks:2}));R.loadSave();out.snakesKept=R.hiddenOpen(snakes);
+    R.save.best['relic-song:hd']={score:900000,rank:'A'};out.finalKept=R.open(fin);out.total=R.REGIONS_TOTAL;localStorage.clear();R.loadSave();return out;});
+  assert.deepEqual(locks,{snakesNew:false,magma:false,final:false,snakesHof:true,magmaSecret:true,snakesKept:true,finalKept:true,total:9});
   const tall=await page.evaluate(async()=>{const R=window.__relicSong,ids=['onix-rising','champion-steven','champion-blue'];const out=[];
     for(const id of ids){R.start(id,'hd');const img=document.querySelector('#boss-img');for(let i=0;i<50&&!img.style.height;i++)await new Promise(r=>setTimeout(r,40));out.push(parseFloat(img.style.height));document.querySelector('#b-quit').click();}
     return out;});

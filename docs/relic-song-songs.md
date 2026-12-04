@@ -717,12 +717,31 @@ Every difficulty can faint. Damage: EZ 50%, HD 70%, IN and AT 100%. The first ba
 One-time tips (saved as seen, click to dismiss): line flip, zones, steep lines (2 zones), more lines, holds.
 **Meloetta's Advanced Lessons** opens after the Kanto lesson once a champion is beaten: a mini boss vs Wild Pidgeotto that teaches line moves, steep zones and two lines. It pays 50 tokens once (`rt:lesson2`).
 
+### Signature gimmicks
+
+Visual and motion only: the music never changes. Each one is on the beat, and every note stays readable for 0.6 s or more. Art steps (`kind: "art"`) live in the line script or in `lineAdd` (steps added to a written or auto line).
+
+| Song | Gimmick |
+|---|---|
+| Blue (Pidgeot) | Side-to-side flight, Hurricane gusts (`gust`) push the line sideways and back, Brave Bird (`dive`) at the climax |
+| Lance (Dragonite) | Carousel, Hyper Beam: one long hold under a beam and flashes |
+| Steven (Metagross) | Magnet lock: snaps to exact quarter turns on the beat, then Meteor Mash slams |
+| Cynthia (Garchomp) | Slash streaks: that side's line notes vanish, back 0.6 s before they're due |
+| The Dealer | Revolver cylinder: clicks round a chamber a bar |
+| Sssssssnakes | Serperior S-wave, Arbok strikes, Milotic second line, Sandaconda sandstorm spin, Mega Hydrapple apple drops |
+| The Thaw | Frost on the sides, melting as you hit |
+| Silent Summit | Whiteout over the top of the screen |
+| Floor 50 | Floor counter; the room changes every 10 floors |
+| Magma Storm | The line trapped in a spinning fire vortex; Torkoal's smoke trail once Torkoal Eruption is cleared on AT |
+
+Unlocks: Sssssssnakes opens when Poké Idle's Story has Sssssssnakes beaten in the Hall of Fame (`ch["y3-hof"]`) or the Year 2 Crown Shrine finale (`ch["y2-crown"]`); anyone who had it from the old rule keeps it. Magma Storm opens with Magma Storm's secret ending (ledger `ms:story:end:secret`). The final stays locked until `REGIONS_TOTAL` (9) regions exist and every champion is beaten ("Find all 9 verses."). A final already cleared stays open.
+
 ### Hidden track tiers
 
 - AT majors: The Dealer, Sssssssnakes, Magma Storm, The Thaw, Paid in Full (hardest), Silent Summit, Floor 50.
 - IN max: Shiny Hunt, Ten Pull, Grid, Tower Defense, Duet, Gotta Catch, Hot Streak, Perfect Pitch.
 - EZ/HD only: It's started. Go., House Always Wins, Struggle, Sing, Metronome, Encore.
-- Not built yet: Magma Storm, Paid in Full, Tower Defense, Duet, Gotta Catch, Hot Streak, Perfect Pitch, House Always Wins, Struggle, Sing, Metronome, Encore.
+- Not built yet: Paid in Full, Tower Defense, Duet, Gotta Catch, Hot Streak, Perfect Pitch, House Always Wins, Struggle, Sing, Metronome, Encore.
 
 ## Hitsounds
 
