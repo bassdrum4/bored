@@ -13,7 +13,7 @@
 // four native arcade.js games came after the initial documents but before DEEP.
 // Keep their original NEW-badge chronology (Aim Lab, Connect Four, Memory,
 // 2048) between DEEP and SUMO; NEW_GAMES identifies the implementation type.
-export const ORDER = [["multiverse-chess", "Multiverse Chess"], ["skatepark3d", "Skatepark 3D"], ["gameboy", "Game Boy"], ["pulse-runner", "Pulse Runner"], ["water-sort", "Water Sort"], ["paper-io", "Ink Claim"], ["puzzle-box", "Puzzle Drawer"], ["mancala", "Mancala"], ["reversi", "Reversi"], ["iron-tide", "Iron Tide"], ["magma-storm", "Magma Storm"], ["thornfjord", "Thornfjord"], ["duck-life", "Duck Life"], ["relic-song", "Relic Song"], ["battleship", "Battleship"], ["squaretato", "Potato"], ["ballistic-chickens", "Ballistic Chickens"], ["getaway-shootout", "Getaway Shootout"], ["shotgun-roulette", "Shotgun Roulette"], ["crossword", "Crossword"], ["sudoku", "Sudoku"], ["photo-puzzle", "Photo Puzzle"], ["poke-gacha", "Poké TD"], ["poke-idle", "Poké Idle"], ["air-hockey", "Air Hockey"], ["pokedoku", "Pokédoku"], ["krillion","Krillion"],["quickdraw","Quickdraw"],["clicker", "Clicker"], ["downhill-mayhem","Downhill Mayhem"],["corner","Corner"],["ticket-to-ride","Ticket to Ride"],["wallbound","Sticky Ninja"],["risk","Risk"],["scrabble","Scrabble"],["basket-random","Basket Random"],["brick-run","Brick Run"],["trackbound","Trackmania"],["ashcrown","Civ Lite"],["typing-test","Typing Test"],["circuit","Circuit"],["transit-chaos","Transit Chaos"],["fluid","Fluid"],["signal-tower","Signal Tower"],["prism-duel","Prism Duel"],["rooftop-snipers","Rooftop Snipers: Boring Edition"],["block-blast","Block Blast"],["chess","Chess"],["mahjong","Mahjong"],["minigolf","Minigolf"],["lights-out","Lights Out"],["deep","DEEP"],["aim-lab","Aim Lab"],["connect-four","Connect Four"],["memory","Memory"],["2048","2048"],["sumo","SUMO"],["sand","Sand"],["poker","Card Table"],["wordle","Wordle"],["lava","Lava"],["volletball","VolletBall"],["solitaire","Solitaire"],["commanders","Commanders"],["eco","Eco"],["void-runner","Void Runner"],["qbert","Q*bert"],["simon","Simon"],["frogger","Frogger"],["pac-man","Pac-man"],["snake","Snake"],["tank","Tank"],["space-invaders","Space Invaders"],["pong","Pong"],["asteroids","Asteroids"],["breakout","Breakout"],["tetris","Tetris"],["minesweeper","Minesweeper"],["tank2","Tank 2"],["gun-mayhem","Gun Mayhem"],["shadow-net","shadow.net"],["f-14","F-14"],["klang","Klang"],["8ball","8 Ball"]];
+export const ORDER = [["candy-kart", "Candy Kart Mayhem"], ["multiverse-chess", "Multiverse Chess"], ["skatepark3d", "Skatepark 3D"], ["gameboy", "Game Boy"], ["pulse-runner", "Pulse Runner"], ["water-sort", "Water Sort"], ["paper-io", "Ink Claim"], ["puzzle-box", "Puzzle Drawer"], ["mancala", "Mancala"], ["reversi", "Reversi"], ["iron-tide", "Iron Tide"], ["magma-storm", "Magma Storm"], ["thornfjord", "Thornfjord"], ["duck-life", "Duck Life"], ["relic-song", "Relic Song"], ["battleship", "Battleship"], ["squaretato", "Potato"], ["ballistic-chickens", "Ballistic Chickens"], ["getaway-shootout", "Getaway Shootout"], ["shotgun-roulette", "Shotgun Roulette"], ["crossword", "Crossword"], ["sudoku", "Sudoku"], ["photo-puzzle", "Photo Puzzle"], ["poke-gacha", "Poké TD"], ["poke-idle", "Poké Idle"], ["air-hockey", "Air Hockey"], ["pokedoku", "Pokédoku"], ["krillion","Krillion"],["quickdraw","Quickdraw"],["clicker", "Clicker"], ["downhill-mayhem","Downhill Mayhem"],["corner","Corner"],["ticket-to-ride","Ticket to Ride"],["wallbound","Sticky Ninja"],["risk","Risk"],["scrabble","Scrabble"],["basket-random","Basket Random"],["brick-run","Brick Run"],["trackbound","Trackmania"],["ashcrown","Civ Lite"],["typing-test","Typing Test"],["circuit","Circuit"],["transit-chaos","Transit Chaos"],["fluid","Fluid"],["signal-tower","Signal Tower"],["prism-duel","Prism Duel"],["rooftop-snipers","Rooftop Snipers: Boring Edition"],["block-blast","Block Blast"],["chess","Chess"],["mahjong","Mahjong"],["minigolf","Minigolf"],["lights-out","Lights Out"],["deep","DEEP"],["aim-lab","Aim Lab"],["connect-four","Connect Four"],["memory","Memory"],["2048","2048"],["sumo","SUMO"],["sand","Sand"],["poker","Card Table"],["wordle","Wordle"],["lava","Lava"],["volletball","VolletBall"],["solitaire","Solitaire"],["commanders","Commanders"],["eco","Eco"],["void-runner","Void Runner"],["qbert","Q*bert"],["simon","Simon"],["frogger","Frogger"],["pac-man","Pac-man"],["snake","Snake"],["tank","Tank"],["space-invaders","Space Invaders"],["pong","Pong"],["asteroids","Asteroids"],["breakout","Breakout"],["tetris","Tetris"],["minesweeper","Minesweeper"],["tank2","Tank 2"],["gun-mayhem","Gun Mayhem"],["shadow-net","shadow.net"],["f-14","F-14"],["klang","Klang"],["8ball","8 Ball"]];
 // Hidden development games are intentionally excluded from every public catalog surface.
 // Access is checked through the existing Supabase admin role before launch.
 export const ADMIN_PREVIEWS = Object.freeze({ geopeaks: 'GeoPeaks' });
@@ -29,19 +29,20 @@ export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": 
 // Rooftop Snipers is the compiled original Unity export: it exposes no score API.
 // Krillion's dive total proved too easy to game from the client, so it keeps no
 // board here even though the game still shows the score it just earned.
-export const UNSCORED_GAMES = ["multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
+export const UNSCORED_GAMES = ["candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
 export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
 // The NEW badge: newest first, four at most. A new game joins the front and the
 // oldest falls off. NEW_GAMES above is a different list (games built into
 // arcade.js), so do not use one for the other.
 // Collection pages participate in release rotation without becoming playable payloads.
 export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
-export const FRESH_GAMES = ["multiverse-chess", "skatepark3d", "gameboy", "pulse-runner"];
+export const FRESH_GAMES = ["candy-kart", "multiverse-chess", "skatepark3d", "gameboy"];
 // When each game first arrived. `games:add` stamps each release here.
 // Popular promotes the FRESH_GAMES list above its weekly rankings.
 // Temporary editorial pin, expiring at midnight Detroit time November 25.
 export const FEATURED_UNTIL = Object.freeze({ crossword: '2026-11-25T05:00:00Z' });
 export const LAUNCHED = {
+  "candy-kart": "2026-12-04",
   "multiverse-chess": "2026-12-03",
   "skatepark3d": "2026-12-02",
   "gameboy": "2026-12-01",
@@ -97,6 +98,7 @@ export const LAUNCHED = {
   "deep": "2026-10-20"
 };
 export const META = {
+  "candy-kart": ["Arcade", "Kart battle in a candy arena. Smash crates and wreck the other five."],
   "multiverse-chess": ["Strategy", "Chess across branching timelines. Explore time travel, play both sides, and analyze moves."],
   "skatepark3d": ["Arcade", "Carston Broderick's 3D skating game: explore the park and town, land tricks, grind rails, and race downhill."],
   "gameboy": ["Arcade", "Bring your own cartridge. Load a .gb or .gbc file and play; it stays in this browser and is never uploaded."],
