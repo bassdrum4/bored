@@ -98,7 +98,9 @@ function readDoku(today) {
   return { present: Object.keys(sums).length > 0, done, streak: dailyStreak([...days], today).current, firstDoku, days: [...days].sort() };
 }
 
-// Relic Song: bored.relic-song.save.v2 = { best: { 'song:diff': { rank } }, badges: { 0-3 gyms, 4 the finale } };
+// Relic Song: bored.relic-song.save.v2 = { best: { 'song:diff': { rank } }, badges: { 0-3 gyms, 4 the finale },
+//   hidden: { <track's hidden id>: ms }, hiddenV }: hidden tracks an event opened. A save without hiddenV is from
+//   before those were kept, and keeps what it had open then (src/hub/secrets.js).
 // its options (bored.relic-song.opts.v1) hold the note skin it last used.
 const RANKS = ['C', 'B', 'A', 'S', 'V'];
 function readRelic() {
@@ -109,6 +111,7 @@ function readRelic() {
   if (ok) for (const best of Object.values(object(save.best))) rank = Math.max(rank, RANKS.indexOf(object(best).rank));
   const opts = object(readStored('bored.relic-song.opts.v1', null));
   return { present: !!ok, badges, rank: rank >= 0 ? RANKS[rank] : null, allBadges: ok ? object(save.badges) : {},
+    hidden: ok ? object(save.hidden) : {}, legacy: !!ok && save.hiddenV !== 1,
     skin: typeof opts.skin === 'string' ? opts.skin : null };
 }
 
@@ -125,7 +128,7 @@ function secretContext({ idle, doku, relic, penguin, entries, games }) {
   }
   return {
     cleared: idle.cleared, idleAch: idle.ach, idleRed: idle.red, idleShiny: idle.anyShiny, idleTower: idle.tower,
-    relicBadges: relic.allBadges, penguin, tenPull,
+    relicBadges: relic.allBadges, relicHidden: relic.hidden, relicLegacy: relic.legacy, penguin, tenPull,
     originWin: hard.length ? (hard[0].at * 1000 || true) : false,
     dokuSolved: doku.firstDoku ? Date.parse(doku.firstDoku + 'T12:00:00Z') : false,
     // The rest read these directly (src/hub/secrets.js): the wallet ledger (Poké TD runs, Shotgun Roulette's and

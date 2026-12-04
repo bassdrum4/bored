@@ -1257,7 +1257,9 @@ const SOUNDS = {
   wave: () => { blip(NOTE.A4, 0.08, { vol: 0.3 }); blip(NOTE.A4, 0.08, { vol: 0.3, at: 0.12 }); },
   win: () => { tune([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, 0, NOTE.G5, NOTE.C6], 0.1, { type: "square", vol: 0.25 }); tune([NOTE.C4, NOTE.G4, NOTE.C5], 0.2, { type: "triangle", vol: 0.4 }); },
   lose: () => { tune([NOTE.G4, NOTE.Eb4, NOTE.C4], 0.22, { type: "triangle", vol: 0.45, len: 0.3 }); blip(NOTE.Bb3, 0.6, { type: "square", vol: 0.15, at: 0.66 }); },
-  toggle: () => blip(NOTE.A5, 0.06, { vol: 0.3 })
+  toggle: () => blip(NOTE.A5, 0.06, { vol: 0.3 }),
+  // The Team Thaw grunt arriving: a faint crackle of ice, high and short, for a sharp ear.
+  ice: () => { for (let i = 0; i < 4; i++) hiss(0.025, { f: 5200 + i * 700, q: 8, vol: 0.07, at: i * 0.045 + Math.random() * 0.02 }); blip(NOTE.E6 * 2, 0.08, { type: "triangle", vol: 0.03, to: NOTE.C6 * 2, at: 0.05 }); }
 };
 // Play a named sound; `gap` keeps a busy one (battle hits) from stacking up.
 function sfx(name, arg, gap = 0) {
@@ -3448,7 +3450,7 @@ function startBattle() {
     fx: [], anim: {}, ghosts: [], logSeen: 0, retreated: new Set(), born: {}, fell: [], leakHp: [], clearedBefore: !weekly && (T.state().best[stage.id] || 0) > 0, total: stage.waves.reduce((n, w) => n + w[2], 0) };
   // About one stage in 200, the grunt who opens it isn't Team Rocket's: a Team Thaw grunt, in a white coat with a
   // melting-snowflake pin. Clicking him before his line moves on is a Poké Center secret (G.secret). Cosmetic only.
-  if (battle.talk.length && /^Grunt:/.test(battle.talk[0]) && Math.random() < 1 / 200) battle.thaw = { line: battle.talk[0] };
+  if (battle.talk.length && /^Grunt:/.test(battle.talk[0]) && Math.random() < 1 / 200) { battle.thaw = { line: battle.talk[0] }; sfx("ice"); }
   const ground = T.pathsOf(stage)[0];
   battle.cur = ground[Math.floor(ground.length / 2)].slice();
   for (const u of squad) spriteFor(u.num, u.look);
@@ -4295,8 +4297,8 @@ function endBattle() {
   // A weekly win also pays any risk milestone it reaches for the first time this week.
   const gained = ["coins", "regular", "plus", "premium", "gold", "shards"].map(k => [k, S.balance[k] - before[k]]).filter(([, n]) => n > 0);
   if (stars) bt.talk = bt.stage.after.slice();
-  // Meowth on the field for a clear: Team Rocket's most famous two get a word in.
-  if (stars && !bt.weekly && b.deployed && [...b.deployed].includes(52)) bt.talk.push("Jessie & James: Looks like Team Rocket's blasting off agaaain!");
+  // Meowth, Arbok and Weezing all in the squad for a clear: Team Rocket's most famous three get a word in.
+  if (stars && !bt.weekly && b.deployed && [52, 24, 110].every(n => [...b.deployed].includes(n))) bt.talk.push("Jessie & James: Looks like Team Rocket's blasting off agaaain!");
   // The final stage's first clear: the story's ending, after the boss's last words.
   const ending = !!(stars && bt.stage.ending && !bt.weekly && !bt.clearedBefore);
   if (ending) bt.talk = bt.talk.concat(bt.stage.ending);

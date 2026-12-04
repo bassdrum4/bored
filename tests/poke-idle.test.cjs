@@ -1710,8 +1710,8 @@ test('Year 3 achievements, wiki and letter: every ID from the file, hidden ones 
   })()`);
   const ids = got.y3.map(x => x[0]);
   assert.deepEqual(ids, ['st_stays', 'st_remember', 'st_hissing', 'st_backroom', 'st_orbs', 'st_p', 'st_draft', 'st_slot', 'st_everyone', 'st_firstfreeze', 'st_dig', 'st_giveback', 'st_other', 'st_taught', 'st_wake', 'st_fr', 'st_clues',
-    'sc_table', 'sc_reflection', 'sc_paid', 'sc_seven', 'sc_bonded'], 'section 4, with First Graduate held back by HOF_READY');
-  assert.deepEqual(got.y3.filter(x => x[1] === 'secret').map(x => x[0]), ['sc_table', 'sc_reflection', 'sc_paid', 'sc_seven', 'sc_bonded']);
+    'sc_table', 'sc_reflection', 'sc_paid', 'sc_seven', 'sc_small', 'sc_bonded'], 'section 4, with First Graduate held back by HOF_READY');
+  assert.deepEqual(got.y3.filter(x => x[1] === 'secret').map(x => x[0]), ['sc_table', 'sc_reflection', 'sc_paid', 'sc_seven', 'sc_small', 'sc_bonded']);
   assert.deepEqual(got.y3.filter(x => x[2]).map(x => x[0]), ['sc_reflection'], 'only You Went There Too is Replay OK');
   assert.deepEqual(got.replay, ['sc_reflection']);
   assert.ok(!got.ach.includes('Wake It Up') && /\?\?\? · Keep playing\./.test(got.ach), 'hidden ones are "???" until earned: ' + got.achSnip);
@@ -1991,5 +1991,29 @@ for (const hof of [false, true]) test(`the wiki's contents: each group once, in 
     assert.ok(v.side.indexOf('cells') === v.side.indexOf('terminus') - 1, `${mode}: Zygarde Cells just before Terminus Cave`);
   }
   assert.ok(got.story.labels.includes('Story Mode') && got.classic.labels.includes('Story Mode'));
+  assert.deepEqual(errors, []);
+});
+
+test('Write Down the Small Things: after the credits the notebook has a last page; a wrong word is erased, a story secret stays and earns sc_small', async t => {
+  const { tab, errors } = await openIdle(t, '2026-11-27');
+  const before = await tab.evaluate(`(${y3Ready})(), (() => { enter('story'); renderStory(); return !!document.querySelector('#t-story [data-small]'); })()`);
+  assert.equal(before, false, 'no last page before the credits');
+  const type = text => tab.evaluate(text => {
+    const f = document.querySelector('#t-story [data-small]'), i = f.querySelector('input');
+    i.value = text; f.requestSubmit();
+  }, text);
+  await tab.evaluate(() => { S.story.credits = 1; renderStory(); });
+  assert.ok(await tab.$('#t-story [data-small] input'), 'a blank page after the credits');
+  await type('Team Rocket');
+  await new Promise(r => setTimeout(r, 900));
+  const wrong = await tab.evaluate(() => ({ value: document.querySelector('#t-story [data-small] input').value, small: S.story.small || null, ach: !!S.ach.sc_small }));
+  assert.deepEqual(wrong, { value: '', small: null, ach: false }, 'the page quietly erases it');
+  await type('  first   FREEZE ');
+  const right = await tab.evaluate(() => ({ small: S.story.small, ach: !!S.ach.sc_small, form: !!document.querySelector('#t-story [data-small]'), written: (document.querySelector('#t-story .lastpage .written') || {}).textContent }));
+  assert.deepEqual(right, { small: 'first FREEZE', ach: true, form: false, written: 'first FREEZE' });
+  for (const word of ['Thaw Project', 'giratina', 'SLEET', '20 years']) {
+    const ok = await tab.evaluate(w => SMALL_THINGS.includes(w.trim().toLowerCase()), word);
+    assert.ok(ok, word);
+  }
   assert.deepEqual(errors, []);
 });

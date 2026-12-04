@@ -751,7 +751,18 @@ try { const eq = G && G.equipped ? G.equipped() : null; if (eq && typeof eq.note
 let save = null;
 const slotKey = () => opts.test ? TEST_KEY : SAVE_KEY;
 function loadSave() {
-  save = Object.assign({ best: {}, badges: {}, champs: {} }, readJSON(slotKey()) || {});
+  const stored = readJSON(slotKey());
+  save = Object.assign({ best: {}, badges: {}, champs: {} }, stored || {});
+  // Hidden tracks opened by an event are kept in save.hidden (id -> ms), read by the Poké Center too. Version 1
+  // moved Sssssssnakes and It's started. Go. to new unlocks: a save from before keeps whichever it had open.
+  if (!save.hidden || typeof save.hidden !== "object") save.hidden = {};
+  if (save.hiddenV !== 1) {
+    if (stored) {
+      if (save.badges[4] && !save.hidden.snakes) save.hidden.snakes = Date.now();
+      if (storyCleared().y1 && !save.hidden.started) save.hidden.started = Date.now();
+    }
+    save.hiddenV = 1; writeJSON(slotKey(), save);
+  }
   // Phigros scoring (save.ranks 2): every stored best re-ranked once, from its judgment counts if it kept them,
   // else its score under the new cutoffs. A best that was a clear stays at least a C. Tokens are never taken back.
   if (save.ranks !== 2) {
@@ -770,6 +781,14 @@ function storyCleared() {
   return { y1: !!c[1], y2: !!c[2] };
 }
 const eggs = () => readJSON(EGG_KEY) || {};
+// Poké Idle's Story achievement st_three (Three Words): Prof Penguin's first Year 2 letter, opened.
+const idleThree = () => { const s = readJSON(STORY_KEY); return !!(s && s.ach && s.ach.st_three); };
+// A hidden track opened by an event: written once, kept for good.
+function openHidden(id) { if (save.hidden[id]) return; save.hidden[id] = Date.now(); keep(); }
+// Sssssssnakes: the serpents a buddy can be (Snivy's line, Ekans, Arbok, Silicobra, Sandaconda, Milotic, Zygarde),
+// and the hiss in a number: a score or combo ending in 555 or 777.
+const SERPENTS = [495, 496, 497, 23, 24, 843, 844, 350, 718];
+const hisses = n => [555, 777].includes(Math.floor(Number(n) || 0) % 1000);
 // Poké Idle's real saves (classic and Story), read-only, for the hidden tracks.
 const idleSaves = () => ["bored.poke-idle.save", STORY_KEY].map(readJSON).filter(s => s && typeof s === "object");
 // Red beaten on Mt. Silver: Story's Year 1 epilogue (or any year cleared since).
@@ -1566,9 +1585,10 @@ const SONGS = [
                   answer: ". . . . c5 - b4 - ab4 - . . | . . . . c5 - bb4 - g4 - . . | . . . . c5 - bb4 - ab4 - . . | . . . . d5 - c5 - b4 - . .", chords: "Cm Ab Fm G", arpRun: "flow16" },
              O: { lead: "g4 - - - f4 - - - d4 - - - | c4 - - - - - - - - - . .", chords: "G Cm" } },
     form: "I H A H B H relic H B H O", note: "Six beats a bar. The house always counts its own way." },
-  // The joke: a few notes and gone. Exempt from the recipe.
+  // The joke: a few notes and gone. Exempt from the recipe. Its climax is three words, three times: three
+  // 3-note bursts (It's. Started. Go.).
   { id: "its-started-go", key: "Em", heat: 0, hidden: "started", exempt: true, title: "It's started. Go.", bpm: 90, bar: 4, style: "plain", art: 648, noHolds: true, diffs: ["hd"],
-    parts: { A: { lead: "e5 - - - g5 - - - | b5 - - - - - - - | . . . . . . . . | . . . . . . . .", chords: "Em C G D" } },
+    parts: { A: { lead: "e5 - - - g5 - - - | b5 - - - - - - - | e5 g5 b5 . e5 g5 b5 . | e5 g5 b5 . . . . .", chords: "Em C G D" } },
     form: "A", ps: "P.S. it was three words, not two." },
   // Eight beats a bar: one for every s in his signature (Sssssssnakes, the letters in Poké Idle's mail).
   { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 497, at: true,
@@ -3335,8 +3355,12 @@ function open(song) {
 function hiddenOpen(song) {
   if (opts.test) return true;
   if (song.hidden === "dealer") { const h = hub(); return !!(h && h.originWin); }
-  if (song.hidden === "started") return storyCleared().y1;
-  if (song.hidden === "snakes") return !!save.badges[4];
+  if (song.hidden === "started") {
+    if (save.hidden.started) return true;
+    if (storyCleared().y1 && idleThree()) { openHidden("started"); return true; }
+    return false;
+  }
+  if (song.hidden === "snakes") return !!save.hidden.snakes;
   if (song.hidden === "summit") return idleRed();
   if (song.hidden === "shiny") return idleShiny();
   if (song.hidden === "tower") return idleTower() >= 50;
@@ -4456,11 +4480,17 @@ function finish(reachedEnd) {
     why = !reachedEnd || P.battle.youHp <= 0 ? "Your side fainted." : P.battle.bossHp > 0 ? P.boss.name + " held on. Hit more notes to wear it down." : "";
   } else if (!rank) why = "Below 700,000. A clear needs rank C or better.";
   if (!won) rank = null;
+  P.reachedEnd = !!reachedEnd;
   stop();
   showResult({ song, diff, s, rank, won, why });
 }
 function showResult({ song, diff, s, rank, won, why }) {
   showScreen("result");
+  // Sssssssnakes opens on a clear with a serpent buddy, or a finished song whose score or combo hisses (555, 777).
+  if (!P.watched && !P.test && !song.lesson && !save.hidden.snakes) {
+    const h = hub(), b = h && h.buddy;
+    if ((won && b && SERPENTS.includes(Number(b.species))) || (P.reachedEnd && (hisses(s) || hisses(P.maxCombo) || hisses(P.combo)))) openHidden("snakes");
+  }
   const key = song.id + ":" + diff, old = save.best[key] || null;
   $("#r-title").textContent = $("#r-title").title = song.title + " · " + DIFF_NAME[diff];
   $("#r-sub").textContent = P.test ? "Test mode: no tokens, no board" : "";

@@ -278,6 +278,10 @@
   .testtools { display: grid; gap: 8px; margin-bottom: 12px; min-width: 0 } .testtools .row { flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0 }
   .testtools label { display: inline-flex; gap: 4px; align-items: center; max-width: 100%; min-width: 0 } .testtools select { max-width: 100%; min-width: 0 }
   .clues { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) }
+  .lastpage { margin-top: 28px; border-top: 1px dashed var(--ink); padding-top: 14px; min-height: 60px }
+  .lastpage input { width: 100%; max-width: 32ch; border: 0; border-bottom: 1px solid var(--ink); background: transparent; color: inherit; font: italic 15px Georgia, serif; padding: 4px 2px; outline: none; transition: opacity .7s }
+  .lastpage input.erase { opacity: 0 }
+  .lastpage .written { font: italic 16px Georgia, serif; margin: 4px 2px }
   .clue { border: 1px solid var(--ink); border-radius: 4px; padding: 10px 12px; font-size: 13px } .clue b { display: block; margin-bottom: 4px }
   .syncask { margin: 0 0 12px }
   .syncask h2 { margin: 0; font-size: 14px }
@@ -2589,6 +2593,7 @@ const ACH = [
   storyAch("sc_reflection", "You Went There Too", "secret", "In a replay of Prof Penguin's finale, knock out his partner with your own, in the same Forme", st => !!st.griseous, { year: 3, replayOk: true }),
   storyAch("sc_paid", "Paid in Full", "secret", "Read the note under the hat at the Shotgun Roulette table, after the credits", st => !!st.credits && rouletteFlag("paidSeen"), { year: 3 }),
   storyAch("sc_seven", "Seven", "secret", "Get Sssssssnakes' letter the night before", () => !!S.mail.got["story-y3-seven"], { year: 3 }),
+  storyAch("sc_small", "Write Down the Small Things", "secret", "After the credits, write one of the story's secrets on the notebook's last page", st => !!st.small, { year: 3 }),
   storyAch("sc_bonded", "Nobody Left Behind", "secret", "Clear Year 3 with everyone", st => !!st.allBonded, { year: 3 }),
   storyAch("ch_lugia", "Of Course You'd Pick the Cold", "choice", "Pick Lugia in Johto", st => st.pickLinesSeen["johto-249"], { replayOk: true }),
   storyAch("ch_hooh", "We'll Need It", "choice", "Pick Ho-Oh in Johto", st => st.pickLinesSeen["johto-250"], { replayOk: true }),
@@ -5258,7 +5263,22 @@ function renderStory() {
     ${storyYear() === 3 ? frozenBoxHtml() : ""}
     <h2>Story so far</h2>${order.length ? order.map(g => `<div class="st-group"><h4>Year ${g.year}: ${esc(YEARS[g.year] || "")} · ${g.r < 0 ? "Prologue" : esc(REGIONS[g.r].name)}</h4><div class="st-scenes">${g.ids.map(id => `<button class="lbl" type="button" data-reread="${id}">${esc(SCENES[id].title)}</button>`).join("")}</div></div>`).join("") : '<p class="small muted">Nothing yet.</p>'}
     ${S.test ? testToolsHtml() : ""}
-    <h2>Clues</h2>${clues.length ? `<div class="clues">${clues.map(k => `<div class="clue"><b>${esc(CLUES[k].title)}</b>${esc(CLUES[k].text)}</div>`).join("")}</div>` : '<p class="small muted">No clues yet. Keep your eyes open.</p>'}`;
+    <h2>Clues</h2>${clues.length ? `<div class="clues">${clues.map(k => `<div class="clue"><b>${esc(CLUES[k].title)}</b>${esc(CLUES[k].text)}</div>`).join("")}</div>` : '<p class="small muted">No clues yet. Keep your eyes open.</p>'}
+    ${st.credits && !S.replay ? lastPageHtml(st) : ""}`;
+}
+// After the credits, a blank page at the back of the notebook. Write one of the story's secrets on it and it
+// stays (sc_small, a Poké Center secret); anything else, the page quietly erases.
+const SMALL_THINGS = ["thaw project", "first freeze", "giratina", "sleet", "20 years"];
+function lastPageHtml(st) {
+  return st.small ? `<div class="lastpage"><p class="written">${esc(st.small)}</p></div>`
+    : `<form class="lastpage" data-small="1"><input type="text" maxlength="40" autocomplete="off" spellcheck="false" aria-label="The notebook's last page"></form>`;
+}
+function writeSmall(form) {
+  const input = form.querySelector("input"), text = input.value.trim().replace(/\s+/g, " ");
+  if (!text || input.classList.contains("erase")) return;
+  if (!S.replay && SMALL_THINGS.includes(text.toLowerCase())) { S.story.small = text; save(); checkAch(); renderStory(); return; }
+  input.classList.add("erase");
+  setTimeout(() => { input.value = ""; input.classList.remove("erase"); }, 700);
 }
 // The Frozen Box (Year 3): each region ❄ with how many it's holding, or ✓ once it's free; Eternatus's empty slot.
 function frozenBoxHtml() {
@@ -5269,6 +5289,7 @@ $("#t-story").onclick = e => {
   const t = e.target.closest("[data-test]"); if (t && S.test) return testTool(t.dataset.test, t);
   const b = e.target.closest("[data-reread]"); if (b) { if (!S.story.reread) { S.story.reread = 1; save(); checkAch(); } playScene(b.dataset.reread); }
 };
+$("#t-story").onsubmit = e => { const f = e.target.closest("[data-small]"); if (f) { e.preventDefault(); writeSmall(f); } };
 $("#t-story").onchange = e => {
   const ti = e.target.closest("[data-title]"); if (ti && storyTitles().includes(ti.value)) { S.story.title = ti.value; save(); renderStory(); return; }
   const t = e.target.closest("[data-test-set]"); if (t && S.test) testTool("set", t);
