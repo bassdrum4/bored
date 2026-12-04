@@ -26,25 +26,23 @@ class MemoryStorage {
   key(index) { return [...this.items.keys()][index] ?? null; }
 }
 
-test('cloud merge retains independent bests, days, and favorite removals', () => {
+test('cloud merge retains independent bests and favorite removals', () => {
   const { mergeCloudState } = moduleUnderTest('src/hub/cloud.js', ['mergeCloudState']);
   const merged = mergeCloudState({
     library: { favorites: ['snake', 'pong'], recent: ['snake'], favoriteEvents: {
       pong: { saved: false, at: 30 }
     } },
-    bests: { snake: 12, wordle: 4, memory: 17 },
-    daily: { 'a': { id: 'a' } }
+    bests: { snake: 12, wordle: 4, memory: 17 }
   }, {
     library: { favorites: ['pong', 'tetris'], recent: ['tetris'], favoriteEvents: {
       pong: { saved: true, at: 20 }, tetris: { saved: true, at: 40 }
     } },
-    bests: { snake: 8, wordle: 3, memory: 21, tetris: 10 },
-    daily: { 'b': { id: 'b' } }
+    bests: { snake: 8, wordle: 3, memory: 21, tetris: 10 }
   });
   assert.deepEqual(merged.library.favorites.sort(), ['snake', 'tetris']);
   assert.deepEqual(merged.library.recent, ['tetris', 'snake']);
   assert.deepEqual(merged.bests, { snake: 12, wordle: 3, memory: 17, tetris: 10 });
-  assert.deepEqual(Object.keys(merged.daily).sort(), ['a', 'b']);
+  assert.equal('daily' in merged, false, 'the unused daily map is not carried forward');
 });
 
 test('speedrun cloud score versions preserve legacy records without restoring their units', () => {
@@ -99,15 +97,12 @@ test('simultaneous devices retry stale writes rather than overwriting one anothe
     request, getSession: () => session, freshSession: async () => session
   });
   await Promise.all([
-    pushPlayerState({ library: { favorites: ['snake'] }, bests: { snake: 8, wordle: 5 },
-      daily: { 'one': { id: 'one' } } }),
-    pushPlayerState({ library: { favorites: ['tetris'] }, bests: { snake: 18, wordle: 3 },
-      daily: { 'two': { id: 'two' } } })
+    pushPlayerState({ library: { favorites: ['snake'] }, bests: { snake: 8, wordle: 5 } }),
+    pushPlayerState({ library: { favorites: ['tetris'] }, bests: { snake: 18, wordle: 3 } })
   ]);
   assert.deepEqual(row.data.library.favorites.sort(), ['snake', 'tetris']);
   assert.equal(row.data.bests.snake, 18);
   assert.equal(row.data.bests.wordle, 3);
-  assert.deepEqual(Object.keys(row.data.daily).sort(), ['one', 'two']);
 });
 
 test('unchanged cloud state avoids duplicate writes but real improvements still save', async () => {
@@ -293,6 +288,106 @@ test('a session saved by the old anonymous sign-in does not come back', () => {
   assert.equal(auth.getSession(), null);
   assert.equal(auth.hasIdentity(), false);
   assert.equal(storage.getItem('bored.session'), null);
+});
+
+test('the account copy carries game saves and never a credential', () => {
+  const { isSyncableKey } = moduleUnderTest('src/hub/player-storage.js', ['isSyncableKey'], {
+    localStorage: new MemoryStorage()
+  });
+  for (const key of ['bored.trackbound.best', 'bored.trackbound.daily', 'bored.resume.chess',
+    'bored.relic-song.save.v2', 'bored.iron-tide.career.v1', 'bored.pokedoku.secrets',
+    'bored.pokedoku.sum-doku', 'bored.hunt.game-zero.campaign-v3', 'bored.scrabble.daily',
+    'bored.daily.v6:2026-12-04:chess', 'bored.block-blast.best', 'bored.civlite.save.v2'])
+    assert.equal(isSyncableKey(key), true, key + ' follows the account');
+  for (const key of ['bored.session', 'bored.analytics.visitor', 'bored.presence.guest.key',
+    'bored.chat.messages.seen', 'bored.announcements.guestVotes', 'bored.together.results',
+    'bored.invite.code', 'bored.player.active', 'bored.synced.storage',
+    'bored.iron-tide.token', 'bored.iron-tide.user', 'bored.iron-tide.guest',
+    'bored.relic-song.test.v1', 'bored.score-receipts.user-1'])
+    assert.equal(isSyncableKey(key), false, key + ' stays on this browser');
+});
+
+test('game saves follow the account, and unsent play is never overwritten', async () => {
+  const localStorage = new MemoryStorage();
+  const session = { user: { id: 'u1' } };
+  const rows = new Map();
+  let clock = 1_700_000_000_000;
+  const request = async (path, options = {}) => {
+    const url = new URL(path, 'https://example.invalid');
+    const method = options.method || 'GET';
+    if (method === 'GET') {
+      const select = url.searchParams.get('select') || '';
+      if (select.includes('value')) {
+        const listed = (url.searchParams.get('key') || '').slice(4, -1)
+          .split(',').map(name => name.replace(/"/g, ''));
+        return listed.filter(key => rows.has(key)).map(key => ({ key, value: rows.get(key).value }));
+      }
+      return [...rows.values()].map(row => ({ key: row.key, updated_at: row.updated_at }));
+    }
+    if (method === 'POST') {
+      for (const row of options.body) rows.set(row.key, { ...row, updated_at: new Date(++clock).toISOString() });
+      return options.body.map(row => ({ key: row.key, updated_at: rows.get(row.key).updated_at }));
+    }
+    if (method === 'DELETE') {
+      const listed = (url.searchParams.get('key') || '').slice(4, -1)
+        .split(',').map(name => name.replace(/"/g, ''));
+      for (const key of listed) rows.delete(key);
+      return null;
+    }
+    throw new Error('unexpected request');
+  };
+  const sync = moduleUnderTest('src/hub/storage-sync.js', ['pullStorage', 'pushStorage'], {
+    request, localStorage, getSession: () => session, freshSession: async () => session,
+    hasIdentity: () => true,
+    readStored: (key, fallback) => JSON.parse(localStorage.getItem(key) || 'null') ?? fallback,
+    writeStored: (key, value) => { localStorage.setItem(key, JSON.stringify(value)); return true; },
+    encodeSave: async text => 'plain:' + text,
+    decodeSave: async text => text.slice(6),
+    isSyncableKey: key => key.startsWith('bored.') && key !== 'bored.synced.storage',
+    syncableSnapshot: () => {
+      const out = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('bored.') && key !== 'bored.synced.storage') out[key] = localStorage.getItem(key);
+      }
+      return out;
+    }
+  });
+
+  // A signs in and sends its Trackmania best, ghost and all.
+  localStorage.setItem('bored.trackbound.best', '{"ghost":[[1,2]]}');
+  await sync.pushStorage();
+  assert.equal(rows.has('bored.trackbound.best'), true);
+  const aMeta = localStorage.getItem('bored.synced.storage');
+
+  // B is a new browser with nothing in it: the pull brings the save across.
+  localStorage.items.clear();
+  await sync.pullStorage();
+  assert.equal(localStorage.getItem('bored.trackbound.best'), '{"ghost":[[1,2]]}',
+    'a new browser picks up the account save');
+
+  // B drives a faster run, so the new ghost goes up.
+  localStorage.setItem('bored.trackbound.best', '{"ghost":[[9,9]]}');
+  await sync.pushStorage();
+
+  // A still holds the old copy and has changed nothing, so it takes B's newer one.
+  localStorage.items.clear();
+  localStorage.setItem('bored.trackbound.best', '{"ghost":[[1,2]]}');
+  localStorage.setItem('bored.synced.storage', aMeta);
+  await sync.pullStorage();
+  assert.equal(localStorage.getItem('bored.trackbound.best'), '{"ghost":[[9,9]]}',
+    'a newer save from another device is adopted');
+
+  // Play that has not gone out yet wins over the account's older copy.
+  localStorage.setItem('bored.trackbound.best', '{"ghost":[[5,5]],"unsent":true}');
+  await sync.pullStorage();
+  assert.equal(localStorage.getItem('bored.trackbound.best'), '{"ghost":[[5,5]],"unsent":true}',
+    'unsent play is not overwritten');
+
+  // Clearing a save on this device clears it on the account too.
+  localStorage.removeItem('bored.trackbound.best');
+  await sync.pushStorage();
+  assert.equal(rows.has('bored.trackbound.best'), false, 'a removed save is removed from the account');
 });
 
 test('an unconfirmed email signup does not touch the account already signed in', async () => {

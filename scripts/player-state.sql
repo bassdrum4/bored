@@ -5,8 +5,8 @@
 -- the Google Sites embed belongs to that embed alone: the same student opening
 -- the arcade in another embed, or straight from bassdrum4.github.io, starts
 -- from an empty profile. This table is the account's own copy — favorites,
--- recently played, per-game bests and daily completions — merged with whatever
--- the browser already has whenever the player signs in.
+-- recently played and per-game bests — merged with whatever the browser already
+-- has whenever the player signs in. The games' own saves live in player_storage.
 --
 -- One row per account, readable and writable only by that account.
 
