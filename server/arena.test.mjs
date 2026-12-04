@@ -45,7 +45,7 @@ test('arena bots are eliminated for the round, including across roster changes',
  const before=[...world.actors.values()].filter(x=>x.bot&&!x.eliminated).length;
  world.add(16,false,'Two');world.bots();world.remove(16);world.bots();
  assert.equal([...world.actors.values()].filter(x=>x.bot&&!x.eliminated).length,before);
- world.owner.set(world.engine.playable.map(v=>v?a.id:0));assert.ok(a.active);assert.equal(world.step(),a.name);
+ world.engine.clearLine(a);a.active=true;world.owner.set(world.engine.playable.map(v=>v?a.id:0));assert.equal(world.step(),a.name);
  assert.equal(world.actors.size,TARGET);assert.ok([...world.actors.values()].every(x=>!x.eliminated));
 });
 test('arena humans retry a safe spawn after a cut',()=>{

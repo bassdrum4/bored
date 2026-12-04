@@ -217,22 +217,33 @@ function wallTarget(sx,sy,angle,distance){
     return true;
   }
   const tx=sx+dx,ty=sy+dy;
-  if(valid(tx,ty))return {x:tx,y:ty};
-  // Project the outward component away, keeping the tangential movement.
-  const rx=tx-arena.x,ry=ty-arena.y,len=Math.hypot(rx,ry);
-  for(let inset=.001;inset<=1;inset+=.15){
-    const radius=Math.min(len,arena.r-inset),x=arena.x+rx/len*radius,y=arena.y+ry/len*radius;
-    if((x-sx)*dx+(y-sy)*dy>1e-9&&Math.hypot(x-sx,y-sy)<=distance+1e-8&&valid(x,y))return {x,y};
+  if(valid(tx,ty))return {x:tx,y:ty,angle};
+  // The visible circle intersects a staircase of playable grid cells. A
+  // projected point alone can hit that staircase and stall indefinitely.
+  // Follow the wall's tangent, searching progressively inward for a legal
+  // swept path. Even a head-on collision gets a deterministic tangent.
+  const radial=Math.atan2(sy-arena.y,sx-arena.x);
+  const side=Math.sin(angle-radial)<-1e-8?-1:1;
+  const tangent=radial+side*Math.PI/2;
+  for(const scale of [1,.75,.5,.25]){
+    for(const bias of [0,.15,.3,.45,.6,.8,1,1.2,1.4,Math.PI/2]){
+      const a=tangent+side*bias;
+      const x=sx+Math.cos(a)*distance*scale,y=sy+Math.sin(a)*distance*scale;
+      if(valid(x,y)){
+        // Align to the local tangent after contact, rather than repeatedly
+        // pushing into the same ledge. Steering can still leave the wall.
+        return {x,y,angle:Math.atan2(y-arena.y,x-arena.x)+side*Math.PI/2};
+      }
+    }
   }
-  // Near a jagged grid corner, a shorter step can still follow the edge.
-  for(const f of [.75,.5,.25])if(valid(sx+dx*f,sy+dy*f))return {x:sx+dx*f,y:sy+dy*f};
-  return {x:sx,y:sy};
+  return {x:sx,y:sy,angle:tangent};
 }
 function stepPlayer(r,turn=steering(),dt=STEP){
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
   r.angle+=turn*dt*.0038;
   const distance=.96*dt/STEP;
   const p=wallTarget(r.fx,r.fy,r.angle,distance);
+  r.angle=p.angle;
   if(Math.hypot(p.x-r.fx,p.y-r.fy)>1e-8)travel(r,p.x,p.y);
 }
 function stepBot(r){

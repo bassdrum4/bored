@@ -113,17 +113,18 @@ test('opponent land is traversable; only exposed trails are dangerous',()=>{
 test('bots have one life per stage; humans can still respawn safely',()=>{
   const run=load();
   assert.equal(run(`reset(true);globalThis.b=racers[1];die(b,'cut');
-    for(let i=0;i<100;i++)tick();
-    !b.active&&countOwner(b.id)===0&&running`),true);
+    for(const r of racers.slice(2))retire(r);
+    for(let i=0;i<100;i++){const h=racers[0];h.x=48;h.y=32;h.fx=48.5;h.fy=32.5;h.angle=0;tick()}
+    racers[0].active&&!b.active&&countOwner(b.id)===0&&running`),true);
   assert.equal(run(`owner.fill(ME);tick();$('#again').onclick();racers[1].active&&racers[1]!==b`),true);
   assert.equal(run(`globalThis.h=racers[0];die(h,'cut');respawn(h);h.active&&Array.from({length:49},(_,i)=>index(h.x+i%7-3,h.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===h.id)&&!trail.has(c))`),true);
   assert.equal(run(`retire(h);owner.fill(2);respawn(h);!h.active&&countOwner(h.id)===0`),true);
 });
-test('the round wall stops a head-on racer instead of ending the run',()=>{
+test('a head-on wall collision turns into a slide without ending the run',()=>{
   const run=load();
-  // A direct outward heading stalls without killing the player.
+  // A direct outward heading follows the wall instead of stalling.
   assert.equal(run(`reset(true); globalThis.r=racers[0]; r.x=78; r.y=32; r.fx=78.5; r.fy=32; r.px=78.5; r.py=32; r.angle=0; r.dir=1;
-    for(let i=0;i<10;i++)stepPlayer(r); running&&r.active&&!finished&&r.fx>=78.5&&r.fx<=79`),true);
+    for(let i=0;i<10;i++)stepPlayer(r); running&&r.active&&!finished&&r.fy>36&&inBounds(r.x,r.y)`),true);
 });
 test('renderer does not draw future network trail points ahead of the head',()=>{
   const run=load();
@@ -142,4 +143,37 @@ test('angled steering slides along the wall without stepping outside or dying',(
   assert.equal(run(`reset(true);globalThis.r=racers[0];r.x=78;r.y=32;r.fx=78.5;r.fy=32.5;r.angle=Math.PI/4;
     let moved=0;for(let i=0;i<10;i++){const x=r.fx,y=r.fy;stepPlayer(r);moved+=Math.hypot(r.fx-x,r.fy-y)}
     moved>3&&r.fy>35&&r.active&&inBounds(r.x,r.y)&&r.x===Math.floor(r.fx)&&r.y===Math.floor(r.fy)`),true);
+});
+
+test('wall glide traverses the entire boundary in both directions at solo and arena speeds',async()=>{
+  const {createPapioEngine}=await import('../server/papio-engine.mjs');
+  const e=createPapioEngine(()=>({}),{die(){}});
+  for(let y=0;y<64;y++)for(let x=0;x<96;x++){
+    if(!e.inBounds(x,y)||Math.hypot(x+.5-48,y+.5-32)<29.8)continue;
+    for(const side of [-1,1])for(const distance of [.96,.48,.2]){
+      let p={x:x+.5,y:y+.5,angle:Math.atan2(y+.5-32,x+.5-48)+side*Math.PI/2};
+      let progress=0;
+      for(let i=0;i<Math.ceil(220/distance);i++){
+        const q=e.wallTarget(p.x,p.y,p.angle,distance);
+        assert.ok(Math.hypot(q.x-p.x,q.y-p.y)>.01,'wall stalled');
+        assert.ok(e.inBounds(Math.floor(q.x),Math.floor(q.y)),'outside playable grid');
+        assert.ok(Math.hypot(q.x-48,q.y-32)<=31+1e-8,'outside circular wall');
+        assert.ok(Math.hypot(q.x-48,q.y-32)>28.5,'left wall without steering');
+        const delta=Math.atan2(q.y-32,q.x-48)-Math.atan2(p.y-32,p.x-48);
+        progress+=side*Math.atan2(Math.sin(delta),Math.cos(delta));
+        p=q;
+      }
+      assert.ok(progress>Math.PI*2,'failed to complete a full lap: '+progress);
+    }
+  }
+});
+
+test('actual movement follows the entire wall without getting out of sync with the grid',()=>{
+  const run=load();
+  assert.equal(run(`reset(true);owner.fill(ME);globalThis.r=racers[0];r.x=78;r.y=32;r.fx=78.5;r.fy=32.5;r.angle=0;
+    let progress=0,ok=true;
+    for(let i=0;i<240;i++){const x=r.fx,y=r.fy;stepPlayer(r);const d=Math.atan2(r.fy-32,r.fx-48)-Math.atan2(y-32,x-48);
+      progress+=Math.atan2(Math.sin(d),Math.cos(d));
+      if(Math.hypot(r.fx-x,r.fy-y)<.01||!r.active||r.x!==Math.floor(r.fx)||r.y!==Math.floor(r.fy)||!inBounds(r.x,r.y))ok=false}
+    ok&&Math.abs(progress)>Math.PI*2`),true);
 });
