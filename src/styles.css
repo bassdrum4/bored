@@ -843,3 +843,9 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 .card-best-tip-personal:not([hidden]){display:block;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);font-weight:600}
 
 :is(#recent,#favorites) .game-preview img{position:absolute;inset:0}
+
+/* Quiet player controls; expanded only on demand. */
+.bt-player-options>summary{list-style:none;min-width:28px;text-align:center;font-size:18px!important}
+.bt-player-options>summary::-webkit-details-marker{display:none}
+.bt-player-options[open]{flex-basis:100%;max-width:260px}
+.bt-person:has(>.bt-player-options[open]){flex-wrap:wrap}

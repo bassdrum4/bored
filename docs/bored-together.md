@@ -33,9 +33,7 @@ there is no history browser, records dashboard or replay. The page keeps only
 the controls that play a game (Play turn, Open, Rematch and the live room
 actions). Leaving Bored Together is one quiet disclosure at the foot of the
 page: it removes you from the directory, drops games nobody has seen yet,
-cancels games you have not sent and forfeits the ones in progress. Block,
-Unblock and **Delete game** — either player can remove a match for both of
-them, recording no winner — remain in the server dispatcher for old clients.
+cancels games you have not sent and forfeits the ones in progress. The small options menu on a game or member row offers **Block player** and (on games) **Delete game**. Deleting removes the match for both players; blocking cancels ongoing turn-based matches and prevents new challenges. Blocked players can be unblocked at the bottom of the page.
 
 A game that ends while you are away announces itself when you next open Bored
 Together: a popup says **YOU WON!**, **YOU LOST :(** or **DRAW**, naming the game

@@ -68,6 +68,25 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const b = node('button', text, 'action' + (primary ? ' bt-primary' : ''));
     b.type = 'button'; b.onclick = () => run(fn); return b;
   }
+  // A disclosure works even inside sandboxed embeds (no browser confirmation dialog).
+  function playerOptions(person, matchId = null) {
+    const menu = node('details', undefined, 'bt-more bt-player-options');
+    const summary = node('summary', '\u2026');
+    summary.setAttribute('aria-label', 'Options for ' + (person.handle || 'player'));
+    menu.append(summary);
+    if (matchId) {
+      menu.append(node('p', 'Delete this game for both players. No winner is recorded.', 'bt-caption'),
+        button('Delete game', () => togetherRPC('delete', { match_id: matchId })));
+    }
+    if (person.id && !(data?.blocks || []).some(p => p.id === person.id)) {
+      menu.append(node('p', 'Blocking cancels ongoing turn-based games with this player and prevents new challenges.', 'bt-caption'),
+        button('Block player', async () => {
+          await togetherRPC('block', { user_id: person.id });
+          clearPicker();
+        }));
+    }
+    return menu;
+  }
   function dialogOpen(dialog) {
     if (!dialog) return;
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
@@ -516,6 +535,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
           const match = await togetherRPC('challenge', { user_id: person.id, game: selectedGame });
           flow = null; people = null; outsiders = null; await launch(match.id);
         }, true));
+        row.append(playerOptions(person));
         list.append(row);
       }
       box.append(list);
@@ -635,6 +655,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       if (next.turn_user === owner) await launch(next.id);
       else status.textContent = 'They already started the rematch.';
     }));
+    actions.append(playerOptions({ id: m.p1 === owner ? m.p2 : m.p1, handle: m.opponent?.handle }, m.id));
     row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }
@@ -766,6 +787,19 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     group('Finished', null, completed);
     group('Finished live games', null, liveGames.filter(g => g.status === 'completed'), liveRow);
     content.append(games);
+    if (data.blocks?.length) {
+      const blocked = node('details', undefined, 'bt-leave');
+      blocked.append(node('summary', 'Blocked players (' + data.blocks.length + ')'));
+      for (const person of data.blocks) {
+        const row = node('div', undefined, 'bt-person');
+        row.append(node('strong', person.handle), button('Unblock', async () => {
+          await togetherRPC('unblock', { user_id: person.id });
+          clearPicker();
+        }));
+        blocked.append(row);
+      }
+      content.append(blocked);
+    }
     // Leaving is the one account action that stays on the page: it belongs with
     // the list, not behind a second menu.
     const leave = node('details', undefined, 'bt-leave');

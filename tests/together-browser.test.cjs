@@ -379,6 +379,27 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await chooseGame(a,'chess');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
   assert.ok(await a.$('#bt-people'),'polling preserves the member list');
   await click(a,'Cancel');
+  // Player controls are collapsed until requested; deleting affects both accounts,
+  // and blocking is reversible from the account's own dashboard.
+  await db.query('delete from bored_together.limits');
+  await call(db,ids[4],'enroll',{consent_version:'2026-10-26-v3'});
+  const disposable=await call(db,ids[0],'challenge',{user_id:ids[4],game:'chess'});
+  await refresh(a);
+  const disposableRow='[data-match-id="'+disposable.id+'"]';
+  await a.$eval(disposableRow+' summary',e=>e.click());
+  await a.$eval(disposableRow+' .bt-player-options',e=>[...e.querySelectorAll('button')].find(b=>b.textContent==='Delete game').click());
+  await a.waitForFunction(sel=>!document.querySelector(sel),{},disposableRow);
+  assert.ok(!(await call(db,ids[0],'dashboard')).matches.some(m=>m.id===disposable.id));
+  await chooseGame(a,'chess');
+  await a.waitForFunction(()=>[...document.querySelectorAll('#bt-people strong')].some(e=>e.textContent==='FourthPlayer'));
+  await a.$$eval('#bt-people .bt-person',rows=>rows.find(r=>r.querySelector('strong').textContent==='FourthPlayer').querySelector('summary').click());
+  await a.$$eval('#bt-people .bt-person',rows=>[...rows.find(r=>r.querySelector('strong').textContent==='FourthPlayer').querySelectorAll('button')].find(b=>b.textContent==='Block player').click());
+  await a.waitForFunction(()=>[...document.querySelectorAll('summary')].some(e=>e.textContent==='Blocked players (1)'));
+  assert.ok((await call(db,ids[0],'dashboard')).blocks.some(p=>p.id===ids[4]));
+  await a.$$eval('summary',els=>els.find(e=>e.textContent==='Blocked players (1)').click());
+  await a.$$eval('button',els=>els.find(e=>e.textContent==='Unblock').click());
+  await a.waitForFunction(()=>![...document.querySelectorAll('summary')].some(e=>e.textContent.startsWith('Blocked players')));
+  assert.ok(!(await call(db,ids[0],'dashboard')).blocks.length);
   // Switching identities while an original game is open closes it synchronously.
   await db.query('delete from bored_together.limits');
   await launch(a,active.id);await frame(a,'#board');
