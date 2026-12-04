@@ -121,7 +121,7 @@ let taken = 0;          // tiles this player has captured, the board's number
 let running = false;
 let over = false;
 let timer = 0;
-let dirty = true;
+let dirty = false;
 let percent = 0.3;
 let rand = Math.random;
 
@@ -475,8 +475,10 @@ window.__boredSnapshot = () => ({
   finished: over === true
 });
 
-newRun();
 frame();
+// The hub injects its daily seed at the very end of this document, after the
+// script above has run, so the first map waits a turn to see it.
+setTimeout(newRun, 0);
 </script>
 </body>
 </html>
