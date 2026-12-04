@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1380,
+  "count": 1381,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5190dbd7","date":"2026-12-04","author":"Claude","subject":"Polish Pokédoku and Poké Center UI"},
   {"sha":"3d14919a","date":"2026-12-04","author":"Claude","subject":"Fix blank trader names in Collector trades and the dust-notice test"},
   {"sha":"f4759117","date":"2026-12-04","author":"Codebuff","subject":"Turn presence off: it was saturating REST and auth"},
   {"sha":"1d10e0db","date":"2026-12-04","author":"Codebuff","subject":"Fix the loading screen from mixed cached hub modules"},
