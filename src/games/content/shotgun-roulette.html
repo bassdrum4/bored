@@ -5058,10 +5058,13 @@ function sceneContract({ name = "", onChair = () => {} } = {}) {
   function submit(t) {
     if (!sc.name) return say("SIGN THE CONTRACT.", t);
     if (nameRefused(sc.name)) { sc.name = ""; sc.fresh = false; return say("NO.", t); }
+    // Penguin's name is taken: Giratina's tendrils cross it out, then the field clears.
+    if (/^(PENGUIN|P)$/.test(sc.name.replace(/\./g, ""))) { sc.cross = t; sc.fresh = false; return say("HE ALREADY SIGNED. USE YOUR OWN NAME.", t); }
     sc.signed = t;
   }
+  const CROSS_LEN = 2.2;
   function type(ch, t) {
-    if (sc.signed) return;
+    if (sc.signed || sc.cross) return;
     if (sc.fresh) { sc.name = ""; sc.fresh = false; }
     if (sc.name.length < 12) sc.name += ch;
     sc.press = ch; sc.pressAt = t;
@@ -5090,8 +5093,27 @@ function sceneContract({ name = "", onChair = () => {} } = {}) {
     text(c, "THE UNDERSIGNED PLAYS UNTIL IT IS OVER.", -96, 46, { size: 6, color: "#3a1a17" });
     text(c, "ENTER NAME:", -96, 62, { size: 10, color: "#140b0b" });
     c.fillStyle = "#140b0b"; c.fillRect(-96, 66, 192, 20);
-    const shown = sc.name + (!sc.signed && Math.floor(t * 2) % 2 ? "_" : "");
+    if (sc.cross && t - sc.cross > CROSS_LEN) { sc.cross = 0; sc.name = ""; }
+    const shown = sc.name + (!sc.signed && !sc.cross && Math.floor(t * 2) % 2 ? "_" : "");
     text(c, shown, -90, 80, { size: 12, color: sc.fresh ? "#8f8a60" : "#ece4cc" });
+    if (sc.cross) {
+      // Two tendrils slide down off Giratina, over the paper, and strike the name through in an X.
+      const u = t - sc.cross, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reach = still ? 1 : ease(u / 0.6) * (1 - ease((u - CROSS_LEN + 0.4) / 0.4));
+      c.font = "bold 12px ui-monospace, Menlo, monospace";
+      const w = Math.max(14, c.measureText(sc.name).width) + 8;
+      for (const [x0, y0, x1, y1, ph] of [[-40, -190, -94 + w, 70, 0], [120, -190, -94 + w, 86, 2]]) {
+        const tx = x0 + (x1 - x0) * reach, ty = y0 + (y1 - y0) * reach;
+        if (reach > 0.02) tendril(c, x0, y0, tx, ty, still ? 0 : t * 0.4, 7, ph);
+      }
+      const strike = still ? 1 : clamp01((u - 0.55) / 0.3);
+      if (strike > 0 && reach > 0.05) {
+        c.save(); c.globalAlpha = Math.min(1, reach * 1.5); c.strokeStyle = "#070505"; c.lineCap = "round"; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(-94 + w, 70); c.lineTo(-94 + w - w * strike, 70 + 16 * strike);
+        c.moveTo(-94 + w, 86); c.lineTo(-94 + w - w * strike, 86 - 16 * strike); c.stroke();
+        c.strokeStyle = "#9e2b2b"; c.lineWidth = 1; c.stroke(); c.restore();
+      }
+    }
     if (sc.signed) {
       // The name burns in: a red stamp lands and the paper shakes.
       const k = clamp01((t - sc.signed) / 0.35);
@@ -5136,7 +5158,7 @@ function sceneContract({ name = "", onChair = () => {} } = {}) {
     if (inside(CHAIR, x, y)) sc.over = "chair";
   };
   sc.click = (x, y, t) => {
-    if (sc.signed) return;
+    if (sc.signed || sc.cross) return;
     if (inside(CHAIR, x, y)) {
       if (sc.chair < 3) { say(CHAIR_LINES[sc.chair], t); sc.chair++; sc.chairFlash = t; onChair(sc.chair); }
       return;
@@ -5148,6 +5170,7 @@ function sceneContract({ name = "", onChair = () => {} } = {}) {
   sc.key = (event, t) => {
     if (sc.signed) return;
     const k = event.key;
+    if (sc.cross) { if (k === "Enter" || k === "Backspace") event.preventDefault(); return; }
     if (k === "Enter") { event.preventDefault(); sc.press = "enter"; sc.pressAt = t; submit(t); }
     else if (k === "Backspace") { event.preventDefault(); sc.press = "back"; sc.pressAt = t; if (sc.fresh) { sc.name = ""; sc.fresh = false; } else sc.name = sc.name.slice(0, -1); }
     else if (/^[a-z0-9]$/i.test(k)) type(k.toUpperCase(), t);
@@ -5345,42 +5368,105 @@ function sceneStats({ name, rows, glint = false, line = null } = {}) {
   return sc;
 }
 
-// The bad ending: an upside-down gate floating in a pale void, beams crossing. YOU STAY.
+// The bad ending: you stay in the Distortion World. A dim ash void, an upside-down gate hanging from a broken rock,
+// you standing on the rock's underside, Giratina's tendrils creeping in from the edges. YOU STAY.
+// A soft tapered tendril along a cubic curve, drawn up to `p` of its length: red-black, a faint red edge.
+function curlTendril(c, P, p, width) {
+  const at = u => { const v = 1 - u; return [0, 1].map(i => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); };
+  const N = 28, left = [], right = [];
+  for (let k = 0; k <= N; k++) {
+    const u = k / N * p, [x, y] = at(u), [x2, y2] = at(Math.min(1, u + 0.01)), [x0, y0] = at(Math.max(0, u - 0.01));
+    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1, w = width * (1 - k / N) ** 0.8 / 2 + 0.4;
+    left.push([x - dy / len * w, y + dx / len * w]); right.push([x + dy / len * w, y - dx / len * w]);
+  }
+  const mid = left.map(([x, y], k) => [(x + right[k][0]) / 2, (y + right[k][1]) / 2]);
+  const pts = left.concat(right.reverse());
+  poly(c, pts, "#070505");
+  // A dull red spine, broken in bands, like the wings' stripes.
+  c.save(); c.strokeStyle = "#55251f"; c.lineWidth = Math.max(1, width / 5); c.lineCap = "round";
+  for (let k = 2; k < N - 2; k += 4) { c.beginPath(); c.moveTo(...mid[k]); c.lineTo(...mid[k + 2]); c.stroke(); }
+  c.restore();
+  c.save(); c.globalAlpha = 1; c.strokeStyle = "#55251f"; c.lineWidth = 2; c.beginPath();
+  pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke(); c.restore();
+}
 function sceneGate() {
   const sc = { len: 0 };
-  const BEAMS = Array.from({ length: 18 }, (_, k) => ({ a: -0.9 + (k * 0.37) % 1.8, x: (k * 61) % 520 - 20, w: 3 + (k * 7) % 12, c: ["#24110f", "#3a1a17", "#55251f", "#6b4a30", "#8f8a60"][k % 5] }));
+  const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sd = 11; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  const DUST = Array.from({ length: 22 }, () => ({ x: rnd() * 480, y: rnd() * 270, v: 1 + rnd() * 2.5, p: rnd() * 6, c: rnd() < 0.3 ? "#8f8a60" : "#6a6c3c" }));
+  // Far rock platforms, upside down (flat face down), small and dark.
+  const FAR = [[70, 58, 16], [408, 44, 12], [392, 182, 9], [92, 176, 11], [150, 26, 7]].map(([x, y, s]) => ({ x, y, s, k: Array.from({ length: 5 }, () => 0.6 + rnd() * 0.5), p: rnd() * 6 }));
+  // Tendrils: from off-screen toward the gate, tips stopping well short of it.
+  const TEND = [
+    [[-20, 262], [70, 250], [80, 180], [140, 166]],
+    [[500, 196], [430, 110], [410, 170], [344, 132]],
+    [[470, -20], [430, 50], [380, 10], [342, 30]],
+    [[-20, 0], [60, 90], [90, 20], [140, 62]],
+  ];
+  const CREAM = "#d8ccaa";
+  function farRock(c, f, y) {
+    const pts = [[f.x - f.s, y], [f.x + f.s, y]];
+    f.k.forEach((m, i) => pts.push([f.x + f.s - (i + 1) * f.s * 2 / 6, y - f.s * 0.9 * m]));
+    poly(c, pts, "#140b0b");
+    c.fillStyle = "#24110f"; c.fillRect(f.x - f.s, y, f.s * 2, 1);
+  }
+  // The gate drawn upright with its base at y = 0 and the broken rock below; the caller flips it.
   function gate(c) {
-    c.fillStyle = "#24110f";
-    // Pillars, the arch, the bars and their curls, the fence wings.
-    c.fillRect(-60, -10, 18, 90); c.fillRect(42, -10, 18, 90);
-    c.fillRect(-66, -18, 30, 10); c.fillRect(36, -18, 30, 10);
-    c.strokeStyle = "#24110f"; c.lineWidth = 5; c.beginPath(); c.arc(0, -10, 50, Math.PI, 0); c.stroke();
-    c.lineWidth = 2; c.beginPath(); c.arc(0, -10, 42, Math.PI, 0); c.stroke();
-    for (let k = -4; k <= 4; k++) c.fillRect(k * 9 - 1, -10, 2, 88);
-    for (let k = -3; k <= 3; k += 2) { c.beginPath(); c.arc(k * 9, 20, 5, 0, Math.PI * 1.6); c.stroke(); }
-    c.fillRect(-42, 40, 84, 3);
-    for (const side of [-1, 1]) {
-      c.fillRect(side * 60 + (side < 0 ? -110 : 0), 60, 110, 4);
-      for (let k = 0; k < 8; k++) { c.beginPath(); c.arc(side * (70 + k * 13), 52, 5, 0, Math.PI * 1.5); c.stroke(); }
-      c.fillRect(side * 60 + (side < 0 ? -110 : 0), 64, 110, 18);
+    // The rock chunk torn out with it: a flat ground face, jagged under.
+    poly(c, [[-88, 0], [88, 0], [82, 10], [64, 16], [50, 28], [28, 30], [14, 42], [-6, 36], [-22, 44], [-40, 30], [-62, 24], [-76, 12]], "#24110f");
+    poly(c, [[-88, 0], [88, 0], [84, 5], [-84, 5]], "#3a1a17");
+    poly(c, [[-30, 14], [-10, 22], [6, 18], [-4, 28], [-18, 26]], "#140b0b");
+    c.fillStyle = "#140b0b"; c.strokeStyle = "#140b0b";
+    // Pillars with caps and plinths.
+    for (const s of [-1, 1]) {
+      const x = s * 63;
+      c.fillRect(x - 7, -62, 14, 62); c.fillRect(x - 10, -6, 20, 6); c.fillRect(x - 10, -68, 20, 6);
+      c.fillStyle = "#3a1a17"; c.fillRect(x + (s < 0 ? -7 : 5), -60, 2, 54); c.fillStyle = "#140b0b";
     }
-    c.fillStyle = "#3a1a17"; for (let k = 0; k < 10; k++) c.fillRect(-160 + k * 34, 68, 20, 6);
+    // The arch, double banded, a keystone on top.
+    c.lineWidth = 5; c.beginPath(); c.ellipse(0, -66, 63, 30, 0, Math.PI, 0); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.ellipse(0, -66, 52, 22, 0, Math.PI, 0); c.stroke();
+    c.fillRect(-5, -100, 10, 10);
+    // Bars up into the arch, two rails, spear tips.
+    for (let k = -4; k <= 4; k++) {
+      const x = k * 11, top = -66 - 22 * Math.sqrt(Math.max(0, 1 - (x / 52) ** 2));
+      c.fillRect(x - 1, top, 2, -top - 2);
+    }
+    c.fillRect(-56, -48, 112, 3); c.fillRect(-56, -16, 112, 3);
+    for (let k = -3; k <= 3; k += 2) { c.lineWidth = 1.5; c.beginPath(); c.arc(k * 11 + 5.5, -32, 4, 0, Math.PI * 2); c.stroke(); }
+  }
+  // You: a small dark figure, upright in the gate's frame (so upside down on screen), standing on the rock face.
+  function you(c, x) {
+    c.fillStyle = "#070505";
+    c.fillRect(x - 3, -6, 2, 6); c.fillRect(x + 1, -6, 2, 6);
+    c.fillRect(x - 3, -13, 6, 8); c.fillRect(x - 5, -12, 2, 6); c.fillRect(x + 3, -12, 2, 6);
+    c.beginPath(); c.arc(x, -16, 2.8, 0, Math.PI * 2); c.fill();
   }
   sc.draw = (c, t) => {
-    const grd = c.createLinearGradient(0, 0, 0, 270);
-    grd.addColorStop(0, "#ece4cc"); grd.addColorStop(0.7, "#d8ccaa"); grd.addColorStop(1, "#8f8a60");
+    const m = STILL ? 0 : t;
+    // The void: ash grey-green, dimming to near black at the edges.
+    const grd = c.createRadialGradient(240, 110, 10, 240, 120, 290);
+    grd.addColorStop(0, "#6a6c4a"); grd.addColorStop(0.35, "#464a30"); grd.addColorStop(0.72, "#2c2f1a"); grd.addColorStop(1, "#070505");
     c.fillStyle = grd; c.fillRect(0, 0, 480, 270);
-    for (const b of BEAMS) {
-      c.save(); c.translate(b.x + Math.sin(t * 0.2 + b.x) * 4, 135); c.rotate(b.a + Math.sin(t * 0.1) * 0.02);
-      poly(c, [[-b.w / 2, -300], [b.w / 2, -300], [0.5, 300], [-0.5, 300]], b.c); c.restore();
+    for (const f of FAR) farRock(c, f, f.y + Math.sin(m * 0.4 + f.p) * 1);
+    for (const d of DUST) {
+      const y = ((d.y - m * d.v) % 270 + 270) % 270, x = d.x + Math.sin(m * 0.3 + d.p) * 3;
+      c.fillStyle = d.c; c.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
-    const push = 1 + ease(t / 6) * 0.25;
-    c.save(); c.translate(240, 120 + Math.sin(t * 0.7) * 4); c.scale(push, -push); c.rotate(Math.sin(t * 0.35) * 0.05);
-    gate(c); c.restore();
-    // The floor below it is the dark, upside down too.
-    poly(c, [[0, 270], [480, 270], [480, 230], [0, 214]], "#140b0b");
-    for (let k = 0; k < 14; k++) { c.fillStyle = "#24110f"; c.fillRect((k * 97 + t * 6) % 480, (k * 53) % 200, 2, 2); }
-    caption(c, t > 1.6 ? "YOU STAY." : null);
+    // The tendrils creep in slowly over the first ten seconds, and keep a slow sway.
+    const creep = STILL ? 1 : 0.55 + 0.45 * ease(t / 10);
+    TEND.forEach((P, i) => {
+      const sway = Math.sin(m * 0.5 + i * 1.7) * 6;
+      curlTendril(c, [P[0], [P[1][0] + sway, P[1][1] - sway], [P[2][0] - sway, P[2][1] + sway * 0.6], P[3]], creep, 18 - i * 2);
+    });
+    // The gate, hanging upside down, a slow bob and a slower tilt.
+    blob(c, 240, 110, 130, "#8f8a60", 0.3);
+    c.save(); c.translate(240, 72 + Math.sin(m * 0.6) * 1.5); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(1, -1);
+    gate(c); you(c, 80);
+    c.restore();
+    // YOU STAY., pale cream, fading in.
+    const a = clamp01((t - 1.5) / 0.9);
+    if (a > 0) { c.save(); c.globalAlpha = a; text(c, "YOU STAY.", 240, 214, { size: 14, color: CREAM, align: "center" }); c.restore(); }
   };
   sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < 1.6 ? "skip" : true); };
   return sc;
