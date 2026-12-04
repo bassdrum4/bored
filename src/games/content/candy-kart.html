@@ -245,20 +245,22 @@ const pg=box(.35,.35,.35);
 function burst(x,y,z,color,n,s=14){for(let i=0;i<n;i++){const m=mesh(pg,glow(color),x,y,z);parts.push({m,v:new T.Vector3((R()-.5)*s,R()*s*.8,(R()-.5)*s),t:.4+R()*.5})}}
 function spawn(k){let best,bd=-1;for(let n=0;n<14;n++){const x=(R()-.5)*88,z=(R()-.5)*88;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3))continue;
   const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(x-o.x,z-o.z):99));if(d>bd){bd=d;best=[x,z]}}
- [k.x,k.z]=best||[20,40];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:ground(k.x,k.z),vy:0,air:false,steer:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,stuck:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,burst:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
+ [k.x,k.z]=best||[20,40];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:ground(k.x,k.z),vy:0,air:false,steer:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
 function reset(){for(const m of skids)m.visible=false;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration}
 function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play')return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1)}
- if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=k.burst=0;k.w=null;k.ammo=0;k.g.visible=false;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
+ if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=0;k.w=null;k.ammo=0;k.g.visible=false;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
  if(by&&by!==k){by.score++;if(by.i===me)say('You wrecked '+k.name+'!');else if(k.i===me)say(by.name+' wrecked you')}}
 const clear=(a,b)=>{const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz||1,ay=(a.y||0)+1.2,by=(b.y||0)+1.2;for(let i=1;i<8;i++){const t=i/8;if(ground(a.x+dx*t,a.z+dz*t)>ay+(by-ay)*t)return false}return !obstacles.some(o=>{const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.z-a.z)*dz)/l));return ay+(by-ay)*t<o.h&&Math.hypot(a.x+dx*t-o.x,a.z+dz*t-o.z)<o.r})};
 const near=(k,range)=>karts.filter(o=>o!==k&&o.hp>0&&Math.hypot(o.x-k.x,o.z-k.z)<range).sort((a,b)=>Math.hypot(a.x-k.x,a.z-k.z)-Math.hypot(b.x-k.x,b.z-k.z))[0];
-function shoot(k,type,a,o){const fx=Math.sin(a),fz=Math.cos(a);o.m.position.set(k.x+fx*2.4,k.y+(o.y||1.1),k.z+fz*2.4);k.flashT=.08;if(!o.m.parent)scene.add(o.m);
+// Bullets and rockets leave the barrel in a horizontal row of three.
+const VOLLEY=[-1.3,0,1.3];
+function shoot(k,type,a,o){const fx=Math.sin(a),fz=Math.cos(a),off=o.off||0;o.m.position.set(k.x+fx*2.4+Math.cos(a)*off,k.y+(o.y||1.1),k.z+fz*2.4-Math.sin(a)*off);k.flashT=.08;if(!o.m.parent)scene.add(o.m);
  shots.push(Object.assign({type,own:k,vx:fx*o.s,vz:fz*o.s,vy:0,g:0},o))}
-function fire(k){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star>0||k.spike>0||k.burst>0)return;const w=k.w,fx=Math.sin(k.a),fz=Math.cos(k.a),mine=k.i===me;k.cool=.6;
+function fire(k){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star>0||k.spike>0)return;const w=k.w,fx=Math.sin(k.a),fz=Math.cos(k.a),mine=k.i===me;k.cool=.6;
  if(w==='gun'){k.gun=6.5;k.gunClock=0;return}
- else if(w==='bullet'){k.burst=3;k.burstT=0;k.cool=.55}
- else if(w==='rocket'){const m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,k.a,0);shoot(k,w,k.a,{m,s:46,t:3});if(mine)beep(300,.3)}
+ else if(w==='bullet'){for(const off of VOLLEY)shoot(k,w,k.a,{m:mesh(ball(.28),glow(0x7b4fd0)),s:65,t:1,off});k.cool=.55;if(mine)beep(500,.06)}
+ else if(w==='rocket'){for(const off of VOLLEY){const m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,k.a,0);shoot(k,w,k.a,{m,s:46,t:3,off})}if(mine)beep(300,.3)}
  else if(w==='cannon'){shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),s:21+Math.min(1.7,k.fireHeld||0)*12,t:3,y:2,vy:12,g:24});if(mine)beep(160,.3,'square',.1)}
  else if(w==='lob'){const m=mesh(ball(.7),mat(0x2f7d32));mesh(ball(.25),glow(0xff2244),0,.7,0,m);shoot(k,w,k.a,{m,s:22+Math.min(1.7,k.fireHeld||0)*12,t:4.8,y:2,vy:10,g:24});if(mine)beep(420,.25,'triangle')}
  else if(w==='snow'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5});if(mine)beep(1400,.2,'sine',.1)}
@@ -280,13 +282,12 @@ function powers(k,dt){
    if(k.i===me&&k.ammo%12===0)beep(700,.035,'square',.025)}
    if(k.gun<=0||k.ammo<=0){k.gun=0;k.ammo=0;k.w=null}}
  }
- if(k.burst>0&&(k.burstT-=dt)<=0){k.burst--;k.burstT=.09;shoot(k,'bullet',k.a,{m:mesh(ball(.28),glow(0x7b4fd0)),s:65,t:1});if(k.i===me)beep(500,.08)}
  k.spike=Math.max(0,k.spike-dt);k.star=Math.max(0,k.star-dt);
  if(k.spike>0||k.star>0){for(const o of karts)if(o!==k&&o.hp>0&&Math.abs(k.y-o.y)<2.5&&Math.hypot(k.x-o.x,k.z-o.z)<(k.spike>0?4.1:2.8)&&clear(k,o))hurt(o,150,k)}
  k.spikes.visible=k.spike>0;k.spikes.rotation.y+=dt*9;
  k.warn.visible=k.nuke>0;k.warn.scale.setScalar(1+Math.sin(clock*20)*.2);
  k.shield.material.color.setHex(k.star>0?0xffd23f:0x31e7ff);if(k.star>0&&R()<dt*18)burst(k.x,k.y+1.5,k.z,COLORS[R()*6|0],1,7)
- const type=k.gun>0?'gun':k.burst>0?'bullet':k.w;for(const [name,m] of Object.entries(k.mounts))m.visible=name===type;
+ const type=k.gun>0?'gun':k.w;for(const [name,m] of Object.entries(k.mounts))m.visible=name===type;
  k.mount.rotation.y=type==='gun'?k.gunAim:0;k.flashT=Math.max(0,k.flashT-dt);k.flash.visible=!!k.mounts[type]&&k.flashT>0;
  k.mount.position.z=1.14-(k.flashT>0?.15:0);k.mount.rotation.x=(type==='cannon'||type==='lob')?-Math.min(.42,(k.fireHeld||0)*.23):0;
 }
@@ -297,23 +298,43 @@ function brain(k,dt){
   k.think=.18+(1-skill)*.48+R()*.14;const armed=!!(k.w||k.gun||k.spike||k.star);
   const list=armed?karts.filter(o=>o!==k&&o.hp>0):crates.filter(c=>c.t<=0);
   const score=o=>Math.hypot(o.x-k.x,o.z-k.z)+(armed?((o.sh>0||o.star>0)?50:0)+(o.hp||100)*.11:0)+(clear(k,{...o,y:o.y??ground(o.x,o.z)})?0:12);
-  k.target=list.sort((a,b)=>score(a)-score(b))[0]||{x:0,z:20}
+  k.target=list.sort((a,b)=>score(a)-score(b))[0]||{x:(R()-.5)*A*1.3,z:(R()-.5)*A*1.3}
  }
  const t=k.target,dist=Math.hypot(t.x-k.x,t.z-k.z),lead=k.w==='rocket'?.42:k.w==='bullet'?.28:k.w==='cannon'?.5:.15;
  const tx=t.x+(t.vx||0)*lead*skill,tz=t.z+(t.vz||0)*lead*skill;
- let d=diff(Math.atan2(tx-k.x,tz-k.z),k.a),aim=d,gas=1;
- if(t.star>0||t.spike>0||k.hp<28&&t.w&&dist<14){d=diff(d+PI,0)}
- else if(k.gun>0&&dist<10){gas=-1;d=diff(d+PI,0)}
- for(const o of obstacles){const od=Math.hypot(o.x-k.x,o.z-k.z),oa=diff(Math.atan2(o.x-k.x,o.z-k.z),k.a);if(k.y<o.h&&od<o.r+8&&Math.abs(oa)<.85){d=oa>0?-1.3:1.3;gas=Math.min(gas,.65)}}
- for(const n of mines){const p=n.m.position;if(n.own!==k&&Math.hypot(p.x-k.x,p.z-k.z)<9){const a=diff(Math.atan2(p.x-k.x,p.z-k.z),k.a);if(Math.abs(a)<.65)d=a>0?-1:1}}
- if(Math.max(Math.abs(k.x),Math.abs(k.z))>A-5&&Math.max(Math.abs(k.x+Math.sin(k.a)*7),Math.abs(k.z+Math.cos(k.a)*7))>A-2)d=diff(Math.atan2(-k.x,-k.z),k.a);
- if(Math.abs(k.v)<2){k.stuck+=dt;if(k.stuck>1){k.rev=.8;k.stuck=0}}else k.stuck=0;k.rev-=dt;
+ let want=Math.atan2(tx-k.x,tz-k.z),aim=diff(want,k.a),gas=1;
+ if(t.star>0||t.spike>0||k.hp<28&&t.w&&dist<14)want+=PI;
+ else if(k.gun>0&&dist<9)want+=PI;
+ // One obstacle ahead, the nearest: while it is in the way, drive along its
+ // tangent instead of at the target, so a kart rounds a pillar instead of
+ // grinding into it or orbiting it. The side is held until the way is clear.
+ k.avoidT=Math.max(0,(k.avoidT||0)-dt);
+ let blocker=null,blockerW=0;
+ const consider=(x,z,r,range)=>{const dx=x-k.x,dz=z-k.z,od=Math.hypot(dx,dz)||.001;if(od>r+range)return;
+  const b=diff(Math.atan2(dx,dz),k.a);if(Math.abs(b)>1.3)return;
+  const w=(1-Math.max(0,(od-r)/range))*(1-Math.abs(b)/1.3);if(w>blockerW){blockerW=w;blocker={x,z}};
+ };
+ for(const o of obstacles)if(k.y<o.h)consider(o.x,o.z,o.r,10);
+ for(const n of mines)if(n.own!==k){const p=n.m.position;consider(p.x,p.z,1.2,10)}
+ let blocked=0;
+ if(blockerW>.3){const ba=Math.atan2(blocker.x-k.x,blocker.z-k.z);
+  if(!k.dodgeSide||k.avoidT<=0)k.dodgeSide=diff(ba,k.a)>0?-1:1;
+  k.avoidT=.7;want=ba+k.dodgeSide*PI/2;blocked=blockerW}
+ if(Math.max(Math.abs(k.x),Math.abs(k.z))>A-6&&Math.max(Math.abs(k.x+Math.sin(k.a)*8),Math.abs(k.z+Math.cos(k.a)*8))>A-2){want=Math.atan2(-k.x,-k.z);blocked=1}
+ const d=diff(want,k.a);
+ if(blocked>.5&&gas>0)gas=.85;
+ // Judging the stall on real displacement, not forward speed: back off and try
+ // the other side instead of repeating the same circle.
+ if(k.rev<=0&&gas>0&&(k.slowT=(k.slowT||0)+dt)>.9){
+  if(Math.hypot(k.x-k.lastX,k.z-k.lastZ)<4){k.rev=.9;if((k.retries=(k.retries||0)+1)>1){k.retries=0;k.dodgeSide=-(k.dodgeSide||1);k.avoidT=1.2}}else k.retries=0;
+  k.slowT=0;k.lastX=k.x;k.lastZ=k.z}
+ k.rev=Math.max(0,(k.rev||0)-dt);
  const aimed=['bullet','rocket','cannon','snow','lob','nuke'].includes(k.w),enemy=t.hp>0;
  if(k.w&&R()<dt*(1.5+skill*5)){
   if(aimed?enemy&&Math.abs(aim)<.16+(1-skill)*.24&&dist<(k.w==='lob'?24:38)&&clear(k,t):k.w==='gun'?!!near(k,21):k.w==='spike'||k.w==='star'?!!near(k,17):!!near(k,12)||crates.some(c=>Math.hypot(c.x-k.x,c.z-k.z)<5))fire(k)
  }
  if(Math.abs(d)>1.3&&gas>0)gas=.55;
- return k.rev>0?{gas:-1,turn:1}:{gas,turn:Math.max(-1,Math.min(1,d*2))}}
+ return k.rev>0?{gas:-1,turn:-(k.dodgeSide||1)}:{gas,turn:Math.max(-1,Math.min(1,d*2))}}
 function input(){const h=(a,b)=>keys[a]||keys[b]?1:0;return{gas:h('KeyW','ArrowUp')-h('KeyS','ArrowDown'),turn:h('KeyA','ArrowLeft')-h('KeyD','ArrowRight')}}
 
 function playerFire(k,dt){
@@ -360,7 +381,7 @@ function step(dt){time-=dt;
   k.frozen=Math.max(0,k.frozen-dt);k.ice.visible=k.frozen>0;const c=k.frozen>0?{gas:0,turn:0}:k.i===me?input():brain(k,dt);if(k.frozen>0){k.v=0;k.vx=k.vz=0;k.fireHeld=0}else if(k.i===me)playerFire(k,dt);k.cool-=dt;k.sh-=dt;k.boost-=dt;powers(k,dt);
   if(k.frozen<=0&&!k.air&&boosts.some(p=>Math.hypot(k.x-p.x,k.z-p.z)<3)){if(k.boost<=0){if(k.i===me)beep(900,.4,'sine',.08);k.vx=Math.sin(k.a)*34;k.vz=Math.cos(k.a)*34}k.boost=1.3}
   moveKart(k,c,dt);
-  for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&!k.burst&&k.frozen<=0&&Math.abs(k.y-ground(q.x,q.z))<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const pool=['gun','gun','gun','gun','gun','bullet','bullet','bullet','rocket','rocket','rocket','cannon','cannon','cannon','mine','mine','nuke','nuke','lob','lob','snow','snow','spike','star','fake'];const n=pool.filter(w=>settings.preset==='all'||settings.preset==='nogun'&&w!=='gun'||settings.preset==='gun'&&w==='gun'||settings.preset==='explosive'&&['rocket','cannon','nuke','lob','mine','fake'].includes(w));k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,ground(q.x,q.z)+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
+  for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&k.frozen<=0&&Math.abs(k.y-ground(q.x,q.z))<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const pool=['gun','gun','gun','gun','gun','bullet','bullet','bullet','rocket','rocket','rocket','cannon','cannon','cannon','mine','mine','nuke','nuke','lob','lob','snow','snow','spike','star','fake'];const n=pool.filter(w=>settings.preset==='all'||settings.preset==='nogun'&&w!=='gun'||settings.preset==='gun'&&w==='gun'||settings.preset==='explosive'&&['rocket','cannon','nuke','lob','mine','fake'].includes(w));k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,ground(q.x,q.z)+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
 
   k.g.position.set(k.x,k.y,k.z);k.g.rotation.y=k.a;k.b.rotation.z+=(k.steer*k.v*.009-k.b.rotation.z)*Math.min(1,dt*9);k.b.rotation.x+=((k.air?-clamp(k.vy*.035,-.3,.3):-(ground(k.x+Math.sin(k.a),k.z+Math.cos(k.a))-ground(k.x-Math.sin(k.a),k.z-Math.cos(k.a)))*.35)+(k.land||0)*.4-k.b.rotation.x)*Math.min(1,dt*9);
   k.wheels.forEach((w,i)=>{w.rotation.order='YXZ';w.rotation.x+=k.v*dt*2;w.rotation.y=i<2?c.turn*.4:0});k.shield.visible=k.sh>0||k.star>0}
