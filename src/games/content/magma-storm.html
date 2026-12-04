@@ -171,6 +171,24 @@
   .board .rank { width: 3ch; font-family: var(--mono); font-size: 12px }
   .empty { color: var(--dim); font-size: 14px }
   .inv-name { position: relative; display: inline-block; padding: 0 .04em .16em; line-height: 1.15 }
+
+  /* UI polish: brighter, tighter red subtitles; one hover and press treatment for doors and cards; a clearly closed Multiplayer card. */
+  .title-sub, .door-line { color: #e0583a; letter-spacing: .16em }
+  .door, .island, .plain { transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out, transform 60ms ease-out }
+  .door:hover, .island:hover:not(:disabled):not(.test) { border-color: var(--cream); background: #2a1912 }
+  .door:active, .island:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px) }
+  .island.test:hover { border-color: var(--cream) }
+  .islands.four, .islands.two { align-items: stretch }
+  .islands.four .island, .islands.two .island { display: flex; flex-direction: column; justify-content: flex-start }
+  .island.test { background: #0d0907e6 }
+  .island-test-start .level { color: var(--dim) }
+  .island.later, .island.later:disabled { opacity: 1; background: #120b09; border: 1px dotted #4a2a1e; color: #7d746a }
+  .island.later .name { color: #8f8a82 }
+  .island.later .level { display: inline-block; align-self: flex-start; margin-top: 6px; padding: 1px 7px; border: 1px solid #4a2a1e; border-radius: 2px;
+                         font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #a39a8c }
+  .claims .plain:disabled { opacity: 1; border-style: dashed; border-color: #ffffff22; color: #7d746a }
+  .claims .why { font: 13px var(--mono); color: #7d746a }
+  @media (prefers-reduced-motion: reduce) { .door, .island, .plain { transition: none } }
 </style>
 </head>
 <body>
@@ -453,7 +471,7 @@ async function refreshRewards() {
       : button("Claim " + d.amount + " daily tokens", "daily", false, "Free once a day."));
     if (bail.open) rows.push(button("Bailout: " + bail.amount + " tokens", "bailout", false, "Under " + bail.below + " tokens: " + bail.amount + " free, once a day."));
   }
-  box.replaceChildren(...rows);
+  box.replaceChildren(...rows.flatMap(b => b.disabled && b.title ? [b, el("span", "why", b.title)] : [b]));
 }
 async function claimTokens(kind) {
   for (const b of document.querySelectorAll("#claims button")) b.disabled = true;
@@ -940,6 +958,7 @@ const R3 = { ok: false };
   };
   let T = null, renderer, rt, scene, cam, post, postScene, postCam, caster, mouse;
   let pipe, valve, chair, stranger, packs = [], cine = null, foePlaque = null;
+  const STILL_EMBERS = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "true";
   let n = 7, cards = [], heatran, heatranMat, lavaTex, lavaMats = [], windowLight, underLight, embers, ring = [], bin, lockerMeshes = { 0: [], 1: [] };
   let pickables = [], hover = null, onPick = () => {}, onHover = () => {}, frameNo = 0;
   const state = { view: 0, viewGoal: 0, burn: 0, burnGoal: 0, shimmer: 0.0016, flash: 0, mega: false, danger: 0, t0: performance.now() };
@@ -1723,8 +1742,9 @@ const R3 = { ok: false };
       const c = cards[view.g.shrine[0]];
       c.top.emissive.setRGB(state.danger * (0.28 + 0.22 * Math.sin(t * 5)), 0, 0);
     }
-    // Embers rise and loop.
+    // Embers rise and loop (they hold still when the player asks for reduced motion).
     const pos = embers.geometry.attributes.position;
+    if (!STILL_EMBERS)
     for (let k = 0; k < pos.count; k++) {
       let y = pos.getY(k) + dt * (0.25 + (k % 7) * 0.05);
       if (y > 4) y = -1.4;
