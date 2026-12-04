@@ -42,7 +42,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 <script>
 /* Original territory-capture game. Continuous steering on a fine ownership
    grid; the grid is invisible and its contours are softened for display. */
-const W=96,H=64,PAPER=W*H,CELL=10,STEP=72,ME=1;
+const W=128,H=128,PAPER=W*H,CELL=10,STEP=72,ME=1;
 const RESPAWN=20; // ticks before the current stage restarts
 const arenaMode=new URL(document.baseURI).searchParams.get('arena')==='1';
 let arenaSelf=0;
@@ -95,7 +95,7 @@ const countOwner=id=>{let n=0;for(const v of owner)if(v===id)n++;return n};
 const ownsArena=()=>{for(let i=0;i<PAPER;i++)if(PLAYABLE[i]&&owner[i]!==ME)return false;return true};
 // BEGIN SHARED PAPIO ENGINE (mirrored from server/papio-engine.mjs)
 function createPapioEngine(state,{die,rebuildLand=()=>{},steering=()=>0}){
-const W=96,H=64,PAPER=W*H,STEP=72,ME=1;
+const W=128,H=128,PAPER=W*H,STEP=72,ME=1;
 const DX=[0,1,0,-1],DY=[-1,0,1,0],MOODS=['bored','asleep','pleased','shrug','surprised'];
 const index=(x,y)=>y*W+x;
 // Paper.io 2's arena is a circle. It rides on the square ownership grid, so the
@@ -309,7 +309,7 @@ function startStage(play,schedule=true){
   racers=[racer(ME,W>>1,H>>1,0,false)];
   home(racers[0]);
   // Opponents start on rings inside the disc, never in the corners.
-  const starts=[[31,32,1],[65,32,3],[48,15,2],[48,49,0],[38,14,1],[58,50,3],[38,50,0],[58,14,2],[27,24,1],[69,40,3],[27,40,2],[69,24,0]];
+  const starts=[[-17,0,1],[17,0,3],[0,-17,2],[0,17,0],[-10,-18,1],[10,18,3],[-10,18,0],[10,-18,2],[-21,-8,1],[21,8,3],[-21,8,2],[21,-8,0]].map(([x,y,d])=>[Math.round(arena.x+x*arena.r/31),Math.round(arena.y+y*arena.r/31),d]);
   FOE.slice(0,botCount(stage)).forEach((id,i)=>{const r=racer(id,...starts[i],true);racers.push(r);home(r)});
   camera={x:arena.x*CELL,y:arena.y*CELL};
   rebuildAvatars();$('#faces').hidden=false;$('#over').hidden=play;if(play)recordPeak();updateHud();draw(1);
@@ -441,12 +441,12 @@ function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
   if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
-  const fit=Math.max(.4,Math.min(2.6,Math.min(w-26,h-26)/(2*arena.r*CELL)));
+  const fit=Math.max(.4,Math.min(2.6,Math.min(w-26,h-26)/(62*CELL)));
   const zoom=arenaMode?fit:fit*1.45;
-  const me=racers[0],cx=arena.x*CELL,cy=arena.y*CELL;
-  const hx=arenaMode||!me?.active?cx:headAt(me,t).x,hy=arenaMode||!me?.active?cy:headAt(me,t).y;
+  const me=arenaMode?racers.find(r=>r.id===arenaSelf):racers[0],cx=arena.x*CELL,cy=arena.y*CELL;
+  const hx=!me?.active?cx:headAt(me,t).x,hy=!me?.active?cy:headAt(me,t).y;
   const mx=Math.max(0,arena.r*CELL-w/(2*zoom)+CELL),my=Math.max(0,arena.r*CELL-h/(2*zoom)+CELL);
-  camera.x=cx+Math.max(-mx,Math.min(mx,(hx-cx)*.65));camera.y=cy+Math.max(-my,Math.min(my,(hy-cy)*.65));
+  camera.x=cx+Math.max(-mx,Math.min(mx,hx-cx));camera.y=cy+Math.max(-my,Math.min(my,hy-cy));
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);

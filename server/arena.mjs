@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-export const W=96,H=64,SIZE=W*H,STEP=36,MAX=16,TARGET=12,NET_MS=50;
+export const W=128,H=128,SIZE=W*H,STEP=36,MAX=16,TARGET=12,NET_MS=50;
 import {createPapioEngine} from './papio-engine.mjs';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export function createWorld(){
@@ -50,7 +50,7 @@ export function createWorld(){
     const buf=Buffer.allocUnsafe(8+live.length*10+(previous?cells.length*3:SIZE)+pointBytes);
     buf[0]=previous?0:1;buf.writeUInt32LE(sequence,1);buf[5]=live.length;buf.writeUInt16LE(cells.length,6);let k=8;
     for(const {a,start,n} of segments){buf[k++]=a.id;const pos=Math.round(a.fx*16)|(Math.round(a.fy*16)<<11);buf.writeUIntLE(pos,k,3);k+=3;buf[k++]=Math.round((wrap(a.angle)+Math.PI)/(2*Math.PI)*255);buf[k++]=a.kills;buf.writeUInt16LE(start,k);buf.writeUInt16LE(n,k+2);k+=4}
-    for(const i of cells){if(previous){buf.writeUIntLE(i|(packed[i]<<13),k,3);k+=3}else{buf[k++]=packed[i]}}
+    for(const i of cells){if(previous){buf.writeUIntLE(i|(packed[i]<<14),k,3);k+=3}else{buf[k++]=packed[i]}}
     for(const {a,start,n} of segments)for(let j=start;j<start+n;j++){const [x,y]=a.inkPoints[j];buf.writeUIntLE(Math.max(0,Math.min(2047,Math.round(x*16)))|(Math.max(0,Math.min(2047,Math.round(y*16)))<<11),k,3);k+=3}
     return {data:buf.toString('base64'),packed,paths};
   }
@@ -86,7 +86,7 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
       reply(res,200,{ok:true,seq:s.seq},origin);return;
     }
     if(req.url!=='/arena/join'){reply(res,404,{error:'Not found'},origin);return}
-    if(m?.v!==2){reply(res,409,{error:'Reload Bored to update the arena'},origin);return}
+    if(m?.v!==3){reply(res,409,{error:'Reload Bored to update the arena'},origin);return}
     if(sessions.size+joining>=MAX){reply(res,503,{error:'Arena full'},origin);return}
     joining++;let profile=null;
     try{if(typeof m?.jwt==='string'&&m.jwt.length<3800){try{profile=await verify(m.jwt)}catch{}}}finally{joining--}
@@ -99,7 +99,7 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     world.add(id,false,profile?.handle||'Guest '+id,moods.has(m?.mood)?m.mood:'bored');world.bots();
     const s={id,res,last:Date.now(),inputAt:0,seq:-1,acked:-1,appliedSeq:-1,appliedTurn:0,ackedTurn:0,account:profile?.id||null};sessions.set(token,s);onCount();
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','access-control-allow-origin':origin,'vary':'Origin','x-accel-buffering':'no'});
-    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,tick:STEP,sequences:true,version:2}));
+    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,tick:STEP,sequences:true,version:3}));
     broadcast('roster',roster());send(s,'frame',world.packet().data);
     // Existing clients receive changes relative to their last broadcast; a new
     // client has a full map and can also apply that delta idempotently.

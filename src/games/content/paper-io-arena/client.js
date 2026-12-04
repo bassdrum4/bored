@@ -56,7 +56,7 @@ function receiveFrame(data){
     r.fx=x;r.fy=y;r.angle=angle;r.kills=kills;r.active=true;updates.push({r,start,length});
   }
   const changedIds=new Set();
-  for(let j=0;j<n;j++){const packed=full?bytes[k]:bytes[k]|bytes[k+1]<<8|bytes[k+2]<<16,i=full?j:packed&8191,value=full?packed:packed>>13;k+=full?1:3;
+  for(let j=0;j<n;j++){const packed=full?bytes[k]:bytes[k]|bytes[k+1]<<8|bytes[k+2]<<16,i=full?j:packed&16383,value=full?packed:packed>>14;k+=full?1:3;
     if(i>=PAPER)throw Error('Invalid territory');
     const next=value&31,prior=owner[i];if(next!==prior){if(prior)changedIds.add(prior);if(next)changedIds.add(next);owner[i]=next;}
   }
@@ -79,7 +79,7 @@ function receiveFrame(data){
   if(first)void sendInput();
 }
 function event(kind,data){
-  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==2)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;sequences=!!x.sequences;sent=null}
+  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==3)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;sequences=!!x.sequences;sent=null}
   else if(kind==='ack'){const x=JSON.parse(data);if(x.seq>=ackSeq){ackSeq=x.seq;ackTurn=x.turn;}}
   else if(kind==='roster')receiveRoster(data);
   else if(kind==='frame')receiveFrame(data);
@@ -106,7 +106,7 @@ async function connect(){
   overlay('Joining arena…','Connecting to Bored’s game server.');
   const timeout=setTimeout(()=>current.abort(),80000);
   try{
-    const response=await fetch(endpoint+'/arena/join',{...body({v:2,jwt:auth(),mood:chosen}),signal:current.signal});
+    const response=await fetch(endpoint+'/arena/join',{...body({v:3,jwt:auth(),mood:chosen}),signal:current.signal});
     if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Arena unavailable')}
     const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
     while(mine===epoch&&!closed){

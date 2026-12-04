@@ -1,6 +1,6 @@
 // Canonical simulation; the embedded browser copy is checked by tests.
 export function createPapioEngine(state,{die,rebuildLand=()=>{},steering=()=>0}){
-const W=96,H=64,PAPER=W*H,STEP=72,ME=1;
+const W=128,H=128,PAPER=W*H,STEP=72,ME=1;
 const DX=[0,1,0,-1],DY=[-1,0,1,0],MOODS=['bored','asleep','pleased','shrug','surprised'];
 const index=(x,y)=>y*W+x;
 // Paper.io 2's arena is a circle. It rides on the square ownership grid, so the
