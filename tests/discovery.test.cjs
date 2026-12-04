@@ -140,6 +140,18 @@ test('discovery keeps its controls and fits small screens', async t => {
     assert.equal(await page.$eval('#favorites', e => e.hidden), true);
     await page.click('#home-nav');
     assert.equal(await page.$eval('#favorites', e => e.hidden), false);
+    // The turn notification is an independent Together entry point, not a nav click.
+    await page.$eval('#together-notice-open', el => el.click());
+    await page.waitForFunction(() => document.body.dataset.boredView === 'together');
+    for (const selector of ['#favorites', '#recent', '#weekly', '#home-shelves']) {
+      assert.equal(await page.$eval(selector, el => el.getClientRects().length), 0, selector + ' must not appear in Together');
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(await page.$eval('#weekly', el => el.getClientRects().length), 0);
+    await page.click('#together-back');
+    assert.equal(await page.$eval('#favorites', el => el.hidden), false);
+    assert.equal(await page.$eval('#weekly', el => el.hidden), false);
+    await page.click('#home-nav');
     await page.$eval('[aria-label="Remove Memory from favorites"]', el => el.click());
     assert.equal(await page.$eval('#favorites', e => e.hidden), true);
     assert.ok(await page.evaluate(() => {

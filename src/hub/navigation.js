@@ -10,6 +10,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     if (!PAGES.has(next)) next = 'home';
     const isHome = next === 'home' || next === 'library';
     const isTogether = next === 'together';
+    document.body.dataset.boredView = next;
     if (isTogether) {
       if ($('together').hidden) togetherUI.open();
     } else {
@@ -25,7 +26,6 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     $('poke').hidden = next !== 'poke';
     if (!isTogether) $('together').hidden = true;
 
-    document.body.dataset.boredView = next;
     for (const id of ['home', 'library', 'leaderboard', 'together', 'settings']) {
       const nav = $(id + '-nav');
       if (!nav) continue;
@@ -75,12 +75,11 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
   document.addEventListener('pointerdown', event => {
     if (mobileMore?.open && !mobileMore.contains(event.target)) mobileMore.open = false;
   });
-  // Together has its own established entry points; update the outer page state
-  // after its click handler opens or closes the match view.
-  $('together-nav').addEventListener('click', () => setView('together'));
-  $('together-home-link').addEventListener('click', () => setView('together'));
+  // Every Together entry point (including the turn notification) reports the actual open.
+  window.addEventListener('bored:together-visible', () => {
+    if (document.body.dataset.boredView !== 'together') setView('together');
+  });
   $('together-back').addEventListener('click', () => setView('library', { scroll: true }));
-  window.addEventListener('bored:together-open', () => setView('together'));
   window.addEventListener('popstate', () => syncFromHash());
 
   function syncFromHash() {

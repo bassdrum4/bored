@@ -819,9 +819,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   }
   function open() {
     visible = true; pickerRequest++; flow = people = outsiders = null; peopleError = outsidersError = ''; document.body.classList.add('together-open');
-    for (const el of document.querySelectorAll('#daily,#recent,#leaderboard,#library,.activity-notice')) el.hidden = true;
+    for (const el of document.querySelectorAll('#weekly,#favorites,#recent,#leaderboard,#library,.activity-notice')) el.hidden = true;
     root.hidden = false; $('#together-nav').setAttribute('aria-current', 'page');
     try { history.replaceState(null, '', '#together'); } catch {}
+    window.dispatchEvent(new Event('bored:together-visible'));
     resetIdentity();
     // A non-member's tab is the list of invitations the account is carrying.
     if (hasIdentity() && data?.enrolled !== true) void loadInvites();

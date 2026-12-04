@@ -437,6 +437,8 @@ dialog{margin:auto}
 /* Together: two actions, one list, original games in the normal player. */
 .together-open .masthead .intro,.together-open .masthead .sub,.together-open #together-home{display:none}
 .together-open .masthead{padding-bottom:12px}
+/* Homepage-only sections must stay hidden even during a refresh or deep link. */
+body.together-open #home-shelves,body.together-open #weekly{display:none!important}
 .together-open .masthead-bar{margin-top:12px}
 #together{padding-top:24px;scroll-margin-top:12px}
 #together>.section-heading{align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
