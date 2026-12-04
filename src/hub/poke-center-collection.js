@@ -143,8 +143,8 @@ export function createCollection(ui) {
     } catch {}
     const box = el('section', 'pc-col-msg'); box.id = 'pc-dust-notice'; box.setAttribute('role', 'status');
     box.append(el('h3', '', 'Dust rates are changing on ' + dustDay(r.switchDay)),
-      el('p', '', 'Dust spare copies now to get the old rate. Existing dust and owned Pok?mon stay unchanged.'),
-      el('p', '', 'Per tier (Common / Rare / Epic / Legendary): dust per pull ' + r.now.pullDust.join(' / ') + ' ? ' + r.next.pullDust.join(' / ') + '; spare copy ' + r.now.extra.join(' / ') + ' ? ' + r.next.extra.join(' / ') + '; buy price ' + r.now.price.join(' / ') + ' ? ' + r.next.price.join(' / ') + '.'),
+      el('p', '', 'Dust spare copies now to get the old rate. Existing dust and owned Pokémon stay unchanged.'),
+      el('p', '', 'Per tier (Common / Rare / Epic / Legendary): dust per pull ' + r.now.pullDust.join(' / ') + ' → ' + r.next.pullDust.join(' / ') + '; spare copy ' + r.now.extra.join(' / ') + ' → ' + r.next.extra.join(' / ') + '; buy price ' + r.now.price.join(' / ') + ' → ' + r.next.price.join(' / ') + '.'),
       el('p', '', fmt(cs.extras) + ' spare copies currently worth ' + fmt(cs.extraDust) + ' dust.'));
     const dismiss = button('pc-go', 'Got it', () => { v.dustNote = r.switchDay; try { localStorage.setItem(dustNoticeKey, r.switchDay); } catch {} ui.render(); });
     dismiss.id = 'pc-dust-dismiss'; box.append(dismiss); return box;
