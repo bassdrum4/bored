@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1378,
+  "count": 1379,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f4759117","date":"2026-12-04","author":"Codebuff","subject":"Turn presence off: it was saturating REST and auth"},
   {"sha":"1d10e0db","date":"2026-12-04","author":"Codebuff","subject":"Fix the loading screen from mixed cached hub modules"},
   {"sha":"fd4fb955","date":"2026-12-04","author":"Codebuff","subject":"Replace the analytics Players tab with an admin Users tab and add name-change holds"},
   {"sha":"e06e34d3","date":"2026-12-04","author":"Claude","subject":"Shotgun Roulette: bigger pixel-scaled gate, no player, YOU STAY. turns upside down"},
