@@ -949,6 +949,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const hash = '#poke' + (tab === 'home' ? '' : '/' + tab);
     if (location.hash !== hash && (location.hash === '' || location.hash.startsWith('#poke'))) history.replaceState(null, '', location.pathname + location.search + hash);
     render();
+    // Only a real tab change slides the underline and fades the panel in; repaints from the wallet stay still.
+    if (changed) { root.querySelector('.pc-panel')?.classList.add('pc-enter'); root.querySelector('.pc-tabs')?.classList.add('pc-moved'); }
     if (focus) root.querySelector(focus)?.scrollIntoView({ block: 'start' });
     else if (changed) root.querySelector('.pc-tabs')?.scrollIntoView({ block: 'nearest' });
   }
