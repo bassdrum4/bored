@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1344,
+  "count": 1345,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"72d54ead","date":"2026-12-03","author":"bassdrum4","subject":"Add self-hosted Multiverse Chess analyzer"},
   {"sha":"6699e14a","date":"2026-12-03","author":"Daniel Lowe","subject":"Add Night Owl to the shared badge catalog"},
   {"sha":"9b1a6538","date":"2026-12-03","author":"Daniel Lowe","subject":"Record Night Owl badge database migration"},
   {"sha":"2e694ef4","date":"2026-12-03","author":"bassdrum4","subject":"Restore minimal Bored Together player controls"},
