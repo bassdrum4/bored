@@ -18,9 +18,18 @@ insert into public.weekly_events values
  ('2026-12-28-circuit','2026-12-28 00:00-05','2027-01-04 00:00-05',true,1000,360000)
  on conflict (id) do nothing;
 create index if not exists weekly_results_board_idx on public.weekly_results(event_id,value,achieved_at);
+alter table public.weekly_events add column if not exists regular_game text references public.score_rules(game);
+update public.weekly_events set regular_game=case id
+ when '2026-12-01-circuit' then 'circuit'
+ when '2026-12-07-2048' then '2048'
+ when '2026-12-14-typing' then 'typing-test'
+ when '2026-12-21-aim' then 'aim-lab'
+ when '2026-12-28-circuit' then 'circuit' end
+where id in ('2026-12-01-circuit','2026-12-07-2048','2026-12-14-typing','2026-12-21-aim','2026-12-28-circuit');
+
 create or replace function public.submit_weekly(p_event text,p_value integer)
 returns integer language plpgsql security definer set search_path = '' as $$
-declare e public.weekly_events%rowtype; u uuid := auth.uid(); best integer;
+declare e public.weekly_events%rowtype; u uuid := auth.uid(); best integer; prior integer; direction text;
 begin
  if u is null or not exists(select 1 from public.profiles where id=u) then raise exception 'Sign in first'; end if;
  select * into e from public.weekly_events where id=p_event;
@@ -29,8 +38,19 @@ begin
  on conflict(event_id,user_id) do update set value=excluded.value, achieved_at=now()
  where case when e.lower_is_better then excluded.value<weekly_results.value else excluded.value>weekly_results.value end;
  select value into best from public.weekly_results where event_id=p_event and user_id=u;
+ if e.regular_game is not null then
+   select better into direction from public.score_rules where game=e.regular_game;
+   select value into prior from public.scores where user_id=u and game=e.regular_game;
+   if prior is null or (direction='low' and best<prior) or (direction='high' and best>prior) then
+     perform public.submit_score(e.regular_game,best,true);
+   end if;
+ end if;
  return best;
 end $$;
+revoke all on function public.submit_weekly(text,integer) from public,anon;
+grant execute on function public.submit_weekly(text,integer) to authenticated;
+
+
 create or replace function public.weekly_board(p_event text)
 returns table(rank bigint,handle text,value integer,participants bigint)
 language sql stable security definer set search_path = '' as $$
