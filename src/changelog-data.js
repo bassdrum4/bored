@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1346,
+  "count": 1347,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8ec572cf","date":"2026-12-03","author":"bassdrum4","subject":"Count weekly challenge results on regular leaderboards"},
   {"sha":"b766303c","date":"2026-12-03","author":"bassdrum4","subject":"Expire traveling badge after 72 hours and automatically pass it on"},
   {"sha":"72d54ead","date":"2026-12-03","author":"bassdrum4","subject":"Add self-hosted Multiverse Chess analyzer"},
   {"sha":"6699e14a","date":"2026-12-03","author":"Daniel Lowe","subject":"Add Night Owl to the shared badge catalog"},
