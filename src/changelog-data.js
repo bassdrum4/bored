@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1342,
+  "count": 1344,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"6699e14a","date":"2026-12-03","author":"Daniel Lowe","subject":"Add Night Owl to the shared badge catalog"},
+  {"sha":"9b1a6538","date":"2026-12-03","author":"Daniel Lowe","subject":"Record Night Owl badge database migration"},
   {"sha":"2e694ef4","date":"2026-12-03","author":"bassdrum4","subject":"Restore minimal Bored Together player controls"},
   {"sha":"3f5d5e67","date":"2026-12-03","author":"bassdrum4","subject":"Improve pap.io HTTPS steering and solo camera"},
   {"sha":"d3d0becb","date":"2026-12-03","author":"bassdrum4","subject":"Allow special catalog entries in discovery browser readiness check"},
