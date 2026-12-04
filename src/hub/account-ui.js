@@ -1,4 +1,4 @@
-import { backendReady, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile, nameChangeRequired, renameHandle } from './backend.js';
+import { backendReady, request, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
 import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 export function createAccountUI({ state: ui, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
@@ -222,6 +222,27 @@ async function consumeAuthRedirect() {
 
 let nameChangeBusy = false;
 
+// Both calls live here, not in a second module: hub modules are cached for
+// ten minutes while main.js is stamped per deploy, so a launcher paired with a
+// cached module must still boot when one side is newer than the other.
+async function profileNameChangeRequired() {
+  const user = getSession()?.user;
+  if (!user) return false;
+  const rows = await request('/rest/v1/profiles?select=name_change_required&id=eq.' + encodeURIComponent(user.id));
+  return rows?.[0]?.name_change_required === true;
+}
+
+async function renameOwnHandle(value) {
+  if (!(await freshSession())) throw new Error('Sign in to choose a new name.');
+  const clean = String(value || '').trim();
+  const current = getHandle() || '';
+  if (current && clean.toLowerCase() === current.toLowerCase()) throw new Error('Pick a different name.');
+  const saved = await request('/rest/v1/rpc/set_handle', { method: 'POST', body: { p_handle: clean } });
+  const name = typeof saved === 'string' && saved ? saved : clean;
+  setHandle(name);
+  return name;
+}
+
 function openNameChangeDialog() {
   const dialog = $('#name-change-dialog');
   if (!dialog || dialog.open) return;
@@ -237,7 +258,7 @@ function openNameChangeDialog() {
 async function checkNameChange() {
   if (!hasIdentity() || !backendReady()) return;
   try {
-    if (await nameChangeRequired()) openNameChangeDialog();
+    if (await profileNameChangeRequired()) openNameChangeDialog();
   } catch {}
 }
 
@@ -252,7 +273,7 @@ async function submitNameChange(event) {
   $('#name-change-submit').disabled = true;
   message.textContent = 'Saving…';
   try {
-    const saved = await renameHandle(name);
+    const saved = await renameOwnHandle(name);
     message.textContent = '';
     const dialog = $('#name-change-dialog');
     if (dialog.close) dialog.close();
@@ -262,7 +283,9 @@ async function submitNameChange(event) {
     renderLeaderboard();
     loadLeaderboard(true);
   } catch (error) {
-    message.textContent = authErrorMessage(error);
+    const text = String(error?.message || error);
+    message.textContent = /choose a different name/i.test(text)
+      ? 'Pick a different name from the one you already have.' : text;
   } finally {
     nameChangeBusy = false;
     $('#name-change-submit').disabled = false;

@@ -325,39 +325,12 @@ export async function ensureProfile(preferred) {
   return handle;
 }
 
-// A moderator can put an account on a name-change hold from the admin page.
-// There is no notification channel; the hub asks on the account's next visit.
-// A failed check must never keep the hub from loading.
-export async function nameChangeRequired() {
-  if (!session) return false;
-  try {
-    const rows = await request('/rest/v1/profiles?select=name_change_required&id=eq.' +
-      encodeURIComponent(session.user.id));
-    return rows?.[0]?.name_change_required === true;
-  } catch {
-    return false;
-  }
-}
-
-// The hold is the only time a signed-in player may rename. The database refuses
-// a rename without it, refuses the same name retyped, and lifts the hold once
-// the new name lands.
-export async function renameHandle(value) {
-  if (!(await freshSession())) throw new Error('Sign in to choose a new name.');
-  const clean = cleanHandle(value);
-  if (handle && clean.toLowerCase() === handle.toLowerCase()) throw new Error('Choose a different name.');
-  const saved = await claimHandle(clean);
-  handle = saved;
-  return saved;
-}
-
 export function authErrorMessage(err) {
   const message = String(err?.message || err);
   if (/invalid login credentials/i.test(message)) return 'Wrong email or password.';
   if (/user already registered/i.test(message)) return 'That email already has an account. Try signing in.';
   if (/email not confirmed/i.test(message)) return 'Check your email to confirm the account first.';
   if (/password should be at least/i.test(message)) return 'Use at least 6 characters for the password.';
-  if (/choose a different name/i.test(message)) return 'Pick a different name from the one you already have.';
   if (/names use 1 to 16/i.test(message)) return 'Names use 1–16 characters: letters, numbers or emoji, no spaces.';
   if (/names use 3 to 16/i.test(message)) return 'Names use 3–16 letters, numbers, _ or -.';
   if (/taken|already in use|duplicate/i.test(message)) return 'That name is taken. Try another.';
