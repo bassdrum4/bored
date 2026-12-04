@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1381,
+  "count": 1382,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"139652e4","date":"2026-12-04","author":"Claude","subject":"Polish Poké Idle and Poké TD UI"},
   {"sha":"5190dbd7","date":"2026-12-04","author":"Claude","subject":"Polish Pokédoku and Poké Center UI"},
   {"sha":"3d14919a","date":"2026-12-04","author":"Claude","subject":"Fix blank trader names in Collector trades and the dust-notice test"},
   {"sha":"f4759117","date":"2026-12-04","author":"Codebuff","subject":"Turn presence off: it was saturating REST and auth"},
