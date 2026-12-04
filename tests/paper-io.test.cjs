@@ -54,7 +54,7 @@ test('Full territory unlocks a harder stage without losing the score', () => {
   assert.equal(run('reset(true); owner.fill(ME); tick(); stageReady&&finished&&peakCells===1536&&stage===1'),true);
   assert.equal(run("$('#again').onclick(); stage===2&&running&&!finished&&racers.length===8&&peakCells===1536"),true);
   assert.equal(run('owner.fill(ME); tick(); stageReady&&peakCells===3072&&window.__boredSnapshot().finished'),true);
-  // Paper.io 2 rules: a cut costs the land, not the run, and a fresh patch follows.
+  // A death restarts the same stage, preserving the run peak.
   assert.equal(run("$('#again').onclick(); die(racers[0],'Cut'); running&&!finished&&!racers[0].active&&countOwner(ME)===0&&peakCells===3072"),true);
   assert.equal(run('for(let i=0;i<25;i++)tick(); racers[0].active&&countOwner(ME)>0&&running&&peakCells===3072'),true);
   assert.equal(run("$('#again').onclick(); stage===1&&running&&peakCells<1536"),true);
@@ -119,14 +119,27 @@ test('bots have one life per stage; humans can still respawn safely',()=>{
   assert.equal(run(`globalThis.h=racers[0];die(h,'cut');respawn(h);h.active&&Array.from({length:49},(_,i)=>index(h.x+i%7-3,h.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===h.id)&&!trail.has(c))`),true);
   assert.equal(run(`retire(h);owner.fill(2);respawn(h);!h.active&&countOwner(h.id)===0`),true);
 });
-test('paper.io 2 rules: the round wall stops the racer instead of ending the run',()=>{
+test('the round wall stops a head-on racer instead of ending the run',()=>{
   const run=load();
-  // Paper.io 1 killed you for touching the border; paper.io 2 lets you press
-  // into it, so a run only ends when a trail is cut.
-  assert.equal(run(`reset(true); globalThis.r=racers[0]; r.x=78; r.y=32; r.fx=78.4; r.fy=32.5; r.px=78.4; r.py=32.5; r.angle=0; r.dir=1;
-    for(let i=0;i<10;i++)stepPlayer(r); running&&r.active&&!finished&&Math.abs(r.fx-78.4)<1e-9`),true);
+  // A direct outward heading stalls without killing the player.
+  assert.equal(run(`reset(true); globalThis.r=racers[0]; r.x=78; r.y=32; r.fx=78.5; r.fy=32; r.px=78.5; r.py=32; r.angle=0; r.dir=1;
+    for(let i=0;i<10;i++)stepPlayer(r); running&&r.active&&!finished&&r.fx>=78.5&&r.fx<=79`),true);
 });
 test('renderer does not draw future network trail points ahead of the head',()=>{
   const run=load();
   assert.equal(run(`visibleTrailEnd({px:2,py:2,fx:5,fy:2,renderStart:1,inkPoints:[[2,2],[3,2],[4,2],[5,2]]},.5)`),1);
+});
+
+test('player death restores all opponents and clears the current arena',()=>{
+  const run=load();
+  assert.equal(run(`reset(true);owner.fill(ME);tick();$('#again').onclick();
+    globalThis.old=racers[1];die(old,'cut');die(racers[0],'cut');
+    for(let i=0;i<RESPAWN;i++)tick();
+    stage===2&&peakCells===1536&&racers.length===8&&racers.every(r=>r.active)&&racers[1]!==old&&countOwner(ME)===21&&trail.size===0`),true);
+});
+test('angled steering slides along the wall without stepping outside or dying',()=>{
+  const run=load();
+  assert.equal(run(`reset(true);globalThis.r=racers[0];r.x=78;r.y=32;r.fx=78.5;r.fy=32.5;r.angle=Math.PI/4;
+    let moved=0;for(let i=0;i<10;i++){const x=r.fx,y=r.fy;stepPlayer(r);moved+=Math.hypot(r.fx-x,r.fy-y)}
+    moved>3&&r.fy>35&&r.active&&inBounds(r.x,r.y)&&r.x===Math.floor(r.fx)&&r.y===Math.floor(r.fy)`),true);
 });

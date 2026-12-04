@@ -41,8 +41,7 @@ function claim(r){
 }
 function visit(r,x,y,bx=r.fx,by=r.fy){
   const {owner,trail,racers,stage,chosen}=state();
-  // Paper.io 2 lets you press against the arena edge instead of dying on it:
-  // the wall stops the racer, and only a cut trail ends a run.
+  // Invalid grid cells are outside the arena. Player steering slides along the wall.
   if(!inBounds(x,y))return false
   if(x===r.x&&y===r.y)return true;
   const c=index(x,y),inked=trail.get(c);
@@ -107,11 +106,39 @@ function travel(r,tx,ty){
   if(!check(tx,ty))return false;
   r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
 }
+// Check the same grid crossings as travel before selecting a wall-slide target.
+function wallTarget(sx,sy,angle,distance){
+  const dx=Math.cos(angle)*distance,dy=Math.sin(angle)*distance;
+  function valid(tx,ty){
+    if(Math.hypot(tx-arena.x,ty-arena.y)>arena.r+1e-8)return false;
+    let x=Math.floor(sx),y=Math.floor(sy),ex=Math.floor(tx),ey=Math.floor(ty);
+    const vx=tx-sx,vy=ty-sy,ix=Math.sign(vx),iy=Math.sign(vy);
+    while(x!==ex||y!==ey){
+      const tX=x===ex?Infinity:((ix>0?x+1:x)-sx)/vx;
+      const tY=y===ey?Infinity:((iy>0?y+1:y)-sy)/vy;
+      if(tX<=tY)x+=ix;else y+=iy;
+      if(!inBounds(x,y))return false;
+    }
+    return true;
+  }
+  const tx=sx+dx,ty=sy+dy;
+  if(valid(tx,ty))return {x:tx,y:ty};
+  // Project the outward component away, keeping the tangential movement.
+  const rx=tx-arena.x,ry=ty-arena.y,len=Math.hypot(rx,ry);
+  for(let inset=.001;inset<=1;inset+=.15){
+    const radius=Math.min(len,arena.r-inset),x=arena.x+rx/len*radius,y=arena.y+ry/len*radius;
+    if((x-sx)*dx+(y-sy)*dy>1e-9&&Math.hypot(x-sx,y-sy)<=distance+1e-8&&valid(x,y))return {x,y};
+  }
+  // Near a jagged grid corner, a shorter step can still follow the edge.
+  for(const f of [.75,.5,.25])if(valid(sx+dx*f,sy+dy*f))return {x:sx+dx*f,y:sy+dy*f};
+  return {x:sx,y:sy};
+}
 function stepPlayer(r,turn=steering(),dt=STEP){
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
   r.angle+=turn*dt*.0038;
   const distance=.96*dt/STEP;
-  travel(r,r.fx+Math.cos(r.angle)*distance,r.fy+Math.sin(r.angle)*distance);
+  const p=wallTarget(r.fx,r.fy,r.angle,distance);
+  if(Math.hypot(p.x-r.fx,p.y-r.fy)>1e-8)travel(r,p.x,p.y);
 }
 function stepBot(r){
   const {owner,trail,racers,stage,chosen}=state();
@@ -162,5 +189,5 @@ function respawn(r){
   r.active=!!pos;
   if(pos){const mood=r.mood;Object.assign(r,racer(r.id,...pos,Math.floor(Math.random()*4),r.bot),{mood});home(r)}else rebuildLand();
 }
-return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,stepPlayer,stepBot,retire,respawn,arena,inBounds,playable:PLAYABLE,area:AREA};
+return {racer,home,clearLine,claim,visit,intersects,crossesTrail,travel,wallTarget,stepPlayer,stepBot,retire,respawn,arena,inBounds,playable:PLAYABLE,area:AREA};
 }
