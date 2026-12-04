@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {createWorld,createArena,MAX,TARGET,SIZE} from './arena.mjs';
+import {createWorld,createArena,MAX,TARGET,SIZE,STEP,NET_MS} from './arena.mjs';
 function unpack(data,board=new Uint16Array(SIZE)){
  const b=Buffer.from(data,'base64'),full=b[0],n=b.readUInt16LE(6);let k=8+b[5]*10;
  for(let j=0;j<n;j++){const packed=full?b[k]:b.readUIntLE(k,3),i=full?j:packed&8191;board[i]=full?packed:packed>>13;k+=full?1:3}
@@ -23,6 +23,15 @@ test('two HTTP clients share one room, send controls, and leave',async()=>{
  return {hello:JSON.parse(await next('hello')),next,controller};}
  try{const a=await join('alpha');await a.next('frame');const b=await join('beta');await b.next('frame');let roster=JSON.parse(await a.next('roster'));if(roster.filter(x=>!x.bot).length===1)roster=JSON.parse(await a.next('roster'));assert.equal(roster.filter(x=>!x.bot).length,2);assert.ok(roster.some(x=>x.name==='Verified beta'));
  const input=await fetch(base+'/arena/input',{method:'POST',headers,body:JSON.stringify({session:a.hello.session,turn:1})});assert.equal(input.status,200);assert.equal(arena.world.actors.get(a.hello.id).input,1);
+ assert.equal(a.hello.step,NET_MS);assert.equal(a.hello.tick,STEP);assert.equal(a.hello.sequences,true);
+ await new Promise(r=>setTimeout(r,25));
+ const send=async(seq,turn)=>fetch(base+'/arena/input',{method:'POST',headers,body:JSON.stringify({session:a.hello.session,turn,seq})});
+ assert.equal((await send(3,-1)).status,200);
+ assert.equal((await send(2,1)).status,200);
+ assert.equal(arena.world.actors.get(a.hello.id).input,-1,'stale request must not overwrite current steering');
+ let ack;do{ack=JSON.parse(await a.next('ack'));}while(ack.seq<3);assert.equal(ack.seq,3);assert.equal(ack.turn,-1);
+ await new Promise(r=>setTimeout(r,25));
+ assert.equal((await send(4,0)).status,200);assert.equal(arena.world.actors.get(a.hello.id).input,0);
  await fetch(base+'/arena/input',{method:'POST',headers,body:JSON.stringify({session:b.hello.session,leave:true})});assert.equal([...arena.world.actors.values()].filter(x=>!x.bot).length,1);
  a.controller.abort();await new Promise(r=>setTimeout(r,100));assert.equal(arena.world.actors.size,0);
  }finally{for(const c of controllers)c.abort();arena.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
@@ -31,6 +40,6 @@ test('two HTTP clients share one room, send controls, and leave',async()=>{
 test('arena bots wait for a safe spawn rather than appearing during a collision',()=>{
  const world=createWorld(),a=world.add(1,false,'One'),b=world.add(2,true,'Bot');
  world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
- assert.equal(b.respawn,world.sequence+15);
+ assert.equal(b.respawn,world.sequence+Math.round(1080/STEP));
  world.owner.fill(a.id);world.engine.respawn(b);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
 });

@@ -107,10 +107,11 @@ function travel(r,tx,ty){
   if(!check(tx,ty))return false;
   r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
 }
-function stepPlayer(r,turn=steering()){
+function stepPlayer(r,turn=steering(),dt=STEP){
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
-  r.angle+=turn*STEP*.0038;
-  travel(r,r.fx+Math.cos(r.angle)*.96,r.fy+Math.sin(r.angle)*.96);
+  r.angle+=turn*dt*.0038;
+  const distance=.96*dt/STEP;
+  travel(r,r.fx+Math.cos(r.angle)*distance,r.fy+Math.sin(r.angle)*distance);
 }
 function stepBot(r){
   const {owner,trail,racers,stage,chosen}=state();

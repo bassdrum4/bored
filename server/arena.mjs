@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-export const W=96,H=64,SIZE=W*H,STEP=72,MAX=16,TARGET=12,NET_MS=100;
+export const W=96,H=64,SIZE=W*H,STEP=36,MAX=16,TARGET=12,NET_MS=50;
 import {createPapioEngine} from './papio-engine.mjs';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export function createWorld(){
@@ -7,7 +7,7 @@ export function createWorld(){
   let sequence=0,racers=[];
   const engine=createPapioEngine(()=>({owner,trail,racers,stage:1,chosen:'bored',running:true}),{die:kill});
   function erase(a){engine.clearLine(a);for(let i=0;i<SIZE;i++)if(owner[i]===a.id)owner[i]=0}
-  function spawn(a){engine.respawn(a);if(!a.active)a.respawn=sequence+15;return a.active}
+  function spawn(a){engine.respawn(a);if(!a.active)a.respawn=sequence+30;return a.active}
   function add(id,bot,name,mood='bored'){
     const a={...engine.racer(id,0,0,0,bot),id,bot,name,mood,active:false,kills:0,input:0,respawn:0};
     actors.set(id,a);racers.push(a);spawn(a);return a;
@@ -22,13 +22,13 @@ export function createWorld(){
   function kill(a,reason,killer){
     if(!a?.active)return;
     if(killer&&killer!==a)killer.kills=Math.min(255,killer.kills+1);
-    erase(a);a.active=false;a.respawn=sequence+(a.bot?15:20);
+    erase(a);a.active=false;a.respawn=sequence+(a.bot?30:40);
   }
   function step(){
     sequence++;
     // Same tick order as solo: humans move first, then the original bot AI.
-    for(const a of racers)if(a.active&&!a.bot)engine.stepPlayer(a,a.input);
-    for(const a of racers)if(a.active&&a.bot)engine.stepBot(a);
+    for(const a of racers)if(a.active&&!a.bot)engine.stepPlayer(a,a.input,STEP);
+    if(sequence%2===0)for(const a of racers)if(a.active&&a.bot)engine.stepBot(a);
     const counts=new Uint16Array(MAX+1);for(const id of owner)counts[id]++;
     const winner=racers.find(a=>a.active&&counts[a.id]===engine.area);
     if(winner){owner.fill(0);trail.clear();for(const a of racers){a.active=false;engine.clearLine(a)}for(const a of racers)spawn(a);return winner.name}
@@ -63,9 +63,9 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     world.bots();broadcast('roster',roster());
   }
   function tick(){const now=Date.now();for(const [token,s] of sessions){if(now-s.last>35000){s.res.end();drop(token)}else if(now-s.inputAt>12000){const a=world.actors.get(s.id);if(a)a.input=0}}
-    if(!sessions.size)return;const winner=world.step();if(winner)broadcast('winner',JSON.stringify(winner));
+    if(!sessions.size)return;const winner=world.step();for(const s of sessions.values()){s.appliedSeq=s.seq;s.appliedTurn=world.actors.get(s.id)?.input??0;}if(winner)broadcast('winner',JSON.stringify(winner));
   }
-  function publish(){if(!sessions.size)return;const frame=world.packet(previous,previousPaths);previous=frame.packed;previousPaths=frame.paths;broadcast('frame',frame.data);
+  function publish(){if(!sessions.size)return;const frame=world.packet(previous,previousPaths);previous=frame.packed;previousPaths=frame.paths;for(const s of sessions.values()){if(s.appliedSeq!==s.acked||s.appliedTurn!==s.ackedTurn){s.acked=s.appliedSeq;s.ackedTurn=s.appliedTurn;send(s,'ack',JSON.stringify({seq:s.appliedSeq,turn:s.appliedTurn}));}send(s,'frame',frame.data);}
   }
   async function handle(req,res){
     const origin=req.headers.origin;if(!origins.has(origin)){reply(res,403,{error:'Forbidden'},origin);return}
@@ -73,9 +73,13 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     let m;try{m=JSON.parse(await readBody(req))}catch{reply(res,400,{error:'Bad request'},origin);return}
     if(req.url==='/arena/input'){
       const s=sessions.get(m?.session);if(!s){reply(res,404,{error:'Session ended'},origin);return}
-      const now=Date.now();if(now-s.inputAt<45){reply(res,429,{error:'Too fast'},origin);return}
-      s.last=s.inputAt=now;const a=world.actors.get(s.id);if(a&&[-1,0,1].includes(m.turn))a.input=m.turn;
-      if(m.leave===true){s.res.end();drop(m.session)}reply(res,200,{ok:true},origin);return;
+      const now=Date.now();if(m.leave===true){s.res.end();drop(m.session);reply(res,200,{ok:true},origin);return}
+      const sequenced=Number.isSafeInteger(m.seq)&&m.seq>=0;
+      if(sequenced&&m.seq<=s.seq){reply(res,200,{ok:true,seq:s.seq},origin);return}
+      if(![-1,0,1].includes(m.turn)){reply(res,400,{error:'Invalid turn'},origin);return}
+      if(now-s.inputAt<20){reply(res,429,{error:'Too fast'},origin);return}
+      s.last=s.inputAt=now;if(sequenced)s.seq=m.seq;const a=world.actors.get(s.id);if(a)a.input=m.turn;
+      reply(res,200,{ok:true,seq:s.seq},origin);return;
     }
     if(req.url!=='/arena/join'){reply(res,404,{error:'Not found'},origin);return}
     if(m?.v!==2){reply(res,409,{error:'Reload Bored to update the arena'},origin);return}
@@ -89,9 +93,9 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     if(id>MAX){const bot=[...world.actors.values()].find(a=>a.bot);if(!bot){reply(res,503,{error:'Arena full'},origin);return}id=bot.id;world.remove(id)}
     const token=randomBytes(24).toString('base64url');
     world.add(id,false,profile?.handle||'Guest '+id,moods.has(m?.mood)?m.mood:'bored');world.bots();
-    const s={id,res,last:Date.now(),inputAt:0,account:profile?.id||null};sessions.set(token,s);onCount();
+    const s={id,res,last:Date.now(),inputAt:0,seq:-1,acked:-1,appliedSeq:-1,appliedTurn:0,ackedTurn:0,account:profile?.id||null};sessions.set(token,s);onCount();
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','access-control-allow-origin':origin,'vary':'Origin','x-accel-buffering':'no'});
-    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,version:2}));
+    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,tick:STEP,sequences:true,version:2}));
     broadcast('roster',roster());send(s,'frame',world.packet().data);
     // Existing clients receive changes relative to their last broadcast; a new
     // client has a full map and can also apply that delta idempotently.

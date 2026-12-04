@@ -6,8 +6,15 @@ leave.id='leave-arena';leave.textContent='Leave arena';leave.type='button';leave
 document.body.append(leave);
 const cover=$('#over'),retry=$('#again');
 $('#faces').hidden=true;$('#public-arena').hidden=true;$('#stage').textContent='Public arena';
-let endpoint='',session='',active=false,closed=false,ctl=null,epoch=0,netMs=100,lastFrame=0,desired=0,sent=null,sending=false,retryMs=200,timer=0,raf=0,notice='',noticeUntil=0,lastHud=0;
+let endpoint='',session='',active=false,closed=false,ctl=null,epoch=0,netMs=100,lastFrame=0,desired=0,sent=null,sending=0,retryMs=25,timer=0,raf=0,notice='',noticeUntil=0,lastHud=0;
 const roster=new Map();
+let sequences=false,inputSeq=0,confirmedSeq=-1,ackSeq=-1,ackTurn=0,lastLaunch=-Infinity,rtt=80,retryTimer=0,inputHistory=[],lastPrediction=0;
+const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function steerPose(p,turn,dt){p.angle=wrapAngle(p.angle+turn*dt*.0038);const distance=.96*dt/72, x=p.x+Math.cos(p.angle)*distance,y=p.y+Math.sin(p.angle)*distance;const dx=x-arena.x,dy=y-arena.y;if(dx*dx+dy*dy<(arena.r-.55)**2){p.x=x;p.y=y;}return p;}
+function project(r,now){const p={x:r.fx,y:r.fy,angle:r.angle};const lead=Math.min(140,rtt/2+netMs/2),start=lastFrame-lead,end=Math.min(now,lastFrame+140);let turn=sequences?ackTurn:desired;if(!sequences)for(let i=inputHistory.length-1;i>=0;i--){if(inputHistory[i].at<=start){turn=inputHistory[i].turn;break;}}
+  let cursor=start;for(const input of inputHistory){if(sequences&&input.seq!==undefined&&input.seq<=ackSeq)continue;if(input.at>end||(!sequences&&input.at<=start))continue;const at=Math.max(cursor,input.at);while(cursor<at){const dt=Math.min(16,at-cursor);steerPose(p,turn,dt);cursor+=dt;}turn=input.turn;}while(cursor<end){const dt=Math.min(16,end-cursor);steerPose(p,turn,dt);cursor+=dt;}return p;}
+function predict(now){const r=racers.find(r=>r.id===arenaSelf&&r.active);if(!active||!r){arenaPrediction=null;lastPrediction=0;return;}if(now-lastFrame>250){lastPrediction=now;return;}const target=project(r,now);if(!arenaPrediction||Math.hypot(target.x-arenaPrediction.x,target.y-arenaPrediction.y)>4){arenaPrediction=target;}else{const dt=Math.min(40,Math.max(0,now-lastPrediction));steerPose(arenaPrediction,desired,dt);const blend=1-Math.exp(-dt/85);arenaPrediction.x+=(target.x-arenaPrediction.x)*blend;arenaPrediction.y+=(target.y-arenaPrediction.y)*blend;arenaPrediction.angle=wrapAngle(arenaPrediction.angle+wrapAngle(target.angle-arenaPrediction.angle)*blend);}lastPrediction=now;}
+function scheduleInput(delay=0){clearTimeout(retryTimer);retryTimer=setTimeout(()=>void sendInput(),delay);}
 function overlay(title,detail,canRetry=false){$('#over-title').textContent=title;$('#over-detail').textContent=detail;retry.textContent='Try again';retry.hidden=!canRetry;cover.hidden=false}
 function auth(){try{return parent.parent.__boredArenaToken?.()||null}catch{return null}}
 const body=value=>({method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},body:JSON.stringify(value),cache:'no-store'});
@@ -66,34 +73,36 @@ function receiveFrame(data){
   const self=racers.find(r=>r.id===arenaSelf);
   const wasActive=!!self?.active;
   for(const r of racers)if(!seen.has(r.id)){r.active=false;r.line=[];r.inkPoints=[]}
-  if(wasActive&&self&&!self.active){notice='Your land was taken — respawning…';noticeUntil=performance.now()+4000;lastHud=0}
+  if(wasActive&&self&&!self.active){arenaPrediction=null;lastPrediction=0;notice='Your land was taken — respawning…';noticeUntil=performance.now()+4000;lastHud=0}
   if(changedIds.size)rebuildLand(changedIds);
   lastFrame=performance.now();const first=!active;active=true;cover.hidden=true;hud();
   if(first)void sendInput();
 }
 function event(kind,data){
-  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==2)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;sent=null}
+  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==2)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;sequences=!!x.sequences;sent=null}
+  else if(kind==='ack'){const x=JSON.parse(data);if(x.seq>=ackSeq){ackSeq=x.seq;ackTurn=x.turn;}}
   else if(kind==='roster')receiveRoster(data);
   else if(kind==='frame')receiveFrame(data);
   else if(kind==='winner'){notice=JSON.parse(data)+' conquered the arena!';noticeUntil=performance.now()+5000}
 }
 async function sendInput(heartbeat=false){
-  if(!active||!session||sending||(!heartbeat&&desired===sent))return;
-  const token=session,value=desired;sending=true;
-  try{const response=await fetch(endpoint+'/arena/input',{...body({session:token,turn:value}),signal:AbortSignal.timeout(5000)});
-    if(response.ok&&token===session){sent=value;retryMs=200}
-    else if(response.status===404&&token===session)ctl?.abort();
-    // 429 means "not more than 45ms apart": the turn was fine to send, so try
-    // again right away. Doubling the delay here is what made steering stick.
-    else if(response.status===429&&token===session)retryMs=20;
-    else retryMs=Math.min(2000,retryMs*2);
-  }catch{retryMs=Math.min(2000,retryMs*2)}
-  finally{sending=false;if(active&&token===session&&desired!==sent)setTimeout(()=>sendInput(),retryMs)}
+  if(!active||!session||sending>=(sequences?3:1)||(!heartbeat&&desired===sent))return;
+  const now=performance.now(),gap=sequences?24:48;
+  if(now-lastLaunch<gap){scheduleInput(gap-(now-lastLaunch));return;}
+  const token=session,value=desired,seq=++inputSeq;lastLaunch=now;sending++;sent=value;for(let i=inputHistory.length-1;i>=0;i--){if(inputHistory[i].turn===value){inputHistory[i].seq=seq;break;}}
+  let failed=false;
+  try{const response=await fetch(endpoint+'/arena/input',{...body({session:token,turn:value,seq}),signal:AbortSignal.timeout(1500)});
+    if(token!==session)return;
+    if(response.ok){rtt=rtt*.8+Math.min(500,performance.now()-now)*.2;confirmedSeq=Math.max(confirmedSeq,seq);retryMs=25}
+    else if(response.status===404)ctl?.abort();
+    else{failed=true;retryMs=response.status===429?25:Math.min(400,retryMs*2);}
+  }catch{failed=true;retryMs=Math.min(400,retryMs*2)}
+  finally{if(token===session){sending--;if(failed&&seq===inputSeq&&confirmedSeq<seq)sent=null;if(active&&desired!==sent)scheduleInput(failed?retryMs:0);}}
 }
-function input(){desired=steering();void sendInput()}
+function input(){const value=steering();if(value===desired)return;desired=value;const now=performance.now();inputHistory.push({at:now,turn:value});while(inputHistory.length>1&&inputHistory[1].at<now-500)inputHistory.shift();void sendInput()}
 async function connect(){
   const mine=++epoch;ctl?.abort();ctl=new AbortController();const current=ctl;
-  session='';active=false;arenaSelf=0;owner=new Int8Array(PAPER);racers=[];roster.clear();rebuildLand();rebuildAvatars();hudHTML='';sent=null;retryMs=200;
+  session='';active=false;clearTimeout(retryTimer);sending=0;inputSeq=0;confirmedSeq=ackSeq=-1;ackTurn=0;lastLaunch=-Infinity;inputHistory=[{at:performance.now(),turn:desired}];arenaPrediction=null;lastPrediction=0;arenaSelf=0;owner=new Int8Array(PAPER);racers=[];roster.clear();rebuildLand();rebuildAvatars();hudHTML='';sent=null;retryMs=25;
   overlay('Joining arena…','Connecting to Bored’s game server.');
   const timeout=setTimeout(()=>current.abort(),80000);
   try{
@@ -128,7 +137,7 @@ addEventListener('keyup',e=>{held.delete(key(e));input()});addEventListener('blu
 canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture?.(e.pointerId);touches.set(e.pointerId,e.clientX<canvas.getBoundingClientRect().width/2?-1:1);input()});
 for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{touches.delete(e.pointerId);input()});
 if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';
-function render(now){if(closed)return;raf=requestAnimationFrame(render);draw(Math.max(0,Math.min(1,(now-lastFrame)/netMs)))}
+function render(now){if(closed)return;raf=requestAnimationFrame(render);predict(now);draw(Math.max(0,Math.min(1,(now-lastFrame)/netMs)))}
 raf=requestAnimationFrame(render);
 timer=setInterval(()=>{void sendInput(true);if(active&&performance.now()-lastFrame>12000)ctl?.abort()},8000);
 import(new URL('hub/presence-endpoint.js',BO_URL).href).then(m=>{endpoint=m.PRESENCE_ORIGIN;return connect()}).catch(()=>overlay('Arena unavailable','Could not load connection settings.'));

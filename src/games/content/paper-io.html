@@ -202,10 +202,11 @@ function travel(r,tx,ty){
   if(!check(tx,ty))return false;
   r.fx=tx;r.fy=ty;if(r.line.length)r.inkPoints.push([tx,ty]);return true;
 }
-function stepPlayer(r,turn=steering()){
+function stepPlayer(r,turn=steering(),dt=STEP){
   r.px=r.fx;r.py=r.fy;r.prevAngle=r.angle;
-  r.angle+=turn*STEP*.0038;
-  travel(r,r.fx+Math.cos(r.angle)*.96,r.fy+Math.sin(r.angle)*.96);
+  r.angle+=turn*dt*.0038;
+  const distance=.96*dt/STEP;
+  travel(r,r.fx+Math.cos(r.angle)*distance,r.fy+Math.sin(r.angle)*distance);
 }
 function stepBot(r){
   const {owner,trail,racers,stage,chosen}=state();
@@ -370,9 +371,11 @@ function rebuildLand(changedIds=null){
     landPaths.set(id,path);
   }
 }
-const headAt=(r,t)=>({x:(r.px+(r.fx-r.px)*t)*CELL,y:(r.py+(r.fy-r.py)*t)*CELL});
+let arenaPrediction=null;
+const headAt=(r,t)=>arenaMode&&r.id===arenaSelf&&arenaPrediction?{x:arenaPrediction.x*CELL,y:arenaPrediction.y*CELL}:({x:(r.px+(r.fx-r.px)*t)*CELL,y:(r.py+(r.fy-r.py)*t)*CELL});
 // Use the same interpolation clock for position and heading, taking the short arc.
 function headingAt(r,t){
+  if(arenaMode&&r.id===arenaSelf&&arenaPrediction)return arenaPrediction.angle;
   const delta=r.angle-r.prevAngle;
   return r.prevAngle+Math.atan2(Math.sin(delta),Math.cos(delta))*t;
 }
@@ -401,11 +404,12 @@ function draw(t){
   const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=Math.max(1,rect.height),dpr=Math.min(2,window.devicePixelRatio||1);
   const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
   if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
-  // Paper.io 2 keeps the whole arena in view, so the camera stays on the disc
-  // instead of following the racer: the round wall and every opponent are
-  // always on screen, and a respawn never yanks the board around.
-  const zoom=Math.max(.4,Math.min(2.6,Math.min(w-26,h-26)/(2*arena.r*CELL)));
-  camera.x=arena.x*CELL;camera.y=arena.y*CELL;
+  const fit=Math.max(.4,Math.min(2.6,Math.min(w-26,h-26)/(2*arena.r*CELL)));
+  const zoom=arenaMode?fit:fit*1.45;
+  const me=racers[0],cx=arena.x*CELL,cy=arena.y*CELL;
+  const hx=arenaMode||!me?.active?cx:headAt(me,t).x,hy=arenaMode||!me?.active?cy:headAt(me,t).y;
+  const mx=Math.max(0,arena.r*CELL-w/(2*zoom)+CELL),my=Math.max(0,arena.r*CELL-h/(2*zoom)+CELL);
+  camera.x=cx+Math.max(-mx,Math.min(mx,(hx-cx)*.65));camera.y=cy+Math.max(-my,Math.min(my,(hy-cy)*.65));
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,bw,bh);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
@@ -428,7 +432,7 @@ function draw(t){
     ctx.beginPath();const first=r.inkPoints[0];ctx.moveTo(first[0]*CELL,first[1]*CELL);
     // A network frame can contain multiple future points. Do not draw past
     // the interpolated head and then double back toward it.
-    const end=visibleTrailEnd(r,t);
+    const end=visibleTrailEnd(r,arenaMode&&r.id===arenaSelf&&arenaPrediction?1:t);
     for(let i=1;i<=end;i++)ctx.lineTo(r.inkPoints[i][0]*CELL,r.inkPoints[i][1]*CELL);
     ctx.lineTo(head.x,head.y);ctx.strokeStyle=INK[r.id];ctx.lineWidth=CELL*.72;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
   }
