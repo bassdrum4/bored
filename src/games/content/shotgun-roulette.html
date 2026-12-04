@@ -5393,12 +5393,17 @@ function sceneGate() {
   const FAR = [[70, 58, 16], [408, 44, 12], [392, 182, 9], [92, 176, 11], [150, 26, 7]].map(([x, y, s]) => ({ x, y, s, k: Array.from({ length: 5 }, () => 0.6 + rnd() * 0.5), p: rnd() * 6 }));
   // Tendrils: from off-screen toward the gate, tips stopping well short of it.
   const TEND = [
-    [[-20, 262], [70, 250], [80, 180], [140, 166]],
-    [[500, 196], [430, 110], [410, 170], [344, 132]],
-    [[470, -20], [430, 50], [380, 10], [342, 30]],
-    [[-20, 0], [60, 90], [90, 20], [140, 62]],
+    [[-20, 262], [50, 250], [60, 200], [104, 186]],
+    [[500, 200], [450, 120], [430, 180], [376, 150]],
+    [[490, -20], [460, 50], [410, 10], [382, 24]],
+    [[-20, 0], [40, 90], [70, 20], [100, 56]],
   ];
-  const CREAM = "#d8ccaa";
+  const CREAM = "#d8ccaa", GATE_SCALE = 1.25, FLIP_AT = 4.4;
+  // Offscreen 1x layers: the gate (redrawn each frame for the pebbles) and the words.
+  const gateCv = document.createElement("canvas"); gateCv.width = gateCv.height = 200;
+  const g = gateCv.getContext("2d");
+  const wordCv = document.createElement("canvas"); wordCv.width = 120; wordCv.height = 24;
+  text(wordCv.getContext("2d"), "YOU STAY.", 60, 17, { size: 14, color: CREAM, align: "center" });
   function farRock(c, f, y) {
     const pts = [[f.x - f.s, y], [f.x + f.s, y]];
     f.k.forEach((m, i) => pts.push([f.x + f.s - (i + 1) * f.s * 2 / 6, y - f.s * 0.9 * m]));
@@ -5408,8 +5413,8 @@ function sceneGate() {
   // The gate drawn upright with its base at y = 0 and the broken rock below; the caller flips it.
   function gate(c) {
     // The rock chunk torn out with it: a flat ground face, jagged under.
-    poly(c, [[-88, 0], [112, 0], [108, 6], [96, 9], [82, 10], [64, 16], [50, 28], [28, 30], [14, 42], [-6, 36], [-22, 44], [-40, 30], [-62, 24], [-76, 12]], "#24110f");
-    poly(c, [[-88, 0], [112, 0], [106, 5], [-84, 5]], "#3a1a17");
+    poly(c, [[-88, 0], [88, 0], [82, 10], [64, 16], [50, 28], [28, 30], [14, 42], [-6, 36], [-22, 44], [-40, 30], [-62, 24], [-76, 12]], "#24110f");
+    poly(c, [[-88, 0], [88, 0], [84, 5], [-84, 5]], "#3a1a17");
     poly(c, [[-30, 14], [-10, 22], [6, 18], [-4, 28], [-18, 26]], "#140b0b");
     c.fillStyle = "#140b0b"; c.strokeStyle = "#140b0b";
     // Pillars with caps and plinths.
@@ -5431,18 +5436,6 @@ function sceneGate() {
     for (let k = -3; k <= 3; k += 2) { c.lineWidth = 1.5; c.beginPath(); c.arc(k * 11 + 5.5, -32, 4, 0, Math.PI * 2); c.stroke(); }
   }
   // You: a small dark figure, upright in the gate's frame (so upside down on screen), standing on the rock face.
-  // Feet on the rock at y = 0, head away from it: about 15 px, legs apart, arms a little out from the body.
-  function you(c, x) {
-    blob(c, x, -8, 14, "#8f8a60", 0.35);
-    c.fillStyle = "#070505";
-    c.fillRect(x - 3, -6, 2, 6); c.fillRect(x + 1, -6, 2, 6);               // legs, a gap between
-    c.fillRect(x - 4, -1, 3, 1); c.fillRect(x + 1, -1, 3, 1);               // feet on the rock
-    c.fillRect(x - 3, -11, 6, 6);                                            // body
-    poly(c, [[x - 3, -11], [x - 4, -11], [x - 6, -6], [x - 5, -6]], "#070505"); // arms
-    poly(c, [[x + 3, -11], [x + 4, -11], [x + 6, -6], [x + 5, -6]], "#070505");
-    c.fillRect(x - 1, -12, 2, 1);                                            // neck
-    c.beginPath(); c.arc(x, -14, 2.4, 0, Math.PI * 2); c.fill();             // head
-  }
   // Pebbles shaken loose, falling "up" off the rock (away from the gate) and fading out.
   const PEBBLES = [[-52, 26, 0], [22, 32, 1.3], [64, 18, 2.6], [-14, 42, 3.7]];
   function pebbles(c, m) {
@@ -5470,14 +5463,20 @@ function sceneGate() {
       const sway = Math.sin(m * 0.5 + i * 1.7) * 6;
       curlTendril(c, [P[0], [P[1][0] + sway, P[1][1] - sway], [P[2][0] - sway, P[2][1] + sway * 0.6], P[3]], creep, 18 - i * 2);
     });
-    // The gate, hanging upside down, a slow bob and a slower tilt.
-    blob(c, 240, 110, 130, "#8f8a60", 0.3);
-    c.save(); c.translate(240, 72 + Math.sin(m * 0.6) * 1.5); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(1, -1);
-    gate(c); you(c, 100); if (!STILL) pebbles(c, m);
-    c.restore();
-    // YOU STAY., pale cream, fading in.
+    // The gate, hanging upside down, drawn at 1x then scaled up nearest-neighbour; a slow bob and a slower tilt.
+    blob(c, 240, 99, 165, "#8f8a60", 0.3);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 200, 200);
+    g.translate(100, 90); g.scale(1, -1); gate(g); if (!STILL) pebbles(g, m);
+    c.save(); c.imageSmoothingEnabled = false;
+    c.translate(240, Math.round(99 + Math.sin(m * 0.6) * 1.5)); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(GATE_SCALE, GATE_SCALE);
+    c.drawImage(gateCv, -100, -118); c.restore();
+    // YOU STAY.: fades in, holds, then turns over slowly and stays upside down.
     const a = clamp01((t - 1.5) / 0.9);
-    if (a > 0) { c.save(); c.globalAlpha = a; text(c, "YOU STAY.", 240, 214, { size: 14, color: CREAM, align: "center" }); c.restore(); }
+    if (a > 0) {
+      const turn = STILL ? (t >= FLIP_AT ? 1 : 0) : ease((t - FLIP_AT) / 1.5);
+      c.save(); c.globalAlpha = a; c.imageSmoothingEnabled = false;
+      c.translate(240, 231); c.rotate(turn * Math.PI); c.drawImage(wordCv, -60, -12); c.restore();
+    }
   };
   sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < 1.6 ? "skip" : true); };
   return sc;
