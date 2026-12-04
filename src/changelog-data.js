@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1357,
-  "newest": "2026-12-03",
+  "count": 1358,
+  "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0924ff52","date":"2026-12-04","author":"Daniel Lowe","subject":"Rename Candy Kart Mayhem to Kart Clash and isolate Together navigation"},
   {"sha":"694c9623","date":"2026-12-03","author":"bassdrum4","subject":"Expand Ink Claim arena to over four times the playable area"},
   {"sha":"32a6392d","date":"2026-12-03","author":"Daniel Lowe","subject":"Fix charging for Candy Kart lobbed weapons","pr":499},
   {"sha":"05ea6c45","date":"2026-12-03","author":"bassdrum4","subject":"Eliminate Ink Claim wall snags with continuous wall following"},
