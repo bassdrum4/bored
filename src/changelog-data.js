@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1366,
+  "count": 1369,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"a9bc8abd","date":"2026-12-04","author":"Codebuff","subject":"Read the hub's daily seed before the first map"},
+  {"sha":"b65a9924","date":"2026-12-04","author":"Codebuff","subject":"Add Territory, a pixel-map conquest game"},
+  {"sha":"433abec5","date":"2026-12-04","author":"Codebuff","subject":"Ink Claim: draw the land as ink, not as cell edges"},
   {"sha":"bd53f2b5","date":"2026-12-04","author":"Codebuff","subject":"Dress blocked players' names like every other Bored Together name"},
   {"sha":"fe5f50fb","date":"2026-12-04","author":"Codebuff","subject":"Use a migration stamp that does not collide with the badge migration"},
   {"sha":"fd056871","date":"2026-12-04","author":"Codebuff","subject":"Keep game progress on the account, not just this browser"},

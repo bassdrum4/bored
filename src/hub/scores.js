@@ -130,6 +130,9 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  // Tiles taken, not share held: a won run always ends at the same share, so
+  // the land you actually captured is what separates two good games.
+  highScore("territory", "Territory", "tiles", { metric: "taken", when: snapshot => snapshot.finished === true }),
   // The board ranks completion, not a trick run: every goal is worth 1-10,
   // every trick 1-10 the first time it is landed, and every easter egg 20. The
   // total only grows, so a run that is still going is already worth keeping
