@@ -2596,7 +2596,8 @@ function wantList(give) {
 }
 const monLine = (num, label) => { const s_ = el("span", "who"); s_.append(label ? label + " " : "", mini(num, "normal", !CS.owned.includes(num)), colName(num)); return s_; };
 // A player's handle drawn with the badges and name effect they wear everywhere else.
-const badgeName = (text, cls = "") => { const s_ = el("span", cls); if (window.__boredBadge) window.__boredBadge(s_, String(text || ""), 0); else s_.textContent = String(text || ""); return s_; };
+// The hub's badge painter only styles a name; it never writes it, so the text goes in first (as in Shotgun and Magma).
+const badgeName = (text, cls = "") => { const s_ = el("span", cls, String(text || "")); if (window.__boredBadge) window.__boredBadge(s_, String(text || ""), 0); return s_; };
 const tradeLabel = (o) => { const s_ = el("span"); s_.append(o.mine ? "You" : badgeName(o.handle), ": " + colName(o.give) + " → " + colName(o.want)); return s_; };
 function tradesView(box) {
   const items = tradeItems(), fees = G.trades.rules.fees;

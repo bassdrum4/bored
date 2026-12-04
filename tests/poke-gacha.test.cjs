@@ -2134,6 +2134,8 @@ test('the moved Collector shows current dust rates and a dismissible notice unti
     window.__testDay = '2026-12-01T17:00:00Z';
     window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [window.__testDay])); } };
     localStorage.removeItem('bored.poke-center.dust-note');
+    // A returning guest: the one-time "claim your score" prompt (src/main.js offerClaim) would cover the notice.
+    localStorage.setItem('bored.claimPromptSeen', 'true');
     const pref = JSON.parse(localStorage.getItem('bored.poke-gacha.ui') || '{}'); delete pref.dustNote;
     localStorage.setItem('bored.poke-gacha.ui', JSON.stringify(pref));
   });
