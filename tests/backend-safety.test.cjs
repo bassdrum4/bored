@@ -305,7 +305,9 @@ test('a network error leaves the score in storage and schedules a retry', async 
     });
   await h.api.syncScores();
   assert.equal(h.local.get('snake.bestScore'),42);
-  assert.equal(h.local.get('bored.submitted.alpha'),undefined);
+  // The Thornfjord score-version migration may initialize an empty submission map.
+  // A failed request must never mark this particular score as accepted.
+  assert.equal(h.local.get('bored.submitted.alpha')?.snake,undefined);
   assert.equal(h.notices.at(-1).status,'retry');
   assert.ok([...h.timers.values()].some(t=>t.ms===5000));
   fail=false;
