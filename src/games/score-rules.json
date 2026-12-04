@@ -307,6 +307,11 @@
     "better": "high",
     "max_value": 1000
   },
+  "territory": {
+    "label": "Land captured in one run",
+    "better": "high",
+    "max_value": 20000
+  },
   "tetris": {
     "label": "Score",
     "better": "high",

@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Territory</title>
+<style>
+  :root {
+    --bg: #f5f2ea;
+    --panel: #fffdf7;
+    --hair: #d8d2c4;
+    --ink: #191713;
+    --muted: #6b6558;
+    --water: #d9d3c4;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans);
+    display: flex; justify-content: center; min-height: 100vh; user-select: none;
+  }
+  main { width: min(560px, 100%); min-height: 100vh; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding-bottom: 8px; border-bottom: 1px solid var(--hair);
+    font: 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  }
+  h1 { font: inherit; font-weight: 600; color: var(--ink); }
+  #hud { text-align: right; }
+  .stage { display: grid; place-items: start center; }
+  canvas {
+    width: 100%; aspect-ratio: 3 / 2; display: block; background: var(--water);
+    border: 1px solid var(--hair); image-rendering: pixelated;
+    touch-action: manipulation; cursor: crosshair;
+  }
+  footer {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font: 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  input[type=range] { width: 128px; accent-color: var(--ink); margin: 0; }
+  output { color: var(--ink); min-width: 32px; }
+  button {
+    margin-left: auto; font: 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+    border: 1px solid var(--ink); border-radius: 3px; background: none; color: inherit;
+    padding: 8px 12px; cursor: pointer;
+  }
+  button:hover { background: var(--panel); }
+  #note { min-height: 18px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Territory</h1>
+    <p id="hud">land 0% &middot; troops 0 &middot; taken 0</p>
+  </header>
+  <div class="stage"><canvas id="map" width="576" height="384" aria-label="Territory map"></canvas></div>
+  <footer>
+    <label for="attack">send</label>
+    <input id="attack" type="range" min="10" max="100" step="5" value="30">
+    <output id="amount" for="attack">30%</output>
+    <button id="again" type="button">New map</button>
+  </footer>
+  <p id="note">Tap land that touches yours. Taking it costs troops; holding it earns them.</p>
+</main>
+<script>
+/* Territory: a pixel map, six nations, one border at a time. Your troops are
+   both your army and your savings, so every attack spends the growth it would
+   have earned. The hub reads window.__boredSnapshot for the board. */
+
+const COLS = 96, ROWS = 64, CELLS = COLS * ROWS;
+const WATER = -2, EMPTY = -1, PLAYER = 0, RIVALS = 5;
+const TICK = 100;
+const VICTORY = 0.55;       // share of the land that ends a run in your favour
+const NEUTRAL_COST = 1;     // troops per empty tile
+const INCOME = 0.03;        // troops per held tile per tick
+const INTEREST = 0.005;     // troops earned per held troop per tick
+const CAP = 70;             // troops per held tile you can store
+
+const FACTION_HEX = [0x2f6b4f, 0x8a5a3b, 0x5b6b8a, 0x8a7f4b, 0x7a4a5e, 0x46707a];
+
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const note = document.getElementById('note');
+const slider = document.getElementById('attack');
+const amount = document.getElementById('amount');
+const again = document.getElementById('again');
+
+// The map is drawn tiny and scaled up, the way the real thing looks: one pixel
+// per tile, no smoothing.
+const mini = document.createElement('canvas');
+mini.width = COLS;
+mini.height = ROWS;
+const miniCtx = mini.getContext('2d');
+const image = miniCtx.createImageData(COLS, ROWS);
+const pixels = new Uint32Array(image.data.buffer);
+
+function pack(hex) {
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+  return (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+}
+function darker(hex, k) {
+  const r = Math.round(((hex >> 16) & 255) * k);
+  const g = Math.round(((hex >> 8) & 255) * k);
+  const b = Math.round((hex & 255) * k);
+  return r << 16 | g << 8 | b;
+}
+const FACTION_FILL = FACTION_HEX.map(pack);
+const FACTION_EDGE = FACTION_HEX.map(hex => pack(darker(hex, 0.68)));
+const WATER_FILL = pack(0xd9d3c4), WATER_EDGE = pack(0xbdb5a2);
+const EMPTY_FILL = pack(0xf3eee1), EMPTY_EDGE = pack(0xd6cfbd);
+
+/* ── state ───────────────────────────────────────────────────────────────── */
+
+const owner = new Int8Array(CELLS);
+let factions = [];
+let landTotal = 0;
+let taken = 0;          // tiles this player has captured, the board's number
+let running = false;
+let over = false;
+let timer = 0;
+let dirty = true;
+let percent = 0.3;
+let rand = Math.random;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const store = {
+  read(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  write(key, value) { try { localStorage.setItem(key, value); } catch {} }
+};
+
+/* ── the map ─────────────────────────────────────────────────────────────── */
+
+// A handful of sine harmonics plus a circular falloff: continents with inlets,
+// never a rectangle of land. The top 72% of the field becomes land.
+function generateMap() {
+  const field = new Float32Array(CELLS);
+  const waves = [];
+  const harmonics = 3 + Math.floor(rand() * 3);
+  for (let i = 0; i < harmonics; i++) {
+    waves.push({
+      fx: 1 + Math.floor(rand() * 5),
+      fy: 1 + Math.floor(rand() * 5),
+      phase: rand() * Math.PI * 2,
+      weight: 1 / (1 + i * 0.8)
+    });
+  }
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      let v = 0;
+      for (const w of waves) {
+        v += w.weight * Math.sin((x / COLS) * Math.PI * 2 * w.fx + w.phase) *
+          Math.cos((y / ROWS) * Math.PI * 2 * w.fy + w.phase * 0.7);
+      }
+      // A little grit on top of the harmonics: coastlines should not be curves.
+      v += (rand() - 0.5) * 0.22;
+      const dx = (x / (COLS - 1) - 0.5) * 2;
+      const dy = (y / (ROWS - 1) - 0.5) * 2;
+      field[y * COLS + x] = v - (dx * dx + dy * dy) * 2.2;
+    }
+  }
+  const cut = Array.from(field).sort((a, b) => b - a)[Math.floor(CELLS * 0.7)];
+  owner.fill(WATER);
+  landTotal = 0;
+  for (let i = 0; i < CELLS; i++) {
+    if (field[i] >= cut) {
+      owner[i] = EMPTY;
+      landTotal++;
+    }
+  }
+}
+
+function claimBlob(index, id) {
+  const cx = index % COLS, cy = (index - cx) / COLS;
+  for (let y = cy - 2; y <= cy + 2; y++) {
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
+      if (Math.hypot(x - cx, y - cy) > 2) continue;
+      const i = y * COLS + x;
+      if (owner[i] !== EMPTY) continue;
+      owner[i] = id;
+      factions[id].tiles++;
+    }
+  }
+}
+
+// Six starts, each as far from the others as the land allows, so nobody is born
+// on someone else's border.
+function placeNations() {
+  factions = [];
+  for (let id = 0; id <= RIVALS; id++) {
+    factions.push({ id, alive: true, balance: 60, tiles: 0, nextAct: 0 });
+  }
+  const seeds = [];
+  for (let id = 0; id <= RIVALS; id++) {
+    let bestTile = -1, bestGap = -1;
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const i = Math.floor(rand() * CELLS);
+      if (owner[i] !== EMPTY) continue;
+      const x = i % COLS, y = (i - x) / COLS;
+      let nearest = Infinity;
+      for (const s of seeds) {
+        const sx = s % COLS, sy = (s - sx) / COLS;
+        nearest = Math.min(nearest, Math.hypot(x - sx, y - sy));
+      }
+      if (nearest > bestGap) { bestGap = nearest; bestTile = i; }
+    }
+    if (bestTile < 0) continue;
+    seeds.push(bestTile);
+    claimBlob(bestTile, id);
+  }
+}
+
+/* ── borders and combat ──────────────────────────────────────────────────── */
+
+function touches(id, index) {
+  const x = index % COLS, y = (index - x) / COLS;
+  if (x > 0 && owner[index - 1] === id) return true;
+  if (x < COLS - 1 && owner[index + 1] === id) return true;
+  if (y > 0 && owner[index - COLS] === id) return true;
+  if (y < ROWS - 1 && owner[index + COLS] === id) return true;
+  return false;
+}
+
+// An enemy tile costs more the more troops its nation is holding per tile, and
+// every tile you take burns that many of their troops. So a nation that hoards
+// is hard to crack once but soft afterwards, and attacking is how you bleed them.
+function costOf(index) {
+  const o = owner[index];
+  if (o === EMPTY) return NEUTRAL_COST;
+  const g = factions[o];
+  return 2 + g.balance / Math.max(1, g.tiles);
+}
+
+function attack(id, target, fraction) {
+  const f = factions[id];
+  if (!f || !f.alive || !running) return 0;
+  if (target < 0 || target >= CELLS) return 0;
+  const victim = owner[target];
+  if (victim === WATER || victim === id) return 0;
+  if (!touches(id, target)) return 0;
+  const budget = f.balance * fraction;
+  if (budget < NEUTRAL_COST) return 0;
+
+  let force = budget, captured = 0;
+  const seen = new Uint8Array(CELLS);
+  seen[target] = 1;
+  const queue = [target];
+  const own = id;
+  while (queue.length) {
+    const cur = queue.shift();
+    const o = owner[cur];
+    if (o === own || o === WATER) continue;
+    // An attack follows one border: it pushes into empty land or into the
+    // nation you struck, not sideways into whoever is behind them.
+    if (o !== EMPTY && o !== victim) continue;
+    const cost = costOf(cur);
+    if (cost > force) continue;
+    force -= cost;
+    owner[cur] = own;
+    factions[own].tiles++;
+    captured++;
+    if (o !== EMPTY) {
+      const g = factions[o];
+      g.balance = Math.max(0, g.balance - cost);
+      g.tiles = Math.max(0, g.tiles - 1);
+      if (g.tiles === 0) { g.alive = false; g.balance = 0; }
+    }
+    const x = cur % COLS, y = (cur - x) / COLS;
+    if (x > 0 && !seen[cur - 1]) { seen[cur - 1] = 1; queue.push(cur - 1); }
+    if (x < COLS - 1 && !seen[cur + 1]) { seen[cur + 1] = 1; queue.push(cur + 1); }
+    if (y > 0 && !seen[cur - COLS]) { seen[cur - COLS] = 1; queue.push(cur - COLS); }
+    if (y < ROWS - 1 && !seen[cur + COLS]) { seen[cur + COLS] = 1; queue.push(cur + COLS); }
+  }
+  if (captured) {
+    if (id === PLAYER) taken += captured;
+    dirty = true;
+  }
+  f.balance = Math.max(0, f.balance - (budget - force));
+  return captured;
+}
+
+/* ── the rivals ──────────────────────────────────────────────────────────── */
+
+const probe = [-1, -1, -1, -1];
+
+function botAct(f) {
+  const touch = new Int32Array(factions.length);
+  const firstTile = new Int32Array(factions.length).fill(-1);
+  let neutralTile = -1, neutralCount = 0;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const i = y * COLS + x;
+      if (owner[i] !== f.id) continue;
+      probe[0] = x > 0 ? i - 1 : -1;
+      probe[1] = x < COLS - 1 ? i + 1 : -1;
+      probe[2] = y > 0 ? i - COLS : -1;
+      probe[3] = y < ROWS - 1 ? i + COLS : -1;
+      for (let k = 0; k < 4; k++) {
+        const n = probe[k];
+        if (n < 0) continue;
+        const o = owner[n];
+        if (o === EMPTY) {
+          neutralCount++;
+          if (neutralTile < 0 || rand() < 0.05) neutralTile = n;
+        } else if (o >= 0 && o !== f.id) {
+          touch[o]++;
+          if (firstTile[o] < 0) firstTile[o] = n;
+        }
+      }
+    }
+  }
+  // Empty land first while it lasts: it is the cheapest growth on the map.
+  if (neutralTile >= 0 && (neutralCount > 0 && rand() < 0.7)) {
+    attack(f.id, neutralTile, 0.2 + rand() * 0.15);
+    return;
+  }
+  let weakest = -1, weakestBalance = Infinity;
+  for (let id = 0; id < factions.length; id++) {
+    if (!touch[id]) continue;
+    const g = factions[id];
+    if (g.balance < weakestBalance) { weakestBalance = g.balance; weakest = id; }
+  }
+  if (weakest < 0) return;
+  attack(f.id, firstTile[weakest], 0.25 + rand() * 0.2);
+}
+
+/* ── the clock ───────────────────────────────────────────────────────────── */
+
+function share() {
+  return landTotal ? factions[PLAYER].tiles / landTotal : 0;
+}
+
+function step() {
+  if (!running) return;
+  const now = performance.now();
+  for (const f of factions) {
+    if (!f.alive) continue;
+    const cap = f.tiles * CAP + 40;
+    f.balance = Math.min(cap, f.balance + f.tiles * INCOME + f.balance * INTEREST);
+  }
+  for (const f of factions) {
+    if (!f.alive || f.id === PLAYER || now < f.nextAct) continue;
+    f.nextAct = now + 700 + rand() * 1400;
+    botAct(f);
+  }
+  updateHud();
+  dirty = true;
+  if (!factions[PLAYER].alive) return finish('Your last tile is gone.');
+  if (share() >= VICTORY) return finish('You hold ' + Math.round(share() * 100) + '% of the map.');
+}
+
+function updateHud() {
+  const me = factions[PLAYER];
+  if (!me) return;
+  hud.textContent = 'land ' + Math.round(share() * 100) + '% \u00b7 troops ' +
+    Math.round(me.balance) + ' \u00b7 taken ' + taken;
+}
+
+function finish(message) {
+  running = false;
+  over = true;
+  clearInterval(timer);
+  timer = 0;
+  note.textContent = message + ' Land taken: ' + taken + ' tiles.';
+  updateHud();
+  dirty = true;
+}
+
+/* ── drawing ─────────────────────────────────────────────────────────────── */
+
+function render() {
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const i = y * COLS + x;
+      const o = owner[i];
+      let fill, edge;
+      if (o === WATER) { fill = WATER_FILL; edge = WATER_EDGE; }
+      else if (o === EMPTY) { fill = EMPTY_FILL; edge = EMPTY_EDGE; }
+      else { fill = FACTION_FILL[o]; edge = FACTION_EDGE[o]; }
+      const border = x === 0 || x === COLS - 1 || y === 0 || y === ROWS - 1 ||
+        owner[i - 1] !== o || owner[i + 1] !== o ||
+        owner[i - COLS] !== o || owner[i + COLS] !== o;
+      pixels[i] = border ? edge : fill;
+    }
+  }
+  miniCtx.putImageData(image, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(mini, 0, 0, canvas.width, canvas.height);
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  if (!dirty) return;
+  dirty = false;
+  render();
+}
+
+/* ── a run ───────────────────────────────────────────────────────────────── */
+
+function newRun() {
+  // The first map of the day comes from the hub's shared seed so everyone
+  // starts the day on the same world; after that it is a fresh random one.
+  const daily = window.__boredSeed;
+  let seed = null;
+  if (daily && daily.date && store.read('bored.territory.daily') !== daily.date) {
+    seed = Number(daily.seed);
+    store.write('bored.territory.daily', daily.date);
+  }
+  rand = mulberry32(Number.isFinite(seed) ? seed : (Math.random() * 4294967296) >>> 0);
+
+  clearInterval(timer);
+  generateMap();
+  placeNations();
+  taken = 0;
+  over = false;
+  running = true;
+  note.textContent = 'Tap land that touches yours. Taking it costs troops; holding it earns them.';
+  updateHud();
+  dirty = true;
+  timer = setInterval(step, TICK);
+}
+
+/* ── input ───────────────────────────────────────────────────────────────── */
+
+canvas.addEventListener('pointerdown', event => {
+  event.preventDefault();
+  if (!running) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left) / rect.width * COLS);
+  const y = Math.floor((event.clientY - rect.top) / rect.height * ROWS);
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+  const index = y * COLS + x;
+  const gained = attack(PLAYER, index, percent);
+  if (gained) {
+    note.textContent = 'Took ' + gained + (gained === 1 ? ' tile.' : ' tiles.');
+  } else if (owner[index] === WATER) {
+    note.textContent = 'Sea. Troops do not swim.';
+  } else if (owner[index] === PLAYER) {
+    note.textContent = 'That is already yours.';
+  } else if (!touches(PLAYER, index)) {
+    note.textContent = 'Only land touching your border.';
+  } else {
+    note.textContent = 'Not enough troops for that border. Let them grow.';
+  }
+  updateHud();
+  dirty = true;
+});
+
+slider.addEventListener('input', () => {
+  percent = Number(slider.value) / 100;
+  amount.textContent = slider.value + '%';
+});
+
+again.addEventListener('click', newRun);
+
+/* ── hooks ───────────────────────────────────────────────────────────────── */
+
+// Integer metrics, the current state, never null.
+window.__boredSnapshot = () => ({
+  slug: 'territory',
+  taken: Math.round(taken),
+  land: Math.round(share() * 100),
+  finished: over === true
+});
+
+newRun();
+frame();
+</script>
+</body>
+</html>
