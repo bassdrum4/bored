@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1354,
+  "count": 1355,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"05ea6c45","date":"2026-12-03","author":"bassdrum4","subject":"Eliminate Ink Claim wall snags with continuous wall following"},
   {"sha":"3ee8ddf4","date":"2026-12-03","author":"bassdrum4","subject":"Restart Ink Claim arena after player death and slide along walls"},
   {"sha":"d7027da1","date":"2026-12-03","author":"Claude","subject":"Restyle Candy Kart as a bright cartoon arena"},
   {"sha":"b7aaa0e6","date":"2026-12-03","author":"bassdrum4","subject":"Give Ink Claim bots one life per round"},
