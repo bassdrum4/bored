@@ -792,7 +792,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       blocked.append(node('summary', 'Blocked players (' + data.blocks.length + ')'));
       for (const person of data.blocks) {
         const row = node('div', undefined, 'bt-person');
-        row.append(node('strong', person.handle), button('Unblock', async () => {
+        const blockedName = node('strong', person.handle);
+        addMedal(blockedName, person.handle);
+        row.append(blockedName, button('Unblock', async () => {
           await togetherRPC('unblock', { user_id: person.id });
           clearPicker();
         }));
