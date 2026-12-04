@@ -449,7 +449,17 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     $('#hint').hidden = true;
   } else beginDocumentLoader(name, token);
 
-  if (external || slug === 'getaway-shootout') {
+  if (slug === 'multiverse-chess') {
+    // Keep module workers and relative assets in a real document, not nested srcdoc.
+    getawayLoaderText.textContent = 'Starting Multiverse Chess?';
+    documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
+    gameFrame.removeAttribute('srcdoc');
+    const chessUrl = new URL('./games/content/multiverse-chess/index.html', document.baseURI);
+    chessUrl.searchParams.set('boredToken', String(token));
+    chessUrl.searchParams.set('v', '20261203-loader2');
+    gameFrame.src = chessUrl.href;
+    showHint('Click a piece, then a destination. Enter submits your turn.');
+  } else if (external || slug === 'getaway-shootout') {
     if (external) {
       getawayLoaderText.textContent = 'Connecting to the game…';
       documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);

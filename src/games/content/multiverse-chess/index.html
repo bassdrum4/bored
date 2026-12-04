@@ -59,10 +59,47 @@
         }
     }
     </script>
+    <script>
+        const token = new URLSearchParams(location.search).get('boredToken');
+        const embedded = window.parent !== window && token !== null;
+        function send(type, extra = {}) {
+            if (embedded) parent.postMessage({type, ...extra}, location.origin);
+        }
+        window.__boredSnapshot = () => ({slug:'multiverse-chess', finished:false});
+        document.addEventListener('DOMContentLoaded', () => {
+            send('bored:document-loaded', {token:Number(token)});
+            if (document.getElementById('loadingScreen')) window.chessStartupTimer = setTimeout(() => window.chessStartupFailed('The engine did not finish loading.'), 30000);
+        }, {once:true});
+        window.chessStartupFailed = (reason) => {
+            const status = document.getElementById('loadingStatus');
+            if (!status) return;
+            clearTimeout(window.chessStartupTimer);
+            status.textContent = reason + ' Reload the game to try again.';
+            if (!document.getElementById('retryChess')) {
+                const button = document.createElement('button');
+                button.id = 'retryChess';
+                button.textContent = 'Retry';
+                button.onclick = () => location.reload();
+                status.after(button);
+            }
+        };
+        addEventListener('keydown', e => {
+            if (!embedded || e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'')) return;
+            const key=e.key.toLowerCase();
+            const action=e.ctrlKey&&key==='b'?'bored:chat-toggle':e.key==='Escape'?'bored:close':e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&key==='r'?'bored:restart':e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&key==='f'?'bored:fullscreen':null;
+            if(action){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)send(action);}
+        },true);
+        document.addEventListener('pointerdown',()=>send('bored:menuclose'),true);
+    </script>
     <script type="module">
-        import { startWorker } from './scripts/startup.js';
-        startWorker();
-        import('./scripts/main.js');
+        try {
+            const {startWorker} = await import('./scripts/startup.js');
+            startWorker();
+            await import('./scripts/main.js');
+        } catch (error) {
+            console.error(error);
+            window.chessStartupFailed('Could not initialize Multiverse Chess.');
+        }
     </script>
 </head>
 

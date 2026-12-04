@@ -25,6 +25,7 @@ function updateLoading() {
         message = 'Loading the starting position';
     } else {
         finished = true;
+        clearTimeout(window.chessStartupTimer);
         for (const element of blockedElements) element.inert = false;
         if (screen) screen.remove();
         return;
@@ -52,8 +53,14 @@ export function startWorker() {
     }
     updateLoading();
     worker = new Worker(window.worker_path, { type: 'module' });
+    worker.addEventListener('error', event => {
+        console.error('Chess worker failed', event.message);
+        window.chessStartupFailed?.('The chess engine could not start.');
+    });
+    worker.addEventListener('messageerror', () => window.chessStartupFailed?.('The chess engine could not communicate with the game.'));
     worker.onmessage = event => {
         if (event.data.type === 'ready') reportLoaded('engine');
+        if (event.data.type === 'startup-error') { window.chessStartupFailed?.('The chess engine could not start.'); return; }
         pendingMessages.push(event);
     };
     return worker;
@@ -62,6 +69,7 @@ export function startWorker() {
 export function connectWorker(onmessage) {
     worker.onmessage = event => {
         if (event.data.type === 'ready') reportLoaded('engine');
+        if (event.data.type === 'startup-error') { window.chessStartupFailed?.('The chess engine could not start.'); return; }
         onmessage(event);
     };
     for (const event of pendingMessages) onmessage(event);

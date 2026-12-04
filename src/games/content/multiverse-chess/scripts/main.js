@@ -126,6 +126,8 @@ function finishStartupPreparation() {
     if (startupBoardsReady) return;
     startupBoardsReady = true;
     reportLoaded('boards');
+    // Position data is ready even when rendering is throttled in an embedded tab.
+    reportLoaded('position');
     window.chessBoardCanvas.infCanvas.startAnimation();
 }
 

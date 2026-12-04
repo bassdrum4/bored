@@ -539,4 +539,7 @@ createModule().then((engine) => {
             updateHudStatus();
         }
     };
+}).catch(error => {
+    console.error('Chess engine initialization failed', error);
+    self.postMessage({ type: 'startup-error' });
 });
