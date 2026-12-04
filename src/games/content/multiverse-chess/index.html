@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="styles/panels.css">
     <link rel="stylesheet" href="styles/popup.css">
     <link rel="stylesheet" href="styles/mobile.css">
+    <link rel="stylesheet" href="styles/bored.css?v=20261203-simple">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <script>
         window.svg_file_mapping = {
@@ -85,6 +86,7 @@
         };
         addEventListener('keydown', e => {
             if (!embedded || e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'')) return;
+            if (e.key === 'Escape' && document.querySelector('dialog[open], #popupOverlay.show')) return;
             const key=e.key.toLowerCase();
             const action=e.ctrlKey&&key==='b'?'bored:chat-toggle':e.key==='Escape'?'bored:close':e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&key==='r'?'bored:restart':e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&key==='f'?'bored:fullscreen':null;
             if(action){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)send(action);}
@@ -106,8 +108,8 @@
 <body>
 
 <div id="loadingScreen" aria-labelledby="loadingTitle">
-    <h1 id="loadingTitle">5D Chess Analyzer</h1>
-    <p id="loadingStatus" role="status" aria-live="polite" aria-atomic="true">[1/5] Preparing the analyzer…</p>
+    <h1 id="loadingTitle">Multiverse Chess</h1>
+    <p id="loadingStatus" role="status" aria-live="polite" aria-atomic="true">[1/5] Preparing the game…</p>
 </div>
 
 <div id="mobileLayout" hidden>
@@ -147,6 +149,34 @@
     </footer>
 </div>
 <canvas id="canvas" tabindex="0" aria-label="Chess board canvas"></canvas>
+
+<section id="boredChessControls" aria-label="Game controls">
+    <div id="chessSuggestion" hidden></div>
+    <div class="chess-primary-controls">
+        <button type="button" id="simpleUndo" disabled>Undo</button>
+        <button type="button" id="simpleRedo" disabled>Redo</button>
+        <button type="button" id="simpleSubmit" disabled>Submit turn</button>
+        <button type="button" id="simpleHint" disabled>Hint</button>
+    </div>
+    <div class="chess-secondary-controls">
+        <button type="button" id="simpleFocus">Focus</button>
+        <button type="button" id="simpleFlip">Flip board</button>
+        <button type="button" id="simpleNew">New game</button>
+        <button type="button" id="simpleSave">Save</button>
+        <button type="button" id="simpleLoad">Load</button>
+        <button type="button" id="simpleHelp">How to play</button>
+    </div>
+</section>
+<dialog id="simpleChessHelp" aria-labelledby="simpleHelpTitle">
+    <h2 id="simpleHelpTitle">How to play</h2>
+    <p>Play normal chess, but pieces can also travel through earlier positions and parallel timelines. Moving into the past creates a new timeline.</p>
+    <p>Click or tap a piece, then a highlighted square. Make the required moves on the present boards, then select <b>Submit turn</b>. Checkmate still wins.</p>
+    <p><b>Hint</b> suggests a legal turn; choose <b>Play suggestion</b> to use it. Undo and redo work on individual moves or whole turns. Drag to pan, scroll or pinch to zoom, and use Focus to return to an active board.</p>
+    <p>Rooks move along one dimension, bishops along two equally, knights jump two steps along one dimension and one along another, and queens move along any combination of dimensions equally. Kings move one step; pawns have special rules.</p>
+    <p class="chess-credits">Based on <a href="https://github.com/ftxi/5dchess_engine" target="_blank" rel="noopener">ftxi's 5D Chess Engine</a> (BSD-2-Clause). <a href="LICENSE" target="_blank">License</a> ? <a href="assets/attributions.txt" target="_blank">Asset credits</a>.</p>
+    <form method="dialog"><button type="submit">Back to game</button></form>
+</dialog>
+
 
 <!-- Shared desktop layout; each panel expands independently from the top. -->
 <div class="top-panels">
@@ -279,7 +309,7 @@
 
 <div class="popup-overlay" id="popupOverlay">
     <div class="popup-window popup-standard" id="popupImport">
-        <div class="popup-title">Import Data</div>
+        <div class="popup-title">Load game</div>
         <div class="popup-content popup-content-flex">
             <div class="pgn-input">
                 <div class="pgn-overlay" id="importHighlight" aria-hidden="true" hidden><div class="pgn-mirror" id="importMirror"></div></div>
@@ -301,7 +331,7 @@
     </div>
 
     <div class="popup-window popup-standard" id="popupExport">
-        <div class="popup-title">Export Data</div>
+        <div class="popup-title">Save game</div>
         <div class="popup-content popup-content-flex">
             <textarea class="popup-textarea popup-textarea-flex" id="exportTextarea" readonly></textarea>
             <div class="filename-inputs desktop-export-controls">

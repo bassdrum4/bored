@@ -7,6 +7,7 @@ import { actionKey } from './branch-deletion.js';
 import ChessBoardCanvasBase from 'draw';
 import { compactViewport, initMobileLayout } from './mobile.js';
 import { createSelection } from './selection.js';
+import { installSimpleControls } from './simple-ui.js';
 
 initMobileLayout();
 
@@ -43,7 +44,7 @@ window.chessBoardCanvas.infCanvas.onRender = (ctx, bounds) => {
     if (committedData && startupBoardsReady) {
         window.chessBoardCanvas.infCanvas.onRender = renderBoard;
         reportLoaded('position');
-        UI.showInfoPage();
+        // Open the concise rules guide only on request.
     }
 };
 compactViewport.addEventListener('change', () => {
@@ -367,5 +368,6 @@ UI.setHudLightCallback((isOn) => {
 UI.setHudLight(false); // Initialize HUD light to off
 
 // Replay early engine messages only after all UI callbacks are installed.
+installSimpleControls();
 reportLoaded('interface');
 connectWorker(onWorkerMessage);

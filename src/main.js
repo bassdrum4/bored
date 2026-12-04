@@ -456,7 +456,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     gameFrame.removeAttribute('srcdoc');
     const chessUrl = new URL('./games/content/multiverse-chess/index.html', document.baseURI);
     chessUrl.searchParams.set('boredToken', String(token));
-    chessUrl.searchParams.set('v', '20261203-loader2');
+    chessUrl.searchParams.set('v', '20261203-simple3');
     gameFrame.src = chessUrl.href;
     showHint('Click a piece, then a destination. Enter submits your turn.');
   } else if (external || slug === 'getaway-shootout') {

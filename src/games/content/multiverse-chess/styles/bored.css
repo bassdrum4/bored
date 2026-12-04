@@ -1,0 +1,26 @@
+/* Bored play-first presentation. The upstream control nodes remain for engine callbacks. */
+#gameMetadata,#hudContent,#hudCommentActions,#toggle,.navigation-stack,#buttonsPanel,#mobileCommentButton,.mobile-game-button,.mobile-tools-button,#mobileContinuation,#mobileNavigation,.debug-window{display:none!important}
+#hud.hud{height:56px!important;border:1px solid var(--ui-border);border-radius:4px;box-shadow:none}
+.top-panels .hud-wrapper{width:min(340px,90vw)}
+#boredChessControls{position:fixed;z-index:101;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:8px;background:var(--ui-panel);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:5px;display:flex;flex-direction:column;gap:6px}
+.chess-primary-controls,.chess-secondary-controls{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+#boredChessControls button,#simpleChessHelp button{font:inherit;cursor:pointer;color:var(--ui-text);background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:4px;padding:7px 12px;min-height:35px}
+#boredChessControls button:not(:disabled):hover,#simpleChessHelp button:hover{background:var(--ui-soft)}
+#boredChessControls button:disabled{opacity:.42;cursor:default}
+#boredChessControls #simpleSubmit{background:var(--ui-primary);color:var(--ui-on-primary);border-color:var(--ui-primary);font-weight:600}
+#boredChessControls #simpleSubmit:not(:disabled):hover{background:var(--ui-primary-hover)}
+.chess-secondary-controls button{font-size:12px!important;padding:5px 9px!important}
+#chessSuggestion{font-size:12px;text-align:center;overflow-wrap:anywhere;max-width:100%;padding:2px 6px}
+#chessSuggestion[hidden]{display:none}
+#simpleChessHelp{box-sizing:border-box;width:min(500px,calc(100% - 24px));max-height:90dvh;overflow:auto;background:var(--ui-panel);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:5px;padding:20px;font-size:14px;line-height:1.5}
+#simpleChessHelp::backdrop{background:#0006}
+#simpleChessHelp h2{margin-top:0;font-size:20px}
+#simpleChessHelp a{color:var(--ui-primary)}
+.chess-credits{font-size:12px}
+#simpleChessHelp form{text-align:right}
+#popupExport .export-options,#refreshButton,#exportMoreOptionsButton,#exportExtension,#mobileExportBasicOptions{display:none!important}
+.compact-layout #boredChessControls{position:static;transform:none;width:100%;max-width:none;border:0;border-radius:0;padding:6px;gap:4px}
+.compact-layout #boredChessControls button{min-height:40px;padding:6px 8px}
+.compact-layout .chess-primary-controls button{flex:1}
+.compact-layout .chess-secondary-controls button{flex:1 1 auto}
+@media(max-width:380px){#boredChessControls button{font-size:12px}}

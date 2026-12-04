@@ -144,6 +144,7 @@ export function initMobileLayout() {
                 ['#canvas', '#mobileBoard'],
                 ['#btnFocus', '#mobileBoard'],
                 ['.remote-control', '#mobileNavigation'],
+                ['#boredChessControls', '.mobile-footer'],
                 ['#selectedDisplay', '#mobileContinuation'],
                 ['#selectContainer', '[data-mobile-pane="variations"]'],
                 ['#pendingBranches', '#mobileContinuationActions'],
