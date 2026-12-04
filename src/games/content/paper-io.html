@@ -371,7 +371,50 @@ function frame(now){
   while(carried>=STEP){carried-=STEP;tick();if(!running)return}
   draw(carried/STEP);frameId=requestAnimationFrame(frame);
 }
-// Trace the exposed edges of the ownership grid, rounding contour corners.
+// Land is drawn as ink, not as cells. The ownership grid stays a grid — it is
+// what makes a capture exact and cheap — but only its corners reach the screen:
+// straight runs collapse to their ends, every corner is cut twice (Chaikin), and
+// the ring is stroked as a closed curve through the midpoints of the smoothed
+// points. No segment stays straight for a cell, so no cell edge can be seen.
+const LAND_CUTS=2;
+function landCorners(points){
+  const turns=[];
+  for(let i=0;i<points.length;i++){
+    const a=points[(i+points.length-1)%points.length],b=points[i],c=points[(i+1)%points.length];
+    // A vertex in the middle of a straight run has nothing to smooth.
+    if(b[0]-a[0]===c[0]-b[0]&&b[1]-a[1]===c[1]-b[1])continue;
+    turns.push(b);
+  }
+  return turns.length>=3?turns:points;
+}
+function landSmooth(points){
+  let ring=points;
+  for(let pass=0;pass<LAND_CUTS;pass++){
+    const cut=[];
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length];
+      cut.push([a[0]+(b[0]-a[0])*.25,a[1]+(b[1]-a[1])*.25],
+               [a[0]+(b[0]-a[0])*.75,a[1]+(b[1]-a[1])*.75]);
+    }
+    ring=cut;
+  }
+  return ring;
+}
+// One ring into the shared path. Rings keep the winding the edge walk gave
+// them, so an enclosed pocket still reads as a hole.
+function addLandRing(path,ring){
+  const pts=landSmooth(landCorners(ring));
+  if(pts.length<3)return;
+  const mid=(a,b)=>[(a[0]+b[0])*.5*CELL,(a[1]+b[1])*.5*CELL];
+  const start=mid(pts[pts.length-1],pts[0]);
+  path.moveTo(start[0],start[1]);
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length],end=mid(a,b);
+    path.quadraticCurveTo(a[0]*CELL,a[1]*CELL,end[0],end[1]);
+  }
+  path.closePath();
+}
+// Trace the exposed edges of the ownership grid, then smooth each ring.
 // Shared internal edges are never drawn. Holes use opposite winding.
 function rebuildLand(changedIds=null){
   if(!changedIds)landPaths=new Map();
@@ -390,20 +433,14 @@ function rebuildLand(changedIds=null){
       if(first.used)continue;
       let e=first,points=[];
       do{
-        e.used=true;points.push([e.x*CELL,e.y*CELL]);
+        e.used=true;points.push([e.x,e.y]);
         const x=e.x+DX[e.d],y=e.y+DY[e.d],choices=edges.get(y*(W+1)+x)||[];
         if(x===first.x&&y===first.y)break;
         const next=[1,0,3,2].map(o=>(e.d+o)%4).map(d=>choices.find(q=>!q.used&&q.d===d)).find(Boolean);
         if(!next)break;e=next;
       }while(points.length<=all.length);
       if(points.length<3)continue;
-      const before=(a,b)=>[b[0]+(a[0]-b[0])*.32,b[1]+(a[1]-b[1])*.32];
-      path.moveTo(...before(points.at(-1),points[0]));
-      for(let i=0;i<points.length;i++){
-        const a=points[(i+points.length-1)%points.length],b=points[i],c=points[(i+1)%points.length];
-        path.lineTo(...before(a,b));path.quadraticCurveTo(...b,...before(c,b));
-      }
-      path.closePath();
+      addLandRing(path,points);
     }
     landPaths.set(id,path);
   }
