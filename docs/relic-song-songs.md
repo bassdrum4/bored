@@ -543,6 +543,15 @@ the one place to tune it.
 - **Meloetta's Lesson:** 50, once.
 - **Hidden tracks** use the same formula, by level.
 - **Test mode** pays nothing.
+- **Practice** pays nothing and saves nothing: no score, no rank, no tokens, and nobody faints (the boss
+  included). Any open song and difficulty, from any section of its form (I, H, A, B, C, O), looped or not,
+  at 0.5x, 0.75x or 1x. Each row's Practice button opens it.
+
+**How hard did that feel?** After a real run (not Autoplay, Practice or the chart editor) the results
+show Too easy / About right / Too hard and a short note. One answer a run goes through the hub
+(`feedback` in `src/hub/relic-song.js`) into `relic_song_feedback`: song, difficulty, listed level,
+score, accuracy, rating, note, and the account (none for a guest). The table is insert-only from the
+page; `sql/relic_song_feedback.sql` creates it, by hand. Without it the page logs a line and moves on.
 
 **Payment.** Every amount is paid once, through the hub's ledger (`grantOnce`); replays pay
 nothing. The page sends a table that names every chart's amounts (`payTable()`) and says

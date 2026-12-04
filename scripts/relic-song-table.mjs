@@ -97,8 +97,10 @@ try {
   check('old coins stay unchanged; the HD clear and badge pay fresh tokens only for a token table', r.paid.total === hdPay && coins(r.wallet) === before && chips(r.wallet) === hdPay);
   check('the HD replay pays nothing', payRelicSong(r.wallet, { song: 'onix-rising', diff: 'hd', rank: 's', badge: 0, ...t }).paid.total === 0);
   r = payRelicSong(old, { song: 'onix-rising', diff: 'in', rank: 's', badge: 0, ...t });
-  const inPay = tokenTable ? oz.clear + oz.a + oz.s : oz.s;
-  check('the IN clear pays only the new rewards in the current currency', r.paid.total === inPay && coins(r.wallet) === before + (tokenTable ? 0 : oz.s) && chips(r.wallet) === (tokenTable ? hdPay + inPay : 0));
+  // From the same old save (the HD run above is not in it): a token table pays the IN clear, A, S and
+  // the badge fresh in tokens (a coin entry never stops a token entry); a coin table pays only the S.
+  const inPay = tokenTable ? oz.clear + oz.a + oz.s + PAY.badge : oz.s;
+  check('the IN clear pays only the new rewards in the current currency', r.paid.total === inPay && coins(r.wallet) === before + (tokenTable ? 0 : oz.s) && chips(r.wallet) === (tokenTable ? inPay : 0));
   check('loading the game tops up nothing on an old save', topUpRelicSong(old, t).paid === 0);
   r = payRelicSong(mergeWallet({}), { song: 'relic-song', diff: 'at', rank: 's', finale: true, ...t });
   const fz = charts['relic-song:at'];
