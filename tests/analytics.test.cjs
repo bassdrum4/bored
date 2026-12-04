@@ -318,7 +318,15 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
     ] };
     const cohortFixture = [{ first_day:'2026-10-29',cohort:2,d1_returned:1,d7_returned:null,
       next_school:'2026-10-30',school_returned:1 }];
-    const body = req.url().includes('/rpc/analytics_game_popularity_v1') ? popularityFixture :
+    // The Users tab is a separate all-time roster; staff never appear in it.
+    const usersFixture = {
+      totals: { users:1,new_today:1,new_7d:1,new_30d:1,active_7d:1,tracked_browsers:3,name_change_pending:0 },
+      users: [{ id:'player-id',handle:'Player Two',email:'player@example.com',created_at:'2026-10-01T12:00:00Z',
+        last_seen:'2026-10-02T12:00:00Z',last_sign_in_at:'2026-10-02T11:00:00Z',sessions:1,active_ms:20000,games:1,
+        name_change_required:false,name_change_requested_at:null }]
+    };
+    const body = req.url().includes('/rpc/analytics_users_v1') ? usersFixture :
+      req.url().includes('/rpc/analytics_game_popularity_v1') ? popularityFixture :
       req.url().includes('/rpc/analytics_rollup_v1') ? aggregateFixture :
       req.url().includes('/rpc/analytics_together_summary') ? {all_matches:12,organic_matches:9,organic_both_played:6,organic_completed:4,organic_moves:55,organic_turn_delay_minutes:3} :
       req.url().includes('/rpc/analytics_retention_cohorts_v1') ? cohortFixture :
@@ -378,7 +386,12 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(4)',n=>n.textContent), '11');
   assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(5)',n=>n.textContent), '2');
   assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(6)',n=>n.textContent), '35');
-  assert.doesNotMatch(await page.$eval('#players-table',n=>n.textContent), /Daniel/);
+  await page.click('[data-view="users"]');
+  await page.waitForFunction(() => document.querySelectorAll('#user-totals strong').length === 7);
+  assert.match(await page.$eval('#users-table', n => n.textContent), /Player Two/);
+  assert.match(await page.$eval('#users-table', n => n.textContent), /player@example\.com/);
+  assert.doesNotMatch(await page.$eval('#users-table', n => n.textContent), /Daniel/);
+  await page.click('[data-view="overview"]');
   fs.mkdirSync(path.join(root, '_build/shots'), { recursive:true });
   await page.setViewport({width:1100,height:900});
   await page.screenshot({path:path.join(root,'_build/shots/analytics-desktop.png'),fullPage:true});

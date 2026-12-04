@@ -179,6 +179,13 @@ dialog h2{font-family:var(--display);font-size:24px;font-weight:400;margin-botto
 #auth-form input{display:block;width:100%;margin-top:4px;padding:8px;background:var(--field);border:1px solid var(--rule);font:13px var(--mono);color:var(--ink);border-radius:0}
 #auth-form input:focus{outline:2px solid var(--red);outline-offset:1px}
 #auth-message{min-height:18px;font:11px/1.5 var(--mono);color:var(--red);margin:4px 0 10px}
+#name-change-dialog{max-width:min(460px,calc(100vw - 32px))}
+#name-change-copy{font-size:13px;color:var(--dim);margin-bottom:14px}
+#name-change-form label{display:block;font:10.5px var(--mono);color:var(--dim);margin-bottom:10px}
+#name-change-form input{display:block;width:100%;margin-top:4px;padding:8px;background:var(--field);border:1px solid var(--rule);font:13px var(--mono);color:var(--ink);border-radius:0}
+#name-change-form input:focus{outline:2px solid var(--red);outline-offset:1px}
+#name-change-note{display:block;margin-top:4px;font:10px var(--mono);color:var(--dim)}
+#name-change-message{min-height:18px;font:11px/1.5 var(--mono);color:var(--red);margin:4px 0 10px}
 .dialog-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .dialog-actions button{background:none;border:1px solid var(--rule);color:var(--ink);padding:8px 10px;font:11px var(--mono);cursor:pointer}
 .dialog-actions button[type="submit"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}

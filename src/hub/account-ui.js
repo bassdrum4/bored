@@ -1,4 +1,4 @@
-import { backendReady, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
+import { backendReady, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile, nameChangeRequired, renameHandle } from './backend.js';
 import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 export function createAccountUI({ state: ui, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
@@ -157,6 +157,7 @@ async function submitAuth(event) {
     renderLeaderboard();
     await restorePlayerState();
     await syncSharedScores();
+    await checkNameChange();
     renderAccount();
     loadLeaderboard(true);
   } catch (err) {
@@ -209,6 +210,7 @@ async function consumeAuthRedirect() {
     renderLeaderboard();
     await restorePlayerState();
     await syncSharedScores();
+    await checkNameChange();
     renderAccount();
     loadLeaderboard(true);
   } catch (err) {
@@ -216,6 +218,55 @@ async function consumeAuthRedirect() {
     renderAccount();
   }
   return true;
+}
+
+let nameChangeBusy = false;
+
+function openNameChangeDialog() {
+  const dialog = $('#name-change-dialog');
+  if (!dialog || dialog.open) return;
+  $('#name-change-input').value = '';
+  $('#name-change-message').textContent = '';
+  if (dialog.showModal) dialog.showModal();
+  else dialog.setAttribute('open', '');
+  setTimeout(() => $('#name-change-input').focus(), 40);
+}
+
+// The hold is checked when the account appears, so it lands on the next visit
+// instead of interrupting a game already in progress.
+async function checkNameChange() {
+  if (!hasIdentity() || !backendReady()) return;
+  try {
+    if (await nameChangeRequired()) openNameChangeDialog();
+  } catch {}
+}
+
+async function submitNameChange(event) {
+  event.preventDefault();
+  if (nameChangeBusy) return;
+  const input = $('#name-change-input');
+  const message = $('#name-change-message');
+  const name = input.value.trim();
+  if (!name) { message.textContent = 'Choose a new name first.'; return; }
+  nameChangeBusy = true;
+  $('#name-change-submit').disabled = true;
+  message.textContent = 'Saving…';
+  try {
+    const saved = await renameHandle(name);
+    message.textContent = '';
+    const dialog = $('#name-change-dialog');
+    if (dialog.close) dialog.close();
+    else dialog.removeAttribute('open');
+    ui.lbNotice = 'Your name is now ' + saved + '.';
+    renderAccount();
+    renderLeaderboard();
+    loadLeaderboard(true);
+  } catch (error) {
+    message.textContent = authErrorMessage(error);
+  } finally {
+    nameChangeBusy = false;
+    $('#name-change-submit').disabled = false;
+  }
 }
 
 function initAccount() {
@@ -236,6 +287,12 @@ function initAccount() {
   $('#auth-toggle').onclick = () => openAuthDialog(authMode === 'signup' ? 'signin' : 'signup');
   $('#auth-form').addEventListener('submit', submitAuth);
   $('#auth-dialog').addEventListener('click', event => { if (event.target === $('#auth-dialog')) closeAuthDialog(); });
+  if ($('#name-change-form')) {
+    $('#name-change-form').addEventListener('submit', submitNameChange);
+    // This one has no way out: the name changes first, the prompt goes after.
+    $('#name-change-dialog').addEventListener('cancel', event => event.preventDefault());
+    $('#name-change-dialog').addEventListener('close', () => { if (hasIdentity()) void checkNameChange(); });
+  }
 
   renderAccount();
   renderLeaderboard();
@@ -253,6 +310,7 @@ function initAccount() {
         renderAccount();
         await restorePlayerState();
         syncSharedScores();
+        await checkNameChange();
       }).catch(err => {
         ui.lbNotice = authErrorMessage(err);
         renderAccount();

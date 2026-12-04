@@ -292,7 +292,7 @@ try {
     <p id="auth-blurb">Sign in to save your scores.</p>
     <label id="auth-email-row">Email<input id="auth-email" type="email" autocomplete="email" required></label>
     <label id="auth-pass-row">Password<input id="auth-password" type="password" autocomplete="current-password" minlength="6" required></label>
-    <label id="auth-name-row" hidden>Display name<input id="auth-name" type="text" autocomplete="nickname" maxlength="20" required aria-describedby="auth-name-note"><small id="auth-name-note">You can’t change your name later.</small></label>
+    <label id="auth-name-row" hidden>Display name<input id="auth-name" type="text" autocomplete="nickname" maxlength="20" required aria-describedby="auth-name-note"><small id="auth-name-note">A moderator can ask you to change it later.</small></label>
     <label id="auth-invite-row" hidden>Invite code (optional)<input id="auth-invite" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="123"></label>
     <p id="auth-message" role="status" aria-live="polite"></p>
     <div class="dialog-actions">
@@ -300,6 +300,16 @@ try {
       <button id="auth-toggle" type="button">Create an account</button>
       <button id="auth-cancel" type="button">Cancel</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="name-change-dialog" aria-labelledby="name-change-title" aria-describedby="name-change-copy">
+  <form id="name-change-form" novalidate>
+    <h2 id="name-change-title">A new name, please</h2>
+    <p id="name-change-copy">Sorry, but your username isn't quite school appropriate... This is a school site, you know. Change it to something better, or a more obscure reference :)</p>
+    <label>New display name<input id="name-change-input" type="text" autocomplete="nickname" maxlength="16" required aria-describedby="name-change-note"><small id="name-change-note">1–16 characters: letters, numbers or emoji, no spaces.</small></label>
+    <p id="name-change-message" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button id="name-change-submit" type="submit">Save new name</button></div>
   </form>
 </dialog>
 
