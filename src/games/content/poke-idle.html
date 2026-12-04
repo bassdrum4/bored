@@ -384,6 +384,31 @@
   @media (prefers-reduced-motion: reduce) {
     #foe .pop { animation-duration: .01s } .bar i, #foe img { transition: none }
   }
+  /* Polish: instant press feedback, one UI font, a tidier title screen and region list, calmer badges, room on big screens. */
+  button.lbl, #tabs button, .menu button, #regions button { transition: background-color 120ms ease-out, color 120ms ease-out, transform 60ms ease-out }
+  button.lbl:active:not(:disabled) { transform: translateY(1px); background: var(--sunk) }
+  button.lbl.on:active:not(:disabled) { background: var(--ink) }
+  #tabs button:active { background: var(--sunk) }
+  .menu button:hover { background: var(--sunk) }
+  .menu button:active { background: var(--rule) }
+  .dlg-text { font-family: var(--mono); font-size: 14px }
+  #tip .dlg-text { font-size: 14px }
+  @media (min-width: 681px) {
+    .t-grid { grid-template-areas: "field menu" "card card" }
+    .t-how { columns: 2; column-gap: 28px; max-width: none; display: block }
+    .t-how li { break-inside: avoid; margin-bottom: 6px }
+  }
+  #regions { display: grid; grid-template-columns: repeat(5, max-content); justify-content: start }
+  #regions button:disabled { opacity: .8 }
+  #mailn:not(:empty) { background: none; color: var(--red); box-shadow: inset 0 0 0 1px var(--red); font-weight: 700 }
+  #tabs button.on #mailn:not(:empty) { background: var(--red); color: #fff }
+  #dps { gap: 0 }
+  #dps > span + span::before { content: "\00b7"; margin: 0 8px; color: var(--dim) }
+  @media (min-width: 1500px) and (min-height: 860px) { html { zoom: 1.25 } }
+  @media (prefers-reduced-motion: reduce) {
+    button.lbl, #tabs button, .menu button, #regions button { transition: none }
+    button.lbl:active:not(:disabled) { transform: none }
+  }
 </style>
 </head>
 <body>
