@@ -298,6 +298,7 @@ test('account UI and score sync still work through the redesigned hub (mock back
     }
     if (url.pathname === '/auth/v1/token') return reply({ access_token: 'mock-access', refresh_token: 'mock-refresh', expires_in: 3600, user: { id: 'test-user', email: 'tester@example.test' } });
     if (url.pathname === '/rest/v1/profiles') return reply([{ handle: 'tester' }]);
+    if (url.pathname === '/rest/v1/player_storage') return reply([]);
     if (url.pathname === '/rest/v1/player_state') {
       if (method === 'POST' || method === 'PATCH') { const row = {...state.at(-1), ...JSON.parse(request.postData())}; state.push(row); return reply([row]); }
       return reply(state.length ? [state.at(-1)] : []);

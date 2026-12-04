@@ -60,12 +60,8 @@ export function mergeCloudState(remote, incoming) {
           (LOWER_BESTS.has(slug) ? score < bests[slug] : score > bests[slug])) bests[slug] = score;
     }
   }
-  const daily = { ...object(a.daily) };
-  for (const [id, result] of Object.entries(object(b.daily))) {
-    if (result && result.id === id && !daily[id]) daily[id] = result;
-  }
   // The Poké Gacha ledger: a union of entries by id, so neither copy loses or doubles a grant.
-  const state = { library: { favorites: [...favorites], recent, favoriteEvents: events }, bests, daily };
+  const state = { library: { favorites: [...favorites], recent, favoriteEvents: events }, bests };
   if (a.wallet || b.wallet) state.wallet = mergeWallet(a.wallet, b.wallet);
   const hunt = mergeProgress(a.hunt,b.hunt);
   if(hunt)state.hunt=hunt;

@@ -35,6 +35,7 @@ import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
 import { tradesBridge } from './hub/trades.js';
 import { activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
+import { pullStorage, pushStorage, resetStorageSync } from './hub/storage-sync.js';
 import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
 import { createLeaderboardView } from './hub/leaderboard-view.js';
@@ -897,6 +898,8 @@ function activateProfile() {
   cloudTimer = 0;
   cloudPendingOwner = null;
   const id = activePlayerId();
+  // A save already on its way belongs to the player who left, not the next one.
+  resetStorageSync();
   activatePlayerStorage(id ? 'user:' + id : 'guest');
   loadLibrary();
   renderRecent();
@@ -1066,6 +1069,9 @@ async function flushCloudPush() {
         saveLibrary(); renderRecent(); renderLibrary(); renderWeekly();
       }
     } catch { /* Offline: the next save or login retries from durable local state. */ }
+    // Game saves, resumes and records go out separately, so a failure on one
+    // side never holds up the other.
+    try { await pushStorage(); } catch { /* Retried on the next save. */ }
   })();
   cloudPushFlight = job;
   try { await job; }
@@ -1086,15 +1092,25 @@ async function restorePlayerState() {
   try {
     const cloud = await pullPlayerState();
     if (getSession()?.user?.id !== id) return;
-    if (!cloud) return;
-    if (mergePlayerState(cloud)) {
-      saveLibrary();
-      renderRecent();
-      renderLibrary();
-      renderWeekly();
+    if (cloud) {
+      if (mergePlayerState(cloud)) {
+        saveLibrary();
+        renderRecent();
+        renderLibrary();
+        renderWeekly();
+      }
+      requestCloudPush();
     }
-    requestCloudPush();
   } catch { /* Nothing to restore yet. */ }
+  // The games' own saves follow the account the same way. They are read straight
+  // from localStorage when a game opens, so pulling now is all it takes; a best
+  // that arrived is already on the library card, so redraw it.
+  try {
+    if (await pullStorage() && getSession()?.user?.id === id) {
+      renderLibrary();
+      renderRecent();
+    }
+  } catch { /* Offline: the browser's copy is complete. */ }
 }
 
 

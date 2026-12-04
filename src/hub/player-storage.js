@@ -4,17 +4,84 @@
 const ACTIVE = 'bored.player.active';
 const CACHE = 'bored.player.cache.';
 const PENDING = 'bored.player.signup.';
-const EXACT = new Set([
-  'bored.library', 'bored.favoriteEvents',
-  'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest', 'minesweeper_scores',
-  'bored.best.2048', 'bored.best.aim-lab.64', 'bored.best.memory',
-  // The Poké Gacha wallet belongs to whoever earned it, like a best score.
-  'bored.wallet'
+
+// The keys that follow the player to their other devices. localStorage is still
+// what the games read and write; this is the list `src/hub/storage-sync.js`
+// copies to the account, so a new browser — or the next domain — starts from
+// the same saves, resumes, records and streaks.
+//
+// Everything a game owns belongs here except the session and the things that
+// describe this browser or this visit (analytics, presence, chat seen marks,
+// announcement votes, Together dismissals, invites, claim prompts). Those are
+// re-earned or re-read on every load, so syncing them would only spread one
+// device's incidental state to the others.
+export const SYNC_PREFIXES = Object.freeze([
+  'bored.resume.',
+  // Trackmania: best times, medals, daily times, ghosts and the custom tracks.
+  'bored.trackbound.',
+  'bored.relic-song.', 'bored.wallbound.', 'bored.iron-tide.', 'bored.risk.',
+  'bored.skatepark3d.', 'bored.squaretato.', 'bored.water-sort.', 'bored.duck-life.',
+  'bored.photo-puzzle.', 'bored.ballistic-chickens.', 'bored.puzzle-box.',
+  'bored.ink-claim.', 'bored.poke-idle.', 'bored.civlite.', 'bored.pokedoku.',
+  'bored.shotgun.', 'bored.magma.', 'bored.hunt.', 'bored.geopeaks.',
+  'bored.thornfjord.', 'bored.lights-out.', 'bored.quickdraw.', 'bored.downhill-mayhem.',
+  'bored.block-blast.', 'bored.breakout.', 'bored.scrabble.', 'bored.corner.',
+  'bored.sudoku.', 'bored.ticket-to-ride.', 'bored.solitaire.', 'bored.magma-storm.',
+  'bored.shotgun-roulette.', 'bored.poke-gacha.', 'bored.poke-center.', 'bored.ui.',
+  'bored.library.', 'bored.high.', 'bored.best.', 'bored.daily.', 'bored.weekly.',
+  'bored.synced.'
 ]);
+
+// Never sent to an account, even though their prefix matches: this module's own
+// bookkeeping, a storage probe, and Iron Tide's login for its own server. A
+// token or a password in the arcade's database would be a leak, not a save.
+const NEVER_SYNC = new Set([
+  'bored.synced.storage',
+  'bored.duck-life.storage-probe',
+  'bored.iron-tide.token', 'bored.iron-tide.user', 'bored.iron-tide.guest',
+  'bored.iron-tide.relay', 'bored.iron-tide.owner', 'bored.iron-tide.at',
+  'bored.iron-tide.sync.v1'
+]);
+const NEVER_SYNC_PREFIXES = Object.freeze(['bored.relic-song.test.', 'bored.poke-idle.test']);
+
+/** Whether one key is part of the player's cross-device profile. */
+export function isSyncableKey(key) {
+  if (typeof key !== 'string' || !key) return false;
+  if (NEVER_SYNC.has(key)) return false;
+  if (NEVER_SYNC_PREFIXES.some(prefix => key.startsWith(prefix))) return false;
+  return SYNC_PREFIXES.some(prefix => key.startsWith(prefix));
+}
+
+// Keys that belong to the player on this browser even though they do not travel:
+// the hub already keeps the library and the wallet on `player_state`, and the
+// legacy unprefixed bests still have to be parked when the account changes.
+const PLAYER_ONLY_EXACT = new Set([
+  'bored.library', 'bored.favoriteEvents', 'bored.wallet', 'bored.hunt', 'bored.invite',
+  'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest', 'minesweeper_scores',
+  'scHi', 'breakout_hi_pro', 'tetris-high-score'
+]);
+const PLAYER_ONLY_PREFIXES = Object.freeze(['bored.invite.']);
+
 // `bored.resume.` is a game in progress, so it belongs to the player who left it:
 // switching accounts must not hand the next player a half-finished board.
-const isPlayerKey = key => EXACT.has(key) ||
-  ['bored.daily.', 'bored.weekly.', 'bored.high.', 'bored.best.', 'bored.synced.', 'bored.resume.', 'bored.trackbound.', 'bored.invite.', 'bored.hunt.'].some(prefix => key.startsWith(prefix));
+function isPlayerKey(key) {
+  return isSyncableKey(key) || PLAYER_ONLY_EXACT.has(key) ||
+    PLAYER_ONLY_PREFIXES.some(prefix => key.startsWith(prefix));
+}
+
+/** Every value the account keeps: what storage-sync uploads. */
+export function syncableSnapshot() {
+  const snapshot = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !isSyncableKey(key)) continue;
+      const value = localStorage.getItem(key);
+      if (typeof value === 'string') snapshot[key] = value;
+    }
+  } catch {}
+  return snapshot;
+}
 
 export function capturePlayerSnapshot() {
   const snapshot = {};
