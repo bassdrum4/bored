@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1375,
+  "count": 1376,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e06e34d3","date":"2026-12-04","author":"Claude","subject":"Shotgun Roulette: bigger pixel-scaled gate, no player, YOU STAY. turns upside down"},
   {"sha":"aa3eb813","date":"2026-12-04","author":"Claude","subject":"Shotgun Roulette: clearer upside-down player, smooth tendrils, pebbles falling up"},
   {"sha":"8ffb6a10","date":"2026-12-04","author":"Claude","subject":"Shotgun Roulette: redraw the YOU STAY ending, keypad crosses out Penguin's name"},
   {"sha":"ca256f06","date":"2026-12-04","author":"Codebuff","subject":"Make Territory readable and retune it by playing it"},
