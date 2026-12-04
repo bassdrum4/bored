@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Multiverse Chess</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f5f2ea}iframe{border:0;width:100%;height:100%;display:block}</style></head><body><iframe id="chess" title="Multiverse Chess" allow="fullscreen" referrerpolicy="no-referrer"></iframe><script>
+window.__boredSnapshot=()=>({slug:'multiverse-chess',finished:false});
+const path=location.pathname.endsWith('/multiverse-chess.html')?'./multiverse-chess/index.html':'./games/content/multiverse-chess/index.html';
+const chess=document.getElementById('chess');chess.src=new URL(path,document.baseURI).href;
+chess.addEventListener('load',()=>{try{chess.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape'||(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['R','F'].includes(e.key))||(e.ctrlKey&&e.key.toLowerCase()==='b')){if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||''))return;const type=e.key==='Escape'?'bored:close':e.ctrlKey?'bored:chat-toggle':e.key==='R'?'bored:restart':'bored:fullscreen';e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type},'*');}},true);}catch{}});
+</script></body></html>
