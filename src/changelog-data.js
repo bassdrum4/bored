@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1369,
+  "count": 1370,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"14e1b9de","date":"2026-12-04","author":"Codebuff","subject":"Enlarge the Kart Clash arenas and drop the Glacier track."},
   {"sha":"a9bc8abd","date":"2026-12-04","author":"Codebuff","subject":"Read the hub's daily seed before the first map"},
   {"sha":"b65a9924","date":"2026-12-04","author":"Codebuff","subject":"Add Territory, a pixel-map conquest game"},
   {"sha":"433abec5","date":"2026-12-04","author":"Codebuff","subject":"Ink Claim: draw the land as ink, not as cell edges"},
