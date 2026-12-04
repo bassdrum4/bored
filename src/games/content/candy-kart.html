@@ -204,7 +204,7 @@ function fire(k){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star>0||k.spike>0||k.
  else if(w==='bullet'){k.burst=3;k.burstT=0;k.cool=.55}
  else if(w==='rocket'){const m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,k.a,0);shoot(k,w,k.a,{m,s:46,t:3});if(mine)beep(300,.3)}
  else if(w==='cannon'){shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),s:21+Math.min(1.7,k.fireHeld||0)*12,t:3,y:2,vy:12,g:24});if(mine)beep(160,.3,'square',.1)}
- else if(w==='lob'){const m=mesh(ball(.7),mat(0x2f7d32));mesh(ball(.25),glow(0xff2244),0,.7,0,m);shoot(k,w,k.a,{m,s:22,t:4.8,y:2,vy:10,g:24});if(mine)beep(420,.25,'triangle')}
+ else if(w==='lob'){const m=mesh(ball(.7),mat(0x2f7d32));mesh(ball(.25),glow(0xff2244),0,.7,0,m);shoot(k,w,k.a,{m,s:22+Math.min(1.7,k.fireHeld||0)*12,t:4.8,y:2,vy:10,g:24});if(mine)beep(420,.25,'triangle')}
  else if(w==='snow'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5});if(mine)beep(1400,.2,'sine',.1)}
  else if(w==='mine'||w==='fake'){let m;if(w==='mine'){m=mesh(cyl(.7,.9,.4),mat(0x222233),k.x-fx*3,.25,k.z-fz*3);mesh(ball(.28),glow(0xff2244),0,.35,0,m)}
   else m=mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),k.x-fx*3.4,1.5,k.z-fz*3.4);mines.push({m,own:k,t:25,arm:.6,fake:w==='fake'})}
@@ -238,9 +238,15 @@ function brain(k,dt){k.think-=dt;if(k.think<=0){k.think=.4+R()*.5;let list;
  return k.rev>0?{gas:-1,turn:1}:{gas:1,turn:Math.max(-1,Math.min(1,d*2))}}
 function input(){const h=(a,b)=>keys[a]||keys[b]?1:0;return{gas:h('KeyW','ArrowUp')-h('KeyS','ArrowDown'),turn:h('KeyA','ArrowLeft')-h('KeyD','ArrowRight')}}
 
+function playerFire(k,dt){
+ const chargeable=k.w==='cannon'||k.w==='lob';
+ if(keys.Space){if(chargeable)k.fireHeld+=dt;else{k.fireHeld=0;fire(k)}}
+ else{if(chargeable&&k.fireHeld>0)fire(k);k.fireHeld=0}
+}
+
 function step(dt){time-=dt;
  for(const k of karts){if(k.hp<=0){k.dead-=dt;if(k.dead<=0)spawn(k);continue}
-  k.frozen=Math.max(0,k.frozen-dt);k.fireHeld=(k.i===me&&keys.Space)?k.fireHeld+dt:0;k.ice.visible=k.frozen>0;const c=k.frozen>0?{gas:0,turn:0}:k.i===me?input():brain(k,dt);if(k.frozen>0)k.v=0;else if(k.i===me&&keys.Space)fire(k);k.cool-=dt;k.sh-=dt;k.boost-=dt;powers(k,dt);
+  k.frozen=Math.max(0,k.frozen-dt);k.ice.visible=k.frozen>0;const c=k.frozen>0?{gas:0,turn:0}:k.i===me?input():brain(k,dt);if(k.frozen>0){k.v=0;k.fireHeld=0}else if(k.i===me)playerFire(k,dt);k.cool-=dt;k.sh-=dt;k.boost-=dt;powers(k,dt);
   if(k.frozen<=0&&boosts.some(p=>Math.hypot(k.x-p.x,k.z-p.z)<3)){if(k.boost<=0&&k.i===me)beep(900,.4,'sine',.08);k.boost=1.3;k.v=Math.max(k.v,34)}
   const max=k.boost>0?36:k.star>0||k.spike>0?31:23;k.v+=((c.gas>0?max*c.gas:c.gas*10)-k.v)*Math.min(1,dt*(c.gas?2.2:1.4));
   k.a+=c.turn*dt*(mapId==='ice'?2.1:2.5)*Math.max(-1,Math.min(1,k.v/8));
