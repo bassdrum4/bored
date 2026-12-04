@@ -231,6 +231,10 @@ const allKarts=COLORS.map((c,i)=>Object.assign(makeKart(c),{i,color:c,name:NAMES
 function label(k){const t=tex(256,64,g=>{g.font='900 38px sans-serif';g.textAlign='center';g.lineWidth=8;g.strokeStyle='#10233d';g.strokeText(k.name,128,44);g.fillStyle='#fff';g.fillText(k.name,128,44)});
  if(!k.tag){k.tag=new T.Sprite(new T.SpriteMaterial({depthWrite:false}));k.tag.scale.set(5,1.25,1);k.tag.position.y=4.1;k.g.add(k.tag)}k.tag.material.map=t;k.tag.material.needsUpdate=true;k.tag.visible=k.name!=='You'}
 allKarts.forEach(label);
+// A small health bar over each bot, hidden until it takes a hit.
+function hpDraw(k){const g=k.hbCtx;if(!g)return;const r=Math.max(0,Math.min(1,k.hp/100));g.clearRect(0,0,128,20);g.fillStyle='rgba(9,11,16,.72)';g.fillRect(0,0,128,20);g.fillStyle=r>.5?'#63d97a':r>.25?'#ffc21a':'#ef4634';g.fillRect(3,3,122*r,14);k.hbTex.needsUpdate=true}
+function hpBar(k){const c=document.createElement('canvas');c.width=128;c.height=20;k.hbCtx=c.getContext('2d');k.hbTex=new T.CanvasTexture(c);k.hb=new T.Sprite(new T.SpriteMaterial({map:k.hbTex,transparent:true,depthWrite:false}));k.hb.scale.set(3.1,.48,1);k.hb.position.y=3.05;k.hb.visible=false;k.g.add(k.hb);hpDraw(k)}
+allKarts.forEach(hpBar);
 
 let karts=allKarts;const WEAP={gun:['MACHINE GUN',166],bullet:['BULLETS',9],rocket:['ROCKETS',3],cannon:['CANNONBALLS',4],nuke:['NUKE',1],lob:['LOB-GRENUKE',1],snow:['SNOWBALL LAUNCHER',3],mine:['MINES',3],spike:['SPIKEY-GO-ROUND',1],star:['INVINCIBILITY',1],fake:['FAKE LOOTBOX',1]};
 let rings=[],shots=[],mines=[],parts=[],state='menu',time=180,shake=0,msgT=0,me=0,clock=0,nextRound=0;
@@ -248,7 +252,7 @@ function spawn(k){let best,bd=-1;for(let n=0;n<14;n++){const x=(R()-.5)*88,z=(R(
  [k.x,k.z]=best||[20,40];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:ground(k.x,k.z),vy:0,air:false,steer:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
 function reset(){for(const m of skids)m.visible=false;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration}
-function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play')return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1)}
+function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play')return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));hpDraw(k);if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1)}
  if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=0;k.w=null;k.ammo=0;k.g.visible=false;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
  if(by&&by!==k){by.score++;if(by.i===me)say('You wrecked '+k.name+'!');else if(k.i===me)say(by.name+' wrecked you')}}
 const clear=(a,b)=>{const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz||1,ay=(a.y||0)+1.2,by=(b.y||0)+1.2;for(let i=1;i<8;i++){const t=i/8;if(ground(a.x+dx*t,a.z+dz*t)>ay+(by-ay)*t)return false}return !obstacles.some(o=>{const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.z-a.z)*dz)/l));return ay+(by-ay)*t<o.h&&Math.hypot(a.x+dx*t-o.x,a.z+dz*t-o.z)<o.r})};
@@ -384,7 +388,7 @@ function step(dt){time-=dt;
   for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&k.frozen<=0&&Math.abs(k.y-ground(q.x,q.z))<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const pool=['gun','gun','gun','gun','gun','bullet','bullet','bullet','rocket','rocket','rocket','cannon','cannon','cannon','mine','mine','nuke','nuke','lob','lob','snow','snow','spike','star','fake'];const n=pool.filter(w=>settings.preset==='all'||settings.preset==='nogun'&&w!=='gun'||settings.preset==='gun'&&w==='gun'||settings.preset==='explosive'&&['rocket','cannon','nuke','lob','mine','fake'].includes(w));k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,ground(q.x,q.z)+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
 
   k.g.position.set(k.x,k.y,k.z);k.g.rotation.y=k.a;k.b.rotation.z+=(k.steer*k.v*.009-k.b.rotation.z)*Math.min(1,dt*9);k.b.rotation.x+=((k.air?-clamp(k.vy*.035,-.3,.3):-(ground(k.x+Math.sin(k.a),k.z+Math.cos(k.a))-ground(k.x-Math.sin(k.a),k.z-Math.cos(k.a)))*.35)+(k.land||0)*.4-k.b.rotation.x)*Math.min(1,dt*9);
-  k.wheels.forEach((w,i)=>{w.rotation.order='YXZ';w.rotation.x+=k.v*dt*2;w.rotation.y=i<2?c.turn*.4:0});k.shield.visible=k.sh>0||k.star>0}
+  k.wheels.forEach((w,i)=>{w.rotation.order='YXZ';w.rotation.x+=k.v*dt*2;w.rotation.y=i<2?c.turn*.4:0});k.shield.visible=k.sh>0||k.star>0;k.hb.visible=k.i!==me&&k.hp<100}
  for(let i=0;i<karts.length;i++)for(let j=i+1;j<karts.length;j++)collideKarts(karts[i],karts[j]);for(const k of karts)if(k.hp>0){if(!k.air)k.y=ground(k.x,k.z);k.g.position.set(k.x,k.y,k.z)}
  crates.forEach(q=>{q.t-=dt;q.m.visible=q.t<=0});
  shots=shots.filter(s=>{s.t-=dt;const p=s.m.position,px=p.x,py=p.y,pz=p.z;p.x+=s.vx*dt;p.z+=s.vz*dt;s.vy-=s.g*dt;p.y+=s.vy*dt;const floor=ground(p.x,p.z);
