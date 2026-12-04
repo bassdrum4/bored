@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1360,
+  "count": 1361,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1c75045d","date":"2026-12-04","author":"Codebuff","subject":"Keep the online roster working when the presence host is filtered"},
   {"sha":"9cbc6fd8","date":"2026-12-04","author":"Daniel Lowe","subject":"Kart Clash: arcade handling, 3D arenas and visible weapon mounts","pr":500},
   {"sha":"b6992c3d","date":"2026-12-04","author":"Daniel Lowe","subject":"Assert score retry does not mark failed score submitted"},
   {"sha":"0924ff52","date":"2026-12-04","author":"Daniel Lowe","subject":"Rename Candy Kart Mayhem to Kart Clash and isolate Together navigation"},
