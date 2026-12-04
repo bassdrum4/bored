@@ -98,7 +98,7 @@ export const LAUNCHED = {
   "deep": "2026-10-20"
 };
 export const META = {
-  "candy-kart": ["Arcade", "Kart battle in a candy arena. Smash crates and wreck the other five."],
+  "candy-kart": ["Arcade", "Kart battle across four candy arenas. Grab weapons and smash rival karts."],
   "multiverse-chess": ["Strategy", "Chess across branching timelines. Explore time travel, play both sides, and analyze moves."],
   "skatepark3d": ["Arcade", "Carston Broderick's 3D skating game: explore the park and town, land tricks, grind rails, and race downhill."],
   "gameboy": ["Arcade", "Bring your own cartridge. Load a .gb or .gbc file and play; it stays in this browser and is never uploaded."],
