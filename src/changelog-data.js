@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1350,
+  "count": 1351,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"471ba830","date":"2026-12-03","author":"bassdrum4","subject":"Improve Candy Kart combat parity and add four configurable arenas"},
   {"sha":"3340546d","date":"2026-12-03","author":"bassdrum4","subject":"Simplify Multiverse Chess into a play-first game"},
   {"sha":"58746029","date":"2026-12-03","author":"Claude","subject":"Add Candy Kart Mayhem (unscored kart battle)"},
   {"sha":"1c494f35","date":"2026-12-03","author":"bassdrum4","subject":"Fix Multiverse Chess frame loading and engine startup recovery"},
