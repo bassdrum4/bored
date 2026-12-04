@@ -43,17 +43,19 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   // Every chart: a level measured from the chart, inside its band, rising EZ < HD < IN < AT,
   // six lanes on IN/AT, never more than four notes at one moment.
   const charts=await page.evaluate(()=>window.__relicSong.charts());
-  const band={ez:[1,5],hd:[1,10],in:[9,13],at:[13,15]};
+  const band={ez:[1,6],hd:[1,11],in:[8,15],at:[11,16]};
   for(const c of charts){
     assert.ok(c.level>=band[c.diff][0]&&c.level<=band[c.diff][1],c.id+' '+c.diff+' Lv.'+c.level);
     assert.equal(c.lanes,c.diff==='in'||c.diff==='at'?6:4);
     assert.ok(c.chord<=Math.min(4,{ez:2,hd:2,in:3,at:4}[c.diff]),c.id+' '+c.diff+' chord '+c.chord);
   }
-  // (IN's band tops out where AT's starts: an IN and an AT may share Lv.13.)
-  for(const id of new Set(charts.map(c=>c.id))){const cs=charts.filter(c=>c.id===id),lv=cs.map(c=>c.level);assert.ok(lv.every((v,i)=>!i||v>lv[i-1]||(v===13&&lv[i-1]===13&&cs[i].diff==='at')),id+' '+lv);}
+  for(const id of new Set(charts.map(c=>c.id))){const lv=charts.filter(c=>c.id===id).map(c=>c.level);assert.ok(lv.every((v,i)=>!i||v>lv[i-1]),id+' '+lv);}
+  // The playtested levels show as played, in half steps, up to 16; boss damage is 50% on EZ, 70% on HD.
+  const lv=await page.evaluate(()=>{const R=window.__relicSong;return {bad:Object.entries(R.LEVEL_ANCHORS).filter(([k,v])=>{const [id,d]=k.split(':');return R.built(R.SONGS.find(s=>s.id===id),d).level!==v;}),half:R.SONGS.every(s=>s.diffs.every(d=>{const l=R.built(s,d).level;return l*2===Math.round(l*2)&&l<=16;})),hurt:R.HURT};});
+  assert.deepEqual(lv,{bad:[],half:true,hurt:{ez:0.5,hd:0.7,in:1,at:1}});
   assert.equal(charts.find(c=>c.id==='its-started-go'&&c.diff==='hd').level,1);
   // The moving line's readability rules, chart by chart (see readable() below).
-  const unreadable=await page.evaluate(src=>{eval(src);const R=window.__relicSong;return R.SONGS.filter(s=>s.line).flatMap(s=>s.diffs.flatMap(d=>readable(R,R.built(s,d))));},READABLE);
+  const unreadable=await page.evaluate(src=>{eval(src);const R=window.__relicSong;return [...R.SONGS.filter(s=>s.line),R.ADVANCED()].flatMap(s=>s.diffs.flatMap(d=>readable(R,R.built(s,d))));},READABLE);
   assert.deepEqual(unreadable.slice(0,5),[]);
   // The line on the beat: every move starts and lands on a whole beat (a teleport jumps on one), a big one on an accent
   // when one is the beat before, and one big spin (half a turn or more) a chart at most.
@@ -109,7 +111,7 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   // Tips: queued once each, before the thing they're about.
   const tips=await page.evaluate(()=>{const R=window.__relicSong,s=R.SONGS.find(x=>x.id==='starmie-undertow'),B=R.built(s,'in');const notes=B.chart.map(n=>({...n,t:n.b*B.spb}));
     const t=R.tipsFor(s,B,notes,3);for(const x of t)R.opts.tips[x.id]=1;return {ids:t.map(x=>x.id).sort(),again:R.tipsFor(s,B,notes,3).length};});
-  assert.deepEqual(tips,{ids:['below','lines','six','speed'],again:0});
+  assert.deepEqual(tips,{ids:['below','hold','lines','six','speed','steep'],again:0});
   // The map: a Play button on every row; picking a chip lights that row alone; a double-click on a chip plays.
   const rows=await page.evaluate(()=>{const R=window.__relicSong;R.opts.test=1;R.region('kanto');const rs=[...document.querySelectorAll('.gym .row')],open=rs.filter(r=>!r.classList.contains('off'));
     const play=open.every(r=>[...r.querySelectorAll('button.go')].some(b=>b.textContent==='Play'));
@@ -131,6 +133,14 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
     R.finish(false);
     return {...out,tag:document.querySelector('#r-auto').textContent,shown:!document.querySelector('#r-auto').hidden,fb:document.querySelector('#r-fb').hidden,same:JSON.stringify(R.save.best)===best};});
   assert.deepEqual(practice,{card:true,names:'I H',rising:true,from:true,rate:0.5,loop:true,early:0,tag:'Practice',shown:true,fb:true,same:true});
+  // Fainted: "Practice this part" opens Practice at the section it happened in.
+  const faint=await page.evaluate(()=>{const R=window.__relicSong,s=R.SONGS.find(x=>x.id==='onix-rising');R.start('onix-rising','hd');const P=R.play;P.battle.youHp=0;P.faintBeat=40;R.finish(false);
+    const shown=!document.querySelector('#r-prac').hidden;document.querySelector('#r-prac').click();const secs=R.sectionsOf(s,'hd'),on=document.querySelector('#pr-from button.on');
+    const want=secs.reduce((k,x,i)=>x.from<=40?i:k,0);const out={shown,card:!document.querySelector('#practice').hidden,at:on&&+on.dataset.v===want};document.querySelector('#pr-cancel').click();return out;});
+  assert.deepEqual(faint,{shown:true,card:true,at:true});
+  // Meloetta's Advanced Lessons: a steep stretch and a two-line stretch, each line a hand's.
+  const adv=await page.evaluate(()=>{const R=window.__relicSong,B=R.built(R.ADVANCED(),'hd');return {steep:B.chart.some(n=>n.mode==='line'&&R.steepAt(R.lineAt(B.lines[n.line],n.rel,n.line).rot)),own:B.chart.some(n=>n.lc&&n.line===1)&&B.chart.some(n=>n.lc&&n.line===0)};});
+  assert.deepEqual(adv,{steep:true,own:true});
   // Boss sprites: one height for every single boss (Metagross no smaller than the rest).
   const tall=await page.evaluate(async()=>{const R=window.__relicSong,ids=['onix-rising','champion-steven','champion-blue'];const out=[];
     for(const id of ids){R.start(id,'hd');const img=document.querySelector('#boss-img');for(let i=0;i<50&&!img.style.height;i++)await new Promise(r=>setTimeout(r,40));out.push(parseFloat(img.style.height));document.querySelector('#b-quit').click();}
@@ -156,6 +166,17 @@ test('Relic Song pays its PAY table once, and tops up old payouts once', async (
   assert.equal(t.paid, (100 - 12) + (25 - 3) + 250);
   assert.equal(coins(t.wallet), 100 + 25 + 250);
   assert.equal(topUpRelicSong(t.wallet, { table, bosses, final }).paid, 0);
+});
+
+test('Meloetta\'s Advanced Lessons pay their own bonus once', async () => {
+  const { payRelicLesson } = await import('../src/hub/relic-song.js');
+  const { walletBalance, mergeWallet } = await import('../src/hub/rewards.js');
+  const table = { lesson: 50, lesson2: 50, unit: 'chips' };
+  const first = payRelicLesson(mergeWallet({}), { table });
+  const adv = payRelicLesson(first.wallet, { table, advanced: true });
+  assert.equal(adv.paid, 50);
+  assert.equal(walletBalance(adv.wallet).chips, 100);
+  assert.equal(payRelicLesson(adv.wallet, { table, advanced: true }).paid, 0);
 });
 
 test('Meloetta\'s Lesson pays its bonus once', async () => {
