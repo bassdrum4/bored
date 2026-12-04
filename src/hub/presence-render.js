@@ -49,6 +49,11 @@ export function mountRenderPresence(){
   let retry=0,pollFail=0,pollMode=false,controller=null,sid='',cursor='',lastCredentials=null;
   let counts=null,names=[],namesReady=false,reading=false,chatOpen=false;
   let preferenceRetry=0,preferenceFails=0,fellBack=false;
+  // A sleeping free-tier instance also fails its first attempts, so the handoff waits for
+  // sustained failure instead. Once handed over, a slow probe keeps asking whether Render is
+  // answering again and gives the panel back when it is.
+  const FALLBACK_AFTER=45000,PROBE_EVERY=30000;
+  let failStarted=0,probeTimer=0,fallbackStop=null,probing=false;
   const current=(id,v)=>!suspended&&owner===id&&epoch===v&&viewer()===id;
   async function account(id,action='get',args={}){
     const s=await freshSession();
@@ -97,7 +102,7 @@ export function mountRenderPresence(){
   function stop(){
     clearTimeout(preferenceRetry);preferenceRetry=0;
     cancel();notify('leave');
-    sid='';cursor='';lastCredentials=null;pollFail=0;pollMode=false;
+    sid='';cursor='';lastCredentials=null;pollFail=0;failStarted=0;pollMode=false;
     ready=false;counts=null;names=[];namesReady=false;publishArenaCount(null);
   }
   // A single failed preference read must not strand the panel on "Connecting…".
@@ -127,7 +132,7 @@ export function mountRenderPresence(){
     if(m?.t==='off'){stop();showPreference(false);note.textContent='Online status is off.';void connect(id,v);return;}
     if(m?.t==='renew'||m?.t==='idle')return;
     if(m?.t!=='ok'||!Number.isInteger(m.a)||!Number.isInteger(m.g)||m.a<0||m.g<0||m.a+m.g>1000||typeof m.cursor!=='string')throw Error('Invalid presence frame');
-    cursor=m.cursor;pollFail=0;
+    cursor=m.cursor;pollFail=0;failStarted=0;
     publishArenaCount(Number.isInteger(m.arena)&&m.arena>=0&&m.arena<=16?m.arena:null);
     if(m.record)showRecordToast(m.record);
     if(Array.isArray(m.chatMessages))window.dispatchEvent(new CustomEvent('bored:chat-messages',{detail:{account:id===GUEST?null:id,markers:m.chatMessages}}));
@@ -181,7 +186,10 @@ export function mountRenderPresence(){
       }
     }catch{
       if(alive()){failed=true;pollFail++;if(!pollMode)pollMode=true;if(pollFail>=3){ready=false;counts=null;names=[];namesReady=false;cursor='';publishArenaCount(null);}render();}
-      if(alive()&&pollFail>=3)void fallback(id,v);
+      if(alive()){
+        if(!failStarted)failStarted=Date.now();
+        if(Date.now()-failStarted>=FALLBACK_AFTER)void fallback(id,v);
+      }
     }finally{
       clearTimeout(timeout);
       if(controller===ctl){
@@ -195,14 +203,43 @@ export function mountRenderPresence(){
   }
   // A filter that blocks the presence host never delivers a frame, and no retry changes a
   // firewall. The same roster is reachable over Supabase Realtime, which this page already
-  // talks to for everything else, so hand the panel to that client rather than leaving it
-  // "unavailable" for the rest of the session.
+  // talks to for everything else, so hand the panel to that client once the host has been
+  // silent long enough that a cold start is no longer the likelier explanation.
   async function fallback(id,v){
     if(fellBack||!current(id,v))return;
     fellBack=true;epoch++;suspended=true;owner=null;
     stop();
     summary.textContent='Online';status.textContent='Connecting…';list.replaceChildren();
-    try{await import('./presence.js');}catch{}
+    try{
+      const { mountPresence }=await import('./presence.js');
+      fallbackStop=mountPresence({dress:addMedal})||null;
+    }catch{return;}
+    clearInterval(probeTimer);
+    probeTimer=setInterval(()=>void probe(),PROBE_EVERY);
+  }
+  // Only a CORS-valid answer from the presence host counts, so a firewall's block page
+  // cannot pass for recovery. The body is deliberately unroutable: a 400 still proves the
+  // host answers this page, and it registers nobody.
+  async function probe(){
+    if(!fellBack||!endpoint||probing)return;
+    probing=true;
+    try{
+      await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:'{"t":"probe"}',cache:'no-store'});
+    }catch{probing=false;return;}
+    probing=false;
+    recover();
+  }
+  // Render is the better transport (mention markers, arena counts, chat roster), so the
+  // moment it answers again the tab goes back to it instead of staying on the fallback.
+  function recover(){
+    if(!fellBack)return;
+    clearInterval(probeTimer);probeTimer=0;
+    fallbackStop?.destroy?.();fallbackStop=null;
+    fellBack=false;suspended=false;owner=null;epoch++;
+    retry=0;pollFail=0;pollMode=false;failStarted=0;names=[];namesReady=false;counts=null;ready=false;
+    const wasOpen=details.open;
+    identityChanged();
+    details.open=wasOpen;
   }
   function reconnect(){
     if(visible===null||paused||!owner)return;
