@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1362,
+  "count": 1363,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"613c6199","date":"2026-12-04","author":"Codebuff","subject":"Grant Swaggy-P the gold Supporter name and badge"},
   {"sha":"ab45e370","date":"2026-12-04","author":"Codebuff","subject":"Wait out a cold start before falling back, and return to Render when it answers"},
   {"sha":"1c75045d","date":"2026-12-04","author":"Codebuff","subject":"Keep the online roster working when the presence host is filtered"},
   {"sha":"9cbc6fd8","date":"2026-12-04","author":"Daniel Lowe","subject":"Kart Clash: arcade handling, 3D arenas and visible weapon mounts","pr":500},
