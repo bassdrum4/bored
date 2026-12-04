@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1348,
+  "count": 1349,
   "newest": "2026-12-03",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"58746029","date":"2026-12-03","author":"Claude","subject":"Add Candy Kart Mayhem (unscored kart battle)"},
   {"sha":"1c494f35","date":"2026-12-03","author":"bassdrum4","subject":"Fix Multiverse Chess frame loading and engine startup recovery"},
   {"sha":"8ec572cf","date":"2026-12-03","author":"bassdrum4","subject":"Count weekly challenge results on regular leaderboards"},
   {"sha":"b766303c","date":"2026-12-03","author":"bassdrum4","subject":"Expire traveling badge after 72 hours and automatically pass it on"},
