@@ -16,8 +16,13 @@ still owns account/profile data and persistent account privacy preferences.
    the service receives Supabase access tokens over TLS to verify named accounts.
 4. Verify the roster in two browsers (guest and signed-in), opt-out on both,
    and disconnect/reconnect. Check Render logs and metrics before calling the
-   migration complete. No Supabase Realtime fallback is used; an unreachable
-   service does not stop Bored from loading or playing games.
+   migration complete. An unreachable service does not stop Bored from loading or
+   playing games: after three failed connections the page hands the Online panel to
+   the Supabase Realtime client in `src/hub/presence.js`, which uses the same
+   `bored_presence_v2` tickets over `*.supabase.co` for the rest of that tab's
+   session. That is what keeps the roster working on a network that filters
+   `*.onrender.com`; chat, mentions and the arena stay on Render and are simply
+   unavailable while it is blocked.
 
 If creating a Web Service manually instead of a Blueprint:
 - Root Directory: `server`, runtime: Node, instance: Free.

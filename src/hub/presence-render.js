@@ -48,7 +48,7 @@ export function mountRenderPresence(){
   let observerId='';
   let retry=0,pollFail=0,pollMode=false,controller=null,sid='',cursor='',lastCredentials=null;
   let counts=null,names=[],namesReady=false,reading=false,chatOpen=false;
-  let preferenceRetry=0,preferenceFails=0;
+  let preferenceRetry=0,preferenceFails=0,fellBack=false;
   const current=(id,v)=>!suspended&&owner===id&&epoch===v&&viewer()===id;
   async function account(id,action='get',args={}){
     const s=await freshSession();
@@ -181,6 +181,7 @@ export function mountRenderPresence(){
       }
     }catch{
       if(alive()){failed=true;pollFail++;if(!pollMode)pollMode=true;if(pollFail>=3){ready=false;counts=null;names=[];namesReady=false;cursor='';publishArenaCount(null);}render();}
+      if(alive()&&pollFail>=3)void fallback(id,v);
     }finally{
       clearTimeout(timeout);
       if(controller===ctl){
@@ -191,6 +192,17 @@ export function mountRenderPresence(){
         }
       }
     }
+  }
+  // A filter that blocks the presence host never delivers a frame, and no retry changes a
+  // firewall. The same roster is reachable over Supabase Realtime, which this page already
+  // talks to for everything else, so hand the panel to that client rather than leaving it
+  // "unavailable" for the rest of the session.
+  async function fallback(id,v){
+    if(fellBack||!current(id,v))return;
+    fellBack=true;epoch++;suspended=true;owner=null;
+    stop();
+    summary.textContent='Online';status.textContent='Connecting…';list.replaceChildren();
+    try{await import('./presence.js');}catch{}
   }
   function reconnect(){
     if(visible===null||paused||!owner)return;
@@ -231,6 +243,7 @@ export function mountRenderPresence(){
     }
   }
   function identityChanged(){
+    if(fellBack)return;
     const id=viewer();
     if(id===owner&&!suspended)return;
     epoch++;stop();owner=id;visible=null;paused=saving=reading=false;preferenceFails=0;
