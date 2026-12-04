@@ -110,12 +110,14 @@ test('opponent land is traversable; only exposed trails are dangerous',()=>{
     owner[index(r.x,r.y)]=ME;owner[index(r.x+1,r.y)]=2;
     travel(r,r.fx+1,r.fy)&&running&&r.line.length===1&&owner[index(r.x,r.y)]===2`),true);
 });
-test('bot respawn is deferred and a new patch has a neutral buffer',()=>{
+test('bots have one life per stage; humans can still respawn safely',()=>{
   const run=load();
   assert.equal(run(`reset(true);globalThis.b=racers[1];die(b,'cut');
-    !b.active&&b.respawnDelay===15&&countOwner(b.id)===0`),true);
-  assert.equal(run(`respawn(b);b.active&&Array.from({length:49},(_,i)=>index(b.x+i%7-3,b.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===b.id)&&!trail.has(c))`),true);
-  assert.equal(run(`retire(b);owner.fill(ME);respawn(b);!b.active&&countOwner(b.id)===0`),true);
+    for(let i=0;i<100;i++)tick();
+    !b.active&&countOwner(b.id)===0&&running`),true);
+  assert.equal(run(`owner.fill(ME);tick();$('#again').onclick();racers[1].active&&racers[1]!==b`),true);
+  assert.equal(run(`globalThis.h=racers[0];die(h,'cut');respawn(h);h.active&&Array.from({length:49},(_,i)=>index(h.x+i%7-3,h.y+Math.floor(i/7)-3)).every(c=>(owner[c]===0||owner[c]===h.id)&&!trail.has(c))`),true);
+  assert.equal(run(`retire(h);owner.fill(2);respawn(h);!h.active&&countOwner(h.id)===0`),true);
 });
 test('paper.io 2 rules: the round wall stops the racer instead of ending the run',()=>{
   const run=load();

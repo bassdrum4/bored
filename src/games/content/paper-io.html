@@ -283,7 +283,7 @@ function recordPeak(){
   if(score>peakCells){peakCells=score;if(score>best&&running){best=score;try{localStorage.setItem(KEY_BEST,String(best))}catch{}}}
 }
 function updateHud(){
-  const standings=racers.map(r=>({id:r.id,n:countOwner(r.id)})).sort((a,b)=>b.n-a.n||a.id-b.id);
+  const standings=racers.filter(r=>!r.bot||r.active).map(r=>({id:r.id,n:countOwner(r.id)})).sort((a,b)=>b.n-a.n||a.id-b.id);
   $('#stage').textContent='Stage '+stage;
   $('#area').textContent=pct(countOwner(ME));
   $('#best').textContent='Run '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · Best '+(best/SCORE_MAX*100).toFixed(1)+'%';
@@ -296,11 +296,10 @@ function completeStage(){
   $('#over-detail').textContent='Run total: '+(peakCells/SCORE_MAX*100).toFixed(1)+'% · '+botCount(stage+1)+' opponents next';
   $('#faces').hidden=true;$('#public-arena').hidden=true;$('#again').textContent='Stage '+(stage+1);$('#over').hidden=false;updateHud();draw(1);
 }
-// A cut costs you the land, not the run: paper.io 2 keeps you in the match and
-// hands you a fresh patch, and the multiplayer arena already works this way.
+// Humans get a fresh patch after a cut; bots are out until the next stage.
 function die(r,reason){
   retire(r);
-  r.respawnDelay=r.id===ME?RESPAWN:15;
+  if(!r.bot)r.respawnDelay=RESPAWN;
   if(r.id===ME){held.clear();touches.clear();flash(reason||'Your land was taken')}
 }
 // A short line in the hint strip. Counted in ticks, like the game clock, so a
@@ -324,7 +323,7 @@ function tick(){
   for(const r of racers.slice(1)){stepBot(r);if(!running)return}
   for(const r of racers){
     if(r.active&&!countOwner(r.id)){die(r,'Your land was taken');if(!running)return}
-    if(!r.active&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
+    if(!r.bot&&!r.active&&--r.respawnDelay<=0){respawn(r);if(!r.active)r.respawnDelay=15}
   }
   updateHud();
 }

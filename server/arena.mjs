@@ -4,17 +4,20 @@ import {createPapioEngine} from './papio-engine.mjs';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export function createWorld(){
   const owner=new Int8Array(SIZE),trail=new Map(),actors=new Map();
-  let sequence=0,racers=[];
+  let sequence=0,racers=[],botDeaths=0;
   const engine=createPapioEngine(()=>({owner,trail,racers,stage:1,chosen:'bored',running:true}),{die:kill});
   function erase(a){engine.clearLine(a);for(let i=0;i<SIZE;i++)if(owner[i]===a.id)owner[i]=0}
   function spawn(a){engine.respawn(a);if(!a.active)a.respawn=sequence+30;return a.active}
   function add(id,bot,name,mood='bored'){
-    const a={...engine.racer(id,0,0,0,bot),id,bot,name,mood,active:false,kills:0,input:0,respawn:0};
+    if(!actors.size&&!bot)botDeaths=0;
+    const a={...engine.racer(id,0,0,0,bot),id,bot,name,mood,active:false,eliminated:false,kills:0,input:0,respawn:0};
     actors.set(id,a);racers.push(a);spawn(a);return a;
   }
   function remove(id){const a=actors.get(id);if(a){erase(a);actors.delete(id);racers=racers.filter(r=>r!==a)}}
   function bots(){
-    const humans=racers.filter(a=>!a.bot).length,desired=Math.max(0,TARGET-humans);
+    // Preserve the round's eliminated slots even when players join or leave.
+    const humans=racers.filter(a=>!a.bot).length,desired=Math.max(0,TARGET-humans-botDeaths);
+    for(const a of racers)if(a.bot&&a.eliminated)remove(a.id);
     let list=racers.filter(a=>a.bot);
     while(list.length>desired)remove(list.pop().id);
     while(list.length<desired){let id=1;while(actors.has(id))id++;list.push(add(id,true,'Bo '+id,['bored','asleep','pleased','shrug','surprised'][id%5]))}
@@ -22,7 +25,8 @@ export function createWorld(){
   function kill(a,reason,killer){
     if(!a?.active)return;
     if(killer&&killer!==a)killer.kills=Math.min(255,killer.kills+1);
-    erase(a);a.active=false;a.respawn=sequence+(a.bot?30:40);
+    erase(a);a.active=false;
+    if(a.bot){a.eliminated=true;botDeaths++}else a.respawn=sequence+40;
   }
   function step(){
     sequence++;
@@ -31,8 +35,8 @@ export function createWorld(){
     if(sequence%2===0)for(const a of racers)if(a.active&&a.bot)engine.stepBot(a);
     const counts=new Uint16Array(MAX+1);for(const id of owner)counts[id]++;
     const winner=racers.find(a=>a.active&&counts[a.id]===engine.area);
-    if(winner){owner.fill(0);trail.clear();for(const a of racers){a.active=false;engine.clearLine(a)}for(const a of racers)spawn(a);return winner.name}
-    for(const a of racers){if(a.active&&!counts[a.id])kill(a,'Your land was taken');if(!a.active&&sequence>=a.respawn)spawn(a)}
+    if(winner){owner.fill(0);trail.clear();botDeaths=0;for(const a of racers){a.active=false;a.eliminated=false;engine.clearLine(a)}for(const a of racers)spawn(a);bots();return winner.name}
+    for(const a of racers){if(a.active&&!counts[a.id])kill(a,'Your land was taken');if(!a.active&&!a.eliminated&&sequence>=a.respawn)spawn(a)}
     return null;
   }
   function packet(previous=null,previousPaths=null){
@@ -63,7 +67,7 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     world.bots();broadcast('roster',roster());
   }
   function tick(){const now=Date.now();for(const [token,s] of sessions){if(now-s.last>35000){s.res.end();drop(token)}else if(now-s.inputAt>12000){const a=world.actors.get(s.id);if(a)a.input=0}}
-    if(!sessions.size)return;const winner=world.step();for(const s of sessions.values()){s.appliedSeq=s.seq;s.appliedTurn=world.actors.get(s.id)?.input??0;}if(winner)broadcast('winner',JSON.stringify(winner));
+    if(!sessions.size)return;const winner=world.step();for(const s of sessions.values()){s.appliedSeq=s.seq;s.appliedTurn=world.actors.get(s.id)?.input??0;}if(winner){broadcast('roster',roster());broadcast('winner',JSON.stringify(winner));}
   }
   function publish(){if(!sessions.size)return;const frame=world.packet(previous,previousPaths);previous=frame.packed;previousPaths=frame.paths;for(const s of sessions.values()){if(s.appliedSeq!==s.acked||s.appliedTurn!==s.ackedTurn){s.acked=s.appliedSeq;s.ackedTurn=s.appliedTurn;send(s,'ack',JSON.stringify({seq:s.appliedSeq,turn:s.appliedTurn}));}send(s,'frame',frame.data);}
   }

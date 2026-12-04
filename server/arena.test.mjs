@@ -13,7 +13,7 @@ test('public world maintains bounded bot counts and reconstructable compact delt
  let previous=world.packet(),board=unpack(previous.data),bytes=0;
  for(let i=0;i<350;i++){world.step();if(i%3===0)world.step();const frame=world.packet(previous.packed,previous.paths);unpack(frame.data,board);assert.deepEqual(board,frame.packed);bytes+=frame.data.length+21;previous=frame}
  console.log('Average SSE frame bytes:',Math.round(bytes/350));
- assert.ok(bytes/350<1600,'deltas should be compact');world.remove(1);world.bots();assert.equal(world.actors.size,TARGET);
+ assert.ok(bytes/350<1600,'deltas should be compact');world.remove(1);world.bots();assert.ok(world.actors.size<=TARGET);
 });
 test('two HTTP clients share one room, send controls, and leave',async()=>{
  const origin='https://example.test',arena=createArena({origins:new Set([origin]),readBody:async req=>{let s='';for await(const c of req)s+=c;return s},reply:(res,code,m)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(m))},verify:async jwt=>({id:jwt,handle:'Verified '+jwt})});
@@ -37,9 +37,19 @@ test('two HTTP clients share one room, send controls, and leave',async()=>{
  }finally{for(const c of controllers)c.abort();arena.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
 
-test('arena bots wait for a safe spawn rather than appearing during a collision',()=>{
- const world=createWorld(),a=world.add(1,false,'One'),b=world.add(2,true,'Bot');
- world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
- assert.equal(b.respawn,world.sequence+Math.round(1080/STEP));
+test('arena bots are eliminated for the round, including across roster changes',()=>{
+ const world=createWorld(),a=world.add(1,false,'One');world.bots();const b=world.actors.get(2);
+ assert.ok(b.active);world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
+ for(let i=0;i<120;i++)world.step();assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
+ world.bots();assert.ok(world.actors.size<TARGET);
+ const before=[...world.actors.values()].filter(x=>x.bot&&!x.eliminated).length;
+ world.add(16,false,'Two');world.bots();world.remove(16);world.bots();
+ assert.equal([...world.actors.values()].filter(x=>x.bot&&!x.eliminated).length,before);
+ world.owner.set(world.engine.playable.map(v=>v?a.id:0));assert.ok(a.active);assert.equal(world.step(),a.name);
+ assert.equal(world.actors.size,TARGET);assert.ok([...world.actors.values()].every(x=>!x.eliminated));
+});
+test('arena humans retry a safe spawn after a cut',()=>{
+ const world=createWorld(),a=world.add(1,false,'One'),b=world.add(2,false,'Two');
+ world.kill(b,'cut',a);assert.equal(b.active,false);assert.equal(b.respawn,world.sequence+40);
  world.owner.fill(a.id);world.engine.respawn(b);assert.equal(b.active,false);assert.equal(world.owner.includes(b.id),false);
 });
