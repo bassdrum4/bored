@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1371,
+  "count": 1372,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"68032ff7","date":"2026-12-04","author":"Codebuff","subject":"Float a health bar over Kart Clash bots once they take damage."},
   {"sha":"49f4f7e3","date":"2026-12-04","author":"Codebuff","subject":"Stop Kart Clash bots circling and make bullets and rockets a row of three."},
   {"sha":"14e1b9de","date":"2026-12-04","author":"Codebuff","subject":"Enlarge the Kart Clash arenas and drop the Glacier track."},
   {"sha":"a9bc8abd","date":"2026-12-04","author":"Codebuff","subject":"Read the hub's daily seed before the first map"},
