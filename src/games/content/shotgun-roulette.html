@@ -5373,21 +5373,16 @@ function sceneStats({ name, rows, glint = false, line = null } = {}) {
 // A soft tapered tendril along a cubic curve, drawn up to `p` of its length: red-black, a faint red edge.
 function curlTendril(c, P, p, width) {
   const at = u => { const v = 1 - u; return [0, 1].map(i => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); };
-  const N = 28, left = [], right = [];
+  const N = 40, left = [], right = [];
   for (let k = 0; k <= N; k++) {
     const u = k / N * p, [x, y] = at(u), [x2, y2] = at(Math.min(1, u + 0.01)), [x0, y0] = at(Math.max(0, u - 0.01));
-    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1, w = width * (1 - k / N) ** 0.8 / 2 + 0.4;
+    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1, w = width * (1 - k / N) ** 0.6 / 2 + 0.3;
     left.push([x - dy / len * w, y + dx / len * w]); right.push([x + dy / len * w, y - dx / len * w]);
   }
-  const mid = left.map(([x, y], k) => [(x + right[k][0]) / 2, (y + right[k][1]) / 2]);
-  const pts = left.concat(right.reverse());
-  poly(c, pts, "#070505");
-  // A dull red spine, broken in bands, like the wings' stripes.
-  c.save(); c.strokeStyle = "#55251f"; c.lineWidth = Math.max(1, width / 5); c.lineCap = "round";
-  for (let k = 2; k < N - 2; k += 4) { c.beginPath(); c.moveTo(...mid[k]); c.lineTo(...mid[k + 2]); c.stroke(); }
-  c.restore();
-  c.save(); c.globalAlpha = 1; c.strokeStyle = "#55251f"; c.lineWidth = 2; c.beginPath();
-  pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke(); c.restore();
+  poly(c, left.concat([...right].reverse()), "#140b0b");
+  // One thin, faint red line along a single edge.
+  c.save(); c.globalAlpha = 0.75; c.strokeStyle = "#55251f"; c.lineWidth = 1; c.lineCap = "round"; c.beginPath();
+  left.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.restore();
 }
 function sceneGate() {
   const sc = { len: 0 };
@@ -5413,8 +5408,8 @@ function sceneGate() {
   // The gate drawn upright with its base at y = 0 and the broken rock below; the caller flips it.
   function gate(c) {
     // The rock chunk torn out with it: a flat ground face, jagged under.
-    poly(c, [[-88, 0], [88, 0], [82, 10], [64, 16], [50, 28], [28, 30], [14, 42], [-6, 36], [-22, 44], [-40, 30], [-62, 24], [-76, 12]], "#24110f");
-    poly(c, [[-88, 0], [88, 0], [84, 5], [-84, 5]], "#3a1a17");
+    poly(c, [[-88, 0], [112, 0], [108, 6], [96, 9], [82, 10], [64, 16], [50, 28], [28, 30], [14, 42], [-6, 36], [-22, 44], [-40, 30], [-62, 24], [-76, 12]], "#24110f");
+    poly(c, [[-88, 0], [112, 0], [106, 5], [-84, 5]], "#3a1a17");
     poly(c, [[-30, 14], [-10, 22], [6, 18], [-4, 28], [-18, 26]], "#140b0b");
     c.fillStyle = "#140b0b"; c.strokeStyle = "#140b0b";
     // Pillars with caps and plinths.
@@ -5436,11 +5431,27 @@ function sceneGate() {
     for (let k = -3; k <= 3; k += 2) { c.lineWidth = 1.5; c.beginPath(); c.arc(k * 11 + 5.5, -32, 4, 0, Math.PI * 2); c.stroke(); }
   }
   // You: a small dark figure, upright in the gate's frame (so upside down on screen), standing on the rock face.
+  // Feet on the rock at y = 0, head away from it: about 15 px, legs apart, arms a little out from the body.
   function you(c, x) {
+    blob(c, x, -8, 14, "#8f8a60", 0.35);
     c.fillStyle = "#070505";
-    c.fillRect(x - 3, -6, 2, 6); c.fillRect(x + 1, -6, 2, 6);
-    c.fillRect(x - 3, -13, 6, 8); c.fillRect(x - 5, -12, 2, 6); c.fillRect(x + 3, -12, 2, 6);
-    c.beginPath(); c.arc(x, -16, 2.8, 0, Math.PI * 2); c.fill();
+    c.fillRect(x - 3, -6, 2, 6); c.fillRect(x + 1, -6, 2, 6);               // legs, a gap between
+    c.fillRect(x - 4, -1, 3, 1); c.fillRect(x + 1, -1, 3, 1);               // feet on the rock
+    c.fillRect(x - 3, -11, 6, 6);                                            // body
+    poly(c, [[x - 3, -11], [x - 4, -11], [x - 6, -6], [x - 5, -6]], "#070505"); // arms
+    poly(c, [[x + 3, -11], [x + 4, -11], [x + 6, -6], [x + 5, -6]], "#070505");
+    c.fillRect(x - 1, -12, 2, 1);                                            // neck
+    c.beginPath(); c.arc(x, -14, 2.4, 0, Math.PI * 2); c.fill();             // head
+  }
+  // Pebbles shaken loose, falling "up" off the rock (away from the gate) and fading out.
+  const PEBBLES = [[-52, 26, 0], [22, 32, 1.3], [64, 18, 2.6], [-14, 42, 3.7]];
+  function pebbles(c, m) {
+    for (const [x, y, ph] of PEBBLES) {
+      const u = ((m + ph) % 5) / 5;
+      c.save(); c.globalAlpha = 1 - u * u; c.fillStyle = "#140b0b";
+      const sz = ph > 2 ? 2 : 3;
+      c.fillRect(Math.round(x + Math.sin(ph * 3) * u * 4), Math.round(y + 4 + u * 34), sz, sz); c.restore();
+    }
   }
   sc.draw = (c, t) => {
     const m = STILL ? 0 : t;
@@ -5462,7 +5473,7 @@ function sceneGate() {
     // The gate, hanging upside down, a slow bob and a slower tilt.
     blob(c, 240, 110, 130, "#8f8a60", 0.3);
     c.save(); c.translate(240, 72 + Math.sin(m * 0.6) * 1.5); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(1, -1);
-    gate(c); you(c, 80);
+    gate(c); you(c, 100); if (!STILL) pebbles(c, m);
     c.restore();
     // YOU STAY., pale cream, fading in.
     const a = clamp01((t - 1.5) / 0.9);
