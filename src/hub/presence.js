@@ -43,7 +43,9 @@ export function onlineLabel(names, guests = 0, registered = names.length) {
   return (registered + guests) + ' online';
 }
 
-export function mountPresence() {
+// `dress` draws a name the way the rest of the hub does (medal tiers, name styles,
+// collectibles). It is passed in so this client never has to import the badge code.
+export function mountPresence({ dress } = {}) {
   const details = document.getElementById('online-presence');
   const summary = document.getElementById('online-summary');
   const list = document.getElementById('online-names');
@@ -58,6 +60,14 @@ export function mountPresence() {
   let preferencePending = false, suspended = false, preferenceReading = false, paused = false;
   const eligible = backendReady() && isLivePresenceUrl(location.href) &&
     typeof WebSocket !== 'undefined';
+  // Every listener is remembered, so a caller can hand the panel back to the other client
+  // and leave nothing of this one running.
+  const bound = [];
+  function on(target, type, handler) { target.addEventListener(type, handler); bound.push([target, type, handler]); }
+  function dressName(li, name) {
+    if (typeof dress === 'function') { try { dress(li, name); } catch {} }
+    return li;
+  }
 
   function current(id, version) {
     return !suspended && owner === id && epoch === version && viewerId() === id;
@@ -86,7 +96,7 @@ export function mountPresence() {
       for (const name of names) {
         const li = document.createElement('li');
         li.textContent = name;
-        list.appendChild(li);
+        list.appendChild(dressName(li, name));
       }
       if (owner === GUEST && registered > 0) {
         const li = document.createElement('li');
@@ -214,7 +224,7 @@ export function mountPresence() {
       refreshTimer = setInterval(() => void refresh(), TICKET_REFRESH_MS);
     }
   }
-  setting.addEventListener('change', async () => {
+  on(setting, 'change', async () => {
     if (!owner || visible === null || preferencePending || !eligible) return;
     const desired = setting.checked, id = owner, before = visible;
     if (id === GUEST) {
@@ -246,28 +256,33 @@ export function mountPresence() {
       visible = before;
     }
   });
-  details.addEventListener('toggle', () => { if (details.open) scheduleResolve(0); });
-  settingsLink.addEventListener('click', () => { details.open = false; });
-  document.addEventListener('pointerdown', e => {
+  on(details, 'toggle', () => { if (details.open) scheduleResolve(0); });
+  on(settingsLink, 'click', () => { details.open = false; });
+  on(document, 'pointerdown', e => {
     if (details.open && !details.contains(e.target)) details.open = false;
   });
-  details.addEventListener('keydown', e => {
+  on(details, 'keydown', e => {
     if (e.key === 'Escape') { details.open = false; summary.focus(); }
   });
-  window.addEventListener('bored:identity', identityChanged);
-  window.addEventListener('storage', e => {
+  on(window, 'bored:identity', identityChanged);
+  on(window, 'storage', e => {
     if (owner === GUEST && (e.key === GUEST_PREF || e.key === GUEST_KEY || e.key === null)) {
       epoch++; stopChannel(); void refresh();
     }
   });
-  window.addEventListener('online', () => { channel?.reconnect(); if (!channel) void refresh(); });
-  window.addEventListener('pagehide', () => {
+  on(window, 'online', () => { channel?.reconnect(); if (!channel) void refresh(); });
+  on(window, 'pagehide', () => {
     suspended = true; epoch++; stopChannel(); clearInterval(refreshTimer); owner = null;
   });
-  window.addEventListener('pageshow', e => {
+  on(window, 'pageshow', e => {
     if (e.persisted) { suspended = false; identityChanged(); }
   });
   identityChanged();
+  return {
+    destroy() {
+      suspended = true; epoch++; stopChannel(); clearInterval(refreshTimer); owner = null;
+      for (const [target, type, handler] of bound) target.removeEventListener(type, handler);
+      bound.length = 0;
+    }
+  };
 }
-
-if (typeof document !== 'undefined') mountPresence();
