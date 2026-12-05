@@ -286,7 +286,33 @@
   .thin i { display: block; height: 100%; width: 100%; transition: width .2s; background: var(--hp, #fff); box-shadow: 0 0 8px var(--hp, #fff) }
   #foecol .spr { margin-top: 10px }
   /* The Thaw: frost over the playfield, melting as you hit. */
-  #frost { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: rgb(214, 234, 244); opacity: .5; transition: opacity .4s }
+  #frost { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: rgb(214, 234, 244); opacity: .5; transition: opacity .4s;
+    -webkit-mask: linear-gradient(90deg, #000 0 20%, transparent 34% 66%, #000 80%); mask: linear-gradient(90deg, #000 0 20%, transparent 34% 66%, #000 80%) }
+  /* Signature gimmicks: visual only, over the playfield, on the beat (B.arts, artFrame). */
+  #art { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden }
+  #art .a { position: absolute; opacity: 0; transition: opacity .2s }
+  #art .a.on { opacity: 1 }
+  .a.gust { inset: 0; background: repeating-linear-gradient(95deg, transparent 0 70px, rgba(255, 255, 255, .14) 70px 74px); animation: gust .4s linear infinite }
+  .a.gust.l { animation-direction: reverse }
+  @keyframes gust { to { background-position: 144px 0 } }
+  .a.dive { inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .35), transparent 60%) }
+  .a.beam { left: 0; right: 0; top: 50%; height: 120px; margin-top: -60px; background: linear-gradient(transparent, rgba(255, 236, 190, .8), transparent) }
+  .a.magnet { inset: 0; box-shadow: inset 0 0 0 5px rgba(150, 190, 255, .55), inset 0 0 70px rgba(120, 170, 255, .4) }
+  .a.meteor { inset: 0; background: radial-gradient(circle at 50% 85%, rgba(255, 190, 110, .4), transparent 55%) }
+  .a.slash { left: -10%; width: 60%; top: 48%; height: 8px; background: linear-gradient(90deg, transparent, #fff, transparent); box-shadow: 0 0 24px #fff; transform: rotate(-28deg) }
+  .a.slash.r { left: 50% }
+  .a.cyl, .a.vortex { left: 640px; top: 440px; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; transition: opacity .2s, transform .12s ease-out }
+  .a.cyl { border: 3px dashed rgba(210, 190, 255, .4) }
+  .a.vortex { width: 420px; height: 420px; margin: -210px 0 0 -210px; background: repeating-conic-gradient(rgba(255, 110, 30, .28) 0 14deg, transparent 14deg 40deg);
+    -webkit-mask: radial-gradient(transparent 52%, #000 58%); mask: radial-gradient(transparent 52%, #000 58%); animation: whirl 1.6s linear infinite }
+  @keyframes whirl { to { transform: rotate(360deg) } }
+  .a.sand { inset: 0; background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(214, 176, 104, .2) 0 10deg, transparent 10deg 30deg); animation: whirl 2.4s linear infinite }
+  .a.apples { inset: 0; background: radial-gradient(circle, rgba(200, 40, 40, .8) 0 9px, transparent 10px) 0 0 / 160px 160px; animation: fall .9s linear infinite }
+  @keyframes fall { to { background-position: 0 160px } }
+  .a.caption { left: 0; right: 0; top: 112px; text-align: center; font-size: 20px; font-weight: 700; color: #fff; text-shadow: 0 2px 6px #000 }
+  .a.whiteout { left: 0; right: 0; top: 0; height: 32%; background: linear-gradient(#fff 50%, rgba(255, 255, 255, 0)) }
+  .a.floor { right: 28px; top: 120px; font-size: 26px; font-weight: 700; color: #fff; text-shadow: 0 2px 6px #000 }
+  #lines.smoke .jl { box-shadow: 0 -14px 22px rgba(70, 64, 60, .75) }
   #foecol .pair { display: flex; gap: 8px; align-items: flex-end }
   .gym .pic.two { display: flex; width: auto; gap: 2px; align-items: center }
   #mecol .spr { margin-bottom: 2px }
@@ -445,7 +471,7 @@
   <!-- A song or a boss fight. The whole stage is the playfield. -->
   <section class="screen" id="play" hidden>
     <div id="prog"><i></i></div>
-    <div id="frost" hidden></div>
+    <div id="frost" hidden></div><div id="art"></div>
     <div id="guides"></div>
     <div id="lines"></div>
     <div id="keys"></div>
@@ -839,6 +865,8 @@ function loadSave() {
     }
     save.ranks = 2; writeJSON(slotKey(), save);
   }
+  // Sssssssnakes used to open with the finale's badge: whoever had it then keeps it (once, on the first load after).
+  if (save.snakesKept == null) { save.snakesKept = save.badges[4] ? 1 : 0; writeJSON(slotKey(), save); }
 }
 const keep = () => writeJSON(slotKey(), save);
 loadSave();
@@ -861,6 +889,10 @@ const tenPulled = () => { const w = readJSON("bored.wallet"); return !!w && Obje
 const dokuSolved = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^bored\.pokedoku\.sum-.+-doku$/.test(k) && (readJSON(k) || {}).finished) return true; } } catch {} return false; };
 // Poké Idle's Story: Year 3 cleared.
 const idleYear3 = () => { const s = readJSON(STORY_KEY), c = (s && s.story && s.story.cleared) || {}; return !!c[3]; };
+// Poké Idle's Story: Sssssssnakes beaten in the Hall of Fame (Year 3) or at the Crown Shrine finale (Year 2), read-only.
+const idleSnakes = () => { const s = readJSON(STORY_KEY), ch = (s && s.story && s.story.ch) || {}; return !!(ch["y3-hof"] || ch["y2-crown"]); };
+// Magma Storm's secret ending (Batch 0001), in the arcade wallet's ledger, read-only.
+const batch0001 = () => { const w = readJSON("bored.wallet"); return !!(w && w.entries && w.entries["ms:story:end:secret"]); };
 const idleShiny = () => idleSaves().some(s => Object.values(s.box || {}).some(b => b && b.shiny) || Object.keys(s.lifeShiny || {}).length > 0);
 
 /* ── The synth ─────────────────────────────────────────────────────────── */
@@ -1312,6 +1344,8 @@ const REGIONS = [
     done: "Four verses back! It's getting louder in my head every time, in a good way. Five to go. Let's keep going, together." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
+// The final (the whole Relic Song) waits for all nine regions and every champion.
+const REGIONS_TOTAL = 9;
 const regionOf = song => REGIONS.find(r => r.id === (song.region || (song.gym != null || song.final ? "kanto" : ""))) || null;
 const finalVerses = () => REGIONS.map(r => r.verse);
 // A key is a root and "m" for minor: "C", "F#m", "Bbm". keyShift: the semitones (-6..5) that move a
@@ -1567,6 +1601,9 @@ const SONGS = [
              E: { motif: true, lead: "", chords: "" },
              O: { lead: "d5 - - - a4 - - - | g4 - - - - - . .", chords: "D G" } },
     form: "I H A H B H relic C H flip D H flip C H^2 E O",
+    // Pidgeot's signature: Hurricane gusts push the line sideways (and back), and Brave Bird dives at the climax (E).
+    lineAdd: [...[8, 16, 24, 76, 84, 92].flatMap((b, i) => [{ at: b, len: 2, kind: "gust", dx: i % 2 ? -70 : 70 }, { at: b, len: 2, kind: "art", art: "gust", side: i % 2 ? -1 : 1 }]),
+              { at: 104, len: 4, kind: "dive", dy: 90 }, { at: 104, len: 4, kind: "art", art: "dive" }, { at: 105, kind: "flash" }, { at: 105, kind: "shake" }],
     before: "Ugh, that tune's been stuck in my head for weeks.", after: "Fine. It's yours. Take your verse back, and get it out of my head.",
     ps: "Meloetta: That's one verse back. Eight more out there." },
 
@@ -1636,7 +1673,7 @@ const SONGS = [
            { at: 46, len: 2, kind: "width", w: 0.5 }, { at: 48, kind: "speed", to: 0.55 },
            { at: 48, len: 36, kind: "orbit", cx: 640, cy: 440, r: 60, every: 6, step: 60, snap: 0.35, diffs: ["hd"] },
            { at: 48, len: 36, kind: "orbit", cx: 640, cy: 440, r: 60, every: 6, step: 60, snap: 0.6, diffs: ["in", "at"] },
-           { at: 48, len: 36, kind: "notes", lines: [0, 1] }],
+           { at: 48, len: 36, kind: "notes", lines: [0, 1] }, { at: 0, len: 84, kind: "art", art: "cyl", every: 6, step: 60 }],
     parts: { I: { lead: "c4 - - - - - g3 - - - - - | c4 - - - eb4 - g4 - - - . .", chords: "Cm G" },
              H: { lead: "c4 - - - eb4 - - - g4 - ab4 - | g4 - - - f4 - - - eb4 - - - | ab3 - - - c4 - - - eb4 - f4 - | g4 - - - - - - - . . . .", chords: "Cm Cm Ab G" },
              A: { lead: "g4 - ab4 - g4 - f4 - eb4 - d4 - | eb4 - - - - - c4 - - - . . | f4 - g4 - ab4 - bb4 - c5 - b4 - | c5 - - - - - - - . . . .", chords: "Cm Ab Fm G", burst: true },
@@ -1649,7 +1686,14 @@ const SONGS = [
     parts: { A: { lead: "e5 - - - g5 - - - | b5 - - - - - - - | . . . . . . . . | . . . . . . . .", chords: "Em C G D" } },
     form: "A", ps: "P.S. it was three words, not two." },
   // Eight beats a bar: one for every s in his signature (Sssssssnakes, the letters in Poké Idle's mail).
-  { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 497, at: true,
+  // Poké Idle's rival: his team, one section each, and his ace, Mega Hydrapple, as the boss.
+  { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 1019, at: true,
+    foe: { num: 1019, name: "Mega Hydrapple", types: ["Grass", "Dragon"] }, ps: "Sssss...",
+    clue: "Beat the first graduate in Poké Idle's Story.",
+    lineAdd: [{ at: 0, len: 4, kind: "art", art: "caption", text: "Serperior: the S-wave" }, { at: 16, len: 4, kind: "art", art: "caption", text: "Arbok strikes" },
+              { at: 48, len: 4, kind: "art", art: "caption", text: "Milotic: a second line" },
+              { at: 84, len: 4, kind: "art", art: "caption", text: "Sandaconda: sandstorm" }, { at: 84, len: 8, kind: "spin", perBeat: 90 }, { at: 84, len: 8, kind: "art", art: "sand" },
+              { at: 96, len: 4, kind: "art", art: "caption", text: "Mega Hydrapple" }, { at: 96, len: 16, kind: "art", art: "apples" }, ...every(96, 112, 4, b => ({ at: b, kind: "shake" }))],
     tune: { hd: { step: 0.13 }, ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2 } }, drums: { k: [0, 2, 3, 6, 8, 10, 11, 14], s: [4, 7, 12, 15], m: "all", t: [15] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
     // The break: a long hiss, and then the line slithers in an S for the rest of the song.
     verse: { lead: "e5 - - - d#5 - - - e5 - - - b4 - - - | e4 - - - - - - - . . . . . . . .", chords: "Em B" }, breakName: "Sssss", breakSub: "It slithers",
@@ -1842,7 +1886,7 @@ const SONGS = [
            { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
            { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
            // Hyper Beam: the hold on beat 88, the screen flashing on every half beat and shaking as it fires.
-           { at: 88, kind: "shake" }, ...every(88, 96, 0.5, b => ({ at: b, kind: "flash" })),
+           { at: 88, kind: "shake" }, ...every(88, 96, 0.5, b => ({ at: b, kind: "flash" })), { at: 88, len: 8, kind: "art", art: "beam" },
            { at: 102, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 102, len: 2, kind: "width", w: 0.55 }, { at: 102, kind: "speed", to: 0.6 },
            ...every(104, 148, 4, (b, i) => ({ at: b, len: 4, kind: "spin", perBeat: (i % 2 ? -360 : 360) / 4 })),
            { at: 148, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 148, len: 2, kind: "width", w: 0.8 }, { at: 148, kind: "speed", to: 1 }],
@@ -1863,7 +1907,7 @@ const SONGS = [
   // Mt. Silver's summit: no melody, only drums and the wind. Charted from the drums (song.roles).
   { id: "silent-summit", region: "johto", key: "Am", band: true, hidden: "summit", at: true, title: "Silent Summit", bpm: 120, bar: 4, style: "summit", art: 25,
     roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] }, tune: { ez: { step: 0.25 } }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
-    clue: "Somebody waits at the top of a mountain, and never says a word.",
+    clue: "Somebody waits at the top of a mountain, and never says a word.", whiteout: true,
     roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] },
     parts: { I: { lead: ". . . . . . . . | . . . . . . . .", chords: "Am Em", drums: { W: [0], K: [0, 2, 4, 6] } },
              H: { lead: ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .", chords: "Am F G Em", drums: { W: [0], K: [0, 2, 3, 4, 6], s: [2, 6], t: [7] } },
@@ -2034,7 +2078,9 @@ const SONGS = [
     roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], q: "16", t: [5, 6, 7] }, arpRun: "up8", bassRun: "oneThree",
     style: "Steel/Psychic", type: "Steel", art: 376, place: "Ever Grande", foe: { num: 376, name: "Steven's Metagross", types: ["Steel", "Psychic"] },
     line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
-           ...every(4, 28, 4, (b, i) => i % 2 ? [{ at: b, len: 1, kind: "fly", rot: [90, -90][(i >> 1) % 2] }] : [{ at: b, len: 1, kind: "fly", rot: 0 }]),
+           // Magnet lock: the line snaps to exact quarter turns, on the beat.
+           ...every(4, 28, 4, (b, i) => i % 2 ? [{ at: b, len: 0.25, kind: "snap", rot: [90, -90][(i >> 1) % 2] }] : [{ at: b, len: 0.25, kind: "snap", rot: 0 }]),
+           { at: 4, len: 24, kind: "art", art: "magnet" }, ...every(88, 120, 8, b => ({ at: b, len: 1, kind: "art", art: "meteor" })),
            { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
            { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
            { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
@@ -2061,7 +2107,7 @@ const SONGS = [
   // syncopation, sixteenth pickups, then sixteenth runs), and the hook comes back between floors.
   { id: "floor-50", region: "hoenn", key: "Cm", band: true, hidden: "tower", at: true, title: "Floor 50", bpm: 132, bar: 4, style: "Steel", art: 384,
     tune: { ez: { step: 0.22 } }, arpRun: "sparse", bassRun: "oneThree",
-    clue: "The tower keeps going. Count to fifty.",
+    clue: "The tower keeps going. Count to fifty.", floors: 50,
     parts: { I: { lead: "c5 - - - g4 - - - | c5 - eb5 - g5 - - -", chords: "Cm G" },
              A: { lead: "c5 - - - eb5 - - - | d5 - - - bb4 - - - | ab4 - - - c5 - - - | b4 - - - g4 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [4], q: "16" } },
              H: { lead: "c5 - eb5 - g5 - c6 - | bb5 - ab5 - g5 - f5 - | eb5 - f5 - g5 - ab5 - | g5 - - - d5 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [2, 6], q: "16" } },
@@ -2247,6 +2293,8 @@ const SONGS = [
            { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
            { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
            ...every(88, 104, 4, b => [{ at: b, len: 0.08, kind: "snap", dy: 40 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -40 }]),
+           // Slash: a streak cuts across one side; that side's line notes vanish and come back 0.6 s before they're due.
+           ...[8, 16, 24, 112, 120, 128].map((b, i) => ({ at: b, len: 2, kind: "art", art: "slash", side: i % 2 ? -1 : 1 })),
            { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
            { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 18, period: 8, tilt: 4, line: 1 },
            { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
@@ -2290,7 +2338,26 @@ const SONGS = [
                   answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d#5", chords: "Em D C B", style: "Water" },
              C: { lead: "e5 f#5 g5 a5 b5 a5 g5 f#5 | g5 f#5 e5 d5 e5 - b4 - | c5 d5 e5 f#5 g5 f#5 e5 d5 | b4 - d#5 - f#5 - b5 -", chords: "Em Em C B", style: "Fire" },
              O: { lead: "b5 - a5 - g5 - f#5 - | e5 - - - - - . .", chords: "B Em", style: "Fire" } },
-    form: "I A A H B H C H C H O", note: "Spring, at last." }
+    form: "I A A H B H C H C H O", note: "Spring, at last." },
+  // Magma Storm: Heatran's lair (Magma Storm's secret ending, Batch 0001). Fire style; after the break the line is trapped
+  // in a spinning fire vortex, a notch round every bar. Clear Torkoal Eruption on AT and the line trails Torkoal's smoke.
+  { id: "magma-storm", region: "hoenn", key: "Dm", band: true, hidden: "magma", at: true, title: "Magma Storm", bpm: 150, bar: 4, style: "Fire", art: 485,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], h: "all", t: [6, 7] }, arp: "arp", arpRun: "up8", bassRun: "octaves",
+    foe: { num: 485, name: "Heatran", types: ["Fire", "Steel"] }, clue: "Some valves are worth turning.",
+    verse: { lead: "d5 - - - c#5 - - - | d5 - - - - - . .", chords: "Dm A" }, breakName: "Magma Storm", breakSub: "The fire closes in",
+    line: [{ at: 0, len: 4, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 0, len: 4, kind: "fly", x: 640, y: 540, only: "ez" },
+           { at: 4, len: 60, kind: "orbit", cx: 640, cy: 440, r: 70, every: 4, step: 45, snap: 0.5, diffs: ["hd", "in", "at"] },
+           { at: 4, len: 60, kind: "tide", amp: 16, period: 8, tilt: 6, diffs: ["ez"] },
+           { at: 4, len: 62, kind: "art", art: "vortex" }, { at: 66, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 66, kind: "speed", to: 1 }],
+    parts: { I: { lead: "d5 - - - a4 - - - | d5 - f5 - a5 - . .", chords: "Dm A" },
+             H: { lead: "d5 - f5 - a5 - g5 - | f5 - e5 - d5 - c5 - | bb4 - d5 - f5 - e5 - | c#5 - e5 - a5 - - -", chords: "Dm C Bb A" },
+             A: { lead: "a5 . g5 . f5 . e5 . | f5 . e5 . d5 . c5 . | bb4 . c5 . d5 . f5 . | e5 - - - c#5 - - -", chords: "Dm C Bb A", burst: true },
+             B: { lead: "d5 - f5 - a5 - . . | c5 - e5 - g5 - . . | bb4 - d5 - f5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . bb5 a5 | . . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5", chords: "Dm C Bb A" },
+             C: { lead: "d6 c6 a5 - f5 - a5 - | c6 bb5 g5 - e5 - g5 - | bb5 a5 f5 - d5 - f5 - | e5 - c#5 - a4 - - -", chords: "Dm C Bb A", style: "Steel" },
+             O: { lead: "e5 - c#5 - e5 - a5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H relic B H C H O", note: "The fire's out. For now." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -2855,6 +2922,7 @@ function choreograph(B, script) {
     }
     B.fx.sort((a, b) => a.b - b.b);
   }
+  B.arts = script ? script.filter(g => g.kind === "art").map(g => ({ ...g, b: B.verseAt + g.at })) : [];
 }
 
 /* ── The line on the beat ─────────────────────────────────────────────── */
@@ -3336,6 +3404,9 @@ const MOVES = {
   // Turns from wherever the line has turned to, and eases out to its radius over the first beat.
   orbit: (s, t, g, e) => { const i = Math.floor(t / g.every), f = t - i * g.every, th = s.rot + (i ? g.step * (i - 1 + part(f, g.snap)) : 0), r = th * Math.PI / 180, R = g.r * ease(part(t, 1));
     s.x = g.cx + R * Math.sin(r); s.y = g.cy - R * Math.cos(r); s.rot = th; return i > 0 && f < 0.2 && e < g.len; },
+  // Hurricane: a gust pushes the line sideways and lets it go. Brave Bird: up, then a dive down and back.
+  gust: (s, t, g) => { s.x += g.dx * Math.sin(Math.PI * part(t, g.len)); },
+  dive: (s, t, g) => { const p = part(t, g.len); s.y += p < 0.3 ? -0.4 * g.dy * Math.sin(Math.PI * p / 0.3) : g.dy * Math.sin(Math.PI * (p - 0.3) / 0.7); },
   mirror: () => {}   // lineAt() does this one: it needs the other line
 };
 // Where line k is at `beat` (from the break), from its own steps (lines(script)[k]).
@@ -3482,7 +3553,7 @@ function lineFor(song, diff, moved) {
   };
   const keep = g => g.diffs && !g.diffs.includes(diff) ? false : gentle ? g.ez !== false && !g.line && !["spin", "flip", "speed", "notes", "sides", "shake", "orbit"].includes(g.kind) && (!g.only || g.only === "ez")
     : hard ? g.only !== "ez" && g.hard !== false : !g.only;
-  let line = (song.line === "auto" ? autoLine(song) : song.line).filter(keep).map(tune);
+  let line = (song.line === "auto" ? autoLine(song) : song.line).concat(song.lineAdd || []).filter(keep).map(tune);
   if (moved) {
     // The moved parts come first: the script's opening (song.loop, or its first four bars) played
     // over and over on line 0, speeds and all, until the script itself starts.
@@ -3557,7 +3628,7 @@ function open(song) {
   if (song.hidden) return hiddenOpen(song);
   // The finale (for now) after Blue. In a region that's open: a gym after the one before it, its champion
   // after all four badges.
-  if (song.final) return !!save.champion;
+  if (song.final) return cleared(song) || (REGIONS.length >= REGIONS_TOTAL && REGIONS.every(r => champDone(r.id)));
   const reg = regionOf(song);
   if (!regionOpen(reg)) return false;
   if (song.champion) return reg.gyms.every(g => save.badges[g]);
@@ -3571,7 +3642,8 @@ function hiddenOpen(song) {
   if (opts.test) return true;
   if (song.hidden === "dealer") { const h = hub(); return !!(h && h.originWin); }
   if (song.hidden === "started") return storyCleared().y1;
-  if (song.hidden === "snakes") return !!save.badges[4];
+  if (song.hidden === "snakes") return !!save.snakesKept || idleSnakes();
+  if (song.hidden === "magma") return batch0001();
   if (song.hidden === "summit") return idleRed();
   if (song.hidden === "shiny") return idleShiny();
   if (song.hidden === "tower") return idleTower() >= 50;
@@ -3598,6 +3670,7 @@ function songRow(song, label) {
   const ok = open(song), diff = pickedDiff(song), b = bestOf(song, diff);
   const row = el("div", "row" + (ok ? "" : " off") + (song.id === selRow ? " sel" : ""));
   if (!ok && song.gym === 0 && !lessonOk()) row.title = "Finish or skip Meloetta's Lesson to open it";
+  if (!ok && song.final) row.title = "Find all " + REGIONS_TOTAL + " verses.";
   const t = el("button", "t", label || song.title);
   t.type = "button"; t.disabled = !ok; t.title = label || song.title;
   t.onclick = () => { selRow = song.id; start(song, pickedDiff(song)); };
@@ -3682,7 +3755,7 @@ function drawMap() {
     const final = SONGS.find(s => s.final);
     const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
     const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
-    const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", "The whole song · Aria and Pirouette")));
+    const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", open(final) ? "The whole song · Aria and Pirouette" : "Find all " + REGIONS_TOTAL + " verses.")));
     top.append(pic, who); fc.append(top, songRow(final, "Final: " + final.title));
     fin.append(fc);
   }
@@ -4077,6 +4150,13 @@ function start(song, diff = pickedDiff(song), given = null) {
   P.ev = [0, 1, 2, 3].map(k => ({ b: from + k - 4, kind: "drum", hit: "r" })).concat(from ? B.ev.filter(e => e.b >= from - 0.01) : B.ev);
   // The Thaw: the frost starts thick (1) and melts as you hit: gone after half the song's judgments, back a little on a miss.
   P.frost = song.thaw ? 1 : 0; $("#frost").hidden = !song.thaw; $("#frost").style.opacity = P.frost * 0.5;
+  // The signature gimmicks (visual only): the line script's art steps, and the whole-song ones.
+  const artEl = (cls, text) => { const d = el("div", "a " + cls, text || ""); $("#art").append(d); return d; };
+  $("#art").replaceChildren(); $("#bg").style.filter = ""; P.slash = 0;
+  P.arts = B.arts.map(a => ({ ...a, el: artEl(a.art + (a.side < 0 ? " l" : "") + (a.art === "slash" && a.side > 0 ? " r" : ""), a.text) }));
+  if (song.whiteout) P.arts.push({ b: -1e9, len: 2e9, art: "whiteout", el: artEl("whiteout") });
+  P.floorEl = song.floors ? artEl("floor on") : null;
+  $("#lines").classList.toggle("smoke", song.id === "magma-storm" && !!bestOf(SONGS.find(x => x.id === "torkoal-eruption"), "at"));
   // The battle layer
   $("#foecol").hidden = $("#mecol").hidden = !boss;
   $("#btext").textContent = ""; $("#btext").className = "";
@@ -4213,6 +4293,7 @@ function frame() {
   if (P.paused) return;
   const t = now(), beat = t / P.B.spb, B = P.B, px = pxPerSec(), rel = beat - B.verseAt;
   P.beat = beat;
+  artFrame(beat, t);
   $("#prog i").style.width = Math.max(0, Math.min(100, 100 * t / B.seconds)) + "%";
   // Modes, the Relic Song break and the finale's flips: a white flash, Meloetta filling
   // the screen, then the tint turns while the lanes fade and the line breaks free.
@@ -4316,6 +4397,7 @@ function frame() {
       continue;
     }
     if (dy > 760) { n.el.style.display = "none"; if (n.t - t > 8) break; continue; }
+    if (P.slash && n.mode === "line" && Math.sign(n.lx) === P.slash && n.t - t > 0.6) { n.el.style.display = "none"; continue; }
     n.el.style.display = "";
     n.el.style.transform = (n.side < 0 ? "scaleY(-1) " : "") + "translateY(" + (-dy) + "px)";
   }
@@ -4326,6 +4408,22 @@ function frame() {
   if (t > B.seconds + 1.2 && !P.finished) finish(true);
 }
 
+// The signature gimmicks on the beat: each art step on while it runs; the cylinder clicks round a chamber a bar;
+// a slash hides its side's line notes; Floor 50 counts floors and changes rooms every ten.
+function artFrame(beat, t) {
+  P.slash = 0;
+  for (const a of P.arts) {
+    const on = beat >= a.b && beat < a.b + (a.len || 1);
+    a.el.classList.toggle("on", on);
+    if (on && a.art === "slash") P.slash = a.side;
+    if (on && a.art === "cyl") a.el.style.transform = "rotate(" + a.step * Math.floor((beat - a.b) / a.every) + "deg)";
+  }
+  if (P.floorEl) {
+    const f = Math.max(1, Math.min(P.song.floors, 1 + Math.floor(P.song.floors * t / P.B.seconds))), room = Math.floor((f - 1) / 10);
+    P.floorEl.textContent = "Floor " + f;
+    if (P.room !== room) { P.room = room; $("#bg").style.filter = room ? "hue-rotate(" + room * 55 + "deg)" : ""; }
+  }
+}
 // A flash (a soft white wash) or a shake (the lines jolt a few px): restarted each time.
 function jolt(kind) {
   const d = kind === "flash" ? $("#hitflash") : $("#lines");
@@ -4813,7 +4911,7 @@ function showResult({ song, diff, s, rank, won, why }) {
   }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
   $("#r-pay").textContent = ""; $("#r-note").textContent = !won || P.watched ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
-  $("#r-ps").hidden = !(won && song.ps) || P.watched || !!P.practice; $("#r-ps").textContent = song.ps || "";
+  $("#r-ps").hidden = !(won && song.ps) || P.watched || !!P.practice; $("#r-ps").textContent = song.id === "sssssssnakes" ? "S" + "s".repeat(2 + 2 * Math.max(0, rankIndex(rank))) + "..." : song.ps || "";
   // Practice: nothing saved, paid, posted or unlocked.
   if (P.practice) { $("#r-note").textContent = ""; $("#r-pay").textContent = "Practice: no score, no tokens, nothing saved."; return; }
   // Autoplay: nothing saved, paid, posted or unlocked.
@@ -5405,7 +5503,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW, windowsOf, rawRate, ADVANCED, LEVEL_ANCHORS, HURT,
+  opts, GYMS, get save() { return save; }, loadSave, hiddenOpen, open, REGIONS_TOTAL, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW, windowsOf, rawRate, ADVANCED, LEVEL_ANCHORS, HURT,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,
