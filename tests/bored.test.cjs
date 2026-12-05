@@ -573,7 +573,9 @@ test('browser regressions', async t => {
     }
     await close();
     await page.click('#feedback-open');
-    await page.click('#feedback-cancel');
+    assert.equal(await page.$eval('#feedback', el => el.hidden), false);
+    assert.equal(await page.$eval('#feedback-dialog', el => el.open), false);
+    await page.click('#home-nav');
   });
 
   await t.test('overall ranking groups scores by account, respects lower-is-better and ties', async () => {
