@@ -325,6 +325,11 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
         last_seen:'2026-10-02T12:00:00Z',last_sign_in_at:'2026-10-02T11:00:00Z',sessions:1,active_ms:20000,games:1,
         name_change_required:false,name_change_requested_at:null }]
     };
+    if (req.url().includes('/feedback_entries') && req.url().includes('kind=eq.note')) {
+      const note = {id:'note-1',created_at:'2026-11-01T12:00:00Z',user_id:'player-id',handle:'Player Two',game:'snake',
+        body:'A long feedback message. '.repeat(40) + 'x'.repeat(150),status:'under_consideration',status_note:'A long private reply. '.repeat(20)};
+      return req.respond({status:200, headers, contentType:'application/json', body:JSON.stringify([note])});
+    }
     const body = req.url().includes('/rpc/analytics_users_v1') ? usersFixture :
       req.url().includes('/rpc/analytics_game_popularity_v1') ? popularityFixture :
       req.url().includes('/rpc/analytics_rollup_v1') ? aggregateFixture :
@@ -365,6 +370,26 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   assert.match(await page.$eval('#status',n=>n.textContent), /2 staff\/admin events recorded and excluded/);
   assert.equal(await page.$$eval('#person option', options => options.some(o => o.value === 'admin-id')), false);
   assert.equal(await page.$eval('#totals strong',n=>n.textContent), '25 s');
+  // Long messages and private replies fit the feedback inbox on every screen.
+  await page.click('[data-view="feedback"]');
+  await page.waitForSelector('#admin-feedback-list tbody tr');
+  assert.match(await page.$eval('#admin-feedback-list tbody tr', n => n.textContent), /A long feedback message/);
+  const originalViewport = page.viewport();
+  for (const width of [1280, 900, 761, 390, 320]) {
+    await page.setViewport({width,height:900});
+    const fit = await page.$eval('#admin-feedback-list', n => {
+      const wrapper = n.querySelector('.analytics-table-wrap');
+      const table = n.querySelector('table');
+      const reply = n.querySelector('textarea');
+      const right = n.getBoundingClientRect().right;
+      return wrapper.scrollWidth <= wrapper.clientWidth + 1 &&
+        table.getBoundingClientRect().right <= right + 1 &&
+        [...n.querySelectorAll('td,select,textarea,button')].every(e => e.getBoundingClientRect().right <= right + 1) &&
+        reply.scrollHeight <= reply.clientHeight + 1;
+    });
+    assert.equal(fit, true, 'Feedback must fit without sideways scrolling at ' + width + 'px');
+  }
+  await page.setViewport(originalViewport);
   // The new admin-only tab renders from the same protected endpoint set.
   await page.click('[data-view="engagement"]');
   assert.equal(await page.$$eval('#engagement-kpis .analytics-stat', nodes => nodes.length), 7);

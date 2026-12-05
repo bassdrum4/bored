@@ -93,3 +93,29 @@
 .analytics-raw-data[open]{border-top:1px solid var(--rule,#d5d0c5);padding-top:8px}
 .analytics-metric-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0 8px;font-size:13px}
 .analytics-metric-picker select{font:inherit;padding:7px 9px;background:var(--paper,#faf8f2);color:var(--ink,#242424);border:1px solid var(--rule,#aaa);max-width:100%}
+
+/* Feedback is a reading/work queue: fit the viewport, never scroll sideways. */
+#admin-feedback-list .analytics-table-wrap{overflow:visible}
+#admin-feedback-list table{table-layout:fixed;white-space:normal}
+#admin-feedback-list th,#admin-feedback-list td{padding:9px 8px;vertical-align:top;overflow-wrap:anywhere;line-height:1.5}
+#admin-feedback-list th:nth-child(1){width:10%}
+#admin-feedback-list th:nth-child(2){width:13%}
+#admin-feedback-list th:nth-child(3){width:12%}
+#admin-feedback-list th:nth-child(4){width:40%}
+#admin-feedback-list th:nth-child(5){width:25%}
+#admin-feedback-list td:nth-child(4){white-space:pre-wrap}
+.feedback-status-editor{display:grid;gap:5px;min-width:0}
+.feedback-status-editor select,.feedback-status-editor textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;font:inherit;padding:6px;border:1px solid var(--rule,#aaa);background:var(--paper);color:var(--ink)}
+.feedback-status-editor textarea{resize:vertical;min-height:3.5em;field-sizing:content;overflow-wrap:anywhere}
+.feedback-status-editor button{justify-self:start}
+@media(max-width:760px){
+  #admin-feedback-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #admin-feedback-list table,#admin-feedback-list tbody{display:block;width:100%}
+  #admin-feedback-list tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:12px 0;border-bottom:1px solid var(--rule,#d5d0c5)}
+  #admin-feedback-list td{min-width:0;border:0;padding:0}
+  #admin-feedback-list td:nth-child(3),#admin-feedback-list td:nth-child(4),#admin-feedback-list td:nth-child(5){grid-column:1/-1}
+  #admin-feedback-list td:nth-child(1)::before{content:"Date: "}
+  #admin-feedback-list td:nth-child(2)::before{content:"Player: "}
+  #admin-feedback-list td:nth-child(3)::before{content:"Game: "}
+  #admin-feedback-list td:nth-child(4){padding:5px 0}
+}

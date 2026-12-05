@@ -227,14 +227,14 @@ function renderEngagement(rows) {
 }
 
 function feedbackStatusEditor(row) {
-  const box = el('div'); box.style.cssText = 'display:grid;gap:5px;min-width:210px';
+  const box = el('div'); box.className = 'feedback-status-editor';
   const state = el('select');
   state.setAttribute('aria-label', 'Feedback status');
   for (const [value, label] of Object.entries(FEEDBACK_STATES)) {
     const option = el('option', label); option.value = value; state.append(option);
   }
   state.value = row.status || 'under_consideration';
-  const note = el('input'); note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
+  const note = el('textarea'); note.rows = 3; note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
   const save = action('Save status', async () => {
     save.disabled = state.disabled = note.disabled = true;
     const owner = getSession()?.user?.id;
