@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1395,
+  "count": 1396,
   "newest": "2026-12-05",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f34afd38","date":"2026-12-05","author":"Daniel Lowe","subject":"Simplify Feedback to match Bored's layout"},
   {"sha":"758dfd64","date":"2026-12-05","author":"Daniel Lowe","subject":"Feedback Friday: optimize Potato, vary AI, add Asteroids modes and feedback page"},
   {"sha":"947b6ee0","date":"2026-12-05","author":"bassdrum4","subject":"Add The Pinboard Agency with timed case leaderboard"},
   {"sha":"7d9dac72","date":"2026-12-04","author":"Daniel Lowe","subject":"Test forged advanced lesson reward amounts"},
