@@ -177,6 +177,10 @@ test('Meloetta\'s Advanced Lessons pay their own bonus once', async () => {
   assert.equal(adv.paid, 50);
   assert.equal(walletBalance(adv.wallet).chips, 100);
   assert.equal(payRelicLesson(adv.wallet, { table, advanced: true }).paid, 0);
+  const forged = payRelicLesson(mergeWallet({}), { table: { lesson2: 1600 }, advanced: true });
+  assert.equal(forged.paid, 50);
+  assert.equal(walletBalance(forged.wallet).chips, 50);
+  assert.equal(payRelicLesson(forged.wallet, { table: { lesson2: 1600, unit: 'chips' }, advanced: true }).paid, 0);
 });
 
 test('Meloetta\'s Lesson pays its bonus once', async () => {
