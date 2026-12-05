@@ -16,6 +16,7 @@
 //   rs:finale                       the final boss's first clear
 //   rs:champion:<region>            a region champion's first clear
 //   rs:lesson                       finishing Meloetta's Lesson, the tutorial (once, however often it's replayed)
+//   rt:lesson2                      finishing Meloetta's Advanced Lessons (once)
 // A ledger version (the page's `ledger`, e.g. r2 for the Kanto remaster) goes in front of a chart's
 // entries: rs:r2:clear:<song>:<diff>, rs:r2:rank:<song>:<diff>:<rank>. Charts that were rewritten pay
 // again under their new entries; the old ones stay paid. Badges, the finale and the lesson have none.
@@ -64,6 +65,7 @@ function worth(table, id) {
   if (/^r[st]:champion:[a-z0-9-]{1,32}$/.test(id)) return coinsIn(t.champion);
   if (/^r[st]:finale$/.test(id)) return coinsIn(t.finale);
   if (/^r[st]:lesson$/.test(id)) return coinsIn(t.lesson);
+  if (/^r[st]:lesson2$/.test(id)) return coinsIn(t.lesson2);
   return 0;
 }
 
@@ -135,9 +137,13 @@ export function payRelicSong(wallet, { song, diff, rank, table, badge = null, fi
   return { wallet: next, ok: true, paid };
 }
 
-/** Pay Meloetta's Lesson once: the table's `lesson` amount, the first time it's finished. */
-export function payRelicLesson(wallet, { table } = {}, { now = Date.now() } = {}) {
-  const s = settle(wallet, keyOf(table) + ':lesson', table, now);
+/** Pay Meloetta's Lesson once: the table's `lesson` amount, the first time it's finished (`advanced`: her
+ *  Advanced Lessons, `lesson2`, under their own entry). */
+export function payRelicLesson(wallet, { table, advanced = false } = {}, { now = Date.now() } = {}) {
+  // The advanced lesson has a fixed, one-time token reward; never trust the caller's amount or currency.
+  const s = advanced === true
+    ? settle(wallet, 'rt:lesson2', { lesson2: 50, unit: 'chips', topUp: false }, now)
+    : settle(wallet, keyOf(table) + ':lesson', table, now);
   return { wallet: s.wallet, ok: true, paid: s.paid };
 }
 

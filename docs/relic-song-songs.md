@@ -520,6 +520,210 @@ from a border. Everything closer to the middle of a zone takes only its own keys
 **Levels:** line notes count by their zones (`LINE_WEIGHT`): any key 0.6, 2 zones 0.8, 4 zones
 like a highway note. Jacks on the line count per zone.
 
+## Levels (1 to 16)
+
+Levels run 1 to 16. `rate()` scores every 4-bar window of the chart, counts line windows 3 times, adds 0.6 of the hardest bar (the spike rule), and fits that to the anchors below. Anchors are shown exactly. Levels round to halves. EZ < HD < IN < AT always.
+
+| Anchor | Level |
+|---|---|
+| Pewter Steps HD | 2 |
+| Starmie Undertow HD / IN | 8 / 12.5 |
+| Blue AT | 14 |
+| Lance AT / Steven AT / Cynthia AT | 13.5 / 12.5 / 13.5 |
+| Sssssssnakes AT | 15 |
+| Relic Song AT, The Dealer AT | 16 (top) |
+
+Bands: EZ 1-6, HD 1-11, IN 8-15, AT 11-16. IN and AT kept their charts and only changed numbers. EZ and HD labels in the recipe are targets: tune the chart, not the label. Changed levels pay `2 × level²` once; nothing is repaid or taken back.
+
+| Song | Diff | Old | New | Why |
+|---|---|---|---|---|
+| Pewter Steps | EZ | 1 | 1.5 | denser than old scale said |
+| Pewter Steps | HD | 2 | 2 | anchor |
+| Boulder March | EZ | 2 | 3 | denser than old scale said |
+| Boulder March | HD | 4 | 4.5 | denser than old scale said |
+| Onix Rising | EZ | 1 | 2.5 | spike in bar 1 |
+| Onix Rising | HD | 3 | 4.5 | denser than old scale said |
+| Onix Rising | IN | 9 | 10.5 | line-heavy windows |
+| Cerulean Current | EZ | 2 | 3 | denser than old scale said |
+| Cerulean Current | HD | 4 | 5.5 | denser than old scale said |
+| Cerulean Current | IN | 10 | 10.5 | spike in bar 5 |
+| Cerulean Current | AT | 13 | 11 | lighter than old scale said |
+| Tidepool Waltz | EZ | 3 | 4 | denser than old scale said |
+| Tidepool Waltz | HD | 5 | 6 | denser than old scale said |
+| Starmie Undertow | EZ | 3 | 4 | spike in bar 5 |
+| Starmie Undertow | HD | 6 | 8 | anchor |
+| Starmie Undertow | IN | 10 | 12.5 | anchor |
+| Vermilion Voltage | EZ | 3 | 4 | denser than old scale said |
+| Vermilion Voltage | HD | 5 | 5 | same |
+| Lightning Rod | EZ | 3 | 4.5 | denser than old scale said |
+| Lightning Rod | HD | 5 | 5 | same |
+| Raichu Overload | EZ | 4 | 4.5 | spike in bar 5 |
+| Raichu Overload | HD | 7 | 8.5 | line-heavy windows |
+| Raichu Overload | IN | 11 | 10.5 | lighter than old scale said |
+| Raichu Overload | AT | 13 | 11 | lighter than old scale said |
+| Celadon Petals | EZ | 3 | 4 | denser than old scale said |
+| Celadon Petals | HD | 6 | 6.5 | denser than old scale said |
+| Gloom Garden Sway | EZ | 4 | 5.5 | denser than old scale said |
+| Gloom Garden Sway | HD | 7 | 8 | denser than old scale said |
+| Vileplume Drift | EZ | 5 | 6 | spike in bar 1 |
+| Vileplume Drift | HD | 8 | 9 | spike in bar 1 |
+| Vileplume Drift | IN | 11 | 12 | line-heavy windows |
+| Sky Over Indigo | EZ | 5 | 5.5 | spike in bar 1 |
+| Sky Over Indigo | HD | 9 | 9.5 | spike in bar 53 |
+| Sky Over Indigo | IN | 12 | 13.5 | line-heavy windows |
+| Sky Over Indigo | AT | 13 | 14 | anchor |
+| Relic Song | EZ | 3 | 4.5 | spike in bar 81 |
+| Relic Song | HD | 9 | 10 | spike in bar 21 |
+| Relic Song | IN | 12 | 13 | line-heavy windows |
+| Relic Song | AT | 13 | 16 | anchor |
+| The Dealer | EZ | 3 | 4.5 | spike in bar 5 |
+| The Dealer | HD | 8 | 8 | same |
+| The Dealer | IN | 13 | 13.5 | spike in bar 17 |
+| The Dealer | AT | 14 | 16 | anchor |
+| It's started. Go. | HD | 1 | 1 | same |
+| Sssssssnakes | EZ | 1 | 1 | same |
+| Sssssssnakes | HD | 9 | 9.5 | spike in bar 21 |
+| Sssssssnakes | IN | 12 | 13.5 | line-heavy windows |
+| Sssssssnakes | AT | 14 | 15 | anchor |
+| Azalea Hive | EZ | 1 | 2 | denser than old scale said |
+| Azalea Hive | HD | 3 | 4.5 | denser than old scale said |
+| Ilex Forest Buzz | EZ | 2 | 3 | denser than old scale said |
+| Ilex Forest Buzz | HD | 4 | 5 | denser than old scale said |
+| Scyther Slash | EZ | 3 | 4 | spike in bar 5 |
+| Scyther Slash | HD | 4 | 5 | spike in bar 5 |
+| Scyther Slash | IN | 9 | 8 | lighter than old scale said |
+| Goldenrod Radio | EZ | 2 | 3.5 | denser than old scale said |
+| Goldenrod Radio | HD | 5 | 6 | denser than old scale said |
+| Department Store Rush | EZ | 3 | 4.5 | denser than old scale said |
+| Department Store Rush | HD | 6 | 7 | denser than old scale said |
+| Miltank Rollout | EZ | 3 | 4.5 | spike in bar 5 |
+| Miltank Rollout | HD | 7 | 8 | spike in bar 29 |
+| Miltank Rollout | IN | 11 | 11.5 | line-heavy windows |
+| Ecruteak Lanterns | EZ | 3 | 4 | denser than old scale said |
+| Ecruteak Lanterns | HD | 6 | 6.5 | denser than old scale said |
+| Burned Tower | EZ | 3 | 4.5 | denser than old scale said |
+| Burned Tower | HD | 6 | 7 | denser than old scale said |
+| Gengar Nightshade | EZ | 4 | 5 | spike in bar 9 |
+| Gengar Nightshade | HD | 7 | 8 | spike in bar 9 |
+| Gengar Nightshade | IN | 10 | 11 | line-heavy windows |
+| Blackthorn Peaks | EZ | 3 | 4 | denser than old scale said |
+| Blackthorn Peaks | HD | 7 | 8 | denser than old scale said |
+| Dragon's Den | EZ | 3 | 4 | denser than old scale said |
+| Dragon's Den | HD | 8 | 8.5 | denser than old scale said |
+| Kingdra Twister | EZ | 4 | 5 | spike in bar 5 |
+| Kingdra Twister | HD | 7 | 8 | spike in bar 5 |
+| Kingdra Twister | IN | 10 | 9.5 | lighter than old scale said |
+| Dragonite over the Plateau | EZ | 5 | 6 | spike in bar 17 |
+| Dragonite over the Plateau | HD | 9 | 9.5 | spike in bar 45 |
+| Dragonite over the Plateau | IN | 12 | 12 | same |
+| Dragonite over the Plateau | AT | 14 | 13.5 | anchor |
+| Silent Summit | EZ | 2 | 3 | denser than old scale said |
+| Silent Summit | HD | 6 | 6.5 | denser than old scale said |
+| Silent Summit | IN | 10 | 11 | spike in bar 17 |
+| Silent Summit | AT | 15 | 15 | same |
+| Shiny Hunt | EZ | 3 | 4.5 | denser than old scale said |
+| Shiny Hunt | HD | 7 | 8 | denser than old scale said |
+| Shiny Hunt | IN | 11 | 11 | same |
+| Dewford Swell | EZ | 1 | 2.5 | denser than old scale said |
+| Dewford Swell | HD | 3 | 4 | denser than old scale said |
+| Granite Cave Drill | EZ | 1 | 2.5 | denser than old scale said |
+| Granite Cave Drill | HD | 3 | 4.5 | denser than old scale said |
+| Hariyama Shove | EZ | 3 | 3.5 | spike in bar 1 |
+| Hariyama Shove | HD | 5 | 5.5 | spike in bar 5 |
+| Hariyama Shove | IN | 9 | 8.5 | lighter than old scale said |
+| Lavaridge Steam | EZ | 3 | 4.5 | denser than old scale said |
+| Lavaridge Steam | HD | 5 | 6 | denser than old scale said |
+| Fallarbor Ash | EZ | 3 | 4.5 | denser than old scale said |
+| Fallarbor Ash | HD | 6 | 6.5 | denser than old scale said |
+| Torkoal Eruption | EZ | 3 | 4 | spike in bar 5 |
+| Torkoal Eruption | HD | 7 | 7 | same |
+| Torkoal Eruption | IN | 10 | 11 | line-heavy windows |
+| Fortree Canopy | EZ | 2 | 3.5 | denser than old scale said |
+| Fortree Canopy | HD | 6 | 7 | denser than old scale said |
+| Route 119 Rain | EZ | 3 | 4.5 | denser than old scale said |
+| Route 119 Rain | HD | 7 | 7.5 | denser than old scale said |
+| Altaria Cloudsong | EZ | 3 | 4 | spike in bar 9 |
+| Altaria Cloudsong | HD | 7 | 7.5 | spike in bar 9 |
+| Altaria Cloudsong | IN | 11 | 12 | line-heavy windows |
+| Mossdeep Mirror | EZ | 4 | 5 | denser than old scale said |
+| Mossdeep Mirror | HD | 7 | 8 | denser than old scale said |
+| Space Center Countdown | EZ | 4 | 5 | denser than old scale said |
+| Space Center Countdown | HD | 8 | 8.5 | denser than old scale said |
+| Solrock & Lunatone Eclipse | EZ | 3 | 4 | spike in bar 9 |
+| Solrock & Lunatone Eclipse | HD | 8 | 9 | spike in bar 1 |
+| Solrock & Lunatone Eclipse | IN | 9 | 10 | spike in bar 5 |
+| Meteor over Ever Grande | EZ | 5 | 6 | spike in bar 1 |
+| Meteor over Ever Grande | HD | 9 | 9.5 | spike in bar 1 |
+| Meteor over Ever Grande | IN | 13 | 12 | lighter than old scale said |
+| Meteor over Ever Grande | AT | 14 | 12.5 | anchor |
+| Floor 50 | EZ | 2 | 4.5 | spike in bar 41 |
+| Floor 50 | HD | 10 | 11 | spike in bar 41 |
+| Floor 50 | IN | 13 | 14.5 | spike in bar 41 |
+| Floor 50 | AT | 15 | 16 | spike in bar 41 |
+| Ten Pull | EZ | 3 | 5 | spike in bar 33 |
+| Ten Pull | HD | 9 | 11 | spike in bar 33 |
+| Ten Pull | IN | 11 | 13 | spike in bar 33 |
+| Hearthome Waltz | EZ | 1 | 3 | denser than old scale said |
+| Hearthome Waltz | HD | 3 | 4 | denser than old scale said |
+| Old Chateau | EZ | 1 | 2 | denser than old scale said |
+| Old Chateau | HD | 4 | 5 | denser than old scale said |
+| Mismagius Seance | EZ | 3 | 4 | spike in bar 5 |
+| Mismagius Seance | HD | 6 | 6.5 | spike in bar 9 |
+| Mismagius Seance | IN | 11 | 12 | line-heavy windows |
+| Canalave Iron Bridge | EZ | 1 | 3 | denser than old scale said |
+| Canalave Iron Bridge | HD | 5 | 6 | denser than old scale said |
+| Iron Island Shift | EZ | 3 | 3.5 | denser than old scale said |
+| Iron Island Shift | HD | 6 | 6.5 | denser than old scale said |
+| Bastiodon Bulwark | EZ | 3 | 4.5 | spike in bar 1 |
+| Bastiodon Bulwark | HD | 8 | 8.5 | denser than old scale said |
+| Bastiodon Bulwark | IN | 10 | 11 | line-heavy windows |
+| Snowpoint Flurry | EZ | 3 | 4 | denser than old scale said |
+| Snowpoint Flurry | HD | 6 | 7 | denser than old scale said |
+| Lake Acuity | EZ | 4 | 5.5 | denser than old scale said |
+| Lake Acuity | HD | 7 | 8 | denser than old scale said |
+| Froslass Whiteout | EZ | 4 | 4.5 | spike in bar 9 |
+| Froslass Whiteout | HD | 7 | 8 | spike in bar 1 |
+| Froslass Whiteout | IN | 11 | 11.5 | line-heavy windows |
+| Sunyshore Solar | EZ | 3 | 4.5 | denser than old scale said |
+| Sunyshore Solar | HD | 7 | 8 | denser than old scale said |
+| Vista Lighthouse | EZ | 4 | 5 | denser than old scale said |
+| Vista Lighthouse | HD | 9 | 9.5 | denser than old scale said |
+| Electivire Overcharge | EZ | 3 | 4.5 | spike in bar 1 |
+| Electivire Overcharge | HD | 10 | 9.5 | lighter than old scale said |
+| Electivire Overcharge | IN | 12 | 12.5 | line-heavy windows |
+| Garchomp's Descent | EZ | 5 | 6 | spike in bar 41 |
+| Garchomp's Descent | HD | 10 | 11 | spike in bar 1 |
+| Garchomp's Descent | IN | 13 | 13 | same |
+| Garchomp's Descent | AT | 13 | 13.5 | anchor |
+| Grid | EZ | 3 | 4.5 | spike in bar 1 |
+| Grid | HD | 7 | 7 | same |
+| Grid | IN | 11 | 11.5 | line-heavy windows |
+| The Thaw | EZ | 4 | 5.5 | spike in bar 21 |
+| The Thaw | HD | 7 | 8 | spike in bar 21 |
+| The Thaw | IN | 10 | 10.5 | spike in bar 21 |
+| The Thaw | AT | 15 | 16 | spike in bar 25 |
+| Meloetta's Advanced Lessons | HD | 4 | 5 | denser than old scale said |
+
+### AT philosophy
+
+AT is the extreme tier, like hard ADOFAI or Geometry Dash levels: dense, fast and full of gimmicks. It must still be fair. No single mistake ends a run, and every note is readable for at least 0.6 s.
+
+### Boss HP
+
+Every difficulty can faint. Damage: EZ 50%, HD 70%, IN and AT 100%. The first bar after the highway flips to the line takes half damage. On a faint the results show **Practice this part**, which opens Practice at that section.
+
+### Tips and Advanced Lessons
+
+One-time tips (saved as seen, click to dismiss): line flip, zones, steep lines (2 zones), more lines, holds.
+**Meloetta's Advanced Lessons** opens after the Kanto lesson once a champion is beaten: a mini boss vs Wild Pidgeotto that teaches line moves, steep zones and two lines. It pays 50 tokens once (`rt:lesson2`).
+
+### Hidden track tiers
+
+- AT majors: The Dealer, Sssssssnakes, Magma Storm, The Thaw, Paid in Full (hardest), Silent Summit, Floor 50.
+- IN max: Shiny Hunt, Ten Pull, Grid, Tower Defense, Duet, Gotta Catch, Hot Streak, Perfect Pitch.
+- EZ/HD only: It's started. Go., House Always Wins, Struggle, Sing, Metronome, Encore.
+- Not built yet: Magma Storm, Paid in Full, Tower Defense, Duet, Gotta Catch, Hot Streak, Perfect Pitch, House Always Wins, Struggle, Sing, Metronome, Encore.
+
 ## Hitsounds
 
 Options picks one: **Auto (match the song)**, the default, or Tick, Wood or Clap. Preview plays
