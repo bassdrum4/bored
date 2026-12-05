@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1400,
+  "count": 1401,
   "newest": "2026-12-05",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0d2d0941","date":"2026-12-05","author":"Daniel Lowe","subject":"Give Ohio21 the Red Thread personal name effect"},
   {"sha":"2ffbbbdc","date":"2026-12-05","author":"bassdrum4","subject":"Fit admin feedback to screen with wrapping and responsive rows"},
   {"sha":"8871b22e","date":"2026-12-05","author":"Daniel Lowe","subject":"Restore the original top announcement overlay","pr":518},
   {"sha":"ba65202c","date":"2026-12-05","author":"Daniel Lowe","subject":"Keep announcements from blocking the Bored navigation","pr":517},
