@@ -15,7 +15,7 @@
 //
 // `ctx` is what src/hub/poke-center.js reads from the games' own saves (secretContext there). Nothing here
 // writes a save. ctx.entries is the wallet ledger (src/hub/rewards.js), where Poké TD, Shotgun Roulette and
-// Magma Storm record what they need; ctx.dokuDays and ctx.dokuSecrets are Pokédoku's own saves.
+// Magma Storm record what they need; ctx.dokuSecrets is Pokédoku's own save, ctx.relicHidden Relic Song's.
 import { DEX } from './gacha-dex.js';
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -34,37 +34,36 @@ const firstEntry = (pattern, test = () => true) => ctx => {
   }
   return best;
 };
+// A Relic Song hidden track an event opened (save.hidden, its time). A save from before those were kept still
+// counts what was open then: Sssssssnakes after Meloetta's finale, It's started. Go. after Story Year 1.
+const relicHidden = id => ctx => {
+  const when = Number(object(ctx.relicHidden)[id]);
+  if (when) return when;
+  if (id === 'snakes' && (ctx.idleSnakes || ctx.relicSnakesKept)) return true;
+  if (!ctx.relicLegacy) return false;
+  return id === 'snakes' ? (ctx.relicSnakesKept == null && !!object(ctx.relicBadges)[4]) : id === 'started' ? !!object(ctx.cleared)[1] : false;
+};
 // Pokédoku's own secrets: bored.pokedoku.secrets = { <id>: ms }, written by the game.
 const dokuSecret = id => ctx => Number(object(ctx.dokuSecrets)[id]) || false;
 // Poké TD's finished battles: td:run:<uuid>, x = { st stage, s stars (0 = lost), tm species deployed }.
 const RUN = /^td:run:/;
 const won = entry => Number(object(entry.x).s) > 0 && Array.isArray(object(entry.x).tm);
+// Team Rocket's trio: Meowth, Arbok, Weezing.
+const ROCKET = [52, 24, 110];
 const typesOf = n => String((DEX[n - 1] || [])[1] || '').split('/').filter(Boolean);
 /** A team of `size` or more that all share one type. */
 export function oneType(team, size = 8) {
   if (!Array.isArray(team) || team.length < size) return false;
   return typesOf(team[0]).some(type => team.every(n => typesOf(n).includes(type)));
 }
-/** The day the player first finished a daily Pokédoku board on `days` days in a row, as ms (noon UTC that day). */
-export function dailyRun(dates, days = 7) {
-  const list = [...new Set((dates || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
-  let run = 0, prev = null;
-  for (const d of list) {
-    run = prev && Date.parse(d) - Date.parse(prev) === 864e5 ? run + 1 : 1;
-    prev = d;
-    if (run >= days) return Date.parse(d + 'T12:00:00Z');
-  }
-  return false;
-}
-
 export const SECRETS = Object.freeze([
   /* ── Poké Idle ── */
   { id: 'idle-three-words', game: 'poke-idle', name: 'Three Words',
     about: 'A secret achievement in Story Year 2: Prof Penguin\'s first letter of the year, read.',
     hint: 'Some letters are worth opening the moment they arrive.', found: idleAch('st_three') },
-  { id: 'idle-year-3', game: 'poke-idle', name: 'After the credits', gate: 'story',
-    about: 'Story Year 3, cleared. Unlocked the Field Researcher title and the golden top hat.',
-    hint: 'Finish the story first.', found: ctx => ctx.cleared[3] ? (Number(object(ctx.idleAch).st_fr) || true) : false, go: { game: 'poke-idle', label: 'Go' } },
+  { id: 'idle-small-things', game: 'poke-idle', name: 'Write Down the Small Things', gate: 'story',
+    about: 'After the credits, you wrote one of the story\'s secrets on the notebook\'s last page.',
+    hint: 'Write down the small things.', found: idleAch('sc_small'), go: { game: 'poke-idle', label: 'Go' } },
   { id: 'idle-own-table', game: 'poke-idle', name: 'You Beat It at Its Own Table?', gate: 'story',
     about: 'A secret achievement: Prof Penguin\'s finale, reached after beating the dealer at its own table on Hard.',
     hint: 'Finish the story first.', found: idleAch('sc_table') },
@@ -89,16 +88,16 @@ export const SECRETS = Object.freeze([
     about: 'A hand-made board behind the code PENGUIN: Piplup\'s line and the legends that woke in the Long Freeze. Solved.',
     hint: 'Some codes aren\'t random.', found: dokuSecret('penguin'), go: { game: 'pokedoku', label: 'Go' } },
   { id: 'doku-the-list', game: 'pokedoku', name: 'Who Wrote the List',
-    about: 'A daily board solved seven days in a row.',
-    hint: 'The list goes in order.', found: ctx => dailyRun(ctx.dokuDays) },
+    about: 'A grid filled with one Pokémon from each region, Gen 1 to Gen 9, in reading order.',
+    hint: 'The list goes in order.', found: dokuSecret('list'), go: { game: 'pokedoku', label: 'Go' } },
 
   /* ── Poké TD ── */
   { id: 'td-thaw-grunt', game: 'poke-gacha', name: 'Not Every Grunt Wears an R',
     about: 'A Team Thaw grunt in a white coat, with a melting-snowflake pin, stood in for a Rocket grunt before a stage. You caught him at it.',
     hint: 'Not every grunt wears an R.', found: ledger('pg:secret:thaw') },
   { id: 'td-blasting-off', game: 'poke-gacha', name: 'Blasting Off Again',
-    about: 'A stage cleared with Meowth on the field. Jessie and James had something to say about it.',
-    hint: 'Prepare for trouble.', found: firstEntry(RUN, entry => won(entry) && entry.x.tm.includes(52)), go: { game: 'poke-gacha', label: 'Go' } },
+    about: 'A stage cleared with Meowth, Arbok and Weezing all in the squad. Jessie and James had something to say about it.',
+    hint: 'Prepare for trouble.', found: firstEntry(RUN, entry => won(entry) && ROCKET.every(n => entry.x.tm.includes(n))), go: { game: 'poke-gacha', label: 'Go' } },
   { id: 'td-one-type', game: 'poke-gacha', name: 'One Type Only',
     about: 'A stage cleared with all eight squad slots sharing one type.',
     hint: 'Eight of a kind.', found: firstEntry(RUN, entry => won(entry) && oneType(entry.x.tm)), go: { game: 'poke-gacha', label: 'Go' } },
@@ -139,11 +138,11 @@ export const SECRETS = Object.freeze([
     about: 'A hidden Relic Song track. Unlocked by beating Origin Giratina in Shotgun Roulette.',
     hint: 'Some say the house can lose.', found: ctx => ctx.originWin || false, go: { game: 'relic-song', label: 'Play' } },
   { id: 'relic-its-started', game: 'relic-song', name: 'It\'s started. Go.', track: 'its-started-go',
-    about: 'A hidden Relic Song track. Unlocked by clearing Year 1 of Poké Idle\'s Story.',
-    hint: 'Some songs only start once the first chapter is over.', found: ctx => !!ctx.cleared[1], go: { game: 'relic-song', label: 'Play' } },
+    about: 'A hidden Relic Song track. Unlocked by clearing Year 1 of Poké Idle\'s Story and opening Prof Penguin\'s first letter of Year 2.',
+    hint: 'Three words, not two. Open the letter.', found: ctx => (ctx.cleared[1] && idleAch('st_three')(ctx)) || relicHidden('started')(ctx), go: { game: 'relic-song', label: 'Play' } },
   { id: 'relic-snakes', game: 'relic-song', name: 'Sssssssnakes', track: 'sssssssnakes',
-    about: 'A hidden Relic Song track. Unlocked by clearing Meloetta\'s finale.',
-    hint: 'Sing the whole verse back.', found: ctx => !!ctx.relicBadges[4], go: { game: 'relic-song', label: 'Play' } },
+    about: 'A hidden Relic Song track. Unlocked by beating the rival in Pok? Idle?s Story, clearing a song with a serpent buddy, or finishing with a score or combo ending in 555 or 777.',
+    hint: 'Count the s\'s, or bring a serpent along.', found: relicHidden('snakes'), go: { game: 'relic-song', label: 'Play' } },
   { id: 'relic-summit', game: 'relic-song', name: 'Silent Summit', track: 'silent-summit',
     about: 'A hidden Relic Song track (Johto). Unlocked by beating Red on Mt. Silver in Poké Idle\'s Story.',
     hint: 'Someone has been waiting at the top of a mountain.', found: ctx => !!ctx.idleRed, go: { game: 'relic-song', label: 'Play' } },

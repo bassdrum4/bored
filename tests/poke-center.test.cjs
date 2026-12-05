@@ -34,8 +34,9 @@ test('secrets: one list, ids unique, every game a Poké Center game, and hints n
   for (const s of SECRETS) {
     assert.ok(POKEMON_GAMES.includes(s.game), s.id);
     assert.ok(s.name && s.about && s.hint && typeof s.found === 'function', s.id);
-    // The Thaw grunt's hint is its name on purpose: the line itself is the clue, not how to find him.
-    if (s.id !== 'td-thaw-grunt') assert.ok(!s.hint.toLowerCase().includes(s.name.toLowerCase()), s.id + ': the hint names it');
+    // The Thaw grunt's hint is its name on purpose: the line itself is the clue, not how to find him. The same
+    // for the Small Things: the hint is Prof Penguin's last letter, and the letter is the clue.
+    if (!['td-thaw-grunt', 'idle-small-things'].includes(s.id)) assert.ok(!s.hint.toLowerCase().includes(s.name.toLowerCase()), s.id + ': the hint names it');
   }
 });
 
@@ -52,7 +53,7 @@ test('secrets: Year 3 rows stay "Finish the story first." until Year 3 is cleare
   }
   // Unfound rows never show their name or description.
   for (const s of early.filter(r => !r.found)) { assert.equal(s.name, '???'); assert.equal(s.about, ''); }
-  const late = readSecrets(ctx({ cleared: { 1: true, 2: true, 3: true } }));
+  const late = readSecrets(ctx({ cleared: { 1: true, 2: true, 3: true }, idleAch: { sc_small: 1000 } }));
   assert.ok(late.some(s => s.found && s.game === 'poke-idle'));
   assert.ok(late.filter(s => !s.found).every(s => s.shown === 'hint'));
 });
@@ -64,7 +65,7 @@ test('secrets: a found secret that would name a hidden track stays folded until 
   assert.equal(before.found, true);
   assert.equal(before.name, '???');
   assert.ok(!/snake/i.test(before.about));
-  const after = seven(readSecrets(ctx({ cleared: { 1: true, 2: true, 3: true }, idleAch: { sc_seven: 1000 }, relicBadges: { 4: 1 } })));
+  const after = seven(readSecrets(ctx({ cleared: { 1: true, 2: true, 3: true }, idleAch: { sc_seven: 1000 }, relicHidden: { snakes: 2000 } })));
   assert.equal(after.name, 'Seven');
   assert.equal(after.at, 1000, 'a date the save recorded is kept');
 });
@@ -108,23 +109,45 @@ test('secrets: Pokédoku\'s Ice board and PENGUIN board come from its own save, 
   }
 });
 
-test('secrets: Who Wrote the List needs seven days in a row, and is dated on the seventh', async () => {
-  const { dailyRun } = await load('hub/secrets.js');
+test('secrets: Who Wrote the List is Pokédoku\'s own "list" record, not a daily streak', async () => {
   const found = await findOf('doku-the-list');
-  const days = n => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10));
-  assert.equal(found(base({ dokuDays: days(6) })), false);
-  assert.equal(found(base({ dokuDays: days(7) })), Date.parse('2026-11-07T12:00:00Z'));
-  const gap = days(8).filter(d => d !== '2026-11-04');
-  assert.equal(dailyRun(gap), false, 'a missed day breaks the run');
-  assert.equal(dailyRun(['2026-11-01', ...days(7), '2026-11-03']), Date.parse('2026-11-07T12:00:00Z'), 'repeats and order do not matter');
+  const days = Array.from({ length: 9 }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10));
+  assert.equal(found(base({ dokuDays: days })), false, 'a streak alone does not count');
+  assert.equal(found(base({ dokuSecrets: { list: 1700000000000 } })), 1700000000000);
+});
+
+test('secrets: Write Down the Small Things is Story\'s sc_small; clearing Year 3 alone is not enough', async () => {
+  const found = await findOf('idle-small-things');
+  assert.equal(found(base({ cleared: { 1: true, 2: true, 3: true }, idleAch: { st_fr: 1 } })), false);
+  assert.equal(found(base({ cleared: { 1: true, 2: true, 3: true }, idleAch: { sc_small: 1700000000000 } })), 1700000000000);
+  const { SECRETS } = await load('hub/secrets.js');
+  assert.ok(!SECRETS.some(s => s.id === 'idle-year-3'), 'After the credits is gone');
+});
+
+test('secrets: Relic Song\'s Sssssssnakes and It\'s started. Go. use the new unlocks, and old saves keep them', async () => {
+  const snakes = await findOf('relic-snakes'), started = await findOf('relic-its-started');
+  // New saves (hiddenV set): the finale and Year 1 alone open nothing.
+  assert.equal(snakes(base({ relicBadges: { 4: 1 }, relicHidden: {}, relicLegacy: false })), false);
+  assert.equal(snakes(base({ relicHidden: { snakes: 1700000000000 } })), 1700000000000);
+  assert.equal(snakes(base({ idleSnakes: true })), true);
+  assert.equal(snakes(base({ relicSnakesKept: 1 })), true);
+  assert.equal(snakes(base({ relicSnakesKept: 0, relicLegacy: true, relicBadges: { 4: 1 } })), false);
+  assert.equal(started(base({ cleared: { 1: true }, relicHidden: {}, relicLegacy: false })), false);
+  assert.equal(started(base({ cleared: { 1: true }, idleAch: { st_three: 1700000000000 } })), 1700000000000);
+  assert.equal(started(base({ idleAch: { st_three: 1 } })), false, 'the letter needs Year 1 cleared');
+  // A Relic Song save from before keeps what it had open.
+  assert.equal(snakes(base({ relicBadges: { 4: 1 }, relicLegacy: true })), true);
+  assert.equal(started(base({ cleared: { 1: true }, relicLegacy: true })), true);
 });
 
 test('secrets: Poké TD\'s Meowth and one-type clears are read from its battles; a loss or a short team does not count', async () => {
   const { oneType } = await load('hub/secrets.js');
   const meowth = await findOf('td-blasting-off'), mono = await findOf('td-one-type');
   const run = (s, tm, at = 1700000000) => ({ at, x: { st: '1-1', s, tm, d: '2026-11-01' } });
-  assert.equal(meowth(base({ entries: { 'td:run:a': run(0, [52, 1]) } })), false, 'a loss');
-  assert.equal(meowth(base({ entries: { 'td:run:a': run(2, [52, 1]), 'td:run:b': run(3, [52], 1600000000) } })), 1600000000 * 1000, 'the earliest clear');
+  const rocket = [52, 24, 110];
+  assert.equal(meowth(base({ entries: { 'td:run:a': run(0, [...rocket, 1]) } })), false, 'a loss');
+  assert.equal(meowth(base({ entries: { 'td:run:a': run(2, [52, 24, 1]) } })), false, 'Weezing missing');
+  assert.equal(meowth(base({ entries: { 'td:run:a': run(2, [...rocket, 1]), 'td:run:b': run(3, rocket, 1600000000) } })), 1600000000 * 1000, 'the earliest clear');
   const water = [7, 8, 9, 54, 55, 60, 61, 62];        // all share Water
   assert.equal(oneType(water), true);
   assert.equal(oneType(water.slice(0, 7)), false, 'eight slots');
