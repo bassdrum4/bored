@@ -140,7 +140,10 @@ export function payRelicSong(wallet, { song, diff, rank, table, badge = null, fi
 /** Pay Meloetta's Lesson once: the table's `lesson` amount, the first time it's finished (`advanced`: her
  *  Advanced Lessons, `lesson2`, under their own entry). */
 export function payRelicLesson(wallet, { table, advanced = false } = {}, { now = Date.now() } = {}) {
-  const s = settle(wallet, keyOf(table) + (advanced ? ':lesson2' : ':lesson'), table, now);
+  // The advanced lesson has a fixed, one-time token reward; never trust the caller's amount or currency.
+  const s = advanced === true
+    ? settle(wallet, 'rt:lesson2', { lesson2: 50, unit: 'chips', topUp: false }, now)
+    : settle(wallet, keyOf(table) + ':lesson', table, now);
   return { wallet: s.wallet, ok: true, paid: s.paid };
 }
 
