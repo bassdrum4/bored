@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Pinboard Agency</title>
+<style>
+:root{--bg:#f4efe6;--ink:#2b2420;--card:#fffdf7;--panel:#fffaf0;--line:#d8cdb8;--acc:#9b2c2c;--cork:#c19a6b;--cork2:#b08657;--ok:#9b2c2c;--weak:#b7791f;--sus:#e9dfc8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a17;--ink:#efe6d6;--card:#2c2722;--panel:#26221e;--line:#4a4238;--acc:#e07a6f;--cork:#7a5a38;--cork2:#6c4f31;--ok:#e07a6f;--weak:#e0b050;--sus:#3a342c}}
+:root[data-theme="dark"]{--bg:#1d1a17;--ink:#efe6d6;--card:#2c2722;--panel:#26221e;--line:#4a4238;--acc:#e07a6f;--cork:#7a5a38;--cork2:#6c4f31;--ok:#e07a6f;--weak:#e0b050;--sus:#3a342c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,'Times New Roman',serif}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{margin:0 0 12px;opacity:.8}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+#board{position:relative;height:620px;border:12px solid #5a3a1e;border-image:linear-gradient(135deg,#8a5d33,#4a2f18 45%,#7a5230 70%,#3f2814) 1;border-radius:4px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .18 0 0 0 0 .08 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(ellipse at 30% 20%,var(--cork),var(--cork2) 110%);box-shadow:inset 0 0 50px rgba(0,0,0,.5),inset 0 0 0 2px rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.35);overflow:hidden;touch-action:pan-y}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.card{touch-action:none;position:absolute;width:112px;min-height:64px;padding:14px 8px 8px;background:var(--card);border-radius:2px;box-shadow:1px 4px 8px rgba(0,0,0,.4);font-size:.8rem;line-height:16px;font-family:'Courier New',Courier,monospace;cursor:grab;user-select:none;transition:box-shadow .15s}
+.card:not(.sus){background-image:repeating-linear-gradient(transparent 0 15px,rgba(110,140,190,.25) 15px 16px)}
+.card:nth-child(odd){transform:rotate(-1.6deg)}.card:nth-child(3n){transform:rotate(1.8deg)}.card:nth-child(4n){transform:rotate(-.6deg)}
+.card:active{box-shadow:3px 10px 16px rgba(0,0,0,.45);cursor:grabbing}
+.card.sus{background:var(--sus);font-weight:bold;text-align:center;border-bottom:14px solid var(--sus);font-family:Georgia,'Times New Roman',serif;box-shadow:1px 4px 8px rgba(0,0,0,.4),inset 0 0 0 1px rgba(0,0,0,.12)}
+.card.sel{outline:3px solid var(--acc)}
+.card:before{content:"";position:absolute;top:-7px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a8f,#c62828 55%,#7f1010);box-shadow:1px 3px 3px rgba(0,0,0,.5);z-index:2}
+.card small{display:block;opacity:.7;font-weight:normal}
+#panel{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:92px}
+#log{margin:12px 0 0;padding:0;list-style:none}
+#log li{padding:6px 10px;margin-bottom:6px;border-left:4px solid var(--ok);background:var(--panel);border-radius:4px;font-size:.92rem}
+#log li.w{border-color:var(--weak)}
+#log li.n{border-color:var(--line);opacity:.8}
+.card{-webkit-touch-callout:none}.card.src{outline:3px dashed #d69e2e;outline-offset:2px}
+#dim{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.55);display:none}
+#win input{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;margin:6px 0}#lb{text-align:left;margin:0 auto;padding-left:1.4em;max-width:260px}#lb span{float:right;font-variant-numeric:tabular-nums}
+.start #begin,.start #cases{display:block;margin:8px auto 0;min-width:200px}
+#cs,#dev{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}.csb{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;width:min(420px,100%);text-align:left}.cs{display:block;width:100%;text-align:left;margin-top:8px}.cs small{opacity:.7}
+#spy{position:absolute;left:max(0px,calc(50% - 600px));bottom:0;height:min(90vh,580px);aspect-ratio:1/2;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,rgba(255,215,140,.4),transparent 65%)}#spy svg{width:100%;height:100%}#hat{pointer-events:all;cursor:pointer}.start .box{position:relative;z-index:1}@media(max-width:700px){#spy{left:-30px;opacity:.22}}
+#acc{position:fixed;z-index:40;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));max-height:86vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+select{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px;margin:4px 0 8px;width:100%}
+#res{margin-top:8px;font-weight:bold}
+.start{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px));overflow:auto}.start .box{max-width:560px;text-align:center}.start .box h3{grid-column:2;grid-row:1;margin:0 0 4px!important;align-self:end}.start .box #lb{grid-column:2;grid-row:2/span 6;align-self:start;width:100%;margin:0}@media(max-width:700px){.start .box{display:block;max-width:460px}.start .box h3{margin:18px 0 4px!important}.start .box #lb{margin:0 auto}}.start button{font-size:1.1rem;padding:12px 24px;margin-top:8px}.start.hide{display:none}
+@media(max-width:560px){#board{height:760px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>The Pinboard Agency</h1>
+<p class="sub"><b id="sn">Case 01: Death at the Larkspur Greenhouse.</b> <span id="si">Dr. Edmund Vale, botanist, was found dead at 9:40 pm.</span> Left-click a card to read it, and drag cards around the board. Right-click one card, then right-click another, to string them together (on a phone, press and hold). Do the same on a linked pair to remove the string. Nothing is checked until you accuse. The clock stops only when all three answers are correct.</p>
+<div class="bar">
+<span id="count">Strings: 0</span> <span id="clock">Time 0:00</span>
+<button id="accBtn">Make an accusation</button>
+</div>
+<div id="board"><svg id="svg"></svg></div>
+<div id="panel"><i>Tap a card to read it.</i></div>
+<ul id="log"></ul>
+<div id="dim"></div>
+<div id="acc">
+<button id="x" style="float:right">Close</button>
+<b>Who did it?</b>
+<select id="who"></select>
+<b>How?</b>
+<select id="how"><option>Blunt object in the greenhouse</option><option>Oleander extract in his tea</option><option>Tampered ventilation fans</option></select>
+<b>Why?</b>
+<select id="why"><option>Inheritance</option><option>Revenge for being fired</option><option>Covering up altered research data</option><option>Gambling debts</option></select>
+<button id="go">Submit accusation</button>
+<div id="res"></div>
+<div id="rev" style="margin-top:8px"></div>
+<div id="win" style="display:none;margin-top:14px"><b>You solved it in <span id="wt"></span>!</b><button id="sv" class="on">Return to title</button></div>
+</div>
+</div>
+<div class="start" id="start"><div id="spy"><svg viewBox="0 0 200 400"><ellipse cx="100" cy="388" rx="92" ry="9" fill="#000" opacity=".3"/><path d="M42 152Q100 116 158 152L186 388H14Z" fill="#181310"/><path d="M100 150L80 240M100 150L120 240" stroke="#3a2f27" stroke-width="3" fill="none"/><path d="M72 132L100 166L128 132L146 150L100 196L54 150Z" fill="#241c17"/><ellipse cx="100" cy="108" rx="25" ry="30" fill="#181310"/><g id="hat" fill="#181310"><ellipse cx="100" cy="82" rx="64" ry="13"/><path d="M58 80Q60 28 100 26Q140 28 142 80Z"/><path d="M60 68H140" stroke="#6b5b45" stroke-width="6"/></g></svg></div><div class="box"><h1>The Pinboard Agency</h1><p id="cn" style="text-transform:uppercase;letter-spacing:.08em;font-size:.85rem;opacity:.75">Case 01 &middot; Death at the Larkspur Greenhouse</p><p id="ci">Dr. Edmund Vale, a respected botanist, has been found dead in his greenhouse. Five people had reason to be near him that night.</p><p><b>How to play</b><br>Left-click a card to read it, and drag cards around the board. Right-click one card, then another, to string them together (on a phone, press and hold). When you're ready, name the culprit, the method, and the motive. You'll find out if you're right at the end. A case takes about 5 to 10 minutes. Fastest completed case wins on Bored.</p><button id="begin" class="on">Open the case</button><button id="cases">Case select</button><p>Leaderboard: fastest completed case. Wrong accusations do not stop the clock.</p></div></div>
+<div id="cs"><div class="csb"><button id="csx" style="float:right">Close</button><h3 style="margin:0 0 10px">Select a case</h3>
+<div id="cl"></div></div></div>
+
+<script>
+let S=[["s1","Marian Vale","Edmund's wife."],["s2","Rufus Pike","Gardener."],["s3","Dr. Celia Wren","Research partner."],["s4","Tobias Vale","Edmund's nephew."],["s5","Hugo Lane","Edmund's lab assistant."]];
+let C=[
+["c1","Teacup","Cold tea beside the body. Lab report: a lethal dose of oleander extract."],
+["c2","Door log","Greenhouse side door. 8:44 pm badge H-207 in, 9:00 pm out (Hugo Lane). 9:05 pm badge C-114 in, 9:22 pm out (Dr. Celia Wren)."],
+["c3","Wren's statement","\u201cI left the lab at 8:30 and drove straight home. I never went near the greenhouse tonight.\u201d"],
+["c4","Garage ticket","Research building garage: car registered to C. Wren exited at 9:31 pm."],
+["c5","Lab notebook","Wren's notebook: pages of oleander glycoside extraction trials, latest entry this week."],
+["c6","Unsent email","Vale's draft: \u201cI must retract our joint paper. Table 3 cannot be reproduced and I believe it was altered. Celia, we talk tomorrow.\u201d"],
+["c7","Sap-stained gloves","Green gloves in the bin, stained with sap. Rufus trims the oleander hedge every week."],
+["c8","Gate camera","Rufus was fired at 4 pm. Main gate camera shows him leaving at 4:12 pm."],
+["c9","The will","Marian inherits the house and \u00a3400k. A big motive on paper."],
+["c10","Opera ticket","Marian's ticket scanned 7:02 pm. Intermission photo with friends at 8:45. Home at 10:20."],
+["c11","Tobias's texts","He begged Edmund for \u00a35,000 and was refused. Pub receipt at 9:12 pm, six miles away."],
+["c12","Hugo's statement","\u201cI brewed Dr. Vale's tea at 8:45 and left it on his desk. He was fine when I left at 9:00. Then I went home.\u201d"],
+["c13","Kettle report","Lab test: the kettle, tea tin, and sugar bowl are all clean. Only the cup itself held poison."],
+["c14","Hugo's pay slip","Edmund promised Hugo the lab manager job, then gave it to someone else last month. Hugo was bitter."],
+["c15","Night watchman","Heard Edmund arguing with a woman around 9:10 pm. Could not see her. Caught the words \u201cTable 3.\u201d"],
+["c16","Visitor sheet","Front desk: Tobias Vale signed in at 3:40 pm to see Edmund and signed out at 4:05 pm."],
+["c17","Lab coat","A lab coat tagged C.W. soaked in the lab sink, smelling of crushed oleander leaves."],
+["c18","Marian's call","Phone log: Marian called Edmund at 8:55 pm for three minutes. He said he would be home by 10."]];
+let L={ // key -> [type,text]
+"c2|c3":["s","Her badge entered the greenhouse at 9:05, yet she says she never went near it."],
+"c3|c4":["s","She claims she left at 8:30. Her car left the garage at 9:31."],
+"c1|c5":["s","The notebook shows she could make exactly this poison: means."],
+"c6|s3":["s","Edmund was about to expose altered data in her joint paper: motive."],
+"c8|s2":["s","Rufus was off site by 4:12 pm, hours before the murder."],
+"c10|s1":["s","Marian was at the opera, with witnesses, at the time."],
+"c11|s4":["s","Tobias was six miles away at a pub at 9:12 pm."],
+"c7|s2":["w","Suspicious, but he handles oleander every week and was gone by 4:12."],
+"c9|s1":["w","A motive, but check where she was that night."],
+"c2|c12":["s","Hugo's badge left at 9:00, five minutes before anyone else entered. His story fits the door log."],
+"c13|s5":["s","Everything Hugo prepared tested clean, so the poison was added after he left."],
+"c1|c13":["s","Only the cup was poisoned, so someone added it after the tea was served."],
+"c6|c15":["s","The watchman's 'Table 3' matches Edmund's unsent retraction email."],
+"c2|c15":["s","A woman argued with Edmund at 9:10, inside Wren's 9:05-9:22 badge window."],
+"c17|s3":["s","A lab coat marked C.W. soaked in oleander points straight at Wren."],
+"c14|s5":["w","Hugo had a grudge, but his tea tested clean and he left at 9:00."],
+"c16|s4":["w","Tobias visited that afternoon, hours before the poisoning."],
+"c18|s1":["w","Proves Edmund was alive at 8:55, but says nothing against Marian."]};
+const board=document.getElementById('board'),svg=document.getElementById('svg');
+const cards={},links=[];let sel=null,conn=false;
+const info={};
+S.forEach(s=>info[s[0]]={t:s[1],b:s[2],s:1});C.forEach(c=>info[c[0]]={t:c[1],b:c[2],s:0});
+let ids=[...S.map(s=>s[0]),...C.map(c=>c[0])];
+function place(){const w=board.clientWidth,cols=Math.max(2,Math.floor(w/130)),gap=w/cols;board.style.height=Math.max(520,Math.ceil(ids.length/cols)*118+40)+'px';
+ord.forEach((id,i)=>{const e=cards[id];e.style.left=(i%cols)*gap+(gap-112)/2+'px';e.style.top=16+Math.floor(i/cols)*118+'px'});draw()}
+function build(){ids.forEach(id=>{const d=document.createElement('div');d.className='card'+(info[id].s?' sus':'');
+d.innerHTML=info[id].t+(info[id].s?'<small>'+info[id].b+'</small>':'');d.dataset.id=id;board.appendChild(d);cards[id]=d;drag(d)})}
+function drag(d){let sx,sy,ox,oy,mv,act,lp,t;
+d.addEventListener('pointerdown',e=>{if(e.button||!running)return;act=true;lp=false;d.setPointerCapture(e.pointerId);sx=e.clientX;sy=e.clientY;ox=d.offsetLeft;oy=d.offsetTop;mv=false;d.style.zIndex=5;t=setTimeout(()=>{if(!mv){lp=true;str(d.dataset.id)}},550)});
+d.addEventListener('pointermove',e=>{if(!d.hasPointerCapture(e.pointerId))return;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.abs(dx)+Math.abs(dy)>4){mv=true;clearTimeout(t)}
+d.style.left=Math.max(0,Math.min(board.clientWidth-d.offsetWidth,ox+dx))+'px';d.style.top=Math.max(0,Math.min(board.clientHeight-d.offsetHeight,oy+dy))+'px';draw()});
+d.addEventListener('pointercancel',()=>{clearTimeout(t);act=false;d.style.zIndex=1});d.addEventListener('pointerup',()=>{clearTimeout(t);d.style.zIndex=1;if(act&&!mv&&!lp)click(d.dataset.id);act=false});d.addEventListener('contextmenu',e=>{e.preventDefault();str(d.dataset.id)})}
+function click(id){const i=info[id];
+document.getElementById('panel').innerHTML='<b>'+i.t+'</b><br>'+i.b;
+if(sel){cards[sel].classList.remove('sel');if(sel===id){sel=null;document.getElementById('panel').innerHTML='<i>Tap a card to read it.</i>';return}}sel=id;cards[id].classList.add('sel')}
+function key(a,b){const k=[a,b].sort((x,y)=>x.localeCompare(y,'en',{numeric:true})).join('|');return k}
+function tie(a,b){const k=key(a,b),i=links.findIndex(l=>l.k===k);if(i>-1)links.splice(i,1);else links.push({a,b,k});draw();upd()}
+function note(c,t){const li=document.createElement('li');li.className=c;li.textContent=t;const lg=document.getElementById('log');lg.prepend(li)}
+function draw(){svg.innerHTML='';links.forEach(l=>{const A=cards[l.a],B=cards[l.b];
+const x1=A.offsetLeft+56,y1=A.offsetTop,x2=B.offsetLeft+56,y2=B.offsetTop,sag=Math.min(40,Math.hypot(x2-x1,y2-y1)*.12);
+const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+p.setAttribute('d','M'+x1+' '+y1+' Q'+(x1+x2)/2+' '+((y1+y2)/2+sag)+' '+x2+' '+y2);
+p.setAttribute('fill','none');p.setAttribute('stroke','#b3261e');p.setAttribute('stroke-width',3);p.setAttribute('stroke-linecap','round');p.setAttribute('style','filter:drop-shadow(1px 3px 2px rgba(0,0,0,.45))');svg.appendChild(p)})}
+function upd(){document.getElementById('count').textContent='Strings: '+links.length}
+const shw=v=>{document.getElementById('acc').style.display=v;document.getElementById('dim').style.display=v};document.getElementById('accBtn').onclick=()=>{if(running||$('win').style.display==='block')shw('block')};document.getElementById('x').onclick=document.getElementById('dim').onclick=()=>shw('none');
+const who=document.getElementById('who');S.forEach(s=>{const o=document.createElement('option');o.value=s[0];o.textContent=s[1];who.appendChild(o)});
+function review(){const mine=new Set(links.map(l=>l.k)),real=Object.keys(L).filter(k=>L[k][0]==='s');
+const got=real.filter(k=>mine.has(k)),miss=real.filter(k=>!mine.has(k)),extra=links.filter(l=>!real.includes(l.k)).length;
+const nm=k=>k.split('|').map(x=>info[x].t).join(' + ');
+document.getElementById('rev').innerHTML='<b>Your board:</b> '+got.length+' of '+real.length+' key connections found'+(extra?', plus '+extra+' other string'+(extra>1?'s':''):'')+'.'+(miss.length?'<br><br><b>Missed:</b><br>'+miss.map(k=>nm(k)+': '+L[k][1]).join('<br>'):'')}
+
+document.getElementById('begin').onclick=()=>{document.getElementById('start').classList.add('hide');place();t0=performance.now();running=true;$('go').disabled=false};
+board.addEventListener('click',e=>{if(e.target===board&&sel){cards[sel].classList.remove('sel');sel=null;document.getElementById('panel').innerHTML='<i>Tap a card to read it.</i>'}});
+let ls=0,src=null;
+function str(id){if(!running)return;const n=Date.now();if(n-ls<500)return;ls=n;if(src===id){cards[id].classList.remove('src');src=null;return}if(!src){src=id;cards[id].classList.add('src');return}cards[src].classList.remove('src');tie(src,id);src=null}
+let ord=shuf(ids.slice()),t0=0,running=false,cur=0,bestSeconds=0,WON=(()=>{try{return JSON.parse(localStorage.getItem('bored.pinboard-agency.won'))||[]}catch(e){return[]}})();
+function shuf(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const $=id=>document.getElementById(id);
+setInterval(()=>{if(running)$('clock').textContent='Time '+fmt(performance.now()-t0)},500);
+function mix(s){shuf([...s.options]).forEach(x=>s.appendChild(x));s.selectedIndex=0}
+function resetGame(){links.length=0;if(sel)cards[sel].classList.remove('sel');if(src)cards[src].classList.remove('src');sel=src=null;draw();upd();ord=shuf(ids.slice());place();$('panel').innerHTML='<i>Tap a card to read it.</i>';$('res').textContent='';$('rev').innerHTML='';$('win').style.display='none';['who','how','why'].forEach(i=>mix($(i)));$('clock').textContent='Time 0:00';running=false;$('go').disabled=false;$('start').classList.remove('hide');renderCL()}
+$('go').addEventListener('click',()=>{if(!running)return;const c=CASES[cur],w=$('who').value===c.a[0],h=$('how').value===c.a[1],y=$('why').value===c.a[2],n=[w,h,y].filter(Boolean).length;$('res').textContent=n===3?c.w:'Not quite. Keep studying the evidence and try again.';if(!running)return;if(n===3){if(!WON.includes(cur)){WON.push(cur);try{localStorage.setItem('bored.pinboard-agency.won',JSON.stringify(WON))}catch(e){}}running=false;const ms=performance.now()-t0;const seconds=Math.max(1,Math.ceil(ms/1000));bestSeconds=bestSeconds?Math.min(bestSeconds,seconds):seconds;$('clock').textContent='Time '+fmt(seconds*1000);$('go').disabled=true;review();$('win').dataset.t=ms;$('wt').textContent=fmt(seconds*1000);$('win').style.display='block'}});
+$('sv').onclick=()=>{shw('none');resetGame()};
+$('cases').onclick=()=>{$('cs').style.display='flex'};$('csx').onclick=()=>{$('cs').style.display='none'};
+const P=(a,b,c)=>({S:a.split('\n').map(l=>l.split('|')),C:b.split('\n').map(l=>l.split('|')),L:Object.fromEntries(c.split('\n').map(l=>{const p=l.split('|');return[p[0]+'|'+p[1],[p[2],p[3]]]}))});
+const CASES=[
+{t:'Case 01: Death at the Larkspur Greenhouse',i:`Dr. Edmund Vale, a respected botanist, has been found dead in his greenhouse. Five people had reason to be near him that night.`,s:`Dr. Edmund Vale, botanist, was found dead at 9:40 pm.`,S,C,L,h:['Blunt object in the greenhouse','Oleander extract in his tea','Tampered ventilation fans'],y:['Inheritance','Revenge for being fired','Covering up altered research data','Gambling debts'],a:['s3','Oleander extract in his tea','Covering up altered research data'],w:`Case closed! Dr. Wren poisoned Edmund's tea with oleander to bury her altered data. She lied about her whereabouts, and the badge log and garage ticket proved it.`},
+{t:'Case 02: The Gallery Blackout',i:`At the Harrow Gallery's charity gala, the lights died for three minutes. By morning, the prized painting The Heron was a fake. Five people were near Gallery 3.`,s:`The Heron was swapped for a fake during a blackout at the gala.`,...P(`s1|Iris Calloway|Gallery curator.\ns2|Dmitri Kane|Night security guard.\ns3|Leon Voss|Art dealer and restorer.\ns4|Beatrix Hale|Wealthy collector.\ns5|Noah Park|Coat-check intern.`,`c1|Empty frame|The Heron in its frame is a forgery, found at 7 am. The paint is still slightly tacky. No glass broken, no alarm tripped.\nc2|Blackout log|Gallery 3 power was cut 10:12-10:15 pm from panel B, which needs a visitor key card. Card D-03 was used.\nc3|Card sheet|Visitor card D-03 was signed out at 6:00 pm by L. Voss.\nc4|Voss's statement|I was at the champagne bar with Ms. Hale all evening. I never left the main hall.\nc5|Bar tab|Voss's champagne tab closed at 9:40 pm. Nothing was ordered after that.\nc6|Hale's statement|I chatted with Leon until about 9:45. He went to take a call. I didn't see him again until the lights came back.\nc7|The forgery|The fake's stretcher bar is stamped Voss & Daughtry Restorations.\nc8|Voss's email|Draft to a Zurich buyer: Delivery tonight as agreed. EUR 2.1M on receipt.\nc9|Guard's statement|I did my rounds, then stepped outside for a cigarette. I know I shouldn't have.\nc10|Dock camera|Dmitri Kane is on camera smoking on the loading dock from 10:08 to 10:20 pm.\nc11|Board minutes|Iris Calloway pushed to sell The Heron to fund a new wing. The board refused.\nc12|Gala video|Iris gives her speech on stage from 10:10 to 10:25 pm before 120 guests.\nc13|Storage key|Noah has a key to the Gallery 3 storage room, issued for his internship.\nc14|Hale's offer|Beatrix Hale offered 1 million pounds for The Heron last year. Refused.\nc15|Coat-check stubs|Stubs stamped 10:05, 10:11 and 10:16, all in Noah's handwriting.\nc16|Terrace photo|Timestamped photo: Beatrix Hale with the mayor on the terrace at 10:13 pm.\nc17|Lobby camera|10:24 pm: a man in a dark jacket carries a flat parcel in a gallery tote out the service door. Face hidden, but a green pocket square shows.\nc18|Gala photo|Event photo: Leon Voss in a dark jacket with a green pocket square.`,`c2|c3|s|Card D-03 cut the power, and Voss signed it out at 6 pm.\nc4|c5|s|Voss claims he was at the bar all night, but his tab closed at 9:40.\nc4|c6|s|Voss says he never left the hall, but Hale says he left around 9:45.\nc1|c7|s|The forgery traces back to Voss's own restoration studio.\nc8|s3|s|Voss had a buyer waiting for delivery that night: motive.\nc17|c18|s|The green pocket square on the thief matches Voss's.\nc18|s3|s|Voss wore the green pocket square seen on the camera.\nc10|s2|s|The guard was on the loading dock during the blackout.\nc12|s1|s|Iris was on stage in front of 120 guests.\nc15|s5|s|Noah's handwriting on the stubs puts him at coat check.\nc16|s4|s|Beatrix was on the terrace in a timestamped photo at 10:13.\nc9|s2|w|A guard who left his post is sloppy, but he was on camera outside.\nc11|s1|w|Iris wanted to sell it, but she was on stage during the swap.\nc13|s5|w|He had a key, but his coat-check stubs place him elsewhere.\nc14|s4|w|She wanted the painting, but she was on the terrace at 10:13.`),h:['Smashed the case and ran','Swapped it for a forgery during the blackout','Cut it from the frame after closing'],y:['Insurance fraud by the gallery','He had already sold it to a private buyer','Revenge on the curator','Thrill-seeking'],a:['s3','Swapped it for a forgery during the blackout','He had already sold it to a private buyer'],w:`Case closed! Leon Voss slipped away at 9:45, cut the lights with a card he signed out, and swapped The Heron for a forgery from his own studio to deliver it to a buyer.`},
+{t:'Case 03: Fire at Pellam Point',i:`At 2 am the historic archive at the Pellam Point lighthouse museum burned to the ground. The fire was no accident. Five people had ties to the museum.`,s:`The Pellam Point lighthouse archive burned at 2 am. It was no accident.`,...P(`s1|Ines Moreau|Town mayor.\ns2|Gus Tarrant|Ferry captain.\ns3|Dr. Walter Hobbs|Museum historian.\ns4|Lena Ortiz|Night volunteer.\ns5|Felix Brandt|Hotel developer.`,`c1|Fire report|The fire started in the archive room around 2 am. Lamp oil residue on the floor. The wiring was intact.\nc2|Candle stub|A melted candle stub sat in a pool of lamp oil: a slow-burn delay of about 90 minutes.\nc3|Oil can|The lamp oil can is museum stock. The sign-out sheet shows Hobbs took it on Tuesday.\nc4|Hobbs's statement|I locked up at 5 pm and went home. I was asleep by ten.\nc5|Back door log|The back door was opened with Hobbs's key at 12:35 am and relocked at 12:50 am.\nc6|Neighbor's account|I saw Dr. Hobbs's gray hatchback leave around 12:15 am and come back near 1:00.\nc7|Auditor's email|Hobbs, three pieces on your loan list do not match the ledger. I will audit the archive on Friday.\nc8|Auction record|Two museum artifacts sold at auction last year through a dealer Hobbs knows.\nc9|Council vote|Mayor Moreau voted to cut the museum's funding last spring.\nc10|Storm livestream|Ines hosted an overnight storm briefing live on town radio from 11 pm to 3 am.\nc11|Dock complaint|Gus was heard shouting at museum staff about dock fees last month.\nc12|Harbor bar|The bartender says Gus drank at the harbor bar until close at 1:30 am.\nc13|Spare key|Lena holds a spare key and sometimes volunteers at night.\nc14|Shift log|Lena clocked hourly badge scans on her hospital night shift, 10 pm to 6 am.\nc15|Land offer|Felix Brandt wants to buy the lighthouse land to build a hotel.\nc16|Boarding scan|Felix's boarding pass was scanned at 8:40 pm for a flight to Chicago.\nc17|Road camera|12:22 am: a gray hatchback with a Museum Friends sticker heads toward the lighthouse.\nc18|Sooty gloves|Cotton gloves in Hobbs's desk bin smell of lamp oil and are blackened with soot.`,`c1|c2|s|A candle delay means a set fire, not faulty wiring.\nc2|c3|s|The lamp oil came from stock that Hobbs signed out.\nc4|c5|s|Hobbs says he was asleep, but his key opened the back door at 12:35.\nc4|c6|s|His neighbor saw his car leave after midnight.\nc6|c17|s|The camera's gray hatchback matches the neighbor's account.\nc7|c8|s|The mismatched loans fit artifacts sold through his dealer.\nc7|s3|s|The audit threatened to expose Hobbs: motive.\nc18|s3|s|Oil-and-soot gloves in his desk tie him to the fire.\nc10|s1|s|Ines was live on air all night.\nc12|s2|s|Gus was at the bar until 1:30.\nc14|s4|s|Lena's hospital badge scans place her at work.\nc16|s5|s|Felix was on his way to Chicago.\nc9|s1|w|She cut funding, but she was on live radio.\nc11|s2|w|He had a grudge, but he was at the bar.\nc13|s4|w|She had a key, but she was at the hospital.\nc15|s5|w|He wanted the land, but he left the country that night.`),h:['Faulty wiring','Candle timer with lamp oil','Festival fireworks'],y:['Clear land for development','Destroy the ledger proving his thefts','Insurance payout','Revenge on the mayor'],a:['s3','Candle timer with lamp oil','Destroy the ledger proving his thefts'],w:`Case closed! Dr. Hobbs lied about his night, let himself in with his key, and left a slow-burning candle to destroy the ledger that exposed his thefts.`}
+];
+function fill(c){$('who').innerHTML=S.map(s=>'<option value="'+s[0]+'">'+s[1]+'</option>').join('');$('how').innerHTML=c.h.map(x=>'<option>'+x+'</option>').join('');$('why').innerHTML=c.y.map(x=>'<option>'+x+'</option>').join('')}
+function renderCL(){$('cl').innerHTML=CASES.map((c,i)=>(()=>{const ok=i===0||WON.includes(i-1);return '<button class="cs'+(i===cur?' on':'')+'" data-i="'+i+'"'+(ok?'':' disabled')+'>'+(ok?'':'🔒 ')+c.t+'<br><small>'+(ok?'5 suspects &middot; '+c.C.length+' clues':'Locked: beat Case 0'+i+' first')+'</small></button>'})()).join('');[...$('cl').children].forEach(b=>b.onclick=()=>{loadCase(+b.dataset.i);$('cs').style.display='none'})}
+function loadCase(i){if(i&&!WON.includes(i-1))return;cur=i;const c=CASES[i];links.length=0;sel=src=null;Object.keys(cards).forEach(k=>{cards[k].remove();delete cards[k]});Object.keys(info).forEach(k=>delete info[k]);S=c.S;C=c.C;L=c.L;S.forEach(s=>info[s[0]]={t:s[1],b:s[2],s:1});C.forEach(x=>info[x[0]]={t:x[1],b:x[2],s:0});ids=[...S.map(s=>s[0]),...C.map(x=>x[0])];build();
+$('cn').textContent=c.t;$('ci').textContent=c.i;$('sn').textContent=c.t+'.';$('si').textContent=c.s;fill(c);resetGame();renderCL()}
+window.__boredSnapshot = () => ({ slug: 'pinboard-agency', seconds: bestSeconds, finished: bestSeconds > 0 });
+loadCase(0);addEventListener('resize',place);
+</script>
+</body>
+</html>
