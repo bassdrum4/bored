@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1383,
+  "count": 1385,
   "newest": "2026-12-04",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4168f007","date":"2026-12-04","author":"Claude","subject":"Stub the hub's board and badge RPCs in the live-browser test"},
+  {"sha":"024075b7","date":"2026-12-04","author":"Claude","subject":"Polish Civ Lite menus and game setup"},
   {"sha":"c0e40c6d","date":"2026-12-04","author":"Claude","subject":"Polish Shotgun Roulette, Magma Storm and Relic Song UI"},
   {"sha":"139652e4","date":"2026-12-04","author":"Claude","subject":"Polish Poké Idle and Poké TD UI"},
   {"sha":"5190dbd7","date":"2026-12-04","author":"Claude","subject":"Polish Pokédoku and Poké Center UI"},
