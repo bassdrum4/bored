@@ -6,16 +6,16 @@ export function frameBadgeRuntime(initial, initialStyles, initialCollectibles={}
   const key = name => String(name || '').trim().toLowerCase();
   const labels = ['', 'Plus One', 'Enabler', 'Bad Influence'];
   // A personal style replaces the tier's drawing and name (src/hub/invites.js NAME_STYLES).
-  const styleLabels = { penguin: 'Prof Penguin', bo: "Bo's Favourite", gold: 'Gold Supporter' };
+  const styleLabels = { penguin: 'Prof Penguin', bo: "Bo's Favourite", gold: 'Gold Supporter', detective: 'Red Thread' };
   function paint(el, name, fallback = 0) {
     if (!el || !name) return el;
     el.dataset.boredBadgeHandle = String(name);
     if (fallback) el.dataset.boredBadgeFallback = String(fallback);
     else delete el.dataset.boredBadgeFallback;
     const tier = Number(Object.hasOwn(tiers, key(name)) ? tiers[key(name)] : fallback);
-    el.classList.remove('inv-name', 'inv-name-1', 'inv-name-2', 'inv-name-3', 'inv-name-penguin', 'inv-name-bo', 'inv-name-gold');
-    if (labels[tier]) {
-      const style = Object.hasOwn(styleLabels, styles[key(name)]) ? styles[key(name)] : '';
+    el.classList.remove('inv-name', 'inv-name-1', 'inv-name-2', 'inv-name-3', 'inv-name-penguin', 'inv-name-bo', 'inv-name-gold', 'inv-name-detective');
+    const style = Object.hasOwn(styleLabels, styles[key(name)]) ? styles[key(name)] : '';
+    if (style || labels[tier]) {
       el.classList.add('inv-name', 'inv-name-' + (style || tier));
       el.title = style ? styleLabels[style] : labels[tier];
       el.dataset.boredBadgeTitle = '1';
@@ -68,7 +68,7 @@ export function frameBadgeRuntime(initial, initialStyles, initialCollectibles={}
 }
 
 export function frameBadgeHead(tiers, base, styles = {}, equipped = {}) {
-  const url = new URL('./hub/name-badges.css?v=6', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const url = new URL('./hub/name-badges.css?v=7', base).href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   const data = JSON.stringify(tiers).replace(/</g, '\\u003c');
   const styleData = JSON.stringify(styles).replace(/</g, '\\u003c');
   const safe=value=>JSON.stringify(value).replace(/</g,'\\u003c');

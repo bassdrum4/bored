@@ -36,7 +36,7 @@ export function tierName(tier) {
 // styles.css, so dark mode and reduced motion never touch this file.
 const TIER_CLASS = { 1: 'inv-name inv-name-1', 2: 'inv-name inv-name-2', 3: 'inv-name inv-name-3' };
 // A personal style (recruiter_board.style) replaces the tier's drawing and name; the tier stays the same.
-export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' }, bo: { className: 'inv-name inv-name-bo', label: "Bo's Favourite" }, gold: { className: 'inv-name inv-name-gold', label: 'Gold Supporter' } };
+export const NAME_STYLES = { penguin: { className: 'inv-name inv-name-penguin', label: 'Prof Penguin' }, bo: { className: 'inv-name inv-name-bo', label: "Bo's Favourite" }, gold: { className: 'inv-name inv-name-gold', label: 'Gold Supporter' }, detective: { className: 'inv-name inv-name-detective', label: 'Red Thread' } };
 const badgeClass = (tier, style) => NAME_STYLES[style]?.className || TIER_CLASS[tier];
 const badgeLabel = (tier, style) => NAME_STYLES[style]?.label || tierName(tier);
 
@@ -53,10 +53,10 @@ function wrapName(parent, handle, tier, style) {
   }
   if (!target) return null;
   const span = doc.createElement('span');
-  span.className = 'bored-name-anchor'+(tier?' '+badgeClass(tier, style):'');
-  if(tier) span.title = badgeLabel(tier, style);
+  span.className = 'bored-name-anchor'+((tier||style)?' '+badgeClass(tier, style):'');
+  if(tier||style) span.title = badgeLabel(tier, style);
   span.textContent = target.nodeValue.slice(at, at + name.length);
-  if(tier) span.setAttribute('aria-label', span.textContent + ' — ' + badgeLabel(tier, style));
+  if(tier||style) span.setAttribute('aria-label', span.textContent + ' — ' + badgeLabel(tier, style));
   const rest = target.splitText(at);
   rest.nodeValue = rest.nodeValue.slice(name.length);
   target.parentNode.insertBefore(span, rest);
@@ -99,12 +99,12 @@ export function addMedal(parent, handle) {
   const ids=collectibles.get(String(handle).trim().toLowerCase())||[];
   parent.querySelectorAll?.('.bored-collectible-set').forEach(el=>el.remove());
   let existing = parent.querySelector?.('.bored-name-anchor, .inv-name');
-  if(existing && !tier && !ids.length){existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));existing=null;}
+  if(existing && !tier && !style && !ids.length){existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));existing=null;}
   else if(existing){
     existing.className='bored-name-anchor'+(tier?' '+badgeClass(tier,style):'');
-    if(tier){existing.title=badgeLabel(tier,style);existing.setAttribute('aria-label',existing.textContent+' - '+badgeLabel(tier,style));}
+    if(tier||style){existing.title=badgeLabel(tier,style);existing.setAttribute('aria-label',existing.textContent+' - '+badgeLabel(tier,style));}
     else{existing.removeAttribute('title');existing.removeAttribute('aria-label');}
-  } else if(tier||ids.length) existing=wrapName(parent,handle,tier,style);
+  } else if(tier||style||ids.length) existing=wrapName(parent,handle,tier,style);
   if(existing&&ids.length)existing.after(collectibleNodes(parent.ownerDocument,ids));
   return parent;
 }

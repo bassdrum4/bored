@@ -86,3 +86,13 @@ test('the Traveling Badge is unique and has a keyboard-accessible journey link',
  const [node]=collectibleNodes(doc,['traveling-badge']).children;
  assert.equal(node.role,'button');assert.equal(node.tabIndex,0);assert.equal(node.dataset.badgeId,'traveling-badge');
 });
+
+
+test('personal name effects render even without an invite tier',()=>{
+ const html=frameBadgeHead({ohio21:0},'https://example.com/',{ohio21:'detective'});
+ const runtime=html.slice(8,-9);
+ const window={addEventListener(){}}, document={addEventListener(){},querySelectorAll(){return []}};
+ const parent={};new Function('window','document','parent',runtime)(window,document,parent);
+ const classes=new Set();const el={dataset:{},classList:{add(...v){v.forEach(x=>classes.add(x))},remove(...v){v.forEach(x=>classes.delete(x))}},querySelectorAll(){return []}};
+ window.__boredBadge(el,'Ohio21');assert.ok(classes.has('inv-name-detective'));assert.equal(el.title,'Red Thread');assert.equal(window.__boredBadgeTier('Ohio21'),0);
+});
