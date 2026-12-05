@@ -6,6 +6,7 @@ import { ORDER } from '../games/catalog.js';
 import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
+let adminFeedbackRows = [], adminFeedbackEpoch = 0;
 let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
 const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
@@ -211,7 +212,7 @@ function renderEngagement(rows) {
     ['Positive share',percent(data.survey.positive,data.survey.responses)]];
   donut('#engagement-feedback-chart', [{id:'Positive (4–5)',count:data.survey.positive},{id:'Other ratings',count:Math.max(0,data.survey.responses-data.survey.positive)}],r=>r.id,r=>r.count);
   table('#engagement-feedback',['Measure','Value'],sentiment);
-  table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback','Status / reply',''],feedback
+  table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback','Status',''],feedback
     .slice(-50).reverse()
     .map(row => [
       dateTime(row.created_at),
@@ -235,20 +236,74 @@ function feedbackStatusEditor(row) {
   state.value = row.status || 'under_consideration';
   const note = el('input'); note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
   const save = action('Save status', async () => {
-    save.disabled = true;
+    save.disabled = state.disabled = note.disabled = true;
+    const owner = getSession()?.user?.id;
+    const status = state.value, reply = note.value.trim() || null;
+    const notice = $('#feedback-view').hidden ? $('#status') : $('#admin-feedback-status');
     try {
       const session = await freshSession();
+      if (!owner || session?.user?.id !== owner) throw new Error('Account changed. Reload this page.');
       if (!session?.access_token) throw new Error('Sign in again.');
-      if (state.value === 'declined' && !note.value.trim()) throw new Error('Add a reason for declining.');
-      await request('/rest/v1/rpc/set_feedback_status', { method: 'POST', token: session.access_token, body: { p_id: row.id, p_status: state.value, p_note: note.value.trim() || null, p_roadmap_title: row.roadmap_title || null } });
-      Object.assign(row, { status: state.value, status_note: note.value.trim() || null });
-      $('#status').textContent = 'Feedback status saved.';
-    } catch (error) { $('#status').textContent = error.message || 'Could not save feedback status.'; }
-    finally { save.disabled = false; }
+      if (status === 'declined' && !reply) throw new Error('Add a reason for declining.');
+      await request('/rest/v1/rpc/set_feedback_status', { method: 'POST', token: session.access_token, body: { p_id: row.id, p_status: status, p_note: reply, p_roadmap_title: row.roadmap_title || null } });
+      for (const item of [row, ...adminFeedbackRows, ...feedbackRows]) if (item.id === row.id) Object.assign(item, { status, status_note: reply });
+      notice.textContent = 'Feedback status saved.';
+      if (getSession()?.user?.id === owner && box.isConnected && !$('#feedback-view').hidden) {
+        const filter = $('#admin-feedback-filter').value;
+        if (filter && filter !== status) box.closest('tr')?.remove();
+      }
+    } catch (error) { notice.textContent = error.message || 'Could not save feedback status.'; }
+    finally { save.disabled = state.disabled = note.disabled = false; }
   });
   box.append(state, note, save);
   return box;
 }
+
+function renderAdminFeedback() {
+  const filter = $('#admin-feedback-filter').value;
+  const rows = adminFeedbackRows.filter(row => !filter || row.status === filter);
+  table('#admin-feedback-list', ['Date','Player','Game','Feedback','Status / private reply'], rows.map(row => [
+    dateTime(row.created_at),
+    row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
+    row.game ? (names[row.game] || row.game) : '-',
+    row.body || '',
+    feedbackStatusEditor(row)
+  ]));
+  if (!rows.length) $('#admin-feedback-list').replaceChildren(el('p', 'No matching feedback.'));
+}
+async function loadAdminFeedback() {
+  const seq = ++adminFeedbackEpoch, owner = getSession()?.user?.id;
+  const notice = $('#admin-feedback-status'), refresh = $('#admin-feedback-refresh');
+  refresh.disabled = true;
+  notice.textContent = 'Loading feedback...';
+  adminFeedbackRows = [];
+  $('#admin-feedback-list').replaceChildren();
+  try {
+    const session = await freshSession();
+    if (!owner || session?.user?.id !== owner || !session.access_token) throw new Error('Sign in again.');
+    const options = { token: session.access_token };
+    const membership = await request('/rest/v1/analytics_admins?select=user_id&user_id=eq.' + encodeURIComponent(owner), options);
+    if (!membership?.length) throw new Error('Admin access required.');
+    const rows = [];
+    for (let offset = 0; ; offset += 100) {
+      const batch = await request('/rest/v1/feedback_entries?select=id,created_at,user_id,handle,game,body,status,status_note,roadmap_title&kind=eq.note&order=created_at.desc,id.desc&limit=100&offset=' + offset, options);
+      if (seq !== adminFeedbackEpoch || getSession()?.user?.id !== owner) return;
+      rows.push(...batch);
+      if (batch.length < 100) break;
+    }
+    adminFeedbackRows = rows;
+    renderAdminFeedback();
+    notice.textContent = rows.length + ' submitted notes.';
+  } catch (error) {
+    if (seq !== adminFeedbackEpoch) return;
+    adminFeedbackRows = [];
+    $('#admin-feedback-list').replaceChildren();
+    notice.textContent = error.message || 'Could not load feedback.';
+  } finally { if (seq === adminFeedbackEpoch) refresh.disabled = false; }
+}
+for (const [value, label] of Object.entries(FEEDBACK_STATES)) $('#admin-feedback-filter').append(new Option(label, value));
+$('#admin-feedback-filter').onchange = renderAdminFeedback;
+$('#admin-feedback-refresh').onclick = () => void loadAdminFeedback();
 
 // Deletion is admin-only in the database too: the delete policy asks
 // is_analytics_admin(), so this button cannot remove a row for anyone else.
@@ -261,6 +316,7 @@ async function deleteFeedback(row) {
       method: 'DELETE', token: session.access_token
     });
     feedbackRows = feedbackRows.filter(item => item.id !== row.id);
+    adminFeedbackRows = adminFeedbackRows.filter(item => item.id !== row.id);
     render();
     $('#status').textContent = 'Feedback deleted.';
   } catch (error) {
@@ -677,6 +733,7 @@ $('#previous').onclick = () => { page--; renderSessions(); };
 $('#next').onclick = () => { page++; renderSessions(); };
 for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => {
   for (const tab of document.querySelectorAll('[data-view]')) { const active = tab === button; tab.setAttribute('aria-pressed', String(active)); $('#' + tab.dataset.view + '-view').hidden = !active; }
+  if (button.dataset.view === 'feedback') void loadAdminFeedback();
 };
 $('#export').onclick = () => {
   const selected = $('#person').value;
@@ -685,5 +742,5 @@ $('#export').onclick = () => {
   const link = el('a'); link.href = url; link.download = 'bored-activity.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Clear sensitive DOM when a different tab signs out or switches account.
-window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; adminFeedbackEpoch++; adminFeedbackRows = []; events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
 void load();
