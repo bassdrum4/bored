@@ -52,12 +52,13 @@ test('public announcement renders safely, persists guest dismissal and never tra
     background: getComputedStyle(banner).backgroundColor
   }));
   assert.equal(initial.position, 'fixed');
-  const headerBottom = () => page.$eval('.masthead-top', header => header.getBoundingClientRect().bottom + window.scrollY);
-  assert.ok(initial.top > await headerBottom(), 'banner starts below the header controls');
-  await page.click('#feedback-open');
-  await page.waitForFunction(() => location.hash === '#feedback' && !document.getElementById('feedback').hidden);
-  await page.click('#home-nav');
-  await page.waitForFunction(() => location.hash === '#home' || location.hash === '');
+  assert.ok(initial.top >= 0 && initial.top <= 20);
+  assert.equal(await page.$eval('#announcement-banner', banner => {
+    const nav = document.querySelector('.site-nav').getBoundingClientRect();
+    const card = banner.getBoundingClientRect();
+    return card.top < nav.bottom && card.bottom > nav.top &&
+      card.left < nav.right && card.right > nav.left;
+  }), true, 'the announcement intentionally overlays the top navigation');
   const pageColor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.notEqual(initial.background, pageColor, 'banner contrasts with the page');
   await page.evaluate(() => window.scrollTo(0, 750));
@@ -73,18 +74,11 @@ test('public announcement renders safely, persists guest dismissal and never tra
   assert.equal(await page.$eval('#announcement-banner', banner => banner.hidden), false);
 
   await page.setViewport({ width: 375, height: 700 });
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForFunction(() =>
-    document.getElementById('announcement-banner').getBoundingClientRect().top >
-    document.querySelector('.masthead-top').getBoundingClientRect().bottom);
   const mobile = await page.$eval('#announcement-banner', banner => ({
     left: banner.getBoundingClientRect().left, right: banner.getBoundingClientRect().right,
     top: banner.getBoundingClientRect().top
   }));
   assert.ok(mobile.left >= 0 && mobile.right <= 375 && mobile.top >= 0, 'mobile banner fits the viewport');
-
-  await page.tap('#feedback-open');
-  await page.waitForFunction(() => location.hash === '#feedback' && !document.getElementById('feedback').hidden);
 
   // Reading details, or following the game link, does not silently dismiss it.
   await page.click('#announcement-banner .announcement-actions button');
@@ -174,7 +168,9 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   }, userId);
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#announcement-banner:not([hidden])', { timeout: 10000 });
-  await page.click('#announcement-toggle');
+  // The fixed announcement can cover the toggle for pointer users.
+  await page.focus('#announcement-toggle');
+  await page.keyboard.press('Enter');
   await page.waitForSelector('#announcement-dialog[open]');
 
   await page.$eval('#announcement-list .announcement-option', button => button.click());

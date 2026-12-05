@@ -606,10 +606,10 @@ body.playing #together-notice,.together-open #together-notice{display:none}
 #announcement-toggle{display:inline-flex;align-items:center;gap:8px}
 #announcement-count{min-width:18px;text-align:center;color:var(--paper);border-color:var(--red)}
 #announcement-banner{
-  position:fixed;top:var(--announcement-top,90px);left:50%;
+  position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;
   transform:translateX(-50%);z-index:45;
   width:min(600px,calc(100vw - 24px));margin:0;
-  max-height:calc(100dvh - var(--announcement-top,90px) - 12px);overflow:auto;overscroll-behavior:contain;
+  max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--banner-edge);border-top:3px solid var(--red);border-radius:4px;
   background:var(--banner-bg);color:var(--banner-ink);
   box-shadow:0 14px 34px var(--shadow),0 1px 0 #ffffffb0 inset;
@@ -695,7 +695,7 @@ body.playing #announcement-banner{display:none!important}
 #announcement-list>.announcement-card{padding:15px 0}
 @media(max-width:600px){
   #announcement-toggle{flex:1;justify-content:center}
-  #announcement-banner{width:calc(100vw - 16px)}
+  #announcement-banner{top:calc(8px + env(safe-area-inset-top,0px));width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
   #announcement-banner .announcement-card{padding:12px 48px 13px 14px}
   #announcement-banner .announcement-card h3{font-size:19px}
   #announcement-banner .announcement-card .announcement-body{-webkit-line-clamp:2}

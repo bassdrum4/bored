@@ -399,18 +399,6 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     }
   }
   function initAnnouncements() {
-    // Keep the fixed overlay below the controls, including when the header wraps.
-    const header = document.querySelector('.masthead-top');
-    const banner = $('announcement-banner');
-    if (header && banner) {
-      const positionBanner = () => {
-        const bottom = header.getBoundingClientRect().bottom + window.scrollY;
-        banner.style.setProperty('--announcement-top', Math.ceil(bottom + 8) + 'px');
-      };
-      positionBanner();
-      window.addEventListener('resize', positionBanner);
-      if (typeof ResizeObserver === 'function') new ResizeObserver(positionBanner).observe(header);
-    }
     $('announcement-toggle').onclick = () => {
       render();
       $('announcement-dialog').showModal();
