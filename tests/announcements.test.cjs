@@ -52,8 +52,13 @@ test('public announcement renders safely, persists guest dismissal and never tra
     background: getComputedStyle(banner).backgroundColor
   }));
   assert.equal(initial.position, 'fixed');
-  assert.ok(initial.top >= 0 && initial.top <= 20);
-    const pageColor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const headerBottom = () => page.$eval('.masthead-top', header => header.getBoundingClientRect().bottom + window.scrollY);
+  assert.ok(initial.top > await headerBottom(), 'banner starts below the header controls');
+  await page.click('#feedback-open');
+  await page.waitForFunction(() => location.hash === '#feedback' && !document.getElementById('feedback').hidden);
+  await page.click('#home-nav');
+  await page.waitForFunction(() => location.hash === '#home' || location.hash === '');
+  const pageColor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.notEqual(initial.background, pageColor, 'banner contrasts with the page');
   await page.evaluate(() => window.scrollTo(0, 750));
   await page.waitForFunction(() => window.scrollY > 200);
@@ -68,11 +73,18 @@ test('public announcement renders safely, persists guest dismissal and never tra
   assert.equal(await page.$eval('#announcement-banner', banner => banner.hidden), false);
 
   await page.setViewport({ width: 375, height: 700 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(() =>
+    document.getElementById('announcement-banner').getBoundingClientRect().top >
+    document.querySelector('.masthead-top').getBoundingClientRect().bottom);
   const mobile = await page.$eval('#announcement-banner', banner => ({
     left: banner.getBoundingClientRect().left, right: banner.getBoundingClientRect().right,
     top: banner.getBoundingClientRect().top
   }));
   assert.ok(mobile.left >= 0 && mobile.right <= 375 && mobile.top >= 0, 'mobile banner fits the viewport');
+
+  await page.tap('#feedback-open');
+  await page.waitForFunction(() => location.hash === '#feedback' && !document.getElementById('feedback').hidden);
 
   // Reading details, or following the game link, does not silently dismiss it.
   await page.click('#announcement-banner .announcement-actions button');
