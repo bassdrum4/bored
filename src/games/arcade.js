@@ -258,14 +258,18 @@ function arcadeGame(kind) {
       return value;
     }
     function chooseMove(state) {
-      let best = -Infinity, chosen = 3;
+      const scored = [];
       for (const col of order) {
         const index = landing(state, col); if (index < 0) continue;
         const next = state.slice(); next[index] = 2;
         const value = minimax(next, 3, 1, -Infinity, Infinity);
-        if (value > best) { best = value; chosen = col; }
+        scored.push({ col, value });
       }
-      return chosen;
+      const best = Math.max(...scored.map(m => m.value));
+      // Preserve forced wins and defenses while varying strong moves.
+      const tolerance = Math.abs(best) >= 100000 ? 0 : state.filter(Boolean).length <= 8 ? 24 : 10;
+      const choices = scored.filter(m => m.value >= best - tolerance && (best < -99990 || m.value > -99990));
+      return choices[Math.floor(Math.random() * choices.length)]?.col ?? scored[0]?.col ?? 3;
     }
     function draw() {
       board.replaceChildren();

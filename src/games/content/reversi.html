@@ -1023,13 +1023,14 @@ select {
 
   function pickMove(b, p, depth) {
     const moves = ordered(legalMoves(b, p));
-    let best = -Infinity, choices = [];
-    for (const m of moves) {
-      const v = -negamax(applyMove(b, m, p).board, 3 - p, depth - 1, -Infinity, Infinity, false);
-      if (v > best) { best = v; choices = [m]; }
-      else if (v === best) choices.push(m);
-    }
-    return choices[Math.floor(Math.random() * choices.length)];
+    if (moves.length <= 1) return moves[0];
+    // Easy plays more like a beginner rather than a positional engine.
+    if (depth === 1 && Math.random() < 0.45) return moves[Math.floor(Math.random() * moves.length)];
+    const scored = moves.map(m => ({ m, v: -negamax(applyMove(b, m, p).board, 3 - p, depth - 1, -Infinity, Infinity, false) }));
+    const best = Math.max(...scored.map(x => x.v));
+    const tolerance = Math.abs(best) >= 10000 ? 0 : depth === 1 ? 65 : depth === 3 ? 22 : 6;
+    const choices = scored.filter(x => x.v >= best - tolerance && (best <= -10000 || x.v > -10000));
+    return choices[Math.floor(Math.random() * choices.length)].m;
   }
 
   // ---------- Game flow ----------

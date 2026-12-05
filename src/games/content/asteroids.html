@@ -17,15 +17,32 @@ try{Object.defineProperty(window,'sessionStorage',{value:s,configurable:true});}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:#000}
   canvas{display:block;touch-action:none;-webkit-user-select:none;user-select:none}
+  #variants{position:absolute;left:50%;top:calc(50% + 58px);transform:translateX(-50%);width:min(94vw,560px);color:#eee;text-align:center;font:12px ui-monospace,monospace}
+  #variants[hidden]{display:none}
+  #variants .choices{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+  #variants button{font:inherit;color:#fff;background:#101820;border:1px solid #53727d;padding:8px 10px;cursor:pointer}
+  #variants button[aria-pressed=true]{background:#7fd6ff;color:#00121a;border-color:#7fd6ff;font-weight:700}
+  #variants button:focus-visible{outline:2px solid white;outline-offset:2px}
+  #variant-description{color:#7fd6ff;min-height:26px;margin-top:6px}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="variants" aria-label="Choose a game variation"><p>SELECT VARIATION (1-4)</p><div class="choices"><button data-variant="hyperspace" aria-pressed="true">1 Hyperspace</button><button data-variant="shield" aria-pressed="false">2 Shield</button><button data-variant="flip" aria-pressed="false">3 Flip</button><button data-variant="classic" aria-pressed="false">4 None</button></div><p id="variant-description"></p><button id="start-variant" type="button">Start game (Space)</button></div>
 <script>
 'use strict';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const modePicker = document.getElementById('variants');
+const modes = ['hyperspace','shield','flip','classic'];
+const modeLabels = {hyperspace:'HYPERSPACE',shield:'SHIELD',flip:'180 DEG FLIP',classic:'NONE'};
+const modeDescriptions = {hyperspace:'Shift: warp to another position.',shield:'Hold Shift for up to 2 seconds of protection; release to recharge.',flip:'Shift: instantly rotate 180 degrees.',classic:'No special ability.'};
+let variant = 'hyperspace', shieldActive = false, shieldTime = 2000, specialHeld = false, frameMs = 1000/60;
+function selectVariant(mode){if(gameStarted||!modes.includes(mode))return;variant=mode;for(const b of modePicker.querySelectorAll('[data-variant]'))b.setAttribute('aria-pressed',String(b.dataset.variant===mode));document.getElementById('variant-description').textContent=modeDescriptions[mode]}
+function startVariant(){if(gameStarted)return;gameStarted=true;modePicker.hidden=true;initAudio();canvas.focus()}
+modePicker.addEventListener('click',e=>{const b=e.target.closest('[data-variant]');if(b)selectVariant(b.dataset.variant)});
+document.getElementById('start-variant').addEventListener('click',startVariant);
 
 // Mutable: a window resize changes the playfield, so nothing may cache the old size.
 let W = 0, H = 0;
@@ -85,6 +102,7 @@ const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
   initAudio();
+  if (!gameStarted && /^Digit[1-4]$/.test(e.code)) selectVariant(modes[Number(e.code.slice(-1))-1]);
   if (e.code === 'KeyP' && gameStarted && !gameOver) paused = !paused;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) e.preventDefault();
 });
@@ -114,6 +132,7 @@ function init() {
   level = 0; gameStarted = false;
   shake = 0; banner = ''; bannerLife = 0; waveDelay = 0;
   paused = false; extraLifeAt = 10000; shootCooldown = 0; hyperCd = 0;
+  shieldActive=false; shieldTime=2000; specialHeld=false; modePicker.hidden=false; selectVariant(variant);
   saucerTimer = 600 + Math.random() * 300;
   spawnAsteroids();
   // The opening wave is already on screen behind the title: no banner for it.
@@ -224,8 +243,19 @@ function updateShip() {
   ship.y += ship.dy;
   wrap(ship);
 
-  // Hyperspace: a way out of a bad corner, with a short cool-down.
-  if ((keys.ShiftLeft || keys.ShiftRight) && hyperCd <= 0) {
+  // Each variation gives exactly one special ability.
+  const special = !!(keys.ShiftLeft || keys.ShiftRight);
+  const pressed = special && !specialHeld;
+  specialHeld = special;
+  if (variant === "shield") {
+    if (pressed && hyperCd <= 0 && !shieldActive) {shieldTime=2000;shieldActive=true;}
+    if (shieldActive) {
+      if(special) shieldTime = Math.max(0,shieldTime-frameMs);
+      if (!special || shieldTime <= 0) {shieldActive=false;hyperCd=120;}
+    }
+  }
+  if (variant === "flip" && pressed && hyperCd <= 0) {ship.angle+=Math.PI; hyperCd=12;}
+  if (variant === "hyperspace" && pressed && hyperCd <= 0) {
     hyperCd = 90;
     burst(ship.x, ship.y, 18, 3);
     ship.x = 80 + Math.random() * (W - 160);
@@ -250,9 +280,10 @@ function updateShip() {
 }
 
 function killShip() {
-  if (ship.invulnerable > 0 || ship.dead) return;
+  if (ship.invulnerable > 0 || ship.dead || shieldActive) return;
   burst(ship.x, ship.y, 30, 4.5);
   ship.dead = true;
+  shieldActive=false;
   ship.thrusting = false;
   shake = 18;
   SFX.ship();
@@ -417,13 +448,14 @@ function update() {
   }
 
   if (!gameStarted) {
-    if (keys.Space) { gameStarted = true; initAudio(); }
+    if (keys.Space) startVariant();
     // The title still shows drifting rocks.
     for (const a of asteroids) { a.x += a.dx * 0.4; a.y += a.dy * 0.4; a.rot += 0.002; wrap(a); }
     return;
   }
   if (gameOver) {
-    if (keys.KeyR) { init(); gameStarted = true; }
+    if (keys.KeyM) { init(); }
+    else if (keys.KeyR) { init(); startVariant(); }
     return;
   }
   if (paused) return;
@@ -462,10 +494,11 @@ function update() {
 // ── DRAW ────────────────────────────────────────────────────────────────────
 function drawShip() {
   if (!ship || ship.dead || !gameStarted) return;
-  if (ship.invulnerable > 0 && Math.floor(ship.invulnerable / 4) % 2 === 0) return;
+  if (!shieldActive && ship.invulnerable > 0 && Math.floor(ship.invulnerable / 4) % 2 === 0) return;
 
   ctx.save();
   ctx.translate(ship.x, ship.y);
+  if(shieldActive){ctx.strokeStyle="#7fd6ff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,24,0,Math.PI*2);ctx.stroke();}
   ctx.rotate(ship.angle);
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.5;
@@ -553,7 +586,8 @@ function drawHUD() {
   ctx.fillText('WAVE ' + level, W - 20, 38);
   ctx.fillStyle = '#5b7f8c';
   ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('SHIFT HYPERSPACE', W - 20, 58);
+  ctx.fillText(variant==='classic'?'NO SPECIAL ABILITY':'SHIFT '+modeLabels[variant], W - 20, 58);
+  if(variant==='shield')ctx.fillText(shieldActive?(shieldTime/1000).toFixed(1)+'s SHIELD':hyperCd>0?'RECHARGING':'SHIELD READY',W-20,73);
   ctx.textAlign = 'left';
 }
 
@@ -568,17 +602,8 @@ function drawTitle() {
   ctx.fillText('TURN  ARROWS / A D', W / 2, H / 2 - 20);
   ctx.fillText('THRUST  UP / W', W / 2, H / 2 + 2);
   ctx.fillText('FIRE  SPACE', W / 2, H / 2 + 24);
-  ctx.fillText('HYPERSPACE  SHIFT', W / 2, H / 2 + 46);
+  ctx.fillText('SPECIAL ABILITY  SHIFT', W / 2, H / 2 + 46);
 
-  ctx.fillStyle = '#555';
-  ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('SAUCER 200  ·  SMALL SAUCER 1000  ·  EXTRA SHIP EVERY 10000', W / 2, H / 2 + 90);
-
-  if ((Date.now() / 600 | 0) % 2 === 0) {
-    ctx.fillStyle = '#fff';
-    ctx.font = '16px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('PRESS SPACE TO START', W / 2, H / 2 + 140);
-  }
   ctx.textAlign = 'left';
 }
 
@@ -663,7 +688,7 @@ function draw() {
     if ((Date.now() / 500 | 0) % 2 === 0) {
       ctx.fillStyle = '#fff';
       ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText('PRESS R TO PLAY AGAIN', W / 2, H / 2 + 86);
+      ctx.fillText('R: PLAY AGAIN   M: CHANGE VARIATION', W / 2, H / 2 + 86);
     }
     ctx.textAlign = 'left';
   }
@@ -671,7 +696,9 @@ function draw() {
 
 // ── LOOP ────────────────────────────────────────────────────────────────────
 init();
-(function loop() {
+let lastFrame=performance.now();
+(function loop(now=performance.now()) {
+  frameMs=Math.max(0,Math.min(50,now-lastFrame));lastFrame=now;
   update();
   draw();
   requestAnimationFrame(loop);

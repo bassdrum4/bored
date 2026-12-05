@@ -407,13 +407,16 @@ function chooseMove(state, level) {
     return moves[Math.floor(Math.random() * moves.length)];
   }
   moves.sort((a, b) => orderScore(state, b) - orderScore(state, a));
-  let bestScore = Infinity, best = [];
+  let bestScore = Infinity;
+  const scored = [];
   for (const move of moves) {
     const score = search(applyMove(state, move), level.depth - 1, -Infinity, Infinity);
-    if (score < bestScore) { bestScore = score; best = [move]; }
-    else if (score === bestScore) best.push(move);
+    bestScore = Math.min(bestScore, score);
+    scored.push({ move, score });
   }
-  return best[Math.floor(Math.random() * best.length)];
+  const tolerance = Math.abs(bestScore) >= 9000 ? 0 : 12;
+  const best = scored.filter(x => x.score <= bestScore + tolerance && (bestScore >= 9000 || x.score < 9000));
+  return best[Math.floor(Math.random() * best.length)].move;
 }
 
 /* ── Game state and interface ────────────────────────────────────────────── */
