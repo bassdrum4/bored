@@ -45,6 +45,17 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   await page.waitForFunction(()=>!document.querySelector('#player').hidden&&document.querySelector('#frame').contentWindow.__boredSnapshot?.().slug==='snake');
   await page.evaluate(()=>closeGame());
   await page.waitForFunction(()=>document.querySelector('#player').hidden);
+  await page.click('#feedback-open');
+  await page.waitForFunction(()=>!document.querySelector('#feedback').hidden);
+  assert.equal(await page.$('#feedback-roadmap'),null);
+  assert.equal(await page.$eval('#feedback-dialog',el=>el.open),false);
+  assert.ok(await page.$eval('#feedback',el=>el.getBoundingClientRect().width<=621));
+  assert.ok(await page.$eval('#feedback-page-form',el=>el.getBoundingClientRect().top<document.querySelector('#feedback-history').getBoundingClientRect().top));
+  await page.setViewport({width:390,height:844});
+  assert.ok(await page.$eval('#feedback',el=>el.getBoundingClientRect().right<=window.innerWidth));
+  assert.ok(await page.$eval('#feedback-page-text',el=>el.getBoundingClientRect().right<=window.innerWidth));
+  await page.click('#home-nav');
+  await page.waitForFunction(()=>document.querySelector('#feedback').hidden);
   assert.deepEqual(errors,[]);
 });
 

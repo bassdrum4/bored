@@ -1,5 +1,5 @@
 import { backendReady, getSession } from './backend.js';
-import { sendFeedback, feedbackErrorMessage, getOwnFeedback, getFeedbackRoadmap, FEEDBACK_STATES } from './feedback.js';
+import { sendFeedback, feedbackErrorMessage, getOwnFeedback, FEEDBACK_STATES } from './feedback.js';
 export function createFeedbackUI({ onSent = () => {} } = {}) {
 const $ = selector => document.querySelector(selector);
 /* ── Feedback ─────────────────────────────────────────────────────────────── */
@@ -63,32 +63,28 @@ function node(tag, text, className) {
   if (className) n.className = className;
   return n;
 }
-function feedbackCard(row, publicRow = false) {
+function feedbackCard(row) {
   const card = node('article', '', 'feedback-card');
   const head = node('div', '', 'feedback-card-head');
   head.append(node('span', FEEDBACK_STATES[row.status] || 'Submitted', 'feedback-state'));
-  const date = new Date(publicRow ? row.updated_at : row.created_at);
+  const date = new Date(row.created_at);
   if (Number.isFinite(date.getTime())) head.append(node('time', date.toLocaleDateString(), 'feedback-meta'));
-  card.append(head, node('p', publicRow ? row.title : row.body || '', 'feedback-message'));
-  if (!publicRow && row.game) card.append(node('p', 'Game: ' + row.game, 'feedback-meta'));
-  if (!publicRow && row.status_note) card.append(node('p', 'Bored team: ' + row.status_note, 'feedback-reply'));
+  card.append(head, node('p', row.body || '', 'feedback-message'));
+  if (row.game) card.append(node('p', 'Game: ' + row.game, 'feedback-meta'));
+  if (row.status_note) card.append(node('p', 'Bored team: ' + row.status_note, 'feedback-reply'));
   return card;
 }
 async function renderFeedbackPage() {
   const epoch = ++pageEpoch, user = getSession()?.user?.id || null;
-  const history = $('#feedback-history'), roadmap = $('#feedback-roadmap');
+  const history = $('#feedback-history');
   $('#feedback-page-email').value = getSession()?.user?.email || '';
   $('#feedback-history-note').textContent = user ? 'Only you and the Bored team can see your submissions.' : 'Guest history is saved on this browser. Sign in for synced history and status updates.';
   history.replaceChildren(node('p', 'Loading…', 'feedback-meta'));
-  roadmap.replaceChildren(node('p', 'Loading…', 'feedback-meta'));
-  const [own, shared] = await Promise.allSettled([getOwnFeedback(), getFeedbackRoadmap()]);
+  const [own] = await Promise.allSettled([getOwnFeedback()]);
   if (epoch !== pageEpoch || (getSession()?.user?.id || null) !== user) return;
   history.replaceChildren(...(own.status === 'fulfilled'
     ? own.value.length ? own.value.map(row => feedbackCard(row)) : [node('p', 'Nothing submitted yet. Have an idea? Send it above.', 'feedback-meta')]
     : [node('p', 'Could not load your feedback. Try reopening this page.', 'feedback-meta')]));
-  roadmap.replaceChildren(...(shared.status === 'fulfilled'
-    ? shared.value.length ? shared.value.map(row => feedbackCard(row, true)) : [node('p', 'No public updates yet.', 'feedback-meta')]
-    : [node('p', 'The roadmap is temporarily unavailable.', 'feedback-meta')]));
 }
 async function submitPageFeedback(event) {
   event.preventDefault();

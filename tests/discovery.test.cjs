@@ -336,7 +336,6 @@ test('account UI and score sync still work through the redesigned hub (mock back
       return reply(null);
     }
     if (url.pathname === '/rest/v1/feedback_entries' && method === 'GET') return reply(notes.map(row => ({ ...row, status: 'under_consideration', created_at: '2026-12-05T12:00:00Z' })));
-    if (url.pathname === '/rest/v1/feedback_roadmap') return reply([]);
     if (url.pathname === '/auth/v1/logout') return reply(null);
     unexpected.push(method + ' ' + url.pathname);
     return request.abort();
@@ -426,6 +425,8 @@ test('account UI and score sync still work through the redesigned hub (mock back
   await page.waitForFunction(() => document.querySelector('#account-state').textContent.includes('tester'));
   assert.equal(posted.length, 1, 'restoring the account does not repost an equal best');
   await page.click('#feedback-open');
+  assert.equal(await page.$('#feedback-roadmap'), null);
+  assert.ok(await page.$eval('#feedback', el => el.getBoundingClientRect().width <= 621));
   await page.type('#feedback-page-text', 'Snake ate my whole afternoon.');
   await page.click('#feedback-page-submit');
   await page.waitForFunction(() => document.querySelector('#feedback-page-status').textContent.includes('Thanks'));
