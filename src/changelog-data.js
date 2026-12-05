@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1393,
-  "newest": "2026-12-04",
+  "count": 1394,
+  "newest": "2026-12-05",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"947b6ee0","date":"2026-12-05","author":"bassdrum4","subject":"Add The Pinboard Agency with timed case leaderboard"},
   {"sha":"7d9dac72","date":"2026-12-04","author":"Daniel Lowe","subject":"Test forged advanced lesson reward amounts"},
   {"sha":"40caa405","date":"2026-12-04","author":"Daniel Lowe","subject":"Cap advanced Relic Song lesson to its fixed one-time reward"},
   {"sha":"4168f007","date":"2026-12-04","author":"Claude","subject":"Stub the hub's board and badge RPCs in the live-browser test"},
