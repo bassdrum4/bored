@@ -184,7 +184,7 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   assert.equal(await page.$eval('#announcement-list .announcement-chosen .announcement-result-label',
     node => node.textContent), 'More of this');
 
-  await page.$eval('#announcement-list .announcement-option', buttons => buttons.find(button => button.textContent === 'Other (write-in)').click());
+  await page.$$eval('#announcement-list .announcement-option', buttons => buttons.find(button => button.textContent === 'Other (write-in)').click());
   await page.type('#announcement-list .announcement-card:first-child textarea', 'A different mode');
   await page.click('#announcement-list .announcement-card:first-child .announcement-submit');
   await page.waitForFunction(() => document.getElementById('announcement-status').textContent === 'Vote recorded.' && document.querySelector('#announcement-list .announcement-chosen .announcement-result-label')?.textContent === 'Other (write-in)');
