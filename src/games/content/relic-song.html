@@ -98,6 +98,10 @@
   .gym .pick button.lock { color: var(--faint); cursor: default }
   .gym .pick button.lock:hover { background: rgba(255, 255, 255, .06) }
   .gym .pick button.auto { margin-left: 6px }
+  .gym .row.sel { border-color: rgba(255, 255, 255, .45) }
+  .gym .row .go { flex: none; padding: 0 6px; font-size: 11px; letter-spacing: .06em; border-radius: 3px }
+  .gym .pick button.go { margin-left: auto }
+  #result .autotag { display: inline-block; margin-bottom: 8px; padding: 1px 6px; border: 1px solid var(--rule); border-radius: 3px; font-size: 11px; letter-spacing: .08em; color: var(--dim) }
   /* A padlock in two strokes: a shackle over a small body. */
   .padlock { display: inline-block; position: relative; width: 7px; height: 5px; margin: 0 4px 0 1px; background: currentColor; border-radius: 1px; vertical-align: 0 }
   .padlock::before { content: ""; position: absolute; left: 1px; top: -4px; width: 3px; height: 4px; border: 1px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0 }
@@ -287,8 +291,9 @@
   .spr { opacity: .85; filter: drop-shadow(0 0 6px var(--tint)) drop-shadow(0 0 16px var(--tint)); animation: bob 2.8s ease-in-out infinite }
   .spr.pir { filter: hue-rotate(-60deg) saturate(2) drop-shadow(0 0 6px var(--tint)) drop-shadow(0 0 16px var(--tint)) }
   @keyframes bob { 50% { transform: translateY(-3px) } }
-  /* Battle text: bottom left, above the buddy, never over the playfield. */
-  #btext { position: absolute; left: 28px; bottom: 168px; width: 300px; text-align: left; font-size: 12px; color: var(--dim); transition: opacity .5s; opacity: 0; z-index: 6 }
+  /* Battle and story text (a leader's quote too): top left, in the band under the HUD that notes never use
+     (the readability rules keep every note below y 160), so it never covers the line or a note. */
+  #btext { position: absolute; left: 28px; top: 62px; max-height: 90px; overflow: hidden; width: 330px; text-align: left; font-size: 12px; color: var(--dim); transition: opacity .5s; opacity: 0; z-index: 6 }
   #btext.on { opacity: 1; transition: none }
   .hurt { animation: hurt .18s }
   @keyframes hurt { 50% { filter: brightness(2.5); transform: translateX(3px) } }
@@ -313,6 +318,12 @@
   #result table td { padding: 4px 18px 4px 0 }
   #result table td:last-child { font-variant-numeric: tabular-nums }
   #result .ps { margin-top: 18px; font-style: italic; color: var(--dim) }
+  /* After a run: how hard did it feel? One small row. */
+  #result .fb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 16px; font-size: 12px }
+  #result .fb button { padding: 1px 8px; font-size: 12px }
+  #result .fb button.on { background: var(--ink); color: var(--bg) }
+  #result .fb input { flex: 1 1 200px; min-width: 0; background: none; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink); padding: 2px 6px; font: inherit }
+  #pr-from { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 420px }
   /* The chart editor (test mode): a bar of controls, an info line, the timeline, and the tools. */
   #editor { padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; background: rgba(8, 10, 14, .92) }
   #editor .ebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px }
@@ -455,12 +466,14 @@
   <section class="screen" id="result" hidden>
     <div class="hud caps"><span id="r-title"></span><span class="grow"></span><span id="r-sub"></span></div>
     <div class="cols">
-      <div><div class="big" id="r-rank"></div><div id="r-badge"></div><p id="r-clear"></p></div>
+      <div><div class="autotag caps" id="r-auto" hidden>Autoplay</div><div class="big" id="r-rank"></div><div id="r-badge"></div><p id="r-clear"></p></div>
       <div>
         <table><tbody id="r-table"></tbody></table>
         <p id="r-pay" style="margin-top:14px"></p>
         <p id="r-note"></p>
         <p class="ps" id="r-ps" hidden></p>
+        <div class="fb" id="r-fb" hidden><span class="dim">How hard did that feel?</span><button type="button" data-r="easy">Too easy</button><button type="button" data-r="right">About right</button><button type="button" data-r="hard">Too hard</button>
+          <input id="r-fb-note" type="text" maxlength="280" placeholder="A short note (optional)" aria-label="A short note"><button id="r-fb-send" type="button" disabled>Send</button><span class="dim" id="r-fb-said"></span></div>
         <div class="btns" style="display:flex;gap:10px;margin-top:22px"><button id="r-retry" type="button">Retry (R)</button><button id="r-map" type="button">Back to the map (Enter)</button></div>
       </div>
     </div>
@@ -491,6 +504,13 @@
       Click or drag the ruler to move the cursor; the wheel scrolls, Ctrl+wheel zooms. Record: play and tap the lane keys to place notes (hold a key for a hold).
       Shaded stretches are the moving line: there a note's lane picks its zone. Red outline: no sound starts within 30 ms of the note. The strip under the lanes is the music: its level and its onsets.</div>
   </section>
+
+  <div class="over" id="practice" hidden><div class="card"><h2 id="pr-title">Practice</h2>
+    <p class="dim">No score, no tokens, no rank saved. Nobody faints, the boss included.</p>
+    <div class="line"><span>Start at</span><span class="seg" id="pr-from"></span></div>
+    <div class="line"><span>Loop the section</span><span class="seg" id="pr-loop"><button type="button" data-v="0">Off</button> <button type="button" data-v="1">On</button></span></div>
+    <div class="line"><span>Speed</span><span class="seg" id="pr-speed"><button type="button" data-v="0.5">0.5x</button> <button type="button" data-v="0.75">0.75x</button> <button type="button" data-v="1">1x</button></span></div>
+    <div class="btns"><button id="pr-cancel" type="button">Cancel (Esc)</button><button id="pr-go" type="button">Start (Enter)</button></div></div></div>
 
   <div class="over" id="first" hidden><div class="card"><h2>Before the first song</h2>
     <p>Relic Song is a rhythm game. Are you playing with sound, or muted?</p>
@@ -716,6 +736,36 @@ function pix(img, src, max = 150, most = 2) {
   };
   img.onload = fit;
   if (img.getAttribute("src") !== src) img.src = src; else fit();
+}
+// A boss sprite: every boss the same size on screen. Its transparent edges are trimmed, then it is drawn at the
+// whole-number scale that brings its height closest to `tall` (a wide boss like Metagross no longer comes out small).
+const trimmed = {};
+function bossPix(img, src, tall = 140) {
+  const show = t => {
+    if (img.dataset.src !== src) return;
+    const k = Math.max(1, Math.round(tall / t.h));
+    img.src = t.url; img.style.width = t.w * k + "px"; img.style.height = t.h * k + "px";
+  };
+  img.dataset.src = src;
+  if (trimmed[src]) { show(trimmed[src]); return; }
+  const raw = new Image();
+  raw.onload = () => {
+    let x0 = raw.naturalWidth, y0 = raw.naturalHeight, x1 = -1, y1 = -1, url = src;
+    try {
+      const cv = document.createElement("canvas"); cv.width = raw.naturalWidth; cv.height = raw.naturalHeight;
+      const g = cv.getContext("2d"); g.drawImage(raw, 0, 0);
+      const a = g.getImageData(0, 0, cv.width, cv.height).data;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (a[(y * cv.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 >= 0 && (x0 > 0 || y0 > 0 || x1 < cv.width - 1 || y1 < cv.height - 1)) {
+        const out = document.createElement("canvas"); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+        out.getContext("2d").drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+        url = out.toDataURL();
+      }
+    } catch {}
+    trimmed[src] = x1 >= 0 ? { url, w: x1 - x0 + 1, h: y1 - y0 + 1 } : { url: src, w: raw.naturalWidth, h: raw.naturalHeight };
+    show(trimmed[src]);
+  };
+  raw.src = src;
 }
 // The pack has Meloetta's Aria Forme (648) but no Pirouette art, so Pirouette is
 // the same sprite turned orange with a CSS filter (.pir).
@@ -3378,25 +3428,28 @@ function say(text, num = MELOETTA, pir = false) {
 }
 // The difficulty each song row has picked (this session); HD until you pick another.
 const picked = {};
+// The row picked last (this session): only it shows its picked chip, so an old pick never stays lit.
+let selRow = null;
 const pickedDiff = song => song.diffs.includes(picked[song.id]) && diffOpen(song, picked[song.id]) ? picked[song.id]
   : song.diffs.includes("hd") && diffOpen(song, "hd") ? "hd" : song.diffs[0];
 function songRow(song, label) {
   const ok = open(song), diff = pickedDiff(song), b = bestOf(song, diff);
-  const row = el("div", "row" + (ok ? "" : " off"));
+  const row = el("div", "row" + (ok ? "" : " off") + (song.id === selRow ? " sel" : ""));
   if (!ok && song.gym === 0 && !lessonOk()) row.title = "Finish or skip Meloetta's Lesson to open it";
   const t = el("button", "t", label || song.title);
   t.type = "button"; t.disabled = !ok; t.title = label || song.title;
-  t.onclick = () => start(song, pickedDiff(song));
+  t.onclick = () => { selRow = song.id; start(song, pickedDiff(song)); };
   const pick = el("span", "pick");
   for (const d of song.diffs) {
     // A locked one stays in the picker with a padlock, and says what opens it on hover (it isn't
     // `disabled`: some browsers show no tooltip on a disabled button).
     const free = diffOpen(song, d);
-    const c = el("button", d === diff ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + levelOf(song, d));
+    const c = el("button", d === diff && song.id === selRow ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + levelOf(song, d));
     if (!free) { c.prepend(el("i", "padlock")); c.setAttribute("aria-disabled", "true"); }
     c.type = "button"; c.disabled = !ok;
     c.title = free ? DIFF_NAME[d] + " Lv." + levelOf(song, d) : UNLOCKS[d].ask;
-    c.onclick = () => { if (!free) return; picked[song.id] = d; drawMap(); };
+    c.onclick = () => { if (!free) return; picked[song.id] = d; selRow = song.id; drawMap(); };
+    c.ondblclick = () => { if (free && ok) start(song, d); };
     pick.append(c);
   }
   // Test mode: Autoplay, for watching a perfect run (one switch for every row).
@@ -3406,7 +3459,14 @@ function songRow(song, label) {
     a.onclick = () => { autoplay = !autoplay; drawMap(); };
     pick.append(a);
   }
-  row.append(t, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
+  const go = el("button", "go", "Play");
+  go.type = "button"; go.disabled = !ok; go.title = "Play " + DIFF_NAME[diff];
+  go.onclick = () => { selRow = song.id; start(song, pickedDiff(song)); };
+  const pr = el("button", "go", "Practice");
+  pr.type = "button"; pr.disabled = !ok || !!song.lesson; pr.title = "Practice " + DIFF_NAME[diff] + ": a section, a loop, a slower speed";
+  pr.onclick = () => { selRow = song.id; practiceCard(song, pickedDiff(song)); };
+  pick.append(pr);
+  row.append(t, go, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
   return row;
 }
 // A line that may end in an ellipsis keeps its whole text as a tooltip.
@@ -3740,8 +3800,15 @@ function endCal() {
 }
 $("#c-close").onclick = endCal;
 
-$("#f-sound").onclick = () => { opts.sound = 1; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true; if (lessonDue()) lessonCard(0); };
-$("#f-muted").onclick = () => { opts.sound = 0; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true; if (lessonDue()) lessonCard(0); };
+// The song a first start asked for plays once the sound question is answered (Autoplay and all), unless the lesson comes first.
+let firstThen = null;
+function firstAnswer(sound) {
+  opts.sound = sound; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true;
+  const then = firstThen; firstThen = null;
+  if (lessonDue()) lessonCard(0); else if (then) then();
+}
+$("#f-sound").onclick = () => firstAnswer(1);
+$("#f-muted").onclick = () => firstAnswer(0);
 
 /* ── Playing ───────────────────────────────────────────────────────────── */
 let P = null;   // the song in play
@@ -3811,7 +3878,7 @@ const songArt = song => song.final ? MELOETTA : song.gym != null ? GYMS[song.gym
 
 // given: { B } plays a chart made elsewhere (the lesson's) instead of the song's built one.
 function start(song, diff = pickedDiff(song), given = null) {
-  if (!opts.asked) { $("#first").hidden = false; return; }
+  if (!opts.asked) { firstThen = () => start(song, diff, given); $("#first").hidden = false; return; }
   if (!song.diffs.includes(diff) || !diffOpen(song, diff)) diff = pickedDiff(song);
   // Before the first boss ever: what the break does.
   if (song.boss && !song.lesson && !opts.tips.boss) { bossCard(() => start(song, diff, given)); return; }
@@ -3836,9 +3903,9 @@ function start(song, diff = pickedDiff(song), given = null) {
   // Shiny Hunt: one tap or hold, anywhere in the song, is shiny this play.
   if (song.shiny) { const pool = notes.filter(n => n.kind !== "drag"); if (pool.length) pool[Math.floor(Math.random() * pool.length)].shiny = true; }
   const judged = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 : 1), 0);
-  const lead = 4 * B.spb + 0.6, auto = !!opts.test && autoplay && !song.lesson, rate = auto ? watchRate : 1;
+  const lead = 4 * B.spb + 0.6, auto = !!opts.test && autoplay && !song.lesson, rate = auto ? watchRate : given && given.practice ? given.practice.speed : 1;
   P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + (lead - from * B.spb) / rate, next: 0, done: false, paused: false,
-        auto, watched: auto, rate, autoKeys: new Map(),
+        auto, watched: auto, rate, autoKeys: new Map(), practice: given && given.practice || null,
         cue: cue ? { to: cue, real: !song.lesson } : null, tips: tipsFor(song, B, notes, lead), zones: song.lesson ? 1 : ZONES[B.diff] || 1,
         counts: { Perfect: 0, Great: 0, Good: 0, Miss: 0 }, points: 0, n: 0, combo: 0, maxCombo: 0, streak: 0,
         held: new Set(), smash: null, ghosts: [], holdLog: [], saidTaps: -99, mode: "highway", form: "aria", seg: 0, lastBeat: -99, raf: 0, broke: false, finished: false };
@@ -3854,9 +3921,9 @@ function start(song, diff = pickedDiff(song), given = null) {
     const dmg = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 + BATTLE.charge : n.kind === "drag" ? 0.5 : 1), 0);
     P.battle = { you, youHp: BATTLE.youHp, bossMax: dmg * BATTLE.bossShare, bossHp: dmg * BATTLE.bossShare, hurt: song.final ? BATTLE.finalHurt : BATTLE.missHurt };
     pix($("#me-img"), you.art || sprite(you.num, you.shiny), 106); $("#me-name").textContent = you.name;
-    pix($("#boss-img"), sprite(boss.num)); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
+    bossPix($("#boss-img"), sprite(boss.num), boss.num2 ? 110 : 140); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
     // A double battle (Tate & Liza): both aces.
-    $("#boss-img2").hidden = !boss.num2; if (boss.num2) { pix($("#boss-img2"), sprite(boss.num2)); $("#boss-img2").className = "spr"; }
+    $("#boss-img2").hidden = !boss.num2; if (boss.num2) { bossPix($("#boss-img2"), sprite(boss.num2), 110); $("#boss-img2").className = "spr"; }
     $("#boss-hp").style.width = $("#me-hp").style.width = "100%";
     // Each HP line in its Pokémon's type colour (the buddy's first type, the boss's last).
     const youTypes = you.buddy && G ? G.typesOf(you.num) : ["Psychic"];
@@ -3867,7 +3934,7 @@ function start(song, diff = pickedDiff(song), given = null) {
   }
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));
-  $("#songname").textContent = song.title + (P.test ? " · test" : "");
+  $("#songname").textContent = song.title + (P.test ? " · test" : "") + (P.practice ? " · practice " + P.practice.speed + "x" : "");
   $("#songlv").textContent = song.lesson ? "Lesson · " + song.step + " of 6" : DIFF_NAME[B.diff] + " Lv." + B.level;
   $("#tip").className = ""; $("#cue").hidden = true;
   $("#cue").textContent = P.zones > 1 ? "Zones! The keyboard side where it lands." : "Any key! Watch the line.";
@@ -4071,6 +4138,10 @@ function frame() {
     n.el.style.display = "";
     n.el.style.transform = (n.side < 0 ? "scaleY(-1) " : "") + "translateY(" + (-dy) + "px)";
   }
+  // Practice, looped: back to the section's start once it ends (or the song does).
+  if (P.practice && P.practice.loop && !P.finished && t > Math.min(B.seconds, P.practice.to == null ? Infinity : P.practice.to * B.spb) + 0.3) {
+    const s = P.song, d = B.diff, g = P.given; stop(); start(s, d, g); return;
+  }
   if (t > B.seconds + 1.2 && !P.finished) finish(true);
 }
 
@@ -4175,7 +4246,7 @@ function ghost(t) {
   P.ghosts = []; P.combo = 0; P.streak = 0; hud();
   const b = P.battle;
   if (b) {
-    b.youHp = Math.max(P.song.lesson ? 10 : 0, b.youHp - b.hurt);
+    b.youHp = Math.max(P.song.lesson || P.practice ? 10 : 0, b.youHp - b.hurt);
     flinch("#me-img"); $("#me-hp").style.width = (100 * b.youHp / BATTLE.youHp) + "%";
     if (b.youHp <= 0 && !P.finished) setTimeout(() => finish(false), 300);
   }
@@ -4262,7 +4333,7 @@ function battle(n, j, tail) {
   const b = P.battle;
   if (!b) return;
   if (j === "Miss") {
-    b.youHp = Math.max(P.song.lesson ? 10 : 0, b.youHp - b.hurt);   // the lesson has no fail
+    b.youHp = Math.max(P.song.lesson || P.practice ? 10 : 0, b.youHp - b.hurt);   // the lesson has no fail
     flinch("#me-img");
     say2(P.boss.name + " hits back!");
     if (b.youHp <= 0 && !P.finished) setTimeout(() => finish(false), 300);
@@ -4271,7 +4342,7 @@ function battle(n, j, tail) {
     const crit = P.streak >= BATTLE.crit;
     const dmg = tail ? (j === "Perfect" ? 1 + BATTLE.charge : 0.5) : base * (crit ? BATTLE.critMult : 1);
     if (!tail) n.dmg = Math.min(b.bossHp, dmg);   // kept, so a smash can take it back
-    b.bossHp = Math.max(0, b.bossHp - dmg);
+    b.bossHp = Math.max(P.practice ? 1 : 0, b.bossHp - dmg);
     flinch("#boss-img");
     if (b.bossHp <= 0) say2(P.boss.name + " is out of breath!");
     else if (tail && j === "Perfect") say2(moveOf(n.lane + 2) + "! Fully charged.");
@@ -4489,8 +4560,11 @@ function showResult({ song, diff, s, rank, won, why }) {
   $("#r-title").textContent = $("#r-title").title = song.title + " · " + DIFF_NAME[diff];
   $("#r-sub").textContent = P.test ? "Test mode: no tokens, no board" : "";
   const fc = P.counts.Miss === 0, ap = fc && P.counts.Great === 0 && P.counts.Good === 0;
-  $("#r-rank").textContent = P.watched ? "Autoplay" : won ? rank : "—";
-  $("#r-badge").textContent = P.watched ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
+  $("#r-auto").hidden = !P.watched && !P.practice; $("#r-auto").textContent = P.practice ? "Practice" : "Autoplay";
+  $("#r-rank").textContent = P.watched || P.practice ? "—" : won ? rank : "—";
+  feedbackRow(P.watched || P.practice || (P.given && P.given.editor) ? null
+    : { song: song.id, diff, level: Number(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
+  $("#r-badge").textContent = P.watched || P.practice ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
   $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
@@ -4511,7 +4585,9 @@ function showResult({ song, diff, s, rank, won, why }) {
   }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
   $("#r-pay").textContent = ""; $("#r-note").textContent = !won || P.watched ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
-  $("#r-ps").hidden = !(won && song.ps) || P.watched; $("#r-ps").textContent = song.ps || "";
+  $("#r-ps").hidden = !(won && song.ps) || P.watched || !!P.practice; $("#r-ps").textContent = song.ps || "";
+  // Practice: nothing saved, paid, posted or unlocked.
+  if (P.practice) { $("#r-note").textContent = ""; $("#r-pay").textContent = "Practice: no score, no tokens, nothing saved."; return; }
   // Autoplay: nothing saved, paid, posted or unlocked.
   if (P.watched) { $("#r-pay").textContent = "Autoplay: no tokens, no saves, no board."; return; }
   if (!won) return;
@@ -4678,6 +4754,66 @@ function showTip(text) {
   d.textContent = text; d.className = "on";
   clearTimeout(d._t); d._t = setTimeout(() => { d.className = ""; }, 2000);
 }
+
+/* ── Practice ──────────────────────────────────────────────────────────── */
+// Any open song and difficulty, from a section, looped or not, at 0.5x to 1x. Nothing is scored, paid or saved,
+// and nobody faints. A song's sections are its form's parts (I, H, A, B, C, O) in the order that difficulty plays them.
+function sectionsOf(song, diff) {
+  const whole = [{ name: "Start", from: 0, to: null }];
+  if (!song.form || !song.parts) return whole;
+  const out = [];
+  let at = 0;
+  for (const t of formFor(song, diff).tokens) {
+    if (t === "relic") continue;
+    const p = t === "flip" ? null : partOf(song, tokenOf(t).name), len = t === "flip" ? song.bar : p ? p.lead.split("|").length * song.bar : 0;
+    if (p) out.push({ name: tokenOf(t).name, from: at, to: at + len });
+    else if (out.length) out[out.length - 1].to += len;   // a flip bar belongs to the part before it
+    at += len;
+  }
+  return out.length ? out : whole;
+}
+const PR = { song: null, diff: null, secs: [], sec: 0, loop: 0, speed: 1 };
+function practiceCard(song, diff) {
+  PR.song = song; PR.diff = diff; PR.secs = sectionsOf(song, diff);
+  if (PR.sec >= PR.secs.length) PR.sec = 0;
+  drawPractice(); $("#practice").hidden = false;
+}
+function drawPractice() {
+  $("#pr-title").textContent = "Practice · " + PR.song.title + " · " + DIFF_NAME[PR.diff];
+  const box = $("#pr-from");
+  box.replaceChildren(...PR.secs.map((x, i) => { const b = el("button", "", x.name); b.type = "button"; b.dataset.v = String(i); b.title = "Bar " + (Math.floor(x.from / PR.song.bar) + 1); return b; }));
+  seg(box, PR.sec, v => { PR.sec = Number(v); }, drawPractice);
+  seg($("#pr-loop"), PR.loop, v => { PR.loop = Number(v); }, drawPractice);
+  seg($("#pr-speed"), PR.speed, v => { PR.speed = Number(v); }, drawPractice);
+}
+$("#pr-cancel").onclick = () => { $("#practice").hidden = true; };
+$("#pr-go").onclick = () => {
+  $("#practice").hidden = true;
+  const x = PR.secs[PR.sec] || PR.secs[0];
+  start(PR.song, PR.diff, { from: x.from, practice: { name: x.name, from: x.from, to: x.to, loop: !!PR.loop, speed: PR.speed } });
+};
+
+/* ── How hard did that feel? (after a run) ─────────────────────────────── */
+// One answer a run, sent through the hub to relic_song_feedback. No hub, or no table yet: a console line, nothing more.
+let fbRun = null, fbRating = null;
+function feedbackRow(row) {
+  fbRun = row; fbRating = null;
+  $("#r-fb").hidden = !row; $("#r-fb-note").value = ""; $("#r-fb-note").disabled = false; $("#r-fb-said").textContent = ""; $("#r-fb-send").disabled = true;
+  $("#r-fb").querySelectorAll("[data-r]").forEach(b => { b.classList.remove("on"); b.disabled = false; });
+}
+$("#r-fb").querySelectorAll("[data-r]").forEach(b => {
+  b.onclick = () => { fbRating = b.dataset.r; $("#r-fb").querySelectorAll("[data-r]").forEach(x => x.classList.toggle("on", x === b)); $("#r-fb-send").disabled = !fbRun; };
+});
+$("#r-fb-send").onclick = async () => {
+  if (!fbRun || !fbRating) return;
+  const row = { ...fbRun, rating: fbRating, note: $("#r-fb-note").value };
+  fbRun = null;
+  $("#r-fb-send").disabled = $("#r-fb-note").disabled = true;
+  $("#r-fb").querySelectorAll("[data-r]").forEach(b => { b.disabled = true; });
+  $("#r-fb-said").textContent = "Thanks.";
+  if (!G || typeof G.feedback !== "function") { console.log("Relic Song feedback not saved: no arcade hub"); return; }
+  try { await G.feedback(row); } catch (err) { console.log("Relic Song feedback not saved:", err); }
+};
 
 /* ── The chart editor (test mode) ──────────────────────────────────────── */
 // A song and difficulty's chart as notes ({ b, lane, len, kind }) on a timeline: the highway's lanes (on
@@ -4951,6 +5087,11 @@ addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (cal) { e.preventDefault(); if (e.key === "Escape") endCal(); else if (!e.repeat) calTap(); return; }
   if (!$("#first").hidden) return;
+  if (e.target && e.target.id === "r-fb-note") return;
+  if (!$("#practice").hidden) {
+    if (e.key === "Escape") { e.preventDefault(); $("#pr-cancel").click(); } else if (e.key === "Enter") { e.preventDefault(); $("#pr-go").click(); }
+    return;
+  }
   if (!$("#kbd").hidden) { e.preventDefault(); if (e.key === "Escape") $("#k-close").click(); else { kbdHeld.add(e.code); drawKbd(); } return; }
   if (!$("#remaster").hidden) { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") { e.preventDefault(); $("#rm-ok").click(); } return; }
   if (!$("#sound").hidden) { if (e.key === "Escape") { e.preventDefault(); $("#st-close").click(); } return; }
@@ -5014,7 +5155,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
+  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done),
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,

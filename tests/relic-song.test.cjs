@@ -92,6 +92,34 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   const tips=await page.evaluate(()=>{const R=window.__relicSong,s=R.SONGS.find(x=>x.id==='starmie-undertow'),B=R.built(s,'in');const notes=B.chart.map(n=>({...n,t:n.b*B.spb}));
     const t=R.tipsFor(s,B,notes,3);for(const x of t)R.opts.tips[x.id]=1;return {ids:t.map(x=>x.id).sort(),again:R.tipsFor(s,B,notes,3).length};});
   assert.deepEqual(tips,{ids:['below','lines','six','speed'],again:0});
+  // The map: a Play button on every row; picking a chip lights that row alone; a double-click on a chip plays.
+  const rows=await page.evaluate(()=>{const R=window.__relicSong;R.opts.test=1;R.region('kanto');const rs=[...document.querySelectorAll('.gym .row')],open=rs.filter(r=>!r.classList.contains('off'));
+    const play=open.every(r=>[...r.querySelectorAll('button.go')].some(b=>b.textContent==='Play'));
+    open[1].querySelector('.pick button:not(.lock):not(.auto)').click();
+    document.querySelectorAll('.gym .row')[0].querySelector('.pick button:not(.lock):not(.auto)').click();
+    const out={play,sel:document.querySelectorAll('.gym .row.sel').length,on:[...document.querySelectorAll('.gym .row')].filter(r=>r.querySelector('.pick button.on')).length};
+    R.opts.test=0;R.region('kanto');return out;});
+  assert.deepEqual(rows,{play:true,sel:1,on:1});
+  await page.evaluate(()=>{document.querySelector('.gym .row .pick button:not(.lock):not(.auto)').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));});
+  assert.equal(await page.evaluate(()=>{const p=window.__relicSong.play,ok=!document.querySelector('#play').hidden&&p&&!p.done;document.querySelector('#b-quit').click();return ok;}),true);
+  // Practice: a section, a speed, a loop; no score, no save, no fainting, no feedback row.
+  const practice=await page.evaluate(()=>{const R=window.__relicSong,s=R.SONGS.find(x=>x.id==='onix-rising'),secs=R.sectionsOf(s,'hd');
+    const best=JSON.stringify(R.save.best);
+    document.querySelectorAll('.gym .row')[0].querySelectorAll('button.go')[1].click();
+    const card=!document.querySelector('#practice').hidden;
+    document.querySelectorAll('#pr-from button')[1].click();document.querySelector('#pr-speed button[data-v="0.5"]').click();document.querySelector('#pr-loop button[data-v="1"]').click();
+    document.querySelector('#pr-go').click();const P=R.play,from=P.practice&&P.practice.from;
+    const out={card,names:secs.map(x=>x.name).join(' ').slice(0,3),rising:secs.every((x,i)=>!i||x.from>secs[i-1].from),from:from>0,rate:P.rate,loop:P.practice.loop,early:P.notes.filter(n=>n.b<from-1e-6).length};
+    R.finish(false);
+    return {...out,tag:document.querySelector('#r-auto').textContent,shown:!document.querySelector('#r-auto').hidden,fb:document.querySelector('#r-fb').hidden,same:JSON.stringify(R.save.best)===best};});
+  assert.deepEqual(practice,{card:true,names:'I H',rising:true,from:true,rate:0.5,loop:true,early:0,tag:'Practice',shown:true,fb:true,same:true});
+  // Boss sprites: one height for every single boss (Metagross no smaller than the rest).
+  const tall=await page.evaluate(async()=>{const R=window.__relicSong,ids=['onix-rising','champion-steven','champion-blue'];const out=[];
+    for(const id of ids){R.start(id,'hd');const img=document.querySelector('#boss-img');for(let i=0;i<50&&!img.style.height;i++)await new Promise(r=>setTimeout(r,40));out.push(parseFloat(img.style.height));document.querySelector('#b-quit').click();}
+    return out;});
+  assert.ok(tall.every(h=>h>=120&&h<=170),'boss heights '+tall);
+  // Battle and story text stay in the band above every note (y < 160 on the 720 stage).
+  assert.ok(await page.evaluate(()=>{const b=document.querySelector('#btext'),st=getComputedStyle(b);return parseFloat(st.top)+parseFloat(st.maxHeight)<=160;}));
   assert.deepEqual(errors,[]);
 });
 

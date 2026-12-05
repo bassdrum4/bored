@@ -35,7 +35,7 @@ import { buddySpArt } from './sp-looks.js';
 import { equippedStore } from './locker.js';
 import { DEX, DEX_TYPES, DEX_CHART } from './gacha-dex.js';
 import { rouletteGames } from './roulette.js';
-import { hasIdentity } from './backend.js';
+import { hasIdentity, request, ANON_TOKEN, getSession, freshSession } from './backend.js';
 
 export const RELIC = Object.freeze({
   // The most one ledger entry may pay, whatever the page asks for. It is also more than one run can
@@ -200,6 +200,27 @@ export function relicBridge({ onChange = () => {} } = {}) {
       }
       writeStored(mark, version);
       return { reset: true };
+    },
+    // After a run: "How hard did that feel?" into relic_song_feedback (sql/relic_song_feedback.sql), insert-only.
+    // A signed-in player writes under their own id, a guest with none. A missing table fails quietly (a console line).
+    feedback: async row => {
+      try {
+        const r = row || {}, rating = ['easy', 'right', 'hard'].includes(r.rating) ? r.rating : null;
+        if (!SONG.test(String(r.song || '')) || !RELIC.diffs.includes(r.diff) || !rating) return { ok: false, reason: 'row' };
+        const num = (v, lo, hi) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : null;
+        const before = getSession()?.user?.id || null;
+        const session = before ? await freshSession() : null;
+        const userId = before && session?.user?.id === before && session.access_token ? before : null;
+        await request('/rest/v1/relic_song_feedback', {
+          method: 'POST', token: userId ? session.access_token : ANON_TOKEN, prefer: 'return=minimal',
+          body: { song_id: r.song, difficulty: r.diff, level: num(r.level, 0, 20), score: Math.round(num(r.score, 0, 1100000) || 0),
+            accuracy: num(r.accuracy, 0, 100), rating, note: String(r.note || '').trim().slice(0, 280) || null, user_id: userId }
+        });
+        return { ok: true };
+      } catch (err) {
+        console.log('Relic Song feedback not saved:', err?.message || err);
+        return { ok: false, reason: 'server' };
+      }
     },
     // On load: old payouts brought up to today's table, once.
     topUp: options => {
