@@ -1,9 +1,9 @@
 // URL-addressable views around the existing Bored game launcher. The library remains
 // directly below Jump Back In: "All Games" scrolls there instead of loading another page.
 const $ = id => document.getElementById(id);
-const PAGES = new Set(['home', 'library', 'leaderboard', 'together', 'settings', 'poke']);
+const PAGES = new Set(['home', 'library', 'leaderboard', 'together', 'settings', 'poke', 'feedback']);
 
-export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = () => {}, onPoke = () => {}, onLeavePoke = () => {} }) {
+export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = () => {}, onPoke = () => {}, onLeavePoke = () => {}, onFeedback = () => {} }) {
   let view = 'home';
 
   function setView(next, { scroll = false } = {}) {
@@ -24,10 +24,11 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     $('leaderboard').hidden = next !== 'leaderboard';
     $('settings').hidden = next !== 'settings';
     $('poke').hidden = next !== 'poke';
+    $('feedback').hidden = next !== 'feedback';
     if (!isTogether) $('together').hidden = true;
 
-    for (const id of ['home', 'library', 'leaderboard', 'together', 'settings']) {
-      const nav = $(id + '-nav');
+    for (const id of ['home', 'library', 'leaderboard', 'together', 'settings', 'feedback']) {
+      const nav = $(id === 'feedback' ? 'feedback-open' : id + '-nav');
       if (!nav) continue;
       if (id === next) nav.setAttribute('aria-current', 'page');
       else nav.removeAttribute('aria-current');
@@ -39,6 +40,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     if (next === 'leaderboard' && view !== 'leaderboard') onLeaderboard();
     if (next === 'settings' && view !== 'settings') onSettings();
     if (next === 'poke' && view !== 'poke') onPoke();
+    if (next === 'feedback' && view !== 'feedback') onFeedback();
     if (next !== 'poke' && view === 'poke') onLeavePoke();
     view = next;
     if (!scroll || isTogether) return;
@@ -58,8 +60,8 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     event.preventDefault();
     navigate('poke');
   });
-  for (const id of ['home', 'library', 'leaderboard', 'settings']) {
-    const nav = $(id + '-nav');
+  for (const id of ['home', 'library', 'leaderboard', 'settings', 'feedback']) {
+    const nav = $(id === 'feedback' ? 'feedback-open' : id + '-nav');
     if (!nav) continue;
     nav.addEventListener('click', event => {
       event.preventDefault();

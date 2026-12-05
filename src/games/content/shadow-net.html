@@ -322,6 +322,7 @@ const state = {
   burned: [],            // "server:path" files a sweep or the purge station took
   hunt: null,            // {left} while the Meridian archive is sweeping
   startedAt: Date.now(), // the clock the board scores against
+  finishedAt: null,
   taken: [],             // "server:path" so two files may share a name
   ledgerReal: false,
   ledgerDecoy: false,
@@ -477,8 +478,8 @@ function addCredits(n){
 // decoy finish is not evidence, so it scores nothing at all.
 const SCORE_PAR_SECONDS = 1200;
 function shadowScore(){
-  if(!state.gameEnded || state.decoyEnding) return 0;
-  const seconds = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
+  if(!shadowWon()) return 0;
+  const seconds = Math.max(0, Math.round(((state.finishedAt || Date.now()) - state.startedAt) / 1000));
   const quiet = Math.max(0, 100 - state.trace);
   const early = Math.max(0, SCORE_PAR_SECONDS - seconds);
   return Math.max(0, Math.round(state.credits + quiet * 10 + early * 2));
@@ -791,6 +792,7 @@ function execCmd(input){
 
   if(state.gameEnded){
     if(input.toLowerCase()==='restart') { restartGame(); return; }
+    if(['score','scoring'].includes(input.toLowerCase())) { cmdScore(); return true; }
     print('Connection terminated. Type "restart" to try again.','c-error');
     return;
   }
@@ -804,6 +806,7 @@ function execCmd(input){
   const args = parts.slice(1);
 
   switch(cmd){
+    case 'score': case 'scoring': cmdScore(); break;
     case 'tutorial': cmdTutorial(args[0]); break;
     case 'help': cmdHelp(); break;
     case 'ls': case 'dir': cmdLs(); break;
@@ -843,11 +846,23 @@ function execCmd(input){
 
 // --- COMMANDS ---
 
+function cmdScore(){
+  print('LEADERBOARD SCORING', 'c-highlight');
+  print('Only a successful contract with the real evidence counts. Failed or decoy endings score zero.');
+  print('  Credits remaining: 1 point per credit.');
+  print('  Stealth: 10 points per unused trace point (100 - final trace).');
+  print('  Speed: 2 points for every second below 20 minutes (no penalty beyond that).');
+  print('  Example: 2000 credits + 30 trace used + 15 minutes = 3300 points.', 'c-muted');
+  if(shadowWon()) print('Your final score: ' + shadowScore() + ' points.', 'c-success');
+  else print('Finish the full contract to post your score.', 'c-muted');
+}
+
 function cmdHelp(){
   print('Available Commands:', 'c-highlight');
   print('═══════════════════', 'c-muted');
   print('  Chain with && (if it worked), || (if it failed), & or ; (always).', 'c-muted');
   print('');
+  print('    score           Explain leaderboard points and show final score');
   print('    tutorial        Optional walkthrough of the first mission');
   print('');
   print('  Navigation:', 'c-accent');
@@ -1015,6 +1030,7 @@ function cmdTutorial(arg){
   tutorial.step = 0;
   tutorial.did = {};
   print('TUTORIAL - first mission (optional)', 'c-accent');
+  print('Type "score" to learn how a completed contract earns points: keep credits, stay quiet, and finish quickly.', 'c-muted');
   print('The steps are the real commands, in order; each one ticks off when you run it.', 'c-muted');
   print('"tutorial skip" passes a step, "tutorial exit" stops. The tutorial itself adds no trace and no credits.', 'c-muted');
   printTutorialStep();
@@ -1133,6 +1149,7 @@ const CMD_DOCS = {
   buy:{usage:'buy <id>', what:'Buy one item from the shop.'},
   map:{usage:'map', what:'Draw the hosts you have found and the links between them.'},
   whoami:{usage:'whoami', what:'Print the identity this terminal is running under.'},
+  score:{usage:'score', what:'Explain the credits, stealth and speed bonuses for a successful contract.'},
   tutorial:{usage:'tutorial | tutorial skip | tutorial exit', what:'Optional guided walkthrough of the first job.'},
   help:{usage:'help', what:'List every command by group.'},
   exit:{usage:'exit', what:'Disconnect from the current host.'}
@@ -1839,6 +1856,7 @@ function gameOver(){
 }
 
 function gameWin(){
+  state.finishedAt = Date.now();
   state.gameEnded = true;
   dropSavedRun();
   if(state.ledgerDecoy && !state.ledgerReal){ decoyWin(); return; }
@@ -1857,6 +1875,7 @@ function gameWin(){
   print(line('  Missions: ' + state.completedMissions.length + '/' + MISSIONS.length), 'c-default');
   print(line('  Credits:  ' + state.credits + 'cr'), 'c-default');
   print(line('  Trace:    ' + state.trace + '/100'), 'c-default');
+  print(line('  Score:    ' + shadowScore() + ' points'), 'c-success');
   print(line(''), 'c-success');
   print(line('  VEGA: "You were never my first operator, ghost.'), 'c-accent');
   print(line('  You are the only one who finished the job."'), 'c-accent');
@@ -1914,6 +1933,7 @@ function restartGame(){
   state.burned=[];
   state.hunt=null;
   state.startedAt=Date.now();
+  state.finishedAt=null;
   state.taken=[];
   state.ledgerReal=false;
   state.ledgerDecoy=false;

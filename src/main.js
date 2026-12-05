@@ -1183,7 +1183,7 @@ const { renderAccount, openAuthDialog, initAccount } = createAccountUI({
   syncSharedScores, restorePlayerState
 });
 
-const { initFeedback, openFeedbackDialog } = createFeedbackUI({
+const { initFeedback, openFeedbackDialog, renderFeedbackPage } = createFeedbackUI({
   onSent: game => { if (game === activeSlug) showHint('Feedback sent. Thanks.'); }
 });
 const { initAnnouncements } = createAnnouncementsUI({
@@ -1519,6 +1519,7 @@ window.addEventListener('bored:identity', repaintPoke);
 addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
+  onFeedback: () => void renderFeedbackPage(),
   onPoke: () => { pokeCenter.fromHash(); pokeCenter.render({ fresh: true }); startPokeAnalytics(); },
   onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeCenter.leave(); },
   // The page itself, so it takes the whole board rather than the top of it.

@@ -1151,7 +1151,7 @@ select {
     timer = setTimeout(() => {
       timer = null;
       if (g !== gen || over || twoPlayer() || isHumanTurn()) return;
-      play(pickMove(board, current, DEPTHS[diff], diff === "easy" ? 6 : 0, 800));
+      play(pickMove(board, current, DEPTHS[diff], diff === "easy" ? 6 : diff === "medium" ? 3 : 1, 800));
     }, 300);
   }
 

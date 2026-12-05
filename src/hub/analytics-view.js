@@ -1,5 +1,6 @@
 import './dialogs.js';
 import { request, freshSession, getSession } from './backend.js';
+import { FEEDBACK_STATES } from './feedback.js';
 import { createAnnouncementAdmin } from './announcement-admin.js';
 import { ORDER } from '../games/catalog.js';
 import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
@@ -210,7 +211,7 @@ function renderEngagement(rows) {
     ['Positive share',percent(data.survey.positive,data.survey.responses)]];
   donut('#engagement-feedback-chart', [{id:'Positive (4–5)',count:data.survey.positive},{id:'Other ratings',count:Math.max(0,data.survey.responses-data.survey.positive)}],r=>r.id,r=>r.count);
   table('#engagement-feedback',['Measure','Value'],sentiment);
-  table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback',''],feedback
+  table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback','Status / roadmap',''],feedback
     .slice(-50).reverse()
     .map(row => [
       dateTime(row.created_at),
@@ -219,8 +220,35 @@ function renderEngagement(rows) {
       row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
       row.game ? (names[row.game] || row.game) : '—',
       row.body || '',
+      row.kind === 'note' ? feedbackStatusEditor(row) : '—',
       action('Delete', () => void deleteFeedback(row))
     ]));
+}
+
+function feedbackStatusEditor(row) {
+  const box = el('div'); box.style.cssText = 'display:grid;gap:5px;min-width:210px';
+  const state = el('select');
+  state.setAttribute('aria-label', 'Feedback status');
+  for (const [value, label] of Object.entries(FEEDBACK_STATES)) {
+    const option = el('option', label); option.value = value; state.append(option);
+  }
+  state.value = row.status || 'under_consideration';
+  const note = el('input'); note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
+  const title = el('input'); title.maxLength = 160; title.placeholder = 'Public title (optional)'; title.setAttribute('aria-label', 'Public roadmap title'); title.value = row.roadmap_title || '';
+  const save = action('Save status', async () => {
+    save.disabled = true;
+    try {
+      const session = await freshSession();
+      if (!session?.access_token) throw new Error('Sign in again.');
+      if (state.value === 'declined' && !note.value.trim()) throw new Error('Add a reason for declining.');
+      await request('/rest/v1/rpc/set_feedback_status', { method: 'POST', token: session.access_token, body: { p_id: row.id, p_status: state.value, p_note: note.value.trim() || null, p_roadmap_title: title.value.trim() || null } });
+      Object.assign(row, { status: state.value, status_note: note.value.trim() || null, roadmap_title: title.value.trim() || null });
+      $('#status').textContent = 'Feedback status saved.';
+    } catch (error) { $('#status').textContent = error.message || 'Could not save feedback status.'; }
+    finally { save.disabled = false; }
+  });
+  box.append(state, note, title, el('small', 'Public title only: omit personal information. Blank keeps it off the roadmap.'), save);
+  return box;
 }
 
 // Deletion is admin-only in the database too: the delete policy asks
