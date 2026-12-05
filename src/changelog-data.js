@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1398,
+  "count": 1399,
   "newest": "2026-12-05",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8871b22e","date":"2026-12-05","author":"Daniel Lowe","subject":"Restore the original top announcement overlay","pr":518},
   {"sha":"ba65202c","date":"2026-12-05","author":"Daniel Lowe","subject":"Keep announcements from blocking the Bored navigation","pr":517},
   {"sha":"286bbc33","date":"2026-12-05","author":"bassdrum4","subject":"Add dedicated admin feedback status inbox"},
   {"sha":"f34afd38","date":"2026-12-05","author":"Daniel Lowe","subject":"Simplify Feedback to match Bored's layout"},
