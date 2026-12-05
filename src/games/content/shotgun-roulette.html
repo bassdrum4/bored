@@ -608,7 +608,32 @@
     .mp-plate .mp-buddy { animation: none }
     .dealer, .dealer img, .cone, .gun.ready { animation: none }
     .scene.shaking { animation: none }
+    .plain, .island, .pick, .bet-step, .bet-pick { transition: none }
   }
+
+  /* UI polish: one back style, aligned cards, clear press and disabled states. */
+  .plain, .island, .pick, .bet-step, .bet-pick { transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out, transform 60ms ease-out }
+  .plain:active:not(:disabled), .island:active:not(:disabled), .pick:active, .bet-step:active:not(:disabled), .bet-pick:active { transform: translateY(1px) }
+  .plain:focus-visible, .island:focus-visible, .bet-step:focus-visible, .bet-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+  .lobby .view-back { display: inline-block; margin: 18px 0 0; padding: 6px 12px; border: 1px solid #ffffff33; border-radius: 3px; background: #0008 }
+  .lobby .view-back:hover { border-color: var(--ink) }
+  .claims .plain:disabled { opacity: 1; border-style: dashed; border-color: #ffffff22; color: #8d8598 }
+  .claims .why { font-size: 13px; color: #8d8598 }
+  .islands { align-items: stretch }
+  .island.hard, .island.test, .island.mp-open { margin-top: 0 }
+  .island { display: flex; flex-direction: column }
+  .islands:not(.story-islands) .island .pays { margin-top: auto; padding-top: 10px }
+  .island.test .test-pick { margin-top: auto; padding-top: 10px }
+  .bet-row label { display: flex; align-items: center; gap: 6px; font: 400 17px var(--display) }
+  .bet-row input { width: 6ch; margin-left: 4px; padding: 7px 8px; font-size: 18px; text-align: center }
+  .bet-step { width: 34px; height: 36px; border: 1px solid #3a2758; border-radius: 3px; background: #1d1230; color: var(--ink); font: 600 18px var(--mono); cursor: pointer }
+  .bet-step:hover:not(:disabled) { border-color: var(--ink) }
+  .bet-step:disabled { opacity: .4; cursor: default }
+  .bet-picks { display: flex; gap: 6px }
+  .bet-pick { padding: 5px 9px; border: 1px solid #3a2758; border-radius: 3px; background: none; color: var(--dim); font: 13px var(--mono); cursor: pointer }
+  .bet-pick:hover { border-color: var(--ink); color: var(--ink) }
+  .bet-pick.on { border-color: var(--gold); color: var(--gold) }
+  #cap-line { flex-basis: 100% }
 </style>
 </head>
 <body>
@@ -753,7 +778,7 @@
   <div class="lobby" id="lobby" data-view="home">
     <main>
       <div class="corner left" style="position:static;margin:-48px 0 26px"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
-        <button class="plain" id="to-gacha" type="button">&#8592; Poké TD</button>
+        <button class="plain" id="to-gacha" type="button">&#8249; Poké TD</button>
         <span>Tokens: <span class="num" id="coins">0</span></span>
         <span class="claims" id="claims"></span></div>
       <h1 class="title">Shotgun Roulette</h1>
@@ -778,7 +803,8 @@
         <button class="plain view-back" type="button" data-view="home">&#8249; Quick Play or Story</button>
         <h2 id="opponents-title">Quick Play <span class="sub">win two of three rounds</span></h2>
         <div class="bet-row">
-          <label for="bet">Your bet<input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"></label>
+          <label for="bet">Your bet<button class="bet-step" type="button" data-step="-10" aria-label="Lower bet by 10">&minus;</button><input id="bet" type="number" min="10" max="500" step="10" value="50" inputmode="numeric"><button class="bet-step" type="button" data-step="10" aria-label="Raise bet by 10">+</button></label>
+          <span class="bet-picks" role="group" aria-label="Quick bets"><button class="bet-pick" type="button" data-bet="10">10</button><button class="bet-pick" type="button" data-bet="50">50</button><button class="bet-pick" type="button" data-bet="100">100</button><button class="bet-pick" type="button" data-bet="250">250</button><button class="bet-pick" type="button" data-bet="500">500</button></span>
           <span id="cap-line">Bets run from 10 to 500 tokens. You can win up to 3,000 tokens a day, net of losses.</span>
         </div>
         <p class="lobby-note" id="lobby-note" role="status" aria-live="polite">Test Game is free and needs no tokens.</p>
@@ -1104,7 +1130,7 @@ async function refreshRewards() {
       : button("Claim " + d.amount + " daily tokens", "daily", false, "Free once a day."));
     if (bail.open) rows.push(button("Bailout: " + bail.amount + " tokens", "bailout", false, "Under " + bail.below + " tokens: " + bail.amount + " free, once a day."));
   }
-  box.replaceChildren(...rows);
+  box.replaceChildren(...rows.flatMap(b => b.disabled && b.title ? [b, el("span", "why", b.title)] : [b]));
 }
 async function claimTokens(kind) {
   for (const b of document.querySelectorAll("#claims button")) b.disabled = true;
@@ -2241,6 +2267,20 @@ $("#leave").onclick = () => {
 };
 $("#back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
 // Chips are spent in Poké Gacha's Collector: the hub opens it again (bored:open-game, Poké Gacha only).
+/* Bet stepper and quick picks: they only set the field, inside its own min and max. */
+{
+  const bet = $("#bet"), lo = Number(bet.min), hi = Number(bet.max);
+  const sync = () => {
+    const v = Number(bet.value);
+    for (const b of document.querySelectorAll(".bet-step")) b.disabled = Number(b.dataset.step) < 0 ? v <= lo : v >= hi;
+    for (const b of document.querySelectorAll(".bet-pick")) b.classList.toggle("on", Number(b.dataset.bet) === v);
+  };
+  const set = v => { bet.value = Math.min(hi, Math.max(lo, v)); bet.dispatchEvent(new Event("input", { bubbles: true })); sync(); };
+  for (const b of document.querySelectorAll(".bet-step")) b.onclick = () => set(Math.round((Number(bet.value) || lo) / 10) * 10 + Number(b.dataset.step));
+  for (const b of document.querySelectorAll(".bet-pick")) b.onclick = () => set(Number(b.dataset.bet));
+  bet.addEventListener("input", sync);
+  sync();
+}
 $("#to-gacha").onclick = () => parent.postMessage({ type: "bored:open-game", slug: "poke-gacha" }, "*");
 
 /* ── Leaderboard ──────────────────────────────────────────────────────── */
@@ -5373,21 +5413,16 @@ function sceneStats({ name, rows, glint = false, line = null } = {}) {
 // A soft tapered tendril along a cubic curve, drawn up to `p` of its length: red-black, a faint red edge.
 function curlTendril(c, P, p, width) {
   const at = u => { const v = 1 - u; return [0, 1].map(i => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); };
-  const N = 28, left = [], right = [];
+  const N = 40, left = [], right = [];
   for (let k = 0; k <= N; k++) {
     const u = k / N * p, [x, y] = at(u), [x2, y2] = at(Math.min(1, u + 0.01)), [x0, y0] = at(Math.max(0, u - 0.01));
-    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1, w = width * (1 - k / N) ** 0.8 / 2 + 0.4;
+    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1, w = width * (1 - k / N) ** 0.6 / 2 + 0.3;
     left.push([x - dy / len * w, y + dx / len * w]); right.push([x + dy / len * w, y - dx / len * w]);
   }
-  const mid = left.map(([x, y], k) => [(x + right[k][0]) / 2, (y + right[k][1]) / 2]);
-  const pts = left.concat(right.reverse());
-  poly(c, pts, "#070505");
-  // A dull red spine, broken in bands, like the wings' stripes.
-  c.save(); c.strokeStyle = "#55251f"; c.lineWidth = Math.max(1, width / 5); c.lineCap = "round";
-  for (let k = 2; k < N - 2; k += 4) { c.beginPath(); c.moveTo(...mid[k]); c.lineTo(...mid[k + 2]); c.stroke(); }
-  c.restore();
-  c.save(); c.globalAlpha = 1; c.strokeStyle = "#55251f"; c.lineWidth = 2; c.beginPath();
-  pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke(); c.restore();
+  poly(c, left.concat([...right].reverse()), "#140b0b");
+  // One thin, faint red line along a single edge.
+  c.save(); c.globalAlpha = 0.75; c.strokeStyle = "#55251f"; c.lineWidth = 1; c.lineCap = "round"; c.beginPath();
+  left.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.restore();
 }
 function sceneGate() {
   const sc = { len: 0 };
@@ -5398,12 +5433,17 @@ function sceneGate() {
   const FAR = [[70, 58, 16], [408, 44, 12], [392, 182, 9], [92, 176, 11], [150, 26, 7]].map(([x, y, s]) => ({ x, y, s, k: Array.from({ length: 5 }, () => 0.6 + rnd() * 0.5), p: rnd() * 6 }));
   // Tendrils: from off-screen toward the gate, tips stopping well short of it.
   const TEND = [
-    [[-20, 262], [70, 250], [80, 180], [140, 166]],
-    [[500, 196], [430, 110], [410, 170], [344, 132]],
-    [[470, -20], [430, 50], [380, 10], [342, 30]],
-    [[-20, 0], [60, 90], [90, 20], [140, 62]],
+    [[-20, 262], [50, 250], [60, 200], [104, 186]],
+    [[500, 200], [450, 120], [430, 180], [376, 150]],
+    [[490, -20], [460, 50], [410, 10], [382, 24]],
+    [[-20, 0], [40, 90], [70, 20], [100, 56]],
   ];
-  const CREAM = "#d8ccaa";
+  const CREAM = "#d8ccaa", GATE_SCALE = 1.25, FLIP_AT = 4.4;
+  // Offscreen 1x layers: the gate (redrawn each frame for the pebbles) and the words.
+  const gateCv = document.createElement("canvas"); gateCv.width = gateCv.height = 200;
+  const g = gateCv.getContext("2d");
+  const wordCv = document.createElement("canvas"); wordCv.width = 120; wordCv.height = 24;
+  text(wordCv.getContext("2d"), "YOU STAY.", 60, 17, { size: 14, color: CREAM, align: "center" });
   function farRock(c, f, y) {
     const pts = [[f.x - f.s, y], [f.x + f.s, y]];
     f.k.forEach((m, i) => pts.push([f.x + f.s - (i + 1) * f.s * 2 / 6, y - f.s * 0.9 * m]));
@@ -5436,11 +5476,15 @@ function sceneGate() {
     for (let k = -3; k <= 3; k += 2) { c.lineWidth = 1.5; c.beginPath(); c.arc(k * 11 + 5.5, -32, 4, 0, Math.PI * 2); c.stroke(); }
   }
   // You: a small dark figure, upright in the gate's frame (so upside down on screen), standing on the rock face.
-  function you(c, x) {
-    c.fillStyle = "#070505";
-    c.fillRect(x - 3, -6, 2, 6); c.fillRect(x + 1, -6, 2, 6);
-    c.fillRect(x - 3, -13, 6, 8); c.fillRect(x - 5, -12, 2, 6); c.fillRect(x + 3, -12, 2, 6);
-    c.beginPath(); c.arc(x, -16, 2.8, 0, Math.PI * 2); c.fill();
+  // Pebbles shaken loose, falling "up" off the rock (away from the gate) and fading out.
+  const PEBBLES = [[-52, 26, 0], [22, 32, 1.3], [64, 18, 2.6], [-14, 42, 3.7]];
+  function pebbles(c, m) {
+    for (const [x, y, ph] of PEBBLES) {
+      const u = ((m + ph) % 5) / 5;
+      c.save(); c.globalAlpha = 1 - u * u; c.fillStyle = "#140b0b";
+      const sz = ph > 2 ? 2 : 3;
+      c.fillRect(Math.round(x + Math.sin(ph * 3) * u * 4), Math.round(y + 4 + u * 34), sz, sz); c.restore();
+    }
   }
   sc.draw = (c, t) => {
     const m = STILL ? 0 : t;
@@ -5459,14 +5503,20 @@ function sceneGate() {
       const sway = Math.sin(m * 0.5 + i * 1.7) * 6;
       curlTendril(c, [P[0], [P[1][0] + sway, P[1][1] - sway], [P[2][0] - sway, P[2][1] + sway * 0.6], P[3]], creep, 18 - i * 2);
     });
-    // The gate, hanging upside down, a slow bob and a slower tilt.
-    blob(c, 240, 110, 130, "#8f8a60", 0.3);
-    c.save(); c.translate(240, 72 + Math.sin(m * 0.6) * 1.5); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(1, -1);
-    gate(c); you(c, 80);
-    c.restore();
-    // YOU STAY., pale cream, fading in.
+    // The gate, hanging upside down, drawn at 1x then scaled up nearest-neighbour; a slow bob and a slower tilt.
+    blob(c, 240, 99, 165, "#8f8a60", 0.3);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 200, 200);
+    g.translate(100, 90); g.scale(1, -1); gate(g); if (!STILL) pebbles(g, m);
+    c.save(); c.imageSmoothingEnabled = false;
+    c.translate(240, Math.round(99 + Math.sin(m * 0.6) * 1.5)); c.rotate(Math.sin(m * 0.16) * 0.035); c.scale(GATE_SCALE, GATE_SCALE);
+    c.drawImage(gateCv, -100, -118); c.restore();
+    // YOU STAY.: fades in, holds, then turns over slowly and stays upside down.
     const a = clamp01((t - 1.5) / 0.9);
-    if (a > 0) { c.save(); c.globalAlpha = a; text(c, "YOU STAY.", 240, 214, { size: 14, color: CREAM, align: "center" }); c.restore(); }
+    if (a > 0) {
+      const turn = STILL ? (t >= FLIP_AT ? 1 : 0) : ease((t - FLIP_AT) / 1.5);
+      c.save(); c.globalAlpha = a; c.imageSmoothingEnabled = false;
+      c.translate(240, 231); c.rotate(turn * Math.PI); c.drawImage(wordCv, -60, -12); c.restore();
+    }
   };
   sc.click = (x, y, t) => { if (t > 0.3) cine.end(t < 1.6 ? "skip" : true); };
   return sc;

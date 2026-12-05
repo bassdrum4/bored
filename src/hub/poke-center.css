@@ -404,6 +404,22 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
 .pc-quest-side{display:flex;justify-content:flex-end;gap:8px}
 .pc-quest-paid{font:12px var(--mono);color:var(--red)}
 
+/* Polish: press feedback, aligned quest actions, a clear disabled pull, status marks, a calm tab change. */
+.pc-tab,.pc-subtab,.pc-go,.pc-equip,.pc-continue,.pc-toggle,.pc-check{transition:background-color .12s ease-out,color .12s ease-out,transform .06s ease-out}
+.pc-tab:active,.pc-subtab:active,.pc-go:active,.pc-equip:active:not(:disabled),.pc-continue:active,.pc-toggle:active{transform:translateY(1px)}
+.pc-check:active:not(:disabled){background:var(--surface-sunk)}
+.pc-tab::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;background:var(--red);border-radius:2px 2px 0 0;transform:scaleX(0)}
+.pc-tab.on::after{transform:scaleX(1)}
+.pc-tabs.pc-moved .pc-tab.on::after{animation:pc-line .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes pc-line{from{transform:scaleX(.2)}}
+.pc-panel.pc-enter{animation:pc-in .18s ease-out}
+@keyframes pc-in{from{opacity:0;transform:translateY(4px)}}
+.pc-quest-side .pc-go{min-width:136px;text-align:center}
+.pc-col-pulls .pc-equip:disabled{background:none;color:var(--ink);border-color:var(--ink);opacity:.38;cursor:not-allowed}
+.pc-box{border-radius:50%}
+.pc-check-go{opacity:.5}
+.pc-sync .action{border-radius:8px}
+
 /* Desktop first; narrower windows stack rather than scroll sideways. */
 @media(max-width:1180px){.pc-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1100px){
@@ -422,5 +438,7 @@ html[data-theme="dark"] .pc-preview[data-tone="dark"] img{filter:saturate(.75) b
   .pc-tabs{overflow-x:auto}
 }
 @media(prefers-reduced-motion:reduce){.pc-tile{transition:none}.pc-tile:hover,.pc-tile:focus-within{transform:none}}
+@media(prefers-reduced-motion:reduce){.pc-panel.pc-enter,.pc-tabs.pc-moved .pc-tab.on::after{animation:none}.pc-tab,.pc-subtab,.pc-go,.pc-equip,.pc-continue,.pc-toggle,.pc-check{transition:none;transform:none}}
+html[data-reduce-motion="true"] .pc-panel.pc-enter,html[data-reduce-motion="true"] .pc-tabs.pc-moved .pc-tab.on::after{animation:none}
 html[data-reduce-motion="true"] .pc-tile{transition:none}
 html[data-reduce-motion="true"] .pc-tile:hover,html[data-reduce-motion="true"] .pc-tile:focus-within{transform:none}

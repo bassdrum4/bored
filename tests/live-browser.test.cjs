@@ -72,6 +72,9 @@ async function harness(t) {
       const as = ids.includes(identity) ? identity : null;
       const rpc = async fn => { try { return reply(await fn()); } catch (e) { return reply({ message: e.message, code: e.code }, 400); } };
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({admin:false,games:[]});
+      // Hub boards and badges the arcade page now loads on its own; the live games don't use them.
+      if (['/rest/v1/rpc/weekly_board', '/rest/v1/rpc/bored_game_rating_summaries', '/rest/v1/rpc/badge_display_board'].includes(address.pathname)) return reply([]);
+      if (address.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
       if (address.pathname === '/rest/v1/rpc/bored_popular_games') {
         // Public seven-day ranks are unrelated to the live multiplayer protocol.
         return reply([{ game: 'trackbound', ranking: 1 }]);

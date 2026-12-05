@@ -16,6 +16,7 @@
 //   rs:finale                       the final boss's first clear
 //   rs:champion:<region>            a region champion's first clear
 //   rs:lesson                       finishing Meloetta's Lesson, the tutorial (once, however often it's replayed)
+//   rt:lesson2                      finishing Meloetta's Advanced Lessons (once)
 // A ledger version (the page's `ledger`, e.g. r2 for the Kanto remaster) goes in front of a chart's
 // entries: rs:r2:clear:<song>:<diff>, rs:r2:rank:<song>:<diff>:<rank>. Charts that were rewritten pay
 // again under their new entries; the old ones stay paid. Badges, the finale and the lesson have none.
@@ -35,7 +36,7 @@ import { buddySpArt } from './sp-looks.js';
 import { equippedStore } from './locker.js';
 import { DEX, DEX_TYPES, DEX_CHART } from './gacha-dex.js';
 import { rouletteGames } from './roulette.js';
-import { hasIdentity } from './backend.js';
+import { hasIdentity, request, ANON_TOKEN, getSession, freshSession } from './backend.js';
 
 export const RELIC = Object.freeze({
   // The most one ledger entry may pay, whatever the page asks for. It is also more than one run can
@@ -64,6 +65,7 @@ function worth(table, id) {
   if (/^r[st]:champion:[a-z0-9-]{1,32}$/.test(id)) return coinsIn(t.champion);
   if (/^r[st]:finale$/.test(id)) return coinsIn(t.finale);
   if (/^r[st]:lesson$/.test(id)) return coinsIn(t.lesson);
+  if (/^r[st]:lesson2$/.test(id)) return coinsIn(t.lesson2);
   return 0;
 }
 
@@ -135,9 +137,13 @@ export function payRelicSong(wallet, { song, diff, rank, table, badge = null, fi
   return { wallet: next, ok: true, paid };
 }
 
-/** Pay Meloetta's Lesson once: the table's `lesson` amount, the first time it's finished. */
-export function payRelicLesson(wallet, { table } = {}, { now = Date.now() } = {}) {
-  const s = settle(wallet, keyOf(table) + ':lesson', table, now);
+/** Pay Meloetta's Lesson once: the table's `lesson` amount, the first time it's finished (`advanced`: her
+ *  Advanced Lessons, `lesson2`, under their own entry). */
+export function payRelicLesson(wallet, { table, advanced = false } = {}, { now = Date.now() } = {}) {
+  // The advanced lesson has a fixed, one-time token reward; never trust the caller's amount or currency.
+  const s = advanced === true
+    ? settle(wallet, 'rt:lesson2', { lesson2: 50, unit: 'chips', topUp: false }, now)
+    : settle(wallet, keyOf(table) + ':lesson', table, now);
   return { wallet: s.wallet, ok: true, paid: s.paid };
 }
 
@@ -200,6 +206,27 @@ export function relicBridge({ onChange = () => {} } = {}) {
       }
       writeStored(mark, version);
       return { reset: true };
+    },
+    // After a run: "How hard did that feel?" into relic_song_feedback (sql/relic_song_feedback.sql), insert-only.
+    // A signed-in player writes under their own id, a guest with none. A missing table fails quietly (a console line).
+    feedback: async row => {
+      try {
+        const r = row || {}, rating = ['easy', 'right', 'hard'].includes(r.rating) ? r.rating : null;
+        if (!SONG.test(String(r.song || '')) || !RELIC.diffs.includes(r.diff) || !rating) return { ok: false, reason: 'row' };
+        const num = (v, lo, hi) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : null;
+        const before = getSession()?.user?.id || null;
+        const session = before ? await freshSession() : null;
+        const userId = before && session?.user?.id === before && session.access_token ? before : null;
+        await request('/rest/v1/relic_song_feedback', {
+          method: 'POST', token: userId ? session.access_token : ANON_TOKEN, prefer: 'return=minimal',
+          body: { song_id: r.song, difficulty: r.diff, level: num(r.level, 0, 20), score: Math.round(num(r.score, 0, 1100000) || 0),
+            accuracy: num(r.accuracy, 0, 100), rating, note: String(r.note || '').trim().slice(0, 280) || null, user_id: userId }
+        });
+        return { ok: true };
+      } catch (err) {
+        console.log('Relic Song feedback not saved:', err?.message || err);
+        return { ok: false, reason: 'server' };
+      }
     },
     // On load: old payouts brought up to today's table, once.
     topUp: options => {

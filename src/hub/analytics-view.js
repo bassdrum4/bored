@@ -5,7 +5,7 @@ import { ORDER } from '../games/catalog.js';
 import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
-let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
+let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
 const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
 const dateTime = iso => new Date(iso).toLocaleString([], { timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -296,6 +296,72 @@ function renderF14(rows) {
   donut('#f14-aircraft', group('aircraft'), s => s.id, s => s.count);
   donut('#f14-outcomes', group('outcome'), s => s.id, s => s.count);
 }
+// The Users tab is an account roster, not a dated report: its totals are
+// all-time, its rows are every non-staff profile, and its one action is the
+// name-change hold that the player sees the next time they open Bored.
+function renderUsers() {
+  const host = $('#user-totals');
+  if (!host) return;
+  const users = Array.isArray(usersSummary?.users) ? usersSummary.users : null;
+  if (!users) {
+    host.replaceChildren(el('p', 'User accounts are unavailable.'));
+    $('#users-table').replaceChildren(el('p', 'No user accounts loaded.'));
+    return;
+  }
+  const totals = usersSummary.totals || {};
+  const stats = [
+    ['Total accounts', totals.users], ['New today', totals.new_today],
+    ['New · 7 days', totals.new_7d], ['New · 30 days', totals.new_30d],
+    ['Active · 7 days', totals.active_7d], ['Tracked browsers', totals.tracked_browsers],
+    ['Name changes required', totals.name_change_pending]
+  ];
+  host.replaceChildren(...stats.map(([label, value]) => {
+    const n = el('div'); n.className = 'analytics-stat';
+    n.append(el('strong', Number(value || 0).toLocaleString()), el('span', label)); return n;
+  }));
+  // Newest account first; the RPC already orders rows that way.
+  table('#users-table', ['Account','Email','Joined','Last seen','Sessions','Play time','Games','Name',''], users.map(user => [
+    user.handle || '—',
+    user.email || '—',
+    user.created_at ? dateTime(user.created_at) : '—',
+    user.last_seen ? dateTime(user.last_seen)
+      : user.last_sign_in_at ? 'Signed in ' + dateTime(user.last_sign_in_at) : 'Never',
+    Number(user.sessions) || 0,
+    duration(Number(user.active_ms) || 0),
+    Number(user.games) || 0,
+    user.name_change_required ? 'Change required' : 'OK',
+    action(user.name_change_required ? 'Release requirement' : 'Require name change',
+      () => void setNameRequirement(user, !user.name_change_required))
+  ]));
+  if (!users.length) $('#users-table').replaceChildren(el('p', 'No accounts yet.'));
+}
+
+async function loadUsers() {
+  try {
+    usersSummary = await request('/rest/v1/rpc/analytics_users_v1', { method: 'POST', body: {} });
+  } catch {
+    usersSummary = null;
+  }
+  renderUsers();
+}
+
+async function setNameRequirement(user, required) {
+  if (required && !(await BoredDialogs.confirm('Ask ' + (user.handle || 'this account') +
+    ' to pick a new name? They will be prompted the next time they open Bored.'))) return;
+  try {
+    const session = await freshSession();
+    if (!session?.access_token) throw new Error('Sign in again to update that account.');
+    await request('/rest/v1/rpc/admin_set_name_change', {
+      method: 'POST', body: { p_user: user.id, p_required: required }
+    });
+    $('#status').textContent = (required ? 'Name change required for ' : 'Name change requirement lifted for ') +
+      (user.handle || user.email || 'that account') + '.';
+    await loadUsers();
+  } catch (error) {
+    $('#status').textContent = error.message || 'Could not update that account.';
+  }
+}
+
 function renderHistory() {
   const totals = aggregateSummary?.totals;
   if (!totals) {
@@ -444,14 +510,6 @@ function render() {
   renderPopularity();
   table('#games-table', gameColumns, gameRows(report.games));
   renderF14(rows);
-  rankedChart('#players-chart', report.players, p=>p.label, p=>p.sessions, 10);
-  table('#players-table', ['Player','Sessions','Games','Days active','Active time','Avg / session','Last seen'], report.players.map(p => [
-    action(p.label, () => { $('#person').value = p.id === 'Unidentified guests' ? 'guest' : p.id; page = 0; render(); }),
-    p.sessions, p.games.size, p.days.size, duration(p.active), duration(p.active / p.sessions), dateTime(p.last)
-  ]));
-  $('#player-detail').hidden = !selected;
-  $('#player-heading').textContent = selected === 'guest' ? 'Unidentified guests' : handles[selected] || selected;
-  if (selected) table('#player-games', gameColumns, gameRows(report.games));
   renderEngagement(rows);
   renderSessions(); $('#export').disabled = !rows.length;
 }
@@ -565,7 +623,7 @@ async function load() {
     $('#person').replaceChildren(new Option('All players', ''), new Option('Unidentified guests', 'guest'),
       ...[...new Set(events.map(e => e.user_id).filter(Boolean))].map(id => new Option(handles[id] || id.slice(0, 8), id)));
     $('#person').value = [...$('#person').options].some(o => o.value === previous) ? previous : '';
-    page = 0; render(); renderHistory(); renderInvitesView();
+    page = 0; render(); renderHistory(); renderInvitesView(); void loadUsers();
     const emptyReason = events.length ? '' : loaded.length + flightLoaded.length
       ? ' · Player report is empty because every recorded event in this selection was staff/admin activity.'
       : ' · No telemetry was received in this selection.';
@@ -573,7 +631,7 @@ async function load() {
       events.length.toLocaleString() + ' player events loaded · refreshed ' + dateTime(cutoff) + emptyReason +
       (excluded ? ' · ' + excluded.toLocaleString() + ' staff/admin events recorded and excluded' : '');
   } catch (error) {
-    events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; aggregateCohorts = []; inviteSummary = null; report = null; $('#dashboard').hidden = !authorized; $('#access').hidden = authorized;
+    events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; aggregateCohorts = []; inviteSummary = null; usersSummary = null; report = null; $('#dashboard').hidden = !authorized; $('#access').hidden = authorized;
     if (authorized) render();
     $('#status').textContent = error.message || 'Could not load analytics. Try again.';
   } finally { loading = false; $('#refresh').disabled = false; }
@@ -587,7 +645,6 @@ $('#through').value = today;
 $('#filters-form').onsubmit = event => { event.preventDefault(); void load(); };
 $('#refresh').onclick = () => void load();
 $('#person').onchange = () => { page = 0; render(); };
-$('#clear-person').onclick = () => { $('#person').value = ''; page = 0; render(); };
 $('#errors-only').onchange = () => { page = 0; renderSessions(); };
 $('#previous').onclick = () => { page--; renderSessions(); };
 $('#next').onclick = () => { page++; renderSessions(); };

@@ -70,6 +70,13 @@ jobs:
           # Keep the launcher and its community bridge on the same cache generation.
           sed -i -E "s|(main\.js\?bored-build=)[^\"]+|\1$commit|" src/index.html
           sed -i -E "s|(tracks-bridge\.js\?bored-build=)[^']+|\1$commit|" src/main.js
+          # A hub module cached from the last ten minutes must never be paired
+          # with a newer launcher. A module that only the new build imports
+          # would fail to load, and the shell would stay on its loading screen.
+          # Stamp every internal relative module so each deploy is one fresh graph.
+          for file in src/main.js src/hub/*.js; do
+            sed -i -E "s|from '(\\./[^']+\\.js)(\\?[^']*)?'|from '\\1?bored-build=$commit'|g" "$file"
+          done
       - name: Assemble Iron Tide from source fragments
         run: node scripts/build-iron-tide.mjs src/games/content/iron-tide.html
       # A unique name also avoids duplicate artifacts on full workflow re-runs.

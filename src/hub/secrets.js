@@ -39,8 +39,9 @@ const firstEntry = (pattern, test = () => true) => ctx => {
 const relicHidden = id => ctx => {
   const when = Number(object(ctx.relicHidden)[id]);
   if (when) return when;
+  if (id === 'snakes' && (ctx.idleSnakes || ctx.relicSnakesKept)) return true;
   if (!ctx.relicLegacy) return false;
-  return id === 'snakes' ? !!object(ctx.relicBadges)[4] : id === 'started' ? !!object(ctx.cleared)[1] : false;
+  return id === 'snakes' ? (ctx.relicSnakesKept == null && !!object(ctx.relicBadges)[4]) : id === 'started' ? !!object(ctx.cleared)[1] : false;
 };
 // Pokédoku's own secrets: bored.pokedoku.secrets = { <id>: ms }, written by the game.
 const dokuSecret = id => ctx => Number(object(ctx.dokuSecrets)[id]) || false;
@@ -140,7 +141,7 @@ export const SECRETS = Object.freeze([
     about: 'A hidden Relic Song track. Unlocked by clearing Year 1 of Poké Idle\'s Story and opening Prof Penguin\'s first letter of Year 2.',
     hint: 'Three words, not two. Open the letter.', found: ctx => (ctx.cleared[1] && idleAch('st_three')(ctx)) || relicHidden('started')(ctx), go: { game: 'relic-song', label: 'Play' } },
   { id: 'relic-snakes', game: 'relic-song', name: 'Sssssssnakes', track: 'sssssssnakes',
-    about: 'A hidden Relic Song track. Unlocked by clearing a song with a serpent for a buddy, or by a score or combo that ends in 555 or 777.',
+    about: 'A hidden Relic Song track. Unlocked by beating the rival in Pok? Idle?s Story, clearing a song with a serpent buddy, or finishing with a score or combo ending in 555 or 777.',
     hint: 'Count the s\'s, or bring a serpent along.', found: relicHidden('snakes'), go: { game: 'relic-song', label: 'Play' } },
   { id: 'relic-summit', game: 'relic-song', name: 'Silent Summit', track: 'silent-summit',
     about: 'A hidden Relic Song track (Johto). Unlocked by beating Red on Mt. Silver in Poké Idle\'s Story.',

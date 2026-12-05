@@ -98,6 +98,10 @@
   .gym .pick button.lock { color: var(--faint); cursor: default }
   .gym .pick button.lock:hover { background: rgba(255, 255, 255, .06) }
   .gym .pick button.auto { margin-left: 6px }
+  .gym .row.sel { border-color: rgba(255, 255, 255, .45) }
+  .gym .row .go { flex: none; padding: 0 6px; font-size: 11px; letter-spacing: .06em; border-radius: 3px }
+  .gym .pick button.go { margin-left: auto }
+  #result .autotag { display: inline-block; margin-bottom: 8px; padding: 1px 6px; border: 1px solid var(--rule); border-radius: 3px; font-size: 11px; letter-spacing: .08em; color: var(--dim) }
   /* A padlock in two strokes: a shackle over a small body. */
   .padlock { display: inline-block; position: relative; width: 7px; height: 5px; margin: 0 4px 0 1px; background: currentColor; border-radius: 1px; vertical-align: 0 }
   .padlock::before { content: ""; position: absolute; left: 1px; top: -4px; width: 3px; height: 4px; border: 1px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0 }
@@ -201,10 +205,13 @@
   /* Judgment lines. Each is a point the script places and turns; its bar runs
      edge to edge, and its notes ride inside it, travelling straight at it. */
   .jl { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform, opacity; z-index: 3 }
-  .jl .bar { position: absolute; left: -1600px; width: 3200px; top: -1px; height: 2px; background: #fff;
+  .jl .bar { position: absolute; left: -1600px; width: 3200px; top: -1px; height: 2px; background: var(--lc, #fff);
              box-shadow: 0 0 6px rgba(255, 255, 255, .9), 0 0 18px rgba(255, 255, 255, .35) }
   .jl.zap .bar { box-shadow: 0 0 10px #fff, 0 0 30px var(--gold) }
   .jl.off { display: none }
+  /* The zones along the line: a faint band in each zone's colour (a hand's line, all its own colour). */
+  .jl .tint { position: absolute; top: -8px; height: 16px; opacity: .16; pointer-events: none }
+  #zonegrid i.row { top: 436px; bottom: auto; left: 0; right: 0; width: auto; height: 1px }
   /* Big hits: a soft white wash, or the lines jolting a few px. Reduce motion turns both off. */
   #hitflash { position: absolute; inset: 0; background: #fff; z-index: 7; pointer-events: none; opacity: 0 }
   #hitflash.flash { animation: hflash .22s ease-out }
@@ -279,7 +286,33 @@
   .thin i { display: block; height: 100%; width: 100%; transition: width .2s; background: var(--hp, #fff); box-shadow: 0 0 8px var(--hp, #fff) }
   #foecol .spr { margin-top: 10px }
   /* The Thaw: frost over the playfield, melting as you hit. */
-  #frost { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: rgb(214, 234, 244); opacity: .5; transition: opacity .4s }
+  #frost { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: rgb(214, 234, 244); opacity: .5; transition: opacity .4s;
+    -webkit-mask: linear-gradient(90deg, #000 0 20%, transparent 34% 66%, #000 80%); mask: linear-gradient(90deg, #000 0 20%, transparent 34% 66%, #000 80%) }
+  /* Signature gimmicks: visual only, over the playfield, on the beat (B.arts, artFrame). */
+  #art { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden }
+  #art .a { position: absolute; opacity: 0; transition: opacity .2s }
+  #art .a.on { opacity: 1 }
+  .a.gust { inset: 0; background: repeating-linear-gradient(95deg, transparent 0 70px, rgba(255, 255, 255, .14) 70px 74px); animation: gust .4s linear infinite }
+  .a.gust.l { animation-direction: reverse }
+  @keyframes gust { to { background-position: 144px 0 } }
+  .a.dive { inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .35), transparent 60%) }
+  .a.beam { left: 0; right: 0; top: 50%; height: 120px; margin-top: -60px; background: linear-gradient(transparent, rgba(255, 236, 190, .8), transparent) }
+  .a.magnet { inset: 0; box-shadow: inset 0 0 0 5px rgba(150, 190, 255, .55), inset 0 0 70px rgba(120, 170, 255, .4) }
+  .a.meteor { inset: 0; background: radial-gradient(circle at 50% 85%, rgba(255, 190, 110, .4), transparent 55%) }
+  .a.slash { left: -10%; width: 60%; top: 48%; height: 8px; background: linear-gradient(90deg, transparent, #fff, transparent); box-shadow: 0 0 24px #fff; transform: rotate(-28deg) }
+  .a.slash.r { left: 50% }
+  .a.cyl, .a.vortex { left: 640px; top: 440px; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; transition: opacity .2s, transform .12s ease-out }
+  .a.cyl { border: 3px dashed rgba(210, 190, 255, .4) }
+  .a.vortex { width: 420px; height: 420px; margin: -210px 0 0 -210px; background: repeating-conic-gradient(rgba(255, 110, 30, .28) 0 14deg, transparent 14deg 40deg);
+    -webkit-mask: radial-gradient(transparent 52%, #000 58%); mask: radial-gradient(transparent 52%, #000 58%); animation: whirl 1.6s linear infinite }
+  @keyframes whirl { to { transform: rotate(360deg) } }
+  .a.sand { inset: 0; background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(214, 176, 104, .2) 0 10deg, transparent 10deg 30deg); animation: whirl 2.4s linear infinite }
+  .a.apples { inset: 0; background: radial-gradient(circle, rgba(200, 40, 40, .8) 0 9px, transparent 10px) 0 0 / 160px 160px; animation: fall .9s linear infinite }
+  @keyframes fall { to { background-position: 0 160px } }
+  .a.caption { left: 0; right: 0; top: 112px; text-align: center; font-size: 20px; font-weight: 700; color: #fff; text-shadow: 0 2px 6px #000 }
+  .a.whiteout { left: 0; right: 0; top: 0; height: 32%; background: linear-gradient(#fff 50%, rgba(255, 255, 255, 0)) }
+  .a.floor { right: 28px; top: 120px; font-size: 26px; font-weight: 700; color: #fff; text-shadow: 0 2px 6px #000 }
+  #lines.smoke .jl { box-shadow: 0 -14px 22px rgba(70, 64, 60, .75) }
   #foecol .pair { display: flex; gap: 8px; align-items: flex-end }
   .gym .pic.two { display: flex; width: auto; gap: 2px; align-items: center }
   #mecol .spr { margin-bottom: 2px }
@@ -287,8 +320,9 @@
   .spr { opacity: .85; filter: drop-shadow(0 0 6px var(--tint)) drop-shadow(0 0 16px var(--tint)); animation: bob 2.8s ease-in-out infinite }
   .spr.pir { filter: hue-rotate(-60deg) saturate(2) drop-shadow(0 0 6px var(--tint)) drop-shadow(0 0 16px var(--tint)) }
   @keyframes bob { 50% { transform: translateY(-3px) } }
-  /* Battle text: bottom left, above the buddy, never over the playfield. */
-  #btext { position: absolute; left: 28px; bottom: 168px; width: 300px; text-align: left; font-size: 12px; color: var(--dim); transition: opacity .5s; opacity: 0; z-index: 6 }
+  /* Battle and story text (a leader's quote too): top left, in the band under the HUD that notes never use
+     (the readability rules keep every note below y 160), so it never covers the line or a note. */
+  #btext { position: absolute; left: 28px; top: 62px; max-height: 90px; overflow: hidden; width: 330px; text-align: left; font-size: 12px; color: var(--dim); transition: opacity .5s; opacity: 0; z-index: 6 }
   #btext.on { opacity: 1; transition: none }
   .hurt { animation: hurt .18s }
   @keyframes hurt { 50% { filter: brightness(2.5); transform: translateX(3px) } }
@@ -313,6 +347,12 @@
   #result table td { padding: 4px 18px 4px 0 }
   #result table td:last-child { font-variant-numeric: tabular-nums }
   #result .ps { margin-top: 18px; font-style: italic; color: var(--dim) }
+  /* After a run: how hard did it feel? One small row. */
+  #result .fb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 16px; font-size: 12px }
+  #result .fb button { padding: 1px 8px; font-size: 12px }
+  #result .fb button.on { background: var(--ink); color: var(--bg) }
+  #result .fb input { flex: 1 1 200px; min-width: 0; background: none; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink); padding: 2px 6px; font: inherit }
+  #pr-from { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 420px }
   /* The chart editor (test mode): a bar of controls, an info line, the timeline, and the tools. */
   #editor { padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; background: rgba(8, 10, 14, .92) }
   #editor .ebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px }
@@ -358,7 +398,7 @@
   /* A tip: a small banner under the combo for two seconds, never over the playfield; the song doesn't stop. */
   #tip { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); padding: 3px 14px; border-radius: 3px; background: rgba(16, 19, 25, .6);
          font-size: 13px; letter-spacing: .02em; color: rgba(238, 242, 246, .85); white-space: nowrap; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .4s }
-  #tip.on { opacity: 1 }
+  #tip.on { opacity: 1; pointer-events: auto; cursor: pointer }
   /* The cue for the first moving line: the same banner place, a line lower. */
   #cue { position: absolute; left: 50%; top: 122px; width: 520px; margin-left: -260px; text-align: center; font-size: 14px; font-weight: 300; letter-spacing: .08em; color: rgba(238, 242, 246, .8); z-index: 6; pointer-events: none }
   /* The boss card's picture: four lanes and notes falling, a flash, then the lanes gone and the line
@@ -383,6 +423,29 @@
   @keyframes d-up { 0% { transform: translateY(70px); opacity: 0 } 2% { opacity: 1 } 12% { transform: translateY(0); opacity: 1 } 13%, 100% { transform: translateY(0); opacity: 0 } }
   @keyframes d-flash { 0%, 45% { opacity: 0 } 46% { opacity: .7 } 52%, 100% { opacity: 0 } }
   #nokeys { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 40px; background: var(--bg); z-index: 50 }
+
+  /* UI polish: readable locked tabs and rows, a filled primary button, a clearer verse strip, press feedback. */
+  button { transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 60ms ease-out }
+  button:active:not(:disabled) { transform: translateY(1px) }
+  .regions button { position: relative; padding: 3px 11px }
+  .regions button.lock { color: var(--dim); border-style: dashed }
+  .regions button.lock::before { content: ""; display: inline-block; width: 7px; height: 5px; margin: 0 6px 0 0; background: currentColor; border-radius: 1px; vertical-align: 0 }
+  .regions button.lock::after { content: ""; position: absolute; left: 12px; top: 50%; margin-top: -5px; width: 3px; height: 4px; border: 1px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0 }
+  #map .hud > span { font-size: 13px; color: rgba(238, 242, 246, .7) }
+  #map .hud > span b { color: var(--ink) }
+  #b-opts { margin-left: 8px; padding-left: 14px; padding-right: 14px; text-transform: none; letter-spacing: .02em; font-size: 14px }
+  .hud .grow + span { margin-left: 0 }
+  .verses { height: 30px; margin-bottom: 12px }
+  .verses span { line-height: 28px; font-size: 12px; color: var(--faint) }
+  .verses span.got { color: #fff; font-weight: 500 }
+  .verses span.now { color: var(--ink); background: rgba(255, 255, 255, .08); box-shadow: inset 0 -2px 0 var(--accent) }
+  .gym.locked > * { opacity: .62 }
+  .gym .row.off .t { color: var(--dim) }
+  .gym .pick button { min-height: 20px; line-height: 18px }
+  .gym .pick button.lock { color: rgba(238, 242, 246, .5); border-style: dashed }
+  #f-sound, #l-go, #b-resume, #r-map, #rm-ok, #story-ok, #bc-go { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 500 }
+  #f-sound:hover, #l-go:hover, #b-resume:hover, #r-map:hover, #rm-ok:hover, #story-ok:hover, #bc-go:hover { background: #fff }
+  @media (prefers-reduced-motion: reduce) { button { transition: none } button:active:not(:disabled) { transform: none } }
 </style>
 </head>
 <body>
@@ -399,7 +462,7 @@
       <span id="m-test" hidden><b>Test mode</b></span>
       <button id="b-opts" type="button">Options</button>
     </div>
-    <div class="say"><img id="say-img" alt=""><p id="say-text"></p><button id="b-lesson" type="button" hidden>Meloetta's Lesson</button><button id="b-story" type="button">Story</button></div>
+    <div class="say"><img id="say-img" alt=""><p id="say-text"></p><button id="b-lesson" type="button" hidden>Meloetta's Lesson</button><button id="b-lesson2" type="button" hidden>Advanced Lessons</button><button id="b-story" type="button">Story</button></div>
     <div class="verses" id="verses"></div>
     <div class="gyms" id="gyms"></div>
     <div class="finale" id="finale"></div>
@@ -408,7 +471,7 @@
   <!-- A song or a boss fight. The whole stage is the playfield. -->
   <section class="screen" id="play" hidden>
     <div id="prog"><i></i></div>
-    <div id="frost" hidden></div>
+    <div id="frost" hidden></div><div id="art"></div>
     <div id="guides"></div>
     <div id="lines"></div>
     <div id="keys"></div>
@@ -432,13 +495,15 @@
   <section class="screen" id="result" hidden>
     <div class="hud caps"><span id="r-title"></span><span class="grow"></span><span id="r-sub"></span></div>
     <div class="cols">
-      <div><div class="big" id="r-rank"></div><div id="r-badge"></div><p id="r-clear"></p></div>
+      <div><div class="autotag caps" id="r-auto" hidden>Autoplay</div><div class="big" id="r-rank"></div><div id="r-badge"></div><p id="r-clear"></p></div>
       <div>
         <table><tbody id="r-table"></tbody></table>
         <p id="r-pay" style="margin-top:14px"></p>
         <p id="r-note"></p>
         <p class="ps" id="r-ps" hidden></p>
-        <div class="btns" style="display:flex;gap:10px;margin-top:22px"><button id="r-retry" type="button">Retry (R)</button><button id="r-map" type="button">Back to the map (Enter)</button></div>
+        <div class="fb" id="r-fb" hidden><span class="dim">How hard did that feel?</span><button type="button" data-r="easy">Too easy</button><button type="button" data-r="right">About right</button><button type="button" data-r="hard">Too hard</button>
+          <input id="r-fb-note" type="text" maxlength="280" placeholder="A short note (optional)" aria-label="A short note"><button id="r-fb-send" type="button" disabled>Send</button><span class="dim" id="r-fb-said"></span></div>
+        <div class="btns" style="display:flex;gap:10px;margin-top:22px"><button id="r-retry" type="button">Retry (R)</button><button id="r-prac" type="button" hidden>Practice this part</button><button id="r-map" type="button">Back to the map (Enter)</button></div>
       </div>
     </div>
   </section>
@@ -468,6 +533,13 @@
       Click or drag the ruler to move the cursor; the wheel scrolls, Ctrl+wheel zooms. Record: play and tap the lane keys to place notes (hold a key for a hold).
       Shaded stretches are the moving line: there a note's lane picks its zone. Red outline: no sound starts within 30 ms of the note. The strip under the lanes is the music: its level and its onsets.</div>
   </section>
+
+  <div class="over" id="practice" hidden><div class="card"><h2 id="pr-title">Practice</h2>
+    <p class="dim">No score, no tokens, no rank saved. Nobody faints, the boss included.</p>
+    <div class="line"><span>Start at</span><span class="seg" id="pr-from"></span></div>
+    <div class="line"><span>Loop the section</span><span class="seg" id="pr-loop"><button type="button" data-v="0">Off</button> <button type="button" data-v="1">On</button></span></div>
+    <div class="line"><span>Speed</span><span class="seg" id="pr-speed"><button type="button" data-v="0.5">0.5x</button> <button type="button" data-v="0.75">0.75x</button> <button type="button" data-v="1">1x</button></span></div>
+    <div class="btns"><button id="pr-cancel" type="button">Cancel (Esc)</button><button id="pr-go" type="button">Start (Enter)</button></div></div></div>
 
   <div class="over" id="first" hidden><div class="card"><h2>Before the first song</h2>
     <p>Relic Song is a rhythm game. Are you playing with sound, or muted?</p>
@@ -582,7 +654,7 @@ const PAY = {
   champion: 250,
   finale: 500,
   // Finishing Meloetta's Lesson, the tutorial, the first time.
-  lesson: 50
+  lesson: 50, lesson2: 50
 };
 // The ledger version of the charts' entries (rs:r2:clear:..., src/hub/relic-song.js): the Kanto remaster rewrote
 // every chart, so each pays again once under its new entry. Entries paid before stay paid. Tokens are
@@ -611,6 +683,8 @@ const scoreOf = (counts, maxCombo, judged, edge = false) => !judged ? 0
   : Math.round((0.9 * ["Perfect", "Great", "Good", "Miss"].reduce((t, j) => t + (counts[j] || 0) * VALUE[j], 0) / judged + 0.1 * maxCombo / judged) * 1000000 * (edge ? EDGE : 1));
 const EDGE = 1.03;   // the buddy's type edge on a boss fight: score only
 const BATTLE = { youHp: 100, missHurt: 5, finalHurt: 6, bossShare: 0.75, crit: 16, critMult: 1.5, charge: 1.5 };
+// The damage a miss does on each difficulty (you can faint on all of them), and half of it in the first bar on the line.
+const HURT = { ez: 0.5, hd: 0.7, in: 1, at: 1 };
 const DIFF_NAME = { ez: "EZ", hd: "HD", in: "IN", at: "AT" };
 // How a difficulty builds its chart from the parts (see build()). Every song has
 // EZ and HD; bosses and hidden tracks add IN; the finale, The Dealer and
@@ -627,7 +701,7 @@ const DIFF_NAME = { ez: "EZ", hd: "HD", in: "IN", at: "AT" };
 //   layer   how busy the band plays: 0 the song as written, 1 (IN) eighth ticks and a busier bass, 2 (AT)
 //           sixteenth ticks and extra kicks and snares too. Every note also gets a sound of its own.
 const CHART_DIFFS = {
-  ez: { lanes: 4, holdMin: 4, step: 0.25, jack: 0.4, chord: 2, fill: 1, chords: 0.3, fillChords: 0, burst: false, layer: 0 },
+  ez: { lanes: 4, holdMin: 4, step: 0.25, lineStep: 0.17, jack: 0.4, chord: 2, fill: 1, chords: 0.3, fillChords: 0, burst: false, layer: 0 },
   hd: { lanes: 4, holdMin: 3, step: 0.105, jack: 0.22, chord: 2, fill: 1, chords: 0.6, fillChords: 1, burst: true, six: true, layer: 0 },
   in: { lanes: 6, holdMin: 3, step: 0.1, jack: 0.18, chord: 3, fill: 1, chords: 1, fillChords: 0.5, burst: true, six: true, layer: 1 },
   at: { lanes: 6, holdMin: 2, step: 0.075, jack: 0.15, chord: 4, fill: 1, chords: 1.4, fillChords: 0.5, burst: true, six: true, layer: 2 }
@@ -694,6 +768,36 @@ function pix(img, src, max = 150, most = 2) {
   img.onload = fit;
   if (img.getAttribute("src") !== src) img.src = src; else fit();
 }
+// A boss sprite: every boss the same size on screen. Its transparent edges are trimmed, then it is drawn at the
+// whole-number scale that brings its height closest to `tall` (a wide boss like Metagross no longer comes out small).
+const trimmed = {};
+function bossPix(img, src, tall = 140) {
+  const show = t => {
+    if (img.dataset.src !== src) return;
+    const k = Math.max(1, Math.round(tall / t.h));
+    img.src = t.url; img.style.width = t.w * k + "px"; img.style.height = t.h * k + "px";
+  };
+  img.dataset.src = src;
+  if (trimmed[src]) { show(trimmed[src]); return; }
+  const raw = new Image();
+  raw.onload = () => {
+    let x0 = raw.naturalWidth, y0 = raw.naturalHeight, x1 = -1, y1 = -1, url = src;
+    try {
+      const cv = document.createElement("canvas"); cv.width = raw.naturalWidth; cv.height = raw.naturalHeight;
+      const g = cv.getContext("2d"); g.drawImage(raw, 0, 0);
+      const a = g.getImageData(0, 0, cv.width, cv.height).data;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (a[(y * cv.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 >= 0 && (x0 > 0 || y0 > 0 || x1 < cv.width - 1 || y1 < cv.height - 1)) {
+        const out = document.createElement("canvas"); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+        out.getContext("2d").drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+        url = out.toDataURL();
+      }
+    } catch {}
+    trimmed[src] = x1 >= 0 ? { url, w: x1 - x0 + 1, h: y1 - y0 + 1 } : { url: src, w: raw.naturalWidth, h: raw.naturalHeight };
+    show(trimmed[src]);
+  };
+  raw.src = src;
+}
 // The pack has Meloetta's Aria Forme (648) but no Pirouette art, so Pirouette is
 // the same sprite turned orange with a CSS filter (.pir).
 const MELOETTA = 648;
@@ -758,7 +862,7 @@ function loadSave() {
   if (!save.hidden || typeof save.hidden !== "object") save.hidden = {};
   if (save.hiddenV !== 1) {
     if (stored) {
-      if (save.badges[4] && !save.hidden.snakes) save.hidden.snakes = Date.now();
+      if ((save.snakesKept ?? save.badges[4]) && !save.hidden.snakes) save.hidden.snakes = Date.now();
       if (storyCleared().y1 && !save.hidden.started) save.hidden.started = Date.now();
     }
     save.hiddenV = 1; writeJSON(slotKey(), save);
@@ -772,6 +876,8 @@ function loadSave() {
     }
     save.ranks = 2; writeJSON(slotKey(), save);
   }
+  // Sssssssnakes used to open with the finale's badge: whoever had it then keeps it (once, on the first load after).
+  if (save.snakesKept == null) { save.snakesKept = save.badges[4] ? 1 : 0; writeJSON(slotKey(), save); }
 }
 const keep = () => writeJSON(slotKey(), save);
 loadSave();
@@ -802,6 +908,10 @@ const tenPulled = () => { const w = readJSON("bored.wallet"); return !!w && Obje
 const dokuSolved = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^bored\.pokedoku\.sum-.+-doku$/.test(k) && (readJSON(k) || {}).finished) return true; } } catch {} return false; };
 // Poké Idle's Story: Year 3 cleared.
 const idleYear3 = () => { const s = readJSON(STORY_KEY), c = (s && s.story && s.story.cleared) || {}; return !!c[3]; };
+// Poké Idle's Story: Sssssssnakes beaten in the Hall of Fame (Year 3) or at the Crown Shrine finale (Year 2), read-only.
+const idleSnakes = () => { const s = readJSON(STORY_KEY), ch = (s && s.story && s.story.ch) || {}; return !!(ch["y3-hof"] || ch["y2-crown"]); };
+// Magma Storm's secret ending (Batch 0001), in the arcade wallet's ledger, read-only.
+const batch0001 = () => { const w = readJSON("bored.wallet"); return !!(w && w.entries && w.entries["ms:story:end:secret"]); };
 const idleShiny = () => idleSaves().some(s => Object.values(s.box || {}).some(b => b && b.shiny) || Object.keys(s.lifeShiny || {}).length > 0);
 
 /* ── The synth ─────────────────────────────────────────────────────────── */
@@ -1253,6 +1363,8 @@ const REGIONS = [
     done: "Four verses back! It's getting louder in my head every time, in a good way. Five to go. Let's keep going, together." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
+// The final (the whole Relic Song) waits for all nine regions and every champion.
+const REGIONS_TOTAL = 9;
 const regionOf = song => REGIONS.find(r => r.id === (song.region || (song.gym != null || song.final ? "kanto" : ""))) || null;
 const finalVerses = () => REGIONS.map(r => r.verse);
 // A key is a root and "m" for minor: "C", "F#m", "Bbm". keyShift: the semitones (-6..5) that move a
@@ -1508,6 +1620,9 @@ const SONGS = [
              E: { motif: true, lead: "", chords: "" },
              O: { lead: "d5 - - - a4 - - - | g4 - - - - - . .", chords: "D G" } },
     form: "I H A H B H relic C H flip D H flip C H^2 E O",
+    // Pidgeot's signature: Hurricane gusts push the line sideways (and back), and Brave Bird dives at the climax (E).
+    lineAdd: [...[8, 16, 24, 76, 84, 92].flatMap((b, i) => [{ at: b, len: 2, kind: "gust", dx: i % 2 ? -70 : 70 }, { at: b, len: 2, kind: "art", art: "gust", side: i % 2 ? -1 : 1 }]),
+              { at: 104, len: 4, kind: "dive", dy: 90 }, { at: 104, len: 4, kind: "art", art: "dive" }, { at: 105, kind: "flash" }, { at: 105, kind: "shake" }],
     before: "Ugh, that tune's been stuck in my head for weeks.", after: "Fine. It's yours. Take your verse back, and get it out of my head.",
     ps: "Meloetta: That's one verse back. Eight more out there." },
 
@@ -1577,7 +1692,7 @@ const SONGS = [
            { at: 46, len: 2, kind: "width", w: 0.5 }, { at: 48, kind: "speed", to: 0.55 },
            { at: 48, len: 36, kind: "orbit", cx: 640, cy: 440, r: 60, every: 6, step: 60, snap: 0.35, diffs: ["hd"] },
            { at: 48, len: 36, kind: "orbit", cx: 640, cy: 440, r: 60, every: 6, step: 60, snap: 0.6, diffs: ["in", "at"] },
-           { at: 48, len: 36, kind: "notes", lines: [0, 1] }],
+           { at: 48, len: 36, kind: "notes", lines: [0, 1] }, { at: 0, len: 84, kind: "art", art: "cyl", every: 6, step: 60 }],
     parts: { I: { lead: "c4 - - - - - g3 - - - - - | c4 - - - eb4 - g4 - - - . .", chords: "Cm G" },
              H: { lead: "c4 - - - eb4 - - - g4 - ab4 - | g4 - - - f4 - - - eb4 - - - | ab3 - - - c4 - - - eb4 - f4 - | g4 - - - - - - - . . . .", chords: "Cm Cm Ab G" },
              A: { lead: "g4 - ab4 - g4 - f4 - eb4 - d4 - | eb4 - - - - - c4 - - - . . | f4 - g4 - ab4 - bb4 - c5 - b4 - | c5 - - - - - - - . . . .", chords: "Cm Ab Fm G", burst: true },
@@ -1591,7 +1706,14 @@ const SONGS = [
     parts: { A: { lead: "e5 - - - g5 - - - | b5 - - - - - - - | e5 g5 b5 . e5 g5 b5 . | e5 g5 b5 . . . . .", chords: "Em C G D" } },
     form: "A", ps: "P.S. it was three words, not two." },
   // Eight beats a bar: one for every s in his signature (Sssssssnakes, the letters in Poké Idle's mail).
-  { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 497, at: true,
+  // Poké Idle's rival: his team, one section each, and his ace, Mega Hydrapple, as the boss.
+  { id: "sssssssnakes", region: "kanto", key: "Em", band: true, hidden: "snakes", title: "Sssssssnakes", bpm: 132, bar: 8, style: "snake", art: 1019, at: true,
+    foe: { num: 1019, name: "Mega Hydrapple", types: ["Grass", "Dragon"] }, ps: "Sssss...",
+    clue: "Beat the first graduate in Poké Idle's Story.",
+    lineAdd: [{ at: 0, len: 4, kind: "art", art: "caption", text: "Serperior: the S-wave" }, { at: 16, len: 4, kind: "art", art: "caption", text: "Arbok strikes" },
+              { at: 48, len: 4, kind: "art", art: "caption", text: "Milotic: a second line" },
+              { at: 84, len: 4, kind: "art", art: "caption", text: "Sandaconda: sandstorm" }, { at: 84, len: 8, kind: "spin", perBeat: 90 }, { at: 84, len: 8, kind: "art", art: "sand" },
+              { at: 96, len: 4, kind: "art", art: "caption", text: "Mega Hydrapple" }, { at: 96, len: 16, kind: "art", art: "apples" }, ...every(96, 112, 4, b => ({ at: b, kind: "shake" }))],
     tune: { hd: { step: 0.13 }, ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2 } }, drums: { k: [0, 2, 3, 6, 8, 10, 11, 14], s: [4, 7, 12, 15], m: "all", t: [15] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
     // The break: a long hiss, and then the line slithers in an S for the rest of the song.
     verse: { lead: "e5 - - - d#5 - - - e5 - - - b4 - - - | e4 - - - - - - - . . . . . . . .", chords: "Em B" }, breakName: "Sssss", breakSub: "It slithers",
@@ -1784,7 +1906,7 @@ const SONGS = [
            { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
            { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
            // Hyper Beam: the hold on beat 88, the screen flashing on every half beat and shaking as it fires.
-           { at: 88, kind: "shake" }, ...every(88, 96, 0.5, b => ({ at: b, kind: "flash" })),
+           { at: 88, kind: "shake" }, ...every(88, 96, 0.5, b => ({ at: b, kind: "flash" })), { at: 88, len: 8, kind: "art", art: "beam" },
            { at: 102, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 102, len: 2, kind: "width", w: 0.55 }, { at: 102, kind: "speed", to: 0.6 },
            ...every(104, 148, 4, (b, i) => ({ at: b, len: 4, kind: "spin", perBeat: (i % 2 ? -360 : 360) / 4 })),
            { at: 148, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 148, len: 2, kind: "width", w: 0.8 }, { at: 148, kind: "speed", to: 1 }],
@@ -1803,9 +1925,9 @@ const SONGS = [
 
   // ── Johto's hidden tracks ──
   // Mt. Silver's summit: no melody, only drums and the wind. Charted from the drums (song.roles).
-  { id: "silent-summit", region: "johto", key: "Am", band: true, hidden: "summit", title: "Silent Summit", bpm: 120, bar: 4, style: "summit", art: 25,
+  { id: "silent-summit", region: "johto", key: "Am", band: true, hidden: "summit", at: true, title: "Silent Summit", bpm: 120, bar: 4, style: "summit", art: 25,
     roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] }, tune: { ez: { step: 0.25 } }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
-    clue: "Somebody waits at the top of a mountain, and never says a word.",
+    clue: "Somebody waits at the top of a mountain, and never says a word.", whiteout: true,
     roles: { ez: ["kick"], hd: ["kick", "snare"], in: ["kick", "snare", "tom"] },
     parts: { I: { lead: ". . . . . . . . | . . . . . . . .", chords: "Am Em", drums: { W: [0], K: [0, 2, 4, 6] } },
              H: { lead: ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .", chords: "Am F G Em", drums: { W: [0], K: [0, 2, 3, 4, 6], s: [2, 6], t: [7] } },
@@ -1976,7 +2098,9 @@ const SONGS = [
     roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.22 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], q: "16", t: [5, 6, 7] }, arpRun: "up8", bassRun: "oneThree",
     style: "Steel/Psychic", type: "Steel", art: 376, place: "Ever Grande", foe: { num: 376, name: "Steven's Metagross", types: ["Steel", "Psychic"] },
     line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
-           ...every(4, 28, 4, (b, i) => i % 2 ? [{ at: b, len: 1, kind: "fly", rot: [90, -90][(i >> 1) % 2] }] : [{ at: b, len: 1, kind: "fly", rot: 0 }]),
+           // Magnet lock: the line snaps to exact quarter turns, on the beat.
+           ...every(4, 28, 4, (b, i) => i % 2 ? [{ at: b, len: 0.25, kind: "snap", rot: [90, -90][(i >> 1) % 2] }] : [{ at: b, len: 0.25, kind: "snap", rot: 0 }]),
+           { at: 4, len: 24, kind: "art", art: "magnet" }, ...every(88, 120, 8, b => ({ at: b, len: 1, kind: "art", art: "meteor" })),
            { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
            { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
            { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
@@ -2001,9 +2125,9 @@ const SONGS = [
   // ── Hoenn's hidden tracks ──
   // Fifty floors of the Battle Tower, ten bars each: every floor the band plays faster notes (quarters, eighths,
   // syncopation, sixteenth pickups, then sixteenth runs), and the hook comes back between floors.
-  { id: "floor-50", region: "hoenn", key: "Cm", band: true, hidden: "tower", title: "Floor 50", bpm: 132, bar: 4, style: "Steel", art: 384,
+  { id: "floor-50", region: "hoenn", key: "Cm", band: true, hidden: "tower", at: true, title: "Floor 50", bpm: 132, bar: 4, style: "Steel", art: 384,
     tune: { ez: { step: 0.22 } }, arpRun: "sparse", bassRun: "oneThree",
-    clue: "The tower keeps going. Count to fifty.",
+    clue: "The tower keeps going. Count to fifty.", floors: 50,
     parts: { I: { lead: "c5 - - - g4 - - - | c5 - eb5 - g5 - - -", chords: "Cm G" },
              A: { lead: "c5 - - - eb5 - - - | d5 - - - bb4 - - - | ab4 - - - c5 - - - | b4 - - - g4 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [4], q: "16" } },
              H: { lead: "c5 - eb5 - g5 - c6 - | bb5 - ab5 - g5 - f5 - | eb5 - f5 - g5 - ab5 - | g5 - - - d5 - - -", chords: "Cm Bb Ab G", drums: { k: [0, 4], z: [2, 6], q: "16" } },
@@ -2189,6 +2313,8 @@ const SONGS = [
            { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
            { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
            ...every(88, 104, 4, b => [{ at: b, len: 0.08, kind: "snap", dy: 40 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -40 }]),
+           // Slash: a streak cuts across one side; that side's line notes vanish and come back 0.6 s before they're due.
+           ...[8, 16, 24, 112, 120, 128].map((b, i) => ({ at: b, len: 2, kind: "art", art: "slash", side: i % 2 ? -1 : 1 })),
            { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
            { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 18, period: 8, tilt: 4, line: 1 },
            { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
@@ -2222,7 +2348,7 @@ const SONGS = [
            ...every(9, 99, 3, (b, i) => ({ at: b - 0.25, len: 0.5, kind: "teleport", x: [460, 640, 820][[0, 1, 2, 2, 1, 0, 0, 1, 2][i % 9]], y: [460, 540, 620][[0, 0, 0, 1, 1, 1, 2, 2, 2][i % 9]] }))] },
   // The Thaw: it starts frozen and slow, half notes on Ice's bells; as it goes on it thaws (Water, then Fire), and the
   // notes get faster. The frost on the screen melts as you hit, and comes back when you miss.
-  { id: "the-thaw", region: "sinnoh", key: "Em", band: true, hidden: "thaw", title: "The Thaw", bpm: 112, bar: 4, style: "Ice", art: 483, thaw: true,
+  { id: "the-thaw", region: "sinnoh", key: "Em", band: true, hidden: "thaw", at: true, title: "The Thaw", bpm: 112, bar: 4, style: "Ice", art: 483, thaw: true,
     roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.16 } }, drums: { k: [0], s: [4], r: [4], w: [3, 7] }, arpRun: "up8", bassRun: "oneThree",
     clue: "Somewhere, a third year ends and the ice gives way.",
     parts: { I: { lead: "e5 - - - - - - - | b4 - - - - - . .", chords: "Em B" },
@@ -2232,7 +2358,26 @@ const SONGS = [
                   answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 d#5", chords: "Em D C B", style: "Water" },
              C: { lead: "e5 f#5 g5 a5 b5 a5 g5 f#5 | g5 f#5 e5 d5 e5 - b4 - | c5 d5 e5 f#5 g5 f#5 e5 d5 | b4 - d#5 - f#5 - b5 -", chords: "Em Em C B", style: "Fire" },
              O: { lead: "b5 - a5 - g5 - f#5 - | e5 - - - - - . .", chords: "B Em", style: "Fire" } },
-    form: "I A A H B H C H C H O", note: "Spring, at last." }
+    form: "I A A H B H C H C H O", note: "Spring, at last." },
+  // Magma Storm: Heatran's lair (Magma Storm's secret ending, Batch 0001). Fire style; after the break the line is trapped
+  // in a spinning fire vortex, a notch round every bar. Clear Torkoal Eruption on AT and the line trails Torkoal's smoke.
+  { id: "magma-storm", region: "hoenn", key: "Dm", band: true, hidden: "magma", at: true, title: "Magma Storm", bpm: 150, bar: 4, style: "Fire", art: 485,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { k: [0, 3, 4, 7], s: [2, 6], h: "all", t: [6, 7] }, arp: "arp", arpRun: "up8", bassRun: "octaves",
+    foe: { num: 485, name: "Heatran", types: ["Fire", "Steel"] }, clue: "Some valves are worth turning.",
+    verse: { lead: "d5 - - - c#5 - - - | d5 - - - - - . .", chords: "Dm A" }, breakName: "Magma Storm", breakSub: "The fire closes in",
+    line: [{ at: 0, len: 4, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 0, len: 4, kind: "fly", x: 640, y: 540, only: "ez" },
+           { at: 4, len: 60, kind: "orbit", cx: 640, cy: 440, r: 70, every: 4, step: 45, snap: 0.5, diffs: ["hd", "in", "at"] },
+           { at: 4, len: 60, kind: "tide", amp: 16, period: 8, tilt: 6, diffs: ["ez"] },
+           { at: 4, len: 62, kind: "art", art: "vortex" }, { at: 66, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 66, kind: "speed", to: 1 }],
+    parts: { I: { lead: "d5 - - - a4 - - - | d5 - f5 - a5 - . .", chords: "Dm A" },
+             H: { lead: "d5 - f5 - a5 - g5 - | f5 - e5 - d5 - c5 - | bb4 - d5 - f5 - e5 - | c#5 - e5 - a5 - - -", chords: "Dm C Bb A" },
+             A: { lead: "a5 . g5 . f5 . e5 . | f5 . e5 . d5 . c5 . | bb4 . c5 . d5 . f5 . | e5 - - - c#5 - - -", chords: "Dm C Bb A", burst: true },
+             B: { lead: "d5 - f5 - a5 - . . | c5 - e5 - g5 - . . | bb4 - d5 - f5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . bb5 a5 | . . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5", chords: "Dm C Bb A" },
+             C: { lead: "d6 c6 a5 - f5 - a5 - | c6 bb5 g5 - e5 - g5 - | bb5 a5 f5 - d5 - f5 - | e5 - c#5 - a4 - - -", chords: "Dm C Bb A", style: "Steel" },
+             O: { lead: "e5 - c#5 - e5 - a5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H relic B H C H O", note: "The fire's out. For now." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -2306,7 +2451,7 @@ const RECIPE = {
   range: 19,                           // the melody's widest span, in semitones (about an octave and a half)
   regionKeys: 3, regionTempoSpread: 30, // per region: at least this many keys, and this much between its slowest and fastest BPM
   // Level targets per role and difficulty: what a region's charts should measure, roughly (rate()).
-  levels: { song: { ez: 2, hd: 6 }, boss: { ez: 3, hd: 7, in: 11 }, champion: { ez: 4, hd: 9, in: 12, at: 14 }, final: { ez: 4, hd: 10, in: 13, at: 15 } }
+  levels: { song: { ez: 3, hd: 7 }, boss: { ez: 4, hd: 9, in: 12.5 }, champion: { ez: 5, hd: 10, in: 13, at: 14 }, final: { ez: 5, hd: 11, in: 14, at: 16 } }
 };
 const roleOf = song => song.final ? "final" : song.champion ? "champion" : song.boss ? "boss" : song.hidden ? "hidden" : "song";
 const partRole = (song, name) => { const p = song.parts[name] || {}; return name === "I" || p.intro ? "intro" : name === "H" || p.hook ? "hook" : name === "O" || p.outro ? "outro" : "section"; };
@@ -2388,6 +2533,22 @@ function demoSong(type) {
     heat: { ez: 0.25, hd: 0.2, in: 0.25 }, diffs: ["ez", "hd", "in"], parts, form: pre.concat(post).join(" "), line: "auto" };
 }
 let demoCache = null;
+// Meloetta's Advanced Lessons: after Kanto, a mini boss against a wild Pidgeotto (HD), in the Flying style. Its line
+// teaches the moves (slides and tilts on the beat), a steep line's two halves, then two lines, a hand each. It saves
+// nothing and pays PAY.lesson2 once.
+let advCache = null;
+const ADVANCED = () => advCache || (advCache = { ...demoSong("Flying"), id: "advanced-lesson", title: "Meloetta's Advanced Lessons", demo: false, region: "kanto",
+  exempt: true, advanced: true, diffs: ["hd"], art: 18, foe: { num: 18, name: "Wild Pidgeotto", types: ["Normal", "Flying"] },
+  form: "I H A H relic C H C O",
+  line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 520, rot: 0 },
+    // 1. Moves: slides and tilts, each on the beat.
+    { at: 4, len: 2, kind: "fly", x: 540, y: 500, rot: -12 }, { at: 8, len: 2, kind: "fly", x: 740, y: 500, rot: 12 }, { at: 12, len: 2, kind: "fly", x: 640, y: 520, rot: 0 },
+    // 2. A steep line: its top half is the left hand's, its bottom half the right's.
+    { at: 16, len: 2, kind: "fly", x: 640, y: 430, rot: 68, steep: true }, { at: 30, len: 2, kind: "fly", x: 640, y: 540, rot: 0 },
+    // 3. Two lines, a hand each, each its own colour.
+    { at: 28, len: 2, kind: "fade", to: 1, line: 1 }, { at: 28, len: 2, kind: "fly", x: 640, y: 420, rot: 0, line: 1 }, { at: 32, len: 2, kind: "fly", x: 640, y: 660, rot: 0 },
+    { at: 32, kind: "speed", to: 0.6 }, { at: 32, kind: "speed", to: 0.6, line: 1 },
+    { at: 34, len: 14, kind: "notes", lines: [1, 0] }, { at: 48, len: 2, kind: "fade", to: 0, line: 1 }, { at: 48, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 48, kind: "speed", to: 1 }] });
 const DEMOS = () => demoCache || (demoCache = TYPES.map(demoSong));
 
 /* ── Building a song: the audio events and the chart, on one grid ────────── */
@@ -2580,7 +2741,7 @@ function build(song, diff = "hd") {
     let down = 1, mine = 1;
     for (const o of around(b, len)) {
       const same = Math.abs(o.b - b) < E;
-      if (!same && Math.abs(o.b - b) < step - E) return false;
+      if (!same && Math.abs(o.b - b) < (D.lineStep && modeAt(b) === "line" ? D.lineStep / spb : step) - E) return false;
       if (o.lane === lane && (same || (o.b < b ? o.b + o.len + jack > b + E : b + len + jack > o.b + E))) return false;
       if (same || (o.len && o.b < b && o.b + o.len > b - E)) { down++; if (hand(o.lane) === hand(lane)) mine++; }
     }
@@ -2601,10 +2762,23 @@ function build(song, diff = "hd") {
     const roles = rolesOf(song, diff), breaks = segments.filter(g => g.kind), leads = ev.filter(e => e.role === "lead");
     const busy = leads.length / Math.max(1, beat * spb) > (song.ezBusy || 2.2);
     const pick = [], span = {};
+    // How much of EZ's line percussion it takes: what its melody leaves short of the highway's rate.
+    let ezTop = 0;
+    if (diff === "ez") {
+      const rate = list => list.length > 1 ? list.length / Math.max(1, list[list.length - 1] - list[0]) : 0, out = e => breaks.some(g => e.b >= g.from - E && e.b < g.to - E);
+      const of = (m, f) => ev.filter(e => !out(e) && modeAt(e.b) === m && f(e)).map(e => e.b).sort((a, b) => a - b);
+      const lead = e => e.role === "lead" && roles.includes("lead"), perc = e => e.kind === "drum" && ["kick", "snare"].includes(drumRole(e.hit)) && !roles.includes(drumRole(e.hit));
+      const own = e => lead(e) || (e.kind === "drum" && roles.includes(drumRole(e.hit) || ""));
+      const hw = rate(of("highway", own)), ln = rate(of("line", own)), drums = rate(of("line", perc));
+      ezTop = drums > 0 ? Math.max(0, Math.min(1, (hw * 1.05 - ln) / drums)) : 0;
+    }
     for (const e of ev) {
       const role = e.kind === "drum" ? drumRole(e.hit) : e.role;
-      if (!role || !roles.includes(role) || breaks.some(g => e.b >= g.from - E && e.b < g.to - E)) continue;
-      if (diff === "ez" && busy && role === "lead" && Math.abs(e.b - Math.round(e.b)) > E && e.dur < 1) continue;
+      // EZ's line also takes some of the kick and snare, as many as bring it up to the highway's notes a second.
+      const ezLine = diff === "ez" && (role === "kick" || role === "snare") && modeAt(e.b) === "line" && roll(e.b, 7) < ezTop;
+      if (!role || !(roles.includes(role) || ezLine) || breaks.some(g => e.b >= g.from - E && e.b < g.to - E)) continue;
+      // (The line keeps them: any key hits a line note on EZ, so its melody is charted fuller to match the highway.)
+      if (diff === "ez" && busy && role === "lead" && modeAt(e.b) !== "line" && Math.abs(e.b - Math.round(e.b)) > E && e.dur < 1) continue;
       pick.push({ e, role });
       if (e.midi != null) span[role] = [Math.min(e.midi, (span[role] || [e.midi])[0]), Math.max(e.midi, (span[role] || [0, e.midi])[1])];
     }
@@ -2743,11 +2917,13 @@ function choreograph(B, script) {
   // Each moment in a span, in order: notes by lane, or one moment to each line in turn.
   const walk = (g, test, use) => { let count = -1, last = null; for (const n of ns) if (n.mode === "line" && inSpan(g, n.rel) && test(n)) { if (last == null || n.b - last > 1e-6) { count++; last = n.b; } use(n, count); } };
   if (script) {
+    fewSpins(script); onBeat(script, accentsOf(B));
     for (const g of script.filter(g => g.kind === "notes"))
       walk(g, () => true, (n, c) => { n.line = g.lines[g.by === "turn" ? c % g.lines.length : Math.min(g.lines.length - 1, Math.floor(n.lane * g.lines.length / L))]; });
     for (const g of script.filter(g => g.kind === "sides"))
       walk(g, n => g.line == null || n.line === g.line, (n, c) => { n.side = (g.by === "turn" ? c % 2 : n.lane >= L / 2) ? -1 : 1; });
     B.softened = fair(script, [0, 1, 2, 3].map(k => ns.filter(n => n.rel >= 0 && n.line === k).map(n => n.rel)));
+    onBeat(script, null, true);
     B.lines = lines(script); B.floors = floorsOf(script);
     for (const n of ns) if (n.rel >= 0) n.w = lineAt(B.lines[n.line], n.rel, n.line).w;
   }
@@ -2765,6 +2941,47 @@ function choreograph(B, script) {
       for (const [b, c] of at) if (g.on === "hits" || c > 1) B.fx.push({ b, kind: g.kind });
     }
     B.fx.sort((a, b) => a.b - b.b);
+  }
+  B.arts = script ? script.filter(g => g.kind === "art").map(g => ({ ...g, b: B.verseAt + g.at })) : [];
+}
+
+/* ── The line on the beat ─────────────────────────────────────────────── */
+// Every move starts and lands on a whole beat (a teleport jumps on one, a snap starts on one), and a big one (a spin,
+// flip, teleport or snap) lands on an accent (a kick, a snare or a melody note) when one is the beat before. Run again
+// after fair(), with lengths rounded up (fair only ever slows a move down).
+const BEAT_MOVES = new Set(["fly", "spin", "flip", "fade", "width", "tide", "drift", "slither", "snap", "teleport"]);
+const BIG_MOVES = new Set(["spin", "flip", "teleport", "snap"]);
+const landOf = g => g.kind === "teleport" ? g.at + (g.len || 0.5) / 2 : g.kind === "snap" || !(g.len >= 0.25) ? g.at : g.at + g.len;
+// The beats (from the break) a kick, a snare or a melody note starts on.
+const accentsOf = B => new Set(B.ev.filter(e => e.kind === "drum" ? "kKsbz".includes(e.hit) : e.role === "lead").map(e => e.b - B.verseAt)
+  .filter(r => r >= 0 && Math.abs(r - Math.round(r)) < 1e-6).map(Math.round));
+function onBeat(script, accents, up) {
+  for (const g of script) {
+    if (!BEAT_MOVES.has(g.kind) || g.at < 0) continue;
+    const len = g.len || 0;
+    // Never later than it was (the notes after a move keep their time to read it): a move snaps back to the beat,
+    // and one shorter than a beat starts a beat before its landing.
+    if (g.kind === "teleport") { const h = (len || 0.5) / 2; g.at = Math.floor(g.at + h + 1e-6) - h; }
+    else if (g.kind === "snap" || len < 0.25) { g.at = Math.floor(g.at + 1e-6); if (up && g.kind === "snap" && len > 0) g.len = Math.max(len, 0.17); }
+    else {
+      const z0 = up ? Math.ceil(g.at + len - 1e-6) : Math.floor(g.at + len + 1e-6), a = Math.min(Math.floor(g.at + 1e-6), z0 - 1), z = Math.max(a + 1, z0);
+      if (g.kind === "spin") g.perBeat = g.perBeat * len / (z - a);
+      g.at = a; g.len = z - a;
+    }
+    if (accents && BIG_MOVES.has(g.kind) && !accents.has(landOf(g))) { if (accents.has(landOf(g) - 1) && g.at >= 1) g.at -= 1; }
+  }
+}
+// At most one big spin (half a turn or more) a song: the biggest (the latest of equals), its climax. Every other keeps
+// only what it adds to where the line ends up (past whole turns): a half turn is a flip, nothing at all a small tilt.
+function fewSpins(script) {
+  const turn = g => g.perBeat * (g.len || 0), big = script.filter(g => g.kind === "spin" && Math.abs(turn(g)) >= 180 - 1e-6);
+  const keep = big.reduce((a, g) => !a || Math.abs(turn(g)) > Math.abs(turn(a)) + 1e-6 || (Math.abs(turn(g)) > Math.abs(turn(a)) - 1e-6 && g.at >= a.at) ? g : a, null);
+  for (const g of big) {
+    if (g === keep) continue;
+    const t = turn(g), rest = t - 360 * Math.round(t / 360);
+    if (Math.abs(Math.abs(rest) - 180) < 1e-6) { g.kind = "flip"; g.dir = Math.sign(t); delete g.perBeat; }
+    else if (Math.abs(rest) < 1e-6) { Object.assign(g, { kind: "tide", amp: 6, tilt: 10 * Math.sign(t), period: g.len }); delete g.perBeat; }
+    else g.perBeat = rest / g.len;
   }
 }
 
@@ -2787,11 +3004,24 @@ const zoneColor = (z, Z) => ZONE_COLORS[Z === 2 ? z * 2 : z];
 // A chart keeps notes ZONE_MARGIN of a zone's width from its borders. Near a border a note is lenient: within
 // LENIENT of it (the middle border, left hand | right hand, MIDDLE) the neighbouring zone's keys count too.
 const ZONE_MARGIN = 0.08, LENIENT = 0.15, MIDDLE = 0.2;
+// Lines that each own a hand: [zone, its other zone]. Two lines left | right, three left | middle | right, four one zone each.
+const OWN = { 2: { 2: [[0], [1]], 3: [[0], [0, 1], [1]], 4: [[0], [0], [1], [1]] }, 4: { 2: [[0, 1], [2, 3]], 3: [[0], [1, 2], [3]], 4: [[0], [1], [2], [3]] } };
+const MID_COLOR = "#e6dcae";
+// How long a note is on screen at its real place before its hit, at the least: 0.6 s or a beat, whichever is longer.
+const SHOW = spb => Math.max(0.6, spb);
 // Where a hit point is: its zone and how far across it (f, 0-1), or null off the play area or too near a border.
+// A steep line (over 45 degrees) has two zones on HD and up, whatever the difficulty's count: its top half the left
+// hand's, its bottom half the right hand's (on IN and AT a note there takes either of that hand's two zones).
+const STEEP = Math.SQRT1_2, HALF_Y = 436;
+const steepAt = rot => Math.abs(Math.sin(rot * Math.PI / 180)) > STEEP;
 function zoneAt(x, y, rot, Z) {
   if (x < 40 || x > 1240 || y < 180 || y > 700) return null;
-  const rows = Z === 4 && Math.abs(Math.sin(rot * Math.PI / 180)) > 0.866, size = rows ? 552 / 4 : 1280 / Z;
-  const v = rows ? (y - 160) / size : x / size, k = Math.floor(v), f = v - k;
+  if (Z >= 2 && steepAt(rot)) {
+    const v = (y - 160) / (HALF_Y - 160), r = Math.floor(v), f = v - r;
+    if (r < 0 || r > 1 || (r > 0 && f < ZONE_MARGIN) || (r < 1 && f > 1 - ZONE_MARGIN)) return null;
+    return { k: Z === 4 ? 2 * r : r, f, rows: true };
+  }
+  const size = 1280 / Z, v = x / size, k = Math.floor(v), f = v - k;
   if (k < 0 || k >= Z || (k > 0 && f < ZONE_MARGIN) || (k < Z - 1 && f > 1 - ZONE_MARGIN)) return null;
   return { k, f };
 }
@@ -2879,8 +3109,9 @@ function zones(B) {
     return SPOTS.slice().sort((a, b) => Math.abs(a - first) - Math.abs(b - first)); };
   // Along the line to a spot in zone z (f: how far across its column, or down its row on a steep line), within the bar.
   const along = (s, z, f) => {
-    const th = s.rot * Math.PI / 180, rows = Z === 4 && Math.abs(Math.sin(th)) > 0.866;
-    let lx = rows ? (160 + (z + f) * 138 - s.y) / Math.sin(th) : ((z + f) * 1280 / Z - s.x) / Math.cos(th);
+    const th = s.rot * Math.PI / 180, rows = steepAt(s.rot);
+    if (rows && Z === 4 && z % 2) return null;
+    let lx = rows ? (160 + ((Z === 4 ? z / 2 : z) + f) * (HALF_Y - 160) - s.y) / Math.sin(th) : ((z + f) * 1280 / Z - s.x) / Math.cos(th);
     if (!Number.isFinite(lx)) return null;
     const most = Math.min(520, (s.l || 3200) / 2 - 24);
     return Math.max(-most, Math.min(most, lx));
@@ -2888,7 +3119,7 @@ function zones(B) {
   // On screen all the way in (the readability rule's box), at 1.0x.
   const inView = (n, lx, side = n.side) => {
     const fl = B.floors[n.line];
-    for (let dt = 0.04; dt <= 0.6001; dt += 0.04) {
+    for (let dt = 0.04; dt <= SHOW(B.spb) + 1e-4; dt += 0.04) {
       const r = n.rel - dt / B.spb, s = lineAt(B.lines[n.line], r, n.line), th = s.rot * Math.PI / 180;
       const ly = -side * (floorAt(fl, n.rel) - floorAt(fl, r)) * B.spb * 520, x = s.x + lx * Math.cos(th) - ly * Math.sin(th), y = s.y + lx * Math.sin(th) + ly * Math.cos(th);
       if (x < 14 || x > 1266 || y < 164 || y > 708) return false;
@@ -2903,7 +3134,8 @@ function zones(B) {
       if (lx == null) continue;
       const now = hitPoint(s, lx), then = hitPoint(was, lx), at = zoneAt(now.x, now.y, s.rot, Z), before = zoneAt(then.x, then.y, was.rot, Z);
       if (!at || at.k !== z || !before || before.k !== z || !inView(n, lx)) continue;
-      yield { zone: z, lx, zf: at.f, alt: lenientZone(z, at.f, Z) };
+      yield at.rows ? { zone: z, lx, zf: at.f, alt: Z === 4 ? z + 1 : lenientZone(z, at.f, 2), hand: Z === 4, lc: null }
+        : { zone: z, lx, zf: at.f, alt: lenientZone(z, at.f, Z), hand: false, lc: null };
     }
   }
   // With no zones (EZ): its own place, else a step along the line (a jack's first step aside), on screen all the way in.
@@ -2911,9 +3143,21 @@ function zones(B) {
     const o = jacked(n, 0), want = o && Math.abs(o.lx - home) < 12 ? (home > 0 ? -30 : 30) : 0;
     for (let k = 0; k <= 24; k++) {
       const lx = home + want + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 20;
-      if (Math.abs(lx) > 520 || (lx !== home && !inView(n, lx))) continue;
+      if (Math.abs(lx) > 520 || !inView(n, lx)) continue;
       yield { lx };
     }
+  }
+  // More than one line with notes: each line is one hand's (or the middle's), whatever its place, and keeps its colour.
+  const carry = [0, 1, 2, 3].map(k => B.chart.filter(n => n.mode === "line" && n.rel >= 0 && n.line === k).map(n => n.rel)), near2 = 2 * B.song.bar;
+  const ownerOf = n => {
+    if (Z < 2) return null;
+    const on = [0, 1, 2, 3].filter(k => carry[k].some(r => Math.abs(r - n.rel) <= near2) && lineAt(B.lines[k], n.rel, k).a >= 0.25);
+    return on.length > 1 && on.includes(n.line) ? OWN[Z][on.length][on.indexOf(n.line)] : null;
+  };
+  // Its places on its own line: its spot, or a step along it, on screen all the way in.
+  function* ownPlaces(n, z, alt, hand) {
+    const lc = alt == null || hand ? zoneColor(z, Z) : MID_COLOR;
+    for (const p of nudges(n, n.lx)) yield { lx: p.lx, zone: z, alt, zf: 0.5, hand, lc };
   }
   // The spacing rule: a note takes the first of its places that touches no note on screen with it, on its side or
   // else the other; failing that, the less important of it and what it touches is left out (filler first, never the
@@ -2967,7 +3211,19 @@ function zones(B) {
       if (n.mode !== "line" || n.rel < 0) { keep.push(n); continue; }
       const home = n.lx;
       // The zone: its lane's, or the nearest that works. A melody note that would touch another looks in the next ones too.
+      const own = ownerOf(n), pair = own && own.length > 1, hand = pair && Z === 4 && own[0] % 2 === 0;
       const seat = () => {
+        if (own) {
+          let got = "none";
+          for (const z of pair && !hand ? own : [own[0]]) {
+            if (n.kind !== "drag" && (used.has(z) || busy[z] > n.b + 1e-6)) continue;
+            const now = settle(n, ownPlaces(n, z, pair ? own.find(x => x !== z) : null, hand));
+            if (now === "none") continue;
+            got = now;
+            if (got) break;
+          }
+          return got;
+        }
         if (Z < 2) return settle(n, nudges(n, home));
         let got = "none";
         for (const z of [...Array(Z).keys()].sort((a, b) => Math.abs(a - pref(n)) - Math.abs(b - pref(n)) || a - b)) {
@@ -2984,7 +3240,7 @@ function zones(B) {
       if (got === false && n.kind === "hold" && !noteRank(n)) { n.kind = "tap"; n.len = 0; sp.forget(n); got = seat(); }
       if (got !== true) { if (got === false) B.spaced.push(n); continue; }
       keep.push(n); kept.push(n); last.set(n.line * 4 + (n.zone || 0), n);
-      again.set(n, Z < 2 ? () => nudges(n, home) : () => places(n, n.zone));
+      again.set(n, own ? () => ownPlaces(n, n.zone, n.alt, n.hand) : Z < 2 ? () => nudges(n, home) : () => places(n, n.zone));
       if (Z >= 2 && n.kind !== "drag") { used.add(n.zone); busy[n.zone] = n.b + n.len + jack; }
     }
     i = j;
@@ -2993,6 +3249,8 @@ function zones(B) {
   B.spaced.push(...keep.filter(n => n.cut));
   B.left = ns.length - B.chart.length;
   B.chart.forEach((n, k) => { n.i = k; });
+  // Each line's colour, where it is one hand's: from its notes (the page shows the nearest one's).
+  B.lineCols = [0, 1, 2, 3].map(k => B.chart.filter(n => n.line === k && n.lc).map(n => ({ rel: n.rel, c: n.lc })));
   // A chord on the line: a faint thin link from each of its notes to the next one along (on one line and side).
   const chords = new Map();
   for (const n of B.chart) if (n.mode === "line" && n.rel >= 0 && n.kind !== "drag") { const k = n.b.toFixed(3) + " " + n.line + " " + n.side; if (!chords.has(k)) chords.set(k, []); chords.get(k).push(n); }
@@ -3000,7 +3258,7 @@ function zones(B) {
 }
 
 /* ── A chart's level, measured from the chart ──────────────────────────── */
-// The same scale as Phigros, where 11 is already hard: EZ 1-5, HD 4-10, IN 9-13, AT 13-15.
+// rawRate: the old measure, one number for the whole chart (rate() below builds the level from it, window by window).
 // What counts: notes a second on average and over the busiest four seconds, how much of
 // the chart is chords (and how big: three and four keys at once weigh the most), jacks (a
 // lane hit again soon after itself), notes pressed while a hold is down, drags (nearly
@@ -3008,12 +3266,13 @@ function zones(B) {
 // Then the keyboard: the same chart plays about three levels harder on keys than on a touch
 // screen, mostly in its jacks and big chords, so everything above Lv.1 is scaled up by KEYBOARD.
 // A Lv.10 here should feel like a Phigros Lv.10, not a 12 or 13.
-const BANDS = { ez: [1, 5], hd: [1, 10], in: [9, 13], at: [13, 15] };
+// rawRate()'s own bands (the old scale): its level is kept as stats.old, for the docs' old-to-new table.
+const OLD_BANDS = { ez: [1, 5], hd: [1, 10], in: [9, 13], at: [13, 15] };
 const KEYBOARD = 1.2;
 // A line note counts by its zones: any key (EZ) is the easiest, 2 zones (HD) more, 4 (IN, AT) the same
 // as a highway note.
 const LINE_WEIGHT = { 1: 0.6, 2: 0.8, 4: 1 };
-function rate(B) {
+function rawRate(B) {
   const ns = B.chart, secs = Math.max(1, B.seconds), spb = B.spb, song = B.song, Z = ZONES[B.diff] || 1;
   const w = n => (n.kind === "drag" ? 0.25 : n.kind === "hold" ? 1.25 : 1) * (n.mode === "line" ? LINE_WEIGHT[Z] : 1);
   const presses = ns.filter(n => n.kind !== "drag");
@@ -3063,13 +3322,57 @@ function rate(B) {
   const touch = 2 * nps - 4 + 1.5 * inChords * (chord - 1) + 2 * big + 4 * jacks + 1.5 * under + (B.lanes === 6 ? 0.5 : 0)
     + Math.min(1, move / 300) * lineShare * 1.5 - drags;
   const value = touch > 1 ? 1 + (touch - 1) * KEYBOARD : touch;
-  const [lo, hi] = BANDS[B.diff];
+  const [lo, hi] = OLD_BANDS[B.diff];
   const level = Math.max(lo, Math.min(hi, Math.round(value)));
   return { level, stats: { avg: +avg.toFixed(2), peak: +peak.toFixed(2), chord, inChords: +inChords.toFixed(2), big: +big.toFixed(2), jacks: +jacks.toFixed(2), under: +under.toFixed(2),
     drags: +drags.toFixed(2), move: Math.round(move), lineShare: +lineShare.toFixed(2), value: +value.toFixed(2) } };
 }
+// The chart in 4-bar windows: each window's own value (rawRate on its notes alone) and whether it's on the line.
+function windowsOf(B) {
+  const ns = B.chart, span = 4 * B.song.bar, out = [];
+  if (!ns.length) return out;
+  for (let a = Math.floor(ns[0].b / span) * span; a <= ns[ns.length - 1].b; a += span) {
+    const list = ns.filter(n => n.b >= a - 1e-6 && n.b < a + span - 1e-6);
+    if (list.length < 4) continue;
+    out.push({ from: a, v: rawRate({ ...B, chart: list, seconds: span * B.spb }).stats.value, line: list.filter(n => n.mode === "line").length * 2 > list.length });
+  }
+  return out;
+}
+// The level (the scale runs to 16, about two above the old one, like Phigros), in half steps. Each 4-bar window is
+// measured alone; the line's windows weigh LEVEL_FIT.line times a highway window's, and the hardest window pulls the
+// level up (LEVEL_FIT.spike of the way): one brutal section raises the whole chart. a and b are fitted to the
+// playtested levels in LEVEL_ANCHORS (scripts/relic-song-table.mjs prints both), and those charts show the
+// playtested number itself. A song's levels always rise EZ < HD < IN < AT (built() sees to it).
+const LEVEL_FIT = { line: 3, spike: 0.6, a: 0.87, b: 1.53 };
+const BANDS = { ez: [1, 6], hd: [1, 11], in: [8, 15], at: [11, 16] };
+const LEVEL_ANCHORS = { "pewter-steps:hd": 2, "starmie-undertow:hd": 8, "starmie-undertow:in": 12.5, "champion-blue:at": 14, "champion-lance:at": 13.5,
+  "champion-steven:at": 12.5, "champion-cynthia:at": 13.5, "sssssssnakes:at": 15, "relic-song:at": 16, "the-dealer:at": 16 };
+function rate(B) {
+  const raw = rawRate(B), w = windowsOf(B), key = B.song.id + ":" + B.diff;
+  let f = raw.stats.value, spike = null;
+  if (w.length) {
+    const ws = w.map(x => x.line ? LEVEL_FIT.line : 1), base = w.reduce((t, x, i) => t + x.v * ws[i], 0) / ws.reduce((t, x) => t + x, 0);
+    const top = w.reduce((a, x) => x.v > a.v ? x : a);
+    f = base + LEVEL_FIT.spike * Math.max(0, top.v - base);
+    if (top.v - base > 1.5) spike = Math.round(top.from / B.song.bar) + 1;
+  }
+  const [lo, hi] = BANDS[B.diff], fit = Math.round((LEVEL_FIT.a * f + LEVEL_FIT.b) * 2) / 2;
+  const level = LEVEL_ANCHORS[key] != null ? LEVEL_ANCHORS[key] : Math.max(lo, Math.min(hi, fit));
+  const lineHeavy = w.some(x => x.line) && w.filter(x => x.line).reduce((t, x) => t + x.v, 0) / w.filter(x => x.line).length > w.filter(x => !x.line).reduce((t, x) => t + x.v, 0) / Math.max(1, w.filter(x => !x.line).length);
+  return { level, stats: { ...raw.stats, old: raw.level, fit, spike, lineHeavy, anchor: LEVEL_ANCHORS[key] != null } };
+}
+// A song's levels rise EZ < HD < IN < AT: a chart at or under the one before goes half a level over it, and one at or
+// over a playtested chart above it goes half a level under that.
+function rise(song, diff, B) {
+  const i = song.diffs.indexOf(diff), key = d => song.id + ":" + d;
+  if (LEVEL_ANCHORS[key(diff)] != null) return B;
+  const above = song.diffs.slice(i + 1).map(d => LEVEL_ANCHORS[key(d)]).find(x => x != null);
+  if (above != null && B.level >= above) B.level = above - 0.5;
+  if (i > 0) { const prev = built(song, song.diffs[i - 1]).level; if (B.level <= prev) B.level = Math.min(16, prev + 0.5); }
+  return B;
+}
 const BUILT = {};
-const built = (song, diff = song.diffs[0]) => BUILT[song.id + ":" + diff] || (BUILT[song.id + ":" + diff] = build(song, diff));
+const built = (song, diff = song.diffs[0]) => BUILT[song.id + ":" + diff] || (BUILT[song.id + ":" + diff] = rise(song, diff, build(song, diff)));
 
 /* ── The line's movement scripts ───────────────────────────────────────── */
 // A script is a list of steps in beats from the break. Up to four lines (step.line, 0-3), each with
@@ -3121,6 +3424,9 @@ const MOVES = {
   // Turns from wherever the line has turned to, and eases out to its radius over the first beat.
   orbit: (s, t, g, e) => { const i = Math.floor(t / g.every), f = t - i * g.every, th = s.rot + (i ? g.step * (i - 1 + part(f, g.snap)) : 0), r = th * Math.PI / 180, R = g.r * ease(part(t, 1));
     s.x = g.cx + R * Math.sin(r); s.y = g.cy - R * Math.cos(r); s.rot = th; return i > 0 && f < 0.2 && e < g.len; },
+  // Hurricane: a gust pushes the line sideways and lets it go. Brave Bird: up, then a dive down and back.
+  gust: (s, t, g) => { s.x += g.dx * Math.sin(Math.PI * part(t, g.len)); },
+  dive: (s, t, g) => { const p = part(t, g.len); s.y += p < 0.3 ? -0.4 * g.dy * Math.sin(Math.PI * p / 0.3) : g.dy * Math.sin(Math.PI * (p - 0.3) / 0.7); },
   mirror: () => {}   // lineAt() does this one: it needs the other line
 };
 // Where line k is at `beat` (from the break), from its own steps (lines(script)[k]).
@@ -3253,7 +3559,7 @@ function lineFor(song, diff, moved) {
     const o = { ...g };
     for (const f of ["amp", "ampX", "ampY", "tilt", "sway"]) if (o[f] != null) o[f] *= k;
     if (o.period) o.period *= pace;
-    if (o.rot != null && Math.abs(o.rot) < 90) o.rot = Math.max(-35, Math.min(35, o.rot * k));
+    if (o.rot != null && Math.abs(o.rot) < 90 && !o.steep) o.rot = Math.max(-35, Math.min(35, o.rot * k));
     if (o.drot && Math.abs(o.drot) < 90) o.drot = Math.max(-35, Math.min(35, o.drot * k));
     if (gentle) {
       // EZ notes all come from above at plain speed, so the line stays in the lower half.
@@ -3267,7 +3573,7 @@ function lineFor(song, diff, moved) {
   };
   const keep = g => g.diffs && !g.diffs.includes(diff) ? false : gentle ? g.ez !== false && !g.line && !["spin", "flip", "speed", "notes", "sides", "shake", "orbit"].includes(g.kind) && (!g.only || g.only === "ez")
     : hard ? g.only !== "ez" && g.hard !== false : !g.only;
-  let line = (song.line === "auto" ? autoLine(song) : song.line).filter(keep).map(tune);
+  let line = (song.line === "auto" ? autoLine(song) : song.line).concat(song.lineAdd || []).filter(keep).map(tune);
   if (moved) {
     // The moved parts come first: the script's opening (song.loop, or its first four bars) played
     // over and over on line 0, speeds and all, until the script itself starts.
@@ -3342,7 +3648,7 @@ function open(song) {
   if (song.hidden) return hiddenOpen(song);
   // The finale (for now) after Blue. In a region that's open: a gym after the one before it, its champion
   // after all four badges.
-  if (song.final) return !!save.champion;
+  if (song.final) return cleared(song) || (REGIONS.length >= REGIONS_TOTAL && REGIONS.every(r => champDone(r.id)));
   const reg = regionOf(song);
   if (!regionOpen(reg)) return false;
   if (song.champion) return reg.gyms.every(g => save.badges[g]);
@@ -3360,7 +3666,12 @@ function hiddenOpen(song) {
     if (storyCleared().y1 && idleThree()) { openHidden("started"); return true; }
     return false;
   }
-  if (song.hidden === "snakes") return !!save.hidden.snakes;
+  if (song.hidden === "snakes") {
+    if (save.hidden.snakes || save.snakesKept) return true;
+    if (idleSnakes()) { openHidden("snakes"); return true; }
+    return false;
+  }
+  if (song.hidden === "magma") return batch0001();
   if (song.hidden === "summit") return idleRed();
   if (song.hidden === "shiny") return idleShiny();
   if (song.hidden === "tower") return idleTower() >= 50;
@@ -3379,25 +3690,29 @@ function say(text, num = MELOETTA, pir = false) {
 }
 // The difficulty each song row has picked (this session); HD until you pick another.
 const picked = {};
+// The row picked last (this session): only it shows its picked chip, so an old pick never stays lit.
+let selRow = null;
 const pickedDiff = song => song.diffs.includes(picked[song.id]) && diffOpen(song, picked[song.id]) ? picked[song.id]
   : song.diffs.includes("hd") && diffOpen(song, "hd") ? "hd" : song.diffs[0];
 function songRow(song, label) {
   const ok = open(song), diff = pickedDiff(song), b = bestOf(song, diff);
-  const row = el("div", "row" + (ok ? "" : " off"));
+  const row = el("div", "row" + (ok ? "" : " off") + (song.id === selRow ? " sel" : ""));
   if (!ok && song.gym === 0 && !lessonOk()) row.title = "Finish or skip Meloetta's Lesson to open it";
+  if (!ok && song.final) row.title = "Find all " + REGIONS_TOTAL + " verses.";
   const t = el("button", "t", label || song.title);
   t.type = "button"; t.disabled = !ok; t.title = label || song.title;
-  t.onclick = () => start(song, pickedDiff(song));
+  t.onclick = () => { selRow = song.id; start(song, pickedDiff(song)); };
   const pick = el("span", "pick");
   for (const d of song.diffs) {
     // A locked one stays in the picker with a padlock, and says what opens it on hover (it isn't
     // `disabled`: some browsers show no tooltip on a disabled button).
     const free = diffOpen(song, d);
-    const c = el("button", d === diff ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + levelOf(song, d));
+    const c = el("button", d === diff && song.id === selRow ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + levelOf(song, d));
     if (!free) { c.prepend(el("i", "padlock")); c.setAttribute("aria-disabled", "true"); }
     c.type = "button"; c.disabled = !ok;
     c.title = free ? DIFF_NAME[d] + " Lv." + levelOf(song, d) : UNLOCKS[d].ask;
-    c.onclick = () => { if (!free) return; picked[song.id] = d; drawMap(); };
+    c.onclick = () => { if (!free) return; picked[song.id] = d; selRow = song.id; drawMap(); };
+    c.ondblclick = () => { if (free && ok) start(song, d); };
     pick.append(c);
   }
   // Test mode: Autoplay, for watching a perfect run (one switch for every row).
@@ -3407,7 +3722,14 @@ function songRow(song, label) {
     a.onclick = () => { autoplay = !autoplay; drawMap(); };
     pick.append(a);
   }
-  row.append(t, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
+  const go = el("button", "go", "Play");
+  go.type = "button"; go.disabled = !ok; go.title = "Play " + DIFF_NAME[diff];
+  go.onclick = () => { selRow = song.id; start(song, pickedDiff(song)); };
+  const pr = el("button", "go", "Practice");
+  pr.type = "button"; pr.disabled = !ok || !!song.lesson; pr.title = "Practice " + DIFF_NAME[diff] + ": a section, a loop, a slower speed";
+  pr.onclick = () => { selRow = song.id; practiceCard(song, pickedDiff(song)); };
+  pick.append(pr);
+  row.append(t, go, el("span", "best" + (b ? "" : " dim"), !ok ? (song.gym === 0 && !lessonOk() ? "after the lesson" : "locked") : b ? b.rank + " · " + fmt(b.score) + (b.ap ? " · AP" : b.fc ? " · FC" : "") : "-"), pick);
   return row;
 }
 // A line that may end in an ellipsis keeps its whole text as a tooltip.
@@ -3433,6 +3755,7 @@ function drawMap() {
   const v = $("#verses"); v.replaceChildren();
   reg.gyms.forEach((g, i) => v.append(el("span", save.badges[g] ? "got" : "", "Bar " + (i + 1) + " · " + GYMS[g].name)));
   v.append(el("span", champDone(reg.id) ? "got" : "", "The verse · " + reg.champ));
+  v.querySelector("span:not(.got)")?.classList.add("now");
   const gyms = $("#gyms"); gyms.replaceChildren();
   reg.gyms.forEach((gi, i) => {
     const g = GYMS[gi];
@@ -3460,7 +3783,7 @@ function drawMap() {
     const final = SONGS.find(s => s.final);
     const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
     const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
-    const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", "The whole song · Aria and Pirouette")));
+    const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", open(final) ? "The whole song · Aria and Pirouette" : "Find all " + REGIONS_TOTAL + " verses.")));
     top.append(pic, who); fc.append(top, songRow(final, "Final: " + final.title));
     fin.append(fc);
   }
@@ -3482,6 +3805,7 @@ function drawMap() {
   else if (next === 0 && !Object.keys(save.best).length) say("I'm Meloetta. My song came apart, and Kanto's gym leaders each kept a bar of its verse. Help me win them back? Hit " + opts.binds[4].map(keyName).join(" ") + " as the notes reach the line. " + GYMS[0].hello);
   else say(GYMS[next].hello);
   $("#b-lesson").hidden = lessonOk();
+  $("#b-lesson2").hidden = !(opts.test || save.champion) || reg.id !== "kanto";
 }
 // The story so far in a region, to reread: Meloetta's lines up to where you are, what the leaders said after
 // their badges, and the champion's before and after.
@@ -3592,6 +3916,7 @@ function bindKey(e) {
 }
 $("#b-opts").onclick = drawOpts;
 $("#b-lesson").onclick = () => lessonCard(0);
+$("#b-lesson2").onclick = () => start(ADVANCED(), "hd");
 $("#b-story").onclick = storyCard;
 $("#story-ok").onclick = () => { $("#story").hidden = true; };
 $("#o-lesson").onclick = () => { $("#opts").hidden = true; drawMap(); lessonCard(0); };
@@ -3740,8 +4065,15 @@ function endCal() {
 }
 $("#c-close").onclick = endCal;
 
-$("#f-sound").onclick = () => { opts.sound = 1; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true; if (lessonDue()) lessonCard(0); };
-$("#f-muted").onclick = () => { opts.sound = 0; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true; if (lessonDue()) lessonCard(0); };
+// The song a first start asked for plays once the sound question is answered (Autoplay and all), unless the lesson comes first.
+let firstThen = null;
+function firstAnswer(sound) {
+  opts.sound = sound; opts.asked = 1; keepOpts(); setVolume(); $("#first").hidden = true;
+  const then = firstThen; firstThen = null;
+  if (lessonDue()) lessonCard(0); else if (then) then();
+}
+$("#f-sound").onclick = () => firstAnswer(1);
+$("#f-muted").onclick = () => firstAnswer(0);
 
 /* ── Playing ───────────────────────────────────────────────────────────── */
 let P = null;   // the song in play
@@ -3811,7 +4143,7 @@ const songArt = song => song.final ? MELOETTA : song.gym != null ? GYMS[song.gym
 
 // given: { B } plays a chart made elsewhere (the lesson's) instead of the song's built one.
 function start(song, diff = pickedDiff(song), given = null) {
-  if (!opts.asked) { $("#first").hidden = false; return; }
+  if (!opts.asked) { firstThen = () => start(song, diff, given); $("#first").hidden = false; return; }
   if (!song.diffs.includes(diff) || !diffOpen(song, diff)) diff = pickedDiff(song);
   // Before the first boss ever: what the break does.
   if (song.boss && !song.lesson && !opts.tips.boss) { bossCard(() => start(song, diff, given)); return; }
@@ -3836,9 +4168,9 @@ function start(song, diff = pickedDiff(song), given = null) {
   // Shiny Hunt: one tap or hold, anywhere in the song, is shiny this play.
   if (song.shiny) { const pool = notes.filter(n => n.kind !== "drag"); if (pool.length) pool[Math.floor(Math.random() * pool.length)].shiny = true; }
   const judged = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 : 1), 0);
-  const lead = 4 * B.spb + 0.6, auto = !!opts.test && autoplay && !song.lesson, rate = auto ? watchRate : 1;
+  const lead = 4 * B.spb + 0.6, auto = !!opts.test && autoplay && !song.lesson, rate = auto ? watchRate : given && given.practice ? given.practice.speed : 1;
   P = { song, B, given, notes, judged, boss, edge, test: !!opts.test, keys: keysFor(B.lanes), start: c.currentTime + (lead - from * B.spb) / rate, next: 0, done: false, paused: false,
-        auto, watched: auto, rate, autoKeys: new Map(),
+        auto, watched: auto, rate, autoKeys: new Map(), practice: given && given.practice || null,
         cue: cue ? { to: cue, real: !song.lesson } : null, tips: tipsFor(song, B, notes, lead), zones: song.lesson ? 1 : ZONES[B.diff] || 1,
         counts: { Perfect: 0, Great: 0, Good: 0, Miss: 0 }, points: 0, n: 0, combo: 0, maxCombo: 0, streak: 0,
         held: new Set(), smash: null, ghosts: [], holdLog: [], saidTaps: -99, mode: "highway", form: "aria", seg: 0, lastBeat: -99, raf: 0, broke: false, finished: false };
@@ -3846,28 +4178,36 @@ function start(song, diff = pickedDiff(song), given = null) {
   P.ev = [0, 1, 2, 3].map(k => ({ b: from + k - 4, kind: "drum", hit: "r" })).concat(from ? B.ev.filter(e => e.b >= from - 0.01) : B.ev);
   // The Thaw: the frost starts thick (1) and melts as you hit: gone after half the song's judgments, back a little on a miss.
   P.frost = song.thaw ? 1 : 0; $("#frost").hidden = !song.thaw; $("#frost").style.opacity = P.frost * 0.5;
+  // The signature gimmicks (visual only): the line script's art steps, and the whole-song ones.
+  const artEl = (cls, text) => { const d = el("div", "a " + cls, text || ""); $("#art").append(d); return d; };
+  $("#art").replaceChildren(); $("#bg").style.filter = ""; P.slash = 0;
+  P.arts = B.arts.map(a => ({ ...a, el: artEl(a.art + (a.side < 0 ? " l" : "") + (a.art === "slash" && a.side > 0 ? " r" : ""), a.text) }));
+  if (song.whiteout) P.arts.push({ b: -1e9, len: 2e9, art: "whiteout", el: artEl("whiteout") });
+  P.floorEl = song.floors ? artEl("floor on") : null;
+  $("#lines").classList.toggle("smoke", song.id === "magma-storm" && !!bestOf(SONGS.find(x => x.id === "torkoal-eruption"), "at"));
   // The battle layer
   $("#foecol").hidden = $("#mecol").hidden = !boss;
   $("#btext").textContent = ""; $("#btext").className = "";
   if (boss) {
     const you = yourSide(song);
     const dmg = notes.reduce((t, n) => t + (n.kind === "hold" ? 2 + BATTLE.charge : n.kind === "drag" ? 0.5 : 1), 0);
-    P.battle = { you, youHp: BATTLE.youHp, bossMax: dmg * BATTLE.bossShare, bossHp: dmg * BATTLE.bossShare, hurt: song.final ? BATTLE.finalHurt : BATTLE.missHurt };
+    P.battle = { you, youHp: BATTLE.youHp, bossMax: dmg * BATTLE.bossShare, bossHp: dmg * BATTLE.bossShare, hurt: (song.final ? BATTLE.finalHurt : BATTLE.missHurt) * (HURT[B.diff] || 1) };
     pix($("#me-img"), you.art || sprite(you.num, you.shiny), 106); $("#me-name").textContent = you.name;
-    pix($("#boss-img"), sprite(boss.num)); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
+    bossPix($("#boss-img"), sprite(boss.num), boss.num2 ? 110 : 140); $("#boss-img").className = "spr"; $("#boss-name").textContent = boss.name + " · " + boss.types.join("/");
     // A double battle (Tate & Liza): both aces.
-    $("#boss-img2").hidden = !boss.num2; if (boss.num2) { pix($("#boss-img2"), sprite(boss.num2)); $("#boss-img2").className = "spr"; }
+    $("#boss-img2").hidden = !boss.num2; if (boss.num2) { bossPix($("#boss-img2"), sprite(boss.num2), 110); $("#boss-img2").className = "spr"; }
     $("#boss-hp").style.width = $("#me-hp").style.width = "100%";
     // Each HP line in its Pokémon's type colour (the buddy's first type, the boss's last).
     const youTypes = you.buddy && G ? G.typesOf(you.num) : ["Psychic"];
     $("#me-hp").style.setProperty("--hp", TYPE_COLOR[youTypes[0]] || "#fff");
     $("#boss-hp").style.setProperty("--hp", TYPE_COLOR[boss.types[boss.types.length - 1]] || "#fff");
     const talk = leaderOf(song);
+    if (song.advanced) say2("Meloetta: \u201cWatch the line move. Steep: top half left hand, bottom half right. Two lines: a hand each.\u201d", 5000); else
     say2(talk ? talk.who + ": \u201c" + talk.before + "\u201d" : edge ? "Type edge on " + boss.name + ": +3% score" : you.buddy ? "" : "No buddy? Pick one in the Poké Center's Locker.", talk ? 4000 : 1500);
   }
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));
-  $("#songname").textContent = song.title + (P.test ? " · test" : "");
+  $("#songname").textContent = song.title + (P.test ? " · test" : "") + (P.practice ? " · practice " + P.practice.speed + "x" : "");
   $("#songlv").textContent = song.lesson ? "Lesson · " + song.step + " of 6" : DIFF_NAME[B.diff] + " Lv." + B.level;
   $("#tip").className = ""; $("#cue").hidden = true;
   $("#cue").textContent = P.zones > 1 ? "Zones! The keyboard side where it lands." : "Any key! Watch the line.";
@@ -3879,11 +4219,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     for (let i = 1; i < P.tips.length; i++) P.tips[i].at = Math.max(P.tips[i].at, P.tips[i - 1].at + 2.2);
   }
   // The zone grid: borders and keys, for a bar when the line takes over (HD and up).
-  const grid = $("#zonegrid"); grid.replaceChildren(); grid.className = "";
-  if (P.zones > 1) for (let z = 0; z < P.zones; z++) {
-    if (z) { const i = el("i"); i.style.left = z * 1280 / P.zones + "px"; grid.append(i); }
-    const label = el("b", "", regionLabel(z, P.zones)); label.style.left = (z + 0.5) * 1280 / P.zones + "px"; label.style.setProperty("--zc", zoneColor(z, P.zones)); grid.append(label);
-  }
+  $("#zonegrid").className = ""; P.steep = false; P.lcI = [0, 0, 0, 0]; drawGrid(false);
   $("#beatdot").hidden = !!opts.sound;
   // Lanes: faint lines between them, a glow per lane while its key is down, and the keys under the line.
   // On six lanes the middle four keep the move names; S and L only show their key.
@@ -3905,7 +4241,7 @@ function start(song, diff = pickedDiff(song), given = null) {
   });
   // Lines: 0 is the highway's and the boss's; the script brings in up to three more.
   const box = $("#lines"); box.replaceChildren();
-  P.lines = [0, 1, 2, 3].map(k => { const d = el("div", "jl" + (k ? " off" : "")); d.append(el("div", "bar")); if (!k) d.append(el("div", "ring")); box.append(d); return d; });
+  P.lines = [0, 1, 2, 3].map(k => { const d = el("div", "jl" + (k ? " off" : "")); d.append(el("div", "bar")); d._tint = el("div", "tint"); d.append(d._tint); if (!k) d.append(el("div", "ring")); box.append(d); return d; });
   P.fx = 0;
   // Note elements, made once; each frame only moves the ones in view. Every note rides its line
   // (build() picked it) and travels straight at it, from above, or from below (side -1).
@@ -3920,8 +4256,8 @@ function start(song, diff = pickedDiff(song), given = null) {
     d.append(el("div", "head"));
     if (n.link) { const k = el("i", "link"); k.style.width = n.link + "px"; d.append(k); }
     if (n.zone != null && P.zones > 1) {
-      d.classList.add("zoned"); if (n.alt != null) d.classList.add("lenient");
-      const [a, b] = n.alt == null ? [n.zone, n.zone] : [Math.min(n.zone, n.alt), Math.max(n.zone, n.alt)];
+      d.classList.add("zoned"); if (n.alt != null && !n.hand) d.classList.add("lenient");
+      const [a, b] = n.alt == null || n.hand ? [n.zone, n.zone] : [Math.min(n.zone, n.alt), Math.max(n.zone, n.alt)];
       d.style.setProperty("--zc", zoneColor(a, P.zones)); d.style.setProperty("--zc2", zoneColor(b, P.zones)); d.append(el("i", "zone"));
     }
     d.style.display = "none";
@@ -3984,6 +4320,8 @@ function frame() {
   P.raf = requestAnimationFrame(frame);
   if (P.paused) return;
   const t = now(), beat = t / P.B.spb, B = P.B, px = pxPerSec(), rel = beat - B.verseAt;
+  P.beat = beat;
+  artFrame(beat, t);
   $("#prog i").style.width = Math.max(0, Math.min(100, 100 * t / B.seconds)) + "%";
   // Modes, the Relic Song break and the finale's flips: a white flash, Meloetta filling
   // the screen, then the tint turns while the lanes fade and the line breaks free.
@@ -4014,8 +4352,9 @@ function frame() {
   if (at.form !== P.form && !at.show) setForm(at.form);
   if (at.mode !== P.mode && !at.show) {
     P.mode = at.mode;
+    if (P.mode === "line") P.lineFrom = beat;
     $("#guides").className = $("#keys").className = P.mode === "highway" ? "" : "out";
-    if (P.mode === "line" && P.zones > 1) { const g = $("#zonegrid"); g.className = "on"; clearTimeout(g._t); g._t = setTimeout(() => { g.className = ""; }, P.song.bar * B.spb * 1000); }
+    if (P.mode === "line" && P.zones > 1) flashGrid();
   }
   // The lines: the highway's spot until the break, then the song's script. A line's alpha fades its
   // bar; its notes stay solid down to half of it (a teleport's dip never hides them).
@@ -4024,7 +4363,25 @@ function frame() {
     if (!s || s.a < 0.02) { d.classList.add("off"); continue; }
     d.classList.remove("off"); place(d, s); d.classList.toggle("zap", !!s.zap);
     const o = Math.min(1, s.a * 2); d.style.opacity = o; d.firstChild.style.opacity = s.a / o;
-    if (d._l !== s.l) { d._l = s.l; d.firstChild.style.width = s.l + "px"; d.firstChild.style.left = -s.l / 2 + "px"; }
+    // The bar only where it's on screen; its colour (a hand's line) and its zones' tint along it.
+    let c = "";
+    const cs = B.lineCols && P.mode === "line" ? B.lineCols[k] : null;
+    if (cs && cs.length) {
+      let i = P.lcI[k];
+      while (i + 1 < cs.length && cs[i + 1].rel <= rel) i++;
+      P.lcI[k] = i;
+      const hit = [cs[i], cs[i + 1]].find(x => x && Math.abs(x.rel - rel) <= 2 * P.song.bar);
+      c = hit ? hit.c : "";
+    }
+    if (d._c !== c) { d._c = c; d.style.setProperty("--lc", c || "#fff"); }
+    const [u0, u1] = clipSpan(s), tint = P.mode === "line" && P.zones > 1 ? tintOf(s, u0, u1, P.zones, c) : "";
+    const key = Math.round(u0) + ":" + Math.round(u1) + ":" + tint;
+    if (d._l !== key) {
+      d._l = key;
+      for (const e of [d.firstChild, d._tint]) { e.style.left = u0 + "px"; e.style.width = Math.max(0, u1 - u0) + "px"; }
+      d._tint.style.background = tint || "none";
+    }
+    if (!k && P.mode === "line" && P.zones > 1 && rel >= 0 && steepAt(s.rot) !== P.steep) { P.steep = !P.steep; drawGrid(P.steep); flashGrid(); }
   }
   // The first line's cue, on the line (but upright), and the one-time tips as they come due.
   if (P.cue) {
@@ -4068,12 +4425,33 @@ function frame() {
       continue;
     }
     if (dy > 760) { n.el.style.display = "none"; if (n.t - t > 8) break; continue; }
+    if (P.slash && n.mode === "line" && Math.sign(n.lx) === P.slash && n.t - t > 0.6) { n.el.style.display = "none"; continue; }
     n.el.style.display = "";
     n.el.style.transform = (n.side < 0 ? "scaleY(-1) " : "") + "translateY(" + (-dy) + "px)";
+  }
+  // Practice, looped: back to the section's start once it ends (or the song does).
+  if (P.practice && P.practice.loop && !P.finished && t > Math.min(B.seconds, P.practice.to == null ? Infinity : P.practice.to * B.spb) + 0.3) {
+    const s = P.song, d = B.diff, g = P.given; stop(); start(s, d, g); return;
   }
   if (t > B.seconds + 1.2 && !P.finished) finish(true);
 }
 
+// The signature gimmicks on the beat: each art step on while it runs; the cylinder clicks round a chamber a bar;
+// a slash hides its side's line notes; Floor 50 counts floors and changes rooms every ten.
+function artFrame(beat, t) {
+  P.slash = 0;
+  for (const a of P.arts) {
+    const on = beat >= a.b && beat < a.b + (a.len || 1);
+    a.el.classList.toggle("on", on);
+    if (on && a.art === "slash") P.slash = a.side;
+    if (on && a.art === "cyl") a.el.style.transform = "rotate(" + a.step * Math.floor((beat - a.b) / a.every) + "deg)";
+  }
+  if (P.floorEl) {
+    const f = Math.max(1, Math.min(P.song.floors, 1 + Math.floor(P.song.floors * t / P.B.seconds))), room = Math.floor((f - 1) / 10);
+    P.floorEl.textContent = "Floor " + f;
+    if (P.room !== room) { P.room = room; $("#bg").style.filter = room ? "hue-rotate(" + room * 55 + "deg)" : ""; }
+  }
+}
 // A flash (a soft white wash) or a shake (the lines jolt a few px): restarted each time.
 function jolt(kind) {
   const d = kind === "flash" ? $("#hitflash") : $("#lines");
@@ -4175,9 +4553,9 @@ function ghost(t) {
   P.ghosts = []; P.combo = 0; P.streak = 0; hud();
   const b = P.battle;
   if (b) {
-    b.youHp = Math.max(P.song.lesson ? 10 : 0, b.youHp - b.hurt);
+    b.youHp = Math.max(P.song.lesson || P.practice ? 10 : 0, b.youHp - hurtNow(b));
     flinch("#me-img"); $("#me-hp").style.width = (100 * b.youHp / BATTLE.youHp) + "%";
-    if (b.youHp <= 0 && !P.finished) setTimeout(() => finish(false), 300);
+    if (b.youHp <= 0 && !P.finished) { P.faintBeat = P.beat; setTimeout(() => finish(false), 300); }
   }
   if (t - P.saidTaps >= SPAM.say) { P.saidTaps = t; say2("Too many taps"); }
 }
@@ -4257,21 +4635,23 @@ function say2(text, ms = 1500) {
   clearTimeout(b._t);
   if (text) b._t = setTimeout(() => { b.className = ""; }, ms);
 }
+// A miss's damage: half in the first bar after the flip to the line.
+const hurtNow = b => b.hurt * (P.mode === "line" && P.lineFrom != null && P.beat - P.lineFrom < P.song.bar ? 0.5 : 1);
 // Hits deal damage, misses cost HP; a full hold is a charge move, a Perfect streak crits.
 function battle(n, j, tail) {
   const b = P.battle;
   if (!b) return;
   if (j === "Miss") {
-    b.youHp = Math.max(P.song.lesson ? 10 : 0, b.youHp - b.hurt);   // the lesson has no fail
+    b.youHp = Math.max(P.song.lesson || P.practice ? 10 : 0, b.youHp - hurtNow(b));   // the lesson has no fail
     flinch("#me-img");
     say2(P.boss.name + " hits back!");
-    if (b.youHp <= 0 && !P.finished) setTimeout(() => finish(false), 300);
+    if (b.youHp <= 0 && !P.finished) { P.faintBeat = P.beat; setTimeout(() => finish(false), 300); }
   } else {
     const base = { Perfect: 1, Great: 0.8, Good: 0.5 }[j] * (n.kind === "drag" ? 0.5 : 1);
     const crit = P.streak >= BATTLE.crit;
     const dmg = tail ? (j === "Perfect" ? 1 + BATTLE.charge : 0.5) : base * (crit ? BATTLE.critMult : 1);
     if (!tail) n.dmg = Math.min(b.bossHp, dmg);   // kept, so a smash can take it back
-    b.bossHp = Math.max(0, b.bossHp - dmg);
+    b.bossHp = Math.max(P.practice ? 1 : 0, b.bossHp - dmg);
     flinch("#boss-img");
     if (b.bossHp <= 0) say2(P.boss.name + " is out of breath!");
     else if (tail && j === "Perfect") say2(moveOf(n.lane + 2) + "! Fully charged.");
@@ -4316,6 +4696,48 @@ function cut() {
   if (ctx.state === "suspended") ctx.resume();
 }
 function retry() { const s = P && P.song, d = P && P.B.diff, g = P && P.given; stop(); if (s) start(s, d, g && g.watch ? { ...g, from: 0 } : g); }
+
+/* ── The line on screen: its visible stretch, its zones, the zone grid ─── */
+// The part of a line (along it, from its centre) that is on the stage, within its bar.
+function clipSpan(s) {
+  const th = s.rot * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+  let u0 = -s.l / 2, u1 = s.l / 2;
+  for (const [p, d, hi] of [[s.x, c, 1280], [s.y, sn, 720]]) {
+    if (Math.abs(d) < 1e-9) { if (p < 0 || p > hi) return [0, 0]; continue; }
+    const a = (0 - p) / d, b = (hi - p) / d;
+    u0 = Math.max(u0, Math.min(a, b)); u1 = Math.min(u1, Math.max(a, b));
+  }
+  return u1 > u0 ? [u0, u1] : [0, 0];
+}
+// The tint along the visible stretch: each zone's colour where the line crosses it (a steep line: the two hands'),
+// or one colour for a hand's own line.
+function tintOf(s, u0, u1, Z, own) {
+  if (u1 - u0 < 1) return "";
+  if (own) return own;
+  const th = s.rot * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th), steep = steepAt(s.rot);
+  const colAt = u => { const x = s.x + u * c, y = s.y + u * sn; return steep ? zoneColor(y < HALF_Y ? 0 : 1, 2) : zoneColor(Math.max(0, Math.min(Z - 1, Math.floor(x / (1280 / Z)))), Z); };
+  const cuts = (steep ? [(HALF_Y - s.y) / sn] : [...Array(Z - 1).keys()].map(i => ((i + 1) * 1280 / Z - s.x) / c)).filter(u => u > u0 && u < u1).sort((a, b) => a - b);
+  const edges = [u0, ...cuts, u1], pct = u => ((u - u0) / (u1 - u0) * 100).toFixed(1) + "%", stops = [];
+  for (let i = 0; i + 1 < edges.length; i++) { const col = colAt((edges[i] + edges[i + 1]) / 2); stops.push(col + " " + pct(edges[i]), col + " " + pct(edges[i + 1])); }
+  return "linear-gradient(90deg, " + stops.join(", ") + ")";
+}
+// The zone grid: columns, or on a steep line the two hands' halves, top and bottom.
+function drawGrid(steep) {
+  const grid = $("#zonegrid"), Z = P.zones;
+  grid.replaceChildren();
+  if (Z < 2) return;
+  if (steep) {
+    grid.append(el("i", "row"));
+    for (let h = 0; h < 2; h++) { const b = el("b", "", regionLabel(h, 2)); b.style.left = "640px"; b.style.top = (h ? HALF_Y + 10 : 170) + "px"; b.style.setProperty("--zc", zoneColor(h, 2)); grid.append(b); }
+    return;
+  }
+  for (let z = 0; z < Z; z++) {
+    if (z) { const i = el("i"); i.style.left = z * 1280 / Z + "px"; grid.append(i); }
+    const label = el("b", "", regionLabel(z, Z)); label.style.left = (z + 0.5) * 1280 / Z + "px"; label.style.setProperty("--zc", zoneColor(z, Z)); grid.append(label);
+  }
+}
+// Shown for a bar: when the line takes over, and when it turns steep or flat again.
+function flashGrid() { const g = $("#zonegrid"); g.className = "on"; clearTimeout(g._t); g._t = setTimeout(() => { g.className = ""; }, P.song.bar * P.B.spb * 1000); }
 
 /* ── Autoplay (test mode) ──────────────────────────────────────────────── */
 // The game plays itself, every note Perfect, through the real press() and release() (so the key glows, bursts,
@@ -4487,7 +4909,7 @@ function finish(reachedEnd) {
 function showResult({ song, diff, s, rank, won, why }) {
   showScreen("result");
   // Sssssssnakes opens on a clear with a serpent buddy, or a finished song whose score or combo hisses (555, 777).
-  if (!P.watched && !P.test && !song.lesson && !save.hidden.snakes) {
+  if (!P.watched && !P.test && !P.practice && !(P.given && P.given.editor) && !song.lesson && !song.advanced && !save.hidden.snakes) {
     const h = hub(), b = h && h.buddy;
     if ((won && b && SERPENTS.includes(Number(b.species))) || (P.reachedEnd && (hisses(s) || hisses(P.maxCombo) || hisses(P.combo)))) openHidden("snakes");
   }
@@ -4495,8 +4917,14 @@ function showResult({ song, diff, s, rank, won, why }) {
   $("#r-title").textContent = $("#r-title").title = song.title + " · " + DIFF_NAME[diff];
   $("#r-sub").textContent = P.test ? "Test mode: no tokens, no board" : "";
   const fc = P.counts.Miss === 0, ap = fc && P.counts.Great === 0 && P.counts.Good === 0;
-  $("#r-rank").textContent = P.watched ? "Autoplay" : won ? rank : "—";
-  $("#r-badge").textContent = P.watched ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
+  // Fainted: practise the section it happened in.
+  $("#r-prac").hidden = !(P.battle && P.battle.youHp <= 0) || !!P.practice || P.watched || !!song.advanced || !!(P.given && P.given.editor);
+  pracAt = { song, diff, beat: P.faintBeat || 0 };
+  $("#r-auto").hidden = !P.watched && !P.practice; $("#r-auto").textContent = P.practice ? "Practice" : "Autoplay";
+  $("#r-rank").textContent = P.watched || P.practice ? "—" : won ? rank : "—";
+  feedbackRow(P.watched || P.practice || (P.given && P.given.editor) ? null
+    : { song: song.id, diff, level: Number(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
+  $("#r-badge").textContent = P.watched || P.practice ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
   $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
@@ -4517,10 +4945,20 @@ function showResult({ song, diff, s, rank, won, why }) {
   }
   if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
   $("#r-pay").textContent = ""; $("#r-note").textContent = !won || P.watched ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
-  $("#r-ps").hidden = !(won && song.ps) || P.watched; $("#r-ps").textContent = song.ps || "";
+  $("#r-ps").hidden = !(won && song.ps) || P.watched || !!P.practice; $("#r-ps").textContent = song.id === "sssssssnakes" ? "S" + "s".repeat(2 + 2 * Math.max(0, rankIndex(rank))) + "..." : song.ps || "";
+  // Practice: nothing saved, paid, posted or unlocked.
+  if (P.practice) { $("#r-note").textContent = ""; $("#r-pay").textContent = "Practice: no score, no tokens, nothing saved."; return; }
   // Autoplay: nothing saved, paid, posted or unlocked.
   if (P.watched) { $("#r-pay").textContent = "Autoplay: no tokens, no saves, no board."; return; }
   if (!won) return;
+  // Meloetta's Advanced Lessons: nothing saved; its bonus once.
+  if (song.advanced) {
+    opts.adv = 1; keepOpts();
+    if (P.test || !G || !G.lesson) { $("#r-pay").textContent = "Lessons done."; return; }
+    try { const r = G.lesson({ table: { lesson2: PAY.lesson2, unit: UNIT }, advanced: true }); $("#r-pay").textContent = r && r.paid > 0 ? "+" + fmt(r.paid) + " tokens for the Advanced Lessons." : "Lessons done."; }
+    catch (error) { console.log("Relic Song: no lesson payout.", error && error.message); }
+    return;
+  }
   // Save the best; a boss win is the gym's badge and its verse.
   const better = !old || s > old.score;
   const rankUp = !old || rankIndex(rank) > rankIndex(old.rank);
@@ -4667,7 +5105,7 @@ function tipsFor(song, B, notes, lead) {
   const keys = keysFor(B.lanes), line = notes.filter(n => n.mode === "line" && B.lines);
   const first = test => { const n = line.find(test); return n ? n.t - 2.5 : null; };
   if (B.lanes === 6) tip("six", -lead + 0.5, "6 lanes: " + keyName(keys[0]) + " and " + keyName(keys[5]) + " join in");
-  tip("lines", first(n => n.line > 0), "More lines: notes fly at each one");
+  tip("lines", first(n => n.line > 0), (ZONES[B.diff] || 1) > 1 ? "More lines: each one is a hand's, by its colour" : "More lines: notes fly at each one");
   // From below: the note travels up the screen to its line (its side, and the line turned past 90 degrees).
   tip("below", first(n => n.side * Math.cos(lineAt(B.lines[n.line], n.rel, n.line).rot * Math.PI / 180) < -0.5), "Notes from below now");
   let speed = null;
@@ -4675,15 +5113,89 @@ function tipsFor(song, B, notes, lead) {
     if (i && Math.abs(q.v - fl[i - 1].v) > 0.05 && line.some(n => n.line === k && n.rel >= q.at - 1e-6)) speed = speed == null ? q.at : Math.min(speed, q.at);
   }));
   tip("speed", speed == null ? null : (B.verseAt + speed) * B.spb - 1.5, "Speed change: the notes slow down or rush in");
+  const hold = notes.find(n => n.kind === "hold");
+  tip("hold", hold ? hold.t - 2.5 : null, "Hold: keep the key down until its tail passes");
+  if ((ZONES[B.diff] || 1) > 1) tip("steep", first(n => steepAt(lineAt(B.lines[n.line], n.rel, n.line).rot)), "Steep line: top half left hand, bottom half right hand");
+
   out.sort((a, b) => a.at - b.at);
   for (let i = 1; i < out.length; i++) out[i].at = Math.max(out[i].at, out[i - 1].at + 2.2);
   return out;
 }
+// A tip shows for a few seconds; a click puts it away sooner. Each is seen once (opts.tips).
+$("#tip").onclick = () => { $("#tip").className = ""; };
 function showTip(text) {
   const d = $("#tip");
   d.textContent = text; d.className = "on";
   clearTimeout(d._t); d._t = setTimeout(() => { d.className = ""; }, 2000);
 }
+
+/* ── Practice ──────────────────────────────────────────────────────────── */
+// Any open song and difficulty, from a section, looped or not, at 0.5x to 1x. Nothing is scored, paid or saved,
+// and nobody faints. A song's sections are its form's parts (I, H, A, B, C, O) in the order that difficulty plays them.
+function sectionsOf(song, diff) {
+  const whole = [{ name: "Start", from: 0, to: null }];
+  if (!song.form || !song.parts) return whole;
+  const out = [];
+  let at = 0;
+  for (const t of formFor(song, diff).tokens) {
+    if (t === "relic") continue;
+    const p = t === "flip" ? null : partOf(song, tokenOf(t).name), len = t === "flip" ? song.bar : p ? p.lead.split("|").length * song.bar : 0;
+    if (p) out.push({ name: tokenOf(t).name, from: at, to: at + len });
+    else if (out.length) out[out.length - 1].to += len;   // a flip bar belongs to the part before it
+    at += len;
+  }
+  return out.length ? out : whole;
+}
+const PR = { song: null, diff: null, secs: [], sec: 0, loop: 0, speed: 1 };
+function practiceCard(song, diff) {
+  PR.song = song; PR.diff = diff; PR.secs = sectionsOf(song, diff);
+  if (PR.sec >= PR.secs.length) PR.sec = 0;
+  drawPractice(); $("#practice").hidden = false;
+}
+function drawPractice() {
+  $("#pr-title").textContent = "Practice · " + PR.song.title + " · " + DIFF_NAME[PR.diff];
+  const box = $("#pr-from");
+  box.replaceChildren(...PR.secs.map((x, i) => { const b = el("button", "", x.name); b.type = "button"; b.dataset.v = String(i); b.title = "Bar " + (Math.floor(x.from / PR.song.bar) + 1); return b; }));
+  seg(box, PR.sec, v => { PR.sec = Number(v); }, drawPractice);
+  seg($("#pr-loop"), PR.loop, v => { PR.loop = Number(v); }, drawPractice);
+  seg($("#pr-speed"), PR.speed, v => { PR.speed = Number(v); }, drawPractice);
+}
+$("#pr-cancel").onclick = () => { $("#practice").hidden = true; };
+// From the results after a faint: Practice, at the section it happened in.
+let pracAt = null;
+$("#r-prac").onclick = () => {
+  if (!pracAt) return;
+  const secs = sectionsOf(pracAt.song, pracAt.diff);
+  PR.sec = Math.max(0, secs.reduce((k, x, i) => x.from <= pracAt.beat + 1e-6 ? i : k, 0));
+  practiceCard(pracAt.song, pracAt.diff);
+};
+$("#pr-go").onclick = () => {
+  $("#practice").hidden = true;
+  const x = PR.secs[PR.sec] || PR.secs[0];
+  start(PR.song, PR.diff, { from: x.from, practice: { name: x.name, from: x.from, to: x.to, loop: !!PR.loop, speed: PR.speed } });
+};
+
+/* ── How hard did that feel? (after a run) ─────────────────────────────── */
+// One answer a run, sent through the hub to relic_song_feedback. No hub, or no table yet: a console line, nothing more.
+let fbRun = null, fbRating = null;
+function feedbackRow(row) {
+  fbRun = row; fbRating = null;
+  $("#r-fb").hidden = !row; $("#r-fb-note").value = ""; $("#r-fb-note").disabled = false; $("#r-fb-said").textContent = ""; $("#r-fb-send").disabled = true;
+  $("#r-fb").querySelectorAll("[data-r]").forEach(b => { b.classList.remove("on"); b.disabled = false; });
+}
+$("#r-fb").querySelectorAll("[data-r]").forEach(b => {
+  b.onclick = () => { fbRating = b.dataset.r; $("#r-fb").querySelectorAll("[data-r]").forEach(x => x.classList.toggle("on", x === b)); $("#r-fb-send").disabled = !fbRun; };
+});
+$("#r-fb-send").onclick = async () => {
+  if (!fbRun || !fbRating) return;
+  const row = { ...fbRun, rating: fbRating, note: $("#r-fb-note").value };
+  fbRun = null;
+  $("#r-fb-send").disabled = $("#r-fb-note").disabled = true;
+  $("#r-fb").querySelectorAll("[data-r]").forEach(b => { b.disabled = true; });
+  $("#r-fb-said").textContent = "Thanks.";
+  if (!G || typeof G.feedback !== "function") { console.log("Relic Song feedback not saved: no arcade hub"); return; }
+  try { await G.feedback(row); } catch (err) { console.log("Relic Song feedback not saved:", err); }
+};
 
 /* ── The chart editor (test mode) ──────────────────────────────────────── */
 // A song and difficulty's chart as notes ({ b, lane, len, kind }) on a timeline: the highway's lanes (on
@@ -4957,6 +5469,11 @@ addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (cal) { e.preventDefault(); if (e.key === "Escape") endCal(); else if (!e.repeat) calTap(); return; }
   if (!$("#first").hidden) return;
+  if (e.target && e.target.id === "r-fb-note") return;
+  if (!$("#practice").hidden) {
+    if (e.key === "Escape") { e.preventDefault(); $("#pr-cancel").click(); } else if (e.key === "Enter") { e.preventDefault(); $("#pr-go").click(); }
+    return;
+  }
   if (!$("#kbd").hidden) { e.preventDefault(); if (e.key === "Escape") $("#k-close").click(); else { kbdHeld.add(e.code); drawKbd(); } return; }
   if (!$("#remaster").hidden) { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") { e.preventDefault(); $("#rm-ok").click(); } return; }
   if (!$("#sound").hidden) { if (e.key === "Escape") { e.preventDefault(); $("#st-close").click(); } return; }
@@ -5020,7 +5537,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf,
+  opts, GYMS, get save() { return save; }, loadSave, hiddenOpen, open, REGIONS_TOTAL, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW, windowsOf, rawRate, ADVANCED, LEVEL_ANCHORS, HURT,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,

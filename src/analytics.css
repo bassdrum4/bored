@@ -81,7 +81,7 @@
 .analytics-stack-second{background:#bd694b;height:100%;flex:none}
 #engagement-games-chart,#engagement-visitors-chart,#engagement-together-chart,
 #history-games-chart,#history-sources-chart,#history-ui-chart,#history-cohorts-chart,
-#players-chart,#sessions-errors-chart,#daily-chart,#sources-chart,#actions-chart,
+#sessions-errors-chart,#daily-chart,#sources-chart,#actions-chart,
 #discovery-chart{margin:16px 0 22px;max-width:940px}
 #history-ui-chart .analytics-bar-row,#engagement-together-chart .analytics-bar-row{grid-template-columns:minmax(150px,245px) 1fr 80px}
 @media(max-width:650px){#history-ui-chart .analytics-bar-row,#engagement-together-chart .analytics-bar-row{grid-template-columns:minmax(100px,130px) 1fr 55px}}

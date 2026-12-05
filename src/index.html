@@ -13,7 +13,6 @@
 <link rel="stylesheet" href="./styles.css?bored-build=20261202-homepage-sort">
 <link rel="stylesheet" href="./hub/paper-layout.css">
 <link rel="stylesheet" href="./hub/game-finder.css">
-<link rel="stylesheet" href="./hub/presence.css">
 <link rel="stylesheet" href="./hub/chat.css?v=6">
 <link rel="stylesheet" href="./hub/quiet-home.css?v=home-shelves-2">
 <link rel="stylesheet" href="./hub/buddy-picture.css">
@@ -79,15 +78,6 @@ try {
     </nav>
     <div class="header-tools">
       <button id="bored-chat-toggle" class="bored-chat-toggle" type="button" aria-expanded="false" aria-controls="bored-chat" hidden>Chat</button>
-      <details id="online-presence" class="online-presence" hidden>
-        <summary id="online-summary" aria-controls="online-panel">Online</summary>
-        <div id="online-panel" class="online-panel">
-          <strong>Online now</strong>
-          <p id="online-status" role="status">Connecting…</p>
-          <ul id="online-names" aria-label="Online players"></ul>
-          <p class="online-note" id="presence-privacy-note">Other players can see when you’re online. Turn it off in <a id="presence-settings-link" href="#settings">Settings</a>.</p>
-        </div>
-      </details>
       <button id="announcement-toggle" class="header-icon" type="button" aria-label="Announcements" title="Announcements" aria-haspopup="dialog" aria-controls="announcement-dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/></svg><span id="announcement-count" class="badge" hidden></span></button>
       <details id="profile-menu">
         <summary><span id="account-buddy" hidden></span><span id="profile-label">Account</span><span class="invite-dot" aria-hidden="true" hidden></span></summary>
@@ -227,8 +217,6 @@ try {
           </div></div>
           <div class="settings-row"><div><label for="setting-reduced-motion">Reduce animations</label></div>
             <input id="setting-reduced-motion" class="settings-checkbox" type="checkbox"></div>
-          <div class="settings-row"><div><label for="presence-enabled">Show when I'm online</label><p>Other players can see your name when you’re online. Guests are anonymous. This setting saves to your account or browser.</p><p id="presence-setting-status" role="status">Loading online status…</p></div>
-            <input id="presence-enabled" class="settings-checkbox" type="checkbox" disabled></div>
           <div class="settings-row"><div><label for="analytics-enabled">Share gameplay analytics</label><p>Which games get played, and for how long.</p></div>
             <input id="analytics-enabled" class="settings-checkbox" type="checkbox" checked></div>
         </section>
@@ -292,7 +280,7 @@ try {
     <p id="auth-blurb">Sign in to save your scores.</p>
     <label id="auth-email-row">Email<input id="auth-email" type="email" autocomplete="email" required></label>
     <label id="auth-pass-row">Password<input id="auth-password" type="password" autocomplete="current-password" minlength="6" required></label>
-    <label id="auth-name-row" hidden>Display name<input id="auth-name" type="text" autocomplete="nickname" maxlength="20" required aria-describedby="auth-name-note"><small id="auth-name-note">You can’t change your name later.</small></label>
+    <label id="auth-name-row" hidden>Display name<input id="auth-name" type="text" autocomplete="nickname" maxlength="20" required aria-describedby="auth-name-note"><small id="auth-name-note">A moderator can ask you to change it later.</small></label>
     <label id="auth-invite-row" hidden>Invite code (optional)<input id="auth-invite" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="123"></label>
     <p id="auth-message" role="status" aria-live="polite"></p>
     <div class="dialog-actions">
@@ -300,6 +288,16 @@ try {
       <button id="auth-toggle" type="button">Create an account</button>
       <button id="auth-cancel" type="button">Cancel</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="name-change-dialog" aria-labelledby="name-change-title" aria-describedby="name-change-copy">
+  <form id="name-change-form" novalidate>
+    <h2 id="name-change-title">A new name, please</h2>
+    <p id="name-change-copy">Sorry, but your username isn't quite school appropriate... This is a school site, you know. Change it to something better, or a more obscure reference :)</p>
+    <label>New display name<input id="name-change-input" type="text" autocomplete="nickname" maxlength="16" required aria-describedby="name-change-note"><small id="name-change-note">1–16 characters: letters, numbers or emoji, no spaces.</small></label>
+    <p id="name-change-message" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button id="name-change-submit" type="submit">Save new name</button></div>
   </form>
 </dialog>
 
@@ -429,7 +427,6 @@ try {
   <div id="bored-chat-reply" hidden></div>
   <form id="bored-chat-form"><input id="bored-chat-input" maxlength="300" aria-label="Message" placeholder="Say something…" autocomplete="off" disabled><button id="bored-chat-send" type="submit" disabled>Send</button></form>
 </aside>
-<script type="module" src="./hub/presence-render.js?v=10"></script>
 <script type="module" src="./hub/chat.js?v=10"></script>
 <script type="module" src="./main.js?bored-build=20261202-shelves-2"></script>
 </body>

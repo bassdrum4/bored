@@ -129,6 +129,9 @@ test('secrets: Relic Song\'s Sssssssnakes and It\'s started. Go. use the new unl
   // New saves (hiddenV set): the finale and Year 1 alone open nothing.
   assert.equal(snakes(base({ relicBadges: { 4: 1 }, relicHidden: {}, relicLegacy: false })), false);
   assert.equal(snakes(base({ relicHidden: { snakes: 1700000000000 } })), 1700000000000);
+  assert.equal(snakes(base({ idleSnakes: true })), true);
+  assert.equal(snakes(base({ relicSnakesKept: 1 })), true);
+  assert.equal(snakes(base({ relicSnakesKept: 0, relicLegacy: true, relicBadges: { 4: 1 } })), false);
   assert.equal(started(base({ cleared: { 1: true }, relicHidden: {}, relicLegacy: false })), false);
   assert.equal(started(base({ cleared: { 1: true }, idleAch: { st_three: 1700000000000 } })), 1700000000000);
   assert.equal(started(base({ idleAch: { st_three: 1 } })), false, 'the letter needs Year 1 cleared');

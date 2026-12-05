@@ -76,6 +76,7 @@ function readIdle(today, entries) {
     title: cleared[3] ? story.title || 'Field Researcher' : null,
     hat: !!(story && story.hatOwned),
     ach: object(storySave && storySave.ach),
+    snakes: !!(story && (object(story.ch)["y3-hof"] || object(story.ch)["y2-crown"])),
     red: !!(story && (story.epilogue || cleared[1] || cleared[2] || cleared[3])),
     anyShiny: saves.some(s => Object.values(s.box).some(b => b && b.shiny) || keys(s.lifeShiny).length > 0),
     tower: Math.max(0, ...saves.map(s => Number(object(s.tower).best) || 0)),
@@ -112,6 +113,7 @@ function readRelic() {
   const opts = object(readStored('bored.relic-song.opts.v1', null));
   return { present: !!ok, badges, rank: rank >= 0 ? RANKS[rank] : null, allBadges: ok ? object(save.badges) : {},
     hidden: ok ? object(save.hidden) : {}, legacy: !!ok && save.hiddenV !== 1,
+    snakesKept: ok ? save.snakesKept : null,
     skin: typeof opts.skin === 'string' ? opts.skin : null };
 }
 
@@ -128,6 +130,7 @@ function secretContext({ idle, doku, relic, penguin, entries, games }) {
   }
   return {
     cleared: idle.cleared, idleAch: idle.ach, idleRed: idle.red, idleShiny: idle.anyShiny, idleTower: idle.tower,
+    idleSnakes: idle.snakes, relicSnakesKept: relic.snakesKept,
     relicBadges: relic.allBadges, relicHidden: relic.hidden, relicLegacy: relic.legacy, penguin, tenPull,
     originWin: hard.length ? (hard[0].at * 1000 || true) : false,
     dokuSolved: doku.firstDoku ? Date.parse(doku.firstDoku + 'T12:00:00Z') : false,
@@ -952,6 +955,8 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
     const hash = '#poke' + (tab === 'home' ? '' : '/' + tab);
     if (location.hash !== hash && (location.hash === '' || location.hash.startsWith('#poke'))) history.replaceState(null, '', location.pathname + location.search + hash);
     render();
+    // Only a real tab change slides the underline and fades the panel in; repaints from the wallet stay still.
+    if (changed) { root.querySelector('.pc-panel')?.classList.add('pc-enter'); root.querySelector('.pc-tabs')?.classList.add('pc-moved'); }
     if (focus) root.querySelector(focus)?.scrollIntoView({ block: 'start' });
     else if (changed) root.querySelector('.pc-tabs')?.scrollIntoView({ block: 'nearest' });
   }
