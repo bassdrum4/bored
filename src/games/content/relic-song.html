@@ -205,10 +205,13 @@
   /* Judgment lines. Each is a point the script places and turns; its bar runs
      edge to edge, and its notes ride inside it, travelling straight at it. */
   .jl { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform, opacity; z-index: 3 }
-  .jl .bar { position: absolute; left: -1600px; width: 3200px; top: -1px; height: 2px; background: #fff;
+  .jl .bar { position: absolute; left: -1600px; width: 3200px; top: -1px; height: 2px; background: var(--lc, #fff);
              box-shadow: 0 0 6px rgba(255, 255, 255, .9), 0 0 18px rgba(255, 255, 255, .35) }
   .jl.zap .bar { box-shadow: 0 0 10px #fff, 0 0 30px var(--gold) }
   .jl.off { display: none }
+  /* The zones along the line: a faint band in each zone's colour (a hand's line, all its own colour). */
+  .jl .tint { position: absolute; top: -8px; height: 16px; opacity: .16; pointer-events: none }
+  #zonegrid i.row { top: 436px; bottom: auto; left: 0; right: 0; width: auto; height: 1px }
   /* Big hits: a soft white wash, or the lines jolting a few px. Reduce motion turns both off. */
   #hitflash { position: absolute; inset: 0; background: #fff; z-index: 7; pointer-events: none; opacity: 0 }
   #hitflash.flash { animation: hflash .22s ease-out }
@@ -670,7 +673,7 @@ const DIFF_NAME = { ez: "EZ", hd: "HD", in: "IN", at: "AT" };
 //   layer   how busy the band plays: 0 the song as written, 1 (IN) eighth ticks and a busier bass, 2 (AT)
 //           sixteenth ticks and extra kicks and snares too. Every note also gets a sound of its own.
 const CHART_DIFFS = {
-  ez: { lanes: 4, holdMin: 4, step: 0.25, jack: 0.4, chord: 2, fill: 1, chords: 0.3, fillChords: 0, burst: false, layer: 0 },
+  ez: { lanes: 4, holdMin: 4, step: 0.25, lineStep: 0.17, jack: 0.4, chord: 2, fill: 1, chords: 0.3, fillChords: 0, burst: false, layer: 0 },
   hd: { lanes: 4, holdMin: 3, step: 0.105, jack: 0.22, chord: 2, fill: 1, chords: 0.6, fillChords: 1, burst: true, six: true, layer: 0 },
   in: { lanes: 6, holdMin: 3, step: 0.1, jack: 0.18, chord: 3, fill: 1, chords: 1, fillChords: 0.5, burst: true, six: true, layer: 1 },
   at: { lanes: 6, holdMin: 2, step: 0.075, jack: 0.15, chord: 4, fill: 1, chords: 1.4, fillChords: 0.5, burst: true, six: true, layer: 2 }
@@ -2633,7 +2636,7 @@ function build(song, diff = "hd") {
     let down = 1, mine = 1;
     for (const o of around(b, len)) {
       const same = Math.abs(o.b - b) < E;
-      if (!same && Math.abs(o.b - b) < step - E) return false;
+      if (!same && Math.abs(o.b - b) < (D.lineStep && modeAt(b) === "line" ? D.lineStep / spb : step) - E) return false;
       if (o.lane === lane && (same || (o.b < b ? o.b + o.len + jack > b + E : b + len + jack > o.b + E))) return false;
       if (same || (o.len && o.b < b && o.b + o.len > b - E)) { down++; if (hand(o.lane) === hand(lane)) mine++; }
     }
@@ -2654,10 +2657,23 @@ function build(song, diff = "hd") {
     const roles = rolesOf(song, diff), breaks = segments.filter(g => g.kind), leads = ev.filter(e => e.role === "lead");
     const busy = leads.length / Math.max(1, beat * spb) > (song.ezBusy || 2.2);
     const pick = [], span = {};
+    // How much of EZ's line percussion it takes: what its melody leaves short of the highway's rate.
+    let ezTop = 0;
+    if (diff === "ez") {
+      const rate = list => list.length > 1 ? list.length / Math.max(1, list[list.length - 1] - list[0]) : 0, out = e => breaks.some(g => e.b >= g.from - E && e.b < g.to - E);
+      const of = (m, f) => ev.filter(e => !out(e) && modeAt(e.b) === m && f(e)).map(e => e.b).sort((a, b) => a - b);
+      const lead = e => e.role === "lead" && roles.includes("lead"), perc = e => e.kind === "drum" && ["kick", "snare"].includes(drumRole(e.hit)) && !roles.includes(drumRole(e.hit));
+      const own = e => lead(e) || (e.kind === "drum" && roles.includes(drumRole(e.hit) || ""));
+      const hw = rate(of("highway", own)), ln = rate(of("line", own)), drums = rate(of("line", perc));
+      ezTop = drums > 0 ? Math.max(0, Math.min(1, (hw * 1.05 - ln) / drums)) : 0;
+    }
     for (const e of ev) {
       const role = e.kind === "drum" ? drumRole(e.hit) : e.role;
-      if (!role || !roles.includes(role) || breaks.some(g => e.b >= g.from - E && e.b < g.to - E)) continue;
-      if (diff === "ez" && busy && role === "lead" && Math.abs(e.b - Math.round(e.b)) > E && e.dur < 1) continue;
+      // EZ's line also takes some of the kick and snare, as many as bring it up to the highway's notes a second.
+      const ezLine = diff === "ez" && (role === "kick" || role === "snare") && modeAt(e.b) === "line" && roll(e.b, 7) < ezTop;
+      if (!role || !(roles.includes(role) || ezLine) || breaks.some(g => e.b >= g.from - E && e.b < g.to - E)) continue;
+      // (The line keeps them: any key hits a line note on EZ, so its melody is charted fuller to match the highway.)
+      if (diff === "ez" && busy && role === "lead" && modeAt(e.b) !== "line" && Math.abs(e.b - Math.round(e.b)) > E && e.dur < 1) continue;
       pick.push({ e, role });
       if (e.midi != null) span[role] = [Math.min(e.midi, (span[role] || [e.midi])[0]), Math.max(e.midi, (span[role] || [0, e.midi])[1])];
     }
@@ -2796,11 +2812,13 @@ function choreograph(B, script) {
   // Each moment in a span, in order: notes by lane, or one moment to each line in turn.
   const walk = (g, test, use) => { let count = -1, last = null; for (const n of ns) if (n.mode === "line" && inSpan(g, n.rel) && test(n)) { if (last == null || n.b - last > 1e-6) { count++; last = n.b; } use(n, count); } };
   if (script) {
+    fewSpins(script); onBeat(script, accentsOf(B));
     for (const g of script.filter(g => g.kind === "notes"))
       walk(g, () => true, (n, c) => { n.line = g.lines[g.by === "turn" ? c % g.lines.length : Math.min(g.lines.length - 1, Math.floor(n.lane * g.lines.length / L))]; });
     for (const g of script.filter(g => g.kind === "sides"))
       walk(g, n => g.line == null || n.line === g.line, (n, c) => { n.side = (g.by === "turn" ? c % 2 : n.lane >= L / 2) ? -1 : 1; });
     B.softened = fair(script, [0, 1, 2, 3].map(k => ns.filter(n => n.rel >= 0 && n.line === k).map(n => n.rel)));
+    onBeat(script, null, true);
     B.lines = lines(script); B.floors = floorsOf(script);
     for (const n of ns) if (n.rel >= 0) n.w = lineAt(B.lines[n.line], n.rel, n.line).w;
   }
@@ -2818,6 +2836,46 @@ function choreograph(B, script) {
       for (const [b, c] of at) if (g.on === "hits" || c > 1) B.fx.push({ b, kind: g.kind });
     }
     B.fx.sort((a, b) => a.b - b.b);
+  }
+}
+
+/* ── The line on the beat ─────────────────────────────────────────────── */
+// Every move starts and lands on a whole beat (a teleport jumps on one, a snap starts on one), and a big one (a spin,
+// flip, teleport or snap) lands on an accent (a kick, a snare or a melody note) when one is the beat before. Run again
+// after fair(), with lengths rounded up (fair only ever slows a move down).
+const BEAT_MOVES = new Set(["fly", "spin", "flip", "fade", "width", "tide", "drift", "slither", "snap", "teleport"]);
+const BIG_MOVES = new Set(["spin", "flip", "teleport", "snap"]);
+const landOf = g => g.kind === "teleport" ? g.at + (g.len || 0.5) / 2 : g.kind === "snap" || !(g.len >= 0.25) ? g.at : g.at + g.len;
+// The beats (from the break) a kick, a snare or a melody note starts on.
+const accentsOf = B => new Set(B.ev.filter(e => e.kind === "drum" ? "kKsbz".includes(e.hit) : e.role === "lead").map(e => e.b - B.verseAt)
+  .filter(r => r >= 0 && Math.abs(r - Math.round(r)) < 1e-6).map(Math.round));
+function onBeat(script, accents, up) {
+  for (const g of script) {
+    if (!BEAT_MOVES.has(g.kind) || g.at < 0) continue;
+    const len = g.len || 0;
+    // Never later than it was (the notes after a move keep their time to read it): a move snaps back to the beat,
+    // and one shorter than a beat starts a beat before its landing.
+    if (g.kind === "teleport") { const h = (len || 0.5) / 2; g.at = Math.floor(g.at + h + 1e-6) - h; }
+    else if (g.kind === "snap" || len < 0.25) { g.at = Math.floor(g.at + 1e-6); if (up && g.kind === "snap" && len > 0) g.len = Math.max(len, 0.17); }
+    else {
+      const z0 = up ? Math.ceil(g.at + len - 1e-6) : Math.floor(g.at + len + 1e-6), a = Math.min(Math.floor(g.at + 1e-6), z0 - 1), z = Math.max(a + 1, z0);
+      if (g.kind === "spin") g.perBeat = g.perBeat * len / (z - a);
+      g.at = a; g.len = z - a;
+    }
+    if (accents && BIG_MOVES.has(g.kind) && !accents.has(landOf(g))) { if (accents.has(landOf(g) - 1) && g.at >= 1) g.at -= 1; }
+  }
+}
+// At most one big spin (half a turn or more) a song: the biggest (the latest of equals), its climax. Every other keeps
+// only what it adds to where the line ends up (past whole turns): a half turn is a flip, nothing at all a small tilt.
+function fewSpins(script) {
+  const turn = g => g.perBeat * (g.len || 0), big = script.filter(g => g.kind === "spin" && Math.abs(turn(g)) >= 180 - 1e-6);
+  const keep = big.reduce((a, g) => !a || Math.abs(turn(g)) > Math.abs(turn(a)) + 1e-6 || (Math.abs(turn(g)) > Math.abs(turn(a)) - 1e-6 && g.at >= a.at) ? g : a, null);
+  for (const g of big) {
+    if (g === keep) continue;
+    const t = turn(g), rest = t - 360 * Math.round(t / 360);
+    if (Math.abs(Math.abs(rest) - 180) < 1e-6) { g.kind = "flip"; g.dir = Math.sign(t); delete g.perBeat; }
+    else if (Math.abs(rest) < 1e-6) { Object.assign(g, { kind: "tide", amp: 6, tilt: 10 * Math.sign(t), period: g.len }); delete g.perBeat; }
+    else g.perBeat = rest / g.len;
   }
 }
 
@@ -2840,11 +2898,24 @@ const zoneColor = (z, Z) => ZONE_COLORS[Z === 2 ? z * 2 : z];
 // A chart keeps notes ZONE_MARGIN of a zone's width from its borders. Near a border a note is lenient: within
 // LENIENT of it (the middle border, left hand | right hand, MIDDLE) the neighbouring zone's keys count too.
 const ZONE_MARGIN = 0.08, LENIENT = 0.15, MIDDLE = 0.2;
+// Lines that each own a hand: [zone, its other zone]. Two lines left | right, three left | middle | right, four one zone each.
+const OWN = { 2: { 2: [[0], [1]], 3: [[0], [0, 1], [1]], 4: [[0], [0], [1], [1]] }, 4: { 2: [[0, 1], [2, 3]], 3: [[0], [1, 2], [3]], 4: [[0], [1], [2], [3]] } };
+const MID_COLOR = "#e6dcae";
+// How long a note is on screen at its real place before its hit, at the least: 0.6 s or a beat, whichever is longer.
+const SHOW = spb => Math.max(0.6, spb);
 // Where a hit point is: its zone and how far across it (f, 0-1), or null off the play area or too near a border.
+// A steep line (over 45 degrees) has two zones on HD and up, whatever the difficulty's count: its top half the left
+// hand's, its bottom half the right hand's (on IN and AT a note there takes either of that hand's two zones).
+const STEEP = Math.SQRT1_2, HALF_Y = 436;
+const steepAt = rot => Math.abs(Math.sin(rot * Math.PI / 180)) > STEEP;
 function zoneAt(x, y, rot, Z) {
   if (x < 40 || x > 1240 || y < 180 || y > 700) return null;
-  const rows = Z === 4 && Math.abs(Math.sin(rot * Math.PI / 180)) > 0.866, size = rows ? 552 / 4 : 1280 / Z;
-  const v = rows ? (y - 160) / size : x / size, k = Math.floor(v), f = v - k;
+  if (Z >= 2 && steepAt(rot)) {
+    const v = (y - 160) / (HALF_Y - 160), r = Math.floor(v), f = v - r;
+    if (r < 0 || r > 1 || (r > 0 && f < ZONE_MARGIN) || (r < 1 && f > 1 - ZONE_MARGIN)) return null;
+    return { k: Z === 4 ? 2 * r : r, f, rows: true };
+  }
+  const size = 1280 / Z, v = x / size, k = Math.floor(v), f = v - k;
   if (k < 0 || k >= Z || (k > 0 && f < ZONE_MARGIN) || (k < Z - 1 && f > 1 - ZONE_MARGIN)) return null;
   return { k, f };
 }
@@ -2932,8 +3003,9 @@ function zones(B) {
     return SPOTS.slice().sort((a, b) => Math.abs(a - first) - Math.abs(b - first)); };
   // Along the line to a spot in zone z (f: how far across its column, or down its row on a steep line), within the bar.
   const along = (s, z, f) => {
-    const th = s.rot * Math.PI / 180, rows = Z === 4 && Math.abs(Math.sin(th)) > 0.866;
-    let lx = rows ? (160 + (z + f) * 138 - s.y) / Math.sin(th) : ((z + f) * 1280 / Z - s.x) / Math.cos(th);
+    const th = s.rot * Math.PI / 180, rows = steepAt(s.rot);
+    if (rows && Z === 4 && z % 2) return null;
+    let lx = rows ? (160 + ((Z === 4 ? z / 2 : z) + f) * (HALF_Y - 160) - s.y) / Math.sin(th) : ((z + f) * 1280 / Z - s.x) / Math.cos(th);
     if (!Number.isFinite(lx)) return null;
     const most = Math.min(520, (s.l || 3200) / 2 - 24);
     return Math.max(-most, Math.min(most, lx));
@@ -2941,7 +3013,7 @@ function zones(B) {
   // On screen all the way in (the readability rule's box), at 1.0x.
   const inView = (n, lx, side = n.side) => {
     const fl = B.floors[n.line];
-    for (let dt = 0.04; dt <= 0.6001; dt += 0.04) {
+    for (let dt = 0.04; dt <= SHOW(B.spb) + 1e-4; dt += 0.04) {
       const r = n.rel - dt / B.spb, s = lineAt(B.lines[n.line], r, n.line), th = s.rot * Math.PI / 180;
       const ly = -side * (floorAt(fl, n.rel) - floorAt(fl, r)) * B.spb * 520, x = s.x + lx * Math.cos(th) - ly * Math.sin(th), y = s.y + lx * Math.sin(th) + ly * Math.cos(th);
       if (x < 14 || x > 1266 || y < 164 || y > 708) return false;
@@ -2956,7 +3028,8 @@ function zones(B) {
       if (lx == null) continue;
       const now = hitPoint(s, lx), then = hitPoint(was, lx), at = zoneAt(now.x, now.y, s.rot, Z), before = zoneAt(then.x, then.y, was.rot, Z);
       if (!at || at.k !== z || !before || before.k !== z || !inView(n, lx)) continue;
-      yield { zone: z, lx, zf: at.f, alt: lenientZone(z, at.f, Z) };
+      yield at.rows ? { zone: z, lx, zf: at.f, alt: Z === 4 ? z + 1 : lenientZone(z, at.f, 2), hand: Z === 4, lc: null }
+        : { zone: z, lx, zf: at.f, alt: lenientZone(z, at.f, Z), hand: false, lc: null };
     }
   }
   // With no zones (EZ): its own place, else a step along the line (a jack's first step aside), on screen all the way in.
@@ -2964,9 +3037,21 @@ function zones(B) {
     const o = jacked(n, 0), want = o && Math.abs(o.lx - home) < 12 ? (home > 0 ? -30 : 30) : 0;
     for (let k = 0; k <= 24; k++) {
       const lx = home + want + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 20;
-      if (Math.abs(lx) > 520 || (lx !== home && !inView(n, lx))) continue;
+      if (Math.abs(lx) > 520 || !inView(n, lx)) continue;
       yield { lx };
     }
+  }
+  // More than one line with notes: each line is one hand's (or the middle's), whatever its place, and keeps its colour.
+  const carry = [0, 1, 2, 3].map(k => B.chart.filter(n => n.mode === "line" && n.rel >= 0 && n.line === k).map(n => n.rel)), near2 = 2 * B.song.bar;
+  const ownerOf = n => {
+    if (Z < 2) return null;
+    const on = [0, 1, 2, 3].filter(k => carry[k].some(r => Math.abs(r - n.rel) <= near2) && lineAt(B.lines[k], n.rel, k).a >= 0.25);
+    return on.length > 1 && on.includes(n.line) ? OWN[Z][on.length][on.indexOf(n.line)] : null;
+  };
+  // Its places on its own line: its spot, or a step along it, on screen all the way in.
+  function* ownPlaces(n, z, alt, hand) {
+    const lc = alt == null || hand ? zoneColor(z, Z) : MID_COLOR;
+    for (const p of nudges(n, n.lx)) yield { lx: p.lx, zone: z, alt, zf: 0.5, hand, lc };
   }
   // The spacing rule: a note takes the first of its places that touches no note on screen with it, on its side or
   // else the other; failing that, the less important of it and what it touches is left out (filler first, never the
@@ -3020,7 +3105,19 @@ function zones(B) {
       if (n.mode !== "line" || n.rel < 0) { keep.push(n); continue; }
       const home = n.lx;
       // The zone: its lane's, or the nearest that works. A melody note that would touch another looks in the next ones too.
+      const own = ownerOf(n), pair = own && own.length > 1, hand = pair && Z === 4 && own[0] % 2 === 0;
       const seat = () => {
+        if (own) {
+          let got = "none";
+          for (const z of pair && !hand ? own : [own[0]]) {
+            if (n.kind !== "drag" && (used.has(z) || busy[z] > n.b + 1e-6)) continue;
+            const now = settle(n, ownPlaces(n, z, pair ? own.find(x => x !== z) : null, hand));
+            if (now === "none") continue;
+            got = now;
+            if (got) break;
+          }
+          return got;
+        }
         if (Z < 2) return settle(n, nudges(n, home));
         let got = "none";
         for (const z of [...Array(Z).keys()].sort((a, b) => Math.abs(a - pref(n)) - Math.abs(b - pref(n)) || a - b)) {
@@ -3037,7 +3134,7 @@ function zones(B) {
       if (got === false && n.kind === "hold" && !noteRank(n)) { n.kind = "tap"; n.len = 0; sp.forget(n); got = seat(); }
       if (got !== true) { if (got === false) B.spaced.push(n); continue; }
       keep.push(n); kept.push(n); last.set(n.line * 4 + (n.zone || 0), n);
-      again.set(n, Z < 2 ? () => nudges(n, home) : () => places(n, n.zone));
+      again.set(n, own ? () => ownPlaces(n, n.zone, n.alt, n.hand) : Z < 2 ? () => nudges(n, home) : () => places(n, n.zone));
       if (Z >= 2 && n.kind !== "drag") { used.add(n.zone); busy[n.zone] = n.b + n.len + jack; }
     }
     i = j;
@@ -3046,6 +3143,8 @@ function zones(B) {
   B.spaced.push(...keep.filter(n => n.cut));
   B.left = ns.length - B.chart.length;
   B.chart.forEach((n, k) => { n.i = k; });
+  // Each line's colour, where it is one hand's: from its notes (the page shows the nearest one's).
+  B.lineCols = [0, 1, 2, 3].map(k => B.chart.filter(n => n.line === k && n.lc).map(n => ({ rel: n.rel, c: n.lc })));
   // A chord on the line: a faint thin link from each of its notes to the next one along (on one line and side).
   const chords = new Map();
   for (const n of B.chart) if (n.mode === "line" && n.rel >= 0 && n.kind !== "drag") { const k = n.b.toFixed(3) + " " + n.line + " " + n.side; if (!chords.has(k)) chords.set(k, []); chords.get(k).push(n); }
@@ -3946,11 +4045,7 @@ function start(song, diff = pickedDiff(song), given = null) {
     for (let i = 1; i < P.tips.length; i++) P.tips[i].at = Math.max(P.tips[i].at, P.tips[i - 1].at + 2.2);
   }
   // The zone grid: borders and keys, for a bar when the line takes over (HD and up).
-  const grid = $("#zonegrid"); grid.replaceChildren(); grid.className = "";
-  if (P.zones > 1) for (let z = 0; z < P.zones; z++) {
-    if (z) { const i = el("i"); i.style.left = z * 1280 / P.zones + "px"; grid.append(i); }
-    const label = el("b", "", regionLabel(z, P.zones)); label.style.left = (z + 0.5) * 1280 / P.zones + "px"; label.style.setProperty("--zc", zoneColor(z, P.zones)); grid.append(label);
-  }
+  $("#zonegrid").className = ""; P.steep = false; P.lcI = [0, 0, 0, 0]; drawGrid(false);
   $("#beatdot").hidden = !!opts.sound;
   // Lanes: faint lines between them, a glow per lane while its key is down, and the keys under the line.
   // On six lanes the middle four keep the move names; S and L only show their key.
@@ -3972,7 +4067,7 @@ function start(song, diff = pickedDiff(song), given = null) {
   });
   // Lines: 0 is the highway's and the boss's; the script brings in up to three more.
   const box = $("#lines"); box.replaceChildren();
-  P.lines = [0, 1, 2, 3].map(k => { const d = el("div", "jl" + (k ? " off" : "")); d.append(el("div", "bar")); if (!k) d.append(el("div", "ring")); box.append(d); return d; });
+  P.lines = [0, 1, 2, 3].map(k => { const d = el("div", "jl" + (k ? " off" : "")); d.append(el("div", "bar")); d._tint = el("div", "tint"); d.append(d._tint); if (!k) d.append(el("div", "ring")); box.append(d); return d; });
   P.fx = 0;
   // Note elements, made once; each frame only moves the ones in view. Every note rides its line
   // (build() picked it) and travels straight at it, from above, or from below (side -1).
@@ -3987,8 +4082,8 @@ function start(song, diff = pickedDiff(song), given = null) {
     d.append(el("div", "head"));
     if (n.link) { const k = el("i", "link"); k.style.width = n.link + "px"; d.append(k); }
     if (n.zone != null && P.zones > 1) {
-      d.classList.add("zoned"); if (n.alt != null) d.classList.add("lenient");
-      const [a, b] = n.alt == null ? [n.zone, n.zone] : [Math.min(n.zone, n.alt), Math.max(n.zone, n.alt)];
+      d.classList.add("zoned"); if (n.alt != null && !n.hand) d.classList.add("lenient");
+      const [a, b] = n.alt == null || n.hand ? [n.zone, n.zone] : [Math.min(n.zone, n.alt), Math.max(n.zone, n.alt)];
       d.style.setProperty("--zc", zoneColor(a, P.zones)); d.style.setProperty("--zc2", zoneColor(b, P.zones)); d.append(el("i", "zone"));
     }
     d.style.display = "none";
@@ -4082,7 +4177,7 @@ function frame() {
   if (at.mode !== P.mode && !at.show) {
     P.mode = at.mode;
     $("#guides").className = $("#keys").className = P.mode === "highway" ? "" : "out";
-    if (P.mode === "line" && P.zones > 1) { const g = $("#zonegrid"); g.className = "on"; clearTimeout(g._t); g._t = setTimeout(() => { g.className = ""; }, P.song.bar * B.spb * 1000); }
+    if (P.mode === "line" && P.zones > 1) flashGrid();
   }
   // The lines: the highway's spot until the break, then the song's script. A line's alpha fades its
   // bar; its notes stay solid down to half of it (a teleport's dip never hides them).
@@ -4091,7 +4186,25 @@ function frame() {
     if (!s || s.a < 0.02) { d.classList.add("off"); continue; }
     d.classList.remove("off"); place(d, s); d.classList.toggle("zap", !!s.zap);
     const o = Math.min(1, s.a * 2); d.style.opacity = o; d.firstChild.style.opacity = s.a / o;
-    if (d._l !== s.l) { d._l = s.l; d.firstChild.style.width = s.l + "px"; d.firstChild.style.left = -s.l / 2 + "px"; }
+    // The bar only where it's on screen; its colour (a hand's line) and its zones' tint along it.
+    let c = "";
+    const cs = B.lineCols && P.mode === "line" ? B.lineCols[k] : null;
+    if (cs && cs.length) {
+      let i = P.lcI[k];
+      while (i + 1 < cs.length && cs[i + 1].rel <= rel) i++;
+      P.lcI[k] = i;
+      const hit = [cs[i], cs[i + 1]].find(x => x && Math.abs(x.rel - rel) <= 2 * P.song.bar);
+      c = hit ? hit.c : "";
+    }
+    if (d._c !== c) { d._c = c; d.style.setProperty("--lc", c || "#fff"); }
+    const [u0, u1] = clipSpan(s), tint = P.mode === "line" && P.zones > 1 ? tintOf(s, u0, u1, P.zones, c) : "";
+    const key = Math.round(u0) + ":" + Math.round(u1) + ":" + tint;
+    if (d._l !== key) {
+      d._l = key;
+      for (const e of [d.firstChild, d._tint]) { e.style.left = u0 + "px"; e.style.width = Math.max(0, u1 - u0) + "px"; }
+      d._tint.style.background = tint || "none";
+    }
+    if (!k && P.mode === "line" && P.zones > 1 && rel >= 0 && steepAt(s.rot) !== P.steep) { P.steep = !P.steep; drawGrid(P.steep); flashGrid(); }
   }
   // The first line's cue, on the line (but upright), and the one-time tips as they come due.
   if (P.cue) {
@@ -4387,6 +4500,48 @@ function cut() {
   if (ctx.state === "suspended") ctx.resume();
 }
 function retry() { const s = P && P.song, d = P && P.B.diff, g = P && P.given; stop(); if (s) start(s, d, g && g.watch ? { ...g, from: 0 } : g); }
+
+/* ── The line on screen: its visible stretch, its zones, the zone grid ─── */
+// The part of a line (along it, from its centre) that is on the stage, within its bar.
+function clipSpan(s) {
+  const th = s.rot * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+  let u0 = -s.l / 2, u1 = s.l / 2;
+  for (const [p, d, hi] of [[s.x, c, 1280], [s.y, sn, 720]]) {
+    if (Math.abs(d) < 1e-9) { if (p < 0 || p > hi) return [0, 0]; continue; }
+    const a = (0 - p) / d, b = (hi - p) / d;
+    u0 = Math.max(u0, Math.min(a, b)); u1 = Math.min(u1, Math.max(a, b));
+  }
+  return u1 > u0 ? [u0, u1] : [0, 0];
+}
+// The tint along the visible stretch: each zone's colour where the line crosses it (a steep line: the two hands'),
+// or one colour for a hand's own line.
+function tintOf(s, u0, u1, Z, own) {
+  if (u1 - u0 < 1) return "";
+  if (own) return own;
+  const th = s.rot * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th), steep = steepAt(s.rot);
+  const colAt = u => { const x = s.x + u * c, y = s.y + u * sn; return steep ? zoneColor(y < HALF_Y ? 0 : 1, 2) : zoneColor(Math.max(0, Math.min(Z - 1, Math.floor(x / (1280 / Z)))), Z); };
+  const cuts = (steep ? [(HALF_Y - s.y) / sn] : [...Array(Z - 1).keys()].map(i => ((i + 1) * 1280 / Z - s.x) / c)).filter(u => u > u0 && u < u1).sort((a, b) => a - b);
+  const edges = [u0, ...cuts, u1], pct = u => ((u - u0) / (u1 - u0) * 100).toFixed(1) + "%", stops = [];
+  for (let i = 0; i + 1 < edges.length; i++) { const col = colAt((edges[i] + edges[i + 1]) / 2); stops.push(col + " " + pct(edges[i]), col + " " + pct(edges[i + 1])); }
+  return "linear-gradient(90deg, " + stops.join(", ") + ")";
+}
+// The zone grid: columns, or on a steep line the two hands' halves, top and bottom.
+function drawGrid(steep) {
+  const grid = $("#zonegrid"), Z = P.zones;
+  grid.replaceChildren();
+  if (Z < 2) return;
+  if (steep) {
+    grid.append(el("i", "row"));
+    for (let h = 0; h < 2; h++) { const b = el("b", "", regionLabel(h, 2)); b.style.left = "640px"; b.style.top = (h ? HALF_Y + 10 : 170) + "px"; b.style.setProperty("--zc", zoneColor(h, 2)); grid.append(b); }
+    return;
+  }
+  for (let z = 0; z < Z; z++) {
+    if (z) { const i = el("i"); i.style.left = z * 1280 / Z + "px"; grid.append(i); }
+    const label = el("b", "", regionLabel(z, Z)); label.style.left = (z + 0.5) * 1280 / Z + "px"; label.style.setProperty("--zc", zoneColor(z, Z)); grid.append(label);
+  }
+}
+// Shown for a bar: when the line takes over, and when it turns steep or flat again.
+function flashGrid() { const g = $("#zonegrid"); g.className = "on"; clearTimeout(g._t); g._t = setTimeout(() => { g.className = ""; }, P.song.bar * P.B.spb * 1000); }
 
 /* ── Autoplay (test mode) ──────────────────────────────────────────────── */
 // The game plays itself, every note Perfect, through the real press() and release() (so the key glows, bursts,
@@ -5155,7 +5310,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done),
+  opts, GYMS, get save() { return save; }, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,

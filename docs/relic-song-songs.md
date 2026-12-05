@@ -415,8 +415,15 @@ binds don't matter on the line. Any key in a region plays that region's zone.
 | HD | 2 | left half (columns 1-5: zones 1+2) and right half (columns 6 on: zones 3+4) |
 | IN, AT | 4 | the four regions above |
 
-- **Columns or rows:** zones split the screen into columns. While the line is steeper than 60°,
-  they turn into rows of the play area, top to bottom.
+- **Columns, or two halves on a steep line:** zones split the screen into columns. While the line is
+  steeper than 45°, every difficulty above EZ has two zones instead: the top half is the left
+  hand's, the bottom half the right hand's (on IN and AT either of that hand's regions counts). The
+  zone grid flashes when the line turns steep or flat, and faint tints along the line show its zones.
+- **More than one line:** each line with notes is one hand's and keeps its colour: two lines left |
+  right, three left | middle | right (the middle takes either), four one zone each. Line 0 is the
+  leftmost hand, then line 1, and so on.
+- **The line on screen:** only the stretch of a line that's on the stage is drawn, and notes are
+  only placed on it.
 - **Several keys per zone:** every key in a region counts, so two fingers can share a zone. One key
   still plays one note: a chord across zones needs a key in each.
 - **Never a zone key:** Esc, Tab, Caps Lock, Enter, Shift, Ctrl, Alt, the OS keys and the arrows.
@@ -427,6 +434,20 @@ binds don't matter on the line. Any key in a region plays that region's zone.
 - **Wide lanes** (off by default): the highway uses the same regions instead of the exact
   keybinds. Four-lane charts take the 4 regions. Six-lane charts split the keyboard into 6, with
   the outer columns going to the outer lanes.
+
+### The line's readability rules
+
+- **On the beat:** every move (fly, spin, flip, snap, swing) starts and lands on a whole beat, never
+  later than written. A big one (a spin, flip, teleport or snap) lands on an accent (a kick, a snare
+  or a melody note) when one is the beat before. `onBeat()` does it, before and after `fair()`.
+- **On screen long enough:** every note is at its real place on screen for 0.6 s or one beat
+  (whichever is longer) before its hit, through any move. A note that can't be is moved along its
+  line or left out.
+- **Few spins:** a chart keeps one big spin (half a turn or more), its biggest, at the climax. Every
+  other spin keeps only what it adds to where the line ends up: a flip, a smaller turn or a tilt.
+- **EZ's line:** any key hits a line note on EZ, so its line charts the melody fuller (a shorter
+  step, `lineStep`) and adds kick and snare onsets until it has about the highway's notes a second.
+  Every note is still on an audible onset.
 
 ### Where a note sits
 
