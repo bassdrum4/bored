@@ -74,6 +74,3 @@ export async function getOwnFeedback() {
   if (getSession()?.user?.id !== id) throw new Error('Account changed.');
   return rows || [];
 }
-export async function getFeedbackRoadmap() {
-  return await request('/rest/v1/feedback_roadmap?select=title,status,updated_at&order=updated_at.desc&limit=100', { token: ANON_TOKEN }) || [];
-}
