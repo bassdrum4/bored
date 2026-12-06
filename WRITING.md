@@ -1,6 +1,6 @@
 # Writing for Bored
 
-Read this before adding or changing any player-facing text. This is the voice of Bored's owner, not a corporate brand voice. It applies to game descriptions, announcements, dev notes, feedback replies, onboarding, empty states, errors, badges, notifications, help text, and text inside games.
+Read this before adding or changing any player-facing text. This is the voice of Bored's owner, not a corporate brand voice. It applies to game descriptions, announcements, dev notes, feedback replies, onboarding, empty states, errors, badges, notifications, help text, and text inside games. Once you write any user facing text, tell the owner exactly what it was so he can review it.
 
 ## The voice
 
