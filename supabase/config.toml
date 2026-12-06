@@ -3,3 +3,7 @@ verify_jwt = true
 
 [functions.krillion]
 verify_jwt = false
+
+# Validates the user access token explicitly against Supabase Auth.
+[functions.firebase-presence-token]
+verify_jwt = false
