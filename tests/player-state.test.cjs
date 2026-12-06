@@ -208,6 +208,27 @@ test('browser score and library keys follow their account, not the next person',
   assert.equal(adoptSignupProgress('a11ce'), false);
 });
 
+test('new local game saves stay with the active player and never sync', () => {
+  const localStorage = new MemoryStorage();
+  const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
+    'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
+  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won'];
+  activatePlayerStorage('user:alice');
+  // Treat existing unscoped values as belonging to the currently active player.
+  keys.forEach(key => localStorage.setItem(key, 'alice:' + key));
+  assert.deepEqual(syncableSnapshot(), {});
+  assert.equal(activatePlayerStorage('user:bob'), true);
+  keys.forEach(key => assert.equal(localStorage.getItem(key), null, key));
+  keys.forEach(key => localStorage.setItem(key, 'bob:' + key));
+  assert.deepEqual(syncableSnapshot(), {});
+  activatePlayerStorage('guest');
+  keys.forEach(key => assert.equal(localStorage.getItem(key), null, key));
+  activatePlayerStorage('user:alice');
+  keys.forEach(key => assert.equal(localStorage.getItem(key), 'alice:' + key));
+  activatePlayerStorage('user:bob');
+  keys.forEach(key => assert.equal(localStorage.getItem(key), 'bob:' + key));
+});
+
 test('creating an account adopts the guest profile as it is at the switch', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress,
