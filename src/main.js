@@ -5,7 +5,7 @@ import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead,
 import {
   ORDER, EXTERNS, NEW_GAMES, freshGames, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
-import { DISCOVERY, COLLECTIONS, PREVIEWS, inCollection } from './games/discovery.js';
+import { DISCOVERY, COLLECTIONS, PREVIEWS, inCollection, applyGameCreators } from './games/discovery.js';
 import { nativeHTML } from './games/arcade.js';
 import { dailyDate as defaultDailyDate, installDailyAdapter } from './daily.js';
 import { createWeekly } from './hub/weekly-ui.js';
@@ -1439,6 +1439,9 @@ bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
 bootStep('buddy', renderBuddy);
 void loadPopularity();
+if (backendReady()) void request('/rest/v1/rpc/game_creators_v1', { method: 'POST', body: {}, token: ANON_TOKEN })
+  .then(rows => { if (applyGameCreators(rows)) { renderLibrary(); renderRecent(); } })
+  .catch(() => {});
 // The shell's watchdog reads this. It also clears the watchdog's one retry so a
 // later reload can recover from a fresh load failure.
 window.__boredArenaToken = () => activeSlug === 'paper-io' && hasIdentity() ? getSession()?.access_token || null : null;

@@ -1,6 +1,7 @@
 import { request, freshSession, getSession } from './backend.js';
 import { getAnalyticsAccess } from './analytics-access.js';
 import { featureEventLabel } from './analytics-data.js';
+import { FEEDBACK_STATES } from './feedback.js';
 
 import { ORDER } from '../games/catalog.js';
 
@@ -149,6 +150,52 @@ function syncGames(games) {
   select.disabled = games.length < 2;
 }
 let loading = false, epoch = 0;
+let feedbackEpoch = 0, feedbackRows = [], feedbackGame = '', feedbackBusy = false;
+function renderFeedback() {
+  const filter = $('#scoped-feedback-filter').value;
+  const rows = feedbackRows.filter(row => !filter || row.status === filter);
+  renderTable('#scoped-feedback-list', ['Date','Matched by','Feedback','Status'], rows.map(row => [
+    formatDay(new Date(row.created_at)), row.matched_by === 'label' ? 'Game label' : 'Game mention',
+    row.body, FEEDBACK_STATES[row.status] || row.status || 'Under consideration'
+  ]));
+  if (!rows.length) $('#scoped-feedback-list').replaceChildren(makeCell('p','No matching feedback.'));
+}
+async function loadFeedback(more = false) {
+  if (more && feedbackBusy) return;
+  const seq = ++feedbackEpoch, game = $('#game').value, owner = getSession()?.user?.id;
+  if (!more || game !== feedbackGame) { feedbackRows = []; feedbackGame = game; renderFeedback(); }
+  feedbackBusy = true;
+  $('#scoped-feedback-refresh').disabled = true;
+  $('#scoped-feedback-more').hidden = true;
+  $('#scoped-feedback-status').textContent = 'Loading feedback...';
+  try {
+    const session = await freshSession();
+    if (!owner || session?.user?.id !== owner) throw new Error('Sign in again.');
+    const rows = await request('/rest/v1/rpc/game_feedback_v1', { method:'POST', token:session.access_token,
+      body:{p_game:game,p_limit:100,p_offset:feedbackRows.length} });
+    if (seq !== feedbackEpoch || getSession()?.user?.id !== owner || $('#game').value !== game) return;
+    feedbackRows.push(...rows);
+    renderFeedback();
+    $('#scoped-feedback-status').textContent = feedbackRows.length + ' notes loaded.';
+    $('#scoped-feedback-more').hidden = rows.length < 100;
+  } catch (error) {
+    if (seq !== feedbackEpoch) return;
+    $('#scoped-feedback-status').textContent = error.message || 'Could not load feedback.';
+  } finally {
+    if (seq === feedbackEpoch) { feedbackBusy = false; $('#scoped-feedback-refresh').disabled = false; }
+  }
+}
+for (const [value,label] of Object.entries(FEEDBACK_STATES)) $('#scoped-feedback-filter').append(new Option(label,value));
+$('#scoped-feedback-filter').onchange = renderFeedback;
+$('#scoped-feedback-refresh').onclick = () => void loadFeedback();
+$('#scoped-feedback-more').onclick = () => void loadFeedback(true);
+for (const tab of document.querySelectorAll('[data-scoped-view]')) tab.onclick = () => {
+  const show = tab.dataset.scopedView === 'feedback';
+  for (const item of document.querySelectorAll('[data-scoped-view]')) item.setAttribute('aria-pressed',String(item === tab));
+  $('#scoped-feedback').hidden = !show; $('#scoped-activity').hidden = show;
+  if (show) void loadFeedback();
+  else void load();
+};
 async function load() {
   if (loading) return;
   loading = true;
@@ -170,6 +217,7 @@ async function load() {
     syncGames(access.games);
     $('#idle-progress-link').hidden = !access.games.includes('poke-idle') || access.userId !== 'da33b6a3-0eae-48b9-9bd0-82d49f36c8c6';
     const game = $('#game').value;
+    if (!$('#scoped-feedback').hidden) void loadFeedback();
     const from = $('#from').value, through = $('#through').value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(through)
       || from > through || shiftDay(from, 89) < through) {
@@ -200,11 +248,15 @@ const today = formatDay(new Date());
 $('#from').value = shiftDay(today, -13);
 $('#through').value = today;
 $('#filters').onsubmit = event => { event.preventDefault(); void load(); };
-$('#game').onchange = () => void load();
+$('#game').onchange = () => {
+  feedbackEpoch++; feedbackRows = []; feedbackGame = ''; renderFeedback();
+  if (!$('#scoped-feedback').hidden) void loadFeedback();
+  else void load();
+};
 $('#refresh').onclick = () => void load();
 window.addEventListener('storage', event => {
   if (event.key !== 'bored.session') return;
-  epoch++;
+  epoch++; feedbackEpoch++; feedbackRows = []; $('#scoped-feedback-list').replaceChildren();
   $('#dashboard').hidden = true;
   $('#access').hidden = false;
   $('#status').textContent = 'Account changed. Reload to check access.';

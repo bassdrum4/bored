@@ -7,6 +7,68 @@ import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, feature
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
 let adminFeedbackRows = [], adminFeedbackEpoch = 0;
+const creatorNames = {vettel:'Vettel',carston:'Carston',uracar:'uracar'};
+let creatorRows = [], creatorEpoch = 0, creatorSaving = false, creatorLoaded = false;
+function renderCreators() {
+  const filter = $('#creator-search').value.trim().toLowerCase();
+  const assignments = new Map(creatorRows.map(row => [row.game,row.creator]));
+  const games = [...ORDER,['poke-center','Poké Center']].sort((a,b) => a[1].localeCompare(b[1]));
+  table('#creator-list',['Game','Owner'],games.filter(([slug,title]) =>
+    (slug+' '+title+' '+(creatorNames[assignments.get(slug)] || 'Bored')).toLowerCase().includes(filter)
+  ).map(([slug,title]) => {
+    const select = el('select');
+    select.setAttribute('aria-label','Owner of '+title);
+    select.append(new Option('Bored / unassigned',''), ...Object.entries(creatorNames).map(([id,name]) => new Option(name,id)));
+    const previous = assignments.get(slug) || '';
+    select.value = previous;
+    select.onchange = async () => {
+      if (creatorSaving) { select.value = previous; return; }
+      const selected = select.value, owner = getSession()?.user?.id;
+      creatorSaving = true;
+      $('#creator-search').disabled = $('#creator-refresh').disabled = true;
+      for (const input of document.querySelectorAll('#creator-list select')) input.disabled = true;
+      try {
+        const session = await freshSession();
+        if (!owner || session?.user?.id !== owner) throw new Error('Sign in again.');
+        await request('/rest/v1/rpc/set_game_creator_v1',{method:'POST',token:session.access_token,
+          body:{p_game:slug,p_creator:selected || null,p_title:title}});
+        if (getSession()?.user?.id !== owner || !select.isConnected) return;
+        creatorRows = creatorRows.filter(row => row.game !== slug);
+        if (selected) creatorRows.push({game:slug,creator:selected});
+        $('#creator-status').textContent = title+' assigned to '+(creatorNames[selected] || 'Bored')+'.';
+        renderCreators();
+      } catch (error) { select.value = previous; $('#creator-status').textContent = error.message || 'Could not save owner.'; }
+      finally {
+        creatorSaving = false;
+        if ($('#creator-search')) {
+          $('#creator-search').disabled = $('#creator-refresh').disabled = false;
+          for (const input of document.querySelectorAll('#creator-list select')) input.disabled = false;
+        }
+      }
+    };
+    return [title,select];
+  }));
+}
+async function loadCreators() {
+  if (creatorSaving) return;
+  creatorLoaded = false;
+  const seq = ++creatorEpoch, owner = getSession()?.user?.id;
+  $('#creator-status').textContent = 'Loading game owners...';
+  $('#creator-list').replaceChildren();
+  try {
+    const session = await freshSession();
+    if (!owner || session?.user?.id !== owner) throw new Error('Sign in again.');
+    const token = session.access_token;
+    const admin = await request('/rest/v1/analytics_admins?select=user_id&user_id=eq.'+encodeURIComponent(owner),{token});
+    if (!admin?.length) throw new Error('Admin access required.');
+    const rows = await request('/rest/v1/rpc/game_creators_v1',{method:'POST',body:{},token});
+    if (seq !== creatorEpoch || getSession()?.user?.id !== owner) return;
+    creatorRows = rows; creatorLoaded = true; renderCreators();
+    $('#creator-status').textContent = rows.length+' assigned games.';
+  } catch (error) { if (seq === creatorEpoch) $('#creator-status').textContent = error.message || 'Could not load owners.'; }
+}
+$('#creator-search').oninput = () => { if (creatorLoaded && !creatorSaving) renderCreators(); };
+$('#creator-refresh').onclick = () => void loadCreators();
 let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
 const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
@@ -734,6 +796,7 @@ $('#next').onclick = () => { page++; renderSessions(); };
 for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => {
   for (const tab of document.querySelectorAll('[data-view]')) { const active = tab === button; tab.setAttribute('aria-pressed', String(active)); $('#' + tab.dataset.view + '-view').hidden = !active; }
   if (button.dataset.view === 'feedback') void loadAdminFeedback();
+  if (button.dataset.view === 'creators') void loadCreators();
 };
 $('#export').onclick = () => {
   const selected = $('#person').value;
@@ -742,5 +805,5 @@ $('#export').onclick = () => {
   const link = el('a'); link.href = url; link.download = 'bored-activity.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Clear sensitive DOM when a different tab signs out or switches account.
-window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; adminFeedbackEpoch++; adminFeedbackRows = []; events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
 void load();

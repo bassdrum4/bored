@@ -119,3 +119,9 @@
   #admin-feedback-list td:nth-child(3)::before{content:"Game: "}
   #admin-feedback-list td:nth-child(4){padding:5px 0}
 }
+
+#scoped-feedback-list table,#creator-list table{white-space:normal;table-layout:fixed}
+#scoped-feedback-list th,#scoped-feedback-list td,#creator-list td{overflow-wrap:anywhere;vertical-align:top}
+#scoped-feedback-list th:nth-child(3){width:56%}
+#scoped-feedback-list td:nth-child(3){white-space:pre-wrap}
+#creator-list select{max-width:100%;font:inherit;padding:6px}

@@ -104,7 +104,15 @@ export const COLLECTIONS = [
 ];
 
 // Matches the developer's red-hover games, including the Civ Lite collaboration.
-export const VETTEL_GAMES = Object.freeze(['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'poke-center', 'magma-storm']);
+// Offline snapshot for first paint and outages; the server is authoritative.
+export let VETTEL_GAMES = Object.freeze(['ashcrown', 'pokedoku', 'poke-idle', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'poke-center', 'magma-storm']);
+export function applyGameCreators(rows) {
+  if (!Array.isArray(rows) || rows.some(row => !row || typeof row.game !== 'string' || typeof row.creator !== 'string')) return false;
+  const next = [...new Set(rows.filter(row => row.creator === 'vettel').map(row => row.game))];
+  const changed = next.length !== VETTEL_GAMES.length || next.some(game => !VETTEL_GAMES.includes(game));
+  if (changed) VETTEL_GAMES = Object.freeze(next);
+  return changed;
+}
 
 // The Pokémon games: the library's Pokémon filter and the Poké Center (#poke), in the order the page shows them.
 export const POKEMON_GAMES = Object.freeze(['poke-idle', 'pokedoku', 'poke-gacha', 'shotgun-roulette', 'relic-song', 'magma-storm']);

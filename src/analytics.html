@@ -18,7 +18,7 @@
 </form>
 <p class="analytics-note">Admin accounts don't count anywhere here. Active time needs the game visible and focused, menu closed, input in the last minute. Visible time includes idling. Samples miss the last 30 seconds of unfinished sessions. Remote games only report presence.</p>
 <div id="totals" class="analytics-totals"></div>
-<nav class="analytics-tabs" aria-label="Analytics views"><button type="button" data-view="overview" aria-pressed="true">Overview</button><button type="button" data-view="engagement" aria-pressed="false">Enjoyment & retention</button><button type="button" data-view="history" aria-pressed="false">Funnels & history</button><button type="button" data-view="users" aria-pressed="false">Users</button><button type="button" data-view="sessions" aria-pressed="false">Sessions & errors</button><button type="button" data-view="invites" aria-pressed="false">Invites</button><button type="button" data-view="feedback" aria-pressed="false">Feedback</button><button type="button" data-view="announcements" aria-pressed="false">Announcements</button></nav>
+<nav class="analytics-tabs" aria-label="Analytics views"><button type="button" data-view="overview" aria-pressed="true">Overview</button><button type="button" data-view="engagement" aria-pressed="false">Enjoyment & retention</button><button type="button" data-view="history" aria-pressed="false">Funnels & history</button><button type="button" data-view="users" aria-pressed="false">Users</button><button type="button" data-view="sessions" aria-pressed="false">Sessions & errors</button><button type="button" data-view="invites" aria-pressed="false">Invites</button><button type="button" data-view="feedback" aria-pressed="false">Feedback</button><button type="button" data-view="creators" aria-pressed="false">Game owners</button><button type="button" data-view="announcements" aria-pressed="false">Announcements</button></nav>
 <section id="overview-view"><div class="analytics-charts"><section><h2>Active time by game · all modes</h2><div id="game-chart"></div></section><section><h2>Daily active time</h2><div id="day-chart"></div></section><section><h2>Discovery source</h2><div id="source-chart"></div></section><section><h2>Device & embed</h2><div id="device-chart"></div></section><section><h2>Daily challenge vs free play</h2><div id="mode-chart"></div></section><section><h2>Time of day · Detroit</h2><div id="hour-chart"></div></section></div><h2>Game popularity · standalone vs Bored Together</h2>
   <p class="analytics-note">Ranked by standalone launches, not repeated multiplayer reopens. “Together opens” are iframe/game opens, not new matches. Match and turn counts are from authoritative server records, excluding admin-involved matches. This table covers all players in the date range even if a player filter is selected.</p>
   <div id="popularity-chart" aria-label="Top games by standalone launches"></div>
@@ -79,6 +79,14 @@
   <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
   <p id="admin-feedback-status" role="status" aria-live="polite"></p>
   <div id="admin-feedback-list"></div>
+</section>
+<section id="creators-view" hidden>
+    <h2>Game owners</h2>
+    <p class="analytics-note">Assign a creator once to update their game analytics, feedback access, and library collection/effects. Unassigned games remain with Bored.</p>
+    <label>Find game <input type="search" id="creator-search" placeholder="Game or creator"></label>
+    <button type="button" id="creator-refresh">Refresh assignments</button>
+    <p id="creator-status" role="status" aria-live="polite"></p>
+    <div id="creator-list"></div>
 </section>
 <section id="announcements-view" hidden>
   <h2>Announcements</h2>

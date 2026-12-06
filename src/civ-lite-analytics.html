@@ -25,6 +25,20 @@
       <label>Game<select id="game"></select></label>
       <button type="submit">Apply</button>
     </form>
+    <nav class="analytics-tabs" aria-label="Game dashboard views">
+      <button type="button" data-scoped-view="activity" aria-pressed="true">Activity</button>
+      <button type="button" data-scoped-view="feedback" aria-pressed="false">Feedback</button>
+    </nav>
+    <section id="scoped-feedback" hidden>
+      <h2>Game feedback</h2>
+      <p class="analytics-note">Notes for the selected game, including general feedback that mentions it. Feedback is independent of the activity date range.</p>
+      <label>Status <select id="scoped-feedback-filter"><option value="">All statuses</option></select></label>
+      <button id="scoped-feedback-refresh" type="button">Refresh feedback</button>
+      <p id="scoped-feedback-status" role="status" aria-live="polite"></p>
+      <div id="scoped-feedback-list"></div>
+      <button id="scoped-feedback-more" type="button" hidden>Load more</button>
+    </section>
+    <div id="scoped-activity">
     <p class="analytics-note">Read-only activity for the games granted to this account. Dates use Detroit time. Staff activity is excluded. Player counts estimate distinct accounts or browsers, not necessarily people. Opt-outs, blocked analytics, and missing final events reduce coverage.</p>
     <div id="totals" class="analytics-totals"></div>
     <div class="analytics-charts">
@@ -34,6 +48,7 @@
       <section><h2>Feature usage</h2><div id="discovery-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="discovery"></div></details></section>
     </div>
     <p class="analytics-note">Active time is sampled while a player is engaged; visible time includes idle play. Completion counts represent sessions with a completed round or daily challenge, not individual rounds. Favorite counts include batched actions. Multiplayer completion reports are client-reported, not authoritative match totals. No individual player identities or raw events are exposed by this report.</p>
+    </div>
   </div>
 </main><script type="module" src="./hub/civ-lite-analytics.js"></script></body>
 </html>

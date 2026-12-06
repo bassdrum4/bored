@@ -278,7 +278,7 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   const page = await browser.newPage(), writes = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setRequestInterception(true);
-  let admin = false, flightAvailable = false;
+  let admin = false, flightAvailable = false, creatorAssignments = [{game:'ashcrown',creator:'vettel'}], creatorWrites = [], scopedGames = [];
   const fixture = [
     { id:'a', session_id:'s1', user_id:'admin-id', game:'snake', kind:'start', received_at:new Date().toISOString(), active_ms:0, visible_ms:0, details:{} },
     { id:'b', session_id:'s1', user_id:'admin-id', game:'snake', kind:'end', received_at:new Date().toISOString(), active_ms:30000, visible_ms:45000, details:{score:10,reason:'close',snapshot:{score:10}} },
@@ -330,12 +330,21 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
         body:'A long feedback message. '.repeat(40) + 'x'.repeat(150),status:'under_consideration',status_note:'A long private reply. '.repeat(20)};
       return req.respond({status:200, headers, contentType:'application/json', body:JSON.stringify([note])});
     }
-    const body = req.url().includes('/rpc/analytics_users_v1') ? usersFixture :
+    if (req.url().includes('/rpc/set_game_creator_v1')) {
+      const assignment = JSON.parse(req.postData()); creatorWrites.push(assignment);
+      creatorAssignments = creatorAssignments.filter(row => row.game !== assignment.p_game);
+      if (assignment.p_creator) creatorAssignments.push({game:assignment.p_game,creator:assignment.p_creator});
+      return req.respond({status:204,headers});
+    }
+    const body = req.url().includes('/rpc/game_creators_v1') ? creatorAssignments :
+      req.url().includes('/rpc/game_analytics_v1') ? {totals:{}} :
+      req.url().includes('/rpc/game_feedback_v1') ? [{id:'scoped-1',created_at:'2026-11-01T12:00:00Z',body:'Feedback for '+JSON.parse(req.postData()).p_game,status:'planned',matched_by:'mention'}] :
+      req.url().includes('/rpc/analytics_users_v1') ? usersFixture :
       req.url().includes('/rpc/analytics_game_popularity_v1') ? popularityFixture :
       req.url().includes('/rpc/analytics_rollup_v1') ? aggregateFixture :
       req.url().includes('/rpc/analytics_together_summary') ? {all_matches:12,organic_matches:9,organic_both_played:6,organic_completed:4,organic_moves:55,organic_turn_delay_minutes:3} :
       req.url().includes('/rpc/analytics_retention_cohorts_v1') ? cohortFixture :
-      req.url().includes('/rpc/my_analytics_access') ? {admin,games:[]} :
+      req.url().includes('/rpc/my_analytics_access') ? {admin,games:scopedGames} :
       req.url().includes('/analytics_admins') ? admin ? [{user_id:'admin-id'}] : [] : req.url().includes('/rpc/analytics_f14_events') ? flightAvailable ? flightFixture : [] : req.url().includes('/play_events') ? req.url().includes('game=eq.f-14') ? [] : fixture : req.url().includes('/profiles') ? [{id:'admin-id',handle:'Daniel'},{id:'player-id',handle:'Player Two'}] : [];
     return req.respond({status:200, headers, contentType:'application/json', body:JSON.stringify(body)});
   });
@@ -390,6 +399,14 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
     assert.equal(fit, true, 'Feedback must fit without sideways scrolling at ' + width + 'px');
   }
   await page.setViewport(originalViewport);
+  await page.click('[data-view="creators"]');
+  await page.waitForSelector('#creator-list tbody tr');
+  assert.equal(await page.$eval('#creator-list select[aria-label="Owner of Civ Lite"]', n=>n.value),'vettel');
+  await page.type('#creator-search','Civ Lite');
+  assert.equal(await page.$$eval('#creator-list tbody tr', nodes=>nodes.length),1);
+  await page.select('#creator-list select','carston');
+  await page.waitForFunction(()=>document.querySelector('#creator-status').textContent.includes('assigned to Carston'));
+  assert.deepEqual(creatorWrites,[{p_game:'ashcrown',p_creator:'carston',p_title:'Civ Lite'}]);
   // The new admin-only tab renders from the same protected endpoint set.
   await page.click('[data-view="engagement"]');
   assert.equal(await page.$$eval('#engagement-kpis .analytics-stat', nodes => nodes.length), 7);
@@ -443,6 +460,20 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   assert.match(await page.$eval('#f14-outcomes',n=>n.textContent), /Recovered/);
   assert.equal(await page.$eval('#games-table tbody',n=>n.children.length), 1);
   assert.deepEqual(errors,[]);
+  admin = false; scopedGames = ['ashcrown','thornfjord'];
+  await page.evaluate(() => localStorage.setItem('bored.session',JSON.stringify({access_token:'scoped',refresh_token:'scoped',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'creator-id'}})));
+  await page.goto(site.origin+'/civ-lite-analytics.html');
+  await page.waitForFunction(()=>!document.querySelector('#dashboard').hidden);
+  await page.click('[data-scoped-view="feedback"]');
+  await page.waitForFunction(()=>document.querySelector('#scoped-feedback-list').textContent.includes('Feedback for ashcrown'));
+  assert.match(await page.$eval('#scoped-feedback-list',n=>n.textContent),/Game mention/);
+  await page.select('#scoped-feedback-filter','released');
+  assert.match(await page.$eval('#scoped-feedback-list',n=>n.textContent),/No matching feedback/);
+  await page.select('#scoped-feedback-filter','');
+  await page.select('#game','thornfjord');
+  await page.waitForFunction(()=>document.querySelector('#scoped-feedback-list').textContent.includes('Feedback for thornfjord'));
+  assert.doesNotMatch(await page.$eval('#scoped-feedback-list',n=>n.textContent),/Feedback for ashcrown/);
+  assert.deepEqual(errors,[]);
 });
 
 
@@ -462,4 +493,19 @@ test('browser test telemetry is answered locally instead of reaching live analyt
   handler(request('http://127.0.0.1/index.html'));
   assert.equal(replied, 7);
   assert.equal(continued, 1);
+});
+
+
+test('creator assignment updates Vettel filter membership from server data, including removals', async () => {
+  const discovery = await import('../src/games/discovery.js');
+  const original = discovery.VETTEL_GAMES.map(game => ({game,creator:'vettel'}));
+  try {
+    assert.equal(discovery.applyGameCreators([{game:'thornfjord',creator:'vettel'},{game:'ashcrown',creator:'carston'}]),true);
+    assert.equal(discovery.inCollection('thornfjord','vettel'),true);
+    assert.equal(discovery.inCollection('ashcrown','vettel'),false);
+    assert.equal(discovery.applyGameCreators(null),false);
+    assert.equal(discovery.inCollection('thornfjord','vettel'),true);
+    assert.equal(discovery.applyGameCreators([]),true);
+    assert.equal(discovery.inCollection('thornfjord','vettel'),false);
+  } finally { discovery.applyGameCreators(original); }
 });

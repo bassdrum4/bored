@@ -1,4 +1,4 @@
-// Private notes are readable only by their authenticated author or an analytics admin.
+// Private notes are readable by their author or an analytics admin; scoped game developers receive only relevant note text and status through a dedicated RPC.
 // Guests can submit notes; their new notes are remembered only on this browser.
 
 import { request, ANON_TOKEN, getSession, getHandle, freshSession } from './backend.js';
