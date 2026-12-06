@@ -14,7 +14,7 @@
   <p id="status" role="status" aria-live="polite">Checking access…</p>
   <section id="access" hidden>
     <h2>Game analytics permission required</h2>
-    <p>Sign in to Bored with an account that has been granted analytics access. This page shows only the games granted to that account, never site administration.</p>
+    <p>Sign in to Bored with an account that has been granted analytics access. This page shows only your permitted games and assigned feedback, never site administration.</p>
     <a href="./index.html">Back to Bored to sign in</a>
   </section>
   <div id="dashboard" hidden>
@@ -31,7 +31,8 @@
     </nav>
     <section id="scoped-feedback" hidden>
       <h2>Game feedback</h2>
-      <p class="analytics-note">Notes for the selected game, including general feedback that mentions it. Feedback is independent of the activity date range.</p>
+      <p class="analytics-note">Direct assignments from the Bored admin, or notes matching a selected game. Feedback is independent of the activity date range.</p>
+      <label>Show <select id="scoped-feedback-scope"><option value="game">Selected game</option><option value="assigned">Assigned to me</option></select></label>
       <label>Status <select id="scoped-feedback-filter"><option value="">All statuses</option></select></label>
       <button id="scoped-feedback-refresh" type="button">Refresh feedback</button>
       <p id="scoped-feedback-status" role="status" aria-live="polite"></p>

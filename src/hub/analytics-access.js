@@ -75,7 +75,7 @@ export async function getAnalyticsAccess() {
     // Never hand an old account's entitlement to the next signed-in player.
     if (getSession()?.user?.id !== userId || getSession()?.access_token !== token) return noAccess();
     const games = [...new Set(access.games.filter(game => typeof game === 'string' && game))].sort();
-    const value = { userId, kind: access.admin ? 'admin' : games.length ? 'game-reader' : null, games };
+    const value = { userId, kind: access.admin ? 'admin' : (games.length || access.creator === true) ? 'game-reader' : null, games, ...(access.creator === true ? {creator:true} : {}) };
     const expiresAt = Date.now() + (value.kind ? ACCESS_TTL_MS : ORDINARY_TTL_MS);
     if (value.kind) clearOrdinary(); else rememberOrdinary(userId, session, expiresAt);
     cachedAccess = { userId, token, expiresAt, value };

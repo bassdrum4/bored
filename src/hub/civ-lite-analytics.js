@@ -150,19 +150,20 @@ function syncGames(games) {
   select.disabled = games.length < 2;
 }
 let loading = false, epoch = 0;
-let feedbackEpoch = 0, feedbackRows = [], feedbackGame = '', feedbackBusy = false;
+let feedbackEpoch = 0, feedbackRows = [], feedbackGame = '', feedbackBusy = false, scopeInitialized = false;
+const feedbackScope = () => $('#scoped-feedback-scope').value === 'assigned' ? 'assigned' : $('#game').value;
 function renderFeedback() {
   const filter = $('#scoped-feedback-filter').value;
   const rows = feedbackRows.filter(row => !filter || row.status === filter);
   renderTable('#scoped-feedback-list', ['Date','Matched by','Feedback','Status'], rows.map(row => [
-    formatDay(new Date(row.created_at)), row.matched_by === 'label' ? 'Game label' : 'Game mention',
+    formatDay(new Date(row.created_at)), row.matched_by === 'assigned' ? ('Assigned to you' + (row.game ? ' · '+gameName(row.game) : '')) : row.matched_by === 'label' ? 'Game label' : 'Game mention',
     row.body, FEEDBACK_STATES[row.status] || row.status || 'Under consideration'
   ]));
   if (!rows.length) $('#scoped-feedback-list').replaceChildren(makeCell('p','No matching feedback.'));
 }
 async function loadFeedback(more = false) {
   if (more && feedbackBusy) return;
-  const seq = ++feedbackEpoch, game = $('#game').value, owner = getSession()?.user?.id;
+  const seq = ++feedbackEpoch, game = feedbackScope(), owner = getSession()?.user?.id;
   if (!more || game !== feedbackGame) { feedbackRows = []; feedbackGame = game; renderFeedback(); }
   feedbackBusy = true;
   $('#scoped-feedback-refresh').disabled = true;
@@ -171,9 +172,10 @@ async function loadFeedback(more = false) {
   try {
     const session = await freshSession();
     if (!owner || session?.user?.id !== owner) throw new Error('Sign in again.');
-    const rows = await request('/rest/v1/rpc/game_feedback_v1', { method:'POST', token:session.access_token,
-      body:{p_game:game,p_limit:100,p_offset:feedbackRows.length} });
-    if (seq !== feedbackEpoch || getSession()?.user?.id !== owner || $('#game').value !== game) return;
+    const assigned = game === 'assigned';
+    const rows = await request('/rest/v1/rpc/'+(assigned ? 'assigned_feedback_v1' : 'game_feedback_v1'), { method:'POST', token:session.access_token,
+      body:{...(assigned ? {} : {p_game:game}),p_limit:100,p_offset:feedbackRows.length} });
+    if (seq !== feedbackEpoch || getSession()?.user?.id !== owner || feedbackScope() !== game) return;
     feedbackRows.push(...rows);
     renderFeedback();
     $('#scoped-feedback-status').textContent = feedbackRows.length + ' notes loaded.';
@@ -187,6 +189,7 @@ async function loadFeedback(more = false) {
 }
 for (const [value,label] of Object.entries(FEEDBACK_STATES)) $('#scoped-feedback-filter').append(new Option(label,value));
 $('#scoped-feedback-filter').onchange = renderFeedback;
+$('#scoped-feedback-scope').onchange = () => void loadFeedback();
 $('#scoped-feedback-refresh').onclick = () => void loadFeedback();
 $('#scoped-feedback-more').onclick = () => void loadFeedback(true);
 for (const tab of document.querySelectorAll('[data-scoped-view]')) tab.onclick = () => {
@@ -209,12 +212,32 @@ async function load() {
     if (current !== epoch || getSession()?.user?.id !== session.user.id) {
       throw new Error('Account changed. Reload this page.');
     }
-    if (!access.games.length) {
+    if (!access.games.length && !access.creator) {
       const error = new Error('This account has not been granted analytics access.');
       error.code = '42501';
       throw error;
     }
     syncGames(access.games);
+    const scope = $('#scoped-feedback-scope');
+    scope.querySelector('[value="assigned"]').disabled = !access.creator;
+    scope.querySelector('[value="game"]').disabled = !access.games.length;
+    if (!scopeInitialized || !access.games.length || (!access.creator && scope.value === 'assigned')) {
+      scope.value = access.creator ? 'assigned' : 'game';
+      scopeInitialized = true;
+    }
+    $('#filters').hidden = !access.games.length;
+    const activityTab = document.querySelector('[data-scoped-view="activity"]');
+    activityTab.hidden = !access.games.length;
+    if (!access.games.length) {
+      activityTab.setAttribute('aria-pressed','false');
+      document.querySelector('[data-scoped-view="feedback"]').setAttribute('aria-pressed','true');
+      $('#scoped-activity').hidden = true; $('#scoped-feedback').hidden = false;
+      $('#idle-progress-link').hidden = true;
+      $('#dashboard').hidden = false; $('#access').hidden = true; $('#refresh').hidden = false;
+      $('#status').textContent = 'Assigned feedback';
+      void loadFeedback();
+      return;
+    }
     $('#idle-progress-link').hidden = !access.games.includes('poke-idle') || access.userId !== 'da33b6a3-0eae-48b9-9bd0-82d49f36c8c6';
     const game = $('#game').value;
     if (!$('#scoped-feedback').hidden) void loadFeedback();
@@ -234,6 +257,7 @@ async function load() {
     $('#status').textContent = gameName(game) + ' · ' + from + ' through ' + through + ' · updated ' +
       new Date().toLocaleTimeString([], { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
   } catch (error) {
+    feedbackEpoch++; feedbackRows = []; $('#scoped-feedback-list').replaceChildren();
     $('#dashboard').hidden = true;
     $('#access').hidden = false;
     $('#status').textContent = error?.code === '42501'
@@ -250,7 +274,7 @@ $('#through').value = today;
 $('#filters').onsubmit = event => { event.preventDefault(); void load(); };
 $('#game').onchange = () => {
   feedbackEpoch++; feedbackRows = []; feedbackGame = ''; renderFeedback();
-  if (!$('#scoped-feedback').hidden) void loadFeedback();
+  if (!$('#scoped-feedback').hidden) { void loadFeedback(); }
   else void load();
 };
 $('#refresh').onclick = () => void load();

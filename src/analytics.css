@@ -125,3 +125,7 @@
 #scoped-feedback-list th:nth-child(3){width:56%}
 #scoped-feedback-list td:nth-child(3){white-space:pre-wrap}
 #creator-list select{max-width:100%;font:inherit;padding:6px}
+.feedback-assignment-editor{display:flex;flex-wrap:wrap;gap:5px 10px;min-width:0;margin:5px 0 0;padding:5px 0 0;border:0;border-top:1px solid var(--rule,#aaa)}
+.feedback-assignment-editor legend{font-size:inherit;padding:0 4px 0 0}
+.feedback-assignment-editor label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.feedback-assignment-editor input{margin:0}

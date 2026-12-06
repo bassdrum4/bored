@@ -74,8 +74,9 @@
 </section>
 <section id="feedback-view" hidden>
   <h2>Feedback</h2>
-  <p class="analytics-note">All submitted notes, independent of the analytics date, game and player filters. Replies are visible only to the signed-in author and admins.</p>
+  <p class="analytics-note">All submitted notes, independent of the analytics date, game and player filters. Replies are visible only to the signed-in author and admins. Assign notes to developers without removing them from this inbox.</p>
   <label>Status <select id="admin-feedback-filter"><option value="">All statuses</option></select></label>
+  <label>Assigned to <select id="admin-feedback-assignee"><option value="">Everyone</option><option value="unassigned">No manual assignment</option></select></label>
   <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
   <p id="admin-feedback-status" role="status" aria-live="polite"></p>
   <div id="admin-feedback-list"></div>

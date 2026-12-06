@@ -6,7 +6,7 @@ import { ORDER } from '../games/catalog.js';
 import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
-let adminFeedbackRows = [], adminFeedbackEpoch = 0;
+let adminFeedbackRows = [], adminFeedbackEpoch = 0, feedbackAssignments = new Map();
 const creatorNames = {vettel:'Vettel',carston:'Carston',uracar:'uracar'};
 let creatorRows = [], creatorEpoch = 0, creatorSaving = false, creatorLoaded = false;
 function renderCreators() {
@@ -321,15 +321,53 @@ function feedbackStatusEditor(row) {
   return box;
 }
 
+function feedbackAssignmentEditor(row) {
+  const group = el('fieldset'); group.className = 'feedback-assignment-editor';
+  group.append(el('legend','Assign to'));
+  for (const [creator,name] of Object.entries(creatorNames)) {
+    const label = el('label'), check = el('input');
+    check.type = 'checkbox'; check.value = creator;
+    check.checked = feedbackAssignments.get(row.id)?.has(creator) || false;
+    label.append(check, document.createTextNode(name)); group.append(label);
+    check.onchange = async () => {
+      const assigned = check.checked, owner = getSession()?.user?.id;
+      check.disabled = true;
+      try {
+        const session = await freshSession();
+        if (!owner || session?.user?.id !== owner || !session.access_token) throw new Error('Sign in again.');
+        await request('/rest/v1/rpc/set_feedback_assignee_v1',{method:'POST',token:session.access_token,
+          body:{p_id:row.id,p_creator:creator,p_assigned:assigned}});
+        if (getSession()?.user?.id !== owner) return;
+        const current = feedbackAssignments.get(row.id) || new Set();
+        if (assigned) current.add(creator); else current.delete(creator);
+        feedbackAssignments.set(row.id,current);
+        const notice = $('#admin-feedback-status');
+        if (notice) notice.textContent = assigned ? 'Assigned to '+name+'.' : 'Manual assignment to '+name+' removed.';
+        const filter = $('#admin-feedback-assignee')?.value;
+        if (check.isConnected && filter && (filter === 'unassigned' ? current.size : !current.has(filter))) group.closest('tr')?.remove();
+      } catch (error) {
+        check.checked = !assigned;
+        const notice = $('#admin-feedback-status');
+        if (notice) notice.textContent = error.message || 'Could not save assignment.';
+      } finally { check.disabled = false; }
+    };
+  }
+  return group;
+}
 function renderAdminFeedback() {
   const filter = $('#admin-feedback-filter').value;
-  const rows = adminFeedbackRows.filter(row => !filter || row.status === filter);
-  table('#admin-feedback-list', ['Date','Player','Game','Feedback','Status / private reply'], rows.map(row => [
+  const assignee = $('#admin-feedback-assignee').value;
+  const rows = adminFeedbackRows.filter(row => {
+    const assigned = feedbackAssignments.get(row.id) || new Set();
+    return (!filter || row.status === filter) &&
+      (!assignee || (assignee === 'unassigned' ? !assigned.size : assigned.has(assignee)));
+  });
+  table('#admin-feedback-list', ['Date','Player','Game','Feedback','Status / assignment'], rows.map(row => [
     dateTime(row.created_at),
     row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
     row.game ? (names[row.game] || row.game) : '-',
     row.body || '',
-    feedbackStatusEditor(row)
+    (() => { const editor = feedbackStatusEditor(row); editor.append(feedbackAssignmentEditor(row)); return editor; })()
   ]));
   if (!rows.length) $('#admin-feedback-list').replaceChildren(el('p', 'No matching feedback.'));
 }
@@ -338,7 +376,7 @@ async function loadAdminFeedback() {
   const notice = $('#admin-feedback-status'), refresh = $('#admin-feedback-refresh');
   refresh.disabled = true;
   notice.textContent = 'Loading feedback...';
-  adminFeedbackRows = [];
+  adminFeedbackRows = []; feedbackAssignments = new Map();
   $('#admin-feedback-list').replaceChildren();
   try {
     const session = await freshSession();
@@ -353,6 +391,13 @@ async function loadAdminFeedback() {
       rows.push(...batch);
       if (batch.length < 100) break;
     }
+    const assignments = await request('/rest/v1/rpc/admin_feedback_assignments_v1',{...options,method:'POST',body:{}});
+    if (seq !== adminFeedbackEpoch || getSession()?.user?.id !== owner) return;
+    feedbackAssignments = new Map();
+    for (const item of assignments) {
+      if (!feedbackAssignments.has(item.feedback_id)) feedbackAssignments.set(item.feedback_id,new Set());
+      feedbackAssignments.get(item.feedback_id).add(item.creator);
+    }
     adminFeedbackRows = rows;
     renderAdminFeedback();
     notice.textContent = rows.length + ' submitted notes.';
@@ -365,6 +410,8 @@ async function loadAdminFeedback() {
 }
 for (const [value, label] of Object.entries(FEEDBACK_STATES)) $('#admin-feedback-filter').append(new Option(label, value));
 $('#admin-feedback-filter').onchange = renderAdminFeedback;
+for (const [value,label] of Object.entries(creatorNames)) $('#admin-feedback-assignee').append(new Option(label,value));
+$('#admin-feedback-assignee').onchange = renderAdminFeedback;
 $('#admin-feedback-refresh').onclick = () => void loadAdminFeedback();
 
 // Deletion is admin-only in the database too: the delete policy asks
@@ -805,5 +852,5 @@ $('#export').onclick = () => {
   const link = el('a'); link.href = url; link.download = 'bored-activity.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Clear sensitive DOM when a different tab signs out or switches account.
-window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; feedbackAssignments = new Map(); events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
 void load();
