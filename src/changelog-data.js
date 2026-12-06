@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1409,
+  "count": 1410,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"108d17b7","date":"2026-12-05","author":"Daniel Lowe","subject":"Match Dungeon Deal thumbnail to the new illustrated cards"},
   {"sha":"e99e532c","date":"2026-12-05","author":"Daniel Lowe","subject":"Give Dungeon Deal an original printed tabletop card style"},
   {"sha":"52063c70","date":"2026-12-05","author":"bassdrum4","subject":"Add Checkers and expand Shadow.net virtual shell"},
   {"sha":"d2f6a935","date":"2026-12-05","author":"Daniel Lowe","subject":"Add Dungeon Deal social card game"},
