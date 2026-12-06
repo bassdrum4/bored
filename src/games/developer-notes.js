@@ -2,6 +2,16 @@
 // Use the exact game slug from catalog.js. Keep credits and licensing separate.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
+  'candy-kart': "During 7th grade (maybe 8th?), my friends used to play this every day at lunch for weeks on end. Quite honestly, it was one of my favorite memories from middle school.",
+  'multiverse-chess': "I have no clue how this works, but AJ_ asked for it so...",
+  'dungeon-deal': "For my friend Stephanie. Daniel was actually the first to introduce me to it. Wonderful game!",
+  'iron-tide': "By uracar. Great tank game!",
+  'skatepark3d': "Another amazing game by Carston! Terribly fun to play, and even more amusing (especially finding the Easter eggs).",
+  'paper-io': "Turned out pretty well, like Paper.io. First live multiplayer game!",
+  'gameboy': "For Malachi, cool learning project!",
+  'reversi': "I actually don't know how to play.",
+  'vertex': "For my friend Henriech! NYT took away Vertex, so I added it back for him.",
+  'pinboard-agency': "First game for Marcus! Wonderful puzzle game.",
   "thornfjord": "Enter Carston Broderick! This horn player, actor, mad scientist, full-ride-scholarship-winner-to-Michigan-State, and person is my friend! He makes great games",
   'sudoku': "For my friend, russell",
   'crossword': "For Elizabeth, who has the same name as my sister",
