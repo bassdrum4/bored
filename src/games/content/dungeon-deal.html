@@ -2,6 +2,33 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dungeon Deal</title>
 <style>
 *{box-sizing:border-box} :root{color-scheme:dark;--ink:#f6e7c9;--muted:#b5a895;--gold:#e5b765;--bg:#141c20;--panel:#202d30;--line:#455358}body{margin:0;background:radial-gradient(ellipse at top,#35443b,#141c20 65%);color:var(--ink);font:15px/1.45 system-ui,sans-serif;min-height:100vh}main{max-width:1200px;margin:auto;padding:20px}h1,h2,h3,p{margin:0}h1{font:700 clamp(30px,5vw,50px)/1 Georgia,serif;letter-spacing:-1px;color:var(--gold)}h2{font:700 24px Georgia,serif}h3{font-size:15px}.muted,small{color:var(--muted)}button,select{font:inherit;border:1px solid #69746c;border-radius:7px;padding:10px 13px;color:var(--ink);background:#344640;cursor:pointer}button:hover:not(:disabled){background:#4b6355;border-color:var(--gold)}button:disabled{opacity:.45;cursor:default}button.primary{background:#d3a45b;color:#1c2523;font-weight:800;border-color:#f4ce8a}button.danger{background:#59342f}button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{margin-bottom:19px}header p{margin-top:6px}.panel{background:rgba(32,45,48,.94);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 5px 20px #0003}.setup{max-width:680px;margin:30px auto}.setup label{display:block;margin:14px 0 5px;color:var(--muted)}.setup select{width:100%}.setup button{margin-top:16px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px}.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin-bottom:12px}.player{padding:10px;border:1px solid var(--line);border-radius:8px;background:#182427}.player.active{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.player strong{display:block}.track{height:6px;background:#101619;border-radius:5px;margin:8px 0;overflow:hidden}.track span{display:block;height:100%;background:var(--gold)}.zone{margin-bottom:12px}.zone h2{margin-bottom:8px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}.card{background:#eee0be;color:#282823;border:2px solid #8b7554;border-radius:10px;padding:10px;min-height:176px;display:flex;flex-direction:column;gap:5px;box-shadow:0 3px 6px #0004}.card.monster{background:#ecd0bd;border-color:#ad705b}.card.trick{background:#d9d9ed;border-color:#8f8cac}.card.curse{background:#e3c8d7;border-color:#a06e8d}.card.level{background:#f4dfaa;border-color:#b88f40}.card .type{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#5e5149}.card .art{height:52px;display:grid;place-items:center;background:#352f2a0d;border:1px solid #302c2422;border-radius:5px}.card svg{height:48px;width:65px}.card h3{font:700 17px/1.15 Georgia,serif}.card p{font-size:12px;flex:1}.card button{font-size:12px;background:#3a493e;color:#fff;padding:7px}.card button:disabled{color:#eee}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.arena{background:linear-gradient(135deg,#29382f,#1b272a);padding:17px;border:1px solid #6d765e;border-radius:9px}.arena .card{max-width:220px;margin:12px auto}.numbers{display:flex;justify-content:center;gap:20px;font:700 26px Georgia,serif;text-align:center}.numbers small{display:block;font:12px system-ui}.log{max-height:500px;overflow:auto;padding:0;list-style:none;margin:10px 0 0}.log li{padding:8px 0;border-bottom:1px solid #45535866;font-size:13px}.veil{text-align:center;padding:45px 12px}.veil button{margin-top:18px}.rules p{margin:9px 0}.rules{max-width:760px;margin:12px auto}.tag{font-size:11px;color:var(--gold);text-transform:uppercase;letter-spacing:.12em}.empty{padding:16px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;margin-top:8px}.hidden,[hidden]{display:none!important}@media(max-width:760px){main{padding:10px}.layout{grid-template-columns:1fr}.cards{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}.log{max-height:180px}.card{min-height:164px}.panel{padding:12px}}
+
+/* Printed-card tabletop treatment: no external fonts, textures or art. */
+:root{color-scheme:light;--ink:#302319;--muted:#66513a;--gold:#9b3024;--line:#92744b;--panel:#eee0bb;--bg:#ba9361}
+body{background:#b68c58;background-image:repeating-linear-gradient(3deg,transparent 0 37px,#62412512 38px 40px,transparent 41px 74px);font:15px/1.4 system-ui,sans-serif}
+main{max-width:1250px}header{border-bottom:3px double #654627;padding-bottom:12px;margin-bottom:16px}
+h1{color:#38251a;text-shadow:1px 2px #f5dda8;font:900 clamp(32px,5vw,54px)/1 Georgia,serif;letter-spacing:-1.8px}
+h2{font:bold 23px Georgia,serif;color:#3b2519}header .muted{color:#3c2b1d}
+.panel{background:#f0e2bd;border:1px solid #6c4e2d;border-radius:3px;box-shadow:3px 4px 0 #60401b35;padding:16px}
+.setup{max-width:570px;border:4px double #654627;position:relative;padding:26px}
+button,select{background:#fff0cc;color:#32231b;border:1px solid #715132;border-radius:3px;box-shadow:1px 2px 0 #62432148}
+button:hover:not(:disabled){background:#e7ca94;border-color:#51351d}button.primary{background:#a13b2a;color:#fff5d9;border-color:#5f241b}button.primary:hover:not(:disabled){background:#792c20}button.danger{background:#e7b69b;color:#5c241e}
+button:disabled{box-shadow:none}button:focus-visible,select:focus-visible{outline-color:#742b21}
+.player{background:#f7ebcc;border:1px solid #8d7049;border-radius:3px;box-shadow:2px 2px 0 #65462726}.player.active{border:2px solid #a13b2a;box-shadow:none;padding:9px}.track{background:#d9c29a;border-radius:1px}.track span{background:#a13b2a}
+.tag{color:#8c3023;font-weight:800;letter-spacing:.08em;margin-bottom:10px}.zone{border-bottom:1px solid #9f80564d;padding-bottom:14px;margin-bottom:14px}.zone:last-child{border:0}
+.cards{grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:13px;align-items:stretch}
+.card{--card-edge:#85603b;background:#fff0cb;color:#302319;border:1px solid #503521;outline:1px solid var(--card-edge);outline-offset:-5px;border-radius:5px;box-shadow:2px 3px 0 #5d3f2750;min-height:252px;padding:10px;gap:6px;position:relative}
+.card.monster{--card-edge:#a13b2a;background:#f5dfb3;border-color:#503521}.card.trick,.card.curse,.card.level{background:#fff0cb;border-color:#503521}.card.trick{--card-edge:#57694a}.card.curse{--card-edge:#855051}.card.level{--card-edge:#a37a26}
+.card .type{color:#6b4d2c;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.07em;display:flex;justify-content:space-between;align-items:center}
+.card h3{font:bold 18px/1.1 Georgia,serif;text-align:center;min-height:2.2em;display:grid;place-items:center}
+.card .art{height:92px;background:none;border:0;border-radius:0;color:#4a301f;overflow:hidden}.card svg{width:100%;height:90px;max-width:165px}
+.card p{border-top:1px solid #b69a70;padding-top:6px;font:13px/1.3 Georgia,serif;color:#302319}
+.card button{background:#e8d0a2;color:#38251a;border:1px solid #8b6840;box-shadow:none}.card button:hover:not(:disabled){background:#d8b77d}.card button.danger{background:#e7b69b;color:#5c241e}.card button:disabled{color:#624b35}
+.card select{max-width:100%;font-size:12px;padding:5px}
+.card .stamp{color:#8c3023;font:bold 15px/1 Georgia,serif;white-space:nowrap}
+.arena{background:#d8b681;border:3px double #765333;border-radius:3px;padding:14px}.arena .card{max-width:220px}.arena .card .art{height:108px}.arena .card svg{height:106px}.numbers{color:#8d3023}.numbers small{color:#4d3927}
+.log li{border-bottom:1px dashed #ae9067}.empty{border-radius:2px}.rules{border:3px double #87633e}.setup .muted{margin-top:14px}
+@media(max-width:760px){main{padding:9px}.cards{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:9px}.card{min-height:240px}.panel{padding:12px}.setup{padding:18px}}
 </style></head><body><main><header><div><h1>Dungeon Deal</h1><p class="muted">Fight monsters. Make friends. Reconsider the friendship.</p></div><div class="actions"><button id="help">How to play</button><button id="menu">Main menu</button></div></header><section id="rules" class="panel rules" hidden><h2>How to play</h2><p>Reach level 5 in Quick Deal or level 10 in Classic. Your strength is your level plus equipped gear. Equip one weapon, armor, charm and companion. Replacing gear returns the old item to your hand.</p><p>On your turn, equip items, use tricks, sell spare equipment or spend 8 coins for a level (not the final level). Explore to reveal an encounter. Monsters must be beaten by strictly greater strength. Other players get a chance to interfere, boost you, or offer help for a share of the loot. You may accept one helper before the fight.</p><p>Win a battle to gain levels, coins and treasure. If you can't win, retreat: a die roll of 5 or 6 gets you away safely; otherwise suffer the monster's penalty. You may also retreat from a fight you could win. Drawn curses strike immediately. A quiet room gives you a treasure card. Cards in your hand are private in local pass-and-play.</p><p>Tricks may be used as their card describes. At most seven cards stay in your hand at the end of your turn; discard extras. Only a monster victory can earn the final level. Games save automatically in this browser.</p></section><div id="app"></div></main>
 <script>
 'use strict';
@@ -52,9 +79,93 @@ function discard(i){if(s.phase==='cleanup'&&P().hand.length>7&&P().hand[i]){let 
 function end(){if(s.phase!=='cleanup'||P().hand.length>7)return;s.turn=(s.turn+1)%s.players.length;if(!s.turn)s.round++;s.phase='prep';s.offers=[];handoff()}
 function botStep(){let p=A(),cards=p.hand.map(id=>CARDS[id]);if(s.phase==='prep'){let better=cards.findIndex(c=>c.type==='gear'&&c.power>(CARDS[p.gear[c.slot]]?.power||0));if(better>=0){play(better);return}let i=cards.findIndex(c=>legal(c)&&['coins','level','draw','steal','discard','break'].includes(c.effect));if(i>=0){let target=s.players.map((q,j)=>({q,j})).filter(x=>x.j!==actor()).sort((a,b)=>b.q.level-a.q.level||b.q.coins-a.q.coins)[0].j;play(i,target);return}if(p.coins>=8&&p.level<s.goal-1){buy();return}explore()}else if(s.phase==='react'){let current=P(),danger=current.level>=s.goal-2;let i=cards.findIndex(c=>c.effect==='sabotage'&&(danger||total()>enemy()&&Math.random()<.5));if(i>=0){play(i);nextReaction();return}if(total()<=enemy()&&total()+strength(p)>enemy()&&!danger&&CARDS[s.fight.id].loot>=2){offer(1);return}nextReaction()}else if(s.phase==='combat'){if(total()>enemy()){resolve(false);return}let i=cards.findIndex(c=>c.effect==='boost');if(i>=0){play(i);return}let o=s.offers.filter(o=>total()+strength(s.players[o.who])>enemy()).sort((a,b)=>a.share-b.share)[0];if(o&&s.fight.helper===null){accept(o.who);return}i=cards.findIndex(c=>c.effect==='escape');if(i>=0){play(i);return}resolve(true)}else if(s.phase==='cleanup'){if(p.hand.length>7){let i=cards.findIndex(c=>c.type==='gear'&&(CARDS[p.gear[c.slot]]?.power||0)>=c.power);discard(i<0?0:i);return}end()}}
 const $=id=>document.getElementById(id),app=$('app');const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const art=c=>{let d=c.type==='monster'?'M9 35 Q6 12 20 13 L24 5 31 14 40 14 48 5 53 15 Q64 18 60 35 L52 42 45 35 36 43 27 35 19 42Z M24 24h2m20 0h2M29 32q7 5 14 0':c.type==='gear'?(c.slot==='weapon'?'M15 40l9-9m-4-6 10 10M25 30L49 6l9 1-1 9-24 24M15 40l-4 5':c.slot==='armor'?'M34 5L56 14v15Q54 39 34 46 14 39 12 29V14Z M34 12v26M21 25h26':c.slot==='companion'?'M15 34Q8 22 20 17L22 6 32 15H40L52 6 54 18Q63 25 53 35L44 43H25Z M26 27h2m15 0h2M32 35h8':'M35 5l20 22-20 20L15 27Z M35 15l10 12-10 10-10-10Z'):c.type==='curse'?'M35 6L57 42H13Z M35 18v11m0 6v2':c.type==='level'?'M11 38L9 17l15 9L35 7l11 19 15-9-2 21Z M11 43h48':c.effect==='sabotage'?'M40 3L15 28h18l-4 17 26-26H36Z':'M35 5v40M15 25h40M21 11l28 28M49 11L21 39';return '<svg viewBox="0 0 70 50" aria-hidden="true"><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+// Original, compact ink drawings. Each monster has its own silhouette; no licensed card art.
+const inkMon=[
+'M23 48q-8-16 8-18l12 2 7-12 8 9 15 4-4 8-15 2-8 10-17-1M25 48Q6 54 9 37M51 29l-1-8 8 2M58 34h1M34 53l-4 7m17-8 7 7',
+'M35 24l-8 17 9 20h25l8-20-9-17M36 23h24l-4-12H42ZM42 32h2m10 0h2M45 39h9M26 43l-13 9 10 9 12-7m35-11 10 9M75 48h16v16H75zM79 53h9m-9 5h8',
+'M24 38l-8-12 16 5q13-15 27 0l16-5-8 15-7 11H35ZM39 38h2m14 0h2M44 45h9M27 54h44l-6 13H33ZM21 61h-7m64 0h7M43 13q-6 8 0 13m10-13q6 8 0 13',
+'M23 30l24-24 9 18 20 6-52 3M37 34q-5 19 13 27 18-8 13-27M39 40h3m15 0h3M42 48l8 15 10-15M23 38l-5 28m-6-31 12 3M68 53l12 8',
+'M31 29l-8-16 18 9 19 0 18-9-9 16 12 20-14-5-5 13H38l-5-13-14 5ZM38 34h3m18 0h3M45 45l5-6 5 6M37 59l-6 7m31-7 7 7',
+'M31 24h36v30H31zM38 19h22l4 5H34ZM36 35h9v8h-9zm17 0h9v8h-9zM45 46h9M30 54l-9 10m46-10 9 10M13 43h14v19H13zM17 48h6m-6 5h6',
+'M37 13q13-9 26 0l3 18-8 7H42l-8-7ZM41 23h6m7 0h6M49 31h3M50 38v22M36 45h28M34 53h32M50 60l-16 9m16-9 16 9M36 42l-17 9 8 9m37-18 17-13',
+'M17 34l-4-10 14 5 12-5-4 10 4 11-10 6-12-6ZM38 30l-5-13 14 7 14-7-4 13 5 13-13 8-12-8ZM64 35l-4-10 14 5 12-5-4 10 4 11-10 6-12-6ZM20 40h13m10-4h12m13 5h12M22 59h59',
+'M23 9h49v59H23zM30 16h35v45H30zM36 29l9-5 6 5 6-5 4 5M36 38q13 22 25 0l-7 4-5-4-5 4ZM58 53h3M16 68h64',
+'M24 33l-8-15 18 8 30-1 17-9-8 17-8 17H36ZM40 34h2m16 0h2M44 43h13M40 50l-7 18m24-18 7 18M69 42l9-11M78 10h16v23H78zM81 16h10m-10 5h10',
+'M24 51l-5-20 18 9 7-18 12-7 12 8 12 2-12 7-3 15-13 10H32ZM59 23h2M30 50l-7 15m25-8 7 9m12-18 12 12M23 30l-10-8 5 19',
+'M27 54q-9-17 14-18l15 6 4-24q0-10 10-9l13 9-15 4-1 25-10 13H36ZM69 15h2M38 59l-4 8m17-8 5 8M18 21l-7-9m14 5 1-10',
+'M30 25l-5-16 13 9 12-11 12 11 13-9-5 16ZM37 28v22l13 11 13-11V28M42 35h3m10 0h3M43 45h14M32 52l-12 15m48-15 12 15M16 21v46',
+'M31 25q17-14 34 0l-2 24-15 10-15-10ZM38 34h3m15 0h3M42 45q7-8 14 0M19 47l12 4m34-2 8-8M73 17h17v28H73zM77 23h9m-9 6h9m-9 6h9',
+'M34 12h23v24l14 10-5 12-28 3-7-13 3-16ZM36 19h19M43 39l12 7m-15 1 12 7M15 60q5-10 14 0m42 1q5-11 14 0',
+'M25 28l-7-13 16 8q16-14 31 0l16-8-7 13-4 22-20 10-20-10ZM38 34h2m20 0h2M37 45h26l-6 8H43ZM77 39h13v16H77zM90 42q10 0 1 9M81 34v-8m5 8v-8',
+'M26 63h48M31 58h38l-6-11 4-20-9-13H42l-9 13 4 20ZM42 29h3m10 0h3M43 38h14M50 47v10M24 12l-8 8m60-8 8 8',
+'M31 17h37v8H31ZM39 25q-8 20 11 28 19-8 11-28M42 34h3m10 0h3M46 44h8M35 54l-9 12m39-12 9 12M71 33h19v28H71zM75 39h11m-11 6h11m-11 6h11',
+'M31 28q-12 16 0 29l19 12 19-12q12-13 0-29ZM50 28l-9-20m9 20 9-20m-9 20V6M37 39h3m20 0h3M44 48h12M35 55l-12 8m42-8 12 8',
+'M26 8h48v60H26zM33 15h34v25H33zM37 22h9v12h-9zm17 0h9v12h-9zM36 48h24v10H36zM63 44h5M33 68v4m34-4v4',
+'M49 8v15M40 27q10-14 20 0l10 12-8 16H38l-8-16ZM41 35h3m12 0h3M34 31L19 20 10 29m24 12-19 0-5 13m28-4-18 9-3 9M66 31l15-11 9 9M66 41h19l5 13m-28-4 18 9 3 9',
+'M24 30q-7-10 4-15h42q10 0 10 15v28H24ZM29 25h46M35 18l6-12h11l6 12M30 41h43M79 37h7v18h-7M43 48h14m-20 15h29',
+'M27 30l-12-19 22 10h26l22-10-12 19-8 24H35ZM39 34h3m16 0h3M42 44h16v8H42ZM36 56l-7 10m35-10 7 10M74 46l12 12m-4-17 9 8-6 7',
+'M12 45l13-12 9 6-5 13H16ZM36 30l15-12 12 7-6 15H43ZM63 44l14-12 12 7-5 13H69ZM22 39h2m28-12h2m25 12h2M20 52v10m32-22v16m25-4v10',
+'M24 60l8-38 12 7 6-19 6 19 12-7 8 38ZM37 39h5m16 0h5M40 52l10-6 10 6M18 67h64M50 10V3',
+'M16 51l9-25 16 14 8-16 17-9 14 10-15 6-3 19-14 10H28ZM67 23h2M29 50l-6 16m26-6 9 6M15 51l-8 12M75 42h17v23H75zM79 48h9m-9 6h9',
+'M35 17h30l5 11H30ZM37 28l-3 17 16 13 16-13-3-17M39 35h9v8h-9zm13 0h9v8h-9zM48 45h4M16 51l17-5 17 10 17-10 17 5v15H16ZM50 56v10',
+'M18 61l7-16 14 4-5-15 18 4 8-13 14 9 7 27ZM28 48l14 5m15-14 10 5M36 61l12-13 13 13M28 21l10-7 11 12-10 8Z',
+'M29 21l9-11h24l9 11-5 25-16 10-16-10ZM35 25h30M43 32h14M50 56v10m-13-9-10 10m36-10 10 10M79 15v48M73 26h12',
+'M9 42l40-24 42 24-42 26ZM9 42v8l40 23 42-23v-8M30 42l7-5m26 0 7 5M40 50l9-5 11 5M49 18v12'
+];
+const inkGear=[
+'M24 60L58 27q-9-13 1-20 12-8 22 2 10 10 1 20-8 8-17 2L29 64Z',
+'M22 59l12-12m-8-7 15 15M37 46L56 27l-4-9L76 6l-9 24-10 2-16 18M22 59l-6 6',
+'M26 64l30-40M46 19l9-12 28 19-8 13ZM55 11l21 18',
+'M18 59l27-26Q31 11 56 8q23-1 27 19 0 20-22 20L49 37 23 64Z',
+'M20 61L80 9l-7 19-8-5M35 49l-7-4m29-17 7 5',
+'M22 63l41-35M55 26L74 6l18 20-23 11ZM69 13l15 15m-20-9 15 15',
+'M25 64l36-42M55 21L70 9l21 18-18 13-8-9M73 13l-9 11',
+'M16 60h68M26 55l18-34 19 34M22 34l51-18 9 7-51 18M65 14l-4-8',
+'M20 62l13-14m-8-7 15 14M38 46L69 9l12-3-3 12-35 34M64 22l6 5',
+'M20 17l53-9 7 48-53 9ZM26 23l43-8m-39 15 32-6M35 40l28-5m-26 12 28-5',
+'M21 18l18-9 11 12L61 9l18 9-8 15v30H29V33ZM39 9v18m22-18v18M30 42h40',
+'M25 16l16-7 9 10 9-10 16 7 11 23-14 5-6-12v31H34V32l-6 12-14-5ZM50 21v40M43 32h2m-2 10h2m-2 10h2',
+'M24 13h52v50H24zM31 20h9v9h-9zm15 0h9v9h-9zm15 0h9v9h-9zM31 35h9v9h-9zm15 0h9v9h-9zm15 0h9v9h-9zM31 50h9v9h-9zm15 0h9v9h-9zm15 0h9v9h-9z',
+'M24 19l26-12 26 12v35L50 66 24 54ZM32 24l18-9 18 9v25l-18 9-18-9ZM37 28l26 17m-26 0 26-17',
+'M37 8h26v17l11 38H26l11-38ZM40 42h20v13H40zM37 25l-19 4m45-4 19 4',
+'M31 12l12-5 7 10 7-10 12 5 15 27-13 6-8-13 8 32H29l8-32-8 13-13-6ZM50 18v45',
+'M26 19l14-10 10 10 10-10 14 10-6 16 5 29H27l5-29ZM38 28l24 26m0-26L38 54',
+'M50 9l7 15 17 2-12 12 3 17-15-8-15 8 3-17-12-12 17-2ZM50 55v12',
+'M24 43q-8-12 7-25l22-5 23 13 4 19-18 14H37ZM34 35l12-10m12 23 10-9',
+'M22 19h56v44H22zM31 29h38M31 52h38M38 37h3m17 0h3M47 44h3',
+'M50 8a29 29 0 1 0 0 58a29 29 0 1 0 0-58M50 15v7m0 36v-6m-22-14h7m30 0h7M50 26l-8 21 16-9Z',
+'M25 33l9-24 13 20 14-15 12 21-4 29H31ZM40 44l3-8 3 8 8 1-6 5 2 8-7-4-7 4 2-8-6-5Z',
+'M50 7L78 34 50 65 22 34ZM50 20l14 15-14 15-14-15ZM50 7v13',
+'M26 9h48v56l-8-5-8 5-8-5-8 5-8-5-8 5ZM35 20h30m-30 9h25m-25 9h30m-30 12h14',
+'M39 11q11-7 22 0l4 14-15 10-15-10ZM39 37h22l7 19H32ZM40 56l-5 11m25-11 5 11M30 39l-12 12m52-12 12 12',
+'M26 50l-8-23 23 12 10-18 16-7 13 9-12 7-1 21-13 9H34ZM68 21h2M38 60l-4 7m20-7 6 7',
+'M29 26l-7-17 20 12h16L78 9l-7 17 6 19-14 12H37L23 45ZM37 35h4m18 0h4M44 44l6 5 6-5M26 42l-15-4m15 10-15 4m63-10 15-4m-15 10 15 4',
+'M24 47q-7-14 9-17l13 3 7-12 7 10 14 4-6 8-16 1-9 13H30ZM24 47Q8 52 12 33M61 35h1M34 57l-4 9m17-9 7 8',
+'M33 14h34v8l-5 20-12 9-12-9-5-20ZM39 25h22M45 34h10M36 52h28v14H36zM21 13v52',
+'M20 39q3-27 30-28t30 28ZM42 39l-5 25h26l-5-25M35 23h3m23 0h3M48 17h4',
+'M26 55q-10-18 13-19l17 7 5-24q0-11 10-10l13 9-16 5-1 24-13 13H36ZM70 15h2M38 61l-4 7m17-7 5 7',
+'M23 43l13-24 25-5 18 19-4 22-21 9-28-9ZM40 35h3m15 0h3M43 47q7 5 14 0'
+];
+const inkOther={
+sabotage:'M27 15l14 12-8 14 16 6-8 17 31-28-16-4 8-20-23 8ZM17 35l-6-4m68 17 9 4m-17 8 5 8',
+boost:'M43 8h14v14l17 29q4 11-9 13H35q-13-2-9-13l17-29ZM32 47q18-10 36 0M43 14h14M45 54h2m12-5h2M76 17l8-8m-4 17h10',
+steal:'M18 44l13-16 24 6 12-8 13 9-11 12-18 4-13 13ZM45 22a13 13 0 1 0 0-26a13 13 0 1 0 0 26M40 9h10',
+discard:'M22 23l29-8 11 43-29 8ZM48 17l26-6 10 43-16 4M33 34l15 15m-11 0 11-15',
+break:'M23 54l18-19m-8-8 14 13M44 32l12-15 8 7-2-13 15-5-1 18-17 11-7-2-7 8M59 42l9 5m-3 11 11 5',
+coins:'M15 53q0-8 17-8t17 8v8q0 8-17 8t-17-8ZM15 53q17 10 34 0M51 42q0-8 17-8t17 8v19q0 8-17 8t-17-8ZM51 42q17 10 34 0m-34 9q17 10 34 0m-34 9q17 10 34 0',
+escape:'M25 63q-12-15 4-25-11-11 4-20 12-14 22 0 14-8 20 7 17 4 8 20 13 18-8 22ZM40 38l20-8m-20 17 16-6M21 18l-9-9m73 3 8-8',
+level:'M25 57h14V43h14V29h14V15h14v48H25ZM17 33L45 5m-17 0h17v17',
+draw:'M20 18l24-8 36 12v43L44 53 20 62ZM44 10v43M25 30l13-6m13 8 19 6M51 46l19 6M27 43l10 8m-10 0 10-8',
+curse:'M50 6l8 14 16-3-4 17 14 9-15 9 3 17-17-7-13 8-5-17-17-5 11-13-5-16 16 2ZM43 34l6 9 8-11m-13 20h12',
+quiet:'M29 10h42v53H29ZM36 17h28v46H36ZM56 40h3M21 65h58'
+};
+const art=c=>{
+const i=Number(c.id.slice(1));const d=c.type==='monster'?inkMon[i]:c.type==='gear'?inkGear[i]:inkOther[c.effect]||inkOther[c.type]||inkOther.quiet;
+const shade=c.type==='monster'?'#a13b2a':c.type==='gear'?'#987044':c.type==='curse'?'#855051':'#6e7952';
+return '<svg viewBox="0 0 100 76" aria-hidden="true"><ellipse cx="50" cy="69" rx="33" ry="3" fill="'+shade+'" opacity=".18"/><path d="'+d+'" fill="none" stroke="'+shade+'" stroke-width="3.8" opacity=".23" transform="translate(1 .7)" stroke-linecap="round" stroke-linejoin="round"/><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 69l4-2m69 2 4-2" fill="none" stroke="currentColor" stroke-width="1" opacity=".4"/></svg>'
+};
 const btn=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-act="'+action+'"'+(disabled?' disabled':'')+'>'+esc(label)+'</button>';
-function card(id,i=null){let c=CARDS[id],actions='';if(i!==null){if(legal(c)){if(['steal','discard','break'].includes(c.effect)){actions='<select aria-label="Target for '+esc(c.name)+'" id="target'+i+'">'+s.players.map((p,j)=>j===actor()?'':'<option value="'+j+'">'+esc(p.name)+'</option>').join('')+'</select>'+btn('Play','play:'+i)}else actions=btn(c.type==='gear'?'Equip':'Play','play:'+i)}if(s.phase==='cleanup'&&P().hand.length>7)actions+=btn('Discard','discard:'+i,'danger');if(s.phase==='prep'&&c.type==='gear')actions+=btn('Sell for 2 coins','trade:'+i)}return '<article class="card '+c.type+'"><div class="type">'+esc(c.type==='gear'?c.slot:c.type)+'</div><div class="art">'+art(c)+'</div><h3>'+esc(c.name)+'</h3><p>'+esc(desc(c))+'</p>'+actions+'</article>'}
+function card(id,i=null){let c=CARDS[id],actions='';if(i!==null){if(legal(c)){if(['steal','discard','break'].includes(c.effect)){actions='<select aria-label="Target for '+esc(c.name)+'" id="target'+i+'">'+s.players.map((p,j)=>j===actor()?'':'<option value="'+j+'">'+esc(p.name)+'</option>').join('')+'</select>'+btn('Play','play:'+i)}else actions=btn(c.type==='gear'?'Equip':'Play','play:'+i)}if(s.phase==='cleanup'&&P().hand.length>7)actions+=btn('Discard','discard:'+i,'danger');if(s.phase==='prep'&&c.type==='gear')actions+=btn('Sell for 2 coins','trade:'+i)}return '<article class="card '+c.type+'"><div class="type">'+esc(c.type==='gear'?c.slot:c.type)+(c.type==='monster'?'<span class="stamp">'+c.power+'</span>':c.type==='gear'?'<span class="stamp">+'+c.power+'</span>':'')+'</div><h3>'+esc(c.name)+'</h3><div class="art">'+art(c)+'</div><p>'+esc(desc(c))+'</p>'+actions+'</article>'}
 function menu(){clearTimeout(timer);epoch++;let saved=false;try{saved=!!localStorage.getItem(KEY)}catch{}app.innerHTML='<section class="panel setup"><div class="tag">The dungeon awaits</div><h2>Start a match</h2><label for="count">Adventurers</label><select id="count">'+[2,3,4,5,6].map(n=>'<option '+(n===4?'selected':'')+'>'+n+'</option>').join('')+'</select><label for="humans">Human players (same device)</label><select id="humans">'+[1,2,3,4,5,6].map(n=>'<option>'+n+'</option>').join('')+'</select><label for="goal">Game length</label><select id="goal"><option value="5">Quick Deal · level 5</option><option value="10">Classic · level 10</option></select><div class="actions">'+btn('Enter the dungeon','start','primary')+(saved?btn('Resume saved match','resume'):'')+'</div><p class="muted">Play with friends on this device, or fill the table with computer adventurers. Your match saves automatically.</p></section>';s=null}
 function render(){if(!s)return;let p=A(),isBot=p.bot,hide=covered||isBot||s.phase==='won';let players='<div class="players">'+s.players.map((q,i)=>'<div class="player '+(i===s.turn?'active':'')+'"><strong>'+esc(q.name)+(q.bot?' · CPU':'')+'</strong><div>Level '+q.level+' / '+s.goal+'</div><div class="track"><span style="width:'+100*q.level/s.goal+'%"></span></div><small>Strength '+strength(q)+' · '+q.coins+' coins · '+q.hand.length+' cards</small><div><small>'+esc(Object.values(q.gear).map(id=>CARDS[id].name).join(' · ')||'No gear')+'</small></div></div>').join('')+'</div>';
 let body='<div class="tag">Round '+s.round+' · '+esc(P().name)+'’s turn</div>';if(s.phase==='won')body+='<div class="veil"><h2>'+esc(s.players[s.winner].name)+' wins!</h2><p>Level '+s.goal+'. The dungeon has been thoroughly inconvenienced.</p>'+btn('Play again','menu','primary')+'</div>';else if(covered)body+='<div class="veil"><h2>Pass to '+esc(p.name)+'</h2><p>Keep everyone else’s hand a secret.</p>'+btn('Reveal my cards','reveal','primary')+'</div>';else if(isBot)body+='<div class="veil"><h2>'+esc(p.name)+' is thinking…</h2><p>Probably plotting something.</p></div>';else{
