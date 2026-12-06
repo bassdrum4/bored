@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checkers</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171719;color:#f5f1e9;font:16px system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center;padding:16px}main{width:min(100%,900px);display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:22px;align-items:start}h1{margin:0 0 10px;font-size:28px}#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border:7px solid #302721;border-radius:8px;overflow:hidden;width:100%}.sq{border:0;border-radius:0;padding:0;display:grid;place-items:center;position:relative;min-width:0;cursor:pointer;background:#c4ac8f}.sq.dark{background:#725345}.sq.selected{box-shadow:inset 0 0 0 4px #f4c75e}.sq.target:after{content:'';position:absolute;width:30%;aspect-ratio:1;border-radius:50%;background:#ffe395b0}.piece{width:76%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:3px solid #ffffff35;box-shadow:inset 0 -5px 0 #0004,0 2px 4px #0006;font-size:clamp(14px,4vw,32px);font-weight:900;color:#fff}.red{background:#b64138}.black{background:#22242a}.piece.king{border-color:#edc65d;color:#edc65d}.controls{background:#252427;padding:17px;border:1px solid #3e3c40;border-radius:10px;display:grid;gap:12px}label{font-size:14px;color:#d5d1ca;display:grid;gap:5px}select,button.action{font:inherit;border:1px solid #555055;background:#373439;color:inherit;border-radius:6px;padding:9px;cursor:pointer;width:100%}button.action{background:#69483b;border-color:#9d6d52;font-weight:700}button:focus-visible,select:focus-visible{outline:3px solid #f4c75e;outline-offset:-3px}#status{font-weight:700;font-size:17px;min-height:48px}#counts{color:#c9c2b9;font-size:14px}p{margin:0;font-size:14px;line-height:1.5;color:#bfb9b1}#rules{min-height:60px}@media(max-width:650px){main{grid-template-columns:1fr;width:min(100%,480px);gap:12px}.controls{grid-template-columns:1fr 1fr;gap:8px}#status,#counts,#rules,.wide{grid-column:1/-1}body{padding:8px}}
+</style></head><body><main><section><h1>Checkers</h1><div id="board" role="group" aria-label="Checkers board"></div></section><section class="controls"><div id="status" role="status"></div><div id="counts"></div><label>Rules<select id="mode"><option value="normal">Normal (required jumps)</option><option value="newbie">Newbie (optional jumps)</option></select></label><label>Opponent<select id="opponent"><option value="cpu">Computer</option><option value="local">Local two-player</option></select></label><label class="wide">Computer difficulty<select id="difficulty"><option value="2">Easy</option><option value="4" selected>Normal</option><option value="5">Hard</option></select></label><button id="restart" class="action wide">New game</button><p id="rules"></p><p class="wide">Move diagonally. Reach the far end to become a king. Kings can move and jump both ways. Take all your opponent's pieces or leave them with no moves to win.</p></section></main>
+<script>
+// CHECKERS_ENGINE_BEGIN
+const SIZE=8;
+function initialBoard(){return Array.from({length:64},(_,i)=>{const r=i>>3,c=i%8;return (r+c)%2===0?0:r<3?-1:r>4?1:0;});}
+function directions(piece){return Math.abs(piece)===2?[-1,1]:piece>0?[-1]:[1];}
+function steps(board,from,capture){
+  const piece=board[from];if(!piece)return [];
+  const r=from>>3,c=from%8,out=[];
+  for(const dr of directions(piece))for(const dc of [-1,1]){
+    const rr=r+dr*(capture?2:1),cc=c+dc*(capture?2:1);
+    if(rr<0||rr>=8||cc<0||cc>=8)continue;
+    const to=rr*8+cc;if(board[to])continue;
+    const over=(r+dr)*8+c+dc;
+    if(capture&&(!board[over]||Math.sign(board[over])===Math.sign(piece)))continue;
+    out.push({from,to,over:capture?over:null});
+  }return out;
+}
+function applyStep(board,step){
+  const next=board.slice(),piece=next[step.from];next[step.from]=0;
+  if(step.over!==null)next[step.over]=0;
+  const crown=Math.abs(piece)===1&&(piece>0?step.to<8:step.to>=56);
+  next[step.to]=crown?piece*2:piece;return {board:next,crown};
+}
+function captureTurns(board,from){
+  const out=[];
+  for(const step of steps(board,from,true)){
+    const a=applyStep(board,step),more=a.crown?[]:captureTurns(a.board,step.to);
+    if(more.length)for(const m of more)out.push({steps:[step,...m.steps],board:m.board,crown:m.crown});
+    else out.push({steps:[step],board:a.board,crown:a.crown});
+  }return out;
+}
+function turns(board,side,required){
+  const captures=[],moves=[];
+  for(let i=0;i<64;i++)if(Math.sign(board[i])===side){
+    captures.push(...captureTurns(board,i));
+    for(const step of steps(board,i,false)){const a=applyStep(board,step);moves.push({steps:[step],...a});}
+  }return required&&captures.length?captures:[...captures,...moves];
+}
+function evaluate(board,side){
+  let score=0;for(let i=0;i<64;i++){const p=board[i];if(!p)continue;const r=i>>3,c=i%8;
+    score+=Math.sign(p)*side*(Math.abs(p)===2?185:100+(p>0?7-r:r)*4)+(r>=2&&r<=5&&c>=2&&c<=5?Math.sign(p)*side*6:0);
+  }return score;
+}
+function minimax(board,side,required,depth,alpha,beta){
+  const choices=turns(board,side,required);if(!choices.length)return -100000-depth;
+  if(depth===0)return evaluate(board,side);
+  let best=-Infinity;
+  for(const move of choices){const score=-minimax(move.board,-side,required,depth-1,-beta,-alpha);best=Math.max(best,score);alpha=Math.max(alpha,score);if(alpha>=beta)break;}
+  return best;
+}
+function chooseMove(board,side,required,depth){
+  const choices=turns(board,side,required);if(!choices.length)return null;
+  let best=-Infinity,near=[];
+  for(const m of choices){const score=-minimax(m.board,-side,required,depth-1,-Infinity,Infinity);if(score>best){best=score;near=[m];}else if(score===best)near.push(m);}
+  return near[Math.floor(Math.random()*near.length)];
+}
+// CHECKERS_ENGINE_END
+let board,side,required,local,depth,selected,forced,ended,quiet,seen,turnCapture,turnCrown,serial=0;
+const el=id=>document.getElementById(id),status=el('status'),grid=el('board');
+const sideName=s=>s>0?'Red':'Black';
+function newGame(){
+  serial++;board=initialBoard();side=1;required=el('mode').value==='normal';local=el('opponent').value==='local';depth=Number(el('difficulty').value);selected=null;forced=null;ended=false;quiet=0;seen=new Map();turnCapture=false;turnCrown=false;
+  el('difficulty').disabled=local;
+  el('rules').textContent=(required?'You must jump if you can.':'You can move normally even if a jump is available.')+' Once you start jumping, finish the chain.';
+  remember();render();
+}
+function remember(){const key=board.join(',')+'|'+side;const count=(seen.get(key)||0)+1;seen.set(key,count);return count;}
+function options(){
+  if(forced!==null)return steps(board,forced,true);
+  const first=turns(board,side,required).map(m=>m.steps[0]);
+  return first.filter((m,i)=>first.findIndex(n=>n.from===m.from&&n.to===m.to)===i);
+}
+function render(message){
+  const moves=ended||(!local&&side===-1)?[]:options();
+  grid.replaceChildren();
+  for(let i=0;i<64;i++){
+    const r=i>>3,c=i%8,sq=document.createElement('button');sq.type='button';sq.className='sq'+((r+c)%2?' dark':'')+(i===selected?' selected':'')+(moves.some(m=>m.from===selected&&m.to===i)?' target':'');
+    sq.setAttribute('aria-label',String.fromCharCode(97+c)+(8-r)+(board[i]?' '+sideName(Math.sign(board[i]))+(Math.abs(board[i])===2?' king':' piece'):''));
+    if(board[i]){const p=document.createElement('span');p.className='piece '+(board[i]>0?'red':'black')+(Math.abs(board[i])===2?' king':'');if(Math.abs(board[i])===2)p.textContent='K';sq.appendChild(p);}
+    sq.onclick=()=>clickSquare(i);grid.appendChild(sq);
+  }
+  if(!ended)status.textContent=message||(local?sideName(side)+"'s turn":side===1?'Your turn':'Computer thinking...')+(forced!==null?' — keep jumping':required&&moves.some(m=>m.over!==null)?' — jump required':'');
+  el('counts').textContent='Red: '+board.filter(x=>x>0).length+'  |  Black: '+board.filter(x=>x<0).length;
+}
+function finish(text){ended=true;selected=null;forced=null;status.textContent=text;render();}
+function endTurn(){
+  quiet=turnCapture||turnCrown?0:quiet+1;turnCapture=false;turnCrown=false;side=-side;selected=null;forced=null;
+  if(!turns(board,side,required).length){finish(sideName(-side)+' wins!');return;}
+  if(remember()>=3||quiet>=80){finish('Draw.');return;}
+  render();
+  if(!local&&side===-1){const ticket=serial;setTimeout(()=>{if(ticket!==serial||ended||side!==-1)return;const m=chooseMove(board,side,required,depth);if(!m){finish('Red wins!');return;}board=m.board;turnCapture=m.steps[0].over!==null;turnCrown=m.crown;endTurn();},130);}
+}
+function clickSquare(i){
+  if(ended||(!local&&side===-1))return;
+  const moves=options(),m=moves.find(m=>m.from===selected&&m.to===i);
+  if(m){
+    const a=applyStep(board,m);board=a.board;turnCapture ||= m.over!==null;turnCrown ||= a.crown;
+    if(m.over!==null&&!a.crown&&steps(board,m.to,true).length){forced=selected=m.to;render();return;}
+    endTurn();return;
+  }
+  if(forced!==null)return;
+  if(moves.some(m=>m.from===i))selected=i;else selected=null;
+  render();
+}
+el('restart').onclick=newGame;
+el('mode').onchange=el('opponent').onchange=el('difficulty').onchange=newGame;
+newGame();
+</script></body></html>

@@ -548,8 +548,9 @@ function getNode(server, path){
   let node = fs;
   for(const part of parts){
     if(!node || typeof node==='string' || node.content!==undefined) return null;
+    if(!Object.hasOwn(node,part)) return null;
     node = node[part];
-    if(!node) return null;
+    if(node===null || node===undefined) return null;
   }
   return node;
 }
@@ -800,6 +801,8 @@ function execCmd(input){
   if(state.mode==='crack') { handleCrackInput(input); afterCommand(); return !printedError; }
   if(state.mode==='decrypt') { handleDecryptInput(input); afterCommand(); return !printedError; }
 
+  const pipeline = splitPipes(input);
+  if(pipeline.length > 1){ runShellPipeline(pipeline); checkMissions(); updateUI(); afterCommand(); return !printedError; }
   const parts = splitArgs(input);
   if(!parts.length) return true;
   const cmd = parts[0].toLowerCase();
@@ -809,11 +812,12 @@ function execCmd(input){
     case 'score': case 'scoring': cmdScore(); break;
     case 'tutorial': cmdTutorial(args[0]); break;
     case 'help': cmdHelp(); break;
-    case 'ls': case 'dir': cmdLs(); break;
+    case 'ls': case 'dir': cmdLs(args); break;
     case 'cd': cmdCd(args[0]||''); break;
     case 'cat': case 'read': case 'type': cmdCat(args); break;
     case 'pwd': cmdPwd(); break;
     case 'grep': cmdGrep(args); break;
+    case 'find': case 'tree': case 'head': case 'tail': case 'wc': case 'sort': case 'uniq': case 'echo': case 'basename': case 'dirname': case 'stat': case 'file': case 'more': case 'less': case 'hostname': case 'true': case 'false': runShellUtility(cmd,args); break;
     case 'man': cmdMan(args[0]); break;
     case 'history': cmdHistoryList(); break;
     case 'hint': cmdHint(); break;
@@ -866,11 +870,15 @@ function cmdHelp(){
   print('    tutorial        Optional walkthrough of the first mission');
   print('');
   print('  Navigation:', 'c-accent');
-  print('    ls              List directory contents');
+  print('    ls [-laR] [path]  List files in a directory');
   print('    cd <dir>        Change directory');
   print('    cat <file>      Read file contents');
   print('    pwd             Print the current path');
-  print('    grep <pat> <f>  Search a file');
+  print('    grep [-inFvc] <pattern> <file>  Search files');
+  print('    find, tree, head, tail, wc, sort, uniq, stat, file');
+  print('    echo, basename, dirname, more, less, hostname, true, false');
+  print('    Pipe output with | (example: ls /etc | grep hosts).');
+  print('    Use man <command> for options. This is a simulated, read-only shell.');
   print('    man <command>   Read a command manual');
   print('    history         Last twenty commands');
   print('    clear           Clear terminal');
@@ -1047,29 +1055,69 @@ function accessDenied(){
   return true;
 }
 
-function cmdLs(){
-  if(accessDenied()) return;
-  const srv = state.connected || 'localhost';
-  const node = getNode(srv, state.currentDir);
-  if(!node || isFile(node)){ print('Not a directory.','c-error'); return; }
-  const entries = Object.keys(node).filter(e=>!isBurned(srv, state.currentDir + '/' + e));
-  if(entries.length===0){ print('(empty directory)','c-muted'); return; }
-  let output_str = '';
-  entries.forEach(e=>{
-    const child = node[e];
-    if(isDir(child)) output_str += `<span class="c-info">${e}/</span>  `;
-    else {
-      const enc = typeof child==='object' && child.encrypted && !isDecrypted(srv, state.currentDir+'/'+e);
-      const taken = state.taken.includes(srv + ':' + resolvePath(state.currentDir, e));
-      output_str += enc ? `<span class="c-warning">${e} [ENC]</span>  ` : `<span class="${taken ? 'c-downloaded' : 'c-default'}">${e}</span>  `;
-    }
-  });
-  printHTML(output_str);
-  tutorialDid('ls');
+function shellPath(arg){
+  const srv=state.connected || 'localhost';
+  if(arg==='~' || arg.startsWith('~/')) arg=(srv==='localhost'?'/home/ghost':'/')+arg.slice(1);
+  return resolvePath(state.currentDir,arg);
 }
+function shellError(message){ print(message,'c-error'); return null; }
+function shellNode(arg){
+  if(accessDenied()) return null;
+  const srv=state.connected || 'localhost', path=shellPath(arg), node=getNode(srv,path);
+  if(node===null || node===undefined) return shellError('Not found: '+arg);
+  return {srv,path,node};
+}
+function shellRead(arg){
+  const f=shellNode(arg);
+  if(!f) return null;
+  const {srv,path,node}=f;
+  if(!isFile(node)) return shellError('Is a directory: '+arg);
+  if(node.encrypted && !isDecrypted(srv,path)) return encryptedText(node);
+  const content=String(getContent(node));
+  if(node.alarm){const paid=addTrace(12);print('[TRIPWIRE] Reading it reported you. Trace +'+paid+'.','c-warning');}
+  if(node.burnOnRead){burnFile(srv,path);print('[The file removed itself from the host.]','c-warning');}
+  tutorialDid('cat:'+path.split('/').pop());
+  return content;
+}
+function shellOptions(args,allowed){
+  const flags=new Set(), rest=[]; let options=true;
+  for(const a of args){
+    if(options && a==='--'){options=false;continue;}
+    if(options && a.startsWith('-') && a.length>1){
+      for(const c of a.slice(1)){if(!allowed.includes(c))return shellError('Unsupported option: -'+c);flags.add(c);}
+    } else rest.push(a);
+  }
+  return {flags,rest};
+}
+function shellLs(args,plain=false){
+  const opts=shellOptions(args,'laAR1h');if(!opts)return null;
+  const {flags,rest}=opts, roots=rest.length?rest:['.'], lines=[];
+  function list(arg,heading){
+    const f=shellNode(arg);if(!f)return;
+    const {srv,path,node}=f;
+    if(isFile(node)){lines.push(arg);if(!plain)print(arg);return;}
+    if(heading){lines.push(path+':');if(!plain)print(path+':','c-muted');}
+    const children=Object.keys(node).sort().filter(e=>(flags.has('a')||flags.has('A')||!e.startsWith('.'))&&!isBurned(srv,resolvePath(path,e)));
+    for(const e of children){
+      const child=node[e], childPath=resolvePath(path,e), dir=isDir(child);
+      const enc=!dir&&child.encrypted&&!isDecrypted(srv,childPath);
+      const label=(flags.has('l')?(dir?'d ': 'f '):'')+e+(dir?'/':enc?' [ENC]':'');
+      lines.push(plain&&!flags.has('l')?e:label);
+      if(!plain)print(label,dir?'c-info':enc?'c-warning':state.taken.includes(srv+':'+childPath)?'c-downloaded':'c-default');
+    }
+    if(!children.length&&!plain)print('(empty directory)','c-muted');
+    if(flags.has('R'))for(const e of children)if(isDir(node[e]))list(resolvePath(path,e),true);
+  }
+  for(const arg of roots)list(arg,roots.length>1||flags.has('R'));
+  if(!printedError)tutorialDid('ls');
+  if(printedError)return null;
+  return lines.join('\n');
+}
+function cmdLs(args=[]){ shellLs(args); }
 
 function cmdCd(arg){
-  if(!arg){ 
+  if(!arg || arg==='~'){
+    if(accessDenied()) return;
     const srv = state.connected || 'localhost';
     if(srv==='localhost') state.currentDir='/home/ghost';
     else state.currentDir='/';
@@ -1077,7 +1125,7 @@ function cmdCd(arg){
   }
   if(accessDenied()) return;
   const srv = state.connected || 'localhost';
-  const newPath = resolvePath(state.currentDir, arg);
+  const newPath = shellPath(arg);
   const node = getNode(srv, newPath);
   if(!node){ print(`Directory not found: ${arg}`,'c-error'); return; }
   if(isFile(node)){ print(`Not a directory: ${arg}`,'c-error'); return; }
@@ -1094,7 +1142,7 @@ function cmdCat(args){
 
 function catFile(arg){
   const srv = state.connected || 'localhost';
-  const path = resolvePath(state.currentDir, arg);
+  const path = shellPath(arg);
   const node = getNode(srv, path);
   if(!node){ print(`File not found: ${arg}`,'c-error'); return; }
   if(isDir(node)){ print(`"${arg}" is a directory. Use "ls" to list.`,'c-error'); return; }
@@ -1105,7 +1153,7 @@ function catFile(arg){
   if(enc && !dec){
     print(`[ENCRYPTED - ${node.cipher==='vigenere' ? 'Vigenere keyword required' : 'Caesar cipher detected'}]`, 'c-warning');
     print('', 'c-default');
-    print(caesarEnc(getContent(node), node.shift), 'c-muted');
+    print(encryptedText(node), 'c-muted');
     print('', 'c-default');
     print(`Use "decrypt ${arg}" to attempt decryption.`, 'c-info');
   } else {
@@ -1125,11 +1173,28 @@ function catFile(arg){
 // --- terminal tools ---
 
 const CMD_DOCS = {
-  ls:{usage:'ls', what:'List the folder you are in. Directories end in a slash.'},
+  ls:{usage:'ls [-laAR1h] [path ...]', what:'List files, including absolute paths. -a includes hidden files, -l shows file type, -R lists subdirectories.'},
   cd:{usage:'cd <dir> | cd', what:'Move to a directory. Bare "cd" returns to your home folder.'},
   cat:{usage:'cat <file> [more files]', what:'Print files. An encrypted file shows its ciphertext until you decrypt it.'},
   pwd:{usage:'pwd', what:'Print the path you are in on the host you are on.'},
-  grep:{usage:'grep [-i] <pattern> <file>', what:'Print the lines of a file that contain the pattern. -i ignores case.'},
+  grep:{usage:'grep [-inFvc] <pattern> [file ...]', what:'Search text or piped input. -i ignores case, -n numbers lines, -F treats patterns literally, -v inverts, -c counts.'},
+  find:{usage:'find [path] [-name pattern] [-type f|d]',what:'Find files and directories; * matches any characters.'},
+  tree:{usage:'tree [path]',what:'Show the directory tree.'},
+  head:{usage:'head [-n count] [file]',what:'Print the first lines.'},
+  tail:{usage:'tail [-n count] [file]',what:'Print the last lines.'},
+  wc:{usage:'wc [-lwc] [file]',what:'Count lines, words and bytes.'},
+  sort:{usage:'sort [-run] [file]',what:'Sort lines; -r reverses, -u removes duplicates, -n sorts numbers.'},
+  uniq:{usage:'uniq [-cud] [file]',what:'Collapse adjacent duplicates; -c counts, -u only unique, -d only duplicate.'},
+  stat:{usage:'stat <path>',what:'Show the simulated file type.'},
+  file:{usage:'file <path>',what:'Identify a file or directory.'},
+  more:{usage:'more [file]',what:'Read text in the terminal.'},
+  less:{usage:'less [file]',what:'Read text in the terminal.'},
+  echo:{usage:'echo [text]',what:'Print text; useful with pipes.'},
+  basename:{usage:'basename <path>',what:'Print the last component of a path.'},
+  dirname:{usage:'dirname <path>',what:'Print the parent component of a path.'},
+  hostname:{usage:'hostname',what:'Print the host you are connected to.'},
+  true:{usage:'true',what:'Return success.'},
+  false:{usage:'false',what:'Return failure.'},
   man:{usage:'man <command>', what:'Read the manual entry for a command.'},
   history:{usage:'history', what:'List the last twenty lines you typed, numbered.'},
   clear:{usage:'clear', what:'Wipe the terminal. Ctrl+L does the same without typing.'},
@@ -1182,30 +1247,105 @@ function cmdHistoryList(){
   });
 }
 
-function cmdGrep(args){
-  const list = args.slice();
-  let ignore = false;
-  while(list[0] === '-i'){ ignore = true; list.shift(); }
-  if(list.length < 2){ print('Usage: grep [-i] <pattern> <file>', 'c-error'); return; }
-  const pattern = list[0];
-  const file = list[1];
-  if(accessDenied()) return;
-  const srv = state.connected || 'localhost';
-  const path = resolvePath(state.currentDir, file);
-  const node = getNode(srv, path);
-  if(!node){ print(`File not found: ${file}`, 'c-error'); return; }
-  if(isDir(node)){ print(`"${file}" is a directory.`, 'c-error'); return; }
-  const enc = typeof node==='object' && node.encrypted && !isDecrypted(srv, path);
-  const lines = String(enc ? encryptedText(node) : getContent(node)).split('\n');
-  const needle = ignore ? pattern.toLowerCase() : pattern;
-  let hits = 0;
-  lines.forEach((line, i)=>{
-    if((ignore ? line.toLowerCase() : line).includes(needle)){
-      hits++;
-      print(String(i + 1).padStart(3) + ': ' + line, 'c-default');
+function splitPipes(input){
+  const out=[];let q=null,buf='';
+  for(const ch of input){
+    if(q){buf+=ch;if(ch===q)q=null;continue;}
+    if(ch==="'"||ch==='"'){q=ch;buf+=ch;continue;}
+    if(ch==='|'){out.push(buf.trim());buf='';continue;}
+    buf+=ch;
+  }
+  out.push(buf.trim());return out;
+}
+function shellInput(files,input){
+  if(!files.length){if(input!==null)return input;return shellError('Specify a file or pipe some input.');}
+  const contents=[];
+  for(const name of files){const value=name==='-'&&input!==null?input:shellRead(name);if(value===null)return null;contents.push(value);}
+  return contents.join('\n');
+}
+function shellUtility(cmd,args,input=null){
+  if(cmd==='ls'||cmd==='dir')return shellLs(args,true);
+  if(cmd==='cat'||cmd==='more'||cmd==='less'||cmd==='read'||cmd==='type')return shellInput(args,input);
+  if(cmd==='echo')return args.join(' ');
+  if(cmd==='pwd')return state.currentDir;
+  if(cmd==='hostname')return state.connected||'localhost';
+  if(cmd==='true')return '';
+  if(cmd==='false'){printedError=true;return null;}
+  if(cmd==='basename'||cmd==='dirname'){
+    if(args.length!==1)return shellError('Usage: '+cmd+' <path>');
+    const p=args[0].replace(/\/+$/,'')||'/';
+    return cmd==='basename'?(p.split('/').pop()||'/'):(p.includes('/')?p.slice(0,p.lastIndexOf('/'))||'/':'.');
+  }
+  if(cmd==='find'||cmd==='tree'){
+    const root=args[0]||'.', f=shellNode(root);if(!f)return null;
+    let pattern=null,type=null;
+    if(cmd==='find')for(let i=1;i<args.length;i++){
+      if(args[i]==='-name'&&i+1<args.length){const glob=args[++i];pattern=new RegExp('^'+glob.split('*').map(x=>x.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).join('.*')+'$');}
+      else if(args[i]==='-type'&&['f','d'].includes(args[i+1]))type=args[++i];
+      else return shellError('Usage: find [path] [-name pattern] [-type f|d]');
     }
-  });
-  if(!hits) print('No matches.', 'c-muted');
+    if(cmd==='tree'&&args.length>1)return shellError('Usage: tree [path]');
+    const lines=[];
+    function walk(path,node,depth){
+      const name=path.split('/').pop()||'/', dir=isDir(node);
+      if((!pattern||pattern.test(name))&&(!type||type===(dir?'d':'f')))lines.push(cmd==='tree'?'  '.repeat(depth)+name+(dir&&name!=='/'?'/':''):path);
+      if(dir)for(const e of Object.keys(node).sort()){const p=resolvePath(path,e);if(!isBurned(f.srv,p))walk(p,node[e],depth+1);}
+    }
+    walk(f.path,f.node,0);return lines.join('\n');
+  }
+  if(cmd==='file'||cmd==='stat'){
+    if(!args.length)return shellError('Usage: '+cmd+' <path>');
+    const lines=[];
+    for(const a of args){const f=shellNode(a);if(!f)return null;const n=f.node,dir=isDir(n),enc=!dir&&n.encrypted&&!isDecrypted(f.srv,f.path);lines.push(f.path+': '+(dir?'directory':enc?'encrypted file':'text file'));}
+    return lines.join('\n');
+  }
+  if(cmd==='grep'){
+    const o=shellOptions(args,'inFvc');if(!o)return null;const {flags,rest}=o;
+    if(!rest.length)return shellError('Usage: grep [-inFvc] <pattern> [file]');
+    const pattern=rest.shift();let re;
+    try{if(!flags.has('F'))re=new RegExp(pattern,flags.has('i')?'i':'');}catch{return shellError('Invalid pattern.');}
+    const value=shellInput(rest,input);if(value===null)return null;
+    const needle=flags.has('i')?pattern.toLowerCase():pattern;
+    const hits=value.split('\n').map((line,i)=>({line,i})).filter(({line})=>{
+      const found=re?re.test(line):(flags.has('i')?line.toLowerCase():line).includes(needle);
+      return flags.has('v')?!found:found;
+    });
+    if(!hits.length&&!flags.has('c'))return shellError('No matches.');
+    return flags.has('c')?String(hits.length):hits.map(({line,i})=>(flags.has('n')?(i+1)+':':'')+line).join('\n');
+  }
+  if(cmd==='head'||cmd==='tail'){
+    const files=args.slice();let n=10;
+    if(files[0]==='-n'){files.shift();n=Number(files.shift());}
+    else if(/^-\d+$/.test(files[0]||''))n=Number(files.shift().slice(1));
+    if(!Number.isInteger(n)||n<0||n>10000)return shellError('Invalid line count.');
+    const value=shellInput(files,input);if(value===null)return null;
+    const lines=value.split('\n');return (cmd==='head'?lines.slice(0,n):n?lines.slice(-n):[]).join('\n');
+  }
+  const allowed={wc:'lwc',sort:'run',uniq:'cud'}[cmd];
+  if(allowed===undefined)return shellError('Cannot use '+cmd+' in a pipe.');
+  const o=shellOptions(args,allowed);if(!o)return null;const {flags,rest}=o;
+  const value=shellInput(rest,input);if(value===null)return null;
+  const lines=value?value.replace(/\n$/,'').split('\n'):[];
+  if(cmd==='wc'){
+    const counts=[lines.length,value.trim()?value.trim().split(/\s+/).length:0,new TextEncoder().encode(value).length];
+    return counts.filter((_,i)=>!flags.size||flags.has('lwc'[i])).join(' ');
+  }
+  if(cmd==='sort'){
+    lines.sort(flags.has('n')?(a,b)=>Number(a)-Number(b):(a,b)=>a.localeCompare(b));
+    if(flags.has('r'))lines.reverse();return (flags.has('u')?[...new Set(lines)]:lines).join('\n');
+  }
+  const groups=[];for(const line of lines){if(groups.length&&groups.at(-1).line===line)groups.at(-1).n++;else groups.push({line,n:1});}
+  return groups.filter(g=>(!flags.has('u')||g.n===1)&&(!flags.has('d')||g.n>1)).map(g=>(flags.has('c')?g.n+' ':'')+g.line).join('\n');
+}
+function runShellUtility(cmd,args){const result=shellUtility(cmd,args);if(result!==null&&result!=='')print(result);}
+function cmdGrep(args){runShellUtility('grep',args);}
+function runShellPipeline(parts){
+  let input=null;
+  for(const part of parts){
+    const words=splitArgs(part);if(!words.length){shellError('Missing command in pipe.');return;}
+    input=shellUtility(words.shift().toLowerCase(),words,input);if(input===null||printedError)return;
+  }
+  if(input!=='')print(input);
 }
 
 const HINTS = {
@@ -2039,7 +2179,7 @@ function tabComplete(){
   const parts = val.split(/\s+/);
 
   if(parts.length<=1){
-    const cmds = ['tutorial','help','ls','cd','cat','pwd','grep','man','history','clear','scan','connect','disconnect','crack','decrypt','download','analyze','purge','status','missions','trace','hint','shop','buy','whoami','map','exit'];
+    const cmds = ['find','tree','head','tail','wc','sort','uniq','stat','file','more','less','echo','basename','dirname','hostname','true','false','tutorial','help','ls','cd','cat','pwd','grep','man','history','clear','scan','connect','disconnect','crack','decrypt','download','analyze','purge','status','missions','trace','hint','shop','buy','whoami','map','exit'];
     const match = cmds.find(c=>c.startsWith(parts[0]));
     if(match) inputEl.value = match+' ';
   } else if(parts.length===2){
