@@ -134,10 +134,21 @@ export function mountFirebasePresence() {
     else {c.publishSerial++;c.publishing=false;clearRoster(c);}
     paint(c);
   }
-  async function dispose(c) {
+  async function dispose(c, graceful=false) {
     if(!c)return;
     clearTimeout(c.deadline);c.abort.abort();c.publishSerial++;clearRoster(c);
     for(const off of c.off.splice(0))off();
+    // On an explicit logout/opt-out, remove this tab's entries before closing.
+    // Long-poll disconnect detection can be delayed; server cleanup remains the fallback.
+    if(graceful&&c.connected&&c.db&&c.paths){
+      let timer;
+      try {
+        await Promise.race([
+          c.sdk.update(c.sdk.ref(c.db),c.paths.removals),
+          new Promise(resolve=>{timer=setTimeout(resolve,1200);})
+        ]);
+      }catch{}finally{clearTimeout(timer);}
+    }
     if(c.db)try{c.sdk.goOffline(c.db);}catch{}
     if(c.app)try{await c.sdk.deleteApp(c.app);}catch{}
   }
@@ -152,7 +163,7 @@ export function mountFirebasePresence() {
     const version=++generation;
     const previous=context;context=null;
     owner=id();const identity=owner;
-    await dispose(previous);
+    await dispose(previous,true);
     if(version!==generation||suspended||identity!==id())return;
     if(identity===GUEST&&!guestEnabled){paint(null);note.textContent='Online status is off on this browser.';return;}
     const c={owner:identity,abort:new AbortController(),off:[],rosterOff:[],nameOff:null,
