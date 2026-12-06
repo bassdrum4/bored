@@ -53,6 +53,7 @@ export function mountFirebasePresence() {
   if (!FIREBASE_PRESENCE_ENABLED || !backendReady() || !liveSite()) return;
   details.hidden = panel.hidden = false;
   let context = null, owner = null, generation = 0, retry = 0, failures = 0;
+  let teardown = Promise.resolve();
   let suspended = false, chatOpen = false, guestEnabled = stored(PREF) !== 'off';
   const current = c => !suspended && c === context && c.owner === id();
   function chatRoster(c,names=[]) {
@@ -150,7 +151,9 @@ export function mountFirebasePresence() {
       }catch{}finally{clearTimeout(timer);}
     }
     if(c.db)try{c.sdk.goOffline(c.db);}catch{}
-    if(c.app)try{await c.sdk.deleteApp(c.app);}catch{}
+    // Keep the guest app's persisted identity for this page; deleting/recreating
+    // it while another tab changes the preference can stall or race auth cleanup.
+    if(c.app&&c.owner!==GUEST)void c.sdk.deleteApp(c.app).catch(()=>{});
   }
   function scheduleRetry() {
     clearTimeout(retry);
@@ -163,7 +166,10 @@ export function mountFirebasePresence() {
     const version=++generation;
     const previous=context;context=null;
     owner=id();const identity=owner;
-    await dispose(previous,true);
+    paint(null);
+    if(identity===GUEST&&!guestEnabled)note.textContent='Online status is off on this browser.';
+    teardown=teardown.then(()=>dispose(previous,true)).catch(()=>{});
+    await teardown;
     if(version!==generation||suspended||identity!==id())return;
     if(identity===GUEST&&!guestEnabled){paint(null);note.textContent='Online status is off on this browser.';return;}
     const c={owner:identity,abort:new AbortController(),off:[],rosterOff:[],nameOff:null,
@@ -181,8 +187,10 @@ export function mountFirebasePresence() {
       const ticket=identity===GUEST?null:await accountTicket(identity,c.abort.signal);
       if(!current(c))return;
       // Guest auth persists locally across tabs; account auth is in-memory only.
-      c.app=sdk.initializeApp(FIREBASE_CONFIG,identity===GUEST?'bored-presence-guest':'bored-presence-account-'+version);
-      c.auth=sdk.initializeAuth(c.app,{persistence:identity===GUEST?
+      const appName=identity===GUEST?'bored-presence-guest':'bored-presence-account-'+version;
+      const existing=sdk.getApps().find(app=>app.name===appName);
+      c.app=existing||sdk.initializeApp(FIREBASE_CONFIG,appName);
+      c.auth=existing?sdk.getAuth(c.app):sdk.initializeAuth(c.app,{persistence:identity===GUEST?
         [sdk.indexedDBLocalPersistence,sdk.browserLocalPersistence,sdk.inMemoryPersistence]:sdk.inMemoryPersistence});
       await c.auth.authStateReady();
       if(!current(c))return;
