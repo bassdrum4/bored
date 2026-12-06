@@ -81,10 +81,10 @@ test('Together production SQL: consent, directory, blocks, moves, new turn games
     assert.equal(delivered.status,'active');assert.equal(delivered.turn_user,b);
     await assert.rejects(move(db,m,b,undefined,{move:{game:'not-an-object'}}),/Invalid turn/);
     await assert.rejects(move(db,m,b,undefined,{move:{}}),/Invalid turn/);
-    // A chess turn carries the position, and the log keeps the position out of
-    // its rows, so a reused request id is refused rather than replayed.
-    const rid=randomUUID();
-    m=await move(db,m,b,1,{request_id:rid});
+    // A retry of the original request is safe even when the log omits the board.
+    const rid=randomUUID(), before=m;
+    m=await move(db,before,b,1,{request_id:rid});
+    assert.deepEqual(await move(db,before,b,1,{request_id:rid}),m);
     await assert.rejects(move(db,m,b,1,{request_id:rid}),/already used/);
     await assert.rejects(move(db,m,a,2,{version:0}),/board changed/);
     m=await move(db,m,a,3);m=await move(db,m,b,4);

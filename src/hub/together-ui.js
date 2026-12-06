@@ -621,7 +621,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     // Until the first turn is saved the opponent cannot see this game at all,
     // so the challenger's row has to say that instead of "Your turn".
     const unsent = turn && m.revealed_at == null;
-    const row = node('article', undefined, 'bt-match-row bt-match-card' + (turn ? ' bt-ready' : ''));
+    const done = m.status === 'completed';
+    const row = node('article', undefined, 'bt-match-row bt-match-card' + (turn ? ' bt-ready' : '') + (done ? ' bt-finished' : ''));
+    if (done) row.dataset.result = m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw';
     row.dataset.matchId = m.id;
     const copy = node('div', undefined, 'bt-match-copy');
     // The state is a chip on the title line, so a card says whose move it is
@@ -629,18 +631,14 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const head = node('div', undefined, 'bt-match-head');
     head.append(node('h4', name(m.game)),
       node('span',
-        m.status === 'completed' ? (m.winner === owner ? 'Won' : m.winner ? 'Lost' : 'Draw')
+        done ? (m.winner === owner ? 'You won' : m.winner ? 'You lost' : 'Draw')
           : unsent ? 'Not sent' : turn ? 'Your turn' : 'Their turn',
         'bt-chip' + (turn ? ' bt-chip-turn' : '')));
     const opponentLine = node('p', 'with ' + (m.opponent?.handle || 'Former member'), 'bt-opponent');
     addMedal(opponentLine, m.opponent?.handle);
-    copy.append(head,
-      opponentLine,
-      node('p', duel ? runLine(m, turn)
-        : m.status === 'active' ? (unsent
-          ? 'Play the first turn to send it. Unplayed games disappear after 7 days.'
-          : turn ? 'Your turn' : 'Their turn')
-        : m.winner === owner ? 'You won' : m.winner ? 'You lost' : 'Draw', 'bt-caption'));
+    copy.append(head, opponentLine);
+    if (duel) copy.append(node('p', runLine(m, turn), 'bt-caption'));
+    else if (unsent) copy.append(node('p', 'Unplayed games disappear after 7 days.', 'bt-caption'));
     const actions = node('div', undefined, 'bt-actions');
     if (m.status === 'active' && turn) actions.append(button(unsent ? 'Play first turn' : duel ? 'Play run' : 'Play turn', () => launch(m.id), true));
     // Watching the board you are waiting on is harmless in a turn game; a duel
@@ -673,12 +671,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function liveRow(g, host) {
     const mine = mySeat(g), lobby = g.status === 'lobby', done = g.status === 'completed';
     const invitedMe = lobby && mine?.state === 'invited';
-    const row = node('article', undefined, 'bt-match-row bt-match-card bt-live-row' + (invitedMe ? ' bt-ready' : ''));
+    const row = node('article', undefined, 'bt-match-row bt-match-card bt-live-row' + (invitedMe ? ' bt-ready' : '') + (done ? ' bt-finished' : ''));
+    if (done) row.dataset.result = g.winner == null ? 'draw' : g.winner === g.me ? 'won' : 'lost';
     row.dataset.liveId = g.id;
     const copy = node('div', undefined, 'bt-match-copy');
     const head = node('div', undefined, 'bt-match-head');
     head.append(node('h4', name(g.game) + ' \u00b7 live'),
-      node('span', lobby ? (invitedMe ? 'Invited' : 'Setting up') : done ? 'Finished' : 'Live', 'bt-chip' + (invitedMe ? ' bt-chip-turn' : '')));
+      node('span', lobby ? (invitedMe ? 'Invited' : 'Setting up') : done ? (g.winner == null ? 'Draw' : g.winner === g.me ? 'You won' : 'You lost') : 'Live', 'bt-chip' + (invitedMe ? ' bt-chip-turn' : '')));
     const players = node('ul', undefined, 'bt-live-seats');
     for (const s of g.seats || []) if (s.state !== 'left') players.append(liveSeatLine(g, s));
     const host0 = (g.seats || []).find(s => s.user === g.host);
@@ -702,35 +701,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const waiting = open.filter(m => m.turn_user !== owner);
     // Keep rematches close to the finished game, without a history page or records.
     const completed = played.filter(m => m.status === 'completed').slice(0, 3);
-
-    // The lobby's front door: the game that is actually waiting on you.
-    if (yours.length) {
-      const match = yours[0];
-      const duel = match.mode === 'duel';
-      const unsent = match.revealed_at == null;
-      const hero = node('section', undefined, 'bt-hero');
-      hero.setAttribute('aria-label', unsent ? 'Not sent yet' : 'Your move');
-      const copy = node('div', undefined, 'bt-hero-copy');
-      const heroOpponent = node('p', 'with ' + (match.opponent?.handle || 'your opponent'), 'bt-opponent');
-      addMedal(heroOpponent, match.opponent?.handle);
-      const heroLine = node('p', duel ? runLine(match, true)
-        : unsent ? 'Play your first turn and it goes to ' + (match.opponent?.handle || 'them') + '.'
-        : 'The turn is yours.', 'bt-hero-line');
-      if (unsent && match.opponent?.handle) addMedal(heroLine, match.opponent.handle);
-      copy.append(node('p', unsent ? 'Not sent yet' : 'Your move', 'eyebrow'),
-        node('h3', name(match.game), 'bt-hero-title'),
-        heroOpponent,
-        heroLine,
-        node('p', unsent ? 'An unplayed game disappears after 7 days.'
-          : yours.length > 1 ? (yours.length - 1) + ' more waiting below.' : 'Take it when you are ready.', 'bt-caption'));
-      hero.append(gamePreview(match.game, 'bt-hero-art'), copy,
-        button(unsent ? 'Play first turn' : duel ? 'Play run' : 'Play turn', () => launch(match.id), true));
-      content.append(hero);
-    } else if (waiting.length) {
-      content.append(node('p', waiting.length === 1
-        ? 'Nothing waiting on you. Their turn.'
-        : 'Nothing waiting on you. ' + waiting.length + ' games are with them.', 'bt-hero-quiet'));
-    }
 
     const start = node('section', undefined, 'bt-start-panel');
     start.append(node('h3', 'Start a game'));
@@ -763,33 +733,38 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       start.append(chosen);
       picker(start);
     }
-    content.append(start);
     const games = node('section'); games.id = 'bt-your-games'; games.append(node('h3', 'Your games'));
-    const counts = [];
-    if (yours.length) counts.push(yours.length + ' waiting on you');
-    if (waiting.length) counts.push(waiting.length + ' with them');
-    if (counts.length) games.append(node('p', counts.join(' · '), 'bt-caption'));
-    if (!open.length && !completed.length && !data.queue.length && !liveGames.length) {
-      games.append(node('p', 'No games yet. Start one above.', 'bt-caption'));
+    if (!open.length && !liveGames.some(g => g.status === 'lobby' || g.status === 'active')) {
+      games.append(node('p', completed.length || liveGames.some(g => g.status === 'completed') ? 'No games in progress.' : 'No games yet. Start one above.', 'bt-caption'));
     }
     // Ongoing games are separated by whose move it is; a finished game stays
     // nearby for a rematch but never leads the list.
-    const group = (title, note, list, row = matchRow) => {
+    const group = (title, list, row = matchRow) => {
       if (!list.length) return;
       games.append(node('h4', title, 'bt-group'));
-      if (note) games.append(node('p', note, 'bt-caption bt-group-note'));
-      for (const match of list) row(match, games);
+      const grid = node('div', undefined, 'bt-match-grid');
+      for (const match of list) row(match, grid);
+      games.append(grid);
     };
-    // Live rooms come first: they are happening now.
+    // Your turns come first, followed by live rooms and waiting games.
     const liveOpen = liveGames.filter(g => g.status === 'lobby' || g.status === 'active');
-    group('Live now \u00b7 ' + liveOpen.length, 'Open a room to join or rejoin.', liveOpen, liveRow);
-    group('Your move · ' + yours.length, yours.length === 1
-      ? 'Take your turn whenever you are ready.' : 'Every one of these is waiting on you.', yours);
-    group('Waiting on them · ' + waiting.length, waiting.length === 1
-      ? 'Their turn. Nothing to do until they play.' : 'Their turns. Nothing to do until they play.', waiting);
-    group('Finished', null, completed);
-    group('Finished live games', null, liveGames.filter(g => g.status === 'completed'), liveRow);
-    content.append(games);
+    group('Your move · ' + yours.length, yours);
+    group('Live now \u00b7 ' + liveOpen.length, liveOpen, liveRow);
+    group('Waiting on them · ' + waiting.length, waiting);
+    const finished = node('section', undefined, 'bt-finished-section');
+    if (completed.length || liveGames.some(g => g.status === 'completed')) {
+      finished.append(node('h3', 'Finished games'));
+      const grid = node('div', undefined, 'bt-match-grid bt-finished-grid');
+      for (const m of completed) matchRow(m, grid);
+      for (const g of liveGames.filter(g => g.status === 'completed')) liveRow(g, grid);
+      finished.append(grid);
+    }
+    if (open.length || liveOpen.length) {
+      content.append(games, start);
+    } else {
+      content.append(start, games);
+    }
+    if (finished.children.length) content.append(finished);
     if (data.blocks?.length) {
       const blocked = node('details', undefined, 'bt-leave');
       blocked.append(node('summary', 'Blocked players (' + data.blocks.length + ')'));

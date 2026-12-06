@@ -41,6 +41,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
       }
       if(url.pathname==='/rest/v1/rpc/my_analytics_access')return reply({admin:false,games:[]});
       if(url.pathname==='/rest/v1/rpc/bored_popular_games')return reply([{game:'trackbound',ranking:1}]);
+      if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
+      if(url.pathname==='/rest/v1/rpc/traveling_badge_my_expiry')return reply(null);
       // Invite codes and recruiter medals are account-wide hub reads; the real SQL answers them, as it does the rest.
       if(url.pathname==='/rest/v1/recruiter_board'||/^\/rest\/v1\/rpc\/(my_invite|sync_invite)$/.test(url.pathname)) {
         const board=url.pathname==='/rest/v1/recruiter_board';
@@ -194,7 +196,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   let game;
   outages.add(ids[0]);await play(a,'e2','e4',false);
   game=await frame(a,'#together-error');
-  assert.equal(await game.evaluate(()=>__test.state().plies),0,'no move is shown after a failed save');
+  assert.equal(await game.evaluate(()=>__test.state().plies),1,'the unconfirmed local move is available for retry');
+  assert.equal((await db.query('select count(*)::int n from bored_together.moves')).rows[0].n,0,'failed save does not commit a move');
   assert.equal(await a.$eval('#player',e=>e.hidden),false);
   outages.delete(ids[0]);await game.click('#together-error button');
   await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});await refresh(a);
@@ -212,8 +215,13 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await refresh(a);await launch(a,first.id);
   // A lost reply is never a second move: the turn is stored exactly once.
   lostReplies.add(ids[0]);await play(a,'g1','f3',false);
-  await a.waitForFunction(()=>document.querySelector('#frame').contentDocument?.querySelector('#together-error'),{timeout:25000});
-  assert.equal((await db.query('select count(*)::int n from bored_together.moves where match_id=$1',[first.id])).rows[0].n,3);
+  await a.waitForFunction(()=>document.querySelector('#player').hidden || document.querySelector('#frame').contentDocument?.querySelector('#together-error'),{timeout:25000});
+  assert.equal((await db.query('select count(*)::int n from bored_together.moves where match_id=$1',[first.id])).rows[0].n,3,'the lost reply never duplicates the committed move');
+  if (!(await a.$eval('#player',e=>e.hidden))) {
+    const retryFrame=await frame(a,'#together-error');
+    await retryFrame.click('#together-error button');
+    await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});
+  }
   await a.reload();await a.waitForSelector('#bt-your-games');
   await refresh(b);await launch(b,first.id);await play(b,'d7','d5');
   await refresh(a);await launch(a,first.id);
@@ -222,7 +230,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await game.waitForFunction(()=>document.querySelector('#setup').hidden,{timeout:20000});
   await game.evaluate(()=>{__test.place('6k1/5ppp/8/8/8/8/8/R6K','w','');__test.move('a1','a8');});
   await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});
-  await refresh(a);assert.match(await a.$eval(`[data-match-id="${first.id}"]`,e=>e.textContent),/You won/);
+  await refresh(a);assert.equal(await a.$eval(`[data-match-id="${first.id}"]`,e=>e.dataset.result),'won');
+  assert.ok(await a.$eval(`[data-match-id="${first.id}"]`,e=>!!e.closest('.bt-finished-section')),'completed match appears in finished section');
   // A rematch is played first as well: it opens for its creator and is sent on
   // the first saved turn.
   await click(a,'Rematch');await frame(a,'#board');await play(a,'e2','e4');
@@ -351,7 +360,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   assert.equal((await call(db,ids[0],'dashboard')).matches.some(m=>m.id===fromC.id),false,'an unplayed game is not listed for its opponent');
   await call(db,ids[2],'move',{match_id:fromC.id,version:fromC.version,move:{game:{board:new Array(64).fill(''),turn:'w'}},request_id:randomUUID()});
   await refresh(a);
-  assert.match(await a.$eval('.bt-match-row',e=>e.textContent),/Your turn/);
+  assert.ok(await a.$eval('#bt-your-games .bt-match-row',e=>e.classList.contains('bt-ready')),'a match needing attention is first');
+  assert.ok(await a.$eval('#bt-your-games .bt-match-grid',e=>getComputedStyle(e).display==='grid'),'ongoing matches use a compact grid');
   for(const selector of ['.bt-tabs','.bt-sidebar','.bt-board','.bt-activity','#bt-email-visibility','input[aria-label="Review move number"]'])assert.equal(await a.$(selector),null,selector+' removed');
   fs.mkdirSync(path.join(__dirname,'../_build/together'),{recursive:true});
   for(const width of [1100,375,320]){

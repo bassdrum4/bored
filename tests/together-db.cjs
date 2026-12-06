@@ -8,7 +8,7 @@ const ids = Array.from({length:7},(_,i)=>`00000000-0000-4000-8000-00000000000${i
 // Replay only migrations required by the disposable Together and cloud-save fixtures.
 // Other features (including player_state, analytics and badges) have separate schemas.
 function togetherMigrationFiles(dir) {
-  const required = /^\d+_(?:together_.*|mahjong_144_tiles|tank2_builder_shell|(?:civ_lite|poke_idle|iron_tide)_cloud_saves)\.sql$/;
+  const required = /^\d+_(?:together_.*|invite_codes_and_recruit_medals|mahjong_144_tiles|tank2_builder_shell|(?:civ_lite|poke_idle|iron_tide)_cloud_saves)\.sql$/;
   return fs.readdirSync(dir).filter(file => required.test(file)).sort();
 }
 // Production SQL, real PostgreSQL WASM execution, isolated auth fixtures. Nothing

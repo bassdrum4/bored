@@ -27,8 +27,9 @@ that starts a game is not the member who started the match. Closing it dismisses
 the notice for that page. Leaving the game lands back on Bored Together, where it
 waits in Your Games for the next turn.
 
-The list contains every game, with the ones waiting on you first. The latest
-three completed matches remain at the bottom with a result and Rematch action;
+Ongoing games are grouped into compact cards, with the ones waiting on you first,
+then live rooms and games waiting on your opponent. The latest three completed
+turn-based matches remain at the bottom with a result and Rematch action;
 there is no history browser, records dashboard or replay. The page keeps only
 the controls that play a game (Play turn, Open, Rematch and the live room
 actions). Leaving Bored Together is one quiet disclosure at the foot of the
