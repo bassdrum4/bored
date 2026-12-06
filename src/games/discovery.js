@@ -4,6 +4,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "dungeon-deal": info('10–45 min', 'Turn-based', ['Mouse', 'Touch'], { players: '1 vs CPU or 2–6 local' }),
   "vertex": info("3–10 min", "Relaxing", ["Mouse", "Touch"], { quick: true }),
   "pinboard-agency": info('5–10 min', 'Focused', ['Mouse', 'Touch']),
   "territory": info('2–3 min', 'Competitive', ['Mouse', 'Touch'], { quick: true }),
@@ -126,7 +127,7 @@ export function inCollection(slug, collection) {
 // A newly scaffolded game starts with an SVG placeholder and is listed here
 // until a real capture replaces it. F-14 and Klang use self-hosted illustrated
 // SVG previews; Risk keeps its existing SVG preview.
-export const PREVIEW_FALLBACKS = {"vertex": '.svg', "pinboard-agency": '.svg', "territory": '.svg', "multiverse-chess": '.svg', "gameboy": '.svg', "pulse-runner": '.svg', "thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
+export const PREVIEW_FALLBACKS = {"dungeon-deal": '.svg', "vertex": '.svg', "pinboard-agency": '.svg', "territory": '.svg', "multiverse-chess": '.svg', "gameboy": '.svg', "pulse-runner": '.svg', "thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
   ORDER.filter(([slug]) => !EXTERNS[slug] || PREVIEW_FALLBACKS[slug]).map(([slug]) => [slug, previewUrl(slug)]));
