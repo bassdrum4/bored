@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1414,
+  "count": 1416,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,8 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"5e7b737c","date":"2026-12-05","author":"Daniel Lowe","subject":"Expand Kart Smash with five distinct arenas and sharper handling"},
+  {"sha":"9a527aa1","date":"2026-12-05","author":"Daniel Lowe","subject":"Cover Dungeon Deal setup choices and valid player counts"},
   {"sha":"1d10822f","date":"2026-12-05","author":"Daniel Lowe","subject":"Slightly soften Mancala AI difficulty levels"},
   {"sha":"4ba58b06","date":"2026-12-05","author":"Daniel Lowe","subject":"Make Dungeon Deal setup player-first and easier to start"},
   {"sha":"d6ba6cff","date":"2026-12-05","author":"Daniel Lowe","subject":"Migrate Bored presence to Firebase Realtime Database"},
