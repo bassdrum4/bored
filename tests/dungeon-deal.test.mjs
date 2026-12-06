@@ -35,3 +35,28 @@ test('pass-and-play privacy and local save',()=>{
  run('covered=false;update()');assert.match(dom.get('app').innerHTML,/Your hand/);
  run("s.rooms=['m0'];explore();update()");assert.match(dom.get('app').innerHTML,/Pass to Player 2/);
 });
+
+test('setup keeps player choices valid and starts the chosen match',()=>{
+ const {run,dom}=game();
+ assert.match(dom.get('app').innerHTML,/Play solo/);
+ assert.match(dom.get('app').innerHTML,/1 person \+ 3 computer opponents/);
+ for(const h of [2,3,4,5,6]){
+  run("changeSetup('setup-mode','friends')");
+  run("changeSetup('setup-humans','"+h+"')");
+  for(let b=0;b<=6-h;b++){
+   run("changeSetup('setup-bots','"+b+"')");
+   assert.equal(run('setup.humans'),h);
+   assert.equal(run('setup.bots'),b);
+   assert.match(dom.get('app').innerHTML,new RegExp(h+' people \\+ '+b+' computer opponent'));
+  }
+ }
+ run("changeSetup('setup-mode','solo')");
+ assert.equal(run('setup.humans'),1);
+ assert.equal(run('setup.bots'),1);
+ run("changeSetup('setup-bots','5');changeSetup('setup-goal','10')");
+ assert.match(dom.get('app').innerHTML,/1 person \+ 5 computer opponents · Level 10 to win/);
+ run('init(setup.humans+setup.bots,setup.humans,setup.goal)');
+ assert.equal(run('s.players.length'),6);
+ assert.equal(run('s.players.filter(p=>!p.bot).length'),1);
+ assert.equal(run('s.goal'),10);
+});
