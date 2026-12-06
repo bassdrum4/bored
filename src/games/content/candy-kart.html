@@ -86,7 +86,7 @@ const $=id=>document.getElementById(id),T=window.THREE,R=Math.random,PI=Math.PI,
 // across.
 const S=A/52;
 const renderer=new T.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.shadowMap.enabled=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
 $('game').prepend(renderer.domElement);
 const scene=new T.Scene();scene.fog=new T.Fog(0xbfe6ff,120,320);
 const cam=new T.PerspectiveCamera(65,1,.1,600);
@@ -97,7 +97,7 @@ function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.heig
 scene.add(new T.Mesh(new T.SphereGeometry(400,32,16),new T.MeshBasicMaterial({side:T.BackSide,fog:false,map:tex(8,512,(g,w,h)=>{
  const gr=g.createLinearGradient(0,0,0,h);[[0,'#2f8fe8'],[.3,'#6fc3ff'],[.48,'#d4f0ff'],[1,'#d4f0ff']].forEach(s=>gr.addColorStop(...s));g.fillStyle=gr;g.fillRect(0,0,w,h)})})));
 scene.add(new T.HemisphereLight(0xdff1ff,0x6b7a45,.65));
-const sun=new T.DirectionalLight(0xfff0cf,.75);sun.position.set(30,60,20);sun.castShadow=true;
+const sun=new T.DirectionalLight(0xfff0cf,.75);sun.position.set(30,60,20);sun.castShadow=false;
 Object.assign(sun.shadow.camera,{left:-95,right:95,top:95,bottom:-95});sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;scene.add(sun);
 
 const mat=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:0,flatShading:true},o));
@@ -113,10 +113,19 @@ const floorTex=tex(1024,1024,g=>{g.fillStyle='#6cbf45';g.fillRect(0,0,1024,1024)
  g.fillStyle='#b9c0c8';g.beginPath();g.arc(512,512,125,0,7);g.fill();ring(125,10,'#7d8691');ring(208,7,'#fff2cf',[30,30]);
  for(let i=0;i<1500;i++){const a=R()*7,r=140+R()*135;g.fillStyle=R()<.5?'#c99b59':'#e6bf82';g.fillRect(512+Math.cos(a)*r,512+Math.sin(a)*r,5,5)}});
 floorTex.anisotropy=8;
-const arenaFloor=mesh(new T.PlaneGeometry(A*2,A*2),mat(0xffffff,{map:floorTex}),0,0,0);arenaFloor.rotation.x=-PI/2;
-mesh(new T.PlaneGeometry(900,900),mat(0x58a838),0,-.1,0).rotation.x=-PI/2;
+const arenaFloor=mesh(new T.PlaneGeometry(A*2,A*2),mat(0xffffff,{map:floorTex}),0,0,0);arenaFloor.rotation.x=-PI/2;arenaFloor.castShadow=false;
+const outerFloor=mesh(new T.PlaneGeometry(900,900),mat(0x58a838),0,-.1,0);outerFloor.rotation.x=-PI/2;outerFloor.castShadow=false;
 // stone block walls
-for(let s=0;s<4;s++){const g=new T.Group();g.rotation.y=s*PI/2;scene.add(g);for(let i=0;i<A/2;i++){const x=-A+2+i*4;mesh(box(3.9,3,1.8),mat(i%2?STONE:DARK),x,1.5,-A-.9,g);if(i%2===0)mesh(box(2,1,1.9),mat(STONE),x,3.5,-A-.9,g)}}
+// Batch repeated scenery rather than issuing a draw call for every object.
+const instanceDummy=new T.Object3D();
+function batch(geometry,material,items,parent=scene,shadow=false){
+ const m=new T.InstancedMesh(geometry,material,items.length);
+ items.forEach((o,i)=>{instanceDummy.position.set(o.x,o.y,o.z);instanceDummy.rotation.set(0,o.a||0,0);instanceDummy.scale.set(o.sx??1,o.sy??1,o.sz??1);instanceDummy.updateMatrix();m.setMatrixAt(i,instanceDummy.matrix)});
+ m.instanceMatrix.needsUpdate=true;m.castShadow=shadow;m.receiveShadow=shadow;parent.add(m);return m
+}
+const wallRows=[[],[],[]];
+for(let side=0;side<4;side++){const a=side*PI/2,c=Math.cos(a),sn=Math.sin(a);for(let i=0;i<A/2;i++){const x=-A+2+i*4,z=-A-.9,wx=x*c+z*sn,wz=z*c-x*sn;wallRows[i%2].push({x:wx,y:1.5,z:wz,a});if(i%2===0)wallRows[2].push({x:wx,y:3.5,z:wz,a})}}
+batch(box(3.9,3,1.8),mat(DARK),wallRows[0],scene,true);batch(box(3.9,3,1.8),mat(STONE),wallRows[1],scene,true);batch(box(2,1,1.9),mat(STONE),wallRows[2],scene,true);
 const CREAM=0xfff7ee,PINK=0xffb3d1;
 const obstacles=[];const beforeCandy=new Set(scene.children);
 const solid=(x,z,r,h=3.4)=>obstacles.push({x,z,r,h});
@@ -141,11 +150,14 @@ function tree(x,z,h,solidIt){mesh(cyl(.5,.7,h,7),mat(WOOD2),x,h/2,z);[[3,3.6,0],
 [[31,46],[46,31]].forEach(([tx,tz])=>[[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([a,b])=>tree(tx*a*S,tz*b*S,3,true)));
 const candyProps=scene.children.filter(o=>!beforeCandy.has(o)),candyObstacles=obstacles.slice();
 // mountains and clouds
-for(let i=0;i<60;i++){const a=i/60*PI*2+R()*.08,r=A+34+R()*35;tree(Math.cos(a)*r,Math.sin(a)*r,2+R()*4,false)}
+const forest=[[],[],[],[]];
+for(let i=0;i<60;i++){const a=i/60*PI*2+R()*.08,r=A+34+R()*35,x=Math.cos(a)*r,z=Math.sin(a)*r,h=2+R()*4;forest[0].push({x,y:h/2,z,sy:h});[0,1.8,3.4].forEach((y,j)=>forest[j+1].push({x,y:h+y,z}))}
+batch(cyl(.5,.7,1,7),mat(WOOD2),forest[0]);[[3,3.6],[2.4,3.2],[1.6,2.6]].forEach(([r,h],i)=>batch(new T.ConeGeometry(r,h,8),mat(i%2?LEAF2:LEAF),forest[i+1]));
 for(let i=0;i<20;i++){const a=i/20*PI*2,r=170+R()*40,h=45+R()*45,x=Math.cos(a)*r,z=Math.sin(a)*r;
  mesh(new T.ConeGeometry(h*.9,h,7),mat(0x7b8fa8),x,h/2-3,z).castShadow=false;mesh(new T.ConeGeometry(h*.29,h*.32,7),mat(0xffffff),x,h*.85-2.9,z).castShadow=false}
-const clouds=new T.Group();scene.add(clouds);for(let i=0;i<16;i++){const a=R()*7,r=100+R()*100,y=65+R()*40;
- for(let j=0;j<4;j++)mesh(ball(4+R()*4),new T.MeshBasicMaterial({color:0xffffff,fog:false}),Math.cos(a)*r+j*5-8,y+R()*2,Math.sin(a)*r,clouds).scale.y=.6}
+const clouds=new T.Group(),cloudItems=[];scene.add(clouds);for(let i=0;i<16;i++){const a=R()*7,r=100+R()*100,y=65+R()*40;
+ for(let j=0;j<4;j++){const size=4+R()*4;cloudItems.push({x:Math.cos(a)*r+j*5-8,y:y+R()*2,z:Math.sin(a)*r,sx:size,sy:size*.6,sz:size})}}
+batch(ball(1),new T.MeshBasicMaterial({color:0xffffff,fog:false}),cloudItems,clouds);
 // speed pads
 const arrow=tex(128,128,g=>{g.fillStyle='#ff8a1f';g.fillRect(0,0,128,128);g.strokeStyle='#ffe14d';g.lineWidth=16;for(const y of[28,68]){g.beginPath();g.moveTo(24,y+30);g.lineTo(64,y);g.lineTo(104,y+30);g.stroke()}});
 const boosts=[[24,36,-PI/2],[-24,-36,PI/2],[36,-24,0],[-36,24,PI],[36,34,0],[-36,-34,PI]].map(([x,z,a])=>{const g=new T.Group();g.position.set(x,.07,z);g.rotation.y=a+PI;scene.add(g);mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({map:arrow}),0,0,0,g).rotation.x=-PI/2;return{x,z,g}});
@@ -240,18 +252,23 @@ let karts=allKarts;const WEAP={gun:['MACHINE GUN',166],bullet:['BULLETS',9],rock
 let rings=[],shots=[],mines=[],parts=[],state='menu',time=180,shake=0,msgT=0,me=0,clock=0,nextRound=0;
 const keys={};
 const say=(s,d=1.6)=>{$('msg').textContent=s;msgT=d};
-const skidGeo=box(.24,.025,1.1),skidMat=new T.MeshBasicMaterial({color:0x292b30,transparent:true,opacity:.42,depthWrite:false}),skids=[];let skidIndex=0;
-for(let i=0;i<160;i++){const m=mesh(skidGeo,skidMat);m.visible=false;skids.push(m)}
-function skid(k){for(const side of [-1,1]){const m=skids[skidIndex++%skids.length],x=k.x+Math.cos(k.a)*side*.95-Math.sin(k.a)*1.05,z=k.z-Math.sin(k.a)*side*.95-Math.cos(k.a)*1.05;m.position.set(x,ground(x,z)+.075,z);m.rotation.y=k.a;m.visible=true}}
+const skidGeo=box(.24,.025,1.1),skidMat=new T.MeshBasicMaterial({color:0x292b30,transparent:true,opacity:.42,depthWrite:false}),SKID_MAX=160,skids=new T.InstancedMesh(skidGeo,skidMat,SKID_MAX);let skidIndex=0;
+skids.count=0;skids.frustumCulled=false;skids.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(skids);
+function skid(k){for(const side of [-1,1]){const i=skidIndex++%SKID_MAX,x=k.x+Math.cos(k.a)*side*.95-Math.sin(k.a)*1.05,z=k.z-Math.sin(k.a)*side*.95-Math.cos(k.a)*1.05;instanceDummy.position.set(x,ground(x,z)+.075,z);instanceDummy.rotation.set(0,k.a,0);instanceDummy.scale.set(1,1,1);instanceDummy.updateMatrix();skids.setMatrixAt(i,instanceDummy.matrix);skids.count=Math.min(SKID_MAX,skidIndex);skids.instanceMatrix.needsUpdate=true}}
 let ac,engine,engineGain;function updateEngine(k){if(!ac)return;if(!engine){engine=ac.createOscillator();engine.type='triangle';engineGain=ac.createGain();engineGain.gain.value=0;engine.connect(engineGain).connect(ac.destination);engine.start()}engine.frequency.setTargetAtTime(43+Math.abs(k.v||0)*4,ac.currentTime,.07);engineGain.gain.setTargetAtTime(state==='play'&&k.hp>0&&settings.sound==='on'?.024+Math.abs(k.v||0)*.0008:0,ac.currentTime,.08)}
 function beep(f,d=.12,type='square',v=.05){if(!ac||settings.sound==='off')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/4,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
 const pg=box(.35,.35,.35);
-function burst(x,y,z,color,n,s=14){for(let i=0;i<n;i++){const m=mesh(pg,glow(color),x,y,z);parts.push({m,v:new T.Vector3((R()-.5)*s,R()*s*.8,(R()-.5)*s),t:.4+R()*.5})}}
+// Batch cosmetic sparks; actual shots and tracers retain independent visuals.
+const PARTICLE_MAX=512,particles=[],particleColor=new T.Color(),sparkMesh=new T.InstancedMesh(pg,glow(0xffffff),PARTICLE_MAX);
+sparkMesh.setColorAt(0,particleColor.setHex(0xffffff));sparkMesh.count=0;sparkMesh.frustumCulled=false;sparkMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);sparkMesh.instanceColor.setUsage(T.DynamicDrawUsage);scene.add(sparkMesh);
+function burst(x,y,z,color,n,s=14){for(let i=0;i<n;i++){const p={x,y,z,color,vx:(R()-.5)*s,vy:R()*s*.8,vz:(R()-.5)*s,t:.4+R()*.5};if(particles.length<PARTICLE_MAX)particles.push(p)}}
+function updateSparks(dt){let count=0;for(const p of particles){p.t-=dt;if(p.t<=0)continue;p.vy-=25*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;const size=Math.max(.01,Math.min(1,p.t*2.5));instanceDummy.position.set(p.x,p.y,p.z);instanceDummy.rotation.set(0,0,0);instanceDummy.scale.setScalar(size);instanceDummy.updateMatrix();sparkMesh.setMatrixAt(count,instanceDummy.matrix);sparkMesh.setColorAt(count,particleColor.setHex(p.color));particles[count++]=p}
+ particles.length=count;sparkMesh.count=count;if(count){sparkMesh.instanceMatrix.needsUpdate=true;sparkMesh.instanceColor.needsUpdate=true}}
 function spawn(k){let best,bd=-1;for(let n=0;n<14;n++){const x=(R()-.5)*88,z=(R()-.5)*88;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3))continue;
   const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(x-o.x,z-o.z):99));if(d>bd){bd=d;best=[x,z]}}
  [k.x,k.z]=best||[20,40];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:ground(k.x,k.z),vy:0,air:false,steer:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
-function reset(){for(const m of skids)m.visible=false;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration}
+function reset(){skids.count=0;skidIndex=0;particles.length=0;sparkMesh.count=0;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration}
 function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play')return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));hpDraw(k);if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1)}
  if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=0;k.w=null;k.ammo=0;k.g.visible=false;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
  if(by&&by!==k){by.score++;if(by.i===me)say('You wrecked '+k.name+'!');else if(k.i===me)say(by.name+' wrecked you')}}
@@ -302,7 +319,7 @@ function brain(k,dt){
   k.think=.18+(1-skill)*.48+R()*.14;const armed=!!(k.w||k.gun||k.spike||k.star);
   const list=armed?karts.filter(o=>o!==k&&o.hp>0):crates.filter(c=>c.t<=0);
   const score=o=>Math.hypot(o.x-k.x,o.z-k.z)+(armed?((o.sh>0||o.star>0)?50:0)+(o.hp||100)*.11:0)+(clear(k,{...o,y:o.y??ground(o.x,o.z)})?0:12);
-  k.target=list.sort((a,b)=>score(a)-score(b))[0]||{x:(R()-.5)*A*1.3,z:(R()-.5)*A*1.3}
+  let best=null,bestScore=Infinity;for(const o of list){const value=score(o);if(value<bestScore){best=o;bestScore=value}}k.target=best||{x:(R()-.5)*A*1.3,z:(R()-.5)*A*1.3}
  }
  const t=k.target,dist=Math.hypot(t.x-k.x,t.z-k.z),lead=k.w==='rocket'?.42:k.w==='bullet'?.28:k.w==='cannon'?.5:.15;
  const tx=t.x+(t.vx||0)*lead*skill,tz=t.z+(t.vz||0)*lead*skill;
@@ -409,25 +426,26 @@ function step(dt){time-=dt;
  if(time<=0){time=0;state='over';for(const b of $('colors').children)b.disabled=false;$('pause').hidden=true;const r=[...karts].sort((a,b)=>b.score-a.score),k=allKarts[me];
   $('info').innerHTML=(k.score===r[0].score&&k.score?'<b>You win!</b>':'<b>'+r[0].name+' takes it.</b>')+'<br>'+r.map(o=>o.name+' '+o.score).join(' · ');$('go').textContent='Play again';$('menu').hidden=false;nextRound=settings.rotation==='on'?8:0;$('stopRotation').hidden=!nextRound;$('nextRound').hidden=!nextRound}}
 
-const rg=$('radar').getContext('2d');let hudT=0;
+const rg=$('radar').getContext('2d');let hudT=0,lastBoard='';
 function hud(){const k=allKarts[me],s=Math.ceil(time);$('time').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');
- $('board').innerHTML=[...karts].sort((a,b)=>b.score-a.score).map(o=>`<div ><i><span style="color:#${o.color.toString(16).padStart(6,'0')}">●</span> ${o.name}</i><i>${o.score}</i></div>`).join('');
+ const board=[...karts].sort((a,b)=>b.score-a.score).map(o=>`<div ><i><span style="color:#${o.color.toString(16).padStart(6,'0')}">●</span> ${o.name}</i><i>${o.score}</i></div>`).join('');if(board!==lastBoard){$('board').innerHTML=board;lastBoard=board}
  $('weapon').textContent=k.hp<=0?'RESPAWNING '+Math.ceil(k.dead):k.frozen>0?'FROZEN '+Math.ceil(k.frozen):k.w?WEAP[k.w][0]+' ×'+k.ammo:k.nuke>0?'NUKE IN '+Math.ceil(k.nuke):k.star>0?'INVINCIBLE '+Math.ceil(k.star):k.spike>0?'SPIKES '+Math.ceil(k.spike):'NO WEAPON';$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
  rg.clearRect(0,0,120,120);const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*.78,60-z*.78,r,0,7);rg.fill()};
  obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*.78));boosts.forEach(o=>dot(o.x,o.z,'#d6a937',2));crates.forEach(q=>q.t<=0&&dot(q.x,q.z,'#ffd21f',2.5));karts.forEach(o=>o.hp>0&&dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5))}
 const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();
 function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next arena in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){const maps=Object.keys(MAPS);$('arena').value=maps[(maps.indexOf(mapId)+1)%maps.length];$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
- parts=parts.filter(p=>{p.t-=dt;if(!p.tracer){p.v.y-=25*dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(Math.max(.01,Math.min(1,p.t*2.5)))}if(p.t>0)return true;disposeEffect(p.m);return false});
+ updateSparks(dt);parts=parts.filter(p=>{p.t-=dt;if(!p.tracer){p.v.y-=25*dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(Math.max(.01,Math.min(1,p.t*2.5)))}if(p.t>0)return true;disposeEffect(p.m);return false});
  crates.forEach((q,i)=>{q.m.rotation.y=clock*1.5+i;q.m.position.y=ground(q.x,q.z)+1.5+Math.sin(clock*3+i)*.25});clouds.rotation.y=clock*.008;flag.rotation.y=Math.sin(clock*3)*.25;
  const k=allKarts[me];if(state==='menu'){camPos.set(Math.sin(clock*.15)*62,24,Math.cos(clock*.15)*62);look.set(0,0,0);cam.position.copy(camPos)}
  else{const fx=Math.sin(k.a),fz=Math.cos(k.a);const speed=Math.min(36,Math.hypot(k.vx,k.vz)),distance=9.4+speed*.085;camPos.set(k.x-fx*distance,k.y+5.9+speed*.035,k.z-fz*distance);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z)+2.5);cam.position.lerp(camPos,1-Math.exp(-8.5*dt));lookTarget.set(k.x+fx*5,k.y+1.2,k.z+fz*5);look.lerp(lookTarget,1-Math.exp(-13*dt))}
  shake=Math.max(0,shake-dt*1.5);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;cam.lookAt(look);
  updateEngine(k);const fov=62+Math.min(10,Math.abs(k.v||0)*.25)+(k.star>0||k.boost>0?5:0);if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*6);cam.updateProjectionMatrix()}
- if((msgT-=dt)<=0)$('msg').textContent='';if((hudT-=dt)<=0){hudT=.1;hud()}renderer.render(scene,cam)}
+ if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';if((hudT-=dt)<=0){hudT=.1;hud()}renderer.render(scene,cam)}
 window.__boredSnapshot=()=>({slug:'candy-kart',finished:state==='over'});
-// Slow machines: after a few seconds of low frame rate, drop shadows and render at 1x.
-let slow=0,lite=false;
-let last=performance.now();function loop(t){if(!lite&&settings.quality==='auto'&&state==='play'){slow=Math.max(0,slow+(t-last>28?1:-1));if(slow>90){lite=true;renderer.setPixelRatio(1);sun.castShadow=false;resize()}}const dt=Math.min(.05,Math.max(0,(t-last)/1000));last=t;frame(dt);requestAnimationFrame(loop)}
+// Automatic avoids the costly shadow pass and lowers resolution if needed.
+const autoRatios=[1,.85,.7];let slow=0,qualityLevel=0;
+function applyQuality(){const high=settings.quality==='high',ratio=high?1.25:settings.quality==='low'?.7:autoRatios[qualityLevel];renderer.shadowMap.enabled=high;sun.castShadow=high;renderer.setPixelRatio(Math.min(devicePixelRatio,ratio));resize()}
+let last=performance.now();function loop(t){const elapsed=t-last;if(settings.quality==='auto'&&state==='play'&&qualityLevel<autoRatios.length-1){slow=Math.max(0,slow+(elapsed>27&&elapsed<250?1:-1));if(slow>=24){qualityLevel++;slow=0;applyQuality()}}const dt=Math.min(.05,Math.max(0,elapsed/1000));last=t;frame(dt);requestAnimationFrame(loop)}
 
 COLORS.forEach((c,i)=>{const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');b.setAttribute('aria-label','Kart color '+(i+1));b.setAttribute('aria-pressed',i===0);
  b.onclick=()=>{[...$('colors').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===i));me=i;let n=1;allKarts.forEach((k,j)=>k.name=j===i?'You':NAMES[n++]);allKarts.forEach(label);hud()};$('colors').append(b)});
@@ -435,7 +453,7 @@ const optionIds=['arena','duration','bots','preset','sound','quality','rotation'
 $('stopRotation').onclick=()=>{nextRound=0;$('rotation').value='off';$('stopRotation').hidden=$('nextRound').hidden=true};
 try{const saved=JSON.parse(localStorage.getItem('candy-kart-settings')||'{}');for(const id of optionIds)if([...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id]}catch{}
 $('go').onclick=()=>{nextRound=0;$('stopRotation').hidden=$('nextRound').hidden=true;for(const k in keys)keys[k]=0;try{ac=ac||new AudioContext();ac.resume()}catch(e){}const values=Object.fromEntries(optionIds.map(id=>[id,$(id).value]));try{localStorage.setItem('candy-kart-settings',JSON.stringify(values))}catch{}settings={...values,duration:Number(values.duration),bots:Number(values.bots)};
- setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;lite=settings.quality==='low';renderer.setPixelRatio(lite?1:Math.min(devicePixelRatio,1.25));sun.castShadow=!lite;resize();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
+ setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
 function togglePause(){if(state==='play'){state='paused';for(const b of $('colors').children)b.disabled=true;for(const k in keys)keys[k]=0;$('info').textContent='Paused — resume or start another battle.';$('resume').hidden=false;$('go').textContent='New battle';$('menu').hidden=false;$('pause').hidden=true}else if(state==='paused'){state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true}}
 $('pause').onclick=$('resume').onclick=togglePause;
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat&&(state==='play'||state==='paused')){togglePause();e.preventDefault();return}keys[e.code]=1;if(state==='play'&&/Space|Arrow/.test(e.code))e.preventDefault()});
