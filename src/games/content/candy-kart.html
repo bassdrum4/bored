@@ -464,13 +464,16 @@ function moveKart(k,c,dt){
  const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
  const max=k.boost>0?36:k.star>0||k.spike>0?31:23;
- k.steer+=(c.turn-k.steer)*Math.min(1,dt*19);
- k.a+=k.steer*dt*3.6*clamp(forward/4.5,-1,1)*(k.air?.32:1);
+ // Arcade hairpins: full lock while accelerating tucks the kart into a tight U-turn.
+ // Partial steering retains the normal handling; straight-line speed is unchanged.
+ k.steer+=(c.turn-k.steer)*Math.min(1,dt*25);
+ const sharp=c.gas>0?clamp((Math.abs(k.steer)-.45)/.55,0,1):0;
+ k.a+=k.steer*dt*(k.air?3.6*.32:3.6+2.8*sharp)*clamp(forward/2.5,-1,1);
  const fx=Math.sin(k.a),fz=Math.cos(k.a),rx=Math.cos(k.a),rz=-Math.sin(k.a);
  let f=fx*k.vx+fz*k.vz,l=rx*k.vx+rz*k.vz;
- const target=c.gas>0?max*c.gas:c.gas*12;
- const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:2.8):1.6;
- if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(Math.abs(k.steer)>.65&&Math.abs(f)>15?8:13))}
+ const target=c.gas>0?max*c.gas*(1-.43*sharp):c.gas*12;
+ const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:sharp>.1&&f>target?10:2.8):1.6;
+ if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(13+19*sharp))}
  k.vx=fx*f+rx*l;k.vz=fz*f+rz*l;
  if(k.frozen>0)k.vx=k.vz=0;
  k.x+=k.vx*dt;k.z+=k.vz*dt;
