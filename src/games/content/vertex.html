@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vertex</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#f4f1e9;color:#303731;font-family:system-ui,sans-serif}body{display:flex;justify-content:center}main{display:flex;flex-direction:column;width:min(100%,850px);height:100%;padding:12px;gap:8px;min-height:0}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}h1{font-family:Georgia,serif;font-size:26px;margin:0;font-weight:normal}button,select{background:#fffdf7;color:#303731;border:1px solid #a5a79b;border-radius:4px;font:inherit;padding:7px 10px;cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible{outline:2px solid #507b69;outline-offset:2px}.toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.stat{font:12px ui-monospace,monospace;color:#586159;letter-spacing:.03em}.board{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#fcfaf4;border:1px solid #c8c8b9;overflow:hidden}svg{width:100%;height:100%;touch-action:none;user-select:none;display:block;max-height:100%}.node{cursor:pointer}.node text{font:600 11px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}.node circle{stroke:#626e62;stroke-width:1.2;fill:#fcfaf4}.node.selected circle{fill:#d6e8da;stroke:#386450;stroke-width:2}.node:focus circle{stroke:#386450;stroke-width:3}.edge{stroke:#83897b;stroke-width:1.7;stroke-dasharray:5 4;stroke-linecap:round;pointer-events:none}.preview{stroke:#507b69;stroke-width:1.8;stroke-linecap:round;pointer-events:none}.face{stroke-width:.7;stroke-linejoin:round;pointer-events:none}#status{font-size:13px;min-height:20px;margin:0}#help{font-size:12px;color:#61695f;line-height:1.4;margin:0}#next{background:#dce9dc;border-color:#779581}#progress{height:4px;background:#d8d9ce}#bar{height:100%;background:#648c72;transition:width .16s} @media(max-width:440px){main{padding:7px;gap:5px}h1{font-size:22px}button,select{font-size:12px;padding:6px 7px}#help{font-size:11px}}
+</style></head><body><main><header><h1>Vertex</h1><div class="toolbar"><select id="puzzle" aria-label="Choose puzzle"></select><span class="stat" id="collection"></span></div></header><div class="toolbar"><button id="undo">Undo</button><button id="clear">Clear loose lines</button><button id="hint">Hint</button><button id="reset">Restart</button><button id="next" hidden>Next puzzle</button><span class="stat" id="count"></span></div><div id="progress" role="progressbar" aria-label="Picture completion" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div><div class="board"><svg id="board" viewBox="0 0 600 420" aria-label="Connect the numbered vertices"><g id="faces"></g><g id="lines"></g><g id="nodes"></g><line id="preview" class="preview" visibility="hidden"/></svg></div><p id="status" aria-live="polite"></p><p id="help">Drag between dots, or tap one then another. Each number is the number of remaining lines. Correct triangles lock in and reveal color. Tap an existing loose line's two ends to remove it, or double-click a dot to clear its loose lines.</p></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+const puzzles=[];
+function artwork(name,build){
+ const pts=[],faces=[],ids=new Map();
+ function id(p){let k=p.join(',');if(!ids.has(k)){ids.set(k,pts.length);pts.push(p)}return ids.get(k)}
+ function tri(a,b,c,color){faces.push({v:[id(a),id(b),id(c)],color})}
+ function fan(out,center,colors){out.forEach((a,i)=>tri(a,out[(i+1)%out.length],center,colors[i%colors.length]))}
+ build(tri,fan);puzzles.push({name,pts,faces});
+}
+artwork('Sailboat',(t,f)=>{
+ const a=[285,57],b=[285,267],c=[125,267],d=[465,267],e=[311,86],g=[311,267];
+ f([a,b,c],[235,193],['#e0a04d','#edc77c','#c67838']);
+ f([e,d,g],[364,206],['#75a6af','#478090','#a7c9c8']);
+ f([[110,287],[490,287],[445,338],[184,338]],[300,310],['#9a5041','#cd7c56','#7a443b','#e2a46e']);
+ f([[55,350],[300,348],[545,350],[430,385],[170,385]],[300,369],['#79a9b4','#a2c6c7','#47828e','#5e99a4','#b1d0ce']);
+});
+artwork('Fox',(t,f)=>{
+ const a=[145,57],b=[240,121],c=[360,121],d=[455,57],e=[430,225],g=[300,354],h=[170,225],i=[300,190],l=[183,152],r=[417,152],u=[240,270],v=[360,270],n=[300,310];
+ f([a,b,l],[185,105],['#c66b35','#9e4d31','#efaa5c']);
+ f([c,d,r],[415,105],['#d57a3d','#a94d31','#edaa63']);
+ t(b,c,i,'#f0ad5d');f([b,i,h,l],[225,184],['#dd884a','#ad5a36','#e99c4e','#eeaa63']);f([c,r,e,i],[375,184],['#f0ad5d','#e99c4e','#b3603c','#dd884a']);
+ t(h,i,u,'#f5d9a5');t(e,v,i,'#fff0c8');t(h,u,g,'#e8bb80');t(e,g,v,'#f8dcab');t(u,i,v,'#b96138');f([u,v,g],n,['#f5deba','#3b3435','#eed6ac']);
+});
+artwork('Mountain lake',(t,f)=>{
+ const a=[48,265],b=[205,45],c=[304,265],d=[405,81],e=[554,265],m=[205,145],n=[405,165];
+ t(a,[158,111],m,'#758c82');t([158,111],b,m,'#e4e6df');t(b,[251,147],m,'#f7f6ec');t([251,147],c,m,'#58766f');t(a,m,c,'#9aafa2');
+ t(c,[370,145],n,'#6e858b');t([370,145],d,n,'#f8f7ed');t(d,[456,143],n,'#e1e6e1');t([456,143],e,n,'#829c9b');t(c,n,e,'#506c75');
+ f([a,c,e,[487,367],[112,367]],[300,315],['#7cacb1','#507e8e','#a6c6c7','#6597a4','#8bb6bd']);
+});
+artwork('Butterfly',(t,f)=>{
+ const a=[300,100],b=[300,220],c=[300,340],d=[268,180],e=[332,180],g=[268,270],h=[332,270];
+ f([a,[126,48],[65,130],[114,211],d],[171,140],['#a46280','#c17d9b','#e7b1ae','#d98b96','#a96078']);
+ f([d,[114,211],[91,290],[167,363],g],[181,275],['#d9999c','#a45e7c','#ce8793','#f0b8af','#ae6a85']);
+ f([a,e,[486,211],[535,130],[474,48]],[429,140],['#a46280','#d38ea4','#e9b6ae','#c8788c','#ad6480']);
+ f([e,h,[433,363],[509,290],[486,211]],[419,275],['#e3a2a5','#a9607d','#cf8496','#edb0ad','#b06a85']);
+ t(a,d,b,'#555050');t(a,b,e,'#73545c');t(b,g,c,'#64505b');t(b,c,h,'#493f47');t(b,d,g,'#795b62');t(b,h,e,'#795b62');
+});
+artwork('Fish',(t,f)=>{
+ const a=[125,210],b=[240,105],c=[390,150],d=[470,210],e=[390,270],g=[240,315],h=[300,210];
+ f([a,b,h],[220,176],['#5e9698','#354f51','#9ec0b6']);
+ t(b,c,h,'#84b3ae');t(c,d,h,'#c3cb8b');t(d,e,h,'#e0b96e');t(e,g,h,'#d9a057');t(g,a,h,'#719a9b');
+ f([d,[550,125],[550,295]],[510,210],['#dc9e55','#e7c37c','#a9b985']);
+ f([b,[300,49],c],[310,110],['#37777e','#7baaa1','#a8ba99']);
+ f([g,[310,361],e],[309,306],['#c89156','#d9ab6b','#e8c58a']);
+});
+artwork('Rocket',(t,f)=>{
+ const a=[300,40],b=[236,141],c=[364,141],d=[235,289],e=[365,289],m=[300,141],l=[235,215],r=[365,215],g=[300,215],n=[300,289];
+ t(a,b,m,'#b94e42');t(a,m,c,'#e17955');
+ f([b,m,g,l],[268,178],['#e5e0d4','#83b5be','#4c8899','#f4ebd9']);
+ f([m,c,r,g],[332,178],['#faf5e9','#bfc9c7','#75aeb8','#b2d4d0']);
+ t(l,g,d,'#dadfd6');t(d,g,n,'#f4ebd9');t(g,r,e,'#e5e0d4');t(g,e,n,'#c8d2cb');
+ f([d,[164,310],[192,214],l],[213,265],['#ac4e44','#d46b4f','#e08a61','#cb6751']);f([e,r,[408,214],[436,310]],[387,265],['#a84f42','#e2835b','#cc6a4c','#dc7959']);
+ f([d,n,e,[350,335],[300,395],[250,335]],[300,335],['#e6b456','#d98142','#e6a94b','#f5d786','#c36c3d','#efb35b']);
+});
+artwork('Kite',(t,f)=>{
+ const a=[300,40],b=[133,185],c=[300,339],d=[467,185],e=[300,185];
+ f([a,b,e],[245,137],['#d97558','#e5966e','#cf644c']);
+ f([a,e,d],[355,137],['#e8b35e','#edc579','#d9a04c']);
+ f([b,c,e],[245,236],['#5f9895','#468887','#8bb7a1']);
+ f([e,c,d],[355,236],['#80b5ac','#649e9a','#a3c9b3']);
+ f([c,[375,340],[355,385],[302,378]],[336,359],['#c36d54','#e3a672','#d77857','#dda478']);
+});
+artwork('Lighthouse',(t,f)=>{
+ const a=[250,145],b=[350,145],c=[235,330],d=[365,330],e=[300,145],g=[300,330],h=[243,230],i=[357,230],j=[300,230];
+ t(a,e,h,'#e5e1d3');t(e,j,h,'#f3eddf');t(e,b,i,'#f6eee1');t(e,i,j,'#cbcfc5');t(h,j,g,'#b65d4b');t(h,g,c,'#d37a5d');t(j,i,d,'#e3936f');t(j,d,g,'#bb624d');
+ const l=[250,94],r=[350,94],m=[300,94];
+ t([300,43],l,m,'#9c483f');t([300,43],m,r,'#d17154');
+ t(l,m,a,'#e6bd6b');t(m,e,a,'#f6d990');t(m,r,b,'#bfa461');t(m,b,e,'#e8c17a');
+ f([[83,331],c,g,d,[517,331],[463,378],[137,378]],[300,354],['#8a9b82','#788c77','#a9b49a','#97a68b','#698d90','#7fa6aa','#adcbca']);
+ t(r,[542,43],[542,130],'#e8d9a0');t(l,[58,43],[58,130],'#f2e5b9');
+});
+const key=(a,b)=>a<b?a+':'+b:b+':'+a, pair=k=>k.split(':').map(Number), edgeOf=v=>[key(v[0],v[1]),key(v[1],v[2]),key(v[2],v[0])];
+for(const p of puzzles){
+ p.required=new Set(p.faces.flatMap(f=>edgeOf(f.v)));
+ p.degree=p.pts.map((_,i)=>[...p.required].filter(k=>pair(k).includes(i)).length);
+}
+const storeKey='bored.vertex.progress.v1';
+let data={index:0,boards:{}};
+try{const s=JSON.parse(localStorage.getItem(storeKey));if(s&&s.boards&&typeof s.boards==='object')data=s}catch{}
+let index=0,p,edges=new Set(),locked=new Set(),filled=new Set(),selected=null,drag=null,history=[];
+function save(){data.index=index;data.boards[index]=[...edges];try{localStorage.setItem(storeKey,JSON.stringify(data))}catch{}}
+function derive(){locked=new Set();filled=new Set();p.faces.forEach((f,i)=>{const keys=edgeOf(f.v);if(keys.every(k=>edges.has(k))){filled.add(i);keys.forEach(k=>locked.add(k))}})}
+function remaining(i){let n=p.degree[i];for(const k of edges)if(pair(k).includes(i))n--;return n}
+function validSaved(list){let out=new Set();if(!Array.isArray(list))return out;for(const k of list){if(typeof k!=='string'||!/^\d+:\d+$/.test(k))continue;const [a,b]=pair(k);if(a<0||b>=p.pts.length||a>=b)continue;if([...out].filter(x=>pair(x).includes(a)).length>=p.degree[a]||[...out].filter(x=>pair(x).includes(b)).length>=p.degree[b])continue;out.add(k)}return out}
+function complete(){return filled.size===p.faces.length}
+function solvedCount(){return puzzles.filter((q,i)=>{const a=data.boards[i];return Array.isArray(a)&&[...q.required].every(k=>a.includes(k))}).length}
+function open(i){index=Math.max(0,Math.min(puzzles.length-1,Number.isInteger(i)?i:0));p=puzzles[index];edges=validSaved(data.boards[index]);history=[];selected=null;drag=null;derive();save();render();message(complete()?'Picture revealed: '+p.name+'.':'Connect the dots to uncover the picture.')}
+function message(s){$('status').textContent=s}
+function make(tag,attrs,parent){const el=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);parent.appendChild(el);return el}
+function render(){
+ const fs=$('faces'),ls=$('lines'),ns=$('nodes');fs.replaceChildren();ls.replaceChildren();ns.replaceChildren();
+ for(const i of filled){const f=p.faces[i];make('polygon',{class:'face',points:f.v.map(v=>p.pts[v].join(',')).join(' '),fill:f.color,stroke:f.color},fs)}
+ for(const k of edges){if(locked.has(k))continue;const [a,b]=pair(k),A=p.pts[a],B=p.pts[b];make('line',{class:'edge',x1:A[0],y1:A[1],x2:B[0],y2:B[1]},ls)}
+ p.pts.forEach(([x,y],i)=>{const n=remaining(i);if(n===0&&[...edges].filter(k=>pair(k).includes(i)).every(k=>locked.has(k)))return;const g=make('g',{class:'node'+(selected===i?' selected':''),transform:'translate('+x+' '+y+')','data-node':i},ns);make('circle',{r:10},g);make('text',{},g).textContent=Math.max(0,n)});
+ $('puzzle').value=String(index);$('count').textContent=filled.size+' / '+p.faces.length+' triangles';$('collection').textContent=solvedCount()+' / '+puzzles.length+' pictures';
+ const pct=Math.round(100*filled.size/p.faces.length);$('bar').style.width=pct+'%';$('progress').setAttribute('aria-valuenow',pct);
+ $('hint').disabled=complete();$('undo').disabled=!history.some(k=>edges.has(k)&&!locked.has(k));$('clear').disabled=edges.size===locked.size;$('next').hidden=!complete();
+}
+function changed(before){derive();selected=null;save();render();if(complete())message('Picture revealed: '+p.name+'.');else if(filled.size>before)message('Triangle revealed. Keep going!');else message('Connect another dot.')}
+function connect(a,b){if(a===b||a==null||b==null)return;const k=key(a,b);if(locked.has(k)){message('That edge is already locked in.');selected=null;render();return}
+ if(edges.has(k)){edges.delete(k);changed(filled.size);return}
+ if(remaining(a)<=0||remaining(b)<=0){message('That dot has no remaining connections. Remove a loose line first.');selected=null;render();return}
+ edges.add(k);history.push(k);changed(filled.size);
+}
+function clearLoose(i){for(const k of [...edges])if(!locked.has(k)&&(i==null||pair(k).includes(i)))edges.delete(k);changed(filled.size);message('Loose lines cleared.')}
+function hint(){const f=p.faces.find((_,i)=>!filled.has(i));if(!f)return;const before=filled.size;for(const k of [...edges])if(!locked.has(k)&&!p.required.has(k))edges.delete(k);for(const k of edgeOf(f.v))edges.add(k);changed(before);if(!complete())message('One triangle revealed by a hint.')}
+function coord(e){const svg=$('board'),matrix=svg.getScreenCTM();if(!matrix)return [0,0];const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());return [v.x,v.y]}
+function nearest(e){const [x,y]=coord(e);let best=null,d=16*16;p.pts.forEach(([a,b],i)=>{if(remaining(i)===0&&[...edges].filter(k=>pair(k).includes(i)).every(k=>locked.has(k)))return;const dd=(a-x)**2+(b-y)**2;if(dd<d){best=i;d=dd}});return best}
+const board=$('board'),preview=$('preview');
+function hidePreview(){preview.setAttribute('visibility','hidden')}
+board.addEventListener('pointerdown',e=>{if(e.button!==0||drag)return;const a=nearest(e);if(a==null){selected=null;render();return}drag={id:e.pointerId,a,start:coord(e)};board.setPointerCapture(e.pointerId);e.preventDefault()});
+board.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const [x,y]=coord(e),[a,b]=p.pts[drag.a];for(const [k,v] of Object.entries({x1:a,y1:b,x2:x,y2:y,visibility:'visible'}))preview.setAttribute(k,v)});
+board.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const a=drag.a,b=nearest(e);drag=null;hidePreview();if(b!=null&&b!==a){connect(a,b);return}if(b===a){if(selected===a)selected=null;else if(selected!=null){connect(selected,a);return}else selected=a;render()}else{selected=null;render()}});
+board.addEventListener('pointercancel',()=>{drag=null;hidePreview()});
+board.addEventListener('dblclick',e=>{const i=nearest(e);if(i!=null)clearLoose(i)});
+$('undo').onclick=()=>{while(history.length){const k=history.pop();if(edges.has(k)&&!locked.has(k)){edges.delete(k);changed(filled.size);return}}};
+$('clear').onclick=()=>clearLoose(null);$('hint').onclick=hint;$('reset').onclick=()=>{if(!edges.size||confirm('Restart this picture?')){data.boards[index]=[];open(index)}};
+$('next').onclick=()=>open((index+1)%puzzles.length);$('puzzle').onchange=e=>open(Number(e.target.value));
+puzzles.forEach((_,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Picture '+(i+1);$('puzzle').append(o)});
+window.__boredSnapshot=()=>({slug:'vertex',triangles:filled.size,total:p.faces.length,solved:complete()});
+open(Number(data.index));
+</script></body></html>
