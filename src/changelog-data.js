@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1426,
+  "count": 1427,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"8ca7ec04","date":"2026-12-05","author":"Daniel Lowe","subject":"Use catalog game thumbnails and add attributed Off to Osaka soundtrack"},
   {"sha":"b17fb4a1","date":"2026-12-05","author":"bassdrum4","subject":"Expand Bored Together with server-refereed games and a searchable picker"},
   {"sha":"b9fc7003","date":"2026-12-05","author":"Daniel Lowe","subject":"Preserve fast hairpins with momentum-based Kart Smash drifting"},
   {"sha":"b4b8b2a1","date":"2026-12-05","author":"Daniel Lowe","subject":"Restyle Wrapped as Bored paper, shorten recap and fix timed playback"},
