@@ -7,7 +7,7 @@ import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, feature
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
 let adminFeedbackRows = [], adminFeedbackEpoch = 0, feedbackAssignments = new Map();
-const creatorNames = {vettel:'Vettel',carston:'Carston',uracar:'uracar'};
+const creatorNames = {vettel:'Vettel',carston:'Carston',uracar:'uracar',marcus:'Marcus (Ohio21)'};
 let creatorRows = [], creatorEpoch = 0, creatorSaving = false, creatorLoaded = false;
 function renderCreators() {
   const filter = $('#creator-search').value.trim().toLowerCase();
@@ -323,7 +323,7 @@ function feedbackStatusEditor(row) {
 
 function feedbackAssignmentEditor(row) {
   const group = el('fieldset'); group.className = 'feedback-assignment-editor';
-  group.append(el('legend','Assign to'));
+  group.append(el('legend','Manually assign this note (optional)'));
   for (const [creator,name] of Object.entries(creatorNames)) {
     const label = el('label'), check = el('input');
     check.type = 'checkbox'; check.value = creator;
@@ -362,12 +362,12 @@ function renderAdminFeedback() {
     return (!filter || row.status === filter) &&
       (!assignee || (assignee === 'unassigned' ? !assigned.size : assigned.has(assignee)));
   });
-  table('#admin-feedback-list', ['Date','Player','Game','Feedback','Status / assignment'], rows.map(row => [
+  table('#admin-feedback-list', ['Date','Player','Game','Feedback / manual assignment','Status / private reply'], rows.map(row => [
     dateTime(row.created_at),
     row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
     row.game ? (names[row.game] || row.game) : '-',
-    row.body || '',
-    (() => { const editor = feedbackStatusEditor(row); editor.append(feedbackAssignmentEditor(row)); return editor; })()
+    (() => { const note = el('div'); note.append(el('div',row.body || ''),feedbackAssignmentEditor(row)); return note; })(),
+    feedbackStatusEditor(row)
   ]));
   if (!rows.length) $('#admin-feedback-list').replaceChildren(el('p', 'No matching feedback.'));
 }

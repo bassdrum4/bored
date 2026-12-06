@@ -407,6 +407,13 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.waitForFunction(()=>document.querySelector('#admin-feedback-status').textContent.includes('removed'));
   assert.equal(assignmentWrites.at(-1).p_assigned,false);
   assert.equal(await page.$eval('#admin-feedback-list input[value="carston"]',n=>n.checked),true);
+  assert.equal(await page.$eval('#admin-feedback-list input[value="marcus"]',n=>n.checked),false);
+  await page.click('#admin-feedback-list input[value="marcus"]');
+  await page.waitForFunction(()=>document.querySelector('#admin-feedback-status').textContent.includes('Assigned to Marcus'));
+  assert.deepEqual(assignmentWrites.at(-1),{p_id:'note-1',p_creator:'marcus',p_assigned:true});
+  await page.select('#admin-feedback-assignee','marcus');
+  assert.match(await page.$eval('#admin-feedback-list',n=>n.textContent),/A long feedback message/);
+  await page.select('#admin-feedback-assignee','');
   const originalViewport = page.viewport();
   for (const width of [1280, 900, 761, 390, 320]) {
     await page.setViewport({width,height:900});
