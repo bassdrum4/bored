@@ -17,7 +17,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   const liveSelected = new Set();
   let liveCapacity = 2;
   let flow = null, selectedGame = 'battleship', people = null, outsiders = null, outsidersError = '';
-  let pickerRequest = 0, peopleError = '';
+  let pickerRequest = 0, peopleError = '', opponentQuery = '', opponentTab = 'members';
   // The one corner note: dismissed stays dismissed for that set of games, so it
   // can only reappear when something new is actually waiting.
   let noticeDismissed = '';
@@ -433,9 +433,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   // Hosting does not require an invitation: friends can join the resulting room by code.
   function livePicker(host) {
     const maxInvites = Math.min(3, liveCapacity - 1);
+    const liveGame = selectedGame;
     const box = node('section', undefined, 'bt-start bt-live-start');
-    box.setAttribute('aria-label', 'Play Civ Lite live');
-    box.append(node('p', 'Play live', 'eyebrow'), node('h4', name('ashcrown') + ' · live room'),
+    box.setAttribute('aria-label', 'Play ' + name(liveGame) + ' live');
+    box.append(node('p', 'Play live', 'eyebrow'), node('h4', name(liveGame) + ' · live room'),
       node('p', 'Everyone plays at once. Make a room, share the six-character code, start when everyone is in.', 'bt-caption'));
 
     const countLabel = node('label', 'Human players ', 'bt-game-picker');
@@ -457,7 +458,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     else {
       box.append(node('p', 'Invite members (optional)', 'bt-caption'));
       const list = node('div', undefined, 'bt-people'); list.id = 'bt-live-people';
-      for (const person of people) {
+      box.append(opponentSearch());
+      for (const person of filterPeople(people)) {
         const picked = liveSelected.has(person.id);
         const row = node('label', undefined, 'bt-person');
         const who = node('div');
@@ -475,23 +477,24 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const openSeats = liveCapacity - 1 - liveSelected.size;
     box.append(node('p', liveSelected.size + ' invited · ' + openSeats + ' seat' + (openSeats === 1 ? '' : 's') + ' available by code', 'bt-caption'));
     const make = button('Create live room', async () => {
-      const game = await liveRPC('create', { game: 'ashcrown', invite: [...liveSelected], capacity: liveCapacity, config: LIVE_DEFAULTS });
+      const game = await liveRPC('create', { game: liveGame, invite: [...liveSelected], capacity: liveCapacity, config: liveGame === 'shotgun-roulette' ? { unjoined: 'drop', cpus: 0, mode: 'ffa' } : LIVE_DEFAULTS });
       flow = null; people = null; liveSelected.clear(); liveCapacity = 2;
       await launchLive(game.id);
     }, true);
     make.id = 'bt-live-create';
     box.append(make,
-      button('Back to turns', () => { flow = 'challenge'; liveSelected.clear(); render(); }),
-      button('Cancel', clearPicker));
+      ...(TOGETHER_ADAPTERS[liveGame] ? [button('Take turns instead', () => { flow = 'challenge'; liveSelected.clear(); render(); })] : []),
+      button('Choose another game', clearPicker));
     host.append(box);
   }
   // Only fetch the directory after a game is chosen. A new choice invalidates
   // the previous request, including an account change or a closed picker.
   async function chooseGame(slug) {
-    if (busy || !data?.enrolled || !TOGETHER_ADAPTERS[slug]) return;
+    if (busy || !data?.enrolled || !(TOGETHER_ADAPTERS[slug] || TOGETHER_LIVE[slug])) return;
     const request = ++pickerRequest, stamp = generation;
     const current = () => request === pickerRequest && stamp === generation && visible && flow && selectedGame === slug;
-    selectedGame = slug; flow = 'challenge';
+    selectedGame = slug; flow = TOGETHER_ADAPTERS[slug] ? 'challenge' : 'live';
+    opponentQuery = ''; opponentTab = 'members'; liveCapacity = 2;
     people = outsiders = null; peopleError = outsidersError = ''; liveSelected.clear();
     render();
     await Promise.all([
@@ -500,7 +503,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       }).catch(error => {
         if (current()) { peopleError = error.message || 'Could not load members.'; render(); }
       }),
-      inviteRPC('candidates', { game: slug }).then(list => {
+      (TOGETHER_ADAPTERS[slug] ? inviteRPC('candidates', { game: slug }) : Promise.resolve([])).then(list => {
         if (current()) { outsiders = Array.isArray(list) ? list : []; render(); }
       }).catch(error => {
         if (current()) { outsidersError = error.message || 'Invitations are not available right now.'; render(); }
@@ -508,69 +511,64 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     ]);
   }
   function clearPicker() {
-    pickerRequest++; flow = people = outsiders = null; liveSelected.clear(); render();
+    pickerRequest++; flow = people = outsiders = null; opponentQuery = ''; opponentTab = 'members'; liveSelected.clear(); render();
+  }
+  const filterPeople = list => (list || []).filter(person => [person.handle, person.email].some(value => String(value || '').toLowerCase().includes(opponentQuery.trim().toLowerCase())));
+  function opponentSearch() {
+    const input = node('input', undefined, 'bt-opponent-search');
+    input.id = 'bt-opponent-search'; input.type = 'search'; input.placeholder = 'Find a player...';
+    input.setAttribute('aria-label', 'Find a player by name or email');
+    input.value = opponentQuery; input.oninput = () => { opponentQuery = input.value; render(); };
+    return input;
   }
   function picker(host = content) {
     if (flow === 'live') { livePicker(host); return; }
-    const box = node('section', undefined, 'bt-start');
+    const box = node('section', undefined, 'bt-start bt-opponent-picker');
     box.setAttribute('aria-label', 'Choose an opponent');
-    box.append(node('h4', 'Choose an opponent'),
-      node('p', 'Pick someone below and play the first turn.', 'bt-caption'));
-    if (TOGETHER_LIVE[selectedGame]) {
-      box.append(button('Play live instead', () => { liveSelected.clear(); flow = 'live'; render(); }));
+    const header = node('div', undefined, 'bt-picker-heading');
+    const copy = node('div');
+    copy.append(node('h4', 'Choose an opponent'), node('p', 'Play your first turn to send the challenge.', 'bt-caption'));
+    header.append(copy);
+    if (TOGETHER_LIVE[selectedGame]) header.append(button('Play live instead', () => { liveSelected.clear(); flow = 'live'; render(); }));
+    box.append(header, opponentSearch());
+    const tabs = node('div', undefined, 'bt-picker-tabs');
+    for (const [id, label, list] of [['members','Members',people], ['invite','Invite someone',outsiders]]) {
+      const tab = node('button', label + (list ? ' (' + list.length + ')' : ''), 'bt-picker-tab');
+      tab.type = 'button'; tab.setAttribute('aria-pressed', String(opponentTab === id)); tab.onclick = () => { opponentTab = id; render(); };
+      tabs.append(tab);
     }
-    box.append(node('p', TOGETHER_GAMES[selectedGame]?.mode === 'duel'
-      ? 'Pick someone. Same board for both, higher run wins. Nobody sees a score until you\'ve both gone.'
-      : 'Pick someone and play the first turn. It goes over as their game, so nothing is sent until you save.', 'bt-caption'));
-    if (peopleError) box.append(node('p', peopleError, 'bt-caption'));
-    else if (!people) box.append(node('p', 'Loading members…', 'bt-caption'));
-    else if (!people.length) box.append(node('p', 'Nobody else has joined yet. Anyone who joins appears here.', 'bt-caption'));
+    box.append(tabs);
+    const members = opponentTab === 'members', records = members ? people : outsiders, error = members ? peopleError : outsidersError;
+    if (error) box.append(node('p', error, 'bt-caption'));
+    else if (!records) box.append(node('p', 'Loading players...', 'bt-caption'));
     else {
-      const list = node('div', undefined, 'bt-people'); list.id = 'bt-people';
-      for (const person of people) {
-        const row = node('div', undefined, 'bt-person');
-        const who = node('div');
-        who.append(addMedal(node('strong', person.handle), person.handle), node('span', person.email || 'No email on this account', 'bt-caption'));
-        row.append(who, button('Play', async () => {
-          const match = await togetherRPC('challenge', { user_id: person.id, game: selectedGame });
-          flow = null; people = null; outsiders = null; await launch(match.id);
-        }, true));
-        row.append(playerOptions(person));
-        list.append(row);
-      }
-      box.append(list);
-    }
-    // The second list is short: accounts that exist in Bored but have not
-    // joined Together yet. Inviting uses the game chosen above.
-    const outside = node('section', undefined, 'bt-outsiders');
-    outside.append(node('h4', 'Not in Bored Together yet'),
-      node('p', 'Invite one of them to ' + name(selectedGame) + '. They see it the next time they open a game, and it is waiting for them when they join.', 'bt-caption'));
-    if (outsidersError) outside.append(node('p', outsidersError, 'bt-caption'));
-    else if (!outsiders) outside.append(node('p', 'Loading…', 'bt-caption'));
-    else if (!outsiders.length) outside.append(node('p', 'Nobody else has a Bored account to invite right now.', 'bt-caption'));
-    else {
-      const list = node('div', undefined, 'bt-people'); list.id = 'bt-outsiders';
-      for (const person of outsiders) {
-        const row = node('div', undefined, 'bt-person');
-        const who = node('div');
-        const whoName = node('strong', person.handle);
-        addMedal(whoName, person.handle);
-        who.append(whoName, node('span', 'Not in Bored Together', 'bt-caption'));
+      const list = node('div', undefined, 'bt-people bt-picker-list'); list.id = members ? 'bt-people' : 'bt-outsiders';
+      const filtered = filterPeople(records);
+      if (!filtered.length) list.append(node('p', opponentQuery ? 'No matching players.' : 'Nobody to show yet.', 'bt-caption bt-picker-empty'));
+      for (const person of filtered) {
+        const row = node('div', undefined, 'bt-person bt-picker-person');
+        const who = node('div', undefined, 'bt-person-copy');
+        who.append(addMedal(node('strong', person.handle), person.handle));
+        if (members && person.email) who.append(node('span', person.email, 'bt-caption'));
+        const actions = node('div', undefined, 'bt-person-actions');
         const key = person.id + ':' + selectedGame;
-        if (invited.has(key)) row.append(who, node('span', 'Invited', 'bt-caption'));
-        else row.append(who, button('Invite', async () => {
+        if (members) {
+          actions.append(button('Play', async () => {
+            const match = await togetherRPC('challenge', { user_id: person.id, game: selectedGame });
+            flow = null; people = null; outsiders = null; await launch(match.id);
+          }, true), playerOptions(person));
+        } else if (invited.has(key)) actions.append(node('span', 'Invited', 'bt-caption'));
+        else actions.append(button('Invite', async () => {
           const sent = await inviteRPC('send', { user_id: person.id, game: selectedGame });
           invited.set(key, true);
           status.textContent = 'Invite sent to ' + sent.handle + '. It waits for them until they join.';
-          addMedal(status, sent.handle);
-          render();
+          addMedal(status, sent.handle); render();
         }, true));
-        list.append(row);
+        row.append(who, actions); list.append(row);
       }
-      outside.append(list);
+      box.append(list);
+      if (!members) box.append(node('p', 'They can accept the invitation the next time they visit Bored.', 'bt-caption'));
     }
-    box.append(outside);
-    box.append(button('Cancel', clearPicker));
     host.append(box);
   }
   function valueText(m, seat) {
@@ -686,7 +684,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const host0 = (g.seats || []).find(s => s.user === g.host);
     const winnerSeat = done && g.winner != null ? (g.seats || []).find(s => s.seat === g.winner) : null;
     const winner = done ? (g.winner == null ? 'Nobody won.' : (winnerSeat?.handle || 'A CPU') + ' won.') : '';
-    const note = node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join to pick your civ.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
+    const note = node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join the lobby.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
       : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption');
     if (lobby && invitedMe) addMedal(note, host0?.handle);
     else if (done && winnerSeat?.handle) addMedal(note, winnerSeat.handle);
@@ -741,22 +739,27 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       const grid = node('div', undefined, 'bt-game-grid');
       grid.setAttribute('role', 'group');
       grid.setAttribute('aria-label', 'Choose a game');
-      for (const [slug, game] of Object.entries(TOGETHER_GAMES)) {
-        if (!TOGETHER_ADAPTERS[slug]) continue;
+      for (const slug of new Set([...Object.keys(TOGETHER_GAMES), ...Object.keys(TOGETHER_LIVE)])) {
+        if (!(TOGETHER_ADAPTERS[slug] || TOGETHER_LIVE[slug])) continue;
+        const game = TOGETHER_GAMES[slug] || { name: name(slug), preview: slug };
+        const liveOnly = !TOGETHER_ADAPTERS[slug];
         const option = node('button', undefined, 'bt-game-option');
         option.type = 'button';
         option.id = 'bt-game-' + slug;
         option.dataset.game = slug;
         option.append(gamePreview(game.preview || slug, 'bt-game-art'),
           node('span', game.name, 'bt-game-name'),
-          node('span', TOGETHER_LIVE[slug] ? 'Take turns / Live option' : game.mode === 'duel' ? 'One run each' : 'Take turns', 'bt-game-mode'));
+          node('span', liveOnly ? 'Live · 2–4 players' : TOGETHER_LIVE[slug] ? 'Turns or live' : game.mode === 'duel' ? 'One run each' : 'Take turns · 2 players', 'bt-game-mode'),
+          node('span', game.blurb || 'Play together in a live room.', 'bt-game-description'));
         option.onclick = () => { void chooseGame(slug); };
         grid.append(option);
       }
       start.append(grid);
     } else {
       const chosen = node('div', undefined, 'bt-start-actions');
-      chosen.append(node('strong', name(selectedGame)));
+      chosen.classList.add('bt-selected-game');
+      const details = node('div'); details.append(node('strong', name(selectedGame)), node('p', TOGETHER_GAMES[selectedGame]?.blurb || 'Live room · 2–4 players', 'bt-caption'));
+      chosen.append(gamePreview(selectedGame, 'bt-selected-art'), details, button('Change game', clearPicker));
       start.append(chosen);
       picker(start);
     }
@@ -779,7 +782,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     };
     // Live rooms come first: they are happening now.
     const liveOpen = liveGames.filter(g => g.status === 'lobby' || g.status === 'active');
-    group('Live now \u00b7 ' + liveOpen.length, 'Open one to rejoin it. While you are away a CPU plays your civ.', liveOpen, liveRow);
+    group('Live now \u00b7 ' + liveOpen.length, 'Open a room to join or rejoin.', liveOpen, liveRow);
     group('Your move · ' + yours.length, yours.length === 1
       ? 'Take your turn whenever you are ready.' : 'Every one of these is waiting on you.', yours);
     group('Waiting on them · ' + waiting.length, waiting.length === 1

@@ -378,7 +378,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await a.goto(site.url+'?after-embed#together');await a.waitForSelector('#bt-your-games');
   await chooseGame(a,'chess');await a.waitForSelector('#bt-people .bt-person');await refresh(a);
   assert.ok(await a.$('#bt-people'),'polling preserves the member list');
-  await click(a,'Cancel');
+  await click(a,'Change game');
   // Player controls are collapsed until requested; deleting affects both accounts,
   // and blocking is reversible from the account's own dashboard.
   await db.query('delete from bored_together.limits');

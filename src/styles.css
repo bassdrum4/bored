@@ -883,3 +883,27 @@ body[data-bored-view="feedback"] #together-home { display:none!important; }
 .feedback-message,.feedback-reply { white-space:pre-wrap; overflow-wrap:anywhere; margin-top:8px; font-size:15px; }
 .feedback-reply { font-size:13px; border-left:2px solid var(--rule); padding-left:10px; color:var(--dim); }
 @media(max-width:600px) { #feedback-page-form { padding:16px 15px; } }
+
+/* Together: compact game library and one searchable opponent directory. */
+.bt-start-panel .bt-game-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.bt-start-panel .bt-game-option{grid-template-rows:auto auto auto 1fr;gap:5px;padding-bottom:12px}
+.bt-game-description{padding:3px 10px 0;font:11px/1.45 var(--mono);color:var(--dim)}
+.bt-game-option:focus-visible,.bt-picker-tab:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.bt-selected-game{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:14px;border:1px solid var(--rule);background:var(--paper);padding:12px;margin-top:12px}
+.bt-selected-game strong{font:22px/1.2 var(--display)}
+.bt-selected-art{display:block;aspect-ratio:8/5;overflow:hidden;background:var(--thumb)}
+.bt-selected-art img{width:100%;height:100%;object-fit:cover;display:block}
+.bt-selected-game>.action{font-size:12px;padding:9px 12px}
+.bt-start-panel .bt-opponent-picker,.bt-start-panel .bt-live-start{max-width:780px;margin:20px auto 0;padding:18px;border:1px solid var(--rule);background:var(--paper)}
+.bt-picker-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+#together .bt-opponent-search{width:100%;margin:8px 0 12px}
+.bt-picker-tabs{display:flex;gap:6px;border-bottom:1px solid var(--rule)}
+.bt-picker-tab{font:12px var(--mono);padding:10px 12px;background:transparent;color:var(--dim);border:0;border-bottom:2px solid transparent;cursor:pointer}
+.bt-picker-tab[aria-pressed=true]{border-bottom-color:var(--red);color:var(--ink)}
+.bt-picker-list{margin-top:0;max-height:365px;scrollbar-gutter:stable;padding-right:6px}
+.bt-picker-person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:10px 5px}
+.bt-picker-person .bt-person-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.bt-person-actions .action{min-width:64px}
+.bt-person-actions .bt-player-options[open]{position:relative;flex:none;max-width:180px}
+.bt-picker-empty{padding:16px 8px}
+@media(max-width:560px){.bt-start-panel .bt-game-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bt-game-description{display:none}.bt-selected-game{grid-template-columns:64px minmax(0,1fr)}.bt-selected-game>.action{grid-column:1/-1}.bt-start-panel .bt-opponent-picker,.bt-start-panel .bt-live-start{padding:12px}.bt-picker-heading{flex-wrap:wrap}}
