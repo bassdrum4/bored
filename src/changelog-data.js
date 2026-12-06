@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1405,
+  "count": 1406,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"64fad798","date":"2026-12-05","author":"Daniel Lowe","subject":"Optimize Kart Clash scenery, effects and automatic rendering quality"},
   {"sha":"eeb43bb3","date":"2026-12-05","author":"Daniel Lowe","subject":"Add Vertex picture puzzles"},
   {"sha":"6e46d736","date":"2026-12-05","author":"Daniel Lowe","subject":"Require agents to follow WRITING.md for player-facing copy"},
   {"sha":"fa11bd28","date":"2026-12-05","author":"Daniel Lowe","subject":"Add Bored owner writing style guide"},
