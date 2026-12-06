@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1412,
+  "count": 1414,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,8 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"1d10822f","date":"2026-12-05","author":"Daniel Lowe","subject":"Slightly soften Mancala AI difficulty levels"},
+  {"sha":"4ba58b06","date":"2026-12-05","author":"Daniel Lowe","subject":"Make Dungeon Deal setup player-first and easier to start"},
   {"sha":"d6ba6cff","date":"2026-12-05","author":"Daniel Lowe","subject":"Migrate Bored presence to Firebase Realtime Database"},
   {"sha":"48542e5e","date":"2026-12-05","author":"Daniel Lowe","subject":"Delete .env.example"},
   {"sha":"108d17b7","date":"2026-12-05","author":"Daniel Lowe","subject":"Match Dungeon Deal thumbnail to the new illustrated cards"},
