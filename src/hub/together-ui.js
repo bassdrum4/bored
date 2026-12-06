@@ -18,6 +18,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   let liveCapacity = 2;
   let flow = null, selectedGame = 'battleship', people = null, outsiders = null, outsidersError = '';
   let pickerRequest = 0, peopleError = '', opponentQuery = '', opponentTab = 'members';
+  let matchFilter = 'all', resultFilter = 'all', resultLimit = 6;
   // The one corner note: dismissed stays dismissed for that set of games, so it
   // can only reappear when something new is actually waiting.
   let noticeDismissed = '';
@@ -197,7 +198,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const next = hasIdentity() ? getSession()?.user?.id : null;
     if (owner === next) return;
     owner = next; generation++; flight = null; busy = false; lastRefresh = 0; root.removeAttribute('aria-busy');
-    data = flow = people = outsiders = null; outsidersError = ''; invited.clear(); status.textContent = '';
+    data = flow = people = outsiders = null; matchFilter = resultFilter = 'all'; resultLimit = 6; outsidersError = ''; invited.clear(); status.textContent = '';
     liveGames = []; liveKey = ''; liveSelected.clear(); liveCapacity = 2;
     resultsSeen = null;
     if (resultDialog?.open) dialogClose(resultDialog);
@@ -621,7 +622,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     // Until the first turn is saved the opponent cannot see this game at all,
     // so the challenger's row has to say that instead of "Your turn".
     const unsent = turn && m.revealed_at == null;
-    const row = node('article', undefined, 'bt-match-row bt-match-card' + (turn ? ' bt-ready' : ''));
+    const done = m.status === 'completed';
+    const outcome = done ? (m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw') : '';
+    const row = node('article', undefined, 'bt-match-row bt-match-card' + (turn ? ' bt-ready' : '') + (done ? ' bt-result-card' : ''));
+    if (done) row.dataset.outcome = outcome;
     row.dataset.matchId = m.id;
     const copy = node('div', undefined, 'bt-match-copy');
     // The state is a chip on the title line, so a card says whose move it is
@@ -654,7 +658,11 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       else status.textContent = 'They already started the rematch.';
     }));
     actions.append(playerOptions({ id: m.p1 === owner ? m.p2 : m.p1, handle: m.opponent?.handle }, m.id));
-    row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
+    if (done) {
+      const art = node('div', undefined, 'bt-result-art');
+      art.append(gamePreview(m.game, 'bt-match-art'), node('span', outcome === 'won' ? 'VICTORY' : outcome === 'lost' ? 'DEFEAT' : 'DRAW', 'bt-result-stamp'));
+      row.append(art, copy, actions);
+    } else row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }
   // Who is in a live room, and what they are doing: the list says it all, so nobody has to open a game to look.
@@ -673,7 +681,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function liveRow(g, host) {
     const mine = mySeat(g), lobby = g.status === 'lobby', done = g.status === 'completed';
     const invitedMe = lobby && mine?.state === 'invited';
-    const row = node('article', undefined, 'bt-match-row bt-match-card bt-live-row' + (invitedMe ? ' bt-ready' : ''));
+    const outcome = done ? (g.winner == null ? 'draw' : g.winner === g.me ? 'won' : 'lost') : '';
+    const row = node('article', undefined, 'bt-match-row bt-match-card bt-live-row' + (invitedMe ? ' bt-ready' : '') + (done ? ' bt-result-card' : ''));
+    if (done) row.dataset.outcome = outcome;
     row.dataset.liveId = g.id;
     const copy = node('div', undefined, 'bt-match-copy');
     const head = node('div', undefined, 'bt-match-head');
@@ -692,7 +702,11 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const actions = node('div', undefined, 'bt-actions');
     const rejoin = !lobby && !done && (mine?.controller === 'cpu' || !mine?.online);
     actions.append(button(invitedMe ? 'Join' : lobby ? 'Open lobby' : done ? 'View' : rejoin ? 'Rejoin' : 'Open', () => launchLive(g.id), !done));
-    row.append(gamePreview(g.game, 'bt-match-art'), copy, actions);
+    if (done) {
+      const art = node('div', undefined, 'bt-result-art');
+      art.append(gamePreview(g.game, 'bt-match-art'), node('span', outcome === 'won' ? 'VICTORY' : outcome === 'lost' ? 'DEFEAT' : 'DRAW', 'bt-result-stamp'));
+      row.append(art, copy, actions);
+    } else row.append(gamePreview(g.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }
   function dashboard() {
@@ -701,36 +715,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const yours = open.filter(m => m.turn_user === owner);
     const waiting = open.filter(m => m.turn_user !== owner);
     // Keep rematches close to the finished game, without a history page or records.
-    const completed = played.filter(m => m.status === 'completed').slice(0, 3);
-
-    // The lobby's front door: the game that is actually waiting on you.
-    if (yours.length) {
-      const match = yours[0];
-      const duel = match.mode === 'duel';
-      const unsent = match.revealed_at == null;
-      const hero = node('section', undefined, 'bt-hero');
-      hero.setAttribute('aria-label', unsent ? 'Not sent yet' : 'Your move');
-      const copy = node('div', undefined, 'bt-hero-copy');
-      const heroOpponent = node('p', 'with ' + (match.opponent?.handle || 'your opponent'), 'bt-opponent');
-      addMedal(heroOpponent, match.opponent?.handle);
-      const heroLine = node('p', duel ? runLine(match, true)
-        : unsent ? 'Play your first turn and it goes to ' + (match.opponent?.handle || 'them') + '.'
-        : 'The turn is yours.', 'bt-hero-line');
-      if (unsent && match.opponent?.handle) addMedal(heroLine, match.opponent.handle);
-      copy.append(node('p', unsent ? 'Not sent yet' : 'Your move', 'eyebrow'),
-        node('h3', name(match.game), 'bt-hero-title'),
-        heroOpponent,
-        heroLine,
-        node('p', unsent ? 'An unplayed game disappears after 7 days.'
-          : yours.length > 1 ? (yours.length - 1) + ' more waiting below.' : 'Take it when you are ready.', 'bt-caption'));
-      hero.append(gamePreview(match.game, 'bt-hero-art'), copy,
-        button(unsent ? 'Play first turn' : duel ? 'Play run' : 'Play turn', () => launch(match.id), true));
-      content.append(hero);
-    } else if (waiting.length) {
-      content.append(node('p', waiting.length === 1
-        ? 'Nothing waiting on you. Their turn.'
-        : 'Nothing waiting on you. ' + waiting.length + ' games are with them.', 'bt-hero-quiet'));
-    }
+    const completed = played.filter(m => m.status === 'completed' && m.revealed_at != null);
 
     const start = node('section', undefined, 'bt-start-panel');
     start.append(node('h3', 'Start a game'));
@@ -763,33 +748,53 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       start.append(chosen);
       picker(start);
     }
-    content.append(start);
-    const games = node('section'); games.id = 'bt-your-games'; games.append(node('h3', 'Your games'));
-    const counts = [];
-    if (yours.length) counts.push(yours.length + ' waiting on you');
-    if (waiting.length) counts.push(waiting.length + ' with them');
-    if (counts.length) games.append(node('p', counts.join(' · '), 'bt-caption'));
-    if (!open.length && !completed.length && !data.queue.length && !liveGames.length) {
-      games.append(node('p', 'No games yet. Start one above.', 'bt-caption'));
-    }
-    // Ongoing games are separated by whose move it is; a finished game stays
-    // nearby for a rematch but never leads the list.
-    const group = (title, note, list, row = matchRow) => {
-      if (!list.length) return;
-      games.append(node('h4', title, 'bt-group'));
-      if (note) games.append(node('p', note, 'bt-caption bt-group-note'));
-      for (const match of list) row(match, games);
-    };
-    // Live rooms come first: they are happening now.
+    const games = node('section', undefined, 'bt-games-dashboard'); games.id = 'bt-your-games';
     const liveOpen = liveGames.filter(g => g.status === 'lobby' || g.status === 'active');
-    group('Live now \u00b7 ' + liveOpen.length, 'Open a room to join or rejoin.', liveOpen, liveRow);
-    group('Your move · ' + yours.length, yours.length === 1
-      ? 'Take your turn whenever you are ready.' : 'Every one of these is waiting on you.', yours);
-    group('Waiting on them · ' + waiting.length, waiting.length === 1
-      ? 'Their turn. Nothing to do until they play.' : 'Their turns. Nothing to do until they play.', waiting);
-    group('Finished', null, completed);
-    group('Finished live games', null, liveGames.filter(g => g.status === 'completed'), liveRow);
-    content.append(games);
+    const liveDone = liveGames.filter(g => g.status === 'completed' && mySeat(g)?.state !== 'left' && mySeat(g));
+    const heading = node('div', undefined, 'bt-dashboard-heading');
+    heading.append(node('h3', 'Ongoing games'), node('span', String(open.length + liveOpen.length) + ' active', 'bt-caption'));
+    games.append(heading);
+    const filters = node('div', undefined, 'bt-dashboard-filters');
+    for (const [key, label, count] of [['all','All',open.length+liveOpen.length],['mine','Your move',yours.length],['waiting','Waiting',waiting.length],['live','Live',liveOpen.length]]) {
+      const tab = node('button', undefined, 'bt-dashboard-filter'); tab.type = 'button'; tab.id = 'bt-filter-' + key;
+      tab.setAttribute('aria-pressed', String(matchFilter === key));
+      tab.append(node('span', label),node('strong', String(count)));
+      tab.onclick = () => { matchFilter = key; render(); }; filters.append(tab);
+    }
+    games.append(filters);
+    const grid = node('div', undefined, 'bt-active-grid');
+    if (matchFilter === 'all' || matchFilter === 'mine') for (const m of yours) matchRow(m, grid);
+    if (matchFilter === 'all' || matchFilter === 'live') for (const g of liveOpen) liveRow(g, grid);
+    if (matchFilter === 'all' || matchFilter === 'waiting') for (const m of waiting) matchRow(m, grid);
+    if (!grid.children.length) grid.append(node('p', matchFilter === 'mine' ? 'You are all caught up.' : 'No games here yet.', 'bt-caption bt-dashboard-empty'));
+    games.append(grid);
+    if (open.length || liveOpen.length) content.append(games);
+    content.append(start);
+    if (!open.length && !liveOpen.length) content.append(games);
+
+    const results = completed.map(m => ({ item:m, live:false, outcome:m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw', at:m.updated_at || m.created_at || '' }))
+      .concat(liveDone.map(g => ({item:g, live:true, outcome:g.winner == null ? 'draw' : g.winner === g.me ? 'won' : 'lost', at:g.updated_at || g.created_at || ''})))
+      .sort((a,b) => String(b.at).localeCompare(String(a.at)));
+    if (results.length) {
+      const section = node('section', undefined, 'bt-results-dashboard'); section.id = 'bt-finished-games';
+      const head = node('div', undefined, 'bt-dashboard-heading'); head.append(node('h3', 'Finished games'), node('span', 'Recent results', 'bt-caption'));
+      section.append(head);
+      const stats = node('div', undefined, 'bt-dashboard-filters bt-result-filters');
+      for (const [key,label] of [['all','All results'],['won','Wins'],['lost','Losses'],['draw','Draws']]) {
+        const tab = node('button', undefined, 'bt-dashboard-filter'); tab.type = 'button'; tab.id = 'bt-result-filter-'+key;
+        tab.setAttribute('aria-pressed',String(resultFilter===key));
+        tab.append(node('span',label),node('strong',String(key==='all'?results.length:results.filter(r=>r.outcome===key).length)));
+        tab.onclick=()=>{resultFilter=key;resultLimit=6;render();};stats.append(tab);
+      }
+      section.append(stats);
+      const filtered=results.filter(r=>resultFilter==='all'||r.outcome===resultFilter);
+      const list=node('div',undefined,'bt-result-grid');
+      for(const r of filtered.slice(0,resultLimit)) (r.live?liveRow:matchRow)(r.item,list);
+      if(!filtered.length)list.append(node('p','No results in this category yet.','bt-caption bt-dashboard-empty'));
+      section.append(list);
+      if(filtered.length>resultLimit){const more=button('Show more results ('+(filtered.length-resultLimit)+')',()=>{resultLimit+=6;render();});section.append(more);}
+      content.append(section);
+    }
     if (data.blocks?.length) {
       const blocked = node('details', undefined, 'bt-leave');
       blocked.append(node('summary', 'Blocked players (' + data.blocks.length + ')'));
@@ -871,7 +876,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     open();
     const stamp = generation;
     if (!data) await refresh(true);
-    if (stamp === generation && visible && data?.enrolled && TOGETHER_ADAPTERS[slug]) void chooseGame(slug);
+    if (stamp === generation && visible && data?.enrolled && (TOGETHER_ADAPTERS[slug] || TOGETHER_LIVE[slug])) void chooseGame(slug);
   });
   window.addEventListener('focus', () => refresh());
   window.addEventListener('online', () => refresh(true));

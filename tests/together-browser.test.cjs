@@ -41,6 +41,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
       }
       if(url.pathname==='/rest/v1/rpc/my_analytics_access')return reply({admin:false,games:[]});
       if(url.pathname==='/rest/v1/rpc/bored_popular_games')return reply([{game:'trackbound',ranking:1}]);
+      if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
+      if(url.pathname==='/rest/v1/rpc/traveling_badge_my_expiry')return reply(null);
       // Invite codes and recruiter medals are account-wide hub reads; the real SQL answers them, as it does the rest.
       if(url.pathname==='/rest/v1/recruiter_board'||/^\/rest\/v1\/rpc\/(my_invite|sync_invite)$/.test(url.pathname)) {
         const board=url.pathname==='/rest/v1/recruiter_board';
@@ -194,7 +196,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   let game;
   outages.add(ids[0]);await play(a,'e2','e4',false);
   game=await frame(a,'#together-error');
-  assert.equal(await game.evaluate(()=>__test.state().plies),0,'no move is shown after a failed save');
+  assert.equal(await game.evaluate(()=>__test.state().plies),1,'the local move remains visible for retry');
+  assert.equal((await db.query('select count(*)::int n from bored_together.moves')).rows[0].n,0,'failed save never commits a move');
   assert.equal(await a.$eval('#player',e=>e.hidden),false);
   outages.delete(ids[0]);await game.click('#together-error button');
   await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});await refresh(a);
@@ -212,8 +215,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await refresh(a);await launch(a,first.id);
   // A lost reply is never a second move: the turn is stored exactly once.
   lostReplies.add(ids[0]);await play(a,'g1','f3',false);
-  await a.waitForFunction(()=>document.querySelector('#frame').contentDocument?.querySelector('#together-error'),{timeout:25000});
-  assert.equal((await db.query('select count(*)::int n from bored_together.moves where match_id=$1',[first.id])).rows[0].n,3);
+  await a.waitForFunction(()=>document.querySelector('#player').hidden,{timeout:25000});
+  assert.equal((await db.query('select count(*)::int n from bored_together.moves where match_id=$1',[first.id])).rows[0].n,3,'automatic retry of a lost response commits exactly once');
   await a.reload();await a.waitForSelector('#bt-your-games');
   await refresh(b);await launch(b,first.id);await play(b,'d7','d5');
   await refresh(a);await launch(a,first.id);
