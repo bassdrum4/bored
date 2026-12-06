@@ -362,6 +362,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   await refresh(a);
   assert.ok(await a.$eval('#bt-your-games .bt-match-row',e=>e.classList.contains('bt-ready')),'a match needing attention is first');
   assert.ok(await a.$eval('#bt-your-games .bt-match-grid',e=>getComputedStyle(e).display==='grid'),'ongoing matches use a compact grid');
+  assert.ok(await a.$eval('#bt-your-games',e=>{const priority=e.querySelector('.bt-turn-priority'),start=e.querySelector('.bt-start-panel');return priority?.nextElementSibling===start && !!priority.querySelector('.bt-ready') && [...e.querySelectorAll('.bt-match-group')].every(group=>!!(start.compareDocumentPosition(group)&Node.DOCUMENT_POSITION_FOLLOWING));}),'your turns precede the launcher, which precedes passive games');
   for(const selector of ['.bt-tabs','.bt-sidebar','.bt-board','.bt-activity','#bt-email-visibility','input[aria-label="Review move number"]'])assert.equal(await a.$(selector),null,selector+' removed');
   fs.mkdirSync(path.join(__dirname,'../_build/together'),{recursive:true});
   for(const width of [1100,375,320]){

@@ -739,16 +739,19 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     }
     // Ongoing games are separated by whose move it is; a finished game stays
     // nearby for a rematch but never leads the list.
-    const group = (title, list, row = matchRow) => {
+    const group = (title, list, row = matchRow, priority = false) => {
       if (!list.length) return;
-      games.append(node('h4', title, 'bt-group'));
+      const section = node('section', undefined, priority ? 'bt-turn-priority' : 'bt-match-group');
+      section.append(node('h4', title, 'bt-group'));
       const grid = node('div', undefined, 'bt-match-grid');
       for (const match of list) row(match, grid);
-      games.append(grid);
+      section.append(grid);
+      games.append(section);
     };
-    // Your turns come first, followed by live rooms and waiting games.
+    // Turns needing attention come first; the launcher stays above passive matches.
     const liveOpen = liveGames.filter(g => g.status === 'lobby' || g.status === 'active');
-    group('Your move · ' + yours.length, yours);
+    group('Your turn \u00b7 ' + yours.length, yours, matchRow, true);
+    if (open.length || liveOpen.length) games.append(start);
     group('Live now \u00b7 ' + liveOpen.length, liveOpen, liveRow);
     group('Waiting on them · ' + waiting.length, waiting);
     const finished = node('section', undefined, 'bt-finished-section');
@@ -759,11 +762,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       for (const g of liveGames.filter(g => g.status === 'completed')) liveRow(g, grid);
       finished.append(grid);
     }
-    if (open.length || liveOpen.length) {
-      content.append(games, start);
-    } else {
-      content.append(start, games);
-    }
+    if (open.length || liveOpen.length) content.append(games);
+    else content.append(start, games);
     if (finished.children.length) content.append(finished);
     if (data.blocks?.length) {
       const blocked = node('details', undefined, 'bt-leave');
