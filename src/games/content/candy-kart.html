@@ -348,7 +348,7 @@ const keys={};
 const say=(s,d=1.6)=>{$('msg').textContent=s;msgT=d};
 const skidGeo=box(.24,.025,1.1),skidMat=new T.MeshBasicMaterial({color:0x292b30,transparent:true,opacity:.42,depthWrite:false}),SKID_MAX=160,skids=new T.InstancedMesh(skidGeo,skidMat,SKID_MAX);let skidIndex=0;
 skids.count=0;skids.frustumCulled=false;skids.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(skids);
-function skid(k){for(const side of [-1,1]){const i=skidIndex++%SKID_MAX,x=k.x+Math.cos(k.a)*side*.95-Math.sin(k.a)*1.05,z=k.z-Math.sin(k.a)*side*.95-Math.cos(k.a)*1.05;instanceDummy.position.set(x,ground(x,z,k.y)+.075,z);instanceDummy.rotation.set(0,k.a,0);instanceDummy.scale.set(1,1,1);instanceDummy.updateMatrix();skids.setMatrixAt(i,instanceDummy.matrix);skids.count=Math.min(SKID_MAX,skidIndex);skids.instanceMatrix.needsUpdate=true}}
+function skid(k){for(const side of [-1,1]){const i=skidIndex++%SKID_MAX,x=k.x+Math.cos(k.a)*side*.95-Math.sin(k.a)*1.05,z=k.z-Math.sin(k.a)*side*.95-Math.cos(k.a)*1.05;instanceDummy.position.set(x,ground(x,z,k.y)+.075,z);instanceDummy.rotation.set(0,k.travel,0);instanceDummy.scale.set(1,1,1);instanceDummy.updateMatrix();skids.setMatrixAt(i,instanceDummy.matrix);skids.count=Math.min(SKID_MAX,skidIndex);skids.instanceMatrix.needsUpdate=true}}
 let ac,engine,engineGain;function updateEngine(k){if(!ac)return;if(!engine){engine=ac.createOscillator();engine.type='triangle';engineGain=ac.createGain();engineGain.gain.value=0;engine.connect(engineGain).connect(ac.destination);engine.start()}engine.frequency.setTargetAtTime(43+Math.abs(k.v||0)*4,ac.currentTime,.07);engineGain.gain.setTargetAtTime(state==='play'&&k.hp>0&&settings.sound==='on'?.024+Math.abs(k.v||0)*.0008:0,ac.currentTime,.08)}
 function beep(f,d=.12,type='square',v=.05){if(!ac||settings.sound==='off')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/4,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
 const pg=box(.35,.35,.35);
@@ -464,16 +464,17 @@ function moveKart(k,c,dt){
  const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
  const max=k.boost>0?36:k.star>0||k.spike>0?31:23;
- // Arcade hairpins: full lock while accelerating tucks the kart into a tight U-turn.
- // Partial steering retains the normal handling; straight-line speed is unchanged.
+ // Arcade drift: the chassis yaws quickly while its world-space velocity carries through the corner.
+ // Full lock loosens rear grip; easing off the wheel restores grip to catch the slide.
  k.steer+=(c.turn-k.steer)*Math.min(1,dt*25);
- const sharp=c.gas>0?clamp((Math.abs(k.steer)-.45)/.55,0,1):0;
- k.a+=k.steer*dt*(k.air?3.6*.32:3.6+2.8*sharp)*clamp(forward/2.5,-1,1);
+ const sharp=c.gas>0&&!k.air?clamp((Math.abs(k.steer)-.45)/.55,0,1):0;
+ const steerSpeed=sharp?Math.max(forward,Math.hypot(k.vx,k.vz)*sharp*.75):forward;
+ k.a+=k.steer*dt*(k.air?3.6*.32:3.6+2.8*sharp)*clamp(steerSpeed/2.5,-1,1);
  const fx=Math.sin(k.a),fz=Math.cos(k.a),rx=Math.cos(k.a),rz=-Math.sin(k.a);
  let f=fx*k.vx+fz*k.vz,l=rx*k.vx+rz*k.vz;
- const target=c.gas>0?max*c.gas*(1-.43*sharp):c.gas*12;
- const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:sharp>.1&&f>target?10:2.8):1.6;
- if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(13+19*sharp))}
+ const target=c.gas>0?max*c.gas*(1-.2*sharp):c.gas*12;
+ const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:sharp>.1&&f>target?7:sharp>.1?3.5:2.8):1.6;
+ if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(13-6*sharp))}
  k.vx=fx*f+rx*l;k.vz=fz*f+rz*l;
  if(k.frozen>0)k.vx=k.vz=0;
  k.x+=k.vx*dt;k.z+=k.vz*dt;
@@ -489,7 +490,7 @@ function moveKart(k,c,dt){
  if(k.air){k.vy-=27*dt;k.y+=k.vy*dt;if(k.y<=h){k.y=h;k.air=false;if(k.vy<-5){k.land=.3;if(k.i===me)shake=Math.max(shake,.18)}k.vy=0}}
  if(!Number.isFinite(k.x+k.y+k.z)){spawn(k);return}
  k.v=k.vx*fx+k.vz*fz;k.travel=Math.atan2(k.vx,k.vz);k.land=Math.max(0,(k.land||0)-dt);
- k.skidT-=dt;if(!k.air&&Math.abs(l)>4&&Math.abs(f)>9&&k.skidT<=0){skid(k);k.skidT=.065}
+ k.skidT-=dt;if(!k.air&&Math.abs(l)>3&&Math.hypot(f,l)>7&&k.skidT<=0){skid(k);k.skidT=.065}
 }
 function collideKarts(a,b){if(a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.9)return;const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz);if(d>=2.6)return;
  const nx=d>1e-5?dx/d:1,nz=d>1e-5?dz/d:0,p=(2.6-d)/2;a.x=clamp(a.x+nx*p,-A+1.6,A-1.6);a.z=clamp(a.z+nz*p,-A+1.6,A-1.6);b.x=clamp(b.x-nx*p,-A+1.6,A-1.6);b.z=clamp(b.z-nz*p,-A+1.6,A-1.6);
