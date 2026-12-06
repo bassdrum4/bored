@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="./hub/buddy-picture.css">
 <link rel="stylesheet" href="./hub/poke-center.css">
 <link rel="stylesheet" href="./hub/name-badges.css?v=collectibles-5">
+<link rel="stylesheet" href="./hub/presence.css">
 <script>
 // Set a saved dark theme before first paint, so it never flashes paper.
 try {
@@ -77,6 +78,14 @@ try {
       </details>
     </nav>
     <div class="header-tools">
+      <details id="online-presence" class="online-presence" hidden>
+        <summary id="online-summary">Online</summary>
+        <div class="online-panel">
+          <p id="online-status" role="status">Connecting…</p>
+          <ul id="online-names"></ul>
+          <p class="online-note" id="presence-privacy-note">Your online status is visible to other participating players. Turn it off in <a id="presence-settings-link" href="#settings">Settings</a>.</p>
+        </div>
+      </details>
       <button id="bored-chat-toggle" class="bored-chat-toggle" type="button" aria-expanded="false" aria-controls="bored-chat" hidden>Chat</button>
       <button id="announcement-toggle" class="header-icon" type="button" aria-label="Announcements" title="Announcements" aria-haspopup="dialog" aria-controls="announcement-dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/></svg><span id="announcement-count" class="badge" hidden></span></button>
       <details id="profile-menu">
@@ -193,6 +202,11 @@ try {
     </div>
     <div class="settings-layout">
       <div class="settings-panels">
+        <section class="settings-panel" id="presence-settings-panel" aria-labelledby="presence-heading" hidden>
+          <div class="settings-panel-header"><div><h3 id="presence-heading">Online status</h3><p>Let other players see when you're on Bored.</p></div></div>
+          <label class="settings-row"><span>Show me as online</span><input type="checkbox" id="presence-enabled" disabled></label>
+          <p id="presence-setting-status" role="status" aria-live="polite"></p>
+        </section>
         <section class="settings-panel" id="account-panel" aria-labelledby="account-panel-heading" hidden>
           <div class="settings-panel-header"><div>
             <h3 id="account-panel-heading">Account</h3>
@@ -446,6 +460,7 @@ try {
   <form id="bored-chat-form"><input id="bored-chat-input" maxlength="300" aria-label="Message" placeholder="Say something…" autocomplete="off" disabled><button id="bored-chat-send" type="submit" disabled>Send</button></form>
 </aside>
 <script type="module" src="./hub/chat.js?v=10"></script>
+<script type="module" src="./hub/presence-firebase.js"></script>
 <script type="module" src="./main.js?bored-build=20261202-shelves-2"></script>
 </body>
 </html>
