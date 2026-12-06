@@ -1,16 +1,15 @@
 # Firebase presence rollout
 
-Bored uses its own Spark project, `bored-arcade-live` (us-central1). Do not change DCchat or Wopr. Anonymous authentication and the deny-by-default RTDB rules have been deployed.
+Bored uses its own Spark project, `bored-arcade-live` (us-central1). Do not change DCchat or Wopr. Anonymous authentication and the deny-by-default RTDB rules are deployed. The Supabase Edge Function `firebase-presence-token` validates Bored sessions and signs custom tokens with the configured server-only signer and stable UID salt.
 
-The optional frontend is intentionally disabled in `src/hub/presence-firebase-config.js`. The Supabase Edge Function `firebase-presence-token` has been deployed; it validates Bored sessions and requires two server-only secrets before issuing custom Firebase tokens.
+Presence uses HTTPS long polling; no recurring Supabase roster lookups or presence heartbeat writes. Existing Supabase account data, Render chat, and the revoked old presence resolver remain unchanged. The Firebase free-tier simultaneous connection cap applies per tab connection, even when the displayed count deduplicates tabs.
 
-## Finish configuration
+## Configuration and rollback
 
-1. Create a dedicated Firebase service-account signing credential for `bored-arcade-live`. Store its JSON only in the Supabase Edge Function secret `BORED_FIREBASE_SIGNER`. Never commit or send it in chat.
-2. Set `BORED_FIREBASE_UID_SALT` to a stable, randomly generated 32-byte value encoded as 64 hex characters. Do not rotate this without migrating the opaque Firebase IDs and preferences.
-3. Test signed-in and guest browsers: visible counts, deduplication across tabs, name visibility, opt-out across tabs, disconnect cleanup, and unauthenticated or foreign writes being denied. Test on the school network and with Firebase blocked; unrelated features must continue working. Verify request and bandwidth usage.
-4. Enable `FIREBASE_PRESENCE_ENABLED` only after the live checks pass. Roll back by turning that flag off, not by restoring Supabase presence resolution.
+- Never commit or send the `BORED_FIREBASE_SIGNER` secret.
+- Keep `BORED_FIREBASE_UID_SALT` stable; rotating it requires migration of opaque IDs and privacy preferences.
+- To disable presence, set `FIREBASE_PRESENCE_ENABLED` to false in `src/hub/presence-firebase-config.js`. Do not restore Supabase presence resolution.
 
-Existing Supabase account data, Render chat, and the revoked old presence resolver remain unchanged. Firebase SDK uses HTTPS long polling; no recurring Supabase roster lookups or presence heartbeat writes. The Firebase free-tier simultaneous connection cap still applies per tab connection.
+## Verification
 
-Local unit tests: `node --test tests/firebase-presence.test.mjs` (four passed); client syntax check passed. Firebase rules deployment succeeded. Live signed-in behavior, live permission tests, disconnect behavior, and school compatibility have not yet been verified.
+Four local unit tests and client syntax validation passed. Before enabling, the client was exercised in isolated Chromium browser contexts against the real Firebase database and Supabase token bridge, with the staged source served at the production origin: guest counts, same-browser deduplication, guest cross-tab opt-out, count removal, guest name-read denial, signed-in token exchange and verified name roster, and persisted signed-in opt-out after reload. Test account data was removed from Supabase and its Firebase preference was removed. The school network and long-term capacity remain to be verified.
