@@ -53,8 +53,15 @@ Deno.serve(async (req: Request) => {
         typeof p.handle !== 'string' || !p.handle.trim() || p.handle.length > 160) {
       return json(409, { error: 'Profile not ready' });
     }
-    // Opaque stable Firebase UID prevents exposing raw Supabase user IDs to guests.
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('bored-presence-v1:' + user.id));
+    // A separate stable HMAC salt prevents guests correlating known Supabase IDs
+    // with the opaque account keys in the count-only roster. Never rotate this
+    // salt without migrating Firebase preferences and IDs.
+    const salt = Deno.env.get('BORED_FIREBASE_UID_SALT') || '';
+    if (!/^[0-9a-f]{64}$/i.test(salt)) return json(503, { error: 'Presence unavailable' });
+    const opaqueKey = await crypto.subtle.importKey('raw',
+      Uint8Array.from(salt.match(/../g)!, b => parseInt(b, 16)),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const digest = await crypto.subtle.sign('HMAC', opaqueKey, new TextEncoder().encode('bored-presence-v1:' + user.id));
     const uid = 'a_' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
     return json(200, { token: await customToken(uid, p.handle), uid, handle: p.handle, visible: p.visible });
   } catch {
