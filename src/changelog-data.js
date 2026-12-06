@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1418,
+  "count": 1419,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"d410459a","date":"2026-12-05","author":"Daniel Lowe","subject":"Rebuild Kart Smash arenas with stacked bridges, terraces and non-square boundaries"},
   {"sha":"435657e0","date":"2026-12-05","author":"bassdrum4","subject":"Pin and badge every new game for 96 hours"},
   {"sha":"d7536a96","date":"2026-12-05","author":"Daniel Lowe","subject":"Fix checkers board to keep all eight rows and columns equal"},
   {"sha":"5e7b737c","date":"2026-12-05","author":"Daniel Lowe","subject":"Expand Kart Smash with five distinct arenas and sharper handling"},
