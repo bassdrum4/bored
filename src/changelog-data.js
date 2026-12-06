@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1420,
+  "count": 1422,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,8 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"b419e7d5","date":"2026-12-05","author":"Daniel Lowe","subject":"Track private Wrapped preview RLS migration"},
+  {"sha":"5c253356","date":"2026-12-05","author":"Daniel Lowe","subject":"Use existing Bo mascot symbol and preserve final slide"},
   {"sha":"9f1cafec","date":"2026-12-05","author":"Daniel Lowe","subject":"Add private 2026 Wrapped slideshow preview"},
   {"sha":"d410459a","date":"2026-12-05","author":"Daniel Lowe","subject":"Rebuild Kart Smash arenas with stacked bridges, terraces and non-square boundaries"},
   {"sha":"435657e0","date":"2026-12-05","author":"bassdrum4","subject":"Pin and badge every new game for 96 hours"},
