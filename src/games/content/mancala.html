@@ -929,7 +929,8 @@ select {
   const chipsEl  = document.getElementById("chips");
   const modeSel  = document.getElementById("mode");
 
-  const DEPTHS = { easy: 2, medium: 6, hard: 20 };
+  const DEPTHS = { easy: 2, medium: 5, hard: 16 };
+  const TOLERANCES = { easy: 9, medium: 3, hard: 1 };
   const MODES = ["human-first", "ai-first", "local"];
   const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const store = Gamekit.storage("mancala:");
@@ -1151,7 +1152,7 @@ select {
     timer = setTimeout(() => {
       timer = null;
       if (g !== gen || over || twoPlayer() || isHumanTurn()) return;
-      play(pickMove(board, current, DEPTHS[diff], diff === "easy" ? 6 : diff === "medium" ? 3 : 1, 800));
+      play(pickMove(board, current, DEPTHS[diff], TOLERANCES[diff], diff === "hard" ? 650 : 800));
     }, 300);
   }
 
