@@ -1,0 +1,45 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      "preferences": {
+        "$uid": {
+          ".read": "auth != null && auth.token.boredAccount == true && auth.uid == $uid",
+          ".write": "auth != null && auth.token.boredAccount == true && auth.uid == $uid && newData.isBoolean()",
+          ".validate": "newData.isBoolean()"
+        }
+      },
+      "accounts": {
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider == 'anonymous') || (auth != null && auth.token.boredAccount == true && root.child('presence/preferences').child(auth.uid).val() == true)",
+        "$uid": {
+          ".write": "auth != null && auth.token.boredAccount == true && auth.uid == $uid && !newData.exists()",
+          "$sid": {
+            ".write": "auth != null && auth.token.boredAccount == true && auth.uid == $uid && $sid.matches(/^[A-Za-z0-9_-]{20,64}$/) && (!newData.exists() || root.child('presence/preferences').child(auth.uid).val() == true)",
+            ".validate": "newData.val() == true"
+          }
+        }
+      },
+      "guests": {
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider == 'anonymous') || (auth != null && auth.token.boredAccount == true && root.child('presence/preferences').child(auth.uid).val() == true)",
+        "$uid": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && auth.uid == $uid && !newData.exists()",
+          "$sid": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && auth.uid == $uid && $sid.matches(/^[A-Za-z0-9_-]{20,64}$/)",
+            ".validate": "newData.val() == true"
+          }
+        }
+      },
+      "names": {
+        ".read": "auth != null && auth.token.boredAccount == true && root.child('presence/preferences').child(auth.uid).val() == true",
+        "$uid": {
+          ".write": "auth != null && auth.token.boredAccount == true && auth.uid == $uid && !newData.exists()",
+          "$sid": {
+            ".write": "auth != null && auth.token.boredAccount == true && auth.uid == $uid && $sid.matches(/^[A-Za-z0-9_-]{20,64}$/) && (!newData.exists() || root.child('presence/preferences').child(auth.uid).val() == true)",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160 && newData.val() == auth.token.boredHandle"
+          }
+        }
+      }
+    }
+  }
+}

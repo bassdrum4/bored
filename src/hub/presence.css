@@ -16,4 +16,4 @@
 .online-note a { color:inherit; text-decoration:underline; }
 #presence-setting-status { font-size:.78rem; }
 #presence-setting-status:empty { display:none; }
-@media(max-width:520px) { .online-presence { position:static; } .masthead-bar { position:relative; } .online-panel { right:0; top:100%; } }
+@media(max-width:520px) { .online-presence { position:static; } .masthead-top { position:relative; } .online-panel { right:0; top:100%; } }
