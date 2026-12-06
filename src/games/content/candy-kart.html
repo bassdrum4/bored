@@ -63,7 +63,7 @@ h1{color:#ffd21f;-webkit-text-stroke:7px #10233d;paint-order:stroke fill;text-sh
 <div id="menu"><div id="card"><h1>KART<br>CLASH</h1>
 <p id="info">Grab mystery crates and smash rival karts. Most eliminations wins.<br><b>WASD / arrows</b> drive · <b>Space</b> fire</p>
 <div id="colors"></div><div id="nextRound" hidden style="margin:8px;font-weight:bold"></div><button id="stopRotation" hidden style="margin:8px;padding:7px;border-radius:8px;cursor:pointer">Stop rotation</button><div id="settings">
-<label>Arena<select id="arena"><option value="candy">Stronghold</option><option value="fort">Foundry</option><option value="cross">Skyline</option></select></label>
+<label>Arena<select id="arena"><option value="candy">Stronghold</option><option value="fort">Foundry</option><option value="cross">Skyline</option><option value="speedway">Speedway</option><option value="quarry">Quarry</option><option value="pinball">Pinball Deck</option><option value="shrine">Snow Shrine</option><option value="graveyard">Graveyard</option></select></label>
 <label>Round length<select id="duration"><option value="180">3 minutes</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
 <label>Opponents<select id="bots"><option value="5">5 bots</option><option value="1">1 bot</option><option value="3">3 bots</option></select></label>
 <label>Weapons<select id="preset"><option value="all">All weapons</option><option value="nogun">No machine guns</option><option value="gun">Machine guns only</option><option value="explosive">Explosives only</option></select></label>
@@ -166,8 +166,14 @@ const boosts=[[24,36,-PI/2],[-24,-36,PI/2],[36,-24,0],[-36,24,PI],[36,34,0],[-36
 const qTex=tex(128,128,g=>{g.fillStyle='#ffb300';g.fillRect(0,0,128,128);g.strokeStyle='#7a4a12';g.lineWidth=12;g.strokeRect(6,6,116,116);g.fillStyle='#fff';g.font='bold 86px sans-serif';g.textAlign='center';g.fillText('?',64,95)});
 const crates=[[-40,-40],[40,-40],[-40,40],[40,40],[-15,-15],[15,15],[-15,15],[15,-15],[0,-44],[0,44],[-44,0],[44,0],[-44,-14],[44,14],[-14,44],[14,-44]].map(([x,z])=>({x,z,t:0,m:mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),x,1.5,z)}));
 
-const originalCrates=crates.map(({x,z})=>[x,z]),originalBoosts=boosts.map(({x,z})=>[x,z]);
+const originalCrates=crates.map(({x,z})=>[x,z]),originalBoosts=boosts.map(({x,z,g})=>[x,z,g.rotation.y-PI]);
 const MAPS={
+speedway:{"floor":"speedway","color":16777215,"outer":6589517,"cover":9016223,"cap":15289913,"terrain":8160138,"blocks":[[-12,-12,3],[12,-12,3],[-12,12,3],[12,12,3],[0,0,5],[-43,-12,2],[43,12,2]],"crates":[[-38,-36],[38,-36],[-38,36],[38,36],[-35,0],[35,0],[0,-37],[0,37],[-25,-20],[25,20],[-25,20],[25,-20],[-45,18],[45,-18],[-18,45],[18,-45]],"boosts":[[-30,-29,0],[30,29,3.141592653589793],[-29,30,1.5707963267948966],[29,-30,-1.5707963267948966],[-42,0,0],[42,0,3.141592653589793]]},
+quarry:{"floor":"quarry","color":16777215,"outer":9731168,"cover":9140072,"cap":12034955,"terrain":11769969,"blocks":[[-30,-25,5],[27,23,6],[-9,27,4],[12,-24,4],[-32,19,3],[34,-16,3],[0,0,4],[-8,-7,2],[8,7,2]],"crates":[[-43,-43],[43,-43],[-43,43],[43,43],[-22,0],[22,0],[0,-40],[0,40],[-40,0],[40,0],[-16,-18],[16,18],[-17,16],[19,-8],[-40,31],[38,-32]],"boosts":[[-25,-7,1.5707963267948966],[25,7,-1.5707963267948966],[0,-29,0],[0,29,3.141592653589793],[-40,39,1.5707963267948966],[40,-39,-1.5707963267948966]]},
+pinball:{"floor":"pinball","color":16777215,"outer":3424862,"cover":5468058,"cap":5888456,"terrain":6520228,"blocks":[[-20,-20,5],[20,-20,5],[-20,20,5],[20,20,5],[0,-33,3],[0,33,3],[-33,0,3],[33,0,3],[-39,-39,3],[39,39,3]],"crates":[[-43,-25],[43,-25],[-43,25],[43,25],[-12,-33],[12,33],[-12,33],[12,-33],[-33,-12],[33,12],[-33,12],[33,-12],[0,-12],[0,12],[-12,0],[12,0]],"boosts":[[-12,-12,0.7853981633974483],[12,12,-2.356194490192345],[-12,12,2.356194490192345],[12,-12,-0.7853981633974483],[-40,0,0],[40,0,3.141592653589793]]},
+shrine:{"floor":"shrine","color":16777215,"outer":11454938,"cover":7903402,"cap":14874111,"terrain":10996191,"blocks":[[-23,-12,3],[23,-12,3],[-23,12,3],[23,12,3],[-10,-33,3],[10,-33,3],[-10,33,3],[10,33,3],[-38,0,4],[38,0,4]],"crates":[[-42,-42],[42,-42],[-42,42],[42,42],[0,0],[-14,-16],[14,16],[-14,16],[14,-16],[0,-42],[0,42],[-43,-16],[43,16],[-43,16],[43,-16],[0,22]],"boosts":[[-31,-26,0],[31,26,3.141592653589793],[-31,26,1.5707963267948966],[31,-26,-1.5707963267948966],[0,-22,0],[0,30,3.141592653589793]]},
+graveyard:{"floor":"graveyard","color":16777215,"outer":3886140,"cover":6582635,"cap":10792864,"terrain":8749421,"blocks":[[-28,-23,2],[-20,-23,2],[-28,-13,2],[-20,-13,2],[28,23,2],[20,23,2],[28,13,2],[20,13,2],[-31,25,5],[31,-25,5],[0,0,4]],"crates":[[-43,-43],[43,-43],[-43,43],[43,43],[-15,0],[15,0],[0,-40],[0,40],[-40,0],[40,0],[-13,-32],[13,32],[-13,32],[13,-32],[-38,35],[38,-35]],"boosts":[[-17,-40,1.5707963267948966],[17,40,-1.5707963267948966],[-40,-8,0],[40,8,3.141592653589793],[0,-20,0],[0,20,3.141592653589793]]},
+
  candy:{color:0xffffff,blocks:null,crates:originalCrates,boosts:originalBoosts},
  fort:{color:0xffd9a8,blocks:[[-17,-17,5],[17,-17,5],[-17,17,5],[17,17,5],[0,-30,4],[0,30,4],[-30,0,4],[30,0,4]],crates:[[-42,-42],[42,-42],[-42,42],[42,42],[0,0],[-40,0],[40,0],[0,-43],[0,43],[-12,0],[12,0],[0,12],[-42,-14],[42,14],[-14,42],[14,-42]],boosts:[[28,28],[-28,-28],[-28,28],[28,-28],[42,-12],[-42,12]]},
  cross:{color:0xc9c4d6,blocks:[[-13,-13,6],[-13,13,6],[13,-13,6],[13,13,6],[-35,-35,4],[-35,35,4],[35,-35,4],[35,35,4]],crates:[[-43,-21],[43,-21],[-43,21],[43,21],[0,-24],[0,24],[-24,0],[24,0],[0,-43],[0,43],[-43,0],[43,0],[-24,-43],[24,43],[-43,14],[43,-14]],boosts:[[0,14],[0,-14],[14,0],[-14,0],[30,30],[-30,-30]]}
@@ -176,7 +182,7 @@ const MAPS={
 // leave the radii alone, so cover thins out and the extra ground stays open.
 for(const m of Object.values(MAPS)){
  m.crates=m.crates.map(([x,z])=>[x*S,z*S]);
- m.boosts=m.boosts.map(([x,z])=>[x*S,z*S]);
+ m.boosts=m.boosts.map(([x,z,a])=>[x*S,z*S,a]);
  if(m.blocks)m.blocks=m.blocks.map(([x,z,r])=>[x*S,z*S,r]);
 }
 // Each strip has a flat crest, longitudinal ramps and tapered shoulders.
@@ -186,12 +192,44 @@ for(const m of Object.values(MAPS)){
 // jump in every direction rather than one long ridge.
 const track=list=>list.map(([cx,cz,axis,l,w,h,p])=>[cx*S,cz*S,axis,l*S,w*S,h,p*S]);
 const TRACKS={
+speedway:track([[-24,0,"z",18,4,3,4],[24,0,"z",18,4,3,4]]),
+quarry:track([[-24,-2,"z",16,6,5,5],[23,1,"z",16,5,4,4],[0,35,"x",17,5,3,4]]),
+pinball:track([[0,0,"x",10,5,3.5,3],[0,0,"z",10,5,3.5,3],[-34,-27,"z",9,4,3,2],[34,27,"z",9,4,3,2]]),
+shrine:track([[0,0,"z",19,7,5,7],[-30,0,"z",10,4,3,2],[30,0,"z",10,4,3,2]]),
+graveyard:track([[0,-20,"x",17,4,4,5],[0,20,"x",17,4,4,5]]),
+
  candy:track([[-16,0,'z',22,6,4,8],[16,0,'z',22,6,4,8],[0,-16,'x',10,4,3.4,6],[0,16,'x',10,4,3.4,6]]),
  fort:track([[0,0,'x',27,8,6,10],[0,36,'x',20,5,3,2],[0,-36,'x',20,5,3,2],[0,0,'z',22,6,5,8]]),
  cross:track([[0,0,'z',35,6,7,15],[-30,0,'z',18,5,3,2],[30,0,'z',18,5,3,2],[0,0,'x',20,6,5,6]])
 };
 const alternateProps=new T.Group(),terrain=new T.Group();scene.add(alternateProps,terrain);
 const terrainMat={candy:mat(0xc3a77a),fort:mat(0x77848c),cross:mat(0x8b94a4)};
+for(const [id,m] of Object.entries(MAPS))if(m.terrain)terrainMat[id]=mat(m.terrain);
+// Separate procedural floor art, built lazily and cached across rounds.
+const mapTextures={};
+function mapTexture(id){
+ if(mapTextures[id])return mapTextures[id];
+ if(!MAPS[id].floor)return floorTex;
+ const palettes={speedway:['#839d62','#424852','#f1e7c6'],quarry:['#b49c7d','#9b8063','#d4bb91'],pinball:['#343e59','#485d79','#68d8c9'],shrine:['#dceaf1','#aac8d9','#f7fbff'],graveyard:['#52614b','#777467','#a4ab91']};
+ const [base,road,line]=palettes[id];
+ const t=tex(512,512,g=>{
+  g.fillStyle=base;g.fillRect(0,0,512,512);
+  const path=(points,width,color,closed=false)=>{g.strokeStyle=color;g.lineWidth=width;g.lineJoin='round';g.lineCap='round';g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));if(closed)g.closePath();g.stroke()};
+  if(id==='speedway'){
+   const loop=[[112,92],[400,92],[422,114],[422,398],[400,420],[112,420],[90,398],[90,114]];
+   path(loop,100,road,true);g.setLineDash([14,16]);path(loop,3,line,true);g.setLineDash([]);path([[90,256],[422,256]],42,road);
+   for(let x=68;x<116;x+=8)for(let y=226;y<286;y+=8){g.fillStyle=((x-68)/8+(y-226)/8)%2?'#222':'#eee';g.fillRect(x,y,8,8)}
+  }else if(id==='quarry'){
+   path([[20,100],[145,160],[370,370],[492,412]],72,road);path([[15,410],[170,335],[345,120],[490,90]],56,road);for(let i=0;i<950;i++){g.fillStyle=i%2?line:road;g.fillRect(R()*512,R()*512,2+R()*4,2+R()*3)}
+  }else if(id==='pinball'){
+   for(let i=0;i<=512;i+=32){path([[i,0],[i,512]],1,road);path([[0,i],[512,i]],1,road)}for(const r of [60,140,200]){g.strokeStyle=line;g.lineWidth=3;g.beginPath();g.arc(256,256,r,0,PI*2);g.stroke()}path([[40,256],[472,256]],30,road);path([[256,40],[256,472]],30,road);
+  }else if(id==='shrine'){
+   path([[256,20],[256,492]],88,road);path([[20,256],[492,256]],62,road);g.strokeStyle=line;g.lineWidth=5;g.strokeRect(56,56,400,400);for(let i=0;i<700;i++){g.fillStyle=line;g.fillRect(R()*512,R()*512,2,2)}
+  }else{
+   path([[30,120],[190,120],[190,392],[482,392]],45,road);path([[30,392],[320,392],[320,120],[482,120]],45,road);path([[256,30],[256,482]],38,road);for(let i=0;i<600;i++){g.fillStyle=line;g.globalAlpha=.24;g.fillRect(R()*512,R()*512,3,2)}g.globalAlpha=1;
+  }
+ });t.anisotropy=4;return mapTextures[id]=t;
+}
 function stripHeight(t,x,z){const [cx,cz,axis,l,w,h,p]=t,u=Math.abs((axis==='x'?x-cx:z-cz)),v=Math.abs((axis==='x'?z-cz:x-cx));return h*Math.max(0,Math.min(1,(l-u)/(l-p)))*Math.max(0,Math.min(1,(w-v)/2))}
 function ground(x,z){let h=0;for(const t of TRACKS[mapId])h=Math.max(h,stripHeight(t,x,z));return h}
 function buildTerrain(){
@@ -210,8 +248,14 @@ let mapId='candy',settings={duration:180,bots:5,preset:'all',sound:'on',quality:
 function setMap(id){
  mapId=MAPS[id]?id:'candy';const m=MAPS[mapId];candyProps.forEach(o=>o.visible=mapId==='candy');obstacles.length=0;
  for(const o of [...alternateProps.children]){alternateProps.remove(o);o.geometry.dispose();o.material.dispose()}
- if(!m.blocks)obstacles.push(...candyObstacles);else for(const [x,z,r] of m.blocks){if(ground(x,z)>1)continue;solid(x,z,r); const c=mapId==='fort'?0xb5793a:0x6f7884;mesh(cyl(r,r,3.4,24),mat(c),x,1.7,z,alternateProps);mesh(cyl(r*.9,r*.9,.5,24),mat(mapId==='fort'?0x8f5a24:0xe8483b),x,3.5,z,alternateProps)}
- arenaFloor.material.map=floorTex;arenaFloor.material.color.setHex(m.color);crates.forEach((q,i)=>{[q.x,q.z]=m.crates[i];q.m.position.set(q.x,ground(q.x,q.z)+1.5,q.z)});boosts.forEach((p,i)=>{[p.x,p.z]=m.boosts[i];p.g.position.set(p.x,ground(p.x,p.z)+.07,p.z)});buildTerrain();
+ if(!m.blocks)obstacles.push(...candyObstacles);else for(const [x,z,r] of m.blocks){if(ground(x,z)>1)continue;
+ const h=mapId==='graveyard'?2.5:mapId==='pinball'?2.2:3.4;
+ solid(x,z,r,h+.35);
+ const c=m.cover??(mapId==='fort'?0xb5793a:0x6f7884),top=m.cap??(mapId==='fort'?0x8f5a24:0xe8483b);
+ const sides=mapId==='quarry'?7:mapId==='graveyard'?6:mapId==='shrine'?8:16;
+ mesh(cyl(r,r,h,sides),mat(c),x,h/2,z,alternateProps);
+ mesh(cyl(r*.92,r*.92,.45,sides),mat(top),x,h+.12,z,alternateProps)}
+ arenaFloor.material.map=mapTexture(mapId);arenaFloor.material.color.setHex(m.color);outerFloor.material.color.setHex(m.outer??0x58a838);crates.forEach((q,i)=>{[q.x,q.z]=m.crates[i];q.m.position.set(q.x,ground(q.x,q.z)+1.5,q.z)});boosts.forEach((p,i)=>{[p.x,p.z]=m.boosts[i];p.g.rotation.y=(m.boosts[i][2]??originalBoosts[i][2])+PI;p.g.position.set(p.x,ground(p.x,p.z)+.07,p.z)});buildTerrain();
 }
 const COLORS=[0xe8362d,0x1f7ae0,0x2fb344,0xffc21a,0x8e44d6,0xff7a1a],NAMES=['You','Turbo','Pickle','Noodle','Biscuit','Zappy'];
 function makeKart(color){const g=new T.Group(),b=new T.Group();g.add(b);const paint=mat(color,{metalness:0,roughness:.3,emissive:color,emissiveIntensity:.08}),dark=mat(0x23252b);
@@ -264,7 +308,7 @@ sparkMesh.setColorAt(0,particleColor.setHex(0xffffff));sparkMesh.count=0;sparkMe
 function burst(x,y,z,color,n,s=14){for(let i=0;i<n;i++){const p={x,y,z,color,vx:(R()-.5)*s,vy:R()*s*.8,vz:(R()-.5)*s,t:.4+R()*.5};if(particles.length<PARTICLE_MAX)particles.push(p)}}
 function updateSparks(dt){let count=0;for(const p of particles){p.t-=dt;if(p.t<=0)continue;p.vy-=25*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;const size=Math.max(.01,Math.min(1,p.t*2.5));instanceDummy.position.set(p.x,p.y,p.z);instanceDummy.rotation.set(0,0,0);instanceDummy.scale.setScalar(size);instanceDummy.updateMatrix();sparkMesh.setMatrixAt(count,instanceDummy.matrix);sparkMesh.setColorAt(count,particleColor.setHex(p.color));particles[count++]=p}
  particles.length=count;sparkMesh.count=count;if(count){sparkMesh.instanceMatrix.needsUpdate=true;sparkMesh.instanceColor.needsUpdate=true}}
-function spawn(k){let best,bd=-1;for(let n=0;n<14;n++){const x=(R()-.5)*88,z=(R()-.5)*88;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3))continue;
+function spawn(k){let best,bd=-1;for(let n=0;n<14;n++){const x=(R()-.5)*(A-9)*2,z=(R()-.5)*(A-9)*2;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3))continue;
   const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(x-o.x,z-o.z):99));if(d>bd){bd=d;best=[x,z]}}
  [k.x,k.z]=best||[20,40];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:ground(k.x,k.z),vy:0,air:false,steer:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
@@ -369,13 +413,13 @@ function moveKart(k,c,dt){
  const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z),oldY=k.y;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
  const max=k.boost>0?36:k.star>0||k.spike>0?31:23;
- k.steer+=(c.turn-k.steer)*Math.min(1,dt*11);
- k.a+=k.steer*dt*2.65*clamp(forward/7,-1,1)*(k.air?.32:1);
+ k.steer+=(c.turn-k.steer)*Math.min(1,dt*19);
+ k.a+=k.steer*dt*3.6*clamp(forward/4.5,-1,1)*(k.air?.32:1);
  const fx=Math.sin(k.a),fz=Math.cos(k.a),rx=Math.cos(k.a),rz=-Math.sin(k.a);
  let f=fx*k.vx+fz*k.vz,l=rx*k.vx+rz*k.vz;
  const target=c.gas>0?max*c.gas:c.gas*12;
  const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:2.8):1.6;
- if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(Math.abs(k.steer)>.65&&Math.abs(f)>15?5.1:10))}
+ if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(Math.abs(k.steer)>.65&&Math.abs(f)>15?8:13))}
  k.vx=fx*f+rx*l;k.vz=fz*f+rz*l;
  if(k.frozen>0)k.vx=k.vz=0;
  k.x+=k.vx*dt;k.z+=k.vz*dt;
