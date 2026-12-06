@@ -11,7 +11,7 @@ function scaffoldFixture(t) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'bored-scaffold-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const sources = ['scripts/games.mjs', 'src/games/catalog.js', 'src/games/discovery.js',
-    'src/games/score-rules.json', 'src/hub/scores.js'];
+    'src/games/score-rules.json', 'src/hub/scores.js', 'src/hub/popularity.js'];
   for (const relative of sources) {
     const to = path.join(temp, relative);
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -47,6 +47,7 @@ test('the generator wires playable documents, previews, discovery and scoring at
   const rules = JSON.parse(fs.readFileSync(path.join(tmp, 'src/games/score-rules.json'), 'utf8'));
   assert.match(catalog, /quiz-room/);
   assert.match(catalog, /another-game/);
+  assert.match(catalog, /"quiz-room": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"/);
   assert.match(discovery, /["']quiz-room["']: '\.svg'/);
   assert.match(scores, /highScore\("quiz-room"/);
   assert.equal(rules['quiz-room'].max_value, 999);

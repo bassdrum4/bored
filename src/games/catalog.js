@@ -1,3 +1,5 @@
+import { isNewGame, launchTime } from '../hub/popularity.js';
+
 // Every game is a complete HTML document in `content/`. They used to be inlined
 // into the hub as base64, which made every visitor download every game before
 // they could open one. The hub now fetches a document only when its card is
@@ -31,26 +33,22 @@ export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": 
 // board here even though the game still shows the score it just earned.
 export const UNSCORED_GAMES = ["checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
 export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
-// The NEW badge: newest first, four at most. A new game joins the front and the
-// oldest falls off. NEW_GAMES above is a different list (games built into
-// arcade.js), so do not use one for the other.
 // Collection pages participate in release rotation without becoming playable payloads.
 export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
-export const FRESH_GAMES = ["checkers", "dungeon-deal", "vertex", "pinboard-agency"];
 // When each game first arrived. `games:add` stamps each release here.
-// Popular promotes the FRESH_GAMES list above its weekly rankings.
+// New releases use full ISO timestamps; historical date-only records use UTC midnight.
 // Temporary editorial pin, expiring at midnight Detroit time November 25.
 export const FEATURED_UNTIL = Object.freeze({ crossword: '2026-11-25T05:00:00Z' });
 export const LAUNCHED = {
-  "checkers": "2026-12-06",
-  "dungeon-deal": "2026-12-05",
-  "vertex": "2026-12-05",
-  "pinboard-agency": "2026-12-05",
-  "territory": "2026-12-04",
-  "candy-kart": "2026-12-04",
-  "multiverse-chess": "2026-12-03",
-  "skatepark3d": "2026-12-02",
-  "gameboy": "2026-12-01",
+  "checkers": "2026-12-06T01:21:53.000Z",
+  "dungeon-deal": "2026-12-06T01:20:31.000Z",
+  "vertex": "2026-12-06T00:48:13.000Z",
+  "pinboard-agency": "2026-12-05T20:39:38.000Z",
+  "territory": "2026-12-04T15:20:11.000Z",
+  "candy-kart": "2026-12-04T02:35:53.000Z",
+  "multiverse-chess": "2026-12-04T01:54:27.000Z",
+  "skatepark3d": "2026-12-03T04:11:43.000Z",
+  "gameboy": "2026-12-01T13:16:36.000Z",
   "pulse-runner": "2026-11-30",
   "water-sort": "2026-11-30",
   "paper-io": "2026-11-30",
@@ -102,6 +100,13 @@ export const LAUNCHED = {
   "lights-out": "2026-10-20",
   "deep": "2026-10-20"
 };
+export function freshGames(now = Date.now()) {
+  return Object.keys(LAUNCHED).filter(slug => isNewGame(slug, LAUNCHED, now))
+    .sort((a,b) => launchTime(b, LAUNCHED) - launchTime(a, LAUNCHED));
+}
+// Compatibility snapshot; rendering uses live freshGames/isNewGame.
+export const FRESH_GAMES = freshGames();
+
 export const META = {
   "checkers": ["Strategy", "Jump over your friends. Or the computer."],
   "dungeon-deal": ["Strategy", "Fight monsters, collect loot, and make friends you probably shouldn't trust."],

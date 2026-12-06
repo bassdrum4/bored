@@ -9,7 +9,8 @@
 // gacha.js setBuddy, everything else through src/hub/locker.js), the day's token claim (src/hub/claims.js),
 // and its own first-seen dates for secrets (bored.poke-center.seen.v1) and the hints toggle
 // (bored.poke-center.prefs.v1), which no game reads.
-import { ORDER, FRESH_GAMES, LAUNCHED } from '../games/catalog.js';
+import { ORDER, LAUNCHED } from '../games/catalog.js';
+import { isNewGame } from './popularity.js';
 import { PREVIEWS, POKEMON_GAMES } from '../games/discovery.js';
 import { CHANGELOG } from '../changelog-data.js';
 import { dailyDate, dailyStreak } from '../daily.js';
@@ -544,10 +545,10 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
   }
 
   function badgeFor(slug) {
-    if (FRESH_GAMES.includes(slug)) return 'New';
+    if (isNewGame(slug, LAUNCHED)) return 'New';
     const updated = lastUpdate(slug), launched = LAUNCHED[slug];
     const fresh = date => date && (Date.parse(dailyDate()) - Date.parse(date)) / 864e5 <= 7;
-    if (fresh(updated) && updated !== launched) return 'Updated';
+    if (fresh(updated) && updated !== launched?.slice(0, 10)) return 'Updated';
     return null;
   }
 

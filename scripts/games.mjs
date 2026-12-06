@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORDER, EXTERNS, FRESH_GAMES, ADMIN_PREVIEWS } from '../src/games/catalog.js';
+import { ORDER, EXTERNS, ADMIN_PREVIEWS } from '../src/games/catalog.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const catalogPath = join(root, 'src/games/catalog.js');
@@ -209,11 +209,6 @@ function addGame([slug, name, category, blurb], flags) {
   const metaAnchor = 'export const META = {\n';
   nextCatalog = insertAt(nextCatalog, metaAnchor,
     metaAnchor + '  ' + q(slug) + ': [' + q(category) + ', ' + q(blurb) + '],\n');
-  const freshAnchor = nextCatalog.match(/export const FRESH_GAMES = \[[^\]]*\]/)?.[0];
-  if (!freshAnchor) usage('missing fresh game registry');
-  const nextFresh = [slug, ...FRESH_GAMES.filter(id => id !== slug)].slice(0, 4);
-  nextCatalog = insertAt(nextCatalog, freshAnchor,
-    'export const FRESH_GAMES = [' + nextFresh.map(id => q(id)).join(', ') + ']');
   if (noScore) nextCatalog = insertAt(nextCatalog, 'export const UNSCORED_GAMES = [',
     'export const UNSCORED_GAMES = [' + q(slug) + ', ');
   // Popular gives a launch a few days above the ranked games, which needs the
@@ -221,7 +216,7 @@ function addGame([slug, name, category, blurb], flags) {
   const launchedAnchor = 'export const LAUNCHED = {\n';
   if (!nextCatalog.includes(launchedAnchor)) usage('catalog.js has no LAUNCHED map; update the generator first');
   nextCatalog = insertAt(nextCatalog, launchedAnchor,
-    launchedAnchor + '  ' + q(slug) + ': ' + q(new Date().toISOString().slice(0, 10)) + ',\n');
+    launchedAnchor + '  ' + q(slug) + ': ' + q(new Date().toISOString()) + ',\n');
   const discoveryAnchor = 'export const DISCOVERY = {\n';
   const nextDiscovery = insertAt(discovery, discoveryAnchor,
     discoveryAnchor + '  ' + q(slug) + ": info('1–3 min', 'Competitive', ['Mouse', 'Touch'], { quick: true }),\n");

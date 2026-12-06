@@ -46,7 +46,7 @@ test('popular fallback preserves newest order and ignores invalid ranking payloa
 test('Crossword editorial spotlight expires at Detroit midnight November 25', async () => {
   const { sortPopularGames, isFeatured } = await import('../src/hub/popularity.js');
   const featuredUntil = { crossword: '2026-11-25T05:00:00Z' };
-  const launches = { new: '2026-11-22', crossword: '2026-11-20' };
+  const launches = { new: '2026-11-21T05:00:00Z', crossword: '2026-11-20' };
   const games = () => [['new','New'], ['clicker','Clicker'], ['crossword','Crossword']];
   const ranks = new Map([['clicker', 1], ['crossword', 99]]);
   const active = Date.parse('2026-11-24T23:59:00-05:00');
@@ -57,16 +57,18 @@ test('Crossword editorial spotlight expires at Detroit midnight November 25', as
   assert.deepEqual(sortPopularGames(games(), ranks, { launches, featuredUntil, now: expired }).map(x => x[0]), ['clicker', 'crossword', 'new']);
 });
 
-test('new games remain boosted until Detroit midnight, including daylight saving time', async () => {
-  const { isNewGame } = await import('../src/hub/popularity.js');
-  for (const [launch, before, after] of [
-    ['2026-11-21', '2026-11-24T04:59:59Z', '2026-11-24T05:00:00Z'],
-    ['2026-07-21', '2026-07-24T03:59:59Z', '2026-07-24T04:00:00Z']
-  ]) {
-    assert.equal(isNewGame('fresh', {fresh: launch}, Date.parse(before)), true);
-    assert.equal(isNewGame('fresh', {fresh: launch}, Date.parse(after)), false);
-  }
-  assert.equal(isNewGame('future', {future: '2026-11-25'}, Date.parse('2026-11-24T12:00:00Z')), false);
+test('NEW expires at exactly 96 elapsed hours, even across DST', async () => {
+  const { isNewGame, nextLaunchExpiry } = await import('../src/hub/popularity.js');
+  const launch = '2026-10-31T21:30:00-04:00';
+  const at = Date.parse(launch), expiry = at + 96 * 3600000;
+  const launches = {fresh: launch};
+  assert.equal(isNewGame('fresh', launches, at-1), false);
+  assert.equal(isNewGame('fresh', launches, at), true);
+  assert.equal(isNewGame('fresh', launches, expiry-1), true);
+  assert.equal(nextLaunchExpiry(launches, at), expiry);
+  assert.equal(isNewGame('fresh', launches, expiry), false);
+  assert.equal(nextLaunchExpiry(launches, expiry), Infinity);
+  assert.equal(isNewGame('missing', launches, at), false);
 });
 
 test('popularity cache rolls over at the server snapshot cutoff, not midnight', async () => {
@@ -75,10 +77,15 @@ test('popularity cache rolls over at the server snapshot cutoff, not midnight', 
   assert.equal(popularityCacheDay(Date.parse('2026-11-24T07:07:00Z')), '2026-11-24');
 });
 
-test('editorial new games remain above weekly rankings until the release list changes', async () => {
-  const { sortPopularGames } = await import('../src/hub/popularity.js');
-  const games = [['old','Old'], ['one','One'], ['two','Two']];
-  const ranks = new Map([['old',1], ['two',2]]);
-  const now = Date.parse('2030-01-01T00:00:00Z');
-  assert.deepEqual(sortPopularGames(games.slice(), ranks, {freshGames:['one','two'], launches:{}, now}).map(([slug])=>slug), ['one','two','old']);
+test('all launches, not just four, pin newest first and expire into selected sorting', async () => {
+  const { sortPopularGames, pinNewGames, isNewGame } = await import('../src/hub/popularity.js');
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const launches = Object.fromEntries(Array.from({length: 6}, (_,i) => ['g'+i, new Date(now-i*3600000).toISOString()]));
+  const games = [['old','Old'], ...Object.keys(launches).reverse().map(slug => [slug,slug])];
+  const expected = [...Object.keys(launches), 'old'];
+  assert.deepEqual(pinNewGames(games.slice(), launches, now).map(x=>x[0]), expected);
+  assert.deepEqual(sortPopularGames(games.slice(), new Map([['old',1]]), {launches, now}).map(x=>x[0]), expected);
+  assert.ok(Object.keys(launches).every(slug => isNewGame(slug, launches, now)));
+  assert.deepEqual(pinNewGames(games.slice(), launches, now+96*3600000), games);
+  assert.deepEqual(sortPopularGames(games.slice(), new Map([['old',1]]), {launches, freshGames: Object.keys(launches), now: now+96*3600000}), games);
 });

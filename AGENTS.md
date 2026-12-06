@@ -124,10 +124,7 @@ history and stamps `src/version.json`; it does not rebuild or re-encode game pag
 - **The suite reads source text.** `tests/bored.test.cjs` slices `function name(…)` bodies out of the
   real files and runs them in a VM. Keep any tested function self-contained: a module-level constant
   beside it does not exist in that context. Counts come from the catalog — never hardcode them.
-- **Two lists, two jobs.** `NEW_GAMES` is the games built into `arcade.js` (native HTML, not decoded
-  from a payload). `FRESH_GAMES` is the NEW badge: newest first, four at most. A new game goes on the
-  front of `FRESH_GAMES`, the oldest falls off, and the shelf lists badge members first. The
-  `games:add` script maintains both plus `ORDER`/`META`.
+- **Release visibility.** NEW_GAMES identifies native arcade.js games. LAUNCHED records original publication timestamps. Every release gets the NEW badge and library pin for 96 hours, newest first; no count cap. Never change its launch timestamp for updates or renames. games:add stamps a full ISO timestamp.
 - **One shared daily seed.** The hub injects `window.__boredSeed = { date, seed, code }` into every
   game document (`injectSeed` in `main.js`); `date` is the Detroit day, `seed` is `seedNumber(date)`
   from `src/daily.js`. Anything that generates a board should seed itself from it so the **first** run
@@ -177,8 +174,8 @@ assertions. What it still insists on:
      `touch-action`/pointer events that work for touch as well as mouse. Keyboard input is a nice
      to have; a mouse-only game is fine.
    - `<title>` is the display name.
-2. Registered in `src/games/catalog.js` — the script does this (ORDER, META and the NEW badge in
-   `FRESH_GAMES`, which keeps only the four newest); off-site games go in `EXTERNS` instead and need
+2. Registered in `src/games/catalog.js` — the script does this (ORDER, META and the original release timestamp in
+   `LAUNCHED`, which drives the 96-hour NEW badge and pin); off-site games go in `EXTERNS` instead and need
    no content file.
 3. A row in `score_rules` on the shared board, which `npm run games:register` adds for you (or
    prints as SQL if you would rather paste it — the publishable key cannot write rules).

@@ -1,26 +1,14 @@
 // Pure ranking helpers. The RPC exposes only ranked game slugs, not identities,
 // session data or precise audience sizes. Equal ranks keep newest-first order.
 //
-// Popular ranks the last seven days of plays, so a game nobody has opened yet
-// has no rank at all and used to be pushed under every ranked game — where it
-// stayed, because nobody could see it to play it. A launch inside the boost
-// window can be lifted above ranked games. The hub instead passes its explicit
-// NEW-badge list, keeping all four new arrivals together until the next release.
-
-export const NEW_GAME_BOOST_DAYS = 3;
+// New releases share one 96-hour window for the badge and library pin.
+export const NEW_GAME_BOOST_DAYS = 4;
 
 export function isFeatured(slug, featuredUntil, now = Date.now()) {
   const expiry = Date.parse(featuredUntil?.[slug] || '');
   return Number.isFinite(expiry) && now < expiry;
 }
 const DAY = 86400000;
-const detroitCalendar = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Detroit', year: 'numeric', month: '2-digit', day: '2-digit'
-});
-function detroitCalendarTime(now) {
-  const parts = Object.fromEntries(detroitCalendar.formatToParts(now).map(({type, value}) => [type, value]));
-  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
-}
 
 // Check the cached public snapshot at most once a day, after 07:07 UTC.
 // Its ranking changes only on Monday; daily checks allow recovery from a failed refresh.
@@ -44,47 +32,47 @@ export function popularityRanks(rows) {
 export function launchTime(slug, launches) {
   const date = launches?.[slug];
   if (typeof date !== 'string') return 0;
-  const at = Date.parse(date + 'T00:00:00Z');
+  const at = Date.parse(date);
   return Number.isFinite(at) ? at : 0;
 }
 
 /** True while a game is still inside its post-launch boost window. */
-export function isNewGame(slug, launches, now = Date.now(), days = NEW_GAME_BOOST_DAYS) {
+export function isNewGame(slug, launches, now = Date.now()) {
   const at = launchTime(slug, launches);
-  const age = detroitCalendarTime(now) - at;
-  return at > 0 && age >= 0 && age < days * DAY;
+  const age = now - at;
+  return at > 0 && age >= 0 && age < NEW_GAME_BOOST_DAYS * DAY;
 }
 
-/**
- * Popular order: editorial pins, then NEW-badged games in catalog release order,
- * then ranked games (or date-based boosts when no explicit fresh list is supplied). Ranked games
- * by rank, then everything without a rank in catalog order. With no rankings and
- * no launches in their window the list is returned untouched, which is the
- * offline fallback the library relies on.
- */
+function compareLaunches(a, b, launches, now) {
+  const first = isNewGame(a[0], launches, now);
+  const second = isNewGame(b[0], launches, now);
+  if (first !== second) return first ? -1 : 1;
+  return first ? launchTime(b[0], launches) - launchTime(a[0], launches) : 0;
+}
+
+// Stable sort: only move active launches; preserve the selected sort for the rest.
+export function pinNewGames(games, launches, now = Date.now()) {
+  return games.sort((a,b) => compareLaunches(a,b,launches,now));
+}
+
+export function nextLaunchExpiry(launches, now = Date.now()) {
+  let next = Infinity;
+  for (const slug of Object.keys(launches || {})) {
+    if (isNewGame(slug, launches, now)) next = Math.min(next, launchTime(slug, launches) + NEW_GAME_BOOST_DAYS * DAY);
+  }
+  return next;
+}
+
+// Popular: editorial pins, active launches newest first, then weekly rank.
 export function sortPopularGames(games, ranks, options = {}) {
-  const { launches, freshGames, featuredUntil, now = Date.now(), days = NEW_GAME_BOOST_DAYS } = options;
-  const boost = new Map();
-  if (Array.isArray(freshGames)) {
-    freshGames.forEach((slug, index) => boost.set(slug, freshGames.length - index));
-  }
-  // Every game inside its launch window is lifted as well, badge or not: with a
-  // catalogue this size a fifth release would otherwise sit under the weekly
-  // rankings and never be seen. The badged four keep their order in front
-  // because a launch score of 1 ranks below theirs.
-  for (const [slug] of games) {
-    if (!isNewGame(slug, launches, now, days)) continue;
-    boost.set(slug, Math.max(boost.get(slug) ?? 0, 1));
-  }
-  const featured = new Set(games.filter(([slug]) => isFeatured(slug, featuredUntil, now)).map(([slug]) => slug));
-  if (!ranks?.size && !boost.size && !featured.size) return games;
+  const { launches, featuredUntil, now = Date.now() } = options;
   return games.sort((a, b) => {
-    if (featured.has(a[0]) !== featured.has(b[0])) return featured.has(a[0]) ? -1 : 1;
-    const firstLaunch = boost.get(a[0]) ?? 0;
-    const secondLaunch = boost.get(b[0]) ?? 0;
-    if (firstLaunch && secondLaunch) return secondLaunch - firstLaunch;
-    if (firstLaunch) return -1;
-    if (secondLaunch) return 1;
+    const featuredA = isFeatured(a[0], featuredUntil, now);
+    const featuredB = isFeatured(b[0], featuredUntil, now);
+    if (featuredA !== featuredB) return featuredA ? -1 : 1;
+    const launchOrder = compareLaunches(a,b,launches,now);
+    if (launchOrder) return launchOrder;
+    if (isNewGame(a[0], launches, now) && isNewGame(b[0], launches, now)) return 0;
     const first = ranks?.get(a[0]) ?? Infinity;
     const second = ranks?.get(b[0]) ?? Infinity;
     return first === second ? 0 : first < second ? -1 : 1;

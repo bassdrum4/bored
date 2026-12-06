@@ -3,7 +3,7 @@ import { isChatShortcut } from './hub/chat-shortcut.js';
 import { gameZeroHTML } from './hub/game-zero.js';
 import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
 import {
-  ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
+  ORDER, EXTERNS, NEW_GAMES, freshGames, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
 import { DISCOVERY, COLLECTIONS, PREVIEWS, inCollection } from './games/discovery.js';
 import { nativeHTML } from './games/arcade.js';
@@ -1626,8 +1626,9 @@ initPreferences({
 // suite and for anyone poking at the console.
 Object.assign(window, {
   openGame, closeGame, renderWeekly, weeklyEvent,
-  ORDER, EXTERNS, NEW_GAMES, FRESH_GAMES, META, DISCOVERY, COLLECTIONS, PREVIEWS, LB_GAMES, HIGH_SCORE_GAMES,
+  ORDER, EXTERNS, NEW_GAMES, META, DISCOVERY, COLLECTIONS, PREVIEWS, LB_GAMES, HIGH_SCORE_GAMES,
   captureHighScore: captureBest, accountStandings, boardGames, isLocalOnly, scoreRules
 });
+Object.defineProperty(window, 'FRESH_GAMES', { get: () => freshGames() });
 Object.defineProperty(window, 'currentWeekly', { get: () => activeChallenge });
 Object.defineProperty(window, 'current', { get: () => activeSlug });

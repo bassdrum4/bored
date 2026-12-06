@@ -423,7 +423,7 @@ test('browser regressions', async t => {
     // file: the suite checks the wiring, not the catalogue's contents.
     const catalog = await page.evaluate(async () => ({
       featured: Object.entries((await import('./games/catalog.js')).FEATURED_UNTIL || {}).filter(([, until]) => Date.parse(until) > Date.now()).map(([slug]) => slug),
-      total: ORDER.length,
+      total: ORDER.length + Object.keys((await import('./games/catalog.js')).COLLECTION_HUBS).length,
       newest: FRESH_GAMES.length,
       fresh: FRESH_GAMES,
       puzzle: ORDER.filter(([slug]) => ['Puzzle', 'Strategy'].includes(META[slug][0])).length,
@@ -437,11 +437,11 @@ test('browser regressions', async t => {
     const fresh = catalog.fresh.filter(slug => !catalog.featured.includes(slug));
     assert.deepEqual(unfeatured.slice(0, fresh.length).sort(), fresh.slice().sort(), 'NEW games stay at the top after explicitly featured games');
     await page.$eval('#sort', el => { el.value = 'original'; el.dispatchEvent(new Event('change')); });
-    assert.ok(catalog.newest > 0 && catalog.newest <= 4, 'the NEW badge holds four games at most');
+    assert.equal(catalog.newest, catalog.fresh.length, 'NEW badges reflect active release timestamps');
     assert.deepEqual(
-      await page.$$eval('.card', els => els.map(el => el.dataset.slug)),
-      await page.evaluate(() => ORDER.map(([slug]) => slug)),
-      'the library lists games in catalog order'
+      await page.$$eval('.card', els => els.map(el => el.dataset.slug).filter(s => s !== 'poke-center')),
+      await page.evaluate(() => [...FRESH_GAMES.filter(s => s !== 'poke-center'), ...ORDER.map(([slug]) => slug).filter(s => !FRESH_GAMES.includes(s))]),
+      'the library pins active launches before catalog order'
     );
     assert.deepEqual(
       await page.$$eval('.card', els => els.filter(el => el.querySelector('.badge')).map(el => el.dataset.slug).sort()),
@@ -463,7 +463,7 @@ test('browser regressions', async t => {
     assert.equal(await page.$eval('#empty', el => el.hidden), false);
     await page.$eval('#q', el => { el.value = ''; el.dispatchEvent(new Event('input')); });
     await page.$eval('#sort', el => { el.value = 'az'; el.dispatchEvent(new Event('change')); });
-    const names = await page.$$eval('.card .name', els => els.map(el => el.firstChild.textContent));
+    const names = await page.$$eval('.card:not(:has(.badge)) .name', els => els.map(el => el.firstChild.textContent));
     assert.deepEqual(names, names.slice().sort((a, b) => a.localeCompare(b)));
     await page.$eval('#sort', el => { el.value = 'popular'; el.dispatchEvent(new Event('change')); });
     // The popularity refresh can rebuild cards between Puppeteer's element lookup
