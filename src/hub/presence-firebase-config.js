@@ -8,5 +8,5 @@ export const FIREBASE_CONFIG = Object.freeze({
   messagingSenderId: '191590757913'
 });
 export const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
-// Keep disabled until the Firebase Auth bridge and production rules pass live checks.
-export const FIREBASE_PRESENCE_ENABLED = false;
+// Optional presence kill switch; never fall back to Supabase roster resolution.
+export const FIREBASE_PRESENCE_ENABLED = true;
