@@ -63,6 +63,10 @@ insert-only for that key (`npm run feedback:setup`), so the page can send a note
 one. The optional enjoyment rating (`src/hub/enjoyment-ui.js`) writes to the same table. Read and
 delete rows as an analytics admin on `src/analytics.html`, or in the Supabase dashboard.
 
+## Player-facing writing
+
+Before adding or changing any player-facing text, read [`WRITING.md`](WRITING.md) and follow it. This includes game descriptions, announcements, feedback replies, errors, instructions, notifications, badges, and text inside games. Keep the owner's voice consistent; verify factual claims and promises before shipping.
+
 ## Keep the repository expandable
 
 - Treat `catalog.js`, `daily.js`, and the score/discovery registries as the source of truth.
