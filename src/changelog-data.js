@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1436,
+  "count": 1438,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,8 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"73cd7a31","date":"2026-12-05","author":"bassdrum4","subject":"Allow admins to assign feedback to game developers"},
+  {"sha":"e02fc255","date":"2026-12-05","author":"Daniel Lowe","subject":"Add ten owner-written developer notes"},
   {"sha":"70f4e916","date":"2026-12-05","author":"bassdrum4","subject":"Refresh Potato gameplay preview"},
   {"sha":"3d1409b8","date":"2026-12-05","author":"bassdrum4","subject":"Unify game ownership and scoped developer feedback"},
   {"sha":"2028753f","date":"2026-12-05","author":"Daniel Lowe","subject":"Improve authorized preview loading"},
