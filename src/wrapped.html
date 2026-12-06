@@ -26,7 +26,7 @@ function big(root,text){add(root,'div','big',text)}
 function sub(root,text){add(root,'p','sub',text)}
 function note(root,text){add(root,'p','note',text)}
 function statGrid(root,entries){const grid=add(root,'div','stats');for(const [value,label] of entries){const box=add(grid,'div','stat');add(box,'strong','',value);add(box,'span','',label)}}
-function bo(root){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','bo');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('aria-hidden','true');const use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href','./bo.svg#bo-happy');svg.append(use);root.append(svg)}
+function bo(root){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','bo');svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');const use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href','./bo.svg#pleased');svg.append(use);root.append(svg)}
 function gameList(root,games){const list=add(root,'div','game-list');const max=games[0]?.ms||1;games.forEach((g,i)=>{const row=add(list,'div','game');add(row,'span','num',i+1);const info=add(row,'div','game-info');if(names.has(g.game)){const img=add(info,'img','');img.src='./games/previews/'+encodeURIComponent(g.game)+'.webp';img.alt='';img.addEventListener('error',()=>img.remove(),{once:true})}const text=add(info,'div','');add(text,'div','game-name',name(g.game));const bar=add(text,'div','bar');add(bar,'i','').style.width=Math.max(2,g.ms/max*100)+'%';add(row,'span','num',time(g.ms))})}
 function titleCase(s){return String(s).replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
 let slides=[],index=0,timer=null,downX=null;
@@ -55,7 +55,7 @@ function build(d){
 function show(i){index=Math.max(0,Math.min(i,slides.length-1));const {theme,render}=slides[index];$('stage').dataset.theme=theme;const root=node('article','slide');root.id='slide';render(root);$('slide').replaceWith(root);$('progress').replaceChildren(...slides.map((_,n)=>{const b=node('button',n===index?'current':n<index?'done':'');b.type='button';b.setAttribute('aria-label','Slide '+(n+1));if(n===index)b.setAttribute('aria-current','step');b.onclick=()=>{show(n);restart()};return b}));$('prev').disabled=index===0;$('next').textContent=index===slides.length-1?'Replay ↻':'Next →';$('count').textContent=(index+1)+' / '+slides.length;if(index===slides.length-1)stop()}
 function stop(){if(timer!==null)clearInterval(timer);timer=null;$('auto').setAttribute('aria-pressed','false');$('auto').textContent='Auto-play'}
 function start(){if(index===slides.length-1)show(0);timer=setInterval(()=>{if(index<slides.length-1)show(index+1);else stop()},6500);$('auto').setAttribute('aria-pressed','true');$('auto').textContent='Pause'}
-function restart(){if(timer!==null){stop();start()}}
+function restart(){if(timer!==null){stop();if(index<slides.length-1)start()}}
 function next(){show(index===slides.length-1?0:index+1);restart()}
 async function init(){try{const session=await freshSession();if(!session){$('message').textContent='This preview is private. Sign in on Bored with your authorized account.';return}
 const rows=await request('/rest/v1/wrapped_private_previews?select=snapshot&limit=1',{token:session.access_token});if(!Array.isArray(rows)||!rows[0]?.snapshot){$('message').textContent='This preview is not available for your account.';return}
