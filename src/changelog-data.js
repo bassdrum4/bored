@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1432,
+  "count": 1433,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"3fcf5206","date":"2026-12-05","author":"bassdrum4","subject":"Keep Together matches compact and fix saved move retries"},
   {"sha":"a88975ee","date":"2026-12-05","author":"bassdrum4","subject":"Revert \"Compact Together match dashboard and show result cards\""},
   {"sha":"4f00be34","date":"2026-12-05","author":"Daniel Lowe","subject":"Rework Kart Smash handling with speed-sensitive steering and lift-off drifting"},
   {"sha":"4c7541f2","date":"2026-12-05","author":"bassdrum4","subject":"Compact Together match dashboard and show result cards"},
