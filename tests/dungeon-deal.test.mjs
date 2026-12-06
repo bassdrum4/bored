@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const html=readFileSync(new URL('../src/games/content/dungeon-deal.html',import.meta.url),'utf8');
+function game(){
+ const dom=new Map(),store=new Map();
+ const context=vm.createContext({document:{getElementById(id){if(!dom.has(id))dom.set(id,{innerHTML:'',addEventListener(){},hidden:false});return dom.get(id)}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},setTimeout:()=>1,clearTimeout(){},window:{},confirm:()=>true});
+ vm.runInContext(html.match(/<script>([\s\S]+?)<\/script>/)[1],context);
+ return {run:code=>vm.runInContext(code,context),dom,store};
+}
+test('original deck, setup and complete matches with 2–6 bots in both modes',()=>{
+ const {run}=game();
+ assert.equal(run('Object.keys(CARDS).length'),103);
+ for(const goal of [5,10])for(const count of [2,3,4,5,6])for(let n=0;n<10;n++){
+  const result=run(`init(${count},0,${goal});let steps=0;while(s.phase!=='won'&&steps++<5000)botStep();JSON.stringify({phase:s.phase,winner:s.winner,steps,levels:s.players.map(p=>p.level),coins:s.players.map(p=>p.coins)})`.replace('let steps=0','var steps=0'));
+  const r=JSON.parse(result);assert.equal(r.phase,'won');assert.equal(r.levels[r.winner],goal);assert.ok(r.levels.every(l=>l>=1&&l<=goal));assert.ok(r.coins.every(c=>c>=0));
+ }
+});
+test('combat ties lose, only combat can win, helper earns treasure, and reactions advance',()=>{
+ const {run}=game();
+ run("init(3,3,5);s.players.forEach(p=>{p.gear={};p.hand=[];p.level=1});s.players[0].level=4;s.players[0].coins=20;buy();gain(P(),2);");
+ assert.equal(run('P().level'),4);
+ run("s.rooms=['m1'];explore();offer(1);nextReaction()");
+ assert.equal(run('s.phase'),'combat');assert.equal(run('total()'),run('enemy()'));
+ run('resolve(false)');assert.equal(run('s.phase'),'combat');
+ run('accept(1);resolve(false)');
+ assert.equal(run('s.phase'),'won');assert.equal(run('s.players[1].hand.length'),1);
+});
+test('pass-and-play privacy and local save',()=>{
+ const {run,dom,store}=game();run('init(3,2,5);');
+ assert.match(dom.get('app').innerHTML,/Pass to Player 1/);
+ assert.doesNotMatch(dom.get('app').innerHTML,/Your hand/);
+ assert.ok(store.get('dungeon-deal.save.v1'));
+ run('covered=false;update()');assert.match(dom.get('app').innerHTML,/Your hand/);
+ run("s.rooms=['m0'];explore();update()");assert.match(dom.get('app').innerHTML,/Pass to Player 2/);
+});
