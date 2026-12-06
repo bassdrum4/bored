@@ -2,7 +2,7 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1423,
+  "count": 1424,
   "newest": "2026-12-06",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
@@ -10,6 +10,7 @@ export const CHANGELOG_META = {
 
 export const CHANGELOG = [
   {"sha":"9c505415","date":"2026-12-06","author":"Daniel Lowe","subject":"Update writing guidelines for player-facing text"},
+  {"sha":"b4b8b2a1","date":"2026-12-05","author":"Daniel Lowe","subject":"Restyle Wrapped as Bored paper, shorten recap and fix timed playback"},
   {"sha":"41f2a161","date":"2026-12-05","author":"Daniel Lowe","subject":"Enable tight full-throttle Kart Smash hairpin turns"},
   {"sha":"b419e7d5","date":"2026-12-05","author":"Daniel Lowe","subject":"Track private Wrapped preview RLS migration"},
   {"sha":"5c253356","date":"2026-12-05","author":"Daniel Lowe","subject":"Use existing Bo mascot symbol and preserve final slide"},
