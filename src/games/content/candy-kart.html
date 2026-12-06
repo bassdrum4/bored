@@ -79,16 +79,15 @@ window.__boredSnapshot=()=>({slug:'candy-kart',finished:false});
 if(!window.THREE){document.getElementById('info').textContent="Couldn't load the 3D engine. Check your connection and reopen the game.";document.getElementById('go').hidden=true;document.getElementById('colors').hidden=true}
 </script>
 <script>
-const $=id=>document.getElementById(id),T=window.THREE,R=Math.random,PI=Math.PI,A=68;
-// The arena is 68 units to a side. Every layout below is still authored in the
-// original 52-unit arena and stretched with the floor, so the landmarks stay
-// where they were and the extra ground shows up as room to drive and to see
-// across.
+const $=id=>document.getElementById(id),T=window.THREE,R=Math.random,PI=Math.PI,A=84;
+// Arena half-width is 84 units. Layouts use the original 52-unit coordinates
+// so the floor, boundaries, decks, ramps, cover and pickups expand together.
+// Kart sizes and weapon ranges stay fixed, providing more room to drift.
 const S=A/52;
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.shadowMap.enabled=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
 $('game').prepend(renderer.domElement);
-const scene=new T.Scene();scene.fog=new T.Fog(0xbfe6ff,120,320);
+const scene=new T.Scene();scene.fog=new T.Fog(0xbfe6ff,150,350);
 const cam=new T.PerspectiveCamera(65,1,.1,600);
 function resize(){const w=$('game').clientWidth,h=$('game').clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -98,7 +97,7 @@ scene.add(new T.Mesh(new T.SphereGeometry(400,32,16),new T.MeshBasicMaterial({si
  const gr=g.createLinearGradient(0,0,0,h);[[0,'#2f8fe8'],[.3,'#6fc3ff'],[.48,'#d4f0ff'],[1,'#d4f0ff']].forEach(s=>gr.addColorStop(...s));g.fillStyle=gr;g.fillRect(0,0,w,h)})})));
 scene.add(new T.HemisphereLight(0xdff1ff,0x6b7a45,.65));
 const sun=new T.DirectionalLight(0xfff0cf,.75);sun.position.set(30,60,20);sun.castShadow=false;
-Object.assign(sun.shadow.camera,{left:-95,right:95,top:95,bottom:-95});sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;scene.add(sun);
+Object.assign(sun.shadow.camera,{left:-110,right:110,top:110,bottom:-110});sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;scene.add(sun);
 
 const mat=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:0,flatShading:true},o));
 const glow=c=>new T.MeshBasicMaterial({color:c});
@@ -469,12 +468,12 @@ function moveKart(k,c,dt){
  k.steer+=(c.turn-k.steer)*Math.min(1,dt*25);
  const sharp=c.gas>0&&!k.air?clamp((Math.abs(k.steer)-.45)/.55,0,1):0;
  const steerSpeed=sharp?Math.max(forward,Math.hypot(k.vx,k.vz)*sharp*.75):forward;
- k.a+=k.steer*dt*(k.air?3.6*.32:3.6+2.8*sharp)*clamp(steerSpeed/2.5,-1,1);
+ k.a+=k.steer*dt*(k.air?3.6*.32:3.4+2*sharp)*clamp(steerSpeed/2.5,-1,1);
  const fx=Math.sin(k.a),fz=Math.cos(k.a),rx=Math.cos(k.a),rz=-Math.sin(k.a);
  let f=fx*k.vx+fz*k.vz,l=rx*k.vx+rz*k.vz;
  const target=c.gas>0?max*c.gas*(1-.2*sharp):c.gas*12;
  const accel=c.gas?(Math.sign(f)!==Math.sign(target)&&Math.abs(f)>1?6:sharp>.1&&f>target?7:sharp>.1?3.5:2.8):1.6;
- if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(13-6*sharp))}
+ if(!k.air){f+=(target-f)*Math.min(1,dt*accel);l*=Math.exp(-dt*(13-6.5*sharp))}
  k.vx=fx*f+rx*l;k.vz=fz*f+rz*l;
  if(k.frozen>0)k.vx=k.vz=0;
  k.x+=k.vx*dt;k.z+=k.vz*dt;
@@ -530,13 +529,13 @@ const rg=$('radar').getContext('2d');let hudT=0,lastBoard='';
 function hud(){const k=allKarts[me],s=Math.ceil(time);$('time').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');
  const board=[...karts].sort((a,b)=>b.score-a.score).map(o=>`<div ><i><span style="color:#${o.color.toString(16).padStart(6,'0')}">●</span> ${o.name}</i><i>${o.score}</i></div>`).join('');if(board!==lastBoard){$('board').innerHTML=board;lastBoard=board}
  $('weapon').textContent=k.hp<=0?'RESPAWNING '+Math.ceil(k.dead):k.frozen>0?'FROZEN '+Math.ceil(k.frozen):k.w?WEAP[k.w][0]+' ×'+k.ammo:k.nuke>0?'NUKE IN '+Math.ceil(k.nuke):k.star>0?'INVINCIBLE '+Math.ceil(k.star):k.spike>0?'SPIKES '+Math.ceil(k.spike):'NO WEAPON';$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
- rg.clearRect(0,0,120,120);const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*.78,60-z*.78,r,0,7);rg.fill()};
- const outline=OUTLINES[mapId];if(outline){rg.strokeStyle='#c0cbd5';rg.lineWidth=1.5;rg.beginPath();outline.forEach(([x,z],i)=>i?rg.lineTo(60-x*.78,60-z*.78):rg.moveTo(60-x*.78,60-z*.78));rg.closePath();rg.stroke()}for(const [x,z,axis,l,w] of DECKS[mapId]||[]){rg.fillStyle='#59c6d044';rg.fillRect(60-(x+(axis==='x'?l:w))*.78,60-(z+(axis==='z'?l:w))*.78,(axis==='x'?l:w)*1.56,(axis==='z'?l:w)*1.56)}obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*.78));boosts.forEach(o=>dot(o.x,o.z,'#d6a937',2));crates.forEach(q=>q.t<=0&&dot(q.x,q.z,'#ffd21f',2.5));karts.forEach(o=>o.hp>0&&dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5))}
+ rg.clearRect(0,0,120,120);const radarScale=53/A;const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*radarScale,60-z*radarScale,r,0,7);rg.fill()};
+ const outline=OUTLINES[mapId];if(outline){rg.strokeStyle='#c0cbd5';rg.lineWidth=1.5;rg.beginPath();outline.forEach(([x,z],i)=>i?rg.lineTo(60-x*radarScale,60-z*radarScale):rg.moveTo(60-x*radarScale,60-z*radarScale));rg.closePath();rg.stroke()}for(const [x,z,axis,l,w] of DECKS[mapId]||[]){rg.fillStyle='#59c6d044';rg.fillRect(60-(x+(axis==='x'?l:w))*radarScale,60-(z+(axis==='z'?l:w))*radarScale,(axis==='x'?l:w)*(2*radarScale),(axis==='z'?l:w)*(2*radarScale))}obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*radarScale));boosts.forEach(o=>dot(o.x,o.z,'#d6a937',2));crates.forEach(q=>q.t<=0&&dot(q.x,q.z,'#ffd21f',2.5));karts.forEach(o=>o.hp>0&&dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5))}
 const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();
 function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next arena in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){const maps=Object.keys(MAPS);$('arena').value=maps[(maps.indexOf(mapId)+1)%maps.length];$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
  updateSparks(dt);parts=parts.filter(p=>{p.t-=dt;if(!p.tracer){p.v.y-=25*dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(Math.max(.01,Math.min(1,p.t*2.5)))}if(p.t>0)return true;disposeEffect(p.m);return false});
  crates.forEach((q,i)=>{q.m.rotation.y=clock*1.5+i;q.m.position.y=q.y+1.5+Math.sin(clock*3+i)*.25});clouds.rotation.y=clock*.008;flag.rotation.y=Math.sin(clock*3)*.25;
- const k=allKarts[me];if(state==='menu'){camPos.set(Math.sin(clock*.15)*62,24,Math.cos(clock*.15)*62);look.set(0,0,0);cam.position.copy(camPos)}
+ const k=allKarts[me];if(state==='menu'){camPos.set(Math.sin(clock*.15)*A*.91,A*.36,Math.cos(clock*.15)*A*.91);look.set(0,0,0);cam.position.copy(camPos)}
  else{const fx=Math.sin(k.a),fz=Math.cos(k.a);const speed=Math.min(36,Math.hypot(k.vx,k.vz)),distance=9.4+speed*.085;camPos.set(k.x-fx*distance,k.y+5.9+speed*.035,k.z-fz*distance);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z,k.y)+2.5);cam.position.lerp(camPos,1-Math.exp(-8.5*dt));lookTarget.set(k.x+fx*5,k.y+1.2,k.z+fz*5);look.lerp(lookTarget,1-Math.exp(-13*dt))}
  shake=Math.max(0,shake-dt*1.5);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;cam.lookAt(look);
  updateEngine(k);const fov=62+Math.min(10,Math.abs(k.v||0)*.25)+(k.star>0||k.boost>0?5:0);if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*6);cam.updateProjectionMatrix()}
