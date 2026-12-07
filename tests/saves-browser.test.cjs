@@ -52,6 +52,7 @@ async function lab(t) {
       if (address.hostname !== 'djdpttltfmwkofdrvkem.supabase.co') { unexpected.push(req.url()); return req.abort(); }
       const token = (req.headers().authorization || '').replace('Bearer ', '');
       const as = ids.find(id => 'tok-' + id === token) || null;
+      if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({ admin: false, games: [] });
       if (address.pathname === '/rest/v1/rpc/bored_popular_games') return reply([{ game: 'trackbound', ranking: 1 }]);
       const save = /^\/rest\/v1\/rpc\/(save_(?:list|get|put|delete))$/.exec(address.pathname);
