@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1458,
+  "count": 1459,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5569f2aa","date":"2026-12-07","author":"bassdrum4","subject":"Add authenticated Firebase match chat"},
   {"sha":"06e4ab85","date":"2026-12-07","author":"Daniel Lowe","subject":"Correct Memory developer note probability"},
   {"sha":"a982391b","date":"2026-12-07","author":"bassdrum4","subject":"fix: improve Dungeon Deal room draws and beginner escapes"},
   {"sha":"98d6402c","date":"2026-12-07","author":"Daniel Lowe","subject":"Keep Relic Song browser ranking in sync with its score ceiling","pr":527},
