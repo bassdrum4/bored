@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1452,
+  "count": 1453,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c405dd76","date":"2026-12-07","author":"Codebuff","subject":"Write the new name to the auth row too, not only the profile"},
   {"sha":"3db631c9","date":"2026-12-07","author":"Codebuff","subject":"Check the name-change hold on every visit and let admins work a \"not addressed\" queue"},
   {"sha":"e2451590","date":"2026-12-07","author":"Codebuff","subject":"Swap the track editor's dirt surface for a puddle that slows the car"},
   {"sha":"4e72d7f6","date":"2026-12-07","author":"Codebuff","subject":"Let a match wait on its seat without saving, and show a finished table"},
