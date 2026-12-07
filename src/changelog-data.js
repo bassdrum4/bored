@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1455,
+  "count": 1456,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"98d6402c","date":"2026-12-07","author":"Daniel Lowe","subject":"Keep Relic Song browser ranking in sync with its score ceiling","pr":527},
   {"sha":"daa38c7d","date":"2026-12-07","author":"Daniel Lowe","subject":"Fix Relic Song cumulative score validation ceiling"},
   {"sha":"2b912027","date":"2026-12-07","author":"Codebuff","subject":"Add team, flag, hat and target modes to Kart Clash"},
   {"sha":"c405dd76","date":"2026-12-07","author":"Codebuff","subject":"Write the new name to the auth row too, not only the profile"},
