@@ -17,7 +17,14 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   assert.doesNotThrow(() => new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]));
   const rules = JSON.parse(fs.readFileSync(path.join(root,'games/score-rules.json'),'utf8'));
   const { scoreValue } = await import('../src/hub/scores.js');
-  assert.equal(rules['relic-song'].max_value,50000000);
+  const sql = fs.readFileSync(path.join(root, '../sql/relic-song.sql'), 'utf8');
+  const sqlCap = Number(sql.match(/values\s*\('relic-song',\s*'[^']+',\s*'high',\s*(\d+)\)/i)?.[1]);
+  assert.ok(Number.isSafeInteger(sqlCap) && sqlCap > 50000000);
+  assert.equal(rules['relic-song'].max_value, sqlCap);
+  const completed = total => ({slug:'relic-song',total,real:true,finished:true});
+  assert.equal(scoreValue('relic-song',completed(70_000_000)),70_000_000);
+  assert.equal(scoreValue('relic-song',completed(sqlCap)),sqlCap);
+  assert.equal(scoreValue('relic-song',completed(sqlCap+1)),0);
   assert.equal(scoreValue('relic-song',{slug:'relic-song',total:900000,real:true,finished:true}),900000);
   assert.equal(scoreValue('relic-song',{slug:'relic-song',total:900000,real:false,finished:true}),0);
   const executablePath = [process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(p=>fs.existsSync(p));
