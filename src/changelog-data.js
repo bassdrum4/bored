@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1448,
+  "count": 1449,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"818ff8bc","date":"2026-12-07","author":"Codebuff","subject":"Add Dungeon Deal to Vettel's automerge and make Shotgun Roulette turn-based in Bored Together"},
   {"sha":"d7834873","date":"2026-12-07","author":"Codebuff","subject":"Shorten the saved-turn linger to two seconds"},
   {"sha":"ce12877a","date":"2026-12-07","author":"Codebuff","subject":"Keep Dungeon Deal's turn until End turn, and hold a saved turn on screen"},
   {"sha":"846a8948","date":"2026-12-07","author":"Daniel Lowe","subject":"Align previous weekly winner next to challenge title","pr":526},
