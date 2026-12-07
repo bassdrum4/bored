@@ -1,9 +1,8 @@
 import { addMedal } from './invites.js';
-import { LB_GAMES, formatScore } from './scores.js';
+import { formatScore } from './scores.js';
 
 const seen = new Set();
 let stack;
-const CLUES=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII'];
 const lastScoreToast = new Map();
 export function showScoreToast(game, score, status, message) {
   if (!game || !Number.isFinite(score)) return;
@@ -18,18 +17,6 @@ export function showScoreToast(game, score, status, message) {
     : status === 'rejected' ? 'Score not eligible' : 'Score not synced';
   displayToast('score:' + game.id + ':' + score + ':' + status, 'Your score', title,
     game.name + ' · ' + formatScore(score, game), message);
-}
-export function showRecordToast(record) {
-  if (!record || typeof record.id !== 'string' ||
-      !Number.isFinite(record.at) || Math.abs(Date.now() - record.at) > 20000 ||
-      typeof record.handle !== 'string' || !Number.isFinite(record.value)) return;
-  const game = LB_GAMES.find(g => g.id === record.game);
-  if (!game) return;
-  displayToast('record:'+record.id,'Leaderboard','New #1 on '+game.name,record.handle,formatScore(record.value,game));
-}
-export function showHuntToast(hunt){
-  if(document.hidden||!hunt||typeof hunt.id!=='string'||!Number.isFinite(hunt.at)||Math.abs(Date.now()-hunt.at)>5000||typeof hunt.handle!=='string'||!Number.isInteger(hunt.clue)||!CLUES[hunt.clue])return;
-  displayToast('hunt:'+hunt.id,'Scavenger Hunt','Discovery',hunt.handle,'found Clue '+CLUES[hunt.clue]);
 }
 export function showTravelingBadgeWarning(expiry){
   displayToast('traveling:'+expiry,'Traveling Badge','Less than 24 hours remaining','Traveling Badge','Pass it on before time runs out to preserve your message.');

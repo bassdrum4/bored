@@ -36,7 +36,6 @@ const SLOTS = {
   note: v => NOTE_SKINS.some(s => s.id === v),
   showcase: v => Array.isArray(v) && v.length <= SHOWCASE_SIZE && new Set(v).size === v.length && v.every(n => Number.isInteger(n) && n >= 1 && n <= 1025)
 };
-export const EQUIP_SLOTS = Object.freeze(Object.keys(SLOTS));
 const PREFIX = 'cfg:eq:';
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const uuid = () => globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36);

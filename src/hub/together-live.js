@@ -11,13 +11,6 @@ export const TOGETHER_LIVE = Object.freeze({
   'shotgun-roulette': { min: 2, max: 4 }
 });
 
-// The six characters a room code is made of, from what somebody typed or pasted (even a whole invite, "Join my Civ Lite
-// game on Bored: code KX7Q2M"): after the word "code" when there is one, upper case, without spaces or dashes.
-export function roomCodeFrom(text) {
-  const t = String(text || ''), m = /\bcode\b[\s:]*([A-Za-z0-9][A-Za-z0-9 -]*)/i.exec(t);
-  return (m ? m[1] : t).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-}
-
 // What a new room starts with. The host changes it in the game's own setup screen before starting.
 export const LIVE_DEFAULTS = Object.freeze({
   map: 'pangaea', size: 'auto', level: 'normal', borders: 'tech', turns: 100, cpus: 1, timer: 0,

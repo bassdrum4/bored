@@ -1,9 +1,5 @@
 import { freshSession, getSession, request } from './backend.js';
 
-// Historical name: Civ Lite was the first scoped game. The database owns the
-// permissions; a reader row names exactly one game at a time.
-export const CIV_LITE_GAME = 'ashcrown';
-
 // Both tables expose only the signed-in user's own rows through RLS; client-side
 // checks are for presentation only.
 // The footer and telemetry initialize together on each page load. Share the
