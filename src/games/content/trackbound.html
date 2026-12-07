@@ -1107,6 +1107,10 @@ const ICE_LEN = 32;
 // One definition of the frozen surface: the Ice block uses it, and so does a
 // whole course that declares itself ice, so the two can never drift apart.
 const ICE_GRIP = 1.05, ICE_KERB = [0.6, 0.7, 0.79], ICE_PAINT = [0.77, 0.84, 0.9];
+// Standing water: the wheels have to push it aside instead of rolling over it,
+// so the car wades. PUDDLE_SLOW is the fraction of the top speed the surface
+// allows, and the paint is the dark, cool grey a wet road turns.
+const PUDDLE_SLOW = 0.55, PUDDLE_KERB = [0.34, 0.37, 0.38], PUDDLE_WATER = [0.31, 0.42, 0.49];
 const iceDef = { name: 'Ice', len: ICE_LEN, hw: 6.4, samples: 22, grip: ICE_GRIP,
   paint: ICE_KERB, top: ICE_PAINT,
   curve: t => ({ p: [0, 0, ICE_LEN * t], f: [0, 0, 1], u: [0, 1, 0] }) };
@@ -1201,19 +1205,24 @@ const BLOCKS = {
 
 /* ── extras ─────────────────────────────────────────────────────────────────
    An extra is a surface or a feature laid over a road piece: ice and dirt
-   change the grip and the paint, narrow pinches the ribbon, a tunnel roofs it
-   and boost lays chevrons on it. A piece id carries its extras after the road
-   it follows — 'curveR+tunnel', 'straight+ice+narrow' — so a bend, a hairpin or
-   a sprint can take any of them without a catalogue full of variants. */
+   change the grip and the paint, a puddle slows the car to a wade, narrow
+   pinches the ribbon, a tunnel roofs it and boost lays chevrons on it. A piece
+   id carries its extras after the road it follows — 'curveR+tunnel',
+   'straight+ice+narrow' — so a bend, a hairpin or a sprint can take any of them
+   without a catalogue full of variants. */
 const PIECE_EXTRAS = {
   ice: { label: 'Ice',
     apply: def => Object.assign(def, { grip: ICE_GRIP, paint: ICE_KERB, top: ICE_PAINT }) },
   narrow: { label: 'Narrow', apply: def => Object.assign(def, { hw: 3.9 }) },
   tunnel: { label: 'Tunnel', apply: def => Object.assign(def,
     { wall: Math.max(def.wall === undefined ? 0.95 : def.wall, 4.6), ceiling: true }) },
+  // Dirt stays for the campaign's quarry courses; a player's own track takes a
+  // puddle instead, which changes the pace of a piece rather than its grip.
   dirt: { label: 'Dirt',
     apply: def => Object.assign(def, { grip: 4.4, paint: PALETTE.dirt, top: PALETTE.dirt }) },
-  boost: { label: 'Boost', apply: def => Object.assign(def, { boost: true, paint: PALETTE.boost }) }
+  boost: { label: 'Boost', apply: def => Object.assign(def, { boost: true, paint: PALETTE.boost }) },
+  puddle: { label: 'Puddle',
+    apply: def => Object.assign(def, { slow: PUDDLE_SLOW, paint: PUDDLE_KERB, top: PUDDLE_WATER }) }
 };
 const EXTRA_KEYS = Object.keys(PIECE_EXTRAS);
 const EXTRA_SET = new Set(EXTRA_KEYS);
@@ -1833,7 +1842,8 @@ function buildTrack(typeIds, meta) {
       if (def.trigger === 'finish') finish = trigger;
     }
     if (def.boost) triggers.push({ type: 'boost', frame: frameAt(0.5), hw: def.hw || 6, halfLen: span * 0.42 });
-    if (def.grip) triggers.push({ type: 'surface', grip: def.grip, frame: frameAt(0.5), hw: def.hw || 6, halfLen: span * 0.55 });
+    if (def.grip || def.slow) triggers.push({ type: 'surface', grip: def.grip, slow: def.slow,
+      frame: frameAt(0.5), hw: def.hw || 6, halfLen: span * 0.55 });
     if (def.start) spawn = frameAt(0.06);
     const samples = [];
     for (let s = 0; s < 12; s++) {
@@ -2711,7 +2721,8 @@ const CAR = {
   gravity: 41,
   steer: 2.45,
   drag: 0.10,
-  stick: 0.06
+  stick: 0.06,
+  wade: 3.2           // how hard water pulls the car down to its wading speed
 };
 
 function makeCar(spawn) {
@@ -2724,6 +2735,7 @@ function makeCar(spawn) {
     airTime: 0,
     boost: 0,
     grip: CAR.gripRoad,
+    slow: 1,
     slip: 0,
     impact: 0,
     contact: null
@@ -2791,7 +2803,10 @@ function stepCar(car, input, dt, mesh) {
     v = add(v, mul(sub(g, mul(car.u, dot(g, car.u))), dt * 0.92));
 
     const forwardSpeed = dot(v, car.f);
-    const ceiling = car.boost > 0 ? CAR.boostSpeed : CAR.maxSpeed;
+    // A puddle lowers the ceiling while the wheels are in the water, so the gas
+    // cannot push the car back up to road speed inside it.
+    const slow = car.slow === undefined ? 1 : car.slow;
+    const ceiling = (car.boost > 0 ? CAR.boostSpeed : CAR.maxSpeed) * slow;
     if (gas) {
       const headroom = clamp(1 - Math.max(0, forwardSpeed) / ceiling, 0.06, 1);
       v = madd(v, car.f, CAR.accel * headroom * dt);
@@ -2818,6 +2833,11 @@ function stepCar(car, input, dt, mesh) {
     car.slip = Math.abs(lateral) / (pace + 0.001);
 
     v = mul(v, 1 - CAR.drag * dt);
+    // Water drags even when the driver keeps the gas down: whatever speed the
+    // car arrived with is pulled down to the wading ceiling above.
+    if (slow < 1 && forwardSpeed > ceiling) {
+      v = madd(v, car.f, (ceiling - forwardSpeed) * Math.min(1, CAR.wade * dt));
+    }
     car.v = v;
   } else {
     car.slip = 0;
@@ -3453,13 +3473,18 @@ function stepRace(dt, override) {
   if (race.state === 'ready' || race.state === 'running') {
     if (race.state === 'running') race.t += dt;
     // Dirt sections have less grip than tarmac. A frozen course is slippery
-    // everywhere, so its grip is the default the zones only refine.
+    // everywhere, so its grip is the default the zones only refine. A puddle
+    // works the other way: it leaves the grip and lowers the speed.
     let surfaceGrip = world.grip || CAR.gripRoad;
+    let surfaceSlow = 1;
     for (const zone of world.triggers) {
       if (zone.type !== 'surface') continue;
-      if (insideZone(zone.frame, zone.hw, zone.halfLen, car.p)) surfaceGrip = zone.grip || surfaceGrip;
+      if (!insideZone(zone.frame, zone.hw, zone.halfLen, car.p)) continue;
+      surfaceGrip = zone.grip || surfaceGrip;
+      surfaceSlow = zone.slow || surfaceSlow;
     }
     car.grip = surfaceGrip;
+    car.slow = surfaceSlow;
     const wasGrounded = car.grounded;
     const fPrev = car.f.slice(), uPrev = car.u.slice();
     const pPrev = car.p.slice();
@@ -4192,6 +4217,7 @@ function previewMaterial(id) {
   const { base, extras } = splitPiece(id);
   if (base === 'ice' || extras.includes('ice')) return '#a5cedf';
   if (base === 'dirt' || extras.includes('dirt')) return '#937453';
+  if (extras.includes('puddle')) return '#4e6a78';
   if (base === 'boost' || extras.includes('boost')) return '#5791ae';
   if (id === 'checkpoint') return '#85af87';
   if (id === 'finish') return '#d8d2ac';
@@ -5520,7 +5546,10 @@ for (const pad of document.querySelectorAll('[data-drive]')) {
 // Keep the editor's controls separate from the drive keys. Ice, dirt, narrow
 // and tunnel used to be pieces of their own; they are extras now, so the picker
 // lists road shapes and the chips under it add the surface to any of them.
+// Dirt is a campaign surface only, so no chip offers it: a player's own track
+// gets ice, a pinch, a tunnel, boost and a puddle.
 const SURFACE_ONLY = ['ice', 'dirt', 'narrow', 'tunnel'];
+const EDITOR_EXTRA_KEYS = EXTRA_KEYS.filter(key => key !== 'dirt');
 for (const id of EDITOR_PIECES) {
   if (SURFACE_ONLY.includes(id)) continue;
   const option = el('option', '', pieceLabel(id));
@@ -5528,7 +5557,7 @@ for (const id of EDITOR_PIECES) {
   $('editorPiece').appendChild(option);
 }
 $('editorPiece').value = 'straight';
-for (const key of EXTRA_KEYS) {
+for (const key of EDITOR_EXTRA_KEYS) {
   const chip = el('button', '', PIECE_EXTRAS[key].label);
   chip.type = 'button';
   chip.dataset.mod = key;
@@ -5624,7 +5653,7 @@ window.__test = {
   seedDate, dailyRecord, dailyStreak, saveDaily, packGhost, unpackGhost, paintCrowd,
   openMenu, toggleMute,
   EDITOR_PIECES, EDITOR_MIN, EDITOR_MAX, validateCustom, encodeTrackCode, decodeTrackCode,
-  PIECE_EXTRAS, EXTRA_KEYS, splitPiece, joinPiece, pieceExtras, pieceDef, pieceLabel, validPiece,
+  PIECE_EXTRAS, EXTRA_KEYS, EDITOR_EXTRA_KEYS, splitPiece, joinPiece, pieceExtras, pieceDef, pieceLabel, validPiece,
   editorExtras, toggleEditorExtra, loadEditorExtras, paintEditorExtras,
   placeTrackBoard, hideTrackBoard, renderPublicList,
   customTrackId, openEditor, refreshEditor, saveCustomTrack, startCustomTrack,

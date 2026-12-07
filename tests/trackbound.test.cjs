@@ -980,6 +980,39 @@ test('Trackbound extras ride on any road piece, not only the ones named after th
   assert.equal(T.validPiece('start+ice'), false, 'structural pieces are not editor pieces');
 });
 
+test('Trackbound offers a puddle instead of dirt in its own editor', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const wet = T.pieceDef('sprint+puddle');
+  assert.equal(wet.name, 'Sprint · Puddle', 'the label says what was added');
+  assert.ok(wet.slow > 0 && wet.slow < 1, 'a puddle lays a slower surface');
+  assert.equal(T.validPiece('sprint+puddle'), true);
+  assert.equal(T.EDITOR_EXTRA_KEYS.includes('puddle'), true, 'the editor can offer a puddle');
+  assert.equal(T.EDITOR_EXTRA_KEYS.includes('dirt'), false, 'and no longer offers dirt');
+  assert.equal(T.validPiece('curveR+dirt'), true, 'the built-in courses keep their dirt');
+  assert.deepEqual(Array.from(T.decodeTrackCode(T.encodeTrackCode(['straight+puddle', 'straight', 'straight']))),
+    ['straight+puddle', 'straight', 'straight'], 'a shared code carries a puddle');
+});
+
+test('Trackbound puddles pull the car down to a wade instead of letting it fly', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const topSpeed = blocks => {
+    T.useTrack(T.buildTrack(blocks, { id: 'wet', name: 'Wet', author: 30000 }));
+    let top = 0;
+    for (let step = 0; step < 120 * 3; step++) {
+      T.stepRace(1 / 120, { gas: true });
+      top = Math.max(top, Math.hypot(T.car().v[0], T.car().v[1], T.car().v[2]));
+    }
+    return top;
+  };
+  const dry = topSpeed(['start', 'sprint', 'straight', 'straight', 'sprint', 'finish']);
+  const wet = topSpeed(['start', 'sprint+puddle', 'straight+puddle', 'straight+puddle',
+    'sprint+puddle', 'finish']);
+  assert.ok(T.car().slow < 1, 'the car reports the surface it is on');
+  assert.ok(wet < dry * 0.8, 'water held the car down (' + wet.toFixed(1) + ' against ' + dry.toFixed(1) + ')');
+});
+
 test('Trackbound editor puts extras on the chosen piece and on the selected one', () => {
   const page = load();
   const T = page.sandbox.__test;
