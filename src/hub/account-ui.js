@@ -253,8 +253,9 @@ function openNameChangeDialog() {
   setTimeout(() => $('#name-change-input').focus(), 40);
 }
 
-// The hold is checked when the account appears, so it lands on the next visit
-// instead of interrupting a game already in progress.
+// The hold lands on the next visit: every page load with a saved session asks
+// the server, so a player who never signs out is still prompted. The dialog
+// waits a beat so it opens over a settled page, not a game already starting.
 async function checkNameChange() {
   if (!hasIdentity() || !backendReady()) return;
   try {
@@ -324,6 +325,10 @@ function initAccount() {
     renderLeaderboard();
   });
   loadLeaderboard();
+  // Asking only at sign-in was not enough: a session refreshes silently and can
+  // last for weeks, so the hold is checked here too, whether or not this load
+  // also had to refresh the token or re-read the profile.
+  if (hasIdentity()) setTimeout(() => void checkNameChange(), 1000);
   consumeAuthRedirect().then(handled => {
     if (handled || !getSession()) return;
     freshSession().then(fresh => {

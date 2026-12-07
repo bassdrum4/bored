@@ -274,7 +274,10 @@ function renderEngagement(rows) {
     ['Positive share',percent(data.survey.positive,data.survey.responses)]];
   donut('#engagement-feedback-chart', [{id:'Positive (4–5)',count:data.survey.positive},{id:'Other ratings',count:Math.max(0,data.survey.responses-data.survey.positive)}],r=>r.id,r=>r.count);
   table('#engagement-feedback',['Measure','Value'],sentiment);
+  // A star rating with no words has nothing to read and is already counted in
+  // the enjoyment averages above, so the list keeps only ratings with a comment.
   table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback','Status',''],feedback
+    .filter(row => row.kind !== 'rating' || String(row.body || '').trim())
     .slice(-50).reverse()
     .map(row => [
       dateTime(row.created_at),
@@ -312,7 +315,7 @@ function feedbackStatusEditor(row) {
       notice.textContent = 'Feedback status saved.';
       if (getSession()?.user?.id === owner && box.isConnected && !$('#feedback-view').hidden) {
         const filter = $('#admin-feedback-filter').value;
-        if (filter && filter !== status) box.closest('tr')?.remove();
+        if (filter === 'unaddressed' ? !UNADDRESSED({ status }) : filter && filter !== status) box.closest('tr')?.remove();
       }
     } catch (error) { notice.textContent = error.message || 'Could not save feedback status.'; }
     finally { save.disabled = state.disabled = note.disabled = false; }
@@ -354,12 +357,18 @@ function feedbackAssignmentEditor(row) {
   }
   return group;
 }
+// "Not addressed" is the working queue: everything a note can be except
+// released and declined. It deliberately ignores whether the thing was really
+// built or only marked as shipped, so a note that was closed too early still
+// shows up until its status says released or declined. A bare star rating is
+// "noted" (read, nothing to build) and is not outstanding work either.
+const UNADDRESSED = row => !['released', 'declined', 'noted'].includes(row.status);
 function renderAdminFeedback() {
   const filter = $('#admin-feedback-filter').value;
   const assignee = $('#admin-feedback-assignee').value;
   const rows = adminFeedbackRows.filter(row => {
     const assigned = feedbackAssignments.get(row.id) || new Set();
-    return (!filter || row.status === filter) &&
+    return (!filter || (filter === 'unaddressed' ? UNADDRESSED(row) : row.status === filter)) &&
       (!assignee || (assignee === 'unassigned' ? !assigned.size : assigned.has(assignee)));
   });
   table('#admin-feedback-list', ['Date','Player','Game','Feedback / manual assignment','Status / private reply'], rows.map(row => [
@@ -409,6 +418,7 @@ async function loadAdminFeedback() {
   } finally { if (seq === adminFeedbackEpoch) refresh.disabled = false; }
 }
 for (const [value, label] of Object.entries(FEEDBACK_STATES)) $('#admin-feedback-filter').append(new Option(label, value));
+$('#admin-feedback-filter').append(new Option('Not addressed', 'unaddressed'));
 $('#admin-feedback-filter').onchange = renderAdminFeedback;
 for (const [value,label] of Object.entries(creatorNames)) $('#admin-feedback-assignee').append(new Option(label,value));
 $('#admin-feedback-assignee').onchange = renderAdminFeedback;

@@ -64,7 +64,8 @@ const GUEST_NOTES = 'bored.feedback.guest-notes';
 function guestFeedback() {
   try { const rows = JSON.parse(localStorage.getItem(GUEST_NOTES) || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; }
 }
-export const FEEDBACK_STATES = { under_consideration: 'Under consideration', planned: 'Planned', in_development: 'In development', released: 'Released', declined: 'Declined' };
+// "Noted" is the terminal state for a bare star rating: read, nothing to build.
+export const FEEDBACK_STATES = { under_consideration: 'Under consideration', planned: 'Planned', in_development: 'In development', released: 'Released', declined: 'Declined', noted: 'Noted, no action' };
 export async function getOwnFeedback() {
   const id = getSession()?.user?.id;
   if (!id) return guestFeedback();
