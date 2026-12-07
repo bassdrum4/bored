@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1446,
+  "count": 1447,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ce12877a","date":"2026-12-07","author":"Codebuff","subject":"Keep Dungeon Deal's turn until End turn, and hold a saved turn on screen"},
   {"sha":"846a8948","date":"2026-12-07","author":"Daniel Lowe","subject":"Align previous weekly winner next to challenge title","pr":526},
   {"sha":"102087b5","date":"2026-12-07","author":"bassdrum4","subject":"Reduce redundant weekly, live room and cloud save requests"},
   {"sha":"9040d3bc","date":"2026-12-07","author":"Daniel Lowe","subject":"Fit weekly winner into the existing challenge header","pr":525},
