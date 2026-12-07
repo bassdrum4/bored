@@ -81,6 +81,7 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   const repeat = timers.setInterval || setInterval, stopRepeat = timers.clearInterval || clearInterval;
   let game = null, delivered = null, head = 0, stopped = false, active = false, socketOpen = false, realtime = null;
   let syncing = null, again = false, lobbyTimer = 0, fallbackTimer = 0, beatTimer = 0;
+  let lobbyReading = false, beating = false;
   let online = true, failures = 0, seats = '', seatsAt = 0, reloads = [];
   let pingHead = null, pinging = null;
   let memberRefs = new Map();   // the members the page was last shown, by opaque reference   // co-op map pings: the newest one heard, and a poll under way
@@ -118,11 +119,13 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   function watchLobby() {
     if (lobbyTimer || stopped) return;
     lobbyTimer = repeat(async () => {
-      try { setGame(await api('game', {}), true); } catch (error) {
+      if (lobbyReading || stopped) return;
+      lobbyReading = true;
+      try { const next = await api('game', {}); if (!stopped && game?.status === 'lobby') setGame(next, true); } catch (error) {
         // The host removed this player: the room does not list them any more, so there is nothing to wait for.
         if (error && (error.status === 403 || error.code === '42501') && /not in this game/i.test(error.message || '')) { stopLobby(); tell({ event: 'removed' }); }
         /* anything else: the next look tries again */
-      }
+      } finally { lobbyReading = false; }
     }, every.lobby);
   }
   function stopLobby() { if (lobbyTimer) { stopRepeat(lobbyTimer); lobbyTimer = 0; } }
@@ -178,12 +181,15 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
     return syncing;
   }
   async function heartbeat() {
+    if (beating || stopped) return;
+    beating = true;
     try {
       const r = await api('heartbeat', { after: delivered === null ? 0 : delivered });
+      if (stopped) return;
       presence(r, true);
       seeHead(r);
       if (r.status && r.status !== 'active') settle();
-    } catch (error) { /* the next one tries again */ }
+    } catch (error) { /* the next one tries again */ } finally { beating = false; }
   }
 
   // Map pings are not game actions and never touch the log. They come in over Realtime, or by polling when there is no

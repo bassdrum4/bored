@@ -189,6 +189,7 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
   const account = deps.account || (() => (hasIdentity() ? { id: getSession()?.user?.id } : null));
   const encode = deps.encode || encodeSave, decode = deps.decode || decodeSave;
   let disposed = false, closedAt = 0, listing = null;
+  const puts = new Map();
 
   async function realRpc(fn, args, options) {
     const owner = getSession()?.user?.id;
@@ -236,7 +237,23 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
         const data = await encode(p.state);
         if (data.length > MAX_DATA) throw refuse('That save is larger than your account keeps (2 MB).');
         // A page that is closing leaves the request with the browser; that only works for a small body.
-        const row = await rpc('save_put', { p_game: GAME, p_slot: slot, p_header: head, p_data: data, p_expected: expected }, { keepalive: !!p.leaving && data.length < KEEPALIVE });
+        // Coalesce only identical concurrent writes. Never cache a completed write:
+        // a later attempt must still check its expected server version.
+        if (!same(me.id)) throw refuse('Your account changed. Please try again.');
+        const args = { p_game: GAME, p_slot: slot, p_header: head, p_data: data, p_expected: expected };
+        const keepalive = !!p.leaving && data.length < KEEPALIVE;
+        const key = JSON.stringify([me.id, args, keepalive]);
+        let task = puts.get(key);
+        if (!task) {
+          task = Promise.resolve().then(() => {
+            if (!same(me.id)) throw refuse('Your account changed. Please try again.');
+            return rpc('save_put', args, { keepalive });
+          });
+          puts.set(key, task);
+          const done = () => { if (puts.get(key) === task) puts.delete(key); };
+          task.then(done, done);
+        }
+        const row = await task;
         return { slot, version: Number(row.version) || 0, bytes: Number(row.bytes) || 0, stamp: Number(row.stamp) || 0 };
       }
       case 'delete': {
@@ -275,6 +292,7 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
     // The player signed in, out or switched accounts: the page is told, and asks again who is here.
     accountChanged() {
       listing = null;
+      puts.clear();
       post({ type: 'bored:saves-event', event: { event: 'account' } });
     },
     dispose() { disposed = true; closedAt = Date.now(); listing = null; }

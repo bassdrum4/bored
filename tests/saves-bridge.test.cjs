@@ -277,3 +277,19 @@ test('after the game closes, only its parting save is taken, for a moment, and n
   try { await w.send('put', { slot: 'auto', header: { v: 1, at: 5 }, state: '{"v":1}', expected: 1, leaving: true }); } finally { Date.now = realNow; }
   assert.equal(w.calls.length, 1, 'and only for a moment');
 });
+
+
+test('identical concurrent saves share a request but later writes still check the version', async () => {
+  const w = await world();
+  let release; w.hold = new Promise(resolve => { release = resolve; });
+  const payload = { slot: 'm1', header: head(), state: '{"v":4}', expected: 0 };
+  const first = w.send('put', payload), second = w.send('put', payload);
+  for (let i = 0; i < 100 && !w.calls.length; i++) await wait(5);
+  await wait(25);
+  try { assert.equal(w.calls.filter(c => c.fn === 'save_put').length, 1); }
+  finally { release(); }
+  await Promise.all([first, second]);
+  assert.equal(w.posted.filter(m => m.result?.version === 1).length, 2);
+  w.hold = null; await w.send('put', payload);
+  assert.equal(w.calls.filter(c => c.fn === 'save_put').length, 2);
+});

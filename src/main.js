@@ -1414,7 +1414,7 @@ setInterval(() => {
   captureBest();
 }, 250);
 addEventListener('focus', renderWeekly);
-setInterval(renderWeekly, 60000);
+setInterval(() => { if (!document.hidden) renderWeekly(); }, 60000);
 
 // Boot paints the hub once, synchronously, from whatever is already stored.
 // These calls used to share one stack: a single bad stored value threw here and

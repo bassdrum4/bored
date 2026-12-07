@@ -6,6 +6,15 @@ const $=id=>document.getElementById(id);
 const key=(w)=>'bored.weekly.'+w.id;
 const pending=new Map(), cache=new Map(), inflight=new Map();
 let selected='', generation=0;
+const BOARD_TTL=120000, WINNER_TTL=300000;
+// Account-specific boards may include the player's rank outside the public top 20.
+// Keep those in this tab only, scoped to the account; never reuse them for a guest.
+function readBoard(stamp){
+ try{const hit=JSON.parse(sessionStorage.getItem('bored.weekly.board.v1.'+stamp)||'null');return hit&&Array.isArray(hit.rows)&&Date.now()>=hit.at&&Date.now()-hit.at<BOARD_TTL?hit:null;}catch{return null;}
+}
+function rememberBoard(stamp,hit){
+ try{sessionStorage.setItem('bored.weekly.board.v1.'+stamp,JSON.stringify(hit));}catch{}
+}
 export function createWeekly({previewFor,openGame}) {
  function local(w){return readStored(key(w),null);}
  function draw(w,rows){
@@ -30,40 +39,49 @@ export function createWeekly({previewFor,openGame}) {
  async function load(w,force=false){
   const seq=++generation, token=getSession()?.access_token||ANON_TOKEN;
   const stamp=w.id+'|'+(getSession()?.user?.id||'guest');
-  const hit=cache.get(stamp);
-  if(!force&&hit&&Date.now()-hit.at<120000){draw(w,hit.rows);return;}
+  const hit=cache.get(stamp)||readBoard(stamp);
+  if(!force&&!inflight.has(stamp)&&hit&&Date.now()>=hit.at&&Date.now()-hit.at<BOARD_TTL){draw(w,hit.rows);return;}
   try{
    let task=inflight.get(stamp);
-   if(!task){task=request('/rest/v1/rpc/weekly_board',{method:'POST',body:{p_event:w.id},token}).finally(()=>inflight.delete(stamp));inflight.set(stamp,task);}
+   if(force||!task){
+    task=request('/rest/v1/rpc/weekly_board',{method:'POST',body:{p_event:w.id},token}).finally(()=>{if(inflight.get(stamp)===task)inflight.delete(stamp);});
+    inflight.set(stamp,task);
+   }
    const rows=await task;
    if(!Array.isArray(rows))throw Error('Invalid board');
-   cache.set(stamp,{at:Date.now(),rows});
-   if(seq===generation&&selected===w.id)draw(w,rows);
-  }catch{if(seq===generation&&selected===w.id)draw(w,hit?.rows||null);}
+   if(seq!==generation||selected!==w.id||stamp!==w.id+'|'+(getSession()?.user?.id||'guest'))return;
+   const entry={at:Date.now(),rows};cache.set(stamp,entry);rememberBoard(stamp,entry);draw(w,rows);
+  }catch{if(seq===generation&&selected===w.id&&stamp===w.id+'|'+(getSession()?.user?.id||'guest'))draw(w,hit?.rows||null);}
  }
  // A completed board is public and changes rarely; refresh at most every five minutes.
  let previousId='', previousChecked=0, previousBusy=false;
+ function showWinner(previous,winner){
+  const box=$('weekly-winner');if(!winner){box.hidden=true;return;}
+  const name=$('weekly-winner-name');name.textContent=winner.handle;name.dataset.boredHandle=winner.handle;addMedal(name,winner.handle);
+  $('weekly-winner-score').textContent=weeklyFormat(previous,Number(winner.value));
+  $('weekly-winner-event').textContent=previous.title;box.hidden=false;
+ }
  async function loadPrevious(date){
   const previous=WEEKS.filter(x=>x.end<=date&&Date.parse(date)-Date.parse(x.end)<7*86400000).sort((a,b)=>b.end.localeCompare(a.end))[0];
   const box=$('weekly-winner'), id=previous?.id||'';
-  if(previousId!==id){previousId=id;previousChecked=0;previousBusy=false;box.hidden=true;}
-  if(!previous||previousBusy||Date.now()-previousChecked<300000)return;
+  if(previousId!==id){
+   previousId=id;previousChecked=0;previousBusy=false;box.hidden=true;
+   const saved=readStored('bored.weekly.winner.v1',null);
+   if(previous&&saved?.id===id&&Date.now()>=saved.at&&Date.now()-saved.at<WINNER_TTL){previousChecked=saved.at;showWinner(previous,saved.winner);}
+  }
+  if(!previous||previousBusy||Date.now()-previousChecked<WINNER_TTL)return;
   previousBusy=true;
   try{
-   const rows=await request('/rest/v1/rpc/weekly_board',{method:'POST',body:{p_event:id},token:ANON_TOKEN});
+   const rows=await request('/rest/v1/rpc/weekly_board?limit=1',{method:'POST',body:{p_event:id},token:ANON_TOKEN});
    if(previousId!==id)return;
    if(!Array.isArray(rows))throw Error('Invalid board');
    previousChecked=Date.now();
    const winner=rows.find(row=>Number(row.rank)===1&&typeof row.handle==='string'&&Number.isInteger(Number(row.value)));
-   if(!winner){box.hidden=true;return;}
-   const name=$('weekly-winner-name');
-   name.textContent=winner.handle;name.dataset.boredHandle=winner.handle;addMedal(name,winner.handle);
-   $('weekly-winner-score').textContent=weeklyFormat(previous,Number(winner.value));
-   $('weekly-winner-event').textContent=previous.title;
-   box.hidden=false;
+   writeStored('bored.weekly.winner.v1',{id,at:previousChecked,winner:winner||null});
+   showWinner(previous,winner);
   }catch{
    // Keep an already loaded winner if a refresh fails; retry after one minute.
-   if(previousId===id)previousChecked=Date.now()-240000;
+   if(previousId===id)previousChecked=Date.now()-WINNER_TTL+60000;
    return;
   }finally{
    if(previousId===id)previousBusy=false;
