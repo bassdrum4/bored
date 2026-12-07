@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1450,
+  "count": 1451,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e2451590","date":"2026-12-07","author":"Codebuff","subject":"Swap the track editor's dirt surface for a puddle that slows the car"},
   {"sha":"4e72d7f6","date":"2026-12-07","author":"Codebuff","subject":"Let a match wait on its seat without saving, and show a finished table"},
   {"sha":"818ff8bc","date":"2026-12-07","author":"Codebuff","subject":"Add Dungeon Deal to Vettel's automerge and make Shotgun Roulette turn-based in Bored Together"},
   {"sha":"d7834873","date":"2026-12-07","author":"Codebuff","subject":"Shorten the saved-turn linger to two seconds"},
