@@ -58,7 +58,7 @@ hidden hands are the database's. Online, the room you enter is yours: exploring
 keeps the turn, and only **End turn** passes the match and closes the player.
 Local pass-and-play still gives everyone else their chance to interfere before
 a fight. A turn whose outcome is the last thing on screen — a fight, a word, a
-final board — stays open for a few seconds after it is saved, then closes.
+final board — stays open about two seconds after it is saved, then closes.
 
 The **2048** and **Mahjong** duels have been retired from new matches. Their
 rows and duel helpers stay readable so an old active match does not break, but
