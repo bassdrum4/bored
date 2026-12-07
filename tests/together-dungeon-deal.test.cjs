@@ -15,3 +15,18 @@ m=await move(ids[0],'end');assert.equal(m.turn_user,ids[1]);assert.equal(m.state
 await assert.rejects(as(db,ids[0],()=>db.query('select bored_together.dd_initial()')));
 assert.ok(Array.isArray(await inviteCall(db,ids[0],'candidates',{game:'dungeon-deal'})));
 }finally{await db.close()}});
+
+test('room loot and non-pursuit are enforced by the referee',async()=>{const db=await database();try{
+ let s=(await db.query("select bored_together.dd_initial() s")).rows[0].s;
+ const move=async(action,extra={})=>{s=(await db.query("select bored_together.dd_move($1::jsonb,$2::jsonb,1) r",[JSON.stringify(s),JSON.stringify({action,...extra})])).rows[0].r.state;return s};
+ await move('start',{arg:10});
+ s.players[0].hand=[];s.players[0].gear={};s.rooms=['t3','g0','m24','q'];
+ await move('explore');assert.equal(s.phase,'room');assert.deepEqual(s.players[0].hand,['t3']);
+ await move('loot');assert.equal(s.phase,'cleanup');assert.deepEqual(s.players[0].hand,['t3','g0']);
+ await assert.rejects(move('loot'));
+ s.phase='prep';s.rooms=['m24'];await move('explore');assert.equal(s.phase,'combat');
+ const before=structuredClone(s.players[0]);await move('retreat');assert.deepEqual(s.players[0],before);assert.equal(s.phase,'cleanup');
+ s.phase='prep';s.rooms=['q'];s.players[0].hand=['m24','c0'];s.players[1].level=3;
+ await move('explore');await move('curse',{arg:1,target:1});assert.equal(s.players[1].level,2);
+ await move('trouble',{arg:0});assert.equal(s.fight.id,'m24');assert.equal(s.phase,'combat');
+}finally{await db.close()}});

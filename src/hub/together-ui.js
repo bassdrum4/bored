@@ -688,7 +688,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const winnerSeat = done && g.winner != null ? (g.seats || []).find(s => s.seat === g.winner) : null;
     const winner = done ? (g.winner == null ? 'Nobody won.' : (winnerSeat?.handle || 'A CPU') + ' won.') : '';
     const note = node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join the lobby.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
-      : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption');
+      : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' && g.game === 'ashcrown' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption');
     if (lobby && invitedMe) addMedal(note, host0?.handle);
     else if (done && winnerSeat?.handle) addMedal(note, winnerSeat.handle);
     copy.append(head, players, note);

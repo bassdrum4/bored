@@ -60,3 +60,26 @@ test('setup keeps player choices valid and starts the chosen match',()=>{
  assert.equal(run('s.players.filter(p=>!p.bot).length'),1);
  assert.equal(run('s.goal'),10);
 });
+
+test('door draws, looting, trouble, curses and high-level monster escape',()=>{
+ const {run,dom}=game();
+ run("init(2,1,10);P().hand=[];P().gear={};s.rooms=['m24','g0','t3'];explore();update()");
+ assert.equal(run("s.phase"),"room");
+ assert.equal(run("P().hand[0]"),"t3");
+ assert.match(dom.get('app').innerHTML,/Loot the room/);
+ run("lootRoom()");
+ assert.equal(run("P().hand[1]"),"g0");
+ assert.equal(run("s.phase"),"cleanup");
+ run("s.phase='prep';P().hand=['m24'];s.rooms=['q'];explore();trouble(0);nextReaction()");
+ assert.equal(run("s.phase"),"combat");
+ const before=run("JSON.stringify(P())");
+ run("resolve(true)");
+ assert.equal(run("JSON.stringify(P())"),before);
+ assert.equal(run("s.phase"),"cleanup");
+ assert.match(run("s.log[0]"),/Escaped safely/);
+ run("s.phase='prep';P().hand=['c0'];s.players[1].level=3;curse(0,1)");
+ assert.equal(run("s.players[1].level"),2);
+ assert.equal(run("P().hand.length"),0);
+ run("update()");
+ assert.match(dom.get('app').innerHTML,/Turn: You/);
+});
