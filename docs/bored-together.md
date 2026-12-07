@@ -53,6 +53,13 @@ armies, or both racks and the bag — and the server stores it, owns the turn
 order and records the result the mover reports. It does not simulate the moves,
 so this is the same trust Tank 2 and Civ Lite use, not a server-refereed board.
 
+**Dungeon Deal** is refereed by the database, so the deck, the rolls and the
+hidden hands are the database's. Online, the room you enter is yours: exploring
+keeps the turn, and only **End turn** passes the match and closes the player.
+Local pass-and-play still gives everyone else their chance to interfere before
+a fight. A turn whose outcome is the last thing on screen — a fight, a word, a
+final board — stays open for a few seconds after it is saved, then closes.
+
 The **2048** and **Mahjong** duels have been retired from new matches. Their
 rows and duel helpers stay readable so an old active match does not break, but
 neither game is offered by the picker, the queue or the invite list.

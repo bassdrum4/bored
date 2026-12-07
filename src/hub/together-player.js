@@ -23,6 +23,13 @@ export const TOGETHER_ADAPTERS = Object.freeze({
   ashcrown: { rulesVersion: 1, action: 'move', mode: 'turns' }
 });
 
+// Games where the turn's outcome is the last thing you see: after a confirmed save the game stays on
+// screen for a few seconds, so the fight, the word or the final board is not cut off by the player
+// closing. Pool and Tank 2 play their shot out before they save, so they close as soon as it is saved.
+export const TURN_LINGER = Object.freeze({
+  chess: 5000, checkers: 5000, scrabble: 5000, risk: 5000, ashcrown: 5000, 'dungeon-deal': 5000
+});
+
 // Serialized into the ORIGINAL document before its script runs. No tokens,
 // networking or result authority enter the game. Adapters render and collect input.
 function gameBridge(context, channel, engineURL) {
@@ -92,7 +99,7 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
   if (!adapter || match.rules_version !== adapter.rulesVersion) throw new Error('This game version is not available yet.');
   const duel = adapter.mode === 'duel';
   const channel = crypto.randomUUID();
-  let current = match, saving = false, disposed = false, confirmed = false, live = true, pollTimer = 0, retryAt = 0;
+  let current = match, saving = false, disposed = false, confirmed = false, live = true, pollTimer = 0, retryAt = 0, leaving = 0;
   // A settle that arrives while a save is in flight waits for it instead of
   // leaving the game's promise unanswered.
   let queued = null;
@@ -181,6 +188,14 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
     }, 600);
   }
   function stop() { live = false; clearInterval(pollTimer); }
+  // The turn is saved and no longer this seat's: the room stays open for the few seconds its result
+  // deserves, then closes. A game whose outcome already played out before the save closes at once.
+  const linger = TURN_LINGER[match.game] || 0;
+  function leave() {
+    if (leaving) return;
+    if (!linger) { close(); return; }
+    leaving = setTimeout(() => { leaving = 0; if (!disposed) close(); }, linger);
+  }
   return {
     isOwner: identity,
     mode: duel ? 'duel' : 'turns',
@@ -213,7 +228,7 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
       }
       if (request.type === 'bored:together-done') {
         // A renderer cannot decide whether the authoritative turn has ended.
-        if (confirmed && !saving && !context(current).canPlay) close();
+        if (confirmed && !saving && !context(current).canPlay) leave();
         return;
       }
       if (request.type === 'bored:together-reload') { if (!saving) reload(); return; }
@@ -240,6 +255,6 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
         if (identity()) frame.contentWindow.postMessage({ type: 'bored:together-result', channel, id: request.id, error: reason(error) }, '*');
       } finally { saving = false; drain(); }
     },
-    dispose() { disposed = true; stop(); onExit(); }
+    dispose() { disposed = true; clearTimeout(leaving); stop(); onExit(); }
   };
 }
