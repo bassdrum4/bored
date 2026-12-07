@@ -4676,7 +4676,7 @@ async function tgSave(keep, over) {
   if (over || !keep) together.finishTurn();
   else mpRender();
 }
-async function tgAfter() {
+async function tgAfter(settle = true) {
   if (!M || tgSaving) return;
   // Nothing is clickable while the table settles or saves.
   mpSending = true;
@@ -4688,7 +4688,10 @@ async function tgAfter() {
     await mpAnimate(mpApply(M, action), false);
     mpRender();
     if (M.phase === "over") return tgSave(false, true);
+    settle = true;
   }
+  // Opening a match that is already waiting on you saves nothing until you act.
+  if (!settle) { mpSending = false; mpRender(); return; }
   return tgSave(M.turn === mpMe, false);
 }
 async function tgSend(type, args) {
@@ -4729,7 +4732,8 @@ async function tgOpen() {
     M.ev = [];
   }
   mpRender();
-  if (context.canPlay) await tgAfter();
+  if (M.phase === "over") mpEnd();
+  if (context.canPlay) await tgAfter(false);
 }
 if (together && !mpLive) tgOpen().catch(error => { mpSay(error.message || "The match didn't open."); });
 
