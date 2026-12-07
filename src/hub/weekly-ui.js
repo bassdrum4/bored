@@ -41,8 +41,37 @@ export function createWeekly({previewFor,openGame}) {
    if(seq===generation&&selected===w.id)draw(w,rows);
   }catch{if(seq===generation&&selected===w.id)draw(w,hit?.rows||null);}
  }
+ // A completed board is public and changes rarely; refresh at most every five minutes.
+ let previousId='', previousChecked=0, previousBusy=false;
+ async function loadPrevious(date){
+  const previous=WEEKS.filter(x=>x.end<=date&&Date.parse(date)-Date.parse(x.end)<7*86400000).sort((a,b)=>b.end.localeCompare(a.end))[0];
+  const box=$('weekly-winner'), id=previous?.id||'';
+  if(previousId!==id){previousId=id;previousChecked=0;previousBusy=false;box.hidden=true;}
+  if(!previous||previousBusy||Date.now()-previousChecked<300000)return;
+  previousBusy=true;
+  try{
+   const rows=await request('/rest/v1/rpc/weekly_board',{method:'POST',body:{p_event:id},token:ANON_TOKEN});
+   if(previousId!==id)return;
+   if(!Array.isArray(rows))throw Error('Invalid board');
+   previousChecked=Date.now();
+   const winner=rows.find(row=>Number(row.rank)===1&&typeof row.handle==='string'&&Number.isInteger(Number(row.value)));
+   if(!winner){box.hidden=true;return;}
+   const name=$('weekly-winner-name');
+   name.textContent=winner.handle;name.dataset.boredHandle=winner.handle;addMedal(name,winner.handle);
+   $('weekly-winner-score').textContent=weeklyFormat(previous,Number(winner.value));
+   $('weekly-winner-event').textContent=previous.title;
+   box.hidden=false;
+  }catch{
+   // Keep an already loaded winner if a refresh fails; retry after one minute.
+   if(previousId===id)previousChecked=Date.now()-240000;
+   return;
+  }finally{
+   if(previousId===id)previousBusy=false;
+  }
+ }
  function render(){
   const date=weeklyDate(),w=weeklyEvent(date);
+  void loadPrevious(date);
   const next=WEEKS.find(x=>x.start>date);
   const shown=w||next;
   $('weekly-state').textContent=w?'Ends '+new Date(w.end+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'})+' at midnight':next?'Starts '+next.start:'Season complete';
