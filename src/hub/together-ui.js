@@ -7,6 +7,10 @@ import { TOGETHER_LIVE, LIVE_DEFAULTS } from './together-live.js';
 import { readStored, writeStored, removeStored } from './store.js';
 import { addMedal } from './invites.js';
 
+// Shotgun Roulette's live rooms open from the game's own Multiplayer screen, so Bored Together only
+// starts its turn-based match; Civ Lite's live rooms are still made here.
+const LIVE_FROM_GAME = new Set(['shotgun-roulette']);
+
 export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   const $ = s => document.querySelector(s);
   const root = $('#together'), content = $('#together-content'), status = $('#together-status');
@@ -529,7 +533,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const copy = node('div');
     copy.append(node('h4', 'Choose an opponent'), node('p', 'Play your first turn to send the challenge.', 'bt-caption'));
     header.append(copy);
-    if (TOGETHER_LIVE[selectedGame]) header.append(button('Play live instead', () => { liveSelected.clear(); flow = 'live'; render(); }));
+    if (TOGETHER_LIVE[selectedGame] && !LIVE_FROM_GAME.has(selectedGame)) header.append(button('Play live instead', () => { liveSelected.clear(); flow = 'live'; render(); }));
     box.append(header, opponentSearch());
     const tabs = node('div', undefined, 'bt-picker-tabs');
     for (const [id, label, list] of [['members','Members',people], ['invite','Invite someone',outsiders]]) {
@@ -713,13 +717,16 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         if (!(TOGETHER_ADAPTERS[slug] || TOGETHER_LIVE[slug])) continue;
         const game = TOGETHER_GAMES[slug] || { name: name(slug), preview: slug };
         const liveOnly = !TOGETHER_ADAPTERS[slug];
+        const mode = liveOnly ? 'Live · 2–4 players'
+          : TOGETHER_LIVE[slug] && !LIVE_FROM_GAME.has(slug) ? 'Turns or live'
+          : game.mode === 'duel' ? 'One run each' : 'Take turns · 2 players';
         const option = node('button', undefined, 'bt-game-option');
         option.type = 'button';
         option.id = 'bt-game-' + slug;
         option.dataset.game = slug;
         option.append(gamePreview(game.preview || slug, 'bt-game-art'),
           node('span', game.name, 'bt-game-name'),
-          node('span', liveOnly ? 'Live · 2–4 players' : TOGETHER_LIVE[slug] ? 'Turns or live' : game.mode === 'duel' ? 'One run each' : 'Take turns · 2 players', 'bt-game-mode'),
+          node('span', mode, 'bt-game-mode'),
           node('span', game.blurb || 'Play together in a live room.', 'bt-game-description'));
         option.onclick = () => { void chooseGame(slug); };
         grid.append(option);

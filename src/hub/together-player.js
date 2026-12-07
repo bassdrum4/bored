@@ -19,6 +19,9 @@ export const TOGETHER_ADAPTERS = Object.freeze({
   chess: { rulesVersion: 1, action: 'move', mode: 'turns' },
   scrabble: { rulesVersion: 1, action: 'move', mode: 'turns' },
   risk: { rulesVersion: 1, action: 'move', mode: 'turns' },
+  // Shotgun Roulette hands over its table (shells, hands, HP, rounds) when a turn
+  // ends. Its live rooms still open from the game's own Multiplayer screen.
+  'shotgun-roulette': { rulesVersion: 1, action: 'move', mode: 'turns' },
   // A campaign is handed over turn by turn; the board travels with the move.
   ashcrown: { rulesVersion: 1, action: 'move', mode: 'turns' }
 });
@@ -27,7 +30,7 @@ export const TOGETHER_ADAPTERS = Object.freeze({
 // screen for a couple of seconds, so the fight, the word or the final board is not cut off by the player
 // closing. Pool and Tank 2 play their shot out before they save, so they close as soon as it is saved.
 export const TURN_LINGER = Object.freeze({
-  chess: 2000, checkers: 2000, scrabble: 2000, risk: 2000, ashcrown: 2000, 'dungeon-deal': 2000
+  chess: 2000, checkers: 2000, scrabble: 2000, risk: 2000, ashcrown: 2000, 'dungeon-deal': 2000, 'shotgun-roulette': 2000
 });
 
 // Serialized into the ORIGINAL document before its script runs. No tokens,

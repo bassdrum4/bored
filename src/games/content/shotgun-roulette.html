@@ -2376,9 +2376,10 @@ ask("menu").then(reply => { if (reply && reply.ok && !lastPick) { lastPick = rep
    The paralysis roll comes from the room's seed and the turn number, so every
    screen rolls the same. Outside a live room, window.__boredLobby (the lobby
    bridge) opens rooms: create one, join by code, or answer an invitation. */
-let mpLive = null, mpLobby = null;
+let mpLive = null, mpLobby = null, together = null;
 try { mpLive = window.__boredLive || null; } catch {}
 try { mpLobby = window.__boredLobby || null; } catch {}
+try { together = window.__boredTogether || null; } catch {}
 // The host's settings, in the room config's `map` text field (the only free text the live rooms keep):
 // "r1-h3-t20" = 1 round, 3 HP, a 20-second turn timer; h "e" = escalating 2/3/4 HP by round.
 // Multiplayer hands are 4 boxes (2x2); single player keeps 8.
@@ -2989,6 +2990,7 @@ function mpRender3D(act) {
   }
 }
 async function mpSend(type, args) {
+  if (together && !mpLive) return tgSend(type, args);
   mpSending = true;
   mpPick = null;
   $("#tip").hidden = true;
@@ -3101,16 +3103,16 @@ function mpAfter() {
 function mpEnd() {
   $("#mp-choices").hidden = true;
   $("#mp-timer").textContent = "";
-  if (!mpFinished && !M.p[mpMe].left) {
+  if (!together && !mpFinished && !M.p[mpMe].left) {
     mpFinished = true;
     // Every screen reports the winner it computed; the room ends once two agree.
     mpLive.call("finish", { winner: M.winner, why: "won" }).catch(() => { mpFinished = false; });
   }
   if(M.winner===mpMe)$("#mp-result-title").textContent="You win the table.";else $("#mp-result-title").replaceChildren(inviteName(M.names[M.winner],0), " wins the table.");
-  $("#mp-result-text").replaceChildren("Rounds: ", ...M.names.flatMap((name,i)=>[i?", ":"",inviteName(name,0)," "+M.wins[i]]), ". No tokens at this table; the win counts on the Multiplayer board.");
+  $("#mp-result-text").replaceChildren("Rounds: ", ...M.names.flatMap((name,i)=>[i?", ":"",inviteName(name,0)," "+M.wins[i]]), together && !mpLive ? ". The win counts in Bored Together." : ". No tokens at this table; the win counts on the Multiplayer board.");
   $("#mp-result").hidden = false;
 }
-$("#mp-result-close").onclick = () => mpLive.call("exit").catch(() => {});
+$("#mp-result-close").onclick = () => together && !mpLive ? parent.postMessage({ type: "bored:close" }, "*") : mpLive.call("exit").catch(() => {});
 $("#mp-leave").onclick = async () => {
   const button = $("#mp-leave");
   if (!M || M.phase === "over" || M.p[mpMe].left) return mpLive.call("exit").catch(() => {});
@@ -4568,7 +4570,7 @@ const SP_DRIVER = {
 // The room is up for single player while a table is: from begin() to the lobby.
 const sp3d = () => R3.ok && D === SP_DRIVER && !$("#sp-3d").hidden;
 function enter3D() {
-  if (!R3.ok || mpLive) return false;
+  if (!R3.ok || mpLive || together) return false;
   D = SP_DRIVER;
   R3.skip = () => fx.skip;
   $("#sp-3d").hidden = false;
@@ -4583,7 +4585,7 @@ function leave3D() {
   document.body.classList.remove("r3sp");
   R3.holding = false;
 }
-const spRoom3D = mpLive ? Promise.resolve(false) : R3.start($("#sp-3d")).then(ok => {
+const spRoom3D = mpLive || together ? Promise.resolve(false) : R3.start($("#sp-3d")).then(ok => {
   // A table opened before the room finished loading moves into it now.
   if (ok && g && !$("#hud").hidden) { enter3D(); render(); }
   return ok;
@@ -4653,6 +4655,83 @@ if (mpLive) {
   setInterval(mpTick, 250);
   mpHello();
 }
+
+/* ── Bored Together: one turn at a time ──────────────────────────────────────
+   A Bored Together match carries the whole table: the seed, both names, the
+   settings and every action since the opening load. Both screens replay them
+   through the same rules, so both hold the same game; the server owns whose
+   turn it is. Nothing here is timed, so the gun waits for you, and the seat
+   whose turn it is rolls the load once the last shell is spent. Live rooms
+   (window.__boredLive) keep their own bridge and their turn timer. */
+let tgActions = [], tgSaving = false;
+const TG_CFG = { rounds: 1, hp: 3, timer: 0 };
+const tgPack = () => ({ v: 1, seats: M.names.slice(), seed: M.seed, cfg: M.cfg, actions: tgActions.slice() });
+function tgRemember(action) { tgActions.push({ seat: action.seat, type: action.type, args: action.args }); }
+async function tgSave(keep, over) {
+  if (tgSaving) return;
+  tgSaving = true; mpSending = true; mpRender();
+  try { await together.submit({ game: tgPack(), winner: over ? M.winner + 1 : null, keep }); }
+  catch (error) { tgSaving = false; mpSending = false; mpRender(); together.error(error, () => tgSave(keep, over)); return; }
+  tgSaving = false; mpSending = false;
+  if (over || !keep) together.finishTurn();
+  else mpRender();
+}
+async function tgAfter() {
+  if (!M || tgSaving) return;
+  // Nothing is clickable while the table settles or saves.
+  mpSending = true;
+  if (M.phase === "over") { mpEnd(); return tgSave(false, true); }
+  if (M.phase === "load" && M.turn === mpMe) {
+    // No host in a match, so the seat that goes next rolls the load itself.
+    const action = { seat: mpMe, type: "load", args: mpCompose(M) };
+    tgRemember(action);
+    await mpAnimate(mpApply(M, action), false);
+    mpRender();
+    if (M.phase === "over") return tgSave(false, true);
+  }
+  return tgSave(M.turn === mpMe, false);
+}
+async function tgSend(type, args) {
+  if (!mpCanAct()) return;
+  mpSending = true; mpPick = null; $("#tip").hidden = true; mpRender();
+  const action = { seat: mpMe, type, args };
+  tgRemember(action);
+  await mpAnimate(mpApply(M, action), false);
+  mpSending = false;
+  mpRender();
+  await tgAfter();
+}
+async function tgOpen() {
+  const context = together.context || {};
+  document.body.classList.add("live");
+  $("#lobby").hidden = true;
+  // No clock and no leaving in a match: the table waits, and the result panel closes the game.
+  for (const id of ["#mp-leave", "#mp-timer"]) { const el = $(id); if (el) { el.hidden = true; el.style.display = "none"; } }
+  const dealer = $("#dealer"); if (dealer) dealer.classList.remove("away");
+  const art = $("#dealer-img"); if (art) art.src = SPRITE_DIR + "10007.png";
+  mpMe = Number(context.seat) === 2 ? 1 : 0;
+  const saved = context.state && context.state.game;
+  if (saved) {
+    M = mpGame((saved.seats || []).map(handle => ({ handle })), saved.seed, saved.cfg || TG_CFG);
+    // The opening round is not an action; every round after it starts inside the shot that ended the last.
+    mpRound(M);
+    tgActions = Array.isArray(saved.actions) ? saved.actions.slice() : [];
+    const lines = [];
+    for (const action of tgActions) for (const e of mpApply(M, action)) if (e.t === "log") lines.push(e);
+    mpBuildTable();
+    for (const e of lines) mpWrite(e);
+  } else {
+    M = mpGame((context.players || []).map(handle => ({ handle })), (context.state && context.state.seed) || 1, TG_CFG);
+    tgActions = [];
+    mpBuildTable();
+    mpRound(M);
+    await mpAnimate(M.ev, true);
+    M.ev = [];
+  }
+  mpRender();
+  if (context.canPlay) await tgAfter();
+}
+if (together && !mpLive) tgOpen().catch(error => { mpSay(error.message || "The match didn't open."); });
 
 addEventListener("keydown", event => {
   if (event.key !== "Escape") return;

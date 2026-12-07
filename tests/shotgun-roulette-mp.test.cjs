@@ -280,3 +280,57 @@ test('multiplayer hands: 4 boxes, 2 items a load (1 with 3 or more in), one Thun
     assert.ok(!deal[0].includes('wave') && !deal[0].includes('band'));
   }
 });
+
+test('a Bored Together match: both seats rebuild the same table from the saved action log', () => {
+  // The turn-based match stores the seed, both names, the settings and the actions so far;
+  // every screen replays them, so a seat opening the game later lands where the other one left it.
+  const seats = ['WackyPenguin', 'BananaWizard'], seed = 424242, settings = { rounds: 1, hp: 3, timer: 0 };
+  const open = me => {
+    const box = {};
+    vm.runInNewContext(SOURCE, box);
+    const m = box.api.mpGame(seats.map(handle => ({ handle })), seed, settings);
+    box.api.setView(m, me);
+    // One round: the round's opening is replayed before the log, like the stored pack does.
+    box.api.mpRound(m);
+    return { api: box.api, m };
+  };
+  const one = open(0), two = open(1);
+  const log = [];
+  const send = action => {
+    log.push(action);
+    const mine = one.api.mpApply(one.m, JSON.parse(JSON.stringify(action)));
+    const theirs = two.api.mpApply(two.m, JSON.parse(JSON.stringify(action)));
+    // The words name each seat as that screen sees it, so only the shape is compared.
+    // (Each screen runs in its own VM, so the arrays are compared as text.)
+    assert.equal(JSON.stringify(theirs.map(e => e.t)), JSON.stringify(mine.map(e => e.t)), 'both seats see the same events');
+    assert.equal(state(two.m), state(one.m), 'both seats hold the same table');
+  };
+  // The seat whose turn it is rolls the load, the way the match's first screen does.
+  send({ seat: 0, type: 'load', args: one.api.mpCompose(one.m) });
+  assert.equal(one.m.turn, 0);
+  // Every turn shoots the other seat, so one of them is out inside three hits.
+  for (let step = 0; step < 60 && one.m.phase !== 'over'; step++) {
+    if (one.m.phase === 'load') { send({ seat: one.m.turn, type: 'load', args: one.api.mpCompose(one.m) }); continue; }
+    const seat = one.m.turn;
+    send({ seat, type: 'shoot', args: { turn: one.m.turnNo, target: 1 - seat } });
+  }
+  assert.equal(one.m.phase, 'over');
+  assert.ok(one.m.winner === 0 || one.m.winner === 1);
+  // A seat that opens the match later, fed the same log, lands in the same place.
+  const late = open(1);
+  for (const action of log) late.api.mpApply(late.m, JSON.parse(JSON.stringify(action)));
+  assert.equal(state(late.m), state(one.m));
+});
+
+test('a Bored Together match saves through the match bridge and leaves the live room alone', () => {
+  // One screen at a time: the live bridge keeps the room, the timer and the agreed finish;
+  // a match hands the table to the server and has no clock.
+  assert.match(html, /if \(together && !mpLive\) return tgSend\(type, args\)/, 'match moves go to the turn path');
+  assert.match(html, /if \(!together && !mpFinished && !M\.p\[mpMe\]\.left\)/, 'a match never claims a finish through the live room');
+  assert.match(html, /const mpRoom3D = mpLive \? Promise\.race/, 'live rooms still get the 3D room');
+  assert.match(html, /const spRoom3D = mpLive \|\| together \? Promise\.resolve\(false\)/, 'a match plays on the flat table');
+  assert.match(html, /setInterval\(mpTick, 250\);/);
+  assert.equal((html.match(/setInterval\(mpTick, 250\);/g) || []).length, 1, 'only the live room runs the clock');
+  assert.match(html, /together\.submit\(\{ game: tgPack\(\), winner: over \? M\.winner \+ 1 : null, keep \}\)/, 'the whole table, the winner and the turn hand-over travel with the save');
+  assert.match(html, /together\.finishTurn\(\)/, 'a passed turn tells the hub the turn is over');
+});

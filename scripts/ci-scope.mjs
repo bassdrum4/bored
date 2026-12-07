@@ -9,12 +9,14 @@ const groups = {
   'poke-idle': [/^src\/games\/content\/poke-idle\.html$/, /^src\/games\/previews\/poke-idle\.svg$/, /^tests\/poke-idle\.test\.cjs$/],
   'poke-gacha': [/^src\/games\/content\/poke-gacha\.html$/, /^src\/games\/content\/poke-gacha\/.+$/, /^docs\/poke-gacha-[^/]+\.md$/, /^src\/games\/previews\/poke-gacha\.svg$/, /^src\/hub\/(?:gacha|td|gacha-dex)\.js$/, /^scripts\/(?:economy-sim\.mjs|gacha-dex\.mjs|gacha-art\.py)$/, /^tests\/(?:gacha|poke-gacha|td)\.test\.cjs$/],
   'relic-song': [/^src\/games\/content\/relic-song\.html$/, /^src\/hub\/relic-song\.js$/, /^tests\/relic-song\.test\.cjs$/, /^scripts\/relic-song-table\.mjs$/, /^src\/games\/previews\/relic-song\.(?:svg|webp)$/, /^docs\/relic-song-[^/]+\.md$/, /^src\/games\/content\/relic-song-charts\/[a-z0-9-]+\.json$/],
-  'shotgun-roulette': [/^src\/hub\/roulette\.js$/, /^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
+  'shotgun-roulette': [/^src\/hub\/roulette\.js$/, /^src\/games\/content\/shotgun-roulette\.html$/, /^tests\/(?:together-)?shotgun-roulette(?:-mp(?:-sql)?)?\.test\.cjs$/, /^src\/games\/previews\/shotgun-roulette\.svg$/],
   'poke-center': [/^src\/hub\/(?:poke-center(?:-collection)?|locker|secrets)\.js$/, /^src\/hub\/poke-center\.css$/, /^src\/games\/previews\/poke-center\.(?:svg|webp)$/, /^tests\/poke-center\.test\.cjs$/],
   'magma-storm': [/^src\/games\/content\/magma-storm\.html$/, /^src\/games\/previews\/magma-storm\.(?:svg|webp)$/, /^src\/hub\/magma\.js$/, /^tests\/magma-storm\.test\.cjs$/],
+  // Dungeon Deal's rules live in the database, so its Together suite travels with it.
+  'dungeon-deal': [/^src\/games\/content\/dungeon-deal\.html$/, /^src\/games\/previews\/dungeon-deal\.(?:svg|webp)$/, /^tests\/dungeon-deal\.test\.mjs$/, /^tests\/together-dungeon-deal\.test\.cjs$/],
 };
 // Documentation assets must be non-executable and belong to a known game.
-const gameDocs = /^docs\/(?:screenshots\/)?(ashcrown|civ-lite|pokedoku|poke-idle|poke-gacha|relic-song|shotgun-roulette|poke-center(?:-v2|-collection)?|magma-storm)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:md|png|webp|jpg|jpeg|gif)$/;
+const gameDocs = /^docs\/(?:screenshots\/)?(ashcrown|civ-lite|pokedoku|poke-idle|poke-gacha|relic-song|shotgun-roulette|poke-center(?:-v2|-collection)?|magma-storm|dungeon-deal)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:md|png|webp|jpg|jpeg|gif)$/;
 function docsGroup(file) {
   const match = gameDocs.exec(file);
   if (!match) return [];

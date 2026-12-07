@@ -260,6 +260,7 @@ export const TOGETHER_GAMES = Object.freeze({
   chess: Object.freeze({ name: 'Chess', rulesVersion: 1, mode: 'turns', preview: 'chess', blurb: 'Chess, one move each. No clock.' }),
   scrabble: Object.freeze({ name: 'Scrabble', rulesVersion: 1, mode: 'turns', preview: 'scrabble', blurb: 'Scrabble, one word each. The bag is shared.' }),
   risk: Object.freeze({ name: 'Risk', rulesVersion: 1, mode: 'turns', preview: 'risk', blurb: 'Risk, one turn each. The board waits for you.' }),
+  'shotgun-roulette': Object.freeze({ name: 'Shotgun Roulette', rulesVersion: 1, mode: 'turns', preview: 'shotgun-roulette', blurb: 'Shotgun Roulette, one turn each. The table waits for you.' }),
   '8ball': Object.freeze({ name: '8 Ball Pool', rulesVersion: 1, mode: 'turns', preview: '8ball', blurb: 'Eight ball, one shot each.' }),
   tank2: Object.freeze({ name: 'Tank 2', rulesVersion: 3, mode: 'turns', preview: 'tank2', blurb: 'Tank 2, one shot each. The ground breaks.' }),
   ashcrown: Object.freeze({ name: 'Civ Lite', rulesVersion: 1, mode: 'turns', preview: 'ashcrown', blurb: 'Civ Lite, one turn each. Your CPU keeps playing while you are gone.' })

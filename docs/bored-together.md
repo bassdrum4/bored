@@ -60,6 +60,15 @@ Local pass-and-play still gives everyone else their chance to interfere before
 a fight. A turn whose outcome is the last thing on screen — a fight, a word, a
 final board — stays open about two seconds after it is saved, then closes.
 
+**Shotgun Roulette** is turn-based in Bored Together; its live rooms are not
+made here. The table travels with each turn -- the seed, both names, the
+settings and every action since the load -- and both screens rebuild it through
+the game's own rules. A turn can hold a load, an item and a shot: the turn only
+changes hands when the gun or an item passes play, and only then does the other
+player get the match. Nothing is timed, so a turn waits for you, and the seat
+whose turn it is rolls the load once the last shell is spent. To play it live,
+open its own Multiplayer screen, where the room code is typed.
+
 The **2048** and **Mahjong** duels have been retired from new matches. Their
 rows and duel helpers stay readable so an old active match does not break, but
 neither game is offered by the picker, the queue or the invite list.
