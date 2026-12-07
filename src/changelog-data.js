@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1461,
+  "count": 1462,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c1826463","date":"2026-12-07","author":"Codebuff","subject":"Rebuild Kart Clash's arenas as SmashKarts-style floating decks"},
   {"sha":"1103514b","date":"2026-12-07","author":"bassdrum4","subject":"Remove dead presence transport and record/hunt toasts"},
   {"sha":"63d4efb0","date":"2026-12-07","author":"bassdrum4","subject":"Remove the unreferenced Supabase presence clients"},
   {"sha":"5569f2aa","date":"2026-12-07","author":"bassdrum4","subject":"Add authenticated Firebase match chat"},
