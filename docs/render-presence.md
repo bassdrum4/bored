@@ -17,15 +17,9 @@ still owns account/profile data and persistent account privacy preferences.
 4. Verify the roster in two browsers (guest and signed-in), opt-out on both,
    and disconnect/reconnect. Check Render logs and metrics before calling the
    migration complete. An unreachable service does not stop Bored from loading or
-   playing games: once the host has delivered nothing for 45 seconds (well past a
-   cold start, so a waking instance is not mistaken for a block) the page hands the
-   Online panel to the Supabase Realtime client in `src/hub/presence.js`, which uses
-   the same `bored_presence_v2` tickets over `*.supabase.co` and draws names through
-   `addMedal` so badges and name styles stay. While that client owns the panel, a
-   probe every 30 seconds asks the presence host again and hands the panel back to
-   Render, mention markers and arena counts included, as soon as it answers with a
-   CORS-valid response. Chat, mentions and the arena stay on Render and are simply
-   unavailable while it is blocked.
+   playing games: the Online panel is served by the Firebase presence client in
+   `src/hub/presence-firebase.js`. Chat, mentions and the arena stay on Render and
+   are simply unavailable while it is blocked.
 
 If creating a Web Service manually instead of a Blueprint:
 - Root Directory: `server`, runtime: Node, instance: Free.

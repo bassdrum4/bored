@@ -134,8 +134,8 @@ export function inCollection(slug, collection) {
 // game and named after its slug. They are ordinary files the page requests when
 // it builds a card, so the site needs no build step to carry them.
 // A newly scaffolded game starts with an SVG placeholder and is listed here
-// until a real capture replaces it. F-14 and Klang use self-hosted illustrated
-// SVG previews; Risk keeps its existing SVG preview.
+// until a real capture replaces it. Klang uses a self-hosted illustrated SVG
+// preview; F-14 needs an explicit entry because it is an off-site game.
 export const PREVIEW_FALLBACKS = {"checkers": '.svg', "dungeon-deal": '.svg', "vertex": '.svg', "pinboard-agency": '.svg', "territory": '.svg', "multiverse-chess": '.svg', "gameboy": '.svg', "pulse-runner": '.svg', "thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
