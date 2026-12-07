@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1454,
+  "count": 1455,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"daa38c7d","date":"2026-12-07","author":"Daniel Lowe","subject":"Fix Relic Song cumulative score validation ceiling"},
   {"sha":"2b912027","date":"2026-12-07","author":"Codebuff","subject":"Add team, flag, hat and target modes to Kart Clash"},
   {"sha":"c405dd76","date":"2026-12-07","author":"Codebuff","subject":"Write the new name to the auth row too, not only the profile"},
   {"sha":"3db631c9","date":"2026-12-07","author":"Codebuff","subject":"Check the name-change hold on every visit and let admins work a \"not addressed\" queue"},
