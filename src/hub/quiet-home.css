@@ -105,15 +105,19 @@
 /* Keep the previous winner in the unused middle of the weekly header.
    On desktop it does not create another row or displace the Play button. */
 @media (min-width: 901px) {
-  #weekly .weekly-copy:has(> #weekly-winner:not([hidden])) {
+  #weekly .weekly-copy {
+    --weekly-winner-width: clamp(190px, 20vw, 300px);
+  }
+  #weekly .weekly-details:has(> #weekly-winner:not([hidden])) {
     position: relative;
-    padding-right: calc(clamp(190px, 28%, 300px) + 12px);
+    width: max-content;
+    max-width: calc(100% - var(--weekly-winner-width) - 16px);
   }
   #weekly #weekly-winner {
     position: absolute;
-    inset: 50% 0 auto auto;
+    inset: 50% auto auto calc(100% + 16px);
     transform: translateY(-50%);
-    width: clamp(190px, 28%, 300px);
+    width: var(--weekly-winner-width);
     margin: 0;
     padding: 6px 10px;
     background: var(--surface);
