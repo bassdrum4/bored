@@ -12,8 +12,6 @@
 }
 #game-finder[hidden] { display: none; }
 #game-finder .eyebrow { margin-bottom: 3px; }
-#game-finder .game-finder-copy { font-size: 14px; line-height: 1.5; color: var(--dim); }
-#game-finder .game-finder-copy strong { font-weight: 400; color: var(--ink); font-family: var(--display); font-size: 18px; }
 #game-finder-open { flex: none; white-space: nowrap; }
 
 #game-finder-dialog {

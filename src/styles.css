@@ -111,8 +111,6 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-o
 .filter{border:1px solid var(--rule);background:none;color:var(--dim);
   font:11px var(--mono);cursor:pointer}
 .filter[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-.library-bar{display:flex;justify-content:space-between;align-items:center;
-  font:11px var(--mono);color:var(--dim)}
 #sort{background:var(--paper);color:var(--ink);font:inherit;max-width:150px}
 .badge{font:9px var(--mono);color:var(--red);border:1px solid currentColor;padding:2px 4px}
 .star{flex-shrink:0;cursor:pointer}
@@ -120,7 +118,6 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-o
 #challenge-progress{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:60;width:max-content;max-width:94%;padding:9px 14px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);font:11px/1.6 var(--mono);text-align:center;pointer-events:none}
 .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
-.lb-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;margin-bottom:10px;font:11px var(--mono);color:var(--dim)}
 #lb-note{font:11px/1.7 var(--mono);color:var(--dim);margin-bottom:14px}
 #lb-list{list-style:none}
 #lb-list li{display:block;border-bottom:1px solid var(--rule)}
@@ -132,15 +129,6 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-o
 #lb-list .lb-rank{font:11px/1.6 var(--mono);color:var(--dim);min-width:2.2ch}
 #lb-list .lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4}
 #lb-list .lb-score{font:12px var(--mono);white-space:nowrap}
-#lb-list .lb-streak{display:inline-flex;align-items:center;gap:3px;flex:none;position:relative;
-  font:10px/1.6 var(--mono);color:var(--red);cursor:default}
-.lb-streak svg{display:block}
-.lb-streak-count{font-variant-numeric:tabular-nums}
-.lb-streak-tip{display:none;position:absolute;top:calc(100% + 5px);right:-4px;z-index:6;
-  width:186px;padding:7px 9px;border:1px solid var(--rule);background:var(--paper);
-  color:var(--dim);font:10px/1.55 var(--mono);text-align:left}
-#lb-list .lb-streak:hover .lb-streak-tip,
-#lb-list .lb-streak:focus-within .lb-streak-tip{display:block}
 #lb-list .lb-player-meta{display:block;font:10px/1.8 var(--mono);color:var(--dim);margin-top:6px;overflow:hidden;text-overflow:ellipsis}
 #lb-list li.you .lb-name{color:var(--red)}
 .lb-breakdown{list-style:none;margin:2px 0 16px 3.4ch;padding:0;border-left:1px solid var(--rule)}
@@ -240,8 +228,6 @@ section[id]{scroll-margin-top:20px}
 .together-open .masthead .intro-row{display:none}
 .sub{margin-top:8px}
 /* The account strip: a guest has one job, so Sign in carries the ink. */
-.masthead-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:18px;padding:12px 14px;
-  border:1px solid var(--rule);border-left:3px solid var(--red);background:var(--surface)}
 #account{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:220px;
   font:11.5px/1.6 var(--mono);color:var(--dim)}
 #account-state{flex:1;min-width:190px}
@@ -258,14 +244,9 @@ section[id]{scroll-margin-top:20px}
 #account button.primary{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600;
   letter-spacing:.05em;padding:10px 20px;font-size:12px}
 #account button.primary:hover{background:var(--red);border-color:var(--red);color:var(--paper)}
-.side-action{background:none;border:1px solid var(--rule);color:var(--ink);min-height:38px;
-  padding:8px 12px;font:11px var(--mono);cursor:pointer;white-space:nowrap}
-.side-action:hover{border-color:var(--ink)}
-.side-action:disabled{cursor:default;color:var(--dim)}
 .eyebrow{font:10px/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 .section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:18px}
 .section-heading h2{font-family:var(--display);font-size:28px;line-height:1.25;font-weight:400;margin-top:4px}
-.section-aside{font:11px/1.7 var(--mono);color:var(--dim);text-align:right}
 .section-note{font-size:15px;color:var(--dim)}
 .text-link,.text-button{font:11px/1.6 var(--mono);color:var(--ink)}
 .text-button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0}
@@ -275,10 +256,8 @@ section[id]{scroll-margin-top:20px}
 .weekly-kicker .eyebrow{color:var(--red)}
 #weekly-state{font:10px/1.5 var(--mono);border:1px solid var(--rule);padding:3px 6px;white-space:nowrap}
 #weekly.completed #weekly-state{border-color:var(--ink)}
-#weekly-date{font:9px/1.8 var(--mono);color:var(--dim);margin-bottom:8px}
 #weekly h2{font-family:var(--display);font-size:clamp(27px,3.3vw,36px);line-height:1.15;font-weight:400;margin:0 0 12px;text-wrap:balance}
 #weekly-goal{font-size:19px;line-height:1.5;margin:0 0 10px}
-.game-meta{display:block;font:11px/1.7 var(--mono);color:var(--dim)}
 .weekly-actions{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
 .primary-action{background:var(--ink);color:var(--paper);border-color:var(--ink);padding:13px 18px;font-size:12px}
 .primary-action:hover{background:var(--red);border-color:var(--red)}
@@ -287,7 +266,6 @@ section[id]{scroll-margin-top:20px}
 .game-preview{display:block;width:100%;aspect-ratio:8/5;overflow:hidden;background:var(--thumb);border-bottom:1px solid var(--rule)}
 .game-preview img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.65)}
 .weekly-visual .game-preview{border:1px solid var(--rule)}
-.preview-caption{display:block;text-align:center;margin-top:10px;font:10px/1.6 var(--mono);color:var(--dim)}
 .external-preview{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font:10px var(--mono);letter-spacing:.1em;background:var(--rule);color:var(--dim)}
 .external-mark{font:48px Georgia,serif;color:var(--ink)}
 .shelf{margin:32px 0 0}
@@ -319,8 +297,6 @@ section[id]{scroll-margin-top:20px}
 .library-sort{display:flex;align-items:center;gap:6px;margin-left:auto;font:11px var(--mono);color:var(--dim);white-space:nowrap}
 .library-sort #sort{min-height:36px;max-width:140px;cursor:pointer}
 .filter{font-size:11px;min-height:36px;padding:8px 11px}
-.library-bar{margin:12px 0 0;flex-wrap:wrap;gap:8px}
-.library-bar label{margin-left:auto}
 #sort{border:1px solid var(--rule);padding:8px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .row{position:relative;min-width:0;border:1px solid var(--rule)}
@@ -329,12 +305,10 @@ section[id]{scroll-margin-top:20px}
 .card:hover,.card:focus-visible{background:none;color:var(--ink)}
 .card:focus-visible,.shelf-play:focus-visible{outline:2px solid var(--red);outline-offset:4px}
 .card .text{display:block;padding:16px}
-.card-category{display:block;font:9px/1.7 var(--mono);letter-spacing:.04em;color:var(--dim);margin-bottom:7px;padding-right:22px}
 .card .name{display:block;font:23px/1.3 var(--display)}
 .card .detail{display:block;font:15px/1.5 Georgia,"Times New Roman",serif;color:var(--dim);margin:6px 0 12px;min-height:45px}
 .card:hover .detail,.card:focus-visible .detail{color:var(--dim)}
 .card:hover .name,.shelf-play:hover .shelf-name{text-decoration:underline;text-underline-offset:4px}
-.game-inputs{display:block;font:10px/1.7 var(--mono);color:var(--dim);margin-top:5px}
 .card-best{display:block;font:10px/1.7 var(--mono);color:var(--dim);margin-top:8px;padding-top:7px;border-top:1px solid var(--rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-best-wrap{display:block;position:relative}
 .card-best-tip{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:4;padding:9px 11px;border:1px solid var(--ink);background:var(--paper);font:10px/1.6 var(--mono);color:var(--ink);text-align:left}
@@ -388,7 +362,6 @@ dialog{margin:auto}
   .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   #weekly{gap:24px;padding:22px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .section-aside{max-width:220px}
 }
 @media(max-width:600px){
   #hub{padding:24px 16px 44px}
@@ -398,18 +371,14 @@ dialog{margin:auto}
   .intro{font-size:15px}
   #account{min-width:0}
   #account-state{min-width:150px}
-  .masthead-bar{padding:10px 12px;gap:10px}
-  .side-action{flex:1;min-width:140px}
   #weekly{grid-template-columns:minmax(0,1fr);padding:18px;gap:18px;margin-top:20px}
   #weekly h2{font-size:30px}
   #weekly-goal{font-size:18px}
   #weekly-preview{max-width:400px;margin:0 auto}
   .weekly-visual .game-preview{aspect-ratio:8/5}
-  .preview-caption{display:none}
   .shelf{margin-top:28px}
   .section-heading{align-items:flex-start;gap:12px;margin-bottom:14px}
   .section-heading h2,:is(#recent,#favorites) h2{font-size:25px}
-  .section-aside{max-width:135px;font-size:10px}
   .shelf-grid{gap:10px}
   .shelf-name{font-size:18px}
   .shelf-note{font-size:10px}
@@ -425,18 +394,14 @@ dialog{margin:auto}
   .row .card{flex-direction:row}
   .row .game-preview{width:32%;flex:0 0 32%;aspect-ratio:auto;border:0;border-right:1px solid var(--rule)}
   .card .text{padding:13px 12px;min-width:0}
-  .card-category{font-size:8px;margin-bottom:5px}
   .card .name{font-size:21px}
   .card .detail{font-size:14px;min-height:0;margin:5px 0 8px}
-  .card .game-meta{font-size:10px}
-  .game-inputs{font-size:9px}
   .star{top:7px;left:7px;right:auto;width:32px;height:32px;font-size:21px}
 }
 @media(max-width:360px){
   .site-nav{gap:8px;font-size:9px}
   h1{font-size:40px}
   .sub{font-size:11px}
-  .section-aside{max-width:110px}
   #recent-list,#favorite-list{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -445,7 +410,6 @@ dialog{margin:auto}
 .together-open .masthead{padding-bottom:12px}
 /* Homepage-only sections must stay hidden even during a refresh or deep link. */
 body.together-open #home-shelves,body.together-open #weekly{display:none!important}
-.together-open .masthead-bar{margin-top:12px}
 #together{padding-top:24px;scroll-margin-top:12px}
 #together>.section-heading{align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
 #together>.section-heading .eyebrow{display:none}
@@ -467,9 +431,6 @@ body.together-open #home-shelves,body.together-open #weekly{display:none!importa
 .bt-start>.action{margin-right:10px;margin-top:16px}
 .bt-game-picker{display:flex;gap:12px;align-items:center;font:12px var(--mono);margin-bottom:16px}
 #together select,#together input{font:14px var(--mono);padding:10px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);max-width:100%;min-width:0}
-.bt-search-form{display:flex;gap:10px;flex-wrap:wrap;max-width:640px}
-.bt-search-form label{flex-basis:100%;font:12px var(--mono)}
-.bt-search-form input{flex:1;min-width:0}
 .bt-people{max-height:300px;overflow:auto;margin-top:8px}
 .bt-person{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--rule);padding:10px 0}
 .bt-people .bt-person:first-child{border-top:0}
@@ -580,10 +541,9 @@ body.playing #together-notice,.together-open #together-notice{display:none}
 .site-nav #together-nav:hover,.site-nav #together-nav:focus-visible{background:var(--chip-hover);text-decoration:none}
 .site-nav #together-nav[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 @media(max-width:600px){
-  .together-open .masthead-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .together-open #account{display:contents}
   .together-open #account-state{grid-column:1/-1;min-width:0;font:10px/1.6 var(--mono)}
-  .together-open #account button,.together-open .masthead-bar .side-action{min-width:0;min-height:32px;padding:6px;font-size:10px}
+  .together-open #account button{min-width:0;min-height:32px;padding:6px;font-size:10px}
   #together h2{font-size:28px}
   .bt-start-actions{gap:8px}
   .bt-start-actions>.action{flex:1;padding:12px;font-size:12px}
@@ -596,7 +556,6 @@ body.playing #together-notice,.together-open #together-notice{display:none}
   .bt-finished-grid .bt-match-card{grid-template-columns:minmax(0,1fr)}
   .bt-finished-grid .bt-match-card>.bt-actions{grid-column:1}
   .bt-match-row .bt-more{margin-left:auto}
-  .bt-search-form input{flex-basis:100%}
   .bt-start{padding:16px}
 }
 

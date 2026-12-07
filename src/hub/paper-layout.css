@@ -28,13 +28,9 @@
 .site-nav #together-nav { white-space: nowrap; }
 .sub { display: block; }
 .intro-row { display: flex; margin-top: 12px; }
-.masthead-bar { background: var(--surface); }
 body[data-bored-view="leaderboard"] .intro-row,
 body[data-bored-view="settings"] .intro-row,
 body[data-bored-view="together"] .intro-row { display: none; }
-body[data-bored-view="leaderboard"] .masthead-bar,
-body[data-bored-view="settings"] .masthead-bar,
-body[data-bored-view="together"] .masthead-bar { margin-top: 17px; }
 body[data-bored-view="leaderboard"] #together-home,
 body[data-bored-view="settings"] #together-home,
 body[data-bored-view="together"] #together-home { display: none!important; }
@@ -108,16 +104,6 @@ body[data-bored-view="together"] #together-home { display: none!important; }
   margin: 0 0 4px;
 }
 .settings-panel-header p { font-size: 13px; color: var(--dim); }
-.settings-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 42px;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--ink);
-  color: var(--ink);
-  font: 24px Georgia, serif;
-}
 .settings-row {
   display: flex;
   align-items: center;
@@ -170,7 +156,6 @@ body[data-bored-view="together"] #together-home { display: none!important; }
 .settings-checkbox:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 html[data-theme="dark"] .settings-checkbox:not(:checked) { background: var(--field); }
 html[data-theme="dark"] .settings-checkbox:not(:checked)::after { background: var(--dim); border-color: var(--rule); }
-.settings-sidebar { display: grid; gap: 24px; }
 .settings-aside { padding: 22px; }
 .settings-aside h3 { margin: 9px 0 10px; font: 400 23px/1.24 var(--display); }
 .settings-aside > p:not(.eyebrow) { font-size: 13px; line-height: 1.7; color: var(--dim); }
@@ -274,7 +259,6 @@ html[data-reduce-motion="true"] *::after {
 @media (max-width: 410px) {
   .card .name { font-size: 17px; }
   .card .detail { font-size: 12px; }
-  .card .game-meta, .game-inputs { font-size: 9px; }
   .search-row { flex-wrap: wrap; }
   .search-row #q { flex-basis: 100%; }
   #random { flex: 1; }
@@ -298,12 +282,10 @@ html[data-reduce-motion="true"] *::after {
 #weekly .weekly-actions { margin: 10px 0 7px; }
 #weekly .primary-action { padding: 10px 14px; }
 #weekly .weekly-visual { max-width: 220px; justify-self: end; }
-#weekly .preview-caption { display: none; }
 
 /* The picture and description carry the card; secondary game details stay quiet. */
 .grid .card .text { padding: 13px 14px; }
 .grid .card .detail { margin: 4px 0 7px; min-height: 0; font-size: 14px; }
-.grid .card .game-meta { font-size: 10px; line-height: 1.45; }
 
 /* Keep desktop navigation intact. On narrow screens, move secondary pages to More. */
 #mobile-more-nav { display: none; }
