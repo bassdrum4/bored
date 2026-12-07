@@ -39,6 +39,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
         calls.push({identity,action:'pool-end',status:response.status});
         return req.respond({status:response.status,headers:cors,contentType:'application/json',body:await response.text()});
       }
+      if (req.method() === 'POST' && url.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
       if(url.pathname==='/rest/v1/rpc/my_analytics_access')return reply({admin:false,games:[]});
       if(url.pathname==='/rest/v1/rpc/bored_popular_games')return reply([{game:'trackbound',ranking:1}]);
       if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
