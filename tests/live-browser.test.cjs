@@ -71,6 +71,7 @@ async function harness(t) {
       const identity = req.headers().authorization?.replace('Bearer ', '');
       const as = ids.includes(identity) ? identity : null;
       const rpc = async fn => { try { return reply(await fn()); } catch (e) { return reply({ message: e.message, code: e.code }, 400); } };
+      if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({admin:false,games:[]});
       // Hub boards and badges the arcade page now loads on its own; the live games don't use them.
       if (['/rest/v1/rpc/weekly_board', '/rest/v1/rpc/bored_game_rating_summaries', '/rest/v1/rpc/badge_display_board'].includes(address.pathname)) return reply([]);
