@@ -40,6 +40,41 @@
           }
         }
       }
+    },
+    "matchChats": {
+      "$room": {
+        ".read": "auth != null && auth.token.boredChatRoom == $room && auth.token.boredChatUntil > now",
+        "$uid": {
+          ".write": "auth != null && auth.token.boredChatRoom == $room && auth.token.boredChatUntil > now && auth.uid == $uid && $uid.matches(/^c_[a-f0-9]{64}$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['lastSent','nextSlot','messages']) && newData.child('lastSent').isNumber() && newData.child('lastSent').val() <= now && newData.child('lastSent').val() >= now - 10000 && (!data.exists() || newData.child('lastSent').val() >= data.child('lastSent').val() + 1000)",
+          "lastSent": {
+            ".validate": "newData.isNumber()"
+          },
+          "nextSlot": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 25 && newData.val() % 1 == 0"
+          },
+          "messages": {
+            "$slot": {
+              ".validate": "$slot.matches(/^([0-9]|1[0-9]|2[0-4])$/) && newData.hasChildren(['handle','text','at'])",
+              "handle": {
+                ".validate": "newData.isString() && newData.val() == auth.token.boredHandle"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
     }
   }
 }

@@ -46,6 +46,7 @@ import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer } from './hub/together-player.js';
+import { openMatchChat, closeMatchChat } from './hub/match-chat.js';
 import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
@@ -386,6 +387,10 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   $('#duel-finish').hidden = true;
   const previousTogether = activeTogether;
   activeTogether = multiplayer;
+  closeMatchChat();
+  const matchChatButton = $('#match-chat-toggle');
+  matchChatButton.hidden = !multiplayer?.matchChat;
+  matchChatButton.onclick = () => { closeMenu(); if (multiplayer?.matchChat) void openMatchChat(...multiplayer.matchChat); };
   if (previousTogether && previousTogether !== multiplayer) previousTogether.dispose();
   closeSaves();
   closeTracks();
@@ -634,6 +639,8 @@ function closeGame({ force = false } = {}) {
   returnToPoke = false;
   const together = activeTogether;
   activeTogether = null;
+  closeMatchChat();
+  $('#match-chat-toggle').hidden = true;
   if (together) together.dispose();
   // A save the game asked for as it closed is already on its way; this only stops the bridge hearing more.
   closeSaves();
@@ -1450,10 +1457,12 @@ setTimeout(() => { $('#hub-loading').hidden = true; }, Math.max(0, MIN_LOADING_M
 try { sessionStorage.removeItem('bored.boot-retry'); } catch {}
 const togetherUI = createTogetherUI({ openAuthDialog, playMatch(match, owner, callbacks) {
   const player = createTogetherPlayer({ match, owner, frame: gameFrame, ...callbacks, close: closeGame, notify: showHint });
+  if (match.revealed_at != null && match.status === 'active') player.matchChat = [match.id, owner, 'turn', match.game];
   openGame(match.game, null, document.querySelector('#together-nav'), player);
 }, playLive(game, owner, callbacks) {
   // Leaving a live game from its Menu lands on the game's title screen, not out in Bored.
   const player = createLivePlayer({ game, owner, frame: gameFrame, ...callbacks, close: closeGame, back: () => openGame(game.game, null, document.querySelector('#together-nav')), notify: showHint });
+  if (['lobby', 'active'].includes(game.status)) player.matchChat = [game.id, owner, 'live', game.game];
   openGame(game.game, null, document.querySelector('#together-nav'), player);
 } });
 // A game runs same-origin inside its frame, so the name this player goes by
