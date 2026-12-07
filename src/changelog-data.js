@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1443,
+  "count": 1444,
   "newest": "2026-12-07",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9040d3bc","date":"2026-12-07","author":"Daniel Lowe","subject":"Fit weekly winner into the existing challenge header","pr":525},
   {"sha":"78892ab0","date":"2026-12-07","author":"Daniel Lowe","subject":"Show last week's winner on the Weekly card","pr":524},
   {"sha":"0ba94c78","date":"2026-12-06","author":"Daniel Lowe","subject":"Keep multiplayer browser tests in step with game ownership","pr":523},
   {"sha":"7d01114f","date":"2026-12-06","author":"Daniel Lowe","subject":"Keep local puzzle and card game saves per player","pr":522},
