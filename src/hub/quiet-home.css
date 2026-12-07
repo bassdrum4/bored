@@ -101,3 +101,25 @@
   #home-shelves > .shelf { flex: none; }
   #home-shelves > .shelf:not([hidden]) ~ .shelf { margin-top: 0; }
 }
+
+/* Keep the previous winner in the unused middle of the weekly header.
+   On desktop it does not create another row or displace the Play button. */
+@media (min-width: 901px) {
+  #weekly .weekly-copy:has(> #weekly-winner:not([hidden])) {
+    position: relative;
+    padding-right: calc(clamp(190px, 28%, 300px) + 12px);
+  }
+  #weekly #weekly-winner {
+    position: absolute;
+    inset: 50% 0 auto auto;
+    transform: translateY(-50%);
+    width: clamp(190px, 28%, 300px);
+    margin: 0;
+    padding: 6px 10px;
+    background: var(--surface);
+  }
+  #weekly .weekly-winner-result { flex-wrap: nowrap; gap: 8px; }
+  #weekly #weekly-winner-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #weekly #weekly-winner-score { white-space: nowrap; flex-shrink: 0; }
+  #weekly #weekly-winner-event { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
