@@ -31,7 +31,7 @@ export const DEVELOPER_NOTES = Object.freeze({
   'wordle': "A classic. I'm terrible at it though... Love the New York Times games, I'll probably add some more.",
   'deep': "My own little roguelike. The bone mage guys kill me all the time :(",
   '2048': "Another classic. I wasted so much time on this in elementary school.",
-  'memory': "Getting under ten is basically impossible. Something like a .0000083% chance…",
+  'memory': "Getting under ten is ridiculously lucky. Even with a perfect memory, you have about a 1 in 12,000 chance. Good luck!",
   'connect-four': "The computer always sees one move further than I do. Every single time. I keep thinking it'll go differently.",
   'aim-lab': "The second round gets me every time. I never remember where the targets were and my accuracy is way worse, but fun to try.",
   'brick-run': 'My attempt at Mario. Still not great, and the guy "looks like a cactus".',
