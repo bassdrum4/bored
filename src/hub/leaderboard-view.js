@@ -3,14 +3,9 @@ import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, 
 import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
 import { storedBuddy } from './gacha.js';
+import { element } from './dom.js';
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
 const $ = selector => document.querySelector(selector);
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 /* ── Leaderboard ──────────────────────────────────────────────────────────── */
 
 // The catalog keeps its own order for the hub; the scoreboard lists its games

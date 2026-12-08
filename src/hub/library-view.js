@@ -3,6 +3,7 @@ import { DISCOVERY, PREVIEWS, inCollection } from '../games/discovery.js';
 import { DEVELOPER_NOTES } from '../games/developer-notes.js';
 import { LB_GAMES, boardLeaders, boardTop, TRACKBOUND_PACE_ID, bestValue, formatScore, formatBoardScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
+import { element } from './dom.js';
 import { backendReady, request, ANON_TOKEN, hasIdentity, getHandle } from './backend.js';
 import { createGameRatings } from './game-ratings.js';
 import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay, pinNewGames, nextLaunchExpiry, launchTime } from './popularity.js';
@@ -13,12 +14,6 @@ import { huntNote, renderHuntLibrary, renderArchive } from './hunt.js';
 
 export function createLibraryView({ state, openGame, saveLibrary, track = () => {} }) {
 const $ = selector => document.querySelector(selector);
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 const searchInput = $('#q');
 const gameGrid = $('#grid');
 const gameRatings = createGameRatings();

@@ -1,3 +1,5 @@
+import { readStored, writeStored } from './store.js';
+
 // One definition, one progress counter. Game adapters expose mechanics, not clues.
 export const HUNT_ID = 'game-zero-v1';
 export const HUNT_KEY = 'bored.hunt.' + HUNT_ID;
@@ -54,15 +56,15 @@ export function advanceProgress(progress,game,event){
   const [old,v2]=parts(n);
   return route(n)===STAGES?pack(old===9?11:old+1,v2):pack(old,v2+1);
 }
-function readCounter(key){try{return JSON.parse(localStorage.getItem(key)||'0');}catch{return 0;}}
+function readCounter(key){return readStored(key,0);}
 export function readHunt(){
   const old=normalizeProgress(readCounter(HUNT_KEY)),v2=readCounter(HUNT_V2_KEY);
   return mergeProgress(old,Number.isInteger(v2)&&v2>=1&&v2<=V2_FINISH?pack(0,v2):0);
 }
-function storeHunt(n){const [old,v2]=parts(n);try{
-  if(old)localStorage.setItem(HUNT_KEY,JSON.stringify(old));
-  if(v2)localStorage.setItem(HUNT_V2_KEY,JSON.stringify(v2));
-}catch{}}
+function storeHunt(n){const [old,v2]=parts(n);
+  if(old)writeStored(HUNT_KEY,old);
+  if(v2)writeStored(HUNT_V2_KEY,v2);
+}
 export function mergeHunt(n){const old=readHunt(),next=mergeProgress(old,n);if(next!==old)storeHunt(next);return next!==old;}
 export function huntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:count(n)+1}:null;}
 export function huntNote(slug){const event=stageAt(readHunt())?.event;if(event==='signal'&&slug==='2048')return ' · [Archive: VLJQDO]';return event==='terminal'&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}

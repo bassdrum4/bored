@@ -1,6 +1,7 @@
 // Optional, infrequent enjoyment prompt. No marketing identifiers or typing telemetry.
 import { request, freshSession, getSession, ANON_TOKEN } from './backend.js';
 import { readStored, writeStored } from './store.js';
+import { openDialog, closeDialog } from './dom.js';
 
 const COUNT_KEY = 'bored.enjoyment.qualified-count';
 const ASKED_KEY = 'bored.enjoyment.asked-at';
@@ -12,7 +13,7 @@ export function createEnjoymentUI({ analytics }) {
   const status = document.querySelector('#enjoyment-status');
   const cancel = document.querySelector('#enjoyment-skip');
   let sending = false, promptGame = null;
-  const close = () => dialog.close ? dialog.close() : dialog.removeAttribute('open');
+  const close = () => closeDialog(dialog);
   cancel.onclick = close;
   dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
   form.addEventListener('submit', async event => {
@@ -52,8 +53,7 @@ export function createEnjoymentUI({ analytics }) {
         if (!writeStored(ASKED_KEY, Date.now())) return;
         promptGame = summary.game;
         status.textContent = '';
-        if (dialog.showModal) dialog.showModal();
-        else dialog.setAttribute('open', '');
+        openDialog(dialog);
       }, 700);
     }
   };

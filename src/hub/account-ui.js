@@ -1,16 +1,11 @@
 import { backendReady, request, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
 import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
+import { element, openDialog, closeDialog } from './dom.js';
 export function createAccountUI({ state: ui, activateProfile, applyPendingClaim, startClaimAuth, closeClaimDialog,
   loadLibrary, renderRecent, renderLibrary, renderWeekly, renderLeaderboard, loadLeaderboard,
   syncSharedScores, restorePlayerState }) {
 const $ = selector => document.querySelector(selector);
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 let authMode = 'signin';
 let authBusy = false;
 /* ── Account ──────────────────────────────────────────────────────────────── */
@@ -77,17 +72,12 @@ function openAuthDialog(mode = 'signin') {
   $('#auth-message').textContent = '';
   $('#auth-name').value = '';
   $('#auth-password').value = '';
-  if (!dialog.open) {
-    if (dialog.showModal) dialog.showModal();
-    else dialog.setAttribute('open', '');
-  }
+  openDialog(dialog);
   setTimeout(() => $('#auth-email').focus(), 40);
 }
 
 function closeAuthDialog() {
-  const dialog = $('#auth-dialog');
-  if (dialog.close) dialog.close();
-  else dialog.removeAttribute('open');
+  closeDialog($('#auth-dialog'));
 }
 
 async function submitAuth(event) {
@@ -248,8 +238,7 @@ function openNameChangeDialog() {
   if (!dialog || dialog.open) return;
   $('#name-change-input').value = '';
   $('#name-change-message').textContent = '';
-  if (dialog.showModal) dialog.showModal();
-  else dialog.setAttribute('open', '');
+  openDialog(dialog);
   setTimeout(() => $('#name-change-input').focus(), 40);
 }
 
@@ -276,9 +265,7 @@ async function submitNameChange(event) {
   try {
     const saved = await renameOwnHandle(name);
     message.textContent = '';
-    const dialog = $('#name-change-dialog');
-    if (dialog.close) dialog.close();
-    else dialog.removeAttribute('open');
+    closeDialog($('#name-change-dialog'));
     ui.lbNotice = 'Your name is now ' + saved + '.';
     renderAccount();
     renderLeaderboard();

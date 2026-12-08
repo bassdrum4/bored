@@ -1,5 +1,5 @@
 import { request, getSession, freshSession, refreshSession, ANON_TOKEN } from './backend.js';
-import { readStored, writeStored, removeStored } from './store.js';
+import { readStored, writeStored, readRaw, writeRaw, removeStored } from './store.js';
 import { getAnalyticsAccess, isSuppressedGame, filterGameReaderTelemetry } from './analytics-access.js';
 
 // Installed before the game scripts, so even startup exceptions have useful
@@ -75,17 +75,17 @@ export function qaSession() {
   try { mode = new URL(location.href).searchParams.get('bored_qa'); } catch {}
   if (mode === 'off') {
     try { sessionStorage.removeItem(QA_SESSION_KEY); } catch {}
-    try { localStorage.removeItem(QA_BROWSER_KEY); } catch {}
+    removeStored(QA_BROWSER_KEY);
     return true; // The settings URL itself isn't a gameplay visit.
   }
   if (mode !== null) {
     try { sessionStorage.setItem(QA_SESSION_KEY, '1'); } catch {}
-    try { localStorage.setItem(QA_BROWSER_KEY, '1'); } catch {}
+    writeRaw(QA_BROWSER_KEY, '1');
     return true;
   }
   try {
     return sessionStorage.getItem(QA_SESSION_KEY) === '1' ||
-      localStorage.getItem(QA_BROWSER_KEY) === '1';
+      readRaw(QA_BROWSER_KEY) === '1';
   } catch { return false; }
 }
 // This identifies one browser, not a real person. Never create it on opt-out.

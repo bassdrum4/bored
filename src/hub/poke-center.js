@@ -15,6 +15,7 @@ import { PREVIEWS, POKEMON_GAMES } from '../games/discovery.js';
 import { CHANGELOG } from '../changelog-data.js';
 import { dailyDate, dailyStreak } from '../daily.js';
 import { readStored, writeStored, readStoredPrefix } from './store.js';
+import { element } from './dom.js';
 import { readWallet, writeWallet, walletBalance, walletTrophies, walletTrophyList, DOKU_MODES } from './rewards.js';
 import { gachaState, collectorState, setBuddy, skinById, mon, lineOf } from './gacha.js';
 import { tdState, STAGES } from './td.js';
@@ -318,12 +319,7 @@ const DASH = '-';
 const fmt = n => Number.isFinite(n) ? n.toLocaleString('en-US') : DASH;
 const dayText = (ms, year = false) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'America/Detroit' });
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
-  return node;
-}
+const el = element;
 function button(className, text, onClick, label) {
   const b = el('button', className, text);
   b.type = 'button';

@@ -1,3 +1,5 @@
+import { readStored, writeStored, readRaw } from './store.js';
+
 // Secret game: no public catalog entry, no network or score writes.
 const ORIGINAL_ROOMS = [
  ['Wake','Something is still running. Collect the data shard and find the exit.','########|#@  * E#|#      #|########'],
@@ -56,10 +58,10 @@ export function zeroMove(room,s,dx,dy){
 function runZero(rooms,roomOf,powered,won,move,legacyMap){
  const key='bored.hunt.game-zero.campaign-v3',el=id=>document.getElementById(id);
  let data={unlocked:0,level:0,best:{},finished:false},history=[];
- try{const raw=JSON.parse(localStorage.getItem(key)||'null');if(raw&&Number.isInteger(raw.unlocked)&&raw.unlocked>=0&&raw.unlocked<rooms.length)data={...data,...raw};}catch{}
- try{if(!localStorage.getItem(key)){const old=JSON.parse(localStorage.getItem('bored.hunt.game-zero.campaign-v2')||'null');if(old&&Number.isInteger(old.unlocked)&&legacyMap[old.unlocked]!==undefined){data.unlocked=legacyMap[old.unlocked];data.level=legacyMap[old.level]??0;data.best=Object.fromEntries(Object.entries(old.best||{}).filter(([i])=>legacyMap[i]!==undefined).map(([i,v])=>[legacyMap[i],v]));if(old.checkpoint)data.checkpoint={...old.checkpoint,switched:false,phase:0,key:false,sequence:0};if(old.finished)data.unlocked=Math.min(rooms.length-1,data.unlocked+1);}}}catch{}
+ try{const raw=readStored(key,null);if(raw&&Number.isInteger(raw.unlocked)&&raw.unlocked>=0&&raw.unlocked<rooms.length)data={...data,...raw};}catch{}
+ try{if(readRaw(key)===null){const old=readStored('bored.hunt.game-zero.campaign-v2',null);if(old&&Number.isInteger(old.unlocked)&&legacyMap[old.unlocked]!==undefined){data.unlocked=legacyMap[old.unlocked];data.level=legacyMap[old.level]??0;data.best=Object.fromEntries(Object.entries(old.best||{}).filter(([i])=>legacyMap[i]!==undefined).map(([i,v])=>[legacyMap[i],v]));if(old.checkpoint)data.checkpoint={...old.checkpoint,switched:false,phase:0,key:false,sequence:0};if(old.finished)data.unlocked=Math.min(rooms.length-1,data.unlocked+1);}}}catch{}
  let level=Math.min(data.unlocked,Math.max(0,Number(data.level)||0)),room,state;
- function save(){try{localStorage.setItem(key,JSON.stringify({...data,level,checkpoint:state}));}catch{}}
+ function save(){writeStored(key,{...data,level,checkpoint:state});}
  function valid(s){return s&&Number.isInteger(s.p)&&s.p>=0&&s.p<room.tiles.length&&Array.isArray(s.cores)&&s.cores.length===room.start.cores.length&&Array.isArray(s.shards)&&s.shards.every(i=>room.start.shards.includes(i))&&Number.isInteger(s.moves)&&s.moves>=0&&[0,1].includes(s.phase)&&typeof s.switched==="boolean"&&typeof s.key==="boolean"&&Number.isInteger(s.sequence)&&s.sequence>=0&&s.sequence<=room.terminals&&[s.p,...s.cores].every(i=>Number.isInteger(i)&&i>=0&&i<room.tiles.length&&!['#','~'].includes(room.tiles[i]))&&new Set([s.p,...s.cores]).size===s.cores.length+1;}
  function load(n,restore=false){
   level=n;room=roomOf(rooms[n][2]);state=restore&&valid(data.checkpoint)?data.checkpoint:room.start;history=[];save();draw();

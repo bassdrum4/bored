@@ -7,6 +7,7 @@ import { TOGETHER_ADAPTERS } from './together-player.js';
 import { TOGETHER_LIVE, LIVE_DEFAULTS } from './together-live.js';
 import { readStored, writeStored, removeStored } from './store.js';
 import { addMedal } from './invites.js';
+import { node, openDialog, closeDialog } from './dom.js';
 
 // Shotgun Roulette's live rooms open from the game's own Multiplayer screen, so Bored Together only
 // starts its turn-based match; Civ Lite's live rooms are still made here.
@@ -63,12 +64,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   // What a live row shows. Seconds-since-seen change on every read, so they stay out of what counts as a change.
   const liveSignature = list => JSON.stringify(list.map(g => [g.id, g.status, g.round, g.me, g.winner, g.config,
     (g.seats || []).map(s => [s.seat, s.user, s.handle, s.state, s.civ, s.controller, s.online])]));
-  function node(tag, text, className) {
-    const el = document.createElement(tag);
-    if (text !== undefined) el.textContent = text;
-    if (className) el.className = className;
-    return el;
-  }
   function button(text, fn, primary = false) {
     const b = node('button', text, 'action' + (primary ? ' bt-primary' : ''));
     b.type = 'button'; b.onclick = () => run(fn); return b;
@@ -92,14 +87,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     }
     return menu;
   }
-  function dialogOpen(dialog) {
-    if (!dialog) return;
-    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
-  }
-  function dialogClose(dialog) {
-    if (!dialog) return;
-    if (dialog.close) dialog.close(); else dialog.removeAttribute('open');
-  }
+  function dialogOpen(dialog) { openDialog(dialog); }
+  function dialogClose(dialog) { closeDialog(dialog); }
   // Another dialog on screen owns the page: an invite waits for it rather than
   // stacking a second modal on top of it.
   const dialogBusy = () => !!document.querySelector('dialog[open]');

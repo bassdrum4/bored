@@ -22,8 +22,17 @@ export function writeStored(key, value) {
   }
 }
 
-// Plain string values (score numbers) are written raw so older storage keys keep
-// the exact text the games themselves wrote.
+// Plain string values (score numbers, IDs, one-shot flags) are read and written
+// raw so older storage keys keep the exact text the games themselves wrote.
+export function readRaw(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : raw;
+  } catch {
+    return fallback;
+  }
+}
+
 export function writeRaw(key, value) {
   try {
     localStorage.setItem(key, String(value));

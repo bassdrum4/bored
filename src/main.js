@@ -1,4 +1,5 @@
 import './hub/dialogs.js';
+import { element } from './hub/dom.js';
 import { isChatShortcut } from './hub/chat-shortcut.js';
 import { gameZeroHTML } from './hub/game-zero.js';
 import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
@@ -183,13 +184,6 @@ function onGetawayLoading(data) {
       }
     }, 2500);
   }
-}
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /* ── State ────────────────────────────────────────────────────────────────── */
