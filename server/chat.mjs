@@ -34,7 +34,7 @@ export async function moderate(text,{key=process.env.OPENAI_API_KEY,fetcher=fetc
   if(typeof result?.flagged!=='boolean')throw Error('Moderation unavailable');
   return !result.flagged;
 }
-export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMessage=()=>{},onMention=()=>{},onReport=()=>{},reportMarker=()=>null,onlineNames=()=>[],waitMs=25000,keepaliveMs=25000,closedNow=chatClosed}){
+export function createChat({verify,isAdmin,store,configured,moderateText=moderate,reply,readBody,origins,source,onMessage=()=>{},onMention=()=>{},onReport=()=>{},reportMarker=()=>null,onlineNames=()=>[],waitMs=25000,keepaliveMs=25000,closedNow=chatClosed,matchAllowed=async()=>false}){
   const messages=[],events=[],peers=new Set(),auth=new Map(),rates=new Map(),ipRates=new Map(),inflight=new Set();
   const epoch=randomUUID();let seq=0,state=null,stateAt=0,loading=null,flushTimer=null,closed=false;
   const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -155,6 +155,25 @@ export function createChat({verify,isAdmin,store,configured,moderateText=moderat
         }else return out(400,{error:'Invalid action'});
         return out(200,{ok:true});
       }catch{return out(503,{error:'Moderation storage unavailable'});}
+    }
+    // Match chat is separate from the public room. Only an eligible participant
+    // can request moderation; this path never publishes to the public room.
+    if(mode==='match-moderate'){
+      let a;try{a=await account(m.jwt);}catch{return out(401,{error:'Sign in to participate.'});}
+      if(!s.enabled||blocked(a.id,s))return out(403,{error:'Chat is unavailable or you are muted.'});
+      if(!UUID.test(m.id||'')||!['turn','live'].includes(m.kind))return out(400,{error:'Invalid match.'});
+      if(!rate(rates,'send:'+a.id,5,10000))return out(429,{error:'Slow down.'});
+      const text=cleanMessage(m.text),handle=cleanMessage(a.handle);
+      if(!text||!handle)return out(400,{error:'Message or display name is not allowed. No links or personal contact details.'});
+      if(inflight.has(a.id)||inflight.size>=12||!rate(rates,'global:send',120,60000))return out(429,{error:'Chat is busy. Try again.'});
+      inflight.add(a.id);
+      try{
+        if(!await matchAllowed(m.jwt,m.id,m.kind))return out(403,{error:'Match chat is not available.'});
+        if(!await moderateText(text))return out(422,{error:'Message did not pass moderation.'});
+        const fresh=await control(true);
+        if(!fresh.enabled||blocked(a.id,fresh))return out(403,{error:'Chat is unavailable or you are muted.'});
+        return out(200,{ok:true,text,handle});
+      }catch{return out(503,{error:'Moderation unavailable. Message not sent.'});}finally{inflight.delete(a.id);}
     }
     // The page's own hours gate cannot be trusted; the room is closed on the server clock too.
     if(closedNow())return out(403,{error:'Chat is closed.'});

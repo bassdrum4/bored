@@ -44,15 +44,36 @@
 #menu-toggle.has-mention::after{position:absolute;right:1px;top:1px;margin:0}
 #menu-toggle.has-mention{position:relative}
 
-#match-chat{position:fixed;z-index:550;right:14px;top:64px;width:min(340px,calc(100vw - 28px));height:min(420px,calc(100dvh - 90px));display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--panel,#191d29);color:var(--text,#f2f4f8);border:1px solid var(--border,#535a70);border-radius:12px;box-shadow:0 8px 32px #0006}
+/* Match chat keeps its own light paper whatever the site theme is. */
+#match-chat-open{position:fixed;z-index:60;padding:9px 12px;font:12px var(--mono,monospace);letter-spacing:.04em;background:#fff;color:#191713;border:1px solid #191713;border-radius:0;cursor:pointer}
+/* One empty corner per game (see SPOTS in match-chat.js). */
+#match-chat-open[data-spot="top-right"]{top:14px;right:14px}
+#match-chat-open[data-spot="bottom-right"]{right:14px;bottom:14px}
+#match-chat-open[data-spot="bottom-left"]{left:14px;bottom:14px}
+#match-chat-open[data-spot="menu"]{top:62px;left:14px}
+#match-chat-open:hover,#match-chat-open:focus-visible,#match-chat-open[aria-expanded="true"]{background:#191713;color:#f5f2ea}
+#match-chat-open.has-unread{background:#b3261e;border-color:#b3261e;color:#fff}
+#match-chat-open.has-unread:hover,#match-chat-open.has-unread:focus-visible{background:#8f1d17;color:#fff}
+#match-chat-open:focus-visible{outline:2px solid #b3261e;outline-offset:3px}
+/* Docked inside the game view, beside the control that opens it. */
+#match-chat{position:fixed;z-index:550;width:min(340px,calc(100vw - 28px));height:min(420px,calc(100dvh - 90px));display:flex;flex-direction:column;gap:8px;padding:12px;background:#fffdf7;color:#191713;border:1px solid #191713;border-radius:4px;box-shadow:0 10px 28px #0002}
+#match-chat[data-spot="top-right"]{right:14px;top:64px}
+#match-chat[data-spot="menu"]{left:14px;top:112px}
+#match-chat[data-spot="bottom-right"]{right:14px;bottom:64px}
+#match-chat[data-spot="bottom-left"]{left:14px;bottom:64px}
 #match-chat header,#match-chat form,.match-chat-meta{display:flex;gap:8px;align-items:center}
+#match-chat header{padding-bottom:7px;border-bottom:1px solid #d8d2c4}
 #match-chat header strong{flex:1}
-#match-chat button{cursor:pointer;font:inherit;border:1px solid var(--border,#535a70);border-radius:6px;padding:5px 9px;background:var(--panel,#191d29);color:inherit}
+#match-chat button{cursor:pointer;font:inherit;font-size:12px;border:1px solid #d8d2c4;border-radius:3px;padding:5px 9px;background:#f5f2ea;color:inherit}
+#match-chat button:hover{border-color:#191713}
 #match-chat button:disabled{opacity:.55;cursor:default}
-#match-chat input{flex:1;min-width:0;color:inherit;background:transparent;border:1px solid var(--border,#535a70);border-radius:6px;padding:8px}
+#match-chat input{flex:1;min-width:0;color:inherit;background:#fff;border:1px solid #d8d2c4;border-radius:3px;padding:8px}
 .match-chat-list{flex:1;min-height:0;overflow:auto}
-.match-chat-message{padding:8px 0;border-bottom:1px solid var(--border,#535a70)}
-.match-chat-meta{font-size:12px;flex-wrap:wrap}
-.match-chat-meta time{opacity:.7;margin-left:auto}
+.match-chat-message{padding:8px 0;border-bottom:1px solid #d8d2c4}
+.match-chat-meta{font-size:12px;flex-wrap:wrap;color:#6b6558}
+.match-chat-meta time{opacity:.75;margin-left:auto}
+.match-chat-message strong{color:#191713}
 .match-chat-message p{margin:5px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
-.match-chat-status{font-size:12px;margin:0;opacity:.8}
+.match-chat-status{font-size:12px;margin:0;color:#6b6558}
+.match-chat-status:empty{display:none}
+@media(max-width:520px){#match-chat-open[data-spot]{top:auto;right:auto;left:auto;bottom:8px;padding:8px 10px}#match-chat-open[data-spot="top-right"],#match-chat-open[data-spot="bottom-right"]{right:8px}#match-chat-open[data-spot="bottom-left"]{left:8px}#match-chat-open[data-spot="menu"]{left:8px;bottom:8px}#match-chat[data-spot]{left:8px;right:8px;top:auto;bottom:56px;width:auto;height:min(62dvh,420px)}}
