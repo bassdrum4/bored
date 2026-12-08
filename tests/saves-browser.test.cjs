@@ -52,6 +52,10 @@ async function lab(t) {
       if (address.hostname !== 'djdpttltfmwkofdrvkem.supabase.co') { unexpected.push(req.url()); return req.abort(); }
       const token = (req.headers().authorization || '').replace('Bearer ', '');
       const as = ids.find(id => 'tok-' + id === token) || null;
+      // Public hub metadata, unrelated to the cloud-save journeys below.
+      if (req.method() === 'POST' && ['/rest/v1/rpc/weekly_board', '/rest/v1/rpc/game_creators_v1', '/rest/v1/rpc/bored_game_rating_summaries'].includes(address.pathname)) return reply([]);
+      if (req.method() === 'GET' && address.pathname === '/rest/v1/rpc/badge_display_board') return reply([]);
+      if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({ admin: false, games: [] });
       if (address.pathname === '/rest/v1/rpc/bored_popular_games') return reply([{ game: 'trackbound', ranking: 1 }]);
       const save = /^\/rest\/v1\/rpc\/(save_(?:list|get|put|delete))$/.exec(address.pathname);
