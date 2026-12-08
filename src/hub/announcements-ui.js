@@ -352,8 +352,7 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     }
   }
 
-  // Coming back to the tab is not a reason to re-read the list: coalesce focus
-  // refreshes so tabbing in and out cannot spend a request each time.
+  // Load on startup and account changes only. Expiration is handled locally.
   async function refresh({ force = false } = {}) {
     if (!force && Date.now() - refreshedAt < (current() ? 120000 : PUBLIC_TTL)) return;
     refreshedAt = Date.now();
@@ -420,8 +419,7 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     // covering takes its place then.
     const boot = $('hub-loading');
     if (boot) new MutationObserver(() => render()).observe(boot, { attributes: true, attributeFilter: ['hidden'] });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
-    setInterval(() => { if (!document.hidden) void refresh(); }, 120000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { entries = entries.filter(visibleNow); render(); } });
     void refresh({ force: true });
   }
   return { initAnnouncements };
