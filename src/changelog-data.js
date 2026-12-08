@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1471,
+  "count": 1472,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"55d2a0af","date":"2026-12-08","author":"bassdrum4","subject":"Load one storage fallback probe in the classic games"},
   {"sha":"4b5e1c8e","date":"2026-12-08","author":"bassdrum4","subject":"Share one GameKit module across the wavde puzzle games"},
   {"sha":"c0e82125","date":"2026-12-08","author":"Codebuff","subject":"Save match chat with the turn instead of streaming it live."},
   {"sha":"8a02880c","date":"2026-12-08","author":"bassdrum4","subject":"Load the shared puzzle shell instead of copying it"},
