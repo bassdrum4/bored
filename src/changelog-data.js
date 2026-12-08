@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1476,
+  "count": 1477,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"07f98b29","date":"2026-12-08","author":"bassdrum4","subject":"Add guest-only announcement audience"},
   {"sha":"9511584c","date":"2026-12-08","author":"Daniel Lowe","subject":"Refresh expiring account tokens before REST calls"},
   {"sha":"56b2e710","date":"2026-12-08","author":"Daniel Lowe","subject":"Stop periodic announcement polling"},
   {"sha":"0a66674e","date":"2026-12-08","author":"Daniel Lowe","subject":"Add guided Dungeon Deal tutorial"},
