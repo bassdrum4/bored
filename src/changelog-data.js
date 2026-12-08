@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1480,
+  "count": 1481,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"713692ac","date":"2026-12-08","author":"bassdrum4","subject":"Support Space in Time Test"},
   {"sha":"f8da191e","date":"2026-12-08","author":"bassdrum4","subject":"Add Time Test"},
   {"sha":"b081ee75","date":"2026-12-08","author":"Daniel Lowe","subject":"Restore Game Zero storage helpers inside the game frame","pr":529},
   {"sha":"2c409deb","date":"2026-12-08","author":"bassdrum4","subject":"Move match chat to moderated Firestore rooms"},
