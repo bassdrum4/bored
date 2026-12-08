@@ -159,7 +159,11 @@ async function chatAdmin(token){
   const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/my_analytics_access',{method:'POST',headers:{apikey:API_KEY,authorization:'Bearer '+token,'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)});
   return r.ok&&(await r.json())?.admin===true;
 }
-const chat=createChat({verify,isAdmin:chatAdmin,store:chatRpc,configured:Boolean(process.env.OPENAI_API_KEY&&chatRpc),reply,readBody,origins:ORIGINS,source:clientSource,onMessage:events.chatMessage,onMention:events.mention,onReport:events.report,reportMarker:events.reportMarker,onlineNames:()=>roster.names()});
+async function matchAllowed(token,id,kind){
+  const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/bt_chat_allowed',{method:'POST',headers:{apikey:API_KEY,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({room_id:id,room_kind:kind}),signal:AbortSignal.timeout(8000)});
+  return r.ok&&(await r.json())===true;
+}
+const chat=createChat({verify,isAdmin:chatAdmin,matchAllowed,store:chatRpc,configured:Boolean(process.env.OPENAI_API_KEY&&chatRpc),reply,readBody,origins:ORIGINS,source:clientSource,onMessage:events.chatMessage,onMention:events.mention,onReport:events.report,reportMarker:events.reportMarker,onlineNames:()=>roster.names()});
 // Restore the last report marker once per process from already-persisted reports.
 if(chatRpc)void chatRpc('reports',{}).then(events.seedReports).catch(()=>{});
 // A database-generated, short-lived opaque record ID is the only way to publish.

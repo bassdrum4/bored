@@ -32,7 +32,7 @@ async function fixture(t,configured=true,closedNow=()=>false){
     if(action==='ban')bans[args.user]=new Date(Date.now()+600000).toISOString();
     if(action==='unban')delete bans[args.user];
     return {ok:true};
-  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',onMessage:m=>published.push(m),onReport:()=>reportAlerts++,onMention:(m,parent)=>notifications.push({m,parent}),waitMs:500,keepaliveMs:1000,closedNow});
+  },moderateText:async text=>{checks++;if(text==='offline')throw Error('offline');return text!=='flagged';},reply:(r,code,v)=>{r.writeHead(code,{'content-type':'application/json'});r.end(JSON.stringify(v));},readBody:async req=>{let s='';for await(const c of req)s+=c;return s;},origins:new Set([origin]),source:()=> 'test',onMessage:m=>published.push(m),onReport:()=>reportAlerts++,onMention:(m,parent)=>notifications.push({m,parent}),waitMs:500,keepaliveMs:1000,closedNow,matchAllowed:async(_jwt,_id,kind)=>kind==='turn'});
   const server=http.createServer((req,res)=>void chat.handle(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{chat.close();server.closeAllConnections();server.close();});
   const post=(body,signal)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),signal});
@@ -160,4 +160,17 @@ test('traveling badge storage uses the service-only RPC, not chat storage',async
   assert.equal(seen.url,'https://example.supabase.co/rest/v1/rpc/pass_traveling_badge');
   assert.deepEqual(JSON.parse(seen.opts.body),args);
   assert.equal(seen.opts.headers.apikey,'sb_secret_test');
+});
+
+test('match moderation works during school hours, enforces bans and never posts to public chat',async t=>{
+  const f=await fixture(t,true,()=>true),id=randomUUID();
+  const send=(text,kind='turn')=>f.post({mode:'match-moderate',jwt:f.user,id,kind,text});
+  assert.equal((await send('https://example.com')).status,400);
+  assert.equal((await send('flagged')).status,422);
+  assert.equal((await send('hello','live')).status,403);
+  assert.equal((await send('offline')).status,503);
+  assert.deepEqual(await (await send('  good   game! ')).json(),{ok:true,text:'good game!',handle:'Penguin'});
+  assert.equal(f.published.length,0);
+  assert.equal((await f.post({mode:'admin',jwt:f.admin,action:'ban',user:f.uid})).status,200);
+  assert.equal((await send('again')).status,403);
 });
