@@ -45,8 +45,8 @@ import { initBadgeCollection } from './hub/badge-ui.js';
 import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
-import { createTogetherPlayer } from './hub/together-player.js';
-import { watchMatchChat, toggleMatchChat, closeMatchChat } from './hub/match-chat.js';
+import { createTogetherPlayer, TOGETHER_ADAPTERS } from './hub/together-player.js';
+import { armMatchChat, toggleMatchChat, closeMatchChat, matchChatDraft, updateMatchChat } from './hub/match-chat.js';
 import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
@@ -388,19 +388,17 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   const previousTogether = activeTogether;
   activeTogether = multiplayer;
   closeMatchChat();
-  // Chat is part of the game screen: a control in the corner beside the menu,
-  // not an action on the Together card behind it.
+  // Match chat is part of the game screen and rides with the player's turn.
+  const chat = multiplayer?.matchChat;
   const matchChatButton = $('#match-chat-toggle');
   const matchChatOpen = $('#match-chat-open');
-  matchChatButton.hidden = !multiplayer?.matchChat;
-  matchChatOpen.hidden = !multiplayer?.matchChat;
+  matchChatButton.hidden = !chat;
+  matchChatOpen.hidden = !chat;
   matchChatOpen.setAttribute('aria-expanded', 'false');
-  const toggleChat = () => { closeMenu(); if (multiplayer?.matchChat) void toggleMatchChat(...multiplayer.matchChat); };
+  const toggleChat = () => { closeMenu(); if (chat) toggleMatchChat(); };
   matchChatButton.onclick = toggleChat;
   matchChatOpen.onclick = toggleChat;
-  // The chat stays connected while the game is open, so a message the opponent
-  // sends turns the button red even before the panel is opened.
-  if (multiplayer?.matchChat) void watchMatchChat(...multiplayer.matchChat);
+  if (chat) armMatchChat(chat);
   if (previousTogether && previousTogether !== multiplayer) previousTogether.dispose();
   closeSaves();
   closeTracks();
@@ -1468,13 +1466,18 @@ window.__boredHubReady = true;
 setTimeout(() => { $('#hub-loading').hidden = true; }, Math.max(0, MIN_LOADING_MS - (performance.now() - (window.__boredBootStarted ?? 0))));
 try { sessionStorage.removeItem('bored.boot-retry'); } catch {}
 const togetherUI = createTogetherUI({ openAuthDialog, playMatch(match, owner, callbacks) {
-  const player = createTogetherPlayer({ match, owner, frame: gameFrame, ...callbacks, close: closeGame, notify: showHint });
-  if (match.revealed_at != null && match.status === 'active') player.matchChat = [match.id, owner, 'turn', match.game];
+  const player = createTogetherPlayer({ match, owner, frame: gameFrame, ...callbacks, close: closeGame, notify: showHint,
+    say: matchChatDraft, onUpdate: updateMatchChat });
+  // A message is stored with the turn, so only games whose move goes through the
+  // match RPC can carry one (Pool's shots use their own endpoint).
+  if (match.status === 'active' && TOGETHER_ADAPTERS[match.game]?.action === 'move') player.matchChat = {
+    id: match.id, owner, game: match.game, seat: match.p1 === owner ? 1 : 2,
+    messages: match.chat || [], canPlay: match.turn_user === owner
+  };
   openGame(match.game, null, document.querySelector('#together-nav'), player);
 }, playLive(game, owner, callbacks) {
   // Leaving a live game from its Menu lands on the game's title screen, not out in Bored.
   const player = createLivePlayer({ game, owner, frame: gameFrame, ...callbacks, close: closeGame, back: () => openGame(game.game, null, document.querySelector('#together-nav')), notify: showHint });
-  if (['lobby', 'active'].includes(game.status)) player.matchChat = [game.id, owner, 'live', game.game];
   openGame(game.game, null, document.querySelector('#together-nav'), player);
 } });
 // A game runs same-origin inside its frame, so the name this player goes by

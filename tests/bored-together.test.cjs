@@ -311,3 +311,22 @@ test('Connect Four is retired server-side: its board and move SQL are gone',asyn
   await assert.rejects(db.query("select bored_together.apply_move('connect-four',1,'{}'::jsonb,'{\"column\":3}'::jsonb,1)"),/Rules version unavailable/);
   await assert.rejects(db.query("insert into bored_together.matches(game,mode,p1,p2,source,status,turn_user) values('connect-four','turns',$1,$2,'challenge','active',$1)",[ids[0],ids[1]]),/matches_game_check/);
 });
+
+test('Together turn chat: a message is saved with the move and read by the other player',async t=>{
+  const db=await database();t.after(()=>db.close());
+  const [a,b]=ids;
+  await enroll(db,a);await enroll(db,b);
+  const m=await challenge(db,a,b);
+  const next=await move(db,m,a,2,{say:'  Good luck  '});
+  assert.equal(next.chat.length,1,'the turn carries the message back');
+  assert.equal(next.chat[0].text,'Good luck','the message is trimmed');
+  assert.equal(next.chat[0].seat,1);
+  assert.equal(next.chat[0].handle,'WackyPenguin');
+  const seen=await call(db,b,'match',{match_id:m.id});
+  assert.deepEqual(seen.chat,next.chat,'the opponent reads the same message');
+  const list=await dashboard(db,b);
+  const row=list.matches.find(x=>x.id===m.id);
+  assert.ok(row);
+  assert.equal('chat' in row,false,'the match list does not carry chat');
+  await assert.rejects(move(db,next,b,3,{say:'x'.repeat(281)}),/280/);
+});

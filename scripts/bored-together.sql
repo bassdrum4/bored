@@ -42,6 +42,7 @@ create table bored_together.matches (
  turn_user uuid references auth.users(id) on delete cascade,
  winner uuid references auth.users(id) on delete cascade,
  reason text,
+ chat jsonb not null default '[]'::jsonb,
  version integer not null default 0,
  rematch_of uuid references bored_together.matches(id) on delete set null,
  created_at timestamptz not null default now(),
