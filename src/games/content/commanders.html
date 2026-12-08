@@ -270,8 +270,12 @@ function uP(){
 function pSh(){sf.shoot();const bs=8+P.bs*1.5,d=P.dm,pc=!!P.pw.PIERCE;
   if(P.pw.TRIPLE){for(let a=-.2;a<=.2;a+=.2)bll.push({x:P.x,y:P.y-16,vx:Math.sin(a)*bs,vy:-Math.cos(a)*bs,dm:d,pc,w:3,h:10})}
   else bll.push({x:P.x,y:P.y-16,vx:0,vy:-bs,dm:d,pc,w:3,h:10})}
+function absorbShield(){
+  if(!P.pw.SHIELD)return false;
+  delete P.pw.SHIELD;P.iv=true;P.ivt=45;sP(P.x,P.y,C.bl,10,3,15);return true;
+}
 function pDie(){
-  if(P.iv)return;sf.ph();dShk(12);dFl('#ff0044',.4);sP(P.x,P.y,C.gn,30,4,40);sP(P.x,P.y,C.wh,15,3,30);
+  if(P.iv||absorbShield())return;sf.ph();dShk(12);dFl('#ff0044',.4);sP(P.x,P.y,C.gn,30,4,40);sP(P.x,P.y,C.wh,15,3,30);
   P.lv--;
   if(P.lv<=0){st='OVER';sHi()}
   else{P.iv=true;P.ivt=120;P.pw={}}
@@ -564,20 +568,20 @@ function chC(){
   if(!P.iv){
     for(let i=eb.length-1;i>=0;i--){const b=eb[i];
       if(Math.abs(b.x-P.x)<(P.w/2+(b.r||3))&&Math.abs(b.y-P.y)<(P.h/2+(b.r||3))){
-        if(P.pw.SHIELD){delete P.pw.SHIELD;sP(P.x,P.y,C.bl,10,3,15);eb.splice(i,1);continue}
+        if(absorbShield()){eb.splice(i,1);break}
         eb.splice(i,1);pDie();break;
       }
     }
-    for(let i=ens.length-1;i>=0;i--){const e=ens[i];
+    for(let i=ens.length-1;!P.iv&&st!=='OVER'&&i>=0;i--){const e=ens[i];
       if(Math.abs(e.x-P.x)<(e.w/2+P.w/2)&&Math.abs(e.y-P.y)<(e.h/2+P.h/2)){
-        if(P.pw.SHIELD){delete P.pw.SHIELD;e.hp-=5;if(e.hp<=0){sP(e.x,e.y,e.c,15,3,25);P.sc+=e.pt;P.cr+=e.cr;ens.splice(i,1)}sP(P.x,P.y,C.bl,10,3,15);continue}
+        if(absorbShield()){e.hp-=5;if(e.hp<=0){sP(e.x,e.y,e.c,15,3,25);P.sc+=e.pt;P.cr+=e.cr;ens.splice(i,1)}break}
         pDie();break;
       }
     }
-    if(boss&&boss.en){let hb=false;
+    if(!P.iv&&st!=='OVER'&&boss&&boss.en){let hb=false;
       if(boss.type==='SERPENT')hb=di(P.x,P.y,boss.x,boss.y)<22;
       else hb=Math.abs(P.x-boss.x)<(boss.w/2+P.w/2)&&Math.abs(P.y-boss.y)<(boss.h/2+P.h/2);
-      if(hb){if(P.pw.SHIELD){delete P.pw.SHIELD;sP(P.x,P.y,C.bl,10,3,15)}else pDie()}
+      if(hb)pDie();
     }
   }
   for(let i=pws.length-1;i>=0;i--){const p=pws[i];if(Math.abs(p.x-P.x)<20&&Math.abs(p.y-P.y)<20){aPow(p.type);pws.splice(i,1)}}
