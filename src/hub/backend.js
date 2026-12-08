@@ -156,6 +156,21 @@ function settleOutage(ticket, failed) {
 }
 
 export async function request(path, { method = 'GET', body, prefer, token, keepalive = false } = {}) {
+  // A restored account may have an expired access token. Refresh before
+  // authenticated REST requests; public callers and explicit foreign tokens
+  // are unchanged. Never fall back to a guest for an account operation.
+  const owner = session;
+  if (path.startsWith('/rest/v1/') && owner && (!token || token === owner.access_token)) {
+    if (owner.expires_at && owner.expires_at * 1000 < Date.now() + 60000) {
+      const fresh = await freshSession();
+      if (!fresh || fresh.user.id !== owner.user.id || session !== fresh) {
+        const error = new Error('Sign in again to continue.');
+        error.status = 401;
+        throw error;
+      }
+      token = fresh.access_token;
+    }
+  }
   const headers = { apikey: API_KEY };
   headers.Authorization = 'Bearer ' + (token || session?.access_token || API_KEY);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
