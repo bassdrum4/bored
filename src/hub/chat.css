@@ -44,6 +44,10 @@
 #menu-toggle.has-mention::after{position:absolute;right:1px;top:1px;margin:0}
 #menu-toggle.has-mention{position:relative}
 
+#match-chat-open{position:fixed;top:14px;right:14px;z-index:60;padding:9px 12px;font:12px var(--mono,monospace);letter-spacing:.04em;background:var(--paper,#f5f2ea);color:var(--ink,#191713);border:1px solid var(--ink,#191713);border-radius:0;cursor:pointer}
+#match-chat-open:hover,#match-chat-open:focus-visible,#match-chat-open[aria-expanded="true"]{background:var(--ink,#191713);color:var(--paper,#f5f2ea)}
+#match-chat-open:focus-visible{outline:2px solid var(--red,#b3261e);outline-offset:3px}
+/* Docked inside the game view, under the control that opens it. */
 #match-chat{position:fixed;z-index:550;right:14px;top:64px;width:min(340px,calc(100vw - 28px));height:min(420px,calc(100dvh - 90px));display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--panel,#191d29);color:var(--text,#f2f4f8);border:1px solid var(--border,#535a70);border-radius:12px;box-shadow:0 8px 32px #0006}
 #match-chat header,#match-chat form,.match-chat-meta{display:flex;gap:8px;align-items:center}
 #match-chat header strong{flex:1}
@@ -56,3 +60,4 @@
 .match-chat-meta time{opacity:.7;margin-left:auto}
 .match-chat-message p{margin:5px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .match-chat-status{font-size:12px;margin:0;opacity:.8}
+@media(max-width:520px){#match-chat-open{top:8px;right:8px;padding:8px 10px}#match-chat{right:8px;left:8px;top:56px;width:auto;height:min(60dvh,420px)}}

@@ -1,4 +1,3 @@
-import { openMatchChat } from './match-chat.js';
 import { hasIdentity, getSession, ensureProfile, isTransientError } from './backend.js';
 import { togetherRPC, inviteRPC, liveRPC, CONSENT_VERSION } from './together-api.js';
 import { TOGETHER_GAMES, ORDER } from '../games/catalog.js';
@@ -656,7 +655,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       if (next.turn_user === owner) await launch(next.id);
       else status.textContent = 'They already started the rematch.';
     }));
-    if (m.status === 'active' && m.revealed_at != null) actions.append(button('Chat', () => openMatchChat(m.id, owner, 'turn', m.game)));
     actions.append(playerOptions({ id: m.p1 === owner ? m.p2 : m.p1, handle: m.opponent?.handle }, m.id));
     row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
     host.append(row);
@@ -697,7 +695,6 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const actions = node('div', undefined, 'bt-actions');
     const rejoin = !lobby && !done && (mine?.controller === 'cpu' || !mine?.online);
     actions.append(button(invitedMe ? 'Join' : lobby ? 'Open lobby' : done ? 'View' : rejoin ? 'Rejoin' : 'Open', () => launchLive(g.id), !done));
-    if (!done && !invitedMe && ['joined', 'ready'].includes(mine?.state)) actions.append(button('Chat', () => openMatchChat(g.id, owner, 'live', g.game)));
     row.append(gamePreview(g.game, 'bt-match-art'), copy, actions);
     host.append(row);
   }

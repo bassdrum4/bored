@@ -10,8 +10,10 @@ function sdkLoad(){
 }
 const element=(tag,content)=>{const n=document.createElement(tag);if(content!=null)n.textContent=content;return n;};
 const valid=c=>current===c && getSession()?.user?.id===c.owner;
+// The corner control lives in the game view, so it says whether the panel is out.
+const expanded=open=>document.getElementById('match-chat-open')?.setAttribute('aria-expanded',open?'true':'false');
 export function closeMatchChat(){
-  const c=current;current=null;
+  const c=current;current=null;expanded(false);
   if(!c)return;
   c.abort.abort();clearTimeout(c.timer);c.off?.();c.panel.remove();
   if(c.db)c.sdk.goOffline(c.db);
@@ -69,7 +71,11 @@ export async function openMatchChat(id,owner,kind='turn',game=null){
   const list=element('div');list.className='match-chat-list';list.setAttribute('role','log');list.setAttribute('aria-live','polite');
   const status=element('p','Connecting...');status.className='match-chat-status';status.setAttribute('role','status');
   const form=element('form'),input=element('input'),send=element('button','Send');input.placeholder='Message your opponent';input.setAttribute('aria-label','Message');input.maxLength=500;input.autocomplete='off';input.disabled=true;send.disabled=true;form.append(input,send);
-  panel.append(top,list,status,form);document.body.append(panel);
+  panel.append(top,list,status,form);
+  // Match chat belongs to the game on screen, not to the page behind it.
+  const view=document.getElementById('player');
+  (view&&!view.hidden?view:document.body).append(panel);
+  expanded(true);
   const c=current={id,kind,owner,game,panel,list,status,input,send,abort:new AbortController()};
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -96,5 +102,9 @@ export async function openMatchChat(id,owner,kind='turn',game=null){
     c.off=c.sdk.onValue(c.sdk.ref(c.db,'matchChats/'+kind+'_'+id.toLowerCase()),snap=>render(c,snap),()=>fail(c,'Match chat is no longer available.'));
     input.focus();
   }catch{fail(c,'Could not connect to match chat. Close and try again.');}
+}
+export function toggleMatchChat(id,owner,kind='turn',game=null){
+  if(current?.id===id&&current?.kind===kind&&valid(current)){closeMatchChat();return;}
+  return openMatchChat(id,owner,kind,game);
 }
 globalThis.window?.addEventListener('bored:identity',()=>{if(current&&!valid(current))closeMatchChat();});
