@@ -7,7 +7,8 @@ function game(){
   const window={matchMedia:()=>({matches:false}),addEventListener(k,f){listeners[k]=f}};
   vm.runInNewContext(script,{window,document:doc,performance:{now:()=>now},setTimeout:()=>1,clearTimeout(){}});
   const click=(t, trusted=true)=>{now=t;nodes.get('action').click({timeStamp:t,isTrusted:trusted})};
-  return {click,classes,nodes,listeners,doc,snapshot:()=>window.__boredSnapshot()};
+  const space=(t,{repeat=false,trusted=true,ctrlKey=false}={})=>{now=t;let prevented=false;listeners.keydown({code:'Space',key:' ',timeStamp:t,isTrusted:trusted,repeat,ctrlKey,preventDefault(){prevented=true}});return prevented;};
+  return {click,space,classes,nodes,listeners,doc,snapshot:()=>window.__boredSnapshot()};
 }
 test('blind timer, early and late errors, lower best, and perfect celebration',()=>{
   const g=game(); assert.equal(g.snapshot().finished,false);
@@ -22,4 +23,13 @@ test('untrusted input and leaving an attempt do not score',()=>{
   const g=game();g.click(0,false);assert.equal(g.snapshot().finished,false);
   g.click(100);g.listeners.blur();g.click(5100);assert.equal(g.snapshot().finished,false);
   g.doc.hidden=true;g.listeners.visibilitychange();assert.equal(g.nodes.get('action').textContent,'Start');
+});
+
+test('Space starts and stops without focus, ignores held keys and supports mixed input',()=>{
+  const g=game();assert.equal(g.space(100),true);assert.equal(g.nodes.get('action').textContent,'Stop');
+  assert.equal(g.space(200,{repeat:true}),true);assert.equal(g.snapshot().finished,false);
+  assert.equal(g.space(400,{ctrlKey:true}),false);assert.equal(g.snapshot().finished,false);
+  g.space(5100);assert.equal(g.snapshot().errorTicks,1);
+  g.click(6000);g.space(11000);assert.equal(g.snapshot().errorTicks,1);
+  assert.equal(g.nodes.get('action').textContent,'Try again');
 });

@@ -11,7 +11,7 @@
 <body>
 <main>
 <h1 id="heading">Time Test</h1>
-<p>Click again in exactly five seconds.</p>
+<p>Click or press Space again in exactly five seconds.</p>
 <div id="time">5.0000000</div>
 <p id="status" role="status" aria-live="polite">No timer. Good luck.</p>
 <button id="action" type="button">Start</button>
@@ -53,11 +53,11 @@ function cancel(){
   if(start===null)return;
   start=null;time.textContent='5.0000000';status.textContent='Try again without leaving the game.';action.textContent='Start';
 }
-action.addEventListener('click',event=>{
+function toggleTimer(event){
   if(!event.isTrusted)return;
   const now=clock(event);
   if(start===null){
-    clearParty();start=now;time.textContent='—.———————';status.textContent='Click when five seconds have passed.';action.textContent='Stop';return;
+    clearParty();start=now;time.textContent='—.———————';status.textContent='Click or press Space when five seconds have passed.';action.textContent='Stop';return;
   }
   const ticks=Math.max(0,Math.round((now-start)*10000));start=null;
   const error=Math.abs(ticks-target);
@@ -67,6 +67,16 @@ action.addEventListener('click',event=>{
   bestText.textContent='Best error: '+seconds(best-1)+' s';
   if(error===0)celebrate();
   else status.textContent=seconds(error)+' s '+(ticks<target?'early':'late');
+}
+action.addEventListener('click',toggleTimer);
+window.addEventListener('keydown',event=>{
+  if(event.code!=='Space'&&event.key!==' ')return;
+  if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||event.isComposing)return;
+  event.preventDefault();
+  if(!event.repeat)toggleTimer(event);
+});
+window.addEventListener('keyup',event=>{
+  if(event.code==='Space'||event.key===' ')event.preventDefault();
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
 window.addEventListener('blur',cancel);
