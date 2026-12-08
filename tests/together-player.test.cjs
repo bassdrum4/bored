@@ -86,3 +86,26 @@ test('a settle that arrives during a save waits for it and is answered',async()=
  assert.equal(claimPosts.find(post=>post.id===3)?.error,undefined,'the claim is answered without an error');
  assert.equal(closed,2);
 });
+
+test('a chat draft is sent with the move and the saved match is handed back',async()=>{
+  const incoming=[];
+  let dispatch;
+  const realm={window:{},parent:{postMessage:m=>incoming.push(m)},addEventListener:(_,fn)=>{dispatch=fn;}};
+  const frameWindow={postMessage:message=>{if(dispatch)dispatch({source:realm.parent,data:message});}};
+  const create=controller({hasIdentity:()=>true,getSession:()=>({user:{id:'a'}}),location:{href:'https://example.test/bored/'},crypto:require('node:crypto')});
+  const match={game:'tank2',rules_version:3,status:'active',state:{seed:5,shots:[],turn:1,winner:null},p1:'a',p2:'b',turn_user:'a',p1_handle:'A',p2_handle:'B',version:1};
+  const next={...match,version:2,turn_user:'b',chat:[{seat:1,handle:'A',text:'well played',at:'2026-12-08T00:00:00Z'}]};
+  const seen=[];const updates=[];
+  const player=create({match,owner:'a',frame:{contentWindow:frameWindow},
+    submit:(current,move,action,say)=>{seen.push({action,say});return Promise.resolve(next)},
+    close:()=>{},reload:()=>{},onExit:()=>{},say:()=>'  well played  ',onUpdate:m=>updates.push(m)});
+  const script=player.document('<head></head>').match(/<script>([\s\S]*)<\/script>/)[1];
+  vm.runInNewContext(script,realm);
+  const bridge=realm.window.__boredTogether;
+  const promise=bridge.submit({angle:10,power:60});
+  await player.message({source:frameWindow,data:incoming.shift()});
+  await promise;
+  assert.deepEqual(seen,[{action:'move',say:'  well played  '}]);
+  assert.equal(updates.length,1);
+  assert.equal(updates[0],next,'the move response becomes the chat source');
+});

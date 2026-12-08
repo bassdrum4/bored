@@ -244,12 +244,16 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     if (!['active', 'completed'].includes(match.status)) { await refresh(true); return; }
     flow = null; people = null; render();
     playMatch(match, player, {
-      async submit(current, move, action) {
+      async submit(current, move, action, say = '') {
         if (stamp !== generation || owner !== player) throw new Error('Your account changed.');
         const key = 'bored.together.pending.' + player + '.' + id;
         let pending = readStored(key, null);
         if (!pending || pending.version !== current.version || JSON.stringify(pending.move) !== JSON.stringify(move)) {
           pending = { match_id: id, version: current.version, request_id: crypto.randomUUID(), move };
+          // Turn chat is saved with the move, in the same request. Pool shots have
+          // their own endpoint, which takes no message.
+          const text = typeof say === 'string' ? say.trim().slice(0, 280) : '';
+          if (text && action !== 'pool_move') pending.say = text;
           writeStored(key, pending);
         }
         // The request id is saved, so the server treats a repeat as the same move.
