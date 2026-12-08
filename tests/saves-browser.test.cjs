@@ -140,7 +140,15 @@ async function lab(t) {
   }
   const saves = user => env.admin("select slot, version, header->>'name' as name, left(data, 3) as enc from public.game_saves where user_id = $1 and game = 'ashcrown' order by slot", [user]);
   const idleSaves = user => env.admin("select slot, version, (header->>'dex')::int as dex, header->>'meta' as meta, left(data, 3) as enc from public.game_saves where user_id = $1 and game = 'poke-idle'", [user]);
-  return { env, site, device, saves, idleSaves, errors, unexpected };
+
+  // Only a confirmed signup adopts the browser's guest profile. Model that
+  // boundary without sending a real signup or email; the hub adopts on boot.
+  const confirmSignup = (device, user) => device.page.evaluate(async u => {
+    const {capturePlayerSnapshot, stashPendingSignup} = await import('/hub/player-storage.js');
+    stashPendingSignup(u, capturePlayerSnapshot());
+    localStorage.setItem('bored.session', JSON.stringify({access_token:'tok-' + u,refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:u,is_anonymous:false,email:'fixture@example.test'}}));
+  }, user);
+  return { env, site, device, confirmSignup, saves, idleSaves, errors, unexpected };
 }
 
 test('save on one device, Load and Continue on another, and a clash is asked about first', async t => {
@@ -250,7 +258,7 @@ test('nothing from the bridge carries a token, an email or an account id into th
   assert.deepEqual(L.errors, []);
 });
 
-test('a guest’s saves stay on the device, then go up on sign-in, and a clash keeps both', async t => {
+test('guest saves stay on the device until signup confirmation; a clash keeps both', async t => {
   const L = await lab(t);
   if (!L) return;
   // The account already holds a different save in slot 3.
@@ -268,8 +276,8 @@ test('a guest’s saves stay on the device, then go up on sign-in, and a clash k
   assert.ok(rows.every(r => !r.cloud && !/device only|another device/.test(r.when)), 'a guest sees no cloud marks');
   assert.deepEqual(guest.net.calls, [], 'and the hub is never asked for anything');
   assert.deepEqual((await L.saves(A)).map(r => r.slot), ['m3']);
-  // Signing in (the session appears, the game reopens): the device's saves go up; slot 3 clashes.
-  await guest.page.evaluate(u => localStorage.setItem('bored.session', JSON.stringify({ access_token: 'tok-' + u, refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u, is_anonymous: false, email: 'fixture@example.test' } })), A);
+  // On confirmed signup the guest's saves are adopted; slot 3 clashes.
+  await L.confirmSignup(guest, A);
   await guest.open();
   await guest.until(() => slotHead('m1') && syncNote('m1') && slotHead('m2') && syncNote('m2'), undefined, 20000);
   assert.deepEqual((await L.saves(A)).map(r => [r.slot, r.name]).filter(r => r[0] !== 'auto'), [['m1', 'Guest one'], ['m2', 'Guest three (this device)'], ['m3', 'Account three']], 'both kept: the device’s clashing save has a name of its own');
@@ -292,7 +300,7 @@ test('a clash with every slot taken asks which to keep, and “Decide later” c
   await guest.open();
   await guest.start();
   await guest.run(`for (const id of MANUAL_IDS) saveToSlot(id, 'Guest ' + id)`);
-  await guest.page.evaluate(u => localStorage.setItem('bored.session', JSON.stringify({ access_token: 'tok-' + u, refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u, is_anonymous: false, email: 'fixture@example.test' } })), A);
+  await L.confirmSignup(guest, A);
   await guest.open();
   await guest.until(() => UI.modalKind === 'syncask', undefined, 20000);
   assert.match(await guest.run('UI.modal.textContent'), /Two saves in slot 5[\s\S]*Guest m5[\s\S]*Keep this one[\s\S]*Account five[\s\S]*Keep this one[\s\S]*Decide later/);
@@ -336,7 +344,7 @@ test('offline, a save stays "On this device only" and goes up when the connectio
   assert.deepEqual(L.errors, []);
 });
 
-test('a second account on the same browser does not inherit the first one’s saves, and signing out leaves the device’s slots', async t => {
+test('each account and the guest keep separate save slots on a shared browser', async t => {
   const L = await lab(t);
   if (!L) return;
   const ann = await L.device(A, 'Ann');
@@ -352,14 +360,15 @@ test('a second account on the same browser does not inherit the first one’s sa
   await ann.open();
   await sleep(1500);
   assert.deepEqual(await L.saves(B), [], 'Ann’s save did not go into Ben’s account');
-  assert.equal(await ann.run(`slotHead('m1').name`), 'Ann only', 'it is still on the device');
-  // Signed out: the device's own slots stay exactly as they were, with no marks.
+  assert.equal(await ann.run(`slotHead('m1')`), null, 'Ben cannot see Ann’s local save');
+  // Signing out returns to the original guest profile, not either account’s.
   await ann.page.evaluate(() => localStorage.removeItem('bored.session'));
   await ann.open();
   assert.equal(await ann.run('SYNC.acct'), null);
-  assert.equal(await ann.run(`slotHead('m1').name`), 'Ann only');
-  await ann.screen('load');
-  assert.ok((await ann.rows()).every(r => !r.cloud && !/device only|another device/.test(r.when)));
+  assert.equal(await ann.run(`slotHead('m1')`), null, 'the guest cannot see Ann’s local save');
+  await ann.page.evaluate(u => localStorage.setItem('bored.session', JSON.stringify({ access_token: 'tok-' + u, refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u, is_anonymous: false } })), A);
+  await ann.open();
+  assert.equal(await ann.run(`slotHead('m1').name`), 'Ann only', 'switching back restores Ann’s local save');
   assert.deepEqual(L.errors, []);
 });
 
@@ -469,21 +478,21 @@ test('Poké Idle: when both devices played since they last met, it asks which sa
   assert.deepEqual(L.errors, []);
 });
 
-test('Poké Idle: a save made before signing in is asked about, the test account stays home, and another account’s save is not taken', async t => {
+test('Poké Idle: a guest save adopted on signup is asked about, the test account stays home, and another account’s save is not taken', async t => {
   const L = await lab(t);
   if (!L) return;
   const ann = await L.device(A, 'device A');
   await ann.openIdle();
   await ann.run(PARTY);
   await ann.untilIdle(upTo);
-  // A guest on another device has a save of its own, then signs in to the same account.
+  // This browser has a guest save when the account’s pending signup is confirmed.
   const guest = await L.device(null, 'guest');
   await guest.openIdle();
   assert.equal(await guest.run('SYNC.acct'), null);
   await guest.run(`S = fresh(); S.box[133] = { xp: 125, shiny: false }; S.party = [133]; ${TAP} save();`);
   await sleep(300);
   assert.ok(!guest.net.calls.includes('save_put'), 'a guest’s save stays on the device');
-  await guest.page.evaluate(u => localStorage.setItem('bored.session', JSON.stringify({ access_token: 'tok-' + u, refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u, is_anonymous: false, email: 'fixture@example.test' } })), A);
+  await L.confirmSignup(guest, A);
   await guest.openIdle();
   await guest.untilIdle(() => !!SYNC.ask && !$('#syncask').hidden);
   await guest.run(`window.__mark = localSave().s.last; $('#syncask [data-sync="device"]').click()`);
