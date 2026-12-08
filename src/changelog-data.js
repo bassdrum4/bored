@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1469,
+  "count": 1470,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c0e82125","date":"2026-12-08","author":"Codebuff","subject":"Save match chat with the turn instead of streaming it live."},
   {"sha":"8a02880c","date":"2026-12-08","author":"bassdrum4","subject":"Load the shared puzzle shell instead of copying it"},
   {"sha":"a7840cba","date":"2026-12-08","author":"bassdrum4","subject":"Share the hub's DOM, dialog and storage primitives"},
   {"sha":"dd9cd1da","date":"2026-12-08","author":"Codebuff","subject":"Light match chat with an unread corner control placed per game"},
