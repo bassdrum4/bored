@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /matchChats/{room} {
+      function fresh() {
+        return request.auth != null && request.auth.token.boredChatUntil > request.time.toMillis();
+      }
+      allow get: if fresh() && request.auth.token.boredChatRoom == room;
+      allow list: if false;
+      allow create, update: if fresh() && request.auth.token.boredChatRoom == room
+        && request.auth.token.boredChatWriter == true
+        && request.resource.data.keys().hasOnly(['messages'])
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() <= 50;
+      allow delete: if false;
+    }
+  }
+}

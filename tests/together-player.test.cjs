@@ -87,7 +87,7 @@ test('a settle that arrives during a save waits for it and is answered',async()=
  assert.equal(closed,2);
 });
 
-test('a chat draft is sent with the move and the saved match is handed back',async()=>{
+test('moves no longer transport chat and the saved match is handed back',async()=>{
   const incoming=[];
   let dispatch;
   const realm={window:{},parent:{postMessage:m=>incoming.push(m)},addEventListener:(_,fn)=>{dispatch=fn;}};
@@ -105,7 +105,7 @@ test('a chat draft is sent with the move and the saved match is handed back',asy
   const promise=bridge.submit({angle:10,power:60});
   await player.message({source:frameWindow,data:incoming.shift()});
   await promise;
-  assert.deepEqual(seen,[{action:'move',say:'  well played  '}]);
+  assert.deepEqual(seen,[{action:'move',say:undefined}]);
   assert.equal(updates.length,1);
   assert.equal(updates[0],next,'the move response becomes the chat source');
 });

@@ -97,7 +97,7 @@ function gameBridge(context, channel, engineURL) {
   });
 }
 
-export function createTogetherPlayer({ match, owner, frame, submit, reload, close, onExit, notify, say, onUpdate }) {
+export function createTogetherPlayer({ match, owner, frame, submit, reload, close, onExit, notify, onUpdate }) {
   const adapter = TOGETHER_ADAPTERS[match.game];
   if (!adapter || match.rules_version !== adapter.rulesVersion) throw new Error('This game version is not available yet.');
   const duel = adapter.mode === 'duel';
@@ -107,8 +107,6 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
   // leaving the game's promise unanswered.
   let queued = null;
   const identity = () => !disposed && hasIdentity() && getSession()?.user?.id === owner;
-  // A message written in the match chat travels with this turn, not on its own.
-  const sayText = () => { try { return typeof say === 'function' ? String(say() || '') : ''; } catch { return ''; } };
   const changed = next => { try { onUpdate?.(next); } catch { /* the page's problem */ } };
   // The game repeats whatever reason it is given, so a gateway page that did not
   // parse is turned into a sentence instead of "Unexpected token '<' ...".
@@ -254,7 +252,7 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
       saving = true;
       try {
         if (!context(current).canPlay) throw new Error('It is not your turn.');
-        const next = await submit(current, request.move, adapter.action, sayText());
+        const next = await submit(current, request.move, adapter.action);
         if (!identity()) return;
         current = next; confirmed = true;
         changed(current);

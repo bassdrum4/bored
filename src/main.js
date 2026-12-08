@@ -47,7 +47,7 @@ import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer, TOGETHER_ADAPTERS } from './hub/together-player.js';
-import { armMatchChat, toggleMatchChat, closeMatchChat, matchChatDraft, updateMatchChat } from './hub/match-chat.js';
+import { armMatchChat, toggleMatchChat, closeMatchChat, updateMatchChat } from './hub/match-chat.js';
 import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
@@ -1461,17 +1461,15 @@ setTimeout(() => { $('#hub-loading').hidden = true; }, Math.max(0, MIN_LOADING_M
 try { sessionStorage.removeItem('bored.boot-retry'); } catch {}
 const togetherUI = createTogetherUI({ openAuthDialog, playMatch(match, owner, callbacks) {
   const player = createTogetherPlayer({ match, owner, frame: gameFrame, ...callbacks, close: closeGame, notify: showHint,
-    say: matchChatDraft, onUpdate: updateMatchChat });
-  // A message is stored with the turn, so only games whose move goes through the
-  // match RPC can carry one (Pool's shots use their own endpoint).
-  if (match.status === 'active' && TOGETHER_ADAPTERS[match.game]?.action === 'move') player.matchChat = {
-    id: match.id, owner, game: match.game, seat: match.p1 === owner ? 1 : 2,
-    messages: match.chat || [], canPlay: match.turn_user === owner
+    onUpdate: updateMatchChat });
+  if (match.status === 'active' && match.revealed_at != null) player.matchChat = {
+    id: match.id, owner, game: match.game, kind: 'turn'
   };
   openGame(match.game, null, document.querySelector('#together-nav'), player);
 }, playLive(game, owner, callbacks) {
   // Leaving a live game from its Menu lands on the game's title screen, not out in Bored.
   const player = createLivePlayer({ game, owner, frame: gameFrame, ...callbacks, close: closeGame, back: () => openGame(game.game, null, document.querySelector('#together-nav')), notify: showHint });
+  if (['lobby','active'].includes(game.status)) player.matchChat = { id: game.id, owner, game: game.game, kind: 'live' };
   openGame(game.game, null, document.querySelector('#together-nav'), player);
 } });
 // A game runs same-origin inside its frame, so the name this player goes by
