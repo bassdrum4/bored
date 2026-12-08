@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1464,
-  "newest": "2026-12-07",
+  "count": 1465,
+  "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"69238ebd","date":"2026-12-08","author":"bassdrum4","subject":"Enforce shared moderation for match chat without public chat hours"},
   {"sha":"b718bab6","date":"2026-12-07","author":"Daniel Lowe","subject":"Keep cloud-save browser tests in step with hub startup","pr":528},
   {"sha":"d680d558","date":"2026-12-07","author":"bassdrum4","subject":"Remove dead hub CSS selectors"},
   {"sha":"c1826463","date":"2026-12-07","author":"Codebuff","subject":"Rebuild Kart Clash's arenas as SmashKarts-style floating decks"},
