@@ -72,7 +72,9 @@
     </div>
   </section>
 </main>
-<script>
+<script type="module">
+const Gamekit = await import(new URL(location.pathname.includes('/games/content/') ? 'shared/gamekit.js' : 'games/content/shared/gamekit.js', document.baseURI));
+const { storage } = Gamekit;
 /* The drawer hosts the real wavde/games puzzle pages (MIT, Copyright (c) 2026
    Tejas Wavde) from ./games/content/puzzle-box/ in a same-origin frame, so each
    keeps its own generator, solver and clock. This page only picks, counts and
@@ -103,7 +105,7 @@ const GLYPHS = {
   calcudoku: '<rect x="2.6" y="2.6" width="10.8" height="10.8"/><path d="M2.6 7.4h10.8M7.4 2.6v10.8"/>'
 };
 const SVG = 'http://www.w3.org/2000/svg';
-const KEY = 'bored.puzzle-box.solved';
+const solvedStore = storage('puzzle-box.');
 const $ = selector => document.querySelector(selector);
 const picker = $('#picker');
 const wheel = $('#wheel');
@@ -115,14 +117,10 @@ const pane = $('#pane');
 
 // Solved counts survive a reload; the board ranks the total.
 function readSolved() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return saved && typeof saved === 'object' ? saved : {};
-  } catch { return {}; }
+  const saved = solvedStore.getJSON('solved', {});
+  return saved && typeof saved === 'object' ? saved : {};
 }
-function writeSolved(map) {
-  try { localStorage.setItem(KEY, JSON.stringify(map)); } catch {}
-}
+function writeSolved(map) { solvedStore.setJSON('solved', map); }
 let everSolved = readSolved();
 let sitting = 0;
 let active = null;
