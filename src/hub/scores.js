@@ -2,7 +2,7 @@
 // shared board. Games never talk to the backend themselves: this module owns the
 // score specs, the rules they are posted under, and the ranking maths.
 
-import { readStored, writeStored, writeRaw, readNumber } from './store.js';
+import { readStored, writeStored, readRaw, writeRaw, readNumber } from './store.js';
 import {
   backendReady, request, getSession, freshSession, scoreRules, rulesLoaded, loadRules, ensureProfile
 } from './backend.js';
@@ -648,8 +648,7 @@ export function queueTrackboundCareer(records, campaignSize) {
   if (!backendReady() || !user || !Array.isArray(records)) return;
   // The hub's player storage must match this account before local campaign
   // records can be attributed to it on the public leaderboard.
-  try { if (localStorage.getItem('bored.player.active') !== 'user:' + user) return; }
-  catch { return; }
+  if (readRaw('bored.player.active') !== 'user:' + user) return;
   const clean = records.filter(record => record && /^[a-z0-9-]{2,30}$/.test(record.track) &&
     Number.isInteger(record.ms) && record.ms > 0 && record.ms <= 1200000 &&
     typeof record.layout === 'string' && record.layout.length > 0 && record.layout.length <= 400);
@@ -738,7 +737,7 @@ async function performScoreSync() {
   const session = getSession();
   if (!session || session.user.id !== owner) return false;
   try {
-    const scope = typeof localStorage !== 'undefined' && localStorage.getItem('bored.player.active');
+    const scope = readRaw('bored.player.active');
     if (scope && scope !== 'user:' + owner) return false;
   } catch { return false; }
   // Posting a game the backend has no rule for trips scores_game_fkey, so wait

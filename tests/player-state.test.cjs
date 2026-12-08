@@ -362,6 +362,8 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
     hasIdentity: () => true,
     readStored: (key, fallback) => JSON.parse(localStorage.getItem(key) || 'null') ?? fallback,
     writeStored: (key, value) => { localStorage.setItem(key, JSON.stringify(value)); return true; },
+    readRaw: (key, fallback = null) => localStorage.getItem(key) ?? fallback,
+    writeRaw: (key, value) => { localStorage.setItem(key, value); return true; },
     encodeSave: async text => 'plain:' + text,
     decodeSave: async text => text.slice(6),
     isSyncableKey: key => key.startsWith('bored.') && key !== 'bored.synced.storage',

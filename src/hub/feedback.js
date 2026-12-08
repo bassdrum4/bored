@@ -2,6 +2,7 @@
 // Guests can submit notes; their new notes are remembered only on this browser.
 
 import { request, ANON_TOKEN, getSession, getHandle, freshSession } from './backend.js';
+import { readStored, writeStored } from './store.js';
 
 const TABLE = '/rest/v1/feedback_entries';
 
@@ -55,14 +56,15 @@ export async function sendFeedback({ message, email, game } = {}) {
     }
   });
   if (!writer.userId) {
-    try { localStorage.setItem(GUEST_NOTES, JSON.stringify([{ body: text, game: game || null, created_at: new Date().toISOString() }, ...guestFeedback()].slice(0,100))); } catch {}
+    writeStored(GUEST_NOTES, [{ body: text, game: game || null, created_at: new Date().toISOString() }, ...guestFeedback()].slice(0,100));
   }
   return result;
 }
 
 const GUEST_NOTES = 'bored.feedback.guest-notes';
 function guestFeedback() {
-  try { const rows = JSON.parse(localStorage.getItem(GUEST_NOTES) || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; }
+  const rows = readStored(GUEST_NOTES, []);
+  return Array.isArray(rows) ? rows : [];
 }
 // "Noted" is the terminal state for a bare star rating: read, nothing to build.
 export const FEEDBACK_STATES = { under_consideration: 'Under consideration', planned: 'Planned', in_development: 'In development', released: 'Released', declined: 'Declined', noted: 'Noted, no action' };

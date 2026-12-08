@@ -2,6 +2,7 @@ import './dialogs.js';
 import {showTravelingBadgeWarning} from './record-toast.js';
 import {request,freshSession,hasIdentity,getSession} from './backend.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
+import {readRaw,writeRaw} from './store.js';
 
 const badgeSelector='[data-badge-id="traveling-badge"]';
 const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;};
@@ -96,7 +97,7 @@ export function initTravelingBadge(onPassed=async()=>{}){
       const sameAccount=lastAccount===account;const changed=sameAccount&&knownExpiry!==expiry;knownExpiry=expiry;lastAccount=account;lastCheck=Date.now();
       if(changed)await onPassed();
       const ms=Date.parse(expiry)-Date.now(),key='traveling-badge-warning:'+account+':'+expiry;
-      if(ms>0&&ms<=86400000&&!warned.has(key)){warned.add(key);let already=false;try{already=localStorage.getItem(key)==='1';localStorage.setItem(key,'1');}catch{}if(!already)showTravelingBadgeWarning(expiry);}
+      if(ms>0&&ms<=86400000&&!warned.has(key)){warned.add(key);const already=readRaw(key)==='1';writeRaw(key,'1');if(!already)showTravelingBadgeWarning(expiry);}
     }catch{}finally{checking=false;}
   }
   function show(){if(submitting||dialog.open)return;dialog.showModal();void load();}

@@ -112,6 +112,7 @@ function scoreHarness(rows, slug, localScore) {
   const deps = {
     readStored: (key, fallback) => local.get(key) ?? fallback,
     writeStored: (key, value) => { local.set(key, value); return true; },
+    readRaw: (key, fallback = null) => local.get(key) ?? fallback,
     writeRaw: (key, value) => { local.set(key, value); return true; },
     readNumber: key => Number(local.get(key) || 0),
     backendReady: () => true, request, getSession: () => user,
@@ -143,8 +144,11 @@ test('lowest completion time wins even when two writes race', async () => {
 
 function feedbackHarness({ session = null, fresh = session, handle = '' } = {}) {
   const sent = [];
+  const stored = new Map();
   const deps = {
     request: async (path, options) => { sent.push({ path, options }); return null; },
+    readStored: (key, fallback) => stored.has(key) ? JSON.parse(stored.get(key)) : fallback,
+    writeStored: (key, value) => { stored.set(key, JSON.stringify(value)); return true; },
     ANON_TOKEN: 'publishable-key',
     getSession: () => session,
     getHandle: () => handle,
@@ -242,6 +246,7 @@ function receiptHarness(initial, rules, respond) {
   const deps = {
     readStored: (k, fallback) => local.get(k) ?? fallback,
     writeStored: (k, v) => { local.set(k, structuredClone(v)); return true; },
+    readRaw: (k, fallback = null) => local.get(k) ?? fallback,
     writeRaw: (k, v) => { local.set(k, v); return true; },
     readNumber: k => Number(local.get(k) || 0),
     backendReady: () => true, getSession: () => user,

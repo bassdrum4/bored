@@ -10,7 +10,7 @@
 // this device changed and has not sent yet, so it is never overwritten; a key
 // this device left alone takes the other device's newer copy.
 import { request, getSession, freshSession, hasIdentity } from './backend.js';
-import { readStored, writeStored } from './store.js';
+import { readStored, writeStored, readRaw, writeRaw } from './store.js';
 import { encodeSave, decodeSave } from './saves-bridge.js';
 import { isSyncableKey, syncableSnapshot } from './player-storage.js';
 
@@ -49,13 +49,6 @@ function readMeta() {
   return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
 }
 
-function localGet(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-
-function localSet(key, value) {
-  try { localStorage.setItem(key, value); return true; } catch { return false; }
-}
 
 function stamp(iso, fallback) {
   const at = Date.parse(iso);
@@ -83,7 +76,7 @@ export async function pullStorage() {
   const wanted = [];
   for (const row of rows) {
     if (!row || !isSyncableKey(row.key) || typeof row.key !== 'string') continue;
-    const local = localGet(row.key);
+    const local = readRaw(row.key);
     const known = meta[row.key];
     const at = stamp(row.updated_at, 0);
     // Play that has not gone out yet belongs to this browser, whatever the
@@ -109,13 +102,13 @@ export async function pullStorage() {
     try { value = await unpack(packed); } catch { continue; }
     if (typeof value !== 'string' || !value || value.length > MAX_TEXT) continue;
     if (generation !== mine) return false;
-    const local = localGet(row.key);
+    const local = readRaw(row.key);
     if (local === value) {
       meta[row.key] = { h: fingerprint(value), at: row.at };
       continue;
     }
     if (local !== null && !(row.at > (meta[row.key]?.at || 0))) continue;
-    if (!localSet(row.key, value)) continue;
+    if (!writeRaw(row.key, value)) continue;
     meta[row.key] = { h: fingerprint(value), at: row.at };
     changed = true;
   }

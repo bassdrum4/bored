@@ -1,5 +1,6 @@
 import { ORDER, META } from '../games/catalog.js';
 import { DISCOVERY, PREVIEWS } from '../games/discovery.js';
+import { element, openDialog } from './dom.js';
 
 // Six short questions, no account or network call. Answers only live in this dialog.
 export const FINDER_QUESTIONS = [
@@ -149,12 +150,7 @@ export function createGameFinder({ openGame, track = () => {} }) {
   let step = 0;
   let excluded = [];
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
+  const el = element;
   function button(label, className, action) {
     const node = el('button', className, label);
     node.type = 'button';
@@ -235,8 +231,7 @@ export function createGameFinder({ openGame, track = () => {} }) {
   opener.addEventListener('click', () => {
     step = 0; answers = []; excluded = [];
     drawQuestion();
-    if (dialog.showModal) dialog.showModal();
-    else dialog.setAttribute('open', '');
+    openDialog(dialog);
     body.querySelector('.finder-option')?.focus();
   });
   $('game-finder-close').addEventListener('click', () => dialog.close());

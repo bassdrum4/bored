@@ -1,5 +1,6 @@
 import { backendReady, getSession } from './backend.js';
 import { sendFeedback, feedbackErrorMessage, getOwnFeedback, FEEDBACK_STATES } from './feedback.js';
+import { node, openDialog, closeDialog } from './dom.js';
 export function createFeedbackUI({ onSent = () => {} } = {}) {
 const $ = selector => document.querySelector(selector);
 /* ── Feedback ─────────────────────────────────────────────────────────────── */
@@ -17,17 +18,12 @@ function openFeedbackDialog(game = null) {
     : generalBlurb;
   $('#feedback-status').textContent = '';
   $('#feedback-email').value = getSession()?.user?.email || '';
-  if (!dialog.open) {
-    if (dialog.showModal) dialog.showModal();
-    else dialog.setAttribute('open', '');
-  }
+  openDialog(dialog);
   setTimeout(() => $('#feedback-text').focus(), 40);
 }
 
 function closeFeedbackDialog() {
-  const dialog = $('#feedback-dialog');
-  if (dialog.close) dialog.close();
-  else dialog.removeAttribute('open');
+  closeDialog($('#feedback-dialog'));
   feedbackGame = null;
 }
 
@@ -58,11 +54,6 @@ async function submitFeedback(event) {
 }
 
 let pageEpoch = 0, pageBusy = false;
-function node(tag, text, className) {
-  const n = document.createElement(tag); n.textContent = text;
-  if (className) n.className = className;
-  return n;
-}
 function feedbackCard(row) {
   const card = node('article', '', 'feedback-card');
   const head = node('div', '', 'feedback-card-head');

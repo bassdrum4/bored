@@ -16,6 +16,8 @@ import { DAILY_REWARD, DAILY_ALL, WEEKLY_REWARD, WEEKLY_ALL } from './td.js';
 import { DEX, DEX_TYPES } from './gacha-dex.js';
 import { pixelScale } from './buddy-picture.js';
 import { spLookFor } from './sp-looks.js';
+import { element } from './dom.js';
+import { readRaw, readStored, writeRaw } from './store.js';
 
 const SPRITES = './games/content/pokedoku/sprites/';
 const GENS = [[1, 151], [152, 251], [252, 386], [387, 493], [494, 649], [650, 721], [722, 809], [810, 905], [906, 1025]];
@@ -69,12 +71,7 @@ export function questRows(p) {
 }
 export const QUEST_TABS = Object.freeze([['daily', 'Daily'], ['weekly', 'Weekly'], ['starter', 'Starter'], ['trophies', 'Trophies']]);
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
-  return node;
-}
+const el = element;
 function button(className, text, onClick, label) {
   const b = el('button', className, text);
   b.type = 'button';
@@ -139,14 +136,14 @@ export function createCollection(ui) {
     const r = cs.rates;
     if (!r?.soon || v.dustNote === r.switchDay) return null;
     try {
-      if (localStorage.getItem(dustNoticeKey) === r.switchDay || JSON.parse(localStorage.getItem('bored.poke-gacha.ui') || '{}').dustNote === r.switchDay) return null;
+      if (readRaw(dustNoticeKey) === r.switchDay || readStored('bored.poke-gacha.ui', {})?.dustNote === r.switchDay) return null;
     } catch {}
     const box = el('section', 'pc-col-msg'); box.id = 'pc-dust-notice'; box.setAttribute('role', 'status');
     box.append(el('h3', '', 'Dust rates are changing on ' + dustDay(r.switchDay)),
       el('p', '', 'Dust spare copies now to get the old rate. Existing dust and owned Pokémon stay unchanged.'),
       el('p', '', 'Per tier (Common / Rare / Epic / Legendary): dust per pull ' + r.now.pullDust.join(' / ') + ' → ' + r.next.pullDust.join(' / ') + '; spare copy ' + r.now.extra.join(' / ') + ' → ' + r.next.extra.join(' / ') + '; buy price ' + r.now.price.join(' / ') + ' → ' + r.next.price.join(' / ') + '.'),
       el('p', '', fmt(cs.extras) + ' spare copies currently worth ' + fmt(cs.extraDust) + ' dust.'));
-    const dismiss = button('pc-go', 'Got it', () => { v.dustNote = r.switchDay; try { localStorage.setItem(dustNoticeKey, r.switchDay); } catch {} ui.render(); });
+    const dismiss = button('pc-go', 'Got it', () => { v.dustNote = r.switchDay; writeRaw(dustNoticeKey, r.switchDay); ui.render(); });
     dismiss.id = 'pc-dust-dismiss'; box.append(dismiss); return box;
   }
   function machine(cs) {

@@ -2,14 +2,14 @@ import { FIREBASE_CONFIG, FIREBASE_SDK, FIREBASE_PRESENCE_ENABLED } from './pres
 import { initialPreference, presencePaths, hideAccount, rosterView } from './presence-firebase-core.js';
 import { ANON_TOKEN, backendReady, freshSession, getSession, hasIdentity } from './backend.js';
 import { addMedal } from './invites.js';
+import { readRaw, writeRaw } from './store.js';
 
 const GUEST = 'guest';
 const PREF = 'bored.presence.guest.visible';
 const TOKEN_URL = 'https://djdpttltfmwkofdrvkem.supabase.co/functions/v1/firebase-presence-token';
 const id = () => hasIdentity() ? getSession()?.user?.id || GUEST : GUEST;
 const pausedKey = owner => 'bored.presence.pending-hide.' + owner;
-function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function store(key, value) { try { localStorage.setItem(key,value); } catch {} }
+
 function liveSite() {
   return location.protocol === 'https:' && location.hostname === 'bassdrum4.github.io' &&
     /^\/bored(?:\/|$)/.test(location.pathname);
@@ -54,7 +54,7 @@ export function mountFirebasePresence() {
   details.hidden = panel.hidden = false;
   let context = null, owner = null, generation = 0, retry = 0, failures = 0;
   let teardown = Promise.resolve();
-  let suspended = false, chatOpen = false, guestEnabled = stored(PREF) !== 'off';
+  let suspended = false, chatOpen = false, guestEnabled = readRaw(PREF) !== 'off';
   const current = c => !suspended && c === context && c.owner === id();
   function chatRoster(c,names=[]) {
     if (c?.owner !== GUEST) window.dispatchEvent(new CustomEvent('bored:chat-roster', {
@@ -203,8 +203,8 @@ export function mountFirebasePresence() {
       if(ticket){
         c.pref=sdk.ref(c.db,'presence/preferences/'+c.uid);
         // The prior Supabase preference is imported once; RTDB is now authoritative.
-        if(stored(pausedKey(identity))==='1'){
-          await sdk.update(sdk.ref(c.db),hideAccount(c.uid));store(pausedKey(identity),'0');
+        if(readRaw(pausedKey(identity))==='1'){
+          await sdk.update(sdk.ref(c.db),hideAccount(c.uid));writeRaw(pausedKey(identity),'0');
         }
         const migrated=await sdk.runTransaction(c.pref,existing=>initialPreference(existing,ticket.visible),{applyLocally:false});
         if(!current(c))return;
@@ -233,12 +233,12 @@ export function mountFirebasePresence() {
   }
   setting.addEventListener('change',async()=>{
     const desired=setting.checked;
-    if(owner===GUEST){guestEnabled=desired;store(PREF,desired?'on':'off');void restart();return;}
+    if(owner===GUEST){guestEnabled=desired;writeRaw(PREF,desired?'on':'off');void restart();return;}
     const c=context;
     if(!c||!current(c)||!c.prefReady||c.saving)return;
     c.saving=true;note.textContent='Saving…';
-    if(!desired){store(pausedKey(c.owner),'1');c.visible=false;activate(c);}
-    else store(pausedKey(c.owner),'0');
+    if(!desired){writeRaw(pausedKey(c.owner),'1');c.visible=false;activate(c);}
+    else writeRaw(pausedKey(c.owner),'0');
     paint(c);
     let timer;
     try {
@@ -247,7 +247,7 @@ export function mountFirebasePresence() {
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Presence update timed out')),10000);})
       ]);
       if(!current(c))return;
-      store(pausedKey(c.owner),'0');c.visible=desired;c.saving=false;
+      writeRaw(pausedKey(c.owner),'0');c.visible=desired;c.saving=false;
       note.textContent=desired?'Online status is on.':'Online status is off.';activate(c);
     }catch{
       if(!current(c))return;
@@ -263,7 +263,7 @@ export function mountFirebasePresence() {
   window.addEventListener('bored:identity',()=>{if(id()!==owner){failures=0;void restart();}});
   window.addEventListener('storage',e=>{
     if(owner===GUEST&&(e.key===PREF||e.key===null)){
-      const next=stored(PREF)!=='off';if(next!==guestEnabled){guestEnabled=next;void restart();}
+      const next=readRaw(PREF)!=='off';if(next!==guestEnabled){guestEnabled=next;void restart();}
     }
   });
   window.addEventListener('online',()=>{if(!context){failures=0;void restart();}});

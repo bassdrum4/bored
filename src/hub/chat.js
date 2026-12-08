@@ -6,6 +6,7 @@ import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
 import {chatClosed,chatHoursChangeIn,CHAT_HOURS} from './chat-hours.js';
+import {readRaw,writeRaw} from './store.js';
 const origin=(()=>{try{const u=new URL(PRESENCE_ORIGIN);return u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:'';}catch{return '';}})();
 const $=id=>document.getElementById(id);
 const button=$('bored-chat-toggle'),panel=$('bored-chat'),close=$('bored-chat-close'),list=$('bored-chat-list'),form=$('bored-chat-form'),input=$('bored-chat-input'),send=$('bored-chat-send'),status=$('bored-chat-status'),wire=$('bored-chat-wire'),replyBar=$('bored-chat-reply'),adminBar=$('bored-chat-admin');
@@ -47,25 +48,25 @@ function mount(){
     else resume();
   }
   function receiveReport(marker){if(typeof marker!=='string')return;latestReport=marker;paintMention(latestMention!==seenMention);if(opened&&admin)renderAdmin();}
-  function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;try{localStorage.setItem('bored.chat.report.seen.'+mentionAccount,seenReport);}catch{}paintMention(latestMention!==seenMention);}
+  function clearReport(marker){if(!mentionAccount||!marker)return;seenReport=marker;writeRaw('bored.chat.report.seen.'+mentionAccount,seenReport);paintMention(latestMention!==seenMention);}
   const chatSeenKey=()=> 'bored.chat.messages.seen.'+(chatAccount||'guest');
   function markChatRead(items=chatMarkers){
     const next=chatReadThrough(items,chatSeen);
-    if(next!==chatSeen){chatSeen=next;try{localStorage.setItem(chatSeenKey(),String(chatSeen));}catch{}}
+    if(next!==chatSeen){chatSeen=next;writeRaw(chatSeenKey(),chatSeen);}
     paintMention(latestMention!==seenMention);
   }
   function syncMentionAccount(){
     const id=hasIdentity()?getSession()?.user?.id:null;
-    if(id!==chatAccount){chatAccount=id;chatMarkers=[];chatSeen=0;try{chatSeen=Number(localStorage.getItem(chatSeenKey()))||0;}catch{}}
+    if(id!==chatAccount){chatAccount=id;chatMarkers=[];chatSeen=0;chatSeen=Number(readRaw(chatSeenKey()))||0;}
     if(id===mentionAccount)return;
     mentionAccount=id;latestMention='';seenMention='';latestReport='';seenReport='';ownAuthor='';
-    try{if(id){seenMention=localStorage.getItem('bored.chat.mention.seen.'+id)||'';seenReport=localStorage.getItem('bored.chat.report.seen.'+id)||'';}}catch{}
+    if(id){seenMention=readRaw('bored.chat.mention.seen.'+id)||'';seenReport=readRaw('bored.chat.report.seen.'+id)||'';}
     paintMention(false);
   }
   function clearMention(){
     if(!mentionAccount||!latestMention)return;
     seenMention=latestMention;
-    try{localStorage.setItem('bored.chat.mention.seen.'+mentionAccount,seenMention);}catch{}
+    writeRaw('bored.chat.mention.seen.'+mentionAccount,seenMention);
     paintMention(false);
   }
   window.addEventListener('bored:chat-messages',e=>{
