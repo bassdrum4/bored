@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Time Test</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#f5f2ea;color:#191713}body{min-height:100dvh;display:grid;place-items:center;font-family:system-ui,sans-serif;text-align:center;padding:20px;overflow:hidden}main{width:min(100%,540px);position:relative;z-index:1}h1{font:600 clamp(24px,5vw,34px) Georgia,serif;margin:0 0 12px}p{margin:0;line-height:1.5}#time{font:600 clamp(29px,8vw,64px)/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;margin:34px 0 8px;white-space:nowrap}#status{min-height:3em;color:#625c50;font-size:14px}button{display:block;width:100%;padding:16px;margin:18px auto 0;background:#191713;color:#fffdf7;border:1px solid #191713;border-radius:4px;font:600 17px system-ui;cursor:pointer;touch-action:manipulation;user-select:none}button:focus-visible{outline:3px solid #a36c17;outline-offset:4px}#best{font:13px ui-monospace,monospace;margin-top:18px;color:#625c50;min-height:1.5em}#party{pointer-events:none;position:fixed;inset:0;overflow:hidden;z-index:2}#party i{position:absolute;left:var(--x);top:-20px;width:10px;height:17px;background:var(--c);animation:fall var(--duration) var(--delay) linear both}@keyframes fall{to{transform:translate(var(--drift),110vh) rotate(var(--spin))}}body.perfect{background:#f9df84}body.perfect #time{color:#865500}body.perfect #status{color:#191713;font-weight:800;font-size:clamp(17px,4vw,25px)}body.perfect h1{font-size:clamp(30px,7vw,52px)}@media(prefers-reduced-motion:reduce){#party i{animation:none;display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1 id="heading">Time Test</h1>
+<p>Click again in exactly five seconds.</p>
+<div id="time">5.0000000</div>
+<p id="status" role="status" aria-live="polite">No timer. Good luck.</p>
+<button id="action" type="button">Start</button>
+<p id="best"></p>
+</main>
+<div id="party" aria-hidden="true"></div>
+<script>
+const target=50000000, maxTicks=100000001;
+const action=document.getElementById('action'), time=document.getElementById('time'), status=document.getElementById('status'), heading=document.getElementById('heading'), bestText=document.getElementById('best'), party=document.getElementById('party');
+let start=null, best=null, audio=null, partyTimer=null;
+const seconds=ticks=>(ticks/10000000).toFixed(7);
+function clock(event){
+  const now=performance.now();
+  return Number.isFinite(event.timeStamp)&&event.timeStamp>=0&&event.timeStamp<=now ? event.timeStamp : now;
+}
+function clearParty(){
+  clearTimeout(partyTimer);party.replaceChildren();document.body.classList.remove('perfect');heading.textContent='Time Test';
+}
+function fanfare(){
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
+    audio=audio||new Audio();if(audio.state==='suspended')audio.resume().catch(()=>{});
+    const notes=[523.25,659.25,783.99,1046.5,783.99,1046.5,1318.51];
+    const t=audio.currentTime;
+    notes.forEach((hz,i)=>{const osc=audio.createOscillator(), gain=audio.createGain(), at=t+i*.13;osc.type='triangle';osc.frequency.value=hz;gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.07,at+.02);gain.gain.exponentialRampToValueAtTime(.001,at+.35);osc.connect(gain);gain.connect(audio.destination);osc.start(at);osc.stop(at+.36);});
+  }catch{}
+}
+function celebrate(){
+  document.body.classList.add('perfect');heading.textContent='YOU ACTUALLY DID IT!';
+  status.textContent='EXACTLY FIVE SECONDS. WHAT?!';
+  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const colors=['#ac3029','#e1aa24','#175b49','#315794','#191713'];
+    for(let i=0;i<160;i++){const p=document.createElement('i');p.style.setProperty('--x',Math.random()*100+'%');p.style.setProperty('--c',colors[i%colors.length]);p.style.setProperty('--duration',(2+Math.random()*3)+'s');p.style.setProperty('--delay',Math.random()*1.6+'s');p.style.setProperty('--drift',(Math.random()*240-120)+'px');p.style.setProperty('--spin',(Math.random()*1440-720)+'deg');party.append(p);}
+    partyTimer=setTimeout(()=>party.replaceChildren(),7000);
+  }
+  fanfare();
+}
+function cancel(){
+  if(start===null)return;
+  start=null;time.textContent='5.0000000';status.textContent='Try again without leaving the game.';action.textContent='Start';
+}
+action.addEventListener('click',event=>{
+  if(!event.isTrusted)return;
+  const now=clock(event);
+  if(start===null){
+    clearParty();start=now;time.textContent='—.———————';status.textContent='Click when five seconds have passed.';action.textContent='Stop';return;
+  }
+  const ticks=Math.max(0,Math.round((now-start)*10000));start=null;
+  const error=Math.abs(ticks-target);
+  time.textContent=seconds(ticks);action.textContent='Try again';
+  if(error>=maxTicks){status.textContent='A little too late. Try again?';return;}
+  const result=error+1;best=best===null?result:Math.min(best,result);
+  bestText.textContent='Best error: '+seconds(best-1)+' s';
+  if(error===0)celebrate();
+  else status.textContent=seconds(error)+' s '+(ticks<target?'early':'late');
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+window.addEventListener('blur',cancel);
+// The board uses positive integer scores; 1 encodes zero error. Seven decimals
+// are the display resolution, not a claim about the hardware clock.
+window.__boredSnapshot=()=>({slug:'time-test',errorTicks:best??0,finished:best!==null});
+</script>
+</body>
+</html>

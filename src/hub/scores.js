@@ -130,6 +130,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("time-test", "Time Test", "error ticks", { metric: "errorTicks", when: snapshot => snapshot.finished === true, lower: true, format: n => ((n - 1) / 10000000).toFixed(7) + ' s off' }),
   highScore("pinboard-agency", "The Pinboard Agency", "seconds", { metric: "seconds", when: snapshot => snapshot.finished === true, lower: true }),
   // Tiles taken, not share held: a won run always ends at the same share, so
   // the land you actually captured is what separates two good games.

@@ -1,0 +1,25 @@
+const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm'), path=require('node:path');
+const script=fs.readFileSync(path.join(__dirname,'../src/games/content/time-test.html'),'utf8').split('<script>')[1].split('</script>')[0];
+function game(){
+  const classes=new Set(), nodes=new Map(), listeners={}; let now=0;
+  function element(){return {textContent:'',children:[],style:{setProperty(){}},addEventListener(k,f){this[k]=f},replaceChildren(){this.children=[]},append(x){this.children.push(x)}}}
+  const doc={hidden:false,getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},createElement:element,body:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}},addEventListener(k,f){listeners[k]=f}};
+  const window={matchMedia:()=>({matches:false}),addEventListener(k,f){listeners[k]=f}};
+  vm.runInNewContext(script,{window,document:doc,performance:{now:()=>now},setTimeout:()=>1,clearTimeout(){}});
+  const click=(t, trusted=true)=>{now=t;nodes.get('action').click({timeStamp:t,isTrusted:trusted})};
+  return {click,classes,nodes,listeners,doc,snapshot:()=>window.__boredSnapshot()};
+}
+test('blind timer, early and late errors, lower best, and perfect celebration',()=>{
+  const g=game(); assert.equal(g.snapshot().finished,false);
+  g.click(100);assert.equal(g.nodes.get('time').textContent,'—.———————');
+  g.click(4900);assert.equal(g.nodes.get('time').textContent,'4.8000000');assert.equal(g.snapshot().errorTicks,2000001);
+  assert.match(g.nodes.get('status').textContent,/early/);
+  g.click(6000);g.click(11050);assert.match(g.nodes.get('status').textContent,/late/);assert.equal(g.snapshot().errorTicks,500001);
+  g.click(12000);g.click(17000);assert.equal(g.snapshot().errorTicks,1);assert.equal(g.nodes.get('time').textContent,'5.0000000');assert.ok(g.classes.has('perfect'));assert.equal(g.nodes.get('party').children.length,160);
+  g.click(18000);assert.equal(g.classes.has('perfect'),false);assert.equal(g.snapshot().errorTicks,1);
+});
+test('untrusted input and leaving an attempt do not score',()=>{
+  const g=game();g.click(0,false);assert.equal(g.snapshot().finished,false);
+  g.click(100);g.listeners.blur();g.click(5100);assert.equal(g.snapshot().finished,false);
+  g.doc.hidden=true;g.listeners.visibilitychange();assert.equal(g.nodes.get('action').textContent,'Start');
+});

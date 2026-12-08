@@ -332,6 +332,11 @@
     "better": "high",
     "max_value": 500
   },
+  "time-test": {
+    "label": "Timing error",
+    "better": "low",
+    "max_value": 100000001
+  },
   "trackbound": {
     "label": "Career points",
     "better": "high",

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 const groups = {
+  'time-test': ['tests/time-test.test.cjs'],
   'civ-lite': ['tests/ashcrown-browser.test.cjs','tests/game-saves.test.cjs','tests/together-live.test.cjs','tests/room-codes.test.cjs','tests/live-browser.test.cjs'],
   'pokedoku': ['tests/pokedoku.test.cjs'],
   'poke-idle': ['tests/poke-idle.test.cjs','tests/game-saves.test.cjs'],
