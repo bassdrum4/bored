@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1478,
+  "count": 1479,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b081ee75","date":"2026-12-08","author":"Daniel Lowe","subject":"Restore Game Zero storage helpers inside the game frame","pr":529},
   {"sha":"2c409deb","date":"2026-12-08","author":"bassdrum4","subject":"Move match chat to moderated Firestore rooms"},
   {"sha":"07f98b29","date":"2026-12-08","author":"bassdrum4","subject":"Add guest-only announcement audience"},
   {"sha":"9511584c","date":"2026-12-08","author":"Daniel Lowe","subject":"Refresh expiring account tokens before REST calls"},
