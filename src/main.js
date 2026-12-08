@@ -46,7 +46,7 @@ import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer } from './hub/together-player.js';
-import { toggleMatchChat, closeMatchChat } from './hub/match-chat.js';
+import { watchMatchChat, toggleMatchChat, closeMatchChat } from './hub/match-chat.js';
 import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
@@ -398,6 +398,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   const toggleChat = () => { closeMenu(); if (multiplayer?.matchChat) void toggleMatchChat(...multiplayer.matchChat); };
   matchChatButton.onclick = toggleChat;
   matchChatOpen.onclick = toggleChat;
+  // The chat stays connected while the game is open, so a message the opponent
+  // sends turns the button red even before the panel is opened.
+  if (multiplayer?.matchChat) void watchMatchChat(...multiplayer.matchChat);
   if (previousTogether && previousTogether !== multiplayer) previousTogether.dispose();
   closeSaves();
   closeTracks();
@@ -648,7 +651,8 @@ function closeGame({ force = false } = {}) {
   activeTogether = null;
   closeMatchChat();
   $('#match-chat-toggle').hidden = true;
-  $('#match-chat-open').hidden = true;
+  const chatOpen = $('#match-chat-open');
+  chatOpen.hidden = true; chatOpen.classList.remove('has-unread');
   if (together) together.dispose();
   // A save the game asked for as it closed is already on its way; this only stops the bridge hearing more.
   closeSaves();
