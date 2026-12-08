@@ -193,7 +193,7 @@ export function createAnnouncementAdmin() {
           item.append(responseSummary(post, answers.get(post.id) || [], names));
         }
         const description = post.audience === 'selected' ? 'To ' + (names[post.recipient_id] || 'deleted account')
-          : post.audience === 'registered' ? 'Registered accounts' : 'Everyone';
+          : post.audience === 'registered' ? 'Registered accounts' : post.audience === 'guests' ? 'Guests only' : 'Everyone';
         const active = !post.active ? 'Unpublished'
           : post.expires_at && Date.parse(post.expires_at) < Date.now() ? 'Expired' : 'Published';
         const details = el('p', kindLabel(post) + ' · ' + description + ' · ' + active + ' · ' + (counts.get(post.id) || 0) + ' account reads');
@@ -237,6 +237,7 @@ export function createAnnouncementAdmin() {
     const targets = audience === 'selected'
       ? [...$('announcement-recipients').selectedOptions].map(o => o.value) : [null];
     if (!targets.length) return status('Choose at least one recipient.');
+    if (audience === 'guests' && kind === 'question') return status('Guests can vote in polls, but written questions need an account.');
     if (title.length < 3 || title.length > 100 || !body || body.length > 1000) return status('Check the title and message length.');
     if (kind === 'poll' && pollOptions().some(option => option.toLowerCase() === WRITE_IN.toLowerCase())) return status('Use the Other checkbox for write-in responses.');
     if (kind === 'poll' && pollError(options)) return status(pollError(options));
@@ -260,7 +261,7 @@ export function createAnnouncementAdmin() {
       showKind();
       await reload();
       status('Published ' + (kind === 'poll' ? 'poll' : kind === 'question' ? 'question' : 'announcement') +
-        ' to ' + (audience === 'selected' ? targets.length + ' account(s).' : audience === 'everyone' ? 'everyone.' : 'registered accounts.'));
+        ' to ' + (audience === 'selected' ? targets.length + ' account(s).' : audience === 'everyone' ? 'everyone.' : audience === 'guests' ? 'guests only.' : 'registered accounts.'));
     } catch (error) {
       status('Could not publish: ' + error.message);
     } finally { button.disabled = false; }

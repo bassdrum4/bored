@@ -49,7 +49,8 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     writeStored(guestVoteKey, saved);
   }
   let entries = [], accountReads = new Set(), generation = 0, refreshedAt = 0;
-  let personalLoadedFor = null, publicFlight = null;
+  let personalLoadedFor = null;
+  const publicFlights = new Map();
   const publicKey = "bored.announcements.public.v1";
   const PUBLIC_TTL = 300000;
   function visibleNow(item) {
@@ -61,19 +62,21 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
       + "&active=eq.true&published_at=lte." + now + "&or=(expires_at.is.null,expires_at.gt." + now + ")"
       + filter + "&order=created_at.desc&limit=100";
   }
-  async function publicMessages() {
-    const cached = readStored(publicKey, null);
+  async function publicMessages(who) {
+    const key = who ? publicKey : publicKey + ".guests";
+    const allowed = item => item.audience === "everyone" || (!who && item.audience === "guests");
+    const cached = readStored(key, null);
     if (cached && Array.isArray(cached.items) && Date.now() - cached.at >= 0 && Date.now() - cached.at < PUBLIC_TTL)
-      return cached.items.filter(item => item.audience === "everyone" && visibleNow(item));
-    if (publicFlight) return publicFlight;
+      return cached.items.filter(item => allowed(item) && visibleNow(item));
+    if (publicFlights.has(key)) return publicFlights.get(key);
     const job = (async () => {
-      const rows = await request(announcementPath("&audience=eq.everyone"), { token: ANON_TOKEN });
-      const items = (Array.isArray(rows) ? rows : []).filter(item => item.audience === "everyone" && visibleNow(item));
-      writeStored(publicKey, { at: Date.now(), items });
+      const rows = await request(announcementPath(who ? "&audience=eq.everyone" : "&audience=in.(everyone,guests)"), { token: ANON_TOKEN });
+      const items = (Array.isArray(rows) ? rows : []).filter(item => allowed(item) && visibleNow(item));
+      writeStored(key, { at: Date.now(), items });
       return items;
     })();
-    publicFlight = job;
-    try { return await job; } finally { if (publicFlight === job) publicFlight = null; }
+    publicFlights.set(key, job);
+    try { return await job; } finally { if (publicFlights.get(key) === job) publicFlights.delete(key); }
   }
   const seenBannerImpressions = new Set();
   // announcement id -> { choice } or { answer }. One row per account, so this
@@ -251,7 +254,7 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     const now = Date.now();
     const visible = entries.filter(e => e.active && Date.parse(e.published_at) <= now &&
       (!e.expires_at || Date.parse(e.expires_at) > now) &&
-      (e.audience === 'everyone' || (identity && (e.audience === 'registered' || e.recipient_id === identity))));
+      (e.audience === 'everyone' || (!identity && e.audience === 'guests') || (identity && (e.audience === 'registered' || e.recipient_id === identity))));
     const unread = visible.filter(e => !read(e));
     const count = $('announcement-count');
     count.hidden = !unread.length;
@@ -364,8 +367,8 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
       // longer travel with every load.
       const loadPersonal = Boolean(who && personalLoadedFor !== who);
       const [messages, privateMessages, receipts, answers] = await Promise.all([
-        publicMessages(),
-        who ? request(announcementPath('&audience=neq.everyone')).then(rows =>
+        publicMessages(who),
+        who ? request(announcementPath('&audience=in.(registered,selected)')).then(rows =>
           (Array.isArray(rows) ? rows : []).filter(item => visibleNow(item) && (item.audience === 'registered' || item.recipient_id === who))) : Promise.resolve([]),
         loadPersonal ? request('/rest/v1/announcement_reads?select=announcement_id&user_id=eq.' + encodeURIComponent(who) + '&limit=1000') : Promise.resolve([]),
         loadPersonal ? request('/rest/v1/announcement_responses?select=announcement_id,choice,answer&user_id=eq.' + encodeURIComponent(who) + '&limit=200') : Promise.resolve([])

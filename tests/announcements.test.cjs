@@ -125,6 +125,10 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
     published_at: new Date(Date.now() - 5000).toISOString(),
     created_at: new Date().toISOString(), expires_at: null
   }, {
+    id: 'guest-only', title: 'Guests only', body: 'Not for members.', kind: 'message',
+    audience: 'guests', active: true, published_at: new Date(Date.now() - 5000).toISOString(),
+    created_at: new Date(Date.now() + 1000).toISOString(), expires_at: null
+  }, {
     id: 'question-1', title: 'What next?', body: 'Tell us.', kind: 'question', options: null,
     audience: 'everyone', recipient_id: null, priority: 'normal', link_url: null, active: true,
     published_at: new Date(Date.now() - 6000).toISOString(),
@@ -168,10 +172,12 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   }, userId);
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#announcement-banner:not([hidden])', { timeout: 10000 });
+  assert.notEqual(await page.$eval('#announcement-banner h3', n => n.textContent), 'Guests only');
   // The fixed announcement can cover the toggle for pointer users.
   await page.focus('#announcement-toggle');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#announcement-dialog[open]');
+  assert.equal(await page.$eval('#announcement-list', n => n.textContent.includes('Guests only')), false);
 
   await page.$eval('#announcement-list .announcement-option', button => button.click());
   await page.waitForFunction(() => document.getElementById('announcement-status').textContent === 'Vote recorded.');
@@ -208,7 +214,7 @@ test('a guest votes in a poll without signing in, once per browser', async t => 
   page.on('pageerror', err => errors.push(err.message));
   const posts = [{
     id: 'poll-guest', title: 'Which mode?', body: 'Pick one.', kind: 'poll',
-    options: ['More of this', 'Fewer games'], audience: 'everyone', recipient_id: null,
+    options: ['More of this', 'Fewer games'], audience: 'guests', recipient_id: null,
     priority: 'normal', link_url: null, active: true,
     published_at: new Date(Date.now() - 5000).toISOString(),
     created_at: new Date().toISOString(), expires_at: null
@@ -322,6 +328,7 @@ test('admin poll composer previews, validates, publishes and resets choices', as
     createAnnouncementAdmin().init();
   });
   await page.select('#announcement-kind', 'poll');
+  await page.select('#announcement-audience', 'guests');
   await page.type('#announcement-title', 'How should Bored be funded?');
   await page.evaluate(() => {
     const data = new DataTransfer();
@@ -342,7 +349,7 @@ test('admin poll composer previews, validates, publishes and resets choices', as
   assert.deepEqual(published.options, ['Sponsors','Ads','Both','Other (write-in)']);
   assert.equal(await page.$eval('#announcement-write-in', n => n.checked), false);
   assert.equal(published.body, 'Choose one answer.');
-  assert.equal(published.audience, 'everyone');
+  assert.equal(published.audience, 'guests');
   assert.equal(await page.$$eval('#announcement-options input', nodes => nodes.length), 2);
   assert.deepEqual(errors, []);
 });
