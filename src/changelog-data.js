@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1466,
+  "count": 1467,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"dd9cd1da","date":"2026-12-08","author":"Codebuff","subject":"Light match chat with an unread corner control placed per game"},
   {"sha":"3911e136","date":"2026-12-08","author":"Codebuff","subject":"Move match chat from Together cards into the game"},
   {"sha":"69238ebd","date":"2026-12-08","author":"bassdrum4","subject":"Enforce shared moderation for match chat without public chat hours"},
   {"sha":"b718bab6","date":"2026-12-07","author":"Daniel Lowe","subject":"Keep cloud-save browser tests in step with hub startup","pr":528},
