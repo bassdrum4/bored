@@ -223,6 +223,14 @@
   .t-stats { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 18px; font-size: 13px }
   .t-stats dt { color: var(--dim) } .t-stats dd { font-variant-numeric: tabular-nums }
   .t-party { display: flex; gap: 2px; flex-wrap: wrap }
+  .wn { font-size: 12px; padding: 0 2px 6px; margin-bottom: 6px; border-bottom: 1px solid var(--rule) }
+  .wn[hidden] { display: none }
+  .wn h3 { font: 700 11px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 0 0 2px }
+  .wn button { display: grid; grid-template-columns: 8ch minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; padding: 3px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer }
+  .wn button:hover b, .wn button:focus-visible b { text-decoration: underline }
+  .wn button span { color: var(--dim) }
+  .wn button b { font-weight: 400 }
+  .t-card-next { margin-top: 10px; font-size: 13px }
   .t-party img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated }
   .t-how { list-style: none; display: grid; gap: 6px; font-size: 13px; max-width: 64ch }
   .t-how li { padding-left: 14px; text-indent: -14px } .t-how li::before { content: "- "; color: var(--dim) }
@@ -507,6 +515,7 @@
         <div class="small muted" id="dps"></div>
       </div>
       <div class="map">
+        <div id="wn" class="wn" aria-label="What's next"></div>
         <div class="row" id="regions"></div>
         <div class="locs" id="locs"></div>
       </div>
@@ -2270,6 +2279,7 @@ function renderTop() {
 }
 function renderLocs() {
   if (viewR === HUNT_R && storyYear() !== 2) viewR = 0;
+  $("#wn").innerHTML = nextHtml(); $("#wn").hidden = !$("#wn").innerHTML;
   $("#regions").innerHTML = REGIONS.map((R, r) => `<button class="lbl${r === viewR ? " on" : ""}" data-r="${r}" type="button"${regionOpen(r) ? "" : " disabled"}>${R.name}</button>`).join("")
     + (allChamps() ? `<button class="lbl${viewR === TRAIN_R ? " on" : ""}" data-r="${TRAIN_R}" type="button">Training</button>` : "")
     + (storyYear() === 2 ? `<button class="lbl${viewR === HUNT_R ? " on" : ""}" data-r="${HUNT_R}" type="button">The Hunt</button>` : "");
@@ -2389,12 +2399,18 @@ const ghosts = () => (S.tmpl || []).filter(n => !S.box[n] || isFrozen(n)).slice(
 // A saved team's member that's still frozen (Year 3) shows as a faded slot with its region.
 const ghostTile = n => n && isFrozen(n) ? `<div class="mon empty ghost" title="${esc(mon(n).name)}: frozen in ${frozenIn(n)}" aria-label="${esc(mon(n).name)}, frozen in ${frozenIn(n)}"><span class="pic"><img class="spr" src="${sprite(n)}" alt="" loading="lazy"></span><span class="nm">${esc(mon(n).name)}</span><span>❄ Frozen in ${frozenIn(n)}</span></div>` : n ? `<div class="mon empty ghost" title="${esc(mon(n).name)}: not in your Box yet" aria-label="${esc(mon(n).name)}, not in your Box yet"><span class="pic"><img class="spr" src="${sprite(n)}" alt="" loading="lazy"></span><span class="nm">${esc(mon(n).name)}</span><span>not caught</span></div>` : '<div class="mon empty" aria-hidden="true"></div>';
 // Puts a saved team in the party (the members you own, with its Mega and Gigantamax): false if you own none of it.
-function fillTeam(t) {
-  const party = t.party.filter(n => S.box[n] && !isFrozen(n)).slice(0, 6); if (!party.length) return false;
+const teamMembers = t => t.party.filter(n => S.box[n] && !isFrozen(n)).slice(0, 6);
+const teamForms = (t, party) => ({
+  mega: t.mega && party.includes(t.mega.n) && S.key && S.stones[t.mega.f] ? { ...t.mega } : null,
+  gmax: t.gmax && party.includes(t.gmax) && S.band && S.gfactor[t.gmax] ? t.gmax : 0
+});
+function fillTeam(t, exactForms = false) {
+  const party = teamMembers(t); if (!party.length) return false;
   for (const n of S.party) if (!party.includes(n)) dropForm(n);
   S.party = party; S.tmpl = t.party.slice(0, 6);
-  if (t.mega && party.includes(t.mega.n) && S.key && S.stones[t.mega.f]) S.mega = { ...t.mega };
-  if (t.gmax && party.includes(t.gmax) && S.band && S.gfactor[t.gmax]) S.gmax = t.gmax;
+  const forms = teamForms(t, party);
+  if (exactForms || forms.mega) S.mega = forms.mega;
+  if (exactForms || forms.gmax) S.gmax = forms.gmax;
   return true;
 }
 function loadTeam(i) {
@@ -2474,7 +2490,7 @@ function showSuggest(loc) {
   const tiles = s.team.map(c => `<div class="sg-mon"><span class="pic"><img class="spr" src="${spriteOf(c.m, showsShiny(c.n))}" alt=""></span><span>${esc(c.m.name)}</span><span class="muted">Lv ${Math.min(level(c.n), atLoc(loc, areaCap))}${c.mega ? " · MEGA" : c.gmax ? " · GMAX" : ""}</span></div>`).join("");
   const same = s.team.length === S.party.length && s.team.every(c => S.party.includes(c.n)) && s.team.every(c => c.mega ? S.mega && S.mega.f === c.mega : !(S.mega && S.mega.n === c.n)) && s.team.every(c => c.gmax ? S.gmax === c.n : S.gmax !== c.n);
   $("#suggest").innerHTML = dlgHtml({ who: "Suggest a team", face: "Prof Penguin",
-    text: s.team.length ? `<p>For ${esc(name)}: ${s.team.length < 6 ? `your Box has ${s.team.length} that can go. ` : ""}idling, this team uses <b>${useText(s.use)}</b>. Your party now: ${useText(s.now)}${s.nowBreaks ? " (and it breaks the League rules)" : ""}.</p><p class="small muted">Types against ${esc(s.F.queue.map(f => f.name).join(", "))}, levels held to this place's cap, power and Def as the fight counts them${s.league ? ", within the League rules" : ""}.${same ? " It's the party you have." : ""}</p>` : "<p>Nobody in your Box can go to this one yet.</p>",
+    text: s.team.length ? `<p>For ${esc(name)}: ${s.team.length < 6 ? `your Box has ${s.team.length} that can go. ` : ""}idling, this team uses <b>${useText(s.use)}</b>. Your party now: ${useText(s.now)}${s.nowBreaks ? " (and it breaks the League rules)" : ""}.</p><p class="small muted">Types against ${esc(s.F.kind === "dungeon" ? s.F.queue[s.F.queue.length - 1].types.join("/") : s.F.queue.map(f => f.name).join(", "))}, levels held to this place's cap, power and Def as the fight counts them${s.league ? ", within the League rules" : ""}.${same ? " It's the party you have." : ""}</p>` : "<p>Nobody in your Box can go to this one yet.</p>",
     extra: s.team.length ? `<div class="sg-team">${tiles}</div>` : "",
     row: `<button class="skip" type="button" data-sug="close">Close</button>${s.team.length && !same ? '<button class="lbl" type="button" data-sug="use">Use this team</button>' : ""}` });
   overlay("#suggest", true); refitSprites();
@@ -2509,16 +2525,21 @@ function planPhases(key) {
   return c.type === "penguin" ? PENGUIN_NAMES : STORY_PHASES[c.type].map(p => ADMIN_TEAMS[p][0]);
 }
 const planOf = key => (S.phasePlan || {})[key] || [];
-const planTeam = name => name ? (S.teams || []).find(t => t.name === name) || null : null;
+const planTeam = name => name ? (S.teams || []).find(t => t.name.toLowerCase() === name.toLowerCase()) || null : null;
 // Story's phased fights are set for teams within the League rules while they're in force (Years 1 and 2).
 const planLeague = key => key !== "final" && isStory() && !!leagueMax() && !testOff("league");
-const planBreaks = (key, t) => planLeague(key) && t ? leagueBreaks(t.party.filter(n => S.box[n] && !isFrozen(n))) : "";
+function planBreaks(key, t) {
+  if (!planLeague(key) || !t) return "";
+  const party = teamMembers(t), { mega, gmax } = S;
+  try { Object.assign(S, teamForms(t, party)); return leagueBreaks(party); }
+  finally { Object.assign(S, { mega, gmax }); }
+}
 const canPlan = it => !!planKey(it) && unlocked(it) && !(it.kind === "chapter" && chDone(it.x));
 // Loads phase i's team, if it has one: what to tell the player, or "".
 function planLoad(key, i) {
   const name = planOf(key)[i]; if (!name) return "";
   const t = planTeam(name); if (!t) return `${name} isn't a saved team anymore, so your party stays.`;
-  if (!fillTeam(t)) return `None of ${t.name} is in your Box, so your party stays.`;
+  if (!fillTeam(t, true)) return `None of ${t.name} is in your Box, so your party stays.`;
   save(); renderParty(); return `${t.name} is in for phase ${i + 1}.`;
 }
 let planFor = null;
@@ -2526,7 +2547,7 @@ function showPlan(loc) {
   const key = planKey(loc); if (!key) return; planFor = loc; hideTip();
   const T = S.teams || [], plan = planOf(key), name = key === "final" ? "Prof Penguin's Lab" : CHAPTER[key].name;
   const rows = planPhases(key).map((nm, i) => { const t = planTeam(plan[i]), bad = plan[i] && !t ? `${plan[i]} isn't a saved team anymore.` : planBreaks(key, t);
-    return `<label class="ph-row"><span>Phase ${i + 1}: ${esc(nm)}</span><select data-ph="${i}" aria-label="Team for phase ${i + 1}"><option value="">${i ? "keep my party" : "my party as it is"}</option>${T.map(x => `<option${x.name === plan[i] ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${bad ? `<span class="warn">${esc(bad)}</span>` : ""}</label>`; }).join("");
+    return `<label class="ph-row"><span>Phase ${i + 1}: ${esc(nm)}</span><select data-ph="${i}" aria-label="Team for phase ${i + 1}"><option value="">${i ? "keep my party" : "my party as it is"}</option>${T.map(x => `<option${x === t ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${bad ? `<span class="warn">${esc(bad)}</span>` : ""}</label>`; }).join("");
   $("#phases").innerHTML = dlgHtml({ who: "Phase teams", face: "Prof Penguin",
     text: `<p>${esc(name)} breaks for a new team between phases. Pick a saved team for each: the first goes in when the fight starts, the next when its break starts. You can still change your party in the break.</p>${T.length ? "" : '<p class="small muted">You have no saved teams yet. Save some in Party &amp; Box.</p>'}${planLeague(key) ? '<p class="small muted">This fight is set for teams within the League rules.</p>' : ""}`,
     extra: `<div class="ph-list">${rows}</div>`,
@@ -2561,6 +2582,74 @@ $("#phases").onclick = e => {
   if (go === "start") planStart(loc, false);
   else if (go === "anyway") planStart(loc, true);
 };
+// ── What's next: up to three goals, on the title screen's save card and at the top of the battle list. The next gym or
+// Champion (with how much of its clock your party uses idling), the closest side quest (in Story, the next chapter),
+// and the achievement closest to done. Tapping one goes there.
+// Your party's share of a fight's clock, as Suggest a team works it out. Cached: it builds the whole fight.
+let useCache = { key: "", val: null };
+function partyUse(loc) {
+  const key = JSON.stringify([loc, S.party, S.mega, S.gmax, levelCap(), S.party.map(n => [level(n), fighter(n).id ?? fighter(n).num]), storyYear(), proteinBoost()]);
+  if (useCache.key === key) return useCache.val;
+  let val = null;
+  try { val = atLoc(loc, () => { const F = makeFight(S.loc, S.loc.r); if (!F || !F.queue || !F.queue.length || F.phases) return null;
+    const foes = planFoes(F), now = S.party.filter(n => S.box[n] && !isFrozen(n)).map(n => ({ n, m: fighter(n) })).map(c => ({ ...c, h: foes.map(({ f }) => planHit(c, f, F.ally)), bulk: planBulk(c) }));
+    return now.length ? { use: planUse(F, foes, now), secs: F.time } : null; }); } catch { val = null; }
+  useCache = { key, val }; return val;
+}
+const capFirst = t => t.charAt(0).toUpperCase() + t.slice(1);
+// The next boss on the way: the first gym without its badge, in region order, then that region's Champion.
+function nextBoss() {
+  if (storyYear() === 3) return null;
+  for (let r = 0; r < REGIONS.length; r++) {
+    if (!regionOpen(r)) break;
+    for (let k = 0; k < 4; k++) if (!badge(r, k)) return { kind: "gym", r, k };
+    if (!S.champs[r]) return { kind: "champ", r, k: 0 };
+  }
+  if (!isStory() && finalOpen() && !S.pbeat && !(S.beat && !S.prestige)) return { kind: "final", r: FINAL_R, k: 0 };
+  return null;
+}
+function nextGoals() {
+  if (!S || S.pick) return [];
+  const out = [], row = loc => ({ tab: "battle", r: loc.r, find: `[data-loc='${JSON.stringify(loc)}']` });
+  const boss = nextBoss();
+  if (boss) {
+    const name = locName(boss);
+    if (boss.kind === "final") out.push({ what: "Boss", text: `${name}: two phases, no ticket`, ...row(boss) });
+    else if (!unlocked(boss)) { const left = KILLS_FOR_GYM - kills(boss.r, boss.k); out.push({ what: "Boss", text: boss.kind === "gym" ? `${name}: win ${left} more on ${locName({ kind: "route", r: boss.r, k: boss.k })} to open it` : `${name}: after all 4 badges`, ...row({ kind: "route", r: boss.r, k: boss.k }) }); }
+    else { const u = S.party.length ? partyUse(boss) : null; out.push({ what: "Boss", text: u ? `${name}: ${Math.round(u.secs)}s, your party uses ${useText(u.use)}` : name, ...row(boss) }); }
+  }
+  if (isStory()) {
+    const n = storyNext();
+    if (n.c) out.push({ what: "Story", text: n.text.replace(/^Next: /, ""), tab: "battle", r: n.c.hunt ? HUNT_R : n.c.r, find: `[data-loc*='"x":"${n.c.id}"']` });
+  } else {
+    const left = QUESTS.filter(Q => !S.won[Q.id]), open = left.filter(questOpen).sort((a, b) => questRank(a.id) - questRank(b.id));
+    const near = left.filter(Q => questReady(Q) && !questOpen(Q)).sort((a, b) => questMissing(a).length - questMissing(b).length || questRank(a.id) - questRank(b.id));
+    const Q = open[0] || near[0];
+    const u = Q && questOpen(Q) && S.party.length ? partyUse({ kind: "quest", r: Q.r, k: 0, q: Q.id }) : null;
+    if (Q) out.push({ what: "Quest", text: `${capFirst(theQ(Q))} (${REGIONS[Q.r].name}): ${u ? `${Q.boss}, ${Math.round(u.secs)}s, your party uses ${useText(u.use)}` : questNote(Q)}`, tab: "battle", r: Q.r, find: `[data-loc*='"q":"${Q.id}"']` });
+  }
+  // The achievement closest to done (by share), not a hidden or secret one, and not one at 0.
+  const a = achCounted().filter(a => !S.ach[a.id] && a.type !== "hidden" && a.need > 1).map(a => [a, Math.min(a.have(), a.need)]).filter(([a, h]) => h > 0 && h < a.need)
+    .sort((x, y) => y[1] / y[0].need - x[1] / x[0].need || (x[0].need - x[1]) - (y[0].need - y[1]))[0];
+  if (a) out.push({ what: "Goal", text: `${a[0].title}: ${fmt(Math.ceil(a[0].need - a[1]))} more (${a[0].desc})`, tab: "ach", find: `[data-ach="${a[0].id}"]` });
+  return out.slice(0, 3);
+}
+let nextNow = [];
+function nextHtml(cls) {
+  nextNow = nextGoals(); if (!nextNow.length) return "";
+  const act = cls ? ' data-act="next"' : "";
+  const list = nextNow.map((g, i) => `<button type="button"${act} data-i="${i}" data-wn="${i}"><span>${g.what}</span><b>${esc(g.text)}</b></button>`).join("");
+  return cls ? `<div class="${cls}"><h3>What's next</h3>${list}</div>` : `<h3>What's next</h3>${list}`;
+}
+// Goes to a goal: its region's list on the Battle tab with its row focused, or its achievement.
+function goNext(i) {
+  const g = nextNow[i]; if (!g) return;
+  if (screen !== "game") enter(g.tab); else openTab(g.tab);
+  if (g.tab === "battle") { viewR = g.r; renderLocs(); }
+  const el = document.querySelector(g.tab === "battle" ? "#locs " + g.find : "#achlist " + g.find);
+  if (el) { el.scrollIntoView({ block: "center" }); if (el.focus) el.focus({ preventScroll: true }); }
+}
+$("#wn").onclick = e => { const b = e.target.closest("[data-wn]"); if (b) goNext(+b.dataset.wn); };
 const PARTY_HINT = "Drag to rearrange your party, drag a Box Pokémon onto a slot to swap it in, or drag one down to the Box. On a phone, hold it first. Tap any Pokémon for its details; EVOLVE means it can evolve now.";
 function renderParty() {
   // Rebuilding the tiles mid-drag would pull the one in your hand out from under you: catch up when it's dropped.
@@ -2653,6 +2742,7 @@ function renderDetail() {
 // open its page in the wiki.
 let dexShiny = false, dexMiss = false;
 const dexCell = (n, src, have, label) => `<button type="button" data-wpk="${n}" title="${esc(label)}" aria-label="${esc(label)}"><img src="${src}" alt="" class="${have ? "" : "no"}" loading="lazy"></button>`;
+const keyStoneHint = () => S.key ? "Key Stone" : isStory() ? "no Key Stone yet (keep playing the story)" : "no Key Stone yet (beat Steven)";
 function renderDex() {
   $("#dexregions").innerHTML = REGIONS.map((R, r) => `<button class="lbl${r === dexR ? " on" : ""}" data-dr="${r}" type="button">${R.name}</button>`).join("") +
     [["forms", "Forms"], ["megas", "Mega Stones"], ["gmax", "G-Max"]].map(([k, t]) => `<button class="lbl${dexR === k ? " on" : ""}" data-dr="${k}" type="button">${t}</button>`).join("");
@@ -2664,7 +2754,7 @@ function renderDex() {
   const shinyOf = n => !!(S.box[n] && S.box[n].shiny);
   if (dexR === "megas" || dexR === "gmax") {
     const kind = dexR === "megas" ? "mega" : "gmax", all = FORMS.filter(f => f.kind === kind), got = all.filter(stoneHave).length;
-    $("#dexsum").innerHTML = kind === "mega" ? `Mega Stones <b>${got}/${all.length}</b> · ${S.key ? "Key Stone" : "no Key Stone yet (beat Steven)"} · Shop: ${stoneLeft().length} still possible for your Box` :
+    $("#dexsum").innerHTML = kind === "mega" ? `Mega Stones <b>${got}/${all.length}</b> · ${keyStoneHint()} · Shop: ${stoneLeft().length} still possible for your Box` :
       `G-Max <b>${got}/${all.length}</b> · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · Shop: ${soupLeft().length} still possible for your Box`;
     $("#dexgrid").innerHTML = stoneTiles(kind);
     return;
@@ -2673,7 +2763,7 @@ function renderDex() {
     // Unlocked: you hold its Mega Stone, or the species has its Gigantamax factor. Not part of the leaderboard.
     const has = f => f.kind === "mega" ? !!S.stones[f.id] : !!S.gfactor[f.num], got = FORMS.filter(has), lit = f => has(f) && (!dexShiny || shinyOf(f.num));
     $("#dexsum").innerHTML = dexShiny ? `Forms: <b>${FORMS.filter(lit).length}/${FORMS.length}</b> unlocked on a Pokémon you have shiny` :
-      `Forms: <b>${got.length}/${FORMS.length}</b> unlocked (${got.filter(f => f.kind === "mega").length} Mega, ${got.filter(f => f.kind === "gmax").length} Gigantamax) · ${S.key ? "Key Stone" : "no Key Stone yet (beat Steven)"} · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · not part of the leaderboard`;
+      `Forms: <b>${got.length}/${FORMS.length}</b> unlocked (${got.filter(f => f.kind === "mega").length} Mega, ${got.filter(f => f.kind === "gmax").length} Gigantamax) · ${keyStoneHint()} · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · not part of the leaderboard`;
     const vlit = v => hasVar(v.num, v.vid) && (!dexShiny || shinyOf(v.num));
     $("#dexsum").innerHTML += ` · regional forms <b>${VARIANTS.filter(vlit).length}/${VARIANTS.length}</b>`;
     $("#dexgrid").innerHTML = FORMS.map(f => dexCell(f.num, sprite(f.sprite, dexShiny), lit(f), f.name)).join("") + VARIANTS.map(v => dexCell(v.num, sprite(v.sprite, dexShiny), vlit(v), v.name)).join("");
@@ -2986,7 +3076,7 @@ function renderAch() {
     // A secret one isn't listed until it's earned; a hidden one is "???" until then.
     if (a.type === "secret" && !at) continue;
     const veiled = a.type === "hidden" && !at, have = Math.min(a.have(), a.need);
-    html += `<div class="ach${at ? " got" : ""}"><span><b>${veiled ? "???" : esc(a.title)}</b> · ${veiled ? "Keep playing." : esc(a.desc)}</span>` +
+    html += `<div class="ach${at ? " got" : ""}" data-ach="${a.id}"><span><b>${veiled ? "???" : esc(a.title)}</b> · ${veiled ? "Keep playing." : esc(a.desc)}</span>` +
       (at ? `<span class="when">${new Date(at).toLocaleDateString()}</span>` : `<span><span class="count" style="display:block">${fmt(Math.floor(have))} / ${fmt(a.need)}</span><span class="bar"><i style="width:${100 * have / a.need}%"></i></span></span>`) + `</div>`;
   }
   $("#achlist").innerHTML = html;
@@ -3000,6 +3090,10 @@ function renderAch() {
 // An entry with day: "YYYY-MM-DD" only arrives for players who open the game on that day (the arcade's day, Detroit
 // time, as for the daily challenge); once it has arrived it stays in that save's Mail.
 const MAIL = [
+  { id: "update-2026-12-09-next", story: true, date: "Dec 9, 2026", from: "Prof Penguin", title: "What's next",
+    body: `<ul><li>Not sure what to do? The title screen and the top of the battle list now show <b>What's next</b>.</li>
+      <li>Your next gym or Champion (and how much of its clock your party would use), the closest side quest or Story chapter, and the achievement you're closest to.</li>
+      <li>Tap one and you're there.</li></ul>` },
   { id: "update-2026-12-09-phases", story: true, date: "Dec 9, 2026", from: "Prof Penguin", title: "Phase teams",
     body: `<ul><li>Fights with a break, like my Lab and the Paldea finale, have a <b>Phase teams</b> button under their row.</li>
       <li>Pick a saved team for each phase. The first goes in when the fight starts, the next when the break starts. You can still change it in the break.</li>
@@ -3407,6 +3501,7 @@ function wikiPages() {
     { id: "evolution", group: "Stats and levels", title: "Evolution", html: `<p>By level, by item (sold for $${fmt(ITEM_PRICE)}, and only listed once something in your Box needs it) or by trade (a Linking Cord, $${fmt(CORD_PRICE)}). A Pokémon with one level evolution does it on its own; the rest wait for you in Party & Box. Evolve all, next to the Box, does every level evolution that's ready with only one way to go, again and again (a Lv 40 Charmander ends up a Charizard); choices, items and Linking Cords stay with you. The evolved form joins your Box and the old one stays.</p><p>Evolving into a species you already own merges them when it would raise your one's level: the Box keeps the higher XP.</p>` },
     { id: "gyms", group: "Bosses", title: "Gym leaders and Champions", html: `<p>A gym gives ${GYM_TIME}s and a Champion ${CHAMP_TIME}s, then the team's Attack and Speed against the other bosses of its region move that from −20% to +20% (fast, hard-hitting teams make short fights), and your party's bulk moves it again.</p><p>HP is set when the fight starts: the strongest super-effective team you could have by then (anything from earlier regions, plus what this region's open routes offer, each as evolved as the level cap allows), at the cap, carrying a modest Protein (a quarter of what you could have by now: ${bossProtein()} right now), only just wins on its own. Most players carry more Protein, so a team that isn't quite that strong can still win; a Mega or a few taps help too. Off-type and under-leveled teams lose, even tapping. Max Raids use the same rule; dungeons and side quests use it with the tier below the boss (see Tiers). Each foe's share comes from its HP, Defense and Sp. Def.</p><p>A Champion's ace comes out Mega Evolved if it can, or Gigantamax from Galar on (with doubled HP). Wins pay 15× (gyms) or 30× (Champions) a wild win. Your party, protein, evolutions and forms are locked during the fight.</p>` },
     { id: "tapping", group: "Bosses", title: "Your team wins, not your taps", html: `<p>No boss needs tapping. Every one is set for a team built for it: the right types, levels, evolutions and Protein win on their own, and the wrong team loses even tapping flat out. A tap is ${pct(TAP_SHARE)} of your party's damage per second, and half that in boss fights, so ${TAP_RATE} a second add about a third on a route and a sixth against a boss: enough to rescue a close fight, not to carry a weak team.</p>` },
+    { id: "next", group: "Basics", title: "What's next", html: `<p>The title screen's save card and the top of the battle list show up to three goals. <b>Boss</b>: the next gym or Champion on your way, with its clock and how much of it your party uses idling (or how many wins its route still needs). <b>Quest</b>: the side quest you can do now (the easiest first), or the one you're closest to opening; in Story it's the next chapter instead. <b>Goal</b>: the achievement you're closest to finishing, and how many more it needs.</p><p>Tap one to go there: its row on the battle list, or the achievement. Nothing starts until you tap the row itself. If your party can't beat the clock, try Suggest a team on that row.</p>` },
     { id: "phases", group: "Bosses", title: "Phase teams", html: `<p>Some fights stop for a break between phases so you can change your party: Prof Penguin's Lab, and Story fights in phases, like the Paldea finale. Their rows have a <b>Phase teams</b> button: pick one of your saved teams for each phase.</p><p>The first phase's team goes in when the fight starts. Each next one goes in when its break starts. You can still load another team or drag Pokémon around in the break, and whatever your party is when the break ends is what fights. "Keep my party" leaves it as it is.</p><p>Picks are saved by team name, so saving over a team keeps it picked. In Story Years 1 and 2 these fights are set for teams within the League rules: a picked team that breaks them gets a warning before the fight starts, and you can start anyway.</p>` },
     { id: "suggest", group: "Bosses", title: "Suggest a team", html: `<p>Gyms, Champions, rivals, side quests, dungeons, raids, the daily boss and Story fights have a <b>Suggest a team</b> button under their row once they're open. It picks the best six in your Box for that fight and shows how much of the clock they'd use idling, next to your party now.</p><p>It works the fight out the way the game runs it: the foes, their levels and HP, the timer, each Pokémon's power at its level held to that place's cap, its best type matchup on each foe, and the party's bulk stretching the clock. It adds one Pokémon at a time, whoever saves the most time, with one Mega and one Gigantamax at most. In Story, gyms and Champions keep to the League rules.</p><p>Nothing changes until you tap <b>Use this team</b>. Fights that stop for a new team between phases, like Prof Penguin's Lab, don't get the button.</p>` },
     { id: "dungeons", group: "Bosses", title: "Dungeons and legendaries", html: `<p>A region's dungeon opens with its second badge and takes a ticket from the Shop (any opened dungeon's ticket can be bought from anywhere). It's ${DUNGEON_SIZE} pseudo-legendary, fossil and starter-line Pokémon, as tough as the region's route Pokémon and then some, and then one of the region's legendaries, all in ${DUNGEON_TIME}s (−10% to +15% by the legendary's Attack and Speed, then your bulk).</p><p>Like a Max Raid den in Sword and Shield, the list shows the waiting legendary's types before you go in, but not which one it is. Build your team for those types: your party is locked once the run starts. The legendary stays the same until you beat it; losing or leaving the run (which still uses the ticket) doesn't roll a new one.</p><p><b>Two phases</b>: first a dungeon only sends out its Tier 4 legendaries you don't have yet, and the list shows how many you have (Legends 3/5). Once all of them are in your Box, its Tier 3s come out: the ones you don't have first, then any Tier 3 or 4 of it. Dungeon legendaries never come out Mega Evolved, and quest prizes (Type: Null, Kubfu, Meltan, Calyrex, Cosmog, Ogerpon, Terapagos...) never come from dungeons.</p><p>It's set against the tier below it (see Tiers): a Tier 4 legendary against Pokémon that aren't legendary, a Tier 3 one against Tier 4 legendaries. The 6 best Pokémon for it from there (a 4× weakness counts; one Mega, one Gigantamax), at the cap with their tier bonus and a modest Protein (a quarter of what you could have by now: ${bossProtein()} right now), only just win the run on their own. Carry more Protein and you can win with fewer perfect counters; a Mega or a few taps help too. Off-type teams lose. The Pokémon before it never take more than ${pct(FODDER_USE)} of the time. The Ultra Wormhole and Area Zero work the same way for their last one, a Tier 4.</p><p><b>Catching it</b>: beat it and you get 1 throw, plus 1 for every ${pct(BOSS_THROW_STEP)} of the clock left, up to ${BOSS_THROWS}. Each uses your ball setting and the real games' odds for a worn-down, sleeping Pokémon: (catch rate × ball × 2.5 ÷ 255)^0.75, with no extra legendary dodge. The catch rate is its tier's, not the species': ${TIER_RATE[3]} for Tier 3 (Mewtwo, Lugia, Rayquaza...), ${pct(Math.pow(TIER_RATE[3] * 2 * 2.5 / 255, .75))} a throw with an Ultra Ball, and ${TIER_RATE[4]} for Tier 4 (the birds, Mew, Ultra Beasts, Paradox Pokémon...), ${pct(Math.pow(TIER_RATE[4] * 2 * 2.5 / 255, .75))}. A Master Ball always catches. Each win where you don't catch it adds +${pct(BOSS_PITY)} a throw against it, until you do. Catch it, or have it already, and a new legendary rolls; miss, and it stays for another try.</p>` },
@@ -3542,7 +3637,8 @@ function whereFrom(n) {
     for (const Q of QUESTS) if ([Q.prize, ...(Q.gives || [])].includes(n) && !(Q.need || []).includes(n)) add(`${theQ(Q)} (${REGIONS[Q.r].name}'s list)`);
   }
   if (n === COSMOG) add("a gift the first time you catch Solgaleo or Lunala");
-  for (const x of Object.values(SPECIALS)) if (x.num === n) add(x.where || "a special edition came as a gift in Mail");
+  for (const [key, x] of Object.entries(SPECIALS)) if (x.num === n && (!story || S.box[n]?.special === key))
+    add(story && key === PROF_SP ? "a Story reward" : x.where || "a special edition came as a gift in Mail");
   const p = PARENT[n];
   if (p) add(`evolve ${mon(p.p).name} (${wikiHow([0, p.how, p.v])})`);
   return [...new Map(out.map(x => [x.text, x])).values()];
@@ -5803,7 +5899,7 @@ function saveCard() {
     ...(isStory() ? [["Story", `Year ${S.story.year}: ${YEARS[S.story.year]}, ${chaptersDone()} of ${chaptersNow().length} chapters`], ["Story dex", `${lifeDex()} ever caught`], ...(S.story.title ? [["Title", S.story.title]] : [])] : []),
     ...(!isStory() && (S.prestige || S.beat) ? [["Prestige", S.prestige ? `P${S.prestige}: XP ×${PRESTIGE_XP}, shinies ×${prestigeShiny()}` : "not yet"]] : []),
     ["Money", "$" + fmt(S.money)], ["Level cap", levelCap()], ["Last spot", locName(S.loc)], ...(isStory() ? [] : [["Leaderboard", `${boardScore()} points${S.prestige ? `, P${S.prestige}` : ""}`]])].concat([["Achievements", `${achCounted().filter(a => S.ach[a.id]).length} of ${achCounted().length}`]]).concat(S.key ? [["Forms", `${Object.keys(S.stones).length + Object.keys(S.gfactor).length} unlocked`]] : []);
-  return `<dl class="t-stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` +
+  return `<dl class="t-stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` + nextHtml("t-card-next wn") +
     `<div class="t-party">${S.party.map(n => `<img src="${spriteOf(lookOf(n), showsShiny(n))}" alt="${esc(mon(n).name)}" title="${esc(mon(n).name)}, Lv ${level(n)}">`).join("")}</div>` +
     (awayText ? `<p class="small muted">${esc(awayText)}</p>` : "") + (titleMsg ? `<p class="small good">${esc(titleMsg)}</p>` : "") +
     `<p class="small muted" id="t-sync" role="status">${esc(syncText())}</p>` +
@@ -5838,6 +5934,7 @@ document.addEventListener("keydown", e => {
 $("#t-card").onclick = e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   if (a.dataset.act === "mode") { const k = a.dataset.k; if (readSlot(k)) { newFor = k; panel = "erase"; renderTitle(); } else newGame(k); }
+  else if (a.dataset.act === "next") goNext(+a.dataset.i);
   else if (a.dataset.act === "erase") newGame(newFor || slot);
   else if (a.dataset.act === "keep") { panel = "save"; renderTitle(); }
   else if (a.dataset.act === "prestige-ask") { panel = "prestige"; renderTitle(); }

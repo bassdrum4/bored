@@ -2188,7 +2188,7 @@ test('Phase teams: a saved team per phase loads at the start and at each break, 
     $('#phases [data-phgo="anyway"]').click(); while (sceneNow) endScene();
     const s1 = S.party.join(); await clear('story'); const s2 = S.party.join(); finalGo(); await clear('story'); const s3 = S.party.join(); B = null;
     return { rows, plan, untouched, start, lab, manual, p2, warned, notYet, s1, s2, s3,
-      wiki: wikiSections().some(x => x.id === 'phases'), mail: MAIL[0].id };
+      wiki: wikiSections().some(x => x.id === 'phases'), mail: MAIL.slice(0, 3).map(m => m.id).find(id => /phases/.test(id)) };
   });
   assert.equal(r.rows, 2);
   assert.deepEqual(r.plan, ['Sparks', 'Dragons']);
@@ -2200,5 +2200,87 @@ test('Phase teams: a saved team per phase loads at the start and at each break, 
   assert.ok(r.warned && r.notYet, 'a League breaker is warned about before the fight');
   assert.deepEqual([r.s1, r.s2, r.s3], ['6,59,136,157,257,392', '150,493,384,6,9,3', '3,254,389,497,652,724']);
   assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-phases');
+  assert.deepEqual(errors, []);
+});
+
+test('What\'s next: the next boss with its clock, the closest quest or Story chapter, the nearest achievement, on the title card and the battle list; tapping goes there', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    // Early: Misty's gym isn't open yet.
+    S = fresh(); for (const n of [6, 9, 3, 25, 52, 7]) S.box[n] = { xp: 3e4, shiny: false };
+    S.party = [6, 25]; S.kills['0-0'] = 10; S.kills['0-1'] = 4; S.badges['0-0'] = 1;
+    save(); show('game'); openTab('battle');
+    const early = nextGoals().map(g => [g.what, g.text]);
+    // Kanto done: Falkner's gym is open, with the party's share of its clock.
+    for (let k = 0; k < 4; k++) { S.badges['0-' + k] = 1; S.kills['0-' + k] = 10; } S.champs[0] = 1; S.kills['1-0'] = 10; S.stats.wins = 60;
+    renderAll(); const panel = $('#wn').textContent, goals = nextGoals();
+    const ach = goals.find(g => g.what === 'Goal'), achShare = ach ? (a => a.have() / a.need)(ACH.find(a => ach.text.startsWith(a.title + ':'))) : 0, achBest = achCounted().filter(a => !S.ach[a.id] && a.type !== 'hidden' && a.need > 1 && a.have() > 0 && a.have() < a.need).map(a => a.have() / a.need);
+    document.querySelector('#wn [data-wn="0"]').click();
+    const went = { tab, viewR, loc: document.activeElement && JSON.parse(document.activeElement.dataset.loc || 'null'), fighting: !!(B && B.kind === 'gym') };
+    // Title card; a quest late in the game.
+    for (let r = 0; r < 9; r++) { for (let k = 0; k < 4; k++) { S.badges[r + '-' + k] = 1; S.kills[r + '-' + k] = 10; } S.champs[r] = 1; }
+    showTitle(); const card = $('#t-card').textContent, quest = nextGoals().findIndex(g => g.what === 'Quest');
+    const qg = nextGoals()[quest]; $(`#t-card [data-act="next"][data-i="${quest}"]`).click();
+    const titleWent = { screen, tab, focused: document.activeElement && document.activeElement.dataset.loc };
+    // Story: the next chapter.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(jumpPoints().findIndex(p => p.id === 'ch-unova-pick')); enter('battle'); while (sceneNow) endScene();
+    const story = nextGoals().find(g => g.what === 'Story'), next = storyNext();
+    return { early, panel, ach: ach && ach.text, achTop: achBest.length ? Math.max(...achBest) : 0, achShare,
+      went, card, qid: qg && qg.find, titleWent, story: story && story.text, nextText: next.text, wiki: wikiSections().some(x => x.id === 'next'), mail: MAIL[0].id };
+  });
+  assert.deepEqual(r.early[0], ['Boss', "Misty's Water gym: win 6 more on Kanto Route 2 to open it"]);
+  assert.match(r.panel, /What's next/i);
+  assert.match(r.panel, /Falkner's Flying gym: \d+s, your party uses (about \d+% of the clock|more than the whole clock)/);
+  assert.ok(r.ach && Math.abs(r.achShare - r.achTop) < 1e-9, 'the achievement closest to done');
+  assert.deepEqual([r.went.tab, r.went.viewR, r.went.loc && r.went.loc.kind, r.went.loc && r.went.loc.r, r.went.fighting], ['battle', 1, 'gym', 1, false], 'tapping focuses the row, nothing starts');
+  assert.match(r.card, /What's next/i); assert.match(r.card, /Quest/);
+  assert.equal(r.titleWent.screen, 'game'); assert.equal(r.titleWent.tab, 'battle'); assert.ok(r.titleWent.focused && r.qid.includes(JSON.parse(r.titleWent.focused).q), 'the title card goes to the quest');
+  assert.equal(r.story, r.nextText.replace(/^Next: /, ''));
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-next');
+  assert.deepEqual(errors, []);
+});
+
+test('stacked Poké Idle features keep Story hints, hidden bosses, saved forms and Hunt routes consistent', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; S.tut.off = 1;
+    S.box[6] = { xp: 1e6 }; S.party = [6];
+    S.badges['0-0'] = S.badges['0-1'] = 1; S.kills['0-0'] = 10;
+    show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    const classic = $('#dexsum').textContent;
+    const loc = { kind: 'dungeon', r: 0, k: 0 };
+    const hidden = denFoe(0);
+    showSuggest(loc);
+    const preview = $('#suggest').textContent;
+    overlay('#suggest', false);
+    const gym = { kind: 'gym', r: 0, k: 0 };
+    const before = partyUse(gym)?.use; S.protein++; const after = partyUse(gym)?.use;
+    S.mode = 'story'; S.story = freshStory(); S.key = 0;
+    renderDex();
+    const storyHint = $('#dexsum').textContent, where = wikiWhere(395);
+    const f = megasOf(150)[0]; S.box[150] = { xp: 1e6 }; S.key = 1; S.stones[f.id] = 1;
+    const savedMega = { n: 150, f: f.id };
+    S.teams = [{ name: 'Fire', party: [150], mega: savedMega, gmax: 0 }];
+    S.phasePlan = { 'paldea-finale': ['fire'] };
+    S.mega = null;
+    const warned = planBreaks('paldea-finale', planTeam('fire')), unchanged = S.mega === null;
+    planLoad('paldea-finale', 0);
+    const restored = S.mega?.f;
+    useSlot(TEST_STORY_KEY, testStoryAccount());
+    storyJump(jumpPoints().findIndex(p => p.id === 'ch-y2-kitakami-1'));
+    enter('battle'); while (sceneNow) endScene();
+    for (const c of chaptersNow()) { if (c.id === 'y2-kitakami-1') break; S.story.ch[c.id] = 1; }
+    const goal = storyNext().c;
+    const jump = nextGoals().find(g => g.what === 'Story');
+    return { classic, storyHint, where, preview, bossName: hidden.name, bossTypes: hidden.types.join('/'),
+      before, after, warned, unchanged, restored, form: f.id, hunt: goal?.hunt, target: jump?.r, huntTab: HUNT_R };
+  });
+  assert.match(r.classic, /beat Steven/);
+  assert.match(r.storyHint, /keep playing the story/);
+  assert.doesNotMatch(r.where, /final showdown|Prof Penguin's Mega Empoleon/);
+  assert.ok(r.preview.includes(r.bossTypes)); assert.ok(!r.preview.includes(r.bossName));
+  assert.ok(r.after < r.before);
+  assert.ok(r.warned); assert.equal(r.unchanged, true); assert.equal(r.restored, r.form);
+  assert.equal(r.hunt, true); assert.equal(r.target, r.huntTab);
   assert.deepEqual(errors, []);
 });
