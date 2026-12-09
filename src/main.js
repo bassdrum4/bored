@@ -1463,7 +1463,7 @@ const togetherUI = createTogetherUI({ openAuthDialog, playMatch(match, owner, ca
   const player = createTogetherPlayer({ match, owner, frame: gameFrame, ...callbacks, close: closeGame, notify: showHint,
     onUpdate: updateMatchChat });
   if (match.status === 'active' && match.revealed_at != null) player.matchChat = {
-    id: match.id, owner, game: match.game, kind: 'turn'
+    id: match.id, owner, game: match.game, kind: 'turn', yourTurn: match.turn_user === owner
   };
   openGame(match.game, null, document.querySelector('#together-nav'), player);
 }, playLive(game, owner, callbacks) {

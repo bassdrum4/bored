@@ -35,11 +35,9 @@ async function connect(c){
     await authorize(c);if(!valid(c))return;
     c.db=c.sdk.initializeFirestore(c.app,{experimentalForceLongPolling:true});
     const ref=c.sdk.doc(c.db,'matchChats',c.kind+'_'+c.id.toLowerCase());
-    c.off=c.sdk.onSnapshot(ref,snap=>{
+    c.off=c.sdk.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
       if(!valid(c))return;
-      c.messages=messagesOf(snap.data()?.messages);
-      if(c.panel)markRead(c);
-      render(c);paintButton(c);
+      receiveMessages(c,snap);
     },e=>fail(c,e));
   }catch(e){fail(c,e);}finally{c.connecting=false;}
 }
@@ -77,6 +75,17 @@ function paintButton(c){
   b.classList.toggle('has-unread',news);
   b.setAttribute('aria-expanded',c?.panel?'true':'false');
   b.setAttribute('aria-label',news?'Match chat, new message':'Match chat');
+}
+// Decide once on the first server snapshot; cached empty data is not evidence
+// that the opponent has not sent anything. Later messages only light the button.
+function receiveMessages(c,snap){
+  c.messages=messagesOf(snap.data()?.messages);
+  if(!snap.metadata.fromCache&&c.initialReadPending){
+    c.initialReadPending=false;
+    if(c.autoOpen&&hasNews(c))showPanel(c,{focus:false});
+  }
+  if(c.panel)markRead(c);
+  render(c);paintButton(c);
 }
 function markRead(c){
   const at=latestAt(c.messages);
@@ -118,8 +127,9 @@ function hidePanel(c){
   const b=button();
   if(b&&!b.hidden)b.focus();
 }
-function showPanel(c){
-  if(c.panel){c.panel.input.focus();return;}
+function showPanel(c,{focus=true}={}){
+  if(c.panel){if(focus)c.panel.input.focus();return;}
+  c.autoOpen=false;
   const panel=element('aside');panel.id='match-chat';panel.setAttribute('aria-label','Match chat');
   panel.dataset.spot=SPOTS[c.game]||'top-right';
   const top=element('header');top.append(element('strong','Match chat'));
@@ -145,7 +155,7 @@ function showPanel(c){
   (view&&!view.hidden?view:document.body).append(panel);
   markRead(c);
   render(c);paintButton(c);
-  input.focus();
+  if(focus)input.focus();
   void connect(c);
 }
 export function armMatchChat(chat){
@@ -153,11 +163,12 @@ export function armMatchChat(chat){
   if(session)closeMatchChat();
   const c=session={id:chat.id,owner:chat.owner,game:chat.game,kind:chat.kind||'turn',
     messages:[],draft:readStored(draftKey(chat.id),''),
-    read:readStored(readKey(chat.id),'')||'',panel:null,ready:false,abort:new AbortController()};
+    read:readStored(readKey(chat.id),'')||'',panel:null,ready:false,
+    autoOpen:chat.kind==='turn'&&chat.yourTurn===true,initialReadPending:true,abort:new AbortController()};
   const b=button();
   if(b)b.dataset.spot=SPOTS[c.game]||'top-right';
-  if(c.panel){markRead(c);render(c);}
   paintButton(c);
+  void connect(c);
   return c;
 }
 export function updateMatchChat(match){

@@ -171,3 +171,17 @@ test('four cannonballs land in an advancing line, with longer charge pushing the
   for(const ds of [short,long])assert.ok(ds.every((d,i)=>!i||d-ds[i-1]>2),String(ds));
   assert.ok(long.every((d,i)=>d>short[i]*2));
 });
+
+test('snowball package launches three spreading projectiles in a single activation',()=>{
+  assert.equal(wr("(()=>{shots.length=0;const k=armed('snow');fire(k);return shots.length===3&&!k.w&&k.ammo===0&&shots[0].vx<shots[1].vx&&shots[1].vx<shots[2].vx&&COMBAT.snow.freeze===3&&COMBAT.snow.damage*3===21})()"),true);
+});
+test('weapon packages and drop weights retain all eleven original weapons without a sentry',()=>{
+  assert.equal(wr("(()=>{const pool=weaponPool('all'),count=w=>pool.filter(x=>x===w).length;return Object.keys(WEAP).length===11&&new Set(pool).size===11&&pool.every(w=>WEAP[w])&&count('star')<count('fake')&&count('gun')<count('bullet')&&weaponPool('gun').every(w=>w==='gun')&&!weaponPool('nogun').includes('gun')&&weaponPool('explosive').every(w=>['rocket','cannon','nuke','lob','mine','fake'].includes(w))})()"),true);
+});
+test('researched damage values distinguish direct hits from splash and minor fake-box damage',()=>{
+  assert.equal(wr("COMBAT.bullet===7&&COMBAT.rocket.direct===50&&COMBAT.rocket.splash===25&&COMBAT.nuke.direct===100&&COMBAT.nuke.splash===50&&COMBAT.mine.direct===100&&COMBAT.mine.splash===40&&COMBAT.fake.direct===100&&COMBAT.fake.splash===5&&LOBBERS.cannon.splash===45&&LOBBERS.lob.splash===80"),true);
+  const ctx=vm.createContext({karts:[],allKarts:[{x:100,z:100}],me:0,shake:0,rings:[],burst(){},beep(){},mesh:()=>({}),ball:()=>({}),T:{MeshBasicMaterial:class{}},ground:()=>0,blockedRay:()=>false,sameTeam:(a,b)=>a.team===b.team,hurt:(k,d)=>{if(!k.star)k.hp=Math.max(0,k.hp-d)}});
+  vm.runInContext(slice('const VOLLEY=','const LOBBERS=')+slice('function boom(','function powers('),ctx);
+  const result=vm.runInContext("(()=>{const own={team:0},kart=(x,extra={})=>({x,z:0,y:0,hp:100,team:1,vx:0,vz:0,sh:0,star:0,...extra});const a=kart(0),b=kart(2.25),c=kart(1,{star:1}),d=kart(1,{team:0});karts=[a,b,c,d];const w=COMBAT.rocket;boom(0,0,w.radius,w.splash,own,0,a,w.direct,1);const first=[a.hp,b.hp,c.hp,d.hp];boom(0,0,w.radius,w.splash,own,0,a,w.direct,1);return [...first,a.hp]})()",ctx);
+  assert.deepEqual(Array.from(result),[50,87.5,100,100,0]);
+});

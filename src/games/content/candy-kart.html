@@ -457,6 +457,7 @@ const arrow=tex(128,128,g=>{g.fillStyle='#ff8a1f';g.fillRect(0,0,128,128);g.stro
 const boosts=Array.from({length:6},()=>({x:0,z:0,y:0,g:(()=>{const g2=new T.Group();g2.position.y=.07;scene.add(g2);mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({map:arrow}),0,0,0,g2).rotation.x=-PI/2;return g2})()}));
 
 const qTex=tex(128,128,g=>{g.fillStyle='#ffb300';g.fillRect(0,0,128,128);g.strokeStyle='#7a4a12';g.lineWidth=12;g.strokeRect(6,6,116,116);g.fillStyle='#fff';g.font='bold 86px sans-serif';g.textAlign='center';g.fillText('?',64,95)});
+const fakeBoxTex=tex(128,128,g=>{g.fillStyle='#ffb300';g.fillRect(0,0,128,128);g.strokeStyle='#7a4a12';g.lineWidth=12;g.strokeRect(6,6,116,116);g.fillStyle='#fff';g.font='bold 86px sans-serif';g.textAlign='center';g.fillText('?',64,95);g.fillStyle='#a32525';g.beginPath();g.arc(103,25,17,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(103,23,9,0,Math.PI*2);g.fill();g.fillRect(98,28,10,6);g.fillStyle='#a32525';g.fillRect(99,22,3,3);g.fillRect(105,22,3,3)});
 const crates=Array.from({length:24},()=>({x:0,z:0,y:0,t:0,m:mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),0,1.5,0)}));
 
 function ground(x,z,y=0){let h=CITADEL.dungeon;for(const f of deckHeights(x,z))if(f<=y+.75&&f>h)h=f;return h}
@@ -655,6 +656,11 @@ const clear=(a,b)=>!blockedRay(a.x,(a.y??0)+1.2,a.z,b.x,(b.y??ground(b.x,b.z))+1
 const near=(k,range)=>karts.filter(o=>o!==k&&o.hp>0&&!sameTeam(k,o)&&Math.abs(o.y-k.y)<2.5&&Math.hypot(o.x-k.x,o.z-k.z)<range).sort((a,b)=>Math.hypot(a.x-k.x,a.z-k.z)-Math.hypot(b.x-k.x,b.z-k.z))[0];
 // Bullets and rockets leave the barrel in a horizontal row of three.
 const VOLLEY=[-1.3,0,1.3];
+// Community-observed Smash Karts balance, normalized to 100 HP.
+// Drop weights, radii, and cadence without published exact values are local tuning.
+const COMBAT={bullet:7,rocket:{direct:50,splash:25,radius:4.5},nuke:{direct:100,splash:50,radius:10},snow:{damage:7,freeze:3},mine:{direct:100,splash:40,radius:3},fake:{direct:100,splash:5,radius:3}};
+const PICKUP_WEIGHTS={gun:6,bullet:8,rocket:8,cannon:8,mine:4,nuke:4,lob:4,snow:4,spike:2,star:1,fake:2};
+function weaponPool(preset){return Object.entries(PICKUP_WEIGHTS).filter(([w])=>preset==='all'||preset==='nogun'&&w!=='gun'||preset==='gun'&&w==='gun'||preset==='explosive'&&['rocket','cannon','nuke','lob','mine','fake'].includes(w)).flatMap(([w,n])=>Array(n).fill(w))}
 function shoot(k,type,a,o){const fx=Math.sin(a),fz=Math.cos(a),off=o.off||0;o.m.position.set(k.x+fx*2.4+Math.cos(a)*off,k.y+(o.y||1.1),k.z+fz*2.4-Math.sin(a)*off);k.flashT=.08;if(!o.m.parent)scene.add(o.m);
  shots.push(Object.assign({type,own:k,vx:fx*o.s,vz:fz*o.s,vy:0,g:0},o))}
 // Independently tuned lobber trajectories; cannon range is about twice grenade range.
@@ -670,9 +676,9 @@ function fire(k,continuing=false){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star
  else if(w==='rocket'){for(const off of VOLLEY){const a=k.a+off*.035,m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,a,0);shoot(k,w,a,{m,s:46,t:3,off})}if(mine)beep(300,.3)}
  else if(w==='cannon'){const charge=continuing?k.burstCharge||0:k.fireHeld||0;for(const v of cannonVolley(charge).slice(0,k.ammo))shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),...v});k.ammo=1;if(mine)beep(160,.25,'square',.09)}
  else if(w==='lob'){const m=mesh(box(1.25,.95,1.25),mat(0xbe352c));mesh(box(1.29,.24,1.29),mat(0x462c27),0,0,0,m);mesh(ball(.22),glow(0xffc43d),0,.62,0,m);shoot(k,w,k.a,{m,...lobberLaunch(w,continuing?(k.burstCharge||0):(k.fireHeld||0))});if(mine)beep(420,.25,'triangle')}
- else if(w==='snow'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5});if(mine)beep(1400,.2,'sine',.1)}
+ else if(w==='snow'){for(const off of VOLLEY)shoot(k,w,k.a+off*.10,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5,off});k.ammo=1;if(mine)beep(1400,.2,'sine',.1)}
  else if(w==='mine'){k.bursting=true;k.cool=.27;dropMine(k);if(mine)beep(260,.045,'triangle')}
- else if(w==='fake'){const x=k.x-fx*3.4,z=k.z-fz*3.4,y=ground(x,z,k.y),m=mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),x,y+1.5,z);mines.push({m,own:k,t:25,arm:.6,y,fake:true})}
+ else if(w==='fake'){const x=k.x-fx*3.4,z=k.z-fz*3.4,y=ground(x,z,k.y),m=mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:fakeBoxTex,emissive:0x442800}),x,y+1.5,z);mines.push({m,own:k,t:25,arm:.6,y,fake:true})}
  else if(w==='nuke'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0x555044,{emissive:0xff7733,emissiveIntensity:.4})),s:29,t:4});if(mine)beep(220,.25)}
  else if(w==='spike'){k.spike=6}
  else{k.star=5;if(mine)beep(1500,.6,'triangle',.1)}
@@ -774,7 +780,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function moveKart(k,c,dt){
  const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
- const max=k.boost>0?36:k.star>0||k.spike>0?31:carrying(k)?17:23;
+ const max=k.boost>0?36:k.star>0?23*1.45:k.spike>0?31:carrying(k)?17:23;
  // Speed-sensitive arcade handling. Steering rotates the chassis, not the velocity.
  // Lift-off tightens the turn (including W/S tapping); faster karts carry a wider slide.
  // The original game's source coefficients are not available: these are independent tuning values.
@@ -853,7 +859,7 @@ function step(dt){time-=dt;
   moveKart(k,c,dt);
   const hz=inHazard(k.x,k.z);
   if(hz&&!k.air&&k.y<.9){fell(k,hz);continue}
-  for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&!carrying(k)&&k.frozen<=0&&Math.abs(k.y-q.y)<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const pool=['gun','gun','gun','gun','gun','bullet','bullet','bullet','rocket','rocket','rocket','cannon','cannon','cannon','mine','mine','nuke','nuke','lob','lob','snow','snow','spike','star','fake'];const n=pool.filter(w=>settings.preset==='all'||settings.preset==='nogun'&&w!=='gun'||settings.preset==='gun'&&w==='gun'||settings.preset==='explosive'&&['rocket','cannon','nuke','lob','mine','fake'].includes(w));k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,q.y+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
+  for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&!carrying(k)&&k.frozen<=0&&Math.abs(k.y-q.y)<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const n=weaponPool(settings.preset);k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,q.y+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
 
   k.g.position.set(k.x,k.y,k.z);k.g.rotation.y=k.a;k.b.rotation.z+=(k.steer*k.v*.009-k.b.rotation.z)*Math.min(1,dt*9);k.b.rotation.x+=((k.air?-clamp(k.vy*.035,-.3,.3):-(ground(k.x+Math.sin(k.a),k.z+Math.cos(k.a),k.y)-ground(k.x-Math.sin(k.a),k.z-Math.cos(k.a),k.y))*.35)+(k.land||0)*.4-k.b.rotation.x)*Math.min(1,dt*9);
   k.wheels.forEach((w,i)=>{w.rotation.order='YXZ';w.rotation.x+=k.v*dt*2;w.rotation.y=i<2?k.steer*.48:0});k.shield.visible=k.sh>0||k.star>0;k.hb.visible=k.i!==me&&k.hp<100}
@@ -865,14 +871,14 @@ function step(dt){time-=dt;
   const ddx=p.x-px,ddz=p.z-pz,den=ddx*ddx+ddz*ddz||1;let hit=karts.find(k=>{if(k===s.own||k.hp<=0||sameTeam(k,s.own))return false;const u=clamp(((k.x-px)*ddx+(k.z-pz)*ddz)/den,0,1);return Math.abs(py+(p.y-py)*u-k.y-1.25)<1.65&&Math.hypot(k.x-px-ddx*u,k.z-pz-ddz*u)<(s.type==='snow'?2.3:1.8)});
   if(pil&&hit&&blockedRay(px,py,pz,hit.x,hit.y+1,hit.z))hit=null;
   if(!hit&&!wallX&&!wallZ&&!pil&&(s.g||p.y>floor+.15)&&s.t>0)return true;
-  if(s.type==='rocket')boom(p.x,p.z,4.5,25,s.own,0xff7733,hit,50,p.y);else if(s.type==='nuke')boom(p.x,p.z,10,50,s.own,0xffb33d,hit,100,p.y);
-  else if(s.type==='snow'){burst(p.x,p.y,p.z,0xdff6ff,25);if(hit&&hit.sh<=0&&hit.star<=0&&!sameTeam(hit,s.own)){hit.frozen=3;hit.spike=0;hurt(hit,7,s.own);if(hit.i===me)say('Frozen!')}}
-  else if(hit){hurt(hit,7,s.own);burst(p.x,p.y,p.z,0xfff36b,5,8)}
+  if(s.type==='rocket'||s.type==='nuke'){const w=COMBAT[s.type];boom(p.x,p.z,w.radius,w.splash,s.own,s.type==='rocket'?0xff7733:0xffb33d,hit,w.direct,p.y)}
+  else if(s.type==='snow'){burst(p.x,p.y,p.z,0xdff6ff,25);if(hit&&hit.sh<=0&&hit.star<=0&&!sameTeam(hit,s.own)){hit.frozen=COMBAT.snow.freeze;hit.spike=0;hurt(hit,COMBAT.snow.damage,s.own);if(hit.i===me)say('Frozen!')}}
+  else if(hit){hurt(hit,COMBAT.bullet,s.own);burst(p.x,p.y,p.z,0xfff36b,5,8)}
   disposeEffect(s.m);return false});
  mines=mines.filter(n=>{n.t-=dt;n.arm-=dt;const p=n.m.position;if(n.fake){n.m.rotation.y+=dt*1.5;p.y=n.y+1.5+Math.sin(clock*3)*.25}
   if(n.light){const friendly=n.own.i===me||sameTeam(n.own,allKarts[me]);n.light.visible=friendly||Math.floor(clock*6)%2===0}
   const hit=n.arm<=0&&karts.find(k=>k!==n.own&&k.hp>0&&!sameTeam(k,n.own)&&k.star<=0&&k.sh<=0&&Math.abs(k.y-n.y)<1.8&&Math.hypot(k.x-p.x,k.z-p.z)<2.2&&!blockedRay(p.x,p.y,p.z,k.x,k.y+1,k.z));
-  if(hit){boom(p.x,p.z,3,n.fake?25:40,n.own,0xff2244,hit,n.fake?100:120,n.y+1)}if(hit||n.t<=0){disposeEffect(n.m);return false}return true});
+  if(hit){const w=COMBAT[n.fake?'fake':'mine'];boom(p.x,p.z,w.radius,w.splash,n.own,0xff2244,hit,w.direct,n.y+1)}if(hit||n.t<=0){disposeEffect(n.m);return false}return true});
  rings=rings.filter(r=>{r.t+=dt*2.5;r.m.scale.setScalar(1+r.rad*Math.min(1,r.t));r.m.material.opacity=.6*(1-r.t);if(r.t<1)return true;disposeEffect(r.m);return false});
  modeStep(dt);if(time<=0){time=0;finish()}}
 
