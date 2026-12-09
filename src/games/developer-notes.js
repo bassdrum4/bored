@@ -40,7 +40,6 @@ export const DEVELOPER_NOTES = Object.freeze({
   'typing-test': "I'm not a great typer. One day i'll make the words actually go together instead of randomized.",
   'circuit': "Honestly addictive compared to how simple it is. Check out its big brother, Trackmania.",
   'fluid': "This one's for Drake.",
-  'signal-tower': "Tower defense is what I actually wanted to play, so I made the thing I wanted. I don't even miss Cup Pong.",
   'prism-duel': "Not my strongest game, but interesting concept.",
   'chess': "I wish I was good at this",
   'mahjong': "Never knew this was the name, but I remember playing this on my grandfather's computer.",

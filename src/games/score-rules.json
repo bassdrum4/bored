@@ -259,11 +259,6 @@
     "better": "high",
     "max_value": 1000
   },
-  "signal-tower": {
-    "label": "Waves cleared in one run",
-    "better": "high",
-    "max_value": 999
-  },
   "simon": {
     "label": "Rounds completed",
     "better": "high",

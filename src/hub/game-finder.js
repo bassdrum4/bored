@@ -35,15 +35,15 @@ export const FINDER_QUESTIONS = [
 const GROUPS = Object.fromEntries(Object.entries({
   score: 'trackbound aim-lab quickdraw circuit typing-test block-blast 2048 tetris snake pac-man asteroids breakout qbert krillion downhill-mayhem brick-run void-runner simon space-invaders ballistic-chickens',
   solve: 'crossword sudoku photo-puzzle pokedoku krillion scrabble wordle mahjong chess 2048 minesweeper lights-out memory tetris block-blast prism-duel shadow-net corner',
-  build: 'ashcrown transit-chaos signal-tower sand fluid eco corner poke-idle poke-gacha trackbound ticket-to-ride',
+  build: 'ashcrown transit-chaos bo-kingdom sand fluid eco corner poke-idle poke-gacha trackbound ticket-to-ride',
   chaos: 'getaway-shootout rooftop-snipers basket-random ballistic-chickens gun-mayhem tank2 tank quickdraw sumo downhill-mayhem lava volletball commanders shotgun-roulette',
   reflex: 'trackbound quickdraw aim-lab circuit brick-run void-runner pac-man qbert frogger snake space-invaders asteroids gun-mayhem getaway-shootout rooftop-snipers basket-random downhill-mayhem wallbound',
-  strategy: 'battleship ashcrown risk chess scrabble ticket-to-ride corner transit-chaos signal-tower prism-duel commanders poker tank2 connect-four poke-idle poke-gacha deep',
+  strategy: 'battleship ashcrown risk chess scrabble ticket-to-ride corner transit-chaos bo-kingdom prism-duel commanders poker tank2 connect-four poke-idle poke-gacha deep',
   physics: 'getaway-shootout rooftop-snipers basket-random ballistic-chickens wallbound tank2 sumo minigolf air-hockey downhill-mayhem circuit trackbound gun-mayhem',
   peace: 'sand fluid eco mahjong solitaire photo-puzzle wordle memory sudoku 2048 minigolf clicker poke-idle',
-  immersive: 'f-14 ashcrown risk poke-idle poke-gacha signal-tower transit-chaos ticket-to-ride eco deep shadow-net',
+  immersive: 'f-14 ashcrown risk poke-idle poke-gacha bo-kingdom transit-chaos ticket-to-ride eco deep shadow-net',
   skill: 'trackbound aim-lab quickdraw circuit chess tetris typing-test minesweeper block-blast f-14',
-  challenging: 'ashcrown risk chess scrabble transit-chaos signal-tower sudoku crossword minesweeper prism-duel f-14 ticket-to-ride',
+  challenging: 'ashcrown risk chess scrabble transit-chaos bo-kingdom sudoku crossword minesweeper prism-duel f-14 ticket-to-ride',
   lowkey: 'block-blast 2048 wordle photo-puzzle mahjong solitaire clicker sand fluid eco memory lights-out minigolf',
 }).map(([key, slugs]) => [key, new Set(slugs.split(' '))]));
 
