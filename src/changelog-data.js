@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1499,
+  "count": 1500,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9046258d","date":"2026-12-09","author":"Codebuff","subject":"Keep the chase camera on the kart side of nearby walls"},
   {"sha":"b94d9966","date":"2026-12-09","author":"Codebuff","subject":"Polish Kart Clash so the camera, karts and menus read cleanly"},
   {"sha":"effc3306","date":"2026-12-08","author":"Daniel Lowe","subject":"Keep the chat pause hook in the Trackbound document"},
   {"sha":"7753ce1c","date":"2026-12-08","author":"Daniel Lowe","subject":"Split Trackbound into modules and improve its road furniture"},
