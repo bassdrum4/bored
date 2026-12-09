@@ -1,0 +1,26 @@
+== start on 2ceaf680
+$ git pull --ff-only origin main
+From https://github.com/bassdrum4/bored
+ * branch              main       -> FETCH_HEAD
+Already up to date.
+== head after pull: 2ceaf680
+$ git checkout -B match-chat-hotkey
+Switched to a new branch 'match-chat-hotkey'
+$ git apply --ignore-whitespace -v match-chat-hotkey.patch
+Checking patch src/hub/chat.js...
+Checking patch src/hub/match-chat.js...
+Checking patch src/main.js...
+Applied patch src/hub/chat.js cleanly.
+Applied patch src/hub/match-chat.js cleanly.
+Applied patch src/main.js cleanly.
+$ git add src/hub/chat.js src/hub/match-chat.js src/main.js
+$ git commit -m Keep the match chat on Ctrl+B only
+[match-chat-hotkey b98f25aa] Keep the match chat on Ctrl+B only
+ 3 files changed, 29 insertions(+), 6 deletions(-)
+$ git status --short
+?? patch-job-diag.log
+$ git diff --stat HEAD~1
+ src/hub/chat.js       |  3 ++-
+ src/hub/match-chat.js | 23 +++++++++++++++++++++--
+ src/main.js           |  9 ++++++---
+ 3 files changed, 29 insertions(+), 6 deletions(-)

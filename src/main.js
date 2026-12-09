@@ -47,7 +47,7 @@ import { claimStoredBadgeFeats } from './hub/badge-claims.js';
 import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
 import { createTogetherUI } from './hub/together-ui.js';
 import { createTogetherPlayer, TOGETHER_ADAPTERS } from './hub/together-player.js';
-import { armMatchChat, toggleMatchChat, closeMatchChat, updateMatchChat } from './hub/match-chat.js';
+import { armMatchChat, toggleMatchChat, closeMatchChat, updateMatchChat, matchChatArmed, matchChatOpen } from './hub/match-chat.js';
 import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
@@ -279,7 +279,8 @@ gameFrame.addEventListener('load', () => {
     try { gameFrame.contentWindow.addEventListener('keydown', event => {
       if (!isChatShortcut(event)) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      if (!event.repeat) window.dispatchEvent(new Event('bored:chat-toggle'));
+      if (event.repeat) return;
+      if (matchChatArmed()) toggleMatchChat(); else window.dispatchEvent(new Event('bored:chat-toggle'));
     }, true); } catch {} // Cross-origin embeds retain the game-menu action.
   }
   if (activeSlug && !SANDBOXED_GAMES.includes(activeSlug)) analytics.ready(!!EXTERNS[activeSlug]);
@@ -1293,7 +1294,8 @@ addEventListener('message', event => {
   if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:traveling-badge' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) { document.dispatchEvent(new Event('bored:traveling-badge')); return; }
   if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:chat-toggle' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) {
     closeMenu();
-    window.dispatchEvent(new Event('bored:chat-toggle'));
+    // A Bored Together match keeps its own chat; the hub room is for the arcade.
+    if (matchChatArmed()) toggleMatchChat(); else window.dispatchEvent(new Event('bored:chat-toggle'));
     return;
   }
   if (!activeSlug || EXTERNS[activeSlug] || event.source !== gameFrame.contentWindow) return;
@@ -1402,6 +1404,7 @@ addEventListener('keydown', event => {
     (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
   if (event.key === 'Escape') {
     if (!menuPanel.hidden) { event.preventDefault(); closeMenu({ returnFocus: true }); }
+    else if (matchChatOpen()) { event.preventDefault(); toggleMatchChat(); }
     else if (fullscreenElement()) { event.preventDefault(); leaveFullscreen(); }
     // Leaving a game and leaving a page both end at the hub's home. A duel asks
     // to send the run first, and that prompt must stay on its own view.
