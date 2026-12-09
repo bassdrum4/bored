@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1532,
+  "count": 1533,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"27aba14e","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix Kart Clash fall recovery and wall clipping","pr":540},
   {"sha":"ad15d686","date":"2026-12-09","author":"Daniel Lowe","subject":"Import PARK_POINTS in the Trackbound race module"},
   {"sha":"5b466542","date":"2026-12-09","author":"Daniel Lowe","subject":"Import setPaused in the Trackbound boot module"},
   {"sha":"a3e34788","date":"2026-12-09","author":"Daniel Lowe","subject":"Export PARK_POINTS from the campaign module"},
