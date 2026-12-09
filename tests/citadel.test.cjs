@@ -63,7 +63,7 @@ test('both new arenas and the roster support ten opponents',()=>{
   assert.equal(run('ground(65,65,28)'),28);
 });
 
-vm.runInContext(slice('const LOBBERS=','function fire(k)')+slice('function playerFire(','const clamp=')+slice('function stepLobber(','function step(dt)')+`
+vm.runInContext(slice('const LOBBERS=','function fire(k,')+slice('function playerFire(','const clamp=')+slice('function stepLobber(','function step(dt)')+`
 
 let karts=[], blasts=[], keys={}, fired=[];
 function boom(...args){blasts.push(args)}
@@ -114,4 +114,33 @@ test('the Downtown construction jump clears the alley and lands on the next roof
     return airborne&&k.x>70&&Math.abs(k.y-28)<.1&&!k.air;
   }.toString()+')()');
   assert.equal(result,true);
+});
+
+
+// Exercise the real firing functions with lightweight render and scene doubles.
+const weaponContext=vm.createContext({
+  PI:Math.PI,me:0,keys:{},shots:[],mines:[],allKarts:[{i:0,team:0}],scene:{add(){}},
+  ball:()=>({}),cyl:()=>({}),glow:color=>({color}),mat:()=>({}),ground:()=>12,
+  sameTeam:(a,b)=>a.team===b.team,beep:()=>{},
+  mesh:(g,m,x=0,y=0,z=0,parent={})=>({parent,material:m,position:{x,y,z,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{set(){}}})
+});
+vm.runInContext(slice('const WEAP=',';')+';'+slice('const VOLLEY=','function boom(')+slice('function playerFire(','const clamp=')+`
+function armed(w){return {i:0,team:0,w,ammo:WEAP[w][1],x:0,y:12,z:0,a:0,cool:0,fireHeld:0,bursting:false}}
+function tick(k,seconds,moving=false){for(let i=0;i<Math.round(seconds*60);i++){playerFire(k,1/60);k.cool-=1/60;updateWeaponBurst(k);if(moving)k.z+=.3}}
+`,weaponContext);
+const wr=code=>vm.runInContext(code,weaponContext);
+test('one rocket activation fires exactly three spreading rockets and exhausts the pickup',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('rocket');keys.Space=1;tick(k,2);return shots.length===3&&!k.w&&k.ammo===0&&shots[0].vx<shots[1].vx&&shots[1].vx<shots[2].vx})()`),true);
+});
+test('one tap starts nine bullet volleys that continue without holding Space',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('bullet');keys.Space=1;tick(k,1/60);if(shots.length!==3||!k.bursting)return false;keys.Space=0;k.a=Math.PI/2;tick(k,2);return shots.length===27&&!k.w&&!k.bursting&&shots[3].vx>60})()`),true);
+});
+test('holding or tapping repeatedly cannot duplicate an active bullet burst',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('bullet');keys.Space=1;tick(k,3);return shots.length===27&&!k.w&&!k.bursting})()`),true);
+});
+test('one tap lays three spaced mines behind a moving kart',()=>{
+  assert.equal(wr(`(()=>{mines.length=0;const k=armed('mine');keys.Space=1;tick(k,1/60,true);if(mines.length!==1)return false;keys.Space=0;tick(k,1,true);return mines.length===3&&!k.w&&!k.bursting&&mines.every((n,i)=>n.y===12&&n.light.material.color===0x38d67b&&(!i||n.m.position.z>mines[i-1].m.position.z))})()`),true);
+});
+test('interrupted weapons cannot continue firing after removal',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('bullet');fire(k);k.w=null;k.ammo=0;k.bursting=false;keys.Space=0;tick(k,2);return shots.length===3})()`),true);
 });
