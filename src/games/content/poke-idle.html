@@ -157,6 +157,17 @@
   .dex button:hover { border-color: var(--rule); background: var(--surface) }
   .dex img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated }
   .dex img.no { filter: brightness(0); opacity: .16 }
+  /* Pokédex → Mega Stones and G-Max: one tile a stone or factor, grouped by region. */
+  .stones { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px }
+  .stones .sg { grid-column: 1 / -1; font-size: 12px; font-weight: 700; padding: 8px 0 2px; border-bottom: 1px solid var(--rule) }
+  .stones .sg:first-child { padding-top: 0 }
+  .stones button { display: flex; gap: 8px; align-items: flex-start; text-align: left; font: inherit; font-size: 12px; color: inherit; padding: 6px; border: 1px solid var(--rule); border-radius: 2px; background: var(--surface); cursor: pointer; min-width: 0 }
+  .stones button:hover { border-color: var(--ink) }
+  .stones img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; flex: none }
+  .stones img.no { filter: grayscale(1); opacity: .3 }
+  .stones .t { display: flex; flex-direction: column; min-width: 0 }
+  .stones .need { color: var(--warn) }
+  .stones .none { grid-column: 1 / -1 }
   #dexregions { gap: 2px 12px; font-size: 12px }
   #dexregions button.lbl { border: 0; padding: 2px 0; text-underline-offset: 5px }
   #dexregions button.lbl:hover { background: none; text-decoration: underline 1px }
@@ -500,7 +511,7 @@
 
     <section id="t-dex" class="box" hidden>
       <div class="row" id="dexregions"></div>
-      <div class="row between"><div class="small" id="dexsum"></div><span class="row small" id="dexlook" role="group" aria-label="Show"><button class="lbl on" type="button" data-dlook="0" aria-pressed="true">Normal</button><button class="lbl" type="button" data-dlook="1" aria-pressed="false">Shiny</button></span></div>
+      <div class="row between"><div class="small" id="dexsum"></div><span class="row small"><button class="lbl" id="dexmiss" type="button" aria-pressed="false" hidden>Missing only</button><span class="row small" id="dexlook" role="group" aria-label="Show"><button class="lbl on" type="button" data-dlook="0" aria-pressed="true">Normal</button><button class="lbl" type="button" data-dlook="1" aria-pressed="false">Shiny</button></span></span></div>
       <div class="dex" id="dexgrid"></div>
     </section>
 
@@ -2446,13 +2457,23 @@ function renderDetail() {
 }
 // The Pokédex shows normal or shiny pictures. Shiny shows the ones you have shiny; the rest stay dark. Tap one to
 // open its page in the wiki.
-let dexShiny = false;
+let dexShiny = false, dexMiss = false;
 const dexCell = (n, src, have, label) => `<button type="button" data-wpk="${n}" title="${esc(label)}" aria-label="${esc(label)}"><img src="${src}" alt="" class="${have ? "" : "no"}" loading="lazy"></button>`;
 function renderDex() {
   $("#dexregions").innerHTML = REGIONS.map((R, r) => `<button class="lbl${r === dexR ? " on" : ""}" data-dr="${r}" type="button">${R.name}</button>`).join("") +
-    `<button class="lbl${dexR === "forms" ? " on" : ""}" data-dr="forms" type="button">Forms</button>`;
+    [["forms", "Forms"], ["megas", "Mega Stones"], ["gmax", "G-Max"]].map(([k, t]) => `<button class="lbl${dexR === k ? " on" : ""}" data-dr="${k}" type="button">${t}</button>`).join("");
+  $("#dexgrid").className = dexR === "megas" || dexR === "gmax" ? "stones" : "dex";
+  $("#dexmiss").hidden = !(dexR === "megas" || dexR === "gmax");
+  $("#dexmiss").classList.toggle("on", dexMiss); $("#dexmiss").setAttribute("aria-pressed", dexMiss ? "true" : "false");
   $("#dexlook").querySelectorAll("[data-dlook]").forEach(b => { const on = (b.dataset.dlook === "1") === dexShiny; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   const shinyOf = n => !!(S.box[n] && S.box[n].shiny);
+  if (dexR === "megas" || dexR === "gmax") {
+    const kind = dexR === "megas" ? "mega" : "gmax", all = FORMS.filter(f => f.kind === kind), got = all.filter(stoneHave).length;
+    $("#dexsum").innerHTML = kind === "mega" ? `Mega Stones <b>${got}/${all.length}</b> · ${S.key ? "Key Stone" : "no Key Stone yet (beat Steven)"} · Shop: ${stoneLeft().length} still possible for your Box` :
+      `G-Max <b>${got}/${all.length}</b> · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · Shop: ${soupLeft().length} still possible for your Box`;
+    $("#dexgrid").innerHTML = stoneTiles(kind);
+    return;
+  }
   if (dexR === "forms") {
     // Unlocked: you hold its Mega Stone, or the species has its Gigantamax factor. Not part of the leaderboard.
     const has = f => f.kind === "mega" ? !!S.stones[f.id] : !!S.gfactor[f.num], got = FORMS.filter(has), lit = f => has(f) && (!dexShiny || shinyOf(f.num));
@@ -2469,9 +2490,82 @@ function renderDex() {
   $("#dexgrid").innerHTML = list.map(m => { const b = S.box[m.num], have = dexShiny ? shinyOf(m.num) : !!b;
     return dexCell(m.num, sprite(m.num, dexShiny), have, `${dexNo(m.num)} ${b || S.seen[m.num] ? m.name : "unknown"}`); }).join("");
 }
+$("#dexmiss").onclick = () => { dexMiss = !dexMiss; renderDex(); };
 $("#dexlook").onclick = e => { const b = e.target.closest("[data-dlook]"); if (b) { dexShiny = b.dataset.dlook === "1"; renderDex(); } };
 $("#dexgrid").onclick = e => { const b = e.target.closest("[data-wpk]"); if (b) wikiOpen(+b.dataset.wpk); };
 const stoneLeft = () => FORMS.filter(f => stoneFor(f)), soupLeft = () => raidSpecies().filter(n => S.box[n] && !S.gfactor[n]);
+// ── Pokédex → Mega Stones and G-Max: every Mega Stone and Gigantamax factor, whether you have it, and where it comes
+// from. Each source is worked out from the rules that hand them out (stoneFor and stoneDrop, the Shop's stoneLeft and
+// soupLeft, QUESTS, QUEST_GMAX, raidSpecies, Story's chapter prizes and Mail gifts), so it can't drift from them. Nothing
+// new in the save: it reads S.stones and S.gfactor.
+// Each Mega's stone by species ("Charizardite"; the form's X, Y or Z goes on the end). Mega Rayquaza has no stone: it
+// goes by its move, Dragon Ascent.
+const STONE_NAMES = Object.fromEntries(("3 Venusaurite,6 Charizardite,9 Blastoisinite,15 Beedrillite,18 Pidgeotite,26 Raichunite,36 Clefablite,65 Alakazite," +
+  "71 Victreebelite,80 Slowbronite,94 Gengarite,115 Kangaskhanite,121 Starminite,127 Pinsirite,130 Gyaradosite,142 Aerodactylite,149 Dragoninite," +
+  "150 Mewtwonite,154 Meganiumite,160 Feraligite,181 Ampharosite,208 Steelixite,212 Scizorite,214 Heracronite,227 Skarmorite,229 Houndoominite," +
+  "248 Tyranitarite,254 Sceptilite,257 Blazikenite,260 Swampertite,282 Gardevoirite,302 Sablenite,303 Mawilite,306 Aggronite,308 Medichamite," +
+  "310 Manectite,319 Sharpedonite,323 Cameruptite,334 Altarianite,354 Banettite,358 Chimechite,359 Absolite,362 Glalitite,373 Salamencite," +
+  "376 Metagrossite,380 Latiasite,381 Latiosite,398 Staraptite,428 Lopunnite,445 Garchompite,448 Lucarionite,460 Abomasite,475 Galladite," +
+  "478 Froslassite,485 Heatranite,491 Darkranite,500 Emboarite,530 Excadrite,531 Audinite,545 Scolipite,560 Scraftinite,604 Eelektrossite," +
+  "609 Chandelurite,623 Golurkite,652 Chesnaughtite,655 Delphoxite,658 Greninjite,668 Pyroarite,670 Floettite,678 Meowsticite,687 Malamarite," +
+  "689 Barbaracite,691 Dragalgite,701 Hawluchanite,718 Zygardite,719 Diancite,740 Crabominite,768 Golisopite,780 Drampanite,801 Magearnite," +
+  "807 Zeraorite,870 Falinksite,952 Scovillainite,970 Glimmoranite,978 Tatsugirinite,998 Baxcalibrite").split(",").map(x => x.split(" ")).map(([n, s]) => [+n, s]));
+const stoneName = f => STONE_NAMES[f.num] ? STONE_NAMES[f.num] + (/ [XYZ]$/.exec(f.name) || [""])[0] : f.move || f.name;
+// The permanent Megas with no stone (Prof Penguin's Empoleon; the Hall of Fame's Hydrapple only once HOF_READY puts it in
+// SPECIALS). Story keeps them off the tab until you have one, so the tab never spoils how Year 3 ends.
+const specialMegas = () => Object.entries(SPECIALS).filter(([, x]) => /^Mega /.test(x.title.replace(/^.*'s /, ""))).filter(([k, x]) => !isStory() || (S.box[x.num] && S.box[x.num].special === k));
+// Story chapters whose prize includes form id: a Mega Stone (prize.stone, stones) or, for Eternamax, the Darkest Day.
+const storyGivers = f => CHAPTERS.filter(c => f.kind === "mega" ? [].concat((c.prize || {}).stone || [], c.stones || []).includes(f.id) : f.id === ETERNAMAX && c.place === "darkest");
+// A chapter as a source: its year and name, "???" while the list hides it, and nothing about a later year.
+const storySource = c => (c.year || 1) > storyYear() ? "a later Story year" : c.hide && !chDone(c.id) && !chapterOpen(c) ? `a Story chapter (Year ${c.year || 1})` : `Story Year ${c.year || 1}: ${c.name}${c.at ? ` (${c.at})` : ""}`;
+const mailGives = (key, v) => MAIL.some(m => m.gift && (m.gift[key] || []).includes(v) && delivered(m) && !S.mail.claimed[m.id]);
+function stoneWhere(f) {
+  const out = [], R = REGIONS[f.gen - 1].name;
+  if (isStory()) out.push(...storyGivers(f).map(storySource));
+  else if (f.quest) out.push(`${theQ(QUEST[f.quest])} (${REGIONS[QUEST[f.quest].r].name}'s list)`);
+  if (!f.quest && !storyQuestStone(f)) {
+    // stoneDrop: the region's dungeon, and its trip (the Ultra Wormhole for Alola, Area Zero for Paldea); a Tier 3 Mega
+    // only once that dungeon's Tier 3s are out, and never from the Shop.
+    const late = tierOf(f) === 3 ? " once its Tier 3s are out" : "", T = TRIPS.find(x => x.r === f.gen - 1);
+    out.push(`the ${R} dungeon${late}`);
+    if (T) out.push(T.place + late);
+    if (tierOf(f) !== 3) out.push("the Shop's random stone");
+  }
+  if (mailGives("stones", f.id)) out.push("a gift waiting in Mail");
+  return [...new Set(out)];
+}
+function soupWhere(f) {
+  const out = [];
+  if (f.id === ETERNAMAX) out.push(...(isStory() ? storyGivers(f).map(storySource) : [`the Darkest Day (Galar's list, after ${PIECES_NEED} Wishing Pieces)`]));
+  else if (QUEST_GMAX.has(f.num)) { if (!isStory()) out.push(`${theQ(QUEST[QUEST_GMAX.get(f.num)])} (${REGIONS[QUEST[QUEST_GMAX.get(f.num)].r].name}'s list)`); }
+  else if (raidSpecies().includes(f.num)) out.push("Galar's Max Raid Den", "the Shop's random Max Soup");
+  if (mailGives("soup", f.num)) out.push("a gift waiting in Mail");
+  return out;
+}
+// One tab's tiles, grouped by region (each region's dungeon drops its own generation's stones, so region and generation
+// are the same list). kind: "mega" or "gmax".
+const stoneHave = f => f.kind === "mega" ? !!S.stones[f.id] : !!S.gfactor[f.num];
+function stoneTiles(kind) {
+  const all = FORMS.filter(f => f.kind === kind), tile = (n, src, have, name, status, where) => `<button type="button" data-wpk="${n}" aria-label="${esc(name)}, ${esc(status.replace(/<[^>]+>/g, ""))}"><img src="${src}" alt="" class="${have ? "" : "no"}" loading="lazy"><span class="t"><b>${esc(name)}</b><span>${status}</span><span class="muted">${esc(where)}</span></span></button>`;
+  let html = "";
+  for (let r = 0; r < REGIONS.length; r++) {
+    const list = all.filter(f => f.gen === r + 1), shown = list.filter(f => !dexMiss || !stoneHave(f));
+    if (!list.length || !shown.length) continue;
+    html += `<div class="sg">${REGIONS[r].name} · Gen ${r + 1} <span class="muted">${list.filter(stoneHave).length}/${list.length}</span></div>` + shown.map(f => {
+      const have = stoneHave(f), where = (kind === "mega" ? stoneWhere : soupWhere)(f);
+      const status = (have ? '<span class="good">Owned</span>' : '<span class="muted">Missing</span>') + (have && !S.box[f.num] ? ` · <span class="need">need ${esc(mon(f.num).name)}</span>` : "");
+      return tile(f.num, sprite(f.sprite, dexShiny), have, kind === "mega" ? stoneName(f) : f.name, status, (kind === "mega" ? f.name + ". " : "") + (where.length ? "From " + where.join(", ") : isStory() ? "No way to get it in Story yet" : "Not given out anywhere") + ".");
+    }).join("");
+  }
+  if (kind === "mega") {
+    const sp = specialMegas().filter(([k, x]) => !dexMiss || !(S.box[x.num] && S.box[x.num].special === k));
+    if (sp.length) html += `<div class="sg">Special <span class="muted">no stone, not counted</span></div>` + sp.map(([k, x]) => {
+      const have = !!(S.box[x.num] && S.box[x.num].special === k);
+      return tile(x.num, x.img, have, x.title, (have ? '<span class="good">Owned</span>' : '<span class="muted">Missing</span>') + " · Special", (x.where || x.note) + ".");
+    }).join("");
+  }
+  return html || `<p class="small muted none">Nothing missing here.</p>`;
+}
 function renderShop() {
   const rows = [];
   for (const b of BALLS.filter(b => b.price)) rows.push([`${b.name} <span class="muted">(have ${S.balls[b.id]})</span>`, b.price, `ball:${b.id}`, true]);
@@ -2483,8 +2577,8 @@ function renderShop() {
   rows.push([`Linking Cord: trade evolutions <span class="muted">(have ${S.cords})</span>`, CORD_PRICE, "cord", true]);
   // For bad luck: a random Mega Stone or Max Soup for a Pokémon you own that lacks it, at a steep price.
   const stones = stoneLeft().length, soups = soupLeft().length;
-  if (S.key && stones) rows.push([`Random Mega Stone <span class="muted">(${stones} your Pokémon could use)</span>`, STONE_PRICE, "stone", true]);
-  if (S.band && soups) rows.push([`Random Max Soup <span class="muted">(${soups} of your species could use)</span>`, SOUP_PRICE, "soup", true]);
+  if (S.key) rows.push([`Random Mega Stone <span class="muted">(${stones ? `${stones} still possible for your Box` : "none left for your Box"}: Pokédex → Mega Stones)</span>`, STONE_PRICE, "stone", stones > 0]);
+  if (S.band) rows.push([`Random Max Soup <span class="muted">(${soups ? `${soups} still possible for your Box` : "none left for your Box"}: Pokédex → G-Max)</span>`, SOUP_PRICE, "soup", soups > 0]);
   // Only items something in your Box is waiting on.
   const want = new Set(); for (const n of Object.keys(S.box).map(Number)) for (const e of evoOptions(n)) if (e[1] === "I") want.add(e[2]);
   for (const it of [...want].sort()) rows.push([`${esc(it)} <span class="muted">(have ${S.items[it] || 0})</span>`, ITEM_PRICE, "item:" + it, true]);
@@ -2636,6 +2730,10 @@ const ACH = [
   { id: "raid1", group: "Megas and Gigantamax", title: "Max Raider", desc: "Win a Max Raid in Galar's Max Raid Den", need: 1, have: () => S.raids || 0 },
   { id: "form1", group: "Megas and Gigantamax", title: "Power within", desc: "Unlock a Mega or Gigantamax form", need: 1, have: () => Object.keys(S.stones).length + Object.keys(S.gfactor).length },
   { id: "formall", group: "Megas and Gigantamax", title: "Every form", desc: `Unlock all ${FORMS.length} forms`, need: FORMS.length, have: () => FORMS.filter(f => f.kind === "mega" ? S.stones[f.id] : S.gfactor[f.num]).length },
+  // Pokédex → Mega Stones: every stone from one region (its generation's Megas), and every stone there is.
+  ...REGIONS.map((R, r) => { const list = FORMS.filter(f => f.kind === "mega" && f.gen === r + 1);
+    return { id: "stones" + r, group: "Megas and Gigantamax", title: `${R.name} stones`, desc: `All ${list.length} ${R.name} Mega Stones (Gen ${r + 1})`, need: list.length, have: () => list.filter(f => S.stones[f.id]).length }; }),
+  { id: "stonesall", group: "Megas and Gigantamax", title: "Stone collector", desc: `All ${FORMS.filter(f => f.kind === "mega").length} Mega Stones`, need: FORMS.filter(f => f.kind === "mega").length, have: () => FORMS.filter(f => f.kind === "mega" && S.stones[f.id]).length },
   { id: "money100k", group: "Extras", title: "Saving up", desc: "Hold $100,000", need: 1e5, have: () => S.money },
   { id: "money10m", group: "Extras", title: "Tycoon", desc: "Hold $10,000,000", need: 1e7, have: () => S.money },
   { id: "protein", group: "Extras", title: "Gains", desc: `All ${PROTEIN_PER_REGION * REGIONS.length} Protein`, need: PROTEIN_PER_REGION * REGIONS.length, have: () => S.protein },
@@ -2699,6 +2797,11 @@ function renderAch() {
 // An entry with day: "YYYY-MM-DD" only arrives for players who open the game on that day (the arcade's day, Detroit
 // time, as for the daily challenge); once it has arrived it stays in that save's Mail.
 const MAIL = [
+  { id: "update-2026-12-09-stones", story: true, date: "Dec 9, 2026", from: "Prof Penguin", title: "Mega Stone collection",
+    body: `<ul><li>The Pokédex has two new tabs: <b>Mega Stones</b> and <b>G-Max</b>. Every stone and every Gigantamax form, which ones you have, and where the missing ones come from.</li>
+      <li>Missing only hides the ones you have. Tap a tile for its Pokémon's page in the wiki.</li>
+      <li>New achievements: all of a region's Mega Stones, and every one of them.</li>
+      <li>The Shop's random Mega Stone and Max Soup now say how many are still possible for your Box.</li></ul>` },
   { id: "story-y2-end", chapter: true, date: "End of Year 2", from: "Prof Penguin", title: "Warming up", body: `<p>It's warming up. We have a little time. Not much.</p><p>Prof Penguin</p>` },
   { id: "update-2026-11-30-stark", story: true, date: "Nov 30, 2026", from: "Prof Penguin", title: "Stark Mountain",
     body: `<ul><li>Year 3's inner circle has a fourth stronghold: <b>Stark Mountain</b>, in Sinnoh's list once every region is free. Two fights, and the Hall of Origin now waits for all four.</li>
@@ -3162,6 +3265,7 @@ function wikiPages() {
     { id: "protein", group: "Items", title: "Protein", html: `<p>+${pct(PROTEIN_STEP)} party damage each. Only ${PROTEIN_PER_REGION} count per region you've opened (up to ${PROTEIN_PER_REGION * REGIONS.length}), and each costs 1.5× the last, from $300. You can't buy it mid-fight.</p>` },
     { id: "mega", group: "Megas and Gigantamax", title: "Mega Evolution", html: `<p>Beat Steven (Hoenn's Champion) for the Key Stone. Each Mega form then needs its own Mega Stone, and each region's dungeon drops its own generation's: Kanto's Gen 1 (Charizard, Gengar, Gyarados...), Johto's Gen 2, and so on to Paldea. ${pct(STONE_DROP)} of clears drop one, and only for a Pokémon you own: one in your party if it can, else one in your Box. The Ultra Wormhole and Area Zero count as Alola's and Paldea's. Stones per dungeon: ${REGIONS.map((R, r) => `${R.name} ${FORMS.filter(f => f.kind === "mega" && !f.quest && f.gen === r + 1).length}`).join(", ")}.</p><p>Out of luck? The Shop sells a random Mega Stone for a Pokémon you own for $${fmt(STONE_PRICE)}. The stones for Mega Rayquaza, Mega Mewtwo X and Y and Mega Zygarde only come from side quests (the Sky Pillar, Cerulean Cave and Terminus Cave), and Zygarde only Mega Evolves from its Complete Forme. Latiasite and Latiosite come from the Southern Island. The Tier 3 Megas' stones (${FORMS.filter(f => f.kind === "mega" && !f.quest && tierOf(f) === 3).map(f => f.name.replace("Mega ", "")).join(", ")}) only drop from their dungeon once its Tier 3s are out, and the Shop's random stone never gives them. In Story Mode, the Heatranite only comes from Year 3's Stark Mountain.</p><p>Turn it on in the Pokémon's detail in Party & Box. One Mega in the party at a time, on in every fight, using its Mega stats and types. ${FORMS.filter(f => f.kind === "mega").length} Megas, from the originals to Legends: Z-A's.</p>` },
     { id: "gmax", group: "Megas and Gigantamax", title: "Gigantamax", html: `<p>Beat Leon (Galar's Champion) for the Dynamax Band. Each of the ${raidSpecies().length} species with a Gigantamax form then needs its Gigantamax factor, won in Galar's <b>Max Raid Den</b> (Urshifu's comes from the Towers of Two Fists and Melmetal's from the Mystery Box instead): one Gigantamax Pokémon you can see before you go in, a Galar dungeon ticket a try, and as tough as a Champion (the strongest team for it you could have at the cap, with a modest Protein, only just wins). The den holds a species you don't have yet: one in your party if it can, else one in your Box, else any. Win and it can Gigantamax, and it joins you if you don't have it (legendaries still come the usual way). Lose and it waits for you. Out of luck? The Shop sells random Max Soup for a species you own for $${fmt(SOUP_PRICE)}.</p><p>One Gigantamax Pokémon at a time, always on. Like a Mega, it fights with stats of its own, a Mega's worth on top of its usual ones (the average Mega's change): +${GMAX_STATS.main} to its better attacking stat, +${GMAX_STATS.off} to the other, +${GMAX_STATS.def} Def and Sp. Def, +${GMAX_STATS.spe} Speed. A Pokémon can't be Mega and Gigantamax at once.</p><p>Pokédex → Forms shows every form and which you've unlocked. Forms don't count toward the leaderboard.</p>` },
+    { id: "stones", group: "Megas and Gigantamax", title: "Mega Stone and G-Max collection", html: `<p>The Pokédex has a <b>Mega Stones</b> tab and a <b>G-Max</b> tab. Mega Stones has all ${FORMS.filter(f => f.kind === "mega").length} stones and G-Max all ${FORMS.filter(f => f.kind === "gmax").length} Gigantamax forms, grouped by region (each region's dungeon drops its own generation's stones). Each tile says whether you have it, and if you have the stone but not the Pokémon, which one you still need. A missing one is faded.</p><p>Each tile also says where it comes from, read from the same rules that hand them out: its dungeon (and the Ultra Wormhole or Area Zero for Alola's and Paldea's), the Shop's random stone or Max Soup, the Max Raid Den, a side quest, a Story chapter in a Story save, or a gift waiting in Mail. Missing only hides the ones you have, and tapping a tile opens its Pokémon's page.</p><p>Prof Penguin's Mega Empoleon has no stone, so it sits under Special and doesn't count. In Story it only shows once it's yours. Achievements: every stone from one region, and all of them.</p><p>The Shop's random Mega Stone and Max Soup say how many are still possible for your Box: stones and soups for Pokémon you own that you don't have yet (never a quest stone or a Tier 3 Mega's).</p>` },
     { id: "regional", group: "Collection", title: "Regional forms", html: `<p>${VARIANTS.length} regional forms live in their own regions: Alolan in Alola, Galarian in Galar, Paldean in Paldea, and Hisuian in Sinnoh, which was Hisui long ago. They turn up on that region's routes like any wild Pokémon; Galarian Articuno, Zapdos and Moltres are among the Galar dungeon's legendaries.</p><p>A form belongs to its species, so catching an Alolan Rattata gives you Rattata (if you didn't have it) with its Alolan form, and picking the form in the detail keeps its level. Evolving the usual Pokémon inside a regional form's region gives that form, Pikachu into Alolan Raichu in Alola for one, and each form evolves its own way: Galarian Meowth becomes Perrserker, Alolan Vulpix needs an Ice Stone. Forms aren't Pokédex entries, so they don't change your leaderboard score. Pokédex → Forms shows which you have.</p>` },
     { id: "shiny", group: "Collection", title: "Shinies", html: `<p>1 in 4096 on routes and in dungeons, 3 in 4096 with the Shiny Charm, and each prestige doubles that, up to ×${PRESTIGE_SHINY_MAX} (see Prestige). Shinies go by evolution line: once you have a shiny of any stage, every member of its line you have is shiny, branches included (all of Eevee's), and any you get later comes out shiny too. A look you picked stays: an SP edition stays SP. The Settings ball choice for shinies defaults to your best ball, Master Ball included.</p>` },
     { id: "score", group: "Collection", title: "Leaderboard score", html: `<p>Your lifetime Pokédex: one point for every species this save has ever had and one more for each one it's ever had shiny, up to 2050. A prestige keeps it, so it never goes down. It posts to the arcade board when you're signed in.</p>` },
@@ -3553,7 +3657,7 @@ $("#tfilter2").innerHTML += D.types.map(t => `<option value="${t}">+ ${t}</optio
 $("#tfilter").onchange = $("#tfilter2").onchange = renderParty;
 $("#evoall").onclick = evolveAll;
 $("#boxq").addEventListener("input", renderParty);
-$("#dexregions").onclick = e => { const b = e.target.closest("[data-dr]"); if (b) { dexR = b.dataset.dr === "forms" ? "forms" : +b.dataset.dr; renderDex(); } };
+$("#dexregions").onclick = e => { const b = e.target.closest("[data-dr]"); if (b) { dexR = ["forms", "megas", "gmax"].includes(b.dataset.dr) ? b.dataset.dr : +b.dataset.dr; renderDex(); } };
 $("#shop").onclick = e => { const b = e.target.closest("[data-buy]"); if (b) buy(b.dataset.buy, +b.dataset.q); };
 for (const id of ["fresh", "dupe", "shiny"]) {
   const sel = $("#s-" + id);
