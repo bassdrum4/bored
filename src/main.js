@@ -502,7 +502,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       if (SAVE_GAMES[slug] && !multiplayer) { activeSaves = createSavesBridge({ frame: gameFrame, game: slug }); html = activeSaves.document(html); }
       // Public tracks: the game asks the hub for the list and for a post, so no account or token enters the page.
       if ((slug === 'trackbound' || slug === 'wallbound') && !multiplayer) { activeTracks = createTracksBridge({ frame: gameFrame, game: slug }); html = activeTracks.document(html); }
-      let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};if((' + isChatShortcut.toString() + ')(e)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:chat-toggle"},"*");return}' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:close"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
+      let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};if((' + isChatShortcut.toString() + ')(e)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:chat-toggle"},"*");return}' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:escape"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
       gameFrame.removeAttribute('src');
       // The resume helper runs before the game's own script, so a game can offer a
       // saved position while it wires itself up.
@@ -1365,6 +1365,10 @@ addEventListener('message', event => {
         });
       }
       break;
+    case 'bored:escape':
+      // An unread message can open chat without moving focus out of the game.
+      if (matchChatOpen()) { toggleMatchChat(); break; }
+      // Fall through to the normal frame exit when chat is closed.
     case 'bored:close':
       if (fullscreenElement()) leaveFullscreen(); else closeGame();
       break;

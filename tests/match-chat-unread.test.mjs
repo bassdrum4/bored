@@ -36,3 +36,27 @@ test('own and already-read messages do not open chat, waiting turns only show un
   const reopened=await f.open();f.snapshot([m]);assert.equal(reopened.panel,null);assert.equal(f.button.classes.has('has-unread'),false);
   f.api.closeMatchChat();const waiting=await f.open(false);f.snapshot([f.message(undefined,m.at+1)]);assert.equal(waiting.panel,null);assert.equal(f.button.classes.has('has-unread'),true);
 });
+
+test('Escape from the focused game dismisses an auto-opened chat before the normal exit',async()=>{
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  const frameEscape=main.match(/'((?:if\(e\.key==="Escape"\))[^']+)'/)[1];
+  const route=main.slice(main.indexOf("    case 'bored:escape':"),main.indexOf("    case 'bored:analytics':"));
+  const f=fixture(),c=await f.open();
+  f.snapshot([f.message()]);
+  assert.ok(c.panel);
+  let exits=0,fullscreen=false;
+  const dispatch=vm.runInNewContext('(type)=>{switch(type){'+route+'}}',{
+    matchChatOpen:()=>Boolean(c.panel),toggleMatchChat:f.api.toggleMatchChat,
+    fullscreenElement:()=>fullscreen,leaveFullscreen:()=>{fullscreen=false;},closeGame:()=>{exits++;}
+  });
+  const escape=vm.runInNewContext('(e)=>{'+frameEscape+'}',{parent:{postMessage:({type})=>dispatch(type)}});
+  const key={key:'Escape',preventDefault(){},stopImmediatePropagation(){}};
+  fullscreen=true;
+  escape(key);
+  assert.equal(c.panel,null);assert.equal(exits,0);assert.equal(fullscreen,true);
+  escape({...key,repeat:true});assert.equal(fullscreen,true);
+  escape(key);assert.equal(exits,0);assert.equal(fullscreen,false);
+  escape(key);assert.equal(exits,1);
+  f.api.toggleMatchChat();
+  dispatch('bored:close');assert.equal(exits,2,'explicit Back to Bored still leaves');
+});
