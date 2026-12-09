@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1535,
+  "count": 1536,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ad46de7c","date":"2026-12-09","author":"bassdrum4","subject":"Use actual four-reel game capture for Bored Slots preview"},
   {"sha":"3878c505","date":"2026-12-09","author":"bassdrum4","subject":"Rebuild Bored Slots with four mechanical Bo reels"},
   {"sha":"e41d6fad","date":"2026-12-09","author":"bassdrum4","subject":"Add Bored Slots free-spin arcade game and leaderboard"},
   {"sha":"27aba14e","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix Kart Clash fall recovery and wall clipping","pr":540},
