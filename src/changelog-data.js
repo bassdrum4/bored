@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1537,
+  "count": 1538,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7d38386d","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep Bo’s Kingdom local saves separate by account","pr":542},
   {"sha":"28b41a70","date":"2026-12-09","author":"Daniel Lowe","subject":"Add Bo's Kingdom tower defense campaign","pr":541},
   {"sha":"ad46de7c","date":"2026-12-09","author":"bassdrum4","subject":"Use actual four-reel game capture for Bored Slots preview"},
   {"sha":"3878c505","date":"2026-12-09","author":"bassdrum4","subject":"Rebuild Bored Slots with four mechanical Bo reels"},
