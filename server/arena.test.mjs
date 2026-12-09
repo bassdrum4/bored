@@ -63,3 +63,16 @@ test('expanded map sends high-index territory deltas and a full 128-square frame
  unpack(next.data,board);assert.equal(board[index],1);assert.deepEqual(board,next.packed);
  assert.ok(Buffer.byteLength(initial.data)<32768);
 });
+
+
+test('full territory frames also include complete trails, even after a large delta',()=>{
+ const world=createWorld(),a=world.add(1,false,'One');
+ a.inkPoints=[[60,61],[61,61],[62,61]];
+ const initial=world.packet();a.inkPoints.push([63,61]);
+ const delta=world.packet(initial.packed,initial.paths),d=Buffer.from(delta.data,'base64');
+ assert.equal(d[0],0);assert.equal(d.readUInt16LE(14),3);assert.equal(d.readUInt16LE(16),1);
+ const explicit=Buffer.from(world.packet(null,delta.paths).data,'base64');
+ assert.equal(explicit[0],1);assert.equal(explicit.readUInt16LE(14),0);assert.equal(explicit.readUInt16LE(16),4);
+ world.owner.fill(1);const automatic=Buffer.from(world.packet(delta.packed,delta.paths).data,'base64');
+ assert.equal(automatic[0],1);assert.equal(automatic.readUInt16LE(14),0);assert.equal(automatic.readUInt16LE(16),4);
+});

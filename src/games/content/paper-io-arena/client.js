@@ -8,10 +8,11 @@ const cover=$('#over'),retry=$('#again');
 $('#faces').hidden=true;$('#public-arena').hidden=true;$('#stage').textContent='Public arena';
 let endpoint='',session='',active=false,closed=false,ctl=null,epoch=0,netMs=100,lastFrame=0,desired=0,sent=null,sending=0,retryMs=25,timer=0,raf=0,notice='',noticeUntil=0,lastHud=0;
 const roster=new Map();
+let reconnectTimer=0,reconnectAttempts=0,everConnected=false,frameJitter=0,receivedSequence=null,serverStep=36,fullFrames=false,needsFull=false,syncSince=0,lastPacket=0;
 let sequences=false,inputSeq=0,confirmedSeq=-1,ackSeq=-1,ackTurn=0,lastLaunch=-Infinity,rtt=80,retryTimer=0,inputHistory=[],lastPrediction=0;
 const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function steerPose(p,turn,dt){p.angle=wrapAngle(p.angle+turn*dt*.0038);const target=wallTarget(p.x,p.y,p.angle,.96*dt/72);p.x=target.x;p.y=target.y;p.angle=wrapAngle(target.angle);return p;}
-function project(r,now){const p={x:r.fx,y:r.fy,angle:r.angle};const lead=Math.min(140,rtt/2+netMs/2),start=lastFrame-lead,end=Math.min(now,lastFrame+140);let turn=sequences?ackTurn:desired;if(!sequences)for(let i=inputHistory.length-1;i>=0;i--){if(inputHistory[i].at<=start){turn=inputHistory[i].turn;break;}}
+function project(r,now){const p={x:r.fx,y:r.fy,angle:r.angle};const lead=Math.min(100,rtt/2+serverStep/2),start=lastFrame-lead,end=Math.min(now,lastFrame+120);let turn=sequences?ackTurn:desired;if(!sequences)for(let i=inputHistory.length-1;i>=0;i--){if(inputHistory[i].at<=start){turn=inputHistory[i].turn;break;}}
   let cursor=start;for(const input of inputHistory){if(sequences&&input.seq!==undefined&&input.seq<=ackSeq)continue;if(input.at>end||(!sequences&&input.at<=start))continue;const at=Math.max(cursor,input.at);while(cursor<at){const dt=Math.min(16,at-cursor);steerPose(p,turn,dt);cursor+=dt;}turn=input.turn;}while(cursor<end){const dt=Math.min(16,end-cursor);steerPose(p,turn,dt);cursor+=dt;}return p;}
 function predict(now){const r=racers.find(r=>r.id===arenaSelf&&r.active);if(!active||!r){arenaPrediction=null;lastPrediction=0;return;}if(now-lastFrame>250){lastPrediction=now;return;}const target=project(r,now);if(!arenaPrediction||Math.hypot(target.x-arenaPrediction.x,target.y-arenaPrediction.y)>4){arenaPrediction=target;}else{const dt=Math.min(40,Math.max(0,now-lastPrediction));steerPose(arenaPrediction,desired,dt);const blend=1-Math.exp(-dt/85);arenaPrediction.x+=(target.x-arenaPrediction.x)*blend;arenaPrediction.y+=(target.y-arenaPrediction.y)*blend;arenaPrediction.angle=wrapAngle(arenaPrediction.angle+wrapAngle(target.angle-arenaPrediction.angle)*blend);}lastPrediction=now;}
 function scheduleInput(delay=0){clearTimeout(retryTimer);retryTimer=setTimeout(()=>void sendInput(),delay);}
@@ -23,6 +24,8 @@ function hud(){
   const counts=new Uint16Array(17);for(const id of owner)counts[id]++;
   const me=racers.find(r=>r.id===arenaSelf&&r.active),humans=[...roster.values()].filter(r=>!r.bot).length;
   $('#stage').textContent='Public arena · '+humans+' '+(humans===1?'player':'players');
+  if(rtt>220||frameJitter>35)$('#stage').textContent+=' | Lagging';
+  $('#stage').title='Round-trip latency: '+Math.round(rtt)+' ms';
   $('#area').textContent=pct(counts[arenaSelf]||0);
   $('#best').textContent=noticeUntil>performance.now()?notice:me?me.kills+' cuts':'Respawning…';
   const ordered=racers.filter(r=>r.active).sort((a,b)=>counts[b.id]-counts[a.id]||a.id-b.id);
@@ -44,8 +47,20 @@ function receiveRoster(data){
 function receiveFrame(data){
   const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0)),v=new DataView(bytes.buffer);
   if(bytes.length<8)throw Error('Invalid arena frame');
-  const full=!!bytes[0],count=bytes[5],n=v.getUint16(6,true),headers=8+count*10,cellEnd=headers+n*(full?1:3);
+  const full=!!bytes[0],sequence=v.getUint32(1,true),count=bytes[5],n=v.getUint16(6,true),headers=8+count*10,cellEnd=headers+n*(full?1:3);
   if(count>16||n>PAPER||(full&&n!==PAPER)||cellEnd>bytes.length)throw Error('Invalid arena frame');
+  if(receivedSequence!==null&&sequence<receivedSequence)return;
+  lastPacket=performance.now();
+  if(needsFull&&!full)return;
+  // Validate trail references before mutating any positions or territory. With
+  // a keyframe-capable server, recover without abandoning the player's land.
+  if(fullFrames){let points=0;const ids=new Set();for(let j=0;j<count;j++){
+    const offset=8+j*10,id=bytes[offset],start=v.getUint16(offset+6,true),length=v.getUint16(offset+8,true),r=racers.find(r=>r.id===id);
+    if(!r||ids.has(id)||(full&&start!==0))throw Error('Invalid arena roster');
+    ids.add(id);points+=length;
+    if(start>r.inkPoints.length){if(!needsFull)syncSince=lastPacket;needsFull=true;$('#stage').textContent='Resyncing...';return;}
+  }if(cellEnd+points*3!==bytes.length)throw Error('Invalid trail payload');}
+  needsFull=false;syncSince=0;
   const updates=[],seen=new Set();let k=8;
   for(let j=0;j<count;j++){
     const id=bytes[k++],pos=bytes[k]|bytes[k+1]<<8|bytes[k+2]<<16,x=(pos&2047)/16,y=(pos>>11)/16,angle=bytes[k+3]/255*2*Math.PI-Math.PI,kills=bytes[k+4];k+=5;
@@ -75,11 +90,12 @@ function receiveFrame(data){
   for(const r of racers)if(!seen.has(r.id)){r.active=false;r.line=[];r.inkPoints=[]}
   if(wasActive&&self&&!self.active){arenaPrediction=null;lastPrediction=0;notice='Your land was taken — respawning…';noticeUntil=performance.now()+4000;lastHud=0}
   if(changedIds.size)rebuildLand(changedIds);
-  lastFrame=performance.now();const first=!active;active=true;cover.hidden=true;hud();
+  const now=performance.now();if(lastFrame&&active){const interval=now-lastFrame;if(interval>0&&interval<1000)frameJitter=frameJitter*.85+Math.abs(interval-netMs)*.15;}
+  receivedSequence=sequence;lastFrame=now;const first=!active;active=true;everConnected=true;reconnectAttempts=0;cover.hidden=true;hud();
   if(first)void sendInput();
 }
 function event(kind,data){
-  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==3)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;sequences=!!x.sequences;sent=null}
+  if(kind==='hello'){const x=JSON.parse(data);if(x.version!==3)throw Error('Arena server is updating. Please retry.');session=x.session;arenaSelf=x.id;netMs=x.step;serverStep=x.tick||36;fullFrames=!!x.fullFrames;sequences=!!x.sequences;sent=null}
   else if(kind==='ack'){const x=JSON.parse(data);if(x.seq>=ackSeq){ackSeq=x.seq;ackTurn=x.turn;}}
   else if(kind==='roster')receiveRoster(data);
   else if(kind==='frame')receiveFrame(data);
@@ -101,9 +117,9 @@ async function sendInput(heartbeat=false){
 }
 function input(){const value=steering();if(value===desired)return;desired=value;const now=performance.now();inputHistory.push({at:now,turn:value});while(inputHistory.length>1&&inputHistory[1].at<now-500)inputHistory.shift();void sendInput()}
 async function connect(){
-  const mine=++epoch;ctl?.abort();ctl=new AbortController();const current=ctl;
-  session='';active=false;clearTimeout(retryTimer);sending=0;inputSeq=0;confirmedSeq=ackSeq=-1;ackTurn=0;lastLaunch=-Infinity;inputHistory=[{at:performance.now(),turn:desired}];arenaPrediction=null;lastPrediction=0;arenaSelf=0;owner=new Int8Array(PAPER);racers=[];roster.clear();rebuildLand();rebuildAvatars();hudHTML='';sent=null;retryMs=25;
-  overlay('Joining arena…','Connecting to Bored’s game server.');
+  clearTimeout(reconnectTimer);const mine=++epoch;ctl?.abort();ctl=new AbortController();const current=ctl;
+  session='';active=false;lastFrame=0;lastPacket=0;receivedSequence=null;needsFull=false;syncSince=0;fullFrames=false;frameJitter=0;rtt=80;clearTimeout(retryTimer);sending=0;inputSeq=0;confirmedSeq=ackSeq=-1;ackTurn=0;lastLaunch=-Infinity;inputHistory=[{at:performance.now(),turn:desired}];arenaPrediction=null;lastPrediction=0;arenaSelf=0;owner=new Int8Array(PAPER);racers=[];roster.clear();rebuildLand();rebuildAvatars();hudHTML='';sent=null;retryMs=25;
+  overlay(reconnectAttempts?'Reconnecting...':'Joining arena...','Connecting to the game server.');
   const timeout=setTimeout(()=>current.abort(),80000);
   try{
     const response=await fetch(endpoint+'/arena/join',{...body({v:3,jwt:auth(),mood:chosen}),signal:current.signal});
@@ -120,28 +136,31 @@ async function connect(){
       if(pending.length>262144)throw Error('Oversized arena frame');
     }
     throw Error('Connection ended');
-  }catch(error){if(mine!==epoch||closed)return;active=false;current.abort();overlay('Arena disconnected',error.message||'Try reconnecting.',true)}
+  }catch(error){if(mine!==epoch||closed)return;active=false;current.abort();held.clear();touches.clear();desired=0;
+    if(everConnected&&reconnectAttempts<3&&!document.hidden){const delay=1000*2**reconnectAttempts++;overlay('Reconnecting...','The connection dropped. You may respawn.');reconnectTimer=setTimeout(()=>{if(!closed&&mine===epoch)void connect()},delay);}
+    else overlay('Arena disconnected',error.message||'Try reconnecting.',true)}
   finally{clearTimeout(timeout)}
 }
 function exit(){
-  closed=true;epoch++;clearInterval(timer);cancelAnimationFrame(raf);
+  closed=true;epoch++;clearTimeout(reconnectTimer);clearTimeout(retryTimer);clearInterval(timer);cancelAnimationFrame(raf);
   if(session)navigator.sendBeacon?.(endpoint+'/arena/input',JSON.stringify({session,turn:0,leave:true}));
   ctl?.abort();
   try{if(parent!==window&&typeof parent.__papioLeaveArena==='function'){parent.__papioLeaveArena();return}}catch{}
   location.href=new URL('games/content/paper-io.html',BO_URL).href;
 }
-leave.onclick=exit;retry.onclick=connect;
-addEventListener('pagehide',()=>{closed=true;ctl?.abort();clearInterval(timer);cancelAnimationFrame(raf)});
+leave.onclick=exit;retry.onclick=()=>{reconnectAttempts=0;void connect()};
+addEventListener('pagehide',()=>{closed=true;clearTimeout(reconnectTimer);clearTimeout(retryTimer);ctl?.abort();clearInterval(timer);cancelAnimationFrame(raf)});
 addEventListener('keydown',e=>{const k=key(e);if(e.shiftKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','a','d'].includes(k))return;e.preventDefault();held.add(k);input()});
 addEventListener('keyup',e=>{held.delete(key(e));input()});
 function releaseSteering(){held.clear();touches.clear();input()}
 addEventListener('blur',releaseSteering);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseSteering()});
-canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture?.(e.pointerId);touches.set(e.pointerId,e.clientX<canvas.getBoundingClientRect().width/2?-1:1);input()});
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture?.(e.pointerId);touches.set(e.pointerId,e.clientX<canvas.getBoundingClientRect().left+canvas.getBoundingClientRect().width/2?-1:1);input()});
 for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{touches.delete(e.pointerId);input()});
 if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';
-function render(now){if(closed)return;raf=requestAnimationFrame(render);predict(now);draw(Math.max(0,Math.min(1,(now-lastFrame)/netMs)))}
+function render(now){if(closed)return;raf=requestAnimationFrame(render);predict(now);draw(Math.max(0,Math.min(1,(now-lastFrame)/(netMs+Math.min(50,frameJitter)))))}
 raf=requestAnimationFrame(render);
-timer=setInterval(()=>{void sendInput(true);if(active&&performance.now()-lastFrame>12000)ctl?.abort()},8000);
+let heartbeatAt=0;
+timer=setInterval(()=>{const now=performance.now();if(active&&(now-lastPacket>5000||needsFull&&now-syncSince>7000)&&!document.hidden){ctl?.abort();return;}if(now-heartbeatAt>=4000){heartbeatAt=now;void sendInput(true);}},1000);
 import(new URL('hub/presence-endpoint.js',BO_URL).href).then(m=>{endpoint=m.PRESENCE_ORIGIN;return connect()}).catch(()=>overlay('Arena unavailable','Could not load connection settings.'));
 })();

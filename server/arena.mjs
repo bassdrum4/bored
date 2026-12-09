@@ -45,7 +45,7 @@ export function createWorld(){
     for(let i=0;i<SIZE;i++){packed[i]=owner[i];if(!previous||previous[i]!==packed[i])cells.push(i)}
     if(previous&&cells.length>SIZE/3){previous=null;cells.length=0;for(let i=0;i<SIZE;i++)cells.push(i)}
     let pointBytes=0;
-    for(const a of live){const points=a.inkPoints,old=previousPaths?.get(a.id),start=old?.ref===points?old.length:0;
+    for(const a of live){const points=a.inkPoints,old=previous&&previousPaths?.get(a.id),start=old?.ref===points&&old.length<=points.length?old.length:0;
       const n=points.length-start;segments.push({a,start,n});paths.set(a.id,{ref:points,length:points.length});pointBytes+=n*3;}
     const buf=Buffer.allocUnsafe(8+live.length*10+(previous?cells.length*3:SIZE)+pointBytes);
     buf[0]=previous?0:1;buf.writeUInt32LE(sequence,1);buf[5]=live.length;buf.writeUInt16LE(cells.length,6);let k=8;
@@ -57,7 +57,7 @@ export function createWorld(){
   return {owner,trail,actors,add,remove,bots,step,packet,kill,engine,get sequence(){return sequence}};
 }
 export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
-  const world=createWorld(),sessions=new Map();let timer=null,frameTimer=null,previous=null,previousPaths=null,joining=0;
+  const world=createWorld(),sessions=new Map();let timer=null,frameTimer=null,previous=null,previousPaths=null,joining=0,lastFull=0;
   const moods=new Set(['bored','asleep','pleased','shrug','surprised']);
   const roster=()=>JSON.stringify([...world.actors.values()].map(({id,name,mood,bot})=>({id,name,mood,bot})));
   function send(s,kind,data){if(s.res.destroyed||s.res.writableEnded||s.res.writableLength>32768){s.res.destroy();return false}try{return s.res.write('event: '+kind+'\ndata: '+data+'\n\n')||true}catch{s.res.destroy();return false}}
@@ -69,7 +69,7 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
   function tick(){const now=Date.now();for(const [token,s] of sessions){if(now-s.last>35000){s.res.end();drop(token)}else if(now-s.inputAt>12000){const a=world.actors.get(s.id);if(a)a.input=0}}
     if(!sessions.size)return;const winner=world.step();for(const s of sessions.values()){s.appliedSeq=s.seq;s.appliedTurn=world.actors.get(s.id)?.input??0;}if(winner){broadcast('roster',roster());broadcast('winner',JSON.stringify(winner));}
   }
-  function publish(){if(!sessions.size)return;const frame=world.packet(previous,previousPaths);previous=frame.packed;previousPaths=frame.paths;for(const s of sessions.values()){if(s.appliedSeq!==s.acked||s.appliedTurn!==s.ackedTurn){s.acked=s.appliedSeq;s.ackedTurn=s.appliedTurn;send(s,'ack',JSON.stringify({seq:s.appliedSeq,turn:s.appliedTurn}));}send(s,'frame',frame.data);}
+  function publish(){if(!sessions.size)return;const now=Date.now(),full=now-lastFull>=5000;const frame=world.packet(full?null:previous,full?null:previousPaths);if(full)lastFull=now;previous=frame.packed;previousPaths=frame.paths;for(const s of sessions.values()){if(s.appliedSeq!==s.acked||s.appliedTurn!==s.ackedTurn){s.acked=s.appliedSeq;s.ackedTurn=s.appliedTurn;send(s,'ack',JSON.stringify({seq:s.appliedSeq,turn:s.appliedTurn}));}send(s,'frame',frame.data);}
   }
   async function handle(req,res){
     const origin=req.headers.origin;if(!origins.has(origin)){reply(res,403,{error:'Forbidden'},origin);return}
@@ -99,11 +99,11 @@ export function createArena({origins,readBody,reply,verify,onCount=()=>{}}){
     world.add(id,false,profile?.handle||'Guest '+id,moods.has(m?.mood)?m.mood:'bored');world.bots();
     const s={id,res,last:Date.now(),inputAt:0,seq:-1,acked:-1,appliedSeq:-1,appliedTurn:0,ackedTurn:0,account:profile?.id||null};sessions.set(token,s);onCount();
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','access-control-allow-origin':origin,'vary':'Origin','x-accel-buffering':'no'});
-    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,tick:STEP,sequences:true,version:3}));
+    res.on('close',()=>drop(token));send(s,'hello',JSON.stringify({session:token,id,step:NET_MS,tick:STEP,sequences:true,fullFrames:true,version:3}));
     broadcast('roster',roster());send(s,'frame',world.packet().data);
     // Existing clients receive changes relative to their last broadcast; a new
     // client has a full map and can also apply that delta idempotently.
-    if(!timer){const initial=world.packet();previous=initial.packed;previousPaths=initial.paths;timer=setInterval(tick,STEP);timer.unref?.();frameTimer=setInterval(publish,NET_MS);frameTimer.unref?.()}
+    if(!timer){const initial=world.packet();lastFull=Date.now();previous=initial.packed;previousPaths=initial.paths;timer=setInterval(tick,STEP);timer.unref?.();frameTimer=setInterval(publish,NET_MS);frameTimer.unref?.()}
     else{const frame=world.packet(previous,previousPaths);previous=frame.packed;previousPaths=frame.paths;broadcast('frame',frame.data)}
   }
   function close(){clearInterval(timer);clearInterval(frameTimer);timer=frameTimer=null;for(const s of sessions.values())s.res.end();sessions.clear()}
