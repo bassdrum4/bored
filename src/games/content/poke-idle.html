@@ -2399,12 +2399,18 @@ const ghosts = () => (S.tmpl || []).filter(n => !S.box[n] || isFrozen(n)).slice(
 // A saved team's member that's still frozen (Year 3) shows as a faded slot with its region.
 const ghostTile = n => n && isFrozen(n) ? `<div class="mon empty ghost" title="${esc(mon(n).name)}: frozen in ${frozenIn(n)}" aria-label="${esc(mon(n).name)}, frozen in ${frozenIn(n)}"><span class="pic"><img class="spr" src="${sprite(n)}" alt="" loading="lazy"></span><span class="nm">${esc(mon(n).name)}</span><span>❄ Frozen in ${frozenIn(n)}</span></div>` : n ? `<div class="mon empty ghost" title="${esc(mon(n).name)}: not in your Box yet" aria-label="${esc(mon(n).name)}, not in your Box yet"><span class="pic"><img class="spr" src="${sprite(n)}" alt="" loading="lazy"></span><span class="nm">${esc(mon(n).name)}</span><span>not caught</span></div>` : '<div class="mon empty" aria-hidden="true"></div>';
 // Puts a saved team in the party (the members you own, with its Mega and Gigantamax): false if you own none of it.
-function fillTeam(t) {
-  const party = t.party.filter(n => S.box[n] && !isFrozen(n)).slice(0, 6); if (!party.length) return false;
+const teamMembers = t => t.party.filter(n => S.box[n] && !isFrozen(n)).slice(0, 6);
+const teamForms = (t, party) => ({
+  mega: t.mega && party.includes(t.mega.n) && S.key && S.stones[t.mega.f] ? { ...t.mega } : null,
+  gmax: t.gmax && party.includes(t.gmax) && S.band && S.gfactor[t.gmax] ? t.gmax : 0
+});
+function fillTeam(t, exactForms = false) {
+  const party = teamMembers(t); if (!party.length) return false;
   for (const n of S.party) if (!party.includes(n)) dropForm(n);
   S.party = party; S.tmpl = t.party.slice(0, 6);
-  if (t.mega && party.includes(t.mega.n) && S.key && S.stones[t.mega.f]) S.mega = { ...t.mega };
-  if (t.gmax && party.includes(t.gmax) && S.band && S.gfactor[t.gmax]) S.gmax = t.gmax;
+  const forms = teamForms(t, party);
+  if (exactForms || forms.mega) S.mega = forms.mega;
+  if (exactForms || forms.gmax) S.gmax = forms.gmax;
   return true;
 }
 function loadTeam(i) {
@@ -2484,7 +2490,7 @@ function showSuggest(loc) {
   const tiles = s.team.map(c => `<div class="sg-mon"><span class="pic"><img class="spr" src="${spriteOf(c.m, showsShiny(c.n))}" alt=""></span><span>${esc(c.m.name)}</span><span class="muted">Lv ${Math.min(level(c.n), atLoc(loc, areaCap))}${c.mega ? " · MEGA" : c.gmax ? " · GMAX" : ""}</span></div>`).join("");
   const same = s.team.length === S.party.length && s.team.every(c => S.party.includes(c.n)) && s.team.every(c => c.mega ? S.mega && S.mega.f === c.mega : !(S.mega && S.mega.n === c.n)) && s.team.every(c => c.gmax ? S.gmax === c.n : S.gmax !== c.n);
   $("#suggest").innerHTML = dlgHtml({ who: "Suggest a team", face: "Prof Penguin",
-    text: s.team.length ? `<p>For ${esc(name)}: ${s.team.length < 6 ? `your Box has ${s.team.length} that can go. ` : ""}idling, this team uses <b>${useText(s.use)}</b>. Your party now: ${useText(s.now)}${s.nowBreaks ? " (and it breaks the League rules)" : ""}.</p><p class="small muted">Types against ${esc(s.F.queue.map(f => f.name).join(", "))}, levels held to this place's cap, power and Def as the fight counts them${s.league ? ", within the League rules" : ""}.${same ? " It's the party you have." : ""}</p>` : "<p>Nobody in your Box can go to this one yet.</p>",
+    text: s.team.length ? `<p>For ${esc(name)}: ${s.team.length < 6 ? `your Box has ${s.team.length} that can go. ` : ""}idling, this team uses <b>${useText(s.use)}</b>. Your party now: ${useText(s.now)}${s.nowBreaks ? " (and it breaks the League rules)" : ""}.</p><p class="small muted">Types against ${esc(s.F.kind === "dungeon" ? s.F.queue[s.F.queue.length - 1].types.join("/") : s.F.queue.map(f => f.name).join(", "))}, levels held to this place's cap, power and Def as the fight counts them${s.league ? ", within the League rules" : ""}.${same ? " It's the party you have." : ""}</p>` : "<p>Nobody in your Box can go to this one yet.</p>",
     extra: s.team.length ? `<div class="sg-team">${tiles}</div>` : "",
     row: `<button class="skip" type="button" data-sug="close">Close</button>${s.team.length && !same ? '<button class="lbl" type="button" data-sug="use">Use this team</button>' : ""}` });
   overlay("#suggest", true); refitSprites();
@@ -2519,16 +2525,21 @@ function planPhases(key) {
   return c.type === "penguin" ? PENGUIN_NAMES : STORY_PHASES[c.type].map(p => ADMIN_TEAMS[p][0]);
 }
 const planOf = key => (S.phasePlan || {})[key] || [];
-const planTeam = name => name ? (S.teams || []).find(t => t.name === name) || null : null;
+const planTeam = name => name ? (S.teams || []).find(t => t.name.toLowerCase() === name.toLowerCase()) || null : null;
 // Story's phased fights are set for teams within the League rules while they're in force (Years 1 and 2).
 const planLeague = key => key !== "final" && isStory() && !!leagueMax() && !testOff("league");
-const planBreaks = (key, t) => planLeague(key) && t ? leagueBreaks(t.party.filter(n => S.box[n] && !isFrozen(n))) : "";
+function planBreaks(key, t) {
+  if (!planLeague(key) || !t) return "";
+  const party = teamMembers(t), { mega, gmax } = S;
+  try { Object.assign(S, teamForms(t, party)); return leagueBreaks(party); }
+  finally { Object.assign(S, { mega, gmax }); }
+}
 const canPlan = it => !!planKey(it) && unlocked(it) && !(it.kind === "chapter" && chDone(it.x));
 // Loads phase i's team, if it has one: what to tell the player, or "".
 function planLoad(key, i) {
   const name = planOf(key)[i]; if (!name) return "";
   const t = planTeam(name); if (!t) return `${name} isn't a saved team anymore, so your party stays.`;
-  if (!fillTeam(t)) return `None of ${t.name} is in your Box, so your party stays.`;
+  if (!fillTeam(t, true)) return `None of ${t.name} is in your Box, so your party stays.`;
   save(); renderParty(); return `${t.name} is in for phase ${i + 1}.`;
 }
 let planFor = null;
@@ -2536,7 +2547,7 @@ function showPlan(loc) {
   const key = planKey(loc); if (!key) return; planFor = loc; hideTip();
   const T = S.teams || [], plan = planOf(key), name = key === "final" ? "Prof Penguin's Lab" : CHAPTER[key].name;
   const rows = planPhases(key).map((nm, i) => { const t = planTeam(plan[i]), bad = plan[i] && !t ? `${plan[i]} isn't a saved team anymore.` : planBreaks(key, t);
-    return `<label class="ph-row"><span>Phase ${i + 1}: ${esc(nm)}</span><select data-ph="${i}" aria-label="Team for phase ${i + 1}"><option value="">${i ? "keep my party" : "my party as it is"}</option>${T.map(x => `<option${x.name === plan[i] ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${bad ? `<span class="warn">${esc(bad)}</span>` : ""}</label>`; }).join("");
+    return `<label class="ph-row"><span>Phase ${i + 1}: ${esc(nm)}</span><select data-ph="${i}" aria-label="Team for phase ${i + 1}"><option value="">${i ? "keep my party" : "my party as it is"}</option>${T.map(x => `<option${x === t ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${bad ? `<span class="warn">${esc(bad)}</span>` : ""}</label>`; }).join("");
   $("#phases").innerHTML = dlgHtml({ who: "Phase teams", face: "Prof Penguin",
     text: `<p>${esc(name)} breaks for a new team between phases. Pick a saved team for each: the first goes in when the fight starts, the next when its break starts. You can still change your party in the break.</p>${T.length ? "" : '<p class="small muted">You have no saved teams yet. Save some in Party &amp; Box.</p>'}${planLeague(key) ? '<p class="small muted">This fight is set for teams within the League rules.</p>' : ""}`,
     extra: `<div class="ph-list">${rows}</div>`,
@@ -2577,7 +2588,7 @@ $("#phases").onclick = e => {
 // Your party's share of a fight's clock, as Suggest a team works it out. Cached: it builds the whole fight.
 let useCache = { key: "", val: null };
 function partyUse(loc) {
-  const key = JSON.stringify([loc, S.party, S.mega, S.gmax, levelCap(), S.party.map(level), storyYear()]);
+  const key = JSON.stringify([loc, S.party, S.mega, S.gmax, levelCap(), S.party.map(n => [level(n), fighter(n).id ?? fighter(n).num]), storyYear(), proteinBoost()]);
   if (useCache.key === key) return useCache.val;
   let val = null;
   try { val = atLoc(loc, () => { const F = makeFight(S.loc, S.loc.r); if (!F || !F.queue || !F.queue.length || F.phases) return null;
@@ -2609,7 +2620,7 @@ function nextGoals() {
   }
   if (isStory()) {
     const n = storyNext();
-    if (n.c) out.push({ what: "Story", text: n.text.replace(/^Next: /, ""), tab: "battle", r: n.c.r, find: `[data-loc*='"x":"${n.c.id}"']` });
+    if (n.c) out.push({ what: "Story", text: n.text.replace(/^Next: /, ""), tab: "battle", r: n.c.hunt ? HUNT_R : n.c.r, find: `[data-loc*='"x":"${n.c.id}"']` });
   } else {
     const left = QUESTS.filter(Q => !S.won[Q.id]), open = left.filter(questOpen).sort((a, b) => questRank(a.id) - questRank(b.id));
     const near = left.filter(Q => questReady(Q) && !questOpen(Q)).sort((a, b) => questMissing(a).length - questMissing(b).length || questRank(a.id) - questRank(b.id));
@@ -2731,6 +2742,7 @@ function renderDetail() {
 // open its page in the wiki.
 let dexShiny = false, dexMiss = false;
 const dexCell = (n, src, have, label) => `<button type="button" data-wpk="${n}" title="${esc(label)}" aria-label="${esc(label)}"><img src="${src}" alt="" class="${have ? "" : "no"}" loading="lazy"></button>`;
+const keyStoneHint = () => S.key ? "Key Stone" : isStory() ? "no Key Stone yet (keep playing the story)" : "no Key Stone yet (beat Steven)";
 function renderDex() {
   $("#dexregions").innerHTML = REGIONS.map((R, r) => `<button class="lbl${r === dexR ? " on" : ""}" data-dr="${r}" type="button">${R.name}</button>`).join("") +
     [["forms", "Forms"], ["megas", "Mega Stones"], ["gmax", "G-Max"]].map(([k, t]) => `<button class="lbl${dexR === k ? " on" : ""}" data-dr="${k}" type="button">${t}</button>`).join("");
@@ -2742,7 +2754,7 @@ function renderDex() {
   const shinyOf = n => !!(S.box[n] && S.box[n].shiny);
   if (dexR === "megas" || dexR === "gmax") {
     const kind = dexR === "megas" ? "mega" : "gmax", all = FORMS.filter(f => f.kind === kind), got = all.filter(stoneHave).length;
-    $("#dexsum").innerHTML = kind === "mega" ? `Mega Stones <b>${got}/${all.length}</b> · ${S.key ? "Key Stone" : "no Key Stone yet (beat Steven)"} · Shop: ${stoneLeft().length} still possible for your Box` :
+    $("#dexsum").innerHTML = kind === "mega" ? `Mega Stones <b>${got}/${all.length}</b> · ${keyStoneHint()} · Shop: ${stoneLeft().length} still possible for your Box` :
       `G-Max <b>${got}/${all.length}</b> · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · Shop: ${soupLeft().length} still possible for your Box`;
     $("#dexgrid").innerHTML = stoneTiles(kind);
     return;
@@ -2751,7 +2763,7 @@ function renderDex() {
     // Unlocked: you hold its Mega Stone, or the species has its Gigantamax factor. Not part of the leaderboard.
     const has = f => f.kind === "mega" ? !!S.stones[f.id] : !!S.gfactor[f.num], got = FORMS.filter(has), lit = f => has(f) && (!dexShiny || shinyOf(f.num));
     $("#dexsum").innerHTML = dexShiny ? `Forms: <b>${FORMS.filter(lit).length}/${FORMS.length}</b> unlocked on a Pokémon you have shiny` :
-      `Forms: <b>${got.length}/${FORMS.length}</b> unlocked (${got.filter(f => f.kind === "mega").length} Mega, ${got.filter(f => f.kind === "gmax").length} Gigantamax) · ${S.key ? "Key Stone" : "no Key Stone yet (beat Steven)"} · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · not part of the leaderboard`;
+      `Forms: <b>${got.length}/${FORMS.length}</b> unlocked (${got.filter(f => f.kind === "mega").length} Mega, ${got.filter(f => f.kind === "gmax").length} Gigantamax) · ${keyStoneHint()} · ${S.band ? "Dynamax Band" : "no Dynamax Band yet (beat Leon)"} · not part of the leaderboard`;
     const vlit = v => hasVar(v.num, v.vid) && (!dexShiny || shinyOf(v.num));
     $("#dexsum").innerHTML += ` · regional forms <b>${VARIANTS.filter(vlit).length}/${VARIANTS.length}</b>`;
     $("#dexgrid").innerHTML = FORMS.map(f => dexCell(f.num, sprite(f.sprite, dexShiny), lit(f), f.name)).join("") + VARIANTS.map(v => dexCell(v.num, sprite(v.sprite, dexShiny), vlit(v), v.name)).join("");
@@ -3625,7 +3637,8 @@ function whereFrom(n) {
     for (const Q of QUESTS) if ([Q.prize, ...(Q.gives || [])].includes(n) && !(Q.need || []).includes(n)) add(`${theQ(Q)} (${REGIONS[Q.r].name}'s list)`);
   }
   if (n === COSMOG) add("a gift the first time you catch Solgaleo or Lunala");
-  for (const x of Object.values(SPECIALS)) if (x.num === n) add(x.where || "a special edition came as a gift in Mail");
+  for (const [key, x] of Object.entries(SPECIALS)) if (x.num === n && (!story || S.box[n]?.special === key))
+    add(story && key === PROF_SP ? "a Story reward" : x.where || "a special edition came as a gift in Mail");
   const p = PARENT[n];
   if (p) add(`evolve ${mon(p.p).name} (${wikiHow([0, p.how, p.v])})`);
   return [...new Map(out.map(x => [x.text, x])).values()];
