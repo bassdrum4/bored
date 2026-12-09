@@ -1,0 +1,31 @@
+name: Apply Kart Clash fall fix
+
+# Temporary helper for this branch: rebuild the patched game document from main,
+# verify its hash, then delete both helper files so the branch head holds only the
+# fix. It never touches another file.
+on:
+  push:
+    branches: [fix/kart-clash-fall-recovery]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fix/kart-clash-fall-recovery
+      - name: Rebuild the patched document
+        run: |
+          set -euo pipefail
+          node .github/kart-fall-fix.cjs src/games/content/candy-kart.html
+          sha256sum -c .github/kart-fall-fix.sha256
+          git rm -q .github/kart-fall-fix.cjs .github/kart-fall-fix.sha256 .github/workflows/kart-fall-fix.yml
+          git config user.name bassdrum4
+          git config user.email bassdrum4@users.noreply.github.com
+          git add src/games/content/candy-kart.html
+          git commit -m "Fix Kart Clash fall recovery and wall clipping"
+          git push
