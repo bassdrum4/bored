@@ -22,12 +22,13 @@ export function initBadgeCollection(onChange, {claim=async()=>{}}={}) {
     const options=[['auto','Best unlocked effect'],['none','Plain name']];
     for(let i=1;i<=Number(data?.tier||0);i++)options.push([String(i),['','Plus One','Enabler','Bad Influence'][i]]);
     if(data?.style && Object.hasOwn(NAME_STYLES,data.style))options.push(['personal',NAME_STYLES[data.style].label]);
+    if(data?.owned.includes('supporter') && data.style!=='gold')options.push(['gold',NAME_STYLES.gold.label]);
     for(const [value,label] of options){const option=document.createElement('option');option.value=value;option.textContent=label;effect.append(option);}
     effect.value=selection;
     effect.disabled=busy||!data;
-    const tier=selection==='none'?0:selection==='auto'||selection==='personal'?Number(data?.tier||0):Number(selection);
+    const tier=selection==='none'?0:['auto','personal','gold'].includes(selection)?Number(data?.tier||0):Number(selection);
     const name=document.createElement('span');name.textContent=getHandle()||'Player';
-    const style=(selection==='auto'||selection==='personal')?data?.style:'';
+    const style=selection==='gold'||(selection==='auto'&&data?.owned.includes('supporter'))?'gold':(selection==='auto'||selection==='personal')?data?.style:'';
     if(style&&NAME_STYLES[style])name.className=NAME_STYLES[style].className;
     else if(tier)name.className='inv-name inv-name-'+tier;
     preview.replaceChildren(name,collectibleNodes(document,selected));
