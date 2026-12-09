@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1538,
+  "count": 1540,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0fb811eb","date":"2026-12-09","author":"Daniel Lowe","subject":"Retire Signal Tower and animate Bo's Kingdom","pr":544},
+  {"sha":"9d03553c","date":"2026-12-09","author":"Daniel Lowe","subject":"Carry Bored game progress across signed-in browsers","pr":543},
   {"sha":"7d38386d","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep Bo’s Kingdom local saves separate by account","pr":542},
   {"sha":"28b41a70","date":"2026-12-09","author":"Daniel Lowe","subject":"Add Bo's Kingdom tower defense campaign","pr":541},
   {"sha":"ad46de7c","date":"2026-12-09","author":"bassdrum4","subject":"Use actual four-reel game capture for Bored Slots preview"},
