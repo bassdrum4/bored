@@ -208,7 +208,7 @@ test('browser score and library keys follow their account, not the next person',
   assert.equal(adoptSignupProgress('a11ce'), false);
 });
 
-test('new local game saves stay with the active player and never sync', () => {
+test('portable game saves are synced and stay with the active player', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
     'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
@@ -216,11 +216,11 @@ test('new local game saves stay with the active player and never sync', () => {
   activatePlayerStorage('user:alice');
   // Treat existing unscoped values as belonging to the currently active player.
   keys.forEach(key => localStorage.setItem(key, 'alice:' + key));
-  assert.deepEqual(syncableSnapshot(), {});
+  assert.deepEqual(syncableSnapshot(), Object.fromEntries(keys.map(k => [k, 'alice:' + k])));
   assert.equal(activatePlayerStorage('user:bob'), true);
   keys.forEach(key => assert.equal(localStorage.getItem(key), null, key));
   keys.forEach(key => localStorage.setItem(key, 'bob:' + key));
-  assert.deepEqual(syncableSnapshot(), {});
+  assert.deepEqual(syncableSnapshot(), Object.fromEntries(keys.map(k => [k, 'bob:' + k])));
   activatePlayerStorage('guest');
   keys.forEach(key => assert.equal(localStorage.getItem(key), null, key));
   activatePlayerStorage('user:alice');
@@ -357,6 +357,9 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
     }
     throw new Error('unexpected request');
   };
+  const helpers = moduleUnderTest('src/hub/player-storage.js', [
+    'isSyncableKey', 'syncableSnapshot', 'cloudStorageKey', 'localStorageKey', 'activePlayerScope'
+  ], { localStorage });
   const sync = moduleUnderTest('src/hub/storage-sync.js', ['pullStorage', 'pushStorage'], {
     request, localStorage, getSession: () => session, freshSession: async () => session,
     hasIdentity: () => true,
@@ -366,36 +369,59 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
     writeRaw: (key, value) => { localStorage.setItem(key, value); return true; },
     encodeSave: async text => 'plain:' + text,
     decodeSave: async text => text.slice(6),
-    isSyncableKey: key => key.startsWith('bored.') && key !== 'bored.synced.storage',
-    syncableSnapshot: () => {
-      const out = {};
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('bored.') && key !== 'bored.synced.storage') out[key] = localStorage.getItem(key);
-      }
-      return out;
-    }
+    ...helpers
   });
 
+  const selectAccount = () => localStorage.setItem('bored.player.active', 'user:u1');
+  const clearLocal = () => { localStorage.items.clear(); selectAccount(); };
+  selectAccount();
+  const portable = {
+    'bored.bo-kingdom.save.v1': '{"stars":{"0":3},"upgrades":{"bow":1}}',
+    'bored.vertex.progress.v1': '{"solved":true}',
+    'dungeon-deal.save.v1': '{"round":2}',
+    'bored.pinboard-agency.won': 'true',
+    'bored.territory.daily': '{"streak":3}',
+    'bored.lumen-swarm.bestWave': '19',
+    'pulseRunner.save.v1': '{"stage":4}',
+    'deep.best': '{"score":20}',
+    'gameboy.save.abc-xy': '{"at":10,"bytes":"AEI="}'
+  };
+  for (const [key, value] of Object.entries(portable)) localStorage.setItem(key, value);
+  localStorage.setItem('bored.iron-tide.token', 'private-token');
+  localStorage.setItem('gameboy.save.not/a/rom', 'private-file');
+  assert.equal(helpers.localStorageKey('bored.synced.legacy.bored.session'), null);
+  assert.equal(helpers.localStorageKey('bored.synced.legacy.gameboy.save.abc-xy'), 'gameboy.save.abc-xy');
   // A signs in and sends its Trackmania best, ghost and all.
   localStorage.setItem('bored.trackbound.best', '{"ghost":[[1,2]]}');
   await sync.pushStorage();
   assert.equal(rows.has('bored.trackbound.best'), true);
+  assert.equal(rows.has('bored.iron-tide.token'), false);
+  assert.equal(rows.size, Object.keys(portable).length+1);
+  for (const [key, value] of Object.entries(portable)) assert.equal(rows.get(helpers.cloudStorageKey(key))?.value, value);
   const aMeta = localStorage.getItem('bored.synced.storage');
 
   // B is a new browser with nothing in it: the pull brings the save across.
-  localStorage.items.clear();
+  clearLocal();
   await sync.pullStorage();
   assert.equal(localStorage.getItem('bored.trackbound.best'), '{"ghost":[[1,2]]}',
     'a new browser picks up the account save');
+
+  for (const [key, value] of Object.entries(portable)) assert.equal(localStorage.getItem(key), value);
+  localStorage.setItem('bored.player.active', 'user:other');
+  localStorage.setItem('bored.bo-kingdom.save.v1', 'not-u1');
+  assert.equal(await sync.pushStorage(), false);
+  assert.equal(await sync.pullStorage(), false);
+  selectAccount();
+  localStorage.setItem('bored.bo-kingdom.save.v1', portable['bored.bo-kingdom.save.v1']);
 
   // B drives a faster run, so the new ghost goes up.
   localStorage.setItem('bored.trackbound.best', '{"ghost":[[9,9]]}');
   await sync.pushStorage();
 
   // A still holds the old copy and has changed nothing, so it takes B's newer one.
-  localStorage.items.clear();
+  clearLocal();
   localStorage.setItem('bored.trackbound.best', '{"ghost":[[1,2]]}');
+  for (const [key, value] of Object.entries(portable)) localStorage.setItem(key, value);
   localStorage.setItem('bored.synced.storage', aMeta);
   await sync.pullStorage();
   assert.equal(localStorage.getItem('bored.trackbound.best'), '{"ghost":[[9,9]]}',

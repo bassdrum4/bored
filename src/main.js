@@ -35,7 +35,7 @@ import { createMagmaBridge } from './hub/magma.js';
 import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
 import { tradesBridge } from './hub/trades.js';
-import { activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
+import { isSyncableKey, activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
 import { pullStorage, pushStorage, resetStorageSync } from './hub/storage-sync.js';
 import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
@@ -562,7 +562,13 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     gameFrame.srcdoc = native ? '' : frameStandIn('Loading ' + name + '…', 'Downloading the game.');
     if (native) {
       try { paint(secretZero ? gameZeroHTML() : nativeHTML(slug)); } catch (error) { fail(error); }
-    } else loadGameDocument(slug).then(paint).catch(fail);
+    } else {
+      const document = loadGameDocument(slug);
+      const waitForSave = !multiplayer && !sandboxed && activePlayerId()
+        ? Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))])
+        : Promise.resolve();
+      Promise.all([document, waitForSave]).then(([html]) => paint(html)).catch(fail);
+    }
   }
 
   playerPanel.hidden = false;
@@ -611,6 +617,7 @@ function closeGame({ force = false } = {}) {
   // Leaving is not a pause: the run has ended as far as the player is concerned,
   // so a spec that accumulates keeps what it has reached.
   captureBest({ leaving: true });
+  requestGameStoragePush();
   const engagement = analytics.end('close');
   const claim = guestClaim;
   guestClaim = null;
@@ -906,13 +913,18 @@ function activePlayerId() {
 // Legacy games write score keys themselves, so replace the entire set of
 // player-owned keys rather than just changing the library JSON namespace.
 function activateProfile() {
-  clearTimeout(cloudTimer);
-  cloudTimer = 0;
-  cloudPendingOwner = null;
   const id = activePlayerId();
-  // A save already on its way belongs to the player who left, not the next one.
-  resetStorageSync();
-  activatePlayerStorage(id ? 'user:' + id : 'guest');
+  const nextScope = id ? 'user:' + id : 'guest';
+  if (activePlayerScope() !== nextScope) {
+    clearTimeout(cloudTimer);
+    cloudTimer = 0;
+    cloudPendingOwner = null;
+    cloudHubDirty = false;
+    // A save already on its way belongs to the player who left, not the next one.
+    resetStorageSync();
+    gameStoragePull = null;
+    activatePlayerStorage(nextScope);
+  }
   loadLibrary();
   renderRecent();
   renderLibrary();
@@ -1058,12 +1070,18 @@ function syncBuddy() {
 let cloudTimer = 0;
 let cloudPendingOwner = null;
 let cloudPushFlight = null;
+let cloudHubDirty = false;
 
 // A bounded batch, not a sliding debounce: continuous play never postpones a save
 // forever. Local state is written immediately by its existing callers.
 function requestCloudPush() {
-  if (!getSession() || !backendReady()) return;
-  cloudPendingOwner = getSession().user.id;
+  cloudHubDirty = true;
+  requestGameStoragePush();
+}
+function requestGameStoragePush() {
+  const id = activePlayerId();
+  if (!id || activePlayerScope() !== 'user:' + id || !backendReady()) return;
+  cloudPendingOwner = id;
   if (cloudTimer || cloudPushFlight) return;
   cloudTimer = setTimeout(flushCloudPush, 5000);
 }
@@ -1071,36 +1089,55 @@ async function flushCloudPush() {
   clearTimeout(cloudTimer);
   cloudTimer = 0;
   const id = cloudPendingOwner;
-  if (cloudPushFlight || !id || getSession()?.user?.id !== id) return;
+  if (cloudPushFlight || !id || getSession()?.user?.id !== id || activePlayerScope() !== 'user:' + id) return;
   cloudPendingOwner = null;
+  const hubDirty = cloudHubDirty;
+  cloudHubDirty = false;
   const job = (async () => {
     try {
-      const merged = await pushPlayerState(localPlayerState());
-      if (!merged || getSession()?.user?.id !== id) return;
-      if (mergePlayerState(merged)) {
+      const merged = hubDirty ? await pushPlayerState(localPlayerState()) : null;
+      if (merged && getSession()?.user?.id === id && mergePlayerState(merged)) {
         saveLibrary(); renderRecent(); renderLibrary(); renderWeekly();
       }
     } catch { /* Offline: the next save or login retries from durable local state. */ }
     // Game saves, resumes and records go out separately, so a failure on one
     // side never holds up the other.
-    try { await pushStorage(); } catch { /* Retried on the next save. */ }
+    try { if (getSession()?.user?.id === id) await pushStorage(); } catch { /* Retried on the next save. */ }
   })();
   cloudPushFlight = job;
   try { await job; }
   finally {
     if (cloudPushFlight === job) cloudPushFlight = null;
-    if (cloudPendingOwner && getSession()?.user?.id === cloudPendingOwner) requestCloudPush();
+    if (cloudPendingOwner && getSession()?.user?.id === cloudPendingOwner) requestGameStoragePush();
   }
 }
+// Game frames write their own storage without going through the hub's setters.
+window.addEventListener('storage', event => {
+  if (event.storageArea === localStorage && isSyncableKey(event.key)) requestGameStoragePush();
+});
+window.addEventListener('online', requestCloudPush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) void flushCloudPush(); });
 window.addEventListener('pagehide', () => { void flushCloudPush(); });
 
 // Called as soon as a session exists. A table that has not been created yet, an
 // unreachable network, or a token that will not refresh all resolve to "keep
 // the local copy": play must never depend on the account server being up.
+let gameStoragePull;
+function restoreGameStorage() {
+  const id = activePlayerId();
+  if (!id) return Promise.resolve();
+  if (gameStoragePull?.id === id && Date.now() - gameStoragePull.at < 15000) return gameStoragePull.task;
+  const task = pullStorage().then(changed => {
+    if (changed && activePlayerId() === id) { renderLibrary(); renderRecent(); }
+  }).catch(() => {}); // Keep the local copy when offline.
+  gameStoragePull = { id, at: Date.now(), task };
+  return task;
+}
+
 async function restorePlayerState() {
   const id = getSession()?.user?.id;
   if (!id) return;
+  const games = restoreGameStorage();
   try {
     const cloud = await pullPlayerState();
     if (getSession()?.user?.id !== id) return;
@@ -1114,15 +1151,8 @@ async function restorePlayerState() {
       requestCloudPush();
     }
   } catch { /* Nothing to restore yet. */ }
-  // The games' own saves follow the account the same way. They are read straight
-  // from localStorage when a game opens, so pulling now is all it takes; a best
-  // that arrived is already on the library card, so redraw it.
-  try {
-    if (await pullStorage() && getSession()?.user?.id === id) {
-      renderLibrary();
-      renderRecent();
-    }
-  } catch { /* Offline: the browser's copy is complete. */ }
+  await games;
+  if (getSession()?.user?.id === id) requestCloudPush();
 }
 
 

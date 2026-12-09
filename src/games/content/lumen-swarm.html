@@ -540,7 +540,7 @@ function applyUp(u,auto){
 function showOver(){
   const r=roster().sort((a,b)=>b.s-a.s);
   $('otitle').textContent=S.mode==='versus'?(r[0]?r[0].n.toUpperCase()+' WINS!':'GAME OVER'):'THE LIGHT FADES';
-  $('osub').textContent=S.mode==='versus'?'Final standings after '+Math.min(S.wave,VS_WAVES)+' waves.':'You reached wave '+S.wave+'. Best wave on this device: '+Math.max(bestWave,S.wave)+'.';
+  $('osub').textContent=S.mode==='versus'?'Final standings after '+Math.min(S.wave,VS_WAVES)+' waves.':'You reached wave '+S.wave+'. Best wave: '+Math.max(bestWave,S.wave)+'.';
   const t=$('otab');t.textContent='';
   const hr=document.createElement('tr');['Player','Score','Kills'].forEach(x=>{const th=document.createElement('th');th.textContent=x;hr.appendChild(th)});t.appendChild(hr);
   for(const p of r){const tr=document.createElement('tr');[p.n+(p.me?' (you)':''),p.s,p.k].forEach(x=>{const td=document.createElement('td');td.textContent=x;tr.appendChild(td)});t.appendChild(tr)}
