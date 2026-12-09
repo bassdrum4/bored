@@ -168,6 +168,8 @@
   .stones .t { display: flex; flex-direction: column; min-width: 0 }
   .stones .need { color: var(--warn) }
   .stones .none { grid-column: 1 / -1 }
+  .stones .mt { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 6px; border: 1px solid var(--rule); border-radius: 2px; background: var(--surface); min-width: 0 }
+  .stones .mt button.wk { display: inline; text-align: left; padding: 0; border: 0; background: none }
   #dexregions { gap: 2px 12px; font-size: 12px }
   #dexregions button.lbl { border: 0; padding: 2px 0; text-underline-offset: 5px }
   #dexregions button.lbl:hover { background: none; text-decoration: underline 1px }
@@ -2463,7 +2465,8 @@ function renderDex() {
   $("#dexregions").innerHTML = REGIONS.map((R, r) => `<button class="lbl${r === dexR ? " on" : ""}" data-dr="${r}" type="button">${R.name}</button>`).join("") +
     [["forms", "Forms"], ["megas", "Mega Stones"], ["gmax", "G-Max"]].map(([k, t]) => `<button class="lbl${dexR === k ? " on" : ""}" data-dr="${k}" type="button">${t}</button>`).join("");
   $("#dexgrid").className = dexR === "megas" || dexR === "gmax" ? "stones" : "dex";
-  $("#dexmiss").hidden = !(dexR === "megas" || dexR === "gmax");
+  $("#dexmiss").hidden = dexR === "forms";
+  if (typeof dexR === "number" && dexMiss) $("#dexgrid").className = "stones";
   $("#dexmiss").classList.toggle("on", dexMiss); $("#dexmiss").setAttribute("aria-pressed", dexMiss ? "true" : "false");
   $("#dexlook").querySelectorAll("[data-dlook]").forEach(b => { const on = (b.dataset.dlook === "1") === dexShiny; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   const shinyOf = n => !!(S.box[n] && S.box[n].shiny);
@@ -2487,12 +2490,20 @@ function renderDex() {
   const list = regionMons(dexR), got = list.filter(m => S.box[m.num]).length, shinies = list.filter(m => shinyOf(m.num)).length;
   $("#dexsum").innerHTML = dexShiny ? `${REGIONS[dexR].name}: <b>${shinies}/${list.length}</b> shiny${S.charm ? " (Shiny Charm)" : ""} · all regions ${shinyCount()}` :
     `${REGIONS[dexR].name}: <b>${got}/${list.length}</b> caught · ${shinies} shiny${S.charm ? " (Shiny Charm)" : ""} · all regions ${Object.keys(S.box).length}/1025`;
+  // Missing only: the ones you don't have (or don't have shiny), each with where it comes from and a link to its first route.
+  if (dexMiss) {
+    const miss = list.filter(m => !(dexShiny ? shinyOf(m.num) : S.box[m.num]));
+    $("#dexgrid").innerHTML = miss.length ? miss.map(m => { const w = whereFrom(m.num), go = w.find(x => x.go && x.go.r !== TRAIN_R) || w.find(x => x.go);
+      return `<div class="mt"><img src="${sprite(m.num, dexShiny)}" alt="" class="no" loading="lazy"><span class="t"><button class="wk" type="button" data-wpk="${m.num}"><b>${dexNo(m.num)} ${esc(m.name)}</b></button><span class="muted">${esc(w.map(x => x.text).join(", ") || "nowhere yet")}.</span>${go ? `<span><button class="wk" type="button" data-goroute="${go.go.r}-${go.go.k}">Go to ${esc(go.text.replace(/ \(.*$/, ""))}</button></span>` : ""}</span></div>`; }).join("")
+      : `<p class="small muted none">Nothing missing here.</p>`;
+    return;
+  }
   $("#dexgrid").innerHTML = list.map(m => { const b = S.box[m.num], have = dexShiny ? shinyOf(m.num) : !!b;
     return dexCell(m.num, sprite(m.num, dexShiny), have, `${dexNo(m.num)} ${b || S.seen[m.num] ? m.name : "unknown"}`); }).join("");
 }
 $("#dexmiss").onclick = () => { dexMiss = !dexMiss; renderDex(); };
 $("#dexlook").onclick = e => { const b = e.target.closest("[data-dlook]"); if (b) { dexShiny = b.dataset.dlook === "1"; renderDex(); } };
-$("#dexgrid").onclick = e => { const b = e.target.closest("[data-wpk]"); if (b) wikiOpen(+b.dataset.wpk); };
+$("#dexgrid").onclick = e => { if (e.target.closest("[data-goroute]")) return; const b = e.target.closest("[data-wpk]"); if (b) wikiOpen(+b.dataset.wpk); };
 const stoneLeft = () => FORMS.filter(f => stoneFor(f)), soupLeft = () => raidSpecies().filter(n => S.box[n] && !S.gfactor[n]);
 // ── Pokédex → Mega Stones and G-Max: every Mega Stone and Gigantamax factor, whether you have it, and where it comes
 // from. Each source is worked out from the rules that hand them out (stoneFor and stoneDrop, the Shop's stoneLeft and
@@ -2797,6 +2808,10 @@ function renderAch() {
 // An entry with day: "YYYY-MM-DD" only arrives for players who open the game on that day (the arcade's day, Detroit
 // time, as for the daily challenge); once it has arrived it stays in that save's Mail.
 const MAIL = [
+  { id: "update-2026-12-09-where", story: true, date: "Dec 9, 2026", from: "Prof Penguin", title: "Where do I get this?",
+    body: `<ul><li>Every Pokémon's wiki page now says where to get it: routes, dungeons, training areas, raids, quests (or Story chapters), gifts and what it evolves from.</li>
+      <li>Routes there are links. Tap one and you're fighting on it, or, if it isn't open yet, you're told what opens it.</li>
+      <li>The Pokédex's region tabs have <b>Missing only</b> too: just the ones you don't have, with where they live.</li></ul>` },
   { id: "update-2026-12-09-stones", story: true, date: "Dec 9, 2026", from: "Prof Penguin", title: "Mega Stone collection",
     body: `<ul><li>The Pokédex has two new tabs: <b>Mega Stones</b> and <b>G-Max</b>. Every stone and every Gigantamax form, which ones you have, and where the missing ones come from.</li>
       <li>Missing only hides the ones you have. Tap a tile for its Pokémon's page in the wiki.</li>
@@ -3266,6 +3281,7 @@ function wikiPages() {
     { id: "mega", group: "Megas and Gigantamax", title: "Mega Evolution", html: `<p>Beat Steven (Hoenn's Champion) for the Key Stone. Each Mega form then needs its own Mega Stone, and each region's dungeon drops its own generation's: Kanto's Gen 1 (Charizard, Gengar, Gyarados...), Johto's Gen 2, and so on to Paldea. ${pct(STONE_DROP)} of clears drop one, and only for a Pokémon you own: one in your party if it can, else one in your Box. The Ultra Wormhole and Area Zero count as Alola's and Paldea's. Stones per dungeon: ${REGIONS.map((R, r) => `${R.name} ${FORMS.filter(f => f.kind === "mega" && !f.quest && f.gen === r + 1).length}`).join(", ")}.</p><p>Out of luck? The Shop sells a random Mega Stone for a Pokémon you own for $${fmt(STONE_PRICE)}. The stones for Mega Rayquaza, Mega Mewtwo X and Y and Mega Zygarde only come from side quests (the Sky Pillar, Cerulean Cave and Terminus Cave), and Zygarde only Mega Evolves from its Complete Forme. Latiasite and Latiosite come from the Southern Island. The Tier 3 Megas' stones (${FORMS.filter(f => f.kind === "mega" && !f.quest && tierOf(f) === 3).map(f => f.name.replace("Mega ", "")).join(", ")}) only drop from their dungeon once its Tier 3s are out, and the Shop's random stone never gives them. In Story Mode, the Heatranite only comes from Year 3's Stark Mountain.</p><p>Turn it on in the Pokémon's detail in Party & Box. One Mega in the party at a time, on in every fight, using its Mega stats and types. ${FORMS.filter(f => f.kind === "mega").length} Megas, from the originals to Legends: Z-A's.</p>` },
     { id: "gmax", group: "Megas and Gigantamax", title: "Gigantamax", html: `<p>Beat Leon (Galar's Champion) for the Dynamax Band. Each of the ${raidSpecies().length} species with a Gigantamax form then needs its Gigantamax factor, won in Galar's <b>Max Raid Den</b> (Urshifu's comes from the Towers of Two Fists and Melmetal's from the Mystery Box instead): one Gigantamax Pokémon you can see before you go in, a Galar dungeon ticket a try, and as tough as a Champion (the strongest team for it you could have at the cap, with a modest Protein, only just wins). The den holds a species you don't have yet: one in your party if it can, else one in your Box, else any. Win and it can Gigantamax, and it joins you if you don't have it (legendaries still come the usual way). Lose and it waits for you. Out of luck? The Shop sells random Max Soup for a species you own for $${fmt(SOUP_PRICE)}.</p><p>One Gigantamax Pokémon at a time, always on. Like a Mega, it fights with stats of its own, a Mega's worth on top of its usual ones (the average Mega's change): +${GMAX_STATS.main} to its better attacking stat, +${GMAX_STATS.off} to the other, +${GMAX_STATS.def} Def and Sp. Def, +${GMAX_STATS.spe} Speed. A Pokémon can't be Mega and Gigantamax at once.</p><p>Pokédex → Forms shows every form and which you've unlocked. Forms don't count toward the leaderboard.</p>` },
     { id: "stones", group: "Megas and Gigantamax", title: "Mega Stone and G-Max collection", html: `<p>The Pokédex has a <b>Mega Stones</b> tab and a <b>G-Max</b> tab. Mega Stones has all ${FORMS.filter(f => f.kind === "mega").length} stones and G-Max all ${FORMS.filter(f => f.kind === "gmax").length} Gigantamax forms, grouped by region (each region's dungeon drops its own generation's stones). Each tile says whether you have it, and if you have the stone but not the Pokémon, which one you still need. A missing one is faded.</p><p>Each tile also says where it comes from, read from the same rules that hand them out: its dungeon (and the Ultra Wormhole or Area Zero for Alola's and Paldea's), the Shop's random stone or Max Soup, the Max Raid Den, a side quest, a Story chapter in a Story save, or a gift waiting in Mail. Missing only hides the ones you have, and tapping a tile opens its Pokémon's page.</p><p>Prof Penguin's Mega Empoleon has no stone, so it sits under Special and doesn't count. In Story it only shows once it's yours. Achievements: every stone from one region, and all of them.</p><p>The Shop's random Mega Stone and Max Soup say how many are still possible for your Box: stones and soups for Pokémon you own that you don't have yet (never a quest stone or a Tier 3 Mega's).</p>` },
+    { id: "where", group: "Collection", title: "Where to find a Pokémon", html: `<p>Every Pokémon's page in the wiki has a <b>Get it</b> line (<b>Where</b> once it's yours): the routes it's on and their levels, its dungeon, the training areas, the Ultra Wormhole or Area Zero, the Max Raid Den, a side quest or, in a Story save, the chapter that gives it, a gift, and the Pokémon it evolves from. It's read from the same lists the game picks from, so it's always current.</p><p>A route in that line is a link: tap it to go fight there. If the route isn't open yet, you get its region's list and what opens it.</p><p>In the Pokédex, <b>Missing only</b> on a region's tab lists just the ones you don't have (on Shiny, the ones you don't have shiny), each with where it comes from and a link to its first route.</p>` },
     { id: "regional", group: "Collection", title: "Regional forms", html: `<p>${VARIANTS.length} regional forms live in their own regions: Alolan in Alola, Galarian in Galar, Paldean in Paldea, and Hisuian in Sinnoh, which was Hisui long ago. They turn up on that region's routes like any wild Pokémon; Galarian Articuno, Zapdos and Moltres are among the Galar dungeon's legendaries.</p><p>A form belongs to its species, so catching an Alolan Rattata gives you Rattata (if you didn't have it) with its Alolan form, and picking the form in the detail keeps its level. Evolving the usual Pokémon inside a regional form's region gives that form, Pikachu into Alolan Raichu in Alola for one, and each form evolves its own way: Galarian Meowth becomes Perrserker, Alolan Vulpix needs an Ice Stone. Forms aren't Pokédex entries, so they don't change your leaderboard score. Pokédex → Forms shows which you have.</p>` },
     { id: "shiny", group: "Collection", title: "Shinies", html: `<p>1 in 4096 on routes and in dungeons, 3 in 4096 with the Shiny Charm, and each prestige doubles that, up to ×${PRESTIGE_SHINY_MAX} (see Prestige). Shinies go by evolution line: once you have a shiny of any stage, every member of its line you have is shiny, branches included (all of Eevee's), and any you get later comes out shiny too. A look you picked stays: an SP edition stays SP. The Settings ball choice for shinies defaults to your best ball, Master Ball included.</p>` },
     { id: "score", group: "Collection", title: "Leaderboard score", html: `<p>Your lifetime Pokédex: one point for every species this save has ever had and one more for each one it's ever had shiny, up to 2050. A prestige keeps it, so it never goes down. It posts to the arcade board when you're signed in.</p>` },
@@ -3294,24 +3310,55 @@ function wikiTiers() {
 }
 const wikiPools = new Map();
 const wikiPool = (r, k) => wikiPools.get(r * 4 + k) || wikiPools.set(r * 4 + k, new Set(routePool(r, k).map(m => m.num))).get(r * 4 + k);
-function wikiWhere(n) {
-  const m = mon(n), r = m.gen - 1, out = [];
-  if ([1, 4, 7].includes(n)) out.push("a starter you can pick");
-  if (n === ZYGARDE) out.push("10 Zygarde Cells, after Diantha");
-  if (legendary(m)) { if (dungeonBosses(r).includes(m)) out.push(`the ${REGIONS[r].name} dungeon's legendary`); }
+// Where a species can come from, as [{ text, go }], go a route { r, k } to jump to. Read from the game's own pools and
+// prizes: routePool, dungeonPool and dungeonBosses, TRIPS, trainPool, raidSpecies, QUESTS (in a Story save, the
+// chapters that give or catch it instead), Cosmog's gift, SPECIALS, and the Pokémon it evolves from.
+function whereFrom(n) {
+  const m = mon(n), r = m.gen - 1, R = REGIONS[r].name, out = [], add = (text, go) => out.push({ text, go }), story = isStory();
+  if ([1, 4, 7].includes(n)) add("a starter you can pick");
+  if (n === ZYGARDE) add("10 Zygarde Cells, after Diantha");
+  if (legendary(m)) { if (dungeonBosses(r).includes(m)) add(`the ${R} dungeon's legendary`); }
   else {
-    for (let k = 0; k < 4; k++) if (wikiPool(r, k).has(n)) out.push(`${REGIONS[r].name} Route ${k + 1} (Lv ${wildLevel(r, k)})`);
-    if (dungeonPool(r).some(x => x.num === n)) out.push(`the ${REGIONS[r].name} dungeon`);
+    for (let k = 0; k < 4; k++) if (wikiPool(r, k).has(n)) add(`${R} Route ${k + 1} (Lv ${wildLevel(r, k)})`, { r, k });
+    if (dungeonPool(r).some(x => x.num === n)) add(`the ${R} dungeon`);
+    // The training areas (after all nine Champions): every non-legendary of that type, from any generation.
+    if (!tripOnly(m)) add(`the ${m.types.join(" or ")} training area (after all 9 Champions)`, { r: TRAIN_R, k: TRAIN_TYPES.indexOf(m.types[0]) });
   }
   const T = TRIPS.find(t => t.all.includes(n));
-  if (T) out.push(`${T.at}, after ${REGIONS[T.r].champ}${T.late && T.late.includes(n) ? " (only as the last one)" : ""}`);
-  if (n === ETERNATUS) out.push("the Darkest Day at Galar's Energy Plant");
-  // A quest prize you don't need to start it with: Arceus from the Hall of Origin, and so on.
-  for (const Q of QUESTS) if ([Q.prize, ...(Q.gives || [])].includes(n) && !(Q.need || []).includes(n)) out.push(`${theQ(Q)} (${REGIONS[Q.r].name}'s list)`);
-  if (n === COSMOG) out.push("a gift the first time you catch Solgaleo or Lunala");
-  for (const x of Object.values(SPECIALS)) if (x.num === n) out.push(x.where || "a special edition came as a gift in Mail");
-  return out.length ? out.join(", ") : "only by evolving";
+  if (T) add(`${T.at}, after ${REGIONS[T.r].champ}${T.late && T.late.includes(n) ? " (only as the last one)" : ""}`);
+  // The Max Raid Den: a non-legendary species joins you when you win its raid.
+  if (raidSpecies().includes(n) && !legendary(m)) add("Galar's Max Raid Den, after Leon (win and it joins you)");
+  if (story) {
+    for (const c of CHAPTERS) {
+      let gives = (c.gifts || []).includes(n) || ((c.type === "legend" || c.type === "pick") && (c.mons || []).includes(n));
+      if (!gives && c.type === "hunt" && c.catches) { try { const q = c.foes(); gives = !!q.length && q[q.length - 1].num === n; } catch { gives = false; } }
+      if (gives) add(storySource(c));
+    }
+  } else {
+    if (n === ETERNATUS) add("the Darkest Day at Galar's Energy Plant");
+    // A quest prize you don't need to start it with: Arceus from the Hall of Origin, and so on.
+    for (const Q of QUESTS) if ([Q.prize, ...(Q.gives || [])].includes(n) && !(Q.need || []).includes(n)) add(`${theQ(Q)} (${REGIONS[Q.r].name}'s list)`);
+  }
+  if (n === COSMOG) add("a gift the first time you catch Solgaleo or Lunala");
+  for (const x of Object.values(SPECIALS)) if (x.num === n) add(x.where || "a special edition came as a gift in Mail");
+  const p = PARENT[n];
+  if (p) add(`evolve ${mon(p.p).name} (${wikiHow([0, p.how, p.v])})`);
+  return [...new Map(out.map(x => [x.text, x])).values()];
 }
+const wikiWhere = n => whereFrom(n).map(x => x.text).join(", ") || "nowhere yet";
+// The same list with each route as a link that takes you there.
+const whereHtml = n => whereFrom(n).map(x => x.go ? `<button class="wk" type="button" data-goroute="${x.go.r}-${x.go.k}">${esc(x.text)}</button>` : esc(x.text)).join(", ") || "nowhere yet";
+// Go to a route from a "where" link: fight there if it's open; if not, show its region's list and what opens it.
+function goRoute(r, k) {
+  const loc = { kind: "route", r, k };
+  if (!S) return;
+  if (B && B.kind !== "route") { toast("Finish this fight first."); return; }
+  openTab("battle");
+  if (unlocked(loc)) { viewR = r; startLoc(loc); renderLocs(); return; }
+  viewR = r === TRAIN_R || regionOpen(r) ? r : viewR; renderLocs();
+  toast(r === TRAIN_R ? "The training areas open after all 9 Champions." : !regionOpen(r) ? `${REGIONS[r].name} opens after Champion ${REGIONS[r - 1].champ}.` : `${locName(loc)} opens with ${gymName(r, k - 1)}'s badge.`);
+}
+document.addEventListener("click", e => { const g = e.target.closest("[data-goroute]"); if (g) { const [r, k] = g.dataset.goroute.split("-").map(Number); goRoute(r, k); } });
 function variantWhere(v) {
   const out = [], R = REGIONS[v.region].name;
   for (let k = 0; k < 4; k++) if (routePool(v.region, k).includes(v)) out.push(`${R} Route ${k + 1}`);
@@ -3350,7 +3397,7 @@ function wikiEntry(n) {
       <div class="pk-body"><p>${m.types.map(tyChip).join(" ")}${tag || tierLabel(m) ? ` <span class="muted">${[tag, tierLabel(m)].filter(Boolean).join(" · ")}</span>` : ""}</p><p class="muted">Generation ${m.gen}, first found in ${REGIONS[m.gen - 1].name}</p>${spNote}<p class="small muted">Base stats</p>${wikiStats(spOn && spHave ? sp : m)}</div>
     </div>
     <dl class="pk-facts">
-      <dt>Where</dt><dd>${wikiWhere(n)}</dd>
+      <dt>${b ? "Where" : "Get it"}</dt><dd>${whereHtml(n)}</dd>
       <dt>Evolution</dt><dd>${wikiEvo(n)}</dd>
       <dt>Catching</dt><dd>Catch rate ${m.cr}: ${balls}.${legendary(m) ? " It breaks out of anything but a Master Ball half the time." : ""}${TIER_RATE[tierOf(m)] ? ` As a dungeon or trip boss it catches at its tier's rate, ${TIER_RATE[tierOf(m)]}: ${pct(Math.pow(TIER_RATE[tierOf(m)] * 2 * 2.5 / 255, .75))} an Ultra Ball throw, +${pct(BOSS_PITY)} for every miss.` : ""}</dd>
       <dt>In battle</dt><dd>${{ physical: "Physical: Attack against the foe's Defense.", special: "Special: Sp. Atk against the foe's Sp. Def.", mixed: "Mixed: Attack or Sp. Atk, whichever hits each foe harder." }[category(m)]} Hits ${hitRate(m).toFixed(2)} times a second for about ${fmt(Math.round(Math.max(m.atk, m.spa) * 2 * hitRate(m) * truant(n)))} damage a second at Lv 100, before type matchups and Protein. Bulk ${Math.round(bulkOf(m))}.${TRUANT.has(n) ? " Truant: it only attacks every other turn, so it deals half damage." : ""}</dd>
