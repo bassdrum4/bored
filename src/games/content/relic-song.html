@@ -661,7 +661,8 @@ const PAY = {
 // paid under their own entries (rt:, UNIT), apart from the coins paid before them.
 const LEDGER = "r2", UNIT = "chips";
 const toRound = v => Math.round(v / PAY.round) * PAY.round;
-const clearPay = level => Math.max(PAY.round, toRound(PAY.perLevel * level * level));
+// Pay follows the level players see: the whole number (shown), not the chart constant inside.
+const clearPay = level => Math.max(PAY.round, toRound(PAY.perLevel * Math.round(level) ** 2));
 const rankPay = (level, diff, rank) => PAY.rankDiffs.includes(diff) && PAY.rank[rank] ? toRound(clearPay(level) * PAY.rank[rank]) : 0;
 
 /* ── Rules ─────────────────────────────────────────────────────────────── */
@@ -2561,13 +2562,15 @@ const DEMOS = () => demoCache || (demoCache = TYPES.map(demoSong));
 // A note only goes in if it can be played to a full combo (fits() below).
 // A small hash of the song, difficulty and beat stands in for chance, so a chart is the same every load.
 const hash = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
-function build(song, diff = "hd") {
+function build(song, diff = "hd", thin = 1) {
   // song.tune: a song's own changes to a difficulty's rules (step, jack, chords, fillChords): a champion's EZ
   // can sit closer together than a first gym's, and still be EZ (two keys at most, the same holds).
   // A band song (song.band) is one arrangement on every difficulty: no layers, the break in one place, and its
   // chart taken from what the band already plays (bandChart below).
   const band = !!song.band;
   const style = styleOf(song.style), D = { ...CHART_DIFFS[diff], ...((song.tune || {})[diff] || {}), ...(band ? { layer: 0 } : {}) }, steps = song.bar * 2, L = D.lanes, spb = 60 / song.bpm;
+  // Thinned (fitGym): every moment and every jack further apart, so a gym's highway song stays under its boss.
+  if (thin !== 1) { D.step *= thin; D.jack *= thin; }
   const heat = (typeof song.heat === "object" ? song.heat[diff] ?? song.heat.hd : song.heat) || 0, roll = (b, salt = 0) => hash(song.id + ":" + diff + ":" + salt + ":" + b.toFixed(3));
   const ev = [], tune = [], spots = new Map(), chordSpots = [], segments = [], barsOn = [], lay = style.layer;
   // A filler spot, on a sixteenth grid, scored by what the band plays there.
@@ -3371,8 +3374,22 @@ function rise(song, diff, B) {
   if (i > 0) { const prev = built(song, song.diffs[i - 1]).level; if (B.level <= prev) B.level = Math.min(16, prev + 0.5); }
   return B;
 }
+// Players see whole levels (shown); the half steps stay inside, like a chart constant, for sorting and the table.
+const shown = level => Math.round(level);
+// A gym's highway songs sit under its boss on the same difficulty (shown levels): a song that doesn't is thinned
+// (its moments and jacks spaced out) until it does. The boss's number never moves to cover it.
+function fitGym(song, diff) {
+  let B = rise(song, diff, build(song, diff));
+  const boss = song.gym != null && !song.boss && SONGS.find(s => s.gym === song.gym && s.boss && s.diffs.includes(diff));
+  if (!boss) return B;
+  const cap = shown(built(boss, diff).level) - 1, from = B.level, notes = B.chart.length;
+  let thin = 1;
+  while (shown(B.level) > cap && thin < 6) { thin *= 1.15; B = rise(song, diff, build(song, diff, thin)); }
+  if (thin !== 1) B.stats.thinned = { from, notes, thin: +thin.toFixed(2) };
+  return B;
+}
 const BUILT = {};
-const built = (song, diff = song.diffs[0]) => BUILT[song.id + ":" + diff] || (BUILT[song.id + ":" + diff] = rise(song, diff, build(song, diff)));
+const built = (song, diff = song.diffs[0]) => BUILT[song.id + ":" + diff] || (BUILT[song.id + ":" + diff] = fitGym(song, diff));
 
 /* ── The line's movement scripts ───────────────────────────────────────── */
 // A script is a list of steps in beats from the break. Up to four lines (step.line, 0-3), each with
@@ -3707,10 +3724,10 @@ function songRow(song, label) {
     // A locked one stays in the picker with a padlock, and says what opens it on hover (it isn't
     // `disabled`: some browsers show no tooltip on a disabled button).
     const free = diffOpen(song, d);
-    const c = el("button", d === diff && song.id === selRow ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + levelOf(song, d));
+    const c = el("button", d === diff && song.id === selRow ? "on" : free ? "" : "lock", DIFF_NAME[d] + " " + shown(levelOf(song, d)));
     if (!free) { c.prepend(el("i", "padlock")); c.setAttribute("aria-disabled", "true"); }
     c.type = "button"; c.disabled = !ok;
-    c.title = free ? DIFF_NAME[d] + " Lv." + levelOf(song, d) : UNLOCKS[d].ask;
+    c.title = free ? DIFF_NAME[d] + " Lv." + shown(levelOf(song, d)) : UNLOCKS[d].ask;
     c.onclick = () => { if (!free) return; picked[song.id] = d; selRow = song.id; drawMap(); };
     c.ondblclick = () => { if (free && ok) start(song, d); };
     pick.append(c);
@@ -4208,7 +4225,7 @@ function start(song, diff = pickedDiff(song), given = null) {
   $("#play").className = "screen skin-" + skin() + " hint-" + ZONE_HINT;
   backdrop(songArt(song), songTint(song));
   $("#songname").textContent = song.title + (P.test ? " · test" : "") + (P.practice ? " · practice " + P.practice.speed + "x" : "");
-  $("#songlv").textContent = song.lesson ? "Lesson · " + song.step + " of 6" : DIFF_NAME[B.diff] + " Lv." + B.level;
+  $("#songlv").textContent = song.lesson ? "Lesson · " + song.step + " of 6" : DIFF_NAME[B.diff] + " Lv." + shown(B.level);
   $("#tip").className = ""; $("#cue").hidden = true;
   $("#cue").textContent = P.zones > 1 ? "Zones! The keyboard side where it lands." : "Any key! Watch the line.";
   // The first time line notes have zones: a tip, once (kept apart from tipsFor's list).
@@ -4923,7 +4940,7 @@ function showResult({ song, diff, s, rank, won, why }) {
   $("#r-auto").hidden = !P.watched && !P.practice; $("#r-auto").textContent = P.practice ? "Practice" : "Autoplay";
   $("#r-rank").textContent = P.watched || P.practice ? "—" : won ? rank : "—";
   feedbackRow(P.watched || P.practice || (P.given && P.given.editor) ? null
-    : { song: song.id, diff, level: Number(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
+    : { song: song.id, diff, level: shown(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
   $("#r-badge").textContent = P.watched || P.practice ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
   $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
@@ -5267,7 +5284,7 @@ function edInfo() {
   const errs = edErrors(), moments = [...new Set(ED.notes.map(n => n.b.toFixed(4)))].map(Number), heard = ED.render ? moments.filter(edHeard).length : null;
   const info = $("#ed-info"); info.replaceChildren();
   const add = (label, value, bad) => { info.append(label + " "); info.append(el("b", bad ? "bad" : "", value)); info.append("   "); };
-  add("Notes", String(ED.notes.length)); add("Level", DIFF_NAME[ED.diff] + " Lv." + ED.B.level);
+  add("Notes", String(ED.notes.length)); add("Level", DIFF_NAME[ED.diff] + " Lv." + shown(ED.B.level));
   add("On onsets", heard == null ? "rendering…" : Math.round(100 * heard / Math.max(1, moments.length)) + "%", heard != null && heard < moments.length);
   add("Problems", String(errs.length), errs.length > 0); add("Chart", HAND_CHARTS[edKey()] ? "hand chart (saved)" : "built", false);
   add("Cursor", "beat " + ED.cursor.toFixed(2)); if (ED.rec) add("Recording", "on", true);
@@ -5537,7 +5554,7 @@ window.__boredSnapshot = () => ({ slug: "relic-song", total: opts.test ? 0 : Obj
   finished: !!(P && P.finished), real: !opts.test, badges: badges() });
 // For the console and tests: every song's length, note count and payout.
 window.__relicSong = { auto: false, start: (id, diff, from) => start(SONGS.find(s => s.id === id), diff, from ? { from } : null), SONGS, PAY, fullPay, CHART_DIFFS, build, built, rate, lineAt, floorAt,
-  opts, GYMS, get save() { return save; }, loadSave, hiddenOpen, open, REGIONS_TOTAL, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW, windowsOf, rawRate, ADVANCED, LEVEL_ANCHORS, HURT,
+  opts, GYMS, shown, get save() { return save; }, loadSave, hiddenOpen, open, REGIONS_TOTAL, region: id => { mapRegion = id; drawMap(); }, storyOf, LESSON_STEPS, lessonPart, tipsFor, get play() { return P; }, ED, openEditor, edExport, HAND_CHARTS, keyRegion, setHint: h => { ZONE_HINT = h; }, scoreOf, rankOf, sectionsOf, finish: done => finish(done), accentsOf, BEAT_MOVES, BIG_MOVES, landOf, steepAt, zoneAt, SHOW, windowsOf, rawRate, ADVANCED, LEVEL_ANCHORS, HURT,
   // The template: styles, demos, the recipe check and the pay table (scripts/relic-song-table.mjs reads these).
   hitKinds: () => Object.keys(HITSOUNDS), autoHit, ZONES, CHART_DIFFS, clock: () => (P && ctx ? now() : null),
   TYPE_STYLES, SCALES, GIMMICKS, REGIONS, RECIPE, DEMOS, autoLine, keyShift, finalVerses, recipeCheck, regionCheck, overlaps, roleOf, typeOf, clearPay, rankPay, payTable,
