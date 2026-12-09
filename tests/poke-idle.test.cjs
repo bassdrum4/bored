@@ -2239,3 +2239,48 @@ test('What\'s next: the next boss with its clock, the closest quest or Story cha
   assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-next');
   assert.deepEqual(errors, []);
 });
+
+test('stacked Poké Idle features keep Story hints, hidden bosses, saved forms and Hunt routes consistent', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; S.tut.off = 1;
+    S.box[6] = { xp: 1e6 }; S.party = [6];
+    S.badges['0-0'] = S.badges['0-1'] = 1; S.kills['0-0'] = 10;
+    show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    const classic = $('#dexsum').textContent;
+    const loc = { kind: 'dungeon', r: 0, k: 0 };
+    const hidden = denFoe(0);
+    showSuggest(loc);
+    const preview = $('#suggest').textContent;
+    overlay('#suggest', false);
+    const gym = { kind: 'gym', r: 0, k: 0 };
+    const before = partyUse(gym)?.use; S.protein++; const after = partyUse(gym)?.use;
+    S.mode = 'story'; S.story = freshStory(); S.key = 0;
+    renderDex();
+    const storyHint = $('#dexsum').textContent, where = wikiWhere(395);
+    const f = megasOf(150)[0]; S.box[150] = { xp: 1e6 }; S.key = 1; S.stones[f.id] = 1;
+    const savedMega = { n: 150, f: f.id };
+    S.teams = [{ name: 'Fire', party: [150], mega: savedMega, gmax: 0 }];
+    S.phasePlan = { 'paldea-finale': ['fire'] };
+    S.mega = null;
+    const warned = planBreaks('paldea-finale', planTeam('fire')), unchanged = S.mega === null;
+    planLoad('paldea-finale', 0);
+    const restored = S.mega?.f;
+    useSlot(TEST_STORY_KEY, testStoryAccount());
+    storyJump(jumpPoints().findIndex(p => p.id === 'ch-y2-kitakami-1'));
+    enter('battle'); while (sceneNow) endScene();
+    for (const c of chaptersNow()) { if (c.id === 'y2-kitakami-1') break; S.story.ch[c.id] = 1; }
+    const goal = storyNext().c;
+    const jump = nextGoals().find(g => g.what === 'Story');
+    return { classic, storyHint, where, preview, bossName: hidden.name, bossTypes: hidden.types.join('/'),
+      before, after, warned, unchanged, restored, form: f.id, hunt: goal?.hunt, target: jump?.r, huntTab: HUNT_R };
+  });
+  assert.match(r.classic, /beat Steven/);
+  assert.match(r.storyHint, /keep playing the story/);
+  assert.doesNotMatch(r.where, /final showdown|Prof Penguin's Mega Empoleon/);
+  assert.ok(r.preview.includes(r.bossTypes)); assert.ok(!r.preview.includes(r.bossName));
+  assert.ok(r.after < r.before);
+  assert.ok(r.warned); assert.equal(r.unchanged, true); assert.equal(r.restored, r.form);
+  assert.equal(r.hunt, true); assert.equal(r.target, r.huntTab);
+  assert.deepEqual(errors, []);
+});
