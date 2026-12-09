@@ -344,9 +344,26 @@
   const getData = id => store(DATA, 'readonly', s => s.get(id));
   const putData = (id, bytes) => store(DATA, 'readwrite', s => s.put({ id, bytes }));
   const dropData = id => store(DATA, 'readwrite', s => s.delete(id));
-  const getSave = id => store(SAVES, 'readonly', s => s.get(id));
-  const putSave = (id, bytes) => store(SAVES, 'readwrite', s => s.put({ id, bytes, at: Date.now() }));
-  const dropSave = id => store(SAVES, 'readwrite', s => s.delete(id));
+  const activeScope = () => { try { return localStorage.getItem('bored.player.active'); } catch (error) { return null; } };
+  let saveOwner = activeScope();
+  const saveId = id => saveOwner?.startsWith('user:') ? saveOwner + '|' + id : id;
+  const getSave = id => { const key = saveId(id); return store(SAVES, 'readonly', s => s.get(key)); };
+  const putSave = (id, bytes) => {
+    if (activeScope() !== saveOwner) return Promise.resolve();
+    const key = saveId(id);
+    return store(SAVES, 'readwrite', s => s.put({ id: key, bytes, at: Date.now() }));
+  };
+  const dropSave = id => { const key = saveId(id); return store(SAVES, 'readwrite', s => s.delete(key)); };
+  window.addEventListener('storage', event => {
+    if (event.key !== 'bored.player.active' || activeScope() === saveOwner) return;
+    // Stop the previous cartridge before releasing its identity; its final
+    // battery write must never be added to the new player's profile.
+    stopMachine();
+    saveOwner = activeScope();
+    ui.play.hidden = true;
+    ui.insert.hidden = false;
+    say('');
+  });
 
   // The shelf's write is asynchronous, and the hub tears a game's frame down in
   // the same tick the player leaves — an IndexedDB transaction that has not
@@ -372,6 +389,7 @@
   }
 
   function mirrorSave(id, bytes) {
+    if (activeScope() !== saveOwner) return;
     try { localStorage.setItem(MIRROR + id, JSON.stringify({ at: Date.now(), bytes: toBase64(bytes) })); }
     catch (error) {}
   }
@@ -388,6 +406,7 @@
   }
 
   function dropMirror(id) {
+    if (activeScope() !== saveOwner) return;
     try { localStorage.removeItem(MIRROR + id); } catch (error) {}
   }
 
@@ -563,8 +582,8 @@
     try { old = await getRom(oldId); } catch (error) {}
     if (!old) return;
     try {
-      const stored = await getSave(oldId);
-      if (stored && stored.bytes) await putSave(record.id, stored.bytes);
+      const stored = readMirror(oldId) || await getSave(oldId);
+      if (stored && stored.bytes) { mirrorSave(record.id, stored.bytes); await putSave(record.id, stored.bytes); }
     } catch (error) {}
     dropMirror(oldId);
     record.added = old.added || record.added;
@@ -617,6 +636,7 @@
   }
 
   async function play(id) {
+    const ownerAtLaunch = saveOwner;
     if (loading) return;
     let record = roms.find(item => item.id === id) || sessionRoms.find(item => item.id === id);
     if (!record) { try { record = await getRom(id); } catch (error) {} }
@@ -649,6 +669,7 @@
       } catch (error) {}
       // A copy taken as the player left is newer than the shelf row whenever the
       // shelf's own write was cut short; use it and let the shelf catch up.
+      if (activeScope() !== ownerAtLaunch || saveOwner !== ownerAtLaunch) return;
       const mirror = readMirror(id);
       if (mirror && mirror.at > savedAt && (!save || gba || mirror.bytes.byteLength === save.byteLength)) {
         save = mirror.bytes;

@@ -100,3 +100,62 @@ test('in-page dialogs work when browser modals are disallowed',async t=>{
   assert.equal(await frame.evaluate(()=>window.result),true);
   assert.equal(nativeDialogs,0);
 });
+
+test('a campaign victory travels to a clean browser on the same account',async t=>{
+  const executablePath=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(p=>fs.existsSync(p));
+  assert.ok(executablePath,'Set CHROME_PATH to run browser verification');
+  const site=await serve(path.join(__dirname,'../src'));
+  const browser=await puppeteer.launch({executablePath,headless:true});
+  t.after(async()=>{await browser.close();await site.close();});
+  const rows=new Map();
+  const account=id=>{if(!rows.has(id))rows.set(id,new Map());return rows.get(id);};
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
+  async function freshBrowser(id){
+    const ctx=await browser.createBrowserContext(),page=await ctx.newPage();
+    if(id) await page.evaluateOnNewDocument(id=>{
+      localStorage.setItem('bored.session',JSON.stringify({access_token:id,refresh_token:'fixture',expires_at:Math.floor(Date.now()/1000)+3600,user:{id,email:'fixture@example.test',is_anonymous:false}}));
+    },id);
+    await page.setRequestInterception(true);
+    page.on('request',req=>{
+      const url=new URL(req.url());
+      if(url.origin===site.origin||!/^https?:/.test(req.url()))return req.continue();
+      if(url.hostname!=='djdpttltfmwkofdrvkem.supabase.co')return req.abort();
+      const reply=body=>req.respond({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
+      if(req.method()==='OPTIONS')return req.respond({status:204,headers});
+      if(url.pathname==='/rest/v1/profiles')return reply([{handle:'CampaignFixture'}]);
+      if(url.pathname!=='/rest/v1/player_storage')return reply([]);
+      const owner=req.headers().authorization?.replace('Bearer ','');
+      assert.ok(id&&owner===id);
+      const stored=account(owner);
+      if(req.method()==='POST'){
+        const batch=JSON.parse(req.postData());
+        for(const row of batch){
+          assert.equal(row.user_id,owner);assert.match(row.key,/^bored\./);
+          stored.set(row.key,{key:row.key,value:row.value,updated_at:new Date().toISOString()});
+        }
+        return reply(batch.map(row=>({key:row.key,updated_at:stored.get(row.key).updated_at})));
+      }
+      const select=url.searchParams.get('select');
+      if(select==='key,updated_at')return reply([...stored.values()].map(({key,updated_at})=>({key,updated_at})));
+      if(select==='key,value')return reply([...stored.values()].map(({key,value})=>({key,value})));
+      return reply([]);
+    });
+    await page.goto(site.url);
+    await page.waitForFunction(()=>window.__boredHubReady&&typeof window.openGame==='function');
+    await page.evaluate(()=>window.openGame('bo-kingdom'));
+    await page.waitForFunction(()=>document.querySelector('#frame')?.contentDocument?.querySelector('[data-level="1"]'));
+    return {ctx,page,frame:await(await page.$('#frame')).contentFrame()};
+  }
+  const first=await freshBrowser('fixture-owner');
+  assert.equal(await first.frame.$eval('[data-level="1"]',e=>e.disabled),true);
+  await first.frame.evaluate(()=>{document.querySelector('[data-level="0"]').click();state.life=20;finish(true)});
+  const key='bored.bo-kingdom.save.v1', until=Date.now()+12000;
+  while(!account('fixture-owner').has(key)&&Date.now()<until)await new Promise(r=>setTimeout(r,100));
+  assert.ok(account('fixture-owner').has(key),'an unscored game uploads progress while left open');
+  await first.ctx.close();
+  for(const [id,locked] of [['fixture-owner',false],['fixture-other',true],[null,true]]){
+    const next=await freshBrowser(id);
+    assert.equal(await next.frame.$eval('[data-level="1"]',e=>e.disabled),locked);
+    await next.ctx.close();
+  }
+});

@@ -12,7 +12,7 @@
 import { request, getSession, freshSession, hasIdentity } from './backend.js';
 import { readStored, writeStored, readRaw, writeRaw } from './store.js';
 import { encodeSave, decodeSave } from './saves-bridge.js';
-import { isSyncableKey, syncableSnapshot } from './player-storage.js';
+import { isSyncableKey, syncableSnapshot, cloudStorageKey, localStorageKey, activePlayerScope } from './player-storage.js';
 
 const TABLE = '/rest/v1/player_storage';
 const META_KEY = 'bored.synced.storage';
@@ -23,6 +23,8 @@ const PACK_OVER = 512;              // short values are stored exactly as writte
 // player can never land on the next one's rows.
 let generation = 0;
 export function resetStorageSync() { generation++; }
+const stillOwner = (id, mine) => generation === mine && getSession()?.user?.id === id &&
+  activePlayerScope() === 'user:' + id;
 
 // A cheap content fingerprint: equal values compare equal without keeping a
 // second copy of a Trackmania ghost in localStorage.
@@ -65,49 +67,50 @@ export async function pullStorage() {
   if (!session || !hasIdentity()) return false;
   const id = session.user.id;
   const mine = generation;
-  if (!(await freshSession()) || generation !== mine || getSession()?.user?.id !== id) return false;
+  if (!stillOwner(id, mine) || !(await freshSession()) || !stillOwner(id, mine)) return false;
 
   // Only the keys and times first: a Trackmania best carries its ghost, and a
   // boot that is already up to date should not download a megabyte to find out.
   const rows = await request(TABLE + '?select=key,updated_at');
-  if (!Array.isArray(rows) || generation !== mine || getSession()?.user?.id !== id) return false;
+  if (!Array.isArray(rows) || !stillOwner(id, mine)) return false;
 
   const meta = readMeta();
   const wanted = [];
   for (const row of rows) {
-    if (!row || !isSyncableKey(row.key) || typeof row.key !== 'string') continue;
-    const local = readRaw(row.key);
-    const known = meta[row.key];
+    const key = localStorageKey(row?.key);
+    if (!key) continue;
+    const local = readRaw(key);
+    const known = meta[key];
     const at = stamp(row.updated_at, 0);
     // Play that has not gone out yet belongs to this browser, whatever the
     // other device saved in the meantime.
     if (local !== null && (!known || known.h !== fingerprint(local))) continue;
     if (local !== null && !(at > (known?.at || 0))) continue;
-    wanted.push({ key: row.key, at });
+    wanted.push({ key, remote: row.key, at, local });
   }
   if (!wanted.length) { writeStored(META_KEY, meta); return false; }
 
   // One request for the values that are actually missing or newer here.
-  const list = wanted.map(row => '"' + row.key.replace(/"/g, '') + '"').join(',');
+  const list = wanted.map(row => '"' + row.remote.replace(/"/g, '') + '"').join(',');
   const values = await request(TABLE + '?select=key,value&key=in.(' + list + ')');
-  if (!Array.isArray(values) || generation !== mine || getSession()?.user?.id !== id) return false;
+  if (!Array.isArray(values) || !stillOwner(id, mine)) return false;
   const byKey = new Map(values.filter(row => row && typeof row.key === 'string')
     .map(row => [row.key, row.value]));
 
   let changed = false;
   for (const row of wanted) {
-    const packed = byKey.get(row.key);
+    const packed = byKey.get(row.remote);
     if (typeof packed !== 'string') continue;
     let value;
     try { value = await unpack(packed); } catch { continue; }
     if (typeof value !== 'string' || !value || value.length > MAX_TEXT) continue;
-    if (generation !== mine) return false;
+    if (!stillOwner(id, mine)) return false;
     const local = readRaw(row.key);
     if (local === value) {
       meta[row.key] = { h: fingerprint(value), at: row.at };
       continue;
     }
-    if (local !== null && !(row.at > (meta[row.key]?.at || 0))) continue;
+    if (local !== row.local) continue; // A local save arrived while downloading.
     if (!writeRaw(row.key, value)) continue;
     meta[row.key] = { h: fingerprint(value), at: row.at };
     changed = true;
@@ -126,7 +129,7 @@ export async function pushStorage() {
   if (!session || !hasIdentity()) return false;
   const id = session.user.id;
   const mine = generation;
-  if (!(await freshSession()) || generation !== mine || getSession()?.user?.id !== id) return false;
+  if (!stillOwner(id, mine) || !(await freshSession()) || !stillOwner(id, mine)) return false;
 
   const local = syncableSnapshot();
   const meta = readMeta();
@@ -139,28 +142,33 @@ export async function pushStorage() {
   }
   // Only keys this browser synced before can be cleared: a meta entry is proof
   // that a row exists, so a first visit never deletes anything.
-  const gone = Object.keys(meta).filter(key => !(key in local));
+  const gone = Object.keys(meta).filter(key => isSyncableKey(key) && !(key in local));
   if (!rows.length && !gone.length) return false;
 
   let sent = false;
   if (rows.length) {
+    if (!stillOwner(id, mine)) return false;
     const saved = await request(TABLE + '?on_conflict=user_id,key&select=key,updated_at', {
       method: 'POST',
-      body: rows.map(row => ({ user_id: id, key: row.key, value: row.value })),
+      body: rows.map(row => ({ user_id: id, key: cloudStorageKey(row.key), value: row.value })),
       prefer: 'resolution=merge-duplicates,return=representation'
     });
-    if (generation !== mine || getSession()?.user?.id !== id) return false;
+    if (!stillOwner(id, mine)) return false;
     const at = new Map((Array.isArray(saved) ? saved : [])
       .filter(row => row && typeof row.key === 'string')
       .map(row => [row.key, stamp(row.updated_at, 0)]));
-    for (const row of rows) meta[row.key] = { h: row.h, at: at.get(row.key) || Date.now() };
-    sent = true;
+    for (const row of rows) {
+      const savedAt = at.get(cloudStorageKey(row.key));
+      if (!savedAt) continue;
+      meta[row.key] = { h: row.h, at: savedAt };
+      sent = true;
+    }
   }
 
   if (gone.length) {
-    const list = gone.map(key => '"' + key.replace(/"/g, '') + '"').join(',');
+    const list = gone.map(key => '"' + cloudStorageKey(key).replace(/"/g, '') + '"').join(',');
     await request(TABLE + '?key=in.(' + list + ')', { method: 'DELETE' });
-    if (generation !== mine || getSession()?.user?.id !== id) return false;
+    if (!stillOwner(id, mine)) return false;
     for (const key of gone) delete meta[key];
     sent = true;
   }

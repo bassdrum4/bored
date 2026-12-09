@@ -42,24 +42,41 @@ const NEVER_SYNC = new Set([
   'bored.iron-tide.relay', 'bored.iron-tide.owner', 'bored.iron-tide.at',
   'bored.iron-tide.sync.v1'
 ]);
+// Audit explicit game keys before adding them. Legacy keys retain their local
+// names; only their account-storage row names need the server's "bored." prefix.
+const PORTABLE_EXACT = new Set([
+  'bored.bo-kingdom.save.v1', 'bored.vertex.progress.v1', 'bored.pinboard-agency.won',
+  'bored.territory.daily', 'bored.lumen-swarm.bestWave', 'pulseRunner.save.v1', 'deep.best',
+  'dungeon-deal.save.v1', 'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest',
+  'minesweeper_scores', 'scHi', 'breakout_hi_pro', 'tetris-high-score'
+]);
+const LEGACY_ROW = 'bored.synced.legacy.';
+const legacyKey = key => /^(?:gameboy\.save\.[a-z0-9]+(?:-[a-z0-9]+)?)$/.test(key) ||
+  (PORTABLE_EXACT.has(key) && !key.startsWith('bored.'));
+export const cloudStorageKey = key => legacyKey(key) ? LEGACY_ROW + key : key;
+export function localStorageKey(key) {
+  if (typeof key !== 'string') return null;
+  if (key.startsWith(LEGACY_ROW)) {
+    const local = key.slice(LEGACY_ROW.length);
+    return legacyKey(local) ? local : null;
+  }
+  return isSyncableKey(key) && !legacyKey(key) ? key : null;
+}
+
 const NEVER_SYNC_PREFIXES = Object.freeze(['bored.relic-song.test.', 'bored.poke-idle.test']);
 
 /** Whether one key is part of the player's cross-device profile. */
 export function isSyncableKey(key) {
   if (typeof key !== 'string' || !key) return false;
-  if (NEVER_SYNC.has(key)) return false;
+  if (NEVER_SYNC.has(key) || key.startsWith(LEGACY_ROW)) return false;
   if (NEVER_SYNC_PREFIXES.some(prefix => key.startsWith(prefix))) return false;
-  return SYNC_PREFIXES.some(prefix => key.startsWith(prefix));
+  return legacyKey(key) || PORTABLE_EXACT.has(key) || SYNC_PREFIXES.some(prefix => key.startsWith(prefix));
 }
 
 // Keys that belong to the player on this browser even though they do not travel:
-// the hub already keeps the library and the wallet on `player_state`, and the
-// legacy unprefixed bests still have to be parked when the account changes.
+// the hub already keeps the library and the wallet on `player_state`.
 const PLAYER_ONLY_EXACT = new Set([
-  'bored.library', 'bored.favoriteEvents', 'bored.wallet', 'bored.hunt', 'bored.invite',
-  'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest', 'minesweeper_scores',
-  'scHi', 'breakout_hi_pro', 'tetris-high-score',
-  'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1'
+  'bored.library', 'bored.favoriteEvents', 'bored.wallet', 'bored.hunt', 'bored.invite'
 ]);
 const PLAYER_ONLY_PREFIXES = Object.freeze(['bored.invite.']);
 
