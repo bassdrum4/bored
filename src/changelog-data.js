@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1526,
+  "count": 1527,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c98659c5","date":"2026-12-09","author":"Daniel Lowe","subject":"Close auto-opened match chat before leaving the game","pr":537},
   {"sha":"f0faf1d5","date":"2026-12-09","author":"Daniel Lowe","subject":"Document private match chat moderation review"},
   {"sha":"a140dc1e","date":"2026-12-09","author":"Daniel Lowe","subject":"Track private match chat review database migration"},
   {"sha":"7a789606","date":"2026-12-09","author":"Daniel Lowe","subject":"Add private match chat review edge function"},
