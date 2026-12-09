@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1510,
+  "count": 1511,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"220767fa","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep independent name styles visible without an invite tier"},
   {"sha":"61302b29","date":"2026-12-09","author":"Daniel Lowe","subject":"Show Gold Supporter alongside unlocked personal name effects"},
   {"sha":"e7c78ed5","date":"2026-12-09","author":"Daniel Lowe","subject":"Separate Gold Supporter from personal name effects"},
   {"sha":"d478f88d","date":"2026-12-09","author":"Daniel Lowe","subject":"Cover Poké Idle mode, team, and Hunt dependencies"},
