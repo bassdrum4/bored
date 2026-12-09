@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1536,
+  "count": 1537,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"28b41a70","date":"2026-12-09","author":"Daniel Lowe","subject":"Add Bo's Kingdom tower defense campaign","pr":541},
   {"sha":"ad46de7c","date":"2026-12-09","author":"bassdrum4","subject":"Use actual four-reel game capture for Bored Slots preview"},
   {"sha":"3878c505","date":"2026-12-09","author":"bassdrum4","subject":"Rebuild Bored Slots with four mechanical Bo reels"},
   {"sha":"e41d6fad","date":"2026-12-09","author":"bassdrum4","subject":"Add Bored Slots free-spin arcade game and leaderboard"},
