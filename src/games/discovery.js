@@ -139,7 +139,7 @@ export function inCollection(slug, collection) {
 // A newly scaffolded game starts with an SVG placeholder and is listed here
 // until a real capture replaces it. Klang uses a self-hosted illustrated SVG
 // preview; F-14 needs an explicit entry because it is an off-site game.
-export const PREVIEW_FALLBACKS = {"bored-slots": '.svg', "lumen-swarm": '.svg', "time-test": '.svg', "checkers": '.svg', "dungeon-deal": '.svg', "vertex": '.svg', "pinboard-agency": '.svg', "territory": '.svg', "multiverse-chess": '.svg', "gameboy": '.svg', "pulse-runner": '.svg', "thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
+export const PREVIEW_FALLBACKS = {"lumen-swarm": '.svg', "time-test": '.svg', "checkers": '.svg', "dungeon-deal": '.svg', "vertex": '.svg', "pinboard-agency": '.svg', "territory": '.svg', "multiverse-chess": '.svg', "gameboy": '.svg', "pulse-runner": '.svg', "thornfjord": '.svg', "getaway-shootout": '.svg',   "poke-gacha": '.svg', "poke-idle": '.svg',  "pokedoku": '.svg',      'f-14': '.webp', klang: '.svg', "water-sort": '.svg', "paper-io": '.svg', "puzzle-box": '.svg', "mancala": '.svg', "reversi": '.svg'};
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
   ORDER.filter(([slug]) => !EXTERNS[slug] || PREVIEW_FALLBACKS[slug]).map(([slug]) => [slug, previewUrl(slug)]));
