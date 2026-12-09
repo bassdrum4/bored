@@ -101,7 +101,7 @@ export function addMedal(parent, handle) {
   let existing = parent.querySelector?.('.bored-name-anchor, .inv-name');
   if(existing && !tier && !style && !ids.length){existing.replaceWith(parent.ownerDocument.createTextNode(existing.textContent));existing=null;}
   else if(existing){
-    existing.className='bored-name-anchor'+(tier?' '+badgeClass(tier,style):'');
+    existing.className='bored-name-anchor'+((tier||style)?' '+badgeClass(tier,style):'');
     if(tier||style){existing.title=badgeLabel(tier,style);existing.setAttribute('aria-label',existing.textContent+' - '+badgeLabel(tier,style));}
     else{existing.removeAttribute('title');existing.removeAttribute('aria-label');}
   } else if(tier||style||ids.length) existing=wrapName(parent,handle,tier,style);
