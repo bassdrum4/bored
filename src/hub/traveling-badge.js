@@ -20,7 +20,40 @@ export function initTravelingBadge(onPassed=async()=>{}){
   const content=make('div',null,'traveling-content');
   dialog.append(header,intro,status,content);document.body.append(dialog);
   let generation=0,submitting=false,countdownTimer=0,checking=false,lastCheck=0,lastAccount='',knownExpiry=null;
-  const warned=new Set();
+  const warned=new Set(),received=new Set();
+  let receipt=null;
+  function showReceipt(account,expiry){
+    // The expiry is unique to this stop, including a later return to the same player.
+    const key='traveling-badge-received:'+account;
+    const stop=account+':'+expiry;
+    if(receipt||received.has(stop)||readRaw(key)===expiry||identity()!==account||document.hidden)return;
+    const popup=make('dialog',null,'traveling-journey');popup.id='traveling-badge-received-dialog';
+    popup.setAttribute('aria-labelledby','traveling-badge-received-title');
+    const glyph=make('div','\u2727');glyph.setAttribute('aria-hidden','true');
+    glyph.style.cssText='font-size:64px;line-height:1;color:#b88732;text-align:center;margin:8px 0 16px';
+    const heading=make('h2',"You've received the Traveling Badge!");heading.id='traveling-badge-received-title';
+    const description=make('p','Only one exists, and now it’s yours. Leave a message and pass it on before your time runs out.');
+    const time=make('p','Pass it on by '+new Date(expiry).toLocaleString()+'.','traveling-current');
+    const actions=make('div',null,'badge-dialog-head');
+    const later=make('button','Later'),journey=make('button','View the journey');
+    later.type=journey.type='button';journey.autofocus=true;
+    actions.append(later,journey);popup.append(glyph,heading,description,time,actions);
+    popup.style.cssText='width:min(420px,calc(100% - 32px));box-sizing:border-box;text-align:center';
+    function finish(acknowledge,openJourney=false){
+      if(receipt?.popup!==popup)return;
+      receipt=null;
+      if(acknowledge){received.add(stop);writeRaw(key,expiry);}
+      popup.close();popup.remove();
+      if(openJourney&&identity()===account)show();
+    }
+    later.addEventListener('click',()=>finish(true));
+    journey.addEventListener('click',()=>finish(true,true));
+    popup.addEventListener('cancel',event=>{event.preventDefault();finish(true);});
+    popup.addEventListener('close',()=>finish(false));
+    document.body.append(popup);
+    receipt={popup,account,expiry,finish};
+    try{popup.showModal();}catch{finish(false);}
+  }
   const identity=()=>hasIdentity()?getSession()?.user?.id||'':'';
   function render(data,ticket){
     const list=Array.isArray(data?.history)?data.history:[];
@@ -95,8 +128,10 @@ export function initTravelingBadge(onPassed=async()=>{}){
       const expiry=await request('/rest/v1/rpc/traveling_badge_my_expiry',{method:'POST',body:{},token:session.access_token});
       if(account!==identity())return;
       const sameAccount=lastAccount===account;const changed=sameAccount&&knownExpiry!==expiry;knownExpiry=expiry;lastAccount=account;lastCheck=Date.now();
-      if(changed)await onPassed();
       const ms=Date.parse(expiry)-Date.now(),key='traveling-badge-warning:'+account+':'+expiry;
+      if(receipt&&(receipt.account!==account||receipt.expiry!==expiry||!(ms>0)))receipt.finish(false);
+      if(ms>0)showReceipt(account,expiry);
+      if(changed)await onPassed();
       if(ms>0&&ms<=86400000&&!warned.has(key)){warned.add(key);const already=readRaw(key)==='1';writeRaw(key,'1');if(!already)showTravelingBadgeWarning(expiry);}
     }catch{}finally{checking=false;}
   }
@@ -106,8 +141,8 @@ export function initTravelingBadge(onPassed=async()=>{}){
   document.addEventListener('bored:traveling-badge',show);
   function click(event){if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(!event.target?.closest?.(badgeSelector))return;event.preventDefault();event.stopPropagation();show();}
   document.addEventListener('click',click,true);document.addEventListener('keydown',click,true);
-  window.addEventListener('bored:identity',()=>{if(dialog.open&&!submitting)dialog.close();void checkExpiry();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkExpiry();});
+  window.addEventListener('bored:identity',()=>{if(dialog.open&&!submitting)dialog.close();if(receipt&&receipt.account!==identity())receipt.finish(false);void checkExpiry();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkExpiry(true);});
   setInterval(()=>void checkExpiry(),60000);void checkExpiry();
   return show;
 }
