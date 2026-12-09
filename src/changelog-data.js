@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1495,
+  "count": 1496,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d3df6cad","date":"2026-12-08","author":"bassdrum4","subject":"Open match chat for unread messages on your turn"},
   {"sha":"107fcbbb","date":"2026-12-08","author":"bassdrum4","subject":"Match Kart Smash weapon balance to researched stats"},
   {"sha":"ed6b7e30","date":"2026-12-08","author":"bassdrum4","subject":"Fire staggered cannon trajectories together and improve grenuke proximity fuse"},
   {"sha":"56c6dedb","date":"2026-12-08","author":"bassdrum4","subject":"Charge cannon and grenuke until Space release"},
