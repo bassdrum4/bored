@@ -37,4 +37,31 @@ test('campaign, combat, upgrades, spells, pause, and saving',async t=>{
   return{finished:state.finished,life:state.life,wave:state.wave,kills:state.kills,elapsed};
  });
  console.log('Natural campaign battle:',natural);assert.equal(natural.finished,true);assert.ok(natural.life>0,'opening battle should be winnable');assert.equal(natural.wave,9);assert.deepEqual(errors,[]);
+ // Use the actual hub storage switcher in another tab while the game is open.
+ const controller=await browser.newPage();await controller.goto(site.origin+'/games/content/bo-kingdom.html');
+ const switchTo=scope=>controller.evaluate(async scope=>(await import('/hub/player-storage.js')).activatePlayerStorage(scope),scope);
+ await switchTo('user:alice');
+ await page.waitForFunction(()=>owner==='user:alice'&&document.querySelector('[data-level="1"]'));
+ await page.evaluate(()=>{
+  save.stars[0]=3;save.upgrades.bow=1;store();
+  const oldScope=localStorage.getItem(scopeKey),kept=localStorage.getItem(key);
+  localStorage.setItem(scopeKey,'user:stale-check');save.stars[0]=99;store();
+  if(localStorage.getItem(key)!==kept)throw Error('stale campaign wrote into the active profile');
+  localStorage.setItem(scopeKey,oldScope);
+ });
+ await switchTo('user:bob');
+ await page.waitForFunction(()=>owner==='user:bob'&&document.querySelector('[data-level="1"]').disabled);
+ assert.deepEqual(await page.evaluate(()=>save.upgrades),{});
+ await page.click('[data-level="0"]');
+ await page.evaluate(()=>{state.life=5;finish(true)});
+ await switchTo('guest');
+ await page.waitForFunction(()=>owner==='guest'&&document.querySelector('[data-level="1"]').disabled);
+ await switchTo('user:alice');
+ await page.waitForFunction(()=>owner==='user:alice'&&!document.querySelector('[data-level="1"]').disabled);
+ assert.deepEqual(await page.evaluate(()=>[save.stars[0],save.upgrades.bow]),[3,1]);
+ await switchTo('user:bob');
+ await page.waitForFunction(()=>owner==='user:bob'&&!document.querySelector('[data-level="1"]').disabled);
+ assert.deepEqual(await page.evaluate(()=>[save.stars[0],save.upgrades.bow??null]),[1,null]);
+ assert.deepEqual(errors,[]);
+
 });

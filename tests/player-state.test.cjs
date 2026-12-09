@@ -212,7 +212,7 @@ test('new local game saves stay with the active player and never sync', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
     'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
-  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won'];
+  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1'];
   activatePlayerStorage('user:alice');
   // Treat existing unscoped values as belonging to the currently active player.
   keys.forEach(key => localStorage.setItem(key, 'alice:' + key));

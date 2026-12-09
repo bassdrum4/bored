@@ -59,7 +59,7 @@ const PLAYER_ONLY_EXACT = new Set([
   'bored.library', 'bored.favoriteEvents', 'bored.wallet', 'bored.hunt', 'bored.invite',
   'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest', 'minesweeper_scores',
   'scHi', 'breakout_hi_pro', 'tetris-high-score',
-  'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won'
+  'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1'
 ]);
 const PLAYER_ONLY_PREFIXES = Object.freeze(['bored.invite.']);
 
