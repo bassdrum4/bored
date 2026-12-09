@@ -2078,3 +2078,39 @@ test('Pokédex Mega Stones with HOF_READY on: Mega Hydrapple is a Special tile, 
   assert.match(r.sum, /Mega Stones 0\//);
   assert.deepEqual(errors, []);
 });
+
+test('Where do I get this: sources come from the game\'s pools, route links go fight there or say what opens them, and Missing only on a region tab', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; S.tut.off = 1;
+    for (const n of [1, 16, 19]) S.box[n] = { xp: 1e5 }; S.party = [1];
+    S.badges['0-0'] = 1; save(); show('game');
+    const out = {};
+    // Every route it says is a route whose pool really holds it, and nothing that isn't.
+    out.routesAgree = [10, 25, 63, 129].every(n => { const said = whereFrom(n).filter(x => x.go && x.go.r !== TRAIN_R).map(x => x.go.r * 4 + x.go.k).sort();
+      const real = []; for (let k = 0; k < 4; k++) if (routePool(mon(n).gen - 1, k).some(m => m.num === n)) real.push((mon(n).gen - 1) * 4 + k); return JSON.stringify(said) === JSON.stringify(real); });
+    out.evolve = wikiWhere(6).includes('evolve Charmeleon');
+    out.quest = wikiWhere(493).includes('Hall of Origin');
+    out.raid = wikiWhere(823).includes('Max Raid Den');
+    wikiOpen(25); out.get = document.querySelector('.pk-facts').textContent.includes('Get it');
+    document.querySelector('.pk-facts [data-goroute]').click();
+    out.locked = { tab, toast: $('#toast').textContent, loc: S.loc.k };
+    openTab('dex'); $('#dexmiss').click();
+    out.missing = document.querySelectorAll('#dexgrid .mt').length; out.list = regionMons(0).length;
+    out.ownedListed = [...document.querySelectorAll('#dexgrid .mt [data-wpk]')].some(b => b.dataset.wpk === '1');
+    [...document.querySelectorAll('#dexgrid [data-goroute]')].find(b => b.dataset.goroute === '0-1').click();
+    out.went = { tab, loc: S.loc, fighting: B && B.kind };
+    S.mode = 'story'; S.story = freshStory(); out.story = wikiWhere(249); out.storyQuest = wikiWhere(493);
+    return out;
+  });
+  assert.ok(r.routesAgree, 'the routes listed are exactly the routes whose pools hold it');
+  assert.ok(r.evolve && r.quest && r.raid);
+  assert.ok(r.get, 'a Pokémon you don\'t own shows Get it');
+  assert.equal(r.locked.tab, 'battle'); assert.match(r.locked.toast, /opens with/); assert.equal(r.locked.loc, 0, 'a locked route doesn\'t start');
+  assert.equal(r.missing, r.list - 3);
+  assert.equal(r.ownedListed, false);
+  assert.deepEqual(r.went, { tab: 'battle', loc: { kind: 'route', r: 0, k: 1 }, fighting: 'route' });
+  assert.match(r.story, /Story Year 1/);
+  assert.doesNotMatch(r.storyQuest, /Hall of Origin \(/, 'Story lists chapters, not Classic quests');
+  assert.deepEqual(errors, []);
+});
