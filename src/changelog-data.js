@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1493,
+  "count": 1494,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ed6b7e30","date":"2026-12-08","author":"bassdrum4","subject":"Fire staggered cannon trajectories together and improve grenuke proximity fuse"},
   {"sha":"56c6dedb","date":"2026-12-08","author":"bassdrum4","subject":"Charge cannon and grenuke until Space release"},
   {"sha":"6419b908","date":"2026-12-08","author":"bassdrum4","subject":"Match Kart Smash rocket volleys and automatic bullet and mine bursts"},
   {"sha":"7d62fca8","date":"2026-12-08","author":"bassdrum4","subject":"Add Downtown Mayhem and fix Citadel surface flicker"},
