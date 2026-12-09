@@ -704,6 +704,46 @@ Bands: EZ 1-6, HD 1-11, IN 8-15, AT 11-16. IN and AT kept their charts and only 
 | The Thaw | AT | 15 | 16 | spike in bar 25 |
 | Meloetta's Advanced Lessons | HD | 4 | 5 | denser than old scale said |
 
+### Shown levels and order
+
+Players see whole levels only: `shown(level)` is `Math.round()`, used on every chip, the HUD, the editor and the leaderboard. The half steps above stay inside, like a Phigros chart constant, for sorting and this table. Pay uses the shown level: `2 × shown²`. Old clears keep their tokens; nothing re-pays or is taken back (`topUp: false`).
+
+Order rules, per difficulty, on shown levels (tested):
+- In each gym, both highway songs are under the gym's boss (they can tie each other).
+- A region's champion is at or over every gym boss in that region.
+- The final and The Dealer stay at 16.
+
+A highway song that breaks the first rule is thinned (`fitGym`): its moments and jacks are spaced out ×1.15 at a time until it fits. The boss's number never moves.
+
+| Song | Diff | Old shown | New shown | What changed |
+|---|---|---|---|---|
+| song | diff | old shown | new shown | what changed |
+| boulder-march | ez | 3 | 2 | thinned x2.01: 200 -> 131 notes |
+| boulder-march | hd | 5 | 4 | thinned x2.31: 244 -> 229 notes |
+| tidepool-waltz | ez | 4 | 3 | thinned x2.01: 199 -> 177 notes |
+| lightning-rod | ez | 5 | 3 | thinned x1.52: 263 -> 180 notes |
+| gloom-garden | ez | 6 | 4 | thinned x1.32: 307 -> 227 notes |
+| azalea-hive | hd | 5 | 3 | thinned x4.05: 226 -> 155 notes |
+| ilex-forest-buzz | hd | 5 | 4 | thinned x3.52: 250 -> 201 notes |
+| department-store-rush | ez | 5 | 4 | thinned x1.15: 255 -> 222 notes |
+| burned-tower | ez | 5 | 4 | thinned x1.32: 244 -> 221 notes |
+| blackthorn-peaks | hd | 8 | 6 | thinned x2.01: 342 -> 298 notes |
+| dragons-den | hd | 9 | 7 | thinned x2.01: 372 -> 327 notes |
+| lavaridge-steam | ez | 5 | 2 | thinned x1.75: 241 -> 155 notes |
+| fallarbor-ash | ez | 5 | 3 | thinned x1.75: 235 -> 155 notes |
+| fallarbor-ash | hd | 7 | 6 | thinned x2.01: 299 -> 284 notes |
+| fortree-canopy | ez | 4 | 3 | thinned x1.15: 225 -> 213 notes |
+| route-119-rain | ez | 5 | 3 | thinned x1.15: 279 -> 220 notes |
+| route-119-rain | hd | 8 | 6 | thinned x2.01: 388 -> 315 notes |
+| mossdeep-mirror | ez | 5 | 3 | thinned x2.31: 256 -> 159 notes |
+| space-center-countdown | ez | 5 | 3 | thinned x2.31: 258 -> 159 notes |
+| space-center-countdown | hd | 9 | 8 | thinned x1.32: 360 -> 349 notes |
+| lake-acuity | ez | 6 | 4 | thinned x1.32: 301 -> 222 notes |
+| lake-acuity | hd | 8 | 6 | thinned x2.01: 385 -> 301 notes |
+| sunyshore-solar | ez | 5 | 3 | thinned x1.52: 235 -> 155 notes |
+| vista-lighthouse | ez | 5 | 3 | thinned x1.52: 254 -> 167 notes |
+| vista-lighthouse | hd | 10 | 8 | thinned x1.75: 393 -> 328 notes |
+
 ### AT philosophy
 
 AT is the extreme tier, like hard ADOFAI or Geometry Dash levels: dense, fast and full of gimmicks. It must still be fair. No single mistake ends a run, and every note is readable for at least 0.6 s.

@@ -149,6 +149,20 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
   const adv=await page.evaluate(()=>{const R=window.__relicSong,B=R.built(R.ADVANCED(),'hd');return {steep:B.chart.some(n=>n.mode==='line'&&R.steepAt(R.lineAt(B.lines[n.line],n.rel,n.line).rot)),own:B.chart.some(n=>n.lc&&n.line===1)&&B.chart.some(n=>n.lc&&n.line===0)};});
   assert.deepEqual(adv,{steep:true,own:true});
   // Boss sprites: one height for every single boss (Metagross no smaller than the rest).
+  // Level order (shown, whole levels): a gym's highway songs under its boss, a champion at or over its region's gym
+  // bosses, the final and The Dealer at 16. Prints what was thinned to fit.
+  const order=await page.evaluate(()=>{const R=window.__relicSong,L=(s,d)=>R.shown(R.built(s,d).level),bad=[],rows=[];
+    for(const r of R.REGIONS){const champ=R.SONGS.find(s=>s.champion&&(s.region||'kanto')===r.id);
+      for(const g of r.gyms){const list=R.SONGS.filter(s=>s.gym===g),boss=list.find(s=>s.boss);
+        for(const s of list.filter(x=>x!==boss))for(const d of s.diffs.filter(d=>boss.diffs.includes(d)))if(L(s,d)>=L(boss,d))bad.push(s.id+' '+d+' '+L(s,d)+' >= '+boss.id+' '+L(boss,d));
+        if(champ)for(const d of boss.diffs.filter(d=>champ.diffs.includes(d)))if(L(champ,d)<L(boss,d))bad.push(champ.id+' '+d+' < '+boss.id);}}
+    for(const id of ['relic-song','the-dealer'])if(L(R.SONGS.find(s=>s.id===id),'at')!==16)bad.push(id+' at not 16');
+    for(const s of R.SONGS)for(const d of s.diffs){const B=R.built(s,d),t=B.stats.thinned;if(t)rows.push([s.id,d,R.shown(t.from),R.shown(B.level),'thinned x'+t.thin+': '+t.notes+' -> '+B.chart.length+' notes']);}
+    return {bad,rows,whole:R.SONGS.every(s=>s.diffs.every(d=>Number.isInteger(R.shown(R.built(s,d).level))))};});
+  console.log('song | diff | old shown | new shown | what changed\n'+order.rows.map(r=>r.join(' | ')).join('\n'));
+  assert.deepEqual(order.bad,[]);
+  assert.equal(order.whole,true);
+  assert.match(await page.evaluate(()=>{const R=window.__relicSong;R.opts.test=1;R.region('kanto');return [...document.querySelectorAll('.gym .pick button')].map(b=>b.textContent).join(' ');}),/^[^.]*$/);
   // Prompt 4: signature gimmicks, Sssssssnakes / Magma Storm unlocks, the final's lock.
   const sig=await page.evaluate(()=>{const R=window.__relicSong,arts=id=>[...new Set(R.built(R.SONGS.find(s=>s.id===id),'hd').arts.map(a=>a.art))].sort().join(',');
     return {blue:arts('champion-blue'),lance:arts('champion-lance'),steven:arts('champion-steven'),cynthia:arts('champion-cynthia'),dealer:arts('the-dealer'),snakes:arts('sssssssnakes'),magma:arts('magma-storm'),

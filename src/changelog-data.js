@@ -2,13 +2,26 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1499,
+  "count": 1512,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c96d7282","date":"2026-12-09","author":"Claude","subject":"Relic Song: whole shown levels, gym songs thinned under their boss"},
+  {"sha":"220767fa","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep independent name styles visible without an invite tier"},
+  {"sha":"61302b29","date":"2026-12-09","author":"Daniel Lowe","subject":"Show Gold Supporter alongside unlocked personal name effects"},
+  {"sha":"e7c78ed5","date":"2026-12-09","author":"Daniel Lowe","subject":"Separate Gold Supporter from personal name effects"},
+  {"sha":"d478f88d","date":"2026-12-09","author":"Daniel Lowe","subject":"Cover Poké Idle mode, team, and Hunt dependencies"},
+  {"sha":"88d93fff","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep Poké Idle’s new screens in step with game rules"},
+  {"sha":"6202b224","date":"2026-12-09","author":"Claude","subject":"Poké Idle: What's next on the title card and the battle list"},
+  {"sha":"9aedb8bc","date":"2026-12-09","author":"Claude","subject":"Poké Idle test: allow the Lab's break timer to have ticked"},
+  {"sha":"5011f39f","date":"2026-12-09","author":"Claude","subject":"Poké Idle: Phase teams for fights with a break"},
+  {"sha":"3c4fddf3","date":"2026-12-09","author":"Claude","subject":"Poké Idle: Suggest a team for boss fights"},
+  {"sha":"1393b188","date":"2026-12-09","author":"Claude","subject":"Poké Idle: where do I get this, and Missing only on region tabs"},
+  {"sha":"9773a5ec","date":"2026-12-09","author":"Claude","subject":"Poké Idle: Mega Stones and G-Max tabs in the Pokédex"},
+  {"sha":"9046258d","date":"2026-12-09","author":"Codebuff","subject":"Keep the chase camera on the kart side of nearby walls"},
   {"sha":"b94d9966","date":"2026-12-09","author":"Codebuff","subject":"Polish Kart Clash so the camera, karts and menus read cleanly"},
   {"sha":"effc3306","date":"2026-12-08","author":"Daniel Lowe","subject":"Keep the chat pause hook in the Trackbound document"},
   {"sha":"7753ce1c","date":"2026-12-08","author":"Daniel Lowe","subject":"Split Trackbound into modules and improve its road furniture"},

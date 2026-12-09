@@ -2017,3 +2017,270 @@ test('Write Down the Small Things: after the credits the notebook has a last pag
   }
   assert.deepEqual(errors, []);
 });
+
+test('Pokédex Mega Stones and G-Max tabs: every stone, its source from the drop rules, need tags, Missing only, Special, and no Hall of Fame leak', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.key = 1; S.band = 1; S.full = 1;
+    for (const n of [6, 445]) S.box[n] = { xp: 1e6 };
+    S.party = [6]; S.stones[10034] = 1; S.stones[10043] = 1; S.gfactor[6] = 1;
+    save(); show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    const tiles = () => [...document.querySelectorAll('#dexgrid [data-wpk]')];
+    const tile = name => (tiles().find(b => b.querySelector('b').textContent === name) || {}).textContent || '';
+    const megas = FORMS.filter(f => f.kind === 'mega');
+    const out = {
+      sum: $('#dexsum').textContent, tiles: tiles().length, megas: megas.length,
+      named: megas.every(f => STONE_NAMES[f.num] || f.move), zardX: tile('Charizardite X'), zardY: tile('Charizardite Y'), mewtwo: tile('Mewtwonite X'),
+      garZ: tile('Garchompite Z'), special: tile("Prof Penguin's Mega Empoleon"), hof: document.querySelector('#dexgrid').textContent.includes('Hydrapple'),
+      shopLeft: stoneLeft().length,
+    };
+    $('#dexmiss').click();
+    out.missing = tiles().length; out.zardXHidden = !tile('Charizardite X');
+    tiles().find(b => b.textContent.startsWith('Charizardite Y')).click();
+    out.wiki = tab === 'wiki' && wikiDex === 6;
+    openTab('dex'); document.querySelector('[data-dr=gmax]').click(); $('#dexmiss').click();
+    out.gmax = tiles().length; out.gzard = tile('Gigantamax Charizard'); out.ursh = tile('Gigantamax Urshifu (Single Strike)');
+    for (const f of megas.filter(f => f.gen === 1)) S.stones[f.id] = 1;
+    out.got = checkAch(true).map(a => a.id);
+    // Story: quest stones come from chapters, later years stay vague, the Special tile waits until you have it.
+    S.mode = 'story'; S.story = freshStory(); save(); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    out.sDragonite = tile('Dragoninite'); out.sMewtwo = tile('Mewtwonite X'); out.sSpecial = tile("Prof Penguin's Mega Empoleon");
+    return out;
+  });
+  assert.ok(r.named, 'every Mega has a stone name');
+  assert.equal(r.tiles, r.megas + 1, 'one tile a Mega, plus the Special');
+  assert.match(r.sum, new RegExp(`Mega Stones 2/${r.megas}`));
+  assert.match(r.sum, new RegExp(`${r.shopLeft} still possible`));
+  assert.match(r.zardX, /Owned/); assert.doesNotMatch(r.zardX, /need/);
+  assert.match(r.zardY, /Missing/); assert.match(r.zardY, /Kanto dungeon/); assert.match(r.zardY, /Shop's random stone/);
+  assert.match(r.mewtwo, /need Mewtwo/); assert.match(r.mewtwo, /Cerulean Cave/); assert.doesNotMatch(r.mewtwo, /dungeon|Shop/);
+  assert.match(r.garZ, /once its Tier 3s are out/); assert.doesNotMatch(r.garZ, /Shop/);
+  assert.match(r.special, /Special/);
+  assert.equal(r.hof, false, 'the Hall of Fame stays hidden');
+  assert.equal(r.missing, r.megas - 2 + 1);
+  assert.ok(r.zardXHidden);
+  assert.ok(r.wiki, 'a tile opens its wiki page');
+  assert.match(r.gzard, /Owned/); assert.match(r.ursh, /Towers of Two Fists/);
+  assert.ok(r.got.includes('stones0'), 'all of Kanto\'s stones earn its achievement');
+  assert.match(r.sDragonite, /Story Year 1: Mewtwo/);
+  assert.match(r.sMewtwo, /a later Story year/);
+  assert.equal(r.sSpecial, '', 'Prof Penguin\'s Mega stays off the Story tab until it is yours');
+  assert.deepEqual(errors, []);
+});
+
+test('Pokédex Mega Stones with HOF_READY on: Mega Hydrapple is a Special tile, not a counted stone', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09', { hof: true });
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; save(); show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    return { sum: $('#dexsum').textContent, hyd: [...document.querySelectorAll('#dexgrid button')].some(b => b.textContent.startsWith('Mega Hydrapple')) };
+  });
+  assert.ok(r.hyd);
+  assert.match(r.sum, /Mega Stones 0\//);
+  assert.deepEqual(errors, []);
+});
+
+test('Where do I get this: sources come from the game\'s pools, route links go fight there or say what opens them, and Missing only on a region tab', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; S.tut.off = 1;
+    for (const n of [1, 16, 19]) S.box[n] = { xp: 1e5 }; S.party = [1];
+    S.badges['0-0'] = 1; save(); show('game');
+    const out = {};
+    // Every route it says is a route whose pool really holds it, and nothing that isn't.
+    out.routesAgree = [10, 25, 63, 129].every(n => { const said = whereFrom(n).filter(x => x.go && x.go.r !== TRAIN_R).map(x => x.go.r * 4 + x.go.k).sort();
+      const real = []; for (let k = 0; k < 4; k++) if (routePool(mon(n).gen - 1, k).some(m => m.num === n)) real.push((mon(n).gen - 1) * 4 + k); return JSON.stringify(said) === JSON.stringify(real); });
+    out.evolve = wikiWhere(6).includes('evolve Charmeleon');
+    out.quest = wikiWhere(493).includes('Hall of Origin');
+    out.raid = wikiWhere(823).includes('Max Raid Den');
+    wikiOpen(25); out.get = document.querySelector('.pk-facts').textContent.includes('Get it');
+    document.querySelector('.pk-facts [data-goroute]').click();
+    out.locked = { tab, toast: $('#toast').textContent, loc: S.loc.k };
+    openTab('dex'); $('#dexmiss').click();
+    out.missing = document.querySelectorAll('#dexgrid .mt').length; out.list = regionMons(0).length;
+    out.ownedListed = [...document.querySelectorAll('#dexgrid .mt [data-wpk]')].some(b => b.dataset.wpk === '1');
+    [...document.querySelectorAll('#dexgrid [data-goroute]')].find(b => b.dataset.goroute === '0-1').click();
+    out.went = { tab, loc: S.loc, fighting: B && B.kind };
+    S.mode = 'story'; S.story = freshStory(); out.story = wikiWhere(249); out.storyQuest = wikiWhere(493);
+    return out;
+  });
+  assert.ok(r.routesAgree, 'the routes listed are exactly the routes whose pools hold it');
+  assert.ok(r.evolve && r.quest && r.raid);
+  assert.ok(r.get, 'a Pokémon you don\'t own shows Get it');
+  assert.equal(r.locked.tab, 'battle'); assert.match(r.locked.toast, /opens with/); assert.equal(r.locked.loc, 0, 'a locked route doesn\'t start');
+  assert.equal(r.missing, r.list - 3);
+  assert.equal(r.ownedListed, false);
+  assert.deepEqual(r.went, { tab: 'battle', loc: { kind: 'route', r: 0, k: 1 }, fighting: 'route' });
+  assert.match(r.story, /Story Year 1/);
+  assert.doesNotMatch(r.storyQuest, /Hall of Origin \(/, 'Story lists chapters, not Classic quests');
+  assert.deepEqual(errors, []);
+});
+
+test('Suggest a team: rows get the button, the pick beats the fight idling as estimated, nothing changes until Use, and Story keeps the League rules', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(async () => {
+    const sleep = ms => new Promise(f => setTimeout(f, ms));
+    S = fresh(); S.money = 5e6;
+    for (const n of [6, 9, 3, 25, 52, 7, 1, 54, 60, 69, 43, 16, 19, 74, 95, 130, 4]) S.box[n] = { xp: 3e4, shiny: false };
+    S.party = [6, 25, 16, 19, 52, 74]; S.kills['0-0'] = 10; S.kills['0-1'] = 10; S.badges['0-0'] = 1;
+    save(); show('game'); openTab('battle'); viewR = 0; renderLocs();
+    const rows = [...document.querySelectorAll('[data-sug-loc]')].map(b => JSON.parse(b.dataset.sugLoc).kind);
+    const before = S.party.slice();
+    document.querySelector('[data-sug-loc*="gym"]').click();
+    const open = !$('#suggest').hidden, text = $('#suggest').textContent, s = suggestFor.s;
+    // Close: the party is as it was.
+    $('#suggest [data-sug="close"]').click(); const closed = $('#suggest').hidden, kept = S.party.join() === before.join();
+    // Use: the party becomes the six, and the gym falls idling, using about the share of the clock shown.
+    document.querySelector('[data-sug-loc*="gym"]').click(); $('#suggest [data-sug="use"]').click();
+    const used = S.party.slice();
+    startLoc({ kind: 'gym', r: 0, k: 1 }); let spent = 0, total = B.total, guard = 0;
+    while (B && B.kind === 'gym' && guard++ < 3000) { const t0 = B.time; lastTick = performance.now() - 250; tick(); if (B && B.time < t0) spent += t0 - B.time; await sleep(2); }
+    const won = !!S.badges['0-1'];
+    // Story: a maxed Box, and the pick keeps to the League rules.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(0); enter('battle'); while (sceneNow) endScene();
+    S.kills['0-0'] = KILLS_FOR_GYM; viewR = 0; renderAll();
+    const t0 = performance.now(); document.querySelector('[data-sug-loc*="gym"]').click(); const ms = performance.now() - t0;
+    const st = suggestFor.s, legal = !leagueBreaksList(st.team.map(c => c.m)), storyText = $('#suggest').textContent;
+    overlay('#suggest', false);
+    return { rows, open, text, est: s.use, closed, kept, used, team: s.team.map(c => c.n), spent, total, won, legal, league: st.league, size: st.team.length, ms, storyText,
+      wiki: wikiSections().some(x => x.id === 'suggest'), mail: MAIL.slice(0, 3).map(m => m.id).find(id => /suggest/.test(id)) };
+  });
+  assert.deepEqual(r.rows, ['daily', 'gym'], 'open boss rows only: not routes, not locked gyms');
+  assert.ok(r.open && r.closed && r.kept, 'the dialog opens and Close changes nothing');
+  assert.match(r.text, /this team uses about \d+% of the clock/);
+  assert.deepEqual(r.used, r.team, 'Use this team sets the party');
+  assert.ok(r.won, 'the suggested team wins idling');
+  assert.ok(Math.abs(r.spent / r.total - r.est) < 0.15, `estimate ${r.est} vs ${r.spent / r.total}`);
+  assert.ok(r.league && r.legal && r.size === 6, 'Story gyms keep to the League rules');
+  assert.match(r.storyText, /within the League rules/);
+  assert.ok(r.ms < 1500, `a full Box suggests quickly (${r.ms}ms)`);
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-suggest');
+  assert.deepEqual(errors, []);
+});
+
+test('Phase teams: a saved team per phase loads at the start and at each break, a change in the break wins, and a League breaker is warned about first', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(async () => {
+    const sleep = ms => new Promise(f => setTimeout(f, ms));
+    const clear = async kind => { let g = 0; while (B && B.kind === kind && B.brk == null && g++ < 400) { if (B.foe) hit(1e18); lastTick = performance.now() - 50; tick(); await sleep(20); } };
+    // Classic: Prof Penguin's Lab.
+    S = fresh(); S.money = 5e6;
+    for (const n of [6, 9, 3, 25, 130, 149, 248, 373, 445, 94, 65, 68, 59, 135, 145]) S.box[n] = { xp: 5e7, shiny: false };
+    for (let r = 0; r < 9; r++) { for (let k = 0; k < 4; k++) { S.badges[r + '-' + k] = 1; S.kills[r + '-' + k] = 10; } S.champs[r] = 1; }
+    for (const a of ACH.filter(a => a.group === 'Side quests')) S.ach[a.id] = 1;
+    S.party = [6, 9, 3]; S.teams = [{ name: 'Sparks', party: [25, 135, 145, 94, 65, 68], mega: null, gmax: 0 }, { name: 'Dragons', party: [149, 248, 373, 445, 130, 59], mega: null, gmax: 0 }];
+    save(); show('game'); openTab('battle'); viewR = 3; renderAll();
+    document.querySelector('[data-plan-loc*="final"]').click();
+    const rows = document.querySelectorAll('#phases [data-ph]').length;
+    const pick = (i, v) => { const s = document.querySelector(`#phases [data-ph="${i}"]`); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
+    pick(0, 'Sparks'); pick(1, 'Dragons');
+    const plan = S.phasePlan.final.slice(), untouched = S.party.join();
+    $('#phases [data-phgo="start"]').click();
+    const start = S.party.join();
+    await clear('final');
+    const lab = { brk: B && B.brk, party: S.party.join(), locked: bossLocked() };
+    loadTeam(0); const manual = S.party.join(); finalGo(); const p2 = S.party.join(); B = null;
+    // Story: the Paldea finale, three phases, a League breaker for phase 2.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(jumpPoints().findIndex(p => p.id === 'ch-paldea-finale')); enter('battle'); while (sceneNow) endScene();
+    S.teams = [{ name: 'Fire', party: [6, 59, 136, 157, 257, 392], mega: null, gmax: 0 }, { name: 'Legends', party: [150, 493, 384, 6, 9, 3], mega: null, gmax: 0 }, { name: 'Grass', party: [3, 254, 389, 497, 652, 724], mega: null, gmax: 0 }];
+    S.phasePlan = { 'paldea-finale': ['Fire', 'Legends', 'Grass'] }; S.party = [25]; viewR = 8; renderAll();
+    document.querySelector('[data-loc*="paldea-finale"]').click();
+    const warned = !$('#phases').hidden && /Legends, your team for phase 2, breaks the League rules/.test($('#phases').textContent), notYet = !B || B.kind !== 'story';
+    $('#phases [data-phgo="anyway"]').click(); while (sceneNow) endScene();
+    const s1 = S.party.join(); await clear('story'); const s2 = S.party.join(); finalGo(); await clear('story'); const s3 = S.party.join(); B = null;
+    return { rows, plan, untouched, start, lab, manual, p2, warned, notYet, s1, s2, s3,
+      wiki: wikiSections().some(x => x.id === 'phases'), mail: MAIL.slice(0, 3).map(m => m.id).find(id => /phases/.test(id)) };
+  });
+  assert.equal(r.rows, 2);
+  assert.deepEqual(r.plan, ['Sparks', 'Dragons']);
+  assert.equal(r.untouched, '6,9,3', 'picking teams changes nothing yet');
+  assert.equal(r.start, '25,135,145,94,65,68', 'phase 1 team at the start');
+  assert.ok(r.lab.brk > 25); assert.equal(r.lab.party, '149,248,373,445,130,59', 'phase 2 team at the break'); assert.equal(r.lab.locked, false);
+  assert.equal(r.manual, '25,135,145,94,65,68', 'a load in the break still works');
+  assert.equal(r.p2, r.manual, 'and it wins over the plan');
+  assert.ok(r.warned && r.notYet, 'a League breaker is warned about before the fight');
+  assert.deepEqual([r.s1, r.s2, r.s3], ['6,59,136,157,257,392', '150,493,384,6,9,3', '3,254,389,497,652,724']);
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-phases');
+  assert.deepEqual(errors, []);
+});
+
+test('What\'s next: the next boss with its clock, the closest quest or Story chapter, the nearest achievement, on the title card and the battle list; tapping goes there', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    // Early: Misty's gym isn't open yet.
+    S = fresh(); for (const n of [6, 9, 3, 25, 52, 7]) S.box[n] = { xp: 3e4, shiny: false };
+    S.party = [6, 25]; S.kills['0-0'] = 10; S.kills['0-1'] = 4; S.badges['0-0'] = 1;
+    save(); show('game'); openTab('battle');
+    const early = nextGoals().map(g => [g.what, g.text]);
+    // Kanto done: Falkner's gym is open, with the party's share of its clock.
+    for (let k = 0; k < 4; k++) { S.badges['0-' + k] = 1; S.kills['0-' + k] = 10; } S.champs[0] = 1; S.kills['1-0'] = 10; S.stats.wins = 60;
+    renderAll(); const panel = $('#wn').textContent, goals = nextGoals();
+    const ach = goals.find(g => g.what === 'Goal'), achShare = ach ? (a => a.have() / a.need)(ACH.find(a => ach.text.startsWith(a.title + ':'))) : 0, achBest = achCounted().filter(a => !S.ach[a.id] && a.type !== 'hidden' && a.need > 1 && a.have() > 0 && a.have() < a.need).map(a => a.have() / a.need);
+    document.querySelector('#wn [data-wn="0"]').click();
+    const went = { tab, viewR, loc: document.activeElement && JSON.parse(document.activeElement.dataset.loc || 'null'), fighting: !!(B && B.kind === 'gym') };
+    // Title card; a quest late in the game.
+    for (let r = 0; r < 9; r++) { for (let k = 0; k < 4; k++) { S.badges[r + '-' + k] = 1; S.kills[r + '-' + k] = 10; } S.champs[r] = 1; }
+    showTitle(); const card = $('#t-card').textContent, quest = nextGoals().findIndex(g => g.what === 'Quest');
+    const qg = nextGoals()[quest]; $(`#t-card [data-act="next"][data-i="${quest}"]`).click();
+    const titleWent = { screen, tab, focused: document.activeElement && document.activeElement.dataset.loc };
+    // Story: the next chapter.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(jumpPoints().findIndex(p => p.id === 'ch-unova-pick')); enter('battle'); while (sceneNow) endScene();
+    const story = nextGoals().find(g => g.what === 'Story'), next = storyNext();
+    return { early, panel, ach: ach && ach.text, achTop: achBest.length ? Math.max(...achBest) : 0, achShare,
+      went, card, qid: qg && qg.find, titleWent, story: story && story.text, nextText: next.text, wiki: wikiSections().some(x => x.id === 'next'), mail: MAIL[0].id };
+  });
+  assert.deepEqual(r.early[0], ['Boss', "Misty's Water gym: win 6 more on Kanto Route 2 to open it"]);
+  assert.match(r.panel, /What's next/i);
+  assert.match(r.panel, /Falkner's Flying gym: \d+s, your party uses (about \d+% of the clock|more than the whole clock)/);
+  assert.ok(r.ach && Math.abs(r.achShare - r.achTop) < 1e-9, 'the achievement closest to done');
+  assert.deepEqual([r.went.tab, r.went.viewR, r.went.loc && r.went.loc.kind, r.went.loc && r.went.loc.r, r.went.fighting], ['battle', 1, 'gym', 1, false], 'tapping focuses the row, nothing starts');
+  assert.match(r.card, /What's next/i); assert.match(r.card, /Quest/);
+  assert.equal(r.titleWent.screen, 'game'); assert.equal(r.titleWent.tab, 'battle'); assert.ok(r.titleWent.focused && r.qid.includes(JSON.parse(r.titleWent.focused).q), 'the title card goes to the quest');
+  assert.equal(r.story, r.nextText.replace(/^Next: /, ''));
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-next');
+  assert.deepEqual(errors, []);
+});
+
+test('stacked Poké Idle features keep Story hints, hidden bosses, saved forms and Hunt routes consistent', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; S.tut.off = 1;
+    S.box[6] = { xp: 1e6 }; S.party = [6];
+    S.badges['0-0'] = S.badges['0-1'] = 1; S.kills['0-0'] = 10;
+    show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    const classic = $('#dexsum').textContent;
+    const loc = { kind: 'dungeon', r: 0, k: 0 };
+    const hidden = denFoe(0);
+    showSuggest(loc);
+    const preview = $('#suggest').textContent;
+    overlay('#suggest', false);
+    const gym = { kind: 'gym', r: 0, k: 0 };
+    const before = partyUse(gym)?.use; S.protein++; const after = partyUse(gym)?.use;
+    S.mode = 'story'; S.story = freshStory(); S.key = 0;
+    renderDex();
+    const storyHint = $('#dexsum').textContent, where = wikiWhere(395);
+    const f = megasOf(150)[0]; S.box[150] = { xp: 1e6 }; S.key = 1; S.stones[f.id] = 1;
+    const savedMega = { n: 150, f: f.id };
+    S.teams = [{ name: 'Fire', party: [150], mega: savedMega, gmax: 0 }];
+    S.phasePlan = { 'paldea-finale': ['fire'] };
+    S.mega = null;
+    const warned = planBreaks('paldea-finale', planTeam('fire')), unchanged = S.mega === null;
+    planLoad('paldea-finale', 0);
+    const restored = S.mega?.f;
+    useSlot(TEST_STORY_KEY, testStoryAccount());
+    storyJump(jumpPoints().findIndex(p => p.id === 'ch-y2-kitakami-1'));
+    enter('battle'); while (sceneNow) endScene();
+    for (const c of chaptersNow()) { if (c.id === 'y2-kitakami-1') break; S.story.ch[c.id] = 1; }
+    const goal = storyNext().c;
+    const jump = nextGoals().find(g => g.what === 'Story');
+    return { classic, storyHint, where, preview, bossName: hidden.name, bossTypes: hidden.types.join('/'),
+      before, after, warned, unchanged, restored, form: f.id, hunt: goal?.hunt, target: jump?.r, huntTab: HUNT_R };
+  });
+  assert.match(r.classic, /beat Steven/);
+  assert.match(r.storyHint, /keep playing the story/);
+  assert.doesNotMatch(r.where, /final showdown|Prof Penguin's Mega Empoleon/);
+  assert.ok(r.preview.includes(r.bossTypes)); assert.ok(!r.preview.includes(r.bossName));
+  assert.ok(r.after < r.before);
+  assert.ok(r.warned); assert.equal(r.unchanged, true); assert.equal(r.restored, r.form);
+  assert.equal(r.hunt, true); assert.equal(r.target, r.huntTab);
+  assert.deepEqual(errors, []);
+});
