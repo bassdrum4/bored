@@ -490,6 +490,10 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 // the live one as soon as it loads, so a read before then still gets zeros
 // rather than nothing.
 window.__boredSnapshot = window.__boredSnapshot || (() => ({ slug: 'trackbound' }));
+// The hub calls this to pause a solo run while chat has focus. The module graph
+// installs the real one (in 18-tracks.js) as soon as it loads; until then there
+// is no run to pause, so it declines.
+window.__boredPauseForChat = () => false;
 </script>
 <script type="module">
 // A real module graph, so GitHub Pages can serve it as plain files.
