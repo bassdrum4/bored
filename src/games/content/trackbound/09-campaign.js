@@ -186,4 +186,4 @@ function careerPoints() {
 }
 
 // ── exports
-export { CAMPAIGN, CHAPTERS, MEDALS, careerPoints, medalFor, medalPoints, medalTimes };
+export { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, careerPoints, medalFor, medalPoints, medalTimes };
