@@ -28,7 +28,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font
 #card{text-align:center;max-width:480px;width:100%;box-sizing:border-box;padding:16px;max-height:94vh;overflow:auto;touch-action:pan-y}#settings{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left;background:var(--panel);padding:10px;border-radius:12px;margin:10px 0}#settings label{display:grid;gap:3px;font-size:12px;font-weight:800}#settings select{font:inherit;color:var(--ink);background:white;border:1px solid #c9b6dc;border-radius:8px;padding:6px}
 h1{font:clamp(36px,min(11vw,11vh),76px)/.9 var(--disp);margin:0 0 14px;color:#fff;-webkit-text-stroke:2px #a8467a;text-shadow:0 5px 0 var(--pink),0 10px 0 #8d6bb8;transform:rotate(-3deg)}
 #card p{background:var(--panel);border-radius:12px;padding:10px;line-height:1.55;font-size:14px}
-#colors{display:flex;gap:10px;justify-content:center;margin:14px}
+#colors{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px}
 #colors button{width:36px;height:36px;border-radius:50%;border:3px solid #0006;cursor:pointer}
 #colors button[aria-pressed=true]{border-color:#fff;transform:scale(1.2)}
 #go{font:28px var(--disp);background:var(--pink);color:#fff;border:0;border-radius:16px;padding:12px 44px;box-shadow:0 6px 0 #c95a89;cursor:pointer}
@@ -74,9 +74,9 @@ h1{color:#ffd21f;-webkit-text-stroke:7px #10233d;paint-order:stroke fill;text-sh
 <p id="info">Grab mystery crates and smash rival karts. Most eliminations wins, or play a mode: team battle, capture the flag, hat holder or score target.<br><b>WASD / arrows</b> drive · <b>Space</b> fire</p>
 <div id="colors"></div><div id="nextRound" hidden style="margin:8px;font-weight:bold"></div><button id="stopRotation" hidden style="margin:8px;padding:7px;border-radius:8px;cursor:pointer">Stop rotation</button><div id="settings">
 <label>Mode<select id="mode"><option value="ffa">Free-for-all</option><option value="team">Team battle</option><option value="ctf">Capture the flag</option><option value="hat">Hat holder</option><option value="target">Score target</option></select></label>
-<label>Arena<select id="arena"><option value="citadel">The Citadel</option></select></label>
+<label>Arena<input value="The Citadel" readonly aria-label="Arena" style="font:inherit;background:#fff;color:#10233d;border:1px solid #c9b6dc;border-radius:8px;padding:6px;min-width:0"></label>
 <label>Round length<select id="duration"><option value="180">3 minutes</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
-<label>Opponents<select id="bots"><option value="5">5 bots</option><option value="1">1 bot</option><option value="3">3 bots</option></select></label>
+<label>Opponents<select id="bots"><option value="1">1 bot</option><option value="2">2 bots</option><option value="3">3 bots</option><option value="4">4 bots</option><option value="5" selected>5 bots</option><option value="6">6 bots</option><option value="7">7 bots</option><option value="8">8 bots</option><option value="9">9 bots</option><option value="10">10 bots</option></select></label>
 <label>Weapons<select id="preset"><option value="all">All weapons</option><option value="nogun">No machine guns</option><option value="gun">Machine guns only</option><option value="explosive">Explosives only</option></select></label>
 <label>Round rotation<select id="rotation"><option value="on">Automatic</option><option value="off">Single round</option></select></label>
 <label>Bot skill<select id="skill"><option value="normal">Mixed</option><option value="easy">Casual</option><option value="hard">Expert</option></select></label>
@@ -147,20 +147,25 @@ function tree(x,z,h=5,solidIt=true){
  for(let i=0;i<3;i++){const r=2.7-i*.65;mesh(new T.ConeGeometry(r,r*1.7,7),mat(i%2?LEAF2:LEAF),x,h*.78+i*1.5,z,arenaProps)}
  if(solidIt)solid(x,z,.9)
 }
-const ARENAS={citadel:{floor:'fort',wall:0x8d897d,trim:0xc8bda4,side:0x514c43,height:3.2,theme:'citadel'}};
+const CITADEL={dungeon:-12,court:0,rampart:12,tower:28};
+const elevation=y=>y<0?y*1.5:y<=8?y*1.5:12+(y-8)*1.6;
 const decks=[], masonry=[], nav=[], routes=[];
 const stone=0x938b79, edge=0xc5b698, darkStone=0x5e594f;
 const brickTexture=tex(256,128,(g,w,h)=>{g.fillStyle='#a7a398';g.fillRect(0,0,w,h);for(let row=0;row<4;row++)for(let col=-1;col<4;col++){const x=col*64+(row%2)*32,y=row*32;const q=185+((row*37+col*19+70)%30);g.fillStyle='rgb('+q+','+(q-3)+','+(q-8)+')';g.fillRect(x+1,y+1,62,30);g.fillStyle='#e0dbd0';g.fillRect(x+2,y+2,60,2)}});brickTexture.wrapS=brickTexture.wrapT=T.RepeatWrapping;brickTexture.anisotropy=4;
 function deckRect(x0,x1,z0,z1,y0,y1=y0,axis='z',color=edge){
+ y0=elevation(y0);y1=elevation(y1);
  const height=(x,z)=>{if(x<x0||x>x1||z<z0||z>z1)return null;return y0+(y1-y0)*(axis==='x'?(x-x0)/(x1-x0):(z-z0)/(z1-z0))};
  decks.push({height,x0,x1,z0,z1});
- const coords=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],v=[];
- for(const [x,z] of coords)v.push(x,height(x,z),z);
- for(const [x,z] of coords)v.push(x,height(x,z)-.9,z);
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex([0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7]);geo.computeVertexNormals();
- const uv=[];for(let i=0;i<v.length;i+=3)uv.push(v[i]/12,v[i+2]/12);geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));mesh(geo,mat(color,{side:T.DoubleSide,map:brickTexture}),0,0,0,terrain);
+ const coords=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],v=[],uv=[],idx=[];
+ const top=coords.map(([x,z])=>[x,height(x,z),z]),bottom=top.map(([x,y,z])=>[x,y-.9,z]);
+ function face(points,texcoords){const i=v.length/3;points.forEach(p=>v.push(...p));texcoords.forEach(p=>uv.push(...p));idx.push(i,i+1,i+2,i,i+2,i+3)}
+ face([...top].reverse(),[...top].reverse().map(([x,y,z])=>[x/12,z/12]));
+ face(bottom,bottom.map(([x,y,z])=>[x/12,z/12]));
+ for(let i=0;i<4;i++){const j=(i+1)%4,len=Math.hypot(top[i][0]-top[j][0],top[i][2]-top[j][2])/8;face([top[i],top[j],bottom[j],bottom[i]],[[0,.225],[len,.225],[len,0],[0,0]])}
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();mesh(geo,mat(color,{side:T.DoubleSide,map:brickTexture}),0,0,0,terrain);
 }
 function wallBox(x,z,w,d,lo,hi,color=stone){
+ lo=elevation(lo);hi=elevation(hi);
  masonry.push({x,z,w,d,lo,hi});const geo=box(w,hi-lo,d),uv=geo.attributes.uv;for(let face=0;face<6;face++){const sw=face<2?d:w,sh=face===2||face===3?d:hi-lo;for(let i=face*4;i<face*4+4;i++)uv.setXY(i,uv.getX(i)*sw/8,uv.getY(i)*sh/4)}mesh(geo,mat(color,{map:brickTexture}),x,(hi+lo)/2,z,arenaProps);
 }
 function wallAt(x,z,y,pad=0,head=0){return masonry.some(w=>y+head>w.lo+.025&&y<w.hi-.05&&Math.abs(x-w.x)<w.w/2+pad&&Math.abs(z-w.z)<w.d/2+pad)}
@@ -168,16 +173,16 @@ function deckHeights(x,z){const out=[];for(const d of decks){if(x<d.x0||x>d.x1||
 function deckSolid(x,z,y){return deckHeights(x,z).some(h=>y<=h+.025&&y>=h-.9)}
 function solidAt(x,z,y){return wallAt(x,z,y)||deckSolid(x,z,y)}
 function blockedRay(x,y,z,X,Y,Z){const n=Math.max(1,Math.ceil(Math.hypot(X-x,Y-y,Z-z)/.6));for(let i=1;i<=n;i++){const t=i/n;if(solidAt(x+(X-x)*t,z+(Z-z)*t,y+(Y-y)*t))return true}return false}
-function route(points){routes.push(points.map(([x,z,y])=>({x,z,y})))}
+function route(points){routes.push(points.map(([x,z,y])=>({x,z,y:elevation(y)})))}
 function spiral(cx,cz,start){
  const inner=9,outer=20,span=PI*1.5,steps=48,verts=[],idx=[];
  const theta=(x,z)=>{let a=Math.atan2(z-cz,x-cx)-start;return (a%(2*PI)+2*PI)%(2*PI)};
- const height=(x,z)=>{const r=Math.hypot(x-cx,z-cz),a=theta(x,z);return r>=inner-.001&&r<=outer+.001&&a<=span+.001?8+10*a/span:null};
+ const height=(x,z)=>{const r=Math.hypot(x-cx,z-cz),a=theta(x,z);return r>=inner-.001&&r<=outer+.001&&a<=span+.001?elevation(8+10*a/span):null};
  decks.push({height,x0:cx-outer,x1:cx+outer,z0:cz-outer,z1:cz+outer});
  const pts=[];
- for(let i=0;i<=steps;i++){const a=start+span*i/steps,y=8+10*i/steps;for(const r of [inner,outer])verts.push(cx+Math.cos(a)*r,y,cz+Math.sin(a)*r);if(i%4===0)pts.push([cx+Math.cos(a)*14.5,cz+Math.sin(a)*14.5,y]);if(i<steps){const j=i*2;idx.push(j,j+2,j+1,j+1,j+2,j+3)}}
+ for(let i=0;i<=steps;i++){const a=start+span*i/steps,y=8+10*i/steps;for(const r of [inner,outer])verts.push(cx+Math.cos(a)*r,elevation(y),cz+Math.sin(a)*r);if(i%4===0)pts.push([cx+Math.cos(a)*14.5,cz+Math.sin(a)*14.5,y]);if(i<steps){const j=i*2;idx.push(j,j+2,j+1,j+1,j+2,j+3)}}
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();mesh(geo,mat(edge,{side:T.DoubleSide}),0,0,0,terrain);
- const blocks=[];for(let i=0;i<steps;i+=2){const a=start+span*(i+1)/steps;blocks.push({x:cx+Math.cos(a)*20.5,z:cz+Math.sin(a)*20.5,y:8+10*(i+1)/steps+.55,a:-a});}
+ const blocks=[];for(let i=0;i<steps;i+=2){const a=start+span*(i+1)/steps;blocks.push({x:cx+Math.cos(a)*20.5,z:cz+Math.sin(a)*20.5,y:elevation(8+10*(i+1)/steps)+.55,a:-a});}
  batch(box(1.2,.2,2),mat(stone),blocks.map(b=>({...b,y:b.y-.45})),arenaProps);
  const end=start+span,ez=cz+Math.sin(end)*15;
  deckRect(cx-8,cx+8,cz-8,cz+8,18);
@@ -188,7 +193,7 @@ function spiral(cx,cz,start){
 function buildCitadel(){
  decks.length=masonry.length=nav.length=routes.length=0;
  deckRect(-102,102,-102,102,-8,-8,'z',0x777165);
- mesh(box(204,5,204),mat(0x57534a),0,-11.4,0,arenaProps);
+ mesh(box(204,5,204),mat(0x57534a),0,CITADEL.dungeon-3.4,0,arenaProps);
  const xs=[-102,-65,-43,43,65,102],zs=[-102,-86,-44,44,86,102];
  for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
   if((i===1||i===3)&&(j===1||j===3))continue;
@@ -198,12 +203,12 @@ function buildCitadel(){
   const lo=sign<0?-86:44,hi=sign<0?-44:86;
   deckRect(x-11,x+11,lo,hi,sign<0?0:-8,sign<0?-8:0,'z',0x817c6c);
   route([[x,sign*94,0],[x,sign*86,0],[x,sign*65,-4],[x,sign*44,-8],[x,sign*34,-8]]);
-  for(const side of [-1,1])wallBox(x+side*12,(lo+hi)/2,2,hi-lo,-8,0,darkStone);
+  for(const side of [-1,1])wallBox(x+side*12.035,(lo+hi)/2,2,hi-lo,-8,0,darkStone);
  }
  for(const z of [-24,24])for(const [x,w] of [[-76,40],[0,42],[76,40]])wallBox(x,z,w,2,-8,-.9,darkStone);
  for(const x of [-28,28])for(const z of [-58,58])wallBox(x,z,2,32,-8,-.9,darkStone);
  for(const x of [-88,88])for(const z of [-52,52])wallBox(x,z,2,48,-8,-.9,darkStone);
- const lamps=[];for(const x of [-68,-40,0,40,68])for(const z of [-22,22])lamps.push({x,y:-4,z});
+ const lamps=[];for(const x of [-68,-40,0,40,68])for(const z of [-22,22])lamps.push({x,y:elevation(-4),z});
  batch(box(1.5,2,1.5),mat(0xffc46c,{emissive:0xc77920,emissiveIntensity:.75}),lamps,arenaProps);
  for(const x of [-87,87])deckRect(x-9,x+9,-96,96,8);
  for(const z of [-87,87])deckRect(-78,78,z-9,z+9,8);
@@ -214,7 +219,7 @@ function buildCitadel(){
  }
  for(const x of [-100,100])wallBox(x,0,4,204,-8,10.4,stone);
  for(const z of [-100,100])wallBox(0,z,196,4,-8,10.4,stone);
- const crenels=[];for(let i=-96;i<=96;i+=8){for(const x of [-100,100])crenels.push({x,y:11.5,z:i});for(const z of [-100,100])crenels.push({x:i,y:11.5,z})}
+ const crenels=[];for(let i=-96;i<=96;i+=8){for(const x of [-100,100])crenels.push({x,y:elevation(10.4)+1.1,z:i});for(const z of [-100,100])crenels.push({x:i,y:elevation(10.4)+1.1,z})}
  batch(box(4,2.2,4),mat(edge),crenels,arenaProps);
  for(const z of [-62,-30,30,62])for(const x of [-8,8])wallBox(x,z,2,2,0,7.1,stone);
  const rails=[];for(const x of [-8.6,8.6])for(const z of [-72,-64,-56,-48,48,56,64,72])rails.push({x,y:8.65,z});
@@ -225,19 +230,19 @@ function buildCitadel(){
  // watchtowers sit outside the driveable lanes; the central gatehouses span
  // the elevated bridge without blocking its traffic.
  for(const x of [-101,101])for(const z of [-101,101]){
-  mesh(cyl(6,7,23,12),mat(stone,{map:brickTexture}),x,2,z,arenaProps);
-  mesh(cyl(7,7,1.4,12),mat(edge),x,13.6,z,arenaProps);
-  mesh(new T.ConeGeometry(7.5,10,12),mat(x*z>0?0x863838:0x345b84),x,19,z,arenaProps);
-  mesh(cyl(.16,.16,4,6),mat(0x62534a),x,26,z,arenaProps);
+  mesh(cyl(6,7,35,12),mat(stone,{map:brickTexture}),x,5.5,z,arenaProps);
+  mesh(cyl(7,7,1.4,12),mat(edge),x,23.6,z,arenaProps);
+  mesh(new T.ConeGeometry(7.5,10,12),mat(x*z>0?0x863838:0x345b84),x,29,z,arenaProps);
+  mesh(cyl(.16,.16,4,6),mat(0x62534a),x,36,z,arenaProps);
  }
  for(const z of [-76,76]){
   for(const x of [-13,13]){
    wallBox(x,z,5,7,0,15.6,stone);
-   mesh(box(6,.8,8),mat(edge),x,15.7,z,arenaProps);
-   mesh(box(2.7,4.7,.2),mat(z<0?0x91363c:0x315e8a),x,12,z+(z<0?3.6:-3.6),arenaProps);
+   mesh(box(6,.8,8),mat(edge),x,elevation(15.6)+.4,z,arenaProps);
+   mesh(box(2.7,4.7,.2),mat(z<0?0x91363c:0x315e8a),x,elevation(12),z+(z<0?3.6:-3.6),arenaProps);
   }
   wallBox(0,z,21,5,14,15.8,stone);
-  const top=[];for(let x=-13;x<=13;x+=4)top.push({x,z,y:16.8});
+  const top=[];for(let x=-13;x<=13;x+=4)top.push({x,z,y:elevation(15.8)+1});
   batch(box(2.2,2,5.7),mat(edge),top,arenaProps);
  }
  // Sunlit courtyard lawns break up the paving, without adding obstacles.
@@ -250,12 +255,12 @@ function buildCitadel(){
  for(const [cx,cz] of [[-65,-65],[65,65]]){
   for(const x of [cx-7.8,cx+7.8])for(const z of [cz-5,cz,cz+5])wallBox(x,z,1.1,2,18,19.6,edge);
   const mastX=cx+(cx<0?-6:6),mastZ=cz+(cz<0?-6:6);
-  mesh(cyl(.14,.14,6,8),mat(0x6a5742),mastX,21,mastZ,arenaProps);
-  mesh(box(4,2.7,.14),mat(cx<0?0x9e3a35:0x315f91),mastX+2,22.4,mastZ,arenaProps);
+  mesh(cyl(.14,.14,6,8),mat(0x6a5742),mastX,CITADEL.tower+3,mastZ,arenaProps);
+  mesh(box(4,2.7,.14),mat(cx<0?0x9e3a35:0x315f91),mastX+2,CITADEL.tower+4.4,mastZ,arenaProps);
  }
- for(const [x,z,c] of [[-87,-36,0x8e252c],[-87,36,0x8e252c],[87,-36,0x234b85],[87,36,0x234b85]]){mesh(box(.35,4,4.5),mat(c),x<0?-97:97,4,z,arenaProps);mesh(box(.45,.3,5),mat(0xc7a452),x<0?-97:97,6.1,z,arenaProps)}
+ for(const [x,z,c] of [[-87,-36,0x8e252c],[-87,36,0x8e252c],[87,-36,0x234b85],[87,36,0x234b85]]){mesh(box(.35,4,4.5),mat(c),x<0?-97:97,elevation(4),z,arenaProps);mesh(box(.45,.3,5),mat(0xc7a452),x<0?-97:97,elevation(4)+2.1,z,arenaProps)}
  for(const z of [-24,24])for(const x of [-38,38])wallBox(x,z,18,2,-2.4,-.9,stone);
- for(const y of [-8,0,8])for(const x of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94])for(const z of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94])
+ for(const y of [CITADEL.dungeon,CITADEL.court,CITADEL.rampart])for(const x of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94])for(const z of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94])
   if(Math.abs(ground(x,z,y)-y)<.1&&!wallAt(x,z,y,2,2)&&!ceilingAt(x,z,y,2.5))nav.push({x,z,y});
  route([[-87,-87,8],[-87,0,8],[-87,87,8],[0,87,8],[87,87,8],[87,0,8],[87,-87,8],[0,-87,8],[-87,-87,8]]);
  route([[0,-87,8],[0,-60,8],[0,-30,8],[0,0,8],[0,30,8],[0,60,8],[0,87,8]]);
@@ -264,7 +269,7 @@ function buildCitadel(){
 }
 function ceilingAt(x,z,y,head){return deckHeights(x,z).some(h=>h-.9>y+.05&&h-.9<y+head)}
 function driveLine(a,b){
- const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/2));let y=a.y;
+ const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/1.5));let y=a.y;
  for(let i=1;i<=n;i++){const t=i/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,h=ground(x,z,y+.6);if(Math.abs(h-y)>1.2||wallAt(x,z,h,1.6,2)||ceilingAt(x,z,h,2.4))return false;y=h}
  return Math.abs(y-b.y)<1.1;
 }
@@ -273,13 +278,16 @@ function buildNav(){
  nav.forEach(n=>n.links=[]);
  function link(i,j){const a=nav[i],b=nav[j],d=Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y);if(a.links.some(([k])=>k===j))return;a.links.push([j,d]);b.links.push([i,d])}
  for(const [i,j] of explicit)if(driveLine(nav[i],nav[j])&&driveLine(nav[j],nav[i]))link(i,j);
- for(let i=0;i<nav.length;i++)for(let j=i+1;j<nav.length;j++){const a=nav[i],b=nav[j],d=Math.hypot(a.x-b.x,a.z-b.z);if(d<=32&&Math.abs(a.y-b.y)<=9&&driveLine(a,b)&&driveLine(b,a))link(i,j)}
+ for(let i=0;i<nav.length;i++)for(let j=i+1;j<nav.length;j++){const a=nav[i],b=nav[j],d=Math.hypot(a.x-b.x,a.z-b.z);if(d<=32&&Math.abs(a.y-b.y)<=13&&driveLine(a,b)&&driveLine(b,a))link(i,j)}
 }
 function routeToward(k,t,dt){
  const target={x:t.x,z:t.z,y:t.y??ground(t.x,t.z)};
- if(driveLine(k,target))return t;
+ // A line-of-drive probe every simulation tick is unnecessary for ten bots.
+ k.probeT=(k.probeT||0)-dt;
+ if(k.probeTarget!==t||k.probeT<=0){k.probeTarget=t;k.probeT=.12;k.directRoute=driveLine(k,target)}
+ if(k.directRoute)return t;
  k.routeT=(k.routeT||0)-dt;
- if(k.routeT<=0||!k.route||!k.route.length){k.routeT=.5;
+ if(k.routeT<=0||!k.route||!k.route.length||k.pathTarget!==t){k.pathTarget=t;k.routeT=.5;
   const nearest=(p)=>nav.map((n,i)=>({i,d:Math.hypot(n.x-p.x,n.z-p.z,3*(n.y-p.y))})).sort((a,b)=>a.d-b.d).slice(0,16).find(o=>driveLine(p,nav[o.i]))?.i;
   const start=nearest(k),end=nearest(target);k.route=[];
   if(start!==undefined&&end!==undefined){const ds=nav.map(()=>Infinity),prev=nav.map(()=>-1),done=new Set();ds[start]=0;
@@ -295,25 +303,25 @@ const arrow=tex(128,128,g=>{g.fillStyle='#ff8a1f';g.fillRect(0,0,128,128);g.stro
 const boosts=Array.from({length:6},()=>({x:0,z:0,y:0,g:(()=>{const g2=new T.Group();g2.position.y=.07;scene.add(g2);mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({map:arrow}),0,0,0,g2).rotation.x=-PI/2;return g2})()}));
 
 const qTex=tex(128,128,g=>{g.fillStyle='#ffb300';g.fillRect(0,0,128,128);g.strokeStyle='#7a4a12';g.lineWidth=12;g.strokeRect(6,6,116,116);g.fillStyle='#fff';g.font='bold 86px sans-serif';g.textAlign='center';g.fillText('?',64,95)});
-const crates=Array.from({length:16},()=>({x:0,z:0,y:0,t:0,m:mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),0,1.5,0)}));
+const crates=Array.from({length:24},()=>({x:0,z:0,y:0,t:0,m:mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),0,1.5,0)}));
 
-function ground(x,z,y=0){let h=-8;for(const f of deckHeights(x,z))if(f<=y+.75&&f>h)h=f;return h}
+function ground(x,z,y=0){let h=CITADEL.dungeon;for(const f of deckHeights(x,z))if(f<=y+.75&&f>h)h=f;return h}
 function inHazard(x,z,pad=0){for(const h of hazards)if(Math.hypot(x-h.x,z-h.z)<h.r+pad)return h;return null}
 function inArena(x,z,margin=0){return Math.max(Math.abs(x),Math.abs(z))<=A-margin}
 function constrain(k,margin=1.6){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x));k.z=Math.max(-L,Math.min(L,k.z))}
 
 
-let mapId='citadel',settings={duration:180,bots:5,preset:'all',sound:'on',quality:'auto',rotation:'on',skill:'normal',mode:'ffa'};
-function setMap(id){
- mapId='citadel';if(decks.length)return;obstacles.length=0;hazards.length=0;
+let settings={duration:180,bots:5,preset:'all',sound:'on',quality:'auto',rotation:'on',skill:'normal',mode:'ffa'};
+function setMap(){
+ if(decks.length)return;obstacles.length=0;hazards.length=0;
  clearGroup(arenaProps);clearGroup(terrain);clearGroup(wallsGroup);buildCitadel();
- const spots=[[-34,-6,0],[34,6,0],[-64,-8,0],[64,8,0],[0,-70,0],[0,70,0],[-52,0,-8],[52,0,-8],[-40,-40,-8],[40,40,-8],[0,-60,-8],[0,60,-8],[-87,0,8],[0,0,8],[-65,-65,18],[65,65,18]];
- crates.forEach((q,i)=>{const [x,z,y]=spots[i];q.x=x;q.z=z;q.y=y;q.m.position.set(x,y+1.5,z)});
+ const spots=[[-34,-6,0],[34,6,0],[-64,-8,0],[64,8,0],[0,-70,0],[0,70,0],[-52,0,-8],[52,0,-8],[-40,-40,-8],[40,40,-8],[0,-60,-8],[0,60,-8],[-87,0,8],[0,0,8],[-65,-65,18],[65,65,18],[87,0,8],[0,87,8],[0,-87,8],[-75,45,0],[75,-45,0],[-72,45,-8],[72,-45,-8],[0,0,-8]];
+ crates.forEach((q,i)=>{const [x,z,level]=spots[i],y=elevation(level);q.x=x;q.z=z;q.y=y;q.m.position.set(x,y+1.5,z)});
  const pads=[[-87,-48,8],[87,48,8],[0,-43,8],[0,43,8],[-52,12,-8],[52,-12,-8]];
- boosts.forEach((p,i)=>{const [x,z,y]=pads[i];p.x=x;p.z=z;p.y=y;p.g.position.set(x,y+.07,z);p.g.rotation.y=0});
+ boosts.forEach((p,i)=>{const [x,z,level]=pads[i],y=elevation(level);p.x=x;p.z=z;p.y=y;p.g.position.set(x,y+.07,z);p.g.rotation.y=0});
 }
 
-const COLORS=[0xe8362d,0x1f7ae0,0x2fb344,0xffc21a,0x8e44d6,0xff7a1a],NAMES=['You','Turbo','Pickle','Noodle','Biscuit','Zappy'];
+const COLORS=[0xe8362d,0x1f7ae0,0x2fb344,0xffc21a,0x8e44d6,0xff7a1a,0x00b9c8,0xf56eae,0xf0f0e8,0x755340,0x98c936],NAMES=['You','Turbo','Pickle','Noodle','Biscuit','Zappy','Waffles','Sprocket','Bean','Mochi','Tater'];
 function makeKart(color){const g=new T.Group(),b=new T.Group();g.add(b);const paint=mat(color,{metalness:0,roughness:.3,emissive:color,emissiveIntensity:.08}),dark=mat(0x23252b);
  mesh(box(1.9,.45,3),paint,0,.65,0,b);mesh(box(1.3,.35,.9),paint,0,.9,1.1,b);mesh(box(2.2,.25,.4),dark,0,.55,1.65,b);
  mesh(box(2.2,.12,.6),paint,0,1.55,-1.45,b);[-.7,.7].forEach(x=>{mesh(box(.12,.7,.2),dark,x,1.15,-1.4,b);mesh(cyl(.16,.16,.5),mat(0xcccccc,{metalness:.8}),x*.7,.75,-1.65,b).rotation.x=PI/2;mesh(ball(.14),glow(0xfff6bb),x,.75,1.55,b)});
@@ -377,7 +385,7 @@ function makeHat(){
 }
 const flagMeshes=[makeFlag(TEAMC[0]),makeFlag(TEAMC[1])],hatMesh=makeHat();
 function baseSpot(sign){return{x:0,z:sign*70,y:0}}
-function hatSpot(){return{x:0,z:0,y:8}}
+function hatSpot(){return{x:0,z:0,y:CITADEL.rampart}}
 function returnFlag(i){const f=flags[i];if(!f)return;f.carrier=null;f.home=true;f.x=f.base.x;f.z=f.base.z;f.y=f.base.y;f.dropT=0}
 function dropFlag(k){for(let i=0;i<2;i++){const f=flags[i];if(f&&f.carrier===k){f.carrier=null;f.home=false;f.x=k.x;f.z=k.z;f.y=ground(k.x,k.z,k.y);f.dropT=10}}}
 function dropHat(k){if(hat&&hat.k===k){hat.k=null;hat.x=k.x;hat.z=k.z;hat.y=ground(k.x,k.z,k.y)}}
@@ -441,7 +449,7 @@ function finish(){
  $('go').textContent='Play again';$('menu').hidden=false;nextRound=settings.rotation==='on'?8:0;$('stopRotation').hidden=!nextRound;$('nextRound').hidden=!nextRound;
 }
 
-let karts=allKarts;const WEAP={gun:['MACHINE GUN',166],bullet:['BULLETS',9],rocket:['ROCKETS',3],cannon:['CANNONBALLS',4],nuke:['NUKE',1],lob:['LOB-GRENUKE',1],snow:['SNOWBALL LAUNCHER',3],mine:['MINES',3],spike:['SPIKEY-GO-ROUND',1],star:['INVINCIBILITY',1],fake:['FAKE LOOTBOX',1]};
+let karts=allKarts.slice(0,settings.bots+1);const WEAP={gun:['MACHINE GUN',166],bullet:['BULLETS',9],rocket:['ROCKETS',3],cannon:['CANNONBALLS',4],nuke:['NUKE',1],lob:['LOB-GRENUKE',1],snow:['SNOWBALL LAUNCHER',3],mine:['MINES',3],spike:['SPIKEY-GO-ROUND',1],star:['INVINCIBILITY',1],fake:['FAKE LOOTBOX',1]};
 let rings=[],shots=[],mines=[],parts=[],state='menu',time=180,shake=0,msgT=0,me=0,clock=0,nextRound=0;
 const keys={};
 const say=(s,d=1.6)=>{$('msg').textContent=s;msgT=d};
@@ -458,9 +466,9 @@ function burst(x,y,z,color,n,s=14){for(let i=0;i<n;i++){const p={x,y,z,color,vx:
 function updateSparks(dt){let count=0;for(const p of particles){p.t-=dt;if(p.t<=0)continue;p.vy-=25*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;const size=Math.max(.01,Math.min(1,p.t*2.5));instanceDummy.position.set(p.x,p.y,p.z);instanceDummy.rotation.set(0,0,0);instanceDummy.scale.setScalar(size);instanceDummy.updateMatrix();sparkMesh.setMatrixAt(count,instanceDummy.matrix);sparkMesh.setColorAt(count,particleColor.setHex(p.color));particles[count++]=p}
  particles.length=count;sparkMesh.count=count;if(count){sparkMesh.instanceMatrix.needsUpdate=true;sparkMesh.instanceColor.needsUpdate=true}}
 function spawn(k){let best,bd=-1;
- for(const n of nav){if(Math.abs(n.y-0)>.1&&Math.abs(n.y+8)>.1&&Math.abs(n.y-8)>.1)continue;if(!n.links.length||wallAt(n.x,n.z,n.y,3,2)||ceilingAt(n.x,n.z,n.y,2.8))continue;const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(n.x-o.x,n.z-o.z,2*(n.y-o.y)):99))+R()*12;if(d>bd){bd=d;best=[n.x,n.z,n.y]}}
+ for(const n of nav){if(![CITADEL.dungeon,CITADEL.court,CITADEL.rampart,CITADEL.tower].some(y=>Math.abs(n.y-y)<.1))continue;if(!n.links.length||wallAt(n.x,n.z,n.y,3,2)||ceilingAt(n.x,n.z,n.y,2.8))continue;const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(n.x-o.x,n.z-o.z,2*(n.y-o.y)):99))+R()*12;if(d>bd){bd=d;best=[n.x,n.z,n.y]}}
 
- [k.x,k.z]=best||[crates[0].x,crates[0].z];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:best?.[2]??ground(k.x,k.z),vy:0,air:false,steer:0,yaw:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y;k.route=[];k.routeT=0;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
+ [k.x,k.z]=best||[crates[0].x,crates[0].z];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:best?.[2]??ground(k.x,k.z),vy:0,air:false,steer:0,yaw:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y;k.route=[];k.pathTarget=null;k.routeT=0;k.probeT=0;k.probeTarget=null;k.directRoute=false;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 // Lava and open gaps cost a kart its place, not its score: it reappears at the
 // last patch of solid ground it crossed, so the fall reads without changing rules.
 function fell(k,hz){const sx=k.safeX??0,sz=k.safeZ??0;
@@ -508,14 +516,14 @@ function powers(k,dt){
  if(k.spike>0||k.star>0){for(const o of karts)if(o!==k&&o.hp>0&&!sameTeam(k,o)&&Math.abs(k.y-o.y)<2.5&&Math.hypot(k.x-o.x,k.z-o.z)<(k.spike>0?4.1:2.8)&&clear(k,o))hurt(o,150,k)}
  k.spikes.visible=k.spike>0;k.spikes.rotation.y+=dt*9;
  k.warn.visible=k.nuke>0;k.warn.scale.setScalar(1+Math.sin(clock*20)*.2);
- k.shield.material.color.setHex(k.star>0?0xffd23f:0x31e7ff);if(k.star>0&&R()<dt*18)burst(k.x,k.y+1.5,k.z,COLORS[R()*6|0],1,7)
+ k.shield.material.color.setHex(k.star>0?0xffd23f:0x31e7ff);if(k.star>0&&R()<dt*18)burst(k.x,k.y+1.5,k.z,COLORS[R()*COLORS.length|0],1,7)
  const type=k.gun>0?'gun':k.w;for(const [name,m] of Object.entries(k.mounts))m.visible=name===type;
  k.mount.rotation.y=type==='gun'?k.gunAim:0;k.flashT=Math.max(0,k.flashT-dt);k.flash.visible=!!k.mounts[type]&&k.flashT>0;
  k.mount.position.z=1.14-(k.flashT>0?.15:0);k.mount.rotation.x=(type==='cannon'||type==='lob')?-Math.min(.42,(k.fireHeld||0)*.23):0;
 }
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function brain(k,dt){
- const skill=settings.skill==='hard'?1:settings.skill==='easy'?.32:.48+k.i*.075;
+ const skill=settings.skill==='hard'?1:settings.skill==='easy'?.32:.48+k.i*.05;
  k.think-=dt;if(k.think<=0||!k.target||k.target.hp===0||k.target.t>0){
   k.think=.18+(1-skill)*.48+R()*.14;const armed=!!(k.w||k.gun||k.spike||k.star),m=settings.mode;
   let goal=null;
@@ -670,12 +678,12 @@ function hud(){const k=allKarts[me],s=Math.ceil(time);$('time').textContent=(s/6
  if(feedList.length){for(const f of feedList)f.t-=.1;let gone=false;while(feedList.length&&feedList[0].t<=0){feedList.shift();gone=true}if(gone)renderFeed()}
  let wt=k.hp<=0?'RESPAWNING '+Math.ceil(k.dead):k.frozen>0?'FROZEN '+Math.ceil(k.frozen):k.w?WEAP[k.w][0]+' ×'+k.ammo:k.nuke>0?'NUKE IN '+Math.ceil(k.nuke):k.star>0?'INVINCIBLE '+Math.ceil(k.star):k.spike>0?'SPIKES '+Math.ceil(k.spike):'NO WEAPON';
  if(carrying(k))wt+=' · FLAG';if(settings.mode==='hat'&&hat&&hat.k===k)wt+=' · HAT '+Math.ceil(k.hatT||0)+'/'+HAT_GOAL;
- $('weapon').textContent=wt;$('level').textContent=k.y<-3?'DUNGEON':k.y>14?'TOWER':k.y>4?'RAMPARTS':'COURTYARD';$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
+ $('weapon').textContent=wt;$('level').textContent=k.y<CITADEL.dungeon/2?'DUNGEON':k.y>(CITADEL.tower+CITADEL.rampart)/2?'TOWER':k.y>CITADEL.rampart/2?'RAMPARTS':'COURTYARD';$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
  rg.clearRect(0,0,120,120);const radarScale=53/A;const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*radarScale,60-z*radarScale,r,0,7);rg.fill()};
  rg.strokeStyle='#c0cbd5';rg.lineWidth=1.5;rg.strokeRect(60-(A-1)*radarScale,60-(A-1)*radarScale,(A-1)*2*radarScale,(A-1)*2*radarScale);rg.fillStyle='#6f7882';for(const w of masonry){if(k.y+1>w.lo&&k.y+1<w.hi)rg.fillRect(60-(w.x+w.w/2)*radarScale,60-(w.z+w.d/2)*radarScale,w.w*radarScale,w.d*radarScale)}hazards.forEach(h=>dot(h.x,h.z,h.type==='lava'?'#c4521a':'#2a3540',h.r*radarScale));obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*radarScale));boosts.forEach(o=>{rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.25;dot(o.x,o.z,'#d6a937',2)});crates.forEach(q=>{if(q.t<=0){rg.globalAlpha=Math.abs(q.y-k.y)<3?1:.25;dot(q.x,q.z,'#ffd21f',2.5)}});rg.globalAlpha=1;if(settings.mode==='ctf')flags.forEach(f=>dot(f.x,f.z,TEAMC[f.team]?'#'+TEAMC[f.team].toString(16).padStart(6,'0'):'#fff',3));if(settings.mode==='hat'&&hat)dot(hat.x,hat.z,'#ffe14d',3);karts.forEach(o=>{if(o.hp>0){rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.35;dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5)}});rg.globalAlpha=1}
 const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();
 function cameraClear(k,p){const ox=k.x,oy=k.y+2,oz=k.z;const dx=p.x-ox,dy=p.y-oy,dz=p.z-oz;for(let t=.08;t<=1;t+=.04){if(solidAt(ox+dx*t,oz+dz*t,oy+dy*t)){p.set(ox+dx*Math.max(.04,t-.08),oy+dy*Math.max(.04,t-.08),oz+dz*Math.max(.04,t-.08));return true}}return false}
-function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next arena in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){const maps=Object.keys(ARENAS);$('arena').value=maps[(maps.indexOf(mapId)+1)%maps.length];$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
+function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next round in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
  updateSparks(dt);parts=parts.filter(p=>{p.t-=dt;if(!p.tracer){p.v.y-=25*dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(Math.max(.01,Math.min(1,p.t*2.5)))}if(p.t>0)return true;disposeEffect(p.m);return false});
  crates.forEach((q,i)=>{q.m.rotation.y=clock*1.5+i;q.m.position.y=q.y+1.5+Math.sin(clock*3+i)*.25});clouds.rotation.y=clock*.008;
  const k=allKarts[me];if(state==='menu'){camPos.set(Math.sin(clock*.15)*A*.91,A*.36,Math.cos(clock*.15)*A*.91);look.set(0,0,0);cam.position.copy(camPos)}
@@ -698,17 +706,17 @@ let last=performance.now();function loop(t){const elapsed=t-last;if(settings.qua
 
 COLORS.forEach((c,i)=>{const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');b.setAttribute('aria-label','Kart color '+(i+1));b.setAttribute('aria-pressed',i===0);
  b.onclick=()=>{[...$('colors').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===i));me=i;let n=1;allKarts.forEach((k,j)=>k.name=j===i?'You':NAMES[n++]);allKarts.forEach(label);hud()};$('colors').append(b)});
-const optionIds=['mode','arena','duration','bots','preset','sound','quality','rotation','skill'];
+const optionIds=['mode','duration','bots','preset','sound','quality','rotation','skill'];
 $('stopRotation').onclick=()=>{nextRound=0;$('rotation').value='off';$('stopRotation').hidden=$('nextRound').hidden=true};
 try{const saved=JSON.parse(localStorage.getItem('candy-kart-settings')||'{}');for(const id of optionIds)if([...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id]}catch{}
 $('go').onclick=()=>{nextRound=0;$('stopRotation').hidden=$('nextRound').hidden=true;for(const k in keys)keys[k]=0;try{ac=ac||new AudioContext();ac.resume()}catch(e){}const values=Object.fromEntries(optionIds.map(id=>[id,$(id).value]));try{localStorage.setItem('candy-kart-settings',JSON.stringify(values))}catch{}settings={...values,duration:Number(values.duration),bots:Number(values.bots)};
- setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
+ setMap();karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
 function togglePause(){if(state==='play'){state='paused';for(const b of $('colors').children)b.disabled=true;for(const k in keys)keys[k]=0;$('info').textContent='Paused — resume or start another battle.';$('resume').hidden=false;$('go').textContent='New battle';$('menu').hidden=false;$('pause').hidden=true}else if(state==='paused'){state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true}}
 $('pause').onclick=$('resume').onclick=togglePause;
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat&&(state==='play'||state==='paused')){togglePause();e.preventDefault();return}keys[e.code]=1;if(state==='play'&&/Space|Arrow/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.code]=0);addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 document.querySelectorAll('.t').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();keys[b.dataset.k]=1};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>keys[b.dataset.k]=0});
-setMap($('arena').value||'citadel');reset();hud();requestAnimationFrame(loop);
+setMap();allKarts.forEach(k=>{k.g.visible=false;k.hp=0});reset();hud();requestAnimationFrame(loop);
 </script>
 </body>
 </html>

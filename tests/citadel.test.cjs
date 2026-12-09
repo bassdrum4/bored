@@ -19,13 +19,13 @@ const context = vm.createContext({
   batch:()=>{}, arenaProps:{}, terrain:{}, obstacles:[], hazards:[],
   clamp:(v,a,b)=>Math.max(a,Math.min(b,v)), carrying:()=>false, skid:()=>{}, spawn:()=>{throw Error('Unexpected respawn')}, me:-1
 });
-vm.runInContext(slice('const ARENAS=','// speed pads')+slice('function ground(','let mapId=')+slice('function moveKart(','function collideKarts(')+'\nbuildCitadel()',context);
+vm.runInContext(slice('const CITADEL=','// speed pads')+slice('function ground(','let settings=')+slice('function moveKart(','function collideKarts(')+'\nbuildCitadel()',context);
 const run = code => vm.runInContext(code,context);
 test('dungeon, courtyard and bridge coexist at the same horizontal coordinates',()=>{
-  assert.deepEqual(Array.from(run('[ground(0,0,-8),ground(0,0,0),ground(0,0,8)]')),[-8,0,8]);
-  assert.equal(run('blockedRay(0,-6,0,0,2,0)'),true);
-  assert.equal(run('blockedRay(0,2,0,0,10,0)'),true);
-  assert.equal(run('blockedRay(0,-6,-10,0,-6,10)'),false);
+  assert.deepEqual(Array.from(run('[ground(0,0,-12),ground(0,0,0),ground(0,0,12)]')),[-12,0,12]);
+  assert.equal(run('blockedRay(0,-10,0,0,2,0)'),true);
+  assert.equal(run('blockedRay(0,2,0,0,14,0)'),true);
+  assert.equal(run('blockedRay(0,-10,-10,0,-10,10)'),false);
 });
 test('all authored roads and the navigation graph connect',()=>{
   assert.equal(run('routes.every(r=>r.slice(1).every((b,i)=>driveLine(r[i],b)&&driveLine(b,r[i])))'),true);
@@ -50,3 +50,12 @@ test('production kart motion follows every elevation route in either direction',
   }.toString()+')()'),true);
 });
 
+
+test('the Citadel is the sole arena and the roster supports ten opponents',()=>{
+  const roster=vm.runInNewContext(slice('const COLORS=',';')+';[COLORS.length,NAMES.length,new Set(NAMES).size]');
+  assert.deepEqual(Array.from(roster),[11,11,11]);
+  const options=html.match(/<select id="bots">([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(options.matchAll(/value="(\d+)"/g),m=>Number(m[1])),Array.from({length:10},(_,i)=>i+1));
+  assert.doesNotMatch(html,/<select id="arena">|Next arena in/);
+  assert.equal(run('ground(65,65,28)'),28);
+});
