@@ -1,15 +1,102 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bored Slots</title><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f2ea;color:#24211d;font:15px/1.45 system-ui,sans-serif;padding:18px}main{width:min(590px,100%);text-align:center}header{font:700 12px monospace;letter-spacing:.22em;color:#7b7469}h1{font-size:clamp(30px,7vw,53px);letter-spacing:-.06em;margin:6px 0 12px}.machine{border:2px solid #25221e;background:#fffdf7;padding:clamp(14px,4vw,28px);border-radius:24px;box-shadow:0 7px 0 #25221e}.hud{display:flex;justify-content:space-between;gap:12px;text-align:left;font:700 12px monospace;color:#777064}.hud strong{display:block;font-size:30px;color:#24211d;margin-top:4px}.reels{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:22px 0 12px}.reel{aspect-ratio:1;display:grid;place-items:center;align-content:center;gap:6px;border:2px solid #26221d;border-radius:13px;background:#e8e2d5;overflow:hidden}.symbol{font-size:clamp(28px,8vw,60px);line-height:1;font-weight:900}.reel small{font:700 11px monospace}.reel.match{background:#ddedd8;border-color:#466847}.bo{background:#e5b54a;border:2px solid #29231a;border-radius:50%;width:1.35em;height:1.35em;display:grid;place-items:center;font-size:.9em;letter-spacing:-.1em}.message{min-height:46px;font-weight:650;display:grid;place-items:center}button{border:2px solid #24211d;border-radius:11px;background:#27231e;color:white;font:700 18px system-ui;padding:12px 20px;width:100%;cursor:pointer}button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:3px solid #a5782c;outline-offset:3px}details{text-align:left;margin:22px 5px;color:#5e584e;font-size:13px}summary{cursor:pointer;font-weight:700}p{margin:8px 0}.rules{display:flex;flex-wrap:wrap;gap:6px 14px}footer{color:#777064;font-size:12px;margin-top:15px}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body><main><header>THE BORED ARCADE</header><h1>Bored Slots</h1><section class="machine"><div class="hud"><div>POINTS<strong id="points">0</strong></div><div>SPINS LEFT<strong id="left">12</strong></div></div><div class="reels" id="reels" aria-label="Three symbols"></div><div class="message" id="message" aria-live="polite">Match symbols to score points.</div><button id="spin">Spin</button></section><details><summary>How to play and scoring</summary><p>Each run has 12 free spins. Every reel independently chooses one of five equally likely symbols. Any pair earns 10 points; three matching symbols earn the amount below instead. Unmatched symbols earn zero. Your final total goes to the arcade leaderboard.</p><p class="rules">Bo ×3: 100 · Crown ×3: 80 · Star ×3: 60 · Bolt ×3: 40 · Block ×3: 30</p></details><footer>Points only. No bets, credits, purchases or prizes.</footer></main><script>
-const symbols=[{name:'Bo',glyph:':)',points:100},{name:'Crown',glyph:'♛',points:80},{name:'Star',glyph:'★',points:60},{name:'Bolt',glyph:'ϟ',points:40},{name:'Block',glyph:'▦',points:30}];
-const TOTAL=12;
-function scoreReels(a){if(a[0]===a[1]&&a[1]===a[2])return symbols[a[0]].points;return new Set(a).size===2?10:0}
-function draw(){return Math.floor(Math.random()*symbols.length)}
-const $=id=>document.getElementById(id);let remaining=TOTAL,points=0,finished=false,busy=false,round=0;
-function render(a,match=false){$('reels').replaceChildren(...a.map(i=>{const d=document.createElement('div');d.className='reel'+(match?' match':'');const mark=document.createElement('div');mark.className='symbol';mark.textContent=symbols[i].glyph;if(i===0)mark.classList.add('bo');const label=document.createElement('small');label.textContent=symbols[i].name;d.append(mark,label);return d}))}
-function hud(){$('points').textContent=points;$('left').textContent=remaining;$('spin').disabled=busy;$('spin').textContent=finished?'New run':busy?'Spinning…':'Spin'}
-function reset(){round++;remaining=TOTAL;points=0;finished=busy=false;render([0,2,4]);$('message').textContent='Match symbols to score points.';hud()}
-function spin(){if(busy)return;if(finished){reset();return}busy=true;hud();const result=[draw(),draw(),draw()],token=round;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;setTimeout(()=>{if(token!==round)return;const value=scoreReels(result);points+=value;remaining--;busy=false;finished=remaining===0;render(result,value>0);$('message').textContent=finished?'Run complete. Final score: '+points:value?'+'+value+' points':'No match';hud()},reduced?0:280)}
-$('spin').addEventListener('click',spin);document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target===document.body){e.preventDefault();spin()}});window.__boredSnapshot=()=>({slug:'bored-slots',points,finished});reset();
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bored Slots</title>
+<style>
+:root{--ink:#191713;--red:#b3261e;--paper:#f5f2ea;--white:#fffdf7;--muted:#736d62;--row:clamp(49px,9.2vh,90px)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--paper);color:var(--ink);font:14px/1.4 system-ui,sans-serif;padding:16px}
+main{width:min(760px,100%)}.mast{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c9c1b4;padding:0 0 9px;margin-bottom:12px;font:11px ui-monospace,monospace;letter-spacing:.12em}.mast span:last-child{color:var(--muted)}
+.cabinet{border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);background:var(--white);padding:clamp(10px,2.8vw,25px)}
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}h1{font:700 clamp(27px,5.5vw,52px)/.95 Georgia,serif;letter-spacing:-.065em;margin:0}.subtitle{color:var(--muted);font:11px ui-monospace,monospace;margin-top:8px}.counter{text-align:right;font:10px ui-monospace,monospace;white-space:nowrap}.counter strong{display:block;font:700 clamp(25px,5vw,39px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}.counter .label{display:block;color:var(--muted);margin-top:5px}
+.deck{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,1vw,8px);padding:8px;background:var(--ink);border:2px solid var(--ink)}
+.window{height:calc(var(--row)*3);overflow:hidden;position:relative;background:#ebe6da}.window::before,.window::after{content:"";position:absolute;left:0;right:0;height:var(--row);pointer-events:none;z-index:2;background:#191713;opacity:.085}.window::before{top:0}.window::after{bottom:0}.strip{will-change:transform;display:flex;flex-direction:column}.cell{height:var(--row);flex:none;display:grid;place-items:center;border-bottom:1px solid #d6cec0}.cell svg{height:76%;width:76%;max-width:72px;max-height:72px;overflow:visible}.line{position:absolute;top:50%;left:2px;right:2px;height:var(--row);transform:translateY(-50%);border-top:2px solid var(--red);border-bottom:2px solid var(--red);pointer-events:none;z-index:3}.line::before,.line::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border:6px solid transparent}.line::before{left:0;border-left-color:var(--red)}.line::after{right:0;border-right-color:var(--red)}
+.window.stopped{outline:1px solid #c5beb1;outline-offset:-1px}.window.match .cell.active{background:#f3e0b3}.window.match .cell.active svg{transform:translateY(-2px)}.panel{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-top:14px}.status{font:600 15px system-ui;min-height:22px}.left{font:11px ui-monospace,monospace;color:var(--muted);margin-top:5px}.marks{display:flex;gap:3px;margin-top:8px}.marks i{width:clamp(6px,1.4vw,12px);height:5px;background:var(--ink)}.marks i.used{background:#d8d1c5}
+button{background:var(--red);color:var(--white);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:12px clamp(18px,4vw,36px);font:700 16px system-ui;cursor:pointer;min-width:120px}button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}button:disabled{background:#d7d0c3;color:#686156;cursor:default;box-shadow:none}button:focus-visible{outline:3px solid var(--red);outline-offset:4px}
+.rules{border-top:1px solid #c9c1b4;margin-top:16px;padding-top:12px}.rules summary{cursor:pointer;font:700 12px ui-monospace,monospace}.paytable{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:12px 0}.paytable div{text-align:center;font:11px ui-monospace,monospace}.paytable svg{display:block;width:30px;height:30px;margin:0 auto 4px}.paytable b{display:block}.rules p,footer{font-size:11px;color:var(--muted);margin:7px 0}.rules p:last-child{margin-bottom:0}footer{margin-top:14px;display:flex;justify-content:space-between;gap:12px} 
+@media(max-width:390px){body{padding:9px}.cabinet{padding:10px;box-shadow:3px 3px 0 var(--ink)}.deck{padding:4px}.panel{gap:6px}button{min-width:90px;padding:10px 13px}.subtitle{font-size:10px}.status{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="mast"><span>BORED / ARCADE</span><span>NO. 04 &middot; REELS</span></div>
+<section class="cabinet">
+<div class="top"><div><h1>Bored Slots</h1><div class="subtitle">Four reels. Twelve spins.</div></div><div class="counter"><strong id="points">0</strong><span class="label">POINTS</span></div></div>
+<div class="deck" id="deck" aria-label="Four reels; center row counts"><div class="line"></div></div>
+<div class="panel"><div><div class="status" id="message" aria-live="polite">Match Bo's faces.</div><div class="left" id="left">12 spins left</div><div class="marks" id="marks" aria-hidden="true"></div></div><button id="spin" type="button">Spin</button></div>
+<details class="rules"><summary>Scoring</summary><div class="paytable" id="paytable"></div><p>Only the middle row counts. One pair: 10. Two pairs: 20. Three matching: 30. Four matching: points shown above. Other combinations: 0.</p><p>Each reel has the same five equally likely faces. Points are for the leaderboard only.</p></details>
+</section>
+<footer><span>Free spins only. No bets or prizes.</span><span>Space to spin</span></footer>
+</main>
+<script>
+const MOODS=['bored','asleep','shrug','pleased','surprised'];
+const FOUR=[40,50,60,80,100];
+const TOTAL=12, REELS=4, REPEATS=8;
+const STRIPS=[[0,3,1,4,2],[2,4,0,1,3],[1,0,3,2,4],[4,2,1,3,0]];
+function scoreReels(a){
+  const counts=MOODS.map((_,i)=>a.filter(x=>x===i).length);
+  const max=Math.max(...counts);
+  if(max===4)return FOUR[counts.indexOf(4)];
+  if(max===3)return 30;
+  if(max===2)return counts.filter(x=>x===2).length*10;
+  return 0;
+}
+function stopPlan(strip,current,slot,laps){let target=current+laps*strip.length;target+=((slot-target%strip.length)+strip.length)%strip.length;return target}
+function landed(strip,position){return strip[((position%strip.length)+strip.length)%strip.length]}
+const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const boURL=new URL(/\/games\/content\/[^/]+$/.test(new URL(document.baseURI).pathname)?'../../bo.svg':'./bo.svg',document.baseURI).href;
+function face(i){const svg=document.createElementNS(NS,'svg'),use=document.createElementNS(NS,'use');svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');use.setAttribute('href',boURL+'#'+MOODS[i]);svg.append(use);return svg}
+let points=0,remaining=TOTAL,busy=false,finished=false;
+const reels=[];
+function build(){
+  STRIPS.forEach((strip,i)=>{
+    const box=document.createElement('div');box.className='window';const el=document.createElement('div');el.className='strip';
+    const cells=[];
+    for(let n=-1;n<strip.length*REPEATS+2;n++){const cell=document.createElement('div');cell.className='cell';cell.append(face(landed(strip,n)));el.append(cell);cells.push(cell)}
+    box.append(el);$('deck').append(box);reels.push({box,el,cells,strip,position:i});
+  });
+  for(let i=0;i<MOODS.length;i++){const item=document.createElement('div'),n=document.createElement('b');n.textContent=FOUR[i]+' pts';item.append(face(i),n);$('paytable').append(item)}
+  for(let i=0;i<TOTAL;i++)$('marks').append(document.createElement('i'));
+}
+function transform(r,p){return 'translateY('+(-100*p/r.cells.length)+'%)'}
+function setPosition(r,p){r.position=p;r.el.style.transform=transform(r,p);r.cells.forEach((cell,i)=>cell.classList.toggle('active',i===p+1));r.box.setAttribute('aria-label',MOODS[landed(r.strip,p)]);}
+function hud(){ $('points').textContent=points;$('left').textContent=remaining+' spin'+(remaining===1?'':'s')+' left';$('spin').disabled=busy;$('spin').textContent=finished?'New run':busy?'Spinning…':'Spin';Array.from($('marks').children).forEach((m,i)=>m.classList.toggle('used',i>=remaining));}
+function reset(){points=0;remaining=TOTAL;busy=finished=false;reels.forEach((r,i)=>{r.box.classList.remove('match','stopped');setPosition(r,i)});$('message').textContent="Match Bo's faces.";hud()}
+function spin(){
+ if(busy)return;
+ if(finished){reset();return}
+ busy=true;hud();$('message').textContent='Spinning…';
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let pending=REELS;
+ reels.forEach((r,i)=>{
+   r.box.classList.remove('match','stopped');
+   const start=r.position%r.strip.length;
+   setPosition(r,start);
+   const slot=Math.floor(Math.random()*r.strip.length);
+   const end=stopPlan(r.strip,start,slot,3+i);
+   const duration=reduced?0:620+i*195;
+   const complete=()=>{
+     setPosition(r,end);r.box.classList.add('stopped');
+     if(--pending===0){
+       const row=reels.map(x=>landed(x.strip,x.position)),value=scoreReels(row);
+       points+=value;remaining--;busy=false;finished=remaining===0;
+       if(value>0)reels.forEach((x,j)=>{if(row.filter(y=>y===row[j]).length>=2)x.box.classList.add('match')});
+       $('message').textContent=finished?'Final score: '+points:value?'+'+value+' points':'No match';
+       hud();
+     }
+   };
+   if(duration&&typeof r.el.animate==='function'){
+     const animation=r.el.animate([{transform:transform(r,start)},{transform:transform(r,end)}],{duration,easing:'cubic-bezier(.13,.65,.22,1)',fill:'forwards'});
+     animation.onfinish=()=>{complete();animation.cancel()};
+   }else{setTimeout(complete,duration)}
+ });
+}
+$('spin').addEventListener('click',spin);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target===document.body){e.preventDefault();spin()}});
+window.__boredSnapshot=()=>({slug:'bored-slots',points,finished});
+build();reset();
+</script>
+</body>
+</html>

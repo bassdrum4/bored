@@ -111,7 +111,7 @@ export function freshGames(now = Date.now()) {
 export const FRESH_GAMES = freshGames();
 
 export const META = {
-  "bored-slots": ["Arcade", "Match Bored symbols over 12 free spins and set a high score."],
+  "bored-slots": ["Arcade", "Four reels, twelve spins, and five faces of Bo."],
   "lumen-swarm": ["Arcade", "Survive waves of enemies, pick upgrades, and fight alone or with friends."],
   "time-test": ["Arcade", "Click again in exactly five seconds. Easy, right?"],
   "checkers": ["Strategy", "Jump over your friends. Or the computer."],
