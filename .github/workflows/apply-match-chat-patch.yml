@@ -6,7 +6,9 @@ name: Apply match chat patch
 on:
   push:
     branches: [main]
-    paths: ['match-chat-hotkey.patch']
+    paths:
+      - 'match-chat-hotkey.patch'
+      - '.github/workflows/apply-match-chat-patch.yml'
   workflow_dispatch:
 
 permissions:
@@ -18,18 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Stop when the patch is already applied
-        id: gate
-        run: |
-          test -f match-chat-hotkey.patch && echo "go=1" >> "$GITHUB_OUTPUT" || echo "go=0" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
-        if: steps.gate.outputs.go == '1'
         with:
           ref: main
           fetch-depth: 1
       - name: Apply and push
-        if: steps.gate.outputs.go == '1'
+        id: apply
         run: |
+          if [ ! -f match-chat-hotkey.patch ]; then
+            echo "No patch on main, nothing to do."
+            echo "applied=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git config user.name "bassdrum4"
           git config user.email "bassdrum4@users.noreply.github.com"
           git apply --ignore-whitespace --check match-chat-hotkey.patch
@@ -37,8 +39,9 @@ jobs:
           git add src/hub/chat.js src/hub/match-chat.js src/main.js
           git commit -m "Keep the match chat on Ctrl+B only"
           git push origin main
+          echo "applied=1" >> "$GITHUB_OUTPUT"
       - name: Publish the new main
-        if: steps.gate.outputs.go == '1'
+        if: steps.apply.outputs.applied == '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run deploy.yml --ref main || true
