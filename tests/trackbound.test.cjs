@@ -4,12 +4,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// Trackbound is one HTML document with its engine inline, so this loads the real
-// document into a stub page and drives the real functions: the track builder,
-// the surface rays, the car, the race clock, the save layer and the snapshot.
+// Trackbound keeps its markup in one HTML document and its engine in the
+// trackbound/ module folder beside it. This loads the real document into a stub
+// page, joins the modules in the order they load in the browser (the numeric
+// file names) and drives the real functions: the track builder, the surface
+// rays, the car, the race clock, the save layer and the snapshot.
+const MODULE_DIR = path.join(__dirname, '..', 'src/games/content/trackbound');
+
+function moduleBundle() {
+  return fs.readdirSync(MODULE_DIR)
+    .filter(file => file.endsWith('.js'))
+    .sort()
+    .map(file => fs.readFileSync(path.join(MODULE_DIR, file), 'utf8')
+      .split('\n')
+      .filter(line => !/^import\s/.test(line) && !/^export\s*\{/.test(line) && !/^\/\/ ── (imports|exports)$/.test(line))
+      // a module may also export at the declaration: "export function x()"
+      .map(line => line.replace(/^export (async function|function|class|const|let|var) /, '$1 '))
+      .join('\n'))
+    .join('\n\n');
+}
+
 function load(options) {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src/games/content/trackbound.html'), 'utf8');
-  const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
+  // The entry script only imports the module graph, which the bundle below does
+  // by hand, so classic inline scripts are what a stub page can run.
+  const scripts = [...html.matchAll(/<script(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
   const noop = () => {};
   const nodes = new Map();
   const storage = new Map((options && options.storage) || []);
@@ -145,6 +164,7 @@ function load(options) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   for (const script of scripts) vm.runInContext(script, sandbox, { filename: 'trackbound.html' });
+  vm.runInContext(moduleBundle(), sandbox, { filename: 'trackbound/' });
 
   return {
     sandbox,
