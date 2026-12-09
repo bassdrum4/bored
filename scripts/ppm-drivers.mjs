@@ -881,22 +881,6 @@ export const DRIVERS = {
       await h.sleep(900);
     }
   },
-  'signal-tower': {
-    metric: 'waves',
-    secs: 150,
-    play: async (v, h) => {
-      const tower = h.byText(/^(pulse|arc|mortar|frost)/i);
-      if (h.frame % 6 === 0 && tower) {
-        h.clickNode(tower);
-        const box = h.canvas()?.getBoundingClientRect();
-        if (box) h.clickAt(box.left + box.width * (0.2 + 0.6 * Math.random()), box.top + box.height * (0.2 + 0.6 * Math.random()));
-        await h.sleep(200);
-      }
-      const send = h.byText(/send wave/i);
-      if (send && h.frame % 14 === 0) h.clickNode(send);
-      await h.sleep(400);
-    }
-  },
   'deep': {
     metric: 'score',
     secs: 150,

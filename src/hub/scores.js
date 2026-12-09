@@ -354,9 +354,6 @@ export const HIGH_SCORE_GAMES = [
     when: snapshot => snapshot.finished === true && snapshot.accuracy >= 90,
     key: 'bored.high.typing-test-wpm-v1'
   }),
-  // Signal Tower keeps the waves already cleared, so leaving mid-defence still
-  // keeps what the line has held. A run that never clears wave one saves nothing.
-  highScore("signal-tower", "Signal Tower", "waves", { metric: "waves", resumable: true }),
   // Block Blast counts the score of a run that ended with no piece left to place.
   highScore('block-blast', 'Block Blast', 'points', { metric: 'score', when: snapshot => snapshot.finished === true, resumable: true }),
   // Chess counts the human's wins against the computer in a session, like Connect Four.
