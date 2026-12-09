@@ -374,7 +374,7 @@ test('Trackbound daily medals come from the ribbon, not a flat 32 seconds', () =
   const page = load();
   const T = page.sandbox.__test;
   const track = T.dailyTrack(24680);
-  assert.equal(track.author, Math.round((track.length / 36) * 1000));
+  assert.equal(track.author, Math.round((track.length / 40) * 1000));
   T.startDaily();
   assert.equal(T.world().author, track.author, 'loadRace keeps the computed pace');
   const bronze = T.medalTimes(T.world().author).find(medal => medal.id === 'bronze').ms;

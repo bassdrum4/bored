@@ -1781,7 +1781,8 @@ const AUTHOR_PACE = 0.85;
 // holds. Real finished daily runs (Supabase, November 2026) put a player's best
 // at about 1.05x the suite's centreline bot, which is roughly 36 units of ribbon
 // a second; the old flat 30-32 seconds made every daily medal trivial.
-const DAILY_PACE = 36; // ribbon units per second
+const DAILY_PACE = 40; // ribbon units per second; updated against December daily runs
+const CUSTOM_PACE = 36; // keep existing community track benchmarks unchanged
 
 function buildTrack(typeIds, meta) {
   const road = meshNew(), scenery = meshNew();
@@ -2005,45 +2006,45 @@ const CAMPAIGN = [
     blocks: ['start', 'sprint', 'curveR', 'straight', 'curveR', 'straight', 'checkpoint',
       'curveL', 'sprint', 'curveL', 'straight', 'curveR', 'checkpoint', 'curveL',
       'sprint', 'straight', 'finish'] },
-  { id: 'chicane', name: 'Chicane', author: 14700, chapter: 0,
+  { id: 'chicane', name: 'Chicane', author: 13524, chapter: 0,
     blocks: ['start', 'sprint', 'curveR', 'curveL', 'sprint', 'straight', 'checkpoint',
       'curveL', 'curveR', 'boost', 'straight', 'sprint', 'curveR', 'straight', 'checkpoint',
       'curveL', 'sprint', 'finish'] },
-  { id: 'slipstream', name: 'Slipstream', author: 13550, chapter: 0,
+  { id: 'slipstream', name: 'Slipstream', author: 12467, chapter: 0,
     blocks: ['start', 'sprint', 'sprint', 'boost', 'curveL', 'sprint', 'straight', 'checkpoint',
       'curveR', 'sprint', 'curveR', 'boost', 'straight', 'checkpoint', 'curveL', 'sprint',
       'straight', 'finish'] },
-  { id: 'switchback', name: 'Switchback', author: 16500, chapter: 0,
+  { id: 'switchback', name: 'Switchback', author: 15618, chapter: 0,
     blocks: ['start', 'straight', 'curveL', 'straight', 'hairpinR', 'straight', 'checkpoint',
       'curveR', 'sprint', 'wallL', 'hairpinR', 'straight', 'curveL', 'checkpoint', 'straight',
       'curveR', 'sprint', 'finish'] },
   // Three banked turns and no wall to lean on: the surface does the work.
-  { id: 'banked', name: 'Banked', author: 10850, chapter: 0,
+  { id: 'banked', name: 'Banked', author: 9982, chapter: 0,
     blocks: ['start', 'straight', 'bowlR', 'sprint', 'checkpoint', 'straight', 'bowlL', 'boost',
       'sprint', 'straight', 'checkpoint', 'bowlR', 'straight', 'sprint', 'finish'] },
 
   // 2 · Quarry. Grip is the subject: dirt that slides, lanes too narrow for two,
   // and roller crests that take the wheels off the road for a moment.
-  { id: 'dustbowl', name: 'Dust Bowl', author: 10750, chapter: 1,
+  { id: 'dustbowl', name: 'Dust Bowl', author: 10314, chapter: 1,
     blocks: ['start', 'straight', 'dirt', 'straight', 'curveR', 'narrow', 'checkpoint', 'straight',
       'curveL', 'dirt', 'narrow', 'checkpoint', 'curveL', 'dirt', 'straight', 'finish'] },
   // A bore through the hill: narrow the whole way, half of it roofed.
-  { id: 'causeway', name: 'Causeway', author: 10350, chapter: 1,
+  { id: 'causeway', name: 'Causeway', author: 9906, chapter: 1,
     blocks: ['start', 'sprint', 'narrow', 'straight', 'narrow+curveR', 'checkpoint', 'tunnel+narrow',
       'sprint', 'narrow', 'curveL', 'straight', 'checkpoint', 'narrow+curveR', 'boost',
       'straight', 'finish'] },
   // Loose dirt, a whoops, then the same corner again with grip: the chapter in
   // one lap.
-  { id: 'tailings', name: 'Tailings', author: 13850, chapter: 1,
+  { id: 'tailings', name: 'Tailings', author: 12995, chapter: 1,
     blocks: ['start', 'sprint', 'dirt', 'straight', 'curveR+dirt', 'checkpoint', 'whoops', 'sprint',
       'narrow', 'curveL', 'dirt', 'straight', 'checkpoint', 'sprint', 'narrow+dirt', 'curveR',
       'straight', 'finish'] },
-  { id: 'foundry', name: 'Foundry', author: 20033, chapter: 1,
+  { id: 'foundry', name: 'Foundry', author: 18431, chapter: 1,
     blocks: ['start', 'tunnel', 'boost', 'narrow', 'curveR', 'straight', 'narrow',
       'checkpoint', 'ice', 'boost', 'hairpinL', 'straight', 'curveR', 'narrow', 'boost',
       'checkpoint', 'curveL', 'straight', 'curveR', 'sprint', 'boost', 'narrow', 'checkpoint',
       'tunnel', 'curveL', 'sprint', 'finish'] },
-  { id: 'serpentine', name: 'Serpentine', author: 25592, chapter: 1,
+  { id: 'serpentine', name: 'Serpentine', author: 23545, chapter: 1,
     blocks: ['start', 'sprint', 'curveR', 'tunnel', 'curveL', 'hairpinR', 'straight',
       'checkpoint', 'sprint', 'boost', 'wallL', 'straight', 'curveL', 'curveR', 'whoops',
       'hairpinL', 'checkpoint', 'sprint', 'curveR', 'straight', 'curveL', 'narrow', 'curveR',
@@ -2051,51 +2052,51 @@ const CAMPAIGN = [
 
   // 3 · Air. The car spends more of this chapter off the road than on it:
   // kickers, a course that only ever descends, and a loop — twice, in Loophole.
-  { id: 'kicker', name: 'Kicker', author: 20701, chapter: 2, open: true,
+  { id: 'kicker', name: 'Kicker', author: 19045, chapter: 2, open: true,
     blocks: ['start', 'sprint', 'kicker', 'curveR', 'sprint', 'down', 'checkpoint', 'straight',
       'curveL', 'sprint', 'kicker2', 'boost', 'straight', 'checkpoint', 'curveL', 'sprint',
       'straight', 'finish'] },
   // Kicker into a crest into a launch, then straight back down: the park's wave
   // pieces, timed.
-  { id: 'skydrop', name: 'Skydrop', author: 13550, chapter: 2,
+  { id: 'skydrop', name: 'Skydrop', author: 13294, chapter: 2,
     blocks: ['start', 'sprint', 'kicker', 'straight', 'down', 'up', 'checkpoint', 'sprint', 'crest',
       'down', 'straight', 'boost', 'launch', 'checkpoint', 'down', 'sprint', 'finish'] },
-  { id: 'downdraft', name: 'Downdraft', author: 14000, chapter: 2,
+  { id: 'downdraft', name: 'Downdraft', author: 12880, chapter: 2,
     blocks: ['start', 'sprint', 'down', 'curveR', 'boost', 'loop', 'checkpoint',
       'straight', 'down', 'wallR', 'curveL', 'checkpoint', 'kicker', 'straight', 'sprint',
       'finish'] },
-  { id: 'grandloop', name: 'Grand Loop', author: 18900, chapter: 2, open: true,
+  { id: 'grandloop', name: 'Grand Loop', author: 17388, chapter: 2, open: true,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'up', 'straight', 'down', 'checkpoint',
       'curveL', 'sprint', 'boost', 'straight', 'wallL', 'straight', 'wallL', 'straight',
       'checkpoint', 'curveR', 'dirt', 'straight', 'curveL', 'sprint', 'curveR', 'straight',
       'finish'] },
   // Two loops with a bend between them, so the second has to be entered from a
   // turn rather than a straight.
-  { id: 'loophole', name: 'Loophole', author: 17250, chapter: 2,
+  { id: 'loophole', name: 'Loophole', author: 15871, chapter: 2,
     blocks: ['start', 'sprint', 'boost', 'loop', 'straight', 'checkpoint', 'sprint', 'curveR',
       'loop', 'boost', 'checkpoint', 'straight', 'finish'] },
 
   // 4 · Heights. Walls and roofs: the chapter is about holding a line while the
   // road is doing something other than lying flat.
-  { id: 'vertigo', name: 'Vertigo', author: 14900, chapter: 3,
+  { id: 'vertigo', name: 'Vertigo', author: 13708, chapter: 3,
     blocks: ['start', 'sprint', 'boost', 'straight', 'wallR', 'straight', 'checkpoint', 'curveR',
       'sprint', 'boost', 'straight', 'wallR', 'straight', 'curveL', 'checkpoint', 'wallL',
       'sprint', 'curveL', 'straight', 'finish'] },
   // Tunnels at both ends of a climb, with a wall ride at the top where the road
   // is narrowest in the air.
-  { id: 'aqueduct', name: 'Aqueduct', author: 15700, chapter: 3,
+  { id: 'aqueduct', name: 'Aqueduct', author: 15362, chapter: 3,
     blocks: ['start', 'sprint', 'tunnel', 'up', 'straight', 'wallR', 'checkpoint', 'up', 'sprint',
       'tunnel', 'curveL', 'down', 'wallL', 'checkpoint', 'sprint', 'straight', 'finish'] },
   // A hairpin under a wall ride, then the same pair again going up and coming
   // down: the tightest course in the campaign.
-  { id: 'tower', name: 'Tower', author: 15050, chapter: 3,
+  { id: 'tower', name: 'Tower', author: 14645, chapter: 3,
     blocks: ['start', 'sprint', 'curveR', 'wallL', 'straight', 'checkpoint', 'hairpinL', 'sprint',
       'wallR', 'up', 'checkpoint', 'curveL', 'down', 'wallR', 'sprint', 'finish'] },
   { id: 'overpass', name: 'Overpass', author: 17529, chapter: 3, open: true,
     blocks: ['start', 'sprint', 'up', 'straight', 'curveR', 'straight', 'down', 'checkpoint',
       'straight', 'curveL', 'up', 'sprint', 'curveR', 'down', 'checkpoint', 'straight',
       'curveL', 'sprint', 'finish'] },
-  { id: 'highline', name: 'Highline', author: 25920, chapter: 3,
+  { id: 'highline', name: 'Highline', author: 23912, chapter: 3,
     blocks: ['start', 'sprint', 'up', 'curveL', 'up', 'whoops', 'down', 'boost', 'straight',
       'checkpoint', 'straight', 'curveR', 'boost', 'up', 'sprint', 'straight', 'curveL',
       'straight', 'checkpoint', 'curveR', 'boost', 'straight', 'tunnel', 'down', 'curveL',
@@ -2104,17 +2105,17 @@ const CAMPAIGN = [
   // 5 · Distance. The long laps, and the cold ones: two frozen courses at
   // opposite ends of the chapter, and a course built to be driven flat out for
   // half a minute.
-  { id: 'coldstore', name: 'Cold Store', author: 20000, chapter: 4, ice: true,
+  { id: 'coldstore', name: 'Cold Store', author: 18400, chapter: 4, ice: true,
     blocks: ['start', 'sprint', 'curveL', 'ice', 'straight', 'sprint', 'curveR', 'checkpoint',
       'sprint', 'boost', 'ice', 'curveL', 'straight', 'sprint', 'curveR', 'checkpoint',
       'ice', 'straight', 'finish'] },
   // The whole course is ice (`ice: true`), so every piece of it — start,
   // checkpoints and finish included — takes the frozen grip and paint.
-  { id: 'whiteout', name: 'Whiteout', author: 17050, chapter: 4, ice: true,
+  { id: 'whiteout', name: 'Whiteout', author: 15687, chapter: 4, ice: true,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'checkpoint', 'straight', 'curveL',
       'boost', 'sprint', 'straight', 'curveR', 'checkpoint', 'straight', 'sprint', 'curveL',
       'straight', 'finish'] },
-  { id: 'meridian', name: 'Meridian', author: 22600, chapter: 4,
+  { id: 'meridian', name: 'Meridian', author: 20792, chapter: 4,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'boost', 'checkpoint', 'tunnel',
       'straight', 'curveL', 'sprint', 'hairpinR', 'checkpoint', 'straight', 'sprint', 'up',
       'curveR', 'down', 'checkpoint', 'straight', 'curveL', 'sprint', 'whoops', 'straight',
@@ -2124,7 +2125,7 @@ const CAMPAIGN = [
       'straight', 'curveR', 'up', 'tunnel', 'straight', 'curveL', 'checkpoint', 'straight',
       'straight', 'curveL', 'sprint', 'wallR', 'straight', 'checkpoint', 'curveR', 'hairpinL',
       'straight', 'curveR', 'boost', 'sprint', 'checkpoint', 'straight', 'curveL', 'finish'] },
-  { id: 'longway', name: 'The Long Way', author: 30852, chapter: 4,
+  { id: 'longway', name: 'The Long Way', author: 28384, chapter: 4,
     blocks: ['start', 'sprint', 'straight', 'curveR', 'sprint', 'curveL', 'checkpoint',
       'tunnel', 'straight', 'curveR', 'hairpinL', 'sprint', 'checkpoint', 'boost', 'straight',
       'curveL', 'up', 'straight', 'down', 'curveR', 'checkpoint', 'wallL', 'straight', 'wallR',
@@ -4201,7 +4202,7 @@ function validateCustom(blocks) {
         track.chain.some(link => !link.exit.p.every(Number.isFinite)))
       return { ok: false, error: 'This layout does not make a complete drivable road.' };
     if (trackFolds(track)) return { ok: false, error: 'The road crosses itself. Move or replace a bend.', track };
-    track.author = Math.max(4000, Math.round(track.length / DAILY_PACE * 1000));
+    track.author = Math.max(4000, Math.round(track.length / CUSTOM_PACE * 1000));
     return { ok: true, track };
   } catch (error) {
     return { ok: false, error: 'That combination could not be built. Try different pieces.' };
