@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1533,
+  "count": 1534,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e41d6fad","date":"2026-12-09","author":"bassdrum4","subject":"Add Bored Slots free-spin arcade game and leaderboard"},
   {"sha":"27aba14e","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix Kart Clash fall recovery and wall clipping","pr":540},
   {"sha":"ad15d686","date":"2026-12-09","author":"Daniel Lowe","subject":"Import PARK_POINTS in the Trackbound race module"},
   {"sha":"5b466542","date":"2026-12-09","author":"Daniel Lowe","subject":"Import setPaused in the Trackbound boot module"},
