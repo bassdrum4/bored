@@ -63,23 +63,18 @@ test('both new arenas and the roster support ten opponents',()=>{
   assert.equal(run('ground(65,65,28)'),28);
 });
 
-vm.runInContext(slice('const LOBBERS=','function fire(k,')+slice('function playerFire(','const clamp=')+slice('function stepLobber(','function step(dt)')+`
+vm.runInContext(slice('const LOBBERS=','function fire(k,')+slice('function stepLobber(','function step(dt)')+`
 
-let karts=[], blasts=[], keys={}, fired=[];
+let karts=[], blasts=[];
 function boom(...args){blasts.push(args)}
 function disposeEffect(){}
 function sameTeam(a,b){return a.team===b.team}
-function fire(k){if(k.cool>0||!k.w)return;fired.push(lobberLaunch(k.w,k.fireHeld));k.cool=.4;if(!--k.ammo)k.w=null}
 function projectile(type,x,y,z,vx=0,vy=0,vz=0){return {type,own:{team:0},t:LOBBERS[type].life,g:LOBBERS[type].gravity,vx,vy,vz,m:{position:{x,y,z,set(x,y,z){Object.assign(this,{x,y,z})}}}}}
 function advance(s,n=300){for(let i=0;i<n;i++)if(!stepLobber(s,1/60))return false;return true}
 `,context);
 test('cannon range grows with hold time and exceeds grenade range',()=>{
   assert.equal(run('lobberRange("cannon",1.2)>lobberRange("cannon",0)*2'),true);
   assert.equal(run('Math.abs(lobberRange("cannon",1.2)/lobberRange("lob",1.2)-2.1)<.2'),true);
-});
-test('holding cannon fires four progressively longer shots; grenade releases once',()=>{
-  assert.equal(run(`(()=>{fired=[];keys.Space=1;let k={w:'cannon',ammo:4,cool:0,fireHeld:0};for(let i=0;i<100;i++){playerFire(k,1/60);k.cool-=1/60}return fired.length===4&&fired.every((v,i)=>!i||v.s>fired[i-1].s)})()`),true);
-  assert.equal(run(`(()=>{fired=[];keys.Space=1;let k={w:'lob',ammo:1,cool:0,fireHeld:0};for(let i=0;i<30;i++)playerFire(k,1/60);if(fired.length)return false;keys.Space=0;playerFire(k,1/60);return fired.length===1&&fired[0].s>lobberLaunch('lob',0).s})()`),true);
 });
 test('cannon explodes on first deck contact without bouncing or reaching a lower level',()=>{
   assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('cannon',0,18,0,0,-8,0);return !advance(s)&&blasts.length===1&&Math.abs(blasts[0][8]-12.785)<.1})()`),true);
@@ -120,12 +115,12 @@ test('the Downtown construction jump clears the alley and lands on the next roof
 // Exercise the real firing functions with lightweight render and scene doubles.
 const weaponContext=vm.createContext({
   PI:Math.PI,me:0,keys:{},shots:[],mines:[],allKarts:[{i:0,team:0}],scene:{add(){}},
-  ball:()=>({}),cyl:()=>({}),glow:color=>({color}),mat:()=>({}),ground:()=>12,
+  ball:()=>({}),box:()=>({}),cyl:()=>({}),glow:color=>({color}),mat:()=>({}),ground:()=>12,
   sameTeam:(a,b)=>a.team===b.team,beep:()=>{},
   mesh:(g,m,x=0,y=0,z=0,parent={})=>({parent,material:m,position:{x,y,z,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{set(){}}})
 });
 vm.runInContext(slice('const WEAP=',';')+';'+slice('const VOLLEY=','function boom(')+slice('function playerFire(','const clamp=')+`
-function armed(w){return {i:0,team:0,w,ammo:WEAP[w][1],x:0,y:12,z:0,a:0,cool:0,fireHeld:0,bursting:false}}
+function armed(w){return {i:0,team:0,w,ammo:WEAP[w][1],x:0,y:12,z:0,a:0,cool:0,fireHeld:0,bursting:false,burstCharge:0}}
 function tick(k,seconds,moving=false){for(let i=0;i<Math.round(seconds*60);i++){playerFire(k,1/60);k.cool-=1/60;updateWeaponBurst(k);if(moving)k.z+=.3}}
 `,weaponContext);
 const wr=code=>vm.runInContext(code,weaponContext);
@@ -143,4 +138,20 @@ test('one tap lays three spaced mines behind a moving kart',()=>{
 });
 test('interrupted weapons cannot continue firing after removal',()=>{
   assert.equal(wr(`(()=>{shots.length=0;const k=armed('bullet');fire(k);k.w=null;k.ammo=0;k.bursting=false;keys.Space=0;tick(k,2);return shots.length===3})()`),true);
+});
+
+test('cannon holds all four rounds until Space is released, then fires them at the same charge',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');keys.Space=1;tick(k,.8);if(shots.length||k.ammo!==4)return false;
+  const v=lobberLaunch('cannon',k.fireHeld);keys.Space=0;tick(k,1.2);return shots.length===4&&!k.w&&!k.bursting&&shots.every(s=>Math.abs(s.s-v.s)<1e-9&&Math.abs(s.vy-v.vy)<1e-9)})()`),true);
+});
+test('grenuke launches exactly once on release and respects charge',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('lob');keys.Space=1;tick(k,.7);if(shots.length)return false;
+  const v=lobberLaunch('lob',k.fireHeld);keys.Space=0;tick(k,1);return shots.length===1&&!k.w&&shots[0].s===v.s&&shots[0].vy===v.vy})()`),true);
+});
+test('charged release during cooldown is retained, and holding again cannot change a committed burst',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.cool=.8;keys.Space=1;tick(k,.25);const v=lobberLaunch('cannon',k.fireHeld);keys.Space=0;tick(k,.1);if(shots.length||!k.bursting)return false;
+  keys.Space=1;tick(k,2);return shots.length===4&&shots.every(s=>s.s===v.s)&&!k.w})()`),true);
+});
+test('bots discharge all four cannonballs with their chosen charge',()=>{
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.fireHeld=.6;const v=lobberLaunch('cannon',.6);fire(k);k.fireHeld=0;keys.Space=0;tick(k,1);return shots.length===4&&shots.every(s=>s.s===v.s)})()`),true);
 });

@@ -611,17 +611,17 @@ function updateSparks(dt){let count=0;for(const p of particles){p.t-=dt;if(p.t<=
 function spawn(k){let best,bd=-1;
  for(const n of nav){if(![CITADEL.dungeon,CITADEL.court,CITADEL.rampart,CITADEL.tower].some(y=>Math.abs(n.y-y)<.1))continue;if(!n.links.length||wallAt(n.x,n.z,n.y,3,2)||ceilingAt(n.x,n.z,n.y,2.8))continue;const d=Math.min(...karts.map(o=>o!==k&&o.hp>0?Math.hypot(n.x-o.x,n.z-o.z,2*(n.y-o.y)):99))+R()*12;if(d>bd){bd=d;best=[n.x,n.z,n.y]}}
 
- [k.x,k.z]=best||[crates[0].x,crates[0].z];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:best?.[2]??ground(k.x,k.z),vy:0,air:false,steer:0,yaw:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,bursting:false,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y;k.route=[];k.pathTarget=null;k.routeT=0;k.probeT=0;k.probeTarget=null;k.directRoute=false;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
+ [k.x,k.z]=best||[crates[0].x,crates[0].z];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:best?.[2]??ground(k.x,k.z),vy:0,air:false,steer:0,yaw:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,bursting:false,burstCharge:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y;k.route=[];k.pathTarget=null;k.routeT=0;k.probeT=0;k.probeTarget=null;k.directRoute=false;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 // Lava and open gaps cost a kart its place, not its score: it reappears at the
 // last patch of solid ground it crossed, so the fall reads without changing rules.
 function fell(k,hz){const sx=k.safeX??0,sz=k.safeZ??0;
  burst(k.x,k.y+.6,k.z,hz.type==='lava'?0xff7a2a:0x9fd4ff,26,13);beep(150,.3,'sawtooth',.08);
- Object.assign(k,{x:sx,z:sz,vx:0,vz:0,v:0,y:ground(sx,sz,k.safeY??0),vy:0,air:false,sh:1.6,w:null,ammo:0,gun:0,fireHeld:0,bursting:false});
+ Object.assign(k,{x:sx,z:sz,vx:0,vz:0,v:0,y:ground(sx,sz,k.safeY??0),vy:0,air:false,sh:1.6,w:null,ammo:0,gun:0,fireHeld:0,bursting:false,burstCharge:0});
  k.g.position.set(sx,k.y,sz);if(k.i===me){say(hz.type==='lava'?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
 function reset(){skids.count=0;skidIndex=0;particles.length=0;sparkMesh.count=0;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration;resetMode()}
 function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play'||sameTeam(k,by))return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));hpDraw(k);if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1);damageFrom(by)}else if(by&&by.i===me)hitMark();
- if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=0;k.w=null;k.ammo=0;k.fireHeld=0;k.bursting=false;k.g.visible=false;dropFlag(k);dropHat(k);if(settings.mode==='hat')k.hatT=0;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
+ if(k.hp>0)return;k.dead=3;k.gun=k.star=k.spike=0;k.w=null;k.ammo=0;k.fireHeld=0;k.bursting=false;k.burstCharge=0;k.g.visible=false;dropFlag(k);dropHat(k);if(settings.mode==='hat')k.hatT=0;burst(k.x,k.y+1,k.z,k.color,40,22);burst(k.x,k.y+1,k.z,0xffb020,30);beep(110,.5,'sawtooth',.12);
  if(k.i===me)k.killer=by&&by!==k?by:null;
  if(by&&by!==k){by.score++;feed(by,k);if(by.i===me){say('You wrecked '+k.name+'!');plusOne()}else if(k.i===me)say(by.name+' wrecked you')}}
 const clear=(a,b)=>!blockedRay(a.x,(a.y??0)+1.2,a.z,b.x,(b.y??ground(b.x,b.z))+1.2,b.z);
@@ -638,16 +638,16 @@ function fire(k,continuing=false){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star
  if(w==='gun'){k.gun=6.5;k.gunClock=0;return}
  else if(w==='bullet'){k.bursting=true;for(const off of VOLLEY)shoot(k,w,k.a+off*.018,{m:mesh(ball(.28),glow(0xeab941)),s:65,t:1,off});k.cool=.18;if(mine)beep(500,.06)}
  else if(w==='rocket'){for(const off of VOLLEY){const a=k.a+off*.035,m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,a,0);shoot(k,w,a,{m,s:46,t:3,off})}if(mine)beep(300,.3)}
- else if(w==='cannon'){shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),...lobberLaunch(w,k.fireHeld||0)});k.cool=.4;if(mine)beep(160,.2,'square',.07)}
- else if(w==='lob'){const m=mesh(box(1.25,.95,1.25),mat(0xbe352c));mesh(box(1.29,.24,1.29),mat(0x462c27),0,0,0,m);mesh(ball(.22),glow(0xffc43d),0,.62,0,m);shoot(k,w,k.a,{m,...lobberLaunch(w,k.fireHeld||0)});if(mine)beep(420,.25,'triangle')}
+ else if(w==='cannon'){if(!continuing)k.burstCharge=k.fireHeld||0;k.bursting=true;shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),...lobberLaunch(w,k.burstCharge||0)});k.cool=.2;if(mine)beep(160,.15,'square',.07)}
+ else if(w==='lob'){const m=mesh(box(1.25,.95,1.25),mat(0xbe352c));mesh(box(1.29,.24,1.29),mat(0x462c27),0,0,0,m);mesh(ball(.22),glow(0xffc43d),0,.62,0,m);shoot(k,w,k.a,{m,...lobberLaunch(w,continuing?(k.burstCharge||0):(k.fireHeld||0))});if(mine)beep(420,.25,'triangle')}
  else if(w==='snow'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5});if(mine)beep(1400,.2,'sine',.1)}
  else if(w==='mine'){k.bursting=true;k.cool=.27;dropMine(k);if(mine)beep(260,.045,'triangle')}
  else if(w==='fake'){const x=k.x-fx*3.4,z=k.z-fz*3.4,y=ground(x,z,k.y),m=mesh(box(1.8,1.8,1.8),mat(0xffffff,{map:qTex,emissive:0x442800}),x,y+1.5,z);mines.push({m,own:k,t:25,arm:.6,y,fake:true})}
  else if(w==='nuke'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0x555044,{emissive:0xff7733,emissiveIntensity:.4})),s:29,t:4});if(mine)beep(220,.25)}
  else if(w==='spike'){k.spike=6}
  else{k.star=5;if(mine)beep(1500,.6,'triangle',.1)}
- if(--k.ammo<=0){k.w=null;k.bursting=false}}
-// A single activation commits all remaining bullet volleys or mine drops.
+ if(--k.ammo<=0){k.w=null;k.bursting=false;k.burstCharge=0}}
+// A single activation commits all remaining volleys, drops or charged shots.
 function updateWeaponBurst(k){if(k.bursting&&k.cool<=0)fire(k,true)}
 function dropMine(k){const x=k.x-Math.sin(k.a)*3,z=k.z-Math.cos(k.a)*3,y=ground(x,z,k.y),friendly=k.i===me||sameTeam(k,allKarts[me]);const m=mesh(cyl(.7,.9,.4),mat(0x536b4b),x,y+.25,z),light=mesh(ball(.28),glow(friendly?0x38d67b:0xff2244),0,.35,0,m);mines.push({m,light,own:k,t:25,arm:.12,y,fake:false})}
 function boom(x,z,rad,dmg,own,c=0xff7733,direct=null,directDamage=0,y=ground(x,z)+1){burst(x,y,z,c,Math.min(90,rad*6|0),rad*3);beep(90,.35+rad*.03,'sawtooth',.08);if(Math.hypot(allKarts[me].x-x,allKarts[me].z-z)<rad*2)shake=Math.max(shake,rad/12);
@@ -669,7 +669,7 @@ function powers(k,dt){
  k.shield.material.color.setHex(k.star>0?0xffd23f:0x31e7ff);if(k.star>0&&R()<dt*18)burst(k.x,k.y+1.5,k.z,COLORS[R()*COLORS.length|0],1,7)
  const type=k.gun>0?'gun':k.w;for(const [name,m] of Object.entries(k.mounts))m.visible=name===type;
  k.mount.rotation.y=type==='gun'?k.gunAim:0;k.flashT=Math.max(0,k.flashT-dt);k.flash.visible=!!k.mounts[type]&&k.flashT>0;
- k.mount.position.z=1.14-(k.flashT>0?.15:0);k.mount.rotation.x=(type==='cannon'||type==='lob')?-Math.min(.42,(k.fireHeld||0)*.23):0;
+ k.mount.position.z=1.14-(k.flashT>0?.15:0);k.mount.rotation.x=(type==='cannon'||type==='lob')?-Math.min(.42,((k.bursting?k.burstCharge:k.fireHeld)||0)*.23):0;
 }
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function brain(k,dt){
@@ -729,11 +729,15 @@ function brain(k,dt){
 function input(){const h=(a,b)=>keys[a]||keys[b]?1:0;return{gas:h('KeyW','ArrowUp')-h('KeyS','ArrowDown'),turn:h('KeyA','ArrowLeft')-h('KeyD','ArrowRight')}}
 
 function playerFire(k,dt){
+ if(k.bursting){k.fireHeld=0;return}
+ const charged=k.w==='cannon'||k.w==='lob';
  if(keys.Space){
-  if(k.w==='cannon'){fire(k);k.fireHeld=Math.min(1.2,k.fireHeld+dt)}
-  else if(k.w==='lob')k.fireHeld=Math.min(1.2,k.fireHeld+dt);
+  if(charged)k.fireHeld=Math.min(1.2,(k.fireHeld||0)+dt);
   else{k.fireHeld=0;fire(k)}
- }else{if(k.w==='lob'&&k.fireHeld>0)fire(k);k.fireHeld=0}
+ }else{
+  if(charged&&k.fireHeld>0){k.burstCharge=k.fireHeld;k.bursting=true;updateWeaponBurst(k)}
+  k.fireHeld=0
+ }
 }
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
