@@ -2017,3 +2017,64 @@ test('Write Down the Small Things: after the credits the notebook has a last pag
   }
   assert.deepEqual(errors, []);
 });
+
+test('Pokédex Mega Stones and G-Max tabs: every stone, its source from the drop rules, need tags, Missing only, Special, and no Hall of Fame leak', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.key = 1; S.band = 1; S.full = 1;
+    for (const n of [6, 445]) S.box[n] = { xp: 1e6 };
+    S.party = [6]; S.stones[10034] = 1; S.stones[10043] = 1; S.gfactor[6] = 1;
+    save(); show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    const tiles = () => [...document.querySelectorAll('#dexgrid [data-wpk]')];
+    const tile = name => (tiles().find(b => b.querySelector('b').textContent === name) || {}).textContent || '';
+    const megas = FORMS.filter(f => f.kind === 'mega');
+    const out = {
+      sum: $('#dexsum').textContent, tiles: tiles().length, megas: megas.length,
+      named: megas.every(f => STONE_NAMES[f.num] || f.move), zardX: tile('Charizardite X'), zardY: tile('Charizardite Y'), mewtwo: tile('Mewtwonite X'),
+      garZ: tile('Garchompite Z'), special: tile("Prof Penguin's Mega Empoleon"), hof: document.querySelector('#dexgrid').textContent.includes('Hydrapple'),
+      shopLeft: stoneLeft().length,
+    };
+    $('#dexmiss').click();
+    out.missing = tiles().length; out.zardXHidden = !tile('Charizardite X');
+    tiles().find(b => b.textContent.startsWith('Charizardite Y')).click();
+    out.wiki = tab === 'wiki' && wikiDex === 6;
+    openTab('dex'); document.querySelector('[data-dr=gmax]').click(); $('#dexmiss').click();
+    out.gmax = tiles().length; out.gzard = tile('Gigantamax Charizard'); out.ursh = tile('Gigantamax Urshifu (Single Strike)');
+    for (const f of megas.filter(f => f.gen === 1)) S.stones[f.id] = 1;
+    out.got = checkAch(true).map(a => a.id);
+    // Story: quest stones come from chapters, later years stay vague, the Special tile waits until you have it.
+    S.mode = 'story'; S.story = freshStory(); save(); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    out.sDragonite = tile('Dragoninite'); out.sMewtwo = tile('Mewtwonite X'); out.sSpecial = tile("Prof Penguin's Mega Empoleon");
+    return out;
+  });
+  assert.ok(r.named, 'every Mega has a stone name');
+  assert.equal(r.tiles, r.megas + 1, 'one tile a Mega, plus the Special');
+  assert.match(r.sum, new RegExp(`Mega Stones 2/${r.megas}`));
+  assert.match(r.sum, new RegExp(`${r.shopLeft} still possible`));
+  assert.match(r.zardX, /Owned/); assert.doesNotMatch(r.zardX, /need/);
+  assert.match(r.zardY, /Missing/); assert.match(r.zardY, /Kanto dungeon/); assert.match(r.zardY, /Shop's random stone/);
+  assert.match(r.mewtwo, /need Mewtwo/); assert.match(r.mewtwo, /Cerulean Cave/); assert.doesNotMatch(r.mewtwo, /dungeon|Shop/);
+  assert.match(r.garZ, /once its Tier 3s are out/); assert.doesNotMatch(r.garZ, /Shop/);
+  assert.match(r.special, /Special/);
+  assert.equal(r.hof, false, 'the Hall of Fame stays hidden');
+  assert.equal(r.missing, r.megas - 2 + 1);
+  assert.ok(r.zardXHidden);
+  assert.ok(r.wiki, 'a tile opens its wiki page');
+  assert.match(r.gzard, /Owned/); assert.match(r.ursh, /Towers of Two Fists/);
+  assert.ok(r.got.includes('stones0'), 'all of Kanto\'s stones earn its achievement');
+  assert.match(r.sDragonite, /Story Year 1: Mewtwo/);
+  assert.match(r.sMewtwo, /a later Story year/);
+  assert.equal(r.sSpecial, '', 'Prof Penguin\'s Mega stays off the Story tab until it is yours');
+  assert.deepEqual(errors, []);
+});
+
+test('Pokédex Mega Stones with HOF_READY on: Mega Hydrapple is a Special tile, not a counted stone', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09', { hof: true });
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.full = 1; save(); show('game'); openTab('dex'); document.querySelector('[data-dr=megas]').click();
+    return { sum: $('#dexsum').textContent, hyd: [...document.querySelectorAll('#dexgrid button')].some(b => b.textContent.startsWith('Mega Hydrapple')) };
+  });
+  assert.ok(r.hyd);
+  assert.match(r.sum, /Mega Stones 0\//);
+  assert.deepEqual(errors, []);
+});
