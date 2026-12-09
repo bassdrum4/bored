@@ -9,7 +9,7 @@ import { applySky } from './03-renderer.js';
 import { buildTrack } from './08-build.js';
 import { CAMPAIGN, CHAPTERS, careerPoints, medalPoints, medalTimes } from './09-campaign.js';
 import { makeCar } from './12-car.js';
-import { car, isCustom, loadRace, race, rebuildRender, setRace, world } from './14-race.js';
+import { car, current, isCustom, loadRace, race, rebuildRender, setRace, world } from './14-race.js';
 import { camera } from './15-view.js';
 import { RANK, clock, el, goldCount, inviteName, medalName, mode, paintMedals, paused, setMode, setPaused, setScreens } from './16-ui.js';
 import { DEFAULT_TRACK_NAME, cleanTrackName, decodeTrackCode, editor, editorValidation, encodeTrackCode, refreshCustomList, refreshEditor, startCustomTrack, validateCustom } from './17-editor.js';
