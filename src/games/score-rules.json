@@ -162,11 +162,6 @@
     "min_value": 5,
     "max_value": 3600
   },
-  "pinboard-agency": {
-    "label": "Fastest case completion",
-    "better": "low",
-    "max_value": 86400
-  },
   "poke-gacha": {
     "label": "Species caught plus stage stars",
     "better": "high",

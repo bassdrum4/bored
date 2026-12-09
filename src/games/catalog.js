@@ -31,7 +31,7 @@ export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": 
 // Rooftop Snipers is the compiled original Unity export: it exposes no score API.
 // Krillion's dive total proved too easy to game from the client, so it keeps no
 // board here even though the game still shows the score it just earned.
-export const UNSCORED_GAMES = ["checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
+export const UNSCORED_GAMES = ["pinboard-agency", "checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
 export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
 // Collection pages participate in release rotation without becoming playable payloads.
 export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
