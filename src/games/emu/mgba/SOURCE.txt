@@ -1,0 +1,6 @@
+mGBA (Mozilla Public License 2.0), copyright Jeffrey Pfau and contributors.
+Unmodified mgba.js and mgba.wasm from @wasm-gaming/mgba-wasm 0.3.1:
+https://registry.npmjs.org/@wasm-gaming/mgba-wasm/-/mgba-wasm-0.3.1.tgz
+Source and build scripts: https://github.com/wasm-gaming/mGBA-wasm/tree/feb5056a1980c41aa2f7262faea4aabb70f2cb59
+Upstream mGBA source: https://github.com/mgba-emu/mgba/tree/c034660f007c543233f1cadeb0ca13c71afd8f41
+The Bored adapter is separate. No ROMs or proprietary BIOS are included.

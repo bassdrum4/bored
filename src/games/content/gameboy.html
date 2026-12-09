@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Game Boy</title>
-<meta name="description" content="Play your own Game Boy cartridges. Bring a .gb or .gbc file; it stays in this browser and is never uploaded.">
+<title>Game Boy &amp; Advance</title>
+<meta name="description" content="Play your own Game Boy cartridges. Bring a .gb, .gbc or .gba file; it stays in this browser and is never uploaded.">
 <style>
   :root {
     --bg: #f5f2ea;
@@ -184,6 +184,8 @@
   #face button { width: 44px; height: 44px; border-radius: 3px; }
   #startsel { display: flex; flex-direction: column; gap: 6px; }
   #startsel button { padding: 5px 8px; font-size: 9.5px; color: var(--muted); letter-spacing: .06em; }
+  #face { flex-wrap: wrap; max-width: 100px; }
+  #face button[hidden] { display: none; }
   #pad button.held { background: var(--ink); border-color: var(--ink); color: var(--bg); }
   .hint { font-size: 10.5px; color: var(--muted); text-align: center; }
   footer { font-size: 10.5px; line-height: 1.5; color: var(--muted); text-align: center; border-top: 1px solid var(--hair); padding-top: 10px; }
@@ -192,7 +194,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>Game Boy</h1>
+    <h1>Game Boy &amp; Advance</h1>
     <div id="hud"><span>cartridges <b id="count">0</b></span></div>
   </header>
 
@@ -200,9 +202,9 @@
     <section id="insert" aria-labelledby="insert-title">
       <div id="drop">
         <p class="big" id="insert-title">Insert a cartridge</p>
-        <p class="note">Drop a <b>.gb</b> or <b>.gbc</b> file, or choose one. It is saved in this browser and never uploaded.</p>
+        <p class="note">Drop a <b>.gb</b>, <b>.gbc</b> or <b>.gba</b> file, or choose one. It is saved in this browser and never uploaded.</p>
         <button class="primary" id="choose" type="button">choose file</button>
-        <input id="file" type="file" accept=".gb,.gbc,application/octet-stream" hidden>
+        <input id="file" type="file" accept=".gb,.gbc,.gba,application/octet-stream" hidden>
         <p class="fine">No games or ROMs are included or hosted here.</p>
       </div>
       <p id="msg" role="status"></p>
@@ -239,15 +241,17 @@
           <button type="button" data-key="start">start</button>
         </div>
         <div id="face">
+          <button type="button" data-key="l" aria-label="Left shoulder" hidden>L</button>
+          <button type="button" data-key="r" aria-label="Right shoulder" hidden>R</button>
           <button type="button" data-key="b" aria-label="B">B</button>
           <button type="button" data-key="a" aria-label="A">A</button>
         </div>
       </div>
-      <p class="hint">Arrows move &middot; X = A &middot; Z = B &middot; Enter = start &middot; Shift = select</p>
+      <p class="hint">Arrows move &middot; X = A &middot; Z = B &middot; Enter = start &middot; Shift = select<span id="gba-hint" hidden> &middot; Q = L &middot; E = R</span></p>
     </section>
   </main>
 
-  <footer>Nothing you load leaves this browser. Emulation by binjgb (MIT).</footer>
+  <footer>Nothing you load leaves this browser. Emulation by binjgb (MIT) and <a href="https://mgba.io/" target="_blank" rel="noopener">mGBA</a> (MPL 2.0).</footer>
 </div>
 
 <script>
@@ -268,7 +272,8 @@
   const CPU_TICKS = 4194304;
   const MAX_STEP = 5 / 60;
   const MIN_ROM = 32 * 1024;
-  const MAX_ROM = 8 * 1024 * 1024;
+  const MAX_ROM = 32 * 1024 * 1024;
+  const MAX_GB_ROM = 8 * 1024 * 1024;
   const PALETTE = 79;
   // Two battery-save writes closer together than this are coalesced; the copy
   // is still made within a frame of the game's own write, not seconds later.
@@ -284,6 +289,8 @@
 
   let machine = null;
   let corePromise = null;
+  let gbaCorePromise = null;
+  let loading = false;
   let storageOk = true;
   let roms = [];          // metadata rows from the shelf
   let sessionRoms = [];   // cartridges kept in memory when storage is unavailable
@@ -430,6 +437,13 @@
   function readHeader(buffer) {
     if (buffer.byteLength < 0x150) return null;
     const head = new Uint8Array(buffer, 0, 0x150);
+    // GBA fixed header byte and complement checksum. Legacy GB IDs are unchanged.
+    let checksum = 0;
+    for (let i = 0xa0; i <= 0xbc; i++) checksum = (checksum - head[i]) & 255;
+    if (head[0xb2] === 0x96 && ((checksum - 0x19) & 255) === head[0xbd]) {
+      const title = String.fromCharCode(...head.subarray(0xa0, 0xac)).replace(/[^ -~]/g, ' ').trim();
+      return { title, color: true, platform: 'gba' };
+    }
     let title = '';
     for (let i = 0x134; i < 0x144; i++) {
       const code = head[i];
@@ -475,7 +489,7 @@
 
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = (record.color ? 'Game Boy Color' : 'Game Boy') + ' \u00b7 ' + sizeLabel(record.size);
+    meta.textContent = (record.platform === 'gba' ? 'Game Boy Advance' : record.color ? 'Game Boy Color' : 'Game Boy') + ' \u00b7 ' + sizeLabel(record.size);
 
     playButton.append(name, meta);
 
@@ -498,9 +512,9 @@
   });
 
   async function importFile(file) {
-    if (!file) return;
+    if (!file || loading) return;
     if (file.size < MIN_ROM || file.size > MAX_ROM) {
-      say('That file is ' + sizeLabel(file.size) + '. Game Boy cartridges are 32 KB to 8 MB.');
+      say('That file is ' + sizeLabel(file.size) + '. Cartridges can be up to 32 MB.');
       return;
     }
     let bytes;
@@ -508,7 +522,8 @@
     catch (error) { say('That file could not be read.'); return; }
 
     const header = readHeader(bytes);
-    if (!header) { say('That file is not a Game Boy cartridge.'); return; }
+    if (!header || (/\.gba$/i.test(file.name) && header.platform !== 'gba')) { say('That file is not a valid cartridge.'); return; }
+    if (header.platform !== 'gba' && bytes.byteLength > MAX_GB_ROM) { say('Game Boy and Game Boy Color cartridges can be up to 8 MB.'); return; }
 
     const record = {
       id: contentId(bytes),
@@ -516,7 +531,8 @@
       file: file.name,
       size: bytes.byteLength,
       added: Date.now(),
-      color: header.color
+      color: header.color,
+      platform: header.platform || "gb"
     };
 
     try {
@@ -582,7 +598,26 @@
     return corePromise;
   }
 
+  async function loadGbaCore() {
+    if (!gbaCorePromise) gbaCorePromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = EMU_BASE + "mgba/mgba.js";
+      script.onload = () => { try { globalThis.createMgbaModule({ locateFile: name => EMU_BASE + "mgba/" + name }).then(mod => { mod._mgbawasm_init(); resolve(mod); }).catch(reject); } catch (error) { reject(error); } };
+      script.onerror = () => reject(new Error("The Advance emulator could not be downloaded. Try again?"));
+      document.head.appendChild(script);
+    }).catch(error => { gbaCorePromise = null; throw error; });
+    return gbaCorePromise;
+  }
+
+  function configureScreen(gba) {
+    ui.lcd.width = gba ? 240 : 160; ui.lcd.height = gba ? 160 : 144;
+    ui.lcd.style.aspectRatio = gba ? "3 / 2" : "10 / 9";
+    for (const button of ui.pad.querySelectorAll("[data-key=l], [data-key=r]")) button.hidden = !gba;
+    $("#gba-hint").hidden = !gba;
+  }
+
   async function play(id) {
+    if (loading) return;
     let record = roms.find(item => item.id === id) || sessionRoms.find(item => item.id === id);
     if (!record) { try { record = await getRom(id); } catch (error) {} }
     if (!record) return;
@@ -595,13 +630,16 @@
     if (!bytes) { say('That cartridge is no longer on this shelf.'); await refresh(); return; }
 
     stopMachine();
+    loading = true;
+    const gba = record.platform === "gba";
+    configureScreen(gba);
     ui.insert.hidden = true;
     ui.play.hidden = false;
     ui.title.textContent = record.title;
     say('');
 
     try {
-      const module = await loadCore();
+      const module = await (gba ? loadGbaCore() : loadCore());
       let save = null;
       let savedAt = 0;
       try {
@@ -612,13 +650,14 @@
       // A copy taken as the player left is newer than the shelf row whenever the
       // shelf's own write was cut short; use it and let the shelf catch up.
       const mirror = readMirror(id);
-      if (mirror && mirror.at > savedAt && (!save || mirror.bytes.byteLength === save.byteLength)) {
+      if (mirror && mirror.at > savedAt && (!save || gba || mirror.bytes.byteLength === save.byteLength)) {
         save = mirror.bytes;
         putSave(id, mirror.bytes).catch(() => {});
       }
-      machine = new Machine(module, { id: record.id, title: record.title, bytes }, save);
+      machine = new (gba ? GbaMachine : Machine)(module, { id: record.id, title: record.title, bytes, platform: gba ? "gba" : "gb" }, save);
       const current = machine.readSave();
-      if (!current) batteryNote('no battery', 'This cartridge has no battery-backed save.');
+      if (gba && !current) batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
+      else if (!current) batteryNote('no battery', 'This cartridge has no battery-backed save.');
       else if (save && save.byteLength) batteryNote('battery: saved', 'Saved in this browser; the game writes it while you play.');
       else batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
       ui.lcd.focus({ preventScroll: true });
@@ -627,7 +666,7 @@
       ui.play.hidden = true;
       ui.insert.hidden = false;
       say(error && error.message ? error.message : 'That cartridge did not start.');
-    }
+    } finally { loading = false; }
   }
 
   function stopMachine() {
@@ -638,6 +677,8 @@
     ui.paused.hidden = true;
     batteryNote('');
     ui.title.textContent = 'Cartridge';
+    const pauseButton=ui.tools.querySelector('[data-act="pause"]');
+    if(pauseButton)pauseButton.textContent='pause';
     const mute = ui.tools.querySelector('[data-act="mute"]');
     if (mute) mute.textContent = 'sound on';
   }
@@ -651,13 +692,16 @@
   }
 
   async function resetMachine() {
-    if (!machine) return;
+    if (!machine || loading) return;
+    loading = true;
     const saved = machine.readSave();
     const record = machine.record;
     stopMachine();
     try {
-      const module = await loadCore();
-      machine = new Machine(module, record, saved);
+      const gba = record.platform === "gba";
+      const module = await (gba ? loadGbaCore() : loadCore());
+      configureScreen(gba);
+      machine = new (gba ? GbaMachine : Machine)(module, record, saved);
       batteryNote(saved && saved.byteLength ? 'battery: saved' : 'no battery',
         saved && saved.byteLength ? 'Saved in this browser; the game writes it while you play.' : 'This cartridge has no battery-backed save.');
       ui.title.textContent = record.title;
@@ -666,7 +710,7 @@
       ui.play.hidden = true;
       ui.insert.hidden = false;
       say(error && error.message ? error.message : 'That cartridge did not start.');
-    }
+    } finally { loading = false; }
   }
 
   /* ── Sound ──────────────────────────────────────────────────────────────── */
@@ -947,10 +991,131 @@
 
   /* ── Controls ───────────────────────────────────────────────────────────── */
 
+  // Separate core: GB/GBC keep their original emulator and IndexedDB records.
+  const GBA_BITS = { a:0, b:1, select:2, start:3, right:4, left:5, up:6, down:7, r:8, l:9 };
+  // mGBA's pinned serialized GBA state ABI (serialize.h). The shim cannot
+  // initialize autodetected save hardware before CPU execution. Restore just
+  // the hardware type in a freshly generated state, then load battery RAM.
+  // No gameplay state is stored, and GB/GBC battery bytes are unchanged.
+  const GBA_STATE_SIZE=0x61000, GBA_SAVE_TYPE=0x2e0;
+  const GBA_SAVE_SIZES={1:32768,2:65536,3:131072,4:8192,5:512,6:65536};
+  function gbaState(module, fn) {
+    if(module._mgbawasm_state_size()!==GBA_STATE_SIZE)throw new Error('Advance save format is incompatible.');
+    const ptr=module._malloc(GBA_STATE_SIZE);
+    if(!ptr)throw new Error('Not enough memory for that save.');
+    try {if(!module._mgbawasm_state_save(ptr))throw new Error('Could not read the cartridge save type.');return fn(ptr);}
+    finally{module._free(ptr);}
+  }
+  function restoreGbaSave(m,save) {
+    const bytes=new Uint8Array(save), type=bytes[4];
+    if(bytes[0]!==66||bytes[1]!==71||bytes[2]!==65||bytes[3]!==49||bytes.length!==5+GBA_SAVE_SIZES[type])throw new Error('That Advance save could not be read.');
+    gbaState(m,ptr=>{
+      if(m.HEAPU8[ptr+GBA_SAVE_TYPE]!==type){m.HEAPU8[ptr+GBA_SAVE_TYPE]=type;if(!m._mgbawasm_state_load(ptr))throw new Error('Could not restore the cartridge save type.');}
+    });
+    const sp=m._malloc(bytes.length-5);if(!sp)throw new Error('Not enough memory for that save.');
+    try{m.HEAPU8.set(bytes.subarray(5),sp);if(!m._mgbawasm_sram_load(sp,bytes.length-5))throw new Error('Could not restore the Advance save.');}
+    finally{m._free(sp);}
+    const size=m._mgbawasm_sram_save(),ptr=m._mgbawasm_sram_ptr();
+    if(size!==bytes.length-5||!ptr||!bytes.subarray(5).every((b,i)=>b===m.HEAPU8[ptr+i]))throw new Error('Could not restore the Advance save.');
+  }
+  class GbaMachine {
+    constructor(module, record, save) {
+      this.module=module; this.record=record; this.romId=record.id;
+      this.paused=false; this.autoPaused=false; this.muted=false; this.dead=false;
+      this.keys=0; this.raf=0; this.last=0; this.carry=0; this.lastSaveAt=0;
+      const ptr=module._malloc(record.bytes.byteLength);
+      if (!ptr) throw new Error('Not enough memory for that cartridge.');
+      try {
+        module.HEAPU8.set(new Uint8Array(record.bytes),ptr);
+        if (!module._mgbawasm_load(ptr,record.bytes.byteLength,0,0,0,0,1)) throw new Error('That Advance cartridge could not be read.');
+      } finally { module._free(ptr); }
+      try {
+        module._mgbawasm_set_idle_optimization?.(1);
+        module._mgbawasm_set_allow_opposing_directions?.(0);
+        this.ctx=ui.lcd.getContext('2d',{alpha:false});
+        this.image=this.ctx.createImageData(240,160);
+        this.rate=module._mgbawasm_framerate_micro()/1e6||59.7275;
+        this.audioPtr=module._malloc(4096*4);
+        if (!this.audioPtr) throw new Error('Not enough memory for audio.');
+        try { this.sound=new Sound(); } catch(error) { this.sound=null; }
+        if (save?.byteLength) restoreGbaSave(module,save);
+        this.previousSave=this.readSave();
+        this.onPageHide=()=>this.tickSave(true);
+        this.onBlur=()=>{if(!this.paused)this.pause(true);};
+        this.onFocus=()=>{if(this.autoPaused)this.resume();};
+        this.onVisibility=()=>{if(document.hidden){if(!this.paused)this.pause(true);}else if(this.autoPaused)this.resume();};
+        addEventListener('pagehide',this.onPageHide);addEventListener('blur',this.onBlur);addEventListener('focus',this.onFocus);
+        document.addEventListener('visibilitychange',this.onVisibility);
+        this.startLoop();
+      } catch(error) {
+        if(this.audioPtr)module._free(this.audioPtr);
+        this.sound?.close();module._mgbawasm_unload();throw error;
+      }
+    }
+    press(key,down) {
+      const bit=GBA_BITS[key]; if(bit===undefined||this.dead||this.paused)return;
+      this.keys=down?this.keys|(1<<bit):this.keys&~(1<<bit);
+      this.module._mgbawasm_set_keys(this.keys);
+      if(down&&this.sound?.ctx.state==='suspended')this.sound.resume();
+    }
+    releaseAll(){this.keys=0;this.module._mgbawasm_set_keys(0);}
+    startLoop(){this.last=0;this.carry=0;this.raf=requestAnimationFrame(this.frame);}
+    stopLoop(){cancelAnimationFrame(this.raf);this.raf=0;}
+    frame=now=>{
+      if(this.dead||this.paused)return;
+      this.raf=requestAnimationFrame(this.frame);
+      this.carry+=Math.min(83,Math.max(0,now-(this.last||now)))*this.rate/1000;this.last=now;
+      let n=Math.min(5,Math.floor(this.carry));this.carry-=n;
+      if(!n)return;
+      while(n--){this.module._mgbawasm_run_frame();this.drainAudio();}
+      const ptr=this.module._mgbawasm_video_ptr();
+      if(ptr){this.image.data.set(this.module.HEAPU8.subarray(ptr,ptr+240*160*4));this.ctx.putImageData(this.image,0,0);}
+      this.tickSave();
+    };
+    drainAudio(){
+      const m=this.module,frames=m._mgbawasm_read_audio(this.audioPtr,4096);
+      if(frames<=0||!this.sound||this.sound.ctx.state!=='running')return;
+      const ctx=this.sound.ctx,now=ctx.currentTime,rate=m._mgbawasm_sample_rate()||32768;
+      if(!this.sound.startSec||this.sound.startSec<now)this.sound.startSec=now+.06;
+      if(this.sound.startSec>now+.25)return;
+      const pcm=m.HEAP16.subarray(this.audioPtr>>1,(this.audioPtr>>1)+frames*2);
+      const buffer=ctx.createBuffer(2,frames,rate),left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+      for(let i=0;i<frames;i++){left[i]=pcm[i*2]/32768;right[i]=pcm[i*2+1]/32768;}
+      const source=ctx.createBufferSource();source.buffer=buffer;source.connect(this.sound.gain);
+      source.start(this.sound.startSec);this.sound.startSec+=frames/rate;
+    }
+    readSave(){
+      const m=this.module,size=m._mgbawasm_sram_save(),ptr=m._mgbawasm_sram_ptr();
+      if(!size||!ptr)return null;
+      const raw=m.HEAPU8.slice(ptr,ptr+size);
+      const type=gbaState(m,state=>m.HEAPU8[state+GBA_SAVE_TYPE]);
+      if(GBA_SAVE_SIZES[type]!==size)return null;
+      const bytes=new Uint8Array(size+5);bytes.set([66,71,65,49,type]);bytes.set(raw,5);return bytes;
+    }
+    tickSave(force=false){
+      if(!force&&Date.now()-this.lastSaveAt<500)return;
+      this.lastSaveAt=Date.now();let bytes;
+      try{bytes=this.readSave();}catch(error){if(machine===this)batteryNote('battery: not saving','Could not read the Advance save.');return;}
+      const old=this.previousSave;
+      if(!bytes||old&&old.length===bytes.length&&bytes.every((b,i)=>b===old[i]))return;
+      this.previousSave=bytes;mirrorSave(this.romId,bytes);
+      putSave(this.romId,bytes).then(()=>{if(machine===this)batteryNote('battery: saved','Saved in this browser.');}).catch(()=>{if(machine===this)batteryNote('battery: not saving','This browser refused the save.');});
+    }
+    pause(auto=false){if(this.paused)return;this.paused=true;this.autoPaused=auto;this.stopLoop();this.releaseAll();this.sound?.suspend();this.tickSave(true);ui.paused.hidden=false;ui.tools.querySelector('[data-act="pause"]').textContent='resume';}
+    resume(){if(!this.paused)return;this.paused=false;this.autoPaused=false;this.sound?.resume();this.startLoop();ui.paused.hidden=true;ui.tools.querySelector('[data-act="pause"]').textContent='pause';}
+    toggle(){if(this.paused)this.resume();else this.pause();}
+    setMuted(muted){this.muted=muted;if(this.sound)this.sound.gain.gain.value=muted?0:.5;}
+    destroy(){if(this.dead)return;this.stopLoop();this.releaseAll();this.tickSave(true);this.dead=true;
+      removeEventListener('pagehide',this.onPageHide);removeEventListener('blur',this.onBlur);removeEventListener('focus',this.onFocus);document.removeEventListener('visibilitychange',this.onVisibility);
+      this.sound?.close();this.module._free(this.audioPtr);this.module._mgbawasm_unload();
+    }
+  }
+
+
   const KEYS = {
     ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
     KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
-    KeyX: 'a', KeyZ: 'b', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select'
+    KeyX: 'a', KeyZ: 'b', KeyQ: 'l', KeyE: 'r', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select'
   };
   const PRESS = {
     up: '_set_joyp_up', down: '_set_joyp_down', left: '_set_joyp_left', right: '_set_joyp_right',
@@ -959,6 +1124,7 @@
 
   function press(key, down) {
     if (!machine) return;
+    if (machine.record.platform === "gba") { machine.press(key, down); return; }
     const method = PRESS[key];
     if (method) machine.module[method](machine.e, down ? 1 : 0);
   }
@@ -991,23 +1157,26 @@
     if (act === 'eject') eject();
   });
 
+  const padPointers = new Map();
   ui.pad.addEventListener('pointerdown', event => {
     const button = event.target.closest('button[data-key]');
     if (!button || !machine) return;
     event.preventDefault();
     try { button.setPointerCapture(event.pointerId); } catch (error) {}
+    padPointers.set(event.pointerId,button);
     button.classList.add('held');
     press(button.dataset.key, true);
   });
 
-  function releasePad() {
-    for (const button of ui.pad.querySelectorAll('button.held')) {
-      press(button.dataset.key, false);
-      button.classList.remove('held');
-    }
+  function releasePad(event) {
+    const button=padPointers.get(event.pointerId);
+    padPointers.delete(event.pointerId);
+    if(button&&![...padPointers.values()].includes(button)){press(button.dataset.key,false);button.classList.remove('held');}
   }
   addEventListener('pointerup', releasePad);
   addEventListener('pointercancel', releasePad);
+  addEventListener('lostpointercapture', releasePad);
+  addEventListener('blur',()=>{for(const id of padPointers.keys())releasePad({pointerId:id});});
 
   /* ── Inserting a cartridge ──────────────────────────────────────────────── */
 
