@@ -185,3 +185,67 @@ test('researched damage values distinguish direct hits from splash and minor fak
   const result=vm.runInContext("(()=>{const own={team:0},kart=(x,extra={})=>({x,z:0,y:0,hp:100,team:1,vx:0,vz:0,sh:0,star:0,...extra});const a=kart(0),b=kart(2.25),c=kart(1,{star:1}),d=kart(1,{team:0});karts=[a,b,c,d];const w=COMBAT.rocket;boom(0,0,w.radius,w.splash,own,0,a,w.direct,1);const first=[a.hp,b.hp,c.hp,d.hp];boom(0,0,w.radius,w.splash,own,0,a,w.direct,1);return [...first,a.hp]})()",ctx);
   assert.deepEqual(Array.from(result),[50,87.5,100,100,0]);
 });
+
+
+// Use production physics with a tiny controlled two-level arena so the edge
+// cases are reproducible independently of map art or AI steering.
+function setupLedge(){
+  run(`decks.length=0;masonry.length=0;obstacles.length=0;hazards.length=0;
+    deckRect(-100,100,-100,100,0);deckRect(0,10,-10,10,8);
+    globalThis.ledgeKart=(extra={})=>({x:-.1,z:0,y:11.6,a:PI/2,vx:23,vz:0,v:23,
+      air:true,vy:-1,steer:0,yaw:0,boost:0,frozen:0,skidT:100,i:0,...extra})`);
+}
+test('airborne karts cannot climb into the side of a slab even during a long frame',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    const k=ledgeKart({boost:1,vx:36});
+    moveKart(k,{gas:1,turn:0},.05);
+    return k.x<0&&k.y<11.6&&k.air&&!stuckAt(k.x,k.z,k.y)
+  })()`),true);
+});
+test('a real landing on top of the same slab is still possible',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    const k=ledgeKart({x:5,y:15,a:0,vx:0,v:0,vy:-30});
+    for(let i=0;i<4;i++)moveKart(k,{gas:0,turn:0},.05);
+    return k.y===12&&!k.air&&k.vy===0&&!stuckAt(k.x,k.z,k.y)
+  })()`),true);
+});
+test('a kart driving off a lip falls onto the lower deck instead of teleporting',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    const k=ledgeKart({x:9.9,y:12,air:false,vy:0});
+    moveKart(k,{gas:1,turn:0},.05);
+    if(!(k.x>10&&k.y>11.8&&k.y<12&&k.air))return false;
+    for(let i=0;i<30;i++)moveKart(k,{gas:1,turn:0},.05);
+    return k.y===0&&!k.air&&!stuckAt(k.x,k.z,k.y)
+  })()`),true);
+});
+test('upward motion hits the underside of a deck without crossing it',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    const k=ledgeKart({x:5,y:8.8,a:0,vx:0,v:0,vy:25});
+    for(let i=0;i<12;i++){
+      moveKart(k,{gas:0,turn:0},.05);
+      if(k.y+2.1>11.101||stuckAt(k.x,k.z,k.y))return false;
+    }
+    return k.y<8.8&&k.vy<0
+  })()`),true);
+});
+test('overlap recovery recognizes the interior of a slab, not just its underside',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    const k=ledgeKart({x:.1,y:11.6});
+    if(!stuckAt(k.x,k.z,k.y)||!unstick(k))return false;
+    return k.x<0&&k.y===11.6&&!stuckAt(k.x,k.z,k.y)
+  })()`),true);
+});
+test('high-speed knockback cannot tunnel through a narrow wall',()=>{
+  setupLedge();
+  assert.equal(run(`(()=>{
+    wallBox(-20,0,.2,20,0,8);
+    const k=ledgeKart({x:-24,y:0,air:true,vx:150,v:150,vy:0});
+    moveKart(k,{gas:0,turn:0},.05);
+    return k.x<-21.4&&!stuckAt(k.x,k.z,k.y)
+  })()`),true);
+});

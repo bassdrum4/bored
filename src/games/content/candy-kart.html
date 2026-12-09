@@ -471,16 +471,25 @@ function constrain(k,margin=2.4){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x
 // A kart can be nudged into stonework by a kart bump, a blast or a bad landing.
 // Put it on the nearest free patch of the same surface so it can never be caught
 // inside a wall or under a slab.
-function stuckAt(x,z,y){return wallAt(x,z,y,1.35,2.1)||ceilingAt(x,z,y,2.1)}
+// A deck is a slab, not just a ceiling plane. Feet already within the slab
+// must count as an overlap as well.
+function slabOverlap(x,z,y){return deckHeights(x,z).some(h=>y<h-.055&&y+2.1>h-.9+.025)}
+function stuckAt(x,z,y){return wallAt(x,z,y,1.35,2.1)||slabOverlap(x,z,y)}
+function kartSideBlocked(x,z,y,air){return wallAt(x,z,y,1.35,2.1)||(air?slabOverlap(x,z,y):ceilingAt(x,z,y,2.1))}
 function unstick(k){
  if(!stuckAt(k.x,k.z,k.y))return false;
  // Prefer a spot on the same surface, then any free air at this height: a kart
  // falling beside a wall is not on one yet but must still be let out.
  for(const sameSurface of [true,false])for(let r=.6;r<=8;r+=.6)for(let i=0;i<16;i++){
   const a=i*PI/8,x=k.x+Math.cos(a)*r,z=k.z+Math.sin(a)*r;
-  if(stuckAt(x,z,k.y))continue;
+  if(!inArena(x,z,2.4)||stuckAt(x,z,k.y))continue;
   if(sameSurface&&Math.abs(ground(x,z,k.y)-k.y)>=1.1)continue;
   k.x=x;k.z=z;k.vx=0;k.vz=0;k.v=0;if(k.g)k.g.position.set(x,k.y,z);return true;
+ }
+ // A deep overlap can have no nearby exit. Use only a previously verified
+ // grounded position rather than leaving the kart trapped inside geometry.
+ if(Number.isFinite(k.safeX+k.safeY+k.safeZ)&&inArena(k.safeX,k.safeZ,2.4)&&!inHazard(k.safeX,k.safeZ)&&!stuckAt(k.safeX,k.safeZ,k.safeY)&&Math.abs(ground(k.safeX,k.safeZ,k.safeY)-k.safeY)<.055){
+  k.x=k.safeX;k.z=k.safeZ;k.y=k.safeY;k.vx=k.vz=k.vy=k.v=0;k.air=false;if(k.g)k.g.position.set(k.x,k.y,k.z);return true;
  }
  return false
 }
@@ -798,8 +807,16 @@ function playerFire(k,dt){
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function moveKart(k,c,dt){
+ if(dt<=0)return;
+ if(!Number.isFinite(k.x+k.y+k.z+k.vx+k.vz+k.vy)){spawn(k);return}
+ // Bound the distance travelled per collision query, including boost and blast
+ // knockback. Long rendered frames must not skip through thin deck edges.
+ const n=Math.max(1,Math.ceil(dt/(1/120)),Math.ceil(Math.max(Math.hypot(k.vx,k.vz),Math.abs(k.vy),36)*dt/.32));
+ for(let i=0;i<n;i++)moveKartStep(k,c,dt/n);
+}
+function moveKartStep(k,c,dt){
  unstick(k);
- const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y;
+ const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y,oldAir=k.air,oldVy=k.vy;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
  const max=k.boost>0?36:k.star>0?23*1.45:k.spike>0?31:carrying(k)?17:23;
  // Speed-sensitive arcade handling. Steering rotates the chassis, not the velocity.
@@ -831,24 +848,26 @@ function moveKart(k,c,dt){
  if(Math.abs(k.z)>L){const sign=Math.sign(k.z);k.z=sign*L;if(k.vz*sign>0)k.vz*=-.25;k.vx*=.96}
  for(const o of obstacles){if(k.y>o.h+.3)continue;const dx=k.x-o.x,dz=k.z-o.z,d=Math.hypot(dx,dz),m=o.r+1.4;if(d<m){const nx=d?dx/d:1,nz=d?dz/d:0;k.x=o.x+nx*m;k.z=o.z+nz*m;const inward=k.vx*nx+k.vz*nz;if(inward<0){k.vx-=inward*1.35*nx;k.vz-=inward*1.35*nz}}}
  k.x=clamp(k.x,-L,L);k.z=clamp(k.z,-L,L);constrain(k);
- if(wallAt(k.x,k.z,oldY,1.35,2.1)||ceilingAt(k.x,k.z,oldY,2.1)){
-  if(!wallAt(prevX,k.z,oldY,1.35,2.1)&&!ceilingAt(prevX,k.z,oldY,2.1)){k.x=prevX;k.vx*=-.2}
-  else if(!wallAt(k.x,prevZ,oldY,1.35,2.1)&&!ceilingAt(k.x,prevZ,oldY,2.1)){k.z=prevZ;k.vz*=-.2}
+ if(kartSideBlocked(k.x,k.z,oldY,oldAir)){
+  if(!kartSideBlocked(prevX,k.z,oldY,oldAir)){k.x=prevX;k.vx*=-.2}
+  else if(!kartSideBlocked(k.x,prevZ,oldY,oldAir)){k.z=prevZ;k.vz*=-.2}
   else{k.x=prevX;k.z=prevZ;k.vx*=-.2;k.vz*=-.2}
  }
- const h=ground(k.x,k.z,k.y),rise=(h-oldGround)/dt;
+ const h=ground(k.x,k.z,k.y+(k.air?0:.2)),rise=(h-oldGround)/dt;
  if(!k.air&&oldY-h>1.1){k.air=true;k.vy=Math.max(0,k.vy)}
  // Follow ascending ramps, then carry vertical momentum off the crest.
  if(!k.air){if(k.vy>Math.max(0,rise)+1.5&&oldY>.15){k.air=true}else{k.y=h;k.vy=rise>10?0:clamp(rise,-10,10)}}
  if(k.air){k.vy-=27*dt;k.y+=k.vy*dt;
- if(k.vy>0){for(const f of deckHeights(k.x,k.z))if(oldY+2.1<=f-.9&&k.y+2.1>f-.9){k.y=f-3;k.vy=0;break}}
- const landing=ground(k.x,k.z,oldY);
+ if(k.vy>0){const ceiling=Math.min(...deckHeights(k.x,k.z).filter(f=>oldY+2.1<=f-.9+.001&&k.y+2.1>f-.9));if(Number.isFinite(ceiling)){k.y=ceiling-3.001;k.vy=0}}
+ // The grounded ramp step allowance is NOT a landing allowance. An airborne
+ // kart cannot land on a deck whose top it is already below.
+ const landing=ground(k.x,k.z,oldY-.75+.055);
  if(k.vy<=0&&k.y<=landing){k.y=landing;k.air=false;if(k.vy<-5){k.land=.3;if(k.i===me)shake=Math.max(shake,.18)}k.vy=0}}
  // The horizontal test above runs at the old height. A landing, a ramp mouth or a
  // blast can still leave the body inside stonework, so step back to the last free
  // spot; if that is blocked too, move out sideways.
  if(stuckAt(k.x,k.z,k.y)){
-  if(!stuckAt(prevX,prevZ,k.y)){k.x=prevX;k.z=prevZ;k.vx*=-.2;k.vz*=-.2}else unstick(k)
+  if(!stuckAt(prevX,prevZ,oldY)){k.x=prevX;k.z=prevZ;k.y=oldY;k.air=oldAir;k.vy=oldVy>0?0:oldVy;k.vx*=-.2;k.vz*=-.2}else unstick(k)
  }
  if(!Number.isFinite(k.x+k.y+k.z)){spawn(k);return}
  k.v=k.vx*fx+k.vz*fz;k.travel=Math.atan2(k.vx,k.vz);k.land=Math.max(0,(k.land||0)-dt);
