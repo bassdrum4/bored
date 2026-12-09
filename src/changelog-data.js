@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1500,
+  "count": 1501,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9773a5ec","date":"2026-12-09","author":"Claude","subject":"Poké Idle: Mega Stones and G-Max tabs in the Pokédex"},
   {"sha":"9046258d","date":"2026-12-09","author":"Codebuff","subject":"Keep the chase camera on the kart side of nearby walls"},
   {"sha":"b94d9966","date":"2026-12-09","author":"Codebuff","subject":"Polish Kart Clash so the camera, karts and menus read cleanly"},
   {"sha":"effc3306","date":"2026-12-08","author":"Daniel Lowe","subject":"Keep the chat pause hook in the Trackbound document"},
