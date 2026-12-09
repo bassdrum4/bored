@@ -37,11 +37,15 @@ test('campaign, combat, upgrades, spells, pause, and saving',async t=>{
   return{finished:state.finished,life:state.life,wave:state.wave,kills:state.kills,elapsed};
  });
  console.log('Natural campaign battle:',natural);assert.equal(natural.finished,true);assert.ok(natural.life>0,'opening battle should be winnable');assert.equal(natural.wave,9);assert.deepEqual(errors,[]);
- // Use the actual hub storage switcher in another tab while the game is open.
- const controller=await browser.newPage();await controller.goto(site.origin+'/games/content/bo-kingdom.html');
- const switchTo=scope=>controller.evaluate(async scope=>(await import('/hub/player-storage.js')).activatePlayerStorage(scope),scope);
+ // Switch from a separate same-origin document so the open game receives
+ // real storage events without leaving a rendering-heavy page in the background.
+ await page.evaluate(()=>{const f=document.createElement('iframe');f.id='scope-fixture';f.hidden=true;document.body.append(f)});
+ const switchTo=scope=>page.evaluate((scope,url)=>{
+  const context=document.querySelector('#scope-fixture').contentWindow;
+  return context.Function('scope','url','return import(url).then(m=>m.activatePlayerStorage(scope))')(scope,url);
+ },scope,site.origin+'/hub/player-storage.js');
  await switchTo('user:alice');
- await page.waitForFunction(()=>owner==='user:alice'&&document.querySelector('[data-level="1"]'));
+ await page.waitForFunction(()=>owner==='user:alice'&&document.querySelector('[data-level="1"]'),{polling:30});
  await page.evaluate(()=>{
   save.stars[0]=3;save.upgrades.bow=1;store();
   const oldScope=localStorage.getItem(scopeKey),kept=localStorage.getItem(key);
@@ -50,17 +54,17 @@ test('campaign, combat, upgrades, spells, pause, and saving',async t=>{
   localStorage.setItem(scopeKey,oldScope);
  });
  await switchTo('user:bob');
- await page.waitForFunction(()=>owner==='user:bob'&&document.querySelector('[data-level="1"]').disabled);
+ await page.waitForFunction(()=>owner==='user:bob'&&document.querySelector('[data-level="1"]').disabled,{polling:30});
  assert.deepEqual(await page.evaluate(()=>save.upgrades),{});
  await page.click('[data-level="0"]');
  await page.evaluate(()=>{state.life=5;finish(true)});
  await switchTo('guest');
- await page.waitForFunction(()=>owner==='guest'&&document.querySelector('[data-level="1"]').disabled);
+ await page.waitForFunction(()=>owner==='guest'&&document.querySelector('[data-level="1"]').disabled,{polling:30});
  await switchTo('user:alice');
- await page.waitForFunction(()=>owner==='user:alice'&&!document.querySelector('[data-level="1"]').disabled);
+ await page.waitForFunction(()=>owner==='user:alice'&&!document.querySelector('[data-level="1"]').disabled,{polling:30});
  assert.deepEqual(await page.evaluate(()=>[save.stars[0],save.upgrades.bow]),[3,1]);
  await switchTo('user:bob');
- await page.waitForFunction(()=>owner==='user:bob'&&!document.querySelector('[data-level="1"]').disabled);
+ await page.waitForFunction(()=>owner==='user:bob'&&!document.querySelector('[data-level="1"]').disabled,{polling:30});
  assert.deepEqual(await page.evaluate(()=>[save.stars[0],save.upgrades.bow??null]),[1,null]);
  assert.deepEqual(errors,[]);
 
