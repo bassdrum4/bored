@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1519,
+  "count": 1520,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"fc663067","date":"2026-12-09","author":"bassdrum4","subject":"chore: push the patch with the owner token"},
   {"sha":"5569864b","date":"2026-12-09","author":"bassdrum4","subject":"chore: make the patch job retry around a busy main"},
   {"sha":"79f91ed8","date":"2026-12-09","author":"bassdrum4","subject":"chore: run the patch job after checkout"},
   {"sha":"46bb7e80","date":"2026-12-09","author":"bassdrum4","subject":"chore: one-shot patch job for the match chat hotkey fix"},
