@@ -476,6 +476,15 @@ function constrain(k,margin=2.4){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x
 function slabOverlap(x,z,y){return deckHeights(x,z).some(h=>y<h-.055&&y+2.1>h-.9+.025)}
 function stuckAt(x,z,y){return wallAt(x,z,y,1.35,2.1)||slabOverlap(x,z,y)}
 function kartSideBlocked(x,z,y,air){return wallAt(x,z,y,1.35,2.1)||(air?slabOverlap(x,z,y):ceilingAt(x,z,y,2.1))}
+function insideSolid(x,z,y){return wallAt(x,z,y,0,0)||slabOverlap(x,z,y)}
+// Slide a kart just clear of a wall it is passing, at the same height and with the
+// fall intact. The ray keeps the move on this side of the stonework.
+function nudgeClear(k){
+ for(let r=.6;r<=2.4;r+=.3)for(let i=0;i<16;i++){
+  const a=i*PI/8,x=k.x+Math.cos(a)*r,z=k.z+Math.sin(a)*r;
+  if(!inArena(x,z,2.4)||stuckAt(x,z,k.y)||blockedRay(k.x,k.y+.9,k.z,x,k.y+.9,z))continue;
+  k.x=x;k.z=z;k.vx*=.4;k.vz*=.4;return true}
+ return false}
 function unstick(k){
  if(!stuckAt(k.x,k.z,k.y))return false;
  // Prefer a spot on the same surface, then any free air at this height: a kart
@@ -671,10 +680,24 @@ function spawn(k){let best,bd=-1;
  [k.x,k.z]=best||[crates[0].x,crates[0].z];Object.assign(k,{a:Math.atan2(-k.x,-k.z),travel:Math.atan2(-k.x,-k.z),v:0,vx:0,vz:0,y:best?.[2]??ground(k.x,k.z),vy:0,air:false,steer:0,yaw:0,skidT:0,flashT:0,charge:0,gunAim:0,land:0,slowT:0,lastX:k.x,lastZ:k.z,retries:0,dodgeSide:0,avoidT:0,target:null,hp:100,w:null,ammo:0,cool:0,dead:0,sh:2,boost:0,think:0,rev:0,gun:0,gunClock:0,fireHeld:0,bursting:false,burstCharge:0,nuke:0,spike:0,star:0,ice:k.ice,frozen:0});k.ice.visible=false;k.g.visible=true;k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y;k.route=[];k.pathTarget=null;k.routeT=0;k.probeT=0;k.probeTarget=null;k.directRoute=false;k.g.position.set(k.x,k.y,k.z);k.g.rotation.set(0,k.a,0);k.mount.rotation.y=0;k.flash.visible=false;for(const m of Object.values(k.mounts))m.visible=false}
 // Lava and open gaps cost a kart its place, not its score: it reappears at the
 // last patch of solid ground it crossed, so the fall reads without changing rules.
-function fell(k,hz){const sx=k.safeX??0,sz=k.safeZ??0;
- burst(k.x,k.y+.6,k.z,hz.type==='lava'?0xff7a2a:0x9fd4ff,26,13);beep(150,.3,'sawtooth',.08);
- Object.assign(k,{x:sx,z:sz,vx:0,vz:0,v:0,y:ground(sx,sz,k.safeY??0),vy:0,air:false,sh:1.6,w:null,ammo:0,gun:0,fireHeld:0,bursting:false,burstCharge:0});
- k.g.position.set(sx,k.y,sz);if(stuckAt(k.x,k.z,k.y))unstick(k);if(k.i===me){say(hz.type==='lava'?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}}
+function fell(k,hz){const lava=!!hz&&hz.type==='lava',sx=k.safeX,sz=k.safeZ,sy=k.safeY;
+ burst(k.x,k.y+.6,k.z,lava?0xff7a2a:0x9fd4ff,26,13);beep(150,.3,'sawtooth',.08);
+ // The remembered patch must still be solid ground. If it is not (or was never
+ // stamped), take a spawn point: a respawn must never drop the kart back in a
+ // gap, under a slab or inside stonework.
+ const safe=Number.isFinite(sx+sz+sy)&&inArena(sx,sz,2.4)&&!inHazard(sx,sz)&&Math.abs(ground(sx,sz,sy)-sy)<.06&&!stuckAt(sx,sz,sy);
+ if(!safe){spawn(k);if(k.i===me){say(lava?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}return}
+ Object.assign(k,{x:sx,z:sz,vx:0,vz:0,v:0,y:sy,vy:0,air:false,sh:1.6,w:null,ammo:0,gun:0,fireHeld:0,bursting:false,burstCharge:0});
+ k.g.position.set(sx,sy,sz);if(stuckAt(k.x,k.z,k.y)&&!unstick(k))spawn(k);if(k.i===me){say(lava?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}}
+// Leaving the decks must always end in a respawn. Dropping below every floor is a
+// lost kart; so is one that stops descending while airborne, because a wall top or
+// two colliders can catch it where no deck will. Both return to solid ground.
+const VOID_Y=CITADEL.dungeon-8;
+function fallOut(k,dt){
+ if(k.y<VOID_Y)return true;
+ if(!k.air){k.fallT=0;k.fallY=k.y;return false}
+ if(!(k.fallY>=k.y-.5)){k.fallY=k.y;k.fallT=0;return false}
+ return (k.fallT=(k.fallT||0)+dt)>1.1}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
 function reset(){skids.count=0;skidIndex=0;particles.length=0;sparkMesh.count=0;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration;resetMode()}
 function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play'||sameTeam(k,by))return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));hpDraw(k);if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1);damageFrom(by)}else if(by&&by.i===me)hitMark();
@@ -867,7 +890,11 @@ function moveKartStep(k,c,dt){
  // blast can still leave the body inside stonework, so step back to the last free
  // spot; if that is blocked too, move out sideways.
  if(stuckAt(k.x,k.z,k.y)){
-  if(!stuckAt(prevX,prevZ,oldY)){k.x=prevX;k.z=prevZ;k.y=oldY;k.air=oldAir;k.vy=oldVy>0?0:oldVy;k.vx*=-.2;k.vz*=-.2}else unstick(k)
+  // The clearance pad also reads a kart passing a wall as stuck. While falling,
+  // move it sideways only: reverting the height too held it on the wall top, and
+  // reversing the velocity every step left it unable to move at all.
+  if(!insideSolid(k.x,k.z,k.y)&&nudgeClear(k)){/* kept the fall */}
+  else if(!stuckAt(prevX,prevZ,oldY)){k.x=prevX;k.z=prevZ;k.y=oldY;k.air=oldAir;k.vy=oldVy>0?0:oldVy;k.vx*=-.2;k.vz*=-.2}else unstick(k)
  }
  if(!Number.isFinite(k.x+k.y+k.z)){spawn(k);return}
  k.v=k.vx*fx+k.vz*fz;k.travel=Math.atan2(k.vx,k.vz);k.land=Math.max(0,(k.land||0)-dt);
@@ -907,6 +934,7 @@ function step(dt){time-=dt;
   moveKart(k,c,dt);
   const hz=inHazard(k.x,k.z);
   if(hz&&!k.air&&k.y<.9){fell(k,hz);continue}
+  if(fallOut(k,dt)){fell(k,null);continue}
   for(const q of crates)if(q.t<=0&&!k.w&&!k.gun&&!k.spike&&!k.star&&!carrying(k)&&k.frozen<=0&&Math.abs(k.y-q.y)<1.8&&Math.hypot(k.x-q.x,k.z-q.z)<2.4){q.t=5;const n=weaponPool(settings.preset);k.w=n[R()*n.length|0];k.ammo=WEAP[k.w][1];for(const [name,m] of Object.entries(k.mounts))m.visible=name===k.w;burst(q.x,q.y+1.5,q.z,0xff9d2e,16);if(k.i===me){say(WEAP[k.w][0],1);beep(1200,.2,'triangle',.09)}}
 
   k.g.position.set(k.x,k.y,k.z);k.g.rotation.y=k.a;k.b.rotation.z+=(k.steer*k.v*.009-k.b.rotation.z)*Math.min(1,dt*9);k.b.rotation.x+=((k.air?-clamp(k.vy*.035,-.3,.3):-(ground(k.x+Math.sin(k.a),k.z+Math.cos(k.a),k.y)-ground(k.x-Math.sin(k.a),k.z-Math.cos(k.a),k.y))*.35)+(k.land||0)*.4-k.b.rotation.x)*Math.min(1,dt*9);
