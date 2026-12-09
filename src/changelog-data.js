@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1490,
+  "count": 1491,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7d62fca8","date":"2026-12-08","author":"bassdrum4","subject":"Add Downtown Mayhem and fix Citadel surface flicker"},
   {"sha":"05e181fb","date":"2026-12-08","author":"bassdrum4","subject":"Fix Kart Smash lobber range, impact and grenade traps"},
   {"sha":"7e94037f","date":"2026-12-08","author":"bassdrum4","subject":"Expand Citadel height and support ten kart opponents"},
   {"sha":"befda40c","date":"2026-12-08","author":"bassdrum4","subject":"Show the Citadel layout clearly in the game card"},
