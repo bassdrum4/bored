@@ -1,0 +1,118 @@
+diff --git a/src/hub/chat.js b/src/hub/chat.js
+index 5541b3bf..bcbff573 100644
+--- a/src/hub/chat.js
++++ b/src/hub/chat.js
+@@ -2,6 +2,7 @@ import './dialogs.js';
+ import {showMentionToast} from './record-toast.js';
+ import {chatUnread,chatReadThrough} from './chat-unread.js';
+ import {isChatShortcut} from './chat-shortcut.js';
++import {matchChatArmed} from './match-chat.js';
+ import {addMedal} from './invites.js';
+ import {PRESENCE_ORIGIN} from './presence-endpoint.js';
+ import {freshSession,hasIdentity,getSession} from './backend.js';
+@@ -341,7 +342,7 @@ function mount(){
+   button.hidden=false;button.addEventListener('click',toggleChat);close.addEventListener('click',()=>setOpen(false));
+   gameButton?.addEventListener('click',()=>{const menu=$('player-actions');if(menu&&!menu.hidden)menuToggle?.click();toggleChat();});
+   window.addEventListener('bored:chat-toggle',toggleChat);
+-  window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
++  window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||matchChatArmed()||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
+   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}});
+   // A message that cannot go out yet — a full server, a dropped connection — stays in the box
+   // and retries instead of disappearing. Editing the text takes the decision back.
+diff --git a/src/hub/match-chat.js b/src/hub/match-chat.js
+index 097d0987..017c8f1d 100644
+--- a/src/hub/match-chat.js
++++ b/src/hub/match-chat.js
+@@ -1,4 +1,5 @@
+ import { readStored, writeStored } from './store.js';
++import { isChatShortcut } from './chat-shortcut.js';
+ import { FIREBASE_CONFIG, FIREBASE_SDK } from './presence-firebase-config.js';
+ import { ANON_TOKEN, freshSession, getSession } from './backend.js';
+ const URL='https://djdpttltfmwkofdrvkem.supabase.co/functions/v1/firebase-match-chat-token';
+@@ -124,14 +125,22 @@ function hidePanel(c){
+   if(!c.panel)return;
+   c.panel.panel.remove();c.panel=null;
+   paintButton(c);
+-  const b=button();
+-  if(b&&!b.hidden)b.focus();
++  // Closing hands the keyboard back to the game. Leaving focus on the control
++  // made Space and Enter press it again, and the movement keys stopped moving.
++  const game=document.getElementById('player'),frame=document.getElementById('frame');
++  if(game?.hidden===false&&frame)frame.focus();
++  else{const b=button();if(b&&!b.hidden)b.focus();}
+ }
+ function showPanel(c,{focus=true}={}){
+   if(c.panel){if(focus)c.panel.input.focus();return;}
+   c.autoOpen=false;
+   const panel=element('aside');panel.id='match-chat';panel.setAttribute('aria-label','Match chat');
+   panel.dataset.spot=SPOTS[c.game]||'top-right';
++  // Escape closes this panel only; the game keeps its own Escape handling.
++  panel.onkeydown=event=>{
++    if(event.key!=='Escape'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
++    event.preventDefault();event.stopPropagation();hidePanel(c);
++  };
+   const top=element('header');top.append(element('strong','Match chat'));
+   const close=element('button','Close');close.type='button';close.onclick=()=>hidePanel(c);top.append(close);
+   const list=element('div','','match-chat-list');list.setAttribute('role','log');list.setAttribute('aria-live','polite');
+@@ -178,6 +187,9 @@ export function toggleMatchChat(){
+   const c=session;if(!c)return;
+   if(c.panel)hidePanel(c);else showPanel(c);
+ }
++// Bored Together answers Ctrl+B itself, so the hub chat leaves the shortcut alone.
++export function matchChatArmed(){return Boolean(session);}
++export function matchChatOpen(){return Boolean(session?.panel);}
+ export function closeMatchChat(){
+   const c=session;session=null;
+   if(c){c.abort.abort();clearTimeout(c.timer);c.off?.();if(c.panel)c.panel.panel.remove();
+@@ -188,3 +200,10 @@ export function closeMatchChat(){
+ }
+ 
+ globalThis.window?.addEventListener('bored:identity',()=>{if(session&&!valid(session))closeMatchChat();});
++// Ctrl+B (Cmd+B on macOS) opens or closes the match chat. Every other key keeps
++// its normal job in the game, and no other key opens the panel.
++globalThis.window?.addEventListener('keydown',event=>{
++  if(!session||!isChatShortcut(event)||event.target?.closest?.('dialog[open]'))return;
++  event.preventDefault();event.stopImmediatePropagation();
++  if(!event.repeat)toggleMatchChat();
++},true);
+diff --git a/src/main.js b/src/main.js
+index 3f583075..b6956c33 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -47,7 +47,7 @@ import { claimStoredBadgeFeats } from './hub/badge-claims.js';
+ import { initInvites, leadToInviteCode, loadMedals, medalFor, medalLookup, medalStyleLookup, collectibleLookup, recordPlayDay, renderInvites, syncInvite } from './hub/invites.js';
+ import { createTogetherUI } from './hub/together-ui.js';
+ import { createTogetherPlayer, TOGETHER_ADAPTERS } from './hub/together-player.js';
+-import { armMatchChat, toggleMatchChat, closeMatchChat, updateMatchChat } from './hub/match-chat.js';
++import { armMatchChat, toggleMatchChat, closeMatchChat, updateMatchChat, matchChatArmed, matchChatOpen } from './hub/match-chat.js';
+ import { createLivePlayer } from './hub/together-live.js';
+ import { createLobbyBridge } from './hub/together-lobby.js';
+ import { createFeedbackUI } from './hub/feedback-ui.js';
+@@ -279,7 +279,8 @@ gameFrame.addEventListener('load', () => {
+     try { gameFrame.contentWindow.addEventListener('keydown', event => {
+       if (!isChatShortcut(event)) return;
+       event.preventDefault(); event.stopImmediatePropagation();
+-      if (!event.repeat) window.dispatchEvent(new Event('bored:chat-toggle'));
++      if (event.repeat) return;
++      if (matchChatArmed()) toggleMatchChat(); else window.dispatchEvent(new Event('bored:chat-toggle'));
+     }, true); } catch {} // Cross-origin embeds retain the game-menu action.
+   }
+   if (activeSlug && !SANDBOXED_GAMES.includes(activeSlug)) analytics.ready(!!EXTERNS[activeSlug]);
+@@ -1293,7 +1294,8 @@ addEventListener('message', event => {
+   if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:traveling-badge' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) { document.dispatchEvent(new Event('bored:traveling-badge')); return; }
+   if (activeSlug && !EXTERNS[activeSlug] && event.source === gameFrame.contentWindow && event.data?.type === 'bored:chat-toggle' && (event.origin === location.origin || (event.origin === 'null' && SANDBOXED_GAMES.includes(activeSlug)))) {
+     closeMenu();
+-    window.dispatchEvent(new Event('bored:chat-toggle'));
++    // A Bored Together match keeps its own chat; the hub room is for the arcade.
++    if (matchChatArmed()) toggleMatchChat(); else window.dispatchEvent(new Event('bored:chat-toggle'));
+     return;
+   }
+   if (!activeSlug || EXTERNS[activeSlug] || event.source !== gameFrame.contentWindow) return;
+@@ -1402,6 +1404,7 @@ addEventListener('keydown', event => {
+     (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
+   if (event.key === 'Escape') {
+     if (!menuPanel.hidden) { event.preventDefault(); closeMenu({ returnFocus: true }); }
++    else if (matchChatOpen()) { event.preventDefault(); toggleMatchChat(); }
+     else if (fullscreenElement()) { event.preventDefault(); leaveFullscreen(); }
+     // Leaving a game and leaving a page both end at the hub's home. A duel asks
+     // to send the run first, and that prompt must stay on its own view.

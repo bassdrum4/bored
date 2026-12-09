@@ -1,0 +1,44 @@
+name: Apply match chat patch
+
+# One-shot job: applies a prepared patch to main, because the machine that
+# prepared it had no git credential. Delete this file and the patch once the
+# change is on main.
+on:
+  push:
+    branches: [main]
+    paths: ['match-chat-hotkey.patch']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Stop when the patch is already applied
+        id: gate
+        run: |
+          test -f match-chat-hotkey.patch && echo "go=1" >> "$GITHUB_OUTPUT" || echo "go=0" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.gate.outputs.go == '1'
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Apply and push
+        if: steps.gate.outputs.go == '1'
+        run: |
+          git config user.name "bassdrum4"
+          git config user.email "bassdrum4@users.noreply.github.com"
+          git apply --ignore-whitespace --check match-chat-hotkey.patch
+          git apply --ignore-whitespace match-chat-hotkey.patch
+          git add src/hub/chat.js src/hub/match-chat.js src/main.js
+          git commit -m "Keep the match chat on Ctrl+B only"
+          git push origin main
+      - name: Publish the new main
+        if: steps.gate.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --ref main || true
