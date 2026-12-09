@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1529,
+  "count": 1532,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ad15d686","date":"2026-12-09","author":"Daniel Lowe","subject":"Import PARK_POINTS in the Trackbound race module"},
+  {"sha":"5b466542","date":"2026-12-09","author":"Daniel Lowe","subject":"Import setPaused in the Trackbound boot module"},
+  {"sha":"a3e34788","date":"2026-12-09","author":"Daniel Lowe","subject":"Export PARK_POINTS from the campaign module"},
   {"sha":"b9c9462b","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix the daily restart crash in Trackbound"},
   {"sha":"7e527c36","date":"2026-12-09","author":"bassdrum4","subject":"Add Lumen Swarm with ranked solo runs"},
   {"sha":"c98659c5","date":"2026-12-09","author":"Daniel Lowe","subject":"Close auto-opened match chat before leaving the game","pr":537},
