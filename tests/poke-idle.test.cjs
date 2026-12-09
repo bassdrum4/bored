@@ -2114,3 +2114,45 @@ test('Where do I get this: sources come from the game\'s pools, route links go f
   assert.doesNotMatch(r.storyQuest, /Hall of Origin \(/, 'Story lists chapters, not Classic quests');
   assert.deepEqual(errors, []);
 });
+
+test('Suggest a team: rows get the button, the pick beats the fight idling as estimated, nothing changes until Use, and Story keeps the League rules', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(async () => {
+    const sleep = ms => new Promise(f => setTimeout(f, ms));
+    S = fresh(); S.money = 5e6;
+    for (const n of [6, 9, 3, 25, 52, 7, 1, 54, 60, 69, 43, 16, 19, 74, 95, 130, 4]) S.box[n] = { xp: 3e4, shiny: false };
+    S.party = [6, 25, 16, 19, 52, 74]; S.kills['0-0'] = 10; S.kills['0-1'] = 10; S.badges['0-0'] = 1;
+    save(); show('game'); openTab('battle'); viewR = 0; renderLocs();
+    const rows = [...document.querySelectorAll('[data-sug-loc]')].map(b => JSON.parse(b.dataset.sugLoc).kind);
+    const before = S.party.slice();
+    document.querySelector('[data-sug-loc*="gym"]').click();
+    const open = !$('#suggest').hidden, text = $('#suggest').textContent, s = suggestFor.s;
+    // Close: the party is as it was.
+    $('#suggest [data-sug="close"]').click(); const closed = $('#suggest').hidden, kept = S.party.join() === before.join();
+    // Use: the party becomes the six, and the gym falls idling, using about the share of the clock shown.
+    document.querySelector('[data-sug-loc*="gym"]').click(); $('#suggest [data-sug="use"]').click();
+    const used = S.party.slice();
+    startLoc({ kind: 'gym', r: 0, k: 1 }); let spent = 0, total = B.total, guard = 0;
+    while (B && B.kind === 'gym' && guard++ < 3000) { const t0 = B.time; lastTick = performance.now() - 250; tick(); if (B && B.time < t0) spent += t0 - B.time; await sleep(2); }
+    const won = !!S.badges['0-1'];
+    // Story: a maxed Box, and the pick keeps to the League rules.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(0); enter('battle'); while (sceneNow) endScene();
+    S.kills['0-0'] = KILLS_FOR_GYM; viewR = 0; renderAll();
+    const t0 = performance.now(); document.querySelector('[data-sug-loc*="gym"]').click(); const ms = performance.now() - t0;
+    const st = suggestFor.s, legal = !leagueBreaksList(st.team.map(c => c.m)), storyText = $('#suggest').textContent;
+    overlay('#suggest', false);
+    return { rows, open, text, est: s.use, closed, kept, used, team: s.team.map(c => c.n), spent, total, won, legal, league: st.league, size: st.team.length, ms, storyText,
+      wiki: wikiSections().some(x => x.id === 'suggest'), mail: MAIL[0].id };
+  });
+  assert.deepEqual(r.rows, ['daily', 'gym'], 'open boss rows only: not routes, not locked gyms');
+  assert.ok(r.open && r.closed && r.kept, 'the dialog opens and Close changes nothing');
+  assert.match(r.text, /this team uses about \d+% of the clock/);
+  assert.deepEqual(r.used, r.team, 'Use this team sets the party');
+  assert.ok(r.won, 'the suggested team wins idling');
+  assert.ok(Math.abs(r.spent / r.total - r.est) < 0.15, `estimate ${r.est} vs ${r.spent / r.total}`);
+  assert.ok(r.league && r.legal && r.size === 6, 'Story gyms keep to the League rules');
+  assert.match(r.storyText, /within the League rules/);
+  assert.ok(r.ms < 1500, `a full Box suggests quickly (${r.ms}ms)`);
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-suggest');
+  assert.deepEqual(errors, []);
+});
