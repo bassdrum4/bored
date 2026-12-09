@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1520,
+  "count": 1521,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"2ceaf680","date":"2026-12-09","author":"bassdrum4","subject":"chore: patch job writes a branch and a log"},
   {"sha":"fc663067","date":"2026-12-09","author":"bassdrum4","subject":"chore: push the patch with the owner token"},
   {"sha":"5569864b","date":"2026-12-09","author":"bassdrum4","subject":"chore: make the patch job retry around a busy main"},
   {"sha":"79f91ed8","date":"2026-12-09","author":"bassdrum4","subject":"chore: run the patch job after checkout"},
