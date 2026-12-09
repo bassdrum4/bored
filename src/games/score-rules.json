@@ -112,6 +112,11 @@
     "better": "high",
     "max_value": 999
   },
+  "lumen-swarm": {
+    "label": "Points in a finished solo run",
+    "better": "high",
+    "max_value": 10000000
+  },
   "magma-storm": {
     "label": "Biggest profit from one won game",
     "better": "high",
