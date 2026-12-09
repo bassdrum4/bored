@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1518,
+  "count": 1519,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5569864b","date":"2026-12-09","author":"bassdrum4","subject":"chore: make the patch job retry around a busy main"},
   {"sha":"79f91ed8","date":"2026-12-09","author":"bassdrum4","subject":"chore: run the patch job after checkout"},
   {"sha":"46bb7e80","date":"2026-12-09","author":"bassdrum4","subject":"chore: one-shot patch job for the match chat hotkey fix"},
   {"sha":"807e3cad","date":"2026-12-09","author":"bassdrum4","subject":"Remove Pinboard Agency leaderboard"},
