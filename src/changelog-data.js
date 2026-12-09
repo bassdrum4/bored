@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1484,
+  "count": 1485,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"84e9db1c","date":"2026-12-08","author":"bassdrum4","subject":"Make Ink Claim arena recover from dropped connections and state drift"},
   {"sha":"ef8dd4f5","date":"2026-12-08","author":"Daniel Lowe","subject":"Show Traveling Badge receipt on arcade open"},
   {"sha":"bc470206","date":"2026-12-08","author":"bassdrum4","subject":"Recalibrate Trackmania author and daily pace from player runs"},
   {"sha":"668fb412","date":"2026-12-08","author":"bassdrum4","subject":"Accept faster Photo Puzzle solves and harden Ink Claim steering"},
