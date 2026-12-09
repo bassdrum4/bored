@@ -175,9 +175,11 @@ function deckRect(x0,x1,z0,z1,y0,y1=y0,axis='z',color=edge,texture=brickTexture)
  // z-fight along their shared sides; a small depth bias lets a deck beat a wall top it rests on.
  mesh(geo,mat(color,{side:T.FrontSide,map:texture,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),0,0,0,terrain);
 }
-function wallBox(x,z,w,d,lo,hi,color=stone,texture=brickTexture){
- lo=elevation(lo);hi=elevation(hi);
- masonry.push({x,z,w,d,lo,hi});const geo=box(w,hi-lo,d),uv=geo.attributes.uv;for(let face=0;face<6;face++){const sw=face<2?d:w,sh=face===2||face===3?d:hi-lo;for(let i=face*4;i<face*4+4;i++)uv.setXY(i,uv.getX(i)*sw/8,uv.getY(i)*sh/4)}mesh(geo,mat(color,{map:texture}),x,(hi+lo)/2,z,arenaProps);
+// blockHi is an optional taller collision top. The wall keeps its drawn height,
+// but a kart cannot fly over it and leave the arena.
+function wallBox(x,z,w,d,lo,hi,color=stone,texture=brickTexture,blockHi=hi){
+ lo=elevation(lo);hi=elevation(hi);blockHi=elevation(blockHi);
+ masonry.push({x,z,w,d,lo,hi:blockHi});const geo=box(w,hi-lo,d),uv=geo.attributes.uv;for(let face=0;face<6;face++){const sw=face<2?d:w,sh=face===2||face===3?d:hi-lo;for(let i=face*4;i<face*4+4;i++)uv.setXY(i,uv.getX(i)*sw/8,uv.getY(i)*sh/4)}mesh(geo,mat(color,{map:texture}),x,(hi+lo)/2,z,arenaProps);
 }
 function wallAt(x,z,y,pad=0,head=0){return masonry.some(w=>y+head>w.lo+.025&&y<w.hi-.05&&Math.abs(x-w.x)<w.w/2+pad&&Math.abs(z-w.z)<w.d/2+pad)}
 function deckHeights(x,z){const out=[];for(const d of decks){if(x<d.x0||x>d.x1||z<d.z0||z>d.z1)continue;const h=d.height(x,z);if(h!==null)out.push(h)}return out}
@@ -214,7 +216,9 @@ function buildCitadel(){
  }
  for(const x of [-54,54])for(const sign of [-1,1]){
   const lo=sign<0?-86:44,hi=sign<0?-44:86;
-  deckRect(x-11,x+11,lo,hi,sign<0?0:-8,sign<0?-8:0,'z',0x817c6c);
+  // The slab runs a little way under its side walls, so the 1.35 clearance
+  // beside a wall always lands on ramp surface, never on the bare edge.
+  deckRect(x-12.2,x+12.2,lo,hi,sign<0?0:-8,sign<0?-8:0,'z',0x817c6c);
   route([[x,sign*94,0],[x,sign*86,0],[x,sign*65,-4],[x,sign*44,-8],[x,sign*34,-8]]);
   for(const side of [-1,1])wallBox(x+side*12.035,(lo+hi)/2,2,hi-lo,-8,-.62,darkStone);
  }
@@ -230,8 +234,8 @@ function buildCitadel(){
   deckRect(x<0?-78:44,x<0?-44:78,z-9,z+9,x<0?8:0,x<0?0:8,'x',0xa59b85);
   route([[x*34,z,0],[x*44,z,0],[x*61,z,4],[x*78,z,8],[x*87,z,8]]);
  }
- for(const x of [-100,100])wallBox(x,0,4,204,-8,10.4,stone);
- for(const z of [-100,100])wallBox(0,z,196,4,-8,10.4,stone);
+ for(const x of [-100,100])wallBox(x,0,4,204,-8,10.4,stone,brickTexture,26);
+ for(const z of [-100,100])wallBox(0,z,196,4,-8,10.4,stone,brickTexture,26);
  const crenels=[];for(let i=-96;i<=96;i+=8){for(const x of [-100,100])crenels.push({x,y:elevation(10.4)+1.1,z:i});for(const z of [-100,100])crenels.push({x:i,y:elevation(10.4)+1.1,z})}
  batch(box(4,2.2,4),mat(edge),crenels,arenaProps);
  for(const z of [-62,-30,30,62])for(const x of [-8,8])wallBox(x,z,2,2,0,7.1,stone);
@@ -304,8 +308,8 @@ function buildDowntown(){
  const lamps=[];for(const z of [-76,-45,-15,15,45,76])for(const x of [-20,20])lamps.push({x,y:-5,z});
  batch(box(3,.22,1),mat(0xffdf9e,{emissive:0xeaa641,emissiveIntensity:1}),lamps,arenaProps);
  // Perimeter has a low street-level barrier and a taller subterranean wall.
- for(const x of [-100,100])wallBox(x,0,4,204,-8,1.6,0x7b838a,null);
- for(const z of [-100,100])wallBox(0,z,196,4,-8,1.6,0x7b838a,null);
+ for(const x of [-100,100])wallBox(x,0,4,204,-8,1.6,0x7b838a,null,26);
+ for(const z of [-100,100])wallBox(0,z,196,4,-8,1.6,0x7b838a,null,26);
  // Three-storey parking garage, with separate one-way-looking but
  // bidirectional lanes. West side climbs to level 2, east side to the roof.
  const roof=(x0,x1,z0,z1,y=18)=>deckRect(x0,x1,z0,z1,y,y,'z',concrete,null);
@@ -463,7 +467,23 @@ const crates=Array.from({length:24},()=>({x:0,z:0,y:0,t:0,m:mesh(box(1.8,1.8,1.8
 function ground(x,z,y=0){let h=CITADEL.dungeon;for(const f of deckHeights(x,z))if(f<=y+.75&&f>h)h=f;return h}
 function inHazard(x,z,pad=0){for(const h of hazards)if(Math.hypot(x-h.x,z-h.z)<h.r+pad)return h;return null}
 function inArena(x,z,margin=0){return Math.max(Math.abs(x),Math.abs(z))<=A-margin}
-function constrain(k,margin=1.6){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x));k.z=Math.max(-L,Math.min(L,k.z))}
+function constrain(k,margin=2.4){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x));k.z=Math.max(-L,Math.min(L,k.z))}
+// A kart can be nudged into stonework by a kart bump, a blast or a bad landing.
+// Put it on the nearest free patch of the same surface so it can never be caught
+// inside a wall or under a slab.
+function stuckAt(x,z,y){return wallAt(x,z,y,1.35,2.1)||ceilingAt(x,z,y,2.1)}
+function unstick(k){
+ if(!stuckAt(k.x,k.z,k.y))return false;
+ // Prefer a spot on the same surface, then any free air at this height: a kart
+ // falling beside a wall is not on one yet but must still be let out.
+ for(const sameSurface of [true,false])for(let r=.6;r<=8;r+=.6)for(let i=0;i<16;i++){
+  const a=i*PI/8,x=k.x+Math.cos(a)*r,z=k.z+Math.sin(a)*r;
+  if(stuckAt(x,z,k.y))continue;
+  if(sameSurface&&Math.abs(ground(x,z,k.y)-k.y)>=1.1)continue;
+  k.x=x;k.z=z;k.vx=0;k.vz=0;k.v=0;if(k.g)k.g.position.set(x,k.y,z);return true;
+ }
+ return false
+}
 
 
 let mapId=null,settings={arena:'citadel',duration:180,bots:5,preset:'all',sound:'on',quality:'auto',rotation:'on',skill:'normal',mode:'ffa'};
@@ -645,7 +665,7 @@ function spawn(k){let best,bd=-1;
 function fell(k,hz){const sx=k.safeX??0,sz=k.safeZ??0;
  burst(k.x,k.y+.6,k.z,hz.type==='lava'?0xff7a2a:0x9fd4ff,26,13);beep(150,.3,'sawtooth',.08);
  Object.assign(k,{x:sx,z:sz,vx:0,vz:0,v:0,y:ground(sx,sz,k.safeY??0),vy:0,air:false,sh:1.6,w:null,ammo:0,gun:0,fireHeld:0,bursting:false,burstCharge:0});
- k.g.position.set(sx,k.y,sz);if(k.i===me){say(hz.type==='lava'?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}}
+ k.g.position.set(sx,k.y,sz);if(stuckAt(k.x,k.z,k.y))unstick(k);if(k.i===me){say(hz.type==='lava'?'You fell in the lava.':'You fell through the gap.');shake=Math.max(shake,.4)}}
 function disposeEffect(m){scene.remove(m);m.traverse(o=>{if(o.geometry&&o.geometry!==pg)o.geometry.dispose();if(o.material)o.material.dispose()})}
 function reset(){skids.count=0;skidIndex=0;particles.length=0;sparkMesh.count=0;shots.concat(mines,parts,rings).forEach(o=>disposeEffect(o.m));shots=[];mines=[];parts=[];rings=[];karts.forEach(k=>k.hp=0);karts.forEach(k=>{k.score=0;spawn(k)});crates.forEach(c=>c.t=0);time=settings.duration;resetMode()}
 function hurt(k,dmg,by){if(k.hp<=0||k.sh>0||k.star>0||state!=='play'||sameTeam(k,by))return;k.hp=Math.max(0,k.hp-dmg*(k.spike>0?.9:1));hpDraw(k);if(k.i===me){shake=.5;beep(140,.2,'sawtooth',.1);damageFrom(by)}else if(by&&by.i===me)hitMark();
@@ -778,6 +798,7 @@ function playerFire(k,dt){
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function moveKart(k,c,dt){
+ unstick(k);
  const prevX=k.x,prevZ=k.z,oldGround=ground(k.x,k.z,k.y),oldY=k.y;
  const forward=Math.sin(k.a)*k.vx+Math.cos(k.a)*k.vz;
  const max=k.boost>0?36:k.star>0?23*1.45:k.spike>0?31:carrying(k)?17:23;
@@ -805,7 +826,7 @@ function moveKart(k,c,dt){
  k.vx=fx*f+rx*l;k.vz=fz*f+rz*l;
  if(k.frozen>0){k.vx=k.vz=0;k.yaw=0;}
  k.x+=k.vx*dt;k.z+=k.vz*dt;
- const L=A-1.6;
+ const L=A-2.4;
  if(Math.abs(k.x)>L){const sign=Math.sign(k.x);k.x=sign*L;if(k.vx*sign>0)k.vx*=-.25;k.vz*=.96}
  if(Math.abs(k.z)>L){const sign=Math.sign(k.z);k.z=sign*L;if(k.vz*sign>0)k.vz*=-.25;k.vx*=.96}
  for(const o of obstacles){if(k.y>o.h+.3)continue;const dx=k.x-o.x,dz=k.z-o.z,d=Math.hypot(dx,dz),m=o.r+1.4;if(d<m){const nx=d?dx/d:1,nz=d?dz/d:0;k.x=o.x+nx*m;k.z=o.z+nz*m;const inward=k.vx*nx+k.vz*nz;if(inward<0){k.vx-=inward*1.35*nx;k.vz-=inward*1.35*nz}}}
@@ -823,13 +844,21 @@ function moveKart(k,c,dt){
  if(k.vy>0){for(const f of deckHeights(k.x,k.z))if(oldY+2.1<=f-.9&&k.y+2.1>f-.9){k.y=f-3;k.vy=0;break}}
  const landing=ground(k.x,k.z,oldY);
  if(k.vy<=0&&k.y<=landing){k.y=landing;k.air=false;if(k.vy<-5){k.land=.3;if(k.i===me)shake=Math.max(shake,.18)}k.vy=0}}
+ // The horizontal test above runs at the old height. A landing, a ramp mouth or a
+ // blast can still leave the body inside stonework, so step back to the last free
+ // spot; if that is blocked too, move out sideways.
+ if(stuckAt(k.x,k.z,k.y)){
+  if(!stuckAt(prevX,prevZ,k.y)){k.x=prevX;k.z=prevZ;k.vx*=-.2;k.vz*=-.2}else unstick(k)
+ }
  if(!Number.isFinite(k.x+k.y+k.z)){spawn(k);return}
  k.v=k.vx*fx+k.vz*fz;k.travel=Math.atan2(k.vx,k.vz);k.land=Math.max(0,(k.land||0)-dt);
  k.skidT-=dt;if(!k.air&&Math.abs(l)>3&&Math.hypot(f,l)>7&&k.skidT<=0){skid(k);k.skidT=.065}
- if(!k.air&&!inHazard(k.x,k.z)){k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y}
+ if(!k.air&&!inHazard(k.x,k.z)&&!stuckAt(k.x,k.z,k.y)){k.safeX=k.x;k.safeZ=k.z;k.safeY=k.y}
 }
 function collideKarts(a,b){if(a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.9)return;const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz);if(d>=2.6)return;
- const nx=d>1e-5?dx/d:1,nz=d>1e-5?dz/d:0,p=(2.6-d)/2;a.x=clamp(a.x+nx*p,-A+1.6,A-1.6);a.z=clamp(a.z+nz*p,-A+1.6,A-1.6);b.x=clamp(b.x-nx*p,-A+1.6,A-1.6);b.z=clamp(b.z-nz*p,-A+1.6,A-1.6);
+ const ax=a.x,az=a.z,bx=b.x,bz=b.z,nx=d>1e-5?dx/d:1,nz=d>1e-5?dz/d:0,p=(2.6-d)/2;a.x=clamp(a.x+nx*p,-A+2.4,A-2.4);a.z=clamp(a.z+nz*p,-A+2.4,A-2.4);b.x=clamp(b.x-nx*p,-A+2.4,A-2.4);b.z=clamp(b.z-nz*p,-A+2.4,A-2.4);
+ // Separating two karts must not push either one into a wall.
+ if(stuckAt(a.x,a.z,a.y)){a.x=ax;a.z=az}if(stuckAt(b.x,b.z,b.y)){b.x=bx;b.z=bz}
  const v=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;if(v<0){const j=-v*.69;a.vx+=nx*j;a.vz+=nz*j;b.vx-=nx*j;b.vz-=nz*j}
  if(a.frozen>0)hurt(a,100,b);if(b.frozen>0)hurt(b,100,a);
 }
