@@ -19,19 +19,21 @@ const context = vm.createContext({
   batch:()=>{}, arenaProps:{}, terrain:{}, obstacles:[], hazards:[],
   clamp:(v,a,b)=>Math.max(a,Math.min(b,v)), carrying:()=>false, skid:()=>{}, spawn:()=>{throw Error('Unexpected respawn')}, me:-1
 });
-vm.runInContext(slice('const CITADEL=','// speed pads')+slice('function ground(','let settings=')+slice('function moveKart(','function collideKarts(')+'\nbuildCitadel()',context);
+vm.runInContext(slice('const CITADEL=','// speed pads')+slice('function ground(','let mapId=')+slice('function moveKart(','function collideKarts(')+'\nbuildCitadel()',context);
 const run = code => vm.runInContext(code,context);
 test('dungeon, courtyard and bridge coexist at the same horizontal coordinates',()=>{
   assert.deepEqual(Array.from(run('[ground(0,0,-12),ground(0,0,0),ground(0,0,12)]')),[-12,0,12]);
   assert.equal(run('blockedRay(0,-10,0,0,2,0)'),true);
   assert.equal(run('blockedRay(0,2,0,0,14,0)'),true);
   assert.equal(run('blockedRay(0,-10,-10,0,-10,10)'),false);
+  assert.equal(run('masonry.filter(w=>Math.abs(Math.abs(w.x)-66.035)<.1).every(w=>w.hi<-.9)'),true);
+  assert.ok(Math.abs(run('masonry.find(w=>w.x===-65&&w.z===-65).hi')-27.1)<1e-6);
 });
 test('all authored roads and the navigation graph connect',()=>{
   assert.equal(run('routes.every(r=>r.slice(1).every((b,i)=>driveLine(r[i],b)&&driveLine(b,r[i])))'),true);
   assert.equal(run('(()=>{const seen=new Set([0]),q=[0];for(let i=0;i<q.length;i++)for(const [j] of nav[q[i]].links)if(!seen.has(j)){seen.add(j);q.push(j)}return seen.size===nav.length})()'),true);
 });
-test('production kart motion follows every elevation route in either direction',()=>{
+function testDriving(){
   assert.equal(run('('+function(){
     function follow(path){
       const first=path[0], k={x:first.x,z:first.z,y:first.y,a:0,vx:0,vz:0,v:0,air:false,vy:0,steer:0,yaw:0,boost:0,frozen:0,skidT:100,i:0};
@@ -48,15 +50,16 @@ test('production kart motion follows every elevation route in either direction',
     }
     return routes.filter(r=>r[0].y!==r.at(-1).y).every(r=>follow(r)&&follow([...r].reverse()));
   }.toString()+')()'),true);
-});
+}
+test('production kart motion follows every Citadel elevation route in either direction',testDriving);
 
 
-test('the Citadel is the sole arena and the roster supports ten opponents',()=>{
+test('both new arenas and the roster support ten opponents',()=>{
   const roster=vm.runInNewContext(slice('const COLORS=',';')+';[COLORS.length,NAMES.length,new Set(NAMES).size]');
   assert.deepEqual(Array.from(roster),[11,11,11]);
   const options=html.match(/<select id="bots">([\s\S]*?)<\/select>/)[1];
   assert.deepEqual(Array.from(options.matchAll(/value="(\d+)"/g),m=>Number(m[1])),Array.from({length:10},(_,i)=>i+1));
-  assert.doesNotMatch(html,/<select id="arena">|Next arena in/);
+  assert.deepEqual(Array.from(run('ARENAS.map(a=>a.id)')),['citadel','downtown']);
   assert.equal(run('ground(65,65,28)'),28);
 });
 
@@ -92,4 +95,23 @@ test('grenuke under a bridge hits the underside and falls instead of arming in m
 });
 test('grenuke expires even when no opponents approach',()=>{
   assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,16,0);return !advance(s,310)&&blasts.length===1})()`),true);
+});
+
+test('Downtown has independent levels and a connected road network',()=>{
+  run('buildDowntown()');
+  assert.deepEqual(Array.from(run('[ground(-63,-55,-12),ground(-63,-55,0),ground(-63,-55,12),ground(-63,-55,28)]')),[-12,0,12,28]);
+  assert.equal(run('routes.every(r=>r.slice(1).every((b,i)=>driveLine(r[i],b)&&driveLine(b,r[i])))'),true);
+  assert.equal(run('(()=>{const seen=new Set([0]),q=[0];for(let i=0;i<q.length;i++)for(const [j] of nav[q[i]].links)if(!seen.has(j)){seen.add(j);q.push(j)}return seen.size===nav.length})()'),true);
+});
+
+test('production kart motion follows every Downtown elevation route in either direction',testDriving);
+
+test('the Downtown construction jump clears the alley and lands on the next roof',()=>{
+  const result=run('('+function(){
+    const k={x:46,z:-48,y:28,a:Math.PI/2,vx:23,vz:0,v:23,air:false,vy:0,steer:0,yaw:0,boost:0,frozen:0,skidT:100,i:0};
+    let airborne=false;
+    for(let i=0;i<85;i++){moveKart(k,{gas:1,turn:0},1/60);if(k.x>59&&k.x<64&&k.air&&k.y>28)airborne=true;}
+    return airborne&&k.x>70&&Math.abs(k.y-28)<.1&&!k.air;
+  }.toString()+')()');
+  assert.equal(result,true);
 });

@@ -74,7 +74,7 @@ h1{color:#ffd21f;-webkit-text-stroke:7px #10233d;paint-order:stroke fill;text-sh
 <p id="info">Grab mystery crates and smash rival karts. Most eliminations wins, or play a mode: team battle, capture the flag, hat holder or score target.<br><b>WASD / arrows</b> drive · <b>Space</b> fire</p>
 <div id="colors"></div><div id="nextRound" hidden style="margin:8px;font-weight:bold"></div><button id="stopRotation" hidden style="margin:8px;padding:7px;border-radius:8px;cursor:pointer">Stop rotation</button><div id="settings">
 <label>Mode<select id="mode"><option value="ffa">Free-for-all</option><option value="team">Team battle</option><option value="ctf">Capture the flag</option><option value="hat">Hat holder</option><option value="target">Score target</option></select></label>
-<label>Arena<input value="The Citadel" readonly aria-label="Arena" style="font:inherit;background:#fff;color:#10233d;border:1px solid #c9b6dc;border-radius:8px;padding:6px;min-width:0"></label>
+<label>Arena<select id="arena"><option value="citadel">The Citadel</option><option value="downtown">Downtown Mayhem</option></select></label>
 <label>Round length<select id="duration"><option value="180">3 minutes</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
 <label>Opponents<select id="bots"><option value="1">1 bot</option><option value="2">2 bots</option><option value="3">3 bots</option><option value="4">4 bots</option><option value="5" selected>5 bots</option><option value="6">6 bots</option><option value="7">7 bots</option><option value="8">8 bots</option><option value="9">9 bots</option><option value="10">10 bots</option></select></label>
 <label>Weapons<select id="preset"><option value="all">All weapons</option><option value="nogun">No machine guns</option><option value="gun">Machine guns only</option><option value="explosive">Explosives only</option></select></label>
@@ -96,8 +96,8 @@ const S=A/52;
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.shadowMap.enabled=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
 $('game').prepend(renderer.domElement);
-const scene=new T.Scene();scene.fog=new T.Fog(0xbfe6ff,150,350);
-const cam=new T.PerspectiveCamera(65,1,.1,600);
+const scene=new T.Scene();scene.background=new T.Color(0xcde9fa);scene.fog=new T.Fog(0xbfe6ff,150,350);
+const cam=new T.PerspectiveCamera(65,1,.3,850);
 function resize(){const w=$('game').clientWidth,h=$('game').clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 
@@ -148,11 +148,12 @@ function tree(x,z,h=5,solidIt=true){
  if(solidIt)solid(x,z,.9)
 }
 const CITADEL={dungeon:-12,court:0,rampart:12,tower:28};
+const ARENAS=[{id:"citadel",name:"The Citadel"},{id:"downtown",name:"Downtown Mayhem"}];
 const elevation=y=>y<0?y*1.5:y<=8?y*1.5:12+(y-8)*1.6;
 const decks=[], masonry=[], nav=[], routes=[];
 const stone=0x938b79, edge=0xc5b698, darkStone=0x5e594f;
 const brickTexture=tex(256,128,(g,w,h)=>{g.fillStyle='#a7a398';g.fillRect(0,0,w,h);for(let row=0;row<4;row++)for(let col=-1;col<4;col++){const x=col*64+(row%2)*32,y=row*32;const q=185+((row*37+col*19+70)%30);g.fillStyle='rgb('+q+','+(q-3)+','+(q-8)+')';g.fillRect(x+1,y+1,62,30);g.fillStyle='#e0dbd0';g.fillRect(x+2,y+2,60,2)}});brickTexture.wrapS=brickTexture.wrapT=T.RepeatWrapping;brickTexture.anisotropy=4;
-function deckRect(x0,x1,z0,z1,y0,y1=y0,axis='z',color=edge){
+function deckRect(x0,x1,z0,z1,y0,y1=y0,axis='z',color=edge,texture=brickTexture){
  y0=elevation(y0);y1=elevation(y1);
  const height=(x,z)=>{if(x<x0||x>x1||z<z0||z>z1)return null;return y0+(y1-y0)*(axis==='x'?(x-x0)/(x1-x0):(z-z0)/(z1-z0))};
  decks.push({height,x0,x1,z0,z1});
@@ -162,11 +163,11 @@ function deckRect(x0,x1,z0,z1,y0,y1=y0,axis='z',color=edge){
  face([...top].reverse(),[...top].reverse().map(([x,y,z])=>[x/12,z/12]));
  face(bottom,bottom.map(([x,y,z])=>[x/12,z/12]));
  for(let i=0;i<4;i++){const j=(i+1)%4,len=Math.hypot(top[i][0]-top[j][0],top[i][2]-top[j][2])/8;face([top[i],top[j],bottom[j],bottom[i]],[[0,.225],[len,.225],[len,0],[0,0]])}
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();mesh(geo,mat(color,{side:T.DoubleSide,map:brickTexture}),0,0,0,terrain);
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();mesh(geo,mat(color,{side:T.DoubleSide,map:texture}),0,0,0,terrain);
 }
-function wallBox(x,z,w,d,lo,hi,color=stone){
+function wallBox(x,z,w,d,lo,hi,color=stone,texture=brickTexture){
  lo=elevation(lo);hi=elevation(hi);
- masonry.push({x,z,w,d,lo,hi});const geo=box(w,hi-lo,d),uv=geo.attributes.uv;for(let face=0;face<6;face++){const sw=face<2?d:w,sh=face===2||face===3?d:hi-lo;for(let i=face*4;i<face*4+4;i++)uv.setXY(i,uv.getX(i)*sw/8,uv.getY(i)*sh/4)}mesh(geo,mat(color,{map:brickTexture}),x,(hi+lo)/2,z,arenaProps);
+ masonry.push({x,z,w,d,lo,hi});const geo=box(w,hi-lo,d),uv=geo.attributes.uv;for(let face=0;face<6;face++){const sw=face<2?d:w,sh=face===2||face===3?d:hi-lo;for(let i=face*4;i<face*4+4;i++)uv.setXY(i,uv.getX(i)*sw/8,uv.getY(i)*sh/4)}mesh(geo,mat(color,{map:texture}),x,(hi+lo)/2,z,arenaProps);
 }
 function wallAt(x,z,y,pad=0,head=0){return masonry.some(w=>y+head>w.lo+.025&&y<w.hi-.05&&Math.abs(x-w.x)<w.w/2+pad&&Math.abs(z-w.z)<w.d/2+pad)}
 function deckHeights(x,z){const out=[];for(const d of decks){if(x<d.x0||x>d.x1||z<d.z0||z>d.z1)continue;const h=d.height(x,z);if(h!==null)out.push(h)}return out}
@@ -186,8 +187,8 @@ function spiral(cx,cz,start){
  batch(box(1.2,.2,2),mat(stone),blocks.map(b=>({...b,y:b.y-.45})),arenaProps);
  const end=start+span,ez=cz+Math.sin(end)*15;
  deckRect(cx-8,cx+8,cz-8,cz+8,18);
- deckRect(cx-4,cx+4,Math.min(cz,ez-4),Math.max(cz,ez+4),18);
- wallBox(cx,cz,15,15,0,18,darkStone);
+ deckRect(cx-4,cx+4,ez<cz?ez-4:cz+8,ez<cz?cz-8:ez+4,18);
+ wallBox(cx,cz,15,15,0,17.4375,darkStone);
  route([...pts,[cx,ez,18],[cx,cz,18]]);
 }
 function buildCitadel(){
@@ -203,7 +204,7 @@ function buildCitadel(){
   const lo=sign<0?-86:44,hi=sign<0?-44:86;
   deckRect(x-11,x+11,lo,hi,sign<0?0:-8,sign<0?-8:0,'z',0x817c6c);
   route([[x,sign*94,0],[x,sign*86,0],[x,sign*65,-4],[x,sign*44,-8],[x,sign*34,-8]]);
-  for(const side of [-1,1])wallBox(x+side*12.035,(lo+hi)/2,2,hi-lo,-8,0,darkStone);
+  for(const side of [-1,1])wallBox(x+side*12.035,(lo+hi)/2,2,hi-lo,-8,-.62,darkStone);
  }
  for(const z of [-24,24])for(const [x,w] of [[-76,40],[0,42],[76,40]])wallBox(x,z,w,2,-8,-.9,darkStone);
  for(const x of [-28,28])for(const z of [-58,58])wallBox(x,z,2,32,-8,-.9,darkStone);
@@ -267,6 +268,147 @@ function buildCitadel(){
  route([[-87,-65,8],[-79.5,-65,8]]);route([[87,65,8],[79.5,65,8]]);
  buildNav();
 }
+// Downtown has a proper road network at street level and a second one
+// on the rooftops. All actual road and building collision is authored here.
+const asphalt=0x59616a, concrete=0xa7afb3, blueGlass=0x466d87;
+function buildDowntown(){
+ decks.length=masonry.length=nav.length=routes.length=0;
+ deckRect(-102,102,-102,102,-8,-8,'z',0x62686d,null);
+ mesh(box(204,5,204),mat(0x40464d),0,CITADEL.dungeon-3.4,0,arenaProps);
+ // Split the street slab around the two underground ramps.
+ const xs=[-102,-12,12,102],zs=[-102,-90,-48,48,90,102];
+ for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
+  if(i===1&&(j===1||j===3))continue;
+  deckRect(xs[i],xs[i+1],zs[j],zs[j+1],0,0,'z',asphalt,null);
+ }
+ for(const sign of [-1,1]){
+  const lo=sign<0?-90:48,hi=sign<0?-48:90;
+  deckRect(-12,12,lo,hi,sign<0?0:-8,sign<0?-8:0,'z',asphalt,null);
+  route([[0,sign*96,0],[0,sign*90,0],[0,sign*69,-4],[0,sign*48,-8],[0,sign*38,-8]]);
+  for(const side of [-1,1])wallBox(side*13.04,(lo+hi)/2,2,hi-lo,-8,-.62,concrete,null);
+ }
+ // Underground boulevard, service loops and tunnel lighting.
+ for(const x of [-30,30])for(const z of [-57,0,57])wallBox(x,z,3,29,-8,-.9,concrete,null);
+ const lamps=[];for(const z of [-76,-45,-15,15,45,76])for(const x of [-20,20])lamps.push({x,y:-5,z});
+ batch(box(3,.22,1),mat(0xffdf9e,{emissive:0xeaa641,emissiveIntensity:1}),lamps,arenaProps);
+ // Perimeter has a low street-level barrier and a taller subterranean wall.
+ for(const x of [-100,100])wallBox(x,0,4,204,-8,1.6,0x7b838a,null);
+ for(const z of [-100,100])wallBox(0,z,196,4,-8,1.6,0x7b838a,null);
+ // Three-storey parking garage, with separate one-way-looking but
+ // bidirectional lanes. West side climbs to level 2, east side to the roof.
+ const roof=(x0,x1,z0,z1,y=18)=>deckRect(x0,x1,z0,z1,y,y,'z',concrete,null);
+ const slope=(x0,x1,z0,z1,y0,y1,axis='z')=>deckRect(x0,x1,z0,z1,y0,y1,axis,asphalt,null);
+ roof(-76,-50,-94,-20,8);
+ roof(-94,-76,-94,-72,8);
+ slope(-94,-76,-72,-20,8,0);
+ roof(-50,-32,-94,-78,8);
+ slope(-50,-32,-78,-34,8,18);
+ roof(-94,-50,-94,-20);
+ roof(-50,-32,-34,-20);
+ route([[-85,-12,0],[-85,-20,0],[-85,-46,4],[-85,-72,8],[-85,-83,8],[-63,-83,8],[-41,-83,8],[-41,-78,8],[-41,-56,13],[-41,-34,18],[-41,-27,18],[-63,-27,18]]);
+ // Parking floor columns and low wheel stops placed away from drive lanes.
+ for(const x of [-75,-51])for(const z of [-91,-66,-42,-22])wallBox(x,z,1.5,1.5,0,17.4,concrete,null);
+ const stalls=[];for(const y of [0,8,18])for(const z of [-86,-74,-62,-50,-38])stalls.push({x:-63,y:elevation(y)+.045,z});
+ batch(box(17,.035,.16),mat(0xe5e6e4),stalls,arenaProps);
+ // Urban blocks. Each has two independent buildings, with a real alley
+ // underneath two connecting skybridges. Facade details use instancing.
+ const windows=[],cornices=[];
+ function building(x0,x1,z0,z1,color){
+  const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
+  wallBox(x,z,w,d,0,17.4375,color,null);
+  // The roof top is also the physical top of the building; do not draw
+  // a coincident solid cap. Its thin driving slab sits just above the body.
+  roof(x0,x1,z0,z1);
+  for(let y=3;y<26;y+=4){
+   for(let wx=x0+3;wx<x1-1;wx+=6){windows.push({x:wx,y,z:z0-.025,a:0});windows.push({x:wx,y,z:z1+.025,a:0})}
+   for(let wz=z0+3;wz<z1-1;wz+=6){windows.push({x:x0-.025,y,z:wz,a:PI/2});windows.push({x:x1+.025,y,z:wz,a:PI/2})}
+  }
+  for(const yy of [9,18,26]){
+   cornices.push({x,y:yy,z:z0-.08,sx:w,sz:.15});cornices.push({x,y:yy,z:z1+.08,sx:w,sz:.15});
+   cornices.push({x:x0-.08,y:yy,z,sx:.15,sz:d});cornices.push({x:x1+.08,y:yy,z,sx:.15,sz:d});
+  }
+ }
+ for(const [x0,x1,x2,x3,z0,z1,c] of [[32,55,68,90,-94,-20,0x91a1ad],[32,55,68,90,20,94,0xb5a99b],[-94,-71,-58,-32,20,94,0x8497a3]]){
+  building(x0,x1,z0,z1,c);building(x2,x3,z0,z1,c===0x91a1ad?0x687e91:0x9b9fa1);
+  for(const z of [z0+16,z1-16])roof(x1,x2,z-7,z+7);
+  const z=z0+16;route([[(x0+x1)/2,z,18],[x1,z,18],[x2,z,18],[(x2+x3)/2,z,18]]);
+ }
+ batch(box(3.6,2.5,.08),mat(blueGlass,{metalness:.15,roughness:.32,emissive:0x172a38,emissiveIntensity:.3}),windows,arenaProps);
+ batch(box(1,.23,1),mat(0xc4cdd1),cornices,arenaProps);
+ // Elevated ring road: four crossings over the street grid.
+ roof(-32,32,-34,-20);roof(52,70,-20,20);roof(55,68,-29,-20);roof(55,68,20,29);
+ roof(-32,32,52,70);roof(-70,-52,-20,20);roof(-71,-58,20,29);
+ route([[-63,-27,18],[-41,-27,18],[-32,-27,18],[0,-27,18],[32,-27,18],[44,-27,18]]);
+ route([[76,-28,18],[61,-28,18],[61,-20,18],[61,0,18],[61,20,18],[61,28,18],[76,28,18]]);
+ route([[44,61,18],[32,61,18],[0,61,18],[-32,61,18],[-45,61,18]]);
+ route([[-63,-27,18],[-61,-20,18],[-61,0,18],[-61,20,18],[-61,36,18],[-45,36,18]]);
+ // Long construction access ramp on the east side, with a second climb
+ // from street level. It is wide enough for two karts to pass.
+ slope(90,98,-18,72,0,18);
+ roof(90,98,72,86);
+ route([[94,-25,0],[94,-18,0],[94,27,9],[94,72,18],[94,79,18],[84,79,18]]);
+ // Optional roof jump across the north-east alley, with a proper launch
+ // slope and separate landing. The ordinary bridges remain available.
+ slope(48,59,-53,-43,18,20,'x');
+ roof(64,68,-53,-43);
+ // Painted lane markings, zebra crossings and roof road markings.
+ const markings=[],crosswalk=[];
+ for(const z of [-34,-6,6,34,78])for(const x of [-24,24])crosswalk.push({x,y:.055,z});
+ for(const x of [-24,24])for(let z=-88;z<=88;z+=12)markings.push({x,y:.045,z});
+ for(const z of [-10,10])for(let x=-88;x<=88;x+=12)markings.push({x,y:.045,z,a:PI/2});
+ for(const z of [-27,61])for(let x=-24;x<=24;x+=12)markings.push({x,y:CITADEL.tower+.045,z,a:PI/2});
+ for(const x of [-61,61])for(let z=-12;z<=12;z+=12)markings.push({x,y:CITADEL.tower+.045,z});
+ batch(box(.24,.035,5),mat(0xe8dca4),markings,arenaProps);
+ batch(box(1.2,.035,5),mat(0xe3e7e8),crosswalk,arenaProps);
+ // Construction equipment and signs give the streets readable landmarks.
+ for(const [x,z,c] of [[-18,-32,0xe8a92a],[18,32,0xd46032],[-84,12,0x43779e],[84,-12,0x43779e]]){
+  wallBox(x,z,3,3,0,3,c,null);
+  mesh(box(3.5,.2,3.5),mat(0xe6e0ce),x,4.6,z,arenaProps);
+ }
+ const billboard=tex(256,96,g=>{g.fillStyle='#152c40';g.fillRect(0,0,256,96);g.fillStyle='#f6d16b';g.font='bold 28px sans-serif';g.textAlign='center';g.fillText('DOWNTOWN',128,42);g.fillStyle='#fff';g.font='18px sans-serif';g.fillText('PARKING / ROOFTOPS',128,70)});
+ mesh(box(16,5,.35),mat(0xffffff,{map:billboard}),-62,31,-92,arenaProps);
+ // Distinct parking, office and construction details at street and roof level.
+ const curb=[],beams=[],rooftopMarks=[];
+ for(const x of [31,91,-95,-31])for(const z of [-87,-66,-45,45,66,87]){
+  if(x===91&&z>=-45)continue; // clear the east access ramp
+  curb.push({x,y:.07,z});
+ }
+ batch(box(.65,.13,13),mat(0xbfc6ca),curb,arenaProps);
+ for(const z of [-27,61])for(const x of [-22,22]){
+  // Narrow supports outside the center of the roads.
+  wallBox(x,z-6.5,2.5,2.5,0,17.4375,0x737e87,null);
+  wallBox(x,z+6.5,2.5,2.5,0,17.4375,0x737e87,null);
+ }
+ for(const x of [-61,61])for(const z of [-12,12]){
+  wallBox(x-6.5,z,2.5,2.5,0,17.4375,0x737e87,null);
+  wallBox(x+6.5,z,2.5,2.5,0,17.4375,0x737e87,null);
+ }
+ // Slim girders under bridges; no overlapping top faces.
+ for(const z of [-27,61])for(const zz of [z-5,z+5])beams.push({x:0,y:26.7,z:zz,sx:64,sz:.55});
+ for(const x of [-61,61])for(const xx of [x-5,x+5])beams.push({x:xx,y:26.7,z:0,sx:.55,sz:40});
+ batch(box(1,.7,1),mat(0x475761),beams,arenaProps);
+ // Low painted edge markings guide players without trapping them on roofs.
+ for(const [x0,x1,z] of [[-32,32,-27],[-32,32,61]])for(const x of [x0+6,x1-6])for(const zz of [z-5,z+5])rooftopMarks.push({x,y:28.055,z:zz,a:PI/2});
+ for(const x of [-61,61])for(const z of [-12,12])for(const xx of [x-5,x+5])rooftopMarks.push({x:xx,y:28.055,z});
+ batch(box(.24,.035,6),mat(0xe9b642),rooftopMarks,arenaProps);
+ const chevrons=[];for(const x of [50,54,57]){const y=elevation(18+2*(x-48)/11);chevrons.push({x,y:y+.045,z:-46,a:PI/4});chevrons.push({x,y:y+.045,z:-50,a:-PI/4})}
+ batch(box(.35,.035,3),mat(0xffc638),chevrons,arenaProps);
+ // Parking signage on the open garage and a construction crane above the
+ // jump site. Tall scenery is outside the kart-driving volume.
+ const parkingSign=tex(128,128,g=>{g.fillStyle='#245d9b';g.fillRect(0,0,128,128);g.fillStyle='#fff';g.font='bold 106px sans-serif';g.textAlign='center';g.fillText('P',64,103)});
+ mesh(box(6,6,.25),mat(0xffffff,{map:parkingSign}),-63,19,-20.15,arenaProps);
+ for(const y of [2,14,30])mesh(box(24,.32,.5),mat(0x3c6990),-63,y,-20.22,arenaProps);
+ const craneX=40,craneZ=-90;
+ mesh(box(2,17,2),mat(0xe4af35),craneX,36.5,craneZ,arenaProps);
+ mesh(box(27,1.3,1.6),mat(0xe4af35),craneX+7,44.5,craneZ,arenaProps);
+ mesh(box(.12,7,.12),mat(0x454b50),craneX+17,40.5,craneZ,arenaProps);
+ mesh(box(2,1.4,1.4),mat(0x666d72),craneX+17,36.5,craneZ,arenaProps);
+
+ for(const y of [CITADEL.dungeon,CITADEL.court,CITADEL.rampart,CITADEL.tower])for(const x of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94])for(const z of [-94,...Array.from({length:13},(_,i)=>-87+i*14.5),94]){
+  if(Math.abs(ground(x,z,y)-y)<.1&&!wallAt(x,z,y,2,2)&&!ceilingAt(x,z,y,2.5))nav.push({x,z,y});
+ }
+ buildNav();
+}
 function ceilingAt(x,z,y,head){return deckHeights(x,z).some(h=>h-.9>y+.05&&h-.9<y+head)}
 function driveLine(a,b){
  const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/1.5));let y=a.y;
@@ -311,13 +453,14 @@ function inArena(x,z,margin=0){return Math.max(Math.abs(x),Math.abs(z))<=A-margi
 function constrain(k,margin=1.6){const L=A-margin;k.x=Math.max(-L,Math.min(L,k.x));k.z=Math.max(-L,Math.min(L,k.z))}
 
 
-let settings={duration:180,bots:5,preset:'all',sound:'on',quality:'auto',rotation:'on',skill:'normal',mode:'ffa'};
-function setMap(){
- if(decks.length)return;obstacles.length=0;hazards.length=0;
- clearGroup(arenaProps);clearGroup(terrain);clearGroup(wallsGroup);buildCitadel();
- const spots=[[-34,-6,0],[34,6,0],[-64,-8,0],[64,8,0],[0,-70,0],[0,70,0],[-52,0,-8],[52,0,-8],[-40,-40,-8],[40,40,-8],[0,-60,-8],[0,60,-8],[-87,0,8],[0,0,8],[-65,-65,18],[65,65,18],[87,0,8],[0,87,8],[0,-87,8],[-75,45,0],[75,-45,0],[-72,45,-8],[72,-45,-8],[0,0,-8]];
+let mapId=null,settings={arena:'citadel',duration:180,bots:5,preset:'all',sound:'on',quality:'auto',rotation:'on',skill:'normal',mode:'ffa'};
+function setMap(id='citadel'){
+ if(!ARENAS.some(a=>a.id===id))id='citadel';if(mapId===id&&decks.length)return;
+ mapId=id;obstacles.length=0;hazards.length=0;
+ clearGroup(arenaProps);clearGroup(terrain);clearGroup(wallsGroup);if(id==='downtown')buildDowntown();else buildCitadel();
+ const spots=id==='downtown'?[[0,0,0],[-20,-15,0],[23,20,0],[-75,7,0],[75,-7,0],[-18,82,0],[18,-82,0],[0,0,-8],[-20,-38,-8],[20,38,-8],[-58,0,-8],[58,0,-8],[-63,-55,8],[-85,-83,8],[-63,-45,18],[-41,-27,18],[44,-55,18],[79,-55,18],[44,55,18],[79,55,18],[-82,55,18],[-45,55,18],[0,61,18],[61,0,18]]:[[-34,-6,0],[34,6,0],[-64,-8,0],[64,8,0],[0,-70,0],[0,70,0],[-52,0,-8],[52,0,-8],[-40,-40,-8],[40,40,-8],[0,-60,-8],[0,60,-8],[-87,0,8],[0,0,8],[-65,-65,18],[65,65,18],[87,0,8],[0,87,8],[0,-87,8],[-75,45,0],[75,-45,0],[-72,45,-8],[72,-45,-8],[0,0,-8]];
  crates.forEach((q,i)=>{const [x,z,level]=spots[i],y=elevation(level);q.x=x;q.z=z;q.y=y;q.m.position.set(x,y+1.5,z)});
- const pads=[[-87,-48,8],[87,48,8],[0,-43,8],[0,43,8],[-52,12,-8],[52,-12,-8]];
+ const pads=id==='downtown'?[[0,-27,18],[0,61,18],[61,0,18],[-61,0,18],[-20,10,-8],[20,-10,-8]]:[[-87,-48,8],[87,48,8],[0,-43,8],[0,43,8],[-52,12,-8],[52,-12,-8]];
  boosts.forEach((p,i)=>{const [x,z,level]=pads[i],y=elevation(level);p.x=x;p.z=z;p.y=y;p.g.position.set(x,y+.07,z);p.g.rotation.y=0});
 }
 
@@ -384,8 +527,8 @@ function makeHat(){
  scene.add(g);g.visible=false;return g
 }
 const flagMeshes=[makeFlag(TEAMC[0]),makeFlag(TEAMC[1])],hatMesh=makeHat();
-function baseSpot(sign){return{x:0,z:sign*70,y:0}}
-function hatSpot(){return{x:0,z:0,y:CITADEL.rampart}}
+function baseSpot(sign){return mapId==='downtown'?{x:sign*20,z:sign*70,y:0}:{x:0,z:sign*70,y:0}}
+function hatSpot(){return mapId==='downtown'?{x:0,z:-27,y:CITADEL.tower}:{x:0,z:0,y:CITADEL.rampart}}
 function returnFlag(i){const f=flags[i];if(!f)return;f.carrier=null;f.home=true;f.x=f.base.x;f.z=f.base.z;f.y=f.base.y;f.dropT=0}
 function dropFlag(k){for(let i=0;i<2;i++){const f=flags[i];if(f&&f.carrier===k){f.carrier=null;f.home=false;f.x=k.x;f.z=k.z;f.y=ground(k.x,k.z,k.y);f.dropT=10}}}
 function dropHat(k){if(hat&&hat.k===k){hat.k=null;hat.x=k.x;hat.z=k.z;hat.y=ground(k.x,k.z,k.y)}}
@@ -704,12 +847,12 @@ function hud(){const k=allKarts[me],s=Math.ceil(time);$('time').textContent=(s/6
  if(feedList.length){for(const f of feedList)f.t-=.1;let gone=false;while(feedList.length&&feedList[0].t<=0){feedList.shift();gone=true}if(gone)renderFeed()}
  let wt=k.hp<=0?'RESPAWNING '+Math.ceil(k.dead):k.frozen>0?'FROZEN '+Math.ceil(k.frozen):k.w?WEAP[k.w][0]+' ×'+k.ammo:k.nuke>0?'NUKE IN '+Math.ceil(k.nuke):k.star>0?'INVINCIBLE '+Math.ceil(k.star):k.spike>0?'SPIKES '+Math.ceil(k.spike):'NO WEAPON';
  if(carrying(k))wt+=' · FLAG';if(settings.mode==='hat'&&hat&&hat.k===k)wt+=' · HAT '+Math.ceil(k.hatT||0)+'/'+HAT_GOAL;
- $('weapon').textContent=wt;$('level').textContent=k.y<CITADEL.dungeon/2?'DUNGEON':k.y>(CITADEL.tower+CITADEL.rampart)/2?'TOWER':k.y>CITADEL.rampart/2?'RAMPARTS':'COURTYARD';$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
+ $('weapon').textContent=wt;$('level').textContent=mapId==='downtown'?(k.y<-6?'UNDERPASS':k.y>20?'ROOFTOPS':k.y>6?'GARAGE':'STREETS'):(k.y<CITADEL.dungeon/2?'DUNGEON':k.y>(CITADEL.tower+CITADEL.rampart)/2?'TOWER':k.y>CITADEL.rampart/2?'RAMPARTS':'COURTYARD');$('hp').firstChild.style.width=Math.max(0,k.hp)+'%';
  rg.clearRect(0,0,120,120);const radarScale=53/A;const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*radarScale,60-z*radarScale,r,0,7);rg.fill()};
  rg.strokeStyle='#c0cbd5';rg.lineWidth=1.5;rg.strokeRect(60-(A-1)*radarScale,60-(A-1)*radarScale,(A-1)*2*radarScale,(A-1)*2*radarScale);rg.fillStyle='#6f7882';for(const w of masonry){if(k.y+1>w.lo&&k.y+1<w.hi)rg.fillRect(60-(w.x+w.w/2)*radarScale,60-(w.z+w.d/2)*radarScale,w.w*radarScale,w.d*radarScale)}hazards.forEach(h=>dot(h.x,h.z,h.type==='lava'?'#c4521a':'#2a3540',h.r*radarScale));obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*radarScale));boosts.forEach(o=>{rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.25;dot(o.x,o.z,'#d6a937',2)});crates.forEach(q=>{if(q.t<=0){rg.globalAlpha=Math.abs(q.y-k.y)<3?1:.25;dot(q.x,q.z,'#ffd21f',2.5)}});rg.globalAlpha=1;if(settings.mode==='ctf')flags.forEach(f=>dot(f.x,f.z,TEAMC[f.team]?'#'+TEAMC[f.team].toString(16).padStart(6,'0'):'#fff',3));if(settings.mode==='hat'&&hat)dot(hat.x,hat.z,'#ffe14d',3);karts.forEach(o=>{if(o.hp>0){rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.35;dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5)}});rg.globalAlpha=1}
 const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();
 function cameraClear(k,p){const ox=k.x,oy=k.y+2,oz=k.z;const dx=p.x-ox,dy=p.y-oy,dz=p.z-oz;for(let t=.08;t<=1;t+=.04){if(solidAt(ox+dx*t,oz+dz*t,oy+dy*t)){p.set(ox+dx*Math.max(.04,t-.08),oy+dy*Math.max(.04,t-.08),oz+dz*Math.max(.04,t-.08));return true}}return false}
-function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next round in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
+function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('nextRound').textContent='Next round in '+Math.max(1,Math.ceil(nextRound))+'s';if(nextRound<=0){$('arena').value=ARENAS[(ARENAS.findIndex(a=>a.id===mapId)+1)%ARENAS.length].id;$('go').click()}}if(state==='play'){let left=dt;while(left>0&&state==='play'){const sub=Math.min(left,1/60);step(sub);left-=sub}}
  updateSparks(dt);parts=parts.filter(p=>{p.t-=dt;if(!p.tracer){p.v.y-=25*dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(Math.max(.01,Math.min(1,p.t*2.5)))}if(p.t>0)return true;disposeEffect(p.m);return false});
  crates.forEach((q,i)=>{q.m.rotation.y=clock*1.5+i;q.m.position.y=q.y+1.5+Math.sin(clock*3+i)*.25});clouds.rotation.y=clock*.008;
  const k=allKarts[me];if(state==='menu'){camPos.set(Math.sin(clock*.15)*A*.91,A*.36,Math.cos(clock*.15)*A*.91);look.set(0,0,0);cam.position.copy(camPos)}
@@ -732,17 +875,17 @@ let last=performance.now();function loop(t){const elapsed=t-last;if(settings.qua
 
 COLORS.forEach((c,i)=>{const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');b.setAttribute('aria-label','Kart color '+(i+1));b.setAttribute('aria-pressed',i===0);
  b.onclick=()=>{[...$('colors').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===i));me=i;let n=1;allKarts.forEach((k,j)=>k.name=j===i?'You':NAMES[n++]);allKarts.forEach(label);hud()};$('colors').append(b)});
-const optionIds=['mode','duration','bots','preset','sound','quality','rotation','skill'];
+const optionIds=['mode','arena','duration','bots','preset','sound','quality','rotation','skill'];
 $('stopRotation').onclick=()=>{nextRound=0;$('rotation').value='off';$('stopRotation').hidden=$('nextRound').hidden=true};
 try{const saved=JSON.parse(localStorage.getItem('candy-kart-settings')||'{}');for(const id of optionIds)if([...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id]}catch{}
 $('go').onclick=()=>{nextRound=0;$('stopRotation').hidden=$('nextRound').hidden=true;for(const k in keys)keys[k]=0;try{ac=ac||new AudioContext();ac.resume()}catch(e){}const values=Object.fromEntries(optionIds.map(id=>[id,$(id).value]));try{localStorage.setItem('candy-kart-settings',JSON.stringify(values))}catch{}settings={...values,duration:Number(values.duration),bots:Number(values.bots)};
- setMap();karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
+ setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
 function togglePause(){if(state==='play'){state='paused';allKarts[me].fireHeld=0;for(const b of $('colors').children)b.disabled=true;for(const k in keys)keys[k]=0;$('info').textContent='Paused — resume or start another battle.';$('resume').hidden=false;$('go').textContent='New battle';$('menu').hidden=false;$('pause').hidden=true}else if(state==='paused'){state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true}}
 $('pause').onclick=$('resume').onclick=togglePause;
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat&&(state==='play'||state==='paused')){togglePause();e.preventDefault();return}keys[e.code]=1;if(state==='play'&&/Space|Arrow/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.code]=0);addEventListener('blur',()=>{for(const k in keys)keys[k]=0;allKarts[me].fireHeld=0});
 document.querySelectorAll('.t').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();keys[b.dataset.k]=1};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>keys[b.dataset.k]=0});
-setMap();allKarts.forEach(k=>{k.g.visible=false;k.hp=0});reset();hud();requestAnimationFrame(loop);
+setMap($('arena').value);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});reset();hud();requestAnimationFrame(loop);
 </script>
 </body>
 </html>
