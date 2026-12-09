@@ -895,7 +895,7 @@ function hud(){const k=allKarts[me],s=Math.ceil(time);$('time').textContent=(s/6
  rg.clearRect(0,0,120,120);rg.save();rg.beginPath();rg.arc(60,60,58,0,7);rg.clip();rg.fillStyle='#152b45';rg.fillRect(0,0,120,120);
  const radarScale=53/A;const dot=(x,z,c,r)=>{rg.fillStyle=c;rg.beginPath();rg.arc(60-x*radarScale,60-z*radarScale,r,0,7);rg.fill()};
  rg.strokeStyle='#4a6d8c';rg.lineWidth=1.5;rg.strokeRect(60-(A-1)*radarScale,60-(A-1)*radarScale,(A-1)*2*radarScale,(A-1)*2*radarScale);rg.fillStyle='#3d5a79';for(const w of masonry){if(k.y+1>w.lo&&k.y+1<w.hi)rg.fillRect(60-(w.x+w.w/2)*radarScale,60-(w.z+w.d/2)*radarScale,w.w*radarScale,w.d*radarScale)}hazards.forEach(h=>dot(h.x,h.z,h.type==='lava'?'#c4521a':'#2a3540',h.r*radarScale));obstacles.forEach(o=>dot(o.x,o.z,'#8b8298',o.r*radarScale));boosts.forEach(o=>{rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.25;dot(o.x,o.z,'#d6a937',2)});crates.forEach(q=>{if(q.t<=0){rg.globalAlpha=Math.abs(q.y-k.y)<3?1:.25;dot(q.x,q.z,'#ffd21f',2.5)}});rg.globalAlpha=1;if(settings.mode==='ctf')flags.forEach(f=>dot(f.x,f.z,TEAMC[f.team]?'#'+TEAMC[f.team].toString(16).padStart(6,'0'):'#fff',3));if(settings.mode==='hat'&&hat)dot(hat.x,hat.z,'#ffe14d',3);karts.forEach(o=>{if(o.hp>0){rg.globalAlpha=Math.abs(o.y-k.y)<3?1:.35;dot(o.x,o.z,'#'+o.color.toString(16).padStart(6,'0'),o.i===me?5:3.5)}});rg.globalAlpha=1;rg.restore()}
-const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();
+const camPos=new T.Vector3(0,40,70),look=new T.Vector3(),lookTarget=new T.Vector3();let snapCam=1;
 // The chase camera is a small sphere: it marches back from the kart and stops short of
 // stonework, deck slabs and trees, then is pushed out of anything left it still overlaps.
 const CAM_R=.6,CAM_MIN=3.4;
@@ -911,8 +911,11 @@ function cameraClear(k,p){
  for(const up of [0,2.6]){
   const ax=k.x,ay=k.y+1.7+up,az=k.z;let dx=want.x-ax,dy=want.y-ay,dz=want.z-az;
   const len=Math.hypot(dx,dy,dz)||1;dx/=len;dy/=len;dz/=len;
-  let t=CAM_MIN;while(t<len-.05&&!camBlocked(ax+dx*t,ay+dy*t,az+dz*t))t+=.4;
-  const d=Math.min(len,Math.max(CAM_MIN,t-.35));
+   let t=Math.min(1.2,len),hit=false;
+  while(t<len-.05){if(camBlocked(ax+dx*t,ay+dy*t,az+dz*t)){hit=true;break}t+=.35}
+  // When the wall is closer than the usual chase distance the camera moves in;
+  // it must never be pushed forward through the wall by a minimum distance.
+  const d=hit?Math.max(1.2,t-.35):len;
   if(!best||d>best.d)best={d,p:new T.Vector3(ax+dx*d,ay+dy*d,az+dz*d)},bestLen=len;
  }
  p.copy(best.p);
@@ -927,7 +930,7 @@ function frame(dt){clock+=dt;if(state==='over'&&nextRound>0){nextRound-=dt;$('ne
  else if(state==='over'&&winner){const q=winner;q.a+=dt*2.4;q.g.rotation.y=q.a;q.b.rotation.z=Math.sin(clock*6)*.18;q.wheels.forEach(w=>w.rotation.x+=dt*7);camPos.set(q.x+Math.sin(clock*.9)*13,q.y+6.4,q.z+Math.cos(clock*.9)*13);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z,q.y)+3);cameraClear(q,camPos);cam.position.lerp(camPos,1-Math.exp(-4*dt));cameraClear(q,cam.position);look.lerp(lookTarget.set(q.x,q.y+1.5,q.z),1-Math.exp(-7*dt));if((celebrateT-=dt)<=0){celebrateT=.09;burst(q.x,q.y+2,q.z,R()<.5?0xffe14d:q.color,5,9)}}
  else if(state==='play'&&k.hp<=0&&k.killer&&k.killer.hp>0){const q=k.killer;camPos.set(q.x+Math.sin(clock*.7)*11,q.y+5.6,q.z+Math.cos(clock*.7)*11);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z,q.y)+2.5);cameraClear(q,camPos);cam.position.lerp(camPos,1-Math.exp(-5*dt));cameraClear(q,cam.position);look.lerp(lookTarget.set(q.x,q.y+1.4,q.z),1-Math.exp(-8*dt))}
  else if(state==='play'&&k.hp<=0){camPos.set(k.x+Math.sin(clock*.6)*10,k.y+6,k.z+Math.cos(clock*.6)*10);cam.position.lerp(camPos,1-Math.exp(-5*dt));look.lerp(lookTarget.set(k.x,k.y+1,k.z),1-Math.exp(-8*dt))}
- else{const fx=Math.sin(k.a),fz=Math.cos(k.a);const speed=Math.min(36,Math.hypot(k.vx,k.vz)),portrait=cam.aspect<1?1:0,distance=8.6+speed*.07+portrait*2.4;camPos.set(k.x-fx*distance,k.y+5.2+speed*.03+portrait*1.1,k.z-fz*distance);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z,k.y)+2.4);if(cameraClear(k,camPos))cam.position.copy(camPos);else cam.position.lerp(camPos,1-Math.exp(-8.5*dt));cameraClear(k,cam.position);lookTarget.set(k.x+fx*6,k.y+1.2,k.z+fz*6);look.lerp(lookTarget,1-Math.exp(-13*dt))}
+ else{const fx=Math.sin(k.a),fz=Math.cos(k.a);const speed=Math.min(36,Math.hypot(k.vx,k.vz)),portrait=cam.aspect<1?1:0,distance=8.6+speed*.07+portrait*2.4;camPos.set(k.x-fx*distance,k.y+5.2+speed*.03+portrait*1.1,k.z-fz*distance);camPos.y=Math.max(camPos.y,ground(camPos.x,camPos.z,k.y)+2.4);const blocked=cameraClear(k,camPos);lookTarget.set(k.x+fx*6,k.y+1.2,k.z+fz*6);const snap=blocked||snapCam;snapCam=0;if(snap)cam.position.copy(camPos);else cam.position.lerp(camPos,1-Math.exp(-8.5*dt));cameraClear(k,cam.position);if(snap)look.copy(lookTarget);else look.lerp(lookTarget,1-Math.exp(-13*dt))}
  shake=Math.max(0,shake-dt*1.5);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;cam.lookAt(look);
  updateEngine(k);const fov=62+Math.min(10,Math.abs(k.v||0)*.25)+(k.star>0||k.boost>0?5:0);if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*6);cam.updateProjectionMatrix()}
  hitT=Math.max(0,hitT-dt);$('hitmark').style.opacity=hitT>0?'1':'0';
@@ -947,7 +950,7 @@ const optionIds=['mode','arena','duration','bots','preset','sound','quality','ro
 $('stopRotation').onclick=()=>{nextRound=0;$('rotation').value='off';$('stopRotation').hidden=$('nextRound').hidden=true};
 try{const saved=JSON.parse(localStorage.getItem('candy-kart-settings')||'{}');for(const id of optionIds)if([...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id]}catch{}
 $('go').onclick=()=>{nextRound=0;$('stopRotation').hidden=$('nextRound').hidden=true;for(const k in keys)keys[k]=0;try{ac=ac||new AudioContext();ac.resume()}catch(e){}const values=Object.fromEntries(optionIds.map(id=>[id,$(id).value]));try{localStorage.setItem('candy-kart-settings',JSON.stringify(values))}catch{}settings={...values,duration:Number(values.duration),bots:Number(values.bots)};
- setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
+ setMap(values.arena);karts=[allKarts[me],...allKarts.filter(k=>k.i!==me).slice(0,settings.bots)];karts.forEach((k,i)=>k.team=i%2);allKarts.forEach(k=>{k.g.visible=false;k.hp=0});slow=0;qualityLevel=0;applyQuality();$('go').blur();reset();snapCam=1;state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true;say('Smash a crate!')};
 function togglePause(){if(state==='play'){state='paused';allKarts[me].fireHeld=0;for(const b of $('colors').children)b.disabled=true;for(const k in keys)keys[k]=0;$('info').textContent='Paused — resume or start another battle.';$('resume').hidden=false;$('go').textContent='New battle';$('menu').hidden=false;$('pause').hidden=true}else if(state==='paused'){state='play';for(const b of $('colors').children)b.disabled=false;$('menu').hidden=true;$('pause').hidden=false;$('resume').hidden=true}}
 $('pause').onclick=$('resume').onclick=togglePause;
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat&&(state==='play'||state==='paused')){togglePause();e.preventDefault();return}keys[e.code]=1;if(state==='play'&&/Space|Arrow/.test(e.code))e.preventDefault()});
