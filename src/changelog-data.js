@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1482,
+  "count": 1483,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"bc470206","date":"2026-12-08","author":"bassdrum4","subject":"Recalibrate Trackmania author and daily pace from player runs"},
   {"sha":"668fb412","date":"2026-12-08","author":"bassdrum4","subject":"Accept faster Photo Puzzle solves and harden Ink Claim steering"},
   {"sha":"713692ac","date":"2026-12-08","author":"bassdrum4","subject":"Support Space in Time Test"},
   {"sha":"f8da191e","date":"2026-12-08","author":"bassdrum4","subject":"Add Time Test"},
