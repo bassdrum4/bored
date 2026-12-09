@@ -59,3 +59,37 @@ test('the Citadel is the sole arena and the roster supports ten opponents',()=>{
   assert.doesNotMatch(html,/<select id="arena">|Next arena in/);
   assert.equal(run('ground(65,65,28)'),28);
 });
+
+vm.runInContext(slice('const LOBBERS=','function fire(k)')+slice('function playerFire(','const clamp=')+slice('function stepLobber(','function step(dt)')+`
+
+let karts=[], blasts=[], keys={}, fired=[];
+function boom(...args){blasts.push(args)}
+function disposeEffect(){}
+function sameTeam(a,b){return a.team===b.team}
+function fire(k){if(k.cool>0||!k.w)return;fired.push(lobberLaunch(k.w,k.fireHeld));k.cool=.4;if(!--k.ammo)k.w=null}
+function projectile(type,x,y,z,vx=0,vy=0,vz=0){return {type,own:{team:0},t:LOBBERS[type].life,g:LOBBERS[type].gravity,vx,vy,vz,m:{position:{x,y,z,set(x,y,z){Object.assign(this,{x,y,z})}}}}}
+function advance(s,n=300){for(let i=0;i<n;i++)if(!stepLobber(s,1/60))return false;return true}
+`,context);
+test('cannon range grows with hold time and exceeds grenade range',()=>{
+  assert.equal(run('lobberRange("cannon",1.2)>lobberRange("cannon",0)*2'),true);
+  assert.equal(run('Math.abs(lobberRange("cannon",1.2)/lobberRange("lob",1.2)-2.1)<.2'),true);
+});
+test('holding cannon fires four progressively longer shots; grenade releases once',()=>{
+  assert.equal(run(`(()=>{fired=[];keys.Space=1;let k={w:'cannon',ammo:4,cool:0,fireHeld:0};for(let i=0;i<100;i++){playerFire(k,1/60);k.cool-=1/60}return fired.length===4&&fired.every((v,i)=>!i||v.s>fired[i-1].s)})()`),true);
+  assert.equal(run(`(()=>{fired=[];keys.Space=1;let k={w:'lob',ammo:1,cool:0,fireHeld:0};for(let i=0;i<30;i++)playerFire(k,1/60);if(fired.length)return false;keys.Space=0;playerFire(k,1/60);return fired.length===1&&fired[0].s>lobberLaunch('lob',0).s})()`),true);
+});
+test('cannon explodes on first deck contact without bouncing or reaching a lower level',()=>{
+  assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('cannon',0,18,0,0,-8,0);return !advance(s)&&blasts.length===1&&Math.abs(blasts[0][8]-12.785)<.1})()`),true);
+});
+test('grenuke settles on its own deck, ignores teammates and lower-floor karts, and triggers on a nearby opponent',()=>{
+  assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,18,0,0,-8,0);if(!advance(s,45)||!s.armed||Math.abs(s.m.position.y-12.685)>.1)return false;
+  karts=[{x:0,z:0,y:0,hp:100,team:1},{x:0,z:0,y:12,hp:100,team:0}];
+  if(!stepLobber(s,1/60)||blasts.length)return false;
+  karts.push({x:2.8,z:0,y:12,hp:100,team:1});return !stepLobber(s,1/60)&&blasts.length===1&&!blasts[0][6]})()`),true);
+});
+test('grenuke under a bridge hits the underside and falls instead of arming in midair',()=>{
+  assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,3,0,0,30,0);return advance(s,150)&&s.armed&&Math.abs(s.m.position.y-.685)<.1})()`),true);
+});
+test('grenuke expires even when no opponents approach',()=>{
+  assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,16,0);return !advance(s,310)&&blasts.length===1})()`),true);
+});
