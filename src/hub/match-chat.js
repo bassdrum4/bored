@@ -1,4 +1,5 @@
 import { readStored, writeStored } from './store.js';
+import { isChatShortcut } from './chat-shortcut.js';
 import { FIREBASE_CONFIG, FIREBASE_SDK } from './presence-firebase-config.js';
 import { ANON_TOKEN, freshSession, getSession } from './backend.js';
 const URL='https://djdpttltfmwkofdrvkem.supabase.co/functions/v1/firebase-match-chat-token';
@@ -124,14 +125,22 @@ function hidePanel(c){
   if(!c.panel)return;
   c.panel.panel.remove();c.panel=null;
   paintButton(c);
-  const b=button();
-  if(b&&!b.hidden)b.focus();
+  // Closing hands the keyboard back to the game. Leaving focus on the control
+  // made Space and Enter press it again, and the movement keys stopped moving.
+  const game=document.getElementById('player'),frame=document.getElementById('frame');
+  if(game?.hidden===false&&frame)frame.focus();
+  else{const b=button();if(b&&!b.hidden)b.focus();}
 }
 function showPanel(c,{focus=true}={}){
   if(c.panel){if(focus)c.panel.input.focus();return;}
   c.autoOpen=false;
   const panel=element('aside');panel.id='match-chat';panel.setAttribute('aria-label','Match chat');
   panel.dataset.spot=SPOTS[c.game]||'top-right';
+  // Escape closes this panel only; the game keeps its own Escape handling.
+  panel.onkeydown=event=>{
+    if(event.key!=='Escape'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    event.preventDefault();event.stopPropagation();hidePanel(c);
+  };
   const top=element('header');top.append(element('strong','Match chat'));
   const close=element('button','Close');close.type='button';close.onclick=()=>hidePanel(c);top.append(close);
   const list=element('div','','match-chat-list');list.setAttribute('role','log');list.setAttribute('aria-live','polite');
@@ -178,6 +187,9 @@ export function toggleMatchChat(){
   const c=session;if(!c)return;
   if(c.panel)hidePanel(c);else showPanel(c);
 }
+// Bored Together answers Ctrl+B itself, so the hub chat leaves the shortcut alone.
+export function matchChatArmed(){return Boolean(session);}
+export function matchChatOpen(){return Boolean(session?.panel);}
 export function closeMatchChat(){
   const c=session;session=null;
   if(c){c.abort.abort();clearTimeout(c.timer);c.off?.();if(c.panel)c.panel.panel.remove();
@@ -188,3 +200,10 @@ export function closeMatchChat(){
 }
 
 globalThis.window?.addEventListener('bored:identity',()=>{if(session&&!valid(session))closeMatchChat();});
+// Ctrl+B (Cmd+B on macOS) opens or closes the match chat. Every other key keeps
+// its normal job in the game, and no other key opens the panel.
+globalThis.window?.addEventListener('keydown',event=>{
+  if(!session||!isChatShortcut(event)||event.target?.closest?.('dialog[open]'))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!event.repeat)toggleMatchChat();
+},true);

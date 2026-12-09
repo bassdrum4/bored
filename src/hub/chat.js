@@ -2,6 +2,7 @@ import './dialogs.js';
 import {showMentionToast} from './record-toast.js';
 import {chatUnread,chatReadThrough} from './chat-unread.js';
 import {isChatShortcut} from './chat-shortcut.js';
+import {matchChatArmed} from './match-chat.js';
 import {addMedal} from './invites.js';
 import {PRESENCE_ORIGIN} from './presence-endpoint.js';
 import {freshSession,hasIdentity,getSession} from './backend.js';
@@ -341,7 +342,7 @@ function mount(){
   button.hidden=false;button.addEventListener('click',toggleChat);close.addEventListener('click',()=>setOpen(false));
   gameButton?.addEventListener('click',()=>{const menu=$('player-actions');if(menu&&!menu.hidden)menuToggle?.click();toggleChat();});
   window.addEventListener('bored:chat-toggle',toggleChat);
-  window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
+  window.addEventListener('keydown',e=>{if(!isChatShortcut(e)||matchChatArmed()||e.target?.closest?.('dialog[open]')||chatClosed())return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleChat();},true);
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}});
   // A message that cannot go out yet — a full server, a dropped connection — stays in the box
   // and retries instead of disappearing. Editing the text takes the decision back.
