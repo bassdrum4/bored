@@ -12,51 +12,37 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   apply:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v5
+      - name: Check the patch out
+        uses: actions/checkout@v5
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
+          # The same owner-scoped token the changelog job uses; GITHUB_TOKEN
+          # cannot push to main because of the PR-only ruleset.
+          token: ${{ secrets.BORED_AUTOMERGE_TOKEN }}
+          persist-credentials: true
       - name: Apply and push
-        id: apply
         run: |
-          set -u
+          set -euo pipefail
           git config user.name "bassdrum4"
           git config user.email "bassdrum4@users.noreply.github.com"
-          for attempt in 1 2 3 4 5 6; do
-            echo "attempt $attempt"
-            git fetch --quiet origin main
-            git reset --quiet --hard origin/main
-            if [ ! -f match-chat-hotkey.patch ]; then
-              echo "No patch on main, nothing to do."
-              exit 0
-            fi
-            if grep -q 'matchChatArmed' src/hub/match-chat.js 2>/dev/null; then
-              echo "The fix is already on main."
-              echo "applied=1" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            git apply --ignore-whitespace match-chat-hotkey.patch || { echo "patch did not apply"; exit 1; }
-            git add src/hub/chat.js src/hub/match-chat.js src/main.js
-            git commit --quiet -m "Keep the match chat on Ctrl+B only"
-            if git push origin HEAD:main; then
-              echo "pushed"
-              echo "applied=1" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "gave up after 6 attempts"
-          exit 1
-      - name: Publish the new main
-        if: steps.apply.outputs.applied == '1'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run deploy.yml --ref main || true
+          if [ ! -f match-chat-hotkey.patch ]; then
+            echo "No patch on main, nothing to do."
+            exit 0
+          fi
+          git pull --ff-only origin main
+          if grep -q 'matchChatArmed' src/hub/match-chat.js; then
+            echo "The fix is already on main."
+            exit 0
+          fi
+          git apply --ignore-whitespace match-chat-hotkey.patch
+          git add src/hub/chat.js src/hub/match-chat.js src/main.js
+          git commit -m "Keep the match chat on Ctrl+B only"
+          git push origin HEAD:main
