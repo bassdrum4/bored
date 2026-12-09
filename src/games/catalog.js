@@ -115,7 +115,7 @@ export const META = {
   "vertex": ["Puzzle", "Connect numbered dots to reveal colorful low-poly pictures, one triangle at a time."],
   "pinboard-agency": ["Puzzle", "Connect evidence, interrogate the clues, and solve three detective cases against the clock."],
   "territory": ["Strategy", "Claim the map pixel by pixel, hold your border, and out-grow five rival nations."],
-  "candy-kart": ["Arcade", "Kart battle across three unique arenas. Grab weapons and smash rival karts."],
+  "candy-kart": ["Arcade", "Battle across the Citadel. Chase rival karts through dungeons, over bridges and up castle walls."],
   "multiverse-chess": ["Strategy", "Chess across branching timelines. Explore time travel, play both sides, and analyze moves."],
   "skatepark3d": ["Arcade", "Carston Broderick's 3D skating game: explore the park and town, land tricks, grind rails, and race downhill."],
   "gameboy": ["Arcade", "Bring your own cartridge. Load a .gb, .gbc or .gba file and play; it stays in this browser and is never uploaded."],
