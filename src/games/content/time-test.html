@@ -12,7 +12,7 @@
 <main>
 <h1 id="heading">Time Test</h1>
 <p>Click or press Space again in exactly five seconds.</p>
-<div id="time">5.0000000</div>
+<div id="time">5.000</div>
 <p id="status" role="status" aria-live="polite">No timer. Good luck.</p>
 <button id="action" type="button">Start</button>
 <p id="best"></p>
@@ -22,7 +22,7 @@
 const target=50000000, maxTicks=100000001;
 const action=document.getElementById('action'), time=document.getElementById('time'), status=document.getElementById('status'), heading=document.getElementById('heading'), bestText=document.getElementById('best'), party=document.getElementById('party');
 let start=null, best=null, audio=null, partyTimer=null;
-const seconds=ticks=>(ticks/10000000).toFixed(7);
+const seconds=ticks=>(ticks/10000000).toFixed(3);
 function clock(event){
   const now=performance.now();
   return Number.isFinite(event.timeStamp)&&event.timeStamp>=0&&event.timeStamp<=now ? event.timeStamp : now;
@@ -51,15 +51,15 @@ function celebrate(){
 }
 function cancel(){
   if(start===null)return;
-  start=null;time.textContent='5.0000000';status.textContent='Try again without leaving the game.';action.textContent='Start';
+  start=null;time.textContent='5.000';status.textContent='Try again without leaving the game.';action.textContent='Start';
 }
 function toggleTimer(event){
   if(!event.isTrusted)return;
   const now=clock(event);
   if(start===null){
-    clearParty();start=now;time.textContent='—.———————';status.textContent='Click or press Space when five seconds have passed.';action.textContent='Stop';return;
+    clearParty();start=now;time.textContent='—.———';status.textContent='Click or press Space when five seconds have passed.';action.textContent='Stop';return;
   }
-  const ticks=Math.max(0,Math.round((now-start)*10000));start=null;
+  const ticks=Math.max(0,Math.round(now-start)*10000);start=null;
   const error=Math.abs(ticks-target);
   time.textContent=seconds(ticks);action.textContent='Try again';
   if(error>=maxTicks){status.textContent='A little too late. Try again?';return;}
@@ -80,8 +80,8 @@ window.addEventListener('keyup',event=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
 window.addEventListener('blur',cancel);
-// The board uses positive integer scores; 1 encodes zero error. Seven decimals
-// are the display resolution, not a claim about the hardware clock.
+// Keep the existing board encoding (1 means zero error), but measure in
+// whole milliseconds so the displayed precision matches new scores.
 window.__boredSnapshot=()=>({slug:'time-test',errorTicks:best??0,finished:best!==null});
 </script>
 </body>
