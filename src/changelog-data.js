@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1508,
+  "count": 1510,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"61302b29","date":"2026-12-09","author":"Daniel Lowe","subject":"Show Gold Supporter alongside unlocked personal name effects"},
+  {"sha":"e7c78ed5","date":"2026-12-09","author":"Daniel Lowe","subject":"Separate Gold Supporter from personal name effects"},
   {"sha":"d478f88d","date":"2026-12-09","author":"Daniel Lowe","subject":"Cover Poké Idle mode, team, and Hunt dependencies"},
   {"sha":"88d93fff","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep Poké Idle’s new screens in step with game rules"},
   {"sha":"6202b224","date":"2026-12-09","author":"Claude","subject":"Poké Idle: What's next on the title card and the battle list"},
