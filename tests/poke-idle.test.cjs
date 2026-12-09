@@ -2142,7 +2142,7 @@ test('Suggest a team: rows get the button, the pick beats the fight idling as es
     const st = suggestFor.s, legal = !leagueBreaksList(st.team.map(c => c.m)), storyText = $('#suggest').textContent;
     overlay('#suggest', false);
     return { rows, open, text, est: s.use, closed, kept, used, team: s.team.map(c => c.n), spent, total, won, legal, league: st.league, size: st.team.length, ms, storyText,
-      wiki: wikiSections().some(x => x.id === 'suggest'), mail: MAIL[0].id };
+      wiki: wikiSections().some(x => x.id === 'suggest'), mail: MAIL.slice(0, 3).map(m => m.id).find(id => /suggest/.test(id)) };
   });
   assert.deepEqual(r.rows, ['daily', 'gym'], 'open boss rows only: not routes, not locked gyms');
   assert.ok(r.open && r.closed && r.kept, 'the dialog opens and Close changes nothing');
@@ -2154,5 +2154,51 @@ test('Suggest a team: rows get the button, the pick beats the fight idling as es
   assert.match(r.storyText, /within the League rules/);
   assert.ok(r.ms < 1500, `a full Box suggests quickly (${r.ms}ms)`);
   assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-suggest');
+  assert.deepEqual(errors, []);
+});
+
+test('Phase teams: a saved team per phase loads at the start and at each break, a change in the break wins, and a League breaker is warned about first', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(async () => {
+    const sleep = ms => new Promise(f => setTimeout(f, ms));
+    const clear = async kind => { let g = 0; while (B && B.kind === kind && B.brk == null && g++ < 400) { if (B.foe) hit(1e18); lastTick = performance.now() - 50; tick(); await sleep(20); } };
+    // Classic: Prof Penguin's Lab.
+    S = fresh(); S.money = 5e6;
+    for (const n of [6, 9, 3, 25, 130, 149, 248, 373, 445, 94, 65, 68, 59, 135, 145]) S.box[n] = { xp: 5e7, shiny: false };
+    for (let r = 0; r < 9; r++) { for (let k = 0; k < 4; k++) { S.badges[r + '-' + k] = 1; S.kills[r + '-' + k] = 10; } S.champs[r] = 1; }
+    for (const a of ACH.filter(a => a.group === 'Side quests')) S.ach[a.id] = 1;
+    S.party = [6, 9, 3]; S.teams = [{ name: 'Sparks', party: [25, 135, 145, 94, 65, 68], mega: null, gmax: 0 }, { name: 'Dragons', party: [149, 248, 373, 445, 130, 59], mega: null, gmax: 0 }];
+    save(); show('game'); openTab('battle'); viewR = 3; renderAll();
+    document.querySelector('[data-plan-loc*="final"]').click();
+    const rows = document.querySelectorAll('#phases [data-ph]').length;
+    const pick = (i, v) => { const s = document.querySelector(`#phases [data-ph="${i}"]`); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
+    pick(0, 'Sparks'); pick(1, 'Dragons');
+    const plan = S.phasePlan.final.slice(), untouched = S.party.join();
+    $('#phases [data-phgo="start"]').click();
+    const start = S.party.join();
+    await clear('final');
+    const lab = { brk: B && B.brk, party: S.party.join(), locked: bossLocked() };
+    loadTeam(0); const manual = S.party.join(); finalGo(); const p2 = S.party.join(); B = null;
+    // Story: the Paldea finale, three phases, a League breaker for phase 2.
+    useSlot(TEST_STORY_KEY, testStoryAccount()); storyJump(jumpPoints().findIndex(p => p.id === 'ch-paldea-finale')); enter('battle'); while (sceneNow) endScene();
+    S.teams = [{ name: 'Fire', party: [6, 59, 136, 157, 257, 392], mega: null, gmax: 0 }, { name: 'Legends', party: [150, 493, 384, 6, 9, 3], mega: null, gmax: 0 }, { name: 'Grass', party: [3, 254, 389, 497, 652, 724], mega: null, gmax: 0 }];
+    S.phasePlan = { 'paldea-finale': ['Fire', 'Legends', 'Grass'] }; S.party = [25]; viewR = 8; renderAll();
+    document.querySelector('[data-loc*="paldea-finale"]').click();
+    const warned = !$('#phases').hidden && /Legends, your team for phase 2, breaks the League rules/.test($('#phases').textContent), notYet = !B || B.kind !== 'story';
+    $('#phases [data-phgo="anyway"]').click(); while (sceneNow) endScene();
+    const s1 = S.party.join(); await clear('story'); const s2 = S.party.join(); finalGo(); await clear('story'); const s3 = S.party.join(); B = null;
+    return { rows, plan, untouched, start, lab, manual, p2, warned, notYet, s1, s2, s3,
+      wiki: wikiSections().some(x => x.id === 'phases'), mail: MAIL[0].id };
+  });
+  assert.equal(r.rows, 2);
+  assert.deepEqual(r.plan, ['Sparks', 'Dragons']);
+  assert.equal(r.untouched, '6,9,3', 'picking teams changes nothing yet');
+  assert.equal(r.start, '25,135,145,94,65,68', 'phase 1 team at the start');
+  assert.equal(r.lab.brk, 30); assert.equal(r.lab.party, '149,248,373,445,130,59', 'phase 2 team at the break'); assert.equal(r.lab.locked, false);
+  assert.equal(r.manual, '25,135,145,94,65,68', 'a load in the break still works');
+  assert.equal(r.p2, r.manual, 'and it wins over the plan');
+  assert.ok(r.warned && r.notYet, 'a League breaker is warned about before the fight');
+  assert.deepEqual([r.s1, r.s2, r.s3], ['6,59,136,157,257,392', '150,493,384,6,9,3', '3,254,389,497,652,724']);
+  assert.ok(r.wiki); assert.equal(r.mail, 'update-2026-12-09-phases');
   assert.deepEqual(errors, []);
 });
