@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1487,
+  "count": 1488,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"befda40c","date":"2026-12-08","author":"bassdrum4","subject":"Show the Citadel layout clearly in the game card"},
   {"sha":"48787532","date":"2026-12-08","author":"bassdrum4","subject":"Rebuild Kart Clash around the multilevel Citadel"},
   {"sha":"61c30a10","date":"2026-12-08","author":"bassdrum4","subject":"Add local Game Boy Advance emulation with persistent battery saves"},
   {"sha":"84e9db1c","date":"2026-12-08","author":"bassdrum4","subject":"Make Ink Claim arena recover from dropped connections and state drift"},
