@@ -34,6 +34,11 @@
     "better": "high",
     "max_value": 10000000
   },
+  "bored-slots": {
+    "label": "Points in a finished 12-spin run",
+    "better": "high",
+    "max_value": 1200
+  },
   "breakout": {
     "label": "Score",
     "better": "high",
