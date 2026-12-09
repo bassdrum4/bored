@@ -2054,7 +2054,7 @@ test('Photo Puzzle counts a solved 4x4 on any picture, not only an upload', asyn
   const spec = HIGH_SCORE_GAMES.find(game => game.id === 'photo-puzzle');
   assert.ok(spec, 'the game has a board');
   assert.equal(spec.metric, 'seconds');
-  assert.equal(spec.min, 8, 'the spec keeps its floor');
+  assert.equal(spec.min, 5, 'the spec keeps its floor');
   assert.equal(rules['photo-puzzle'].better, 'low');
   assert.equal(rules['photo-puzzle'].min_value, spec.min, 'the rule and the spec agree on the floor');
   const solved = { slug: 'photo-puzzle', seconds: 42, moves: 11, pieces: 16,
@@ -2063,7 +2063,8 @@ test('Photo Puzzle counts a solved 4x4 on any picture, not only an upload', asyn
   assert.equal(scoreValue('photo-puzzle', { ...solved, uploaded: true }), 42, 'an uploaded picture still counts');
   assert.equal(scoreValue('photo-puzzle', { ...solved, standard: false }), 0, 'a 3x3 or 5x5 is a different test');
   assert.equal(scoreValue('photo-puzzle', { ...solved, finished: false }), 0, 'an unsolved board is not a time');
-  assert.equal(scoreValue('photo-puzzle', { ...solved, seconds: 4 }), 0, 'a sub-eight-second run is not a real 4x4');
+  assert.equal(scoreValue('photo-puzzle', { ...solved, seconds: 7 }), 7, 'a fast legitimate solve is eligible');
+  assert.equal(scoreValue('photo-puzzle', { ...solved, seconds: 4 }), 0, 'the lower bound remains in place');
 });
 
 /* ── Civ Lite: the peace treaty, the industrial era and the biggest map ────── */

@@ -97,7 +97,7 @@ async function sendInput(heartbeat=false){
     else if(response.status===404)ctl?.abort();
     else{failed=true;retryMs=response.status===429?25:Math.min(400,retryMs*2);}
   }catch{failed=true;retryMs=Math.min(400,retryMs*2)}
-  finally{if(token===session){sending--;if(failed&&seq===inputSeq&&confirmedSeq<seq)sent=null;if(active&&desired!==sent)scheduleInput(failed?retryMs:0);}}
+  finally{if(token===session){sending--;if(failed&&seq===inputSeq&&Math.max(confirmedSeq,ackSeq)<seq)sent=null;if(active&&desired!==sent)scheduleInput(failed?retryMs:0);}}
 }
 function input(){const value=steering();if(value===desired)return;desired=value;const now=performance.now();inputHistory.push({at:now,turn:value});while(inputHistory.length>1&&inputHistory[1].at<now-500)inputHistory.shift();void sendInput()}
 async function connect(){
@@ -133,7 +133,10 @@ function exit(){
 leave.onclick=exit;retry.onclick=connect;
 addEventListener('pagehide',()=>{closed=true;ctl?.abort();clearInterval(timer);cancelAnimationFrame(raf)});
 addEventListener('keydown',e=>{const k=key(e);if(e.shiftKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','a','d'].includes(k))return;e.preventDefault();held.add(k);input()});
-addEventListener('keyup',e=>{held.delete(key(e));input()});addEventListener('blur',()=>{held.clear();touches.clear();input()});
+addEventListener('keyup',e=>{held.delete(key(e));input()});
+function releaseSteering(){held.clear();touches.clear();input()}
+addEventListener('blur',releaseSteering);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseSteering()});
 canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture?.(e.pointerId);touches.set(e.pointerId,e.clientX<canvas.getBoundingClientRect().width/2?-1:1);input()});
 for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{touches.delete(e.pointerId);input()});
 if(window.matchMedia?.('(pointer: coarse)').matches)$('#note').textContent='Hold left or right side to steer';

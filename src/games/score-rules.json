@@ -159,7 +159,7 @@
   "photo-puzzle": {
     "label": "Fastest 4x4 solve",
     "better": "low",
-    "min_value": 8,
+    "min_value": 5,
     "max_value": 3600
   },
   "pinboard-agency": {

@@ -177,3 +177,23 @@ test('actual movement follows the entire wall without getting out of sync with t
       if(Math.hypot(r.fx-x,r.fy-y)<.01||!r.active||r.x!==Math.floor(r.fx)||r.y!==Math.floor(r.fy)||!inBounds(r.x,r.y))ok=false}
     ok&&Math.abs(progress)>Math.PI*2`),true);
 });
+
+
+test('Arena prediction corrects heading as well as position across the angle seam',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../src/games/content/paper-io-arena/client.js'),'utf8');
+  const fn=source.slice(source.indexOf('function predict('),source.indexOf('function scheduleInput('));
+  const c=vm.createContext({racers:[{id:1,active:true}],arenaSelf:1,active:true,lastFrame:100,lastPrediction:100,arenaPrediction:{x:1,y:1,angle:Math.PI-.2},desired:0,project:()=>({x:1,y:1,angle:-Math.PI+.2}),steerPose:()=>{},wrapAngle:a=>Math.atan2(Math.sin(a),Math.cos(a))});
+  vm.runInContext(fn+';predict(140)',c);
+  assert.ok(Math.abs(c.wrapAngle(c.arenaPrediction.angle-(-Math.PI+.2)))<.4,'heading converges toward the authoritative angle');
+});
+
+test('Arena input retries a rejected steering command but not an acknowledged command',async()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../src/games/content/paper-io-arena/client.js'),'utf8');
+  const fn=source.slice(source.indexOf('async function sendInput('),source.indexOf('function input()'));
+  for(const acknowledged of [false,true]){
+    const retries=[];const c=vm.createContext({active:true,session:'s',sending:0,sequences:true,desired:1,sent:null,lastLaunch:-Infinity,inputSeq:0,inputHistory:[{turn:1}],confirmedSeq:-1,ackSeq:-1,rtt:80,retryMs:25,endpoint:'test',performance:{now:()=>100},body:x=>x,AbortSignal,fetch:async()=>{if(acknowledged)c.ackSeq=1;return {ok:false,status:429}},scheduleInput:x=>retries.push(x)});
+    await vm.runInContext(fn+';sendInput()',c);
+    assert.equal(c.sent,acknowledged?1:null);
+    assert.deepEqual(retries,acknowledged?[]:[25]);
+  }
+});

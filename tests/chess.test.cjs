@@ -164,3 +164,12 @@ test('chess: online Black sees a rotated board and clicks send canonical moves',
   assert.deepEqual(Array.from(submitted[1].game.board), Array.from(black.state().board));
   assert.deepEqual(indices(black), normal.slice().reverse(), 'orientation stays fixed after moving');
 });
+
+
+test('chess: a pawn may move onto an attacked square but may not expose its king', () => {
+  const game = boot();
+  const legal = game.run("(()=>{const board=Array(64).fill('');board[60]='K';board[4]='k';board[52]='P';board[27]='p';const s={board,turn:'w',castling:{},ep:-1,half:0,full:1};return attacked(board,36,'b')&&legalMoves(s).some(m=>m.from===52&&m.to===36)})()");
+  assert.equal(legal,true,'e4 is attacked by the black pawn on d5, but is a legal pawn move');
+  const pinned = game.run("(()=>{const board=Array(64).fill('');board[60]='K';board[0]='k';board[4]='r';board[52]='P';board[43]='p';const s={board,turn:'w',castling:{},ep:-1,half:0,full:1};return legalMoves(s).some(m=>m.from===52&&m.to===43)})()");
+  assert.equal(pinned,false,'a pawn cannot expose its own king to check');
+});

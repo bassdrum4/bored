@@ -549,6 +549,8 @@ arenaButton.onclick=()=>{
   arenaFrame=document.createElement('iframe');
   arenaFrame.title='Pap.io Public Arena';arenaFrame.src=new URL('games/content/paper-io.html?arena=1',BO_URL).href;
   arenaFrame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;z-index:20';
+  const frame=arenaFrame;
+  frame.addEventListener('load',()=>{if(arenaFrame===frame)try{frame.contentWindow.focus()}catch{}},{once:true});
   document.body.append(arenaFrame);arenaFrame.focus();
 };
 window.__papioLeaveArena=()=>{arenaFrame?.remove();arenaFrame=null;};

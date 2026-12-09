@@ -241,7 +241,7 @@ export const HIGH_SCORE_GAMES = [
   // is the one picture everyone shares. The other grid sizes are a different
   // test, so they cannot post.
   highScore('photo-puzzle', 'Photo Puzzle', 'seconds', {
-    metric: 'seconds', lower: true, min: 8, max: 3600,
+    metric: 'seconds', lower: true, min: 5, max: 3600,
     when: snapshot => snapshot.finished === true && snapshot.standard === true,
     key: 'bored.high.photo-puzzle-4x4-v1'
   }),
