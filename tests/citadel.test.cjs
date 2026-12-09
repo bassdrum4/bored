@@ -83,7 +83,7 @@ test('grenuke settles on its own deck, ignores teammates and lower-floor karts, 
   assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,18,0,0,-8,0);if(!advance(s,45)||!s.armed||Math.abs(s.m.position.y-12.685)>.1)return false;
   karts=[{x:0,z:0,y:0,hp:100,team:1},{x:0,z:0,y:12,hp:100,team:0}];
   if(!stepLobber(s,1/60)||blasts.length)return false;
-  karts.push({x:2.8,z:0,y:12,hp:100,team:1});return !stepLobber(s,1/60)&&blasts.length===1&&!blasts[0][6]})()`),true);
+  karts.push({x:4.6,z:0,y:12,hp:100,team:1});return !stepLobber(s,1/60)&&blasts.length===1&&!blasts[0][6]})()`),true);
 });
 test('grenuke under a bridge hits the underside and falls instead of arming in midair',()=>{
   assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,3,0,0,30,0);return advance(s,150)&&s.armed&&Math.abs(s.m.position.y-.685)<.1})()`),true);
@@ -140,18 +140,34 @@ test('interrupted weapons cannot continue firing after removal',()=>{
   assert.equal(wr(`(()=>{shots.length=0;const k=armed('bullet');fire(k);k.w=null;k.ammo=0;k.bursting=false;keys.Space=0;tick(k,2);return shots.length===3})()`),true);
 });
 
-test('cannon holds all four rounds until Space is released, then fires them at the same charge',()=>{
+test('cannon holds all four rounds until Space is released, then fires all four simultaneously with increasing strength',()=>{
   assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');keys.Space=1;tick(k,.8);if(shots.length||k.ammo!==4)return false;
-  const v=lobberLaunch('cannon',k.fireHeld);keys.Space=0;tick(k,1.2);return shots.length===4&&!k.w&&!k.bursting&&shots.every(s=>Math.abs(s.s-v.s)<1e-9&&Math.abs(s.vy-v.vy)<1e-9)})()`),true);
+  const vs=cannonVolley(k.fireHeld);keys.Space=0;tick(k,1/60);return shots.length===4&&!k.w&&!k.bursting&&shots.every((s,i)=>s.s===vs[i].s&&s.vy===vs[i].vy&&(!i||s.s>shots[i-1].s)&&s.vx===0&&s.m.position.z===shots[0].m.position.z)})()`),true);
 });
 test('grenuke launches exactly once on release and respects charge',()=>{
   assert.equal(wr(`(()=>{shots.length=0;const k=armed('lob');keys.Space=1;tick(k,.7);if(shots.length)return false;
   const v=lobberLaunch('lob',k.fireHeld);keys.Space=0;tick(k,1);return shots.length===1&&!k.w&&shots[0].s===v.s&&shots[0].vy===v.vy})()`),true);
 });
 test('charged release during cooldown is retained, and holding again cannot change a committed burst',()=>{
-  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.cool=.8;keys.Space=1;tick(k,.25);const v=lobberLaunch('cannon',k.fireHeld);keys.Space=0;tick(k,.1);if(shots.length||!k.bursting)return false;
-  keys.Space=1;tick(k,2);return shots.length===4&&shots.every(s=>s.s===v.s)&&!k.w})()`),true);
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.cool=.8;keys.Space=1;tick(k,.25);const vs=cannonVolley(k.fireHeld);keys.Space=0;tick(k,.1);if(shots.length||!k.bursting)return false;
+  keys.Space=1;tick(k,2);return shots.length===4&&shots.every((s,i)=>s.s===vs[i].s)&&!k.w})()`),true);
 });
 test('bots discharge all four cannonballs with their chosen charge',()=>{
-  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.fireHeld=.6;const v=lobberLaunch('cannon',.6);fire(k);k.fireHeld=0;keys.Space=0;tick(k,1);return shots.length===4&&shots.every(s=>s.s===v.s)})()`),true);
+  assert.equal(wr(`(()=>{shots.length=0;const k=armed('cannon');k.fireHeld=.6;const vs=cannonVolley(.6);fire(k);return shots.length===4&&shots.every((s,i)=>s.s===vs[i].s)})()`),true);
+});
+
+test('grenuke gets a full four-second grounded fuse after a long flight',()=>{
+  run('buildCitadel()');
+  assert.equal(run(`(()=>{blasts=[];karts=[];let s=projectile('lob',0,20,0,0,4,0);for(let i=0;i<240&&!s.armed;i++){if(!stepLobber(s,1/60))return false}
+  if(!s.armed||Math.abs(s.t-4)>1e-8)return false;
+  if(!advance(s,230)||blasts.length)return false;
+  return !advance(s,20)&&blasts.length===1})()`),true);
+});
+test('four cannonballs land in an advancing line, with longer charge pushing the line farther away',()=>{
+  const flat=vm.createContext({CITADEL:{dungeon:0},deckHeights:()=>[0],masonry:[],obstacles:[],inArena:()=>true,solidAt:()=>false,wallAt:()=>false,karts:[],boom:()=>{},disposeEffect:()=>{}});
+  vm.runInContext(slice('const LOBBERS=','function fire(k,')+slice('function stepLobber(','function step(dt)'),flat);
+  const distances=held=>Array.from(vm.runInContext(`cannonVolley(${held}).map(v=>{const p={x:0,y:v.y,z:2.4,set(x,y,z){Object.assign(this,{x,y,z})}},s={type:'cannon',own:{},vx:0,vz:v.s,vy:v.vy,g:v.g,t:v.t,m:{position:p}};let i=0;while(stepLobber(s,1/60)&&++i<300){};return p.z})`,flat));
+  const short=distances(0),long=distances(1.2);
+  for(const ds of [short,long])assert.ok(ds.every((d,i)=>!i||d-ds[i-1]>2),String(ds));
+  assert.ok(long.every((d,i)=>d>short[i]*2));
 });

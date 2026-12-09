@@ -633,12 +633,15 @@ function shoot(k,type,a,o){const fx=Math.sin(a),fz=Math.cos(a),off=o.off||0;o.m.
 // Independently tuned lobber trajectories; cannon range is about twice grenade range.
 const LOBBERS={cannon:{speed:15,extra:18,up:27,upExtra:7,gravity:36,radius:.75,life:4,blast:7.65,splash:45,direct:120},lob:{speed:10,extra:13,up:15,upExtra:3,gravity:30,radius:.65,life:4.8,blast:9,splash:80,direct:120}};
 function lobberLaunch(type,held){const w=LOBBERS[type],charge=Math.min(1,Math.max(0,held/1.2));return {s:w.speed+w.extra*charge,vy:w.up+w.upExtra*charge,g:w.gravity,t:w.life,y:2.1}}
+// A single discharge creates four different arcs in the same direction.
+function cannonVolley(held){const v=lobberLaunch('cannon',held);return [0,1,2,3].map(i=>({...v,s:v.s*(.68+i*.32/3),vy:v.vy*(.75+i*.25/3)}))}
 function lobberRange(type,held,dy=0){const v=lobberLaunch(type,held),disc=v.vy*v.vy+2*v.g*(v.y-LOBBERS[type].radius-dy);return disc<0?0:2.4+v.s*(v.vy+Math.sqrt(disc))/v.g}
+function lobberAimRange(type,held,dy=0){if(type!=='cannon')return lobberRange(type,held,dy);const ranges=cannonVolley(held).map(v=>{const d=v.vy*v.vy+2*v.g*(v.y-LOBBERS.cannon.radius-dy);return d<0?0:2.4+v.s*(v.vy+Math.sqrt(d))/v.g}).filter(Boolean);return ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:0}
 function fire(k,continuing=false){if(!k.w||k.cool>0||k.frozen>0||k.gun>0||k.star>0||k.spike>0||(k.bursting&&!continuing))return;const w=k.w,fx=Math.sin(k.a),fz=Math.cos(k.a),mine=k.i===me;k.cool=.6;
  if(w==='gun'){k.gun=6.5;k.gunClock=0;return}
  else if(w==='bullet'){k.bursting=true;for(const off of VOLLEY)shoot(k,w,k.a+off*.018,{m:mesh(ball(.28),glow(0xeab941)),s:65,t:1,off});k.cool=.18;if(mine)beep(500,.06)}
  else if(w==='rocket'){for(const off of VOLLEY){const a=k.a+off*.035,m=mesh(cyl(.22,.35,1.3,10),glow(0xff5533));m.rotation.order='YXZ';m.rotation.set(PI/2,a,0);shoot(k,w,a,{m,s:46,t:3,off})}if(mine)beep(300,.3)}
- else if(w==='cannon'){if(!continuing)k.burstCharge=k.fireHeld||0;k.bursting=true;shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),...lobberLaunch(w,k.burstCharge||0)});k.cool=.2;if(mine)beep(160,.15,'square',.07)}
+ else if(w==='cannon'){const charge=continuing?k.burstCharge||0:k.fireHeld||0;for(const v of cannonVolley(charge).slice(0,k.ammo))shoot(k,w,k.a,{m:mesh(ball(.75),mat(0x20202a,{metalness:.8})),...v});k.ammo=1;if(mine)beep(160,.25,'square',.09)}
  else if(w==='lob'){const m=mesh(box(1.25,.95,1.25),mat(0xbe352c));mesh(box(1.29,.24,1.29),mat(0x462c27),0,0,0,m);mesh(ball(.22),glow(0xffc43d),0,.62,0,m);shoot(k,w,k.a,{m,...lobberLaunch(w,continuing?(k.burstCharge||0):(k.fireHeld||0))});if(mine)beep(420,.25,'triangle')}
  else if(w==='snow'){shoot(k,w,k.a,{m:mesh(ball(.65),mat(0xffffff,{emissive:0x6699cc})),s:42,t:2.5});if(mine)beep(1400,.2,'sine',.1)}
  else if(w==='mine'){k.bursting=true;k.cool=.27;dropMine(k);if(mine)beep(260,.045,'triangle')}
@@ -721,7 +724,7 @@ function brain(k,dt){
  const aimed=['bullet','rocket','cannon','snow','lob','nuke'].includes(k.w),enemy=t.hp>0;
  if(k.w&&R()<dt*(1.5+skill*5)){
   const lobber=LOBBERS[k.w],dy=(t.y??k.y)-k.y,targetDist=Math.hypot(tx-k.x,tz-k.z);
-  if(lobber){if(enemy&&Math.abs(aim)<.16+(1-skill)*.24&&targetDist<=lobberRange(k.w,1.2,dy)+3&&lobberRange(k.w,1.2,dy)>0){let lo=0,hi=1.2;for(let i=0;i<8;i++){const mid=(lo+hi)/2;if(lobberRange(k.w,mid,dy)<targetDist)lo=mid;else hi=mid}k.fireHeld=hi;fire(k);k.fireHeld=0}}
+  if(lobber){if(enemy&&Math.abs(aim)<.16+(1-skill)*.24&&targetDist<=lobberRange(k.w,1.2,dy)+3&&lobberRange(k.w,1.2,dy)>0){let lo=0,hi=1.2;for(let i=0;i<8;i++){const mid=(lo+hi)/2;if(lobberAimRange(k.w,mid,dy)<targetDist)lo=mid;else hi=mid}k.fireHeld=hi;fire(k);k.fireHeld=0}}
   else if(aimed?enemy&&Math.abs(aim)<.16+(1-skill)*.24&&dist<38&&clear(k,t):k.w==='gun'?!!near(k,21):k.w==='spike'||k.w==='star'?!!near(k,17):!!near(k,12)||crates.some(c=>Math.hypot(c.x-k.x,c.z-k.z)<5))fire(k)
  }
  if(Math.abs(d)>1.3&&gas>0)gas=.55;
@@ -802,18 +805,18 @@ function stepLobber(s,dt){
  const p=s.m.position,w=LOBBERS[s.type],r=w.radius,isLob=s.type==='lob';s.t-=dt;
  const explode=hit=>{boom(p.x,p.z,w.blast,w.splash,s.own,isLob?0xc6ff3d:0xff7733,hit,w.direct,p.y);disposeEffect(s.m);return false};
  const target=range=>karts.find(k=>k!==s.own&&k.hp>0&&!sameTeam(k,s.own)&&Math.abs(p.y-k.y-1.15)<1.65&&Math.hypot(p.x-k.x,p.z-k.z)<range&&!blockedRay(p.x,p.y,p.z,k.x,k.y+1.15,k.z));
- if(s.armed){const hit=target(3.2);return hit||s.t<=0?explode(target(2.2)):true}
+ if(s.armed){const hit=target(5);return hit||s.t<=0?explode(target(2.2)):true}
  const count=Math.max(1,Math.ceil(Math.hypot(s.vx,s.vy,s.vz)*dt/.35)),h=dt/count;
  for(let i=0;i<count;i++){
   const x=p.x+s.vx*h,z=p.z+s.vz*h,y=p.y+s.vy*h-.5*s.g*h*h,vy=s.vy-s.g*h;
   if(!inArena(x,z,r)){if(!isLob)return explode(null);s.vx=s.vz=0;s.vy=Math.min(0,vy);continue}
   const surface=[CITADEL.dungeon,...deckHeights(x,z),...masonry.filter(m=>Math.abs(x-m.x)<m.w/2&&Math.abs(z-m.z)<m.d/2).map(m=>m.hi)].filter(f=>p.y-r>=f-.03&&y-r<=f).sort((a,b)=>b-a)[0];
-  if(vy<=0&&surface!==undefined){p.set(x,surface+r+.035,z);const hit=target(2.2);if(!isLob||hit)return explode(hit);s.vx=s.vz=s.vy=s.g=0;s.armed=true;break}
+  if(vy<=0&&surface!==undefined){p.set(x,surface+r+.035,z);const hit=target(2.2);if(!isLob||hit)return explode(hit);s.vx=s.vz=s.vy=s.g=0;s.armed=true;s.t=4;break}
   const blocked=solidAt(x,z,y)||solidAt(x,z,y-r)||solidAt(x,z,y+r)||wallAt(x,z,y-r,r,r*2)||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+r&&y-r<o.h);
   if(blocked){if(!isLob)return explode(null);s.vx=s.vz=0;s.vy=vy>0?0:vy;continue}
   p.set(x,y,z);s.vy=vy;const hit=target(2.2);if(hit)return explode(hit);
  }
- if(s.armed&&target(3.2))return explode(target(2.2));
+ if(s.armed&&target(5))return explode(target(2.2));
  if(s.t<=0)return explode(null);return true
 }
 function step(dt){time-=dt;
