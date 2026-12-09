@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1515,
+  "count": 1516,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"807e3cad","date":"2026-12-09","author":"bassdrum4","subject":"Remove Pinboard Agency leaderboard"},
   {"sha":"0a1bb959","date":"2026-12-09","author":"bassdrum4","subject":"Use millisecond precision throughout Time Test"},
   {"sha":"d38a3047","date":"2026-12-09","author":"bassdrum4","subject":"Prevent kart phasing at platform lips and elevated surfaces"},
   {"sha":"43d00884","date":"2026-12-09","author":"Codebuff","subject":"Kart Clash: keep karts out of walls and out of traps"},
