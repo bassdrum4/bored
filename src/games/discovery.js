@@ -4,6 +4,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "bo-kingdom": info('8–20 min', 'Focused', ['Mouse', 'Touch', 'Keyboard']),
   "bored-slots": info('1–3 min', 'Competitive', ['Mouse', 'Touch'], { quick: true }),
   "lumen-swarm": info('5–20 min', 'Action', ['Mouse', 'Keyboard'], { players: 'Solo or online with friends' }),
   "time-test": info('1–3 min', 'Competitive', ['Mouse', 'Touch', 'Keyboard'], { quick: true }),
