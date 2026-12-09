@@ -8,7 +8,7 @@ import { dailyRecord, persist, saveDaily, saved, seedDate } from './01-store.js'
 import { PALETTE, R, applySky, gl, skyFor, uploadMesh } from './03-renderer.js';
 import { GROUND_Y, meshNew, pushBox, pushQuad, pushTri, shade } from './04-mesh.js';
 import { buildTrack, layoutOf } from './08-build.js';
-import { CAMPAIGN, CHAPTERS, MEDALS, medalFor } from './09-campaign.js';
+import { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, medalFor } from './09-campaign.js';
 import { dailyTrack } from './10-daily.js';
 import { PARK_EDGE, PARK_HALF, freeplayWorld, pushRing } from './11-park.js';
 import { CAR, makeCar, stepCar } from './12-car.js';

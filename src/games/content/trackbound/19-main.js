@@ -17,7 +17,7 @@ import { CAR, HITBOX, collideWalls, makeCar, stepCar } from './12-car.js';
 import { audioTick, initAudio, toggleMute } from './13-audio.js';
 import { autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, race, respawnCar, ringMeshFor, signedAngle, stepRace, trackTricks, useTrack, world } from './14-race.js';
 import { camera, drawScene, updateCamera } from './15-view.js';
-import { el, goldCount, mode, packGhost, paintBest, paintCrowd, paintHud, paintMedals, paused, setMode, setScreens, unpackGhost } from './16-ui.js';
+import { el, goldCount, mode, packGhost, paintBest, paintCrowd, paintHud, paintMedals, paused, setMode, setPaused, setScreens, unpackGhost } from './16-ui.js';
 import { EDITOR_LIMIT, EDITOR_MAX, EDITOR_MIN, EDITOR_PIECES, EDITOR_STARTER, changeEditorZoom, customTrackId, decodeTrackCode, editor, editorExtras, editorPreviewGeometry, editorView, encodeTrackCode, loadEditorExtras, moveBlockTo, openEditor, paintEditorExtras, previewCameraLayout, previewPick, publishedId, refreshEditor, renderEditorPreview, resetEditorCamera, saveCustomTrack, selectEditorPiece, startCustomTrack, toggleEditorExtra, validateCustom, wireEditorPreview, withEditorExtras } from './17-editor.js';
 import { closeNamePopup, deletePublicTrack, drivePublic, hideTrackBoard, nextTimesLabel, openMenu, openNamePopup, paintPostButton, placeTrackBoard, postPublicTrack, postState, publicTracks, refreshMenu, refreshPublicList, renderPublicList, restartRace, setPublicTracks, showMenuLibrary, startCampaign, startDaily, startFreeplay, submitNamePopup, timeLabel, togglePause } from './18-tracks.js';
 
