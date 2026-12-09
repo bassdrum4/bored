@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1492,
+  "count": 1493,
   "newest": "2026-12-08",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"56c6dedb","date":"2026-12-08","author":"bassdrum4","subject":"Charge cannon and grenuke until Space release"},
   {"sha":"6419b908","date":"2026-12-08","author":"bassdrum4","subject":"Match Kart Smash rocket volleys and automatic bullet and mine bursts"},
   {"sha":"7d62fca8","date":"2026-12-08","author":"bassdrum4","subject":"Add Downtown Mayhem and fix Citadel surface flicker"},
   {"sha":"05e181fb","date":"2026-12-08","author":"bassdrum4","subject":"Fix Kart Smash lobber range, impact and grenade traps"},
