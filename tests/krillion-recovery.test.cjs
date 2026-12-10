@@ -297,7 +297,9 @@ test('current estimated sheets require one gem per round and never fall back to 
 // "Name two countries that share a land border (like USA, Mexico)".
 test('a comma or semicolon pair scores the 2026-12-09 border answer', async () => {
   const { matchAnswer } = await import('../src/games/content/krillion/rules.mjs');
+  const border = 'Name two countries that share a land border (like USA, Mexico)';
   const answers = [
+    ['Mexico and United States', 'plankton'],
     ['Ethiopia and South Sudan', 'krillion'],
     ['Guinea-Bissau and Senegal', 'rare'],
     ['Guinea and Guinea-Bissau', 'rare'],
@@ -309,15 +311,21 @@ test('a comma or semicolon pair scores the 2026-12-09 border answer', async () =
     ['Indonesia and Papua New Guinea', 'plankton']
   ].map(([answer, tier]) => ({ answer, tier }));
   for (const input of ['Iran and Iraq', 'Iran & Iraq', 'Iran, Iraq', 'Iraq, Iran', 'Iran; Iraq']) {
-    const match = matchAnswer(input, answers);
+    const match = matchAnswer(input, answers, border);
     assert.equal(match?.answer, 'Iran and Iraq', input);
     assert.equal(match.tier, 'schooler', input);
   }
+  assert.equal(matchAnswer('Jordan, Iraq', answers, border)?.answer, 'Iraq and Jordan');
+  assert.equal(matchAnswer('Senegal; Guinea-Bissau', answers, border)?.answer, 'Guinea-Bissau and Senegal');
+  assert.equal(matchAnswer('USA, Mexico', answers, border)?.answer, 'Mexico and United States');
+  assert.equal(matchAnswer('Iran and Iraq and Jordan', answers, border), null);
+  assert.equal(matchAnswer('Iran, Ireland', answers, border), null);
+  assert.equal(matchAnswer('Tyler the Creator', [{answer:'Tyler, the Creator',tier:'rare'}], 'Name a musician')?.answer, 'Tyler, the Creator');
   // Half a pair is not the pair, and a multi-word name is still one country.
-  assert.equal(matchAnswer('Iran', answers), null);
-  assert.equal(matchAnswer('South Sudan', answers), null);
-  assert.equal(matchAnswer('Guinea-Bissau', answers), null);
-  assert.equal(matchAnswer('Guinea, Guinea-Bissau', answers).answer, 'Guinea and Guinea-Bissau');
+  assert.equal(matchAnswer('Iran', answers, border), null);
+  assert.equal(matchAnswer('South Sudan', answers, border), null);
+  assert.equal(matchAnswer('Guinea-Bissau', answers, border), null);
+  assert.equal(matchAnswer('Guinea, Guinea-Bissau', answers, border).answer, 'Guinea and Guinea-Bissau');
 });
 
 test('an inflated current official reveal fallback cannot start a run', async () => {

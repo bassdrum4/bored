@@ -116,13 +116,15 @@ function fakeEnv({reduced=false,storage='ok'}={}){
     addEventListener(k,f){document['on:'+k]=f}};
   const store={data:{},getItem(k){if(storage==='blocked')throw new Error('blocked');return Object.hasOwn(this.data,k)?this.data[k]:null},
     setItem(k,v){if(storage==='blocked')throw new Error('blocked');this.data[k]=String(v)}};
-  const window={matchMedia:()=>({matches:reduced})};
+  const listeners={};
+  const window={matchMedia:()=>({matches:reduced}),addEventListener:(key,fn)=>{listeners[key]=fn}};
   const math=Object.create(Math);let draw=()=>0.1;math.random=()=>draw();
   const env={nodes:nodes,timers:timers,animations:animations,window:window,document:document,store:store,
     setRandom(fn){draw=fn},
     click(id){nodes.get(id).click()},
     key(k,code){if(document['on:keydown'])document['on:keydown']({key:k,code:code||'',target:document.body,repeat:false,preventDefault(){}})},
     snapshot(){return window.__boredSnapshot()},
+    changed(key){listeners.storage({key,storageArea:store})},
     advance(ms){
       const to=clock+ms;let guard=0;
       while(guard++<5000){
@@ -185,7 +187,7 @@ test('two dry spins build heat and the next win cashes it',()=>{
   assert.equal(env.nodes.get('message').textContent,'No match · heat ×2');
   assert.equal(env.nodes.get('heatMult').textContent,'×2');
   env.click('spin');env.advance(3000);
-  assert.equal(env.nodes.get('message').textContent,'+4 × 2 heat · bank or gamble');
+  assert.equal(env.nodes.get('message').textContent,'+4 (includes ×2 heat) · bank or gamble');
   assert.equal(env.nodes.get('heatFill').style.width,'0%','a win cashes the heat');
   bankNow(env);
   assert.equal(env.snapshot().points,6);
@@ -244,7 +246,7 @@ test('three matching starts three free spins at double points and they cost no r
   bankNow(env);
   assert.equal(env.snapshot().points,14);
 });
-test('a five-of-a-kind is a jackpot row with a glow, happy faces and a bonus',()=>{
+test('a five-of-a-kind keeps matching symbols, a jackpot glow and a bonus',()=>{
   const env=queueEnv([...riggedRands(),...rowRands([0,0,0,0,0])]);
   env.click('spin');env.advance(3000);bankNow(env);
   env.click('spin');env.advance(3000);
@@ -255,7 +257,7 @@ test('a five-of-a-kind is a jackpot row with a glow, happy faces and a bonus',()
   const strip=env.nodes.get('deck').children[2].children[0];
   const middle=strip.children.find(cell=>cell.classList.contains('active'));
   const use=middle.children[middle.children.length-1].children[0];
-  assert.match(use.getAttribute('href'),/#surprised$/,'a jackpot row looks surprised');
+  assert.match(use.getAttribute('href'),/#bored$/,'the jackpot still displays the landed face');
   bankNow(env);
   assert.equal(env.snapshot().points,252);
 });
@@ -275,7 +277,7 @@ test('twelve banked spins finish the run with a best and a streak',()=>{
   assert.equal(env.nodes.get('news').hidden,false);
   assert.equal(env.nodes.get('spin').textContent,'New run');
   assert.equal(env.nodes.get('marks').children.filter(m=>m.classList.contains('used')).length,12);
-  assert.deepEqual(JSON.parse(env.store.data['bored-slots-v1']),{best:46,streak:1,muted:false});
+  assert.deepEqual(JSON.parse(env.store.data['bored.bored-slots.record.v1']),{best:46,streak:1});
   env.click('spin');env.advance(0);
   assert.equal(env.snapshot().points,0,'New run starts over');
   assert.equal(env.nodes.get('news').hidden,true);
@@ -299,4 +301,26 @@ test('the spin limit still ends the run and the button becomes New run',()=>{
   assert.equal(env.snapshot().points,2);
   assert.equal(env.nodes.get('spin').textContent,'New run');
   assert.equal(env.nodes.get('message').textContent,'Final score: 2');
+});
+
+test('a pair highlights two reels without changing any landed symbols',()=>{
+  const env=queueEnv(riggedRands(),{reduced:true});
+  env.click('spin');env.advance(0);
+  const reels=env.nodes.get('deck').children;
+  assert.equal(reels.filter(r=>r.classList.contains('match')).length,2);
+  for(const reel of reels){
+    const active=reel.children[0].children.find(c=>c.classList.contains('active'));
+    assert.equal(active.children.at(-1).children[0].getAttribute('href').split('#').at(-1),reel.getAttribute('aria-label'));
+  }
+});
+test('a late account restore is displayed and switching accounts cancels an unfinished spin',()=>{
+  const env=fakeEnv(),key='bored.bored-slots.record.v1',scope='bored.player.active';
+  env.store.data[key]=JSON.stringify({best:80,streak:2});env.changed(key);
+  assert.equal(env.nodes.get('record').textContent,'BEST 80 · STREAK 2');
+  env.click('spin');
+  env.store.data[scope]='user:new';delete env.store.data[key];env.changed(scope);
+  env.advance(3000);
+  assert.equal(env.nodes.get('record').textContent,'BEST 0 · STREAK 0');
+  assert.equal(env.nodes.get('choice').hidden,true);
+  assert.equal(env.store.data[key],undefined);
 });

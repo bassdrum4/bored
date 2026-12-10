@@ -45,7 +45,7 @@ button.gamble{background:var(--white);color:var(--red);min-width:112px}button.ga
 <script>
 const MOODS=['bored','asleep','shrug','pleased','surprised'],WILD=MOODS.length;
 const PAY={five:250,four:20,three:8,two:4,pair:2};
-const TOTAL=12,REELS=5,REPEATS=8,FREE_SPINS=3,HEAT_CAP=4,STORE_KEY='bored-slots-v1';
+const TOTAL=12,REELS=5,REPEATS=8,FREE_SPINS=3,HEAT_CAP=4,RECORD_KEY='bored.bored-slots.record.v1', SOUND_KEY='bored-slots-v1', SCOPE_KEY='bored.player.active';
 const STRIPS=[[0,3,1,4,2,0,5,3,2,1,4],[2,4,0,1,3,5,2,4,1,0,3],[1,0,3,2,4,3,5,0,4,2,1],[4,2,1,3,0,1,4,5,2,3,0],[3,1,4,0,2,4,0,2,5,1,3]];
 function scoreInfo(row){
   const wild=row.filter(x=>x===WILD).length,counts=MOODS.map((_,f)=>row.filter(x=>x===f).length);
@@ -96,26 +96,26 @@ function face(i){
   }
   return svg;
 }
-function paint(cell,symbol,mood){
-  const shown=mood==='pleased'?3:mood==='surprised'?4:symbol;
-  cell.textContent='';cell.append(face(shown));
-}
-function loadStore(){
+function loadStore(key){
   try{
-    if(typeof localStorage==='undefined')return {};
-    const raw=JSON.parse(localStorage.getItem(STORE_KEY)||'{}');
+    const raw=JSON.parse(localStorage.getItem(key)||'{}');
     return raw&&typeof raw==='object'?raw:{};
   }catch(e){return {}}
 }
-const saved=loadStore();
+function scope(){try{return localStorage.getItem(SCOPE_KEY)}catch(e){return null}}
+function recordNumber(n){return Number.isSafeInteger(n)&&n>0?n:0}
+const saved=loadStore(RECORD_KEY);
 let points=0,remaining=TOTAL,freeSpins=0,heat=0,pendingAmount=0,gambleUsed=false,busy=false,finished=false,freshRun=true,newBest=false,ticking=false,tickToken=0;
-let best=Math.max(0,Number(saved.best)||0),streak=Math.max(0,Number(saved.streak)||0),muted=saved.muted===true;
+let owner=scope(),best=recordNumber(saved.best),streak=recordNumber(saved.streak),muted=loadStore(SOUND_KEY).muted===true,runToken=0;
 const reels=[];
-function saveStore(){
+function saveRecord(){
   try{
-    if(typeof localStorage==='undefined')return;
-    localStorage.setItem(STORE_KEY,JSON.stringify({best:best,streak:streak,muted:muted}));
+    if(owner!==scope())return;
+    localStorage.setItem(RECORD_KEY,JSON.stringify({best,streak}));
   }catch(e){}
+}
+function saveSound(){
+  try{localStorage.setItem(SOUND_KEY,JSON.stringify({...loadStore(SOUND_KEY),muted}))}catch(e){}
 }
 let audioCtx=null;
 function audio(){
@@ -197,14 +197,10 @@ function hud(){
   Array.from($('marks').children).forEach((m,i)=>m.classList.toggle('used',i>=remaining));
 }
 function clearMood(){
-  reels.forEach(r=>{
-    const cell=r.cells[r.position+1];
-    if(cell)paint(cell,landed(r.strip,r.position));
-    r.box.classList.remove('match','hold');
-  });
+  reels.forEach(r=>r.box.classList.remove('match','hold'));
 }
 function reset(){
-  tickToken++;ticking=false;
+  tickToken++;runToken++;ticking=false;
   points=0;remaining=TOTAL;freeSpins=0;heat=0;pendingAmount=0;gambleUsed=false;busy=false;finished=false;freshRun=true;newBest=false;
   $('deck').classList.remove('row-win','jackpot');
   clearMood();
@@ -214,10 +210,12 @@ function reset(){
 }
 function finishRun(){
   finished=true;busy=false;
-  streak=points>=30?streak+1:0;
+  const current=loadStore(RECORD_KEY);
+  best=Math.max(best,recordNumber(current.best));
+  streak=points>=30?(Object.hasOwn(current,'streak')?recordNumber(current.streak):streak)+1:0;
   newBest=points>best;
   if(newBest)best=points;
-  saveStore();
+  saveRecord();
 }
 function tickCounter(from,to,reduced){
   const el=$('points');
@@ -256,10 +254,9 @@ function celebrate(row,info,reduced){
   reels.forEach((r,i)=>{
     const part=info.faces.length===0||info.faces.includes(row[i])||row[i]===WILD;
     r.box.classList.toggle('match',part);
-    const cell=r.cells[r.position+1];
-    if(cell)paint(cell,row[i],info.rank===5?'surprised':'pleased');
   });
-  if(!reduced)setTimeout(()=>deck.classList.remove('row-win'),1100);
+  const mine=runToken;
+  if(!reduced)setTimeout(()=>{if(mine===runToken)deck.classList.remove('row-win')},1100);
 }
 function settle(row,free){
   const reduced=reducedMotion(),info=scoreInfo(row),mult=heatMultiplier(heat);
@@ -272,7 +269,7 @@ function settle(row,free){
     pendingAmount=value;gambleUsed=false;busy=true;
     celebrate(row,info,reduced);
     let text='+'+value;
-    if(mult>1)text+=' × '+fmtMult(mult)+' heat';
+    if(mult>1)text+=' (includes ×'+fmtMult(mult)+' heat)';
     if(info.rank>=3&&!free)text+=' · bonus';
     text+=' · bank or gamble';
     $('message').textContent=text;
@@ -298,7 +295,7 @@ function spin(){
   busy=true;hud();
   $('message').textContent='Spinning…';
   const reduced=reducedMotion(),free=freeSpins>0;
-  const row=planRow(freshRun,Math.random);
+  const row=planRow(freshRun,Math.random),mine=++runToken;
   freshRun=false;
   const anticipate=!reduced&&bigStillOpen(row.slice(0,REELS-1));
   clearMood();
@@ -312,17 +309,18 @@ function spin(){
     const last=i===REELS-1;
     const duration=reduced?0:800+i*220+(last&&anticipate?450:0);
     const complete=()=>{
+      if(mine!==runToken||owner!==scope())return;
       setPosition(r,end);
       r.box.classList.remove('hold');r.box.classList.add('stopped');
       if(last)sfxHardStop();else sfxStop();
       if(--pendingStops===0)settle(row,free);
     };
-    if(last&&!reduced&&anticipate)setTimeout(()=>r.box.classList.add('hold'),duration-450);
+    if(last&&!reduced&&anticipate)setTimeout(()=>{if(mine===runToken)r.box.classList.add('hold')},duration-450);
     launch(r,start,end,duration,complete);
   });
 }
 function bank(){
-  if(!pendingAmount)return;
+  if(!pendingAmount||owner!==scope())return;
   audio();
   const amount=pendingAmount,from=points;
   points+=amount;pendingAmount=0;gambleUsed=false;
@@ -336,7 +334,7 @@ function bank(){
   hud();
 }
 function gamble(){
-  if(!pendingAmount||gambleUsed)return;
+  if(!pendingAmount||gambleUsed||owner!==scope())return;
   audio();
   gambleUsed=true;
   const stake=pendingAmount;
@@ -356,14 +354,25 @@ function gamble(){
 $('spin').addEventListener('click',spin);
 $('bank').addEventListener('click',bank);
 $('gamble').addEventListener('click',gamble);
-$('mute').addEventListener('click',()=>{muted=!muted;audio();saveStore();hud()});
+$('mute').addEventListener('click',()=>{muted=!muted;audio();saveSound();hud()});
 document.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.key==='b'||e.key==='B'){if(pendingAmount>0){e.preventDefault();bank()}return}
   if(e.key==='g'||e.key==='G'){if(pendingAmount>0&&!gambleUsed){e.preventDefault();gamble()}return}
   if(e.code==='Space'&&e.target===document.body&&pendingAmount===0){e.preventDefault();audio();spin()}
 });
-window.__boredSnapshot=()=>({slug:'bored-slots',points:points,finished:finished,bonus:freeSpins,streak:streak});
+window.addEventListener('storage',e=>{
+  if(e.storageArea!==localStorage)return;
+  const next=scope();
+  if(e.key===SCOPE_KEY&&next!==owner){
+    owner=next;const current=loadStore(RECORD_KEY);
+    best=recordNumber(current.best);streak=recordNumber(current.streak);reset();
+  }else if(e.key===RECORD_KEY&&next===owner){
+    const current=loadStore(RECORD_KEY);
+    best=recordNumber(current.best);streak=recordNumber(current.streak);hud();
+  }
+});
+window.__boredSnapshot=()=>({slug:'bored-slots',points:points,finished:finished&&owner===scope(),bonus:freeSpins,streak:streak});
 build();reset();
 </script>
 </body>

@@ -42,14 +42,9 @@ export function distance(a, b, limit = Infinity) {
 // It is stripped from the raw answer, before normalization, so words that merely
 // start with those letters (Arabic, anemometer) are untouched.
 export const stripArticle = value => String(value).trim().replace(/^(?:the|a|an)\s+/i, '');
-// A comma or semicolon between two words is how people write a pair ("Iran, Iraq"),
-// and the sheet spells that join "and". Make the join explicit before normalization
-// drops the punctuation, or "iraniraq" can never reach "iranandiraq". A hyphen or a
-// bare space is part of real names (Guinea-Bissau, South Sudan) and stays untouched.
-const pairJoin = value => String(value).replace(/\s*[,;]\s*/g, ' and ');
 // Both sides of a comparison lose the article, so "The Birds" and "Birds" are
 // the same answer. Stripping only the input made every "The …" answer unmatchable.
-const bare = value => normalize(pairJoin(stripArticle(value)));
+const bare = value => normalize(stripArticle(value));
 // A short trailing qualifier is how people naturally write ("Bob Pettit hawks").
 const QUALIFIER = 16;
 const ONES = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
@@ -64,7 +59,20 @@ export function numberValue(text) {
   if (compound) return TENS[compound[1]] + (compound[2] ? ONES[compound[2]] : 0);
   return null;
 }
-export function matchAnswer(input, answers) {
+// Try every separator so names that contain "and" remain valid countries.
+function borderPairKeys(value) {
+  const text = String(value), keys = [];
+  const country = part => {
+    const key = bare(part);
+    return /^(?:us|usa|unitedstatesofamerica)$/.test(key) ? 'unitedstates' : key;
+  };
+  for (const join of text.matchAll(/\s*[,;&]\s*|\s+and\s+/gi)) {
+    const a = country(text.slice(0, join.index)), b = country(text.slice(join.index + join[0].length));
+    if (a && b && a !== b) keys.push([a,b].sort().join(':'));
+  }
+  return keys;
+}
+export function matchAnswer(input, answers, promptText = '') {
   const key = bare(input);
   if (!key || key.length > 256) return null;
   const commonAliases = { mashedpotatoes: ['mashed', 'mash'], frenchfries: ['fries'], bakedpotato: ['baked potato', 'jacket potato'] };
@@ -74,6 +82,12 @@ export function matchAnswer(input, answers) {
   const entries = answers.flatMap(a => [a.answer, ...(a.aliases || []), ...commonFor(bare(a.answer))].map(word => ({ word, a, key: bare(word) })));
   const exact = entries.find(e => e.key === key);
   if (exact) return { ...exact.a, correction: key !== bare(exact.a.answer) };
+  if (/\bname two countries that share a land border\b/i.test(promptText)) {
+    const pair = new Set(borderPairKeys(input));
+    const reordered = pair.size && entries.find(e => borderPairKeys(e.word).some(k => pair.has(k)));
+    if (reordered) return { ...reordered.a, correction: false };
+    if (pair.size) return null;
+  }
   // A plain plural is the same answer, not a different one.
   if (key.length > 4 && key.endsWith('s')) {
     const singular = entries.find(e => e.key === key.slice(0, -1));
