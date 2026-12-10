@@ -112,8 +112,8 @@ export const FRESH_GAMES = freshGames();
 
 export const META = {
   "bo-kingdom": ["Strategy", "Build towers, command soldiers, and defend 12 roads."],
-  "bored-slots": ["Arcade", "Five reels, twelve spins, one wild per reel, and a heat meter that makes every dry spell worth something."],
-  "lumen-swarm": ["Arcade", "Survive waves of enemies, pick up upgrades, and fight alone or with friends."],
+  "bored-slots": ["Arcade", "Four reels, twelve spins, and five faces of Bo."],
+  "lumen-swarm": ["Arcade", "Survive waves of enemies, pick upgrades, and fight alone or with friends."],
   "time-test": ["Arcade", "Click again in exactly five seconds. Easy, right?"],
   "checkers": ["Strategy", "Jump over your friends. Or the computer."],
   "dungeon-deal": ["Strategy", "Fight monsters, collect loot, and make friends you probably shouldn't trust."],
@@ -242,7 +242,7 @@ export function loadGameDocument(slug) {
     payloads.set(payload, deployVersion()
       .then(version => {
         const url = new URL(PAYLOAD_DIR + payload + '.html', document.baseURI);
-        if (version)url.searchParams.set('v', version);
+        if (version) url.searchParams.set('v', version);
         return fetch(url);
       })
       .then(response => {
