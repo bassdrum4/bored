@@ -1115,7 +1115,10 @@ async function flushCloudPush() {
 window.addEventListener('storage', event => {
   if (event.storageArea === localStorage && isSyncableKey(event.key)) requestGameStoragePush();
 });
-window.addEventListener('online', requestCloudPush);
+window.addEventListener('online', () => {
+  // Retry a restore missed while offline before shipping any new local writes.
+  void restoreGameStorage({ retry: true }).then(requestCloudPush);
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) void flushCloudPush(); });
 window.addEventListener('pagehide', () => { void flushCloudPush(); });
 
@@ -1123,15 +1126,19 @@ window.addEventListener('pagehide', () => { void flushCloudPush(); });
 // unreachable network, or a token that will not refresh all resolve to "keep
 // the local copy": play must never depend on the account server being up.
 let gameStoragePull;
-function restoreGameStorage() {
+function restoreGameStorage({ retry = false } = {}) {
   const id = activePlayerId();
   if (!id) return Promise.resolve();
-  if (gameStoragePull?.id === id && Date.now() - gameStoragePull.at < 15000) return gameStoragePull.task;
-  const task = pullStorage().then(changed => {
-    if (changed && activePlayerId() === id) { renderLibrary(); renderRecent(); }
-  }).catch(() => {}); // Keep the local copy when offline.
-  gameStoragePull = { id, at: Date.now(), task };
-  return task;
+  if (gameStoragePull?.id === id && Date.now() - gameStoragePull.at < 15000 && (!retry || !gameStoragePull.done)) return gameStoragePull.task;
+  const pull = { id, at: Date.now(), done: false };
+  pull.task = pullStorage().then(changed => {
+    if (changed && activePlayerId() === id) {
+      renderLibrary(); renderRecent();
+      requestGameStoragePush();
+    }
+  }).catch(() => {}).finally(() => { pull.done = true; }); // Keep the local copy when offline.
+  gameStoragePull = pull;
+  return pull.task;
 }
 
 async function restorePlayerState() {

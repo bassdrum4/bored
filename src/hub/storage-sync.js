@@ -16,6 +16,21 @@ import { isSyncableKey, syncableSnapshot, cloudStorageKey, localStorageKey, acti
 
 const TABLE = '/rest/v1/player_storage';
 const META_KEY = 'bored.synced.storage';
+const KINGDOM = 'bored.bo-kingdom.save.v1';
+
+// Kingdom writes sparse settings on a fresh browser. Rebase those edits onto
+// the campaign once it arrives, without treating a preference as a fresh run.
+// Other game formats (or two independently played campaigns) have no safe
+// generic merge: keep both copies rather than replace an unseen save.
+function rebaseKingdomSettings(local, remote) {
+  try {
+    const changes = JSON.parse(local), campaign = JSON.parse(remote);
+    if (!changes || !campaign || Array.isArray(changes) || Array.isArray(campaign) ||
+        typeof changes !== 'object' || typeof campaign !== 'object' ||
+        Object.keys(changes).some(key => !['difficulty', 'hero', 'muted'].includes(key))) return null;
+    return JSON.stringify({ ...campaign, ...changes });
+  } catch { return null; }
+}
 const MAX_TEXT = 8 * 1024 * 1024;   // one key's text, before compression
 const PACK_OVER = 512;              // short values are stored exactly as written
 
@@ -82,13 +97,13 @@ export async function pullStorage() {
     const local = readRaw(key);
     const known = meta[key];
     const at = stamp(row.updated_at, 0);
-    // Play that has not gone out yet belongs to this browser, whatever the
-    // other device saved in the meantime.
-    if (local !== null && (!known || known.h !== fingerprint(local))) continue;
+    // Play that has not gone out yet belongs to this browser. A first-time
+    // collision still needs its value to check whether both copies agree.
+    if (local !== null && known && known.h !== fingerprint(local)) continue;
     if (local !== null && !(at > (known?.at || 0))) continue;
     wanted.push({ key, remote: row.key, at, local });
   }
-  if (!wanted.length) { writeStored(META_KEY, meta); return false; }
+  if (!wanted.length) return false;
 
   // One request for the values that are actually missing or newer here.
   const list = wanted.map(row => '"' + row.remote.replace(/"/g, '') + '"').join(',');
@@ -98,6 +113,7 @@ export async function pullStorage() {
     .map(row => [row.key, row.value]));
 
   let changed = false;
+  const adopted = {};
   for (const row of wanted) {
     const packed = byKey.get(row.remote);
     if (typeof packed !== 'string') continue;
@@ -107,15 +123,18 @@ export async function pullStorage() {
     if (!stillOwner(id, mine)) return false;
     const local = readRaw(row.key);
     if (local === value) {
-      meta[row.key] = { h: fingerprint(value), at: row.at };
+      adopted[row.key] = { h: fingerprint(value), at: row.at };
       continue;
     }
-    if (local !== row.local) continue; // A local save arrived while downloading.
-    if (!writeRaw(row.key, value)) continue;
-    meta[row.key] = { h: fingerprint(value), at: row.at };
+    const unseen = local !== null && !readMeta()[row.key];
+    const restored = unseen
+      ? row.key === KINGDOM ? rebaseKingdomSettings(local, value) : null
+      : local === row.local ? value : null;
+    if (restored === null || !writeRaw(row.key, restored)) continue;
+    adopted[row.key] = { h: fingerprint(value), at: row.at };
     changed = true;
   }
-  writeStored(META_KEY, meta);
+  if (Object.keys(adopted).length) writeStored(META_KEY, { ...readMeta(), ...adopted });
   return changed;
 }
 
@@ -138,7 +157,7 @@ export async function pushStorage() {
     if (typeof value !== 'string' || !value || value.length > MAX_TEXT) continue;
     const h = fingerprint(value);
     if (meta[key]?.h === h) continue;
-    rows.push({ key, value: await pack(value), h });
+    rows.push({ key, value: await pack(value), h, known: !!meta[key] });
   }
   // Only keys this browser synced before can be cleared: a meta entry is proof
   // that a row exists, so a first visit never deletes anything.
@@ -146,33 +165,40 @@ export async function pushStorage() {
   if (!rows.length && !gone.length) return false;
 
   let sent = false;
-  if (rows.length) {
+  // First writes must be inserts, not upserts. An offline or slow first launch
+  // cannot know what already exists. The unique key protects the account at
+  // write time without a separate, racy check for an existing row.
+  for (const known of [true, false]) {
+    const batch = rows.filter(row => row.known === known);
+    if (!batch.length) continue;
     if (!stillOwner(id, mine)) return false;
     const saved = await request(TABLE + '?on_conflict=user_id,key&select=key,updated_at', {
       method: 'POST',
-      body: rows.map(row => ({ user_id: id, key: cloudStorageKey(row.key), value: row.value })),
-      prefer: 'resolution=merge-duplicates,return=representation'
+      body: batch.map(row => ({ user_id: id, key: cloudStorageKey(row.key), value: row.value })),
+      prefer: 'resolution=' + (known ? 'merge-duplicates' : 'ignore-duplicates') + ',return=representation'
     });
     if (!stillOwner(id, mine)) return false;
     const at = new Map((Array.isArray(saved) ? saved : [])
       .filter(row => row && typeof row.key === 'string')
       .map(row => [row.key, stamp(row.updated_at, 0)]));
-    for (const row of rows) {
+    const confirmed = {};
+    for (const row of batch) {
       const savedAt = at.get(cloudStorageKey(row.key));
       if (!savedAt) continue;
-      meta[row.key] = { h: row.h, at: savedAt };
+      confirmed[row.key] = { h: row.h, at: savedAt };
       sent = true;
     }
+    if (Object.keys(confirmed).length) writeStored(META_KEY, { ...readMeta(), ...confirmed });
   }
 
   if (gone.length) {
     const list = gone.map(key => '"' + cloudStorageKey(key).replace(/"/g, '') + '"').join(',');
     await request(TABLE + '?key=in.(' + list + ')', { method: 'DELETE' });
     if (!stillOwner(id, mine)) return false;
-    for (const key of gone) delete meta[key];
+    const current = readMeta();
+    for (const key of gone) delete current[key];
+    writeStored(META_KEY, current);
     sent = true;
   }
-
-  writeStored(META_KEY, meta);
   return sent;
 }
