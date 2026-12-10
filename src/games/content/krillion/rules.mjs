@@ -42,9 +42,14 @@ export function distance(a, b, limit = Infinity) {
 // It is stripped from the raw answer, before normalization, so words that merely
 // start with those letters (Arabic, anemometer) are untouched.
 export const stripArticle = value => String(value).trim().replace(/^(?:the|a|an)\s+/i, '');
+// A comma or semicolon between two words is how people write a pair ("Iran, Iraq"),
+// and the sheet spells that join "and". Make the join explicit before normalization
+// drops the punctuation, or "iraniraq" can never reach "iranandiraq". A hyphen or a
+// bare space is part of real names (Guinea-Bissau, South Sudan) and stays untouched.
+const pairJoin = value => String(value).replace(/\s*[,;]\s*/g, ' and ');
 // Both sides of a comparison lose the article, so "The Birds" and "Birds" are
 // the same answer. Stripping only the input made every "The …" answer unmatchable.
-const bare = value => normalize(stripArticle(value));
+const bare = value => normalize(pairJoin(stripArticle(value)));
 // A short trailing qualifier is how people naturally write ("Bob Pettit hawks").
 const QUALIFIER = 16;
 const ONES = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
