@@ -192,40 +192,55 @@ test('two dry spins build heat and the next win cashes it',()=>{
   bankNow(env);
   assert.equal(env.snapshot().points,6);
 });
-test('a win waits for Bank or Gamble, and a gamble doubles or loses it',()=>{
-  const queue=[...riggedRands(),...rowRands([0,0,1,2,3]),.1,...rowRands([0,0,1,2,3]),.9];
-  const env=queueEnv(queue);
-  env.click('spin');env.advance(3000);bankNow(env);
-  assert.equal(env.snapshot().points,2);
-
+test('Gamble consumes the next spin and multiplies payouts, then requires banking',()=>{
+  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,2,3]),...rowRands([0,1,2,3,4])]);
   env.click('spin');env.advance(3000);
-  assert.equal(env.nodes.get('choice').hidden,false);
   assert.equal(env.nodes.get('bankValue').textContent,'+2');
-  assert.equal(env.nodes.get('spin').disabled,true,'no spin until the choice is made');
-  env.click('gamble');
-  assert.equal(env.nodes.get('bankValue').textContent,'+4');
-  assert.equal(env.nodes.get('gamble').disabled,true,'one gamble per win');
-  assert.equal(env.nodes.get('bank').disabled,false);
-  assert.equal(env.nodes.get('message').textContent,'Gamble won · +4 ready to bank');
-  env.click('bank');
-  assert.equal(env.snapshot().points,6);
-
-  env.click('spin');env.advance(3000);
   env.click('gamble');
   assert.equal(env.nodes.get('choice').hidden,true);
-  assert.equal(env.nodes.get('message').textContent,'Gamble lost · +2 gone');
-  assert.equal(env.snapshot().points,6);
+  assert.equal(env.nodes.get('spin').disabled,true);
+  env.advance(3000);
+  assert.equal(env.nodes.get('bankValue').textContent,'+8');
+  assert.equal(env.nodes.get('gamble').disabled,true);
+  assert.equal(env.nodes.get('message').textContent,'2 × 4 = +8 · bank');
+  assert.equal(env.nodes.get('left').textContent,'10 spins left');
+  env.click('bank');assert.equal(env.snapshot().points,8);
+  env.click('spin');env.advance(3000);
+  env.click('gamble');env.advance(3000);
+  assert.equal(env.nodes.get('choice').hidden,true);
+  assert.match(env.nodes.get('message').textContent,/2 × 0 = 0 · gamble lost/);
+  assert.equal(env.snapshot().points,8);
   assert.equal(env.nodes.get('spin').disabled,false);
 });
-test('B banks and G gambles from the keyboard',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),.9]);
-  env.click('spin');env.advance(3000);
-  env.key('b');
+test('Space banks and spins, B banks, G gambles immediately',()=>{
+  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),...rowRands([0,0,1,1,2])]);
+  env.key(' ','Space');env.advance(3000);
+  env.key(' ','Space');
   assert.equal(env.snapshot().points,2);
+  assert.equal(env.nodes.get('spin').disabled,true);
+  env.advance(3000);
+  env.key('g');env.advance(3000);
+  assert.equal(env.nodes.get('bankValue').textContent,'+8');
+  env.key('b');assert.equal(env.snapshot().points,10);
+});
+test('gambling uses a bonus spin and its double payout',()=>{
+  const env=queueEnv([...riggedRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,2,3])]);
+  env.click('spin');env.advance(3000);bankNow(env);
   env.click('spin');env.advance(3000);
-  env.key('g');
-  assert.equal(env.nodes.get('message').textContent,'Gamble lost · +2 gone');
-  assert.equal(env.snapshot().points,2);
+  env.click('gamble');env.advance(3000);
+  assert.equal(env.nodes.get('bankValue').textContent,'+32');
+  assert.equal(env.snapshot().bonus,2);
+  assert.equal(env.nodes.get('left').textContent,'10 spins left');
+});
+test('last spin can be banked with Space but cannot gamble or immediately reset',()=>{
+  const rows=[];for(let i=0;i<11;i++)rows.push(...rowRands([0,0,1,2,3]));
+  const env=queueEnv([...riggedRands(),...rows]);
+  for(let i=0;i<11;i++){env.click('spin');env.advance(3000);bankNow(env)}
+  env.click('spin');env.advance(3000);
+  assert.equal(env.nodes.get('gamble').disabled,true);
+  env.click('gamble');assert.equal(env.nodes.get('bankValue').textContent,'+2');
+  env.key(' ','Space');assert.equal(env.snapshot().finished,true);
+  assert.equal(env.snapshot().points,24);
 });
 test('three matching starts three free spins at double points and they cost no run spins',()=>{
   const env=queueEnv([...riggedRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,2,3])]);
