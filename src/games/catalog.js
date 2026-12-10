@@ -112,7 +112,7 @@ export const FRESH_GAMES = freshGames();
 
 export const META = {
   "bo-kingdom": ["Strategy", "Build towers, command soldiers, and defend 12 roads."],
-  "bored-slots": ["Arcade", "Four reels, twelve spins, and five faces of Bo."],
+  "bored-slots": ["Arcade", "Five reels, twelve spins, heat, a wild Bo, and a bank or gamble call."],
   "lumen-swarm": ["Arcade", "Survive waves of enemies, pick upgrades, and fight alone or with friends."],
   "time-test": ["Arcade", "Click again in exactly five seconds. Easy, right?"],
   "checkers": ["Strategy", "Jump over your friends. Or the computer."],
