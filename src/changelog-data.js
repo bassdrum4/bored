@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1543,
+  "count": 1544,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"aed9f650","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix Lumen Swarm ring abilities and ability cooldown text","pr":548},
   {"sha":"f8f4ff8a","date":"2026-12-09","author":"Daniel Lowe","subject":"Match a Krillion pair answer joined with a comma or semicolon","pr":547},
   {"sha":"e71b1267","date":"2026-12-09","author":"Daniel Lowe","subject":"Bored Slots: near misses, a held last reel, slower stops, best and streak, a rigged first spin, a bonus round and sound","pr":546},
   {"sha":"116d2494","date":"2026-12-09","author":"Daniel Lowe","subject":"Protect existing account saves on a slow first launch","pr":545},
