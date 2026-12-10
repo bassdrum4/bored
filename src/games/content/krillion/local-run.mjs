@@ -99,7 +99,7 @@ export function createLocalRun({ mode, load, idPrefix = 'local', fallbackTitle =
       const timely = !late || (data.timeout === true && Date.now() <= windowStart + ROUND_MS + 1_500);
       const raw = String(data.answer ?? '').trim().slice(0, 256);
       const prompt = book.prompts[round];
-      const match = raw && timely ? matchAnswer(raw, prompt.answers) : null;
+      const match = raw && timely ? matchAnswer(raw, prompt.answers, prompt.text) : null;
       if (!match && raw && !late && !data.timeout) return { rejected: true, message: `“${raw}”: no echo. try again` };
       if (match?.correction && data.confirm !== true && !late && !data.timeout && data.previewCorrection !== false) {
         return { correction: match.answer, original: raw };

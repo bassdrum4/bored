@@ -92,3 +92,22 @@ test('weapon pixel art covers all stable weapon IDs, stays within the atlas, and
  assert.match(code,/drawWeaponArt\(g\.id,g\.tier\)/);
  assert.match(code,/weaponArt\(x,o\.tier\)/);
 });
+
+test('Gold Rush increases enemy material drops without changing normal arenas',()=>{
+  const wave=29,normal=model.materialChance(wave),boosted=model.materialChance(wave,false,true);
+  assert.ok(boosted>normal);
+  assert.ok(model.materialChance(wave,true,true)<boosted);
+  assert.equal(model.materialChance(1,false,true),1);
+  const roll=(normal+boosted)/2,kill=code.split('\n').find(line=>line.startsWith('function kill(e)'));
+  const drops=(mod,kind)=>new Function('materialChance','random','arena','kind',`
+    const Math={random,min:globalThis.Math.min};
+    const run={wave:${wave},kills:0,uncollected:0,cid:1};
+    const materials=[],effects=[];
+    const dropAt=(e,kind,value)=>{if(kind==='material')materials.push(value)};
+    const getStats=()=>({luck:0}),effectsOf=()=>0,berryChance=()=>0,clamp=(x,a,b)=>globalThis.Math.max(a,globalThis.Math.min(b,x)),beep=()=>{};
+    ${kill};kill({kind});return materials;
+  `)(model.materialChance,()=>roll,{mod},kind);
+  assert.deepEqual(drops(null,'basic'),[]);
+  assert.deepEqual(drops({key:'gold'},'basic'),[1]);
+  assert.deepEqual(drops({key:'gold'},'elite'),drops(null,'elite'));
+});

@@ -377,6 +377,7 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   const clearLocal = () => { localStorage.items.clear(); selectAccount(); };
   selectAccount();
   const portable = {
+    'bored.bored-slots.record.v1': '{"best":80,"streak":2}',
     'bored.bo-kingdom.save.v1': '{"stars":{"0":3},"upgrades":{"bow":1}}',
     'bored.vertex.progress.v1': '{"solved":true}',
     'dungeon-deal.save.v1': '{"round":2}',

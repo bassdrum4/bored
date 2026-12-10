@@ -127,7 +127,7 @@ export function createRevealRun({ call, sheet = null }) {
       const prompt = book.prompts[round];
       if (!prompt) throw new Error('Invalid round.');
       const raw = String(data?.answer ?? '').trim().slice(0, 256);
-      const match = raw ? matchAnswer(raw, prompt.answers) : null;
+      const match = raw ? matchAnswer(raw, prompt.answers, prompt.text) : null;
       if (!match && raw && !data?.timeout) return { rejected: true, message: `“${raw}”: no echo. try again` };
       if (match?.correction && data?.confirm !== true && !data?.timeout && data?.previewCorrection !== false) {
         return { correction: match.answer, original: raw };

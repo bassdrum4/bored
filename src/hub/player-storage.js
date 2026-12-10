@@ -45,7 +45,7 @@ const NEVER_SYNC = new Set([
 // Audit explicit game keys before adding them. Legacy keys retain their local
 // names; only their account-storage row names need the server's "bored." prefix.
 const PORTABLE_EXACT = new Set([
-  'bored.bo-kingdom.save.v1', 'bored.vertex.progress.v1', 'bored.pinboard-agency.won',
+  'bored.bored-slots.record.v1', 'bored.bo-kingdom.save.v1', 'bored.vertex.progress.v1', 'bored.pinboard-agency.won',
   'bored.territory.daily', 'bored.lumen-swarm.bestWave', 'pulseRunner.save.v1', 'deep.best',
   'dungeon-deal.save.v1', 'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest',
   'minesweeper_scores', 'scHi', 'breakout_hi_pro', 'tetris-high-score'
