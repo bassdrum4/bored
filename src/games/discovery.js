@@ -5,7 +5,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
   "bo-kingdom": info('8–20 min', 'Focused', ['Mouse', 'Touch', 'Keyboard']),
-  "bored-slots": info('1–3 min', 'Competitive', ['Mouse', 'Touch'], { quick: true }),
+  "bored-slots": info('1–3 min', 'Competitive', ['Mouse', 'Touch', 'Keyboard'], { quick: true }),
   "lumen-swarm": info('5–20 min', 'Action', ['Mouse', 'Keyboard'], { players: 'Solo or online with friends' }),
   "time-test": info('1–3 min', 'Competitive', ['Mouse', 'Touch', 'Keyboard'], { quick: true }),
   "checkers": info('5–20 min', 'Turn-based', ['Mouse', 'Touch'], { players: '1 vs CPU or 2 local' }),
