@@ -1,0 +1,32 @@
+name: Apply slots card text
+on:
+  push:
+    branches: [chore/slots-card-text]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.event.head_commit.author.name != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/slots-card-text
+      - name: Patch catalog blurb
+        run: |
+          python3 -c "
+          import io
+          p='src/games/catalog.js'
+          s=io.open(p,encoding='utf-8').read()
+          old='\"bored-slots\": [\"Arcade\", \"Four reels, twelve spins, and five faces of Bo.\"]'
+          new='\"bored-slots\": [\"Arcade\", \"Five reels, twelve spins, heat, a wild Bo, and a bank or gamble call.\"]'
+          assert old in s, 'old blurb not found'
+          io.open(p,'w',encoding='utf-8',newline='\n').write(s.replace(old,new))
+          "
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/games/catalog.js
+          git commit -m "chore(catalog): update the Bored Slots card text for five reels"
+          git push origin HEAD:chore/slots-card-text
