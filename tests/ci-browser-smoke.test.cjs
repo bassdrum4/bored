@@ -110,7 +110,9 @@ test('a campaign victory travels to a clean browser on the same account',async t
   const rows=new Map();
   const account=id=>{if(!rows.has(id))rows.set(id,new Map());return rows.get(id);};
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
-  async function freshBrowser(id){
+  async function freshBrowser(id, {slow=false}={}){
+    let releaseRestore;
+    const restoreGate=new Promise(resolve=>{releaseRestore=resolve});
     const ctx=await browser.createBrowserContext(),page=await ctx.newPage();
     if(id) await page.evaluateOnNewDocument(id=>{
       localStorage.setItem('bored.session',JSON.stringify({access_token:id,refresh_token:'fixture',expires_at:Math.floor(Date.now()/1000)+3600,user:{id,email:'fixture@example.test',is_anonymous:false}}));
@@ -129,22 +131,29 @@ test('a campaign victory travels to a clean browser on the same account',async t
       const stored=account(owner);
       if(req.method()==='POST'){
         const batch=JSON.parse(req.postData());
+        const inserted=[];
         for(const row of batch){
           assert.equal(row.user_id,owner);assert.match(row.key,/^bored\./);
+          if(req.headers().prefer?.includes("ignore-duplicates")&&stored.has(row.key))continue;
           stored.set(row.key,{key:row.key,value:row.value,updated_at:new Date().toISOString()});
+          inserted.push(row);
         }
-        return reply(batch.map(row=>({key:row.key,updated_at:stored.get(row.key).updated_at})));
+        return reply(inserted.map(row=>({key:row.key,updated_at:stored.get(row.key).updated_at})));
       }
       const select=url.searchParams.get('select');
       if(select==='key,updated_at')return reply([...stored.values()].map(({key,updated_at})=>({key,updated_at})));
-      if(select==='key,value')return reply([...stored.values()].map(({key,value})=>({key,value})));
+      if(select==='key,value'){
+        const snapshot=[...stored.values()].map(({key,value})=>({key,value}));
+        if(slow)return restoreGate.then(()=>reply(snapshot)).catch(()=>{});
+        return reply(snapshot);
+      }
       return reply([]);
     });
     await page.goto(site.url);
     await page.waitForFunction(()=>window.__boredHubReady&&typeof window.openGame==='function');
     await page.evaluate(()=>window.openGame('bo-kingdom'));
     await page.waitForFunction(()=>document.querySelector('#frame')?.contentDocument?.querySelector('[data-level="1"]'));
-    return {ctx,page,frame:await(await page.$('#frame')).contentFrame()};
+    return {ctx,page,releaseRestore,frame:await(await page.$('#frame')).contentFrame()};
   }
   const first=await freshBrowser('fixture-owner');
   assert.equal(await first.frame.$eval('[data-level="1"]',e=>e.disabled),true);
@@ -153,6 +162,32 @@ test('a campaign victory travels to a clean browser on the same account',async t
   while(!account('fixture-owner').has(key)&&Date.now()<until)await new Promise(r=>setTimeout(r,100));
   assert.ok(account('fixture-owner').has(key),'an unscored game uploads progress while left open');
   await first.ctx.close();
+  const stored=account('fixture-owner');
+  stored.get(key).value=JSON.stringify({
+    stars:{0:3,1:2},upgrades:{bow:1},difficulty:'normal',hero:'ranger',muted:false
+  });
+  const slow=await freshBrowser('fixture-owner',{slow:true});
+  assert.equal(await slow.frame.$eval('[data-level="1"]',e=>e.disabled),true);
+  const settingsAttempt=slow.page.waitForResponse(response=>response.request().method()==='POST'
+    && response.url().includes('/rest/v1/player_storage')
+    && JSON.parse(response.request().postData()).some(row=>row.key===key));
+  await slow.frame.select('#difficulty','hard');
+  // Keep the fetch paused past the first upload. The placeholder must never
+  // replace the account save, even if the player leaves before restore.
+  await settingsAttempt;
+  assert.equal(JSON.parse(stored.get(key).value).stars[1],2);
+  slow.releaseRestore();
+  await slow.frame.waitForFunction(()=>!document.querySelector('[data-level="2"]').disabled);
+  assert.deepEqual(await slow.frame.evaluate(()=>({stars:save.stars,upgrades:save.upgrades,difficulty:save.difficulty,hero:save.hero})),{
+    stars:{0:3,1:2},upgrades:{bow:1},difficulty:'hard',hero:'ranger'
+  });
+  const settingsSynced=Date.now()+12000;
+  while(JSON.parse(stored.get(key).value).difficulty!=='hard'&&Date.now()<settingsSynced)
+    await new Promise(r=>setTimeout(r,100));
+  assert.equal(JSON.parse(stored.get(key).value).difficulty,'hard');
+  assert.equal(JSON.parse(stored.get(key).value).upgrades.bow,1);
+  await slow.ctx.close();
+
   for(const [id,locked] of [['fixture-owner',false],['fixture-other',true],[null,true]]){
     const next=await freshBrowser(id);
     assert.equal(await next.frame.$eval('[data-level="1"]',e=>e.disabled),locked);

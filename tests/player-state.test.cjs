@@ -346,8 +346,9 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
       return [...rows.values()].map(row => ({ key: row.key, updated_at: row.updated_at }));
     }
     if (method === 'POST') {
-      for (const row of options.body) rows.set(row.key, { ...row, updated_at: new Date(++clock).toISOString() });
-      return options.body.map(row => ({ key: row.key, updated_at: rows.get(row.key).updated_at }));
+      const written = options.body.filter(row => !options.prefer.includes('ignore-duplicates') || !rows.has(row.key));
+      for (const row of written) rows.set(row.key, { ...row, updated_at: new Date(++clock).toISOString() });
+      return written.map(row => ({ key: row.key, updated_at: rows.get(row.key).updated_at }));
     }
     if (method === 'DELETE') {
       const listed = (url.searchParams.get('key') || '').slice(4, -1)
@@ -399,6 +400,15 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   assert.equal(rows.size, Object.keys(portable).length+1);
   for (const [key, value] of Object.entries(portable)) assert.equal(rows.get(helpers.cloudStorageKey(key))?.value, value);
   const aMeta = localStorage.getItem('bored.synced.storage');
+
+  // A first visit must not overwrite an account save, even without a successful
+  // restore. Opaque conflicting local data is still kept in the browser.
+  clearLocal();
+  localStorage.setItem('bored.vertex.progress.v1', '{"offline":true}');
+  assert.equal(await sync.pushStorage(), false);
+  assert.equal(rows.get('bored.vertex.progress.v1').value, portable['bored.vertex.progress.v1']);
+  await sync.pullStorage();
+  assert.equal(localStorage.getItem('bored.vertex.progress.v1'), '{"offline":true}');
 
   // B is a new browser with nothing in it: the pull brings the save across.
   clearLocal();
