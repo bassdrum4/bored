@@ -333,4 +333,3 @@ test('an inflated current official reveal fallback cannot start a run', async ()
   await assert.rejects(api('start'), /invalid rarity tiers/);
   assert.equal(starts,0);
 });
-
