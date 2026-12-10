@@ -2426,7 +2426,7 @@ function loadTeam(i) {
 // does. One at a time, it adds whoever cuts the clock used most (each species once, one Mega and one Gigantamax at most,
 // Story's League rules where they apply). It only suggests: nothing changes until you tap Use this team.
 const SUGGEST_KINDS = new Set(["gym", "champ", "rival", "quest", "summit", "darkest", "daily", "raid", "dungeon", "hof"]);
-const SUGGEST_CHAPTERS = new Set(["admin", "rival", "legend", "bound", "hunt", "liberate", "crown"]);
+const NO_SUGGEST_CHAPTERS = new Set(["rescue", "finale", "penguin", "red", "scene"]);
 // The place as startLoc would get it: a chapter row runs as a Story fight.
 const suggestLoc = loc => loc.kind === "chapter" ? { kind: "story", r: loc.r, k: 0, x: loc.x } : { kind: loc.kind, r: loc.r, k: loc.k || 0, ...(loc.q ? { q: loc.q } : {}), ...(loc.x ? { x: loc.x } : {}) };
 // Runs fn with S.loc at that place (its level cap is what the numbers read), then puts it back.
@@ -2435,7 +2435,10 @@ function atLoc(loc, fn) { const keep = S.loc; try { S.loc = suggestLoc(loc); ret
 // a Story fight in phases (those break for a new team), and not a Story scene.
 function canSuggest(it) {
   if (!S.party.length && !Object.keys(S.box).length) return false;
-  if (it.kind === "chapter") { const c = CHAPTER[it.x]; return !!c && SUGGEST_CHAPTERS.has(c.type) && unlocked(it); }
+  if (it.kind === "chapter") {
+    const c = CHAPTER[it.x];
+    return !!c && !NO_SUGGEST_CHAPTERS.has(c.type) && (c.type !== "pick" || !!S.story?.picks?.[c.r]) && unlocked(it);
+  }
   return SUGGEST_KINDS.has(it.kind) && unlocked(it);
 }
 // What the Box can field: each Pokémon in the form it's in, and its Megas and Gigantamax where you have the stone or soup.

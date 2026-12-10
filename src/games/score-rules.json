@@ -125,7 +125,7 @@
   "magma-storm": {
     "label": "Biggest profit from one won game",
     "better": "high",
-    "max_value": 1000
+    "max_value": 3000
   },
   "mahjong": {
     "label": "Seconds to clear all 144 tiles",
