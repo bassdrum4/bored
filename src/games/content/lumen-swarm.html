@@ -112,10 +112,10 @@ const UPS=[
  {k:'pierce',n:'Piercing Beam',d:'Shots pierce +1 enemy'},
  {k:'hp',n:'Thick Glass',d:'+30 max HP and heal 30'},
  {k:'bspd',n:'Long Reach',d:'Faster shots, longer range'},
- {k:'dash',n:'Slipstream',d:'Dash recharges 25% faster'},
+ {k:'dash',n:'Slipstream',d:'Dash cooldown is 25% shorter'},
  {k:'regen',n:'Ember Heart',d:'Regenerate 1.2 HP per second'},
  {k:'crit',n:'Sparkcrit',d:'+12% chance for double damage'},
- {k:'haste',n:'Quickened Spirit',d:'Your Q ability recharges 20% faster'},
+ {k:'haste',n:'Quickened Spirit',d:'Your Q cooldown is 20% shorter'},
  {k:'apow',n:'Overcharge',d:'+30% ability power'},
  {k:'leech',n:'Leech Light',d:'Heal 0.4 HP whenever your shots hit'},
  {k:'tough',n:'Iron Wick',d:'Take 8% less damage'},
@@ -182,7 +182,7 @@ function banner(t){S.bn=t;S.bt=2.2}
 
 /* ---------- shots ---------- */
 function addShot(s,owner){
-  const n=clamp(s.n|0,1,24),sp=clamp(+s.sp||600,100,1800),sr=clamp(+s.sr||.13,.02,6.3);
+  const n=clamp(s.n|0,1,32),sp=clamp(+s.sp||600,100,1800),sr=clamp(+s.sr||.13,.02,6.3);
   for(let i=0;i<n;i++){const a=s.a+(i-(n-1)/2)*sr;
     B.push({x:s.x,y:s.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,l:clamp(+s.l||.8,.1,2),d:clamp(+s.d||1,.1,60),p:clamp(s.p|0,0,12),c:s.c?1:0,k:clamp(s.k|0,0,5),o:owner,h:[]})}
   if(B.length>600)B.splice(0,B.length-600);
