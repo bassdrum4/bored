@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1548,
+  "count": 1549,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d5b1cb4f","date":"2026-12-10","author":"Daniel Lowe","subject":"Make matched Bo faces larger and improve win highlights","pr":553},
   {"sha":"32e62f04","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Slots records and visuals, Krillion pairs, and Potato zone rules","pr":552},
   {"sha":"b1508b9c","date":"2026-12-09","author":"Daniel Lowe","subject":"feat(squaretato): three-zone run with gate bosses and seeded endless arenas"},
   {"sha":"d0e7cf0d","date":"2026-12-09","author":"Daniel Lowe","subject":"Update the Bored Slots card text for five reels","pr":550},
