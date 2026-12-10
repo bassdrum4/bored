@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1550,
+  "count": 1551,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"69fc951b","date":"2026-12-10","author":"Daniel Lowe","subject":"Add reusable angry Bo face and sixth slots symbol","pr":555},
   {"sha":"159042e7","date":"2026-12-10","author":"Daniel Lowe","subject":"Resolve Bored Slots gambles on the next spin","pr":554},
   {"sha":"d5b1cb4f","date":"2026-12-10","author":"Daniel Lowe","subject":"Make matched Bo faces larger and improve win highlights","pr":553},
   {"sha":"32e62f04","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Slots records and visuals, Krillion pairs, and Potato zone rules","pr":552},
