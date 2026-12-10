@@ -42,5 +42,11 @@
     <rect style="fill:#fffdf7;stroke:var(--ink,#191713);stroke-width:1.5" x="25" y="11" width="10" height="12"/><rect style="fill:var(--ink,#191713)" x="28" y="15" width="4" height="4"/>
     <rect style="fill:var(--ink,#191713)" x="17" y="29" width="7" height="8"/>
   </symbol>
+  <symbol id="angry" viewBox="0 0 48 48">
+    <use href="#frame"/>
+    <path style="fill:#fffdf7;stroke:var(--ink,#191713);stroke-width:1.5;stroke-linejoin:miter" d="M9 13l10 5v5H9zM25 18l10-5v10H25z"/>
+    <path style="fill:var(--ink,#191713)" d="M14 18h5v5h-5zM25 18h5v5h-5z"/>
+    <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M9 12l10 5M25 17l10-5M15 33l3-4h8l3 4"/>
+  </symbol>
 </defs>
 </svg>

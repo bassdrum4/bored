@@ -4,13 +4,13 @@ const logic=script.split('const $=')[0],ctx=vm.createContext({Math});
 vm.runInContext(logic,ctx);
 const run=expr=>vm.runInContext(expr,ctx);
 const STRIPS=Array.from(run('STRIPS'),strip=>Array.from(strip));
-const PAY=run('PAY');
+const PAY=run('PAY'), MOODS=Array.from(run('MOODS')), WILD=run('WILD');
 const rowRands=row=>row.map((value,reel)=>(STRIPS[reel].indexOf(value)+.5)/STRIPS[reel].length);
-const riggedRands=()=>Array(8).fill(.5);
+const riggedRands=()=>Array(MOODS.length+3).fill(.5);
 
 // Independent reference: substitute every wild and keep the best concrete row.
 function concreteValue(row){
-  const counts=[0,0,0,0,0];for(const value of row)counts[value]++;
+  const counts=Array(MOODS.length).fill(0);for(const value of row)counts[value]++;
   const sorted=[...counts].sort((a,b)=>b-a);
   if(sorted[0]===5)return PAY.five;
   if(sorted[0]===4)return PAY.four;
@@ -20,27 +20,27 @@ function concreteValue(row){
   return 0;
 }
 function referenceScore(row){
-  const wilds=[];row.forEach((value,i)=>{if(value===5)wilds.push(i)});
+  const wilds=[];row.forEach((value,i)=>{if(value===WILD)wilds.push(i)});
   const pick=[];let best=0;
   (function assign(k){
     if(k===wilds.length){
       const concrete=row.slice();wilds.forEach((index,j)=>{concrete[index]=pick[j]});
       best=Math.max(best,concreteValue(concrete));return;
     }
-    for(let face=0;face<5;face++){pick[k]=face;assign(k+1)}
+    for(let face=0;face<MOODS.length;face++){pick[k]=face;assign(k+1)}
   })(0);
   return best;
 }
 
 test('every five-reel outcome scores the advertised value, with wilds substituted',()=>{
   let checked=0;
-  for(let n=0;n<7776;n++){
+  for(let n=0;n<(MOODS.length+1)**5;n++){
     let rest=n,row=[];
-    for(let i=0;i<5;i++){row.push(rest%6);rest=Math.floor(rest/6)}
+    for(let i=0;i<5;i++){row.push(rest%(MOODS.length+1));rest=Math.floor(rest/(MOODS.length+1))}
     assert.equal(run('scoreReels('+JSON.stringify(row)+')'),referenceScore(row),'row '+row.join(','));
     checked++;
   }
-  assert.equal(checked,7776);
+  assert.equal(checked,(MOODS.length+1)**5);
 });
 test('named wild combinations pay as the player expects',()=>{
   const value=row=>run('scoreReels('+JSON.stringify(row)+')');
@@ -50,20 +50,20 @@ test('named wild combinations pay as the player expects',()=>{
   assert.equal(value([0,0,0,1,2]),8);
   assert.equal(value([0,0,0,0,1]),20);
   assert.equal(value([0,0,0,0,0]),250);
-  assert.equal(value([0,0,5,1,2]),8,'two faces plus a wild are three');
-  assert.equal(value([0,0,0,5,1]),20,'a wild completes four');
-  assert.equal(value([0,0,0,0,5]),250);
-  assert.equal(value([0,0,0,5,5]),250);
-  assert.equal(value([5,5,5,5,5]),250);
-  assert.equal(value([0,1,5,2,3]),2);
-  assert.equal(value([0,1,2,5,5]),8,'two wilds turn a single into three');
-  assert.equal(value([5,5,0,0,1]),20);
+  assert.equal(value([0,0,WILD,1,2]),8,'two faces plus a wild are three');
+  assert.equal(value([0,0,0,WILD,1]),20,'a wild completes four');
+  assert.equal(value([0,0,0,0,WILD]),250);
+  assert.equal(value([0,0,0,WILD,WILD]),250);
+  assert.equal(value([WILD,WILD,WILD,WILD,WILD]),250);
+  assert.equal(value([0,1,WILD,2,3]),2);
+  assert.equal(value([0,1,2,WILD,WILD]),8,'two wilds turn a single into three');
+  assert.equal(value([WILD,WILD,0,0,1]),20);
 });
 test('each reel strip has exactly one wild and two of every familiar face',()=>{
   STRIPS.forEach((strip,reel)=>{
-    assert.equal(strip.length,11,'reel '+reel);
-    assert.equal(strip.filter(value=>value===5).length,1,'one wild on reel '+reel);
-    for(let face=0;face<5;face++)assert.equal(strip.filter(value=>value===face).length,2,'face '+face+' on reel '+reel);
+    assert.equal(strip.length,MOODS.length*2+1,'reel '+reel);
+    assert.equal(strip.filter(value=>value===WILD).length,1,'one wild on reel '+reel);
+    for(let face=0;face<MOODS.length;face++)assert.equal(strip.filter(value=>value===face).length,2,'face '+face+' on reel '+reel);
   });
 });
 test('each physical strip stops on its requested center cell and fits the rendered strip',()=>{
@@ -79,7 +79,7 @@ test('the first spin of a fresh run is rigged to exactly one pair',()=>{
   for(const row of rows){
     assert.equal(run('scoreReels('+JSON.stringify(row)+')'),PAY.pair);
     assert.equal(new Set(row).size,4,'one pair and three different faces');
-    assert.equal(row.includes(5),false,'the rig never needs a wild');
+    assert.equal(row.includes(WILD),false,'the rig never needs a wild');
   }
   assert.ok(new Set(rows.map(row=>row.join(''))).size>1,'the rig still shuffles the reels');
 });
@@ -87,8 +87,8 @@ test('the last reel can still make three of a kind when it is worth waiting for'
   const open=first=>run('bigStillOpen('+JSON.stringify(first)+')');
   assert.equal(open([0,1,2,3]),false);
   assert.equal(open([0,0,1,2]),true);
-  assert.equal(open([0,5,1,2]),true);
-  assert.equal(open([5,5,1,2]),true);
+  assert.equal(open([0,WILD,1,2]),true);
+  assert.equal(open([WILD,WILD,1,2]),true);
 });
 
 function fakeEnv({reduced=false,storage='ok'}={}){
@@ -338,4 +338,14 @@ test('a late account restore is displayed and switching accounts cancels an unfi
   assert.equal(env.nodes.get('record').textContent,'BEST 0 · STREAK 0');
   assert.equal(env.nodes.get('choice').hidden,true);
   assert.equal(env.store.data[key],undefined);
+});
+
+test('angry is a shared symbol and lands as a regular matching face',()=>{
+  const angry=MOODS.indexOf('angry');assert.equal(angry,5);
+  assert.match(fs.readFileSync('src/bo.svg','utf8'),/<symbol id="angry"/);
+  assert.equal(run('scoreReels('+JSON.stringify([angry,angry,0,1,2])+')'),PAY.pair);
+  const env=queueEnv([...riggedRands(),...rowRands([angry,angry,0,1,2])],{reduced:true});
+  env.click('spin');env.advance(0);bankNow(env);env.click('spin');env.advance(0);
+  const reel=env.nodes.get('deck').children[0];assert.equal(reel.getAttribute('aria-label'),'angry');assert.equal(reel.classList.contains('match'),true);
+  const active=reel.children[0].children.find(c=>c.classList.contains('active'));assert.match(active.children[0].children[0].getAttribute('href'),/#angry$/);
 });
