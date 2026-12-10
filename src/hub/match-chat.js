@@ -61,6 +61,80 @@ let session=null;
 const button=()=>document.getElementById('match-chat-open');
 const draftKey=id=>'bored.matchChat.draft.'+id;
 const readKey=id=>'bored.matchChat.read.'+id;
+// A message is shown at once and kept in a saved outbox until the server takes
+// it. Closing the game, or reloading the page, does not lose it.
+const OUTBOX='bored.matchChat.outbox';
+const MAX_QUEUE=20;
+const MAX_FAILS=5;
+const RETRY_MS=[3000,8000,15000,30000];
+let retryTimer=null,retryStep=0,flushing=false;
+const outbox=()=>{const all=readStored(OUTBOX,{});return all&&typeof all==='object'&&!Array.isArray(all)?all:{};};
+const hasOutbox=()=>Object.values(outbox()).some(list=>Array.isArray(list)&&list.length>0);
+function saveOutbox(id,list){
+  const all=outbox(),kept=(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.key==='string'&&typeof e.kind==='string'&&typeof e.owner==='string'&&typeof e.text==='string'&&Number.isFinite(e.at)&&e.at>Date.now()-86400000);
+  if(kept.length)all[id]=kept.slice(-MAX_QUEUE);else delete all[id];
+  writeStored(OUTBOX,all);
+}
+// The outbox owns its own request: it must finish even after the panel is gone.
+async function deliver(entry){
+  const account=await freshSession();
+  if(!account?.user?.id)throw Error('Sign in first.');
+  if(account.user.id!==entry.owner){const error=Error('Sign in first.');error.permanent=true;throw error;}
+  const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text}),cache:'no-store'});
+  const data=await r.json().catch(()=>null);
+  if(r.ok)return data;
+  const error=Error(data?.error||'Chat unavailable. Please try again.');error.status=r.status;throw error;
+}
+function settle(id,key,state,error){
+  const c=session;
+  if(!c||c.id!==id)return;
+  const item=c.queue.find(x=>x.key===key);
+  if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();}else c.queue=c.queue.filter(x=>x.key!==key);}
+  if(error)c.error=error.message||'Chat unavailable.';
+  if(valid(c))render(c);
+}
+function scheduleFlush(){
+  clearTimeout(retryTimer);retryTimer=null;
+  if(!hasOutbox()){retryStep=0;return;}
+  const wait=RETRY_MS[Math.min(retryStep,RETRY_MS.length-1)];retryStep++;
+  retryTimer=setTimeout(()=>{retryTimer=null;if(hasOutbox())void flushOutbox();},wait);
+}
+const queued=id=>Array.isArray(outbox()[id])?outbox()[id]:[];
+// One message at a time and in order. A message that cannot go yet stops only
+// its own match, and the timer above tries again. Storage is re-read on every
+// change so a message typed during a retry is never lost.
+async function flushOutbox(){
+  if(flushing)return;
+  flushing=true;
+  let again=false;
+  try{
+    for(const id of Object.keys(outbox())){
+      let blocked=false;
+      for(const entry of [...queued(id)]){
+        if(blocked)break;
+        try{
+          await deliver({...entry,id});
+          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'sent');
+        }catch(e){
+          const hard=e.permanent||e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
+          if(hard||(client&&(entry.fails||0)+1>=MAX_FAILS)){
+            saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'failed',e);
+            continue;
+          }
+          if(client)saveOutbox(id,queued(id).map(e=>e.key===entry.key?{...e,fails:(entry.fails||0)+1}:e));
+          const c=session;
+          if(c&&c.id===id&&valid(c)){c.error=e?.message||'Chat unavailable.';render(c);}
+          blocked=true;again=true;
+        }
+      }
+    }
+  }finally{
+    flushing=false;
+    if(again)scheduleFlush();
+    else if(hasOutbox()){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{retryTimer=null;void flushOutbox();},200);}
+    else retryStep=0;
+  }
+}
 const element=(tag,content,className)=>{const n=document.createElement(tag);if(content!=null)n.textContent=content;if(className)n.className=className;return n;};
 function messagesOf(value){
   if(!Array.isArray(value))return [];
@@ -77,10 +151,17 @@ function paintButton(c){
   b.setAttribute('aria-expanded',c?.panel?'true':'false');
   b.setAttribute('aria-label',news?'Match chat, new message':'Match chat');
 }
+// Drop a sent row once the server copy reaches the snapshot.
+function settleQueue(c){
+  if(!c.queue.length)return;
+  const now=Date.now(),own=c.messages.filter(m=>m.uid===c.uid);
+  c.queue=c.queue.filter(item=>item.state!=='sent'||(now-item.sentAt<60000&&!own.some(m=>m.text===item.text&&Date.parse(m.at)>=item.at-5000)));
+}
 // Decide once on the first server snapshot; cached empty data is not evidence
 // that the opponent has not sent anything. Later messages only light the button.
 function receiveMessages(c,snap){
   c.messages=messagesOf(snap.data()?.messages);
+  settleQueue(c);
   if(!snap.metadata.fromCache&&c.initialReadPending){
     c.initialReadPending=false;
     if(c.autoOpen&&hasNews(c))showPanel(c,{focus:false});
@@ -115,10 +196,17 @@ function render(c){
     if(c.admin&&m.uid!==c.uid){action('Mute 10 min','mute');action('Ban 24h','ban');}
     row.append(head,element('p',m.text));p.list.append(row);
   }
-  if(!c.messages.length)p.list.append(element('p','No messages yet.'));
+  for(const item of c.queue){
+    const row=element('div','','match-chat-message match-chat-queued');
+    const head=element('div','','match-chat-meta');
+    head.append(element('strong','You'),element('span',item.state==='sent'?'Sent':'Sending...'),
+      element('time',new Date(item.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})));
+    row.append(head,element('p',item.text));p.list.append(row);
+  }
+  if(!c.messages.length&&!c.queue.length)p.list.append(element('p','No messages yet.'));
   p.list.scrollTop=p.list.scrollHeight;
   p.input.disabled=!c.ready||c.muted;
-  p.send.disabled=!c.ready||c.muted||c.sending;
+  p.send.disabled=!c.ready||c.muted;
   p.note.textContent=c.error||(c.muted?'You are muted in chat.':c.ready?'Messages are moderated. No links or personal contact details.':'Connecting...');
 }
 function hidePanel(c){
@@ -148,14 +236,25 @@ function showPanel(c,{focus=true}={}){
   const input=element('textarea');input.className='match-chat-input';input.placeholder='Say something';input.setAttribute('aria-label','Message');
   input.maxLength=300;input.rows=2;input.value=c.draft||'';
   input.oninput=()=>{c.draft=input.value.slice(0,300);writeStored(draftKey(c.id),c.draft);};
+  // Enter sends; Shift+Enter keeps the newline.
+  input.onkeydown=event=>{
+    if(event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
+    event.preventDefault();form.requestSubmit();
+  };
   const note=element('p','','match-chat-note');
   const send=element('button','Send');send.type='submit';
-  form.onsubmit=async e=>{
-    e.preventDefault();if(!valid(c)||!c.ready||c.muted||c.sending||!input.value.trim())return;
-    c.sending=true;c.error='';render(c);
-    try{await command(c,'send',{text:input.value});if(valid(c)){c.draft='';input.value='';writeStored(draftKey(c.id),'');}}
-    catch(e){if(valid(c))c.error=e.message;}
-    finally{c.sending=false;if(valid(c))render(c);}
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!valid(c)||!c.ready||c.muted)return;
+    const text=input.value.trim();if(!text)return;
+    const at=Date.now(),key='q_'+at.toString(36)+Math.random().toString(36).slice(2,8);
+    c.draft='';input.value='';writeStored(draftKey(c.id),'');
+    c.error='';
+    c.queue=[...c.queue,{key,text,at,state:'pending'}];
+    const stored=outbox(),list=Array.isArray(stored[c.id])?stored[c.id]:[];
+    saveOutbox(c.id,[...list,{key,id:c.id,kind:c.kind,owner:c.owner,text,at}]);
+    render(c);
+    void flushOutbox();
   };
   form.append(input,send,note);
   panel.append(top,list,form);
@@ -170,14 +269,18 @@ function showPanel(c,{focus=true}={}){
 export function armMatchChat(chat){
   if(!chat?.id)return null;
   if(session)closeMatchChat();
+  const saved=outbox()[chat.id];
   const c=session={id:chat.id,owner:chat.owner,game:chat.game,kind:chat.kind||'turn',
-    messages:[],draft:readStored(draftKey(chat.id),''),
+    messages:[],queue:(Array.isArray(saved)?saved:[]).filter(e=>e&&e.owner===chat.owner&&typeof e.key==='string'&&typeof e.text==='string'&&Number.isFinite(e.at))
+      .map(e=>({key:e.key,text:e.text,at:e.at,state:'pending'})),
+    draft:readStored(draftKey(chat.id),''),
     read:readStored(readKey(chat.id),'')||'',panel:null,ready:false,
     autoOpen:chat.kind==='turn'&&chat.yourTurn===true,initialReadPending:true,abort:new AbortController()};
   const b=button();
   if(b)b.dataset.spot=SPOTS[c.game]||'top-right';
   paintButton(c);
   void connect(c);
+  void flushOutbox();
   return c;
 }
 export function updateMatchChat(match){
@@ -193,13 +296,20 @@ export function matchChatOpen(){return Boolean(session?.panel);}
 export function closeMatchChat(){
   const c=session;session=null;
   if(c){c.abort.abort();clearTimeout(c.timer);c.off?.();if(c.panel)c.panel.panel.remove();
+    // The outbox keeps sending. It has its own request, so it outlives the panel.
+    if(hasOutbox())void flushOutbox();
     if(c.app)void (async()=>{try{if(c.db)await c.sdk.terminate(c.db);}finally{await c.sdk.deleteApp(c.app);}})().catch(()=>{});
   }
   const b=button();
   if(b){b.classList.remove('has-unread');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Match chat');}
 }
 
-globalThis.window?.addEventListener('bored:identity',()=>{if(session&&!valid(session))closeMatchChat();});
+globalThis.window?.addEventListener('bored:identity',()=>{if(session&&!valid(session))closeMatchChat();if(hasOutbox())void flushOutbox();});
+// Unsent messages go out again on a reload, when the network returns and when
+// the tab becomes visible. No match has to be open for this.
+globalThis.window?.addEventListener('online',()=>{if(hasOutbox())void flushOutbox();});
+globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!globalThis.document.hidden&&hasOutbox())void flushOutbox();});
+if(hasOutbox())void flushOutbox();
 // Ctrl+B (Cmd+B on macOS) opens or closes the match chat. Every other key keeps
 // its normal job in the game, and no other key opens the panel.
 globalThis.window?.addEventListener('keydown',event=>{
