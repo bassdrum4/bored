@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1540,
+  "count": 1541,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"116d2494","date":"2026-12-09","author":"Daniel Lowe","subject":"Protect existing account saves on a slow first launch","pr":545},
   {"sha":"0fb811eb","date":"2026-12-09","author":"Daniel Lowe","subject":"Retire Signal Tower and animate Bo's Kingdom","pr":544},
   {"sha":"9d03553c","date":"2026-12-09","author":"Daniel Lowe","subject":"Carry Bored game progress across signed-in browsers","pr":543},
   {"sha":"7d38386d","date":"2026-12-09","author":"Daniel Lowe","subject":"Keep Bo’s Kingdom local saves separate by account","pr":542},
