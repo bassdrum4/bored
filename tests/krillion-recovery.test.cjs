@@ -292,6 +292,34 @@ test('current estimated sheets require one gem per round and never fall back to 
   assert.ok(urls.every(url=>url.includes('bored-krillion-sheets')));
 });
 
+// A pair written with a comma or semicolon is how players type it. These rows are
+// the 2026-12-09 sheet's own (bored-krillion-sheets), verbatim, for the prompt
+// "Name two countries that share a land border (like USA, Mexico)".
+test('a comma or semicolon pair scores the 2026-12-09 border answer', async () => {
+  const { matchAnswer } = await import('../src/games/content/krillion/rules.mjs');
+  const answers = [
+    ['Ethiopia and South Sudan', 'krillion'],
+    ['Guinea-Bissau and Senegal', 'rare'],
+    ['Guinea and Guinea-Bissau', 'rare'],
+    ['Iraq and Jordan', 'rare'],
+    ['Iraq and Kuwait', 'rare'],
+    ['Iraq and Turkey', 'rare'],
+    ['Iran and Iraq', 'schooler'],
+    ['South Sudan and Sudan', 'schooler'],
+    ['Indonesia and Papua New Guinea', 'plankton']
+  ].map(([answer, tier]) => ({ answer, tier }));
+  for (const input of ['Iran and Iraq', 'Iran & Iraq', 'Iran, Iraq', 'Iraq, Iran', 'Iran; Iraq']) {
+    const match = matchAnswer(input, answers);
+    assert.equal(match?.answer, 'Iran and Iraq', input);
+    assert.equal(match.tier, 'schooler', input);
+  }
+  // Half a pair is not the pair, and a multi-word name is still one country.
+  assert.equal(matchAnswer('Iran', answers), null);
+  assert.equal(matchAnswer('South Sudan', answers), null);
+  assert.equal(matchAnswer('Guinea-Bissau', answers), null);
+  assert.equal(matchAnswer('Guinea, Guinea-Bissau', answers).answer, 'Guinea and Guinea-Bissau');
+});
+
 test('an inflated current official reveal fallback cannot start a run', async () => {
   const { createRevealRun } = await import('../src/games/content/krillion/reveal-run.mjs');
   const date = '2026-12-03';
@@ -305,3 +333,4 @@ test('an inflated current official reveal fallback cannot start a run', async ()
   await assert.rejects(api('start'), /invalid rarity tiers/);
   assert.equal(starts,0);
 });
+
