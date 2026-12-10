@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1546,
+  "count": 1547,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b1508b9c","date":"2026-12-09","author":"Daniel Lowe","subject":"feat(squaretato): three-zone run with gate bosses and seeded endless arenas"},
   {"sha":"d0e7cf0d","date":"2026-12-09","author":"Daniel Lowe","subject":"Update the Bored Slots card text for five reels","pr":550},
   {"sha":"eecac14a","date":"2026-12-09","author":"Daniel Lowe","subject":"Bored Slots: five reels, a wild, heat, and bank-or-gamble","pr":549},
   {"sha":"aed9f650","date":"2026-12-09","author":"Daniel Lowe","subject":"Fix Lumen Swarm ring abilities and ability cooldown text","pr":548},
