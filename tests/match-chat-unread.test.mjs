@@ -5,20 +5,26 @@ import vm from 'node:vm';
 
 const source=readFileSync(new URL('../src/hub/match-chat.js',import.meta.url),'utf8')
   .replace(/^import .*;\r?\n/gm,'').replace(/export function /g,'function ');
-function fixture(){
+function fixture({initialOutbox,initialOwner='owner',refreshForSend}={}){
   const stored=new Map();
+  const key='bored.matchChat.outbox';
+  if(initialOutbox)stored.set(key,initialOutbox);
+  const handlers=new Map(),sent=[],timers=new Map();
+  let nextTimer=0;
+  let owner=initialOwner,refreshCount=0;
+  const account=()=>owner?{user:{id:owner},access_token:owner}:null;
   const node=()=>({dataset:{},children:[],attrs:{},classes:new Set(),append(...children){this.children.push(...children);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},remove(){this.removed=true;},focus(){this.focused=true;}});
   const button=node(), player=node();
   button.classList={toggle(k,v){if(v)button.classes.add(k);else button.classes.delete(k);},remove(k){button.classes.delete(k);}};
   let listen, stopped=0;
   const uid='c_'+'a'.repeat(64), other='c_'+'b'.repeat(64);
   const sdk={initializeApp:()=>({}),initializeAuth:()=>({}),signInWithCustomToken:async()=>{},initializeFirestore:()=>({}),doc:()=>({}),onSnapshot(ref,options,callback){assert.equal(options.includeMetadataChanges,true);listen=callback;return ()=>{stopped++;};},terminate:async()=>{},deleteApp:async()=>{}};
-  const ctx=vm.createContext({readStored:(k,f)=>stored.get(k)??f,writeStored:(k,v)=>stored.set(k,v),getSession:()=>({user:{id:'owner'}}),freshSession:async()=>({user:{id:'owner'},access_token:'token'}),fetch:async()=>({ok:true,json:async()=>({room:'turn_match',uid,token:'ticket',expires:Date.now()+3600000})}),FIREBASE_CONFIG:{},ANON_TOKEN:'anon',document:{createElement:node,getElementById:id=>id==='player'?player:button},AbortController,crypto:{randomUUID:()=> 'uuid'},setTimeout:()=>0,clearTimeout:()=>{},mockSDK:sdk});
+  const ctx=vm.createContext({readStored:(k,f)=>stored.get(k)??f,writeStored:(k,v)=>stored.set(k,v),getSession:account,freshSession:async()=>refreshForSend?refreshForSend(account,++refreshCount):account(),fetch:async(url,options)=>{const data=JSON.parse(options.body);if(data.action==='send')sent.push([options.headers.Authorization,data.text]);return {ok:true,json:async()=>({room:'turn_match',uid,token:'ticket',expires:Date.now()+3600000})};},window:{addEventListener:(event,handler)=>{handlers.set(event,handler);}},FIREBASE_CONFIG:{},ANON_TOKEN:'anon',document:{createElement:node,getElementById:id=>id==='player'?player:button},AbortController,crypto:{randomUUID:()=> 'uuid'},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),mockSDK:sdk});
   vm.runInContext(source+'\nsdkPromise=Promise.resolve(mockSDK); globalThis.api={armMatchChat,toggleMatchChat,closeMatchChat};',ctx);
   const open=async(yourTurn=true)=>{const c=ctx.api.armMatchChat({id:'match',owner:'owner',game:'chess',kind:'turn',yourTurn});await new Promise(setImmediate);assert.equal(typeof listen,'function');return c;};
   const message=(author=other,at=Date.now())=>({id:String(at),uid:author,handle:'Player',text:'hello',at});
   const snapshot=(messages,fromCache=false)=>listen({data:()=>({messages}),metadata:{fromCache}});
-  return {open,message,snapshot,button,api:ctx.api,uid,stored,get stopped(){return stopped;}};
+  return {open,message,snapshot,button,api:ctx.api,uid,stored,sent,runRetry(){const timer=[...timers].find(([,t])=>t.ms<=30000);if(timer){timers.delete(timer[0]);timer[1].fn();}},setOwner(value){owner=value;handlers.get('bored:identity')();},get stopped(){return stopped;}};
 }
 test('opens on your turn for unread opponent messages and does not steal focus or reopen after closing',async()=>{
   const f=fixture(),c=await f.open();
@@ -59,4 +65,38 @@ test('Escape from the focused game dismisses an auto-opened chat before the norm
   escape(key);assert.equal(exits,1);
   f.api.toggleMatchChat();
   dispatch('bored:close');assert.equal(exits,2,'explicit Back to Bored still leaves');
+});
+
+const turn=()=>new Promise(setImmediate);
+const pending=(owner,text)=>({key:owner+text,owner,text,id:'match',kind:'turn',at:Date.now()});
+
+test('match chat retries only the signed-in account’s outbox without discarding another account’s messages',async()=>{
+  const a=pending('owner','first'),b=pending('other','second');
+  const f=fixture({initialOutbox:{match:[a,b]},initialOwner:null});
+  await turn();
+  assert.deepEqual(f.sent,[]);
+  f.setOwner('other');
+  await turn();
+  assert.deepEqual(f.sent,[['Bearer other','second']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.stored.get('bored.matchChat.outbox'))),{match:[a]});
+  f.setOwner('owner');
+  await turn();
+  assert.deepEqual(f.sent,[['Bearer other','second'],['Bearer owner','first']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.stored.get('bored.matchChat.outbox'))),{});
+});
+
+test('an account switch during token refresh leaves the old message queued',async()=>{
+  const a=pending('owner','first'),b=pending('other','second');
+  let finish;
+  const f=fixture({initialOutbox:{match:[a,b]},refreshForSend:(account,n)=>n===1?new Promise(r=>{finish=()=>r(account());}):account()});
+  f.setOwner('other');
+  finish();
+  await turn();
+  f.runRetry();
+  await turn();
+  assert.deepEqual(f.sent,[['Bearer other','second']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.stored.get('bored.matchChat.outbox'))),{match:[a]});
+  f.setOwner('owner');
+  await turn();
+  assert.deepEqual(f.sent,[['Bearer other','second'],['Bearer owner','first']]);
 });

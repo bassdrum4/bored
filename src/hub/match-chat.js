@@ -69,7 +69,8 @@ const MAX_FAILS=5;
 const RETRY_MS=[3000,8000,15000,30000];
 let retryTimer=null,retryStep=0,flushing=false;
 const outbox=()=>{const all=readStored(OUTBOX,{});return all&&typeof all==='object'&&!Array.isArray(all)?all:{};};
-const hasOutbox=()=>Object.values(outbox()).some(list=>Array.isArray(list)&&list.length>0);
+const accountId=()=>getSession()?.user?.id;
+const hasOutbox=(owner=accountId())=>Boolean(owner)&&Object.values(outbox()).some(list=>Array.isArray(list)&&list.some(e=>e?.owner===owner));
 function saveOutbox(id,list){
   const all=outbox(),kept=(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.key==='string'&&typeof e.kind==='string'&&typeof e.owner==='string'&&typeof e.text==='string'&&Number.isFinite(e.at)&&e.at>Date.now()-86400000);
   if(kept.length)all[id]=kept.slice(-MAX_QUEUE);else delete all[id];
@@ -78,16 +79,16 @@ function saveOutbox(id,list){
 // The outbox owns its own request: it must finish even after the panel is gone.
 async function deliver(entry){
   const account=await freshSession();
-  if(!account?.user?.id)throw Error('Sign in first.');
-  if(account.user.id!==entry.owner){const error=Error('Sign in first.');error.permanent=true;throw error;}
+  if(accountId()!==entry.owner||account?.user?.id!==entry.owner)return false;
   const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text}),cache:'no-store'});
   const data=await r.json().catch(()=>null);
-  if(r.ok)return data;
+  if(r.ok)return true;
   const error=Error(data?.error||'Chat unavailable. Please try again.');error.status=r.status;throw error;
 }
-function settle(id,key,state,error){
+function settle(id,entry,state,error){
   const c=session;
-  if(!c||c.id!==id)return;
+  if(!c||c.id!==id||c.owner!==entry.owner)return;
+  const {key}=entry;
   const item=c.queue.find(x=>x.key===key);
   if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();}else c.queue=c.queue.filter(x=>x.key!==key);}
   if(error)c.error=error.message||'Chat unavailable.';
@@ -104,33 +105,36 @@ const queued=id=>Array.isArray(outbox()[id])?outbox()[id]:[];
 // its own match, and the timer above tries again. Storage is re-read on every
 // change so a message typed during a retry is never lost.
 async function flushOutbox(){
-  if(flushing)return;
+  const owner=accountId();
+  if(flushing||!hasOutbox(owner))return;
   flushing=true;
   let again=false;
   try{
     for(const id of Object.keys(outbox())){
       let blocked=false;
       for(const entry of [...queued(id)]){
-        if(blocked)break;
+        if(blocked||accountId()!==owner)break;
+        if(entry?.owner!==owner)continue;
         try{
-          await deliver({...entry,id});
-          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'sent');
+          if(!await deliver({...entry,id})){blocked=true;again=true;break;}
+          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'sent');
         }catch(e){
-          const hard=e.permanent||e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
+          if(accountId()!==owner){blocked=true;break;}
+          const hard=e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
           if(hard||(client&&(entry.fails||0)+1>=MAX_FAILS)){
-            saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'failed',e);
+            saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'failed',e);
             continue;
           }
           if(client)saveOutbox(id,queued(id).map(e=>e.key===entry.key?{...e,fails:(entry.fails||0)+1}:e));
           const c=session;
-          if(c&&c.id===id&&valid(c)){c.error=e?.message||'Chat unavailable.';render(c);}
+          if(c&&c.id===id&&c.owner===owner&&valid(c)){c.error=e?.message||'Chat unavailable.';render(c);}
           blocked=true;again=true;
         }
       }
     }
   }finally{
     flushing=false;
-    if(again)scheduleFlush();
+    if(again&&accountId()===owner)scheduleFlush();
     else if(hasOutbox()){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{retryTimer=null;void flushOutbox();},200);}
     else retryStep=0;
   }
