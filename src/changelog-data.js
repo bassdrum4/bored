@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1541,
+  "count": 1542,
   "newest": "2026-12-09",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e71b1267","date":"2026-12-09","author":"Daniel Lowe","subject":"Bored Slots: near misses, a held last reel, slower stops, best and streak, a rigged first spin, a bonus round and sound","pr":546},
   {"sha":"116d2494","date":"2026-12-09","author":"Daniel Lowe","subject":"Protect existing account saves on a slow first launch","pr":545},
   {"sha":"0fb811eb","date":"2026-12-09","author":"Daniel Lowe","subject":"Retire Signal Tower and animate Bo's Kingdom","pr":544},
   {"sha":"9d03553c","date":"2026-12-09","author":"Daniel Lowe","subject":"Carry Bored game progress across signed-in browsers","pr":543},
