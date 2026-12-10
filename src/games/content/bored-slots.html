@@ -4,73 +4,102 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bored Slots</title>
+<link rel="icon" href="../../favicon.svg">
 <style>
 :root{--ink:#191713;--red:#b3261e;--paper:#f5f2ea;--white:#fffdf7;--muted:#736d62;--row:clamp(49px,9.2vh,90px)}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--paper);color:var(--ink);font:14px/1.4 system-ui,sans-serif;padding:16px}
 main{width:min(760px,100%)}.mast{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c9c1b4;padding:0 0 9px;margin-bottom:12px;font:11px ui-monospace,monospace;letter-spacing:.12em}.mast span:last-child{color:var(--muted)}
 .cabinet{border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);background:var(--white);padding:clamp(10px,2.8vw,25px)}
 .top{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}h1{font:700 clamp(27px,5.5vw,52px)/.95 Georgia,serif;letter-spacing:-.065em;margin:0}.subtitle{color:var(--muted);font:11px ui-monospace,monospace;margin-top:8px}.counter{text-align:right;font:10px ui-monospace,monospace;white-space:nowrap}.counter strong{display:block;font:700 clamp(25px,5vw,39px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}.counter .label{display:block;color:var(--muted);margin-top:5px}.counter .record{display:block;color:var(--muted);letter-spacing:.04em;margin-bottom:5px}
+.heat{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:7px;font:10px ui-monospace,monospace;letter-spacing:.06em;color:var(--muted)}.heat b{color:var(--ink)}.heat.hot b{color:var(--red)}.heat-track{width:62px;height:7px;border:1px solid var(--ink);background:#e9e3d7;padding:1px}.heat-fill{display:block;height:100%;width:0;background:var(--red);transition:width .28s ease-out}
 .banner{display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid var(--ink);background:#f3e0b3;box-shadow:3px 3px 0 var(--ink);padding:6px 9px;margin-bottom:10px;font:700 11px ui-monospace,monospace;letter-spacing:.1em}.banner[hidden]{display:none}
-.deck{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,1vw,8px);padding:8px;background:var(--ink);border:2px solid var(--ink)}
+.deck{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(3px,1vw,8px);padding:8px;background:var(--ink);border:2px solid var(--ink)}.deck::after{content:"";position:absolute;top:50%;left:8px;width:34%;height:var(--row);transform:translate(-130%,-50%);background:rgba(179,38,30,.22);border-top:2px solid var(--red);border-bottom:2px solid var(--red);pointer-events:none;opacity:0;z-index:4}.deck.row-win::after{animation:sweep .62s ease-out}.deck.jackpot{box-shadow:0 0 0 2px var(--red),0 0 20px rgba(179,38,30,.5),6px 6px 0 var(--ink)}
+@keyframes sweep{0%{opacity:.9;transform:translate(-130%,-50%)}100%{opacity:0;transform:translate(360%,-50%)}}
 .window{height:calc(var(--row)*3);overflow:hidden;position:relative;background:#ebe6da}.window::before,.window::after{content:"";position:absolute;left:0;right:0;height:var(--row);pointer-events:none;z-index:2;background:#191713;opacity:.085}.window::before{top:0}.window::after{bottom:0}.strip{will-change:transform;display:flex;flex-direction:column}.cell{height:var(--row);flex:none;display:grid;place-items:center;border-bottom:1px solid #d6cec0}.cell svg{height:76%;width:76%;max-width:72px;max-height:72px;overflow:visible}.line{position:absolute;top:50%;left:2px;right:2px;height:var(--row);transform:translateY(-50%);border-top:2px solid var(--red);border-bottom:2px solid var(--red);pointer-events:none;z-index:3}.line::before,.line::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border:6px solid transparent}.line::before{left:0;border-left-color:var(--red)}.line::after{right:0;border-right-color:var(--red)}
-.window.stopped{outline:1px solid #c5beb1;outline-offset:-1px}.window.match .cell.active{background:#f3e0b3}.window.match .cell.active svg{transform:translateY(-2px)}.window.hold{outline:2px solid var(--red);outline-offset:-2px;animation:hold .32s ease-in-out infinite alternate}
+.window.stopped{outline:1px solid #c5beb1;outline-offset:-1px}.window.match .cell.active{background:#f3e0b3}.window.hold{outline:2px solid var(--red);outline-offset:-2px;animation:hold .32s ease-in-out infinite alternate}
 @keyframes hold{from{transform:scale(1)}to{transform:scale(1.04)}}
-.panel{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-top:14px}.status{font:600 15px system-ui;min-height:22px}.left{font:11px ui-monospace,monospace;color:var(--muted);margin-top:5px}.news{font:700 11px ui-monospace,monospace;color:var(--red);margin-top:6px}.news[hidden]{display:none}.marks{display:flex;gap:3px;margin-top:8px}.marks i{width:clamp(6px,1.4vw,12px);height:5px;background:var(--ink)}.marks i.used{background:#d8d1c5}
+.paytable{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:10px 0 0;border-top:1px solid #d6cec0;border-bottom:1px solid #d6cec0;padding:7px 0}.paytable div{text-align:center;font:10px/1.2 ui-monospace,monospace;color:var(--muted)}.paytable b{display:block;color:var(--ink);font-size:12px;margin-bottom:2px}.paytable svg{display:block;width:22px;height:22px;margin:0 auto 3px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:12px}.status{font:600 15px system-ui;min-height:22px}.left{font:11px ui-monospace,monospace;color:var(--muted);margin-top:5px}.news{font:700 11px ui-monospace,monospace;color:var(--red);margin-top:6px}.news[hidden]{display:none}.marks{display:flex;gap:3px;margin-top:8px}.marks i{width:clamp(6px,1.4vw,12px);height:5px;background:var(--ink)}.marks i.used{background:#d8d1c5}
+.actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}.choice{display:flex;gap:6px}.choice[hidden]{display:none}
 button{background:var(--red);color:var(--white);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:12px clamp(18px,4vw,36px);font:700 16px system-ui;cursor:pointer;min-width:120px}button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}button:disabled{background:#d7d0c3;color:#686156;cursor:default;box-shadow:none}button:focus-visible{outline:3px solid var(--red);outline-offset:4px}
-.rules{border-top:1px solid #c9c1b4;margin-top:16px;padding-top:12px}.rules summary{cursor:pointer;font:700 12px ui-monospace,monospace}.paytable{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:12px 0}.paytable div{text-align:center;font:11px ui-monospace,monospace}.paytable svg{display:block;width:30px;height:30px;margin:0 auto 4px}.paytable b{display:block}.rules p,footer{font-size:11px;color:var(--muted);margin:7px 0}.rules p:last-child{margin-bottom:0}footer{margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}footer .keys{display:flex;align-items:center;gap:10px}button.mute{background:transparent;color:var(--muted);border:1px solid #c9c1b4;box-shadow:none;min-width:0;padding:3px 7px;font:11px ui-monospace,monospace;letter-spacing:.06em}button.mute:hover{border-color:var(--ink);color:var(--ink)}button.mute:active:not(:disabled){transform:none;box-shadow:none}button.mute:focus-visible{outline:2px solid var(--red);outline-offset:2px}
-@media(max-width:390px){body{padding:9px}.cabinet{padding:10px;box-shadow:3px 3px 0 var(--ink)}.deck{padding:4px}.panel{gap:6px}button{min-width:90px;padding:10px 13px}.subtitle{font-size:10px}.status{font-size:13px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}.window.hold{animation:none}}
+button.gamble{background:var(--white);color:var(--red);min-width:112px}button.gamble:disabled{background:#d7d0c3;color:#686156}.choice button{padding:9px 11px;font-size:13px;min-width:0;flex:1;white-space:nowrap}
+.rules{border-top:1px solid #c9c1b4;margin-top:16px;padding-top:12px}.rules summary{cursor:pointer;font:700 12px ui-monospace,monospace}.rules p{font-size:11px;color:var(--muted);margin:7px 0}.rules p:last-child{margin-bottom:0}footer{font-size:11px;color:var(--muted);margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}footer .keys{display:flex;align-items:center;gap:10px}button.mute{background:transparent;color:var(--muted);border:1px solid #c9c1b4;box-shadow:none;min-width:0;padding:3px 7px;font:11px ui-monospace,monospace;letter-spacing:.06em}button.mute:hover{border-color:var(--ink);color:var(--ink)}button.mute:active:not(:disabled){transform:none;box-shadow:none}button.mute:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.coin{position:fixed;width:9px;height:9px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--red);border:1px solid var(--ink);pointer-events:none;z-index:30}
+@media(max-width:390px){body{padding:9px}.cabinet{padding:10px;box-shadow:3px 3px 0 var(--ink)}.deck{padding:4px}.deck::after{left:4px}.panel{gap:6px}.paytable{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:7px}.subtitle{font-size:10px}.status{font-size:13px}button{min-width:90px;padding:10px 13px}.actions{width:132px}.choice{flex-direction:column;gap:4px}.choice button{width:100%;padding:8px 5px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}.window.hold{animation:none}.deck.row-win::after{animation:none;opacity:0}.deck.jackpot{box-shadow:0 0 0 2px var(--red),6px 6px 0 var(--ink)}}
 </style>
 </head>
 <body>
 <main>
 <div class="mast"><span>BORED / ARCADE</span><span>NO. 04 &middot; REELS</span></div>
 <section class="cabinet">
-<div class="top"><div><h1>Bored Slots</h1><div class="subtitle">Four reels. Twelve spins.</div></div><div class="counter"><span class="record" id="record">BEST 0 &middot; STREAK 0</span><strong id="points">0</strong><span class="label">POINTS</span></div></div>
+<div class="top"><div><h1>Bored Slots</h1><div class="subtitle">Five reels. Twelve spins. One wild on every reel.</div></div><div class="counter"><span class="record" id="record">BEST 0 &middot; STREAK 0</span><strong id="points">0</strong><span class="label">POINTS</span><div class="heat" id="heat"><span>HEAT <b id="heatMult">&times;1</b></span><span class="heat-track" aria-hidden="true"><span class="heat-fill" id="heatFill"></span></span></div></div></div>
 <div class="banner" id="banner" hidden role="status"><span>BONUS &middot; 3 free spins, double points</span><b id="free">3 left</b></div>
-<div class="deck" id="deck" aria-label="Four reels; center row counts"><div class="line"></div></div>
-<div class="panel"><div><div class="status" id="message" aria-live="polite">Match Bo's faces.</div><div class="left" id="left">12 spins left</div><div class="news" id="news" hidden>New best!</div><div class="marks" id="marks" aria-hidden="true"></div></div><button id="spin" type="button">Spin</button></div>
-<details class="rules"><summary>Scoring</summary><div class="paytable" id="paytable"></div><p>Only the middle row counts. One pair: 10. Two pairs: 20. Three matching: 30. Four matching: points shown above. Other combinations: 0.</p><p>Three matching pays 30 and starts a bonus: three free spins at double points that don't cost you a spin. If the fourth reel is one face off, you get a &ldquo;So close&rdquo; and nothing extra.</p><p>Each reel has the same five equally likely faces. Points are for the leaderboard only.</p></details>
+<div class="deck" id="deck" aria-label="Five reels; only the center row counts"><div class="line"></div></div>
+<div class="paytable" id="paytable" aria-label="Paytable"></div>
+<div class="panel"><div><div class="status" id="message" aria-live="polite">Match Bo's faces.</div><div class="left" id="left">12 spins left</div><div class="news" id="news" hidden>New best!</div><div class="marks" id="marks" aria-hidden="true"></div></div><div class="actions"><button id="spin" type="button">Spin</button><div class="choice" id="choice" hidden><button id="bank" type="button">Bank <span id="bankValue">+0</span></button><button id="gamble" class="gamble" type="button">Gamble &times;2</button></div></div></div>
+<details class="rules"><summary>Scoring, heat and the gamble</summary><p>Only the middle row counts. Five of a kind pays 250 and starts a bonus. Four pays 20, three pays 8, two pairs pay 4, and one pair pays 2. No match pays nothing.</p><p>Three or more matching starts three free spins at double points. Those spins do not use your twelve. The wild is Bo with a star: it stands in for any face, so two faces plus a wild count as three.</p><p>A spin that pays nothing raises heat. The next win pays more: &times;1, &times;1.5, &times;2, &times;2.5, then &times;3 at four heat. A win cashes the heat and resets it to zero.</p><p>After a win you choose. Bank keeps the points. Gamble &times;2 flips a coin: win and the points double, lose and they are gone. One gamble per win, and no timer. Keyboard: B banks, G gambles.</p><p>Points are for the leaderboard only. Free spins, no bets or prizes.</p></details>
 </section>
-<footer><span>Free spins only. No bets or prizes.</span><span class="keys"><span>Space to spin</span><button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button></span></footer>
+<footer><span>Free spins only. No bets or prizes.</span><span class="keys"><span>Space to spin &middot; B bank &middot; G gamble</span><button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button></span></footer>
 </main>
 <script>
-const MOODS=['bored','asleep','shrug','pleased','surprised'];
-const FOUR=[40,50,60,80,100];
-const TOTAL=12, REELS=4, REPEATS=8, FREE_SPINS=3, HOLD=700, STORE_KEY='bored-slots-v1';
-const STRIPS=[[0,3,1,4,2],[2,4,0,1,3],[1,0,3,2,4],[4,2,1,3,0]];
-function scoreReels(a){
-  const counts=MOODS.map((_,i)=>a.filter(x=>x===i).length);
-  const max=Math.max(...counts);
-  if(max===4)return FOUR[counts.indexOf(4)];
-  if(max===3)return 30;
-  if(max===2)return counts.filter(x=>x===2).length*10;
-  return 0;
+const MOODS=['bored','asleep','shrug','pleased','surprised'],WILD=MOODS.length;
+const PAY={five:250,four:20,three:8,two:4,pair:2};
+const TOTAL=12,REELS=5,REPEATS=8,FREE_SPINS=3,HEAT_CAP=4,STORE_KEY='bored-slots-v1';
+const STRIPS=[[0,3,1,4,2,0,5,3,2,1,4],[2,4,0,1,3,5,2,4,1,0,3],[1,0,3,2,4,3,5,0,4,2,1],[4,2,1,3,0,1,4,5,2,3,0],[3,1,4,0,2,4,0,2,5,1,3]];
+function scoreInfo(row){
+  const wild=row.filter(x=>x===WILD).length,counts=MOODS.map((_,f)=>row.filter(x=>x===f).length);
+  if(wild===REELS)return {value:PAY.five,rank:5,faces:[]};
+  let bestFace=-1,best=0;
+  counts.forEach((c,f)=>{if(c+wild>best){best=c+wild;bestFace=f}});
+  if(best>=5)return {value:PAY.five,rank:5,faces:[bestFace]};
+  if(best>=4)return {value:PAY.four,rank:4,faces:[bestFace]};
+  if(best>=3)return {value:PAY.three,rank:3,faces:[bestFace]};
+  const order=counts.map((c,f)=>[c,f]).filter(([c])=>c>0).sort((a,b)=>b[0]-a[0]).map(([,f])=>f);
+  let left=wild,formed=[];
+  for(const f of order){
+    const need=Math.max(0,2-counts[f]);
+    if(need<=left){left-=need;formed.push(f)}
+    if(formed.length===2)return {value:PAY.two,rank:2,faces:formed};
+  }
+  if(best>=2)return {value:PAY.pair,rank:1,faces:[bestFace]};
+  return {value:0,rank:0,faces:[]};
 }
-function nearMiss(row){
-  const counts=MOODS.map((_,i)=>row.filter(x=>x===i).length);
-  const three=counts.indexOf(3),single=counts.indexOf(1);
-  if(three<0||single<0||Math.abs(three-single)!==1)return [];
-  return row.map((v,i)=>v===three?i:-1).filter(i=>i>=0);
-}
-function winStillOpen(first){
-  for(let f=0;f<MOODS.length;f++)if(scoreReels(first.concat(f))>0)return true;
-  return false;
-}
+function scoreReels(row){return scoreInfo(row).value}
+function heatMultiplier(heat){return Math.min(3,1+0.5*Math.min(heat,HEAT_CAP))}
+function drawRow(rand){return STRIPS.map(strip=>strip[Math.floor(rand()*strip.length)])}
 function planRow(rigged,rand){
-  if(!rigged)return [0,1,2,3].map(()=>Math.floor(rand()*MOODS.length));
-  const f=Math.floor(rand()*MOODS.length);
-  let g=Math.floor(rand()*(MOODS.length-1));g=g>=f?g+1:g;
-  let h=Math.floor(rand()*(MOODS.length-2));h=h>=Math.min(f,g)?h+1:h;h=h>=Math.max(f,g)?h+1:h;
-  const row=[f,f,g,h];
+  if(!rigged)return drawRow(rand);
+  const f=Math.floor(rand()*MOODS.length),others=MOODS.map((_,i)=>i).filter(i=>i!==f);
+  for(let i=others.length-1;i>0;i--){const j=Math.floor(rand()*(i+1)),t=others[i];others[i]=others[j];others[j]=t}
+  const row=[f,f,others[0],others[1],others[2]];
   for(let i=row.length-1;i>0;i--){const j=Math.floor(rand()*(i+1)),t=row[i];row[i]=row[j];row[j]=t}
   return row;
 }
+function bigStillOpen(first){
+  const wild=first.filter(x=>x===WILD).length;
+  if(wild>=2)return true;
+  return MOODS.some((_,f)=>first.filter(x=>x===f||x===WILD).length>=2);
+}
 function stopPlan(strip,current,slot,laps){let target=current+laps*strip.length;target+=((slot-target%strip.length)+strip.length)%strip.length;return target}
 function landed(strip,position){return strip[((position%strip.length)+strip.length)%strip.length]}
-const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
 const boURL=new URL(/\/games\/content\/[^/]+$/.test(new URL(document.baseURI).pathname)?'../../bo.svg':'./bo.svg',document.baseURI).href;
-function face(i){const svg=document.createElementNS(NS,'svg'),use=document.createElementNS(NS,'use');svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');use.setAttribute('href',boURL+'#'+MOODS[i]);svg.append(use);return svg}
+function face(i){
+  const svg=document.createElementNS(NS,'svg'),use=document.createElementNS(NS,'use');
+  svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href',boURL+'#'+(MOODS[i]||'shrug'));svg.append(use);
+  if(i===WILD){
+    const star=document.createElementNS(NS,'path');
+    star.setAttribute('d','M38 3l1.6 3.6 3.4 1.4-3.4 1.8L38 14l-1.6-4.2L33 8l3.4-1.4z');
+    star.setAttribute('fill','#b3261e');svg.append(star);
+  }
+  return svg;
+}
+function paint(cell,symbol,mood){
+  const shown=mood==='pleased'?3:mood==='surprised'?4:symbol;
+  cell.textContent='';cell.append(face(shown));
+}
 function loadStore(){
   try{
     if(typeof localStorage==='undefined')return {};
@@ -79,7 +108,7 @@ function loadStore(){
   }catch(e){return {}}
 }
 const saved=loadStore();
-let points=0,remaining=TOTAL,busy=false,finished=false,freeSpins=0,freshRun=true,newBest=false;
+let points=0,remaining=TOTAL,freeSpins=0,heat=0,pendingAmount=0,gambleUsed=false,busy=false,finished=false,freshRun=true,newBest=false,ticking=false,tickToken=0;
 let best=Math.max(0,Number(saved.best)||0),streak=Math.max(0,Number(saved.streak)||0),muted=saved.muted===true;
 const reels=[];
 function saveStore(){
@@ -112,103 +141,228 @@ function blip(freq,at,length,type,volume){
     osc.start(start);osc.stop(start+length+0.03);
   }catch(e){}
 }
-function sfxStop(){blip(330,0,.07,'square',.05)}
-function sfxWin(){blip(523,0,.1,'sine',.08);blip(784,.1,.2,'sine',.08)}
-function sfxBonus(){blip(523,0,.12,'triangle',.09);blip(659,.11,.12,'triangle',.09);blip(784,.22,.14,'triangle',.09);blip(1046,.34,.3,'triangle',.09)}
+function sfxStop(){blip(440,0,.06,'square',.045)}
+function sfxHardStop(){blip(120,0,.12,'square',.09);blip(320,.005,.05,'square',.05)}
+function sfxWin(){blip(523,0,.1,'sine',.07);blip(784,.1,.18,'sine',.07)}
+function sfxBank(){blip(880,0,.05,'triangle',.06);blip(1174,.05,.08,'triangle',.06)}
+function sfxBonus(){blip(523,0,.12,'triangle',.08);blip(659,.11,.12,'triangle',.08);blip(784,.22,.14,'triangle',.08);blip(1046,.34,.28,'triangle',.08)}
+function sfxJackpot(){sfxBonus();blip(1318,.3,.5,'sine',.07);blip(1568,.3,.5,'sine',.06)}
+function sfxGambleWin(){blip(659,0,.08,'square',.06);blip(988,.09,.2,'square',.06)}
+function sfxGambleLose(){blip(220,0,.16,'square',.06);blip(147,.12,.3,'square',.06)}
 function reducedMotion(){try{return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}catch(e){return false}}
+function fmtMult(m){return m===Math.floor(m)?String(m):m.toFixed(1)}
 function build(){
   STRIPS.forEach((strip,i)=>{
-    const box=document.createElement('div');box.className='window';const el=document.createElement('div');el.className='strip';
-    const cells=[];
+    const box=document.createElement('div');box.className='window';
+    const el=document.createElement('div');el.className='strip';const cells=[];
     for(let n=-1;n<strip.length*REPEATS+2;n++){const cell=document.createElement('div');cell.className='cell';cell.append(face(landed(strip,n)));el.append(cell);cells.push(cell)}
     box.append(el);$('deck').append(box);reels.push({box:box,el:el,cells:cells,strip:strip,position:i});
   });
-  for(let i=0;i<MOODS.length;i++){const item=document.createElement('div'),n=document.createElement('b');n.textContent=FOUR[i]+' pts';item.append(face(i),n);$('paytable').append(item)}
+  [['5 same',PAY.five],['4 same',PAY.four],['3 same',PAY.three],['2 pairs',PAY.two],['1 pair',PAY.pair]].forEach(([label,value])=>{
+    const item=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
+    b.textContent=value+' pts';s.textContent=label;item.append(b,s);$('paytable').append(item);
+  });
+  const wildItem=document.createElement('div'),label=document.createElement('span');
+  label.textContent='wild';wildItem.append(face(WILD),label);$('paytable').append(wildItem);
   for(let i=0;i<TOTAL;i++)$('marks').append(document.createElement('i'));
 }
 function transform(r,p){return 'translateY('+(-100*p/r.cells.length)+'%)'}
-function setPosition(r,p){r.position=p;r.el.style.transform=transform(r,p);r.cells.forEach((cell,i)=>cell.classList.toggle('active',i===p+1));r.box.setAttribute('aria-label',MOODS[landed(r.strip,p)]);}
+function setPosition(r,p){
+  r.position=p;r.el.style.transform=transform(r,p);
+  r.cells.forEach((cell,i)=>cell.classList.toggle('active',i===p+1));
+  const value=landed(r.strip,p);
+  r.box.setAttribute('aria-label',value===WILD?'wild':MOODS[value]);
+}
 function hud(){
-  $('points').textContent=points;
+  if(!ticking)$('points').textContent=String(points);
   $('record').textContent='BEST '+best+' · STREAK '+streak;
   $('left').textContent=remaining+' spin'+(remaining===1?'':'s')+' left';
   $('banner').hidden=freeSpins===0;
   $('free').textContent=freeSpins+' left';
   $('news').hidden=!newBest;
-  $('spin').disabled=busy;
-  $('spin').textContent=finished?'New run':busy?'Spinning…':'Spin';
+  const choosing=pendingAmount>0;
+  $('choice').hidden=!choosing;
+  $('bankValue').textContent='+'+pendingAmount;
+  $('bank').disabled=!choosing;
+  $('gamble').disabled=!choosing||gambleUsed;
+  $('spin').disabled=busy||choosing;
+  $('spin').textContent=finished?'New run':'Spin';
   $('mute').textContent=muted?'Sound off':'Sound on';
   $('mute').setAttribute('aria-pressed',muted?'true':'false');
+  const mult=heatMultiplier(heat);
+  $('heatMult').textContent='×'+fmtMult(mult);
+  $('heat').classList.toggle('hot',heat>0);
+  $('heatFill').style.width=Math.min(100,heat/HEAT_CAP*100)+'%';
+  $('heat').setAttribute('aria-label','Heat '+heat+' of '+HEAT_CAP+', next win pays ×'+fmtMult(mult));
   Array.from($('marks').children).forEach((m,i)=>m.classList.toggle('used',i>=remaining));
 }
+function clearMood(){
+  reels.forEach(r=>{
+    const cell=r.cells[r.position+1];
+    if(cell)paint(cell,landed(r.strip,r.position));
+    r.box.classList.remove('match','hold');
+  });
+}
 function reset(){
-  points=0;remaining=TOTAL;freeSpins=0;busy=false;finished=false;freshRun=true;newBest=false;
-  reels.forEach((r,i)=>{r.box.classList.remove('match','stopped','hold');setPosition(r,i)});
+  tickToken++;ticking=false;
+  points=0;remaining=TOTAL;freeSpins=0;heat=0;pendingAmount=0;gambleUsed=false;busy=false;finished=false;freshRun=true;newBest=false;
+  $('deck').classList.remove('row-win','jackpot');
+  clearMood();
+  reels.forEach((r,i)=>{r.box.classList.remove('match','stopped','hold');setPosition(r,i%r.strip.length)});
   $('message').textContent="Match Bo's faces.";
   hud();
 }
 function finishRun(){
-  finished=true;
+  finished=true;busy=false;
   streak=points>=30?streak+1:0;
   newBest=points>best;
   if(newBest)best=points;
   saveStore();
 }
+function tickCounter(from,to,reduced){
+  const el=$('points');
+  if(reduced||typeof requestAnimationFrame!=='function'||typeof performance==='undefined'){el.textContent=String(to);return}
+  ticking=true;
+  const token=++tickToken,start=performance.now(),span=420;
+  const frame=now=>{
+    if(token!==tickToken)return;
+    const p=Math.min(1,(now-start)/span);
+    el.textContent=String(Math.round(from+(to-from)*(1-Math.pow(1-p,3))));
+    if(p<1)requestAnimationFrame(frame);
+    else{ticking=false;el.textContent=String(to)}
+  };
+  requestAnimationFrame(frame);
+}
+function flyCoins(reduced){
+  if(reduced)return;
+  try{
+    if(!$('deck').getBoundingClientRect)return;
+    const from=$('deck').getBoundingClientRect(),to=$('points').getBoundingClientRect();
+    for(let i=0;i<6;i++){
+      const coin=document.createElement('i');coin.className='coin';document.body.append(coin);
+      const x=from.left+from.width*(.28+.44*Math.random()),y=from.top+from.height*.5;
+      coin.style.left=x+'px';coin.style.top=y+'px';
+      const dx=to.left+to.width/2-x,dy=to.top+to.height/2-y;
+      if(typeof coin.animate!=='function'){coin.remove();continue}
+      const animation=coin.animate([{transform:'translate(0,0)',opacity:1},{transform:'translate('+dx+'px,'+dy+'px)',opacity:0}],{duration:430+Math.random()*180,delay:i*45,easing:'cubic-bezier(.2,.7,.3,1)'});
+      animation.onfinish=()=>coin.remove();
+    }
+  }catch(e){}
+}
+function celebrate(row,info,reduced){
+  const deck=$('deck');
+  deck.classList.add('row-win');
+  deck.classList.toggle('jackpot',info.rank===5);
+  reels.forEach((r,i)=>{
+    const part=info.faces.length===0||info.faces.includes(row[i])||row[i]===WILD;
+    r.box.classList.toggle('match',part);
+    const cell=r.cells[r.position+1];
+    if(cell)paint(cell,row[i],info.rank===5?'surprised':'pleased');
+  });
+  if(!reduced)setTimeout(()=>deck.classList.remove('row-win'),1100);
+}
 function settle(row,free){
-  const base=scoreReels(row);
-  const value=free?base*2:base;
-  const near=nearMiss(row);
-  points+=value;
+  const reduced=reducedMotion(),info=scoreInfo(row),mult=heatMultiplier(heat);
+  const value=Math.round(info.value*(free?2:1)*mult);
   if(free)freeSpins--;else remaining--;
-  reels.forEach(r=>r.box.classList.remove('match'));
-  if(value>0)reels.forEach((r,j)=>{if(row.filter(y=>y===row[j]).length>=2)r.box.classList.add('match')});
-  else if(near.length)near.forEach(j=>reels[j].box.classList.add('match'));
-  const triple=Math.max(...MOODS.map((_,i)=>row.filter(x=>x===i).length))>=3;
-  if(triple&&!free&&freeSpins===0){freeSpins=FREE_SPINS;sfxBonus()}
-  else if(value>0)sfxWin();
-  if(remaining===0&&freeSpins===0)finishRun();
-  busy=false;
-  const result=value>0?'+'+value+' points':'No match';
-  $('message').textContent=finished?'Final score: '+points:near.length?'So close · '+result:result;
+  if(value>0){
+    heat=0;
+    if(info.rank>=3&&!free&&freeSpins===0){freeSpins=FREE_SPINS;info.rank===5?sfxJackpot():sfxBonus()}
+    else info.rank===5?sfxJackpot():sfxWin();
+    pendingAmount=value;gambleUsed=false;busy=true;
+    celebrate(row,info,reduced);
+    let text='+'+value;
+    if(mult>1)text+=' × '+fmtMult(mult)+' heat';
+    if(info.rank>=3&&!free)text+=' · bonus';
+    text+=' · bank or gamble';
+    $('message').textContent=text;
+  }else{
+    heat=Math.min(HEAT_CAP,heat+1);
+    busy=false;
+    const next=heatMultiplier(heat);
+    $('message').textContent='No match'+(heat>0?' · heat ×'+fmtMult(next):'');
+    if(remaining===0&&freeSpins===0){finishRun();$('message').textContent='Final score: '+points}
+  }
   hud();
 }
 function launch(r,start,end,duration,complete){
   if(duration&&typeof r.el.animate==='function'){
     const animation=r.el.animate([{transform:transform(r,start)},{transform:transform(r,end)}],{duration:duration,easing:'cubic-bezier(.13,.65,.22,1)',fill:'forwards'});
     animation.onfinish=()=>{complete();animation.cancel()};
-  }else setTimeout(complete,duration)
+  }else setTimeout(complete,duration);
 }
 function spin(){
-  if(busy)return;
+  if(busy||pendingAmount>0)return;
   if(finished){reset();return}
   audio();
   busy=true;hud();
   $('message').textContent='Spinning…';
-  const reduced=reducedMotion();
-  const free=freeSpins>0;
+  const reduced=reducedMotion(),free=freeSpins>0;
   const row=planRow(freshRun,Math.random);
   freshRun=false;
-  const hold=!reduced&&winStillOpen(row.slice(0,REELS-1));
-  let pending=REELS;
+  const anticipate=!reduced&&bigStillOpen(row.slice(0,REELS-1));
+  clearMood();
+  $('deck').classList.remove('row-win','jackpot');
+  let pendingStops=REELS;
   reels.forEach((r,i)=>{
     r.box.classList.remove('match','stopped','hold');
     const start=r.position%r.strip.length;
     setPosition(r,start);
-    const end=stopPlan(r.strip,start,r.strip.indexOf(row[i]),3+i);
-    const duration=reduced?0:900+i*260;
-    const delay=hold&&i===REELS-1?HOLD:0;
+    const end=stopPlan(r.strip,start,r.strip.indexOf(row[i]),2+i);
+    const last=i===REELS-1;
+    const duration=reduced?0:800+i*220+(last&&anticipate?450:0);
     const complete=()=>{
-      setPosition(r,end);r.box.classList.remove('hold');r.box.classList.add('stopped');
-      sfxStop();
-      if(--pending===0)settle(row,free);
+      setPosition(r,end);
+      r.box.classList.remove('hold');r.box.classList.add('stopped');
+      if(last)sfxHardStop();else sfxStop();
+      if(--pendingStops===0)settle(row,free);
     };
-    if(delay)setTimeout(()=>launch(r,start,end,duration,complete),delay);else launch(r,start,end,duration,complete);
-    if(hold&&i===REELS-1)setTimeout(()=>r.box.classList.add('hold'),900+(REELS-2)*260);
+    if(last&&!reduced&&anticipate)setTimeout(()=>r.box.classList.add('hold'),duration-450);
+    launch(r,start,end,duration,complete);
   });
 }
+function bank(){
+  if(!pendingAmount)return;
+  audio();
+  const amount=pendingAmount,from=points;
+  points+=amount;pendingAmount=0;gambleUsed=false;
+  flyCoins(reducedMotion());
+  tickCounter(from,points,reducedMotion());
+  sfxBank();
+  const over=remaining===0&&freeSpins===0;
+  if(over){finishRun();$('message').textContent='Final score: '+points;hud();return}
+  busy=false;
+  $('message').textContent='Banked +'+amount;
+  hud();
+}
+function gamble(){
+  if(!pendingAmount||gambleUsed)return;
+  audio();
+  gambleUsed=true;
+  const stake=pendingAmount;
+  if(Math.random()<0.5){
+    pendingAmount=stake*2;
+    sfxGambleWin();
+    $('message').textContent='Gamble won · +'+pendingAmount+' ready to bank';
+  }else{
+    pendingAmount=0;
+    sfxGambleLose();
+    const over=remaining===0&&freeSpins===0;
+    if(over){finishRun();$('message').textContent='Final score: '+points}
+    else{busy=false;$('message').textContent='Gamble lost · +'+stake+' gone'}
+  }
+  hud();
+}
 $('spin').addEventListener('click',spin);
+$('bank').addEventListener('click',bank);
+$('gamble').addEventListener('click',gamble);
 $('mute').addEventListener('click',()=>{muted=!muted;audio();saveStore();hud()});
-document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target===document.body){e.preventDefault();audio();spin()}});
+document.addEventListener('keydown',e=>{
+  if(e.repeat)return;
+  if(e.key==='b'||e.key==='B'){if(pendingAmount>0){e.preventDefault();bank()}return}
+  if(e.key==='g'||e.key==='G'){if(pendingAmount>0&&!gambleUsed){e.preventDefault();gamble()}return}
+  if(e.code==='Space'&&e.target===document.body&&pendingAmount===0){e.preventDefault();audio();spin()}
+});
 window.__boredSnapshot=()=>({slug:'bored-slots',points:points,finished:finished,bonus:freeSpins,streak:streak});
 build();reset();
 </script>
