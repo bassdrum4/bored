@@ -47,9 +47,9 @@ test('campaign, combat, upgrades, spells, pause, and saving',async t=>{
  await switchTo('user:alice');
  await page.waitForFunction(()=>owner==='user:alice'&&document.querySelector('[data-level="1"]'),{polling:30});
  await page.evaluate(()=>{
-  save.stars[0]=3;save.upgrades.bow=1;store();
+  store(()=>({stars:{0:3},upgrades:{bow:1}}));
   const oldScope=localStorage.getItem(scopeKey),kept=localStorage.getItem(key);
-  localStorage.setItem(scopeKey,'user:stale-check');save.stars[0]=99;store();
+  localStorage.setItem(scopeKey,'user:stale-check');store(()=>({stars:{0:99}}));
   if(localStorage.getItem(key)!==kept)throw Error('stale campaign wrote into the active profile');
   localStorage.setItem(scopeKey,oldScope);
  });
