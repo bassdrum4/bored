@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1553,
+  "count": 1554,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"241ad278","date":"2026-12-10","author":"Daniel Lowe","subject":"Daily feedback fixes: display name, Suggest a team, bow draw, Krillion borders, Lava Storm ceiling","pr":557},
   {"sha":"468c3e5e","date":"2026-12-10","author":"Daniel Lowe","subject":"Keep queued match chat with the account that wrote it","pr":556},
   {"sha":"4bb32d1a","date":"2026-12-10","author":"Codebuff","subject":"Show match chat messages at once and retry delivery from a saved outbox"},
   {"sha":"69fc951b","date":"2026-12-10","author":"Daniel Lowe","subject":"Add reusable angry Bo face and sixth slots symbol","pr":555},
