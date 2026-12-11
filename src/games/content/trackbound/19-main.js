@@ -15,7 +15,7 @@ import { dailyTrack } from './10-daily.js';
 import { PARK_GATES, freeplayWorld, parkHeight, parkRoad, pushRing } from './11-park.js';
 import { CAR, HITBOX, collideWalls, makeCar, stepCar } from './12-car.js';
 import { audioTick, initAudio, toggleMute } from './13-audio.js';
-import { autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, race, respawnCar, ringMeshFor, signedAngle, stepRace, trackTricks, useTrack, world } from './14-race.js';
+import { autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, race, respawnCar, ringMeshFor, roadFrameAt, signedAngle, stepRace, trackTricks, useTrack, weatherDrive, world } from './14-race.js';
 import { camera, drawScene, updateCamera } from './15-view.js';
 import { el, goldCount, mode, packGhost, paintBest, paintCrowd, paintHud, paintMedals, paused, setMode, setPaused, setScreens, unpackGhost } from './16-ui.js';
 import { EDITOR_LIMIT, EDITOR_MAX, EDITOR_MIN, EDITOR_PIECES, EDITOR_STARTER, changeEditorZoom, customTrackId, decodeTrackCode, editor, editorExtras, editorPreviewGeometry, editorView, encodeTrackCode, loadEditorExtras, moveBlockTo, openEditor, paintEditorExtras, previewCameraLayout, previewPick, publishedId, refreshEditor, renderEditorPreview, resetEditorCamera, saveCustomTrack, selectEditorPiece, startCustomTrack, toggleEditorExtra, validateCustom, wireEditorPreview, withEditorExtras } from './17-editor.js';
