@@ -87,8 +87,10 @@ function gen(i){const r=rngf(i*7919+13),d=i/29,pk=a=>a[r()*a.length|0];
  return{birds:bl,blocks,pigs}}
 function banner2(a,s,u){ctx.save();ctx.translate((W-640)/2,0);ctx.fillStyle=K;ctx.fillRect(152,112,340,110);ctx.fillStyle=C;ctx.fillRect(146,106,340,110);ctx.strokeStyle=K;ctx.lineWidth=2;ctx.strokeRect(147,107,338,108);ctx.fillStyle=K;ctx.textAlign='center';ctx.font='bold 20px "Courier New",monospace';ctx.fillText(a,316,140);ctx.font='bold 12px "Courier New",monospace';ctx.fillText(s,316,170);ctx.fillText(u,316,194);ctx.textAlign='left';ctx.restore()}
 const NL=30;let best=0,bestLv=0,newBest=0;
-try{best=+localStorage.getItem('bored.boxhead-bash.best')||0;bestLv=+localStorage.getItem('bored.boxhead-bash.level')||0}catch(e){}
-function bank(){const nb=score>best;if(nb)best=score;if(lvl+1>bestLv)bestLv=lvl+1;try{localStorage.setItem('bored.boxhead-bash.best',best);localStorage.setItem('bored.boxhead-bash.level',bestLv)}catch(e){}return nb}
+function restoreBest(){try{best=+localStorage.getItem('bored.boxhead-bash.best')||0;bestLv=+localStorage.getItem('bored.boxhead-bash.level')||0}catch(e){}}
+restoreBest();
+window.addEventListener('storage',e=>{if(e.key==='bored.boxhead-bash.best'||e.key==='bored.boxhead-bash.level')restoreBest()});
+function bank(){restoreBest();const nb=score>best;if(nb)best=score;if(lvl+1>bestLv)bestLv=lvl+1;try{localStorage.setItem('bored.boxhead-bash.best',best);localStorage.setItem('bored.boxhead-bash.level',bestLv)}catch(e){}return nb}
 let rankedScore=0;
 window.__boredSnapshot=()=>({slug:"boxhead-bash",score:rankedScore,finished:rankedScore>0});
 let engine,lvl=0,score=0,shown=0,lvlStart=0,fired=0,combo=0,lastKill=-999,pigWin=-999,pigN=0,maxCombo=0,texts=[],birds=[],cur=null,live=[],state='aim',parts=[],t=0,flight=0,drag=false;

@@ -212,7 +212,9 @@ test('portable game saves are synced and stay with the active player', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
     'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
-  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1'];
+  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1',
+    'bored.boxhead-bash.best', 'bored.boxhead-bash.level', 'bored.wordlinker.best.easy',
+    'bored.wordlinker.best.medium', 'bored.wordlinker.best.hard'];
   activatePlayerStorage('user:alice');
   // Treat existing unscoped values as belonging to the currently active player.
   keys.forEach(key => localStorage.setItem(key, 'alice:' + key));
@@ -384,6 +386,11 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
     'bored.pinboard-agency.won': 'true',
     'bored.territory.daily': '{"streak":3}',
     'bored.lumen-swarm.bestWave': '19',
+    'bored.boxhead-bash.best': '25000',
+    'bored.boxhead-bash.level': '4',
+    'bored.wordlinker.best.easy': '{"s":23,"c":6}',
+    'bored.wordlinker.best.medium': '{"s":41,"c":9}',
+    'bored.wordlinker.best.hard': '{"s":10,"c":4}',
     'pulseRunner.save.v1': '{"stage":4}',
     'deep.best': '{"score":20}',
     'gameboy.save.abc-xy': '{"at":10,"bytes":"AEI="}'
@@ -410,6 +417,20 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   assert.equal(rows.get('bored.vertex.progress.v1').value, portable['bored.vertex.progress.v1']);
   await sync.pullStorage();
   assert.equal(localStorage.getItem('bored.vertex.progress.v1'), '{"offline":true}');
+
+  // A device may finish a run before the account restore arrives. Keep each
+  // best independently, then send an improvement back to the account.
+  clearLocal();
+  localStorage.setItem('bored.boxhead-bash.best', '1000');
+  localStorage.setItem('bored.boxhead-bash.level', '2');
+  localStorage.setItem('bored.wordlinker.best.medium', '{"s":37,"c":12}');
+  assert.equal(await sync.pullStorage(), true);
+  assert.equal(localStorage.getItem('bored.boxhead-bash.best'), '25000');
+  assert.equal(localStorage.getItem('bored.boxhead-bash.level'), '4');
+  assert.equal(localStorage.getItem('bored.wordlinker.best.medium'), '{"s":41,"c":12}');
+  assert.equal(await sync.pushStorage(), true);
+  assert.equal(rows.get('bored.wordlinker.best.medium').value, '{"s":41,"c":12}');
+  portable['bored.wordlinker.best.medium'] = '{"s":41,"c":12}';
 
   // B is a new browser with nothing in it: the pull brings the save across.
   clearLocal();

@@ -302341,6 +302341,7 @@ function play(w){chain.push(w);used.add(w);uc[w[0]]++}
 const hk=()=>'bored.wordlinker.best.'+$('diff').value;
 function getHs(){try{return JSON.parse(localStorage.getItem(hk()))||{s:0,c:0}}catch(e){return{s:0,c:0}}}
 function hsText(){const b=getHs();return`Best on ${$('diff').value}: score ${b.s}, chain ${b.c}`}
+window.addEventListener('storage',e=>{if(e.key===hk())$('hs').textContent=hsText()});
 function save(){if(!chain||!chain.length)return false;const b=getHs(),nb=score>b.s;if(nb)b.s=score;if(chain.length>b.c)b.c=chain.length;try{localStorage.setItem(hk(),JSON.stringify(b))}catch(e){}return nb}
 function end(m,f){over=true;clearTimeout(botTimer);if($("diff").value==="medium"&&!ban)rankedScore=Math.max(rankedScore,score);const nb=save();setFace(f||'panic');say(`${m} Chain of ${chain.length}, score ${score}.${nb?' New best!':''} Press New game to play again.`);render()}
 $('f').onsubmit=e=>{e.preventDefault();if(over||turn!=='you')return;
