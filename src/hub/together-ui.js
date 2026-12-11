@@ -170,9 +170,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       : '';
     dialogOpen(resultDialog);
   }
-  // A finished turn game opens on its last board and plays its turns back fast,
-  // a couple of seconds of who did what, then the result. It is the move log the
-  // match read already carries, so there is no second engine or extra storage.
+  // A finished turn game opens on its last board and a small card comes up over it,
+  // plays the turns back, says who won, and leaves on its own after five seconds.
+  // It is the move log the match read already carries, so there is no second
+  // engine or extra storage.
   const square = (n, size) => String.fromCharCode(65 + (((Number(n) % size) + size) % size)) + (size - Math.floor(Number(n) / size));
   function recapLine(mv, match) {
     const move = mv?.move || {};
@@ -187,9 +188,19 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     return { who: who || 'A player', what };
   }
   const wait = ms => new Promise(done => setTimeout(done, ms));
+  // The card is on screen for five seconds: the turns play back, the verdict holds,
+  // then it fades and the page is normal again. A short log never flashes, and a
+  // long one only shows as many turns as a person can follow, so the card still
+  // closes on time.
+  const RECAP_SHOW = 5000;
+  const RECAP_OUT = 320;
+  const RECAP_HOLD = 1200;
+  const RECAP_LINES = 14;
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   async function playRecap(result, match) {
     const stamp = generation;
     document.getElementById('together-recap')?.remove();
+    const still = reducedMotion();
     const box = node('div', undefined, 'bt-recap');
     box.id = 'together-recap';
     box.setAttribute('role', 'status');
@@ -198,11 +209,22 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     verdict.dataset.result = result.outcome;
     box.append(node('p', result.game + (result.who ? ' with ' + result.who : ''), 'bt-recap-head'), moves, verdict);
     document.body.append(box);
-    let closed = false;
-    const close = () => { closed = true; box.remove(); };
+    let closed = false, leaving = false;
+    const finish = () => { closed = true; box.remove(); };
+    // The card fades in as it is added (the stylesheet animates it). Leaving is the
+    // same in reverse, and with reduced motion it is only added and removed.
+    const close = () => {
+      if (closed || leaving) return;
+      if (still) { finish(); return; }
+      leaving = true;
+      box.classList.add('bt-recap-out');
+      void wait(RECAP_OUT).then(() => { if (!closed) finish(); });
+    };
     box.addEventListener('click', close);
-    const log = (Array.isArray(match.moves) ? match.moves : []).slice(-40);
-    const step = Math.max(45, Math.min(140, Math.round(2000 / Math.max(1, log.length))));
+    const started = performance.now();
+    const log = (Array.isArray(match.moves) ? match.moves : []).slice(-RECAP_LINES);
+    const playback = RECAP_SHOW - RECAP_OUT - RECAP_HOLD;
+    const step = Math.min(700, Math.max(200, playback / Math.max(1, log.length)));
     for (const mv of log) {
       if (closed || stamp !== generation) return;
       const line = recapLine(mv, match);
@@ -213,9 +235,14 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       await wait(step);
     }
     if (closed || stamp !== generation) return;
+    // A short log finishes early; the verdict waits for its own turn, not before.
+    const rest = started + playback - performance.now();
+    if (rest > 0) await wait(rest);
+    if (closed || stamp !== generation) return;
     box.classList.add('bt-recap-over');
-    await wait(1500);
-    if (!closed) close();
+    await wait(RECAP_HOLD);
+    if (closed || stamp !== generation) return;
+    close();
   }
   async function openRecap(result) {
     // One result is announced, like the dialog: the rest wait in Finished games.
