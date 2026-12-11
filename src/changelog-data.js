@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1559,
+  "count": 1560,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0fa79ba1","date":"2026-12-10","author":"Daniel Lowe","subject":"Add Dino with the shared Bored leaderboard","pr":563},
   {"sha":"4ff64de5","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Iron Tide and Skatepark startup and keep loading animation responsive","pr":562},
   {"sha":"f60ce2d0","date":"2026-12-10","author":"Daniel Lowe","subject":"Trackbound: weather and Elements campaign","pr":561},
   {"sha":"ba6b2eae","date":"2026-12-10","author":"Daniel Lowe","subject":"Add server-verified Multiverse Chess to Bored Together","pr":560},
