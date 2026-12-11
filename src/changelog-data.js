@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1573,
+  "count": 1574,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f9c8e973","date":"2026-12-11","author":"Daniel Lowe","subject":"Zoo Keeper: wall movement, faster rounds, rebuilt platform boss","pr":574},
   {"sha":"e741f5e3","date":"2026-12-11","author":"Daniel Lowe","subject":"Cast Net: upgrades, 2s cooldown, catch wall and areas","pr":573},
   {"sha":"c6562b71","date":"2026-12-11","author":"Daniel Lowe","subject":"Bored Together: recap behind a See recap button","pr":572},
   {"sha":"4827242d","date":"2026-12-11","author":"bassdrum4","subject":"Raise Zoo Keeper fruit values and add readable rule tests"},
