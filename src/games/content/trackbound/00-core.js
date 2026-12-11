@@ -52,17 +52,31 @@ const toLocal = (parent, worldPoint) => {
   return [dot(d, parent.x), dot(d, parent.y), dot(d, parent.z)];
 };
 
-// Weather is fixed per course, never fetched from a live service.
+// Weather is fixed per course, never fetched from a live service. The first
+// four numbers are the driving conditions the car always had; the fields after
+// them are the Elements chapter's per-course mechanics, and each one is read by
+// both the race code and the renderer so the picture cannot claim something the
+// handling does not do:
+//   mist   — banks roll over the corner approaches and cover the way in
+//   puddle — a standing puddle turns the wheels loose instead of gripping
+//   lights — the headlights are the only light that reaches far
+//   packed / bank — the grip of the packed snow line and the drag of a snow bank
+//   wind   — the side force of a crosswind gust on exposed road
 const WEATHER = {
   clear: { label: 'Clear', grip: 1, brake: 1, accel: 1, fog: 0.0034, shine: 0.03 },
-  overcast: { label: 'Overcast', grip: 1, brake: 1, accel: 1, fog: 0.006, shine: 0.03 },
-  rain: { label: 'Rain', grip: 0.70, brake: 0.76, accel: 0.94, fog: 0.010, shine: 0.28 },
-  fog: { label: 'Fog', grip: 1, brake: 1, accel: 1, fog: 0.028, shine: 0.04 },
-  snow: { label: 'Snow', grip: 0.48, brake: 0.58, accel: 0.82, fog: 0.014, shine: 0.10 },
-  storm: { label: 'Thunderstorm', grip: 0.58, brake: 0.65, accel: 0.90, fog: 0.016, shine: 0.36 }
+  overcast: { label: 'Overcast', grip: 1, brake: 1, accel: 1, fog: 0.006, shine: 0.03, mist: true },
+  rain: { label: 'Rain', grip: 0.70, brake: 0.76, accel: 0.94, fog: 0.010, shine: 0.28, puddle: 0.50, wade: 0.88 },
+  fog: { label: 'Fog', grip: 1, brake: 1, accel: 1, fog: 0.052, shine: 0.04, lights: true },
+  snow: { label: 'Snow', grip: 0.48, brake: 0.58, accel: 0.82, fog: 0.014, shine: 0.10, packed: 2.35, bank: 0.55, bankSlow: 0.80 },
+  storm: { label: 'Thunderstorm', grip: 0.58, brake: 0.65, accel: 0.90, fog: 0.016, shine: 0.36, puddle: 0.44, wade: 0.84, wind: 13, flash: 9.5 }
 };
 const WEATHER_KEYS = Object.keys(WEATHER);
 const weatherKey = value => WEATHER_KEYS.includes(value) ? value : 'clear';
 
+// A campaign best only means something on the road it was set on, so the layout
+// stamp is one comparison in one place. Blocks joined in order: the same road
+// always writes the same string.
+const layoutOf = blocks => blocks.join('|');
+
 // ── exports
-export { WEATHER, WEATHER_KEYS, weatherKey, $, FRAME0, TAU, add, clamp, compose, cross, dot, frame, lerp, madd, mixv, mul, norm, rot, smooth, sub, toLocal, vlen };
+export { WEATHER, WEATHER_KEYS, weatherKey, layoutOf, $, FRAME0, TAU, add, clamp, compose, cross, dot, frame, lerp, madd, mixv, mul, norm, rot, smooth, sub, toLocal, vlen };

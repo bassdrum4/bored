@@ -7,7 +7,7 @@ import { $ } from './00-core.js';
 import { dailyRecord, dailyStreak, persist, saved, seedDate } from './01-store.js';
 import { applySky } from './03-renderer.js';
 import { buildTrack } from './08-build.js';
-import { CAMPAIGN, CHAPTERS, careerPoints, medalPoints, medalTimes } from './09-campaign.js';
+import { CAMPAIGN, CHAPTERS, campaignBest, careerPoints, medalPoints, medalTimes } from './09-campaign.js';
 import { makeCar } from './12-car.js';
 import { car, current, isCustom, loadRace, race, rebuildRender, setRace, world } from './14-race.js';
 import { camera } from './15-view.js';
@@ -544,7 +544,10 @@ function refreshMenu() {
     const rank = RANK[storedMedals[entry.id]] || 0;
     ['bronze', 'silver', 'gold'].forEach((medal, slot) => dots.appendChild(el('i', rank >= slot + 1 ? medal : '')));
     button.appendChild(dots);
-    button.appendChild(el('span', 'time', bests[entry.id] ? clock(bests[entry.id].ms) : '—'));
+    // A record only appears on the course it was driven on. An edited course
+    // shows no time, which is the same rule the race screen follows.
+    const stored = campaignBest(entry);
+    button.appendChild(el('span', 'time', stored ? clock(stored.ms) : '—'));
     button.addEventListener('click', () => startCampaign(index));
     li.appendChild(button);
     list.appendChild(li);
@@ -552,9 +555,15 @@ function refreshMenu() {
 
   const golds = goldCount();
   const points = careerPoints();
+  // A stale record is not a personal best any more; only records on the road
+  // the campaign ships today are counted.
+  const bestCount = Object.keys(bests).filter(id => {
+    const entry = CAMPAIGN.find(item => item.id === id);
+    return entry ? !!campaignBest(entry) : id !== 'daily';
+  }).length;
   $('menuNote').textContent = points + ' point' + (points === 1 ? '' : 's') + ' · ' +
     golds + ' gold medal' + (golds === 1 ? '' : 's') + ' · ' +
-    Object.keys(bests).length + ' personal best' + (Object.keys(bests).length === 1 ? '' : 's');
+    bestCount + ' personal best' + (bestCount === 1 ? '' : 's');
 
   // The daily gets its own line: the ribbon is new every morning, and a streak
   // is the only thing about it that survives the night.
