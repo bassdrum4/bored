@@ -245,7 +245,19 @@ html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;over
     'use strict';
     // Bored only captures completed runs, using the same conversion as the displayed meter.
     let boredBest = 0;
-    window.__boredSnapshot = () => ({slug:'dino-runner',score:boredBest,finished:boredBest>0});
+    window.__boredSnapshot = () => {
+        const score = window.__boredReadDinoBest?.(false) === null ? 0 : boredBest;
+        return {slug:'dino-runner',score,finished:score>0};
+    };
+
+    function refreshDisplayedBest(runner) {
+        const saved = window.__boredReadDinoBest?.(true);
+        const best = saved === null ? 0 : Math.max(boredBest, Number.isSafeInteger(saved) ? saved : 0);
+        if (runner.displayedBest === best) return;
+        runner.displayedBest = best;
+        runner.distanceMeter.setHighScorePoints(best);
+        if (!runner.playing) runner.distanceMeter.drawHighScore();
+    }
     /**
      * T-Rex runner.
      * @param {string} outerContainerId Outer containing element id.
@@ -630,6 +642,9 @@ html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;over
             }
 
             this.startListening();
+            refreshDisplayedBest(this);
+            // The hub can finish restoring the profile after the frame opens.
+            if (window.__boredReadDinoBest) setInterval(() => refreshDisplayedBest(this), 750);
             this.update();
 
             window.addEventListener(Runner.events.RESIZE,
@@ -1047,8 +1062,8 @@ html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;over
             // Update the high score.
             if (this.distanceRan > this.highestScore) {
                 this.highestScore = Math.ceil(this.distanceRan);
-                this.distanceMeter.setHighScore(this.highestScore);
             }
+            refreshDisplayedBest(this);
 
             // Reset the time clock.
             this.time = getTimeStamp();
@@ -2263,7 +2278,7 @@ html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;over
 
             if (opt_highScore) {
                 // Left of the current score.
-                var highScoreX = this.x - (this.maxScoreUnits * 2) *
+                var highScoreX = this.x - (Math.max(this.maxScoreUnits, this.highScore.length - 3) * 2) *
                     DistanceMeter.dimensions.WIDTH;
                 this.canvasCtx.translate(highScoreX, this.y);
             } else {
@@ -2370,14 +2385,12 @@ html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;over
         /**
          * Set the highscore as a array string.
          * Position of char in the sprite: H - 10, I - 11.
-         * @param {number} distance Distance ran in pixels.
+         * @param {number} points Already converted to displayed score.
          */
-        setHighScore: function (distance) {
-            distance = this.getActualDistance(distance);
-            var highScoreStr = (this.defaultString +
-                distance).substr(-this.maxScoreUnits);
-
-            this.highScore = ['10', '11', ''].concat(highScoreStr.split(''));
+        setHighScorePoints: function (points) {
+            this.highScore = points > 0
+                ? ['10', '11', ''].concat(String(points).padStart(this.maxScoreUnits, '0').split(''))
+                : [];
         },
 
         /**

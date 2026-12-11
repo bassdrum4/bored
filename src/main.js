@@ -98,7 +98,6 @@ let getawayLoaderTimer = 0;
 let documentLoaderTimer = 0;
 let documentLoaderToken = null;
 let documentLoaderStarted = 0;
-const EXPLICIT_GAME_READY = new Set(['iron-tide', 'skatepark3d']);
 // The loading screens cover a fetch, they are not something to watch. A short
 // floor keeps a half-painted hub or game from flashing by; two seconds here was
 // a pause the player felt on every single open, even when the game was already
@@ -140,16 +139,6 @@ function beginDocumentLoader(name, token) {
   getawayLoaderFill.style.width = '';
   getawayLoaderPercent.hidden = true;
   getawayLoader.hidden = false;
-}
-
-// Keep the loading view painted before parsing a large cached game document.
-function beforeGamePaint() {
-  return new Promise(resolve => {
-    let settled = false;
-    const done = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); };
-    const timer = setTimeout(done, 100);
-    requestAnimationFrame(() => requestAnimationFrame(done));
-  });
 }
 
 function finishDocumentLoader(token) {
@@ -497,8 +486,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
     const native = secretZero || NEW_GAMES.includes(slug);
-    const paint = async source => {
-      await beforeGamePaint();
+    const paint = source => {
       // The player may have left, or opened another game, while this one was on
       // its way. Dropping the response keeps a late document from painting over
       // whatever is on screen now.
@@ -541,19 +529,25 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       // origins. The launch token rejects messages from a superseded document.
       {
         getawayLoaderText.textContent = 'Starting the game…';
-        if (EXPLICIT_GAME_READY.has(slug)) {
-          head += '<script>(function(){var done=false;function send(type){if(done)return;done=true;parent.postMessage({type:type,token:' + token + '},"*")}window.__boredLaunchReady=function(){send("bored:document-loaded")};window.__boredLaunchFailed=function(){send("bored:document-failed")};addEventListener("error",function(e){if(e.error||e.message)window.__boredLaunchFailed()});})();</' + 'script>';
-          documentLoaderTimer = setTimeout(() => {
-            if (token === documentLoaderToken && token === loadToken) getawayLoaderText.textContent = 'Still loading the game. Press Esc to go back.';
-          }, 15000);
-        } else {
-          head += '<script>document.addEventListener("DOMContentLoaded",function(){parent.postMessage({type:"bored:document-loaded",token:' + token + '},"*")},{once:true});</' + 'script>';
-          // Legacy documents without an explicit readiness signal must not remain covered.
-          documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
-        }
+        head += '<scr' + 'ipt>document.addEventListener("DOMContentLoaded",function(){parent.postMessage({type:"bored:document-loaded",token:' + token + '},"*")},{once:true});<\/scr' + 'ipt>';
+        // A game with its own startup problem must not be permanently covered.
+        documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
       head += huntFrameHead(activeHunt, token);
+      if (slug === 'dino-runner') {
+        const owner = activePlayerId();
+        const scope = activePlayerScope();
+        const record = HIGH_SCORE_GAMES.find(game => game.id === slug);
+        // The runner can read only the current profile's displayed best, not a
+        // token or a copy it could accidentally submit as a new run.
+        window.__boredDinoBest = (frame, launch, forDisplay) => {
+          if (activeSlug !== slug || frame !== gameFrame.contentWindow || launch !== token ||
+              token !== loadToken || owner !== activePlayerId() || scope !== activePlayerScope()) return null;
+          return forDisplay ? bestValue(record) : true;
+        };
+        head += '<script>window.__boredReadDinoBest=function(show){return parent.__boredDinoBest(window,' + token + ',show)};</' + 'script>';
+      }
       if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
@@ -581,7 +575,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // A blank white rectangle reads as "broken" while the document is in flight.
     gameFrame.srcdoc = native ? '' : frameStandIn('Loading ' + name + '…', 'Downloading the game.');
     if (native) {
-      try { void paint(secretZero ? gameZeroHTML() : nativeHTML(slug)).catch(fail); } catch (error) { fail(error); }
+      try { paint(secretZero ? gameZeroHTML() : nativeHTML(slug)); } catch (error) { fail(error); }
     } else {
       const document = loadGameDocument(slug);
       const waitForSave = !multiplayer && !sandboxed && activePlayerId()
@@ -936,6 +930,7 @@ function activateProfile() {
   const id = activePlayerId();
   const nextScope = id ? 'user:' + id : 'guest';
   if (activePlayerScope() !== nextScope) {
+    if (activeSlug === 'dino-runner') closeGame({ force: true });
     clearTimeout(cloudTimer);
     cloudTimer = 0;
     cloudPendingOwner = null;
@@ -1363,17 +1358,6 @@ addEventListener('message', event => {
   switch (event.data?.type) {
     case 'bored:document-loaded':
       finishDocumentLoader(event.data.token);
-      break;
-    case 'bored:document-failed':
-      if (event.origin === location.origin && EXPLICIT_GAME_READY.has(activeSlug) &&
-          event.data.token === loadToken && documentLoaderToken === loadToken) {
-        clearTimeout(documentLoaderTimer);
-        getawayLoaderText.textContent = 'Sorry, the game couldn’t start. Press Shift+R to retry or Esc to go back.';
-        getawayLoaderTrack.classList.remove('is-indeterminate');
-        getawayLoaderFill.style.width = '0%';
-        setBo($('#game-loading-bo'), 'shrug');
-        analytics.event('error', { code: 'load_failed' });
-      }
       break;
     case 'bored:getaway-loading':
       if (activeSlug === 'getaway-shootout' && event.origin === location.origin) onGetawayLoading(event.data);
