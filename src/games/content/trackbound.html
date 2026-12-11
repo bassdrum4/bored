@@ -307,7 +307,17 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 #weatherFX[data-weather=rain]::after,#weatherFX[data-weather=storm]::after{
   opacity:.27;background:repeating-linear-gradient(103deg,transparent 0 97px,rgba(226,241,255,.7) 98px,transparent 100px 165px);
   background-size:240px 220px;mask-image:repeating-linear-gradient(0deg,transparent 0 12px,#000 13px 52px,transparent 53px 100px);animation:tbRain .49s linear infinite}
-#weatherFX[data-weather=storm]{background:rgba(139,180,237,0);animation:tbLightning 13s linear infinite}
+/* The storm's light comes from the race, not a loop: a real gust of light when
+   the lightning fires, so what the screen shows is what the road is doing. */
+#weatherFX[data-weather=storm][data-flash="1"]{background-color:rgba(190,216,255,.22)}
+/* Overcast: a bank of mist rolls over the approach and the corner disappears
+   into it, then the screen clears as the car comes out the other side. */
+#weatherFX[data-weather=overcast][data-mist="1"]::before{opacity:.92;background:linear-gradient(180deg,#e3e7e7f5 0%,#dde2e2d6 30%,#dfe4e400 62%);animation:tbMist 6s ease-in-out infinite alternate}
+/* Fog: only the light pool ahead of the car and the closest markers survive. */
+#weatherFX[data-weather=fog]::before{opacity:.95;background:radial-gradient(ellipse 78% 62% at 50% 72%,#0b111300 0 10%,#0c12149c 40%,#0a1012ea 100%)}
+#weatherFX[data-weather=fog]::after{opacity:.18;background:radial-gradient(ellipse 42% 30% at 50% 88%,#fff1c7b8 0 20%,#fff1c700 70%)}
+#weatherFX[data-weather=fog][data-danger="1"]::after{opacity:.46}
+@keyframes tbMist{to{transform:translate3d(-3%,4%,0) scale(1.05)}}
 #weatherFX[data-weather=snow]::before,#weatherFX[data-weather=snow]::after{
   opacity:.85;background-image:radial-gradient(circle at 17px 23px,#fff 0 1.5px,transparent 2px),radial-gradient(circle at 61px 77px,#fff 0 2px,transparent 2.6px),radial-gradient(circle at 103px 36px,#e8f5ff 0 1px,transparent 1.8px);
   background-size:137px 119px;animation:tbSnow 3.8s linear infinite}

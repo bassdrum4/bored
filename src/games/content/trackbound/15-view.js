@@ -129,13 +129,28 @@ function drawScene(dt) {
   gl.uniform3fv(u.ground, PALETTE.ground);
   gl.uniform3fv(u.fogColor, PALETTE.fog);
   gl.uniform3fv(u.eye, camera.p);
-  const conditions = WEATHER[weatherKey(world && world.weather)];
-  gl.uniform1f(u.fog, conditions.fog);
+  const weather = weatherKey(world && world.weather);
+  const conditions = WEATHER[weather];
+  const fx = mode === 'race' ? race.weather : null;
+  const flash = fx && fx.flash ? fx.flash : 0;
+  // A flash is a lantern, never a blackout: it opens the fog for a heartbeat and
+  // lifts the light on the road, then hands the road back to the weather.
+  const haze = fx && fx.haze ? fx.haze : 0;
+  gl.uniform1f(u.fog, (conditions.fog + haze * 0.06) * (1 - flash * 0.62));
   const overlay = $('weatherFX');
-  if (overlay) { const active = mode === 'race' ? weatherKey(world && world.weather) : 'clear';
-    if (overlay.dataset.weather !== active) overlay.dataset.weather = active; }
-  drawMesh(R.bufs.ground, IDENTITY, { shine: 0 });
-  drawMesh(R.bufs.static, IDENTITY, { shine: conditions.shine, tint: world && world.weather === 'snow' ? [1.12,1.18,1.26] : world && ['rain','storm'].includes(world.weather) ? [.76,.84,.94] : [1,1,1] });
+  if (overlay) {
+    const active = mode === 'race' ? weather : 'clear';
+    if (overlay.dataset.weather !== active) overlay.dataset.weather = active;
+    overlay.dataset.mist = fx && fx.mist ? '1' : '0';
+    overlay.dataset.flash = flash > 0 ? '1' : '0';
+    overlay.dataset.danger = fx && fx.danger ? '1' : '0';
+  }
+  const base = world && world.weather === 'snow' ? [1.12, 1.18, 1.26]
+    : world && ['rain', 'storm'].includes(world.weather) ? [.76, .84, .94] : [1, 1, 1];
+  const lift = 1 + flash * 0.8;
+  const tint = [base[0] * lift, base[1] * lift, base[2] * lift];
+  drawMesh(R.bufs.ground, IDENTITY, { shine: 0, tint: [lift, lift, lift] });
+  drawMesh(R.bufs.static, IDENTITY, { shine: conditions.shine, tint });
   drawMesh(R.bufs.scenery, IDENTITY, { shine: 0 });
   drawMesh(R.bufs.rings, IDENTITY, { shine: 0.5 });
   drawCarAndGhost();
