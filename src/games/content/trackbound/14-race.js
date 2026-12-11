@@ -9,7 +9,7 @@ import { dailyRecord, persist, saveDaily, saved, seedDate } from './01-store.js'
 import { PALETTE, R, applySky, gl, skyFor, uploadMesh } from './03-renderer.js';
 import { GROUND_Y, meshNew, pushBox, pushQuad, pushTri, shade } from './04-mesh.js';
 import { buildTrack, layoutOf } from './08-build.js';
-import { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, medalFor } from './09-campaign.js';
+import { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, bestOnLayout, medalFor } from './09-campaign.js';
 import { dailyTrack } from './10-daily.js';
 import { PARK_EDGE, PARK_HALF, freeplayWorld, pushRing } from './11-park.js';
 import { CAR, makeCar, stepCar } from './12-car.js';
@@ -39,7 +39,8 @@ const race = {
   missing: 0, boostFlash: 0, thud: 0,
   tricks: 0, points: 0, air: 0, spinDeg: 0, flipDeg: 0, bestAir: 0, safeClock: 0,
   combo: 1, comboClock: 0, bestTrick: 0, lastPoints: 0, stuck: 0,
-  rings: 0, laps: 0, ringClock: 0, clean: 0, rival: null
+  rings: 0, laps: 0, ringClock: 0, clean: 0, rival: null,
+  weather: null, weatherCue: ''
 };
 let autopilot = null;
 // The menu rebuilds a world of its own, so it hands the new race state over
@@ -116,13 +117,16 @@ function useTrack(track) {
   race.ringClock = 0;
   race.clean = 0;
   race.publicSent = false;
-  const best = track.id === 'daily' ? dailyRecord(seedDate()) : saved.best[track.id];
-  // Ghosts only line up if the track still looks the way it did on that day.
-  const alive = best && Number.isFinite(best.ms) && (!best.layout || best.layout === layoutOf(track.blocks));
-  race.best = alive ? best : null;
+  const stored = track.id === 'daily' ? dailyRecord(seedDate()) : saved.best[track.id];
+  // A best only counts on the road it was set on. The layout stamp is compared
+  // in one place, so an edited course shows no time and no ghost until it is
+  // raced again, and an older record without a stamp does not survive either.
+  race.best = bestOnLayout(stored, layoutOf(track.blocks)) ? stored : null;
+  race.weather = null;
+  race.weatherCue = '';
   race.ghost = race.best && Array.isArray(race.best.ghost) ? race.best.ghost : null;
   // The fastest other run of the day, if one has been fetched for this record.
-  race.rival = alive && best.rival && Array.isArray(best.rival.ghost) ? best.rival : null;
+  race.rival = race.best && race.best.rival && Array.isArray(race.best.rival.ghost) ? race.best.rival : null;
   race.splits = [];
   rebuildRender();
   paintBest();
@@ -385,7 +389,10 @@ function finishRun() {
   // A daily ribbon is filed under its day; a campaign track under its id.
   const daily = world.id === 'daily';
   const day = seedDate();
-  const previous = daily ? dailyRecord(day) : saved.best[world.id];
+  const stored = daily ? dailyRecord(day) : saved.best[world.id];
+  // A time from another road shape is not a comparison: this run is the first
+  // on this layout, so it is kept and shown as a new best.
+  const previous = bestOnLayout(stored, world.layout) ? stored : null;
   const isBest = !previous || ms < previous.ms;
   race.previousBest = previous ? previous.ms : null;
   if (isBest) {
@@ -443,6 +450,101 @@ function showMessage(text, seconds) {
   race.messageUntil = performance.now() + (seconds || 1) * 1000;
 }
 
+/* ── weather on the road ────────────────────────────────────────────────────
+   The first four conditions only changed the sky and a grip number. The five
+   Elements courses need the weather to be part of the drive, so the builder
+   lays a sampled centre line into every course and this reads it: the width of
+   the road, the side a bend swings to, whether a piece is roofed, and the
+   bands painted on the tarmac. The result is a small set of multipliers plus
+   the flags the screen draws from. */
+function roadFrameAt(track, point) {
+  const line = track && track.line;
+  if (!line || !line.length) return null;
+  let best = null, bestDistance = Infinity;
+  for (const frame of line) {
+    const dx = frame.p[0] - point[0], dy = frame.p[1] - point[1], dz = frame.p[2] - point[2];
+    const distance = dx * dx + dy * dy + dz * dz;
+    if (distance < bestDistance) { bestDistance = distance; best = frame; }
+  }
+  return best;
+}
+
+function weatherDrive(track, point, clock) {
+  const kind = weatherKey(track.weather);
+  const conditions = WEATHER[kind];
+  const fx = { kind, grip: 1, slow: 1, wind: 0, mist: 0, haze: 0, flash: 0, danger: 0, cue: '' };
+  if (kind === 'clear' || !track.line) return fx;
+  const frame = roadFrameAt(track, point);
+  if (!frame) return fx;
+  const marks = track.weatherMarks || {};
+  const along = frame.distance, hw = frame.hw || 6;
+  const lateral = toLocal(frame, point)[0];
+  if (conditions.mist) {
+    for (const bank of marks.mist || []) {
+      if (along < bank.from || along > bank.to) continue;
+      fx.mist = 1; fx.haze = 0.55; fx.cue = 'mist bank'; break;
+    }
+    // A bank does not appear at its own edge: the road ahead fades into it from
+    // a distance, so the corner is blind before the car reaches the white. The
+    // lead-in is the setup time that makes the corner fair.
+    if (!fx.mist) {
+      for (const bank of marks.mist || []) {
+        const lead = bank.from - along;
+        if (lead > 0 && lead < 42) fx.haze = Math.max(fx.haze, 1 - lead / 42);
+      }
+    }
+  }
+  if (conditions.puddle) {
+    for (const pool of marks.puddles || []) {
+      if (along < pool.from || along > pool.to) continue;
+      // A bend holds water on the inside half; a long straight holds it down
+      // the middle, leaving a dry line on one side to take at full speed.
+      const wet = pool.side
+        ? lateral * pool.side > 0.15 && Math.abs(lateral) < pool.hw - 0.4
+        : Math.abs(lateral) < pool.hw * 0.4;
+      if (!wet) continue;
+      fx.grip *= conditions.puddle;
+      fx.slow = Math.min(fx.slow, conditions.wade);
+      fx.cue = 'standing water';
+      break;
+    }
+  }
+  if (conditions.packed) {
+    // The snow collected at the kerbs drags the car; the packed strip holds it.
+    if (Math.abs(lateral) > hw - 1.05) {
+      fx.grip *= conditions.bank;
+      fx.slow = Math.min(fx.slow, conditions.bankSlow);
+      fx.cue = 'snow bank';
+    } else if (frame.pack && lateral * frame.pack > hw * 0.12 && Math.abs(lateral) < hw * 0.78) {
+      fx.grip *= conditions.packed;
+      fx.cue = 'packed snow';
+    }
+  }
+  if (conditions.wind) {
+    // Gusts alternate sides every few seconds and only push on open road: a
+    // tunnel or a walled piece is shelter, so there is somewhere to breathe.
+    const cycle = 7.2, phase = clock % cycle, side = Math.floor(clock / cycle) % 2 ? 1 : -1;
+    const gust = phase > 3.4 && phase < 5.2 ? Math.sin((phase - 3.4) / 1.8 * Math.PI) : 0;
+    if (gust > 0 && !frame.covered) {
+      fx.wind = side * conditions.wind * gust;
+      fx.cue = side > 0 ? 'crosswind \u2190' : 'crosswind \u2192';
+    }
+    // Lightning is a lantern, not a blackout: the screen brightens for a
+    // heartbeat, which is the moment a corner shows itself.
+    const flashAt = (clock + 1.1) % conditions.flash;
+    fx.flash = flashAt < 0.16 ? 1 - flashAt / 0.16 : 0;
+  }
+  if (conditions.lights) {
+    for (const danger of marks.hazards || []) {
+      if (along < danger.from - 30 || along > danger.to) continue;
+      fx.danger = 1;
+      if (along < danger.from + 4) fx.cue = 'marshal light';
+      break;
+    }
+  }
+  return fx;
+}
+
 function stepRace(dt, override) {
   if (!world || !car) return;
   const input = override || readInput();
@@ -468,14 +570,29 @@ function stepRace(dt, override) {
       surfaceSlow = zone.slow || surfaceSlow;
     }
     const conditions = WEATHER[weatherKey(world.weather)];
-    car.grip = surfaceGrip * conditions.grip;
+    // The weather is a handling condition, not a filter: mist hides the corner,
+    // a puddle lets the wheels go, packed snow holds a line and a gust pushes
+    // the car across the road. One call decides all of it from the road's own
+    // frames, so the painted bands and the grip cannot disagree.
+    const fx = weatherDrive(world, car.p, race.t);
+    race.weather = fx;
+    car.grip = surfaceGrip * conditions.grip * fx.grip;
     car.weatherBrake = conditions.brake;
     car.weatherAccel = conditions.accel;
-    car.slow = surfaceSlow;
+    car.slow = Math.min(surfaceSlow, fx.slow);
     const wasGrounded = car.grounded;
     const fPrev = car.f.slice(), uPrev = car.u.slice();
     const pPrev = car.p.slice();
     stepCar(car, input, dt, world.mesh);
+    // A gust is a sideways force on the whole car, applied after the wheels have
+    // done their work so it reads as the road being pushed, not as steering.
+    if (fx.wind) car.v = madd(car.v, norm(cross(car.u, car.f)), fx.wind * dt);
+    if (race.state === 'running' && fx.cue && fx.cue !== race.weatherCue) {
+      race.weatherCue = fx.cue;
+      showMessage(fx.cue, 0.75);
+      if (fx.cue === 'standing water') blip(210, 0.1, 0.05, 'sine');
+      else if (fx.cue === 'snow bank') blip(160, 0.12, 0.05, 'triangle');
+    } else if (!fx.cue) race.weatherCue = '';
     if(world.huntTarget&&car.grounded){const t=world.huntTarget;if(Math.hypot(car.p[0]-t.x,car.p[2]-t.z)<19&&Math.abs(car.p[1]-t.y)<3)window.__boredHunt.complete('land');}
     if (isFreeplay() || world.open) {
       trackTricks(dt, wasGrounded, fPrev, uPrev);
@@ -708,4 +825,4 @@ function rebuildRender() {
 }
 
 // ── exports
-export { COMBO_WINDOW, autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, pushCone, race, rebuildRender, respawnCar, ringMeshFor, setRace, signedAngle, stepRace, trackTricks, useTrack, world };
+export { COMBO_WINDOW, autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, pushCone, race, rebuildRender, respawnCar, ringMeshFor, roadFrameAt, setRace, signedAngle, stepRace, trackTricks, useTrack, weatherDrive, world };

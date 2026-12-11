@@ -23,7 +23,7 @@ export const SYNC_PREFIXES = Object.freeze([
   'bored.skatepark3d.', 'bored.squaretato.', 'bored.water-sort.', 'bored.duck-life.',
   'bored.photo-puzzle.', 'bored.ballistic-chickens.', 'bored.puzzle-box.',
   'bored.ink-claim.', 'bored.poke-idle.', 'bored.civlite.', 'bored.pokedoku.',
-  'bored.shotgun.', 'bored.magma.', 'bored.hunt.', 'bored.geopeaks.',
+  'bored.shotgun.', 'bored.magma.', 'bored.hunt.', 'bored.cast-net.',
   'bored.thornfjord.', 'bored.lights-out.', 'bored.quickdraw.', 'bored.downhill-mayhem.',
   'bored.block-blast.', 'bored.breakout.', 'bored.scrabble.', 'bored.corner.',
   'bored.sudoku.', 'bored.ticket-to-ride.', 'bored.solitaire.', 'bored.magma-storm.',

@@ -3,10 +3,10 @@
    ../trackbound.html and the modules load in the order of their names. */
 
 // ── imports
-import { FRAME0, TAU, compose, madd, weatherKey } from './00-core.js';
+import { FRAME0, TAU, compose, layoutOf, madd, weatherKey } from './00-core.js';
 import { PALETTE } from './03-renderer.js';
-import { GROUND_Y, meshNew, pushBox, shade } from './04-mesh.js';
-import { ICE_GRIP, ICE_KERB, ICE_PAINT, blockExit, liftFrame, localCurveFrame, pieceDef } from './05-blocks.js';
+import { GROUND_Y, meshNew, pushBox, pushQuad, shade } from './04-mesh.js';
+import { ICE_GRIP, ICE_KERB, ICE_PAINT, blockExit, liftFrame, linkFrame, localCurveFrame, pieceDef } from './05-blocks.js';
 import { emitBlock } from './06-emit.js';
 import { indexMesh, indexWalls, raycast } from './07-index.js';
 import { pushCone } from './14-race.js';
@@ -126,9 +126,72 @@ const AUTHOR_PACE = 0.85;
 const DAILY_PACE = 40; // ribbon units per second; updated against December daily runs
 const CUSTOM_PACE = 36; // keep existing community track benchmarks unchanged
 
+/* ── weather furniture ─────────────────────────────────────────────────────
+   The Elements chapter's conditions are laid into the road, not painted over
+   it. Each course gets a `line`: sampled frames with the road's half width and
+   the side a turn swings to, so the race can ask "where am I, how wide, and on
+   which line?" without a second copy of the geometry. The same pass paints the
+   bands a player can read at speed and stands the fog reflectors up. */
+const SNOW_PACKED = [0.88, 0.92, 0.95];
+const SNOW_BANK = [0.96, 0.98, 1.0];
+const PUDDLE_TOP = [0.33, 0.42, 0.48];
+const REFLECTOR = [0.98, 0.9, 0.62];
+const LAMP = [1.0, 0.86, 0.44];
+function weatherFurniture(chain, weather, road, scenery) {
+  const mist = [], puddles = [], hazards = [];
+  const strip = (link, t0, t1, from, to, colour, lift) => {
+    const f0 = linkFrame(link, t0), f1 = linkFrame(link, t1);
+    const at = (f, off) => madd(madd(f.p, f.x, off), f.y, lift || 0.035);
+    pushQuad(road, at(f0, from), at(f1, from), at(f1, to), at(f0, to), f0.y, colour);
+  };
+  chain.forEach((link, i) => {
+    const def = link.def, span = def.len || 16, hw = def.hw || 6;
+    const turn = !!def.arcSweep, side = turn ? def.arcSide : 0;
+    const covered = !!def.ceiling;
+    if (weather === 'overcast' && turn) {
+      mist.push({ from: link.distance - span - 7, to: link.distance - span + span * 0.62 });
+    }
+    if (weather === 'rain' || weather === 'storm') {
+      if (!covered && turn) {
+        strip(link, 0.12, 0.9, side * hw * 0.14, side * (hw - 0.8), PUDDLE_TOP);
+        puddles.push({ from: link.distance - span * 0.9, to: link.distance - span * 0.1, side, hw });
+      } else if (!covered && span >= 32 && i % 2 === 1) {
+        strip(link, 0.18, 0.82, -hw * 0.36, hw * 0.36, PUDDLE_TOP);
+        puddles.push({ from: link.distance - span * 0.82, to: link.distance - span * 0.18, side: 0, hw });
+      }
+    }
+    if (weather === 'snow') {
+      // The packed line is the inside of a bend and one side of a long straight,
+      // so the fast line weaves and the edge is always the slow one.
+      const pack = turn ? side : (i % 3 === 1 ? 1 : -1);
+      strip(link, 0.03, 0.97, pack * hw * 0.2 - hw * 0.22, pack * hw * 0.2 + hw * 0.22, SNOW_PACKED, 0.03);
+      strip(link, 0.03, 0.97, -hw + 0.1, -hw + 1.0, SNOW_BANK, 0.045);
+      strip(link, 0.03, 0.97, hw - 1.0, hw - 0.1, SNOW_BANK, 0.045);
+    }
+    if (weather === 'fog' && turn) {
+      // A reflector on each side of the corner mouth, and a marshal's lamp on
+      // the apex: the fog keeps them invisible until they matter.
+      // The reflectors stand on the last metres of the approach, before the
+      // bend, so they arrive in the lamps a moment before the road turns.
+      const mouth = linkFrame(chain[i - 1] || link, chain[i - 1] ? 0.9 : 0.02);
+      const mouthHw = (chain[i - 1] ? chain[i - 1].def.hw : hw) || hw;
+      for (const s of [-1, 1]) {
+        pushBox(scenery, mouth, madd(madd(mouth.p, mouth.x, s * (mouthHw + 0.7)), mouth.y, 0.8),
+          [0.16, 0.8, 0.16], REFLECTOR);
+      }
+      const apex = linkFrame(link, 0.55);
+      const lampAt = madd(madd(apex.p, apex.x, side * (hw + 0.9)), apex.y, 1.4);
+      pushBox(scenery, apex, lampAt, [0.18, 1.4, 0.18], shade(LAMP, 0.62));
+      pushBox(scenery, apex, madd(lampAt, apex.y, 1.62), [0.44, 0.32, 0.44], LAMP);
+      hazards.push({ from: link.distance - span, to: link.distance, side, hw });
+    }
+  });
+  return { mist, puddles, hazards };
+}
+
 function buildTrack(typeIds, meta) {
   const road = meshNew(), scenery = meshNew();
-  const triggers = [], boxes = [], chain = [];
+  const triggers = [], boxes = [], chain = [], line = [];
   let finish = null, spawn = null, travelled = 0;
   const legs = [];
   const walls = [];
@@ -211,10 +274,24 @@ function buildTrack(typeIds, meta) {
       const point = compose(entry, localCurveFrame(def, t)).p;
       samples.push(lift ? [point[0], point[1] + lift.at(startAt + t * span), point[2]] : point);
     }
+    // The sampled centre line, with the width and the side the road turns to:
+    // the weather reads this and nothing else, so a new piece cannot be read
+    // one way by the paint and another by the grip.
+    // One frame per twelfth of the piece, starting exactly at its seam. Twelve
+    // and not thirteen: the last frame would sit on the next piece's first and
+    // the weather would read the wrong side of a tunnel mouth.
+    for (let s = 0; s < 12; s++) {
+      const w = frameAt(s / 12);
+      line.push({ p: w.p, x: w.x, y: w.y, z: w.z, distance: startAt + s / 12 * span,
+        hw: def.hw || 6, side: def.arcSweep ? def.arcSide : 0, turn: !!def.arcSweep,
+        pack: def.arcSweep ? def.arcSide : (i % 3 === 1 ? 1 : -1), covered: !!def.ceiling });
+    }
     travelled += span;
     chain.push({ id: typeIds[i], entry, exit, def, box, samples, distance: travelled, lift });
     entry = exit;
   }
+  const weather = weatherKey(meta && meta.weather);
+  const weatherMarks = weatherFurniture(chain, weather, road, scenery);
   let huntTarget=null;
   const hunt=window.__boredHunt;
   if(hunt&&meta?.id===hunt.track&&chain[hunt.link]){
@@ -309,7 +386,9 @@ function buildTrack(typeIds, meta) {
   // spans thousands of cells for a handful of triangles.
   const checkpoints = triggers.filter(trigger => trigger.type === 'checkpoint');
   return {
-    weather: weatherKey(meta && meta.weather),
+    weather,
+    weatherMarks,
+    line,
     id: (meta && meta.id) || 'track',
     name: (meta && meta.name) || 'Track',
     author: Math.round(((meta && meta.author) || 30000) * AUTHOR_PACE),
@@ -324,8 +403,6 @@ function buildTrack(typeIds, meta) {
     poles: 0
   };
 }
-
-const layoutOf = blocks => blocks.join('|');
 
 // True when two parts of the layout physically occupy the same space. Sampled
 // centre lines rather than bounding boxes: a hairpin's box overlaps the road it

@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101a36">
+<title>Zoo Keeper</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='5'%20fill='%23101a36'/%3E%3Ctext%20x='16'%20y='23'%20font-family='monospace'%20font-size='20'%20font-weight='bold'%20text-anchor='middle'%20fill='%23ffcf5c'%3EZ%3C/text%3E%3C/svg%3E">
+<meta name="description" content="A fan tribute to Taito's 1982 cage classic. Repair the wall, jump the escapees and rescue Zelda.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #080d1c }
+  body {
+    display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none; overflow-x: hidden;
+    color: #fff3c4; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: radial-gradient(circle at 50% 18%, #253b72 0, #101a36 46%, #080d1c 100%);
+  }
+  #shell { width: 100vw; height: 100dvh; display: grid; place-items: center; padding: 4px }
+  canvas {
+    display: block; width: min(calc(100vw - 8px), calc(100dvh * .8)); aspect-ratio: 320 / 400; height: auto;
+    max-height: 100dvh; background: #0b1430; image-rendering: pixelated; image-rendering: crisp-edges;
+    touch-action: none; cursor: pointer; box-shadow: 0 0 0 2px #060a15, 0 14px 48px rgba(0,0,0,.55);
+  }
+  #ui { position: fixed; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; z-index: 5 }
+  #ui button {
+    min-width: 46px; padding: 6px 7px; border: 2px solid #0a1024; background: rgba(255,243,196,.9);
+    color: #101a36; font: 700 9px/1 ui-monospace, monospace; letter-spacing: .06em; border-radius: 3px;
+    box-shadow: 2px 2px 0 rgba(0,0,0,.45); cursor: pointer; touch-action: manipulation;
+  }
+  #ui button:active { transform: translate(1px,1px); box-shadow: 1px 1px 0 rgba(0,0,0,.45) }
+  #touch { display: none; position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom));
+           z-index: 4; padding: 0 18px; justify-content: space-between; align-items: end; pointer-events: none }
+  #touch .pad, #touch .acts { display: flex; gap: 12px; pointer-events: auto }
+  #touch button {
+    width: 58px; height: 54px; border: 3px solid #071024; border-radius: 12px;
+    background: rgba(255,243,196,.86); color: #101a36; font: 900 18px/1 ui-monospace, monospace;
+    box-shadow: 0 5px 0 rgba(0,0,0,.45); touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  #touch button.small { width: 58px; height: 42px; font-size: 11px; letter-spacing: .05em }
+  #touch button:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.45) }
+  #touch .acts { align-items: end }
+  @media (pointer: coarse), (max-width: 700px) { #touch { display: flex } }
+  @media (max-height: 470px) { #touch button { width: 48px; height: 44px } #touch button.small { height: 34px } }
+</style>
+</head>
+<body>
+<div id="shell"><canvas id="game" width="320" height="400" aria-label="Zoo Keeper arcade game"></canvas></div>
+<div id="ui">
+  <button id="pauseBtn" type="button" aria-label="Pause">PAUSE</button>
+  <button id="muteBtn" type="button" aria-label="Mute sound">SOUND</button>
+</div>
+<div id="touch" aria-hidden="true">
+  <div class="pad"><button id="tleft" type="button" aria-label="Run left">&#9664;</button><button id="tright" type="button" aria-label="Run right">&#9654;</button></div>
+  <div class="acts"><button id="tup" class="small" type="button" aria-label="Climb">UP</button><button id="tjump" type="button" aria-label="Jump">JUMP</button></div>
+</div>
+<script>
+'use strict';
+/* Zoo Keeper — a self-contained tribute to Taito's 1982 arcade game.
+   No images, fonts, network or build step. Internal art is 320x400 and is
+   scaled by CSS. The hub reads window.__boredSnapshot() for the shared board. */
+
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const W = 320, H = 400;
+const $ = id => document.getElementById(id);
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const irnd = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const distPath = (a, b) => { const d = Math.abs(a - b) % 800; return Math.min(d, 800 - d); };
+const overlap = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ── Sound ─────────────────────────────────────────────────────────────── */
+let ac = null, muted = false, noiseBuffer = null;
+function ensureAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const len = Math.floor(ac.sampleRate * 0.18);
+    noiseBuffer = ac.createBuffer(1, len, ac.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  } catch (e) { ac = null; }
+}
+function tone(freq, dur = 0.07, type = 'square', vol = 0.035, slide = 0) {
+  if (muted || !ac) return;
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), ac.currentTime + dur);
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur + 0.01);
+  } catch (e) {}
+}
+function noise(dur = 0.1, vol = 0.04) {
+  if (muted || !ac || !noiseBuffer) return;
+  try {
+    const s = ac.createBufferSource(), g = ac.createGain();
+    s.buffer = noiseBuffer; g.gain.value = vol;
+    s.connect(g); g.connect(ac.destination); s.start(); s.stop(ac.currentTime + dur);
+  } catch (e) {}
+}
+function updateMuteButton() { $('muteBtn').textContent = muted ? 'MUTED' : 'SOUND'; }
+
+/* ── Rules taken from the 1982 game ─────────────────────────────────────── */
+const ZOO_TIME = 45;                 // fuse length: sources give no seconds, so 45 is our guess
+const NET_TIME = 7;                  // the white mallet/net tinted the screen for about seven seconds
+const JUMP_SCORES = [0, 100, 500, 2000, 6000, 15000, 30000, 60000, 120000, 250000, 500000, 1000000];
+// The request fixes the first fruit at 150, above the arcade's reported 120,
+// and asks for about 300 next. Every cage round starts at 150 and each fruit
+// taken doubles the next one, so the chain always rises.
+const FRUIT_START = 150;
+const FRUIT_MULTIPLIER = 2;
+const FRUIT_MAX = 4800;
+const ANIMALS = {
+  elephant: { name: 'Elephant', score: 250, speed: .52, r: 10, damage: 1, color: '#9aa6bf', accent: '#d7deef' },
+  snake:    { name: 'Snake',    score: 500, speed: .82, r: 7,  damage: 1, color: '#57c94b', accent: '#b9f77a' },
+  camel:    { name: 'Camel',    score: 1000, speed: .64, r: 10, damage: 2, color: '#dda249', accent: '#ffe08a' },
+  rhino:    { name: 'Rhino',    score: 2000, speed: .72, r: 11, damage: 2, color: '#7f8fc9', accent: '#cfd8ff' },
+  moose:    { name: 'Moose',    score: 4000, speed: .8,  r: 11, damage: 3, color: '#a56a42', accent: '#e8b07b' },
+  lion:     { name: 'Lion',     score: 30000, speed: 1.02, r: 10, damage: 3, color: '#f0a12c', accent: '#ffd45e' }
+};
+// The original alternates two cage stages with a platform stage. This shell
+// keeps the requested shape: 3 cage rounds, the climb, 3 harder cage rounds,
+// then the escalator/treadmill round.
+const STAGE_PLAN = [
+  { mode: 'zoo', round: 1, name: 'CAGE 1' },
+  { mode: 'zoo', round: 2, name: 'CAGE 2' },
+  { mode: 'zoo', round: 3, name: 'CAGE 3' },
+  { mode: 'platform', round: 4, name: "ZELDA'S TOWER" },
+  { mode: 'zoo', round: 4, name: 'CAGE 4' },
+  { mode: 'zoo', round: 5, name: 'CAGE 5' },
+  { mode: 'zoo', round: 6, name: 'CAGE 6' },
+  { mode: 'treadmill', round: 8, name: 'THE ESCALATORS' }
+];
+const ZOO_ROUNDS = {
+  1: [['elephant', 5]],
+  2: [['elephant', 4], ['snake', 2]],
+  3: [['elephant', 3], ['snake', 2], ['camel', 2]],
+  4: [['elephant', 2], ['snake', 2], ['camel', 1], ['rhino', 2]],
+  5: [['elephant', 2], ['snake', 1], ['camel', 2], ['rhino', 2], ['moose', 1]],
+  6: [['elephant', 2], ['snake', 2], ['camel', 1], ['rhino', 1], ['moose', 1], ['lion', 1]]
+};
+
+/* ── Game state ─────────────────────────────────────────────────────────── */
+const STAGE_Y = 62;
+let state = 'title', mode = 'zoo', stageIndex = 0, cycle = 0;
+let score = 0, lives = 3, finished = false, combo = 1;
+let stage = null, zoo = null, platform = null, treadmill = null;
+let introT = 0, dieT = 0, clearT = 0, clearAuto = 0, summary = null, pausedFrom = 'play';
+let shake = 0, gameT = 0, lastRepairSound = 0, best = 0;
+let parts = [], floaters = [], jumpSet = new Set();
+const debugStage = Math.max(0, Math.min(7, (Number(new URLSearchParams(location.search).get('stage')) || 1) - 1));
+
+try { best = Number(localStorage.getItem('bored.high.zoo-keeper')) || 0; } catch (e) {}
+
+const PATH = { l: 60, t: 104, r: 260, b: 304, side: 200, len: 800 };
+const PEN = { l: 70, r: 250, t: 114, b: 294 };
+const ZEKE_SPEED = 2.25, ZEKE_W = 15, ZEKE_H = 22;
+
+function pathAt(s) {
+  s = ((s % PATH.len) + PATH.len) % PATH.len;
+  if (s < 200) return { x: PATH.l + s, y: PATH.t, side: 'top', u: s, ox: 0, oy: -1 };
+  if (s < 400) return { x: PATH.r, y: PATH.t + (s - 200), side: 'right', u: s - 200, ox: 1, oy: 0 };
+  if (s < 600) return { x: PATH.r - (s - 400), y: PATH.b, side: 'bottom', u: s - 400, ox: 0, oy: 1 };
+  return { x: PATH.l, y: PATH.b - (s - 600), side: 'left', u: s - 600, ox: -1, oy: 0 };
+}
+function sidePos(side, j) {
+  if (side === 'top') return { x: PATH.l + j * 10 + 5, y: PATH.t };
+  if (side === 'right') return { x: PATH.r, y: PATH.t + j * 10 + 5 };
+  if (side === 'bottom') return { x: PATH.r - j * 10 - 5, y: PATH.b };
+  return { x: PATH.l, y: PATH.b - j * 10 - 5 };
+}
+function brickAt(s) {
+  s = ((s % PATH.len) + PATH.len) % PATH.len;
+  let side, j;
+  if (s < 200) { side = 'top'; j = Math.floor(s / 10); }
+  else if (s < 400) { side = 'right'; j = Math.floor((s - 200) / 10); }
+  else if (s < 600) { side = 'bottom'; j = Math.floor((s - 400) / 10); }
+  else { side = 'left'; j = Math.floor((s - 600) / 10); }
+  return { side, j, brick: zoo && zoo.wall[side] ? zoo.wall[side][clamp(j, 0, 19)] : null };
+}
+
+/* ── Input and shell buttons ────────────────────────────────────────────── */
+const input = { left: false, right: false, up: false, down: false, jump: false };
+let jumpQueued = false, upQueued = false;
+
+function primaryAction() {
+  if (state === 'title' || state === 'over') { startRun(); return; }
+  if (state === 'clear' && clearT > .55) { nextStage(); return; }
+  if (state === 'paused') { togglePause(); return; }
+}
+function togglePause() {
+  ensureAudio();
+  if (state === 'play' || state === 'intro' || state === 'dying') {
+    pausedFrom = state; state = 'paused'; $('pauseBtn').textContent = 'RESUME';
+  } else if (state === 'paused') {
+    state = pausedFrom; $('pauseBtn').textContent = 'PAUSE';
+  }
+}
+function toggleMute() {
+  ensureAudio(); muted = !muted; updateMuteButton();
+  if (!muted) tone(660, .06, 'square');
+}
+
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  ensureAudio();
+  if (e.repeat) return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') { input.up = true; upQueued = true; }
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = true;
+  if (e.code === 'Space') {
+    input.jump = true;
+    if (state === 'play') jumpQueued = true;
+    else primaryAction();
+  }
+  if (e.code === 'Enter') primaryAction();
+  if (e.code === 'KeyP') togglePause();
+  if (e.code === 'KeyM') toggleMute();
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') input.up = false;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = false;
+  if (e.code === 'Space') input.jump = false;
+});
+function bindHold(id, key) {
+  const el = $(id);
+  const down = e => { e.preventDefault(); ensureAudio(); input[key] = true; if (key === 'jump') { jumpQueued = state === 'play'; } if (key === 'up') upQueued = true; el.setPointerCapture && el.setPointerCapture(e.pointerId); };
+  const up = e => { e.preventDefault(); input[key] = false; };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+}
+bindHold('tleft', 'left'); bindHold('tright', 'right'); bindHold('tjump', 'jump'); bindHold('tup', 'up');
+$('pauseBtn').addEventListener('click', e => { e.stopPropagation(); togglePause(); });
+$('muteBtn').addEventListener('click', e => { e.stopPropagation(); toggleMute(); });
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); ensureAudio();
+  if (state === 'play') { jumpQueued = true; input.jump = true; }
+  else primaryAction();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') togglePause();
+});
+
+/* ── Run and stage flow ─────────────────────────────────────────────────── */
+function startRun() {
+  score = 0; lives = 3; cycle = 0; combo = 1; finished = false;
+  parts = []; floaters = []; jumpSet.clear();
+  stageIndex = debugStage || 0;
+  $('pauseBtn').textContent = 'PAUSE';
+  startStage(stageIndex);
+  tone(523, .07, 'square'); setTimeout(() => tone(659, .07, 'square'), 80); setTimeout(() => tone(784, .11, 'square'), 160);
+}
+function startStage(index) {
+  stageIndex = index;
+  stage = STAGE_PLAN[index];
+  mode = stage.mode;
+  combo = mode === 'zoo' ? Math.max(1, combo) : 1;
+  parts = []; floaters = []; jumpSet.clear();
+  shake = 0; introT = 0; dieT = 0; clearT = 0; summary = null;
+  jumpQueued = false; upQueued = false;
+  if (mode === 'zoo') buildZoo(); else if (mode === 'platform') buildPlatform(); else buildTreadmill();
+  state = 'intro';
+  $('pauseBtn').textContent = 'PAUSE';
+}
+function beginPlay() { state = 'play'; }
+function stageLabel() {
+  if (!stage) return '';
+  const prefix = cycle ? 'ZOO ' + (cycle + 1) + ' · ' : '';
+  return prefix + stage.name;
+}
+function nextStageLabel() {
+  if (stageIndex >= STAGE_PLAN.length - 1) return 'ZOO ' + (cycle + 2) + ' · CAGE 1';
+  const next = STAGE_PLAN[stageIndex + 1];
+  if (next.mode === 'platform') return "ZELDA'S TOWER";
+  if (next.mode === 'treadmill') return 'THE ESCALATORS';
+  return 'CAGE ' + (next.round + cycle * 6);
+}
+function nextStage() {
+  if (state !== 'clear') return;
+  if (stageIndex >= STAGE_PLAN.length - 1) { cycle++; startStage(0); }
+  else startStage(stageIndex + 1);
+  tone(660, .08, 'square');
+}
+function loseLife() {
+  if (state !== 'play' || dieT > 0) return;
+  lives--; combo = 1;
+  tone(140, .3, 'sawtooth', .05, -80); noise(.18, .05);
+  shake = Math.max(shake, 8);
+  if (lives <= 0) { gameOver(); return; }
+  state = 'dying'; dieT = 0; jumpQueued = false;
+}
+function gameOver() {
+  state = 'over'; finished = true; lives = 0;
+  best = Math.max(best, Math.round(score));
+  try {
+    best = Math.max(best, Number(localStorage.getItem('bored.high.zoo-keeper')) || 0);
+    localStorage.setItem('bored.high.zoo-keeper', String(best));
+  } catch (e) {}
+  tone(196, .18, 'triangle', .05); setTimeout(() => tone(147, .3, 'triangle', .05), 180);
+}
+function stageClearZoo() {
+  const caged = zoo.animals.filter(a => !a.escaped);
+  const rows = [];
+  let total = 0;
+  for (const key of Object.keys(ANIMALS)) {
+    const list = caged.filter(a => a.kind === key);
+    if (!list.length) continue;
+    const value = key === 'lion' ? zoo.lionValue : ANIMALS[key].score;
+    const subtotal = value * list.length;
+    total += subtotal;
+    rows.push({ name: ANIMALS[key].name, count: list.length, value, subtotal });
+  }
+  const allBricks = zoo.wall.top.concat(zoo.wall.right, zoo.wall.bottom, zoo.wall.left);
+  const wallPct = Math.round(allBricks.reduce((n, b) => n + b.hp, 0) / (allBricks.length * 3) * 100);
+  summary = { kind: 'zoo', title: 'STAGE CLEAR', caged, rows, total, wallPct, totalAnimals: zoo.animals.length, next: nextStageLabel() };
+  score += total;
+  state = 'clear'; clearT = 0; clearAuto = 0;
+  tone(523, .1, 'square'); setTimeout(() => tone(659, .1, 'square'), 100); setTimeout(() => tone(784, .16, 'square'), 200);
+}
+function stageClearBoss(kind) {
+  let total = kind === 'platform' ? 5000 + cycle * 2500 : 10000 + cycle * 5000;
+  const rows = [{ name: kind === 'platform' ? 'Zelda rescued' : 'Escalators conquered', count: 1, value: total, subtotal: total }];
+  if (kind === 'treadmill') { lives = Math.min(5, lives + 1); rows.push({ name: 'Extra life', count: 1, value: 0, subtotal: 0, note: '1UP' }); }
+  summary = { kind, title: kind === 'platform' ? 'ZELDA RESCUED!' : 'ZELDA SAFE!', rows, total, next: nextStageLabel() };
+  score += total;
+  state = 'clear'; clearT = 0; clearAuto = 0;
+  tone(659, .12, 'square'); setTimeout(() => tone(784, .12, 'square'), 120); setTimeout(() => tone(1046, .2, 'square'), 250);
+}
+
+/* ── Particles, floaters, shake ─────────────────────────────────────────── */
+function spark(x, y, color, n = 6, spread = 2, up = 2) {
+  const count = reduced ? Math.max(2, n >> 1) : n;
+  for (let i = 0; i < count; i++) {
+    parts.push({ x, y, vx: rnd(-spread, spread), vy: rnd(-up, up * .2), life: rnd(.35, .8), max: .8, color, size: rnd(1, 3) | 0, grav: .09 });
+  }
+  if (parts.length > 160) parts.splice(0, parts.length - 160);
+}
+function floater(x, y, text, color = '#fff3c4') { floaters.push({ x, y, text, color, life: 1.1, max: 1.1 }); }
+function bump(amount) { if (!reduced) shake = Math.max(shake, amount); }
+
+/* ── Cage round: build ─────────────────────────────────────────────────── */
+function makeAnimal(kind, scale, escaped) {
+  const d = ANIMALS[kind];
+  const angle = rnd(0, Math.PI * 2);
+  return {
+    kind, x: rnd(PEN.l + 22, PEN.r - 22), y: rnd(PEN.t + 22, PEN.b - 22), r: d.r,
+    vx: Math.cos(angle) * d.speed * scale, vy: Math.sin(angle) * d.speed * scale,
+    speed: d.speed * scale, damage: d.damage, escaped: !!escaped,
+    s: rnd(220, 580), dir: 1, charge: rnd(.5, 1.6), wiggle: rnd(0, 9)
+  };
+}
+function buildZoo() {
+  const roundNo = stage.round + cycle * 6;
+  const plan = ZOO_ROUNDS[stage.round] || ZOO_ROUNDS[6];
+  const scale = 1 + cycle * .12;
+  const integrity = clamp(.88 - (stage.round - 1) * .105 - cycle * .07, .2, .92);
+  const wall = { top: [], right: [], bottom: [], left: [] };
+  for (const key of ['top', 'right', 'bottom', 'left']) {
+    for (let j = 0; j < 20; j++) {
+      let hp = 3;
+      if (Math.random() > integrity) hp = Math.random() < .45 ? 0 : 1;
+      wall[key].push({ hp, flash: 0 });
+    }
+  }
+  for (let k = 0; k < 2 + stage.round; k++) wall[pick(['top', 'right', 'bottom', 'left'])][irnd(0, 19)].hp = 0;
+  const animals = [];
+  for (const [kind, count] of plan) {
+    for (let i = 0; i < count; i++) animals.push(makeAnimal(kind, scale, false));
+  }
+  // The original opens with one elephant already loose in the first cage.
+  if (stage.round === 1) {
+    const loose = animals.find(a => a.kind === 'elephant');
+    if (loose) { loose.escaped = true; loose.s = 430; loose.dir = 1; }
+  }
+  zoo = {
+    timer: ZOO_TIME, timerMax: ZOO_TIME, grace: 1.2, net: 0, netMax: NET_TIME, captures: 0,
+    wall, animals, items: [], spawned: [false, false, false, false],
+    fuse: [.28, .47, .64, .82], fruitCount: 0,
+    itemKinds: ['watermelon', 'strawberry', 'net', 'banana'],
+    repairT: 0, repelT: 0, flashT: 0, hint: stage.round === 1 ? 4.5 : 0,
+    lionValue: Math.min(70000, 30000 + Math.max(0, roundNo - 6) * 10000),
+    zeke: { s: 32, jumpZ: 0, jumpV: 0, grounded: true, face: 1, anim: 0 }
+  };
+}
+
+/* ── Cage round: update ────────────────────────────────────────────────── */
+function updateZoo(dt) {
+  const z = zoo.zeke;
+  zoo.timer -= dt;
+  zoo.grace = Math.max(0, zoo.grace - dt);
+  zoo.net = Math.max(0, zoo.net - dt);
+  zoo.flashT = Math.max(0, zoo.flashT - dt);
+  for (const side of ['top', 'right', 'bottom', 'left']) for (const b of zoo.wall[side]) b.flash = Math.max(0, b.flash - dt);
+  if (zoo.timer <= 0) { zoo.timer = 0; stageClearZoo(); return; }
+
+  const move = ((input.right || input.down) ? 1 : 0) - ((input.left || input.up) ? 1 : 0);
+  if (move) {
+    z.s = (z.s + move * ZEKE_SPEED * 60 * dt + 800) % 800;
+    z.face = move;
+    z.anim += dt * 14;
+  }
+  if (jumpQueued && z.grounded) {
+    jumpQueued = false; z.grounded = false; z.jumpV = 5.4; z.jumpZ = .01; jumpSet = new Set();
+    tone(420, .06, 'square', .025, 260);
+  }
+  if (!z.grounded) {
+    z.jumpZ += z.jumpV; z.jumpV -= .4;
+    if (z.jumpZ <= 0) { z.jumpZ = 0; z.grounded = true; landZooJump(); }
+  } else z.jumpZ = 0;
+
+  // Bricks grow back under Zeke, one layer at a time.
+  if (z.grounded) {
+    const here = brickAt(z.s);
+    if (here.brick && here.brick.hp < 3) {
+      zoo.repairT += dt;
+      if (zoo.repairT >= .065) {
+        zoo.repairT = 0; here.brick.hp++; here.brick.flash = .2;
+        score += 10;
+        const p = sidePos(here.side, here.j); spark(p.x, p.y - 2, '#ffd56e', 4, 1.8, 2);
+        if (gameT - lastRepairSound > .08) { lastRepairSound = gameT; tone(880 + here.brick.hp * 90, .022, 'square', .014); }
+      }
+    } else zoo.repairT = 0;
+  }
+
+  for (const a of zoo.animals) {
+    a.wiggle += dt * 7;
+    if (a.escaped) updateEscapedAnimal(a, dt); else updateInsideAnimal(a, dt);
+  }
+
+  // Fuse checkpoints release the bonus items.
+  const progress = 1 - zoo.timer / zoo.timerMax;
+  zoo.fuse.forEach((at, i) => {
+    if (!zoo.spawned[i] && progress >= at) { zoo.spawned[i] = true; spawnZooItem(i); }
+  });
+  for (const item of zoo.items) {
+    item.phase += dt * 4; item.ttl -= dt;
+    if (item.ttl <= 0) continue;
+    if (distPath(item.s, z.s) < 11 && z.jumpZ < 9) collectZooItem(item);
+  }
+  zoo.items = zoo.items.filter(item => item.ttl > 0 && !item.gone);
+
+  for (const a of zoo.animals) {
+    if (!a.escaped) continue;
+    if (distPath(a.s, z.s) < 9) {
+      if (z.jumpZ >= 7) {
+        if (!jumpSet.has(a)) { jumpSet.add(a); spark(a2x(a), a2y(a) - 8, '#fff3c4', 4, 1.5, 2); }
+      } else if (zoo.net > 0) {
+        captureAnimal(a);
+      } else if (zoo.grace <= 0) {
+        loseLife(); return;
+      }
+    }
+  }
+  if (zoo.hint > 0) zoo.hint -= dt;
+}
+
+function landZooJump() {
+  const n = jumpSet.size;
+  if (n > 0) {
+    let base = n < JUMP_SCORES.length ? JUMP_SCORES[n] : JUMP_SCORES[JUMP_SCORES.length - 1] * Math.pow(2, n - 11);
+    base = Math.min(1000000, base);
+    const pts = Math.round(base * combo);
+    score += pts; combo = Math.min(5, combo + .5);
+    floater(W / 2, 292, (n > 1 ? n + ' ANIMALS  ' : '') + '+' + pts.toLocaleString('en-US'), '#ffe47a');
+    spark(W / 2, 306, '#ffe47a', 8, 2.2, 2.4); bump(3);
+    tone(660, .06, 'square', .03, 180);
+  } else combo = 1;
+  jumpSet = new Set();
+}
+
+function updateInsideAnimal(a, dt) {
+  a.charge -= dt;
+  if (a.charge <= 0) {
+    const target = pick(['top', 'right', 'bottom', 'left']);
+    let tx = a.x, ty = a.y;
+    if (target === 'top') { tx = rnd(PEN.l + 30, PEN.r - 30); ty = PEN.t; }
+    if (target === 'bottom') { tx = rnd(PEN.l + 30, PEN.r - 30); ty = PEN.b; }
+    if (target === 'left') { tx = PEN.l; ty = rnd(PEN.t + 30, PEN.b - 30); }
+    if (target === 'right') { tx = PEN.r; ty = rnd(PEN.t + 30, PEN.b - 30); }
+    const dx = tx - a.x, dy = ty - a.y, len = Math.hypot(dx, dy) || 1;
+    a.vx = dx / len * a.speed; a.vy = dy / len * a.speed;
+    a.charge = rnd(1.0, 2.2);
+  }
+  a.x += a.vx * 60 * dt; a.y += a.vy * 60 * dt;
+  let collided = false;
+  if (a.vy < 0 && a.y - a.r < PEN.t) {
+    const j = clamp(Math.floor((a.x - PATH.l) / 10), 0, 19);
+    const left = hitBrick('top', j, a.damage);
+    if (left > 0) { a.y = PEN.t + a.r; a.vy = Math.abs(a.vy); collided = true; }
+  }
+  if (!collided && a.vy > 0 && a.y + a.r > PEN.b) {
+    const j = clamp(Math.floor((PATH.r - a.x) / 10), 0, 19);
+    const left = hitBrick('bottom', j, a.damage);
+    if (left > 0) { a.y = PEN.b - a.r; a.vy = -Math.abs(a.vy); collided = true; }
+  }
+  if (!collided && a.vx < 0 && a.x - a.r < PEN.l) {
+    const j = clamp(Math.floor((PATH.b - a.y) / 10), 0, 19);
+    const left = hitBrick('left', j, a.damage);
+    if (left > 0) { a.x = PEN.l + a.r; a.vx = Math.abs(a.vx); collided = true; }
+  }
+  if (!collided && a.vx > 0 && a.x + a.r > PEN.r) {
+    const j = clamp(Math.floor((a.y - PATH.t) / 10), 0, 19);
+    const left = hitBrick('right', j, a.damage);
+    if (left > 0) { a.x = PEN.r - a.r; a.vx = -Math.abs(a.vx); collided = true; }
+  }
+  // Through an open gap and out onto the perimeter.
+  if (a.y + a.r < PATH.t || a.y - a.r > PATH.b || a.x + a.r < PATH.l || a.x - a.r > PATH.r) {
+    let s = 0;
+    if (a.y < PATH.t) s = clamp(a.x - PATH.l, 0, 199);
+    else if (a.x > PATH.r) s = 200 + clamp(a.y - PATH.t, 0, 199);
+    else if (a.y > PATH.b) s = 400 + clamp(PATH.r - a.x, 0, 199);
+    else s = 600 + clamp(PATH.b - a.y, 0, 199);
+    escapeAnimal(a, s);
+  }
+}
+
+function updateEscapedAnimal(a, dt) {
+  a.s = (a.s + a.dir * a.speed * 1.75 * 60 * dt + 800) % 800;
+}
+function escapeAnimal(a, s) {
+  if (a.escaped) return;
+  a.escaped = true; a.s = s;
+  const z = zoo.zeke.s;
+  a.dir = ((a.s - z + 800) % 800) < 400 ? 1 : -1;
+  spark(a2x(a), a2y(a) - 8, '#ffd56e', 5, 2, 2);
+  tone(160, .08, 'square', .025, -50);
+}
+function captureAnimal(a) {
+  a.escaped = false; a.x = rnd(PEN.l + 30, PEN.r - 30); a.y = rnd(PEN.t + 30, PEN.b - 30);
+  const angle = rnd(0, Math.PI * 2); a.vx = Math.cos(angle) * a.speed; a.vy = Math.sin(angle) * a.speed; a.charge = .4;
+  zoo.captures++; zoo.flashT = .35;
+  spark(a.x, a.y, '#9fe4ff', 9, 2.4, 2.5); floater(a.x, a.y - 14, 'CAGED', '#bff2ff');
+  tone(980, .06, 'triangle', .035, 200);
+}
+
+/* ── Cage round: wall, items, jumps ─────────────────────────────────────── */
+function hitBrick(side, j, damage) {
+  const b = zoo.wall[side][j];
+  if (!b || b.hp <= 0) return 0;
+  b.hp = Math.max(0, b.hp - damage); b.flash = .28;
+  const p = sidePos(side, j);
+  spark(p.x, p.y, b.hp === 0 ? '#ffcd62' : '#ff9d4f', b.hp === 0 ? 9 : 5, 2.6, 2.6);
+  bump(b.hp === 0 ? 7 : 4); noise(.055, .028);
+  if (b.hp === 0) tone(170, .1, 'sawtooth', .025, -70);
+  return b.hp;
+}
+function spawnZooItem(i) {
+  let s = rnd(0, 800);
+  for (let tries = 0; tries < 14 && distPath(s, zoo.zeke.s) < 55; tries++) s = rnd(0, 800);
+  zoo.items.push({ s, kind: zoo.itemKinds[i], ttl: 10, phase: rnd(0, 6), gone: false });
+  tone(1040, .05, 'triangle', .02);
+}
+function takeFruitValue() {
+  const value = Math.min(FRUIT_MAX, FRUIT_START * Math.pow(FRUIT_MULTIPLIER, zoo.fruitCount));
+  zoo.fruitCount++;
+  return value;
+}
+function collectZooItem(item) {
+  if (item.gone) return;
+  item.gone = true;
+  if (item.kind === 'net') {
+    // The arcade net scores like a bonus item as well as granting the catch.
+    score += 1000;
+    zoo.net = NET_TIME; zoo.flashT = .6;
+    floater(W / 2, 250, 'NET!  ' + NET_TIME + 's  +1,000', '#bff2ff');
+    tone(784, .08, 'square', .04); setTimeout(() => tone(1046, .12, 'square', .04), 80);
+    spark(W / 2, 260, '#bff2ff', 12, 3, 3);
+  } else {
+    const value = takeFruitValue();
+    score += value;
+    floater(W / 2, 250, '+' + value.toLocaleString('en-US'), '#ffe47a');
+    tone(660, .06, 'triangle', .03, 180);
+    spark(W / 2, 260, '#ffe47a', 6, 2.2, 2.2);
+  }
+  boomAtItem(item);
+}
+function boomAtItem(item) {
+  const p = pathAt(item.s), x = p.x + p.ox * 5, y = p.y + p.oy * 5 - 10;
+  spark(x, y, '#fff3c4', 6, 2, 2);
+}
+function a2x(a) { const p = pathAt(a.s); return p.x + p.ox * 10; }
+function a2y(a) { const p = pathAt(a.s); return p.y + p.oy * 10 - 8; }
+
+/* ── Cage round: drawing ───────────────────────────────────────────────── */
+function drawZoo() {
+  drawZooSky();
+  // Sandy perimeter and lawn.
+  ctx.fillStyle = '#c79b5a'; ctx.fillRect(18, 86, 284, 238);
+  ctx.fillStyle = '#dbb36f'; ctx.fillRect(22, 90, 276, 230);
+  ctx.fillStyle = '#4f9b46'; ctx.fillRect(PEN.l, PEN.t, PEN.r - PEN.l, PEN.b - PEN.t);
+  ctx.fillStyle = '#46913e';
+  for (let y = PEN.t + 8; y < PEN.b; y += 16) ctx.fillRect(PEN.l, y, PEN.r - PEN.l, 4);
+  ctx.fillStyle = '#6fba58'; for (let i = 0; i < 26; i++) ctx.fillRect(PEN.l + 7 + (i * 37) % 160, PEN.t + 12 + (i * 29) % 160, 3, 2);
+  drawCageHut();
+  for (const a of zoo.animals) if (!a.escaped) drawAnimal(a.kind, a.x, a.y, a.wiggle, Math.sign(a.vx) || 1);
+  drawWall();
+  for (const item of zoo.items) drawZooItem(item);
+  drawZekeZoo();
+  for (const a of zoo.animals) if (a.escaped) {
+    const p = pathAt(a.s);
+    drawAnimal(a.kind, p.x + p.ox * 10, p.y + p.oy * 10 - 8, a.wiggle, a.dir);
+  }
+  if (zoo.hint > 0 && state === 'play') {
+    ctx.fillStyle = 'rgba(7,12,27,.78)'; ctx.fillRect(0, 358, W, 30);
+    label('REPAIR CRACKED BRICKS · JUMP ESCAPEES', W / 2, 371, 7, '#ffe47a', 'center');
+    label('NET CAGES THEM · FRUIT PAYS MORE', W / 2, 382, 7, '#d4b96f', 'center');
+  }
+  drawParticles();
+}
+
+function drawZooSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, 330);
+  g.addColorStop(0, '#17285c'); g.addColorStop(.55, '#1d4b77'); g.addColorStop(1, '#24636f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,236,160,.12)';
+  for (let i = 0; i < 8; i++) { const x = (i * 53 + gameT * 3) % 360 - 20; ctx.fillRect(x, 70 + (i % 3) * 11, 22, 2); }
+  // tents and bunting behind the cage
+  ctx.fillStyle = '#e04b45'; ctx.beginPath(); ctx.moveTo(16, 96); ctx.lineTo(45, 74); ctx.lineTo(74, 96); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffcf5c'; ctx.beginPath(); ctx.moveTo(246, 96); ctx.lineTo(276, 75); ctx.lineTo(306, 96); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#f6d77d'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 80); ctx.lineTo(320, 80); ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 ? '#ffcf5c' : '#e95b52';
+    ctx.beginPath(); ctx.moveTo(i * 34 + 8, 80); ctx.lineTo(i * 34 + 25, 80); ctx.lineTo(i * 34 + 16, 91); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#14324b'; ctx.fillRect(0, 320, W, 80);
+  ctx.fillStyle = '#1c4259'; for (let i = 0; i < 12; i++) ctx.fillRect(i * 29, 326 + (i % 3) * 7, 22, 2);
+}
+
+function drawCageHut() {
+  ctx.fillStyle = '#9a6238'; ctx.fillRect(143, 190, 34, 28);
+  ctx.fillStyle = '#c47b43'; ctx.fillRect(147, 194, 26, 20);
+  ctx.fillStyle = '#75462d'; for (let i = 0; i < 4; i++) ctx.fillRect(149 + i * 7, 194, 2, 20);
+  ctx.fillStyle = '#f0b84e'; ctx.fillRect(140, 185, 40, 5);
+  ctx.fillStyle = '#5d3c29'; ctx.fillRect(158, 206, 4, 12);
+  ctx.fillStyle = '#fff3c4'; ctx.font = '700 5px monospace'; ctx.textAlign = 'center'; ctx.fillText('ZOO', 160, 201);
+}
+
+function drawWall() {
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const bricks = zoo.wall[side];
+    for (let j = 0; j < 20; j++) {
+      const p = sidePos(side, j);
+      const b = bricks[j];
+      const flash = b.flash > 0 ? .35 + Math.sin(gameT * 40) * .2 : 0;
+      // dark backing makes every gap read as a hole
+      const bx = side === 'top' || side === 'bottom' ? p.x - 5 : (side === 'left' ? PATH.l - 5 : PATH.r - 5);
+      const by = side === 'top' ? PATH.t - 5 : side === 'bottom' ? PATH.b - 5 : p.y - 5;
+      if (side === 'left' || side === 'right') ctx.fillStyle = '#3c2a24'; else ctx.fillStyle = '#3c2a24';
+      if (side === 'left' || side === 'right') ctx.fillRect(bx, by, 10, 10); else ctx.fillRect(bx, by, 10, 10);
+      if (b.hp <= 0) {
+        ctx.fillStyle = '#152034'; ctx.fillRect(bx + 1, by + 1, 8, 8);
+        continue;
+      }
+      for (let layer = 0; layer < b.hp; layer++) {
+        ctx.fillStyle = layer === b.hp - 1 ? '#ffd36b' : (layer % 2 ? '#ec9e30' : '#f4b33d');
+        if (side === 'top') ctx.fillRect(bx, PATH.t - 5 + (2 - layer) * 3, 10, 3);
+        else if (side === 'bottom') ctx.fillRect(bx, PATH.b + 5 - (layer + 1) * 3, 10, 3);
+        else if (side === 'left') ctx.fillRect(PATH.l - 5 + (2 - layer) * 3, by, 3, 10);
+        else ctx.fillRect(PATH.r + 5 - (layer + 1) * 3, by, 3, 10);
+      }
+      // mortar + highlight
+      ctx.fillStyle = 'rgba(87,47,23,.5)';
+      if (side === 'top' || side === 'bottom') ctx.fillRect(bx, by, 1, 10); else ctx.fillRect(bx, by, 10, 1);
+      if (b.hp === 1) { ctx.fillStyle = '#6d3c24'; ctx.fillRect(bx + 4, by + 3, 1, 4); ctx.fillRect(bx + 5, by + 5, 2, 1); }
+      if (flash) { ctx.fillStyle = 'rgba(255,255,230,' + flash + ')'; ctx.fillRect(bx, by, 10, 10); }
+    }
+  }
+}
+
+function drawZooItem(item) {
+  if (item.gone || (item.ttl < 1.6 && Math.floor(gameT * 10) % 2 === 0)) return;
+  const p = pathAt(item.s), x = p.x + p.ox * 4, y = p.y + p.oy * 4 - 9 + Math.sin(item.phase) * 2;
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+  if (item.kind === 'net') {
+    ctx.fillStyle = '#eafcff'; ctx.fillRect(-1, -1, 2, 12);
+    ctx.strokeStyle = '#eafcff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, -3, 6, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(180,245,255,.35)'; ctx.beginPath(); ctx.arc(0, -3, 8 + Math.sin(gameT * 6), 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; for (let i = -2; i <= 2; i += 2) ctx.fillRect(i, -7, 1, 8);
+  } else if (item.kind === 'watermelon') {
+    ctx.fillStyle = '#2e8c3c'; ctx.beginPath(); ctx.arc(0, 0, 6, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ef5b54'; ctx.beginPath(); ctx.arc(0, 1, 4, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#30251e'; ctx.fillRect(-2, -1, 1, 1); ctx.fillRect(1, -2, 1, 1);
+  } else if (item.kind === 'strawberry') {
+    ctx.fillStyle = '#e73b42'; ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(-5, -2); ctx.lineTo(5, -2); ctx.fill();
+    ctx.fillStyle = '#54b848'; ctx.fillRect(-4, -5, 8, 3); ctx.fillRect(-1, -7, 2, 3);
+    ctx.fillStyle = '#ffe1a0'; ctx.fillRect(-2, 0, 1, 1); ctx.fillRect(2, 1, 1, 1);
+  } else if (item.kind === 'banana') {
+    ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 1, 5, .25, Math.PI - .25); ctx.stroke();
+    ctx.strokeStyle = '#b8872a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 1, 5, .25, Math.PI - .25); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#f3a12e'; ctx.fillRect(-4, -5, 8, 11); ctx.fillStyle = '#fff6dd'; ctx.fillRect(-4, -5, 8, 3);
+    ctx.fillStyle = '#f3a12e'; ctx.fillRect(4, -2, 2, 5); ctx.fillStyle = '#7d4c25'; ctx.fillRect(-3, 0, 6, 1);
+  }
+  ctx.restore();
+}
+
+function drawZekeZoo() {
+  const z = zoo.zeke, p = pathAt(z.s);
+  const shadowY = p.y + p.oy * 2;
+  ctx.fillStyle = 'rgba(10,14,25,.25)';
+  ctx.beginPath(); ctx.ellipse(Math.round(p.x), Math.round(shadowY), 8, 2.5, 0, 0, 7); ctx.fill();
+  const moving = (input.left || input.right || input.up || input.down) ? Math.sin(z.anim) : 0;
+  drawZeke(p.x, p.y + 6, z.jumpZ, z.face, z.anim, zoo.net > 0, moving);
+}
+
+function drawAnimal(kind, x, y, wiggle, face) {
+  const d = ANIMALS[kind];
+  x = Math.round(x); y = Math.round(y);
+  const f = face < 0 ? -1 : 1;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(10,14,25,.16)'; ctx.beginPath(); ctx.ellipse(0, 8, 9, 2, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#161728'; ctx.lineWidth = 1;
+  if (kind === 'elephant') {
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.ellipse(0, 0, 10, 7, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(f * 8, -2, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = d.accent; ctx.beginPath(); ctx.ellipse(f * 5, -4, 3, 5, .2, 0, 7); ctx.fill();
+    ctx.fillStyle = d.color; ctx.fillRect(f * 11, -1, 3, 2); ctx.fillRect(f * 12, 1, 3, 2);
+    ctx.fillStyle = '#fff'; ctx.fillRect(f * 9, 3, 1, 3);
+    ctx.fillStyle = '#161728'; ctx.fillRect(f * 9, -4, 1, 1);
+    ctx.fillStyle = d.color; ctx.fillRect(-7, 6, 3, 3); ctx.fillRect(4, 6, 3, 3);
+  } else if (kind === 'snake') {
+    ctx.strokeStyle = d.color; ctx.lineWidth = 5; ctx.beginPath();
+    ctx.moveTo(-8, 5); ctx.quadraticCurveTo(-4, -2, 0, 1); ctx.quadraticCurveTo(5, 5, 8, -2); ctx.stroke();
+    ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(8, -3, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#161728'; ctx.fillRect(9, -5, 1, 1); ctx.fillStyle = '#e8473f'; ctx.fillRect(11, -2, 3, 1);
+  } else if (kind === 'camel') {
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.ellipse(0, 1, 10, 6, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(-4, -3, 5, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = d.accent; ctx.fillRect(5, -9, 3, 8); ctx.fillRect(7, -12, 5, 5);
+    ctx.fillStyle = '#161728'; ctx.fillRect(9, -11, 1, 1); ctx.fillRect(-8, 6, 2, 5); ctx.fillRect(-2, 6, 2, 5); ctx.fillRect(5, 6, 2, 5);
+    ctx.fillStyle = '#8b5d2d'; ctx.fillRect(8, -14, 1, 3);
+  } else if (kind === 'rhino') {
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.ellipse(0, 1, 11, 7, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(f * 9, 0, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = d.accent; ctx.beginPath(); ctx.moveTo(f * 13, -2); ctx.lineTo(f * 15, -8); ctx.lineTo(f * 10, -4); ctx.fill();
+    ctx.fillStyle = '#161728'; ctx.fillRect(f * 8, -2, 1, 1); ctx.fillRect(-8, 7, 3, 3); ctx.fillRect(4, 7, 3, 3);
+  } else if (kind === 'moose') {
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.ellipse(0, 2, 10, 6, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(f * 8, -3, 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#e5bf8a'; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(f * 7, -8); ctx.lineTo(f * 4, -14); ctx.lineTo(f * 1, -11); ctx.moveTo(f * 10, -8); ctx.lineTo(f * 13, -14); ctx.lineTo(f * 16, -11); ctx.stroke();
+    ctx.fillStyle = '#161728'; ctx.fillRect(f * 9, -4, 1, 1); ctx.fillRect(-8, 7, 3, 3); ctx.fillRect(4, 7, 3, 3);
+  } else {
+    ctx.fillStyle = '#b85b22'; ctx.beginPath(); ctx.arc(f * 7, -2, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(f * 7, -2, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.ellipse(-2, 2, 9, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#161728'; ctx.fillRect(f * 7, -4, 1, 1); ctx.fillRect(f * 5, 1, 3, 1); ctx.fillRect(-9, 6, 3, 3); ctx.fillRect(3, 6, 3, 3);
+  }
+  if (kind !== 'elephant' && kind !== 'snake') ctx.strokeStyle = '#161728';
+  // A tiny keep-alive wiggle keeps the pen lively even when an animal is idle.
+  ctx.fillStyle = 'rgba(22,23,40,.18)'; ctx.fillRect(-2, 7 + Math.sin(wiggle) * .5, 4, 1);
+  ctx.restore();
+}
+
+function drawZeke(x, baseY, jumpZ, face, anim, net, moving) {
+  x = Math.round(x); baseY = Math.round(baseY - jumpZ);
+  const f = face < 0 ? -1 : 1;
+  const step = moving ? Math.sin(anim) : 0;
+  ctx.save(); ctx.translate(x, baseY);
+  // boots
+  ctx.fillStyle = '#3a251d'; ctx.fillRect(-5, -3, 4, 3); ctx.fillRect(1, -3, 4, 3);
+  // overalls
+  ctx.fillStyle = '#2c5bd8'; ctx.fillRect(-6, -13, 12, 10);
+  ctx.fillStyle = '#2348a8'; ctx.fillRect(-5, -6, 10, 2);
+  // red shirt with cream stripe
+  ctx.fillStyle = '#ef4b42'; ctx.fillRect(-7, -19, 14, 7);
+  ctx.fillStyle = '#fff3c4'; ctx.fillRect(-7, -17, 14, 2);
+  // arms
+  ctx.fillStyle = '#ef4b42'; ctx.fillRect(-9, -18, 3, 7 + step * 1.5); ctx.fillRect(6, -18, 3, 7 - step * 1.5);
+  ctx.fillStyle = '#ffc79c'; ctx.fillRect(-9, -12 + step * 1.5, 3, 3); ctx.fillRect(6, -12 - step * 1.5, 3, 3);
+  // head
+  ctx.fillStyle = '#ffc79c'; ctx.fillRect(-5, -26, 10, 8);
+  ctx.fillStyle = '#161728'; ctx.fillRect(f > 0 ? 2 : -3, -24, 1, 2);
+  ctx.fillStyle = '#b85d42'; ctx.fillRect(-1, -21, 3, 1);
+  // hat
+  ctx.fillStyle = '#c99646'; ctx.fillRect(-7, -29, 14, 3); ctx.fillRect(-4, -32, 8, 4);
+  ctx.fillStyle = '#8c642d'; ctx.fillRect(-7, -27, 14, 1);
+  if (net) {
+    ctx.strokeStyle = '#bff2ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(10, -18, 5, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(150,235,255,.3)'; ctx.beginPath(); ctx.arc(10, -18, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#eafcff'; ctx.fillRect(9, -15, 1, 7);
+  }
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.color; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size); }
+  ctx.globalAlpha = 1;
+  for (const f of floaters) {
+    ctx.globalAlpha = clamp(f.life / f.max, 0, 1);
+    ctx.font = '700 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#101a36'; ctx.fillText(f.text, Math.round(f.x) + 1, Math.round(f.y) + 1);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, Math.round(f.x), Math.round(f.y));
+  }
+  ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+}
+/* ── Platform boss: Zelda's tower ──────────────────────────────────────── */
+function buildPlatform() {
+  const make = (x, y, w, range, speed, phase, tier, solid) => ({ x, x0: x, y, w, range, speed, phase, tier, solid: !!solid, prevX: x });
+  const ledges = [
+    make(96, 356, 122, 55, .55, 0, 0),
+    make(104, 300, 104, 75, .82, 1.4, 1),
+    make(120, 244, 92, 94, 1.05, 3.1, 2),
+    make(88, 188, 84, 82, 1.3, 5.2, 3),
+    make(142, 132, 76, 100, 1.55, 2.2, 4),
+    make(88, 84, 144, 0, 0, 0, 5, true)
+  ];
+  platform = {
+    ledges, coconuts: [], spawnT: 1.5, grace: 1.1, lastLand: null,
+    fruit: { ledge: ledges[2], taken: false },
+    zeke: { x: 130, y: 356 - ZEKE_H, vx: 0, vy: 0, grounded: ledges[0], face: 1, anim: 0 }
+  };
+  stageClearPlatformGuard = false;
+}
+let stageClearPlatformGuard = false;
+
+function updatePlatform(dt) {
+  const z = platform.zeke, P = platform;
+  P.grace = Math.max(0, P.grace - dt);
+  for (const l of P.ledges) {
+    l.prevX = l.x;
+    if (!l.solid) { l.phase += dt * l.speed; l.x = l.x0 + Math.sin(l.phase) * l.range; }
+  }
+  if (z.grounded) {
+    z.x += z.grounded.x - z.grounded.prevX;
+    if (z.x < z.grounded.x - 8 || z.x > z.grounded.x + z.grounded.w + 8) z.grounded = null;
+    else z.y = z.grounded.y - ZEKE_H;
+  }
+  const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (move) z.face = move;
+  const target = move * 2.0;
+  z.vx += (target - z.vx) * (z.grounded ? .28 : .12);
+  if (!move) z.vx *= z.grounded ? .72 : .94;
+  z.x = clamp(z.x + z.vx * 60 * dt, 8, W - 8);
+  if (move) z.anim += dt * 14;
+  if (jumpQueued && z.grounded) {
+    jumpQueued = false; z.grounded = null; z.vy = -6.15;
+    tone(420, .06, 'square', .025, 240);
+  }
+  if (!z.grounded) {
+    const oldFeet = z.y + ZEKE_H;
+    z.vy += .3; z.y += z.vy;
+    if (z.vy > 0) {
+      const feet = z.y + ZEKE_H;
+      for (const l of P.ledges) {
+        if (oldFeet <= l.y + 1 && feet >= l.y && z.x + 7 > l.x && z.x - 7 < l.x + l.w) {
+          z.y = l.y - ZEKE_H; z.vy = 0; z.grounded = l;
+          if (P.lastLand !== l) {
+            P.lastLand = l;
+            const pts = l.tier === 5 ? 5000 : [80, 150, 300, 600, 1200][l.tier];
+            score += pts; floater(z.x, z.y - 8, '+' + pts, '#ffe47a');
+            tone(520 + l.tier * 60, .05, 'triangle', .025);
+          }
+          break;
+        }
+      }
+    }
+    if (z.y > H + 24) { loseLife(); return; }
+  }
+  if (P.lastLand === P.ledges[0] && z.grounded !== P.ledges[0]) P.lastLand = null;
+
+  // Coconuts from the monkey at the top.
+  P.spawnT -= dt;
+  if (P.spawnT <= 0) {
+    P.spawnT = Math.max(1.3, 2.4 - cycle * .15);
+    P.coconuts.push({ x: 206, y: 76, vx: rnd(-.7, .7), vy: .2, spin: rnd(0, 6), age: 0 });
+    tone(300, .04, 'square', .018);
+  }
+  for (const c of P.coconuts) {
+    const oldY = c.y; c.age = (c.age || 0) + dt;
+    c.vy += .13; c.x += c.vx * 60 * dt; c.y += c.vy * 60 * dt; c.spin += dt * 9;
+    for (const l of P.ledges) {
+      if (c.vy > 0 && oldY <= l.y && c.y >= l.y && c.x > l.x && c.x < l.x + l.w) {
+        c.y = l.y - 2; c.vy = -Math.abs(c.vy) * .52; c.vx = rnd(-1.1, 1.1);
+        spark(c.x, l.y, '#d8a55a', 3, 1.4, 1.4); break;
+      }
+    }
+    if (c.x < 5 || c.x > W - 5) c.vx *= -1;
+    if (c.y > H + 20 || c.age > 10) c.gone = true;
+    if (!c.gone && P.grace <= 0 && overlap(c.x - 4, c.y - 4, 8, 8, z.x - 7, z.y, 14, ZEKE_H)) { loseLife(); return; }
+  }
+  P.coconuts = P.coconuts.filter(c => !c.gone);
+
+  const f = P.fruit;
+  if (!f.taken) {
+    const fx = f.ledge.x + 38, fy = f.ledge.y - 15;
+    if (overlap(fx - 6, fy - 6, 12, 12, z.x - 7, z.y, 14, ZEKE_H)) {
+      f.taken = true; score += 1200; floater(fx, fy - 8, '+1200', '#ffe47a'); spark(fx, fy, '#ffe47a', 8, 2, 2); tone(740, .07, 'triangle', .03, 180);
+    }
+  }
+
+  const top = P.ledges[5];
+  if (!stageClearPlatformGuard && z.grounded === top && Math.abs(z.x - 154) < 23) {
+    stageClearPlatformGuard = true; stageClearBoss('platform');
+  }
+}
+
+function drawPlatform() {
+  // Sunset sky and jungle silhouettes.
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#241b52'); sky.addColorStop(.42, '#8f3158'); sky.addColorStop(.7, '#eb7047'); sky.addColorStop(1, '#ffc15f');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,245,190,.8)'; ctx.beginPath(); ctx.arc(66, 150, 20, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,245,190,.12)'; ctx.beginPath(); ctx.arc(66, 150, 36, 0, 7); ctx.fill();
+  ctx.fillStyle = '#41254d';
+  ctx.beginPath(); ctx.moveTo(0, 270); ctx.lineTo(55, 230); ctx.lineTo(96, 257); ctx.lineTo(145, 215); ctx.lineTo(205, 260); ctx.lineTo(265, 226); ctx.lineTo(320, 264); ctx.lineTo(320, 400); ctx.lineTo(0, 400); ctx.fill();
+  ctx.fillStyle = '#2b203b';
+  for (let i = 0; i < 13; i++) { const x = i * 28, h = 32 + (i * 17) % 44; ctx.fillRect(x + 12, 262 - h, 3, h); ctx.beginPath(); ctx.arc(x + 13, 260 - h, 13, 0, 7); ctx.fill(); }
+  for (const l of platform.ledges) drawLedge(l);
+  if (!platform.fruit.taken) drawFruitIcon(platform.fruit.ledge.x + 38, platform.fruit.ledge.y - 15, 'watermelon');
+  drawPalmAndZelda();
+  for (const c of platform.coconuts) drawCoconut(c);
+  const z = platform.zeke;
+  drawZeke(z.x, z.y + ZEKE_H, 0, z.face, z.anim, false, Math.abs(z.vx) > .2);
+  drawParticles();
+}
+
+function drawLedge(l) {
+  const x = Math.round(l.x), y = l.y;
+  ctx.fillStyle = 'rgba(15,9,28,.22)'; ctx.fillRect(x + 5, y + 8, l.w, 6);
+  ctx.fillStyle = '#6f442b'; ctx.fillRect(x, y, l.w, 9);
+  ctx.fillStyle = '#95603a'; ctx.fillRect(x, y, l.w, 3);
+  ctx.fillStyle = '#47a347'; ctx.fillRect(x, y - 4, l.w, 5);
+  ctx.fillStyle = '#71cc5c'; ctx.fillRect(x + 2, y - 4, l.w - 4, 2);
+  ctx.fillStyle = '#3c2a24'; for (let i = 8; i < l.w - 4; i += 13) ctx.fillRect(x + i, y + 3, 1, 6);
+  ctx.fillStyle = '#2d7d3b'; ctx.fillRect(x + 5, y - 8, 2, 5); ctx.fillRect(x + 14, y - 7, 2, 4);
+  ctx.fillStyle = '#79d766'; ctx.fillRect(x + l.w - 12, y - 7, 3, 4);
+}
+
+function drawPalmAndZelda() {
+  ctx.fillStyle = '#74472b'; ctx.fillRect(163, 34, 5, 54);
+  ctx.fillStyle = '#9b6236'; ctx.fillRect(164, 35, 2, 52);
+  ctx.fillStyle = '#1f7e45';
+  for (let i = 0; i < 6; i++) { ctx.save(); ctx.translate(165, 34); ctx.rotate(i * Math.PI / 3 + Math.sin(gameT) * .03); ctx.fillRect(0, -3, 24, 4); ctx.restore(); }
+  ctx.fillStyle = '#2e9e4f'; ctx.beginPath(); ctx.moveTo(165, 36); ctx.lineTo(148, 49); ctx.lineTo(161, 44); ctx.fill();
+  // Zelda
+  ctx.fillStyle = '#f6c6a0'; ctx.fillRect(149, 56, 10, 8);
+  ctx.fillStyle = '#f2d45b'; ctx.fillRect(147, 52, 14, 5); ctx.fillRect(146, 58, 3, 12);
+  ctx.fillStyle = '#e84d7b'; ctx.beginPath(); ctx.moveTo(151, 64); ctx.lineTo(145, 82); ctx.lineTo(165, 82); ctx.lineTo(159, 64); ctx.fill();
+  ctx.fillStyle = '#f6c6a0'; ctx.fillRect(145, 70, 3, 6); ctx.fillRect(161, 70, 3, 6);
+  ctx.fillStyle = '#161728'; ctx.fillRect(151, 59, 1, 1); ctx.fillRect(156, 59, 1, 1);
+  ctx.fillStyle = '#fff'; ctx.fillRect(152, 62, 5, 2);
+  // Monkey hanging from the palm, throwing coconuts.
+  ctx.fillStyle = '#8b5d3b'; ctx.beginPath(); ctx.arc(201, 59, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#b77a4c'; ctx.beginPath(); ctx.arc(201, 61, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8b5d3b'; ctx.fillRect(195, 54, 3, 7); ctx.fillRect(204, 54, 3, 7);
+  ctx.strokeStyle = '#8b5d3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(208, 44, 9, .3, 2.4); ctx.stroke();
+  ctx.fillStyle = '#161728'; ctx.fillRect(199, 57, 1, 1); ctx.fillRect(203, 57, 1, 1);
+  ctx.fillStyle = '#6a3e24'; ctx.fillRect(198, 72, 3, 3);
+  // rope and hearts
+  ctx.strokeStyle = '#f1d47a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(144, 78); ctx.lineTo(154, 82); ctx.stroke();
+  if (Math.sin(gameT * 2) > .4) { ctx.fillStyle = '#ffb9cf'; ctx.fillRect(140, 42, 3, 2); ctx.fillRect(143, 40, 2, 4); }
+}
+
+function drawCoconut(c) {
+  ctx.save(); ctx.translate(Math.round(c.x), Math.round(c.y));
+  ctx.fillStyle = '#7f4d2b'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#b77a48'; ctx.beginPath(); ctx.arc(-1, -1, 2, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3f2618'; ctx.fillRect(-2, -1, 1, 1); ctx.fillRect(1, 0, 1, 1); ctx.fillRect(0, 2, 1, 1);
+  ctx.restore();
+}
+
+/* ── Treadmill boss: the escalators ────────────────────────────────────── */
+function buildTreadmill() {
+  treadmill = {
+    floor: 0, x: 40, jumpZ: 0, jumpV: 0, grounded: true, face: 1, anim: 0,
+    floors: [{ y: 320, dir: 1 }, { y: 234, dir: -1 }, { y: 148, dir: 1 }],
+    obstacles: [], spawnT: 1.4, climb: 0, climbFrom: 0, climbTo: 0, onTop: false,
+    grace: 1.2, belt: 0, zelda: false
+  };
+}
+function tmFloor() { return treadmill.floors[Math.min(2, treadmill.floor)]; }
+function updateTreadmill(dt) {
+  const t = treadmill, f = tmFloor();
+  t.belt += dt * 70; t.grace = Math.max(0, t.grace - dt);
+  if (t.climb > 0) {
+    t.climb -= dt;
+    const k = clamp(1 - t.climb / .55, 0, 1);
+    t.x = t.climbFrom + (t.climbTo - t.climbFrom) * k;
+    if (t.climb <= 0) {
+      t.floor++;
+      t.obstacles = []; t.spawnT = 1.1;
+      if (t.floor >= 3) { t.onTop = true; t.x = 268; }
+      else { t.x = t.floors[t.floor].dir > 0 ? 38 : 282; }
+    }
+    return;
+  }
+  const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (move) { t.face = move; t.anim += dt * 15; }
+  const drift = t.onTop ? 0 : -f.dir * .3;
+  t.x = clamp(t.x + move * 1.9 * 60 * dt + drift * 60 * dt, 14, 306);
+  if (jumpQueued && t.grounded) { jumpQueued = false; t.grounded = false; t.jumpV = 5.5; jumpSet = new Set(); tone(430, .06, 'square', .025, 240); }
+  if (!t.grounded) {
+    t.jumpZ += t.jumpV; t.jumpV -= .4;
+    if (t.jumpZ <= 0) { t.jumpZ = 0; t.grounded = true; landTreadmillJump(); }
+  }
+  if (!t.onTop) {
+    const endX = f.dir > 0 ? 294 : 26;
+    if (Math.abs(t.x - endX) < 15 && upQueued) {
+      upQueued = false;
+      t.obstacles = [];
+      if (t.floor < 2) {
+        t.climb = .55; t.climbFrom = t.x;
+        t.climbTo = t.floors[t.floor + 1].dir > 0 ? 38 : 282;
+        score += 500; floater(t.x, f.y - 30, '+500', '#ffe47a'); tone(620, .08, 'triangle', .03, 180);
+      } else {
+        t.climb = .55; t.climbFrom = t.x; t.climbTo = 268;
+        score += 500; tone(620, .08, 'triangle', .03, 180);
+      }
+      return;
+    }
+  }
+  upQueued = false;
+  if (!t.onTop) {
+    t.spawnT -= dt;
+    if (t.spawnT <= 0) {
+      t.spawnT = Math.max(.8, 1.75 - t.floor * .22 - cycle * .08);
+      const animal = Math.random() < .78;
+      const kind = pick(t.floor === 0 ? ['elephant', 'snake'] : t.floor === 1 ? ['snake', 'camel', 'rhino'] : ['moose', 'lion']);
+      t.obstacles.push({ type: animal ? 'animal' : 'cage', kind, x: f.dir > 0 ? W + 20 : -20, dir: f.dir, speed: animal ? rnd(.8, 1.35) + t.floor * .1 : rnd(.55, .8), w: animal ? 20 : 26, passed: false, jumped: false });
+    }
+  }
+  for (const o of t.obstacles) {
+    o.x -= o.dir * o.speed * 60 * dt;
+    if (o.dir > 0 && o.x < -30) o.gone = true;
+    if (o.dir < 0 && o.x > W + 30) o.gone = true;
+    const near = Math.abs(o.x - t.x) < (o.w / 2 + 8) && !o.passed;
+    if (near) {
+      if (t.jumpZ >= 9) {
+        o.passed = true;
+        if (o.type === 'animal') { jumpSet.add(o); spark(o.x, f.y - 10, '#ffe47a', 4, 1.5, 1.6); }
+        else { score += 500; floater(o.x, f.y - 15, '+500', '#ffe47a'); tone(600, .05, 'triangle', .025); }
+      } else if (t.grace <= 0) { loseLife(); return; }
+    }
+  }
+  t.obstacles = t.obstacles.filter(o => !o.gone);
+  if (t.grounded) t.jumpZ = 0;
+  if (t.onTop && Math.abs(t.x - 268) < 22) {
+    if (!t.zelda) { t.zelda = true; stageClearBoss('treadmill'); }
+  }
+}
+function landTreadmillJump() {
+  const n = jumpSet.size;
+  if (n > 0) {
+    const base = Math.min(1000000, n < JUMP_SCORES.length ? JUMP_SCORES[n] : JUMP_SCORES[11] * Math.pow(2, n - 11));
+    const pts = Math.round(base * combo);
+    score += pts; combo = Math.min(5, combo + .5);
+    floater(W / 2, 280, '+' + pts.toLocaleString('en-US'), '#ffe47a');
+    tone(720, .06, 'square', .03, 160);
+  } else combo = 1;
+  jumpSet = new Set();
+}
+
+function drawTreadmill() {
+  const t = treadmill;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#101a36'); g.addColorStop(.5, '#273d72'); g.addColorStop(1, '#0c1429');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // Crowd and bunting.
+  ctx.fillStyle = '#f2cf6a'; ctx.fillRect(0, 74, W, 2);
+  for (let i = 0; i < 18; i++) { ctx.fillStyle = i % 2 ? '#e95b52' : '#57a8e8'; ctx.fillRect(i * 19, 66, 12, 8); }
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 22; i++) {
+    const x = (i * 16 + row * 8) % 320, y = 328 + row * 16;
+    ctx.fillStyle = ['#e9b35b', '#c977b5', '#72c6a3', '#e95b52'][(i + row) % 4];
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill();
+    ctx.fillRect(x - 4, y + 3, 8, 5);
+  }
+  for (const f of t.floors) drawTreadmillFloor(f);
+  drawEscalator(t.floors[0], true); drawEscalator(t.floors[1], false); drawEscalator(t.floors[2], true);
+  // Top platform and Zelda.
+  ctx.fillStyle = '#6f442b'; ctx.fillRect(190, 70, 118, 10);
+  ctx.fillStyle = '#47a347'; ctx.fillRect(190, 66, 118, 5);
+  drawTopZelda();
+  for (const o of t.obstacles) {
+    if (o.type === 'animal') drawAnimal(o.kind, o.x, tmFloor().y - 9, gameT * 7, -o.dir);
+    else drawCage(o.x, tmFloor().y);
+  }
+  let baseY = t.onTop ? 66 : tmFloor().y + 4;
+  if (t.climb > 0 && !t.onTop) {
+    const k = clamp(1 - t.climb / .55, 0, 1);
+    const from = t.floor < 2 ? t.floors[t.floor].y : t.floors[2].y;
+    const to = t.floor < 2 ? t.floors[t.floor + 1].y : 66;
+    baseY = from + (to - from) * k;
+  }
+  drawZeke(t.x, baseY - t.jumpZ, 0, t.face, t.anim, false, Math.abs(t.x - (t.climbTo || t.x)) > 1);
+  if (t.climb > 0) { ctx.fillStyle = '#ffe47a'; ctx.font = '700 7px monospace'; ctx.textAlign = 'center'; ctx.fillText('UP!', t.x, baseY - 35); }
+  drawParticles();
+}
+
+function drawTreadmillFloor(f) {
+  ctx.fillStyle = '#2c2f4a'; ctx.fillRect(10, f.y, 300, 14);
+  ctx.fillStyle = '#4b5075'; ctx.fillRect(10, f.y, 300, 4);
+  for (let i = 0; i < 16; i++) { const x = (i * 22 + treadmill.belt) % 300; ctx.fillStyle = i % 2 ? '#747aa2' : '#606688'; ctx.fillRect(10 + x, f.y + 5, 10, 3); }
+  ctx.fillStyle = '#f1c65a'; ctx.fillRect(10, f.y + 12, 300, 2);
+  ctx.fillStyle = '#101a36'; ctx.fillRect(10, f.y + 14, 300, 2);
+  // Direction chevrons.
+  ctx.fillStyle = '#ffe47a';
+  for (let i = 0; i < 3; i++) {
+    const x = f.dir > 0 ? 42 + i * 14 : 264 - i * 14;
+    ctx.beginPath(); ctx.moveTo(x + (f.dir > 0 ? 0 : 6), f.y - 8); ctx.lineTo(x + (f.dir > 0 ? -5 : 11), f.y - 4); ctx.lineTo(x + (f.dir > 0 ? 0 : 6), f.y); ctx.fill();
+  }
+}
+function drawEscalator(f, right) {
+  const x = right ? 292 : 28;
+  ctx.strokeStyle = '#7e86ac'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, f.y); ctx.lineTo(x, f.y - 78); ctx.stroke();
+  ctx.strokeStyle = '#f1c65a'; ctx.lineWidth = 1;
+  for (let i = 0; i < 8; i++) ctx.strokeRect(x - 5, f.y - 8 - i * 9, 10, 3);
+  ctx.fillStyle = '#ffe47a'; ctx.font = '700 6px monospace'; ctx.textAlign = 'center'; ctx.fillText('UP', x, f.y - 84);
+}
+function drawTopZelda() {
+  ctx.fillStyle = '#74472b'; ctx.fillRect(212, 36, 4, 32);
+  ctx.fillStyle = '#1f7e45'; for (let i = 0; i < 5; i++) { ctx.save(); ctx.translate(214, 36); ctx.rotate(i * 1.256); ctx.fillRect(0, -2, 18, 3); ctx.restore(); }
+  ctx.fillStyle = '#f6c6a0'; ctx.fillRect(257, 44, 9, 8);
+  ctx.fillStyle = '#f2d45b'; ctx.fillRect(255, 40, 13, 5);
+  ctx.fillStyle = '#e84d7b'; ctx.beginPath(); ctx.moveTo(259, 52); ctx.lineTo(253, 66); ctx.lineTo(273, 66); ctx.lineTo(267, 52); ctx.fill();
+  ctx.fillStyle = '#161728'; ctx.fillRect(259, 47, 1, 1); ctx.fillRect(264, 47, 1, 1);
+  ctx.fillStyle = '#fff'; ctx.fillRect(260, 50, 5, 2);
+  ctx.fillStyle = '#8b5d3b'; ctx.beginPath(); ctx.arc(238, 48, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#161728'; ctx.fillRect(236, 46, 1, 1); ctx.fillRect(240, 46, 1, 1);
+}
+function drawFruitIcon(x, y, kind) {
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+  if (kind === 'strawberry') {
+    ctx.fillStyle = '#e73b42'; ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(-5, -2); ctx.lineTo(5, -2); ctx.fill();
+    ctx.fillStyle = '#54b848'; ctx.fillRect(-4, -5, 8, 3);
+  } else {
+    ctx.fillStyle = '#2e8c3c'; ctx.beginPath(); ctx.arc(0, 0, 6, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ef5b54'; ctx.beginPath(); ctx.arc(0, 1, 4, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#30251e'; ctx.fillRect(-2, -1, 1, 1); ctx.fillRect(1, -2, 1, 1);
+  }
+  ctx.restore();
+}
+
+function drawCage(x, floorY) {
+  const left = Math.round(x - 13);
+  ctx.fillStyle = '#3b2a23'; ctx.fillRect(left, floorY - 26, 26, 26);
+  ctx.fillStyle = '#c58a3e'; ctx.fillRect(left + 2, floorY - 24, 22, 22);
+  ctx.fillStyle = '#6d4326'; for (let i = 0; i < 3; i++) ctx.fillRect(left + 6 + i * 7, floorY - 24, 2, 22);
+  ctx.fillStyle = '#ffd36b'; ctx.fillRect(left, floorY - 28, 26, 3);
+  ctx.fillStyle = '#161728'; ctx.fillRect(left + 2, floorY - 4, 22, 2);
+}
+/* ── HUD, banners and overlays ─────────────────────────────────────────── */
+function label(text, x, y, size, color, align = 'left', weight = 700) {
+  ctx.font = weight + ' ' + size + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = color; ctx.fillText(text, Math.round(x), Math.round(y));
+}
+function drawLifeHead(x, y) {
+  ctx.fillStyle = '#c99646'; ctx.fillRect(x - 4, y - 8, 8, 2); ctx.fillRect(x - 2, y - 10, 4, 3);
+  ctx.fillStyle = '#ffc79c'; ctx.fillRect(x - 3, y - 6, 6, 5);
+  ctx.fillStyle = '#161728'; ctx.fillRect(x, y - 5, 1, 1);
+}
+function drawHUD() {
+  ctx.fillStyle = 'rgba(9,15,33,.72)'; ctx.fillRect(0, 0, W, STAGE_Y);
+  label('SCORE', 7, 9, 6, '#d4b96f');
+  label(String(Math.max(0, Math.round(score))).padStart(6, '0'), 7, 22, 12, '#fff3c4');
+  label('LIVES', 103, 9, 6, '#d4b96f');
+  for (let i = 0; i < Math.min(5, Math.max(0, lives)); i++) drawLifeHead(105 + i * 11, 22);
+  label(stageLabel(), W / 2, 34, 7, '#d4b96f', 'center');
+  if (combo > 1.01) label('COMBO x' + combo.toFixed(1), 7, 36, 7, '#ffe47a');
+  if (mode === 'zoo' && zoo) drawFuse();
+  if (mode === 'zoo' && zoo && zoo.net > 0) {
+    const w = 108, x = 24, y = 55;
+    ctx.fillStyle = '#12203b'; ctx.fillRect(x, y, w, 5);
+    ctx.fillStyle = '#59d8ff'; ctx.fillRect(x, y, w * canopy(zoo.net / zoo.netMax), 5);
+    ctx.strokeStyle = '#071024'; ctx.lineWidth = 1; ctx.strokeRect(x - .5, y - .5, w + 1, 6);
+    label('NET ' + zoo.net.toFixed(1) + 's', x + w + 5, y + 6, 6, '#bff2ff');
+  }
+  if (mode === 'platform') label('CLIMB TO ZELDA', W / 2, 47, 7, '#ffe47a', 'center');
+  if (mode === 'treadmill') label('FLOOR ' + Math.min(3, treadmill.floor + 1) + ' / 3', W / 2, 47, 7, '#ffe47a', 'center');
+}
+function canopy(v) { return clamp(v, 0, 1); }
+function drawFuse() {
+  const x0 = 25, x1 = 286, y = 44, p = 1 - zoo.timer / zoo.timerMax;
+  ctx.strokeStyle = '#6f4a29'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+  const fx = x0 + (x1 - x0) * p;
+  ctx.strokeStyle = '#f6d99a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx, y); ctx.lineTo(x1, y); ctx.stroke();
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? '#d9a94b' : '#f1c96f'; ctx.fillRect(x0 + i * 26, y - 2, 5, 4); }
+  zoo.fuse.forEach((at, i) => {
+    const x = x0 + (x1 - x0) * at;
+    ctx.fillStyle = zoo.spawned[i] ? '#5f4b35' : '#ffe47a';
+    ctx.fillRect(x - 2, y - 6, 4, 4);
+  });
+  ctx.fillStyle = '#ff8a32'; ctx.beginPath(); ctx.moveTo(fx + 5, y - 5); ctx.lineTo(fx - 1, y); ctx.lineTo(fx + 5, y + 5); ctx.fill();
+  ctx.fillStyle = '#fff0a2'; ctx.fillRect(fx + 1, y - 2, 2, 4);
+  if (!reduced && Math.random() < .4) spark(fx + 2, y, '#ffb347', 1, 1.4, 1.8);
+  label('END', x1 + 2, y + 2, 6, '#ffcf5c');
+}
+
+function drawOverlays() {
+  if (state === 'title') return;
+  if (state === 'intro') {
+    ctx.fillStyle = 'rgba(7,12,27,.7)'; ctx.fillRect(20, 132, 280, 106);
+    ctx.strokeStyle = '#ffcf5c'; ctx.lineWidth = 2; ctx.strokeRect(20.5, 132.5, 279, 105);
+    label(mode === 'zoo' ? 'CAGE ' + (stage.round + cycle * 6) : 'BOSS STAGE', W / 2, 154, 7, '#ffcf5c', 'center');
+    label(stage.name, W / 2, 176, 14, '#fff3c4', 'center');
+    label(mode === 'platform' ? 'CLIMB HIGH. AVOID THE COCONUTS.' : mode === 'treadmill' ? 'JUMP THE ANIMALS. REACH ZELDA.' : 'REPAIR THE WALL. JUMP THE ESCAPEES.', W / 2, 195, 5, '#d4b96f', 'center');
+    const w = 230, p = clamp(introT / 1.35, 0, 1);
+    ctx.fillStyle = '#10203b'; ctx.fillRect(45, 211, w, 5); ctx.fillStyle = '#ffcf5c'; ctx.fillRect(45, 211, w * p, 5);
+    label('GET READY', W / 2, 231, 6, '#fff3c4', 'center');
+  } else if (state === 'paused') {
+    ctx.fillStyle = 'rgba(5,10,23,.8)'; ctx.fillRect(0, 0, W, H);
+    label('PAUSED', W / 2, 178, 20, '#fff3c4', 'center');
+    label('P / RESUME', W / 2, 202, 7, '#ffcf5c', 'center');
+    label('M / SOUND', W / 2, 216, 7, '#d4b96f', 'center');
+  } else if (state === 'dying') {
+    label('OUCH!', W / 2, 220, 18, '#ff7a63', 'center');
+    label(lives > 0 ? 'BACK TO THE CAGE' : 'LAST LIFE', W / 2, 242, 6, '#fff3c4', 'center');
+  } else if (state === 'clear') drawClear();
+  else if (state === 'over') drawGameOver();
+}
+
+function drawClear() {
+  if (!summary) return;
+  ctx.fillStyle = 'rgba(5,10,23,.78)'; ctx.fillRect(0, 0, W, H);
+  const x = 20, y = 58, w = 280, h = 296;
+  ctx.fillStyle = '#101a36'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#ffcf5c'; ctx.lineWidth = 2; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+  if (!reduced) for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = ['#ffcf5c', '#e95b52', '#59d8ff', '#57c94b'][i % 4];
+    const cx = x + 12 + ((i * 47 + gameT * 18) % (w - 24)), cy = y + 8 + (i * 29) % 48;
+    ctx.fillRect(cx, cy, 3, 2);
+  }
+  label(summary.title, W / 2, y + 27, 15, '#ffe47a', 'center');
+  let bonusY = y + 220;
+  if (summary.kind === 'zoo') {
+    ctx.fillStyle = '#1f5b3b'; ctx.fillRect(42, y + 40, w - 44, 58);
+    ctx.strokeStyle = '#f1c65a'; ctx.lineWidth = 2; ctx.strokeRect(42, y + 40, w - 44, 58);
+    label('ANIMALS CAGED  ' + summary.caged.length + ' / ' + summary.totalAnimals, W / 2, y + 54, 6, '#d9f7b0', 'center');
+    const shown = summary.caged.slice(0, 8);
+    shown.forEach((a, i) => drawAnimal(a.kind, 60 + i * 25 + (summary.caged.length < 4 ? 60 : 0), y + 78, gameT * 6 + i, 1));
+    if (summary.caged.length > 8) label('+' + (summary.caged.length - 8), 286, y + 82, 7, '#ffe47a', 'center');
+    let rowY = y + 112;
+    if (!summary.rows.length) label('NO ANIMALS LEFT IN THE CAGE', W / 2, rowY, 6, '#ff9c86', 'center');
+    for (const row of summary.rows.slice(0, 6)) {
+      label(row.name.toUpperCase() + '  x' + row.count, 44, rowY, 6, '#fff3c4');
+      label('+' + row.subtotal.toLocaleString('en-US'), 276, rowY, 6, '#ffe47a', 'right');
+      rowY += 13;
+    }
+    const infoY = Math.max(rowY + 4, y + 164);
+    label('WALL STANDING', 44, infoY, 6, '#d4b96f');
+    label(summary.wallPct + '%', 276, infoY, 6, '#ffcf5c', 'right');
+    ctx.fillStyle = '#12203b'; ctx.fillRect(44, infoY + 4, 232, 4);
+    ctx.fillStyle = '#57c94b'; ctx.fillRect(44, infoY + 4, 232 * canopy(summary.wallPct / 100), 4);
+    bonusY = Math.max(infoY + 27, y + 218);
+  } else {
+    label(summary.kind === 'platform' ? 'ZELDA IS FREE!' : 'EXTRA LIFE EARNED!', W / 2, y + 92, 10, '#d9f7b0', 'center');
+    label(summary.kind === 'platform' ? 'The monkey drops the key and runs.' : 'Three floors. One brave zookeeper.', W / 2, y + 110, 6, '#d4b96f', 'center');
+    drawClearArt(summary.kind, y + 140);
+    let rowY = y + 184;
+    for (const row of summary.rows) {
+      label(row.name.toUpperCase(), 44, rowY, 6, '#fff3c4');
+      label(row.note || '+' + row.subtotal.toLocaleString('en-US'), 276, rowY, 6, '#ffe47a', 'right');
+      rowY += 15;
+    }
+  }
+  label('BONUS  +' + summary.total.toLocaleString('en-US'), W / 2, bonusY, 9, '#ffe47a', 'center');
+  label('SCORE  ' + Math.round(score).toLocaleString('en-US'), W / 2, bonusY + 18, 7, '#fff3c4', 'center');
+  label('NEXT: ' + summary.next, W / 2, bonusY + 37, 6, '#ffcf5c', 'center');
+  const continueY = Math.min(y + 286, bonusY + 56);
+  if (clearT > .55) {
+    if (Math.sin(gameT * 5) > -.2) label('TAP / SPACE TO CONTINUE', W / 2, continueY, 6, '#fff3c4', 'center');
+  } else label('...', W / 2, continueY, 7, '#d4b96f', 'center');
+}
+
+function drawClearArt(kind, y) {
+  if (kind === 'platform') {
+    ctx.fillStyle = '#6f442b'; ctx.fillRect(96, y + 30, 120, 6);
+    ctx.fillStyle = '#47a347'; ctx.fillRect(96, y + 26, 120, 5);
+    ctx.fillStyle = '#74472b'; ctx.fillRect(151, y - 18, 4, 48);
+    ctx.fillStyle = '#1f7e45'; for (let i = 0; i < 5; i++) { ctx.save(); ctx.translate(153, y - 18); ctx.rotate(i * 1.256); ctx.fillRect(0, -2, 20, 3); ctx.restore(); }
+    drawZeke(118, y + 30, 0, 1, gameT * 4, false, false);
+    ctx.fillStyle = '#f6c6a0'; ctx.fillRect(180, y + 8, 9, 7);
+    ctx.fillStyle = '#f2d45b'; ctx.fillRect(178, y + 4, 13, 5);
+    ctx.fillStyle = '#e84d7b'; ctx.beginPath(); ctx.moveTo(182, y + 15); ctx.lineTo(176, y + 30); ctx.lineTo(196, y + 30); ctx.lineTo(190, y + 15); ctx.fill();
+    ctx.fillStyle = '#161728'; ctx.fillRect(182, y + 10, 1, 1); ctx.fillRect(186, y + 10, 1, 1);
+    if (Math.sin(gameT * 2) > 0) { ctx.fillStyle = '#ffb9cf'; ctx.fillRect(163, y + 2, 3, 2); ctx.fillRect(166, y, 2, 4); }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = '#4b5075'; ctx.fillRect(86, y + i * 13, 150, 4);
+      ctx.fillStyle = '#ffe47a'; ctx.fillRect(86, y + i * 13 + 4, 150, 1);
+    }
+    drawZeke(100, y + 38, 0, 1, gameT * 4, false, false);
+    drawAnimal('elephant', 174, y + 24, gameT * 5, 1);
+    drawAnimal('lion', 204, y + 30, gameT * 4 + 2, -1);
+    ctx.fillStyle = '#ffe47a'; ctx.fillRect(232, y + 6, 4, 4);
+  }
+}
+
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(5,10,23,.86)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(6,12,26,.9)'; ctx.fillRect(36, 100, 248, 226);
+  ctx.strokeStyle = '#f2c14b'; ctx.lineWidth = 2; ctx.strokeRect(37, 101, 246, 224);
+  label('GAME OVER', W / 2, 150, 20, '#ff9c86', 'center');
+  label('THE ANIMALS WIN THIS ONE', W / 2, 174, 6, '#d4b96f', 'center');
+  label('SCORE', W / 2, 212, 6, '#d4b96f', 'center');
+  label(Math.round(score).toLocaleString('en-US'), W / 2, 234, 18, '#fff3c4', 'center');
+  label('STAGE ' + (stageIndex + 1) + '  ·  ZOO ' + (cycle + 1), W / 2, 254, 6, '#d4b96f', 'center');
+  label('BEST  ' + Math.max(best, 0).toLocaleString('en-US'), W / 2, 272, 7, '#ffe47a', 'center');
+  label('PRESS SPACE / TAP TO PLAY AGAIN', W / 2, 316, 6, Math.sin(gameT * 5) > -.2 ? '#fff3c4' : '#ffcf5c', 'center');
+}
+
+function drawTitle() {
+  drawZooSky();
+  ctx.fillStyle = 'rgba(7,12,27,.28)'; ctx.fillRect(0, 0, W, H);
+  // marquee bulbs
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = i % 2 ? '#ffe47a' : '#e95b52';
+    ctx.fillRect(8 + i * 19, 30 + Math.sin(gameT * 3 + i) * 1.5, 4, 4);
+  }
+  drawArcadeTitle('ZOO', 100, 40, ['#ffcf5c', '#ff8a32', '#f2e05b']);
+  drawArcadeTitle('KEEPER', 140, 30, ['#59d8ff', '#57c94b', '#ffe47a', '#e95b52', '#c977b5', '#ffcf5c']);
+  label("A FAN TRIBUTE TO TAITO'S 1982 ARCADE GAME", W / 2, 164, 5, '#d4b96f', 'center');
+  // toy cage
+  const bx = 64, by = 192, bw = 192, bh = 108;
+  ctx.fillStyle = '#3c2a24'; ctx.fillRect(bx - 6, by - 6, bw + 12, bh + 12);
+  ctx.fillStyle = '#4f9b46'; ctx.fillRect(bx, by, bw, bh);
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = i % 2 ? '#f4b33d' : '#ec9e30';
+    ctx.fillRect(bx + i * 11, by - 5, 11, 5); ctx.fillRect(bx + i * 11, by + bh, 11, 5);
+    ctx.fillRect(bx - 5, by + i * 6, 5, 6); ctx.fillRect(bx + bw, by + i * 6, 5, 6);
+  }
+  drawAnimal('elephant', bx + 40, by + 55, gameT * 4, 1);
+  drawAnimal('snake', bx + 84, by + 62, gameT * 5 + 2, -1);
+  drawAnimal('camel', bx + 128, by + 52, gameT * 4 + 1, 1);
+  drawAnimal('lion', bx + 164, by + 64, gameT * 5 + 3, -1);
+  drawFruitIcon(bx + 108, by + 30, 'watermelon');
+  // mortar, a cracked brick and a real gap so the toy wall reads as bricks
+  ctx.fillStyle = '#75462d';
+  for (let i = 0; i < 18; i++) { ctx.fillRect(bx + i * 11, by - 5, 1, 5); ctx.fillRect(bx + i * 11, by + bh, 1, 5); }
+  for (let i = 0; i < 18; i++) { ctx.fillRect(bx - 5, by + i * 6, 5, 1); ctx.fillRect(bx + bw, by + i * 6, 5, 1); }
+  ctx.fillStyle = '#2b1b16'; ctx.fillRect(bx + bw, by + 48, 5, 12);
+  ctx.fillStyle = '#8b4e2c'; ctx.fillRect(bx + 66, by - 5, 1, 5); ctx.fillRect(bx + 67, by - 3, 3, 1);
+  drawZeke(bx - 8, by - 2, Math.max(0, Math.sin(gameT * 2.2)) * 4, 1, gameT * 4, false, true);
+  label('ZELDA IS WAITING', W / 2, by + bh + 22, 7, '#ffb9cf', 'center');
+  label('PRESS SPACE / TAP TO PLAY', W / 2, 340, 7, Math.sin(gameT * 5) > -.25 ? '#fff3c4' : '#ffcf5c', 'center');
+  label('ARROWS / WASD RUN  ·  SPACE JUMP', W / 2, 356, 6, '#d4b96f', 'center');
+  label('P PAUSE  ·  M MUTE', W / 2, 367, 6, '#d4b96f', 'center');
+  label(best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO BEST YET', W / 2, 385, 7, '#ffe47a', 'center');
+}
+function drawArcadeTitle(text, y, size, colors) {
+  ctx.font = '900 ' + size + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const widths = [...text].map(ch => ctx.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0);
+  let x = W / 2 - total / 2;
+  [...text].forEach((ch, i) => {
+    ctx.fillStyle = '#081020'; ctx.fillText(ch, x + 2, y + 3);
+    ctx.fillStyle = '#081020'; ctx.fillText(ch, x + 1, y + 1);
+    ctx.fillStyle = colors[i % colors.length]; ctx.fillText(ch, x, y);
+    x += widths[i];
+  });
+  ctx.textBaseline = 'alphabetic';
+}
+
+/* ── Update and draw ───────────────────────────────────────────────────── */
+function updateParts(dt) {
+  for (const p of parts) { p.life -= dt; p.x += p.vx; p.y += p.vy; p.vy += p.grav; }
+  parts = parts.filter(p => p.life > 0);
+  for (const f of floaters) { f.life -= dt; f.y -= .35; }
+  floaters = floaters.filter(f => f.life > 0);
+  if (shake > 0) shake = Math.max(0, shake - dt * 30);
+}
+function update(dt) {
+  gameT += dt;
+  updateParts(dt);
+  if (state === 'title' || state === 'over' || state === 'paused') return;
+  if (state === 'intro') { introT += dt; if (introT >= 1.35) beginPlay(); return; }
+  if (state === 'dying') { dieT += dt; if (dieT >= 1.05) { if (lives > 0) startStage(stageIndex); } return; }
+  if (state === 'clear') { clearT += dt; clearAuto += dt; if (clearAuto > 8.5) nextStage(); return; }
+  if (state !== 'play') return;
+  if (mode === 'zoo') updateZoo(dt);
+  else if (mode === 'platform') updatePlatform(dt);
+  else updateTreadmill(dt);
+}
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const sx = shake > .3 ? Math.round(rnd(-shake, shake) * .55) : 0;
+  const sy = shake > .3 ? Math.round(rnd(-shake, shake) * .55) : 0;
+  ctx.save(); ctx.translate(sx, sy);
+  if (state === 'title') drawTitle();
+  else if (mode === 'zoo') drawZoo();
+  else if (mode === 'platform') drawPlatform();
+  else drawTreadmill();
+  ctx.restore();
+  if (state !== 'title') {
+    if (state === 'play' && mode === 'zoo' && zoo && zoo.net > 0) {
+      ctx.fillStyle = 'rgba(72,180,255,.10)'; ctx.fillRect(0, STAGE_Y, W, H - STAGE_Y);
+    }
+    drawHUD();
+    if (state === 'dying') { ctx.fillStyle = 'rgba(160,20,20,.12)'; ctx.fillRect(0, 0, W, H); }
+    drawOverlays();
+  } else drawOverlays();
+}
+
+/* Add pointer release outside the press handler so a tap never sticks. */
+cv.addEventListener('pointerup', () => { input.jump = false; });
+cv.addEventListener('pointercancel', () => { input.jump = false; });
+
+// The hub reads this. `finished` only flips when the run really ends, so a
+// three-life arcade run posts once, at game over.
+window.__boredSnapshot = () => ({
+  slug: 'zoo-keeper', score: Math.max(0, Math.round(score)), stage: stageIndex + 1,
+  cycle: cycle + 1, lives: Math.max(0, lives), finished: !!finished
+});
+
+updateMuteButton();
+let lastFrame = 0, accumulator = 0;
+function frame(now) {
+  if (!lastFrame) lastFrame = now;
+  const elapsed = Math.min(100, now - lastFrame);
+  lastFrame = now; accumulator += elapsed;
+  while (accumulator >= 1000 / 60) { update(1 / 60); accumulator -= 1000 / 60; }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

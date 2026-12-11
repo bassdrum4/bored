@@ -1158,3 +1158,130 @@ test('Weather is fixed on campaign courses and round-trips through community cod
   T.stepRace(1/120, {gas:true});
   assert.ok(T.car().grip < T.CAR.gripRoad * 0.6);
 });
+
+test('Trackbound weather changes the drive, not just the view', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const meta = (id, weather) => ({ id, name: id, weather, author: 30000 });
+  const onRoad = (track, point) => [point[0], point[1] + 0.62, point[2]];
+  // Overcast: mist banks sit over the corner approaches, and nowhere else.
+  const mist = T.buildTrack(['start', 'sprint', 'straight', 'straight', 'curveR', 'straight', 'finish'], meta('mist', 'overcast'));
+  assert.ok(mist.weatherMarks.mist.length >= 1, 'an overcast course lays mist banks');
+  const bank = mist.weatherMarks.mist[0];
+  const inBank = mist.line.find(frame => frame.distance > bank.from + 2 && frame.distance < bank.to - 2);
+  assert.equal(T.weatherDrive(mist, inBank.p, 0).mist, 1, 'the car is in the bank');
+  assert.equal(T.weatherDrive(mist, mist.line[0].p, 0).mist, 0, 'the start is clear');
+  const lead = mist.line.find(frame => frame.distance > bank.from - 30 && frame.distance < bank.from - 6);
+  assert.ok(T.weatherDrive(mist, lead.p, 0).haze > 0.1,
+    'the road ahead fades into the bank before the car reaches it');
+  // Rain: standing water sits on the inside of the bend and the dry line is
+  // outside it. On the wet line the wheels let go and the car wades.
+  const rain = T.buildTrack(['start', 'sprint', 'bowlR', 'straight', 'finish'], meta('rain', 'rain'));
+  const pool = rain.weatherMarks.puddles.find(entry => entry.side > 0);
+  const wetFrame = rain.line.find(frame => frame.turn && frame.distance > pool.from + 3 && frame.distance < pool.to - 3);
+  const wet = T.weatherDrive(rain, [wetFrame.p[0] + wetFrame.x[0] * 2.5, wetFrame.p[1] + 0.62, wetFrame.p[2] + wetFrame.x[2] * 2.5], 0);
+  const drySide = T.weatherDrive(rain, [wetFrame.p[0] - wetFrame.x[0] * (wetFrame.hw - 0.4), wetFrame.p[1] + 0.62, wetFrame.p[2] - wetFrame.x[2] * (wetFrame.hw - 0.4)], 0);
+  assert.ok(wet.grip < 0.6 && wet.slow < 1, 'a puddle lets the wheels go (grip ' + wet.grip.toFixed(2) + ')');
+  assert.equal(wet.cue, 'standing water');
+  assert.ok(drySide.grip > 0.9 && drySide.slow === 1, 'the outside of the same bend stays dry');
+  T.useTrack(rain);
+  const car = T.car();
+  car.p = onRoad(rain, [wetFrame.p[0] + wetFrame.x[0] * 2.5, wetFrame.p[1], wetFrame.p[2] + wetFrame.x[2] * 2.5]);
+  T.race.state = 'running';
+  T.stepRace(1 / 120, { gas: true });
+  assert.ok(car.grip < T.CAR.gripRoad * 0.4, 'the race applies the wet grip (' + car.grip.toFixed(2) + ')');
+  // Snow: the packed line carries more grip than the loose snow, the kerb less.
+  const snow = T.buildTrack(['start', 'sprint', 'curveL', 'straight', 'finish'], meta('snow', 'snow'));
+  // A frame in the middle of the bend, not at its seam with the straight.
+  const turn = snow.line.find((frame, i) => frame.turn && snow.line[i - 1] && snow.line[i - 1].turn);
+  const packed = T.weatherDrive(snow, [turn.p[0] + turn.x[0] * turn.pack * 1.5, turn.p[1] + 0.62, turn.p[2] + turn.x[2] * turn.pack * 1.5], 0);
+  const snowBank = T.weatherDrive(snow, [turn.p[0] + turn.x[0] * (turn.hw - 0.4), turn.p[1] + 0.62, turn.p[2] + turn.x[2] * (turn.hw - 0.4)], 0);
+  assert.ok(packed.grip > 1 && packed.cue === 'packed snow', 'the packed line holds the car');
+  assert.ok(snowBank.grip < 1 && snowBank.slow < 1 && snowBank.cue === 'snow bank', 'the snow bank drags');
+  assert.ok(packed.grip > snowBank.grip * 3, 'the packed line is decisively the fast one');
+  // Storm: a gust only on open road, and the flash lights the road.
+  const storm = T.buildTrack(['start', 'sprint', 'straight', 'bowlL', 'straight', 'tunnel', 'straight', 'finish'], meta('storm', 'storm'));
+  const open = storm.line.find(frame => !frame.covered && frame.turn);
+  const shelter = storm.line.find(frame => frame.covered);
+  assert.ok(storm.line.some(frame => frame.covered), 'the storm course has a sheltered tunnel');
+  assert.notEqual(T.weatherDrive(storm, open.p, 4.3).wind, 0, 'a gust pushes on the open bowl');
+  assert.equal(T.weatherDrive(storm, shelter.p, 4.3).wind, 0, 'the tunnel is shelter');
+  assert.ok(storm.weatherMarks.puddles.length > 0, 'the storm lays water in its bowls');
+  const soaked = storm.weatherMarks.puddles.find(pool => pool.side);
+  const soakedFrame = storm.line.find(frame => frame.distance > soaked.from + 3 && frame.distance < soaked.to - 3);
+  const deep = soaked.side * 2.5;
+  const both = T.weatherDrive(storm, [soakedFrame.p[0] + soakedFrame.x[0] * deep, soakedFrame.p[1] + 0.62, soakedFrame.p[2] + soakedFrame.x[2] * deep], 4.3);
+  assert.ok(both.wind !== 0 && both.grip < 0.7, 'a gust over standing water pushes a sliding car');
+  assert.ok(T.weatherDrive(storm, open.p, 8.4).flash > 0, 'lightning lights the road for a moment');
+  assert.equal(T.weatherDrive(storm, open.p, 2).flash, 0, 'and the road is not strobing');
+  // Fog: reflectors and a marshal lamp stand before every bend, and the race
+  // reports the danger so the marker can brighten.
+  const fog = T.buildTrack(['start', 'sprint', 'curveR', 'straight', 'hairpinL', 'straight', 'finish'], meta('fog', 'fog'));
+  assert.equal(fog.weatherMarks.hazards.length, fog.chain.filter(link => link.def.arcSweep).length,
+    'every bend in the fog has markers and a marshal');
+  const hazard = fog.weatherMarks.hazards[0];
+  const before = fog.line.find(frame => frame.distance > hazard.from - 20 && frame.distance < hazard.from - 5);
+  assert.equal(T.weatherDrive(fog, before.p, 0).danger, 1, 'the marshal is seen before the bend');
+  // The crosswind really moves the car: the same straight, with and without a
+  // gust, ends in a different place.
+  const drift = (clock) => {
+    T.useTrack(storm);
+    const drive = T.car();
+    const spot = storm.line.find(frame => !frame.covered && frame.turn);
+    drive.p = onRoad(storm, spot.p);
+    drive.f = spot.z.slice();
+    drive.u = spot.y.slice();
+    T.race.state = 'running';
+    for (let i = 0; i < 60; i++) { T.race.t = clock; T.stepRace(1 / 120, { gas: true }); }
+    return { car: drive, frame: spot };
+  };
+  const calm = drift(0.4);
+  const gust = drift(4.3);
+  const side = (frame, point) => (point[0] - frame.p[0]) * frame.x[0] + (point[1] - frame.p[1]) * frame.x[1] + (point[2] - frame.p[2]) * frame.x[2];
+  const calmSide = side(calm.frame, calm.car.p);
+  const gustSide = side(gust.frame, gust.car.p);
+  assert.ok(Math.abs(gustSide - calmSide) > 0.6, 'the gust moved the car across the road (' +
+    Math.abs(gustSide - calmSide).toFixed(2) + ')')
+});
+
+test('Trackbound Elements courses are distinct, fair and winnable', () => {
+  const page = load({ webgl: true });
+  const T = page.sandbox.__test;
+  const draws = () => page.glCalls.filter(call => call.startsWith('drawArrays')).length;
+  const elements = T.CAMPAIGN.filter(entry => entry.chapter === 5);
+  assert.equal(elements.length, 5);
+  assert.equal(new Set(elements.map(entry => entry.weather)).size, 5, 'one course for each weather');
+  assert.equal(new Set(elements.map(entry => T.layoutOf(entry.blocks))).size, 5,
+    'no two weather courses share a shape');
+  for (const entry of elements) {
+    assert.ok(entry.blocks.length >= 18 && entry.blocks.length <= 24,
+      entry.id + ' has ' + entry.blocks.length + ' blocks, inside the 18-24 brief');
+    const lap = autopilot(page, T.CAMPAIGN.indexOf(entry), { lookahead: 20, brakeSpeed: 42, brakeAngle: 0.32, liftAngle: 0.22 });
+    assert.equal(lap.race.state, 'finished', entry.id + ' can be finished');
+    const before = draws();
+    T.render();
+    assert.ok(draws() > before, entry.id + ' draws a frame');
+    assert.equal(page.element('weatherFX').dataset.weather, entry.weather,
+      entry.id + ' wears its own weather on screen');
+    const bronze = lap.medalTimes(lap.world().author).find(medal => medal.id === 'bronze').ms;
+    assert.ok(lap.snapshot().timeMs <= bronze,
+      entry.id + ' medals at ' + lap.snapshot().timeMs + 'ms (bronze ' + bronze + 'ms)');
+  }
+});
+
+test('Trackbound counts a campaign best only on its own layout', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const entry = T.CAMPAIGN[0];
+  const layout = T.layoutOf(entry.blocks);
+  T.saved().best[entry.id] = { ms: 9000, layout: 'start|finish' };
+  assert.equal(T.campaignBest(entry), null, 'a time from another road does not count');
+  assert.equal(T.bestOnLayout({ ms: 9000 }, layout), false, 'a record with no stamp does not count');
+  T.saved().best[entry.id] = { ms: 9000, layout };
+  assert.ok(T.campaignBest(entry) && T.campaignBest(entry).ms === 9000, 'a current best still counts');
+  T.saved().best[entry.id] = { ms: 9000, layout: layout + '|straight' };
+  assert.equal(T.campaignBest(entry), null, 'adding one piece invalidates the record');
+  // The same rule hides the time in the menu and withholds it from the server
+  // pace set, so a stale row cannot be published again.
+  assert.equal(T.campaignBest(entry), null);
+});

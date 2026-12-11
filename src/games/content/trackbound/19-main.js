@@ -10,12 +10,12 @@ import { GROUND_Y } from './04-mesh.js';
 import { BLOCKS, EXTRA_KEYS, PIECE_EXTRAS, joinPiece, linkFrame, localCurveFrame, pieceDef, pieceExtras, pieceLabel, splitPiece, validPiece } from './05-blocks.js';
 import { raycast } from './07-index.js';
 import { buildTrack, layoutOf, trackFolds } from './08-build.js';
-import { CAMPAIGN, CHAPTERS, MEDALS, careerPoints, medalFor, medalTimes } from './09-campaign.js';
+import { CAMPAIGN, CHAPTERS, MEDALS, bestOnLayout, campaignBest, careerPoints, medalFor, medalTimes } from './09-campaign.js';
 import { dailyTrack } from './10-daily.js';
 import { PARK_GATES, freeplayWorld, parkHeight, parkRoad, pushRing } from './11-park.js';
 import { CAR, HITBOX, collideWalls, makeCar, stepCar } from './12-car.js';
 import { audioTick, initAudio, toggleMute } from './13-audio.js';
-import { autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, race, respawnCar, ringMeshFor, signedAngle, stepRace, trackTricks, useTrack, world } from './14-race.js';
+import { autopilot, bailed, buildCarMeshes, buildGroundMesh, car, collectRing, current, freeplayBest, freeplayGates, ghostAt, isCustom, isFreeplay, keys, landFreeplay, loadRace, nextRing, race, respawnCar, ringMeshFor, roadFrameAt, signedAngle, stepRace, trackTricks, useTrack, weatherDrive, world } from './14-race.js';
 import { camera, drawScene, updateCamera } from './15-view.js';
 import { el, goldCount, mode, packGhost, paintBest, paintCrowd, paintHud, paintMedals, paused, setMode, setPaused, setScreens, unpackGhost } from './16-ui.js';
 import { EDITOR_LIMIT, EDITOR_MAX, EDITOR_MIN, EDITOR_PIECES, EDITOR_STARTER, changeEditorZoom, customTrackId, decodeTrackCode, editor, editorExtras, editorPreviewGeometry, editorView, encodeTrackCode, loadEditorExtras, moveBlockTo, openEditor, paintEditorExtras, previewCameraLayout, previewPick, publishedId, refreshEditor, renderEditorPreview, resetEditorCamera, saveCustomTrack, selectEditorPiece, startCustomTrack, toggleEditorExtra, validateCustom, wireEditorPreview, withEditorExtras } from './17-editor.js';
@@ -117,9 +117,8 @@ window.__boredCareerRecords = () => {
     if (playerScope && localStorage.getItem('bored.player.active') !== playerScope) return [];
   } catch { return []; }
   return CAMPAIGN.flatMap(entry => {
-  const best = saved.best[entry.id];
-  return best && Number.isInteger(best.ms) && best.ms > 0 &&
-    best.layout === layoutOf(entry.blocks)
+  const best = campaignBest(entry);
+  return best && Number.isInteger(best.ms) && best.ms > 0
     ? [{ track: entry.id, ms: best.ms, layout: best.layout }]
     : [];
   });
@@ -283,6 +282,8 @@ window.__test = {
   current: () => current,
   mode: () => mode,
   layoutOf,
+  bestOnLayout, campaignBest, roadFrameAt, weatherDrive,
+  saved: () => saved,
   snapshot: () => window.__boredSnapshot(),
   startCampaign, startDaily, loadRace, restartRace, respawnCar, useTrack,
   startFreeplay, freeplayWorld, parkHeight, parkRoad, PARK_GATES, isFreeplay, trackTricks, signedAngle,
@@ -322,9 +323,10 @@ function boot() {
     // A layout can change between releases: a ghost made on yesterday's road
     // would chase the wrong corners, so stale bests are dropped on load.
     let pruned = 0;
-    for (const key of Object.keys(saved.best)) {
-      const entry = CAMPAIGN.find(item => item.id === key);
-      if (entry && saved.best[key].layout !== layoutOf(entry.blocks)) { delete saved.best[key]; pruned++; }
+    // A best is dropped, not rewritten: the next run on the new road is the
+    // first time on it, and until then the menu and the race show no time.
+    for (const entry of CAMPAIGN) {
+      if (saved.best[entry.id] && !campaignBest(entry)) { delete saved.best[entry.id]; pruned++; }
     }
     // Older builds filed every daily run under the single id "daily", which is
     // how a stale ghost outlived its road. Those records belong to no day.
@@ -332,9 +334,8 @@ function boot() {
     if (pruned) persist('best');
     if (world && race.state === 'ready') {
       // A track is already on screen: hand it its best time and ghost now.
-      const best = saved.best[world.id];
-      const alive = best && Number.isFinite(best.ms) && (!best.layout || best.layout === layoutOf(world.blocks));
-      race.best = alive ? best : null;
+      const stored = saved.best[world.id];
+      race.best = bestOnLayout(stored, layoutOf(world.blocks)) ? stored : null;
       race.ghost = race.best && Array.isArray(race.best.ghost) ? race.best.ghost : null;
       paintBest();
     }

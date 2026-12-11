@@ -383,5 +383,10 @@
     "better": "low",
     "min_value": 1,
     "max_value": 6
+  },
+  "zoo-keeper": {
+    "label": "Score",
+    "better": "high",
+    "max_value": 50000000
   }
 }
