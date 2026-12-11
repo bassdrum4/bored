@@ -61,3 +61,45 @@ test('the checkers board follows the saved path', async () => {
   assert.equal(board[26], -1);
   assert.equal(board.filter(Boolean).length, 24, 'a plain move takes no piece');
 });
+
+test('Battleship recap keeps matching coordinates on the correct fleet', async t => {
+  const { createRecapStage, recapTurns } = await load();
+  const originalDocument = global.document;
+  t.after(() => { if (originalDocument) global.document = originalDocument; else delete global.document; });
+  global.document = { createElement() {
+    const classes = new Set();
+    return { children: [], dataset: {}, style: {},
+      append(...nodes) { this.children.push(...nodes); },
+      classList: { add: (...names) => names.forEach(name => classes.add(name)),
+        remove: (...names) => names.forEach(name => classes.delete(name)),
+        contains: name => classes.has(name) }
+    };
+  } };
+  const match = {
+    game: 'battleship', p1: 'u1', p2: 'u2',
+    state: {
+      outgoing: [{ cell: 12, hit: true }, { cell: 13, hit: true }],
+      incoming: [{ cell: 12, hit: false }, { cell: 13, hit: true }],
+      fleet: [[13, 14]], sunk: [{ cells: [12, 13] }]
+    },
+    moves: [{ actor: 'u2', move: { fire: 12 } },
+      { actor: 'u1', move: { fire: 12 } }, { actor: 'u2', move: { fire: 13 } },
+      { actor: 'u1', move: { fire: 13 } }, { actor: 'u1', move: { fire: 14 } }]
+  };
+  const stage = createRecapStage(match, 'u2', false);
+  const [own, opponent] = stage.el.children.map(group => group.children[1]);
+  const [first, ...rest] = recapTurns(match, 'u2');
+  stage.apply(first, false);
+  assert.equal(opponent.children[100].hidden, false, 'the shell starts over the target fleet');
+  for (const turn of rest) stage.apply(turn, true);
+  assert.equal(opponent.children[100].hidden, true, 'Next turn settles the old shell');
+  assert.ok(own.children[12].classList.contains('miss'));
+  assert.ok(!own.children[12].classList.contains('hit'));
+  assert.ok(opponent.children[12].classList.contains('hit'));
+  assert.ok(!opponent.children[12].classList.contains('miss'));
+  assert.ok(opponent.children[13].classList.contains('sunk'));
+  assert.ok(!own.children[13].classList.contains('sunk'));
+  assert.ok(!own.children[14].classList.contains('miss'), 'missing shot data is not a miss');
+  stage.reset();
+  assert.ok(!opponent.children[12].classList.contains('hit'));
+});

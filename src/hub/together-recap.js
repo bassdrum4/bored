@@ -25,7 +25,8 @@ function shotLookup(match, owner) {
   for (const shot of state.outgoing || []) if (Number.isInteger(shot?.cell)) mine.set(shot.cell, shot.hit === true);
   for (const shot of state.incoming || []) if (Number.isInteger(shot?.cell)) theirs.set(shot.cell, shot.hit === true);
   const sunk = (state.sunk || []).map(ship => (Array.isArray(ship?.cells) ? ship.cells : [])).filter(cells => cells.length);
-  return { mine, theirs, sunk };
+  const fleet = (state.fleet || []).filter(ship => Array.isArray(ship) && ship.length);
+  return { mine, theirs, sunk, fleet };
 }
 
 function poolShotText(mv) {
@@ -45,7 +46,8 @@ function turnOf(mv, match, owner, look) {
   if (Array.isArray(move.fleet)) what = 'placed their ships';
   else if (Number.isInteger(move.fire)) {
     const hit = (mv.actor === owner ? look.mine : look.theirs).get(move.fire);
-    shot = { cell: move.fire, hit: hit === true, known: hit !== undefined, seat };
+    shot = { cell: move.fire, hit: hit === true, known: !!seat && hit !== undefined, seat,
+      target: mv.actor === owner ? 'opponent' : 'own' };
     what = 'fired at ' + seaCell(move.fire) + (hit === true ? ' \u00b7 hit' : hit === false ? ' \u00b7 miss' : '');
   } else if (Array.isArray(move.path) && move.path.length > 1) {
     path = move.path.map(Number);
@@ -126,30 +128,50 @@ function checkersStage(match) {
 
 function battleshipStage(match, owner, still) {
   const look = shotLookup(match, owner);
-  const el = node('div', undefined, 'bt-recap-board bt-recap-sea');
-  const cells = [];
-  for (let i = 0; i < 100; i++) {
-    const cell = node('span', undefined, 'bt-recap-sq' + ((Math.floor(i / 10) + i % 10) % 2 ? ' alt' : ''));
-    cell.dataset.cell = String(i);
-    cells.push(cell); el.append(cell);
+  const el = node('div', undefined, 'bt-recap-fleets');
+  function fleetBoard(label, key, ships) {
+    const group = node('div', undefined, 'bt-recap-fleet');
+    const grid = node('div', undefined, 'bt-recap-board bt-recap-sea');
+    grid.dataset.fleet = key;
+    const cells = [];
+    for (let i = 0; i < 100; i++) {
+      const cell = node('span', undefined, 'bt-recap-sq' + ((Math.floor(i / 10) + i % 10) % 2 ? ' alt' : ''));
+      cell.dataset.cell = String(i);
+      cells.push(cell); grid.append(cell);
+    }
+    const shell = node('i', undefined, 'bt-recap-shell');
+    shell.hidden = true; grid.append(shell);
+    group.append(node('p', label, 'bt-recap-fleet-label'), grid);
+    el.append(group);
+    return { cells, shell, ships };
   }
-  const shell = node('i', undefined, 'bt-recap-shell');
-  shell.hidden = true; el.append(shell);
+  const boards = {
+    own: fleetBoard('Your fleet', 'own', look.fleet),
+    opponent: fleetBoard('Opponent’s fleet', 'opponent', look.sunk)
+  };
   let timer = 0, pending = null;
   function land(shot) {
+    const { cells, ships } = boards[shot.target];
     const cell = cells[shot.cell];
     if (!cell) return;
     cell.classList.add(shot.hit ? 'hit' : 'miss');
-    for (const ship of look.sunk) {
+    for (const ship of ships) {
       if (ship.every(c => cells[c]?.classList.contains('hit'))) for (const c of ship) cells[c]?.classList.add('sunk');
     }
   }
+  function settle() {
+    clearTimeout(timer);
+    if (!pending) return;
+    boards[pending.target].shell.hidden = true;
+    land(pending);
+    pending = null;
+  }
   function apply(turn, instant) {
     const shot = turn.shot;
-    clearTimeout(timer);
-    if (pending) { land(pending); pending = null; }
-    if (!shot) return;
+    settle();
+    if (!shot?.known || !boards[shot.target]?.cells[shot.cell]) return;
     if (instant || still) { land(shot); return; }
+    const { shell } = boards[shot.target];
     const row = Math.floor(shot.cell / 10), col = shot.cell % 10;
     shell.hidden = false;
     shell.style.transition = 'none';
@@ -159,14 +181,14 @@ function battleshipStage(match, owner, still) {
     shell.style.transition = 'top .42s cubic-bezier(.35,.1,.7,1), opacity .12s';
     shell.style.top = ((row + 0.5) * 10) + '%';
     pending = shot;
-    timer = setTimeout(() => {
-      if (pending !== shot) return;
-      land(shot); pending = null; shell.hidden = true;
-    }, 430);
+    timer = setTimeout(settle, 430);
   }
   return { el, apply, reset() {
-    clearTimeout(timer); pending = null; shell.hidden = true;
-    for (const cell of cells) cell.classList.remove('hit', 'miss', 'sunk');
+    clearTimeout(timer); pending = null;
+    for (const { cells, shell } of Object.values(boards)) {
+      shell.hidden = true;
+      for (const cell of cells) cell.classList.remove('hit', 'miss', 'sunk');
+    }
   } };
 }
 
