@@ -348,7 +348,7 @@ test('Trackbound career points post outside a finished race', async () => {
     'a swept park posts the career total');
   assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 104, finished: false }), 104,
     'an unfinished race still posts the career banked so far');
-  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 106, finished: false }), 0,
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 126, finished: false }), 0,
     'a trick total above the ceiling is stale and is skipped');
 });
 
@@ -1135,4 +1135,26 @@ test('Trackbound mirrored bends have opposite geometry', () => {
   // a bend that swings towards +x is a left-hander, not a right one.
   assert.ok(T.pieceDef('curveR').curve(1).p[0] > 0, 'the Left bend swings towards +x');
   assert.ok(T.pieceDef('curveL').curve(1).p[0] < 0, 'the Right bend swings the other way');
+});
+
+
+test('Weather is fixed on campaign courses and round-trips through community codes', () => {
+  const T = load().sandbox.__test;
+  const elements = T.CAMPAIGN.filter(entry => entry.chapter === 5);
+  assert.equal(elements.length, 5);
+  assert.equal(new Set(elements.map(entry => entry.weather)).size, 5);
+  const blocks = ['sprint','curveR','straight','checkpoint','curveL','sprint'];
+  for (const weather of ['overcast','rain','fog','snow','storm']) {
+    const code = T.encodeTrackCode(blocks, weather);
+    assert.match(code, /^TB3-/);
+    const decoded = T.decodeTrackCode(code);
+    assert.equal(decoded.join('|'), blocks.join('|'));
+    assert.equal(decoded.weather, weather);
+    assert.equal(T.encodeTrackCode(decoded), code);
+    assert.equal(T.validateCustom(decoded).track.weather, weather);
+  }
+  assert.match(T.encodeTrackCode(blocks), /^TB2-/);
+  T.startCampaign(T.CAMPAIGN.findIndex(entry => entry.weather === 'snow'));
+  T.stepRace(1/120, {gas:true});
+  assert.ok(T.car().grip < T.CAR.gripRoad * 0.6);
 });

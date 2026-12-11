@@ -17,6 +17,8 @@ function renderAccount() {
   const action = $('#account-action');
   const signout = $('#account-signout');
   const accountPanel = $('#account-panel');
+  const nameField = $('#account-name');
+  const rename = $('#account-name-change');
   const label = $('#profile-label');
   label.textContent = guest ? 'Sign in / Account' : (getHandle() || suggestedHandle());
   addMedal(label,guest?'':getHandle());
@@ -27,6 +29,8 @@ function renderAccount() {
     action.hidden = true;
     signout.hidden = true;
     accountPanel.hidden = true;
+    if (nameField) nameField.textContent = 'Sign in to choose one.';
+    if (rename) rename.hidden = true;
     return;
   }
   if (!guest) {
@@ -40,6 +44,8 @@ function renderAccount() {
     action.classList.remove('primary');
     signout.hidden = false;
     accountPanel.hidden = false;
+    if (nameField) nameField.textContent = getHandle() || suggestedHandle();
+    if (rename) rename.hidden = false;
   } else {
     state.textContent = 'Playing as a guest. Your scores stay in this browser until you make an account.';
     action.textContent = 'Sign in';
@@ -48,6 +54,8 @@ function renderAccount() {
     action.classList.add('primary');
     signout.hidden = true;
     accountPanel.hidden = true;
+    if (nameField) nameField.textContent = 'Sign in to choose one.';
+    if (rename) rename.hidden = true;
   }
 }
 
@@ -233,9 +241,16 @@ async function renameOwnHandle(value) {
   return name;
 }
 
-function openNameChangeDialog() {
+let nameChangeRequired = false;
+
+function openNameChangeDialog(required = false) {
   const dialog = $('#name-change-dialog');
   if (!dialog || dialog.open) return;
+  nameChangeRequired = required;
+  $('#name-change-title').textContent = required ? 'A new name, please' : 'Change your display name';
+  $('#name-change-copy').textContent = required
+    ? "Sorry, but your username isn't quite school appropriate... This is a school site, you know. Change it to something better, or a more obscure reference :)"
+    : 'This is the name on the board and next to your scores.';
   $('#name-change-input').value = '';
   $('#name-change-message').textContent = '';
   openDialog(dialog);
@@ -248,7 +263,7 @@ function openNameChangeDialog() {
 async function checkNameChange() {
   if (!hasIdentity() || !backendReady()) return;
   try {
-    if (await profileNameChangeRequired()) openNameChangeDialog();
+    if (await profileNameChangeRequired()) openNameChangeDialog(true);
   } catch {}
 }
 
@@ -298,10 +313,11 @@ function initAccount() {
   $('#auth-toggle').onclick = () => openAuthDialog(authMode === 'signup' ? 'signin' : 'signup');
   $('#auth-form').addEventListener('submit', submitAuth);
   $('#auth-dialog').addEventListener('click', event => { if (event.target === $('#auth-dialog')) closeAuthDialog(); });
+  if ($('#account-name-change')) $('#account-name-change').onclick = () => openNameChangeDialog(false);
   if ($('#name-change-form')) {
     $('#name-change-form').addEventListener('submit', submitNameChange);
     // This one has no way out: the name changes first, the prompt goes after.
-    $('#name-change-dialog').addEventListener('cancel', event => event.preventDefault());
+    $('#name-change-dialog').addEventListener('cancel', event => { if (nameChangeRequired) event.preventDefault(); });
     $('#name-change-dialog').addEventListener('close', () => { if (hasIdentity()) void checkNameChange(); });
   }
 

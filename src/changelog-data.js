@@ -2,13 +2,23 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1551,
+  "count": 1561,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"908e228a","date":"2026-12-10","author":"Daniel Lowe","subject":"Restore Dino’s account best in the game display","pr":564},
+  {"sha":"0fa79ba1","date":"2026-12-10","author":"Daniel Lowe","subject":"Add Dino with the shared Bored leaderboard","pr":563},
+  {"sha":"4ff64de5","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Iron Tide and Skatepark startup and keep loading animation responsive","pr":562},
+  {"sha":"f60ce2d0","date":"2026-12-10","author":"Daniel Lowe","subject":"Trackbound: weather and Elements campaign","pr":561},
+  {"sha":"ba6b2eae","date":"2026-12-10","author":"Daniel Lowe","subject":"Add server-verified Multiverse Chess to Bored Together","pr":560},
+  {"sha":"23cc8296","date":"2026-12-10","author":"Daniel Lowe","subject":"Explain Multiverse Chess using engine selection and turn rules","pr":559},
+  {"sha":"d3ca4526","date":"2026-12-10","author":"Daniel Lowe","subject":"Deduplicate match-chat retries after a lost response","pr":558},
+  {"sha":"241ad278","date":"2026-12-10","author":"Daniel Lowe","subject":"Daily feedback fixes: display name, Suggest a team, bow draw, Krillion borders, Lava Storm ceiling","pr":557},
+  {"sha":"468c3e5e","date":"2026-12-10","author":"Daniel Lowe","subject":"Keep queued match chat with the account that wrote it","pr":556},
+  {"sha":"4bb32d1a","date":"2026-12-10","author":"Codebuff","subject":"Show match chat messages at once and retry delivery from a saved outbox"},
   {"sha":"69fc951b","date":"2026-12-10","author":"Daniel Lowe","subject":"Add reusable angry Bo face and sixth slots symbol","pr":555},
   {"sha":"159042e7","date":"2026-12-10","author":"Daniel Lowe","subject":"Resolve Bored Slots gambles on the next spin","pr":554},
   {"sha":"d5b1cb4f","date":"2026-12-10","author":"Daniel Lowe","subject":"Make matched Bo faces larger and improve win highlights","pr":553},

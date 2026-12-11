@@ -130,6 +130,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("dino-runner", "Dino", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("bored-slots", "Bored Slots", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
   highScore("lumen-swarm", "Lumen Swarm", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
   highScore("time-test", "Time Test", "error ticks", { metric: "errorTicks", when: snapshot => snapshot.finished === true, lower: true, format: n => ((n - 1) / 10000000).toFixed(3) + ' s off' }),
@@ -325,7 +326,7 @@ export const HIGH_SCORE_GAMES = [
   // The career only ever grows, so a partial race cannot inflate it. Totals
   // above the ceiling are stale and are refused here rather than re-posted.
   highScore('trackbound', 'Trackmania', 'points', {
-    metric: 'points', max: 105
+    metric: 'points', max: 125
   }),
   highScore("transit-chaos", "Transit Chaos", "passengers", { metric: "delivered", when: snapshot => snapshot.finished === true }),
   // Compare completed races on the fixed Classic mountain at standard Mayhem difficulty.

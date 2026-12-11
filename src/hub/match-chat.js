@@ -69,7 +69,8 @@ const MAX_FAILS=5;
 const RETRY_MS=[3000,8000,15000,30000];
 let retryTimer=null,retryStep=0,flushing=false;
 const outbox=()=>{const all=readStored(OUTBOX,{});return all&&typeof all==='object'&&!Array.isArray(all)?all:{};};
-const hasOutbox=()=>Object.values(outbox()).some(list=>Array.isArray(list)&&list.length>0);
+const accountId=()=>getSession()?.user?.id;
+const hasOutbox=(owner=accountId())=>Boolean(owner)&&Object.values(outbox()).some(list=>Array.isArray(list)&&list.some(e=>e?.owner===owner));
 function saveOutbox(id,list){
   const all=outbox(),kept=(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.key==='string'&&typeof e.kind==='string'&&typeof e.owner==='string'&&typeof e.text==='string'&&Number.isFinite(e.at)&&e.at>Date.now()-86400000);
   if(kept.length)all[id]=kept.slice(-MAX_QUEUE);else delete all[id];
@@ -78,18 +79,18 @@ function saveOutbox(id,list){
 // The outbox owns its own request: it must finish even after the panel is gone.
 async function deliver(entry){
   const account=await freshSession();
-  if(!account?.user?.id)throw Error('Sign in first.');
-  if(account.user.id!==entry.owner){const error=Error('Sign in first.');error.permanent=true;throw error;}
-  const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text}),cache:'no-store'});
+  if(accountId()!==entry.owner||account?.user?.id!==entry.owner)return false;
+  const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text,sendKey:entry.key}),cache:'no-store'});
   const data=await r.json().catch(()=>null);
-  if(r.ok)return data;
+  if(r.ok&&typeof data?.id==='string')return data.id;
   const error=Error(data?.error||'Chat unavailable. Please try again.');error.status=r.status;throw error;
 }
-function settle(id,key,state,error){
+function settle(id,entry,state,error,serverId){
   const c=session;
-  if(!c||c.id!==id)return;
+  if(!c||c.id!==id||c.owner!==entry.owner)return;
+  const {key}=entry;
   const item=c.queue.find(x=>x.key===key);
-  if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();}else c.queue=c.queue.filter(x=>x.key!==key);}
+  if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();item.serverId=serverId;settleQueue(c);}else c.queue=c.queue.filter(x=>x.key!==key);}
   if(error)c.error=error.message||'Chat unavailable.';
   if(valid(c))render(c);
 }
@@ -104,33 +105,37 @@ const queued=id=>Array.isArray(outbox()[id])?outbox()[id]:[];
 // its own match, and the timer above tries again. Storage is re-read on every
 // change so a message typed during a retry is never lost.
 async function flushOutbox(){
-  if(flushing)return;
+  const owner=accountId();
+  if(flushing||!hasOutbox(owner))return;
   flushing=true;
   let again=false;
   try{
     for(const id of Object.keys(outbox())){
       let blocked=false;
       for(const entry of [...queued(id)]){
-        if(blocked)break;
+        if(blocked||accountId()!==owner)break;
+        if(entry?.owner!==owner)continue;
         try{
-          await deliver({...entry,id});
-          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'sent');
+          const serverId=await deliver({...entry,id});
+          if(!serverId){blocked=true;again=true;break;}
+          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'sent',null,serverId);
         }catch(e){
-          const hard=e.permanent||e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
+          if(accountId()!==owner){blocked=true;break;}
+          const hard=e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
           if(hard||(client&&(entry.fails||0)+1>=MAX_FAILS)){
-            saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry.key,'failed',e);
+            saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'failed',e);
             continue;
           }
           if(client)saveOutbox(id,queued(id).map(e=>e.key===entry.key?{...e,fails:(entry.fails||0)+1}:e));
           const c=session;
-          if(c&&c.id===id&&valid(c)){c.error=e?.message||'Chat unavailable.';render(c);}
+          if(c&&c.id===id&&c.owner===owner&&valid(c)){c.error=e?.message||'Chat unavailable.';render(c);}
           blocked=true;again=true;
         }
       }
     }
   }finally{
     flushing=false;
-    if(again)scheduleFlush();
+    if(again&&accountId()===owner)scheduleFlush();
     else if(hasOutbox()){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{retryTimer=null;void flushOutbox();},200);}
     else retryStep=0;
   }
@@ -155,7 +160,7 @@ function paintButton(c){
 function settleQueue(c){
   if(!c.queue.length)return;
   const now=Date.now(),own=c.messages.filter(m=>m.uid===c.uid);
-  c.queue=c.queue.filter(item=>item.state!=='sent'||(now-item.sentAt<60000&&!own.some(m=>m.text===item.text&&Date.parse(m.at)>=item.at-5000)));
+  c.queue=c.queue.filter(item=>item.state!=='sent'||(now-item.sentAt<60000&&!own.some(m=>m.id===item.serverId)));
 }
 // Decide once on the first server snapshot; cached empty data is not evidence
 // that the opponent has not sent anything. Later messages only light the button.
@@ -247,7 +252,7 @@ function showPanel(c,{focus=true}={}){
     e.preventDefault();
     if(!valid(c)||!c.ready||c.muted)return;
     const text=input.value.trim();if(!text)return;
-    const at=Date.now(),key='q_'+at.toString(36)+Math.random().toString(36).slice(2,8);
+    const at=Date.now(),key=crypto.randomUUID();
     c.draft='';input.value='';writeStored(draftKey(c.id),'');
     c.error='';
     c.queue=[...c.queue,{key,text,at,state:'pending'}];

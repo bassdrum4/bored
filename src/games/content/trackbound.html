@@ -297,6 +297,25 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
 #editorPieces li.selected .editorSelect{color:#995007}
 #editorPieces li .partNumber{flex:none}
 @media(max-width:750px){.editorGrid{grid-template-columns:1fr}}
+/* Atmospheric effects sit below the HUD and never intercept input. */
+#weatherFX{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#weatherFX::before,#weatherFX::after{content:"";position:absolute;inset:-120px;opacity:0;pointer-events:none}
+#weatherFX[data-weather=rain]::before,#weatherFX[data-weather=storm]::before{
+  opacity:.46;background-image:repeating-linear-gradient(108deg,transparent 0 52px,rgba(187,219,246,.5) 53px,transparent 54px 105px);
+  background-size:190px 180px;mask-image:repeating-linear-gradient(0deg,transparent 0 7px,#000 8px 29px,transparent 30px 70px);
+  animation:tbRain .32s linear infinite}
+#weatherFX[data-weather=rain]::after,#weatherFX[data-weather=storm]::after{
+  opacity:.27;background:repeating-linear-gradient(103deg,transparent 0 97px,rgba(226,241,255,.7) 98px,transparent 100px 165px);
+  background-size:240px 220px;mask-image:repeating-linear-gradient(0deg,transparent 0 12px,#000 13px 52px,transparent 53px 100px);animation:tbRain .49s linear infinite}
+#weatherFX[data-weather=storm]{background:rgba(139,180,237,0);animation:tbLightning 13s linear infinite}
+#weatherFX[data-weather=snow]::before,#weatherFX[data-weather=snow]::after{
+  opacity:.85;background-image:radial-gradient(circle at 17px 23px,#fff 0 1.5px,transparent 2px),radial-gradient(circle at 61px 77px,#fff 0 2px,transparent 2.6px),radial-gradient(circle at 103px 36px,#e8f5ff 0 1px,transparent 1.8px);
+  background-size:137px 119px;animation:tbSnow 3.8s linear infinite}
+#weatherFX[data-weather=snow]::after{opacity:.55;background-size:209px 173px;animation-duration:6s}
+@keyframes tbRain{to{transform:translate(-45px,180px)}}
+@keyframes tbSnow{to{transform:translate(35px,119px)}}
+@keyframes tbLightning{0%,91%,94%,100%{background-color:transparent}92%{background-color:rgba(190,216,255,.20)}}
+@media(prefers-reduced-motion:reduce){#weatherFX,#weatherFX::before,#weatherFX::after{animation:none!important}}
 </style>
 </head>
 <body>
@@ -310,6 +329,7 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
   </header>
   <div id="stage">
     <canvas id="game" width="1024" height="640" aria-label="Three dimensional time trial racing"></canvas>
+    <div id="weatherFX" data-weather="clear" aria-hidden="true"></div>
 
     <div id="hud" hidden>
       <div id="hudClock"><b id="hudTime">0.000</b><span id="hudCP">CP 0 / 0</span></div>
@@ -383,6 +403,9 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
         </header>
         <div class="editorGrid">
           <div>
+            <label class="editorField" for="editorWeather">WEATHER
+              <select id="editorWeather"><option value="clear">Clear · standard grip</option><option value="overcast">Overcast · standard grip</option><option value="rain">Rain · slippery</option><option value="fog">Fog · low visibility</option><option value="snow">Snow · low traction</option><option value="storm">Thunderstorm · very wet</option></select>
+            </label>
             <label class="editorField" for="editorName">TRACK NAME
               <input id="editorName" type="text" maxlength="32" value="My track" autocomplete="off">
               <span class="note">Other players find a course by this name in the public list, so replace "My track" with something they can pick out.</span>

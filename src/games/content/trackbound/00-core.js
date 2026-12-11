@@ -52,5 +52,17 @@ const toLocal = (parent, worldPoint) => {
   return [dot(d, parent.x), dot(d, parent.y), dot(d, parent.z)];
 };
 
+// Weather is fixed per course, never fetched from a live service.
+const WEATHER = {
+  clear: { label: 'Clear', grip: 1, brake: 1, accel: 1, fog: 0.0034, shine: 0.03 },
+  overcast: { label: 'Overcast', grip: 1, brake: 1, accel: 1, fog: 0.006, shine: 0.03 },
+  rain: { label: 'Rain', grip: 0.70, brake: 0.76, accel: 0.94, fog: 0.010, shine: 0.28 },
+  fog: { label: 'Fog', grip: 1, brake: 1, accel: 1, fog: 0.028, shine: 0.04 },
+  snow: { label: 'Snow', grip: 0.48, brake: 0.58, accel: 0.82, fog: 0.014, shine: 0.10 },
+  storm: { label: 'Thunderstorm', grip: 0.58, brake: 0.65, accel: 0.90, fog: 0.016, shine: 0.36 }
+};
+const WEATHER_KEYS = Object.keys(WEATHER);
+const weatherKey = value => WEATHER_KEYS.includes(value) ? value : 'clear';
+
 // ── exports
-export { $, FRAME0, TAU, add, clamp, compose, cross, dot, frame, lerp, madd, mixv, mul, norm, rot, smooth, sub, toLocal, vlen };
+export { WEATHER, WEATHER_KEYS, weatherKey, $, FRAME0, TAU, add, clamp, compose, cross, dot, frame, lerp, madd, mixv, mul, norm, rot, smooth, sub, toLocal, vlen };

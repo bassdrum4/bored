@@ -203,6 +203,7 @@ for (const key of EDITOR_EXTRA_KEYS) {
   $('editorExtras').appendChild(chip);
 }
 paintEditorExtras();
+$('editorWeather').addEventListener('change', () => { editor.weather = $('editorWeather').value; refreshEditor(); });
 $('editorName').addEventListener('input', () => { editor.name = $('editorName').value; paintPostButton(); });
 $('editorAdd').addEventListener('click', () => {
   if (editor.blocks.length >= EDITOR_MAX) return;
@@ -227,7 +228,7 @@ $('menuNewTrack').addEventListener('click', () => openEditor({ name: 'My track',
 $('editorNew').addEventListener('click', () => openEditor({ name: 'My track', blocks: EDITOR_STARTER }, null));
 $('editorBack').addEventListener('click', () => openMenu());
 $('editorTest').addEventListener('click', () =>
-  startCustomTrack({ name: $('editorName').value, blocks: editor.blocks }, null, true));
+  startCustomTrack({ name: $('editorName').value, blocks: editor.blocks, weather: editor.weather }, null, true));
 $('editorSave').addEventListener('click', () => saveCustomTrack());
 $('editorPost').addEventListener('click', () => { void postPublicTrack(); });
 $('namePopupPost').addEventListener('click', () => { submitNamePopup(); });

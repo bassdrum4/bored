@@ -109,12 +109,13 @@ function stepCar(car, input, dt, mesh) {
     // cannot push the car back up to road speed inside it.
     const slow = car.slow === undefined ? 1 : car.slow;
     const ceiling = (car.boost > 0 ? CAR.boostSpeed : CAR.maxSpeed) * slow;
+    const weatherAccel = car.weatherAccel ?? 1, weatherBrake = car.weatherBrake ?? 1;
     if (gas) {
       const headroom = clamp(1 - Math.max(0, forwardSpeed) / ceiling, 0.06, 1);
-      v = madd(v, car.f, CAR.accel * headroom * dt);
+      v = madd(v, car.f, CAR.accel * weatherAccel * headroom * dt);
     }
     if (brake) {
-      v = madd(v, car.f, (forwardSpeed > 1.2 ? -CAR.brake : -CAR.reverse) * dt);
+      v = madd(v, car.f, (forwardSpeed > 1.2 ? -CAR.brake * weatherBrake : -CAR.reverse) * dt);
     }
     if (car.boost > 0) {
       v = madd(v, car.f, 30 * dt);

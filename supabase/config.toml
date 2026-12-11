@@ -10,3 +10,7 @@ verify_jwt = false
 
 [functions.firebase-match-chat-token]
 verify_jwt = false
+
+[functions.together-multiverse]
+verify_jwt = true
+static_files = ["../src/games/content/multiverse-chess/wasm/engine.wasm"]

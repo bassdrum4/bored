@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,700&amp;display=swap">
-<link rel="stylesheet" href="./styles.css?bored-build=20261207-weekly-winner">
+<link rel="stylesheet" href="./styles.css?bored-build=20261210-loading">
 <link rel="stylesheet" href="./hub/paper-layout.css">
 <link rel="stylesheet" href="./hub/game-finder.css">
 <link rel="stylesheet" href="./hub/chat.css?v=10">
@@ -213,8 +213,8 @@ try {
             <h3 id="account-panel-heading">Account</h3>
             <p></p>
           </div></div>
-          <div class="settings-row"><div><p class="invite-label">Display name</p></div>
-            </div>
+          <div class="settings-row"><div><p class="invite-label">Display name</p><p id="account-name">Sign in to choose one.</p></div>
+            <button id="account-name-change" class="action" type="button" hidden>Change name</button></div>
           <div class="settings-row"><div><p class="invite-label">Sign out</p><p>Your scores will still be saved.</p></div>
             <button id="account-signout" class="action" type="button">Sign out</button></div>
         </section>

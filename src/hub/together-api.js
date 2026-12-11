@@ -50,8 +50,8 @@ export async function togetherRPC(action, args = {}, { force = false } = {}) {
   const owner = getSession()?.user?.id;
   const session = await freshSession();
   if (!session || session.user.id !== owner) throw new Error('Sign in again to continue.');
-  const send = () => request(action === 'pool_move' ? '/functions/v1/together-pool' : '/rest/v1/rpc/bt_rpc', {
-    method: 'POST', body: action === 'pool_move' ? args : { action, args }, token: session.access_token
+  const send = () => request(action === 'pool_move' ? '/functions/v1/together-pool' : action === 'multiverse_move' ? '/functions/v1/together-multiverse' : '/rest/v1/rpc/bt_rpc', {
+    method: 'POST', body: ['pool_move','multiverse_move'].includes(action) ? args : { action, args }, token: session.access_token
   });
   const read = ['dashboard', 'people'].includes(action);
   const result = await (read ? readOnce(owner, session.access_token, 'bt_rpc', action, args, send, force) : send());
@@ -64,7 +64,7 @@ export async function togetherRPC(action, args = {}, { force = false } = {}) {
   if (tracked && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('bored:together-telemetry', {
     detail: { kind: tracked, game: result?.game || args.game || null, match_id: result?.id || args.match_id || null }
   }));
-  if (typeof window !== 'undefined' && result?.status === 'completed' && ['move','pool_move','submit_run'].includes(action))
+  if (typeof window !== 'undefined' && result?.status === 'completed' && ['move','pool_move','multiverse_move','submit_run'].includes(action))
     window.dispatchEvent(new CustomEvent('bored:together-telemetry', {
       detail: { kind: 'bt_complete', game: result.game || args.game || null, match_id: result.id || args.match_id || null }
     }));

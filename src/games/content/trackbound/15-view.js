@@ -4,6 +4,7 @@
 
 // ── imports
 let wheelSpin = 0;
+import { WEATHER, weatherKey, $ } from './00-core.js';
 import { add, cross, dot, madd, mixv, mul, norm, smooth, sub, vlen } from './00-core.js';
 import { IDENTITY, frameMatrix, lookAt, m4, perspective } from './02-matrix.js';
 import { PALETTE, R, drawMesh, gl, resizeRenderer } from './03-renderer.js';
@@ -128,9 +129,13 @@ function drawScene(dt) {
   gl.uniform3fv(u.ground, PALETTE.ground);
   gl.uniform3fv(u.fogColor, PALETTE.fog);
   gl.uniform3fv(u.eye, camera.p);
-  gl.uniform1f(u.fog, 0.0034);
+  const conditions = WEATHER[weatherKey(world && world.weather)];
+  gl.uniform1f(u.fog, conditions.fog);
+  const overlay = $('weatherFX');
+  if (overlay) { const active = mode === 'race' ? weatherKey(world && world.weather) : 'clear';
+    if (overlay.dataset.weather !== active) overlay.dataset.weather = active; }
   drawMesh(R.bufs.ground, IDENTITY, { shine: 0 });
-  drawMesh(R.bufs.static, IDENTITY, { shine: 0.03 });
+  drawMesh(R.bufs.static, IDENTITY, { shine: conditions.shine, tint: world && world.weather === 'snow' ? [1.12,1.18,1.26] : world && ['rain','storm'].includes(world.weather) ? [.76,.84,.94] : [1,1,1] });
   drawMesh(R.bufs.scenery, IDENTITY, { shine: 0 });
   drawMesh(R.bufs.rings, IDENTITY, { shine: 0.5 });
   drawCarAndGhost();

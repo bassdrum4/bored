@@ -61,9 +61,16 @@ const SKIES = [
     sun: norm([-0.18, 0.90, 0.35]), sunColor: [0.88, 0.90, 0.94] }
 ];
 
-function applySky(index) {
+const WEATHER_SKIES = {
+  overcast: { skyTop:[.42,.48,.54], skyHorizon:[.73,.76,.78], skyLow:[.51,.54,.57], fog:[.73,.76,.78], ground:[.53,.56,.59], sunColor:[.63,.69,.75] },
+  rain: { skyTop:[.14,.24,.35], skyHorizon:[.47,.58,.65], skyLow:[.27,.34,.40], fog:[.46,.57,.64], ground:[.35,.42,.50], sunColor:[.48,.58,.72] },
+  fog: { skyTop:[.59,.66,.69], skyHorizon:[.82,.86,.86], skyLow:[.71,.77,.78], fog:[.80,.85,.85], ground:[.55,.63,.65], sunColor:[.62,.68,.68] },
+  snow: { skyTop:[.40,.57,.72], skyHorizon:[.89,.94,.98], skyLow:[.70,.81,.90], fog:[.85,.91,.96], ground:[.71,.82,.90], sunColor:[.83,.91,1] },
+  storm: { skyTop:[.075,.12,.21], skyHorizon:[.31,.39,.51], skyLow:[.19,.25,.34], fog:[.31,.40,.52], ground:[.28,.33,.43], sunColor:[.37,.48,.65] }
+};
+function applySky(index, weather) {
   const at = ((Math.round(index) || 0) % SKIES.length + SKIES.length) % SKIES.length;
-  const sky = SKIES[at];
+  const sky = Object.assign({}, SKIES[at], WEATHER_SKIES[weather] || {});
   PALETTE.skyTop = sky.skyTop;
   PALETTE.skyHorizon = sky.skyHorizon;
   PALETTE.skyLow = sky.skyLow;
