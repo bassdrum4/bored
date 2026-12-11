@@ -2,13 +2,20 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1561,
-  "newest": "2026-12-10",
+  "count": 1568,
+  "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0f5af0eb","date":"2026-12-11","author":"Daniel Lowe","subject":"Make the Together recap a five second popup card","pr":569},
+  {"sha":"e846a361","date":"2026-12-11","author":"Daniel Lowe","subject":"Import roadFrameAt and weatherDrive so the test surface stops throwing before boot","pr":568},
+  {"sha":"294718bb","date":"2026-12-11","author":"Daniel Lowe","subject":"Replace the GeoPeaks admin preview with Night Lake","pr":567},
+  {"sha":"bde4bc42","date":"2026-12-11","author":"Daniel Lowe","subject":"Trackbound: rebuild the five Elements weather courses","pr":566},
+  {"sha":"7b29e7b0","date":"2026-12-11","author":"Daniel Lowe","subject":"Bo's Kingdom: region enemy rosters and gimmicks","pr":565},
+  {"sha":"5d08ca73","date":"2026-12-11","author":"Codebuff","subject":"Open a finished Together game and play its turns back in two seconds"},
+  {"sha":"fdeec14f","date":"2026-12-11","author":"Codebuff","subject":"Stop counting a Together game as your turn once its move is sent"},
   {"sha":"908e228a","date":"2026-12-10","author":"Daniel Lowe","subject":"Restore Dino’s account best in the game display","pr":564},
   {"sha":"0fa79ba1","date":"2026-12-10","author":"Daniel Lowe","subject":"Add Dino with the shared Bored leaderboard","pr":563},
   {"sha":"4ff64de5","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Iron Tide and Skatepark startup and keep loading animation responsive","pr":562},

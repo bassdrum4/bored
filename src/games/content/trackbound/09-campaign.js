@@ -3,6 +3,7 @@
    ../trackbound.html and the modules load in the order of their names. */
 
 // ── imports
+import { layoutOf } from './00-core.js';
 import { saved } from './01-store.js';
 
 /* ── the campaign ─────────────────────────────────────────────────────────── */
@@ -155,12 +156,15 @@ const CAMPAIGN = [
       'curveL', 'checkpoint', 'ice', 'straight', 'boost', 'loop', 'straight', 'curveR',
       'sprint', 'finish'] },
 
-  // 6 · Elements. Fixed weather conditions teach a new driving technique on each course.
-  {"id":"silverlining","name":"Silver Lining","weather":"overcast","author":17100,"blocks":["start","sprint","curveR","straight","checkpoint","curveL","sprint","straight","curveR","checkpoint","curveL","sprint","finish"],"chapter":5},
-  {"id":"cloudburst","name":"Cloudburst","weather":"rain","author":21500,"blocks":["start","sprint","curveR","straight","checkpoint","curveL","straight","tunnel","sprint","curveR","straight","checkpoint","curveL","sprint","finish"],"chapter":5},
-  {"id":"lowvisibility","name":"Low Visibility","weather":"fog","author":20500,"blocks":["start","straight","curveL","sprint","checkpoint","curveR","up","straight","down","curveL","checkpoint","straight","curveR","sprint","finish"],"chapter":5},
-  {"id":"snowdrift","name":"Snowdrift","weather":"snow","author":25500,"blocks":["start","straight","sprint","curveR","straight","checkpoint","curveL","straight","sprint","curveR","straight","checkpoint","curveL","straight","finish"],"chapter":5},
-  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":29000,"blocks":["start","sprint","curveL","straight","checkpoint","curveR","up","straight","down","tunnel","checkpoint","curveL","straight","curveR","sprint","finish"],"chapter":5}
+  // 6 · Elements. Each course is built around one weather technique: mist to
+  // set up a blind corner, puddles that turn the wheels loose, fog that shows
+  // only the reflectors, a packed snow line that is faster than the dry line,
+  // and storm light plus a crosswind on the open bowls.
+  {"id":"silverlining","name":"Silver Lining","weather":"overcast","author":15246,"blocks":["start","sprint","straight","straight","curveR","checkpoint","sprint","hairpinL","straight","curveL","checkpoint","boost","straight","bowlR","straight","checkpoint","sprint","straight","finish"],"chapter":5},
+  {"id":"cloudburst","name":"Cloudburst","weather":"rain","author":16975,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","bowlL","sprint","boost","straight","checkpoint","curveL","straight","curveR","straight","checkpoint","sprint","bowlR","straight","finish"],"chapter":5},
+  {"id":"lowvisibility","name":"Low Visibility","weather":"fog","author":18365,"blocks":["start","sprint","straight","curveR","checkpoint","sprint","up","straight","down","hairpinL","straight","checkpoint","tunnel+narrow","straight","curveL","straight","checkpoint","hairpinR","sprint","straight","finish"],"chapter":5},
+  {"id":"snowdrift","name":"Snowdrift","weather":"snow","author":18478,"blocks":["start","sprint","curveL","straight","checkpoint","straight","curveR","sprint","straight","curveL","straight","checkpoint","down","straight","curveR","straight","up","checkpoint","straight","sprint","finish"],"chapter":5},
+  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":15843,"blocks":["start","sprint","straight","bowlL","straight","checkpoint","straight","bowlR","sprint","checkpoint","tunnel","straight","checkpoint","curveL","straight","curveR","boost","straight","finish"],"chapter":5}
 ];
 
 const MEDALS = [
@@ -185,6 +189,17 @@ function medalFor(author, ms) {
    freeplay, where a run has no finish line to be timed against; the one career
    point the park can add is five for sweeping all sixteen rings, and only the
    first sweep counts. */
+/* A campaign best is only a time on the road it was set on. `layout` is stamped
+   into every saved record (and every row the server keeps), so one comparison
+   decides whether a record still counts. A course that is edited — a piece
+   added, removed or swapped — invalidates the old time until the player races
+   again, and a record with no layout at all (older than the field) is treated
+   the same way. */
+const bestOnLayout = (record, layout) => !!record && Number.isFinite(record.ms) &&
+  record.ms > 0 && record.layout === layout;
+const campaignBest = entry => entry ? (bestOnLayout(saved.best[entry.id], layoutOf(entry.blocks))
+  ? saved.best[entry.id] : null) : null;
+
 const MEDAL_POINTS = { author: 4, gold: 3, silver: 2, bronze: 1 };
 const medalPoints = id => MEDAL_POINTS[id] || 0;
 const PARK_POINTS = 5;
@@ -194,4 +209,4 @@ function careerPoints() {
 }
 
 // ── exports
-export { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, careerPoints, medalFor, medalPoints, medalTimes };
+export { CAMPAIGN, CHAPTERS, MEDALS, PARK_POINTS, bestOnLayout, campaignBest, careerPoints, medalFor, medalPoints, medalTimes };
