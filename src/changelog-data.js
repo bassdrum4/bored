@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1560,
+  "count": 1561,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"908e228a","date":"2026-12-10","author":"Daniel Lowe","subject":"Restore Dino’s account best in the game display","pr":564},
   {"sha":"0fa79ba1","date":"2026-12-10","author":"Daniel Lowe","subject":"Add Dino with the shared Bored leaderboard","pr":563},
   {"sha":"4ff64de5","date":"2026-12-10","author":"Daniel Lowe","subject":"Fix Iron Tide and Skatepark startup and keep loading animation responsive","pr":562},
   {"sha":"f60ce2d0","date":"2026-12-10","author":"Daniel Lowe","subject":"Trackbound: weather and Elements campaign","pr":561},
