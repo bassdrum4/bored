@@ -554,6 +554,19 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
       head += huntFrameHead(activeHunt, token);
+      if (slug === 'dino-runner') {
+        const owner = activePlayerId();
+        const scope = activePlayerScope();
+        const record = HIGH_SCORE_GAMES.find(game => game.id === slug);
+        // The runner can read only the current profile's displayed best, not a
+        // token or a copy it could accidentally submit as a new run.
+        window.__boredDinoBest = (frame, launch, forDisplay) => {
+          if (activeSlug !== slug || frame !== gameFrame.contentWindow || launch !== token ||
+              token !== loadToken || owner !== activePlayerId() || scope !== activePlayerScope()) return null;
+          return forDisplay ? bestValue(record) : true;
+        };
+        head += '<script>window.__boredReadDinoBest=function(show){return parent.__boredDinoBest(window,' + token + ',show)};</' + 'script>';
+      }
       if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
@@ -936,6 +949,7 @@ function activateProfile() {
   const id = activePlayerId();
   const nextScope = id ? 'user:' + id : 'guest';
   if (activePlayerScope() !== nextScope) {
+    if (activeSlug === 'dino-runner') closeGame({ force: true });
     clearTimeout(cloudTimer);
     cloudTimer = 0;
     cloudPendingOwner = null;
