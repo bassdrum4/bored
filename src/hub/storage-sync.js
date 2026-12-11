@@ -17,6 +17,25 @@ import { isSyncableKey, syncableSnapshot, cloudStorageKey, localStorageKey, acti
 const TABLE = '/rest/v1/player_storage';
 const META_KEY = 'bored.synced.storage';
 const KINGDOM = 'bored.bo-kingdom.save.v1';
+const boxheadRecord = key => key === 'bored.boxhead-bash.best' || key === 'bored.boxhead-bash.level';
+const wordlinkerRecord = key => /^bored\.wordlinker\.best\.(?:easy|medium|hard)$/.test(key);
+const spriteMonkeyRecord = key => boxheadRecord(key) || wordlinkerRecord(key);
+const validRecord = value => Number.isSafeInteger(value) && value >= 0;
+
+// A quick first run on another browser must not reduce an existing best.
+// WordLinker's longest chain and highest score can come from different runs.
+function mergeSpriteMonkeyRecord(key, local, remote) {
+  try {
+    if (boxheadRecord(key)) {
+      const a = Number(local), b = Number(remote);
+      return validRecord(a) && validRecord(b) ? String(Math.max(a, b)) : null;
+    }
+    const a = JSON.parse(local), b = JSON.parse(remote);
+    if (![a?.s, a?.c, b?.s, b?.c].every(validRecord)) return null;
+    return JSON.stringify({ s: Math.max(a.s, b.s), c: Math.max(a.c, b.c) });
+  } catch { return null; }
+}
+
 
 // Kingdom writes sparse settings on a fresh browser. Rebase those edits onto
 // the campaign once it arrives, without treating a preference as a fresh run.
@@ -99,7 +118,7 @@ export async function pullStorage() {
     const at = stamp(row.updated_at, 0);
     // Play that has not gone out yet belongs to this browser. A first-time
     // collision still needs its value to check whether both copies agree.
-    if (local !== null && known && known.h !== fingerprint(local)) continue;
+    if (local !== null && known && known.h !== fingerprint(local) && !spriteMonkeyRecord(key)) continue;
     if (local !== null && !(at > (known?.at || 0))) continue;
     wanted.push({ key, remote: row.key, at, local });
   }
@@ -124,6 +143,15 @@ export async function pullStorage() {
     const local = readRaw(row.key);
     if (local === value) {
       adopted[row.key] = { h: fingerprint(value), at: row.at };
+      continue;
+    }
+    if (local !== null && spriteMonkeyRecord(row.key)) {
+      const merged = mergeSpriteMonkeyRecord(row.key, local, value);
+      if (merged === null || (local !== merged && !writeRaw(row.key, merged))) continue;
+      // Remember what the server has, not the merged value. A device with
+      // a better record still needs to send the difference back.
+      adopted[row.key] = { h: fingerprint(value), at: row.at };
+      changed = changed || local !== merged || value !== merged;
       continue;
     }
     const unseen = local !== null && !readMeta()[row.key];

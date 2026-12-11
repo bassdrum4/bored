@@ -47,6 +47,8 @@ const NEVER_SYNC = new Set([
 const PORTABLE_EXACT = new Set([
   'bored.bored-slots.record.v1', 'bored.bo-kingdom.save.v1', 'bored.vertex.progress.v1', 'bored.pinboard-agency.won',
   'bored.territory.daily', 'bored.lumen-swarm.bestWave', 'pulseRunner.save.v1', 'deep.best',
+  'bored.boxhead-bash.best', 'bored.boxhead-bash.level',
+  'bored.wordlinker.best.easy', 'bored.wordlinker.best.medium', 'bored.wordlinker.best.hard',
   'dungeon-deal.save.v1', 'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest',
   'minesweeper_scores', 'scHi', 'breakout_hi_pro', 'tetris-high-score'
 ]);
