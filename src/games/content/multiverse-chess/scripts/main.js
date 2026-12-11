@@ -8,6 +8,9 @@ import ChessBoardCanvasBase from 'draw';
 import { compactViewport, initMobileLayout } from './mobile.js';
 import { createSelection } from './selection.js';
 import { installSimpleControls } from './simple-ui.js';
+import { connectMultiverseMatch, showSaveError } from './together.js';
+
+const together = await connectMultiverseMatch();
 
 initMobileLayout();
 
@@ -38,6 +41,14 @@ class ChessBoardCanvas extends ChessBoardCanvasBase {
 }
 
 window.chessBoardCanvas = new ChessBoardCanvas('canvas');
+if (together) {
+    window.chessBoardCanvas.setFlipped(together.context.seat===2);
+    for (const id of ['simpleNew','simpleLoad','simpleSave','simpleHint']) document.getElementById(id).hidden=true;
+    const label=document.createElement('div');label.id='chessMatchStatus';label.setAttribute('role','status');label.style.cssText='text-align:center;font-size:12px;font-weight:600';
+    document.getElementById('boredChessControls').prepend(label);
+    const update=()=>label.textContent='You are '+(together.context.seat===1?'White':'Black')+' · '+(together.context.status==='completed'?'Match finished':together.context.canPlay?'Your turn':'Waiting for opponent');
+    together.updateStatus=update;update();
+}
 const renderBoard = window.chessBoardCanvas.infCanvas.onRender;
 window.chessBoardCanvas.infCanvas.onRender = (ctx, bounds) => {
     renderBoard(ctx, bounds);
@@ -132,6 +143,12 @@ function finishStartupPreparation() {
     window.chessBoardCanvas.infCanvas.startAnimation();
 }
 
+async function saveOnlineTurn(move) {
+    try {
+        const result=await together.submit(move);together.updateStatus();
+        worker.postMessage({type:'online_accepted',pgn:result.state.pgn});
+    } catch(error) {showSaveError(error,()=>void saveOnlineTurn(move),()=>together.reload());}
+}
 function onWorkerMessage(e) {
     const msg = e.data;
     if (msg.type === 'ready') {
@@ -140,8 +157,11 @@ function onWorkerMessage(e) {
             type: 'update_settings', 
             settings: UI.getSettings()
         });
-        worker.postMessage({type: 'load', pgn: '[Board "Standard - Turn Zero"]'});
+        if(together)worker.postMessage({type:'online_init',pgn:together.context.state?.pgn,canPlay:together.context.canPlay});
+        else worker.postMessage({type: 'load', pgn: '[Board "Standard - Turn Zero"]'});
     }
+    else if (msg.type === 'online_turn' && together) { void saveOnlineTurn(msg.move); }
+    else if (msg.type === 'online_saved' && together) { together.finish(); }
     else if (msg.type === 'engine_version') {
         // Update the version in the Information popup and welcome popup
         UI.setVersionNumber(msg.version);

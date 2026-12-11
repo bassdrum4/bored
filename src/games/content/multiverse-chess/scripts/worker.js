@@ -23,6 +23,7 @@ createModule().then((engine) => {
     let confirmationId = 0;
     let confirmation = null;
     let pendingLoad = null;
+    let online = null, savingOnline = false;
 
     function children() {
         let flags = engine.SHOW_CAPTURE | engine.SHOW_PROMOTION;
@@ -75,7 +76,7 @@ createModule().then((engine) => {
     }
 
     function prepareHint(preserveStatus = false) {
-        pendingHint = self.game ? self.game.suggest_action() : null;
+        pendingHint = self.game && !online ? self.game.suggest_action() : null;
         if (self.game && !preserveStatus) {
             nodeMoveStatus = self.game.get_current_present().c ? "Black's Move" : "White's Move";
         }
@@ -329,12 +330,12 @@ createModule().then((engine) => {
             type: 'update_buttons',
             allowSubmitWithChecks: self.settings.allowSubmitWithChecks,
             allowSubmitWithChecksLocked: self.game.has_illegal_history(),
-            hint: pendingHint !== null,
-            undo: self.game.can_undo(),
-            redo: self.game.can_redo(),
-            prev: self.game.has_parent(),
-            next: self.has_children,
-            submit: self.game.can_submit(self.settings.allowSubmitWithChecks),
+            hint: !online && pendingHint !== null,
+            undo: (!online || online.canPlay && !savingOnline) && self.game.can_undo(),
+            redo: (!online || online.canPlay && !savingOnline) && self.game.can_redo(),
+            prev: !online && self.game.has_parent(),
+            next: !online && self.has_children,
+            submit: (!online || online.canPlay && !savingOnline) && self.game.can_submit(self.settings.allowSubmitWithChecks),
         });
     }
 
@@ -377,6 +378,29 @@ createModule().then((engine) => {
 
     self.onmessage = (e) => {
         let data = e.data;
+        if (data.type === 'online_init' && !self.game && !online) {
+            online={canPlay:!!data.canPlay};self.settings.allowSubmitWithChecks=false;
+            if(loadGame(data.pgn??'[Board "Standard - Turn Zero"]'))refreshLoadedGame();
+            return;
+        }
+        if (online) {
+            if(data.type==='online_accepted' && savingOnline) {
+                online.canPlay=false;savingOnline=false;
+                if(loadGame(data.pgn))refreshLoadedGame();
+                self.postMessage({type:'online_saved'});return;
+            }
+            if(data.type==='update_settings')data={...data,settings:{...data.settings,allowSubmitWithChecks:false}};
+            else if(data.type==='submit') {
+                if(online.canPlay&&!savingOnline&&self.game.can_submit(false)){
+                    savingOnline=true;self.game.discard_preview();updateButtons();
+                    self.postMessage({type:'online_turn',move:{moves:self.game.get_cached_moves()}});
+                }
+                return;
+            } else if(data.type==='gen_move_if_playable' && (!online.canPlay||savingOnline)){
+                self.postMessage({type:'moves',moves:[],requestId:data.requestId});return;
+            } else if(!['view','gen_move_if_playable','discard_preview','apply_move','preview_move','undo','redo'].includes(data.type)
+                || ((!online.canPlay||savingOnline)&&['apply_move','preview_move','undo','redo'].includes(data.type)))return;
+        }
         if (data.type === 'cancel_load') {
             if (pendingLoad && pendingLoad.requestId === data.requestId) {
                 pendingLoad.game.delete();
