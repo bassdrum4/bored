@@ -75,12 +75,12 @@ begin
     (turn->'state'->>'winner')::integer is distinct from winner_seat or
     (turn->'state'->>'draw')::boolean is distinct from is_draw or
     (turn->'state'->>'turn')::integer is distinct from (case when winner_seat is not null or is_draw then null else next_seat end) then raise exception 'Invalid turn result.';end if;
- insert into bored_together.moves(match_id,version,actor,request_id,move) values(mid,m.version+1,actor,rid,turn->'move');
+ insert into bored_together.moves(match_id,version,actor,request_id,move,state_after) values(mid,m.version+1,actor,rid,turn->'move',turn->'state');
  update bored_together.matches set state=turn->'state',turn_user=other,version=version+1,updated_at=now(),revealed_at=coalesce(revealed_at,now()) where id=mid;
  if winner_seat is not null or is_draw then
   w:=case winner_seat when 1 then m.p1 when 2 then m.p2 else null end;
   perform bored_together.finish(mid,w,case when is_draw then 'Stalemate' else 'Checkmate across the multiverse' end);
- else perform bored_together.notify(other,'Your turn',mid);end if;
+ end if;
  select * into m from bored_together.matches where id=mid;
  return bored_together.match_json(m,actor);
 end $$;
