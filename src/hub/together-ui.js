@@ -7,6 +7,8 @@ import { TOGETHER_LIVE, LIVE_DEFAULTS } from './together-live.js';
 import { readStored, writeStored, removeStored } from './store.js';
 import { addMedal } from './invites.js';
 import { node, openDialog, closeDialog } from './dom.js';
+import { setBo } from './bo.js';
+import { RECAP_TURN_MS, recapTurns, createRecapStage } from './together-recap.js';
 
 // Shotgun Roulette's live rooms open from the game's own Multiplayer screen, so Bored Together only
 // starts its turn-based match; Civ Lite's live rooms are still made here.
@@ -159,90 +161,89 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function saveResults() {
     writeStored(resultsKey(), [...seenResults()].slice(-200));
   }
+  // A finished game keeps its card until the player closes it. The card carries
+  // the result and a Bo face for it; only its button starts the replay.
+  let recapTarget = null;
   function showResultDialog(first, pending) {
     $('#result-title').textContent = first.outcome === 'won' ? 'YOU WON!'
       : first.outcome === 'lost' ? 'YOU LOST :(' : 'DRAW';
     $('#result-title').dataset.result = first.outcome;
+    setBo($('#result-bo'), first.outcome === 'won' ? 'pleased' : first.outcome === 'lost' ? 'shrug' : 'bored');
     $('#result-copy').textContent = first.game + (first.who ? ' with ' + first.who : '');
     if (first.who) addMedal($('#result-copy'), first.who);
     $('#result-note').textContent = pending.length > 1
       ? (pending.length - 1) + ' more finished ' + (pending.length === 2 ? 'game' : 'games') + ' in Your games.'
       : '';
+    // A live result has no turn log to replay, so it keeps one button.
+    recapTarget = first.id ? first : null;
+    $('#result-recap').hidden = !recapTarget;
     dialogOpen(resultDialog);
   }
-  // A finished turn game opens on its last board and a small card comes up over it,
-  // plays the turns back, says who won, and leaves on its own after five seconds.
-  // It is the move log the match read already carries, so there is no second
-  // engine or extra storage.
-  const square = (n, size) => String.fromCharCode(65 + (((Number(n) % size) + size) % size)) + (size - Math.floor(Number(n) / size));
-  function recapLine(mv, match) {
-    const move = mv?.move || {};
-    const who = mv?.actor === match.p1 ? match.p1_handle : match.p2_handle;
-    let what = 'played a turn';
-    if (Number.isFinite(move.value)) what = 'scored ' + Number(move.value).toLocaleString('en-US');
-    else if (Array.isArray(move.path) && move.path.length > 1) what = 'moved ' + square(move.path[0], 8) + ' to ' + square(move.path[move.path.length - 1], 8);
-    else if (Number.isFinite(move.cell)) what = 'fired at ' + square(move.cell, 10);
-    else if (Number.isFinite(move.angle)) what = 'took a shot';
-    else if (typeof move.action === 'string') what = 'chose ' + move.action;
-    else if (move.winner != null || move.draw === true) what = 'ended the game';
-    return { who: who || 'A player', what };
-  }
-  const wait = ms => new Promise(done => setTimeout(done, ms));
-  // The card is on screen for five seconds: the turns play back, the verdict holds,
-  // then it fades and the page is normal again. A short log never flashes, and a
-  // long one only shows as many turns as a person can follow, so the card still
-  // closes on time.
-  const RECAP_SHOW = 5000;
-  const RECAP_OUT = 320;
-  const RECAP_HOLD = 1200;
-  const RECAP_LINES = 14;
-  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  async function playRecap(result, match) {
+  // The recap plays the saved turns, in order, over the real board they were
+  // played on. It starts only from the result card's button, and it waits at the
+  // last turn until the player closes it.
+  function playRecap(result, match) {
     const stamp = generation;
     document.getElementById('together-recap')?.remove();
-    const still = reducedMotion();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const turns = recapTurns(match, owner);
     const box = node('div', undefined, 'bt-recap');
     box.id = 'together-recap';
-    box.setAttribute('role', 'status');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Recap of ' + result.game);
+    const head = node('p', 'Recap \u00b7 ' + result.game + (result.who ? ' with ' + result.who : ''), 'bt-recap-head');
+    const body = node('div', undefined, 'bt-recap-body');
+    const stage = createRecapStage(match, owner, still);
+    if (stage) {
+      const holder = node('div', undefined, 'bt-recap-stage');
+      holder.append(stage.el);
+      body.append(holder);
+    }
     const moves = node('ol', undefined, 'bt-recap-moves');
+    body.append(moves);
     const verdict = node('p', result.outcome === 'won' ? 'YOU WON' : result.outcome === 'lost' ? 'YOU LOST' : 'DRAW', 'bt-recap-verdict');
     verdict.dataset.result = result.outcome;
-    box.append(node('p', result.game + (result.who ? ' with ' + result.who : ''), 'bt-recap-head'), moves, verdict);
+    const controls = node('div', undefined, 'bt-recap-controls');
+    const count = node('span', '', 'bt-recap-count');
+    const next = node('button', 'Next turn', 'bt-recap-btn');
+    next.type = 'button';
+    const close = node('button', 'Close', 'bt-recap-btn bt-recap-primary');
+    close.type = 'button';
+    controls.append(count, next, close);
+    box.append(head, body, verdict, controls);
     document.body.append(box);
-    let closed = false, leaving = false;
-    const finish = () => { closed = true; box.remove(); };
-    // The card fades in as it is added (the stylesheet animates it). Leaving is the
-    // same in reverse, and with reduced motion it is only added and removed.
-    const close = () => {
-      if (closed || leaving) return;
-      if (still) { finish(); return; }
-      leaving = true;
-      box.classList.add('bt-recap-out');
-      void wait(RECAP_OUT).then(() => { if (!closed) finish(); });
+    let at = -1, timer = 0, done = false;
+    const clear = () => { clearTimeout(timer); timer = 0; };
+    const finish = () => { clear(); if (stage) stage.reset(); box.remove(); };
+    const end = () => {
+      done = true; clear();
+      box.classList.add('bt-recap-over');
+      next.hidden = true;
     };
-    box.addEventListener('click', close);
-    const started = performance.now();
-    const log = (Array.isArray(match.moves) ? match.moves : []).slice(-RECAP_LINES);
-    const playback = RECAP_SHOW - RECAP_OUT - RECAP_HOLD;
-    const step = Math.min(700, Math.max(200, playback / Math.max(1, log.length)));
-    for (const mv of log) {
-      if (closed || stamp !== generation) return;
-      const line = recapLine(mv, match);
+    const schedule = () => {
+      clear();
+      if (at + 1 < turns.length) timer = setTimeout(() => advance(), RECAP_TURN_MS);
+      else end();
+    };
+    function advance() {
+      if (stamp !== generation) { finish(); return; }
+      if (at + 1 >= turns.length) { end(); return; }
+      at += 1;
+      const turn = turns[at];
       const item = node('li');
-      item.append(node('b', line.who), node('span', ' ' + line.what));
+      item.append(node('b', turn.who), node('span', ' ' + turn.what));
       moves.append(item);
       moves.scrollTop = moves.scrollHeight;
-      await wait(step);
+      count.textContent = 'Turn ' + turn.step + ' of ' + turn.total;
+      // Every turn plays its own shot, however it was started. Reduced motion
+      // skips the movement and shows the result at once.
+      if (stage) stage.apply(turn, still);
+      schedule();
     }
-    if (closed || stamp !== generation) return;
-    // A short log finishes early; the verdict waits for its own turn, not before.
-    const rest = started + playback - performance.now();
-    if (rest > 0) await wait(rest);
-    if (closed || stamp !== generation) return;
-    box.classList.add('bt-recap-over');
-    await wait(RECAP_HOLD);
-    if (closed || stamp !== generation) return;
-    close();
+    next.onclick = () => { if (!done) advance(); };
+    close.onclick = finish;
+    box.addEventListener('click', event => { if (event.target === box) finish(); });
+    advance();
   }
   async function openRecap(result) {
     // One result is announced, like the dialog: the rest wait in Finished games.
@@ -264,17 +265,23 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const seen = seenResults();
     const pending = completedResults().filter(result => !seen.has(result.key));
     if (!pending.length) return;
-    const first = pending[0];
-    if (first.id) { void openRecap(first); return; }
-    showResultDialog(first, pending);
+    // The card waits for the player. The replay only starts from its button.
+    showResultDialog(pending[0], pending);
   }
   function dismissResult() {
     for (const result of completedResults()) seenResults().add(result.key);
     saveResults();
+    recapTarget = null;
     dialogClose(resultDialog);
   }
   if (resultDialog) {
     $('#result-close').onclick = dismissResult;
+    $('#result-recap').onclick = () => {
+      const target = recapTarget;
+      recapTarget = null;
+      dialogClose(resultDialog);
+      if (target) void openRecap(target);
+    };
     resultDialog.addEventListener('cancel', dismissResult);
   }
   function updateBadge() {
@@ -316,7 +323,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     data = flow = people = outsiders = null; outsidersError = ''; invited.clear(); status.textContent = '';
     liveGames = []; liveKey = ''; liveSelected.clear(); liveCapacity = 2;
     sentTurns = null;
-    resultsSeen = null;
+    resultsSeen = null; recapTarget = null;
+    document.getElementById('together-recap')?.remove();
     if (resultDialog?.open) dialogClose(resultDialog);
     noticeDismissed = '';
     invite = null; inviteList = null; dismissedInvites = null;
@@ -765,13 +773,19 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     // Watching the board you are waiting on is harmless in a turn game; a duel
     // has nothing to look at once your run is in.
     else if (m.status === 'active' && !duel) actions.append(button('Open', () => launch(m.id)));
-    else if (m.status === 'completed') actions.append(button('Rematch', async () => {
-      // A rematch is played first too, so it usually opens straight away. If the
-      // other player already started it, there is nothing to send.
-      const next = await togetherRPC('rematch', { match_id: m.id, game: m.game });
-      if (next.turn_user === owner) await launch(next.id);
-      else status.textContent = 'They already started the rematch.';
-    }));
+    else if (m.status === 'completed') {
+      // The result card may have been dismissed; the finished row keeps the replay.
+      actions.append(button('Recap', () => void openRecap({ id: m.id,
+        outcome: m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw',
+        game: name(m.game), who: m.opponent?.handle || '' })));
+      actions.append(button('Rematch', async () => {
+        // A rematch is played first too, so it usually opens straight away. If the
+        // other player already started it, there is nothing to send.
+        const next = await togetherRPC('rematch', { match_id: m.id, game: m.game });
+        if (next.turn_user === owner) await launch(next.id);
+        else status.textContent = 'They already started the rematch.';
+      }));
+    }
     actions.append(playerOptions({ id: m.p1 === owner ? m.p2 : m.p1, handle: m.opponent?.handle }, m.id));
     row.append(gamePreview(m.game, 'bt-match-art'), copy, actions);
     host.append(row);
@@ -934,6 +948,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   }
   function close() {
     visible = false; pickerRequest++; flow = people = outsiders = null; root.hidden = true;
+    document.getElementById('together-recap')?.remove();
     if (resultDialog?.open) dialogClose(resultDialog);
     document.body.classList.remove('together-open'); $('#together-nav').removeAttribute('aria-current');
     for (const el of document.querySelectorAll('#daily,#recent,#leaderboard,#library,.activity-notice')) el.hidden = false;

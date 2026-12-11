@@ -447,20 +447,58 @@ body.together-open #home-shelves,body.together-open #weekly{display:none!importa
 #result-dialog h2.bt-result-title[data-result="lost"]{color:var(--red)}
 .bt-result-copy{font:13px/1.6 var(--mono);color:var(--ink);overflow-wrap:anywhere}
 #result-dialog .dialog-actions{margin-top:18px}
-/* The recap of a finished turn game: a small card that comes up over its last board,
-   plays the turns back, says how it ended, and leaves on its own. */
+/* Bo shows the result before the words do. The drawing is 48x48; keep a square
+   box so the face is never stretched. */
+.bt-result-head{margin-bottom:8px}
+.bt-result-bo{width:64px;height:64px}
+#result-recap[hidden]{display:none}
+/* The recap of a finished turn game: a card over the last board that plays the
+   saved turns on it. It starts from the result card and waits at its last turn. */
 .bt-recap{position:fixed;left:50%;bottom:20px;z-index:60;
-  width:min(460px,calc(100vw - 24px));background:var(--paper);color:var(--ink);
-  border:1px solid var(--rule);border-radius:3px;padding:12px 14px;font:12px/1.5 var(--mono);cursor:pointer;
+  width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;
+  background:var(--paper);color:var(--ink);
+  border:1px solid var(--rule);border-radius:3px;padding:12px 14px;font:12px/1.5 var(--mono);
   transform:translate(-50%,0);opacity:1;transform-origin:50% 100%;
   box-shadow:0 16px 32px -24px rgba(28,26,23,.55);
-  animation:bt-recap-in .28s cubic-bezier(.2,.8,.3,1) backwards;
-  transition:transform .32s ease-in,opacity .32s ease-in}
-.bt-recap-out{transform:translate(-50%,12px) scale(.97);opacity:0}
+  animation:bt-recap-in .28s cubic-bezier(.2,.8,.3,1) backwards}
 @keyframes bt-recap-in{from{opacity:0;transform:translate(-50%,16px) scale(.96)}
   to{opacity:1;transform:translate(-50%,0) scale(1)}}
-.bt-recap-head{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
-.bt-recap-moves{list-style:none;margin:0;padding:0;max-height:108px;overflow:hidden}
+.bt-recap-head{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.bt-recap-body{display:grid;gap:10px}
+.bt-recap-stage{display:grid;place-items:center}
+.bt-recap-board{position:relative;display:grid;width:100%;max-width:300px;border:1px solid var(--rule);overflow:hidden}
+.bt-recap-checkers{grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;background:#c4ac8f}
+.bt-recap-sea{grid-template-columns:repeat(10,minmax(0,1fr));aspect-ratio:1;background:#47748a}
+.bt-recap-sq{position:relative;display:grid;place-items:center;min-width:0;min-height:0;aspect-ratio:1}
+.bt-recap-checkers .bt-recap-sq{background:#c4ac8f}
+.bt-recap-checkers .bt-recap-sq.bt-recap-dark{background:#725345}
+.bt-recap-sea .bt-recap-sq{background:#47748a}
+.bt-recap-sea .bt-recap-sq.alt{background:#4c7a90}
+.bt-recap-piece{width:72%;aspect-ratio:1;border-radius:50%;background:#b64138;
+  box-shadow:inset 0 -2px 0 #0004,0 1px 2px #0004}
+.bt-recap-piece.black{background:#22242a}
+.bt-recap-piece.king{border:2px solid #edc65d;color:#edc65d;display:grid;place-items:center;
+  font:700 8px/1 var(--mono)}
+.bt-recap-just{animation:bt-recap-pop .3s ease-out}
+@keyframes bt-recap-pop{from{transform:scale(.7)}to{transform:none}}
+.bt-recap-sea .bt-recap-sq.hit{background:#704f4b}
+.bt-recap-sea .bt-recap-sq.hit:before,.bt-recap-sea .bt-recap-sq.hit:after{content:'';position:absolute;
+  width:10%;height:58%;background:#ef634c;box-shadow:0 1px 1px #471f19}
+.bt-recap-sea .bt-recap-sq.hit:before{transform:rotate(45deg)}
+.bt-recap-sea .bt-recap-sq.hit:after{transform:rotate(-45deg)}
+.bt-recap-sea .bt-recap-sq.miss:after{content:'';width:38%;aspect-ratio:1;border:2px solid #f3f1e8;border-radius:50%}
+.bt-recap-sea .bt-recap-sq.sunk{box-shadow:inset 0 0 0 2px #ef634c}
+.bt-recap-shell{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;
+  background:#ffe395;box-shadow:0 0 0 2px #b3261e;z-index:3;pointer-events:none}
+.bt-recap-pool{aspect-ratio:2/1;background:#1f5b3c;border-color:#123a26;border-radius:4px}
+.bt-recap-ball{position:absolute;width:3.4%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  display:grid;place-items:center;font:700 6px/1 var(--mono);color:#191713;
+  box-shadow:inset 0 0 0 1px #0003}
+.bt-recap-ball.eight{color:#fff}
+.bt-recap-pocket{position:absolute;width:5%;aspect-ratio:1;border-radius:50%;background:#0c2a1c;
+  transform:translate(-50%,-50%)}
+.bt-recap-tank canvas{display:block;width:100%;height:auto;aspect-ratio:960/580}
+.bt-recap-moves{list-style:none;margin:0;padding:0;max-height:108px;overflow:auto}
 .bt-recap-moves li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:bt-recap-line .3s ease-out}
 @keyframes bt-recap-line{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .bt-recap-moves b{font-weight:600}
@@ -468,6 +506,11 @@ body.together-open #home-shelves,body.together-open #weekly{display:none!importa
 .bt-recap-verdict{display:none;margin:8px 0 0;font:600 20px/1.1 var(--display);letter-spacing:.01em}
 .bt-recap-over .bt-recap-verdict{display:block}
 .bt-recap-verdict[data-result="lost"]{color:var(--red)}
+.bt-recap-controls{display:flex;gap:8px;align-items:center;margin-top:10px}
+.bt-recap-count{margin-right:auto;color:var(--dim)}
+.bt-recap-btn{background:none;border:1px solid var(--rule);color:var(--ink);padding:7px 10px;
+  font:11px var(--mono);cursor:pointer}
+.bt-recap-primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .bt-start-panel{border:1px solid var(--rule);border-top:3px solid var(--red);background:var(--surface-soft);
   padding:22px;margin:0 0 30px}
 .bt-start-panel>h3{margin:2px 0 6px}
