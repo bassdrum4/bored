@@ -410,10 +410,13 @@ try {
 </dialog>
 
 <dialog id="result-dialog" aria-labelledby="result-title">
-  <h2 id="result-title" class="bt-result-title">Game over</h2>
+  <div class="dialog-head bt-result-head">
+    <svg id="result-bo" class="bo bt-result-bo" role="img" aria-label="Bo" viewBox="0 0 48 48"><use href="./bo.svg#pleased"/></svg>
+    <h2 id="result-title" class="bt-result-title">Game over</h2>
+  </div>
   <p id="result-copy" class="bt-result-copy"></p>
   <p id="result-note" class="bt-caption"></p>
-  <div class="dialog-actions"><button id="result-close" type="button">Close</button></div>
+  <div class="dialog-actions"><button id="result-recap" type="button">See recap</button><button id="result-close" type="button">Close</button></div>
 </dialog>
 
 <div id="player" hidden>
