@@ -80,17 +80,17 @@ function saveOutbox(id,list){
 async function deliver(entry){
   const account=await freshSession();
   if(accountId()!==entry.owner||account?.user?.id!==entry.owner)return false;
-  const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text}),cache:'no-store'});
+  const r=await fetch(URL,{method:'POST',headers:{apikey:ANON_TOKEN,Authorization:'Bearer '+account.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,kind:entry.kind,action:'send',text:entry.text,sendKey:entry.key}),cache:'no-store'});
   const data=await r.json().catch(()=>null);
-  if(r.ok)return true;
+  if(r.ok&&typeof data?.id==='string')return data.id;
   const error=Error(data?.error||'Chat unavailable. Please try again.');error.status=r.status;throw error;
 }
-function settle(id,entry,state,error){
+function settle(id,entry,state,error,serverId){
   const c=session;
   if(!c||c.id!==id||c.owner!==entry.owner)return;
   const {key}=entry;
   const item=c.queue.find(x=>x.key===key);
-  if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();}else c.queue=c.queue.filter(x=>x.key!==key);}
+  if(item){if(state==='sent'){item.state='sent';item.sentAt=Date.now();item.serverId=serverId;settleQueue(c);}else c.queue=c.queue.filter(x=>x.key!==key);}
   if(error)c.error=error.message||'Chat unavailable.';
   if(valid(c))render(c);
 }
@@ -116,8 +116,9 @@ async function flushOutbox(){
         if(blocked||accountId()!==owner)break;
         if(entry?.owner!==owner)continue;
         try{
-          if(!await deliver({...entry,id})){blocked=true;again=true;break;}
-          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'sent');
+          const serverId=await deliver({...entry,id});
+          if(!serverId){blocked=true;again=true;break;}
+          saveOutbox(id,queued(id).filter(e=>e.key!==entry.key));settle(id,entry,'sent',null,serverId);
         }catch(e){
           if(accountId()!==owner){blocked=true;break;}
           const hard=e.status===400,client=e.status>=400&&e.status<500&&e.status!==429;
@@ -159,7 +160,7 @@ function paintButton(c){
 function settleQueue(c){
   if(!c.queue.length)return;
   const now=Date.now(),own=c.messages.filter(m=>m.uid===c.uid);
-  c.queue=c.queue.filter(item=>item.state!=='sent'||(now-item.sentAt<60000&&!own.some(m=>m.text===item.text&&Date.parse(m.at)>=item.at-5000)));
+  c.queue=c.queue.filter(item=>item.state!=='sent'||(now-item.sentAt<60000&&!own.some(m=>m.id===item.serverId)));
 }
 // Decide once on the first server snapshot; cached empty data is not evidence
 // that the opponent has not sent anything. Later messages only light the button.
@@ -251,7 +252,7 @@ function showPanel(c,{focus=true}={}){
     e.preventDefault();
     if(!valid(c)||!c.ready||c.muted)return;
     const text=input.value.trim();if(!text)return;
-    const at=Date.now(),key='q_'+at.toString(36)+Math.random().toString(36).slice(2,8);
+    const at=Date.now(),key=crypto.randomUUID();
     c.draft='';input.value='';writeStored(draftKey(c.id),'');
     c.error='';
     c.queue=[...c.queue,{key,text,at,state:'pending'}];

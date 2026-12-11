@@ -64,19 +64,33 @@ Deno.serve(async(req:Request)=>{
   if(action==='send'){
     if(muted)return json(403,{error:'You are muted in chat.'});
     if(typeof b.text!=='string'||!b.text.trim()||[...b.text].length>300)return json(400,{error:'Messages must be 1 to 300 characters.'});
+    const sendKey=b.sendKey;
+    if(sendKey!==undefined&&(typeof sendKey!=='string'||(!UUID.test(sendKey)&&!/^q_[a-z0-9]{1,32}$/.test(sendKey))))return json(400,{error:'Invalid message identifier.'});
+    let messageId:string=crypto.randomUUID();
+    if(sendKey!==undefined){
+      // Scope the outbox key to this player and match. Keep the stored ID a
+      // UUID so reports/deletions and older listeners need no format change.
+      const digest=new Uint8Array(await crypto.subtle.sign('HMAC',opaqueKey,new TextEncoder().encode('bored-match-chat-send-v1:'+room+':'+user.id+':'+sendKey.toLowerCase())));
+      const hex=Array.from(digest.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
+      messageId=hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20,32);
+    }
     const check=await fetch('https://bored-presence-gfd9.onrender.com/chat',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json'},body:JSON.stringify({mode:'match-moderate',jwt:authorization.slice(7),id,kind,text:b.text}),signal:AbortSignal.timeout(20000)});
     const approved=await check.json().catch(()=>null);
     if(!check.ok)return json([400,401,403,422,429].includes(check.status)?check.status:503,{error:approved?.error||'Moderation unavailable. Message not sent.'});
     if(approved?.ok!==true||typeof approved.text!=='string'||!approved.text||[...approved.text].length>300||typeof approved.handle!=='string'||!approved.handle)throw Error('Invalid moderation result');
     const fresh=await control('state');
     if(fresh.enabled!==true||Date.parse(fresh.bans?.[user.id]||'')>Date.now())return json(403,{error:'Chat is unavailable or you are muted.'});
-    const token=await writer(), messageId=crypto.randomUUID();
+    const token=await writer();
+    let alreadySent=false;
     const sent=await changeRoom(room,token,messages=>{
       const now=Date.now(), recent=messages.filter(m=>m.at>=now-86400000);
+      // Rechecked by changeRoom after any concurrent Firestore write.
+      alreadySent=recent.some(m=>m.uid===uid&&m.id===messageId);
+      if(alreadySent)return null;
       if(recent.some(m=>m.uid===uid&&now-m.at<1000))return null;
       return [...recent,{id:messageId,uid,handle:approved.handle,text:approved.text,at:now}];
     });
-    return sent?json(200,{ok:true,id:messageId}):json(429,{error:'Slow down.'});
+    return sent||alreadySent?json(200,{ok:true,id:messageId}):json(429,{error:'Slow down.'});
   }
   if(typeof b.messageId!=='string'||!UUID.test(b.messageId))return json(400,{error:'Invalid message.'});
   const token=await writer();
