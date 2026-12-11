@@ -447,6 +447,18 @@ body.together-open #home-shelves,body.together-open #weekly{display:none!importa
 #result-dialog h2.bt-result-title[data-result="lost"]{color:var(--red)}
 .bt-result-copy{font:13px/1.6 var(--mono);color:var(--ink);overflow-wrap:anywhere}
 #result-dialog .dialog-actions{margin-top:18px}
+/* The recap of a finished turn game: its last board, with the turns playing back fast over it. */
+.bt-recap{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;
+  width:min(460px,calc(100vw - 24px));background:var(--paper);color:var(--ink);
+  border:1px solid var(--rule);padding:10px 12px;font:12px/1.5 var(--mono);cursor:pointer}
+.bt-recap-head{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
+.bt-recap-moves{list-style:none;margin:0;padding:0;max-height:104px;overflow:hidden}
+.bt-recap-moves li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-recap-moves b{font-weight:600}
+.bt-recap-moves span{color:var(--dim)}
+.bt-recap-verdict{display:none;margin:8px 0 0;font:600 20px/1.1 var(--display);letter-spacing:.01em}
+.bt-recap-over .bt-recap-verdict{display:block}
+.bt-recap-verdict[data-result="lost"]{color:var(--red)}
 .bt-start-panel{border:1px solid var(--rule);border-top:3px solid var(--red);background:var(--surface-soft);
   padding:22px;margin:0 0 30px}
 .bt-start-panel>h3{margin:2px 0 6px}

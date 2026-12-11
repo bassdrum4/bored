@@ -136,7 +136,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       if (!offered(m)) continue;
       // An unsent game was never anyone's turn, so it cannot have a result.
       if (m.status !== 'completed' || m.revealed_at == null) continue;
-      out.push({ key: 'match:' + m.id,
+      out.push({ key: 'match:' + m.id, id: m.id,
         outcome: m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw',
         game: name(m.game), who: m.opponent?.handle || '' });
     }
@@ -159,13 +159,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function saveResults() {
     writeStored(resultsKey(), [...seenResults()].slice(-200));
   }
-  function maybeShowResult() {
-    if (!visible || !owner || !data?.enrolled || document.hidden) return;
-    if (!resultDialog || document.body.classList.contains('playing') || resultDialog.open) return;
-    const seen = seenResults();
-    const pending = completedResults().filter(result => !seen.has(result.key));
-    if (!pending.length) return;
-    const first = pending[0];
+  function showResultDialog(first, pending) {
     $('#result-title').textContent = first.outcome === 'won' ? 'YOU WON!'
       : first.outcome === 'lost' ? 'YOU LOST :(' : 'DRAW';
     $('#result-title').dataset.result = first.outcome;
@@ -175,6 +169,77 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       ? (pending.length - 1) + ' more finished ' + (pending.length === 2 ? 'game' : 'games') + ' in Your games.'
       : '';
     dialogOpen(resultDialog);
+  }
+  // A finished turn game opens on its last board and plays its turns back fast,
+  // a couple of seconds of who did what, then the result. It is the move log the
+  // match read already carries, so there is no second engine or extra storage.
+  const square = (n, size) => String.fromCharCode(65 + (((Number(n) % size) + size) % size)) + (size - Math.floor(Number(n) / size));
+  function recapLine(mv, match) {
+    const move = mv?.move || {};
+    const who = mv?.actor === match.p1 ? match.p1_handle : match.p2_handle;
+    let what = 'played a turn';
+    if (Number.isFinite(move.value)) what = 'scored ' + Number(move.value).toLocaleString('en-US');
+    else if (Array.isArray(move.path) && move.path.length > 1) what = 'moved ' + square(move.path[0], 8) + ' to ' + square(move.path[move.path.length - 1], 8);
+    else if (Number.isFinite(move.cell)) what = 'fired at ' + square(move.cell, 10);
+    else if (Number.isFinite(move.angle)) what = 'took a shot';
+    else if (typeof move.action === 'string') what = 'chose ' + move.action;
+    else if (move.winner != null || move.draw === true) what = 'ended the game';
+    return { who: who || 'A player', what };
+  }
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  async function playRecap(result, match) {
+    const stamp = generation;
+    document.getElementById('together-recap')?.remove();
+    const box = node('div', undefined, 'bt-recap');
+    box.id = 'together-recap';
+    box.setAttribute('role', 'status');
+    const moves = node('ol', undefined, 'bt-recap-moves');
+    const verdict = node('p', result.outcome === 'won' ? 'YOU WON' : result.outcome === 'lost' ? 'YOU LOST' : 'DRAW', 'bt-recap-verdict');
+    verdict.dataset.result = result.outcome;
+    box.append(node('p', result.game + (result.who ? ' with ' + result.who : ''), 'bt-recap-head'), moves, verdict);
+    document.body.append(box);
+    let closed = false;
+    const close = () => { closed = true; box.remove(); };
+    box.addEventListener('click', close);
+    const log = (Array.isArray(match.moves) ? match.moves : []).slice(-40);
+    const step = Math.max(45, Math.min(140, Math.round(2000 / Math.max(1, log.length))));
+    for (const mv of log) {
+      if (closed || stamp !== generation) return;
+      const line = recapLine(mv, match);
+      const item = node('li');
+      item.append(node('b', line.who), node('span', ' ' + line.what));
+      moves.append(item);
+      moves.scrollTop = moves.scrollHeight;
+      await wait(step);
+    }
+    if (closed || stamp !== generation) return;
+    box.classList.add('bt-recap-over');
+    await wait(1500);
+    if (!closed) close();
+  }
+  async function openRecap(result) {
+    // One result is announced, like the dialog: the rest wait in Finished games.
+    for (const item of completedResults()) seenResults().add(item.key);
+    saveResults();
+    const stamp = generation;
+    let match = null;
+    try { match = await togetherRPC('match', { match_id: result.id }); } catch { match = null; }
+    if (stamp !== generation || !visible) return;
+    if (!match || match.status !== 'completed') { showResultDialog(result, [result]); return; }
+    try { await launch(result.id, match); }
+    catch { showResultDialog(result, [result]); return; }
+    if (stamp !== generation || !visible) return;
+    void playRecap(result, match);
+  }
+  function maybeShowResult() {
+    if (!visible || !owner || !data?.enrolled || document.hidden) return;
+    if (!resultDialog || document.body.classList.contains('playing') || resultDialog.open) return;
+    const seen = seenResults();
+    const pending = completedResults().filter(result => !seen.has(result.key));
+    if (!pending.length) return;
+    const first = pending[0];
+    if (first.id) { void openRecap(first); return; }
+    showResultDialog(first, pending);
   }
   function dismissResult() {
     for (const result of completedResults()) seenResults().add(result.key);
@@ -269,9 +334,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     catch (error) { if (stamp === generation) status.textContent = error.message; }
     finally { if (stamp === generation) { busy = false; root.removeAttribute('aria-busy'); } }
   }
-  async function launch(id) {
+  async function launch(id, preset = null) {
     const stamp = generation, player = owner;
-    const match = await togetherRPC('match', { match_id: id });
+    const match = preset || await togetherRPC('match', { match_id: id });
     if (stamp !== generation || !visible) return;
     if (!['active', 'completed'].includes(match.status)) { await refresh(true); return; }
     flow = null; people = null; render();
