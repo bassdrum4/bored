@@ -4268,6 +4268,10 @@ function loadSave() {
       if (s && s.version === 1) {
         const d = defaultSave();
         const d0 = defaultSave(); SAVE = Object.assign(d, s); d.settings = d0.settings; d.stats = d0.stats; d.best = d0.best; d.equip = d0.equip;
+        // Old or partially synced saves must not leave startup with null/non-array collections.
+        for (const key of ['goalsDone','tricksLanded','unlocks','tapes','ducks','gnomes','eggsFound']) {
+          SAVE[key] = Array.isArray(s[key]) ? s[key].filter(v => typeof v === 'string') : d0[key];
+        }
         SAVE.settings = Object.assign(d.settings, s.settings || {});
         SAVE.stats = Object.assign(d.stats, s.stats || {});
         SAVE.best = Object.assign(d.best, s.best || {});
@@ -9659,13 +9663,20 @@ function onResize() {
   if (setupControls.touchDone) layoutTouchButtons();
 }
 
-function boot() {
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+const yieldBoot = () => new Promise(resolve => setTimeout(resolve, 0));
+async function boot() {
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  } catch (error) {
+    renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'default' });
+  }
+  await yieldBoot();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   scene = new THREE.Scene(); Game.scene = scene;
   initTextures();
+  await yieldBoot();
   Game.skyTex = makeSky(); Game.skyTex.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = Game.skyTex;
   scene.fog = new THREE.Fog(0xd6e6ee, 140, 460);
@@ -9678,9 +9689,13 @@ function boot() {
   Lights.sun = sun; Lights.hemi = hemi;
   LEVEL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); // some builder faces are wound downward; double-sided keeps every surface visible
   // world
-  buildPark(scene); buildTown(scene); buildDownhill(scene);
+  buildPark(scene); await yieldBoot();
+  buildTown(scene); await yieldBoot();
+  buildDownhill(scene); await yieldBoot();
   initSkater(scene); Traffic.init(scene); buildCollectibleMeshes(scene); buildPadMeshes(scene); AlleyEggs.init(scene);
+  await yieldBoot();
   Goals.init(); Eggs.init(scene); AlienRoom.build(scene); Puff.build(scene); LotCrew.build(scene);
+  await yieldBoot();
   // far landscape ring so the horizon isn't empty
   const ring = new MeshBuilder(); for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, r = 520; ring.cone(150 + Math.cos(a) * r, -10, 110 + Math.sin(a) * r, 90 + (i % 3) * 25, 120 + (i % 4) * 30, 5, i % 2 ? 0x7d9a8a : 0x8fa99b); }
   const rm = ring.build({ receive: false }); rm.material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0xb8cad4 }); scene.add(rm); Game.ring = rm;
@@ -9691,6 +9706,7 @@ function boot() {
     for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2; if (!poolAt(cx, cz)) gq(xs[i], xs[i + 1], zs[j], zs[j + 1]); } }
   scene.add(gmb.buildTextured({ cast: false }));
   scatterGrass(scene);
+  await yieldBoot();
   // the device check runs before the game starts
   setupControls(DEVICE); setupHud(DEVICE); setupGraphics(DEVICE);
   window.addEventListener('resize', onResize);
@@ -9815,6 +9831,7 @@ function frame(now) {
   Audio2.update(dtReal);
   if (DEVICE === 'phone' && Game.running) drawSwipeTrail();
   renderer.render(scene, camera);
+  window.__boredLaunchReady?.();
   fpsT += dtReal; fpsN++; if (fpsT > 1) { if (IS_DEBUG) $('fps').textContent = fpsN + ' fps · ' + renderer.info.render.calls + ' calls · ' + (renderer.info.render.triangles / 1000).toFixed(0) + 'k tris'; fpsT = 0; fpsN = 0; }
 }
 let boredCompletedParkScore = 0;
@@ -9822,8 +9839,16 @@ Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.ma
 window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0,
   challenges: challengePoints(), goals: (SAVE.goalsDone || []).length, eggs: (SAVE.eggsFound || []).length,
   tricks: (SAVE.tricksLanded || []).length, trickPoints: trickPoints() });
-boot();
-if (IS_DEBUG) toggleDebug();
+boot().then(() => { if (IS_DEBUG) toggleDebug(); }).catch(error => {
+  console.error('Skatepark startup failed', error);
+  window.__boredLaunchFailed?.();
+  if (window === parent) {
+    const notice = document.createElement('p');
+    notice.textContent = 'Sorry, Skatepark couldn’t start. Reload to try again.';
+    notice.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#20262c;color:white;z-index:9999';
+    document.body.append(notice);
+  }
+});
 
 
 })();

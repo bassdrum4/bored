@@ -349,6 +349,7 @@ try {
   const el = document.getElementById("err");
   el.style.display = "block"; el.textContent = "Iron Tide could not load: " + error.message;
   console.error(error);
+  window.__boredLaunchFailed?.();
 }
 </script>
 <!-- IRON_TIDE_SOURCES_END -->

@@ -17,7 +17,7 @@ const hudEl=document.getElementById('hud'),errEl=document.getElementById('err'),
 function fail(msg){errEl.style.display='block';errEl.textContent+=msg+'\n';console.error(msg);}
 window.addEventListener('error',e=>fail('Error: '+e.message));
 const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
-if(!gl){fail('This page needs WebGL 2. Please open it in a recent Chrome, Edge, Firefox or Safari.');return;}
+if(!gl){fail('This page needs WebGL 2. Please open it in a recent Chrome, Edge, Firefox or Safari.');window.__boredLaunchFailed?.();return;}
 if(!gl.getExtension('EXT_color_buffer_float'))fail('This graphics card cannot render in high dynamic range.');
 gl.getExtension('EXT_color_buffer_half_float');
 const GPU_NAME=(()=>{try{const e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):'';}catch(x){return '';}})();
@@ -84,7 +84,7 @@ function ensureWaterFallback(mode){
 }
 const progRain=program(RAIN_VS,RAIN_FS,'rain');
 const progDown=program(POST_VS,BLOOM_DOWN_FS,'bloom down'),progUp=program(POST_VS,BLOOM_UP_FS,'bloom up'),progFinal=program(POST_VS,FINAL_FS,'final');
-if(![progSky,progTerrain,progWater,progTree,progBld,progRoad,progUnit,progDown,progUp,progFinal].every(Boolean))return;
+if(![progSky,progTerrain,progWater,progTree,progBld,progRoad,progUnit,progDown,progUp,progFinal].every(Boolean)){window.__boredLaunchFailed?.();return;}
 
 // ---------- v5.0 sun shadows: a depth map drawn from the sun over a square around the player ----------
 // Ships, vehicles, harbour and town buildings and (above Low) trees are drawn into it with a do-nothing fragment shader; every lit
@@ -268,11 +268,30 @@ const WORKER_SRC=TERRAIN_SRC+CHUNK_GEN+`
 const TT=makeTerrain(${SEED});
 onmessage=e=>{const m=e.data,r=chunkData(TT,m.x0,m.z0,m.size,m.N);postMessage({key:m.key,data:r.data,mn:r.mn,mx:r.mx},[r.data.buffer]);};`;
 const chunkDataLocal=new Function(CHUNK_GEN+';return chunkData;')();
-try{
- const url=URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'}));
- for(let i=0;i<nWorkers;i++){const w=new Worker(url);w.busy=0;w.onmessage=e=>{w.busy--;land(e.data);};w.onerror=()=>{workerOK=false;};workers.push(w);}
-}catch(e){workerOK=false;}
 let inflight=0;
+function fallbackWorkers(){
+ if(!workerOK)return;
+ workerOK=false;
+ // Requeue every outstanding request before switching to local generation.
+ // A failed worker otherwise leaves inflight at its cap and streaming stops forever.
+ for(const w of workers){
+  w.terminate();
+  for(const key of w.pending){const c=chunks.get(key);if(c&&c.state==='req')wanted.push(c);}
+  w.pending.clear();
+ }
+ workers.length=0;inflight=0;
+}
+let workerUrl;
+try{
+ workerUrl=URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'}));
+ for(let i=0;i<nWorkers;i++){
+  const w=new Worker(workerUrl);w.busy=0;w.pending=new Set();
+  w.onmessage=e=>{if(!workerOK||!w.pending.delete(e.data.key))return;w.busy--;land(e.data);};
+  w.onerror=e=>{e.preventDefault();fallbackWorkers();};
+  w.onmessageerror=fallbackWorkers;workers.push(w);
+ }
+}catch(e){fallbackWorkers();}
+finally{if(workerUrl)URL.revokeObjectURL(workerUrl);}
 function land(m){
  inflight--;
  const c=chunks.get(m.key);if(!c||c.state==='dead')return;
@@ -337,7 +356,9 @@ function dispatch(camX,camZ){
   const c=wanted.shift();if(c.state!=='req')continue;
   if(workerOK){
    let w=workers[0];for(const x of workers)if(x.busy<w.busy)w=x;
-   w.busy++;inflight++;w.postMessage({key:c.key,x0:c.x0,z0:c.z0,size:c.size,N:c.N});budget--;
+   w.busy++;inflight++;w.pending.add(c.key);
+   try{w.postMessage({key:c.key,x0:c.x0,z0:c.z0,size:c.size,N:c.N});}catch(e){fallbackWorkers();}
+   budget--;
   }else{T.edit.on=false;const r=chunkDataLocal(T,c.x0,c.z0,c.size,c.N);T.edit.on=true;uploadChunk(c,r.data,r.mn,r.mx);budget--;}
  }
  // anything still waiting after a long time and not wanted any more just gets dropped

@@ -98,6 +98,7 @@ let getawayLoaderTimer = 0;
 let documentLoaderTimer = 0;
 let documentLoaderToken = null;
 let documentLoaderStarted = 0;
+const EXPLICIT_GAME_READY = new Set(['iron-tide', 'skatepark3d']);
 // The loading screens cover a fetch, they are not something to watch. A short
 // floor keeps a half-painted hub or game from flashing by; two seconds here was
 // a pause the player felt on every single open, even when the game was already
@@ -139,6 +140,16 @@ function beginDocumentLoader(name, token) {
   getawayLoaderFill.style.width = '';
   getawayLoaderPercent.hidden = true;
   getawayLoader.hidden = false;
+}
+
+// Keep the loading view painted before parsing a large cached game document.
+function beforeGamePaint() {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); };
+    const timer = setTimeout(done, 100);
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  });
 }
 
 function finishDocumentLoader(token) {
@@ -486,7 +497,8 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
     const native = secretZero || NEW_GAMES.includes(slug);
-    const paint = source => {
+    const paint = async source => {
+      await beforeGamePaint();
       // The player may have left, or opened another game, while this one was on
       // its way. Dropping the response keeps a late document from painting over
       // whatever is on screen now.
@@ -529,9 +541,16 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       // origins. The launch token rejects messages from a superseded document.
       {
         getawayLoaderText.textContent = 'Starting the game…';
-        head += '<scr' + 'ipt>document.addEventListener("DOMContentLoaded",function(){parent.postMessage({type:"bored:document-loaded",token:' + token + '},"*")},{once:true});<\/scr' + 'ipt>';
-        // A game with its own startup problem must not be permanently covered.
-        documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
+        if (EXPLICIT_GAME_READY.has(slug)) {
+          head += '<script>(function(){var done=false;function send(type){if(done)return;done=true;parent.postMessage({type:type,token:' + token + '},"*")}window.__boredLaunchReady=function(){send("bored:document-loaded")};window.__boredLaunchFailed=function(){send("bored:document-failed")};addEventListener("error",function(e){if(e.error||e.message)window.__boredLaunchFailed()});})();</' + 'script>';
+          documentLoaderTimer = setTimeout(() => {
+            if (token === documentLoaderToken && token === loadToken) getawayLoaderText.textContent = 'Still loading the game. Press Esc to go back.';
+          }, 15000);
+        } else {
+          head += '<script>document.addEventListener("DOMContentLoaded",function(){parent.postMessage({type:"bored:document-loaded",token:' + token + '},"*")},{once:true});</' + 'script>';
+          // Legacy documents without an explicit readiness signal must not remain covered.
+          documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);
+        }
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
       head += huntFrameHead(activeHunt, token);
@@ -562,7 +581,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // A blank white rectangle reads as "broken" while the document is in flight.
     gameFrame.srcdoc = native ? '' : frameStandIn('Loading ' + name + '…', 'Downloading the game.');
     if (native) {
-      try { paint(secretZero ? gameZeroHTML() : nativeHTML(slug)); } catch (error) { fail(error); }
+      try { void paint(secretZero ? gameZeroHTML() : nativeHTML(slug)).catch(fail); } catch (error) { fail(error); }
     } else {
       const document = loadGameDocument(slug);
       const waitForSave = !multiplayer && !sandboxed && activePlayerId()
@@ -1344,6 +1363,17 @@ addEventListener('message', event => {
   switch (event.data?.type) {
     case 'bored:document-loaded':
       finishDocumentLoader(event.data.token);
+      break;
+    case 'bored:document-failed':
+      if (event.origin === location.origin && EXPLICIT_GAME_READY.has(activeSlug) &&
+          event.data.token === loadToken && documentLoaderToken === loadToken) {
+        clearTimeout(documentLoaderTimer);
+        getawayLoaderText.textContent = 'Sorry, the game couldn’t start. Press Shift+R to retry or Esc to go back.';
+        getawayLoaderTrack.classList.remove('is-indeterminate');
+        getawayLoaderFill.style.width = '0%';
+        setBo($('#game-loading-bo'), 'shrug');
+        analytics.event('error', { code: 'load_failed' });
+      }
       break;
     case 'bored:getaway-loading':
       if (activeSlug === 'getaway-shootout' && event.origin === location.origin) onGetawayLoading(event.data);
