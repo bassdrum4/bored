@@ -4,6 +4,7 @@
 
 // ── imports
 import { $, FRAME0, TAU, clamp, cross, dot, lerp, madd, mixv, norm, sub, toLocal, vlen } from './00-core.js';
+import { WEATHER, weatherKey } from './00-core.js';
 import { dailyRecord, persist, saveDaily, saved, seedDate } from './01-store.js';
 import { PALETTE, R, applySky, gl, skyFor, uploadMesh } from './03-renderer.js';
 import { GROUND_Y, meshNew, pushBox, pushQuad, pushTri, shade } from './04-mesh.js';
@@ -56,13 +57,13 @@ function loadRace(kind, value) {
     track = buildTrack(entry.blocks, entry);
     current = { kind: 'campaign', index: CAMPAIGN.indexOf(entry), track };
   } else if (kind === 'custom') {
-    const layout = validateCustom(value.blocks);
+    const layout = validateCustom(value.blocks, value.weather);
     if (!layout.ok) throw new Error(layout.error);
     track = layout.track;
-    track.id = customTrackId(value.blocks);
+    track.id = customTrackId(value.blocks, value.weather);
     track.name = cleanTrackName(value.name);
     current = { kind: 'custom', index: 0,
-      draft: { name: track.name, blocks: value.blocks.slice() },
+      draft: { name: track.name, blocks: value.blocks.slice(), weather: track.weather },
       publicTrack: typeof value.publicTrack === 'string' ? value.publicTrack : null,
       testDrive: value.testDrive === true, track };
   } else if (kind === 'daily') {
@@ -83,7 +84,7 @@ function loadRace(kind, value) {
 }
 
 function useTrack(track) {
-  applySky(skyFor(current));
+  applySky(skyFor(current), track.weather);
   world = track;
   car = makeCar(track.spawn);
   race.state = 'ready';
@@ -127,7 +128,7 @@ function useTrack(track) {
   paintBest();
   paintMedals();
   const chapter = current.kind === 'campaign' ? CHAPTERS[(CAMPAIGN[current.index] || {}).chapter] : null;
-  $('barTrack').textContent = (chapter ? chapter.name + ' · ' : '') + track.name + ' · ' +
+  $('barTrack').textContent = (chapter ? chapter.name + ' · ' : '') + track.name + (track.weather && track.weather !== 'clear' ? ' · ' + WEATHER[track.weather].label : '') + ' · ' +
     (isFreeplay() ? 'stunt park' : track.blocks.length + ' blocks');
   $('btnMenu').hidden = false;
   setScreens();
@@ -466,7 +467,10 @@ function stepRace(dt, override) {
       surfaceGrip = zone.grip || surfaceGrip;
       surfaceSlow = zone.slow || surfaceSlow;
     }
-    car.grip = surfaceGrip;
+    const conditions = WEATHER[weatherKey(world.weather)];
+    car.grip = surfaceGrip * conditions.grip;
+    car.weatherBrake = conditions.brake;
+    car.weatherAccel = conditions.accel;
     car.slow = surfaceSlow;
     const wasGrounded = car.grounded;
     const fPrev = car.f.slice(), uPrev = car.u.slice();

@@ -3,7 +3,7 @@
    ../trackbound.html and the modules load in the order of their names. */
 
 // ── imports
-import { FRAME0, TAU, compose, madd } from './00-core.js';
+import { FRAME0, TAU, compose, madd, weatherKey } from './00-core.js';
 import { PALETTE } from './03-renderer.js';
 import { GROUND_Y, meshNew, pushBox, shade } from './04-mesh.js';
 import { ICE_GRIP, ICE_KERB, ICE_PAINT, blockExit, liftFrame, localCurveFrame, pieceDef } from './05-blocks.js';
@@ -309,6 +309,7 @@ function buildTrack(typeIds, meta) {
   // spans thousands of cells for a handful of triangles.
   const checkpoints = triggers.filter(trigger => trigger.type === 'checkpoint');
   return {
+    weather: weatherKey(meta && meta.weather),
     id: (meta && meta.id) || 'track',
     name: (meta && meta.name) || 'Track',
     author: Math.round(((meta && meta.author) || 30000) * AUTHOR_PACE),

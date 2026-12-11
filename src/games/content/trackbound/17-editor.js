@@ -3,7 +3,7 @@
    ../trackbound.html and the modules load in the order of their names. */
 
 // ── imports
-import { $, TAU, clamp, madd } from './00-core.js';
+import { $, TAU, clamp, madd, WEATHER, WEATHER_KEYS, weatherKey } from './00-core.js';
 import { persist, saved } from './01-store.js';
 import { EXTRA_KEYS, joinPiece, linkFrame, pieceExtras, pieceLabel, splitPiece, validPiece } from './05-blocks.js';
 import { CUSTOM_PACE, buildTrack, layoutOf, trackFolds } from './08-build.js';
@@ -22,7 +22,7 @@ const EDITOR_PIECES = [
 const EDITOR_MIN = 3, EDITOR_MAX = 36, EDITOR_LIMIT = 30;
 const EDITOR_STARTER = ['sprint', 'curveR', 'straight', 'checkpoint', 'curveL', 'sprint'];
 const DEFAULT_TRACK_NAME = 'My track';
-let editor = { name: DEFAULT_TRACK_NAME, blocks: EDITOR_STARTER.slice(), slot: null, posted: null };
+let editor = { weather: 'clear', name: DEFAULT_TRACK_NAME, blocks: EDITOR_STARTER.slice(), slot: null, posted: null };
 let editorValidation = null;
 let draggingPiece = null;
 const editorView = {
@@ -69,8 +69,9 @@ function hashLayout(value) {
   }
   return hash >>> 0;
 }
-function customTrackId(blocks) {
-  return 'custom-' + hashLayout(layoutOf(blocks)).toString(36);
+function customTrackId(blocks, weather) {
+  const key = weatherKey(weather);
+  return 'custom-' + hashLayout(layoutOf(blocks) + (key === 'clear' ? '' : '|weather:' + key)).toString(36);
 }
 // A code is TB<version>-<body>-<checksum>. Version 1 wrote one character per
 // piece and still decodes, so courses already shared keep working. Version 2
@@ -84,21 +85,23 @@ function extrasMask(extras) {
 function extrasFromMask(mask) {
   return EXTRA_KEYS.filter((key, index) => mask & (1 << index));
 }
-function encodeTrackCode(blocks) {
+function encodeTrackCode(blocks, weather = blocks && blocks.weather) {
   if (!Array.isArray(blocks) || blocks.length < EDITOR_MIN || blocks.length > EDITOR_MAX ||
       blocks.some(id => !validPiece(id))) return '';
-  const body = blocks.map(id => {
+  let body = blocks.map(id => {
     const { base, extras } = splitPiece(id);
     return EDITOR_PIECES.indexOf(base).toString(36) + extrasMask(extras).toString(36);
   }).join('');
-  const checksum = (hashLayout('TB2:' + body) % (36 ** 4)).toString(36).padStart(4, '0');
-  return 'TB2-' + body + '-' + checksum;
+  const key = weatherKey(weather), version = key === 'clear' ? '2' : '3';
+  if (version === '3') body = WEATHER_KEYS.indexOf(key).toString(36) + body;
+  const checksum = (hashLayout('TB' + version + ':' + body) % (36 ** 4)).toString(36).padStart(4, '0');
+  return 'TB' + version + '-' + body + '-' + checksum;
 }
 function decodeTrackCode(code) {
   const normalized = String(code || '').trim().toLowerCase();
-  const match = /^tb([12])-([0-9a-z]{3,72})-([0-9a-z]{4})$/.exec(normalized);
+  const match = /^tb([123])-([0-9a-z]{3,73})-([0-9a-z]{4})$/.exec(normalized);
   if (!match) throw new Error('That is not a track code.');
-  const version = match[1], body = match[2];
+  const version = match[1]; let body = match[2];
   const actual = (hashLayout('TB' + version + ':' + body) % (36 ** 4)).toString(36).padStart(4, '0');
   if (actual !== match[3]) throw new Error('Code checksum does not match.');
   if (version === '1') {
@@ -106,7 +109,9 @@ function decodeTrackCode(code) {
     if (blocks.some(id => !id)) throw new Error('This code uses a road piece this version does not support.');
     return blocks;
   }
-  if (body.length % 2) throw new Error('This code is damaged.');
+  let weather = 'clear';
+  if (version === '3') { weather = WEATHER_KEYS[parseInt(body[0],36)]; body = body.slice(1); if (!weather || weather === 'clear') throw new Error('Unknown weather.'); }
+  if (body.length % 2 || body.length > EDITOR_MAX * 2) throw new Error('This code is damaged.');
   const blocks = [];
   for (let i = 0; i < body.length; i += 2) {
     const base = EDITOR_PIECES[parseInt(body[i], 36)];
@@ -116,9 +121,10 @@ function decodeTrackCode(code) {
     }
     blocks.push(joinPiece(base, extrasFromMask(mask)));
   }
+  if (version === '3') Object.defineProperty(blocks, 'weather', { value: weather });
   return blocks;
 }
-function validateCustom(blocks) {
+function validateCustom(blocks, weather = blocks && blocks.weather) {
   if (!Array.isArray(blocks) || blocks.length < EDITOR_MIN)
     return { ok: false, error: 'Add at least ' + EDITOR_MIN + ' road pieces before driving.' };
   if (blocks.length > EDITOR_MAX)
@@ -127,7 +133,7 @@ function validateCustom(blocks) {
     return { ok: false, error: 'This layout contains an unknown road piece.' };
   try {
     const track = buildTrack(['start', ...blocks, 'finish'], {
-      id: customTrackId(blocks), name: 'My track', author: 30000
+      id: customTrackId(blocks, weather), name: 'My track', author: 30000, weather: weatherKey(weather)
     });
     if (!track.spawn || !track.finish || !track.mesh || !track.mesh.grid.size ||
         track.chain.some(link => !link.exit.p.every(Number.isFinite)))
@@ -532,13 +538,13 @@ function refreshEditor() {
   });
   $('editorCount').textContent = editor.blocks.length + '/' + EDITOR_MAX +
     ' road pieces · Start and Finish are automatic';
-  const validation = validateCustom(editor.blocks);
+  const validation = validateCustom(editor.blocks, editor.weather);
   editorValidation = validation;
   const status = $('editorStatus');
   status.className = 'note' + (validation.ok ? '' : ' invalid');
   status.textContent = validation.ok
     ? 'Road ready · ' + validation.track.checkpoints.length + ' checkpoints · ' +
-      Math.round(validation.track.length) + ' m. Test the drive before posting.'
+      Math.round(validation.track.length) + ' m · ' + WEATHER[weatherKey(editor.weather)].label + '. Test the drive before posting.'
     : validation.error;
   $('editorTest').disabled = !validation.ok;
   $('editorSave').disabled = !validation.ok;
@@ -569,7 +575,7 @@ function moveBlockTo(from, to) {
 }
 function openEditor(draft, slot) {
   if (draft) {
-    editor = { name: cleanTrackName(draft.name), blocks: draft.blocks.slice(),
+    editor = { weather: weatherKey(draft.weather), name: cleanTrackName(draft.name), blocks: draft.blocks.slice(),
       slot: Number.isInteger(slot) ? slot : null,
       posted: draft.posted && typeof draft.posted.code === 'string'
         ? { id: draft.posted.id || null, code: draft.posted.code } : null };
@@ -579,6 +585,7 @@ function openEditor(draft, slot) {
   paintEditorExtras();
   setMode('editor'); setPaused(false);
   $('editorName').value = editor.name;
+  $('editorWeather').value = editor.weather;
   $('barTrack').textContent = 'editor · custom track';
   refreshEditor();
   setScreens();
@@ -589,7 +596,7 @@ function saveCustomTrack() {
   editor.name = cleanTrackName($('editorName').value);
   $('editorName').value = editor.name;
   if (!Array.isArray(saved.custom)) saved.custom = [];
-  const record = { name: editor.name, blocks: editor.blocks.slice() };
+  const record = { name: editor.name, blocks: editor.blocks.slice(), weather: weatherKey(editor.weather) };
   // Which published version this draft is, so reopening it knows whether the
   // editor still matches the public list.
   if (editor.posted && editor.posted.code) record.posted = { id: editor.posted.id || null, code: editor.posted.code };
@@ -608,10 +615,10 @@ function saveCustomTrack() {
   return true;
 }
 function startCustomTrack(draft, publicTrack, testDrive) {
-  const validation = validateCustom(draft.blocks);
+  const validation = validateCustom(draft.blocks, draft.weather);
   if (!validation.ok) { $('editorStatus').textContent = validation.error; return false; }
   setMode('race'); setPaused(false);
-  loadRace('custom', { name: cleanTrackName(draft.name), blocks: draft.blocks.slice(),
+  loadRace('custom', { name: cleanTrackName(draft.name), blocks: draft.blocks.slice(), weather: weatherKey(draft.weather),
     publicTrack: typeof publicTrack === 'string' ? publicTrack : null,
     testDrive: testDrive === true });
   setScreens();
@@ -621,7 +628,7 @@ function startCustomTrack(draft, publicTrack, testDrive) {
 // public course, so its runs belong on the board.
 function publishedId(track) {
   if (!track || !track.posted || !track.posted.id) return null;
-  try { return encodeTrackCode(track.blocks) === track.posted.code ? track.posted.id : null; }
+  try { return encodeTrackCode(track.blocks, track.weather) === track.posted.code ? track.posted.id : null; }
   catch (error) { return null; }
 }
 function refreshCustomList() {

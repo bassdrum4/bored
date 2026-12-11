@@ -16,7 +16,8 @@ const CHAPTERS = [
   { name: 'Quarry', note: 'dirt · narrow lanes · loose grip' },
   { name: 'Air', note: 'kickers · drops · a full loop' },
   { name: 'Heights', note: 'wall rides · tunnels · climbs' },
-  { name: 'Distance', note: 'long laps · thin ice' }
+  { name: 'Distance', note: 'long laps · thin ice' },
+  { name: 'Elements', note: 'overcast · rain · fog · snow · storm' }
 ];
 
 const CAMPAIGN = [
@@ -152,7 +153,14 @@ const CAMPAIGN = [
       'tunnel', 'straight', 'curveR', 'hairpinL', 'sprint', 'checkpoint', 'boost', 'straight',
       'curveL', 'up', 'straight', 'down', 'curveR', 'checkpoint', 'wallL', 'straight', 'wallR',
       'curveL', 'checkpoint', 'ice', 'straight', 'boost', 'loop', 'straight', 'curveR',
-      'sprint', 'finish'] }
+      'sprint', 'finish'] },
+
+  // 6 · Elements. Fixed weather conditions teach a new driving technique on each course.
+  {"id":"silverlining","name":"Silver Lining","weather":"overcast","author":17100,"blocks":["start","sprint","curveR","straight","checkpoint","curveL","sprint","straight","curveR","checkpoint","curveL","sprint","finish"],"chapter":5},
+  {"id":"cloudburst","name":"Cloudburst","weather":"rain","author":21500,"blocks":["start","sprint","curveR","straight","checkpoint","curveL","straight","tunnel","sprint","curveR","straight","checkpoint","curveL","sprint","finish"],"chapter":5},
+  {"id":"lowvisibility","name":"Low Visibility","weather":"fog","author":20500,"blocks":["start","straight","curveL","sprint","checkpoint","curveR","up","straight","down","curveL","checkpoint","straight","curveR","sprint","finish"],"chapter":5},
+  {"id":"snowdrift","name":"Snowdrift","weather":"snow","author":25500,"blocks":["start","straight","sprint","curveR","straight","checkpoint","curveL","straight","sprint","curveR","straight","checkpoint","curveL","straight","finish"],"chapter":5},
+  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":29000,"blocks":["start","sprint","curveL","straight","checkpoint","curveR","up","straight","down","tunnel","checkpoint","curveL","straight","curveR","sprint","finish"],"chapter":5}
 ];
 
 const MEDALS = [
