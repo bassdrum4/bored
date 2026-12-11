@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1556,
+  "count": 1557,
   "newest": "2026-12-10",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ba6b2eae","date":"2026-12-10","author":"Daniel Lowe","subject":"Add server-verified Multiverse Chess to Bored Together","pr":560},
   {"sha":"23cc8296","date":"2026-12-10","author":"Daniel Lowe","subject":"Explain Multiverse Chess using engine selection and turn rules","pr":559},
   {"sha":"d3ca4526","date":"2026-12-10","author":"Daniel Lowe","subject":"Deduplicate match-chat retries after a lost response","pr":558},
   {"sha":"241ad278","date":"2026-12-10","author":"Daniel Lowe","subject":"Daily feedback fixes: display name, Suggest a team, bow draw, Krillion borders, Lava Storm ceiling","pr":557},
