@@ -169,10 +169,22 @@
 </section>
 <dialog id="simpleChessHelp" aria-labelledby="simpleHelpTitle">
     <h2 id="simpleHelpTitle">How to play</h2>
-    <p>Play normal chess, but pieces can also travel through earlier positions and parallel timelines. Moving into the past creates a new timeline.</p>
-    <p>Click or tap a piece, then a highlighted square. Make the required moves on the present boards, then select <b>Submit turn</b>. Checkmate still wins.</p>
-    <p><b>Hint</b> suggests a legal turn; choose <b>Play suggestion</b> to use it. Undo and redo work on individual moves or whole turns. Drag to pan, scroll or pinch to zoom, and use Focus to return to an active board.</p>
-    <p>Rooks move along one dimension, bishops along two equally, knights jump two steps along one dimension and one along another, and queens move along any combination of dimensions equally. Kings move one step; pawns have special rules.</p>
+    <p><b>Goal:</b> checkmate your opponent across the multiverse. Start by playing a normal move; you do not need to time-travel immediately.</p>
+    <h3>1. Read the board map</h3>
+    <p>Each small chessboard is a snapshot. Across the map you move through time; different rows are parallel timelines. A position is identified by its file, rank, turn and timeline. White and Black each have a separate snapshot within a turn. The <b>present</b> is the earliest active turn still waiting for a move, not necessarily the rightmost board.</p>
+    <h3>2. Make your first turns</h3>
+    <ol>
+      <li>Select your e2 pawn on the starting White board. The engine highlights legal destinations; select e4, then <b>Submit turn</b>.</li>
+      <li>On Black's board, try e7–e5 and submit again. You can now see the earlier positions alongside the current board.</li>
+      <li>On White's new board, select the g1 knight and inspect the highlighted squares, including any destinations on other snapshots. Select f3 on the current board for a normal move.</li>
+    </ol>
+    <h3>3. Move through time and timelines</h3>
+    <p>Only pieces on playable boards can start a move. You may land on a highlighted square on another board of the same turn color. Going back to an earlier snapshot creates a new branch; a jump to another timeline's current end can advance both timelines. The original history stays on screen. An arrow marks an inter-board move.</p>
+    <p>A move has four independent coordinates: file, rank, time, and timeline. Think of each as a direction. A rook changes one coordinate; a bishop changes two by equal distances; a knight jumps two units along one and one along another. Queens can move equally along any nonempty combination, kings one unit along any combination. Pawns follow special directional and capture rules: trust the engine's highlights rather than assuming every time jump works.</p>
+    <h3>4. Finish a whole turn</h3>
+    <p>Once branches exist, one turn may require several moves. The engine identifies the mandatory timelines, and <b>Focus</b> takes you to a board that needs attention. Keep making legal moves until <b>Submit turn</b> becomes available. A move is only tentative until submission; Undo lets you revise it. You cannot submit an incomplete turn or leave a king exposed under the normal rules.</p>
+    <h3>5. Checks and getting unstuck</h3>
+    <p>Look for check arrows between boards as well as within a board. A king can be threatened through time. If you are unsure how to finish, press <b>Hint</b>, then <b>Play suggestion</b> to play the engine's suggested continuation. Undo/Redo also allow you to revisit whole turns in local play. Drag to pan, scroll or pinch to zoom, and press Focus to find an active board.</p>
     <p class="chess-credits">Based on <a href="https://github.com/ftxi/5dchess_engine" target="_blank" rel="noopener">ftxi's 5D Chess Engine</a> (BSD-2-Clause). <a href="LICENSE" target="_blank">License</a> ? <a href="assets/attributions.txt" target="_blank">Asset credits</a>.</p>
     <form method="dialog"><button type="submit">Back to game</button></form>
 </dialog>
