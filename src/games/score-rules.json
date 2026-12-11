@@ -91,6 +91,11 @@
     "better": "high",
     "max_value": 1000000
   },
+  "dino-runner": {
+    "label": "Score",
+    "better": "high",
+    "max_value": 9999999
+  },
   "downhill-mayhem": {
     "label": "Fastest Classic mountain race on Mayhem difficulty (seconds)",
     "better": "low",

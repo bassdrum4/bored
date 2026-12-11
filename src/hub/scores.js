@@ -130,6 +130,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("dino-runner", "Dino", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("bored-slots", "Bored Slots", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
   highScore("lumen-swarm", "Lumen Swarm", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
   highScore("time-test", "Time Test", "error ticks", { metric: "errorTicks", when: snapshot => snapshot.finished === true, lower: true, format: n => ((n - 1) / 10000000).toFixed(3) + ' s off' }),
