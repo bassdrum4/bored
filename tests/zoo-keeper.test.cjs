@@ -170,6 +170,9 @@ describe('Zoo Keeper', () => {
         const escapee = zoo.animals.find(animal => animal.escaped);
         const scoreBeforeNet = score;
         if (net) {
+          // Jumping the fuse forward also releases the earlier fruit. Keep only
+          // the net so a fruit that happens to share its spot cannot add points.
+          zoo.items = [net];
           zoo.animals.filter(animal => animal.escaped).forEach(animal => { animal.s = (net.s + 400) % 800; });
           zoo.zeke.s = net.s;
           zoo.zeke.jumpZ = 0;
