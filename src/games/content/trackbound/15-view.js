@@ -133,7 +133,7 @@ function drawScene(dt) {
   gl.uniform1f(u.fog, conditions.fog);
   const overlay = $('weatherFX');
   if (overlay) { const active = mode === 'race' ? weatherKey(world && world.weather) : 'clear';
-    if (overlay.getAttribute('data-weather') !== active) overlay.setAttribute('data-weather', active); }
+    if (overlay.dataset.weather !== active) overlay.dataset.weather = active; }
   drawMesh(R.bufs.ground, IDENTITY, { shine: 0 });
   drawMesh(R.bufs.static, IDENTITY, { shine: conditions.shine, tint: world && world.weather === 'snow' ? [1.12,1.18,1.26] : world && ['rain','storm'].includes(world.weather) ? [.76,.84,.94] : [1,1,1] });
   drawMesh(R.bufs.scenery, IDENTITY, { shine: 0 });
