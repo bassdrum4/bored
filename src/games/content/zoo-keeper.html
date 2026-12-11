@@ -41,6 +41,7 @@
   #touch .acts { align-items: end }
   @media (pointer: coarse), (max-width: 700px) { #touch { display: flex } }
   @media (max-height: 470px) { #touch button { width: 48px; height: 44px } #touch button.small { height: 34px } }
+  @media (max-width: 380px) { #touch { padding: 0 8px } #touch .pad, #touch .acts { gap: 6px } #touch button { width: 48px; height: 48px; font-size: 14px } #touch button.small { width: 48px; height: 38px; font-size: 10px } }
 </style>
 </head>
 <body>
@@ -51,7 +52,7 @@
 </div>
 <div id="touch" aria-hidden="true">
   <div class="pad"><button id="tleft" type="button" aria-label="Run left">&#9664;</button><button id="tright" type="button" aria-label="Run right">&#9654;</button></div>
-  <div class="acts"><button id="tup" class="small" type="button" aria-label="Climb">UP</button><button id="tjump" type="button" aria-label="Jump">JUMP</button></div>
+  <div class="acts"><button id="tup" class="small" type="button" aria-label="Climb up">UP</button><button id="tdown" class="small" type="button" aria-label="Climb down">DOWN</button><button id="tjump" type="button" aria-label="Jump">JUMP</button></div>
 </div>
 <script>
 'use strict';
@@ -107,7 +108,7 @@ function noise(dur = 0.1, vol = 0.04) {
 function updateMuteButton() { $('muteBtn').textContent = muted ? 'MUTED' : 'SOUND'; }
 
 /* ── Rules taken from the 1982 game ─────────────────────────────────────── */
-const ZOO_TIME = 45;                 // fuse length: sources give no seconds, so 45 is our guess
+const ZOO_TIME = 35;                 // 45 felt slow; 35 keeps four item marks about 7s apart
 const NET_TIME = 7;                  // the white mallet/net tinted the screen for about seven seconds
 const JUMP_SCORES = [0, 100, 500, 2000, 6000, 15000, 30000, 60000, 120000, 250000, 500000, 1000000];
 // The request fixes the first fruit at 150, above the arcade's reported 120,
@@ -139,11 +140,11 @@ const STAGE_PLAN = [
 ];
 const ZOO_ROUNDS = {
   1: [['elephant', 5]],
-  2: [['elephant', 4], ['snake', 2]],
-  3: [['elephant', 3], ['snake', 2], ['camel', 2]],
-  4: [['elephant', 2], ['snake', 2], ['camel', 1], ['rhino', 2]],
-  5: [['elephant', 2], ['snake', 1], ['camel', 2], ['rhino', 2], ['moose', 1]],
-  6: [['elephant', 2], ['snake', 2], ['camel', 1], ['rhino', 1], ['moose', 1], ['lion', 1]]
+  2: [['elephant', 4], ['snake', 3]],
+  3: [['elephant', 3], ['snake', 2], ['camel', 3]],
+  4: [['elephant', 2], ['snake', 2], ['camel', 1], ['rhino', 3]],
+  5: [['elephant', 2], ['snake', 2], ['camel', 2], ['rhino', 2], ['moose', 1]],
+  6: [['elephant', 2], ['snake', 3], ['camel', 2], ['rhino', 2], ['moose', 1], ['lion', 1]]
 };
 
 /* ── Game state ─────────────────────────────────────────────────────────── */
@@ -168,6 +169,26 @@ function pathAt(s) {
   if (s < 400) return { x: PATH.r, y: PATH.t + (s - 200), side: 'right', u: s - 200, ox: 1, oy: 0 };
   if (s < 600) return { x: PATH.r - (s - 400), y: PATH.b, side: 'bottom', u: s - 400, ox: 0, oy: 1 };
   return { x: PATH.l, y: PATH.b - (s - 600), side: 'left', u: s - 600, ox: -1, oy: 0 };
+}
+// The joystick follows the wall Zeke is on: left/right on the top and bottom,
+// up/down on the side walls. At a side-wall corner, left/right steps onto the
+// top or bottom wall. This keeps every press pointing the way Zeke moves.
+function wallDirection(s) {
+  const p = pathAt(s);
+  if (p.side === 'top') return input.right ? 1 : input.left ? -1 : 0;
+  if (p.side === 'bottom') return input.left ? 1 : input.right ? -1 : 0;
+  if (p.side === 'right') {
+    if (input.down) return 1;
+    if (input.up) return -1;
+    if (input.left && p.u < 14) return -1;   // top corner, turn left onto the top
+    if (input.left && p.u > 186) return 1;   // bottom corner, turn left onto the bottom
+    return 0;
+  }
+  if (input.up) return 1;
+  if (input.down) return -1;
+  if (input.right && p.u > 186) return 1;   // top corner, turn right onto the top
+  if (input.right && p.u < 14) return -1;   // bottom corner, turn right onto the bottom
+  return 0;
 }
 function sidePos(side, j) {
   if (side === 'top') return { x: PATH.l + j * 10 + 5, y: PATH.t };
@@ -240,7 +261,7 @@ function bindHold(id, key) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('pointerleave', up);
 }
-bindHold('tleft', 'left'); bindHold('tright', 'right'); bindHold('tjump', 'jump'); bindHold('tup', 'up');
+bindHold('tleft', 'left'); bindHold('tright', 'right'); bindHold('tjump', 'jump'); bindHold('tup', 'up'); bindHold('tdown', 'down');
 $('pauseBtn').addEventListener('click', e => { e.stopPropagation(); togglePause(); });
 $('muteBtn').addEventListener('click', e => { e.stopPropagation(); toggleMute(); });
 cv.addEventListener('pointerdown', e => {
@@ -357,14 +378,14 @@ function makeAnimal(kind, scale, escaped) {
     kind, x: rnd(PEN.l + 22, PEN.r - 22), y: rnd(PEN.t + 22, PEN.b - 22), r: d.r,
     vx: Math.cos(angle) * d.speed * scale, vy: Math.sin(angle) * d.speed * scale,
     speed: d.speed * scale, damage: d.damage, escaped: !!escaped,
-    s: rnd(220, 580), dir: 1, charge: rnd(.5, 1.6), wiggle: rnd(0, 9)
+    s: rnd(220, 580), dir: 1, charge: rnd(.35, 1.0), wiggle: rnd(0, 9)
   };
 }
 function buildZoo() {
   const roundNo = stage.round + cycle * 6;
   const plan = ZOO_ROUNDS[stage.round] || ZOO_ROUNDS[6];
-  const scale = 1 + cycle * .12;
-  const integrity = clamp(.88 - (stage.round - 1) * .105 - cycle * .07, .2, .92);
+  const scale = (1 + cycle * .12) * (1 + (stage.round - 1) * .045);
+  const integrity = clamp(.84 - (stage.round - 1) * .10 - cycle * .07, .2, .92);
   const wall = { top: [], right: [], bottom: [], left: [] };
   for (const key of ['top', 'right', 'bottom', 'left']) {
     for (let j = 0; j < 20; j++) {
@@ -384,11 +405,11 @@ function buildZoo() {
     if (loose) { loose.escaped = true; loose.s = 430; loose.dir = 1; }
   }
   zoo = {
-    timer: ZOO_TIME, timerMax: ZOO_TIME, grace: 1.2, net: 0, netMax: NET_TIME, captures: 0,
+    timer: ZOO_TIME, timerMax: ZOO_TIME, grace: 1.0, net: 0, netMax: NET_TIME, captures: 0,
     wall, animals, items: [], spawned: [false, false, false, false],
     fuse: [.28, .47, .64, .82], fruitCount: 0,
     itemKinds: ['watermelon', 'strawberry', 'net', 'banana'],
-    repairT: 0, repelT: 0, flashT: 0, hint: stage.round === 1 ? 4.5 : 0,
+    repairT: 0, repelT: 0, flashT: 0, hint: stage.round === 1 ? 6 : 0,
     lionValue: Math.min(70000, 30000 + Math.max(0, roundNo - 6) * 10000),
     zeke: { s: 32, jumpZ: 0, jumpV: 0, grounded: true, face: 1, anim: 0 }
   };
@@ -404,10 +425,11 @@ function updateZoo(dt) {
   for (const side of ['top', 'right', 'bottom', 'left']) for (const b of zoo.wall[side]) b.flash = Math.max(0, b.flash - dt);
   if (zoo.timer <= 0) { zoo.timer = 0; stageClearZoo(); return; }
 
-  const move = ((input.right || input.down) ? 1 : 0) - ((input.left || input.up) ? 1 : 0);
+  const move = wallDirection(z.s);
   if (move) {
+    const side = pathAt(z.s).side;
     z.s = (z.s + move * ZEKE_SPEED * 60 * dt + 800) % 800;
-    z.face = move;
+    z.face = side === 'bottom' ? -move : side === 'top' ? move : 1;
     z.anim += dt * 14;
   }
   if (jumpQueued && z.grounded) {
@@ -490,7 +512,7 @@ function updateInsideAnimal(a, dt) {
     if (target === 'right') { tx = PEN.r; ty = rnd(PEN.t + 30, PEN.b - 30); }
     const dx = tx - a.x, dy = ty - a.y, len = Math.hypot(dx, dy) || 1;
     a.vx = dx / len * a.speed; a.vy = dy / len * a.speed;
-    a.charge = rnd(1.0, 2.2);
+    a.charge = rnd(.75, 1.35);
   }
   a.x += a.vx * 60 * dt; a.y += a.vy * 60 * dt;
   let collided = false;
@@ -613,8 +635,8 @@ function drawZoo() {
   }
   if (zoo.hint > 0 && state === 'play') {
     ctx.fillStyle = 'rgba(7,12,27,.78)'; ctx.fillRect(0, 358, W, 30);
-    label('REPAIR CRACKED BRICKS · JUMP ESCAPEES', W / 2, 371, 7, '#ffe47a', 'center');
-    label('NET CAGES THEM · FRUIT PAYS MORE', W / 2, 382, 7, '#d4b96f', 'center');
+    label('FOLLOW THE WALL: LEFT/RIGHT TOP/BOTTOM, UP/DOWN ON SIDES', W / 2, 371, 6, '#ffe47a', 'center');
+    label('REPAIR BRICKS · JUMP ESCAPEES · SPACE JUMPS', W / 2, 382, 6, '#d4b96f', 'center');
   }
   drawParticles();
 }
@@ -806,20 +828,40 @@ function drawParticles() {
   ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
 }
 /* ── Platform boss: Zelda's tower ──────────────────────────────────────── */
+// Five rows, as in the arcade: the bottom ledge is the slow exception and
+// moves left. The rows above alternate right, left, right, left. Every row
+// except the bottom spawns from off screen, crosses once, then waits for the
+// next ledge. The bottom ledge has a fixed width and wraps, so it never runs
+// out and never leaves a permanent hole.
+const PLATFORM_ROWS = [
+  { y: 336, dir: -1, speed: .16, w: 640, tier: 0, bottom: true, gap: 0 },
+  { y: 284, dir: 1, speed: .62, w: 66, tier: 1, gap: .85 },
+  { y: 232, dir: -1, speed: .74, w: 62, tier: 2, gap: .8 },
+  { y: 180, dir: 1, speed: .86, w: 58, tier: 3, gap: .75 },
+  { y: 128, dir: -1, speed: .98, w: 54, tier: 4, gap: .7 }
+];
+const PLATFORM_FRUIT = [300, 300, 600, 1200, 2400, 5000];
+
+function spawnPlatformRow(row) {
+  row.x = row.dir > 0 ? -row.w : W;
+  row.prevX = row.x;
+  row.fruit = { offset: row.w * .5, taken: false };
+}
+function activeLedges() {
+  return platform.rows.filter(row => row.x !== null).concat(platform.top);
+}
 function buildPlatform() {
-  const make = (x, y, w, range, speed, phase, tier, solid) => ({ x, x0: x, y, w, range, speed, phase, tier, solid: !!solid, prevX: x });
-  const ledges = [
-    make(96, 356, 122, 55, .55, 0, 0),
-    make(104, 300, 104, 75, .82, 1.4, 1),
-    make(120, 244, 92, 94, 1.05, 3.1, 2),
-    make(88, 188, 84, 82, 1.3, 5.2, 3),
-    make(142, 132, 76, 100, 1.55, 2.2, 4),
-    make(88, 84, 144, 0, 0, 0, 5, true)
-  ];
+  const opening = [0, 48, 180, 96, 210];
+  const rows = PLATFORM_ROWS.map((row, index) => {
+    const next = { ...row, x: opening[index], prevX: 0, respawn: 0, fruit: null };
+    next.prevX = next.x;
+    next.fruit = { offset: next.bottom ? next.w * .25 : next.w * .5, taken: false };
+    return next;
+  });
   platform = {
-    ledges, coconuts: [], spawnT: 1.5, grace: 1.1, lastLand: null,
-    fruit: { ledge: ledges[2], taken: false },
-    zeke: { x: 130, y: 356 - ZEKE_H, vx: 0, vy: 0, grounded: ledges[0], face: 1, anim: 0 }
+    rows, top: { x: 88, y: 84, w: 144, tier: 5, prevX: 88 },
+    coconuts: [], spawnT: 1.5, grace: 1.1, lastLand: null,
+    zeke: { x: 130, y: rows[0].y - ZEKE_H, vx: 0, vy: 0, grounded: rows[0], face: 1, anim: 0 }
   };
   stageClearPlatformGuard = false;
 }
@@ -828,14 +870,35 @@ let stageClearPlatformGuard = false;
 function updatePlatform(dt) {
   const z = platform.zeke, P = platform;
   P.grace = Math.max(0, P.grace - dt);
-  for (const l of P.ledges) {
-    l.prevX = l.x;
-    if (!l.solid) { l.phase += dt * l.speed; l.x = l.x0 + Math.sin(l.phase) * l.range; }
+
+  // Move the conveyor rows. A row with no ledge is between spawns; the bottom
+  // row always has its long, fixed-width ledge.
+  for (const row of P.rows) {
+    row.prevX = row.x;
+    if (row.x === null) {
+      row.respawn -= dt;
+      if (row.respawn <= 0) spawnPlatformRow(row);
+      continue;
+    }
+    row.x += row.dir * row.speed * 60 * dt;
+    if (row.bottom) {
+      // A long floor that stays under the whole screen. It drifts left, then
+      // resets before its right edge can leave the screen.
+      if (row.x <= -W) { row.x = 0; row.prevX = 0; }
+    } else if ((row.dir > 0 && row.x > W) || (row.dir < 0 && row.x + row.w < 0)) {
+      row.x = null;
+      row.respawn = row.gap + rnd(0, .35);
+    }
   }
+
   if (z.grounded) {
-    z.x += z.grounded.x - z.grounded.prevX;
-    if (z.x < z.grounded.x - 8 || z.x > z.grounded.x + z.grounded.w + 8) z.grounded = null;
-    else z.y = z.grounded.y - ZEKE_H;
+    const ledge = z.grounded;
+    if (ledge.x === null) z.grounded = null;
+    else {
+      z.x += ledge.x - ledge.prevX;
+      if (z.x < ledge.x - 8 || z.x > ledge.x + ledge.w + 8) z.grounded = null;
+      else z.y = ledge.y - ZEKE_H;
+    }
   }
   const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (move) z.face = move;
@@ -853,12 +916,12 @@ function updatePlatform(dt) {
     z.vy += .3; z.y += z.vy;
     if (z.vy > 0) {
       const feet = z.y + ZEKE_H;
-      for (const l of P.ledges) {
+      for (const l of activeLedges()) {
         if (oldFeet <= l.y + 1 && feet >= l.y && z.x + 7 > l.x && z.x - 7 < l.x + l.w) {
           z.y = l.y - ZEKE_H; z.vy = 0; z.grounded = l;
           if (P.lastLand !== l) {
             P.lastLand = l;
-            const pts = l.tier === 5 ? 5000 : [80, 150, 300, 600, 1200][l.tier];
+            const pts = l.tier === 5 ? 2500 : [80, 150, 300, 600, 1200][l.tier];
             score += pts; floater(z.x, z.y - 8, '+' + pts, '#ffe47a');
             tone(520 + l.tier * 60, .05, 'triangle', .025);
           }
@@ -868,7 +931,6 @@ function updatePlatform(dt) {
     }
     if (z.y > H + 24) { loseLife(); return; }
   }
-  if (P.lastLand === P.ledges[0] && z.grounded !== P.ledges[0]) P.lastLand = null;
 
   // Coconuts from the monkey at the top.
   P.spawnT -= dt;
@@ -880,7 +942,7 @@ function updatePlatform(dt) {
   for (const c of P.coconuts) {
     const oldY = c.y; c.age = (c.age || 0) + dt;
     c.vy += .13; c.x += c.vx * 60 * dt; c.y += c.vy * 60 * dt; c.spin += dt * 9;
-    for (const l of P.ledges) {
+    for (const l of activeLedges()) {
       if (c.vy > 0 && oldY <= l.y && c.y >= l.y && c.x > l.x && c.x < l.x + l.w) {
         c.y = l.y - 2; c.vy = -Math.abs(c.vy) * .52; c.vx = rnd(-1.1, 1.1);
         spark(c.x, l.y, '#d8a55a', 3, 1.4, 1.4); break;
@@ -892,15 +954,20 @@ function updatePlatform(dt) {
   }
   P.coconuts = P.coconuts.filter(c => !c.gone);
 
-  const f = P.fruit;
-  if (!f.taken) {
-    const fx = f.ledge.x + 38, fy = f.ledge.y - 15;
+  // Each ledge carries its fruit in from off screen, so the player has to time
+  // the landing. The value rises with the row.
+  for (const row of P.rows) {
+    if (row.x === null || !row.fruit || row.fruit.taken) continue;
+    const fx = row.x + row.fruit.offset, fy = row.y - 15;
     if (overlap(fx - 6, fy - 6, 12, 12, z.x - 7, z.y, 14, ZEKE_H)) {
-      f.taken = true; score += 1200; floater(fx, fy - 8, '+1200', '#ffe47a'); spark(fx, fy, '#ffe47a', 8, 2, 2); tone(740, .07, 'triangle', .03, 180);
+      row.fruit.taken = true;
+      const value = PLATFORM_FRUIT[row.tier] || 300;
+      score += value; floater(fx, fy - 8, '+' + value.toLocaleString('en-US'), '#ffe47a');
+      spark(fx, fy, '#ffe47a', 8, 2, 2); tone(740, .07, 'triangle', .03, 180);
     }
   }
 
-  const top = P.ledges[5];
+  const top = P.top;
   if (!stageClearPlatformGuard && z.grounded === top && Math.abs(z.x - 154) < 23) {
     stageClearPlatformGuard = true; stageClearBoss('platform');
   }
@@ -917,8 +984,12 @@ function drawPlatform() {
   ctx.beginPath(); ctx.moveTo(0, 270); ctx.lineTo(55, 230); ctx.lineTo(96, 257); ctx.lineTo(145, 215); ctx.lineTo(205, 260); ctx.lineTo(265, 226); ctx.lineTo(320, 264); ctx.lineTo(320, 400); ctx.lineTo(0, 400); ctx.fill();
   ctx.fillStyle = '#2b203b';
   for (let i = 0; i < 13; i++) { const x = i * 28, h = 32 + (i * 17) % 44; ctx.fillRect(x + 12, 262 - h, 3, h); ctx.beginPath(); ctx.arc(x + 13, 260 - h, 13, 0, 7); ctx.fill(); }
-  for (const l of platform.ledges) drawLedge(l);
-  if (!platform.fruit.taken) drawFruitIcon(platform.fruit.ledge.x + 38, platform.fruit.ledge.y - 15, 'watermelon');
+  for (const row of platform.rows) if (row.x !== null) drawLedge(row);
+  drawLedge(platform.top);
+  for (const row of platform.rows) {
+    if (row.x === null || !row.fruit || row.fruit.taken) continue;
+    drawFruitIcon(row.x + row.fruit.offset, row.y - 15, 'watermelon');
+  }
   drawPalmAndZelda();
   for (const c of platform.coconuts) drawCoconut(c);
   const z = platform.zeke;
@@ -1344,8 +1415,8 @@ function drawTitle() {
   drawZeke(bx - 8, by - 2, Math.max(0, Math.sin(gameT * 2.2)) * 4, 1, gameT * 4, false, true);
   label('ZELDA IS WAITING', W / 2, by + bh + 22, 7, '#ffb9cf', 'center');
   label('PRESS SPACE / TAP TO PLAY', W / 2, 340, 7, Math.sin(gameT * 5) > -.25 ? '#fff3c4' : '#ffcf5c', 'center');
-  label('ARROWS / WASD RUN  ·  SPACE JUMP', W / 2, 356, 6, '#d4b96f', 'center');
-  label('P PAUSE  ·  M MUTE', W / 2, 367, 6, '#d4b96f', 'center');
+  label('FOLLOW THE WALL: LEFT/RIGHT TOP/BOTTOM · UP/DOWN ON SIDES', W / 2, 356, 6, '#d4b96f', 'center');
+  label('SPACE JUMP  ·  P PAUSE  ·  M MUTE', W / 2, 367, 6, '#d4b96f', 'center');
   label(best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO BEST YET', W / 2, 385, 7, '#ffe47a', 'center');
 }
 function drawArcadeTitle(text, y, size, colors) {

@@ -59,36 +59,63 @@ describe('Zoo Keeper', () => {
   });
 
   describe('cage rules', () => {
-    // Protects the first rule: the zookeeper moves on the cage wall and a
+    // Protects the first rule: the pressed direction follows the wall, and a
     // cracked brick grows back one layer at a time for points.
-    it('the zookeeper runs around the cage and repairs a broken wall brick', async t => {
+    it('the zookeeper follows the wall with the direction he presses', async t => {
       const page = await openGame(t);
       const facts = await page.evaluate(() => {
         startStage(0);
         beginPlay();
-        const startedAt = zoo.zeke.s;
-        input.right = true;
-        updateZoo(0.1);
-        input.right = false;
-        const walkedTo = zoo.zeke.s;
+        zoo.timer = 30; zoo.grace = 99; zoo.animals = []; zoo.items = [];
+        const step = (s, keys) => {
+          zoo.zeke.s = s; zoo.zeke.grounded = true; zoo.zeke.jumpZ = 0;
+          Object.assign(input, { left: false, right: false, up: false, down: false }, keys);
+          zoo.repairT = 0;
+          const before = zoo.zeke.s;
+          updateZoo(.05);
+          Object.assign(input, { left: false, right: false, up: false, down: false });
+          const delta = (zoo.zeke.s - before + 800) % 800;
+          return delta > 400 ? delta - 800 : delta;
+        };
+        const topRight = step(32, { right: true });
+        const rightDown = step(250, { down: true });
+        const rightUp = step(250, { up: true });
+        const rightSideways = step(250, { right: true });
+        const bottomLeft = step(500, { left: true });
+        const bottomRight = step(500, { right: true });
+        const leftUp = step(700, { up: true });
+        const leftDown = step(700, { down: true });
+        const cornerLeft = step(205, { left: true });
 
         zoo.wall.top[4].hp = 0;
         zoo.zeke.s = 45;          // directly over brick 4 on the top wall
-        zoo.timer = 40;
+        zoo.timer = 30;
         zoo.repairT = 0;
         const scoreBefore = score;
         for (let frame = 0; frame < 8; frame++) updateZoo(1 / 60);
-
         return {
-          moved: walkedTo !== startedAt,
+          topRight, rightDown, rightUp, rightSideways,
+          bottomLeft, bottomRight, leftUp, leftDown, cornerLeft,
           brickHp: zoo.wall.top[4].hp,
-          repairPay: score - scoreBefore
+          repairPay: score - scoreBefore,
+          hint: document.querySelector('script').textContent.includes('UP/DOWN ON SIDES'),
+          touchDown: !!document.getElementById('tdown')
         };
       });
 
-      assert.equal(facts.moved, true, 'right moves the zookeeper along the wall');
+      assert.ok(facts.topRight > 0, 'right moves right along the top wall');
+      assert.ok(facts.rightDown > 0, 'down moves down the right wall');
+      assert.ok(facts.rightUp < 0, 'up moves up the right wall');
+      assert.equal(facts.rightSideways, 0, 'right does not drag him along the right wall');
+      assert.ok(facts.bottomLeft > 0, 'left moves left along the bottom wall');
+      assert.ok(facts.bottomRight < 0, 'right moves right along the bottom wall');
+      assert.ok(facts.leftUp > 0, 'up moves up the left wall');
+      assert.ok(facts.leftDown < 0, 'down moves down the left wall');
+      assert.ok(facts.cornerLeft < 0, 'left at a right-wall corner steps onto the top wall');
       assert.ok(facts.brickHp > 0, 'the broken brick was rebuilt');
       assert.ok(facts.repairPay > 0, 'repairing pays points');
+      assert.equal(facts.hint, true, 'the controls say which way to press on each wall');
+      assert.equal(facts.touchDown, true, 'touch players also get a down button for the side walls');
     });
 
     // Protects the escape loop: an animal damages a brick, passes through the
@@ -161,7 +188,7 @@ describe('Zoo Keeper', () => {
         };
       });
 
-      assert.equal(facts.spawnSecond, 28.8, 'the net is due at the same fuse mark every round');
+      assert.equal(facts.spawnSecond, 22.4, 'the net is due at the same fuse mark every round');
       assert.equal(facts.appeared, true, 'the net appears when the fuse reaches its mark');
       assert.equal(facts.netLeft, facts.netMax, 'taking the net gives the full power-up time');
       assert.ok(facts.netMax >= 5, 'the power-up lasts long enough to use');
@@ -228,7 +255,7 @@ describe('Zoo Keeper', () => {
       assert.equal(facts.secondCombo, 2, 'chained jumps keep raising the combo');
     });
 
-    // Protects the timed round and overview: the fuse runs for 45 seconds,
+    // Protects the timed round and overview: the fuse runs for 35 seconds,
     // then the clear screen pays for each animal still inside the cage.
     it('the fuse ends the round and the overview pays for animals still caged', async t => {
       const page = await openGame(t);
@@ -251,7 +278,7 @@ describe('Zoo Keeper', () => {
         };
       });
 
-      assert.equal(facts.timerMax, 45, 'a cage round gives 45 seconds to survive');
+      assert.equal(facts.timerMax, 35, 'a cage round gives 35 seconds to survive');
       assert.equal(facts.state, 'clear', 'the fuse ends the round');
       assert.equal(facts.title, 'STAGE CLEAR', 'the player sees the stage overview');
       assert.equal(facts.caged, facts.cagedBefore, 'the overview counts the animals still caged');
@@ -272,62 +299,88 @@ describe('Zoo Keeper', () => {
   });
 
   describe('boss rules', () => {
-    // Protects the tower: its ledges move, a jump can land on one, and
-    // reaching Zelda at the top clears the stage with a rescue bonus.
-    it('the tower boss is a climb over moving platforms to the princess', async t => {
+    // Protects the tower: five generated rows alternate direction, the bottom
+    // row is the slow left-moving exception, fruit rides with its ledge, and
+    // reaching Zelda still clears the stage.
+    it('the tower uses five generated rows that alternate direction', async t => {
       const page = await openGame(t);
       const facts = await page.evaluate(() => {
         startStage(3);
         beginPlay();
-        platform.spawnT = 0;
-        updatePlatform(0.05);
-        const coconutsAppeared = platform.coconuts.length > 0;
-        platform.spawnT = 99;      // hold the rest for the movement checks
-        platform.coconuts = [];
-        const ledge = platform.ledges[1];
-        const ledgeX = ledge.x;
-        updatePlatform(0.2);
-        const ledgeMoved = Math.abs(ledge.x - ledgeX) > 0.1;
+        const P = platform, zeke = P.zeke;
+        P.spawnT = 99; P.grace = 99; P.coconuts = [];
+        const rows = P.rows.map(row => ({
+          dir: row.dir, w: row.w, x: row.x, y: row.y, bottom: !!row.bottom, fruit: !!row.fruit
+        }));
+        const bottom = P.rows[0], first = P.rows[1];
+        const bottomStart = bottom.x, bottomWidth = bottom.w, firstStart = first.x;
+        const fruitX = first.x + first.fruit.offset;
+        updatePlatform(.2);
+        const bottomMoved = bottom.x < bottomStart;
+        const firstMoved = first.x > firstStart;
+        const firstDelta = first.x - firstStart;
+        const fruitMoved = first.x + first.fruit.offset - fruitX;
+        const bottomWidthAfter = bottom.w;
 
-        const zeke = platform.zeke;
-        zeke.grounded = null;
-        zeke.x = ledge.x + 20;
-        zeke.y = ledge.y - ZEKE_H - 2;
-        zeke.vy = 2;
+        // The fruit sits on the ledge and is collected by standing on it.
+        first.x = 100; first.prevX = 100;
+        zeke.grounded = first; zeke.x = first.x + first.fruit.offset; zeke.y = first.y - ZEKE_H; zeke.vy = 0;
+        const fruitBefore = score;
+        updatePlatform(1 / 60);
+        const fruitPay = score - fruitBefore;
+
+        // A row that leaves the screen waits, then comes back from off screen.
+        const spawnRow = P.rows[3];
+        spawnRow.x = W + 1; spawnRow.prevX = W;
+        updatePlatform(1 / 60);
+        const waiting = spawnRow.x === null;
+        spawnRow.respawn = 0;
+        updatePlatform(1 / 60);
+        const spawnedOffscreen = spawnRow.x === -spawnRow.w;
+
+        // Landing on a ledge pays its row value.
+        first.x = 100; first.prevX = 100;
+        zeke.grounded = null; zeke.x = 114; zeke.y = first.y - ZEKE_H - 2; zeke.vy = 2;
         const scoreBeforeLanding = score;
         updatePlatform(1 / 60);
-        const landed = zeke.grounded === ledge;
+        const landed = zeke.grounded === first;
         const landingPay = score - scoreBeforeLanding;
 
-        const top = platform.ledges[5];
-        zeke.x = 154;
-        zeke.y = top.y - ZEKE_H;
-        zeke.vy = 0;
-        zeke.grounded = top;
+        // The top ledge pays 2,500; touching Zelda then pays the 5,000 rescue.
+        const top = P.top;
+        zeke.grounded = null; zeke.x = 100; zeke.y = top.y - ZEKE_H - 2; zeke.vy = 2;
+        const topBefore = score;
+        updatePlatform(1 / 60);
+        const topPay = score - topBefore;
+        zeke.grounded = top; zeke.x = 154; zeke.y = top.y - ZEKE_H; zeke.vy = 0;
         updatePlatform(1 / 60);
 
         return {
-          mode,
-          coconutsAppeared,
-          ledgeMoved,
-          landed,
-          landingPay,
-          state,
-          title: summary && summary.title,
-          kind: summary && summary.kind,
-          bonus: summary && summary.total
+          mode, rowCount: rows.length, rows, screenW: W, bottomWidth, bottomWidthAfter,
+          bottomMoved, firstMoved, firstDelta, fruitMoved, fruitPay, waiting, spawnedOffscreen, landed, landingPay, topPay,
+          state, title: summary && summary.title, kind: summary && summary.kind, bonus: summary && summary.total
         };
       });
 
       assert.equal(facts.mode, 'platform', 'the tower is its own platform stage');
-      assert.equal(facts.coconutsAppeared, true, 'the monkey throws coconuts down the tower');
-      assert.equal(facts.ledgeMoved, true, 'the floating platforms move under the zookeeper');
-      assert.equal(facts.landed, true, 'a falling zookeeper lands on a floating platform');
-      assert.ok(facts.landingPay > 0, 'climbing a platform pays points');
-      assert.equal(facts.state, 'clear', 'reaching the top ends the boss stage');
+      assert.equal(facts.rowCount, 5, 'the tower has five platform rows');
+      assert.deepEqual(facts.rows.map(row => row.dir), [-1, 1, -1, 1, -1],
+        'the rows alternate, with the bottom row moving left');
+      assert.equal(facts.rows.every(row => row.fruit), true, 'every generated ledge carries fruit');
+      assert.equal(facts.waiting, true, 'a row that leaves the screen waits for the next ledge');
+      assert.equal(facts.spawnedOffscreen, true, 'the next ledge enters from off screen');
+      assert.equal(facts.bottomMoved, true, 'the bottom ledge moves left');
+      assert.equal(facts.bottomWidthAfter, facts.bottomWidth, 'the bottom ledge does not shrink');
+      assert.equal(facts.firstMoved, true, 'the first row moves right');
+      assert.ok(Math.abs(facts.fruitMoved - facts.firstDelta) < 0.01, 'fruit rides with its platform');
+      assert.equal(facts.fruitPay, 300, 'a low platform fruit pays its row value');
+      assert.equal(facts.landed, true, 'a falling zookeeper lands on a moving ledge');
+      assert.equal(facts.landingPay, 150, 'the second row pays its landing value');
+      assert.equal(facts.topPay, 2500, 'the top ledge pays 2,500 without Zelda');
+      assert.equal(facts.state, 'clear', 'reaching Zelda ends the boss stage');
       assert.equal(facts.title, 'ZELDA RESCUED!', 'reaching the top saves the princess');
       assert.equal(facts.kind, 'platform', 'the overview is the tower clear screen');
-      assert.ok(facts.bonus > 0, 'saving Zelda pays a boss bonus');
+      assert.equal(facts.bonus, 5000, 'saving Zelda pays the 5,000 rescue');
     });
 
     // Protects the coconut hazard: a coconut that touches the zookeeper takes
