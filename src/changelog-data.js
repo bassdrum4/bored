@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1575,
+  "count": 1576,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"3be48fb3","date":"2026-12-11","author":"bassdrum4","subject":"Fix fast Trackbound loops, cleared-dungeon suggestions and the Dino night cut"},
   {"sha":"f81ca99e","date":"2026-12-11","author":"Daniel Lowe","subject":"Separate the two fleets in Battleship recaps","pr":575},
   {"sha":"f9c8e973","date":"2026-12-11","author":"Daniel Lowe","subject":"Zoo Keeper: wall movement, faster rounds, rebuilt platform boss","pr":574},
   {"sha":"e741f5e3","date":"2026-12-11","author":"Daniel Lowe","subject":"Cast Net: upgrades, 2s cooldown, catch wall and areas","pr":573},
