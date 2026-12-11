@@ -146,7 +146,7 @@ function finishStartupPreparation() {
 async function saveOnlineTurn(move) {
     try {
         const result=await together.submit(move);together.updateStatus();
-        worker.postMessage({type:'online_accepted',pgn:result.state.pgn});
+        worker.postMessage({type:'online_accepted',pgn:result.state.pgn,canPlay:result.canPlay});
     } catch(error) {showSaveError(error,()=>void saveOnlineTurn(move),()=>together.reload());}
 }
 function onWorkerMessage(e) {
@@ -161,7 +161,7 @@ function onWorkerMessage(e) {
         else worker.postMessage({type: 'load', pgn: '[Board "Standard - Turn Zero"]'});
     }
     else if (msg.type === 'online_turn' && together) { void saveOnlineTurn(msg.move); }
-    else if (msg.type === 'online_saved' && together) { together.finish(); }
+    else if (msg.type === 'online_saved' && together) { if (!together.context.canPlay) together.finish(); }
     else if (msg.type === 'engine_version') {
         // Update the version in the Information popup and welcome popup
         UI.setVersionNumber(msg.version);
