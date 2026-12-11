@@ -70,10 +70,12 @@ insert into public.trackbound_campaign_tracks(id,name,author_ms,ordinal,layout) 
   ('snowdrift','Snowdrift',21675,29,'start|straight|sprint|curveR|straight|checkpoint|curveL|straight|sprint|curveR|straight|checkpoint|curveL|straight|finish'),
   ('thunderhead','Thunderhead',24650,30,'start|sprint|curveL|straight|checkpoint|curveR|up|straight|down|tunnel|checkpoint|curveL|straight|curveR|sprint|finish')
 on conflict (id) do update set name=excluded.name, author_ms=excluded.author_ms, ordinal=excluded.ordinal, layout=excluded.layout;
-do $ begin
+do $$
+begin
   if to_regclass('public.score_rules') is not null then
     update public.score_rules set max_value=125 where game='trackbound';
   end if;
-end $;
+end;
+$$;
 notify pgrst, 'reload schema';
 commit;
