@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1564,
+  "count": 1565,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"bde4bc42","date":"2026-12-11","author":"Daniel Lowe","subject":"Trackbound: rebuild the five Elements weather courses","pr":566},
   {"sha":"7b29e7b0","date":"2026-12-11","author":"Daniel Lowe","subject":"Bo's Kingdom: region enemy rosters and gimmicks","pr":565},
   {"sha":"5d08ca73","date":"2026-12-11","author":"Codebuff","subject":"Open a finished Together game and play its turns back in two seconds"},
   {"sha":"fdeec14f","date":"2026-12-11","author":"Codebuff","subject":"Stop counting a Together game as your turn once its move is sent"},
