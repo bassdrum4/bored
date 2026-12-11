@@ -110,16 +110,12 @@ function updateMuteButton() { $('muteBtn').textContent = muted ? 'MUTED' : 'SOUN
 const ZOO_TIME = 45;                 // fuse length: sources give no seconds, so 45 is our guess
 const NET_TIME = 7;                  // the white mallet/net tinted the screen for about seven seconds
 const JUMP_SCORES = [0, 100, 500, 2000, 6000, 15000, 30000, 60000, 120000, 250000, 500000, 1000000];
-const ITEM_VALUES = [
-  [120, 250, 500, 1000],
-  [250, 500, 1000, 2000],
-  [500, 1000, 2000, 4000],
-  [1000, 2000, 4000, 8000],
-  [2000, 4000, 8000, 15000],
-  [4000, 8000, 15000, 30000],
-  [5000, 10000, 20000, 40000],
-  [8000, 15000, 30000, 60000]
-];
+// The request fixes the first fruit at 150, above the arcade's reported 120,
+// and asks for about 300 next. Every cage round starts at 150 and each fruit
+// taken doubles the next one, so the chain always rises.
+const FRUIT_START = 150;
+const FRUIT_MULTIPLIER = 2;
+const FRUIT_MAX = 4800;
 const ANIMALS = {
   elephant: { name: 'Elephant', score: 250, speed: .52, r: 10, damage: 1, color: '#9aa6bf', accent: '#d7deef' },
   snake:    { name: 'Snake',    score: 500, speed: .82, r: 7,  damage: 1, color: '#57c94b', accent: '#b9f77a' },
@@ -387,11 +383,10 @@ function buildZoo() {
     const loose = animals.find(a => a.kind === 'elephant');
     if (loose) { loose.escaped = true; loose.s = 430; loose.dir = 1; }
   }
-  const values = ITEM_VALUES[clamp(stage.round - 1 + cycle * 6, 0, ITEM_VALUES.length - 1)];
   zoo = {
     timer: ZOO_TIME, timerMax: ZOO_TIME, grace: 1.2, net: 0, netMax: NET_TIME, captures: 0,
     wall, animals, items: [], spawned: [false, false, false, false],
-    fuse: [.28, .47, .64, .82], itemValues: values,
+    fuse: [.28, .47, .64, .82], fruitCount: 0,
     itemKinds: ['watermelon', 'strawberry', 'net', 'banana'],
     repairT: 0, repelT: 0, flashT: 0, hint: stage.round === 1 ? 4.5 : 0,
     lionValue: Math.min(70000, 30000 + Math.max(0, roundNo - 6) * 10000),
@@ -563,20 +558,28 @@ function hitBrick(side, j, damage) {
 function spawnZooItem(i) {
   let s = rnd(0, 800);
   for (let tries = 0; tries < 14 && distPath(s, zoo.zeke.s) < 55; tries++) s = rnd(0, 800);
-  zoo.items.push({ s, kind: zoo.itemKinds[i], value: zoo.itemValues[i], ttl: 10, phase: rnd(0, 6), gone: false });
+  zoo.items.push({ s, kind: zoo.itemKinds[i], ttl: 10, phase: rnd(0, 6), gone: false });
   tone(1040, .05, 'triangle', .02);
+}
+function takeFruitValue() {
+  const value = Math.min(FRUIT_MAX, FRUIT_START * Math.pow(FRUIT_MULTIPLIER, zoo.fruitCount));
+  zoo.fruitCount++;
+  return value;
 }
 function collectZooItem(item) {
   if (item.gone) return;
   item.gone = true;
-  score += item.value;
   if (item.kind === 'net') {
+    // The arcade net scores like a bonus item as well as granting the catch.
+    score += 1000;
     zoo.net = NET_TIME; zoo.flashT = .6;
-    floater(W / 2, 250, 'NET!  ' + NET_TIME + 's', '#bff2ff');
+    floater(W / 2, 250, 'NET!  ' + NET_TIME + 's  +1,000', '#bff2ff');
     tone(784, .08, 'square', .04); setTimeout(() => tone(1046, .12, 'square', .04), 80);
     spark(W / 2, 260, '#bff2ff', 12, 3, 3);
   } else {
-    floater(W / 2, 250, '+' + item.value, '#ffe47a');
+    const value = takeFruitValue();
+    score += value;
+    floater(W / 2, 250, '+' + value.toLocaleString('en-US'), '#ffe47a');
     tone(660, .06, 'triangle', .03, 180);
     spark(W / 2, 260, '#ffe47a', 6, 2.2, 2.2);
   }
