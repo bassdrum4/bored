@@ -385,7 +385,7 @@ createModule().then((engine) => {
         }
         if (online) {
             if(data.type==='online_accepted' && savingOnline) {
-                online.canPlay=false;savingOnline=false;
+                online.canPlay=!!data.canPlay;savingOnline=false;
                 if(loadGame(data.pgn))refreshLoadedGame();
                 self.postMessage({type:'online_saved'});return;
             }
