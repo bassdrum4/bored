@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1577,
+  "count": 1578,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"9518b6e7","date":"2026-12-11","author":"Daniel Lowe","subject":"Sync Boxhead Bash and WordLinker records by account","pr":577},
   {"sha":"805e6439","date":"2026-12-11","author":"Daniel Lowe","subject":"Add SpriteMonkey Boxhead Bash and WordLinker","pr":576},
   {"sha":"3be48fb3","date":"2026-12-11","author":"bassdrum4","subject":"Fix fast Trackbound loops, cleared-dungeon suggestions and the Dino night cut"},
   {"sha":"f81ca99e","date":"2026-12-11","author":"Daniel Lowe","subject":"Separate the two fleets in Battleship recaps","pr":575},
