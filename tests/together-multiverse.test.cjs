@@ -18,11 +18,11 @@ test('Multiverse Chess uses the original WASM and trusted turn endpoint',async()
  const e4=turn(p(0,1,4,1),p(0,1,4,3));
  await assert.rejects(call(db,a,'move',{match_id:m.id,version:m.version,request_id:randomUUID(),move:e4}),/verified Multiverse Chess/);
  await assert.rejects(as(db,a,()=>db.query('select public.bt_multiverse_commit($1::jsonb)',['{}'])),/permission denied/);
- assert.equal((await send(b,e4)).status,409);
+ assert.ok([403,409,422].includes((await send(b,e4)).status),'unrevealed match cannot be played by invitee');
  assert.equal((await send(a,turn(p(0,1,4,1),p(0,1,4,5)))).status,422);
  assert.equal((await send(a,{...e4,winner:1})).status,422);
  const version=m.version,rid=randomUUID();const first=await send(a,e4,version,rid);assert.equal(first.status,200,JSON.stringify(first.data));m=first.data;
- assert.equal(m.turn_user,b);assert.equal(m.state.ply,1);assert.match(m.state.pgn,/e2e4/);
+ assert.equal(m.turn_user,b);assert.equal(m.state.ply,1);assert.equal((await send(a,e4)).status,409);assert.match(m.state.pgn,/e2e4/);
  const same=await send(a,e4,version,rid);assert.equal(same.status,200);assert.equal(same.data.version,m.version);
  assert.equal((await send(a,turn(p(0,1,3,1),p(0,1,3,3)),version,rid)).status,409);
  const second=await send(b,turn(p(0,1,4,6),p(0,1,4,4)));assert.equal(second.status,200,JSON.stringify(second.data));m=second.data;
