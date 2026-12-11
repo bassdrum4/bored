@@ -19,9 +19,18 @@ test('Dino loads in Bored, runs, crashes, records the displayed score and restar
   await page.waitForFunction(()=>document.querySelector('#frame').contentWindow.Runner?.instance_?.tRex);
   const frame=await (await page.$('#frame')).contentFrame();
   assert.equal(await frame.evaluate(()=>__boredSnapshot().score),0);
-  await frame.click('canvas');
-  await page.keyboard.press('Space');
-  await frame.waitForFunction(()=>Runner.instance_.playing && Runner.instance_.activated);
+  // The frame may initialize before Bored's minimum-duration loading overlay clears.
+  await page.waitForFunction(()=>document.querySelector('#getaway-loading').hidden);
+  await page.evaluate(()=>document.querySelector('#frame').focus());
+  await frame.evaluate(()=>{document.body.tabIndex=-1;document.body.focus()});
+  assert.equal(await frame.evaluate(()=>document.hasFocus()),true,'game frame has focus');
+  await page.keyboard.press('Space',{delay:100});
+  try {
+    await frame.waitForFunction(()=>Runner.instance_.playing && Runner.instance_.activated,{timeout:8000});
+  } catch (err) {
+    console.error('Dino start diagnostics',await frame.evaluate(()=>{const r=Runner.instance_;return {playing:r.playing,activated:r.activated,jumping:r.tRex.jumping,jumpCount:r.tRex.jumpCount,playingIntro:r.playingIntro,focused:document.hasFocus(),visible:document.visibilityState}}),errors);
+    throw err;
+  }
   await frame.waitForFunction(()=>Runner.instance_.crashed,{timeout:25000});
   const result=await frame.evaluate(()=>({snapshot:__boredSnapshot(),actual:Runner.instance_.distanceMeter.getActualDistance(Math.ceil(Runner.instance_.distanceRan))}));
   assert.equal(result.snapshot.slug,'dino-runner');
