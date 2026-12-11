@@ -4,6 +4,8 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "wordlinker": info('1–5 min', 'Focused', ['Keyboard', 'Touch'], { quick: true }),
+  "boxhead-bash": info('3–10 min', 'Action', ['Mouse', 'Touch'], { quick: true }),
   "zoo-keeper": info('3–10 min', 'Action', ['Keyboard', 'Touch'], { quick: true }),
   "dino-runner": info('1–3 min', 'Competitive', ['Keyboard', 'Mouse', 'Touch'], { quick: true }),
   "bo-kingdom": info('8–20 min', 'Focused', ['Mouse', 'Touch', 'Keyboard']),

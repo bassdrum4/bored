@@ -130,6 +130,8 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("wordlinker", "WordLinker", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
+  highScore("boxhead-bash", "Boxhead Bash", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("zoo-keeper", "Zoo Keeper", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("dino-runner", "Dino", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("bored-slots", "Bored Slots", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
