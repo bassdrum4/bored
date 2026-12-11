@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1570,
+  "count": 1571,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4827242d","date":"2026-12-11","author":"bassdrum4","subject":"Raise Zoo Keeper fruit values and add readable rule tests"},
   {"sha":"f2f604a3","date":"2026-12-11","author":"Daniel Lowe","subject":"Add Zoo Keeper arcade game","pr":571},
   {"sha":"00129703","date":"2026-12-11","author":"Daniel Lowe","subject":"Replace Night Lake with Cast Net, a net-throwing fishing game","pr":570},
   {"sha":"0f5af0eb","date":"2026-12-11","author":"Daniel Lowe","subject":"Make the Together recap a five second popup card","pr":569},
