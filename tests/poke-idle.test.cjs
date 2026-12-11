@@ -2157,6 +2157,31 @@ test('Suggest a team: rows get the button, the pick beats the fight idling as es
   assert.deepEqual(errors, []);
 });
 
+test('Suggest a team: a cleared dungeon still offers a team for its next round', async t => {
+  const { tab, errors } = await openIdle(t, '2026-12-09');
+  const r = await tab.evaluate(() => {
+    S = fresh(); S.money = 5e6;
+    for (const n of [6, 9, 3, 25, 52, 7, 1, 54, 60, 69, 43, 16, 19, 74, 95, 130, 4]) S.box[n] = { xp: 3e4, shiny: false };
+    S.party = [6, 25, 16, 19, 52, 74];
+    S.kills['0-0'] = 10; S.kills['0-1'] = 10; S.badges['0-0'] = 1; S.badges['0-1'] = 1;
+    // The first dungeon run is done, and every Tier 4 legendary is caught: the
+    // next run is the Tier 3 round.
+    for (const n of dungeonT4(0).map(m => m.num)) S.box[n] = { xp: 3e4, shiny: false };
+    S.dungeons[0] = 1;
+    save(); show('game'); openTab('battle'); viewR = 0; renderLocs();
+    const button = document.querySelector('[data-sug-loc*="dungeon"]');
+    const shown = !!button;
+    if (button) button.click();
+    const opened = !$('#suggest').hidden;
+    if (opened) overlay('#suggest', false);
+    return { phase: dungeonPhase(0), shown, opened };
+  });
+  assert.equal(r.phase, 3, 'the dungeon is on its second round');
+  assert.ok(r.shown, 'a cleared dungeon still shows Suggest a team');
+  assert.ok(r.opened, 'the dialog opens for the second round');
+  assert.deepEqual(errors, []);
+});
+
 test('Phase teams: a saved team per phase loads at the start and at each break, a change in the break wins, and a League breaker is warned about first', async t => {
   const { tab, errors } = await openIdle(t, '2026-12-09');
   const r = await tab.evaluate(async () => {

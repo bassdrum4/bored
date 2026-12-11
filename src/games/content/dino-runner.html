@@ -235,7 +235,7 @@ html, body {
   z-index: 2;
 }
 
-html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}body.inverted{filter:invert(1)}#messageBox{position:fixed;bottom:12%;left:0;right:0;text-align:center;pointer-events:none;z-index:3}#messageBox[hidden]{display:none}#messageBox h1{font:14px system-ui,sans-serif}#credits{position:fixed;bottom:8px;right:12px;font:11px system-ui,sans-serif;z-index:4;color:inherit}#credits a{color:inherit} .offline:not(.arcade-mode) .runner-container{left:max(0px,calc((100vw - 600px)/2))}</style>
+html,body{background:#fff}body{color:#535353;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none;filter:invert(0);transition:filter 650ms ease}body.inverted{filter:invert(1)}@media (prefers-reduced-motion:reduce){body{transition:none}}#messageBox{position:fixed;bottom:12%;left:0;right:0;text-align:center;pointer-events:none;z-index:3}#messageBox[hidden]{display:none}#messageBox h1{font:14px system-ui,sans-serif}#credits{position:fixed;bottom:8px;right:12px;font:11px system-ui,sans-serif;z-index:4;color:inherit}#credits a{color:inherit} .offline:not(.arcade-mode) .runner-container{left:max(0px,calc((100vw - 600px)/2))}</style>
      
     <script>// Copyright (c) 2014 The Chromium Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license that can be

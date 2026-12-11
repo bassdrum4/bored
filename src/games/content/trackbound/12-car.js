@@ -82,7 +82,13 @@ function stepCar(car, input, dt, mesh) {
     } else {
       // Sit the chassis exactly ride height above the surface it found.
       car.p = madd(car.p, car.u, -gap);
-      const toward = smooth(17, dt);
+      // The chassis has to face the surface it is riding. A fixed 17 rad/s
+      // turn is plenty on a bend but lags badly on the inside of a loop at
+      // speed: the up vector falls behind the road, the wheel rays start to
+      // point past it, and a fast car ends up inside the loop instead of on
+      // it. Chasing the normal proportionally to speed keeps the wheels on the
+      // road at every speed and still eases on a slow crest.
+      const toward = smooth(Math.max(17, vlen(car.v) * 1.8), dt);
       const up2 = norm(mixv(car.u, n, toward));
       let f2 = sub(car.f, mul(up2, dot(car.f, up2)));
       if (vlen(f2) < 0.05) f2 = cross(cross(up2, car.f), up2);

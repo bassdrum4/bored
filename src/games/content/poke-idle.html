@@ -2316,7 +2316,10 @@ function renderLocs() {
   $("#locs").innerHTML = items.map(it => {
     const here = S.loc.kind === it.kind && S.loc.r === it.r && (S.loc.k || 0) === (it.k || 0) && (S.loc.q || "") === (it.q || "") && (S.loc.x || "") === (it.x || "");
     const key = JSON.stringify({ kind: it.kind, r: it.r, k: it.k || 0, ...(it.q ? { q: it.q } : {}), ...(it.x ? { x: it.x } : {}) });
-    const sug = !it.done && canSuggest(it) ? `<button class="lbl sug" type="button" data-sug-loc='${key}' aria-label="Suggest a team for ${esc(it.kind === "chapter" ? (CHAPTER[it.x] || {}).name || "" : locName(it))}">Suggest a team</button>` : "";
+    // A dungeon is replayable: the next run rolls its other legendaries (the
+    // Tier 3s once the Tier 4s are caught), so its row keeps Suggest a team
+    // after the first clear instead of going quiet for the second round.
+    const sug = (!it.done || it.kind === "dungeon") && canSuggest(it) ? `<button class="lbl sug" type="button" data-sug-loc='${key}' aria-label="Suggest a team for ${esc(it.kind === "chapter" ? (CHAPTER[it.x] || {}).name || "" : locName(it))}">Suggest a team</button>` : "";
     const ph = canPlan(it) ? `<button class="lbl sug" type="button" data-plan-loc='${key}' aria-label="Phase teams for ${esc(it.kind === "chapter" ? (CHAPTER[it.x] || {}).name || "" : locName(it))}">Phase teams</button>` : "";
     return (sug || ph ? '<div class="locrow">' : "") + `<button class="loc${here ? " here" : ""}" type="button" data-loc='${key}'${unlocked(it) ? "" : " disabled"}><span>${it.train ? `${tyChip(it.train)} area` : esc(locName(it))}${it.type ? " " + tyChip(it.type) : ""}${it.types ? " " + it.types.map(tyChip).join(" ") : ""}</span><span class="${it.done ? "done" : "muted"}">${it.note}</span></button>` + (sug || ph ? sug + ph + "</div>" : "");
   }).join("") + quest;

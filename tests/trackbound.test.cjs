@@ -1285,3 +1285,67 @@ test('Trackbound counts a campaign best only on its own layout', () => {
   // pace set, so a stale row cannot be published again.
   assert.equal(T.campaignBest(entry), null);
 });
+
+test('Trackbound keeps a fast car on the inside of a loop', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const index = T.CAMPAIGN.findIndex(entry => entry.id === 'loophole');
+  assert.ok(index >= 0, 'Loophole is still in the campaign');
+  T.startCampaign(index);
+  const car = T.car();
+  const points = T.centerline(T.world());
+  // The centre-line samples that belong to a Loop block, so the check only
+  // looks while the car is actually on one.
+  let at = 0;
+  const loops = [];
+  for (const link of T.world().chain) {
+    const samples = link.def.samples || 12;
+    if (link.def.name === 'Loop') loops.push([at, at + samples]);
+    at += samples;
+  }
+  assert.ok(loops.length >= 2, 'the course still has its two loops');
+  const onLoop = i => loops.some(([a, b]) => i >= a && i <= b);
+  let nearest = 0, checked = 0;
+  for (let step = 0; step < 120 * 20 && T.race.state !== 'finished'; step++) {
+    let best = nearest, bestDistance = Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const distance = Math.hypot(points[i].p[0] - car.p[0], points[i].p[1] - car.p[1], points[i].p[2] - car.p[2]);
+      if (distance < bestDistance) { bestDistance = distance; best = i; }
+    }
+    nearest = best;
+    let ahead = best, travelled = 0;
+    while (ahead < points.length - 1 && travelled < 18) {
+      travelled += Math.hypot(points[ahead + 1].p[0] - points[ahead].p[0],
+        points[ahead + 1].p[1] - points[ahead].p[1], points[ahead + 1].p[2] - points[ahead].p[2]);
+      ahead++;
+    }
+    const target = points[ahead], u = car.u, f = car.f;
+    const right = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
+    const toTarget = [target.p[0] - car.p[0], target.p[1] - car.p[1], target.p[2] - car.p[2]];
+    const angle = Math.atan2(toTarget[0] * right[0] + toTarget[1] * right[1] + toTarget[2] * right[2],
+      toTarget[0] * f[0] + toTarget[1] * f[1] + toTarget[2] * f[2]);
+    // Hold the car at the top of its boost range: this is the speed the report
+    // says lets it fall through the loop.
+    const pace = Math.hypot(car.v[0], car.v[1], car.v[2]) || 1;
+    car.v = [car.v[0] * 82 / pace, car.v[1] * 82 / pace, car.v[2] * 82 / pace];
+    if (car.grounded && onLoop(nearest)) {
+      for (const wheel of T.CAR.wheels) {
+        const origin = [0, 1, 2].map(k => car.p[k] + f[k] * wheel[1] + right[k] * wheel[0]);
+        const hit = T.raycast(T.world().mesh, origin, [-u[0], -u[1], -u[2]], 3.1);
+        assert.ok(hit, 'every wheel still sees the road on the loop');
+        assert.ok(hit.t > 0.02, 'the wheel is not inside the road (t=' + hit.t.toFixed(2) + ')');
+        const facing = u[0] * hit.n[0] + u[1] * hit.n[1] + u[2] * hit.n[2];
+        assert.ok(facing > 0.85, 'the surface still faces the chassis');
+      }
+      checked++;
+    }
+    T.stepRace(1 / 120, {
+      gas: true,
+      brake: false,
+      steer: -Math.max(-1, Math.min(1, angle * 2.6)),
+      handbrake: false
+    });
+  }
+  assert.ok(checked > 100, 'the car rode both loops (' + checked + ' steps)');
+  assert.equal(T.race.state, 'finished', 'it reached the finish at speed');
+});
