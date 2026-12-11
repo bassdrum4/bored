@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1567,
+  "count": 1568,
   "newest": "2026-12-11",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"0f5af0eb","date":"2026-12-11","author":"Daniel Lowe","subject":"Make the Together recap a five second popup card","pr":569},
   {"sha":"e846a361","date":"2026-12-11","author":"Daniel Lowe","subject":"Import roadFrameAt and weatherDrive so the test surface stops throwing before boot","pr":568},
   {"sha":"294718bb","date":"2026-12-11","author":"Daniel Lowe","subject":"Replace the GeoPeaks admin preview with Night Lake","pr":567},
   {"sha":"bde4bc42","date":"2026-12-11","author":"Daniel Lowe","subject":"Trackbound: rebuild the five Elements weather courses","pr":566},
