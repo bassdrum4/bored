@@ -53,7 +53,7 @@ canvas{display:block;width:100%;height:100%}
 .bait-btn[disabled]{opacity:.4;cursor:default}
 .overlay{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:20px;text-align:center;background:rgba(10,35,37,.93)
+  padding:20px;text-align:center;background:rgba(10,35,37,.93);overflow:auto
 }
 .overlay h1{margin:0;font:700 clamp(27px,6vw,40px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.01em}
 .overlay .sub{margin:8px 0 18px;font:10px/1.5 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
@@ -66,6 +66,45 @@ canvas{display:block;width:100%;height:100%}
   font:700 12px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase
 }
 .primary:hover{background:#fff5dd}
+.secondary{
+  padding:12px 16px;border:1px solid rgba(243,230,200,.4);border-radius:3px;background:transparent;color:var(--cream);
+  font:700 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase
+}
+.secondary:hover{border-color:var(--cream)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+.area-pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:16px 0 2px;max-width:440px}
+.area-btn{
+  min-width:92px;padding:8px 9px;border:1px solid var(--line);border-radius:3px;background:rgba(13,38,40,.5);
+  color:var(--dim);font:700 9px/1.4 var(--mono);letter-spacing:.06em;text-align:left
+}
+.area-btn b{display:block;color:var(--cream);font-size:10px;letter-spacing:.04em}
+.area-btn small{display:block;margin-top:2px;color:var(--accent);font-size:8px}
+.area-btn[aria-pressed="true"]{border-color:var(--cream);background:rgba(243,230,200,.1)}
+.area-btn:disabled{opacity:.55;cursor:default}
+.coins{margin:0 0 12px;font:700 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--cream)}
+.shop{width:min(440px,100%);display:grid;gap:7px;margin:0 0 14px;max-height:52vh;overflow:auto;padding:2px}
+.shop-item{
+  display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:9px 10px;
+  border:1px solid rgba(243,230,200,.16);border-radius:3px;background:rgba(13,38,40,.5);text-align:left
+}
+.shop-item h3{margin:0;font:700 12px/1.3 var(--mono);letter-spacing:.02em}
+.shop-item h3 span{color:var(--accent);font-size:9px;letter-spacing:.08em}
+.shop-item p{margin:2px 0 0;font:10px/1.4 var(--mono);color:var(--dim)}
+.shop-item .buy{
+  grid-column:2;grid-row:1/3;align-self:center;min-width:80px;padding:8px 7px;border:1px solid rgba(243,230,200,.45);
+  border-radius:3px;color:var(--cream);font:700 9px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase
+}
+.shop-item .buy:disabled{opacity:.35;cursor:default}
+.wall-count{margin:0 0 12px;font:700 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.wall{
+  width:min(540px,100%);display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));
+  gap:6px;max-height:54vh;overflow:auto;padding:2px
+}
+.wall-tile{padding:6px 4px;border:1px solid rgba(243,230,200,.14);border-radius:3px;background:rgba(13,38,40,.45);text-align:center}
+.wall-tile canvas{display:block;width:64px;height:40px;margin:0 auto}
+.wall-tile.locked canvas{filter:grayscale(1) brightness(.5);opacity:.55}
+.wall-tile b{display:block;margin-top:2px;font:700 9px/1.3 var(--mono);color:var(--cream)}
+.wall-tile span{display:block;font:9px/1.4 var(--mono);color:var(--dim)}
 .note{margin:14px 0 0;max-width:330px;font:10px/1.6 var(--mono);color:var(--dim)}
 .note b{color:var(--cream)}
 .stats{width:min(320px,100%);margin:0 0 18px;border-top:1px solid rgba(243,230,200,.18)}
@@ -79,6 +118,8 @@ canvas{display:block;width:100%;height:100%}
   .overlay{padding:16px}
   .how{font-size:11px}
   .stats div{font-size:11px}
+  .area-pick{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:330px}
+  .area-btn{min-width:0}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
@@ -88,7 +129,7 @@ canvas{display:block;width:100%;height:100%}
   <header class="hud">
     <span class="brand">Cast Net</span>
     <span class="right">
-      <span class="bait-dots" id="hud-bait" aria-label="Bait left"><i></i><i></i><i></i></span>
+      <span class="bait-dots" id="hud-bait" aria-label="Bait left"><i></i><i></i><i></i><i></i><i></i></span>
       <span class="combo" id="hud-combo">x1</span>
       <span><span class="lbl">Score </span><b id="hud-score">0</b></span>
       <time id="hud-time">1:10</time>
@@ -102,28 +143,54 @@ canvas{display:block;width:100%;height:100%}
 
     <section class="overlay" id="start-screen" aria-label="Cast Net">
       <h1>Cast Net</h1>
-      <p class="sub">A quiet jetty, a busy shallows</p>
+      <p class="sub" id="start-sub">A quiet jetty, a busy shallows</p>
       <ul class="how">
         <li><b>Click or tap</b> the water to throw the net. Fish keep moving, so aim ahead.</li>
         <li><b>Bait</b> with B, right-click, or the button. It pulls a shoal together.</li>
         <li><b>Keep catching</b> to grow the multiplier. A pause resets it.</li>
         <li><b>Leave the jellyfish alone.</b> They jam the net and break your streak.</li>
       </ul>
-      <button id="start" class="primary" type="button">Start fishing</button>
-      <p class="note">70 seconds. Lead the orange koi. Best <b id="start-best">0</b>.</p>
+      <div class="actions">
+        <button id="start" class="primary" type="button">Start fishing</button>
+        <button id="open-shop" class="secondary" type="button">Upgrades</button>
+        <button id="open-wall" class="secondary" type="button">Catch wall</button>
+      </div>
+      <div class="area-pick" id="area-pick" aria-label="Fishing area"></div>
+      <p class="note">70 seconds base. Lead the rare fish. Best <b id="start-best">0</b>.</p>
+    </section>
+
+    <section class="overlay" id="upgrade-screen" aria-label="Upgrades" hidden>
+      <h1>Upgrades</h1>
+      <p class="sub">Spend the coins from your catches</p>
+      <p class="coins" id="shop-coins">You have 0 coins</p>
+      <div class="shop" id="shop-list"></div>
+      <button id="shop-back" class="secondary" type="button">Back</button>
+    </section>
+
+    <section class="overlay" id="wall-screen" aria-label="Catch wall" hidden>
+      <h1>Catch wall</h1>
+      <p class="sub">Every fish in the four waters</p>
+      <p class="wall-count" id="wall-count">0 of 20 caught</p>
+      <div class="wall" id="wall-list"></div>
+      <button id="wall-back" class="secondary" type="button">Back</button>
     </section>
 
     <section class="overlay" id="end-screen" aria-label="Run over" hidden>
       <h1>Time up</h1>
-      <p class="sub">The jetty goes quiet</p>
+      <p class="sub" id="end-sub">The jetty goes quiet</p>
       <dl class="stats">
         <div><dt>Total points</dt><dd id="end-score">0</dd></div>
         <div><dt>Fish caught</dt><dd id="end-fish">0</dd></div>
         <div><dt>Biggest catch</dt><dd id="end-big">None</dd></div>
         <div><dt>Best streak</dt><dd id="end-combo">0</dd></div>
         <div><dt>Personal best</dt><dd id="end-best">0</dd></div>
+        <div><dt>Coins earned</dt><dd id="end-coins">0</dd></div>
+        <div><dt>Coin balance</dt><dd id="end-coin-total">0</dd></div>
       </dl>
-      <button id="restart" class="primary" type="button">Cast again</button>
+      <div class="actions">
+        <button id="restart" class="primary" type="button">Cast again</button>
+        <button id="end-wall" class="secondary" type="button">Catch wall</button>
+      </div>
       <p class="note" id="end-note"></p>
     </section>
   </div>
@@ -155,17 +222,100 @@ const reduced = hubPrefs.reducedMotion === true ||
 
 /* ── Fish ───────────────────────────────────────────────────────────────── */
 const TYPES = {
-  minnow: { name: 'Minnow', points: 8, kg: 0.1, r: 4.4, body: '#d7e9e4', back: '#4e7f85', fin: '#9fc4c1', speed: [44, 64] },
-  bream:  { name: 'Bream', points: 20, kg: 0.6, r: 6.4, body: '#cf9f63', back: '#6f4a2b', fin: '#a87945', speed: [30, 46] },
-  perch:  { name: 'Perch', points: 35, kg: 1.1, r: 5.8, body: '#a9b96a', back: '#4d5a2b', fin: '#7c8a45', speed: [52, 74] },
-  koi:    { name: 'Koi', points: 120, kg: 2.4, r: 8.6, body: '#e98a4e', back: '#a4491f', fin: '#f4c79c', speed: [76, 96] },
-  legend: { name: 'Old Gold', points: 300, kg: 9.8, r: 13, body: '#f4ead0', back: '#c8a25c', fin: '#e8cf9c', speed: [96, 116] },
-  jelly:  { name: 'Jellyfish', points: -15, kg: 0, r: 9.5, body: '#eaa4b5', back: '#c47a8c', fin: '#f0bcc6', speed: [10, 20] }
+  // Jetty
+  minnow: { name: 'Minnow', area: 'Jetty', points: 8, kg: 0.1, r: 4.4, body: '#d7e9e4', back: '#4e7f85', fin: '#9fc4c1', speed: [44, 64], shoal: true },
+  bream:  { name: 'Bream', area: 'Jetty', points: 20, kg: 0.6, r: 6.4, body: '#cf9f63', back: '#6f4a2b', fin: '#a87945', speed: [30, 46] },
+  perch:  { name: 'Perch', area: 'Jetty', points: 35, kg: 1.1, r: 5.8, body: '#a9b96a', back: '#4d5a2b', fin: '#7c8a45', speed: [52, 74], shape: 'stripes' },
+  koi:    { name: 'Koi', area: 'Jetty', points: 120, kg: 2.4, r: 8.6, body: '#e98a4e', back: '#a4491f', fin: '#f4c79c', speed: [76, 96], shape: 'patch', rare: true },
+  legend: { name: 'Old Gold', area: 'Jetty', points: 300, kg: 9.8, r: 13, body: '#f4ead0', back: '#c8a25c', fin: '#e8cf9c', speed: [96, 116], shape: 'gold', rare: true },
+  // Reef
+  clown:  { name: 'Clownfish', area: 'Reef', points: 45, kg: 0.4, r: 5.2, body: '#f28b3c', back: '#b8481d', fin: '#ffd2a0', speed: [46, 66], shoal: true },
+  parrot: { name: 'Parrotfish', area: 'Reef', points: 70, kg: 1.4, r: 7, body: '#5ec7b4', back: '#226f6a', fin: '#b5f0d6', speed: [38, 54] },
+  angel:  { name: 'Angelfish', area: 'Reef', points: 95, kg: 0.8, r: 7.8, body: '#f1d05d', back: '#8d6a21', fin: '#fff0ac', speed: [36, 50], shape: 'stripes' },
+  grouper:{ name: 'Grouper', area: 'Reef', points: 140, kg: 3.2, r: 8.8, body: '#b07a52', back: '#5c3826', fin: '#d6a57a', speed: [26, 38], rare: true },
+  coralGold: { name: 'Coral Gold', area: 'Reef', points: 380, kg: 10.5, r: 13, body: '#ffd9b0', back: '#d0713f', fin: '#ffc28a', speed: [92, 112], shape: 'gold', rare: true },
+  // Trench
+  lantern:{ name: 'Lanternfish', area: 'Trench', points: 60, kg: 0.2, r: 5, body: '#7f9bb8', back: '#2d4664', fin: '#b9d6ea', speed: [42, 60], shoal: true },
+  gulper: { name: 'Gulper Eel', area: 'Trench', points: 110, kg: 2.2, r: 9.5, body: '#4d3c62', back: '#241a35', fin: '#81669c', speed: [24, 36] },
+  viper:  { name: 'Viperfish', area: 'Trench', points: 150, kg: 1.6, r: 7.2, body: '#5a7d8c', back: '#223d4a', fin: '#9cc4d0', speed: [58, 78], shape: 'stripes' },
+  oarfish:{ name: 'Oarfish', area: 'Trench', points: 220, kg: 5.8, r: 11, body: '#c9d7dd', back: '#6b8794', fin: '#f0f6f8', speed: [30, 44], rare: true },
+  abyssGold: { name: 'Abyss Gold', area: 'Trench', points: 460, kg: 12, r: 13, body: '#e8ddf7', back: '#7b5fa8', fin: '#c8b4ec', speed: [90, 110], shape: 'gold', rare: true },
+  // North
+  herring:{ name: 'Herring', area: 'North', points: 24, kg: 0.3, r: 5, body: '#d4e4ea', back: '#577781', fin: '#eef8fb', speed: [48, 68], shoal: true },
+  cod:    { name: 'Cod', area: 'North', points: 40, kg: 1.8, r: 7, body: '#b7c9b4', back: '#556d58', fin: '#dbe7d4', speed: [30, 44] },
+  halibut:{ name: 'Halibut', area: 'North', points: 130, kg: 4.6, r: 10, body: '#9e8f6f', back: '#4b4032', fin: '#c9b995', speed: [22, 34], rare: true },
+  wolffish:{ name: 'Wolf Fish', area: 'North', points: 180, kg: 3.4, r: 8, body: '#6f7f86', back: '#2f3d43', fin: '#9fadb2', speed: [36, 52], shape: 'stripes' },
+  frostGold: { name: 'Frost Gold', area: 'North', points: 420, kg: 11, r: 13, body: '#e6f2ff', back: '#7aa2c8', fin: '#bfe0ff', speed: [94, 114], shape: 'gold', rare: true },
+  jelly:  { name: 'Jellyfish', area: 'All', points: -15, kg: 0, r: 9.5, body: '#eaa4b5', back: '#c47a8c', fin: '#f0bcc6', speed: [10, 20], shape: 'jelly' }
 };
+
+const AREAS = [
+  {
+    id: 'jetty', name: 'The Jetty', sub: 'A quiet jetty, a busy shallows', quiet: 'The jetty goes quiet', style: 'jetty', unlock: 0, legend: 'legend',
+    seed: ['minnow', 'bream'],
+    fish: [['minnow', 5, 0], ['bream', 2.8, 5], ['perch', 2.2, 10], ['koi', 0.9, 12], ['jelly', 1.3, 15]],
+    palette: { water: '#2f7f86', deep: '#1f5f66', beam: '#e8d7a6', grass: '#1c5557', glint: '#f2e7c8', dock: '#6a4a30', dockTop: '#805c3c', post: '#2c4a53', light: '#8fd0c8' }
+  },
+  {
+    id: 'reef', name: 'The Reef', sub: 'Warm coral, quick fish', quiet: 'The reef settles', style: 'reef', unlock: 20, legend: 'coralGold',
+    seed: ['clown', 'parrot'],
+    fish: [['clown', 5, 0], ['parrot', 2.6, 4], ['angel', 2.2, 8], ['grouper', 1.6, 12], ['jelly', 1.1, 15]],
+    palette: { water: '#1f8f94', deep: '#115d6b', beam: '#f4d79a', grass: '#2a8a7e', glint: '#ffe9c0', dock: '#5d4b38', dockTop: '#7a6048', post: '#294f56', light: '#ffc28a' }
+  },
+  {
+    id: 'trench', name: 'The Trench', sub: 'Cold dark, strange shapes', quiet: 'The trench falls still', style: 'trench', unlock: 60, legend: 'abyssGold',
+    seed: ['lantern', 'gulper'],
+    fish: [['lantern', 5, 0], ['gulper', 2.4, 4], ['viper', 2, 9], ['oarfish', 1.2, 13], ['jelly', 1, 15]],
+    palette: { water: '#142f4a', deep: '#081627', beam: '#5b87a8', grass: '#1e3d52', glint: '#9fc9d8', dock: '#3a3d46', dockTop: '#565a66', post: '#1b1f2a', light: '#c8b4ec' }
+  },
+  {
+    id: 'north', name: 'The North Dock', sub: 'Cold water, slow giants', quiet: 'The north dock freezes over', style: 'north', unlock: 120, legend: 'frostGold',
+    seed: ['herring', 'cod'],
+    fish: [['herring', 5, 0], ['cod', 2.6, 4], ['wolffish', 2, 9], ['halibut', 1.4, 13], ['jelly', 0.9, 16]],
+    palette: { water: '#5b8fa4', deep: '#2f5b6e', beam: '#e5f3f5', grass: '#7aa6a8', glint: '#ffffff', dock: '#6a5b4b', dockTop: '#8a7860', post: '#3b5560', light: '#e6f2ff' }
+  }
+];
+
 const RUN_MS = 70000;
 const BAIT_MAX = 3;
 const BAIT_LIFE = 5.5;
 const CAP = 34;
+const COOLDOWN_BASE = 2;
+
+const UPGRADES = {
+  net:    { name: 'Wider net', max: 4, base: 120, step: 90, blurb: 'Catch fish in a wider circle.', effect: level => 'Net size +' + level * 10 + '%' },
+  reach:  { name: 'Longer reach', max: 3, base: 180, step: 140, blurb: 'Throw farther out from the dock.', effect: level => 'Cast range ' + Math.round((0.78 + level * 0.06) * 100) + '%' },
+  speed:  { name: 'Faster net', max: 5, base: 150, step: 120, blurb: 'Wait less after every cast.', effect: level => (COOLDOWN_BASE - level * 0.15).toFixed(2) + 's cooldown' },
+  bait:   { name: 'Extra bait', max: 2, base: 300, step: 260, blurb: 'Start each run with more bait.', effect: level => (BAIT_MAX + level) + ' bait each run' },
+  time:   { name: 'Longer run', max: 2, base: 500, step: 400, blurb: 'Ten more seconds each run.', effect: level => (RUN_MS / 1000 + level * 10) + 's each run' },
+  luck:   { name: 'Lucky bait', max: 3, base: 450, step: 350, blurb: 'Rare fish bite more often, and gold comes sooner.', effect: level => '+' + level * 35 + '% rare, gold at ' + legendDelay(level) + 's' }
+};
+
+const SAVE_KEY = {
+  upgrades: 'bored.cast-net.upgrades', coins: 'bored.cast-net.coins', lifetime: 'bored.cast-net.lifetime',
+  catches: 'bored.cast-net.catches', area: 'bored.cast-net.area'
+};
+const readJson = (key, fallback) => {
+  const raw = readRaw(key);
+  if (!raw) return fallback;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' ? value : fallback;
+  } catch { return fallback; }
+};
+const savedUpgrades = readJson(SAVE_KEY.upgrades, {});
+const upgrades = {};
+for (const key of Object.keys(UPGRADES)) {
+  upgrades[key] = clamp(Math.floor(Number(savedUpgrades[key]) || 0), 0, UPGRADES[key].max);
+}
+let coins = Math.max(0, Math.floor(readNumber(SAVE_KEY.coins, 0)));
+let lifetime = Math.max(0, Math.floor(readNumber(SAVE_KEY.lifetime, 0)));
+const catches = readJson(SAVE_KEY.catches, {});
+for (const kind of Object.keys(catches)) {
+  const count = Math.floor(Number(catches[kind]) || 0);
+  if (count > 0) catches[kind] = count; else delete catches[kind];
+}
+const savedArea = clamp(Math.floor(readNumber(SAVE_KEY.area, 0)), 0, AREAS.length - 1);
 
 const state = {
   phase: 'ready',
@@ -180,6 +330,8 @@ const state = {
   caughtForBait: 0,
   legendSpawned: false,
   legendCaught: false,
+  coinsEarned: 0,
+  area: savedArea && lifetime >= AREAS[savedArea].unlock ? savedArea : 0,
   best: Math.max(0, Math.round(readNumber('bored.cast-net.best', 0))),
   firstRun: !readFlag('bored.cast-net.played')
 };
@@ -193,6 +345,7 @@ let floats = [];
 let toasts = [];
 let aim = { x: 0, y: 0 };
 let cooldown = 0;
+let cooldownMax = COOLDOWN_BASE;
 let jam = 0;
 let shake = 0;
 let time = 0;
@@ -210,7 +363,210 @@ const startEl = $('start-screen'), endEl = $('end-screen');
 const startBest = $('start-best'), endScore = $('end-score'), endFish = $('end-fish');
 const endBig = $('end-big'), endCombo = $('end-combo'), endBest = $('end-best');
 const endNote = $('end-note'), startBtn = $('start'), restartBtn = $('restart');
+const upgradeEl = $('upgrade-screen'), wallEl = $('wall-screen');
+const shopCoins = $('shop-coins'), shopList = $('shop-list');
+const wallCount = $('wall-count'), wallList = $('wall-list');
+const areaPick = $('area-pick'), startSub = $('start-sub');
+const endCoins = $('end-coins'), endCoinTotal = $('end-coin-total'), endSub = $('end-sub');
 const soundBtn = $('sound');
+
+/* ── Saved progress, upgrades, areas and the catch wall ─────────────────── */
+function currentArea() { return AREAS[state.area]; }
+function areaUnlocked(index) { return lifetime >= AREAS[index].unlock; }
+function legendDelay(level) { return Math.max(18, 30 - level * 3); }
+function cooldownSeconds() { return Math.max(1, COOLDOWN_BASE - upgrades.speed * 0.15); }
+function runLengthMs() { return RUN_MS + upgrades.time * 10000; }
+function baitMax() { return BAIT_MAX + upgrades.bait; }
+function netRadius() { return view.netR * (1 + upgrades.net * 0.10); }
+function maxReach() { return Math.hypot(view.w * 0.5, view.waterH) * (0.78 + upgrades.reach * 0.06); }
+function reachable(tx, ty) {
+  const sx = view.w * 0.5, sy = view.waterH;
+  const dx = tx - sx, dy = ty - sy, distance = Math.hypot(dx, dy), limit = maxReach();
+  if (distance <= limit || !distance) return { x: tx, y: ty };
+  return { x: sx + dx / distance * limit, y: sy + dy / distance * limit };
+}
+function fishKinds() { return Object.keys(TYPES).filter(kind => TYPES[kind].shape !== 'jelly'); }
+function caughtKinds() { return fishKinds().filter(kind => (catches[kind] || 0) > 0).length; }
+function saveUpgrades() { writeValue(SAVE_KEY.upgrades, JSON.stringify(upgrades)); }
+function saveCoins() { writeValue(SAVE_KEY.coins, coins); }
+function saveLifetime() { writeValue(SAVE_KEY.lifetime, lifetime); }
+function saveCatches() { writeValue(SAVE_KEY.catches, JSON.stringify(catches)); }
+function saveArea() { writeValue(SAVE_KEY.area, state.area); }
+function addCoins(amount) { coins = Math.max(0, coins + amount); saveCoins(); renderShop(); }
+
+function renderAreas() {
+  startSub.textContent = currentArea().sub;
+  areaPick.replaceChildren();
+  AREAS.forEach((area, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'area-btn';
+    button.setAttribute('aria-pressed', String(index === state.area));
+    button.disabled = !areaUnlocked(index);
+    const name = document.createElement('b');
+    name.textContent = area.name;
+    const stateText = document.createElement('small');
+    stateText.textContent = areaUnlocked(index)
+      ? (index === state.area ? 'Selected' : 'Open')
+      : Math.min(lifetime, area.unlock) + ' / ' + area.unlock + ' fish';
+    button.append(name, stateText);
+    button.addEventListener('click', () => selectArea(index));
+    areaPick.append(button);
+  });
+}
+
+function selectArea(index) {
+  if (!areaUnlocked(index)) return false;
+  state.area = index;
+  saveArea();
+  buildScenery();
+  renderAreas();
+  return true;
+}
+
+function buyUpgrade(key) {
+  const upgrade = UPGRADES[key];
+  if (!upgrade || upgrades[key] >= upgrade.max) return false;
+  const price = upgrade.base + upgrade.step * upgrades[key];
+  if (coins < price) return false;
+  coins -= price;
+  upgrades[key] += 1;
+  saveCoins();
+  saveUpgrades();
+  renderShop();
+  syncHud();
+  return true;
+}
+
+function renderShop() {
+  if (!shopList) return;
+  shopCoins.textContent = 'You have ' + coins + ' coins';
+  shopList.replaceChildren();
+  for (const key of Object.keys(UPGRADES)) {
+    const upgrade = UPGRADES[key], level = upgrades[key], maxed = level >= upgrade.max;
+    const price = upgrade.base + upgrade.step * level;
+    const item = document.createElement('article');
+    item.className = 'shop-item';
+    const copy = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.textContent = upgrade.name + ' ';
+    const badge = document.createElement('span');
+    badge.textContent = 'Lv ' + level + ' / ' + upgrade.max;
+    heading.append(badge);
+    const detail = document.createElement('p');
+    detail.textContent = upgrade.blurb + ' Now ' + upgrade.effect(level) +
+      (maxed ? '.' : ' · Next ' + upgrade.effect(level + 1) + '.');
+    copy.append(heading, detail);
+    const buy = document.createElement('button');
+    buy.type = 'button';
+    buy.className = 'buy';
+    buy.dataset.buy = key;
+    buy.disabled = maxed || coins < price;
+    buy.textContent = maxed ? 'Maxed' : price + ' coins';
+    buy.setAttribute('aria-label', maxed ? upgrade.name + ' is maxed' : 'Buy ' + upgrade.name + ' for ' + price + ' coins');
+    buy.addEventListener('click', () => { buyUpgrade(key); buy.blur(); });
+    item.append(copy, buy);
+    shopList.append(item);
+  }
+}
+
+function openShop() {
+  startEl.hidden = true;
+  endEl.hidden = true;
+  upgradeEl.hidden = false;
+  renderShop();
+  $('shop-back').focus({ preventScroll: true });
+}
+
+function closeShop() {
+  upgradeEl.hidden = true;
+  startEl.hidden = false;
+  renderAreas();
+  $('open-shop').focus({ preventScroll: true });
+}
+
+let wallReturn = 'start';
+function openWall(from) {
+  wallReturn = from === 'end' ? 'end' : 'start';
+  startEl.hidden = true;
+  endEl.hidden = true;
+  upgradeEl.hidden = true;
+  wallEl.hidden = false;
+  renderWall();
+  $('wall-back').focus({ preventScroll: true });
+}
+
+function closeWall() {
+  wallEl.hidden = true;
+  if (wallReturn === 'end') endEl.hidden = false;
+  else { startEl.hidden = false; renderAreas(); }
+  (wallReturn === 'end' ? $('end-wall') : $('open-wall')).focus({ preventScroll: true });
+}
+
+function renderWall() {
+  const kinds = fishKinds();
+  wallCount.textContent = caughtKinds() + ' of ' + kinds.length + ' caught';
+  wallList.replaceChildren();
+  for (const kind of kinds) {
+    const spec = TYPES[kind], count = catches[kind] || 0, got = count > 0;
+    const tile = document.createElement('div');
+    tile.className = 'wall-tile ' + (got ? 'caught' : 'locked');
+    const icon = document.createElement('canvas');
+    icon.width = 64;
+    icon.height = 40;
+    drawFishIcon(icon, kind);
+    const name = document.createElement('b');
+    name.textContent = got ? spec.name : '???';
+    const detail = document.createElement('span');
+    detail.textContent = got ? 'Caught ' + count : spec.area + ' · not caught';
+    tile.append(icon, name, detail);
+    wallList.append(tile);
+  }
+}
+
+function drawFishIcon(canvas, kind) {
+  const c = canvas.getContext('2d'), spec = TYPES[kind];
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.save();
+  c.translate(canvas.width / 2, canvas.height / 2);
+  if (spec.shape === 'jelly') {
+    c.fillStyle = spec.body;
+    c.beginPath(); c.ellipse(0, -2, 15, 10, 0, 0, TAU); c.fill();
+    c.strokeStyle = spec.fin;
+    for (let i = 0; i < 4; i++) {
+      c.beginPath(); c.moveTo(-9 + i * 6, 6); c.quadraticCurveTo(-6 + i * 6, 12, -9 + i * 6, 16); c.stroke();
+    }
+    c.restore();
+    return;
+  }
+  c.fillStyle = spec.fin;
+  c.beginPath(); c.moveTo(-13, 0); c.lineTo(-25, -10); c.lineTo(-25, 10); c.closePath(); c.fill();
+  c.fillStyle = spec.body;
+  c.beginPath(); c.ellipse(4, 0, 23, 12, 0, 0, TAU); c.fill();
+  c.globalAlpha = 0.55;
+  c.fillStyle = spec.back;
+  c.beginPath(); c.ellipse(3, -5, 20, 4, 0, 0, TAU); c.fill();
+  c.globalAlpha = 1;
+  if (spec.shape === 'stripes') {
+    c.strokeStyle = 'rgba(20,40,40,.55)';
+    c.lineWidth = 2;
+    for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(4 + i * 8, -9); c.lineTo(4 + i * 8, 9); c.stroke(); }
+  }
+  if (spec.shape === 'patch' || spec.shape === 'gold') {
+    c.fillStyle = spec.shape === 'gold' ? 'rgba(200,162,92,.6)' : 'rgba(250,244,226,.9)';
+    c.beginPath(); c.ellipse(8, 0, 8, 5, 0.3, 0, TAU); c.fill();
+    if (spec.shape === 'gold') { c.strokeStyle = 'rgba(243,230,200,.7)'; c.beginPath(); c.arc(4, 0, 26, 0, TAU); c.stroke(); }
+  }
+  c.fillStyle = '#122a2b';
+  c.beginPath(); c.arc(20, -2, 2.2, 0, TAU); c.fill();
+  c.restore();
+}
+
+$('open-shop').addEventListener('click', openShop);
+$('shop-back').addEventListener('click', closeShop);
+$('open-wall').addEventListener('click', () => openWall('start'));
+$('end-wall').addEventListener('click', () => openWall('end'));
+$('wall-back').addEventListener('click', closeWall);
 
 /* ── Sound: quiet, and off until asked ──────────────────────────────────── */
 let soundOn = readFlag('bored.cast-net.sound');
@@ -281,7 +637,7 @@ soundBtn.addEventListener('click', () => { setSound(!soundOn); soundBtn.blur(); 
 
 /* ── View ───────────────────────────────────────────────────────────────── */
 const view = { w: 0, h: 0, waterH: 0, dock: 0, netR: 34 };
-const scenery = { bars: [], grass: [], glints: [] };
+const scenery = { bars: [], grass: [], glints: [], corals: [], rocks: [], ice: [], specks: [] };
 
 function buildScenery() {
   scenery.bars = [
@@ -295,6 +651,18 @@ function buildScenery() {
   }));
   scenery.glints = Array.from({ length: 20 }, () => ({
     x: rand(0.03, 0.97), y: rand(0.04, 0.92), w: rand(7, 22), s: rand(0, TAU)
+  }));
+  scenery.corals = Array.from({ length: 7 }, () => ({
+    x: rand(0.06, 0.94), y: rand(0.62, 0.94), h: rand(14, 34), s: rand(0, TAU)
+  }));
+  scenery.rocks = Array.from({ length: 5 }, () => ({
+    x: rand(0.06, 0.94), y: rand(0.55, 0.94), w: rand(0.07, 0.2), h: rand(0.08, 0.28)
+  }));
+  scenery.ice = Array.from({ length: 6 }, () => ({
+    x: rand(0.02, 0.98), y: rand(0.03, 0.26), w: rand(0.08, 0.2), h: rand(0.035, 0.09)
+  }));
+  scenery.specks = Array.from({ length: 24 }, () => ({
+    x: rand(0.02, 0.98), y: rand(0.03, 0.9), s: rand(0, TAU)
   }));
 }
 
@@ -343,7 +711,10 @@ function syncHud() {
   hudCombo.classList.toggle('hot', state.combo >= 3);
   setText(hudTime, clock(state.timeLeft));
   hudTime.classList.toggle('low', state.phase === 'running' && state.timeLeft <= 10000);
-  Array.from(hudBait.children).forEach((dot, i) => dot.classList.toggle('on', i < state.baitCount));
+  Array.from(hudBait.children).forEach((dot, i) => {
+    dot.hidden = i >= baitMax();
+    dot.classList.toggle('on', i < state.baitCount);
+  });
   setText(baitNum, String(state.baitCount));
   baitBtn.disabled = state.phase !== 'running' || state.baitCount <= 0;
   baitBtn.hidden = state.phase !== 'running';
@@ -352,15 +723,16 @@ function syncHud() {
 /* ── Run flow ───────────────────────────────────────────────────────────── */
 function startRun() {
   state.phase = 'running';
-  state.timeLeft = RUN_MS;
+  state.timeLeft = runLengthMs();
   state.score = 0;
   state.fishCount = 0;
   state.combo = 0;
   state.comboTimer = 0;
   state.bestCombo = 0;
   state.biggest = null;
-  state.baitCount = BAIT_MAX;
+  state.baitCount = baitMax();
   state.caughtForBait = 0;
+  state.coinsEarned = 0;
   state.legendSpawned = false;
   state.legendCaught = false;
   elapsed = 0;
@@ -373,6 +745,7 @@ function startRun() {
   floats = [];
   toasts = [];
   cooldown = 0;
+  cooldownMax = cooldownSeconds();
   jam = 0;
   shake = 0;
   newBest = false;
@@ -380,6 +753,8 @@ function startRun() {
   seedShoal();
   startEl.hidden = true;
   endEl.hidden = true;
+  upgradeEl.hidden = true;
+  wallEl.hidden = true;
   if (state.firstRun) {
     state.firstRun = false;
     writeValue('bored.cast-net.played', 1);
@@ -397,20 +772,31 @@ function finishRun() {
     newBest = true;
     writeValue('bored.cast-net.best', state.best);
   }
+  state.coinsEarned = Math.max(0, Math.round(state.score));
+  coins += state.coinsEarned;
+  saveCoins();
+  saveLifetime();
+  renderAreas();
   syncHud();
   renderEnd();
   endEl.hidden = false;
+  upgradeEl.hidden = true;
+  wallEl.hidden = true;
   playEnd();
   safe(() => restartBtn.focus({ preventScroll: true }));
 }
 
 function renderEnd() {
+  setText(endSub, currentArea().quiet);
   setText(endScore, String(state.score));
   setText(endFish, String(state.fishCount));
   setText(endBig, state.biggest ? state.biggest.name + ' · ' + state.biggest.kg.toFixed(1) + ' kg' : 'None');
   setText(endCombo, state.bestCombo ? state.bestCombo + ' in a row' : '0');
   setText(endBest, String(state.best));
-  setText(endNote, newBest ? 'New personal best.' : 'Personal best ' + state.best + '.');
+  setText(endCoins, String(state.coinsEarned));
+  setText(endCoinTotal, String(coins));
+  setText(endNote, (newBest ? 'New personal best. ' : 'Personal best ' + state.best + '. ') +
+    state.coinsEarned + ' coins added to your balance.');
 }
 
 startBtn.addEventListener('click', () => { startRun(); startBtn.blur(); });
@@ -445,33 +831,31 @@ function makeFish(kind, at) {
   return {
     kind, name: spec.name, points: spec.points, kg: spec.kg, r: spec.r,
     body: spec.body, back: spec.back, fin: spec.fin,
+    shape: spec.shape || 'plain', rare: !!spec.rare, shoal: !!spec.shoal,
     x, y, heading, speed, baseSpeed: speed,
     seed: rand(0, 100), phase: rand(0, TAU), spook: 0
   };
 }
 
 function seedShoal() {
+  const area = currentArea();
   const cx = view.w * 0.5, cy = view.waterH * 0.42;
+  const shoalKind = area.seed[0], otherKind = area.seed[1];
   for (let i = 0; i < 7; i++) {
-    const f = makeFish('minnow', { x: cx + rand(-52, 52), y: cy + rand(-30, 30) });
+    const f = makeFish(shoalKind, { x: cx + rand(-52, 52), y: cy + rand(-30, 30) });
     f.heading = rand(0, TAU);
     f.speed = rand(46, 60);
     f.baseSpeed = f.speed;
     shoal.push(f);
   }
-  const bream = makeFish('bream', { x: cx + rand(-60, 60), y: cy + rand(-40, 40) });
-  shoal.push(bream);
+  shoal.push(makeFish(otherKind, { x: cx + rand(-60, 60), y: cy + rand(-40, 40) }));
 }
 
 function weightedKind() {
-  const t = elapsed / 1000;
-  const table = [
-    ['minnow', 5],
-    ['bream', t > 5 ? 2.8 : 1.2],
-    ['perch', t > 10 ? 2.2 : 0.5],
-    ['koi', t > 12 ? 0.9 : 0],
-    ['jelly', t > 15 ? 1.3 : 0]
-  ];
+  const seconds = elapsed / 1000;
+  const table = currentArea().fish
+    .filter(([, weight, after]) => weight > 0 && seconds >= after)
+    .map(([kind, weight]) => [kind, weight * (TYPES[kind].rare ? 1 + upgrades.luck * 0.35 : 1)]);
   let total = 0;
   for (const [, weight] of table) total += weight;
   let roll = Math.random() * total;
@@ -479,7 +863,7 @@ function weightedKind() {
     roll -= weight;
     if (roll <= 0) return kind;
   }
-  return 'minnow';
+  return currentArea().seed[0];
 }
 
 function spawnWave() {
@@ -489,14 +873,14 @@ function spawnWave() {
     shoal.push(makeFish('jelly'));
     return;
   }
-  if (kind === 'koi' && shoal.filter(f => f.kind === 'koi').length >= 2) return;
+  if (TYPES[kind].rare && shoal.filter(f => f.kind === kind).length >= 2) return;
   if (shoal.length >= CAP) return;
-  if (kind === 'minnow') {
+  if (TYPES[kind].shoal) {
     const count = 3 + Math.floor(Math.random() * 4);
-    const leader = makeFish('minnow');
+    const leader = makeFish(kind);
     shoal.push(leader);
     for (let i = 1; i < count && shoal.length < CAP; i++) {
-      const f = makeFish('minnow', {
+      const f = makeFish(kind, {
         x: leader.x + rand(-28, 28),
         y: leader.y + rand(-18, 18)
       });
@@ -510,14 +894,15 @@ function spawnWave() {
 
 function spawnLegend() {
   state.legendSpawned = true;
-  const f = makeFish('legend');
+  const kind = currentArea().legend;
+  const f = makeFish(kind);
   f.x = -40;
   f.y = rand(70, view.waterH - 60);
   f.heading = 0;
   f.speed = 108;
   f.baseSpeed = 108;
   shoal.push(f);
-  toasts.push({ text: 'Something big is circling.', t: 0, life: 3, size: 16 });
+  toasts.push({ text: TYPES[kind].name + ' is circling.', t: 0, life: 3, size: 16 });
   playLegend();
 }
 
@@ -540,26 +925,28 @@ function dropBait() {
 
 /* ── Net ────────────────────────────────────────────────────────────────── */
 function throwNet(tx, ty) {
-  if (state.phase !== 'running' || cooldown > 0 || jam > 0) return;
+  if (state.phase !== 'running' || cooldown > 0 || jam > 0) return null;
+  const spot = reachable(clamp(tx, 20, view.w - 20), clamp(ty, 30, view.waterH - 20));
   net = {
     sx: view.w * 0.5,
     sy: view.waterH + 4,
-    tx: clamp(tx, 20, view.w - 20),
-    ty: clamp(ty, 30, view.waterH - 20),
+    tx: spot.x,
+    ty: spot.y,
     t: 0,
     dur: 0.22
   };
-  cooldown = 0.48;
-  if (!reduced) cooldown += 0.02;
+  cooldown = cooldownSeconds();
+  cooldownMax = cooldown;
   playThrow();
+  return net;
 }
 
 function resolveThrow(n) {
   bursts.push({ x: n.tx, y: n.ty, t: 0, life: 0.5 });
-  ripple(n.tx, n.ty, view.netR * 1.3);
+  ripple(n.tx, n.ty, netRadius() * 1.3);
   playSplash();
 
-  const hit = shoal.filter(f => Math.hypot(f.x - n.tx, f.y - n.ty) <= view.netR + f.r * 0.5);
+  const hit = shoal.filter(f => Math.hypot(f.x - n.tx, f.y - n.ty) <= netRadius() + f.r * 0.5);
   const jellies = hit.filter(f => f.kind === 'jelly');
   if (jellies.length) {
     const stung = new Set(jellies);
@@ -569,6 +956,7 @@ function resolveThrow(n) {
     state.comboTimer = 0;
     jam = 1.4;
     cooldown = Math.max(cooldown, 1.4);
+    cooldownMax = cooldown;
     shake = 5;
     addFloat(n.tx, n.ty - 16, 'Stung!', '#f0a07f', 12);
     toasts.push({ text: 'Jellyfish. The net is jammed.', t: 0, life: 2.2, size: 13 });
@@ -589,10 +977,14 @@ function resolveThrow(n) {
   let base = 0;
   caught.forEach((f, i) => {
     base += f.points;
+    catches[f.kind] = (catches[f.kind] || 0) + 1;
+    lifetime += 1;
     hauls.push({ x: n.tx + rand(-6, 6), y: n.ty + rand(-6, 6), t: -i * 0.035, fish: f });
     if (!state.biggest || f.kg > state.biggest.kg) state.biggest = { name: f.name, kg: f.kg };
-    if (f.kind === 'legend') state.legendCaught = true;
+    if (f.shape === 'gold') state.legendCaught = true;
   });
+  saveCatches();
+  saveLifetime();
 
   state.combo += 1;
   state.comboTimer = 6;
@@ -602,17 +994,18 @@ function resolveThrow(n) {
   state.score += gain;
   state.fishCount += caught.length;
   state.caughtForBait += caught.length;
-  while (state.baitCount < BAIT_MAX && state.caughtForBait >= 10) {
+  while (state.baitCount < baitMax() && state.caughtForBait >= 10) {
     state.baitCount += 1;
     state.caughtForBait -= 10;
   }
-  if (state.baitCount >= BAIT_MAX) state.caughtForBait = Math.min(state.caughtForBait, 9);
+  if (state.baitCount >= baitMax()) state.caughtForBait = Math.min(state.caughtForBait, 9);
 
   addFloat(n.tx, n.ty - 18, '+' + gain + (caught.length > 1 ? ' · ' + caught.length : ''), '#f6e8c4', 14);
   if (state.combo >= 3) addFloat(n.tx, n.ty + 2, '\u00d7' + formatMult(mult), '#e2794f', 11);
 
-  if (caught.some(f => f.kind === 'legend')) {
-    toasts.push({ text: 'Old Gold. That one goes on the wall.', t: 0, life: 3.2, size: 15 });
+  const gold = caught.find(f => f.shape === 'gold');
+  if (gold) {
+    toasts.push({ text: gold.name + '. That one goes on the wall.', t: 0, life: 3.2, size: 15 });
     playLegend();
   } else {
     playCatch(caught.length);
@@ -644,7 +1037,7 @@ function updateShoal(dt) {
       }
     }
 
-    if (!isJelly && (f.kind === 'koi' || f.kind === 'legend') && state.phase === 'running') {
+    if (!isJelly && f.rare && state.phase === 'running') {
       const d = Math.hypot(aim.x - f.x, aim.y - f.y);
       if (d < 88) {
         desired = Math.atan2(f.y - aim.y, f.x - aim.x);
@@ -677,7 +1070,7 @@ function updateShoal(dt) {
 function update(dt) {
   if (state.phase === 'running') {
     elapsed += dt * 1000;
-    state.timeLeft = Math.max(0, RUN_MS - elapsed);
+    state.timeLeft = Math.max(0, runLengthMs() - elapsed);
     if (state.timeLeft <= 0) finishRun();
   }
   cooldown = Math.max(0, cooldown - dt);
@@ -697,7 +1090,7 @@ function update(dt) {
       spawnWave();
       spawnClock = spawnInterval();
     }
-    if (!state.legendSpawned && elapsed >= 30000) spawnLegend();
+    if (!state.legendSpawned && elapsed >= legendDelay(upgrades.luck) * 1000) spawnLegend();
   }
 
   if (bait) {
@@ -755,6 +1148,7 @@ function draw() {
   drawNetProjectile();
   drawBursts();
   drawDock();
+  drawCooldownBar();
   drawHauls();
   drawFloats();
   drawToasts();
@@ -763,43 +1157,48 @@ function draw() {
 }
 
 function drawWater() {
-  const w = view.w, h = view.waterH;
-  ctx.fillStyle = '#2f7f86';
+  const w = view.w, h = view.waterH, area = currentArea(), p = area.palette;
+  const depth = ctx.createLinearGradient(0, 0, 0, h);
+  depth.addColorStop(0, p.water);
+  depth.addColorStop(1, p.deep);
+  ctx.fillStyle = depth;
   ctx.fillRect(0, 0, w, view.h);
 
   ctx.save();
-  ctx.globalAlpha = 0.14;
-  ctx.fillStyle = '#e8d7a6';
+  ctx.globalAlpha = area.style === 'trench' ? 0.07 : 0.14;
+  ctx.fillStyle = p.beam;
   for (const bar of scenery.bars) {
     ctx.beginPath();
     ctx.ellipse(bar.x * w, bar.y * h, bar.rx * w, bar.ry * h, -0.2, 0, TAU);
     ctx.fill();
   }
   ctx.globalAlpha = 0.16;
-  ctx.fillStyle = '#1f5f66';
+  ctx.fillStyle = p.grass;
   for (const bar of scenery.bars) {
     ctx.beginPath();
     ctx.ellipse(bar.x * w, bar.y * h, bar.rx * w * 0.72, bar.ry * h * 0.7, -0.2, 0, TAU);
     ctx.fill();
   }
 
-  ctx.globalAlpha = 0.22;
-  ctx.strokeStyle = '#1c5557';
-  ctx.lineWidth = 2;
-  for (const g of scenery.grass) {
-    const sway = reduced ? 0 : Math.sin(time * 1.25 + g.s) * 2;
-    for (let i = 0; i < 3; i++) {
-      const x = g.x * w + (i - 1) * 4;
-      const y = g.y * h;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + sway, y - g.h * 0.6, x + sway * 1.6 + (i - 1) * 2, y - g.h);
-      ctx.stroke();
+  if (area.style !== 'trench') {
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = p.grass;
+    ctx.lineWidth = 2;
+    for (const g of scenery.grass) {
+      const sway = reduced ? 0 : Math.sin(time * 1.25 + g.s) * 2;
+      for (let i = 0; i < 3; i++) {
+        const x = g.x * w + (i - 1) * 4;
+        const y = g.y * h;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + sway, y - g.h * 0.6, x + sway * 1.6 + (i - 1) * 2, y - g.h);
+        ctx.stroke();
+      }
     }
   }
 
-  ctx.globalAlpha = 0.12;
-  ctx.strokeStyle = '#f2e7c8';
+  ctx.globalAlpha = area.style === 'north' ? 0.25 : 0.12;
+  ctx.strokeStyle = p.glint;
   ctx.lineWidth = 1;
   for (const gl of scenery.glints) {
     const drift = reduced ? 0 : Math.sin(time * 0.6 + gl.s) * 5;
@@ -807,6 +1206,73 @@ function drawWater() {
     ctx.moveTo(gl.x * w + drift, gl.y * h);
     ctx.lineTo(gl.x * w + gl.w + drift, gl.y * h);
     ctx.stroke();
+  }
+
+  if (area.style === 'reef') {
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = p.grass;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const c of scenery.corals) {
+      const step = c.h;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(c.x * w, c.y * h);
+        ctx.quadraticCurveTo(c.x * w + i * 12, c.y * h - step * 0.6, c.x * w + i * 18, c.y * h - step);
+        ctx.stroke();
+      }
+      ctx.fillStyle = p.light;
+      ctx.beginPath();
+      ctx.arc(c.x * w, c.y * h - step, 3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.lineCap = 'butt';
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = p.grass;
+    for (const b of scenery.rocks) {
+      ctx.beginPath();
+      ctx.ellipse(b.x * w, b.y * h, b.w * w, b.h * h, 0, 0, TAU);
+      ctx.fill();
+    }
+  } else if (area.style === 'trench') {
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#02070f';
+    for (const b of scenery.rocks) {
+      ctx.beginPath();
+      ctx.ellipse(b.x * w, b.y * h, b.w * w, b.h * h, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = p.light;
+    for (const s of scenery.specks) {
+      const glow = reduced ? 0.5 : 0.35 + Math.sin(time * 1.4 + s.s) * 0.25;
+      ctx.globalAlpha = glow;
+      ctx.beginPath();
+      ctx.arc(s.x * w, s.y * h, 1.4, 0, TAU);
+      ctx.fill();
+    }
+    const vignette = ctx.createRadialGradient(w * 0.5, h * 0.42, h * 0.2, w * 0.5, h * 0.42, h * 0.95);
+    vignette.addColorStop(0, 'rgba(4,10,20,0)');
+    vignette.addColorStop(1, 'rgba(2,6,14,.55)');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, w, h);
+  } else if (area.style === 'north') {
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = '#e7f2f6';
+    for (const ice of scenery.ice) {
+      ctx.beginPath();
+      ctx.moveTo(ice.x * w, ice.y * h);
+      ctx.lineTo(ice.x * w + ice.w * w * 0.55, ice.y * h - ice.h * h);
+      ctx.lineTo(ice.x * w + ice.w * w, ice.y * h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    for (const s of scenery.specks) {
+      ctx.globalAlpha = reduced ? 0.45 : 0.3 + Math.sin(time * 1.8 + s.s) * 0.25;
+      ctx.fillRect(s.x * w, s.y * h, 1.6, 1.6);
+    }
   }
   ctx.restore();
 }
@@ -856,7 +1322,7 @@ function drawFish(f) {
   ctx.translate(f.x, f.y);
   ctx.rotate(f.heading);
 
-  if (f.kind === 'legend') {
+  if (f.shape === 'gold') {
     ctx.strokeStyle = 'rgba(243,230,200,.4)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -889,7 +1355,7 @@ function drawFish(f) {
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  if (f.kind === 'perch') {
+  if (f.shape === 'stripes') {
     ctx.strokeStyle = 'rgba(42,52,24,.5)';
     ctx.lineWidth = 1.2;
     for (let i = -1; i <= 1; i++) {
@@ -899,8 +1365,8 @@ function drawFish(f) {
       ctx.stroke();
     }
   }
-  if (f.kind === 'koi' || f.kind === 'legend') {
-    ctx.fillStyle = f.kind === 'legend' ? 'rgba(200,162,92,.55)' : 'rgba(250,244,226,.85)';
+  if (f.shape === 'patch' || f.shape === 'gold') {
+    ctx.fillStyle = f.shape === 'gold' ? 'rgba(200,162,92,.55)' : 'rgba(250,244,226,.85)';
     ctx.beginPath();
     ctx.ellipse(r * 0.05, r * 0.05, r * 0.55, r * 0.38, 0.3, 0, TAU);
     ctx.fill();
@@ -970,14 +1436,15 @@ function drawJelly(f) {
 function drawAim() {
   if (state.phase !== 'running') return;
   const ready = cooldown <= 0 && jam <= 0;
+  const radius = netRadius();
   const danger = shoal.some(f => f.kind === 'jelly' &&
-    Math.hypot(f.x - aim.x, f.y - aim.y) <= view.netR + f.r);
+    Math.hypot(f.x - aim.x, f.y - aim.y) <= radius + f.r);
 
   ctx.save();
   if (danger) {
     ctx.fillStyle = 'rgba(226,121,79,.08)';
     ctx.beginPath();
-    ctx.arc(aim.x, aim.y, view.netR, 0, TAU);
+    ctx.arc(aim.x, aim.y, radius, 0, TAU);
     ctx.fill();
   }
   ctx.setLineDash([4, 5]);
@@ -986,7 +1453,7 @@ function drawAim() {
     danger ? 'rgba(226,121,79,.85)' :
     ready ? 'rgba(243,230,200,.68)' : 'rgba(243,230,200,.26)';
   ctx.beginPath();
-  ctx.arc(aim.x, aim.y, view.netR, 0, TAU);
+  ctx.arc(aim.x, aim.y, radius, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -1001,8 +1468,8 @@ function drawAim() {
   if (!ready && jam <= 0) {
     ctx.strokeStyle = 'rgba(243,230,200,.45)';
     ctx.beginPath();
-    ctx.arc(aim.x, aim.y, view.netR + 5, -Math.PI / 2,
-      -Math.PI / 2 + TAU * (1 - cooldown / 0.5));
+    ctx.arc(aim.x, aim.y, radius + 5, -Math.PI / 2,
+      -Math.PI / 2 + TAU * clamp(1 - cooldown / Math.max(0.001, cooldownMax), 0, 1));
     ctx.stroke();
   }
 
@@ -1017,7 +1484,7 @@ function drawAim() {
 }
 
 function drawNet(x, y, scale, alpha) {
-  const r = view.netR * scale;
+  const r = netRadius() * scale;
   ctx.save();
   ctx.translate(x, y);
   ctx.globalAlpha = alpha;
@@ -1069,7 +1536,7 @@ function drawBursts() {
     ctx.globalAlpha = (1 - k) * 0.55;
     ctx.strokeStyle = '#f4e8cb';
     ctx.lineWidth = 1;
-    const base = b.r || view.netR;
+    const base = b.r || netRadius();
     ctx.beginPath();
     ctx.arc(b.x, b.y, base * (0.35 + k * 0.9), 0, TAU);
     ctx.stroke();
@@ -1082,10 +1549,10 @@ function drawBursts() {
 }
 
 function drawDock() {
-  const w = view.w, y = view.waterH, dock = view.dock;
-  ctx.fillStyle = '#6a4a30';
+  const w = view.w, y = view.waterH, dock = view.dock, area = currentArea(), p = area.palette;
+  ctx.fillStyle = p.dock;
   ctx.fillRect(0, y, w, dock);
-  ctx.fillStyle = '#805c3c';
+  ctx.fillStyle = p.dockTop;
   ctx.fillRect(0, y, w, 3);
 
   ctx.strokeStyle = 'rgba(42,27,16,.4)';
@@ -1111,11 +1578,11 @@ function drawDock() {
   }
 
   const ax = w / 2, ay = y + dock * 0.5;
-  ctx.fillStyle = '#2c4a53';
+  ctx.fillStyle = p.post;
   ctx.beginPath();
   ctx.ellipse(ax, ay + 13, 22, 11, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#34565f';
+  ctx.fillStyle = p.post;
   ctx.beginPath();
   ctx.ellipse(ax - 22, ay + 12, 7, 4, -0.4, 0, TAU);
   ctx.fill();
@@ -1171,6 +1638,44 @@ function drawDock() {
   ctx.beginPath();
   ctx.arc(w * 0.2, y + 22, 6, 0, TAU);
   ctx.stroke();
+
+  if (area.style === 'north') {
+    ctx.fillStyle = 'rgba(235,246,250,.85)';
+    ctx.fillRect(0, y, w, 2);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    for (let i = 0; i < 10; i++) ctx.fillRect((i * 73 + 13) % w, y + 12 + (i % 3) * 9, 5, 2);
+  } else if (area.style === 'trench') {
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    for (let x = 8; x < w; x += 28) ctx.fillRect(x, y + 4, 2, 2);
+    ctx.strokeStyle = 'rgba(159,201,216,.25)';
+    ctx.beginPath();
+    ctx.moveTo(0, y + 38);
+    ctx.lineTo(w, y + 38);
+    ctx.stroke();
+  } else if (area.style === 'reef') {
+    ctx.strokeStyle = 'rgba(255,194,138,.35)';
+    ctx.beginPath();
+    ctx.arc(w * 0.78, y + 24, 9, 0, TAU);
+    ctx.stroke();
+  }
+}
+
+function drawCooldownBar() {
+  if (state.phase !== 'running' || cooldown <= 0) return;
+  const width = Math.min(180, view.w * 0.5), x = (view.w - width) / 2, y = view.waterH - 18;
+  const filled = clamp(1 - cooldown / Math.max(0.001, cooldownMax), 0, 1);
+  ctx.fillStyle = 'rgba(13,38,40,.72)';
+  ctx.fillRect(x, y, width, 8);
+  ctx.strokeStyle = 'rgba(243,230,200,.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, 7);
+  ctx.fillStyle = filled >= 1 ? '#f3e6c8' : '#e2794f';
+  ctx.fillRect(x + 1, y + 1, (width - 2) * filled, 6);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 8px ui-monospace,SFMono-Regular,Menlo,monospace';
+  ctx.fillStyle = '#f3e6c8';
+  ctx.fillText('NET ' + cooldown.toFixed(1) + 's', view.w / 2, y - 8);
 }
 
 function drawHauls() {
@@ -1323,8 +1828,51 @@ soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off';
 soundBtn.setAttribute('aria-pressed', String(soundOn));
 setText(startBest, String(state.best));
 baitBtn.hidden = true;
+renderAreas();
+renderShop();
+renderWall();
 syncHud();
 resize();
+
+// The admin previews use this to prove the shop, wall and area rules without
+// reaching into the closure. Nothing in the game calls it.
+window.__test = {
+  state, view, TYPES, AREAS, UPGRADES, upgrades, catches,
+  startRun, finishRun, throwNet, dropBait, update, buyUpgrade,
+  selectArea, renderAreas, renderShop, renderWall, openWall, closeWall,
+  netRadius, maxReach, cooldownSeconds, runLengthMs, baitMax, legendDelay,
+  net: () => net,
+  bait: () => bait,
+  weightFor(kind) {
+    const row = currentArea().fish.find(([key]) => key === kind);
+    return row ? row[1] * (TYPES[kind].rare ? 1 + upgrades.luck * 0.35 : 1) : 0;
+  },
+  cooldown: () => cooldown,
+  cooldownMax: () => cooldownMax,
+  jam: () => jam,
+  coins: () => coins,
+  lifetime: () => lifetime,
+  currentArea: () => currentArea().id,
+  wallKinds: () => fishKinds(),
+  shoal: () => shoal.slice(),
+  grantCoins(amount) { addCoins(Math.max(0, Math.floor(Number(amount) || 0))); },
+  setLifetime(value) {
+    lifetime = Math.max(0, Math.floor(Number(value) || 0));
+    saveLifetime();
+    renderAreas();
+  },
+  catchOne(kind) {
+    if (state.phase !== 'running') startRun();
+    shoal = [];
+    const x = view.w * 0.5, y = view.waterH * 0.5;
+    shoal.push(makeFish(kind, { x, y }));
+    cooldown = 0;
+    net = null;
+    throwNet(x, y);
+    if (net) update(0.23);
+    return catches[kind] || 0;
+  }
+};
 
 function loop(now) {
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
