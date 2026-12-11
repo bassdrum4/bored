@@ -216,10 +216,18 @@ const payloads = new Map();
  * simply means no stamp.
  */
 let versionTag = null;
+// Bound stalled network requests, including body downloads, so a retry can
+// recover instead of reusing a permanently pending promise.
+async function fetchGameResource(url, options, timeout, read) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try { return await read(await fetch(url, { ...options, signal: controller.signal })); }
+  finally { clearTimeout(timer); }
+}
 function deployVersion() {
   if (!versionTag) {
-    versionTag = fetch(new URL('version.json', document.baseURI), { cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
+    versionTag = fetchGameResource(new URL('version.json', document.baseURI), { cache: 'no-store' }, 5000,
+      response => response.ok ? response.json() : null)
       .then(version => version && typeof version.commit === 'string' ? version.commit : '')
       .catch(() => '');
   }
@@ -243,11 +251,10 @@ export function loadGameDocument(slug) {
       .then(version => {
         const url = new URL(PAYLOAD_DIR + payload + '.html', document.baseURI);
         if (version) url.searchParams.set('v', version);
-        return fetch(url);
-      })
-      .then(response => {
-        if (!response.ok) throw new Error(slug + ' returned HTTP ' + response.status);
-        return response.text();
+        return fetchGameResource(url, {}, 120000, async response => {
+          if (!response.ok) throw new Error(slug + ' returned HTTP ' + response.status);
+          return response.text();
+        });
       })
       .then(text => {
         if (!/<html[\s>]/i.test(text)) throw new Error(slug + ' is not a complete document.');

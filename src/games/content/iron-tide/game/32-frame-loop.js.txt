@@ -217,6 +217,7 @@ function frame(now){
  if(stats.ready)readyFrames++;else readyFrames=0;
  window.__ready=readyFrames>3;
  if(loadEl&&window.__ready&&loadEl.style.display!=='none')loadEl.style.display='none';
+ if(loadEl?.style.display==='none'&&drawn>0)window.__boredLaunchReady?.();
  if(frameNo%6===0){
   const hh=Math.floor(tod*24),mm=Math.floor((tod*24-hh)*60);
   if(game.debug)hudEl.firstElementChild.textContent=
