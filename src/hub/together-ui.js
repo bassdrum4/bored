@@ -26,6 +26,37 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   // The one corner note: dismissed stays dismissed for that set of games, so it
   // can only reappear when something new is actually waiting.
   let noticeDismissed = '';
+  // A turn sent from this device is already played, even before the next read
+  // of the dashboard shows the newer board. The mark keeps the game out of
+  // "Your turn" until that read catches up, or for a minute if the save never
+  // arrived (so a failed save still comes back as your move).
+  let sentTurns = null;
+  const SENT_TTL = 60000;
+  const sentKey = () => 'bored.together.sent.' + owner;
+  function sentMap() {
+    if (!sentTurns) {
+      const saved = readStored(sentKey(), null);
+      sentTurns = new Map(saved && typeof saved === 'object' ? Object.entries(saved) : []);
+    }
+    return sentTurns;
+  }
+  function saveSent() { writeStored(sentKey(), Object.fromEntries(sentMap())); }
+  function markSent(id, version) {
+    if (!owner || !id) return;
+    sentMap().set(id, { version: Number(version) || 0, at: Date.now() });
+    saveSent();
+  }
+  // True while a sent turn is still listed as yours. A read that reports a later
+  // board, or no longer names you to move, has caught up and clears the mark.
+  function sentTurn(m) {
+    const mark = sentMap().get(m.id);
+    if (!mark) return false;
+    if (m.version > mark.version || m.turn_user !== owner || Date.now() - mark.at > SENT_TTL) {
+      sentMap().delete(m.id); saveSent(); return false;
+    }
+    return true;
+  }
+  const myTurn = m => m.status === 'active' && m.turn_user === owner && !sentTurn(m);
   // An invite is an ordinary game for later: the recipient has not joined yet.
   const invited = new Map();
   let invite = null, inviteBusy = false;
@@ -155,7 +186,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     resultDialog.addEventListener('cancel', dismissResult);
   }
   function updateBadge() {
-    const waiting = data?.enrolled ? data.matches.filter(m => offered(m) && m.status === 'active' && m.turn_user === owner) : [];
+    const waiting = data?.enrolled ? data.matches.filter(m => offered(m) && myTurn(m)) : [];
     // A live room you were invited to is waiting on you too.
     const count = waiting.length + (data?.enrolled ? liveGames.filter(g => g.status === 'lobby' && mySeat(g)?.state === 'invited').length : 0);
     $('#together-badge').hidden = !count; $('#together-badge').textContent = String(count);
@@ -192,6 +223,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     owner = next; generation++; flight = null; busy = false; lastRefresh = 0; root.removeAttribute('aria-busy');
     data = flow = people = outsiders = null; outsidersError = ''; invited.clear(); status.textContent = '';
     liveGames = []; liveKey = ''; liveSelected.clear(); liveCapacity = 2;
+    sentTurns = null;
     resultsSeen = null;
     if (resultDialog?.open) dialogClose(resultDialog);
     noticeDismissed = '';
@@ -253,6 +285,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
           writeStored(key, pending);
         }
         delete pending.say;
+        // The turn is played the moment it is sent: leaving the game now stops
+        // it counting as waiting on you, before the dashboard read shows it.
+        markSent(id, current.version);
         // The request id is saved, so the server treats a repeat as the same move.
         // A gateway blip (or the pool function reporting one) is therefore retried
         // here instead of asking the player to shoot again.
@@ -611,7 +646,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   }
   function matchRow(m, host) {
     const duel = m.mode === 'duel';
-    const turn = m.status === 'active' && m.turn_user === owner;
+    const turn = myTurn(m);
     // Until the first turn is saved the opponent cannot see this game at all,
     // so the challenger's row has to say that instead of "Your turn".
     const unsent = turn && m.revealed_at == null;
@@ -691,8 +726,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function dashboard() {
     const played = data.matches.filter(offered);
     const open = played.filter(m => m.status === 'active');
-    const yours = open.filter(m => m.turn_user === owner);
-    const waiting = open.filter(m => m.turn_user !== owner);
+    const yours = open.filter(myTurn);
+    const waiting = open.filter(m => !yours.includes(m));
     // Keep rematches close to the finished game, without a history page or records.
     const completed = played.filter(m => m.status === 'completed').slice(0, 3);
 
@@ -814,7 +849,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   $('#together-notice-open')?.addEventListener('click', () => open());
   $('#together-notice-close')?.addEventListener('click', () => {
     noticeDismissed = (data?.enrolled ? data.matches : [])
-      .filter(m => m.status === 'active' && m.turn_user === owner).map(m => m.id).sort().join(',');
+      .filter(m => offered(m) && myTurn(m)).map(m => m.id).sort().join(',');
     $('#together-notice').hidden = true;
   });
   $('#together-nav').onclick = e => { e.preventDefault(); open(); };
