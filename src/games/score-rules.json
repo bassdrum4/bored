@@ -39,6 +39,11 @@
     "better": "high",
     "max_value": 4128000
   },
+  "boxhead-bash": {
+    "label": "Score",
+    "better": "high",
+    "max_value": 30000000
+  },
   "breakout": {
     "label": "Score",
     "better": "high",
@@ -383,6 +388,11 @@
     "better": "low",
     "min_value": 1,
     "max_value": 6
+  },
+  "wordlinker": {
+    "label": "Score",
+    "better": "high",
+    "max_value": 1000000
   },
   "zoo-keeper": {
     "label": "Score",
