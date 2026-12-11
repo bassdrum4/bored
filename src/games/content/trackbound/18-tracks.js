@@ -171,7 +171,7 @@ function drivePublic(row) {
   catch (error) { publicStatus(error.message, true); return false; }
   const validation = validateCustom(blocks);
   if (!validation.ok) { publicStatus(validation.error, true); return false; }
-  return startCustomTrack({ name: row.name, blocks }, row.id);
+  return startCustomTrack({ name: row.name, blocks, weather: blocks.weather }, row.id);
 }
 // Everything that remembered a public identity, so an optimistic delete can be
 // undone if the server refuses it.
@@ -233,9 +233,9 @@ function postedVersion() {
 // What the post button can do right now. A track needs a name of its own, a
 // complete road, and something that is not already the published version.
 function postState(validation) {
-  const checked = validation || editorValidation || validateCustom(editor.blocks);
+  const checked = validation || editorValidation || validateCustom(editor.blocks, editor.weather);
   const name = cleanTrackName($('editorName').value);
-  const code = checked.ok ? encodeTrackCode(editor.blocks) : '';
+  const code = checked.ok ? encodeTrackCode(editor.blocks, editor.weather) : '';
   const posted = postedVersion();
   const named = name.toLowerCase() !== DEFAULT_TRACK_NAME.toLowerCase();
   const changed = !!code && (!posted || code !== posted.code);
@@ -539,7 +539,7 @@ function refreshMenu() {
     const button = el('button');
     button.type = 'button';
     button.appendChild(el('span', 'no', String(index + 1).padStart(2, '0')));
-    button.appendChild(el('span', '', entry.name + (entry.open ? ' · open' : '') + (entry.ice ? ' · ice' : '')));
+    button.appendChild(el('span', '', entry.name + (entry.open ? ' · open' : '') + (entry.ice ? ' · ice' : '') + (entry.weather ? ' · ' + entry.weather : '')));
     const dots = el('span', 'med');
     const rank = RANK[storedMedals[entry.id]] || 0;
     ['bronze', 'silver', 'gold'].forEach((medal, slot) => dots.appendChild(el('i', rank >= slot + 1 ? medal : '')));

@@ -340,7 +340,7 @@
   "trackbound": {
     "label": "Career points",
     "better": "high",
-    "max_value": 105
+    "max_value": 125
   },
   "transit-chaos": {
     "label": "Passengers delivered",
