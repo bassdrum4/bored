@@ -5,6 +5,7 @@ import { hasIdentity, getSession } from './backend.js';
 // players the same seed and compare one self-reported run, so there is no board
 // for the server to referee — the same trust the single-player boards already use.
 export const TOGETHER_ADAPTERS = Object.freeze({
+  'multiverse-chess': { rulesVersion: 1, action: 'multiverse_move', mode: 'turns' },
   'dungeon-deal': { rulesVersion: 1, action: 'move', mode: 'turns' },
   checkers: { rulesVersion: 1, action: 'move', mode: 'turns' },
   battleship: { rulesVersion: 1, action: "move", mode: "turns" },
@@ -30,7 +31,7 @@ export const TOGETHER_ADAPTERS = Object.freeze({
 // screen for a couple of seconds, so the fight, the word or the final board is not cut off by the player
 // closing. Pool and Tank 2 play their shot out before they save, so they close as soon as it is saved.
 export const TURN_LINGER = Object.freeze({
-  chess: 2000, checkers: 2000, scrabble: 2000, risk: 2000, ashcrown: 2000, 'dungeon-deal': 2000, 'shotgun-roulette': 2000
+  'multiverse-chess': 2000, chess: 2000, checkers: 2000, scrabble: 2000, risk: 2000, ashcrown: 2000, 'dungeon-deal': 2000, 'shotgun-roulette': 2000
 });
 
 // Serialized into the ORIGINAL document before its script runs. No tokens,
@@ -224,6 +225,11 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
     async message(event) {
       if (duel) return;
       const request = event.data;
+      // The WASM game uses a real same-origin document, not injected srcdoc.
+      if (match.game === 'multiverse-chess' && event.source === frame.contentWindow && event.origin === location.origin && request?.type === 'bored:together-connect' && identity()) {
+        frame.contentWindow.postMessage({type:'bored:together-init',channel,context:context(current)},location.origin);
+        return;
+      }
       if (event.source !== frame.contentWindow || request?.channel !== channel) return;
       if (!identity()) {
         // An answer, even a refusal, but never silence: the game waits on it.

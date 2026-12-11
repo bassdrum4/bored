@@ -31,7 +31,11 @@ test('every Together mode loads the same versioned original document as the libr
       assert.equal(ordinary, together, slug + ' must share the cache and document');
       const html = await together;
       assert.equal(html, fs.readFileSync(path.join(__dirname, '../src/games/content', slug + '.html'), 'utf8'));
-      if (adapter) assert.match(html, /\b__boredTogether\b/, slug + ' has a turn adapter');
+      if (adapter && slug === 'multiverse-chess') {
+        const scripts = path.join(__dirname, '../src/games/content/multiverse-chess/scripts');
+        assert.match(fs.readFileSync(path.join(scripts,'together.js'),'utf8'), /bored:together-connect/);
+        assert.match(fs.readFileSync(path.join(scripts,'main.js'),'utf8'), /connectMultiverseMatch\(/);
+      } else if (adapter) assert.match(html, /\b__boredTogether\b/, slug + ' has a turn adapter');
       if (TOGETHER_LIVE[slug]) assert.match(html, /\b__boredLive\b/, slug + ' has a live adapter');
       assert.equal(requests.filter(url => url === 'https://example.test/bored/games/content/' + slug + '.html?v=test-release').length, 1);
     }
