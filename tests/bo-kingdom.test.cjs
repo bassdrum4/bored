@@ -69,3 +69,39 @@ test('campaign, combat, upgrades, spells, pause, and saving',async t=>{
  assert.deepEqual(errors,[]);
 
 });
+test('every region fields its own enemies and gimmicks',async t=>{
+ const puppeteer=require(process.env.BO_KINGDOM_PUPPETEER||'puppeteer-core');
+ const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/usr/bin/chromium'),headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const {serve}=require('./serve.cjs');const site=await serve(path.join(root,'src'));t.after(()=>site.close());
+ const page=await browser.newPage();await page.setViewport({width:1000,height:620});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(site.origin+'/games/content/bo-kingdom.html');await page.waitForSelector('[data-level="0"]');await page.click('[data-level="0"]');await page.waitForSelector('#hud:not([hidden])');
+ const r=await page.evaluate(()=>{
+  const roster=n=>[...new Set(PLANS[n].flatMap(row=>row.filter((_,j)=>j%2===0)))];
+  const fresh=()=>{start(0);state.gold=5000;state.enemies.length=0;state.soldiers.length=0;state.paused=false;state.finished=false};
+  fresh();spawn('spider',0);const sp=state.enemies[0],o=makeSoldier(sp.x,sp.y);state.soldiers.push(o);sp.special=0;tick(1/60);const webbed=o.web;
+  fresh();spawn('archer',0);const ar=state.enemies[0],a=makeSoldier(ar.x+40,ar.y);state.soldiers.push(a);ar.shootCd=0;const aHp=a.hp;tick(1/60);const arrow=aHp-a.hp;
+  fresh();buildTower(0,'bow');spawn('silencer',0);const tower=state.pads[0].tower,si=state.enemies[0];si.x=tower.x+40;si.y=tower.y;si.special=0;tower.cd=0;tick(1/60);state.shots.length=0;tower.cd=0;tick(1/60);const silence=[tower.silence,state.shots.length];
+  fresh();spawn('bomber',0);const bo=state.enemies[0],b=makeSoldier(bo.x+10,bo.y);state.soldiers.push(b);const bHp=b.hp;hit(bo,9999,'true');const blast=[bo.dead,bHp-b.hp];
+  fresh();spawn('revenant',0);const rv=state.enemies[0];hit(rv,9999,'true');const rise=[rv.dead,rv.hp,state.kills];hit(rv,9999,'true');const fall=[rv.dead,state.kills];
+  fresh();spawn('scout',0);const lone=state.enemies[0];const lHp=lone.hp;hit(lone,50,'physical');const plain=lHp-lone.hp;
+  fresh();spawn('warden',0);spawn('scout',0);const sc=state.enemies[1];const sHp=sc.hp;hit(sc,50,'physical');const shielded=sHp-sc.hp;
+  bestiary();const manual=document.getElementById('overlay').textContent;campaign();
+  return{webbed,arrow,silence,blast,rise,fall,plain,shielded,rosters:[0,1,2,3].map(roster),crow:wavePlan(4,12).some(a=>a.kind==='crow'),regent:wavePlan(11,15).some(a=>a.kind==='regent'),manual};
+ });
+ assert.ok(r.webbed>2,'the fen spider webs a soldier so it cannot fight');
+ assert.equal(r.arrow,11,'the rime archer shoots soldiers from the road');
+ assert.ok(r.silence[0]>3,'the pyre keeper silences a tower');
+ assert.equal(r.silence[1],0,'a silenced tower holds its fire');
+ assert.deepEqual(r.blast,[true,44],'the ember husk explodes when it dies');
+ assert.deepEqual(r.rise,[false,60,0],'the revenant rises before it counts as killed');
+ assert.deepEqual(r.fall,[true,1],'the revenant dies the second time');
+ assert.equal(r.plain,50);assert.ok(r.shielded<r.plain&&r.shielded>35,'a coal warden adds armour to nearby enemies');
+ assert.deepEqual(r.rosters[0].sort(),['bat','brute','scout','wolf'],'the green march keeps the starter roster');
+ assert.ok(['spider','healer','troll','summon'].every(k=>r.rosters[1].includes(k)),'the crowlands field moor enemies');
+ assert.ok(['archer','shaman','winterwolf'].every(k=>r.rosters[2].includes(k)),'the frozen reach fields rime enemies');
+ assert.ok(['bomber','silencer','revenant','warden'].every(k=>r.rosters[3].includes(k)),'the ember realm fields ash enemies');
+ assert.equal(r.rosters[0].includes('spider'),false,'early levels stay on the green march roster');
+ assert.equal(r.crow,true);assert.equal(r.regent,true);
+ for(const text of ['Fen spider','Rime archer','Ember husk','Coal warden','Ash Regent'])assert.match(r.manual,new RegExp(text));
+ assert.deepEqual(errors,[]);
+});
