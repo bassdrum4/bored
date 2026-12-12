@@ -52,6 +52,30 @@ test('Breakout separates a ball past a brick face without changing brick scoring
   assert.equal(result.steel, true);
 });
 
+test('Breakout frees a ball that stalls inside a steel brick', () => {
+  const game = openBreakout();
+  const result = vm.runInContext(`
+    currentLevel = 2;
+    loadLevel(currentLevel);
+    const steel = bricks.find(b => b.type === 'I');
+    const ball = { x: steel.x + 5, y: steel.y + 5, dx: 0, dy: 0, r: 5, trail: [] };
+    balls = [ball];
+    state = 'playing';
+    let overlapFrames = 0, movingFrames = 0;
+    for (let frame = 0; frame < 40; frame++) {
+      update();
+      const inside = bricks.some(b => b.type === 'I' &&
+        ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w &&
+        ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h);
+      if (inside) overlapFrames++;
+      if (Math.hypot(ball.dx, ball.dy) > 1) movingFrames++;
+    }
+    ({ overlapFrames, movingFrames });
+  `, game);
+  assert.equal(result.overlapFrames, 0, 'the ball never ends a frame inside steel');
+  assert.ok(result.movingFrames >= 20, 'the ball moves again after the stall');
+});
+
 function openBreakout() {
   const html = fs.readFileSync(process.env.BREAKOUT_TEST_HTML || path.join(__dirname, '../src/games/content/breakout.html'), 'utf8');
   const start = html.indexOf('const canvas = document.getElementById(\'game\')');

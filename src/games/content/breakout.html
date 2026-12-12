@@ -628,6 +628,12 @@
                         }
                     }
 
+                    // If a ball somehow stops (a zero-speed corner hit, or a wall
+                    // holding it against a brick), give it its speed back.
+                    const moved = Math.hypot(b.x - prevX, b.y - prevY);
+                    b.stall = moved < 1 ? (b.stall || 0) + 1 : 0;
+                    if (b.stall > 8) freeStalledBall(b);
+
                     // Death
                     if (b.y > H + 20) {
                         balls.splice(i, 1);
@@ -681,6 +687,20 @@
                 p.life -= p.decay;
                 if (p.life <= 0) particles.splice(i, 1);
             }
+        }
+
+        // Give a stalled ball its speed back and point it at the paddle.
+        function freeStalledBall(b) {
+            let hit = null;
+            for (const br of bricks) {
+                if (br.alive && b.x + b.r > br.x && b.x - b.r < br.x + br.w &&
+                    b.y + b.r > br.y && b.y - b.r < br.y + br.h) { hit = br; break; }
+            }
+            if (hit) b.y = hit.y - b.r - 0.5;
+            const speed = Math.max(4, Math.hypot(b.dx, b.dy));
+            b.dx = (Math.random() - 0.5) * speed * 0.6;
+            b.dy = Math.sqrt(Math.max(0, speed * speed - b.dx * b.dx));
+            b.stall = 0;
         }
 
         function draw() {

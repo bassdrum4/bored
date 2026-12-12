@@ -68,9 +68,12 @@ const LEVELS=[
  {birds:['gasp','snooze','deadpan','cheer','smirk'],blocks:[['paper',400,305,10,50],['stone',470,305,12,50],['paper',540,305,10,50],['wood',435,275,70,10],['wood',507,275,70,10],['glass',470,245,10,50],['wood',470,215,90,10]],pigs:[['grunt',435,317],['helmet',505,317],['king',470,192]]}];
 function rngf(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let x=Math.imul(s^s>>>15,1|s);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
 function gen(i){const r=rngf(i*7919+13),d=i/29,pk=a=>a[r()*a.length|0];
- const pool=d<.2?['paper','wood','wood']:d<.5?['wood','wood','glass','stone']:d<.8?['wood','glass','stone','stone']:['stone','stone','glass','wood'];
- const nt=Math.min(4,1+(i>5)+(i>13)+(i>21)),x0=600-(nt-1)*74,bt=(i+1)%10===0?r()*nt|0:-1,blocks=[],pigs=[];
- const pt=()=>r()<d*.8?'helmet':'grunt';
+ // Level 28 is the spike players hit hardest. Build it with one tower fewer,
+ // lighter blocks and mostly grunt pigs; every other level keeps its layout.
+ const soft=i===27;
+ const pool=soft?['wood','wood','glass']:d<.2?['paper','wood','wood']:d<.5?['wood','wood','glass','stone']:d<.8?['wood','glass','stone','stone']:['stone','stone','glass','wood'];
+ const nt=Math.min(soft?3:4,1+(i>5)+(i>13)+(i>21)),x0=600-(nt-1)*74,bt=(i+1)%10===0?r()*nt|0:-1,blocks=[],pigs=[];
+ const pt=()=>r()<(soft?.4:d*.8)?'helmet':'grunt';
  for(let k=0;k<nt;k++){const x=x0+k*74,n=1+Math.min(2,r()*(1+d*2.2)|0),pm=pk(pool),lm=pk(pool);
   for(let f=0;f<n;f++){const by=GY-f*50;blocks.push([pm,x-24,by-20,10,40],[pm,x+24,by-20,10,40],[lm,x,by-45,64,10])}
   if(r()<.85||k===0)pigs.push([pt(),x,GY-13]);
@@ -78,7 +81,7 @@ function gen(i){const r=rngf(i*7919+13),d=i/29,pk=a=>a[r()*a.length|0];
   if(k===bt)pigs.push(['king',x,GY-n*50-18]);else if(k===nt-1||r()<.6)pigs.push([pt(),x,GY-n*50-13])}
  if(i>9){const w=i>19?3:2;for(let j=0;j<w;j++)blocks.push(['stone',x0-46,GY-15-j*30,12,30])}
  const MB={paper:['smirk','cheer','grin'],wood:['smirk','smirk','cheer','deadpan'],glass:['cheer','cheer','grin','smirk'],stone:['snooze','gasp','deadpan','deadpan']},ok=k=>k==='grin'?i>4:k==='snooze'?i>5:true;
- const cnt=Math.min(6,1+Math.ceil(pigs.length*.7));
+ const cnt=Math.min(6,(soft?2:1)+Math.ceil(pigs.length*.7));
  const cm={},pl=[];blocks.forEach(b=>cm[b[0]]=(cm[b[0]]||0)+1);
  for(const m in cm)for(let j=0;j<cm[m];j++)pl.push(...MB[m].filter(ok));
  if(pigs.some(p=>p[0]!=='grunt'))pl.push('deadpan','gasp','deadpan');
