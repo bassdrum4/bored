@@ -2,6 +2,8 @@
 // Use the exact game slug from catalog.js. Keep credits and licensing separate.
 // Notes are first-person stories, separate from searchable META blurbs.
 export const DEVELOPER_NOTES = Object.freeze({
+  'wordlinker': "This is my first attempt at developement, my take on 2D Scrabble. - Evan",
+  'boxhead-bash': "Like Angry Birds, coming soon... Infinite Mode! - Evan",
   'candy-kart': "During 7th grade (maybe 8th?), my friends used to play this every day at lunch for weeks on end. Quite honestly, it was one of my favorite memories from middle school.",
   'multiverse-chess': "I have no clue how this works, but AJ_ asked for it so...",
   'dungeon-deal': "For my friend Stephanie. Daniel was actually the first to introduce me to it. Wonderful game!",
