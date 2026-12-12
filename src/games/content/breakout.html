@@ -528,6 +528,7 @@
                     if (b.trail.length > 10) b.trail.shift();
 
                     const spdMult = slow ? 0.6 : 1.0;
+                    const prevX = b.x, prevY = b.y;
                     b.x += b.dx * spdMult;
                     b.y += b.dy * spdMult;
 
@@ -588,15 +589,31 @@
                                 SFX.wall();
                             }
 
-                            // Reflect
-                            const dl = Math.abs((b.x + b.r) - br.x);
-                            const dr = Math.abs((br.x + br.w) - (b.x - b.r));
-                            const dt = Math.abs((b.y + b.r) - br.y);
-                            const db = Math.abs((br.y + br.h) - (b.y - b.r));
-                            const min = Math.min(dl, dr, dt, db);
-
-                            if (min === dt || min === db) b.dy *= -1;
-                            else b.dx *= -1;
+                            // Bounce off the face crossed this frame, not a nearby side
+                            // the ball was already past. Move it out before the next frame.
+                            const left = br.x - b.r, right = br.x + br.w + b.r;
+                            const top = br.y - b.r, bottom = br.y + br.h + b.r;
+                            const faces = [
+                                ['y', top, -1, b.y - top, top - prevY],
+                                ['y', bottom, 1, bottom - b.y, prevY - bottom],
+                                ['x', left, -1, b.x - left, left - prevX],
+                                ['x', right, 1, right - b.x, prevX - right]
+                            ];
+                            let face = faces[0], best = Infinity, crossed = false;
+                            for (const candidate of faces) {
+                                const depth = candidate[3], before = candidate[4];
+                                // If both axes crossed, the later crossing entered the box.
+                                const distance = before >= 0 ? depth / (depth + before) : depth;
+                                if ((!crossed && before >= 0) ||
+                                    (crossed === (before >= 0) && distance < best)) {
+                                    face = candidate;
+                                    best = distance;
+                                    crossed = before >= 0;
+                                }
+                            }
+                            const [axis, edge, sign] = face;
+                            if (axis === 'y') { b.y = edge; b.dy = sign * Math.abs(b.dy); }
+                            else { b.x = edge; b.dx = sign * Math.abs(b.dx); }
                             // Avoid slow horizontal loops and impossible-to-catch near-vertical shots.
                             const speed = Math.hypot(b.dx, b.dy);
                             if (speed > 0 && Math.abs(b.dy) < speed * 0.22) {
