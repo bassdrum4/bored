@@ -19,11 +19,11 @@ test('Pinboard Agency only scores a correctly completed case and unlocks the nex
   assert.equal(await page.$('#dev'),null);
   await page.click('#begin');
   await page.click('#accBtn');
-  await page.select('#who','s1');
+  await page.evaluate(()=>{$('who').value=AN.a[0]==='s1'?'s2':'s1'});
   await page.click('#go');
   assert.equal((await snap()).finished,false);
   assert.equal(await page.$eval('#rev',e=>e.textContent),'');
-  await page.evaluate(()=>{const c=CASES[cur]; $('who').value=c.a[0]; $('how').value=c.a[1]; $('why').value=c.a[2]; t0=performance.now()-62000;});
+  await page.evaluate(()=>{const c=AN; $('who').value=c.a[0]; $('how').value=c.a[1]; $('why').value=c.a[2]; t0=performance.now()-62000;});
   await page.click('#go');
   assert.equal((await snap()).seconds,63);
   assert.equal((await snap()).finished,true);
@@ -34,7 +34,7 @@ test('Pinboard Agency only scores a correctly completed case and unlocks the nex
   await page.click('[data-i="1"]');
   await page.click('#begin');
   await page.click('#accBtn');
-  await page.evaluate(()=>{const c=CASES[cur]; $('who').value=c.a[0]; $('how').value=c.a[1]; $('why').value=c.a[2]; t0=performance.now()-30000;});
+  await page.evaluate(()=>{const c=AN; $('who').value=c.a[0]; $('how').value=c.a[1]; $('why').value=c.a[2]; t0=performance.now()-30000;});
   await page.click('#go');
   assert.equal((await snap()).seconds,31);
   assert.deepEqual(errors,[]);
