@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1579,
-  "newest": "2026-12-11",
+  "count": 1580,
+  "newest": "2026-12-12",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"be5d1dbd","date":"2026-12-12","author":"Daniel Lowe","subject":"Fix Breakout ball getting trapped in steel bricks","pr":580},
   {"sha":"eb174429","date":"2026-12-11","author":"Daniel Lowe","subject":"Integrate Skatepark arcade fix, Lumen Swarm update and Pinboard 1.1","pr":578},
   {"sha":"9518b6e7","date":"2026-12-11","author":"Daniel Lowe","subject":"Sync Boxhead Bash and WordLinker records by account","pr":577},
   {"sha":"805e6439","date":"2026-12-11","author":"Daniel Lowe","subject":"Add SpriteMonkey Boxhead Bash and WordLinker","pr":576},
