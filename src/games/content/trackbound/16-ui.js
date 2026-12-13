@@ -172,7 +172,7 @@ function paintCrowd(data, ms) {
   const parts = [];
   if (data.betterThan != null) parts.push('faster than ' + data.betterThan + '% of ' + population);
   else parts.push(population + (population === 1 ? ' other time' : ' other times') + ' today');
-  if (data.yourRank) parts.push('#' + data.yourRank + ' of ' + population + 1);
+  if (data.yourRank) parts.push('#' + data.yourRank + ' of ' + (population + 1));
   line.textContent = 'TODAY · ' + parts.join(' · ');
   line.hidden = false;
 
