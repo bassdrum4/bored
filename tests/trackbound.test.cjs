@@ -621,6 +621,21 @@ test('Trackbound files a daily run under its day, not under one shared id', () =
   assert.equal(page.sandbox.__boredSnapshot().dailyMs, record.ms, 'the snapshot reports the daily time');
 });
 
+test('Trackbound daily rank total counts the other times plus your own', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  T.useTrack(T.buildTrack(['start', 'straight', 'finish'], { id: 'daily', name: 'Daily' }));
+  T.race.state = 'finished';
+  vm.runInContext("paintCrowd({ population: 7, betterThan: 86, yourRank: 2 }, 18000)", page.sandbox);
+  const crowd = page.element('resCrowd');
+  assert.equal(crowd.hidden, false);
+  assert.equal(crowd.textContent, 'TODAY · faster than 86% of 7 · #2 of 8');
+  vm.runInContext("paintCrowd({ population: 0, yourRank: 1 }, 18000)", page.sandbox);
+  assert.equal(crowd.textContent, 'TODAY · 0 other times today · #1 of 1');
+  vm.runInContext("paintCrowd({ population: 1, yourRank: null }, 18000)", page.sandbox);
+  assert.equal(crowd.textContent, 'TODAY · 1 other time today');
+});
+
 test('Trackbound packs a ghost to half the rate without moving the line', () => {
   const page = load();
   const T = page.sandbox.__test;
