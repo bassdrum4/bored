@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1590,
+  "count": 1591,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"effb3f06","date":"2026-12-14","author":"Codebuff","subject":"Try the second database hostname before reporting a failure"},
   {"sha":"79d58b7e","date":"2026-12-14","author":"Codebuff","subject":"Report why Firebase refused a presence edit"},
   {"sha":"ceff5dae","date":"2026-12-14","author":"Codebuff","subject":"Republish presence when a tab becomes visible, and give the owner a Firebase editor"},
   {"sha":"e538cee8","date":"2026-12-14","author":"Codebuff","subject":"Add EvantheTester to the people slide."},
