@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initialPreference, presencePaths, hideAccount, rosterView } from '../src/hub/presence-firebase-core.js';
+import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence } from '../src/hub/presence-firebase-core.js';
 const rules = JSON.parse(readFileSync(new URL('../firebase.database.rules.json', import.meta.url), 'utf8')).rules;
 test('deduplicates tabs and excludes disconnected names', () => {
   const view = rosterView({ a:{x:true,y:true}, b:{z:true}, c:{d:false} },
@@ -15,6 +15,16 @@ test('all presence paths have matching disconnect removals', () => {
     assert.ok(Object.values(removals).every(v=>v===null));
     assert.equal(Object.keys(entries).length,handle?2:1);
   }
+});
+test('a returning tab replaces its own marker instead of adding a second one', () => {
+  assert.deepEqual(replacePresence(presencePaths('uid','old',null),presencePaths('uid','new',null)),
+    {'presence/guests/uid/new':true,'presence/guests/uid/old':null});
+  assert.deepEqual(replacePresence(presencePaths('uid','old','Bo'),presencePaths('uid','new','Bo')),
+    {'presence/accounts/uid/new':true,'presence/names/uid/new':'Bo',
+     'presence/accounts/uid/old':null,'presence/names/uid/old':null});
+  // Only this tab's own paths move; another browser's marker is never touched.
+  const write = replacePresence(presencePaths('uid','old',null),presencePaths('uid','new',null));
+  assert.ok(Object.keys(write).every(path => !path.includes('/other/')));
 });
 test('opt-out removes all account connections and preserves migrated preferences', () => {
   assert.deepEqual(hideAccount('uid'),{'presence/preferences/uid':false,'presence/accounts/uid':null,'presence/names/uid':null});

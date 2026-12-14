@@ -2,10 +2,12 @@ import './dialogs.js';
 import { request, freshSession, getSession } from './backend.js';
 import { FEEDBACK_STATES } from './feedback.js';
 import { createAnnouncementAdmin } from './announcement-admin.js';
+import { createFirebaseAdmin } from './firebase-admin.js';
 import { ORDER } from '../games/catalog.js';
 import { summarizeEvents, summarizeEngagement, eventsCSV, excludeAdmins, featureEventLabel } from './analytics-data.js';
 const $ = selector => document.querySelector(selector);
 const announcementAdmin = createAnnouncementAdmin();
+const firebaseAdmin = createFirebaseAdmin();
 let adminFeedbackRows = [], adminFeedbackEpoch = 0, feedbackAssignments = new Map();
 const creatorNames = {vettel:'Vettel',carston:'Carston',uracar:'uracar',marcus:'Marcus (Ohio21)'};
 let creatorRows = [], creatorEpoch = 0, creatorSaving = false, creatorLoaded = false;
@@ -854,6 +856,7 @@ for (const button of document.querySelectorAll('[data-view]')) button.onclick = 
   for (const tab of document.querySelectorAll('[data-view]')) { const active = tab === button; tab.setAttribute('aria-pressed', String(active)); $('#' + tab.dataset.view + '-view').hidden = !active; }
   if (button.dataset.view === 'feedback') void loadAdminFeedback();
   if (button.dataset.view === 'creators') void loadCreators();
+  if (button.dataset.view === 'firebase') firebaseAdmin.init();
 };
 $('#export').onclick = () => {
   const selected = $('#person').value;
