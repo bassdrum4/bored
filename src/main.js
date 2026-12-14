@@ -25,16 +25,10 @@ import {
 import { showScoreToast } from './hub/record-toast.js';
 import { pullPlayerState, pushPlayerState, cloudScoreKey } from './hub/cloud.js';
 import { readWallet, walletBalance, mergeStoredWallet, observeStoredSnapshot, activateStoredWallet } from './hub/rewards.js';
-import { gachaBridge, storedBuddy, storedLooks, setSkins, SKIN_DIR, mon as gachaMon } from './hub/gacha.js';
 import { buddyPicture } from './hub/buddy-picture.js';
 import { readEquipped, equippedStore } from './hub/locker.js';
 import { spBridge } from './hub/sp-looks.js';
-import { tdBridge } from './hub/td.js';
-import { createRouletteBridge, rouletteWonOn, ROULETTE } from './hub/roulette.js';
-import { createMagmaBridge } from './hub/magma.js';
-import { relicBridge } from './hub/relic-song.js';
 import { createClaims } from './hub/claims.js';
-import { tradesBridge } from './hub/trades.js';
 import { isSyncableKey, activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
 import { pullStorage, pushStorage, resetStorageSync } from './hub/storage-sync.js';
 import { createLibraryView } from './hub/library-view.js';
@@ -65,7 +59,6 @@ import { createStoryShelfBridge } from './hub/story-shelf-bridge.js';
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
 import { createHubNavigation } from './hub/navigation.js';
-import { createPokeCenter } from './hub/poke-center.js';
 import { setBo } from './hub/bo.js';
 
 // Keep the original console/test surface available from the bundled file. The
@@ -78,6 +71,10 @@ if (typeof window !== 'undefined') window.dailyDate = defaultDailyDate;
 // Games that use Esc themselves: Bored leaves its Esc-closes-the-game shortcut out of their document (the
 // game has its own Back to Bored button, in its Menu and on its title screen). Every other game still closes on Esc.
 const OWNS_ESCAPE = new Set(['bo-kingdom', 'ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm', 'story-shelf']);
+
+// Games whose page calls the gacha wallet, the tower defense or a casino bridge,
+// so the Poké extras must be loaded before their document is injected.
+const POKE_EXTRAS_GAMES = new Set(['poke-gacha', 'poke-idle', 'pokedoku', 'bo-kingdom', 'relic-song', 'shotgun-roulette', 'magma-storm']);
 
 /* ── DOM handles ──────────────────────────────────────────────────────────── */
 
@@ -451,7 +448,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     try { if (activateStoredWallet()) requestCloudPush(); } catch {}
   }
   // The Beginner's Package, the first time a player opens the collection or the casino.
-  if ((slug === 'poke-gacha' || slug === 'shotgun-roulette') && !multiplayer) offerBeginnerPackage();
+  if ((slug === 'poke-gacha' || slug === 'shotgun-roulette') && !multiplayer) void ensurePokeExtras().then(() => offerBeginnerPackage());
   // Hidden admin previews are intentionally absent from ORDER. Keep them out
   // of Jump Back In, where shelfGame requires public catalog metadata.
   if (!adminPreview && !secretZero) {
@@ -501,6 +498,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     const native = secretZero || NEW_GAMES.includes(slug);
     const paint = async source => {
       await beforeGamePaint();
+      // A game that talks to the gacha, the tower defense or a casino needs that
+      // chunk before its document is injected.
+      if (POKE_EXTRAS_GAMES.has(slug)) await ensurePokeExtras();
       // The player may have left, or opened another game, while this one was on
       // its way. Dropping the response keeps a late document from painting over
       // whatever is on screen now.
@@ -679,10 +679,10 @@ function closeGame({ force = false } = {}) {
   activeHunt = null;
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
-    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' + pokeCenter.tabHash() : ''));
+    history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' + (pokeExtras?.center.tabHash() || '') : ''));
   }
   // Back on the Poké Center, its numbers are read again: the game may just have moved them.
-  if (returnToPoke) { navigation.setView('poke'); pokeCenter.render(); startPokeAnalytics(); }
+  if (returnToPoke) { navigation.setView('poke'); void ensurePokeExtras().then(() => { if (!activeSlug) pokeExtras?.center.render(); }); startPokeAnalytics(); }
   returnToPoke = false;
   const together = activeTogether;
   activeTogether = null;
@@ -977,32 +977,41 @@ function activateProfile() {
 // Tokens a player claims (Beginner's Package, daily, bailout), recorded per account on the
 // server; the Collector (G.claims), the casino and the Beginner's Package dialog share it.
 const claims = createClaims({ onChange: () => { requestCloudPush(); renderBuddy(); } });
-window.__boredGacha = { ...gachaBridge({ onChange: () => { requestCloudPush(); renderBuddy(); } }),
-  claims,
-  // Poké TD's links to the Poké Center's Collection and Quests tabs: the game closes and the Center opens there.
-  openCenter: tab => { closeGame({ force: true }); navigation.navigate('poke'); pokeCenter.setTab(tab); },
-  // Tower defense: battles, rewards and missions (src/hub/td.js).
-  td: tdBridge({ onChange: () => requestCloudPush() }),
-  relic: relicBridge({ onChange: () => requestCloudPush() }),
-  // The Collector's way to chips: today's net at Shotgun Roulette against its cap, and a door to it.
-  casino: {
-    today: () => ({ net: rouletteWonOn(readWallet(), defaultDailyDate()), cap: ROULETTE.dailyCap }),
-    open: () => openGame('shotgun-roulette')
-  },
-  // Collector trades (src/hub/trades.js): the server decides each one; the wallet mirrors it.
-  trades: tradesBridge({
-    flush: async () => { if (!getSession()) return; const merged = await pushPlayerState(localPlayerState()); if (merged) mergePlayerState(merged); },
-    onChange: () => { requestCloudPush(); renderBuddy(); }
-  }) };
-// Pokédoku asks this for the look a player's line wears (normal, shiny or an SP skin).
-window.__boredLooks = storedLooks();
 // Poké Idle asks this what an evolution line wears (one SP look per line, shared with the Poké Center and every other
 // game, src/hub/sp-looks.js), and writes its own Look buttons back through it.
 window.__boredSp = spBridge({ onChange: () => { requestCloudPush(); renderBuddy(); } });
-// Shotgun Roulette asks over postMessage (see the bored:roulette case below); the wallet stays here.
-const roulette = createRouletteBridge({ onChange: () => requestCloudPush(), claims });
-// Magma Storm the same way (the bored:magma case below); it shares the casino's daily cap.
-const magma = createMagmaBridge({ onChange: () => requestCloudPush(), claims });
+
+// The gacha wallet, the tower defense, the casino bridges and the Poké Center's
+// page are a third of the hub's JavaScript and none of it is needed to draw the
+// game list (src/hub/poke-extras.js). The chunk loads after the first paint, and
+// before a game that asks for it opens.
+let pokeExtras = null, pokeExtrasLoad = null;
+function ensurePokeExtras() {
+  if (pokeExtras) return Promise.resolve(pokeExtras);
+  if (!pokeExtrasLoad) {
+    pokeExtrasLoad = import('./hub/poke-extras.js').then(({ mountPokeExtras }) => {
+      pokeExtras = mountPokeExtras({
+        claims,
+        onChange: () => { requestCloudPush(); renderBuddy(); },
+        onLoaded: () => { renderBuddy(); try { repaintPoke(); } catch {} },
+        openGame,
+        openCenter: tab => { closeGame({ force: true }); navigation.navigate('poke'); pokeExtras?.center.setTab(tab); },
+        flushState: async () => { if (!getSession()) return; const merged = await pushPlayerState(localPlayerState()); if (merged) mergePlayerState(merged); },
+        readWallet: () => readWallet(),
+        today: () => defaultDailyDate(),
+        signIn: () => openAuthDialog('signin')
+      });
+      return pokeExtras;
+    }).catch(error => {
+      // A failed chunk must not leave a rejected promise cached forever: the next
+      // game that asks tries again.
+      pokeExtrasLoad = null;
+      console.error('Bored: the Poké extras did not load.', error);
+      return null;
+    });
+  }
+  return pokeExtrasLoad;
+}
 
 /* ── Beginner's Package ───────────────────────────────────────────────────── */
 // Once per account: 1,000 tokens and a starter of the player's choice for the
@@ -1029,7 +1038,7 @@ function offerBeginnerPackage() {
     button.type = 'button';
     button.className = 'starter-pick';
     button.setAttribute('aria-pressed', 'false');
-    const name = gachaMon(num)?.name || 'No. ' + num;
+    const name = pokeExtras?.mon(num)?.name || 'No. ' + num;
     button.title = name;
     button.setAttribute('aria-label', name);
     const art = document.createElement('img');
@@ -1053,7 +1062,7 @@ function offerBeginnerPackage() {
     note.textContent = 'Claiming…';
     const result = await claims.claim('beginner', { species: chosen });
     if (result.ok) {
-      note.textContent = 'Claimed: ' + result.tokens.toLocaleString('en-US') + ' tokens and ' + (gachaMon(chosen)?.name || 'your starter') + '.';
+      note.textContent = 'Claimed: ' + result.tokens.toLocaleString('en-US') + ' tokens and ' + (pokeExtras?.mon(chosen)?.name || 'your starter') + '.';
       setTimeout(() => dialog.close(), 1400);
     } else {
       note.textContent = { claimed: 'This account already has its Beginner\'s Package.', signin: 'Sign in to claim it.',
@@ -1065,21 +1074,15 @@ function offerBeginnerPackage() {
   if (!dialog.open) dialog.showModal();
 }
 
-// SP skins are hand-made art listed in games/content/poke-gacha/sp/skins.json.
-// Until the list loads (or if it is empty) nothing rolls or sells SP.
-fetch('./' + SKIN_DIR + 'skins.json', { cache: 'no-store' })
-  .then(response => response.ok ? response.json() : [])
-  // The skins list arrives after the first paint: redraw what shows skins (the Poké Center's Locker included).
-  .then(list => { setSkins(list); renderBuddy(); try { repaintPoke(); } catch {} })
-  .catch(() => {});
-
 // The equipped buddy sits beside the player's name in the header: the same picture as the Poké Center's
 // trainer card (src/hub/buddy-picture.js), with the golden top hat when it's equipped.
 function renderBuddy() {
   const box = $('#account-buddy');
   if (!box) return;
-  const buddy = storedBuddy();
-  const species = buddy && gachaMon(buddy.species);
+  // The extras carry the buddy's data; until they load there is nothing to draw.
+  if (!pokeExtras) return;
+  const buddy = pokeExtras.storedBuddy();
+  const species = buddy && pokeExtras.mon(buddy.species);
   try { syncBuddy(); } catch {}
   box.hidden = !species;
   if (!species) { box.replaceChildren(); return; }
@@ -1094,8 +1097,8 @@ function renderBuddy() {
 // supabase/migrations/20261117000000_poke_gacha_buddies.sql). Guests never post.
 let postedBuddy = null;
 function syncBuddy() {
-  if (!hasIdentity() || !backendReady()) return;
-  const buddy = storedBuddy();
+  if (!pokeExtras || !hasIdentity() || !backendReady()) return;
+  const buddy = pokeExtras.storedBuddy();
   // Nothing to post until the player has equipped one.
   if (!buddy) return;
   const key = getSession().user.id + ':' + [buddy.species, buddy.shiny, buddy.skin || ''].join(',');
@@ -1417,9 +1420,9 @@ addEventListener('message', event => {
       // their own balance; only a signed-in player may bet.
       if (event.source === gameFrame.contentWindow && activeSlug === 'shotgun-roulette') {
         const frame = event.source, id = event.data.id;
-        const answer = event.data.op === 'bet' && !hasIdentity()
-          ? Promise.resolve({ ok: false, reason: 'signin' })
-          : roulette(event.data);
+        const answer = ensurePokeExtras().then(extras => !extras
+          ? { ok: false, reason: 'server' }
+          : event.data.op === 'bet' && !hasIdentity() ? { ok: false, reason: 'signin' } : extras.roulette(event.data));
         answer.then(async reply => {
           // The in-game board prints handles itself; add the inviter's tier so a
           // name there wears the same medal as everywhere else.
@@ -1438,7 +1441,9 @@ addEventListener('message', event => {
       // Magma Storm's bets, payouts and board, answered by src/hub/magma.js. Same rules as bored:roulette.
       if (event.source === gameFrame.contentWindow && activeSlug === 'magma-storm') {
         const frame = event.source, id = event.data.id;
-        const answer = event.data.op === 'bet' && !hasIdentity() ? Promise.resolve({ ok: false, reason: 'signin' }) : magma(event.data);
+        const answer = ensurePokeExtras().then(extras => !extras
+          ? { ok: false, reason: 'server' }
+          : event.data.op === 'bet' && !hasIdentity() ? { ok: false, reason: 'signin' } : extras.magma(event.data));
         answer.then(async reply => {
           if (reply && Array.isArray(reply.rows)) {
             await loadMedals();
@@ -1627,27 +1632,31 @@ window.addEventListener('bored:identity', () => {
 });
 // The medal list is decorative and two requests wide; it reads after the paint too.
 afterHubPaint(() => void refreshMedals(), 1600);
+// The Poké extras are not on the first screen: load them once it is drawn, so the
+// buddy and the Poké Center are ready before a player can reach them.
+afterHubPaint(() => void ensurePokeExtras());
 initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats())requestCloudPush();await flushCloudPush();}});
 initFeedback();
 initVoice();
 
 // The Center's Locker and its token claim write the wallet: the account syncs and the header redraws, as after
 // any Poké Gacha action.
-const pokeCenter = createPokeCenter({ openGame, signIn: () => openAuthDialog('signin'), claims, gacha: () => window.__boredGacha,
-  onWalletChange: () => { requestCloudPush(); renderBuddy(); } });
+// The Poké Center's page is part of the extras chunk, so opening it waits for the
+// chunk; every other navigation keeps the hub as it is.
+const withPokeCenter = run => { void ensurePokeExtras().then(() => { if (pokeExtras) run(pokeExtras.center); }); };
 function startPokeAnalytics() {
   if (activeSlug) return;
   analytics.start('poke-center', { source: document.activeElement?.closest?.('#grid, #favorites') ? 'library' : 'other', hub: true, weekly: false, external: false, embedded: isEmbedded(), device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop' });
 }
 // Signing in or out, or coming back to the tab, can change what the Poké Center shows.
-const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeCenter.render(); };
+const repaintPoke = () => { if (!activeSlug && document.body.dataset.boredView === 'poke') pokeExtras?.center.render(); };
 window.addEventListener('bored:identity', repaintPoke);
 addEventListener('focus', repaintPoke);
 const navigation = createHubNavigation({
   togetherUI,
   onFeedback: () => void renderFeedbackPage(),
-  onPoke: () => { pokeCenter.fromHash(); pokeCenter.render({ fresh: true }); startPokeAnalytics(); },
-  onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeCenter.leave(); },
+  onPoke: () => { withPokeCenter(center => { if (document.body.dataset.boredView !== 'poke') return; center.fromHash(); center.render({ fresh: true }); }); startPokeAnalytics(); },
+  onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeExtras?.center.leave(); },
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
   // Opening Settings is the nudge's destination: land on the invite code once.
@@ -1723,9 +1732,14 @@ function syncGameFromHash() {
   navigation.syncFromHash();
   // Back and Forward between the Poké Center's tabs (#poke/<tab>) stay on the page and switch the tab.
   if (!activeSlug && document.body.dataset.boredView === 'poke') {
-    const before = pokeCenter.tab;
-    pokeCenter.fromHash();
-    if (pokeCenter.tab !== before) pokeCenter.render();
+    const syncPoke = center => {
+      if (!center || activeSlug || document.body.dataset.boredView !== 'poke') return;
+      const before = center.tab;
+      center.fromHash();
+      if (center.tab !== before) center.render();
+    };
+    if (pokeExtras) syncPoke(pokeExtras.center);
+    else withPokeCenter(syncPoke);
   }
 }
 addEventListener('hashchange', syncGameFromHash);
