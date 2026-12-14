@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1598,
+  "count": 1599,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"000e9310","date":"2026-12-14","author":"Daniel Lowe","subject":"Give Trackbound a hail chapter and Bored Wrapped a twin.","pr":585},
   {"sha":"41f65cb5","date":"2026-12-14","author":"Buffy","subject":"Make the Story Shelf open faster and put the write button up front"},
   {"sha":"05369e0f","date":"2026-12-14","author":"Buffy","subject":"Add a read-only health answer to the story-notes function"},
   {"sha":"147c9bd9","date":"2026-12-14","author":"bassdrum4","subject":"Add hail to Trackbound: ice on the view and a sharp tug on the wheel."},
