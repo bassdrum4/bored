@@ -1,5 +1,5 @@
 import { FIREBASE_CONFIG, FIREBASE_SDK, FIREBASE_PRESENCE_ENABLED } from './presence-firebase-config.js';
-import { initialPreference, presencePaths, hideAccount, rosterView } from './presence-firebase-core.js';
+import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence } from './presence-firebase-core.js';
 import { ANON_TOKEN, backendReady, freshSession, getSession, hasIdentity } from './backend.js';
 import { addMedal } from './invites.js';
 import { readRaw, writeRaw } from './store.js';
@@ -113,16 +113,24 @@ export function mountFirebasePresence() {
     }
     watchNames(c);
   }
-  async function publish(c) {
+  async function publish(c,fresh=false) {
     if(!current(c)||!c.connected||c.visible!==true||c.publishing)return;
     c.publishing=true;
     const serial=++c.publishSerial;
     try{
+      // A fresh publish moves this tab to a new session id and removes the one it
+      // used before, so a badly closed tab no longer leaves a second marker behind.
+      let write=c.paths.entries;
+      if(fresh){
+        const previous=c.paths;
+        c.paths=presencePaths(c.uid,crypto.randomUUID(),c.handle);
+        write=replacePresence(previous,c.paths);
+      }
       // Register server-side cleanup first; never publish a record without it.
       await c.sdk.onDisconnect(c.sdk.ref(c.db)).update(c.paths.removals);
       if(!current(c)||!c.connected||c.visible!==true||serial!==c.publishSerial)return;
-      await c.sdk.update(c.sdk.ref(c.db),c.paths.entries);
-      if(current(c)&&serial===c.publishSerial){failures=0;note.textContent='';}
+      await c.sdk.update(c.sdk.ref(c.db),write);
+      if(current(c)&&serial===c.publishSerial){failures=0;c.publishedAt=Date.now();note.textContent='';}
     }catch{
       if(current(c)&&serial===c.publishSerial&&c.visible===true){
         clearRoster(c);paint(c,'Online status temporarily unavailable.');
@@ -173,7 +181,7 @@ export function mountFirebasePresence() {
     if(version!==generation||suspended||identity!==id())return;
     if(identity===GUEST&&!guestEnabled){paint(null);note.textContent='Online status is off on this browser.';return;}
     const c={owner:identity,abort:new AbortController(),off:[],rosterOff:[],nameOff:null,
-      connected:false,visible:null,prefReady:false,saving:false,publishSerial:0,publishing:false};
+      connected:false,visible:null,prefReady:false,saving:false,publishSerial:0,publishing:false,publishedAt:0};
     context=c;paint(c);note.textContent='Connecting…';
     c.deadline=setTimeout(()=>{
       if(!current(c))return;
@@ -199,7 +207,8 @@ export function mountFirebasePresence() {
       if(!current(c))return;
       if(ticket && user.uid!==ticket.uid)throw Error('Firebase identity mismatch');
       c.db=sdk.getDatabase(c.app);sdk.goOnline(c.db);
-      c.uid=user.uid;c.paths=presencePaths(c.uid,crypto.randomUUID(),ticket?.handle ?? null);
+      c.uid=user.uid;c.handle=ticket?.handle ?? null;
+      c.paths=presencePaths(c.uid,crypto.randomUUID(),c.handle);
       if(ticket){
         c.pref=sdk.ref(c.db,'presence/preferences/'+c.uid);
         // The prior Supabase preference is imported once; RTDB is now authoritative.
@@ -267,6 +276,18 @@ export function mountFirebasePresence() {
     }
   });
   window.addEventListener('online',()=>{if(!context){failures=0;void restart();}});
+  // A tab that comes back into view publishes again. A marker left behind by a
+  // long-poll connection that dropped while the tab slept is restored, and the
+  // tab replaces its own old session instead of carrying it, so a hidden or
+  // badly closed tab does not keep counting as online.
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden||suspended)return;
+    const c=context;
+    if(!c||!current(c))return;
+    if(!c.prefReady){failures=0;void restart();return;}
+    if(Date.now()-(c.publishedAt||0)<30000)return;
+    void publish(c,true);
+  });
   window.addEventListener('pagehide',()=>{suspended=true;generation++;clearTimeout(retry);const c=context;context=null;void dispose(c);});
   window.addEventListener('pageshow',e=>{if(e.persisted){suspended=false;void restart();}});
   void restart();
