@@ -92,6 +92,13 @@ async function store(account: string, story: string, text: string): Promise<Reco
 
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  // A read-only health answer, so a missing secret is visible without an account.
+  // It says only whether the pieces are configured, never what they are.
+  if (request.method === 'GET') return reply({
+    ok: true,
+    moderation: Boolean(OPENAI_KEY),
+    store: Boolean(SUPABASE_URL && SERVICE_KEY)
+  });
   if (request.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
 
   const account = accountFrom(request);
