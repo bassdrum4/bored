@@ -43,6 +43,9 @@ export function createWrappedPromo() {
       const boot = document.querySelector('#hub-loading');
       if ((boot && !boot.hidden) || document.hidden || dialog.open) return;
       shownFor = id;
+      // Remembered as soon as it is shown, so opening Wrapped from the dialog
+      // or closing the hub never brings it back.
+      writeStored(seenKey(id), true);
       openDialog(dialog);
     }
 
