@@ -1542,10 +1542,22 @@ bootStep('weekly challenge', renderWeekly);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
 bootStep('buddy', renderBuddy);
-void loadPopularity();
-if (backendReady()) void request('/rest/v1/rpc/game_creators_v1', { method: 'POST', body: {}, token: ANON_TOKEN })
-  .then(rows => { if (applyGameCreators(rows)) { renderLibrary(); renderRecent(); } })
-  .catch(() => {});
+// The first screen is the library, the daily challenge and the account strip.
+// The cosmetic reads (popularity order, creator names, name medals) used to
+// start beside the ninety-odd modules still downloading, on a pipe they shared.
+// They now wait for the hub to paint, which is the moment the player can see it.
+function afterHubPaint(run, timeout = 1200) {
+  const fire = () => { try { run(); } catch (error) { console.error('Bored: a deferred boot step failed.', error); } };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(fire, { timeout });
+  else setTimeout(fire, 60);
+}
+afterHubPaint(() => void loadPopularity());
+afterHubPaint(() => {
+  if (!backendReady()) return;
+  void request('/rest/v1/rpc/game_creators_v1', { method: 'POST', body: {}, token: ANON_TOKEN })
+    .then(rows => { if (applyGameCreators(rows)) { renderLibrary(); renderRecent(); } })
+    .catch(() => {});
+});
 // The shell's watchdog reads this. It also clears the watchdog's one retry so a
 // later reload can recover from a fresh load failure.
 window.__boredArenaToken = () => activeSlug === 'paper-io' && hasIdentity() ? getSession()?.access_token || null : null;
@@ -1613,7 +1625,8 @@ window.addEventListener('bored:identity', () => {
   // guest identity is not a change, and repeating it bought a second read.
   void refreshMedals(true);
 });
-void refreshMedals();
+// The medal list is decorative and two requests wide; it reads after the paint too.
+afterHubPaint(() => void refreshMedals(), 1600);
 initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats())requestCloudPush();await flushCloudPush();}});
 initFeedback();
 initVoice();

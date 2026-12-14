@@ -60,25 +60,37 @@ jobs:
         run: bash scripts/krillion-publish.sh restore
       - name: Regenerate changelog from main history
         run: node scripts/changelog.mjs
-      # The hub asks for game documents with this stamp in the query string, so
-      # every push to main publishes new URLs instead of Pages' ten-minute cache.
-      - name: Stamp the deploy with its commit
-        run: |
-          commit="$(git rev-parse HEAD)"
-          printf '{"commit":"%s","published":"%s"}\n' \
-            "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > src/version.json
-          # Keep the launcher and its community bridge on the same cache generation.
-          sed -i -E "s|(main\.js\?bored-build=)[^\"]+|\1$commit|" src/index.html
-          sed -i -E "s|(tracks-bridge\.js\?bored-build=)[^']+|\1$commit|" src/main.js
-          # A hub module cached from the last ten minutes must never be paired
-          # with a newer launcher. A module that only the new build imports
-          # would fail to load, and the shell would stay on its loading screen.
-          # Stamp every internal relative module so each deploy is one fresh graph.
-          for file in src/main.js src/hub/*.js; do
-            sed -i -E "s|from '(\\./[^']+\\.js)(\\?[^']*)?'|from '\\1?bored-build=$commit'|g" "$file"
-          done
       - name: Assemble Iron Tide from source fragments
         run: node scripts/build-iron-tide.mjs src/games/content/iron-tide.html
+      # A URL that changes with the content behind it is the only cache key that
+      # is both safe and cheap: an unchanged file keeps its URL and stays cached,
+      # a changed one is fetched again. Pages only caches for ten minutes, and the
+      # repository deploys many times a day, so stamping every file with the
+      # commit made every visit a cold one.
+      #
+      # The hub's modules are one graph and must move as one: an old module beside
+      # a newer launcher is how the shell used to hang on its loading screen. So
+      # they share one stamp taken from the hub tree plus main.js. A push that
+      # only changes a game, a rule or the changelog leaves every module URL as it
+      # was, and a push that changes hub code reloads the whole graph together.
+      # Game documents are independent of each other, so each carries its own
+      # content hash and is refetched only when that game changes.
+      - name: Stamp the deploy with its content
+        run: |
+          commit="$(git rev-parse HEAD)"
+          stamp="$(printf '%s %s' "$(git rev-parse HEAD:src/hub)" "$(git rev-parse HEAD:src/main.js)" | sha1sum | cut -c1-12)"
+          docs="$(for file in src/games/content/*.html; do
+            printf '"%s":"%s",' "$(basename "$file" .html)" "$(git hash-object "$file" | cut -c1-12)"
+          done | sed 's/,$//')"
+          printf '{"commit":"%s","published":"%s","stamp":"%s","docs":{%s}}\n' \
+            "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" "$docs" > src/version.json
+          # Keep the launcher and its community bridge on the same cache generation.
+          sed -i -E "s|(main\.js\?bored-build=)[^\"]+|\1$stamp|" src/index.html
+          sed -i -E "s|(tracks-bridge\.js\?bored-build=)[^']+|\1$stamp|" src/main.js
+          for file in src/main.js src/hub/*.js; do
+            sed -i -E "s|from '(\\./[^']+\\.js)(\\?[^']*)?'|from '\\1?bored-build=$stamp'|g" "$file"
+          done
+          echo "hub stamp $stamp, $(printf '%s' "$docs" | tr ',' '\n' | wc -l) game documents"
       # A unique name also avoids duplicate artifacts on full workflow re-runs.
       - name: Name artifact for this build attempt
         id: artifact-name

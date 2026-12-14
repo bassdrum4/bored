@@ -12,7 +12,6 @@
 import { ORDER, LAUNCHED } from '../games/catalog.js';
 import { isNewGame } from './popularity.js';
 import { PREVIEWS, POKEMON_GAMES } from '../games/discovery.js';
-import { CHANGELOG } from '../changelog-data.js';
 import { dailyDate, dailyStreak } from '../daily.js';
 import { readStored, writeStored, readStoredPrefix } from './store.js';
 import { element } from './dom.js';
@@ -285,11 +284,27 @@ const GAME_WORDS = {
 };
 // Entries that would name or point at a secret stay off this page; the full changelog still has them.
 const SPOILERS = /secret|hidden|easter|egg hunt|year 3|the thaw|penguin|dealer|origin forme/i;
+// The generated changelog is 56 kB of commit history, and this page is the only
+// hub screen that reads it. It loads when the page opens instead of on every
+// visit to the arcade; the page repaints itself once it arrives.
+let changelog = null, changelogLoading = null, newsHook = null;
+function changelogEntries() {
+  if (changelog) return changelog;
+  if (!changelogLoading) {
+    changelogLoading = import('../changelog-data.js')
+      .then(mod => { changelog = Array.isArray(mod.CHANGELOG) ? mod.CHANGELOG : []; return changelog; })
+      .catch(() => (changelog = []))
+      .finally(() => { changelogLoading = null; try { newsHook?.(); } catch { /* the page is closed */ } });
+  }
+  return changelog || [];
+}
+export function onChangelogLoaded(fn) { newsHook = fn; }
+export function changelogReady() { return changelog !== null; }
 // Housekeeping commits (tests, CI, docs) are not news to a player.
 const CHORES = /\b(CI|tests?|assertions?|lint|docs?|refactor|telemetry|analytics)\b/i;
 export function pokeNews(limit = 5) {
   const out = [];
-  for (const entry of CHANGELOG) {
+  for (const entry of changelogEntries()) {
     if (out.length >= limit) break;
     const subject = String(entry.subject || '');
     if (SPOILERS.test(subject) || CHORES.test(subject)) continue;
@@ -299,7 +314,7 @@ export function pokeNews(limit = 5) {
   return out;
 }
 function lastUpdate(slug) {
-  return CHANGELOG.find(entry => GAME_WORDS[slug]?.test(String(entry.subject || '')) && !SPOILERS.test(String(entry.subject || '')))?.date || null;
+  return changelogEntries().find(entry => GAME_WORDS[slug]?.test(String(entry.subject || '')) && !SPOILERS.test(String(entry.subject || '')))?.date || null;
 }
 
 /* ── The page ────────────────────────────────────────────────────────────── */
@@ -360,6 +375,8 @@ const nameOfSpecies = n => mon(n)?.name || '#' + n;
 export function createPokeCenter({ openGame, signIn, claims = null, gacha = null, onWalletChange = () => {} }) {
   const root = document.getElementById('poke');
   const games = POKEMON_GAMES.filter(slug => ORDER.some(([id]) => id === slug));
+  // The changelog arrives after the page is drawn; repaint when it does.
+  onChangelogLoaded(() => { if (root && !root.hidden) render(); });
   const nameOf = slug => ORDER.find(([id]) => id === slug)?.[1] || slug;
   let tab = 'home';
   // The Locker's selection in its picker, kept while the page re-renders.
@@ -631,7 +648,7 @@ export function createPokeCenter({ openGame, signIn, claims = null, gacha = null
       li.title = nameOf(item.game);
       list.append(li);
     }
-    if (!items.length) list.append(el('li', 'pc-news-empty', 'Nothing new yet.'));
+    if (!items.length) list.append(el('li', 'pc-news-empty', changelogReady() ? 'Nothing new yet.' : 'Loading news\u2026'));
     news.append(head, list);
     wrap.append(totals, secrets, news);
     return wrap;

@@ -219,11 +219,12 @@ if (!PAYLOAD_SLUGS.length) throw new Error('No game documents found in src/games
 const payloads = new Map();
 
 /**
- * The deploy workflow writes the commit it published into `version.json`, so a
- * game document is fetched from a URL that changes with every push to main.
- * Pages caches files for ten minutes; without the stamp a returning visitor can
- * open yesterday's game. Locally the file is just "dev", and a missing one
- * simply means no stamp.
+ * The deploy workflow writes `version.json`: the commit, one stamp for the hub's
+ * modules and a short hash per game document. A game is fetched from a URL that
+ * changes only when its own document changes, so a returning visitor keeps every
+ * game they already downloaded and refetches only the ones that moved. Pages
+ * caches files for ten minutes; without the stamp a visitor can open yesterday's
+ * game. Locally the file is missing, which simply means no stamp.
  */
 let versionTag = null;
 // Bound stalled network requests, including body downloads, so a retry can
@@ -234,12 +235,18 @@ async function fetchGameResource(url, options, timeout, read) {
   try { return await read(await fetch(url, { ...options, signal: controller.signal })); }
   finally { clearTimeout(timer); }
 }
+const NO_VERSION = Object.freeze({ commit: '', stamp: '', docs: {} });
 function deployVersion() {
   if (!versionTag) {
     versionTag = fetchGameResource(new URL('version.json', document.baseURI), { cache: 'no-store' }, 5000,
       response => response.ok ? response.json() : null)
-      .then(version => version && typeof version.commit === 'string' ? version.commit : '')
-      .catch(() => '');
+      .then(version => (version && typeof version === 'object' ? {
+        commit: typeof version.commit === 'string' ? version.commit : '',
+        stamp: typeof version.stamp === 'string' ? version.stamp : '',
+        docs: version.docs && typeof version.docs === 'object' ? version.docs : {}
+      } : NO_VERSION))
+      // A deploy stamp from before the per-document hashes carried only a commit.
+      .catch(() => NO_VERSION);
   }
   return versionTag;
 }
@@ -268,7 +275,8 @@ export function loadGameDocument(slug) {
     payloads.set(payload, deployVersion()
       .then(version => {
         const url = new URL(PAYLOAD_DIR + payload + '.html', document.baseURI);
-        if (version) url.searchParams.set('v', version);
+        const doc = version.docs[payload] || version.stamp || version.commit;
+        if (doc) url.searchParams.set('v', doc);
         return fetchGameResource(url, {}, 120000, async response => {
           if (!response.ok) throw new Error(slug + ' returned HTTP ' + response.status);
           return response.text();
