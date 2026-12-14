@@ -2,13 +2,24 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1588,
+  "count": 1599,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"000e9310","date":"2026-12-14","author":"Daniel Lowe","subject":"Give Trackbound a hail chapter and Bored Wrapped a twin.","pr":585},
+  {"sha":"41f65cb5","date":"2026-12-14","author":"Buffy","subject":"Make the Story Shelf open faster and put the write button up front"},
+  {"sha":"05369e0f","date":"2026-12-14","author":"Buffy","subject":"Add a read-only health answer to the story-notes function"},
+  {"sha":"147c9bd9","date":"2026-12-14","author":"bassdrum4","subject":"Add hail to Trackbound: ice on the view and a sharp tug on the wheel."},
+  {"sha":"0bbe85e3","date":"2026-12-14","author":"Buffy","subject":"Move Story Shelf notes off Render and split long works on save"},
+  {"sha":"8e9c5afa","date":"2026-12-14","author":"bassdrum4","subject":"Keep one Breakout stall guard instead of two."},
+  {"sha":"cda93a43","date":"2026-12-14","author":"Buffy","subject":"Add Story Shelf, a library where players post and read stories"},
+  {"sha":"6e05e557","date":"2026-12-14","author":"bassdrum4","subject":"Fix reported feedback bugs, use Bo's faces, and upgrade the feedback tab."},
+  {"sha":"effb3f06","date":"2026-12-14","author":"Codebuff","subject":"Try the second database hostname before reporting a failure"},
+  {"sha":"79d58b7e","date":"2026-12-14","author":"Codebuff","subject":"Report why Firebase refused a presence edit"},
+  {"sha":"ceff5dae","date":"2026-12-14","author":"Codebuff","subject":"Republish presence when a tab becomes visible, and give the owner a Firebase editor"},
   {"sha":"e538cee8","date":"2026-12-14","author":"Codebuff","subject":"Add EvantheTester to the people slide."},
   {"sha":"6653d20e","date":"2026-12-14","author":"Codebuff","subject":"Rebalance the 15 account types against the real accounts and name real builders."},
   {"sha":"73bc6efa","date":"2026-12-14","author":"Codebuff","subject":"Add the people slide, 15 account types and a way back, and show the nudge once."},

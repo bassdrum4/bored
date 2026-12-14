@@ -28,6 +28,12 @@ export function backendReady() {
   return /^https:\/\//.test(API_URL) && API_KEY.length > 20;
 }
 
+// An absolute address for something outside the REST path, such as an Edge
+// Function. The key itself is added by the caller that needs it.
+export function apiURL(path) {
+  return API_URL.replace(/\/+$/, '') + path;
+}
+
 function restoredSession() {
   const saved = readStored(SESSION_KEY, null);
   if (!saved || !saved.access_token || !saved.user) return null;
