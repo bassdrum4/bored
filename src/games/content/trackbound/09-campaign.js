@@ -18,7 +18,8 @@ const CHAPTERS = [
   { name: 'Air', note: 'kickers · drops · a full loop' },
   { name: 'Heights', note: 'wall rides · tunnels · climbs' },
   { name: 'Distance', note: 'long laps · thin ice' },
-  { name: 'Elements', note: 'overcast · rain · fog · snow · storm' }
+  { name: 'Elements', note: 'overcast · rain · fog · snow · storm' },
+  { name: 'Squall', note: 'hail · pellets on the screen · a sharp tug' }
 ];
 
 const CAMPAIGN = [
@@ -164,7 +165,19 @@ const CAMPAIGN = [
   {"id":"cloudburst","name":"Cloudburst","weather":"rain","author":16975,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","bowlL","sprint","boost","straight","checkpoint","curveL","straight","curveR","straight","checkpoint","sprint","bowlR","straight","finish"],"chapter":5},
   {"id":"lowvisibility","name":"Low Visibility","weather":"fog","author":18365,"blocks":["start","sprint","straight","curveR","checkpoint","sprint","up","straight","down","hairpinL","straight","checkpoint","tunnel+narrow","straight","curveL","straight","checkpoint","hairpinR","sprint","straight","finish"],"chapter":5},
   {"id":"snowdrift","name":"Snowdrift","weather":"snow","author":18478,"blocks":["start","sprint","curveL","straight","checkpoint","straight","curveR","sprint","straight","curveL","straight","checkpoint","down","straight","curveR","straight","up","checkpoint","straight","sprint","finish"],"chapter":5},
-  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":15843,"blocks":["start","sprint","straight","bowlL","straight","checkpoint","straight","bowlR","sprint","checkpoint","tunnel","straight","checkpoint","curveL","straight","curveR","boost","straight","finish"],"chapter":5}
+  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":15843,"blocks":["start","sprint","straight","bowlL","straight","checkpoint","straight","bowlR","sprint","checkpoint","tunnel","straight","checkpoint","curveL","straight","curveR","boost","straight","finish"],"chapter":5},
+
+  // 7 · Squall. Hail is the chapter: the view fills with ice and a stone on the
+  // windscreen jerks the wheel for a moment, so the five courses are the ways
+  // that changes a lap. Graupel opens it on open road, where a strike has room
+  // to push the car wide. Shelter puts roofs over the worst of it. Hailstone
+  // owns the tight corners a strike ruins. Churn bowls the road both ways.
+  // Squall Line is the long lap, with ice at both ends of it.
+  {"id":"graupel","name":"Graupel","weather":"hail","author":11846,"blocks":["start","sprint","straight","sprint","checkpoint","sprint","curveR","straight","sprint","checkpoint","straight","curveL","sprint","straight","finish"],"chapter":6},
+  {"id":"shelter","name":"Shelter","weather":"hail","author":12971,"blocks":["start","sprint","tunnel","straight","checkpoint","sprint","tunnel+narrow","straight","curveL","checkpoint","sprint","tunnel","straight","curveR","sprint","finish"],"chapter":6},
+  {"id":"hailstone","name":"Hailstone","weather":"hail","author":14008,"blocks":["start","sprint","hairpinR","straight","checkpoint","sprint","straight","hairpinL","checkpoint","boost","straight","hairpinR","sprint","straight","finish"],"chapter":6},
+  {"id":"churn","name":"Churn","weather":"hail","author":10742,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","bowlL","sprint","checkpoint","boost","bowlR","straight","sprint","finish"],"chapter":6},
+  {"id":"squallline","name":"Squall Line","weather":"hail","author":18456,"blocks":["start","sprint","straight","curveR","sprint","ice","curveL","checkpoint","straight","sprint","curveR","boost","straight","checkpoint","ice","straight","curveL","sprint","up","straight","down","checkpoint","sprint","straight","finish"],"chapter":6}
 ];
 
 const MEDALS = [

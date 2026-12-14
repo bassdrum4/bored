@@ -341,14 +341,19 @@ test('Trackbound career ceiling follows the campaign the game ships', async () =
 });
 
 test('Trackbound career points post outside a finished race', async () => {
-  const { scoreValue } = await import('../src/hub/scores.js');
+  const { scoreValue, HIGH_SCORE_GAMES } = await import('../src/hub/scores.js');
+  // The ceiling follows the campaign, so the stale total is one above whatever
+  // the board allows today rather than a number copied from a past campaign.
+  const ceiling = HIGH_SCORE_GAMES.find(game => game.id === 'trackbound').max;
   // The park is freeplay: sweeping its sixteen rings pays the last five career
   // points without crossing a finish line, so the board cannot wait for one.
   assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 105, finished: false }), 105,
     'a swept park posts the career total');
   assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 104, finished: false }), 104,
     'an unfinished race still posts the career banked so far');
-  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 126, finished: false }), 0,
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: ceiling, finished: false }), ceiling,
+    'a complete career posts at the ceiling');
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: ceiling + 1, finished: false }), 0,
     'a trick total above the ceiling is stale and is skipped');
 });
 
@@ -372,13 +377,28 @@ test('Trackbound campaign is chaptered, and each chapter has its own light', () 
   assert.equal(skies.size, T.CHAPTERS.length, 'a new chapter does not reuse the light of an old one');
 });
 
+test('Trackbound Squall chapter is the hail showcase', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const squall = T.CAMPAIGN.filter(entry => T.CHAPTERS[entry.chapter] && T.CHAPTERS[entry.chapter].name === 'Squall');
+  assert.ok(squall.length >= 1, 'the hail chapter is in the campaign');
+  for (const entry of squall) {
+    assert.equal(entry.weather, 'hail', entry.id + ' races in hail');
+    assert.equal(entry.chapter, T.CHAPTERS.length - 1, entry.id + ' closes the campaign');
+  }
+  const last = T.CAMPAIGN[T.CAMPAIGN.length - 1];
+  assert.equal(T.skyFor({ kind: 'campaign', index: T.CAMPAIGN.length - 1 }), last.chapter,
+    'the chapter still chooses its own light');
+});
+
 test('Trackbound newer campaign courses finish and medal at bronze', () => {
   const page = load();
   const T = page.sandbox.__test;
   // Courses added with the chapters: banked turns, a roofed narrow bore, the
   // park's wave pieces, a second loop, a frozen lap and a long mixed one.
   for (const id of ['chicane', 'banked', 'causeway', 'tailings', 'skydrop', 'loophole',
-    'aqueduct', 'tower', 'whiteout', 'meridian']) {
+    'aqueduct', 'tower', 'whiteout', 'meridian',
+    'graupel', 'shelter', 'hailstone', 'churn', 'squallline']) {
     const index = T.CAMPAIGN.findIndex(entry => entry.id === id);
     assert.ok(index >= 0, id + ' is still in the campaign');
     const lap = autopilot(page, index, { lookahead: 20, brakeSpeed: 42, brakeAngle: 0.32, liftAngle: 0.22 });
