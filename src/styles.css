@@ -191,6 +191,9 @@ dialog h2{font-family:var(--display);font-size:24px;font-weight:400;margin-botto
 .dialog-actions a.action{background:var(--ink);color:var(--paper);border:1px solid var(--ink);padding:8px 10px;font:11px var(--mono);text-decoration:none}
 .dialog-actions a.action:hover{background:var(--red);border-color:var(--red)}
 #wrapped-dialog p{margin:6px 0 18px}
+.wrapped-dialog-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.wrapped-dialog-head h2{margin:0}
+.wrapped-dialog-head .bo{width:52px;height:52px}
 #feedback-blurb{font-size:13px;color:var(--dim);margin-bottom:14px}
 #feedback-form label{display:block;font:10.5px var(--mono);color:var(--dim);margin-bottom:12px}
 #feedback-form input,#feedback-form textarea{display:block;width:100%;margin-top:4px;padding:8px;background:var(--field);
