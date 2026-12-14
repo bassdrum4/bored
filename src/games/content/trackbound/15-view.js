@@ -144,9 +144,10 @@ function drawScene(dt) {
     overlay.dataset.mist = fx && fx.mist ? '1' : '0';
     overlay.dataset.flash = flash > 0 ? '1' : '0';
     overlay.dataset.danger = fx && fx.danger ? '1' : '0';
+    overlay.dataset.splat = fx && fx.splat > 0.75 ? '1' : '0';
   }
   const base = world && world.weather === 'snow' ? [1.12, 1.18, 1.26]
-    : world && ['rain', 'storm'].includes(world.weather) ? [.76, .84, .94] : [1, 1, 1];
+    : world && ['rain', 'storm', 'hail'].includes(world.weather) ? [.76, .84, .94] : [1, 1, 1];
   const lift = 1 + flash * 0.8;
   const tint = [base[0] * lift, base[1] * lift, base[2] * lift];
   drawMesh(R.bufs.ground, IDENTITY, { shine: 0, tint: [lift, lift, lift] });
