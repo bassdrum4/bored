@@ -601,7 +601,8 @@ function stepRace(dt, override) {
     if (fx.wind) car.v = madd(car.v, norm(cross(car.u, car.f)), fx.wind * dt);
     // A hail strike turns the chassis itself, and only while it lasts, so the
     // correction is sharp: the wheel is pulled out of the driver's hands.
-    if (fx.nudge) car.f = norm(rot(car.f, car.u, fx.nudge * dt));
+    // While ready, the clock is frozen at zero, which would repeat the strike.
+    if (race.state === 'running' && fx.nudge) car.f = norm(rot(car.f, car.u, fx.nudge * dt));
     if (race.state === 'running' && fx.cue && fx.cue !== race.weatherCue) {
       race.weatherCue = fx.cue;
       showMessage(fx.cue, 0.75);
