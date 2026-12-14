@@ -9764,7 +9764,36 @@ const label = player => ONLINE ? (player === onlineSeat() - 1 ? 'You' : 'Opponen
   : mode === 'computer' ? (player === 0 ? 'You' : 'CPU')
   : (player === 0 ? 'P1' : 'P2');
 const hand = () => racks[turn];
-const visibleRack = () => mode === 'computer' ? racks[0] : racks[turn];
+// A Bored Together seat holds its own tiles and nobody else's. The other seat's
+// rack arrives only as a count, because the tiles belong to the player whose
+// turn it is: reopening the game while the other seat is thinking used to show
+// their hand.
+const onlineMine = () => onlineSeat() - 1;
+let awayRack = 7;            // the tiles the other seat still holds: count only
+const rackCount = player => ONLINE
+  ? (player === onlineMine() ? racks[player].length : awayRack)
+  : racks[player].length;
+const visibleRack = () => mode === 'computer' ? racks[0]
+  : ONLINE ? racks[onlineMine()] : racks[turn];
+
+// The seat's own tiles, kept on this device between turns. That is what lets a
+// match position leave the other player's hand out of the payload.
+const OWN_RACK_KEY = 'bored.scrabble.rack';
+function rememberOwnRack() {
+  try {
+    localStorage.setItem(OWN_RACK_KEY, JSON.stringify({
+      seat: onlineSeat(),
+      tiles: racks[onlineMine()].map(tile => [tile.letter, tile.value, tile.blank ? 1 : 0])
+    }));
+  } catch (error) { /* a frame with no storage still plays this turn */ }
+}
+function recallOwnRack() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OWN_RACK_KEY) || 'null');
+    if (!saved || saved.seat !== onlineSeat() || !Array.isArray(saved.tiles)) return null;
+    return saved.tiles.filter(Array.isArray).slice(0, 7).map(unpack);
+  } catch (error) { return null; }
+}
 const myTurn = () => (!ONLINE || turn === onlineSeat() - 1) && (mode === 'friend' || turn === 0);
 
 /* ── Rendering ───────────────────────────────────────────────────────────── */
@@ -10003,8 +10032,8 @@ function beginExchange() {
 
 function advance(note) {
   const prefix = note ? note + ' ' : '';
-  const outOfTiles = bag.length === 0 && (racks[turn].length === 0 ||
-    (racks[0].length === 0 && racks[1].length === 0));
+  const outOfTiles = bag.length === 0 && (rackCount(turn) === 0 ||
+    (rackCount(0) === 0 && rackCount(1) === 0));
   if (outOfTiles) return finish(prefix);
   if (passStreak >= 2 || passes >= 4) return finish(prefix);
   turn = 1 - turn;
@@ -10327,6 +10356,14 @@ function startGame() {
   started = true;
   fillRack(0);
   fillRack(1);
+  if (ONLINE) {
+    // Both seats draw from the same seeded bag, but this screen holds only its
+    // own tiles: the other seat's hand is never on this device to be read. Its
+    // count still travels, because the end of the game needs both hands.
+    awayRack = racks[1 - onlineMine()].length;
+    racks[1 - onlineMine()] = [];
+    rememberOwnRack();
+  }
   setupEl.hidden = true;
   statusEl.textContent = mode === 'computer'
     ? 'You start. Tap a tile, then the centre square.'
@@ -10384,9 +10421,16 @@ beginEl.onclick = () => {
  */
 function onlinePack() {
   const pack = tile => [tile.letter, tile.value, tile.blank ? 1 : 0];
+  const mine = onlineMine();
+  rememberOwnRack();
   return {
     board: board.map(cell => cell ? [cell.letter, cell.blank ? 1 : 0] : 0),
-    racks: racks.map(list => list.map(pack)), bag: bag.map(pack),
+    // Only the seat that just played sends its rack. The other seat keeps its
+    // own tiles on its device, so a stored position never carries a hand the
+    // next player could look at, and only the count of the hidden rack travels.
+    racks: racks.map((list, player) => player === mine ? list.map(pack) : []),
+    counts: racks.map((list, player) => player === mine ? list.length : awayRack),
+    bag: bag.map(pack),
     scores: scores.slice(), turn, passes, passStreak, turns, mode, level, over,
     seed: ONLINE?.context?.state?.seed ?? null
   };
@@ -10407,15 +10451,30 @@ function onlineStart() {
   pickerEl.hidden = true;
   if (saved && Array.isArray(saved.board) && saved.board.length === 225 &&
       Array.isArray(saved.racks) && saved.racks.length === 2) {
-    restoreRun({ state: saved });
+    const mine = onlineMine();
+    // The position from the other seat carries only the other seat's rack. Drop
+    // it before it reaches the screen, keep this seat's own tiles from its last
+    // turn on this device, and learn the other seat's count.
+    const shared = { ...saved, racks: saved.racks.map((list, player) => player === mine ? list : []) };
+    restoreRun({ state: shared });
+    const kept = recallOwnRack();
+    // A position saved before this change still carries both racks: keep this
+    // seat's own half of it, and never the other seat's.
+    const legacyOwn = Array.isArray(saved.racks[mine]) ? saved.racks[mine].filter(Array.isArray).map(unpack) : [];
+    if (kept) racks[mine] = kept;
+    else if (legacyOwn.length) racks[mine] = legacyOwn;
+    const myCount = Array.isArray(saved.counts) ? Math.max(0, Number(saved.counts[mine]) || 0) : racks[mine].length;
+    awayRack = Array.isArray(saved.counts) ? Math.max(0, Number(saved.counts[1 - mine]) || 0) : 7;
     over = Boolean(saved.over);
     if (over) {
       const verdict = scores[0] === scores[1] ? 'A draw'
         : label(scores[0] > scores[1] ? 0 : 1) + ' wins';
       statusEl.textContent = 'Final: ' + label(0) + ' ' + scores[0] +
         ' \u2013 ' + label(1) + ' ' + scores[1] + '. ' + verdict + '.';
+    } else if (myCount > 0 && !racks[mine].length) {
+      statusEl.textContent = 'Your tiles are on the device where you last played. Pass, or open the match there.';
     } else {
-      statusEl.textContent = turn === onlineSeat() - 1 ? 'Your turn.' : 'Their turn.';
+      statusEl.textContent = turn === mine ? 'Your turn.' : 'Their turn.';
     }
     render();
   } else {

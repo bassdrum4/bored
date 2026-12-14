@@ -143,9 +143,12 @@ function stepCar(car, input, dt, mesh) {
 
     v = mul(v, 1 - CAR.drag * dt);
     // Water drags even when the driver keeps the gas down: whatever speed the
-    // car arrived with is pulled down to the wading ceiling above.
+    // car arrived with is pulled down to the wading ceiling above. The pull
+    // follows the road, not the nose: on a bank or a crest the nose is tilted,
+    // and slowing along it lifted the car off the surface like a ramp.
     if (slow < 1 && forwardSpeed > ceiling) {
-      v = madd(v, car.f, (ceiling - forwardSpeed) * Math.min(1, CAR.wade * dt));
+      const along = norm(sub(car.f, mul(car.u, dot(car.f, car.u))));
+      v = madd(v, along, (ceiling - forwardSpeed) * Math.min(1, CAR.wade * dt));
     }
     car.v = v;
   } else {

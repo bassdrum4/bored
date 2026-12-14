@@ -96,3 +96,30 @@ test('personal name effects render even without an invite tier',()=>{
  const classes=new Set();const el={dataset:{},classList:{add(...v){v.forEach(x=>classes.add(x))},remove(...v){v.forEach(x=>classes.delete(x))}},querySelectorAll(){return []}};
  window.__boredBadge(el,'Ohio21');assert.ok(classes.has('inv-name-detective'));assert.equal(el.title,'Red Thread');assert.equal(window.__boredBadgeTier('Ohio21'),0);
 });
+
+test('Public Menace counts three outright firsts and a new score re-checks at once', async () => {
+  const {readdirSync, readFileSync} = await import('node:fs');
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const files = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+  const latest = text => files.filter(name => readFileSync(new URL(name, dir), 'utf8').includes(text)).pop();
+  // The rule itself, unchanged: the board must be contested and the first place
+  // outright, and three of them earn the badge.
+  const ruleFile = latest("'public-menace'");
+  assert.ok(ruleFile, 'a migration grants Public Menace');
+  const rule = readFileSync(new URL(ruleFile, dir), 'utf8');
+  assert.match(rule, /exists\(select 1 from public\.scores o where o\.game=s\.game and o\.user_id<>uid\)/,
+    'only a contested board counts');
+  assert.match(rule, /not exists\(select 1 from public\.scores o where o\.game=s\.game and o\.user_id<>uid/,
+    'a scores tie or a better score takes the first place away');
+  assert.match(rule, /if first_count>=3 then gained:=array_append\(gained,'public-menace'\)/,
+    'three first places earn the badge');
+  // Why it did not fire: eligibility is only checked on a read, and the read is
+  // throttled five minutes by checked_at. A score posted after a look must
+  // clear that stamp so the next look sees the new record.
+  const scoreFile = latest('public.player_badge_collections set checked_at = null');
+  assert.ok(scoreFile, 'posting a score clears the badge check stamp');
+  const score = readFileSync(new URL(scoreFile, dir), 'utf8');
+  assert.match(score, /if verdict = 'accepted' then/);
+  assert.match(score, /update public\.player_badge_collections set checked_at = null where user_id = uid/);
+  assert.ok(scoreFile >= '20261214120000', 'the score path was fixed after the badge catalog');
+});

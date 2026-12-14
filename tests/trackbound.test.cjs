@@ -1349,3 +1349,44 @@ test('Trackbound keeps a fast car on the inside of a loop', () => {
   assert.ok(checked > 100, 'the car rode both loops (' + checked + ' steps)');
   assert.equal(T.race.state, 'finished', 'it reached the finish at speed');
 });
+
+test('Trackbound weather never spins a parked kart or lifts it out of standing water', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  // A thunderstorm on the grid, then the lights: the hail must leave the kart
+  // pointing the way the start pad put it, whether it waits or rolls away.
+  const storm = T.buildTrack(['start', 'sprint', 'straight', 'straight', 'finish'],
+    { id: 'grid', name: 'Grid', author: 40000, weather: 'storm' });
+  T.useTrack(storm);
+  const car = T.car();
+  const pad = car.p.slice();
+  for (let step = 0; step < 120 * 15; step++) T.stepRace(1 / 120, {});
+  assert.ok(Math.hypot(car.p[0] - pad[0], car.p[1] - pad[1], car.p[2] - pad[2]) < 0.05,
+    'the parked kart stayed on the start pad');
+  const heading = T.world().spawn.z;
+  for (let step = 0; step < 120 * 15; step++) {
+    T.stepRace(1 / 120, { gas: true, steer: 0 });
+    if (T.race.state === 'running' && step === 0) break;
+  }
+  assert.ok(car.f[0] * heading[0] + car.f[1] * heading[1] + car.f[2] * heading[2] > 0.99,
+    'the run begins facing down the road');
+  // Standing water slows the kart and leaves it on the road: the wade follows
+  // the surface, so it can never add height.
+  const rain = T.buildTrack(['start', 'sprint', 'straight+puddle', 'straight+puddle', 'finish'],
+    { id: 'wet', name: 'Wet', author: 40000, weather: 'rain' });
+  T.useTrack(rain);
+  const wet = T.car();
+  const floor = wet.p[1];
+  let wetFrames = 0, lift = 0;
+  for (let step = 0; step < 120 * 8; step++) {
+    T.stepRace(1 / 120, { gas: true });
+    if (T.race.weather && T.race.weather.cue === 'standing water') {
+      wetFrames++;
+      lift = Math.max(lift, wet.p[1] - floor);
+    }
+    if (T.race.state === 'finished') break;
+  }
+  assert.ok(wetFrames > 10, 'the kart drove through standing water (' + wetFrames + ' frames)');
+  assert.ok(lift < 0.4, 'the water did not lift the kart (max rise ' + lift.toFixed(2) + ')');
+  assert.equal(wet.grounded, true, 'it stayed on the surface');
+});

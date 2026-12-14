@@ -553,6 +553,12 @@ function stepRace(dt, override) {
       race.state = 'running';
       race.t = 0;
       race.recordClock = -1;
+      // The clock starts from a standstill with the nose on the grid: whatever
+      // the weather did to the car before the lights, it does not carry into
+      // the run, so hail on the start line cannot spin the kart round.
+      car.v = [0, 0, 0];
+      const grid = race.respawn && race.respawn.z;
+      if (grid) car.f = norm([grid[0], grid[1], grid[2]]);
       blip(660, 0.1, 0.1, 'square');
     }
   }
@@ -586,7 +592,11 @@ function stepRace(dt, override) {
     stepCar(car, input, dt, world.mesh);
     // A gust is a sideways force on the whole car, applied after the wheels have
     // done their work so it reads as the road being pushed, not as steering.
-    if (fx.wind) car.v = madd(car.v, norm(cross(car.u, car.f)), fx.wind * dt);
+    // It only blows on a car that is already under way: before the lights and
+    // on the grid the hail used to shove the kart sideways, and the wall push
+    // turned its nose until it sat spinning on the start line.
+    if (fx.wind && race.state === 'running' && vlen(car.v) > 1.5)
+      car.v = madd(car.v, norm(cross(car.u, car.f)), fx.wind * dt);
     if (race.state === 'running' && fx.cue && fx.cue !== race.weatherCue) {
       race.weatherCue = fx.cue;
       showMessage(fx.cue, 0.75);

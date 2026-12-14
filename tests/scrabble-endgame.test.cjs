@@ -171,3 +171,49 @@ test('Scrabble: both Together seats use the local two-pass rule and retain the p
   assert.equal(second.nodes.pass.disabled, true);
   assert.deepEqual(finished, [1, 2]);
 });
+test('Scrabble: a Together seat never receives or shows the other hand', async () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+    removeItem: key => { store.delete(key); }
+  };
+  try {
+    const sent = [];
+    const bridge = (seat, state) => ({
+      context: { seat, state, canPlay: true, players: ['One', 'Two'] },
+      submit(move) { sent.push(move.game); return Promise.resolve(); },
+      finishTurn() {}, error(error) { throw error; }
+    });
+    // Seat 1 opens the match and holds its own seven tiles and none of seat 2's.
+    const seat1 = boot(null, bridge(1, { seed: 987654 }));
+    assert.equal(seat1.state().racks[0].length, 7, 'the seat has its own tiles');
+    assert.deepEqual(seat1.state().racks[1], [], "the other seat's tiles never exist on this device");
+    seat1.nodes.pass.onclick();
+    await Promise.resolve();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].racks[0].length, 7, 'the mover sends its own rack');
+    assert.deepEqual(sent[0].racks[1], [], 'a stored position carries no tiles of the waiting seat');
+    assert.deepEqual(sent[0].counts, [7, 7], 'the hidden rack travels as a count only');
+
+    // Seat 2 reopens while seat 1 is on turn: seat 1's hand is in the stored
+    // position and must not reach seat 2's screen or its state.
+    const reopened = boot(null, bridge(2, { game: sent[0] }));
+    assert.deepEqual(reopened.state().racks[0], [], "the waiting seat does not receive the opponent's rack");
+    assert.deepEqual(reopened.nodes.rack.children, [], 'nothing of the opponent is drawn');
+    assert.match(reopened.nodes.status.textContent, /device where you last played/,
+      'a seat with no tiles on this device is told so, not shown the other hand');
+
+    // The seat's own tiles come back from this device when the turn returns.
+    const own = [['a', 1, 0], ['b', 3, 0], ['c', 3, 0], ['d', 2, 0], ['e', 1, 0], ['f', 4, 0], ['g', 2, 0]];
+    store.set('bored.scrabble.rack', JSON.stringify({ seat: 2, tiles: own }));
+    const back = boot(null, bridge(2, { game: { ...sent[0], turn: 1 } }));
+    assert.equal(back.state().racks[1].length, 7, 'its own seven tiles are restored');
+    assert.deepEqual(back.nodes.rack.children.map(tile => tile.textContent), ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+      'the rack draws the seat\'s own tiles');
+    assert.deepEqual(back.state().racks[0], [], 'and still none of the opponent\'s');
+    assert.match(back.nodes.status.textContent, /Your turn/);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
