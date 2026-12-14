@@ -46,6 +46,10 @@ button[disabled]:hover{background:none;color:inherit}
   font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);vertical-align:1px}
 .chip.open{color:var(--accent);border-color:var(--accent)}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 16px}
+.shelf-actions{display:flex;flex-direction:column;gap:6px;margin:0 0 18px}
+.start{width:100%;padding:12px 14px;font-size:12px;letter-spacing:.09em;text-transform:uppercase;
+  background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.start:hover{background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .byline{color:var(--dim);font-size:12px}
 .summary{font:italic 15px/1.6 Georgia,'Times New Roman',serif;color:var(--dim);margin:0 0 16px}
 .parts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:0;list-style:none}
@@ -106,7 +110,6 @@ dialog .row{margin-top:12px;justify-content:flex-end}
     <h1>STORY <span>SHELF</span></h1>
     <span id="who"></span>
     <input id="find" type="search" placeholder="Find a story" aria-label="Find a story">
-    <button id="write" class="solid" type="button">Write</button>
   </header>
   <section id="view" tabindex="-1" aria-live="polite"></section>
 </main>
@@ -133,16 +136,18 @@ dialog .row{margin-top:12px;justify-content:flex-end}
   'use strict';
   var DIRECT = /\/story-shelf\.html$/.test(location.pathname);
   var ASSETS = DIRECT ? './story-shelf/' : './games/content/story-shelf/';
-  var LIBS = ['vendor/markdown-it.min.js', 'vendor/purify.min.js', 'vendor/turndown.js'];
-  var loaded = 0;
-  LIBS.forEach(function (name) {
-    var script = document.createElement('script');
-    script.src = ASSETS + name;
-    script.onload = script.onerror = function () {
-      if (++loaded === LIBS.length) start();
-    };
-    document.head.appendChild(script);
-  });
+  // The shelf needs no library. The markdown renderer and the Docs paste
+  // converter are fetched only when a story or the editor opens, so the list
+  // never waits behind them on a slow connection.
+  function loadScript(name) {
+    return new Promise(function (resolve) {
+      var script = document.createElement('script');
+      script.src = ASSETS + name;
+      script.onload = function () { resolve(true); };
+      script.onerror = function () { resolve(false); };
+      document.head.appendChild(script);
+    });
+  }
 
   function start() {
     var $ = function (selector) { return document.querySelector(selector); };
@@ -212,29 +217,41 @@ dialog .row{margin-top:12px;justify-content:flex-end}
     function plural(n, one, many) { return num(n) + ' ' + (Number(n) === 1 ? one : many); }
     function signedInNote() { return 'Sign in from the Account menu at the top of Bored to write here.'; }
 
-    /* ── markdown ─────────────────────────────────────────────────────────── */
-    var md = null;
-    if (window.markdownit) {
-      md = window.markdownit({ html: false, linkify: true, breaks: false, typographer: false });
-      md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
-        var index = tokens[idx].attrIndex('target');
-        if (index < 0) tokens[idx].attrPush(['target', '_blank']);
-        else tokens[idx].attrs[index][1] = '_blank';
-        tokens[idx].attrSet('rel', 'noopener noreferrer nofollow');
-        return self.renderToken(tokens, idx, options);
-      };
+    /* ── markdown, fetched on first use ───────────────────────────────────── */
+    var md = null, turndown = null, markdownLoad = null, turndownLoad = null;
+    function ensureMarkdown() {
+      if (markdownLoad) return markdownLoad;
+      markdownLoad = Promise.all([loadScript('vendor/markdown-it.min.js'), loadScript('vendor/purify.min.js')])
+        .then(function (loaded) {
+          if (!loaded[0] || !loaded[1] || !window.markdownit || !window.DOMPurify) return false;
+          md = window.markdownit({ html: false, linkify: true, breaks: false, typographer: false });
+          md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
+            var index = tokens[idx].attrIndex('target');
+            if (index < 0) tokens[idx].attrPush(['target', '_blank']);
+            else tokens[idx].attrs[index][1] = '_blank';
+            tokens[idx].attrSet('rel', 'noopener noreferrer nofollow');
+            return self.renderToken(tokens, idx, options);
+          };
+          return true;
+        }).catch(function () { return false; });
+      return markdownLoad;
     }
-    var turndown = null;
-    if (window.TurndownService) {
-      turndown = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
-      turndown.addRule('boldStyle', {
-        filter: function (node) { return node.nodeName === 'SPAN' && /font-weight:\s*(bold|[6-9]00)/i.test(node.getAttribute('style') || ''); },
-        replacement: function (content) { return content.trim() ? '**' + content + '**' : content; }
-      });
-      turndown.addRule('italicStyle', {
-        filter: function (node) { return node.nodeName === 'SPAN' && /font-style:\s*italic/i.test(node.getAttribute('style') || ''); },
-        replacement: function (content) { return content.trim() ? '*' + content + '*' : content; }
-      });
+    function ensureTurndown() {
+      if (turndownLoad) return turndownLoad;
+      turndownLoad = loadScript('vendor/turndown.js').then(function (loaded) {
+        if (!loaded || !window.TurndownService) return false;
+        turndown = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
+        turndown.addRule('boldStyle', {
+          filter: function (node) { return node.nodeName === 'SPAN' && /font-weight:\s*(bold|[6-9]00)/i.test(node.getAttribute('style') || ''); },
+          replacement: function (content) { return content.trim() ? '**' + content + '**' : content; }
+        });
+        turndown.addRule('italicStyle', {
+          filter: function (node) { return node.nodeName === 'SPAN' && /font-style:\s*italic/i.test(node.getAttribute('style') || ''); },
+          replacement: function (content) { return content.trim() ? '*' + content + '*' : content; }
+        });
+        return true;
+      }).catch(function () { return false; });
+      return turndownLoad;
     }
     function safe(html) {
       if (!window.DOMPurify) return null;
@@ -243,8 +260,19 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         FORBID_ATTR: ['style', 'srcset', 'onerror', 'onload']
       });
     }
+    // Text shows at once, as plain text. When the renderer arrives the plain copy
+    // is swapped for the formatted one, so a cold cache never leaves a blank page.
     function paintProse(host, text) {
-      if (!md || !window.DOMPurify) { host.append(el('div', 'plain', text)); return; }
+      if (md && window.DOMPurify) { paintRich(host, text); return; }
+      var plain = el('div', 'plain', text);
+      host.append(plain);
+      ensureMarkdown().then(function (ready) {
+        if (!ready || !host.isConnected) return;
+        if (plain.parentNode) plain.remove();
+        paintRich(host, text);
+      });
+    }
+    function paintRich(host, text) {
       var pieces = splitMarkdown(text, CHUNK), index = 0;
       var more = el('button', 'quiet more', 'Load more of this part');
       more.type = 'button';
@@ -299,6 +327,12 @@ dialog .row{margin-top:12px;justify-content:flex-end}
       var head = el('div', 'head');
       head.append(el('h2', null, 'Stories'), el('span', 'count', plural(state.stories.length, 'story', 'stories')));
       wrap.append(head, el('p', 'note', 'Read anything. Sign in to post your own work and leave notes.'));
+      var actions = el('div', 'shelf-actions');
+      var startButton = el('button', 'start', 'Start a story');
+      startButton.type = 'button';
+      startButton.onclick = writeNew;
+      actions.append(startButton, el('p', 'hint', 'One box takes a short story or a 600-page book. Long text publishes in parts.'));
+      wrap.append(actions);
       if (!state.stories.length) {
         wrap.append(el('p', 'note', 'Nothing here yet. Be the first to start a story.'));
         return;
@@ -331,7 +365,11 @@ dialog .row{margin-top:12px;justify-content:flex-end}
 
     function loading(text) {
       var wrap = clear();
-      wrap.append(el('p', 'note', text || 'Loading…'));
+      var note = el('p', 'note', text || 'Loading…');
+      wrap.append(note);
+      setTimeout(function () {
+        if (note.isConnected) note.textContent = 'Still loading. The shelf is slow right now.';
+      }, 6000);
     }
 
     async function openStory(id) {
@@ -613,6 +651,7 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         form.append(publishNote, hint);
       }
 
+        ensureTurndown();
       var save = el('button', 'solid', mode === 'new' ? 'Start the story' : 'Save');
       save.type = 'submit';
       var row = el('div', 'row');
@@ -785,7 +824,6 @@ dialog .row{margin-top:12px;justify-content:flex-end}
       state.filter = find.value;
       if (!state.story && !state.editor) showShelf();
     });
-    $('#write').addEventListener('click', writeNew);
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       var dialog = $('#report-dialog');
@@ -797,6 +835,8 @@ dialog .row{margin-top:12px;justify-content:flex-end}
 
     load();
   }
+
+  start();
 })();
 </script>
 </body>
