@@ -408,6 +408,18 @@ test('Trackbound hail never turns the car while waiting at the start', () => {
   }
 });
 
+test('Trackbound Shelter shields both corners without removing hail on open road', () => {
+  const T = load().sandbox.__test;
+  T.loadRace('campaign', T.CAMPAIGN.findIndex(entry => entry.id === 'shelter'));
+  const track = T.world();
+  const turns = track.line.filter(frame => frame.turn);
+  assert.equal(track.chain.filter(piece => piece.def.arcSweep).length, 2);
+  assert.ok(turns.length && turns.every(frame => frame.covered), 'every turn is roofed');
+  assert.ok(turns.every(frame => T.weatherDrive(track, frame.p, 0.05).nudge === 0));
+  const open = track.line.find(frame => !frame.covered);
+  assert.notEqual(T.weatherDrive(track, open.p, 0.05).nudge, 0, 'hail remains on open road');
+});
+
 test('Trackbound newer campaign courses finish and medal at bronze', () => {
   const page = load();
   const T = page.sandbox.__test;
