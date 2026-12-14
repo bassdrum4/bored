@@ -68,29 +68,15 @@ jobs:
       # repository deploys many times a day, so stamping every file with the
       # commit made every visit a cold one.
       #
-      # The hub's modules are one graph and must move as one: an old module beside
-      # a newer launcher is how the shell used to hang on its loading screen. So
-      # they share one stamp taken from the hub tree plus main.js. A push that
-      # only changes a game, a rule or the changelog leaves every module URL as it
-      # was, and a push that changes hub code reloads the whole graph together.
-      # Game documents are independent of each other, so each carries its own
-      # content hash and is refetched only when that game changes.
+      # The shell's modules are one graph and must move as one: an old module
+      # beside a newer launcher is how the shell used to hang on its loading
+      # screen. So they share one stamp, taken over the whole graph as walked
+      # from main.js, which covers catalog, discovery, arcade and daily too. A
+      # push that only changes a game, a rule or the changelog leaves every
+      # module URL as it was. Game documents are independent of each other, so
+      # each carries its own content hash. See scripts/stamp-deploy.mjs.
       - name: Stamp the deploy with its content
-        run: |
-          commit="$(git rev-parse HEAD)"
-          stamp="$(printf '%s %s' "$(git rev-parse HEAD:src/hub)" "$(git rev-parse HEAD:src/main.js)" | sha1sum | cut -c1-12)"
-          docs="$(for file in src/games/content/*.html; do
-            printf '"%s":"%s",' "$(basename "$file" .html)" "$(git hash-object "$file" | cut -c1-12)"
-          done | sed 's/,$//')"
-          printf '{"commit":"%s","published":"%s","stamp":"%s","docs":{%s}}\n' \
-            "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" "$docs" > src/version.json
-          # Keep the launcher and its community bridge on the same cache generation.
-          sed -i -E "s|(main\.js\?bored-build=)[^\"]+|\1$stamp|" src/index.html
-          sed -i -E "s|(tracks-bridge\.js\?bored-build=)[^']+|\1$stamp|" src/main.js
-          for file in src/main.js src/hub/*.js; do
-            sed -i -E "s|from '(\\./[^']+\\.js)(\\?[^']*)?'|from '\\1?bored-build=$stamp'|g" "$file"
-          done
-          echo "hub stamp $stamp, $(printf '%s' "$docs" | tr ',' '\n' | wc -l) game documents"
+        run: node scripts/stamp-deploy.mjs src
       # A unique name also avoids duplicate artifacts on full workflow re-runs.
       - name: Name artifact for this build attempt
         id: artifact-name
