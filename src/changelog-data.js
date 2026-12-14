@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1602,
+  "count": 1603,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"3b2db23c","date":"2026-12-14","author":"Codebuff","subject":"Send the Together game list without every board"},
   {"sha":"f3a3b3d6","date":"2026-12-14","author":"Codebuff","subject":"Make Bored Together turn matches open and close faster"},
   {"sha":"d74796c0","date":"2026-12-14","author":"Daniel Lowe","subject":"Match the Wrapped twin on games and time together","pr":587},
   {"sha":"ebeea61e","date":"2026-12-14","author":"Daniel Lowe","subject":"Rebuild the five hail courses so each is a different drive","pr":586},
