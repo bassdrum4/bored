@@ -62,13 +62,16 @@ const toLocal = (parent, worldPoint) => {
 //   lights — the headlights are the only light that reaches far
 //   packed / bank — the grip of the packed snow line and the drag of a snow bank
 //   wind   — the side force of a crosswind gust on exposed road
+//   nudge  — the strength of a hail strike's short, sharp turn on the wheel
+//   splat  — how hard the hail blocks the view, as stones on the screen
 const WEATHER = {
   clear: { label: 'Clear', grip: 1, brake: 1, accel: 1, fog: 0.0034, shine: 0.03 },
   overcast: { label: 'Overcast', grip: 1, brake: 1, accel: 1, fog: 0.006, shine: 0.03, mist: true },
   rain: { label: 'Rain', grip: 0.70, brake: 0.76, accel: 0.94, fog: 0.010, shine: 0.28, puddle: 0.50, wade: 0.88 },
   fog: { label: 'Fog', grip: 1, brake: 1, accel: 1, fog: 0.052, shine: 0.04, lights: true },
   snow: { label: 'Snow', grip: 0.48, brake: 0.58, accel: 0.82, fog: 0.014, shine: 0.10, packed: 2.35, bank: 0.55, bankSlow: 0.80 },
-  storm: { label: 'Thunderstorm', grip: 0.58, brake: 0.65, accel: 0.90, fog: 0.016, shine: 0.36, puddle: 0.44, wade: 0.84, wind: 13, flash: 9.5 }
+  storm: { label: 'Thunderstorm', grip: 0.58, brake: 0.65, accel: 0.90, fog: 0.016, shine: 0.36, puddle: 0.44, wade: 0.84, wind: 13, flash: 9.5 },
+  hail: { label: 'Hail', grip: 0.72, brake: 0.80, accel: 0.93, fog: 0.011, shine: 0.22, nudge: 2.6, splat: 1 }
 };
 const WEATHER_KEYS = Object.keys(WEATHER);
 const weatherKey = value => WEATHER_KEYS.includes(value) ? value : 'clear';
