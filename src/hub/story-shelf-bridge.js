@@ -1,5 +1,4 @@
-import { hasIdentity, getSession, getHandle, request, freshSession, ANON_TOKEN } from './backend.js';
-import { PRESENCE_ORIGIN } from './presence-endpoint.js';
+import { hasIdentity, getSession, getHandle, request, freshSession, ANON_TOKEN, apiURL } from './backend.js';
 
 // The Story Shelf lives on the player's account, and only the hub holds that
 // account. The page is a game document in a same-origin frame, so it asks the hub
@@ -8,9 +7,9 @@ import { PRESENCE_ORIGIN } from './presence-endpoint.js';
 //
 // Stories are written straight from here: the owner asked for no moderation on
 // the story text itself. Notes are different. They are the only text this
-// feature sends to OpenAI, so they go through the chat server (the one place
-// that holds the moderation key), which moderates first and stores second. A
-// note that OpenAI flags, or a moderation call that fails, is never stored.
+// feature sends to OpenAI, so they go through the story-notes Edge Function,
+// which moderates first and stores second. A note that OpenAI flags, or a
+// moderation call that fails, is never stored.
 //
 // What the page is given: a public list of stories, one story with its parts and
 // notes, one part's text, and the answers to its own writes. No token, email or
@@ -168,31 +167,33 @@ async function noteDelete(payload) {
   return { ok: true };
 }
 
-// The one moderated write: the chat server checks the account, runs the note
+// The one moderated write: the Edge Function checks the account, runs the note
 // through OpenAI's moderation endpoint, then stores it with the server key.
 async function notePost(payload) {
   const story = cleanId(payload.story);
   if (!story) throw refuse('That story is not here.');
   const text = cleanBody(payload.body, NOTE_MAX, 'Write a note first.');
   const session = await sessionFor('Sign in to leave a note.');
-  const endpoint = PRESENCE_ORIGIN.replace(/\/+$/, '') + '/story-feedback';
-  if (!/^https:\/\/[^\s/]+\.onrender\.com$/.test(PRESENCE_ORIGIN)) throw refuse('Notes are not available right now.');
   let response;
   try {
-    response = await fetch(endpoint, {
+    response = await fetch(apiURL('/functions/v1/story-notes'), {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jwt: session.access_token, story, text }),
+      headers: {
+        apikey: ANON_TOKEN,
+        authorization: 'Bearer ' + session.access_token,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ story, text }),
       signal: AbortSignal.timeout(20000)
     });
   } catch {
     throw refuse('Notes are offline right now. Try again in a minute.');
   }
   const data = await response.json().catch(() => null);
-  if (response.status === 422) throw refuse('That note did not pass moderation.');
+  if (response.status === 422) throw refuse(data?.error ? String(data.error).slice(0, 140) : 'That note did not pass moderation.');
   if (response.status === 401) throw refuse('Sign in again to leave a note.');
   if (response.status === 429) throw refuse('Slow down a little, then try again.');
-  if (!response.ok || data?.ok !== true) throw refuse('Notes are offline right now. Try again in a minute.');
+  if (!response.ok || data?.ok !== true) throw refuse(data?.error ? String(data.error).slice(0, 140) : 'Notes are offline right now. Try again in a minute.');
   return { ok: true, at: Number(data.at) || Date.now(), id: data.id ? String(data.id) : '' };
 }
 

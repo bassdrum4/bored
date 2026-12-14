@@ -3,8 +3,7 @@ import { createHash } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createRoster, UUID } from './core.mjs';
 import { createEventPresence } from './event-presence.mjs';
-import { createChat, createChatStore, moderate } from './chat.mjs';
-import { createStoryShelf } from './story-shelf.mjs';
+import { createChat, createChatStore } from './chat.mjs';
 import { createArena } from './arena.mjs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://djdpttltfmwkofdrvkem.supabase.co';
@@ -192,7 +191,6 @@ async function recordEvent(req,res){
     res.writeHead(204);res.end();
   }catch{seenRecords.delete(id);res.writeHead(503);res.end();}
 }
-const storyShelf=createStoryShelf({verify,reply,readBody,origins:ORIGINS,source:clientSource,moderateText:moderate,supabaseUrl:SUPABASE_URL});
 const arena=createArena({origins:ORIGINS,readBody,reply,verify,onCount:changed});
 const server = http.createServer((req,res)=>{
   if (req.method==='GET' && req.url==='/health') {
@@ -202,8 +200,6 @@ const server = http.createServer((req,res)=>{
     void arena.handle(req,res).catch(()=>{if(!res.headersSent)reply(res,500,{error:'Arena unavailable'},req.headers.origin);else res.destroy();});
   } else if (req.method==='POST' && req.url==='/leaderboard-record') {
     void recordEvent(req,res).catch(()=>{if(!res.headersSent){res.writeHead(500);res.end();}else res.destroy();});
-  } else if (['POST','OPTIONS'].includes(req.method) && req.url==='/story-feedback') {
-    void storyShelf.handle(req,res).catch(()=>{if(!res.headersSent)reply(res,500,{error:'Notes unavailable'},req.headers.origin);else res.destroy();});
   } else if (['POST','OPTIONS'].includes(req.method) && req.url==='/chat') {
     void chat.handle(req,res).catch(()=>{if(!res.headersSent)reply(res,500,{error:'Chat unavailable'},req.headers.origin);else res.destroy();});
   } else if (['POST','OPTIONS'].includes(req.method) && req.url==='/presence/events') {

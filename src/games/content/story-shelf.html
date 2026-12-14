@@ -147,7 +147,8 @@ dialog .row{margin-top:12px;justify-content:flex-end}
   function start() {
     var $ = function (selector) { return document.querySelector(selector); };
     var view = $('#view'), find = $('#find'), who = $('#who'), toastNode = $('#toast');
-    var TITLE_MAX = 120, SUMMARY_MAX = 400, PART_MAX = 250000, NOTE_MAX = 2000, CHUNK = 60000;
+    var TITLE_MAX = 120, SUMMARY_MAX = 400, PART_MAX = 250000, STORY_MAX = 2500000, NOTE_MAX = 2000, CHUNK = 60000;
+    var WORDS_PER_PAGE = 450;
     var state = { stories: [], me: { signedIn: false, handle: '' }, filter: '', story: null, partId: '', editor: null };
     var toastTimer = 0;
 
@@ -174,6 +175,40 @@ dialog .row{margin-top:12px;justify-content:flex-end}
     function when(ms) { return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
     function words(text) { var m = String(text || '').match(/\S+/g); return m ? m.length : 0; }
     function num(n) { return Number(n || 0).toLocaleString(); }
+    function pages(text) { return Math.max(1, Math.round(words(text) / WORDS_PER_PAGE)); }
+    // One text box, many stored parts. A long text is cut at blank lines, which is
+    // where a scene or a chapter ends in markdown. A single block wider than a part
+    // is cut again at lines, so nothing is ever refused for being long.
+    function splitForParts(text, limit) {
+      var blocks = String(text || '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+      var chunks = [], current = '';
+      function close() {
+        var body = current.trim();
+        if (body) chunks.push(body);
+        current = '';
+      }
+      blocks.forEach(function (block) {
+        if (block.length > limit) {
+          close();
+          var buffer = '';
+          block.split('\n').forEach(function (line) {
+            if (buffer && buffer.length + line.length + 1 > limit) { chunks.push(buffer.trim()); buffer = ''; }
+            buffer += line + '\n';
+          });
+          current = buffer;
+          return;
+        }
+        if (current && current.length + block.length + 2 > limit) close();
+        current += (current ? '\n\n' : '') + block;
+      });
+      close();
+      return chunks.length ? chunks : [''];
+    }
+    function chunkTitle(chunk, index) {
+      var match = String(chunk || '').match(/^\s{0,3}#{1,6}\s+(.+)$/m);
+      var title = match ? match[1].replace(/[*_`#>]/g, '').trim().slice(0, TITLE_MAX) : '';
+      return title || 'Part ' + index;
+    }
     function plural(n, one, many) { return num(n) + ' ' + (Number(n) === 1 ? one : many); }
     function signedInNote() { return 'Sign in from the Account menu at the top of Bored to write here.'; }
 
@@ -529,7 +564,7 @@ dialog .row{margin-top:12px;justify-content:flex-end}
       else form.append(el('label', null, 'Title'), titleInput, el('label', null, 'Summary'), summaryInput,
         el('label', null, 'Status'), statusSelect);
 
-      var partTitle = null, bodyBox = null, meter = null, meterUpdate = function () {};
+      var partTitle = null, bodyBox = null, meter = null, meterUpdate = function () {}, publishNote = null;
       if (mode === 'part' || mode === 'new') {
         partTitle = el('input');
         partTitle.type = 'text';
@@ -542,9 +577,20 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         bodyBox.placeholder = 'Write here. Markdown works: # heading, **bold**, *italic*, > quote, - list. Paste from Google Docs and the formatting comes along.';
         bodyBox.value = part ? part.body : '';
         meter = el('span', 'meter');
+        publishNote = el('p', 'hint');
         meterUpdate = function () {
           if (!meter || !bodyBox) return;
-          meter.textContent = num(words(bodyBox.value)) + ' words · ' + num(bodyBox.value.length) + ' / ' + num(PART_MAX) + ' characters';
+          var text = bodyBox.value, chars = text.length;
+          var parts = Math.max(1, Math.ceil(chars / PART_MAX));
+          var line = num(words(text)) + ' words · ' + num(pages(text)) + ' ' + (pages(text) === 1 ? 'page' : 'pages');
+          if (parts > 1) line += ' · publishes as ' + parts + ' parts';
+          meter.textContent = line;
+          if (publishNote) {
+            publishNote.textContent = parts > 1
+              ? 'This is longer than one part. Save it once and the shelf cuts it into ' + parts + ' parts at blank lines, in order. You keep one text box.'
+              : '';
+            publishNote.hidden = parts <= 1;
+          }
         };
         bodyBox.addEventListener('input', function () { meterUpdate(); saveDraft(); });
         meterUpdate();
@@ -563,8 +609,8 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         var tools = el('div', 'row');
         tools.append(preview, meter);
         form.append(tools, previewBox);
-        var hint = el('p', 'hint', 'Images stay as links. A 600-page book fits in a few parts; each part holds about 250,000 characters.');
-        form.append(hint);
+        var hint = el('p', 'hint', 'Long text is cut into parts for you, so paste the whole book at once. One story holds about 600 pages. Images stay as links.');
+        form.append(publishNote, hint);
       }
 
       var save = el('button', 'solid', mode === 'new' ? 'Start the story' : 'Save');
@@ -677,13 +723,22 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         }
         if (!storyId) throw new Error('The story did not save. Try again.');
         if (partTitle && bodyBox) {
-          var partTitleText = partTitle.value.trim();
+          var typedTitle = partTitle.value.trim();
           var body = bodyBox.value;
-          if (partTitleText || body.trim()) {
-            if (!partTitleText) throw new Error('Give the part a title.');
-            await api('partPost', {
-              id: state.editor.partId || undefined, story: storyId, title: partTitleText, body: body
-            });
+          if (typedTitle || body.trim()) {
+            if (!typedTitle) throw new Error('Give the part a title.');
+            if (body.length > STORY_MAX) throw new Error('That is more than about 600 pages. Put the rest in a second story.');
+            var chunks = splitForParts(body, PART_MAX);
+            for (var index = 0; index < chunks.length; index++) {
+              save.textContent = chunks.length > 1 ? 'Saving part ' + (index + 1) + ' of ' + chunks.length + '…' : 'Saving…';
+              await api('partPost', {
+                id: index === 0 ? (state.editor.partId || undefined) : undefined,
+                story: storyId,
+                title: index === 0 ? typedTitle : chunkTitle(chunks[index], index + 1),
+                body: chunks[index]
+              });
+            }
+            if (chunks.length > 1) toast('Published as ' + chunks.length + ' parts.');
           }
         }
         return storyId;
