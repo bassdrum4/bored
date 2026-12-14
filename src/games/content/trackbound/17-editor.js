@@ -604,7 +604,9 @@ function saveCustomTrack() {
     saved.custom[editor.slot] = record;
   } else {
     if (saved.custom.length >= EDITOR_LIMIT) {
-      $('editorStatus').textContent = 'Your local library is full (30 tracks). Remove one from the menu.';
+      // A full library blocks the save, not the post: say both, so the track in
+      // the editor is not lost and the player knows they can still share it.
+      $('editorStatus').textContent = 'Your local library is full (30 tracks). Delete one in My tracks, or post this track now without saving.';
       return false;
     }
     editor.slot = saved.custom.push(record) - 1;

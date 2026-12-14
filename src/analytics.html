@@ -4,6 +4,25 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Analytics · Bored</title>
 <link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./analytics.css">
+<style>
+/* Feedback inbox: the counts are the filters, and each row is a place to act. */
+.feedback-counts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}
+.feedback-counts button{display:flex;align-items:baseline;gap:7px;padding:7px 11px;border:1px solid #aaa;border-radius:3px;background:transparent;font:inherit;cursor:pointer}
+.feedback-counts button strong{font-size:1.05rem;font-variant-numeric:tabular-nums}
+.feedback-counts button span{font-size:.78rem}
+.feedback-counts [aria-pressed=true]{background:#222;border-color:#222;color:#fff}
+.feedback-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
+.feedback-controls label{display:grid;gap:6px;font-size:.8rem}
+.feedback-controls input,.feedback-controls select{min-height:36px;max-width:260px;padding:6px;font:inherit;background:transparent;border:1px solid #aaa}
+.feedback-age{font-size:.72rem;color:#555;margin-top:3px;white-space:nowrap}
+.feedback-age.is-old{color:#b3261e;font-weight:600}
+.feedback-pill{display:inline-block;margin-top:6px;padding:2px 6px;border:1px solid currentColor;border-radius:2px;font-size:.7rem;letter-spacing:.04em}
+.feedback-reply-actions{display:flex;flex-wrap:wrap;gap:5px}
+.feedback-reply-actions button{padding:5px 8px;font-size:.75rem}
+.feedback-saved{font-size:.72rem;color:#456653;min-height:1em}
+#admin-feedback-list tbody tr[hidden]{display:none!important}
+@media(max-width:760px){.feedback-controls{display:grid}.feedback-controls input,.feedback-controls select{max-width:none;width:100%}}
+</style>
 </head>
 <body><main class="analytics-page">
 <header class="analytics-header"><div><a href="./index.html">← Bored</a><h1>Gameplay analytics</h1></div><button id="refresh" type="button" hidden>Refresh</button></header>
@@ -75,9 +94,15 @@
 <section id="feedback-view" hidden>
   <h2>Feedback</h2>
   <p class="analytics-note">All submitted notes, independent of the analytics date, game and player filters. Replies are visible only to the signed-in author and admins. Use the checkboxes directly under any note to manually assign it to one or more developers. Leave them unchecked if you do not want to assign it. Every note stays in this inbox.</p>
-  <label>Status <select id="admin-feedback-filter"><option value="">All statuses</option></select></label>
-  <label>Manual assignment <select id="admin-feedback-assignee"><option value="">All feedback</option><option value="unassigned">No manual assignment</option></select></label>
-  <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
+  <div id="admin-feedback-summary" class="feedback-counts" role="group" aria-label="Feedback counts and filters"></div>
+  <p id="admin-feedback-headline" class="analytics-note"></p>
+  <div class="feedback-controls">
+    <label>Search <input type="search" id="admin-feedback-search" placeholder="Player, game or words" autocomplete="off"></label>
+    <label>Game <select id="admin-feedback-game"><option value="">All games</option></select></label>
+    <label>Status <select id="admin-feedback-filter"><option value="all">All notes</option></select></label>
+    <label>Manual assignment <select id="admin-feedback-assignee"><option value="">All feedback</option><option value="unassigned">No manual assignment</option></select></label>
+    <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
+  </div>
   <p id="admin-feedback-status" role="status" aria-live="polite"></p>
   <div id="admin-feedback-list"></div>
 </section>

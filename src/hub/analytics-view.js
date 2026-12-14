@@ -293,6 +293,25 @@ function renderEngagement(rows) {
     ]));
 }
 
+// Every status write goes through one helper so the queue row, the engagement
+// list and the counts always speak the same words about the same note.
+async function saveFeedbackStatus(row, status, reply) {
+  const owner = getSession()?.user?.id;
+  const note = String(reply || '').trim() || null;
+  if (status === 'declined' && !note) throw new Error('Add a reason before declining.');
+  const session = await freshSession();
+  if (!owner || session?.user?.id !== owner) throw new Error('Account changed. Reload this page.');
+  if (!session?.access_token) throw new Error('Sign in again.');
+  await request('/rest/v1/rpc/set_feedback_status', { method: 'POST', token: session.access_token,
+    body: { p_id: row.id, p_status: status, p_note: note, p_roadmap_title: row.roadmap_title || null } });
+  for (const item of [row, ...adminFeedbackRows, ...feedbackRows]) {
+    if (item.id === row.id) Object.assign(item, { status, status_note: note });
+  }
+  return { status, note };
+}
+
+// The engagement tab keeps its compact status editor; the feedback inbox has
+// the fuller one below (counts, reply buttons, age).
 function feedbackStatusEditor(row) {
   const box = el('div'); box.className = 'feedback-status-editor';
   const state = el('select');
@@ -304,21 +323,11 @@ function feedbackStatusEditor(row) {
   const note = el('textarea'); note.rows = 3; note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
   const save = action('Save status', async () => {
     save.disabled = state.disabled = note.disabled = true;
-    const owner = getSession()?.user?.id;
-    const status = state.value, reply = note.value.trim() || null;
-    const notice = $('#feedback-view').hidden ? $('#status') : $('#admin-feedback-status');
+    const notice = $('#feedback-view')?.hidden ? $('#status') : $('#admin-feedback-status');
     try {
-      const session = await freshSession();
-      if (!owner || session?.user?.id !== owner) throw new Error('Account changed. Reload this page.');
-      if (!session?.access_token) throw new Error('Sign in again.');
-      if (status === 'declined' && !reply) throw new Error('Add a reason for declining.');
-      await request('/rest/v1/rpc/set_feedback_status', { method: 'POST', token: session.access_token, body: { p_id: row.id, p_status: status, p_note: reply, p_roadmap_title: row.roadmap_title || null } });
-      for (const item of [row, ...adminFeedbackRows, ...feedbackRows]) if (item.id === row.id) Object.assign(item, { status, status_note: reply });
+      await saveFeedbackStatus(row, state.value, note.value);
       notice.textContent = 'Feedback status saved.';
-      if (getSession()?.user?.id === owner && box.isConnected && !$('#feedback-view').hidden) {
-        const filter = $('#admin-feedback-filter').value;
-        if (filter === 'unaddressed' ? !UNADDRESSED({ status }) : filter && filter !== status) box.closest('tr')?.remove();
-      }
+      if (!$('#feedback-view')?.hidden) applyAdminFeedbackFilters({ quiet: true });
     } catch (error) { notice.textContent = error.message || 'Could not save feedback status.'; }
     finally { save.disabled = state.disabled = note.disabled = false; }
   });
@@ -348,8 +357,7 @@ function feedbackAssignmentEditor(row) {
         feedbackAssignments.set(row.id,current);
         const notice = $('#admin-feedback-status');
         if (notice) notice.textContent = assigned ? 'Assigned to '+name+'.' : 'Manual assignment to '+name+' removed.';
-        const filter = $('#admin-feedback-assignee')?.value;
-        if (check.isConnected && filter && (filter === 'unassigned' ? current.size : !current.has(filter))) group.closest('tr')?.remove();
+        if (!$('#feedback-view')?.hidden) applyAdminFeedbackFilters({ quiet: true });
       } catch (error) {
         check.checked = !assigned;
         const notice = $('#admin-feedback-status');
@@ -365,22 +373,223 @@ function feedbackAssignmentEditor(row) {
 // shows up until its status says released or declined. A bare star rating is
 // "noted" (read, nothing to build) and is not outstanding work either.
 const UNADDRESSED = row => !['released', 'declined', 'noted'].includes(row.status);
-function renderAdminFeedback() {
-  const filter = $('#admin-feedback-filter').value;
-  const assignee = $('#admin-feedback-assignee').value;
-  const rows = adminFeedbackRows.filter(row => {
+
+// ── Feedback inbox ──────────────────────────────────────────────────────────
+// A work queue, not an archive. Notes nobody has answered come first, oldest
+// first, because those have waited longest; answered notes follow, newest
+// first. The count buttons are also the filters, so the number and the list
+// cannot disagree. Rows stay in the page and are shown or hidden in place,
+// which keeps the scroll position while the owner works down the queue.
+const feedbackStatusOf = row => row.status || 'under_consideration';
+const feedbackReplyOf = row => String(row.status_note || '').trim();
+const feedbackNeedsReply = row => UNADDRESSED(row) && !feedbackReplyOf(row);
+const feedbackAgeDays = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
+function feedbackAgeLabel(row) {
+  const days = feedbackAgeDays(row.created_at);
+  return days === 0 ? 'Today' : days === 1 ? '1 day old' : days + ' days old';
+}
+const FEEDBACK_FILTERS = () => [
+  ['unaddressed', 'Outstanding'],
+  ['needs_reply', 'Needs reply'],
+  ...Object.entries(FEEDBACK_STATES),
+  ['all', 'All notes']
+];
+let feedbackRowNodes = new Map(), feedbackSearchTimer = 0;
+
+function feedbackFilterMatches(row, filter) {
+  if (!filter || filter === 'all') return true;
+  if (filter === 'unaddressed') return UNADDRESSED(row);
+  if (filter === 'needs_reply') return feedbackNeedsReply(row);
+  return feedbackStatusOf(row) === filter;
+}
+
+function syncFeedbackSummary() {
+  const box = $('#admin-feedback-summary');
+  if (!box) return;
+  const total = adminFeedbackRows.length;
+  const counts = new Map();
+  let outstanding = 0, needsReply = 0, old = 0;
+  for (const row of adminFeedbackRows) {
+    const status = feedbackStatusOf(row);
+    counts.set(status, (counts.get(status) || 0) + 1);
+    if (UNADDRESSED(row)) {
+      outstanding++;
+      if (feedbackAgeDays(row.created_at) >= 7) old++;
+    }
+    if (feedbackNeedsReply(row)) needsReply++;
+  }
+  const filter = $('#admin-feedback-filter')?.value || 'unaddressed';
+  box.replaceChildren(...FEEDBACK_FILTERS().map(([value, label]) => {
+    const count = value === 'unaddressed' ? outstanding
+      : value === 'needs_reply' ? needsReply
+      : value === 'all' ? total : (counts.get(value) || 0);
+    const button = el('button');
+    button.type = 'button'; button.className = 'feedback-count'; button.dataset.status = value;
+    button.append(el('strong', String(count)), el('span', label));
+    button.setAttribute('aria-pressed', String(filter === value));
+    button.title = count + ' ' + label.toLowerCase() + ' — show only these';
+    button.onclick = () => {
+      const select = $('#admin-feedback-filter');
+      if (select) select.value = value;
+      applyAdminFeedbackFilters();
+    };
+    return button;
+  }));
+  const headline = $('#admin-feedback-headline');
+  if (headline) {
+    headline.textContent = !total ? 'No notes yet.'
+      : outstanding + ' of ' + total + ' notes still need work'
+        + (needsReply ? ', ' + needsReply + ' with no reply yet' : '')
+        + (old ? ', ' + old + ' older than a week' : '') + '.';
+  }
+}
+
+function fillFeedbackGameFilter() {
+  const select = $('#admin-feedback-game');
+  if (!select) return;
+  const current = select.value;
+  const games = [...new Set(adminFeedbackRows.map(row => row.game).filter(Boolean))]
+    .sort((a, b) => (names[a] || a).localeCompare(names[b] || b));
+  select.replaceChildren(new Option('All games', ''),
+    ...games.map(slug => new Option(names[slug] || slug, slug)));
+  select.value = games.includes(current) ? current : '';
+}
+
+// Show or hide the rows already in the page. Nothing is re-fetched and no row
+// is rebuilt, so typing in the search box never loses an open reply draft.
+function applyAdminFeedbackFilters(options = {}) {
+  if (!$('#admin-feedback-list')) return;
+  const filter = $('#admin-feedback-filter')?.value || 'all';
+  const assignee = $('#admin-feedback-assignee')?.value || '';
+  const game = $('#admin-feedback-game')?.value || '';
+  const query = ($('#admin-feedback-search')?.value || '').trim().toLowerCase();
+  let shown = 0;
+  for (const row of adminFeedbackRows) {
+    const tr = feedbackRowNodes.get(row.id);
+    if (!tr) continue;
     const assigned = feedbackAssignments.get(row.id) || new Set();
-    return (!filter || (filter === 'unaddressed' ? UNADDRESSED(row) : row.status === filter)) &&
-      (!assignee || (assignee === 'unassigned' ? !assigned.size : assigned.has(assignee)));
-  });
-  table('#admin-feedback-list', ['Date','Player','Game','Feedback / manual assignment','Status / private reply'], rows.map(row => [
-    dateTime(row.created_at),
-    row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
-    row.game ? (names[row.game] || row.game) : '-',
-    (() => { const note = el('div'); note.append(el('div',row.body || ''),feedbackAssignmentEditor(row)); return note; })(),
-    feedbackStatusEditor(row)
-  ]));
-  if (!rows.length) $('#admin-feedback-list').replaceChildren(el('p', 'No matching feedback.'));
+    const assigneeMatch = !assignee || (assignee === 'unassigned' ? !assigned.size : assigned.has(assignee));
+    const visible = feedbackFilterMatches(row, filter) && assigneeMatch &&
+      (!game || row.game === game) && (!query || (tr.dataset.search || '').includes(query));
+    tr.hidden = !visible;
+    if (visible) shown++;
+  }
+  const empty = $('#admin-feedback-empty');
+  if (empty) {
+    empty.textContent = shown ? '' : 'No matching feedback.';
+    empty.hidden = shown > 0;
+  }
+  for (const button of document.querySelectorAll('#admin-feedback-summary [data-status]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.status === filter));
+  }
+  if (!options.quiet && adminFeedbackRows.length) {
+    const note = $('#admin-feedback-status');
+    if (note) note.textContent = shown + ' of ' + adminFeedbackRows.length + ' notes shown.';
+  }
+}
+
+function feedbackQueueRow(row) {
+  const tr = el('tr');
+  tr.dataset.id = row.id;
+  tr.dataset.search = [row.handle, row.user_id, row.game, names[row.game], row.body, row.status_note]
+    .filter(Boolean).join(' ').toLowerCase();
+  const playerName = row.user_id
+    ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8))
+    : (row.handle || 'Guest');
+  const waiting = el('td');
+  const age = el('div', feedbackAgeLabel(row));
+  age.className = 'feedback-age';
+  if (UNADDRESSED(row) && feedbackAgeDays(row.created_at) >= 7) age.classList.add('is-old');
+  const pill = el('span', FEEDBACK_STATES[feedbackStatusOf(row)] || 'Outstanding');
+  pill.className = 'feedback-pill';
+  waiting.append(el('div', dateTime(row.created_at)), age, pill);
+
+  const player = el('td', playerName);
+  const game = el('td', row.game ? (names[row.game] || row.game) : '—');
+
+  const feedback = el('td');
+  feedback.append(el('div', row.body || ''), feedbackAssignmentEditor(row));
+
+  const controls = el('td');
+  const editor = el('div'); editor.className = 'feedback-status-editor';
+  const select = el('select'); select.setAttribute('aria-label', 'Status for this note');
+  for (const [value, label] of Object.entries(FEEDBACK_STATES)) select.append(new Option(label, value));
+  select.value = feedbackStatusOf(row);
+  const reply = el('textarea'); reply.rows = 3; reply.maxLength = 500;
+  reply.placeholder = 'Reply the player will read'; reply.setAttribute('aria-label', 'Reply to this player');
+  reply.value = row.status_note || '';
+  const saved = el('span'); saved.className = 'feedback-saved';
+  saved.setAttribute('role', 'status'); saved.setAttribute('aria-live', 'polite');
+  let busy = false;
+  async function commit(status, message) {
+    if (busy) return false;
+    busy = true;
+    select.disabled = reply.disabled = true;
+    const notice = $('#admin-feedback-status');
+    try {
+      const result = await saveFeedbackStatus(row, status, reply.value);
+      select.value = result.status;
+      reply.value = result.note || '';
+      pill.textContent = FEEDBACK_STATES[result.status] || 'Outstanding';
+      const overdue = UNADDRESSED(row) && feedbackAgeDays(row.created_at) >= 7;
+      age.classList.toggle('is-old', overdue);
+      saved.textContent = message + '.';
+      if (notice) notice.textContent = message + '.';
+      syncFeedbackSummary();
+      applyAdminFeedbackFilters({ quiet: true });
+      return true;
+    } catch (error) {
+      select.value = feedbackStatusOf(row);
+      saved.textContent = '';
+      if (notice) notice.textContent = error.message || 'Could not save feedback.';
+      return false;
+    } finally {
+      busy = false;
+      select.disabled = reply.disabled = false;
+    }
+  }
+  select.onchange = () => { void commit(select.value, 'Status saved'); };
+  const rowOfButtons = el('div'); rowOfButtons.className = 'feedback-reply-actions';
+  rowOfButtons.append(
+    action('Save reply', () => void commit(feedbackStatusOf(row), 'Reply saved')),
+    action('Reply + planned', () => void commit('planned', 'Reply saved and marked planned')),
+    action('Reply + released', () => void commit('released', 'Reply saved and marked released')),
+    action('Reply + declined', () => void commit('declined', 'Reply saved and marked declined')),
+    action('Delete', () => void deleteFeedback(row))
+  );
+  editor.append(select, reply, rowOfButtons, saved);
+  controls.append(editor);
+  tr.append(waiting, player, game, feedback, controls);
+  return tr;
+}
+
+function feedbackQueueOrder(a, b) {
+  const aOpen = UNADDRESSED(a), bOpen = UNADDRESSED(b);
+  if (aOpen !== bOpen) return aOpen ? -1 : 1;
+  const aAt = new Date(a.created_at).getTime(), bAt = new Date(b.created_at).getTime();
+  return aOpen ? aAt - bAt : bAt - aAt;
+}
+
+function renderAdminFeedback() {
+  const list = $('#admin-feedback-list');
+  if (!list) return;
+  feedbackRowNodes = new Map();
+  fillFeedbackGameFilter();
+  const wrapper = el('div'); wrapper.className = 'analytics-table-wrap';
+  const table = el('table'), thead = el('thead'), head = el('tr'), body = el('tbody');
+  for (const label of ['Waiting', 'Player', 'Game', 'Feedback / manual assignment', 'Status / reply']) {
+    const th = el('th', label); th.scope = 'col'; head.append(th);
+  }
+  thead.append(head); table.append(thead, body); wrapper.append(table);
+  for (const row of [...adminFeedbackRows].sort(feedbackQueueOrder)) {
+    const tr = feedbackQueueRow(row);
+    feedbackRowNodes.set(row.id, tr);
+    body.append(tr);
+  }
+  const empty = el('p'); empty.id = 'admin-feedback-empty'; empty.className = 'analytics-note';
+  list.replaceChildren(wrapper, empty);
+  syncFeedbackSummary();
+  applyAdminFeedbackFilters({ quiet: true });
 }
 async function loadAdminFeedback() {
   const seq = ++adminFeedbackEpoch, owner = getSession()?.user?.id;
@@ -388,6 +597,8 @@ async function loadAdminFeedback() {
   refresh.disabled = true;
   notice.textContent = 'Loading feedback...';
   adminFeedbackRows = []; feedbackAssignments = new Map();
+  $('#admin-feedback-summary').replaceChildren();
+  $('#admin-feedback-headline').replaceChildren();
   $('#admin-feedback-list').replaceChildren();
   try {
     const session = await freshSession();
@@ -411,19 +622,28 @@ async function loadAdminFeedback() {
     }
     adminFeedbackRows = rows;
     renderAdminFeedback();
-    notice.textContent = rows.length + ' submitted notes.';
+    const outstanding = rows.filter(UNADDRESSED).length;
+    notice.textContent = rows.length + ' notes loaded · ' + outstanding + ' outstanding.';
   } catch (error) {
     if (seq !== adminFeedbackEpoch) return;
     adminFeedbackRows = [];
+    $('#admin-feedback-summary').replaceChildren();
+    $('#admin-feedback-headline').replaceChildren();
     $('#admin-feedback-list').replaceChildren();
     notice.textContent = error.message || 'Could not load feedback.';
   } finally { if (seq === adminFeedbackEpoch) refresh.disabled = false; }
 }
-for (const [value, label] of Object.entries(FEEDBACK_STATES)) $('#admin-feedback-filter').append(new Option(label, value));
-$('#admin-feedback-filter').append(new Option('Not addressed', 'unaddressed'));
-$('#admin-feedback-filter').onchange = renderAdminFeedback;
+$('#admin-feedback-filter').replaceChildren(...FEEDBACK_FILTERS().map(([value, label]) => new Option(label, value)));
+// The queue opens on outstanding work, which is the reason to open it at all.
+$('#admin-feedback-filter').value = 'unaddressed';
+$('#admin-feedback-filter').onchange = () => applyAdminFeedbackFilters();
+$('#admin-feedback-search')?.addEventListener('input', () => {
+  clearTimeout(feedbackSearchTimer);
+  feedbackSearchTimer = setTimeout(() => applyAdminFeedbackFilters({ quiet: true }), 120);
+});
+$('#admin-feedback-game')?.addEventListener('change', () => applyAdminFeedbackFilters());
 for (const [value,label] of Object.entries(creatorNames)) $('#admin-feedback-assignee').append(new Option(label,value));
-$('#admin-feedback-assignee').onchange = renderAdminFeedback;
+$('#admin-feedback-assignee').onchange = () => applyAdminFeedbackFilters();
 $('#admin-feedback-refresh').onclick = () => void loadAdminFeedback();
 
 // Deletion is admin-only in the database too: the delete policy asks
@@ -438,6 +658,9 @@ async function deleteFeedback(row) {
     });
     feedbackRows = feedbackRows.filter(item => item.id !== row.id);
     adminFeedbackRows = adminFeedbackRows.filter(item => item.id !== row.id);
+    feedbackRowNodes.get(row.id)?.remove();
+    feedbackRowNodes.delete(row.id);
+    if (!$('#feedback-view')?.hidden) { syncFeedbackSummary(); applyAdminFeedbackFilters({ quiet: true }); }
     render();
     $('#status').textContent = 'Feedback deleted.';
   } catch (error) {
