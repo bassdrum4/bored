@@ -9764,7 +9764,14 @@ const label = player => ONLINE ? (player === onlineSeat() - 1 ? 'You' : 'Opponen
   : mode === 'computer' ? (player === 0 ? 'You' : 'CPU')
   : (player === 0 ? 'P1' : 'P2');
 const hand = () => racks[turn];
-const visibleRack = () => mode === 'computer' ? racks[0] : racks[turn];
+function visibleRack() {
+  // Online the rack belongs to the viewer, not to whoever moves next.
+  if (ONLINE) {
+    const seat = Number(ONLINE.context?.seat);
+    return seat === 1 || seat === 2 ? racks[seat - 1] : [];
+  }
+  return mode === 'computer' ? racks[0] : racks[turn];
+}
 const myTurn = () => (!ONLINE || turn === onlineSeat() - 1) && (mode === 'friend' || turn === 0);
 
 /* ── Rendering ───────────────────────────────────────────────────────────── */

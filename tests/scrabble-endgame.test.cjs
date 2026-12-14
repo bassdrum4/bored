@@ -171,3 +171,17 @@ test('Scrabble: both Together seats use the local two-pass rule and retain the p
   assert.equal(second.nodes.pass.disabled, true);
   assert.deepEqual(finished, [1, 2]);
 });
+test('Scrabble: each Together player’s displayed rack stays theirs across turns', () => {
+  const racks = [[['a', 1, 0], ['b', 3, 0]], [['x', 8, 0], ['y', 4, 0]]];
+  for (const seat of [1, 2]) {
+    for (const turn of [0, 1]) {
+      const online = { context: { seat, players: ['One', 'Two'], canPlay: turn === seat - 1,
+        state: { game: { board: new Array(225).fill(0), racks, bag: [], scores: [0, 0],
+          turn, passes: 0, turns: 2, mode: 'friend', level: 'medium' } } } };
+      const game = boot(null, online);
+      const own = racks[seat - 1].map(([letter]) => letter.toUpperCase());
+      assert.deepEqual(game.nodes.rack.children.map(tile => tile.textContent), own);
+      assert.equal(game.nodes.pass.disabled, turn !== seat - 1);
+    }
+  }
+});
