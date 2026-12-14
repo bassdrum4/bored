@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1582,
-  "newest": "2026-12-13",
+  "count": 1583,
+  "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ebb419d0","date":"2026-12-14","author":"Codebuff","subject":"Publish Bored Wrapped 2026 for every account, open through January 1."},
   {"sha":"d21e29c3","date":"2026-12-13","author":"Daniel Lowe","subject":"Fix Trackbound’s daily rank total","pr":581},
   {"sha":"da5c2f61","date":"2026-12-12","author":"bassdrum4","subject":"Let a stalled Breakout ball free itself and ease Boxhead Bash level 28"},
   {"sha":"be5d1dbd","date":"2026-12-12","author":"Daniel Lowe","subject":"Fix Breakout ball getting trapped in steel bricks","pr":580},
