@@ -19,7 +19,8 @@ async function call(action, path, value = null) {
   });
   let body = null;
   try { body = await response.json(); } catch {}
-  if (!response.ok) throw new Error(body?.error || 'Firebase request failed.');
+  if (!response.ok) throw new Error([body?.error || 'Firebase request failed.', body?.detail]
+    .filter(Boolean).join(' · '));
   // An account switch while the request ran must not fill this admin page.
   if (getSession()?.user?.id !== owner) throw new Error('Sign in again.');
   return body;

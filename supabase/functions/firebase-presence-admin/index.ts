@@ -48,11 +48,14 @@ function valueAllowed(value: unknown) {
   };
   return !!value && typeof value === 'object' && !Array.isArray(value) && walk(value, 1);
 }
+// A Google access token from the project's own service account. If this step
+// fails, the reason is reported instead of hidden behind a generic error: the
+// usual causes are a missing secret and a wrong project in the credential.
 async function serviceToken() {
   const credential = JSON.parse(Deno.env.get('BORED_FIREBASE_SIGNER') || 'null');
   if (credential?.project_id !== PROJECT ||
       !credential.client_email?.endsWith('@' + PROJECT + '.iam.gserviceaccount.com')) {
-    throw new Error('Firebase not configured');
+    throw new Error('The Firebase service account is missing or belongs to another project');
   }
   const key = await importPKCS8(credential.private_key, 'RS256');
   const tokenUrl = 'https://oauth2.googleapis.com/token';
@@ -64,9 +67,13 @@ async function serviceToken() {
     method: 'POST', signal: AbortSignal.timeout(8000),
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })
   });
-  if (!auth.ok) throw new Error('Firebase not configured');
+  if (!auth.ok) {
+    const detail = (await auth.text()).slice(0, 200);
+    console.error('firebase-presence-admin: token endpoint ' + auth.status + ' ' + detail);
+    throw new Error('Google refused the service credential (HTTP ' + auth.status + ')');
+  }
   const token = (await auth.json()).access_token;
-  if (typeof token !== 'string') throw new Error('Firebase not configured');
+  if (typeof token !== 'string') throw new Error('Google returned no access token');
   return token;
 }
 
@@ -90,31 +97,52 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get('SUPABASE_URL') || '', apiKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
   if (!url || !apiKey) return json(503, { error: 'Firebase unavailable' });
   const authHeaders = { apikey: apiKey, Authorization: authorization };
+  let token: string;
+  let user: { id?: string };
   try {
     const userRes = await fetch(url + '/auth/v1/user', { headers: authHeaders, signal: AbortSignal.timeout(8000) });
     if (!userRes.ok) return json(401, { error: 'Sign in first' });
-    const user = await userRes.json();
+    user = await userRes.json();
     if (!UUID.test(user.id || '')) return json(401, { error: 'Sign in first' });
+  } catch {
+    return json(503, { error: 'Sign-in check unavailable' });
+  }
+  try {
     const adminRes = await fetch(url + '/rest/v1/analytics_admins?select=user_id&user_id=eq.' +
-      encodeURIComponent(user.id), { headers: authHeaders, signal: AbortSignal.timeout(8000) });
+      encodeURIComponent(user.id!), { headers: authHeaders, signal: AbortSignal.timeout(8000) });
     if (!adminRes.ok) return json(403, { error: 'Admin access required' });
     const rows = await adminRes.json();
     if (!Array.isArray(rows) || !rows.some((row: { user_id?: string }) => row.user_id === user.id))
       return json(403, { error: 'Admin access required' });
-    const token = await serviceToken();
-    const target = ROOT + String(path).split('/').map(encodeURIComponent).join('/') + '.json';
-    const res = await fetch(target, {
+  } catch {
+    return json(503, { error: 'Admin check unavailable' });
+  }
+  try {
+    token = await serviceToken();
+  } catch (error) {
+    return json(503, { error: error instanceof Error ? error.message : 'Firebase is not available' });
+  }
+  const target = ROOT + String(path).split('/').map(encodeURIComponent).join('/') + '.json';
+  let res: Response;
+  try {
+    res = await fetch(target, {
       method: action === 'read' ? 'GET' : action === 'delete' ? 'DELETE' : 'PUT',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       ...(action === 'write' ? { body: JSON.stringify(body.value) } : {}),
       signal: AbortSignal.timeout(10000)
     });
-    if (!res.ok) return json(502, { error: 'Firebase rejected the request' });
-    const text = await res.text();
-    let value: unknown = null;
-    try { value = text ? JSON.parse(text) : null; } catch { /* writes answer with the stored value or null */ }
-    return json(200, { ok: true, path, value });
   } catch {
-    return json(503, { error: 'Firebase unavailable' });
+    return json(503, { error: 'The database did not answer' });
   }
+  const text = await res.text();
+  if (!res.ok) {
+    // Report the database's own reason. It names a missing permission, a wrong
+    // database URL or a rejected value, which no generic message can do.
+    const detail = text.slice(0, 300);
+    console.error('firebase-presence-admin: RTDB ' + action + ' ' + path + ' -> ' + res.status + ' ' + detail);
+    return json(502, { error: 'Firebase rejected the request (HTTP ' + res.status + ')', detail });
+  }
+  let value: unknown = null;
+  try { value = text ? JSON.parse(text) : null; } catch { /* writes answer with the stored value or null */ }
+  return json(200, { ok: true, path, value });
 });
