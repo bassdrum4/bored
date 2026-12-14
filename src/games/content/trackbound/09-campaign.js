@@ -182,7 +182,7 @@ const CAMPAIGN = [
   //   Squall Line — the long one. Frozen road, two wall rides, a tunnel and the
   //               only roofed climb in the campaign.
   {"id":"graupel","name":"Graupel","weather":"hail","author":11731,"blocks":["start","sprint","straight","boost","sprint","checkpoint","straight","kicker","sprint","straight","checkpoint","boost","straight","sprint","curveR","checkpoint","straight","sprint","finish"],"chapter":6},
-  {"id":"shelter","name":"Shelter","weather":"hail","author":12893,"blocks":["start","sprint","tunnel","straight","narrow","checkpoint","up","tunnel","straight","curveL","checkpoint","down","tunnel","sprint","curveR","finish"],"chapter":6},
+  {"id":"shelter","name":"Shelter","weather":"hail","author":12999,"blocks":["start","sprint","tunnel","straight","narrow","checkpoint","up","tunnel","straight","curveL+narrow+tunnel","checkpoint","down","tunnel","sprint","curveR+narrow+tunnel","finish"],"chapter":6},
   {"id":"hailstone","name":"Hailstone","weather":"hail","author":14066,"blocks":["start","sprint","hairpinR","whoops","straight","checkpoint","crest","hairpinL","sprint","checkpoint","kicker","hairpinR","sprint","straight","finish"],"chapter":6},
   {"id":"churn","name":"Churn","weather":"hail","author":14748,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","loop","bowlL","sprint","checkpoint","boost","bowlR","straight","sprint","finish"],"chapter":6},
   {"id":"squallline","name":"Squall Line","weather":"hail","author":19764,"blocks":["start","sprint","straight","curveR","ice","checkpoint","wallL","straight","tunnel","checkpoint","ice","curveL","sprint","boost","straight","checkpoint","up","wallR","straight","down","loop","checkpoint","sprint","straight","finish"],"chapter":6}
