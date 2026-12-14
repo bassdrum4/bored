@@ -61,6 +61,7 @@ import { resumeScript } from './hub/resume.js';
 import { createSavesBridge, SAVE_GAMES } from './hub/saves-bridge.js';
 import { createF14Bridge } from './hub/f14-bridge.js';
 import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-community';
+import { createStoryShelfBridge } from './hub/story-shelf-bridge.js';
 import { initVoice } from './hub/voice.js';
 import { initPreferences } from './hub/preferences.js';
 import { createHubNavigation } from './hub/navigation.js';
@@ -76,7 +77,7 @@ if (typeof window !== 'undefined') window.dailyDate = defaultDailyDate;
 
 // Games that use Esc themselves: Bored leaves its Esc-closes-the-game shortcut out of their document (the
 // game has its own Back to Bored button, in its Menu and on its title screen). Every other game still closes on Esc.
-const OWNS_ESCAPE = new Set(['bo-kingdom', 'ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm']);
+const OWNS_ESCAPE = new Set(['bo-kingdom', 'ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm', 'story-shelf']);
 
 /* ── DOM handles ──────────────────────────────────────────────────────────── */
 
@@ -516,6 +517,8 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       if (SAVE_GAMES[slug] && !multiplayer) { activeSaves = createSavesBridge({ frame: gameFrame, game: slug }); html = activeSaves.document(html); }
       // Public tracks: the game asks the hub for the list and for a post, so no account or token enters the page.
       if ((slug === 'trackbound' || slug === 'wallbound') && !multiplayer) { activeTracks = createTracksBridge({ frame: gameFrame, game: slug }); html = activeTracks.document(html); }
+      // The Story Shelf asks the hub for its list, its writes and its moderated notes.
+      if (slug === 'story-shelf' && !multiplayer) { activeTracks = createStoryShelfBridge({ frame: gameFrame }); html = activeTracks.document(html); }
       let head = '<scr' + 'ipt>(' + globalThis.installBoredDialogs.toString() + ')();addEventListener("keydown",function(e){if(window.BoredDialogs.active)return;var t=e.target||{};if((' + isChatShortcut.toString() + ')(e)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:chat-toggle"},"*");return}' + (OWNS_ESCAPE.has(slug) ? '' : 'if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)parent.postMessage({type:"bored:escape"},"*");return}') + 'if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t.isContentEditable&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||"")){if(e.key==="R"||e.key==="r"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:restart"},"*")}else if(e.key==="F"||e.key==="f"){e.preventDefault();e.stopImmediatePropagation();parent.postMessage({type:"bored:fullscreen"},"*")}}},true);document.addEventListener("pointerdown",function(){parent.postMessage({type:"bored:menuclose"},"*")},true);<\/scr' + 'ipt>';
       gameFrame.removeAttribute('src');
       // The resume helper runs before the game's own script, so a game can offer a
