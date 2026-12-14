@@ -118,7 +118,10 @@ test('unchanged cloud state avoids duplicate writes but real improvements still 
         const version = new URL(path, 'https://example.invalid').searchParams.get('updated_at');
         assert.equal(version, 'eq.' + row.updated_at, 'cloud writes remain version-conditional');
       }
-      row = { data: structuredClone(options.body.data), updated_at: 'v' + operations.length };
+      // PostgreSQL JSONB reorders object keys when it sends the row back.
+      const reorder = value => Array.isArray(value) ? value.map(reorder) :
+        value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, reorder(value[key])])) : value;
+      row = { data: reorder(options.body.data), updated_at: 'v' + operations.length };
       return [structuredClone(row)];
     }
     throw Error('unexpected request: ' + method);
