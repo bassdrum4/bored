@@ -8,7 +8,9 @@ import { SignJWT, importPKCS8 } from 'npm:jose@6.1.0';
 // corrupted by a typo.
 const ORIGIN = 'https://bassdrum4.github.io';
 const PROJECT = 'bored-arcade-live';
-const ROOT = 'https://' + PROJECT + '-default-rtdb.firebaseio.com/';
+// Both hostnames name the same us-central1 database. A 404 from the first one
+// means the request never reached it, so the second is tried before giving up.
+const HOSTS = ['https://' + PROJECT + '-default-rtdb.firebaseio.com/', 'https://' + PROJECT + '.firebaseio.com/'];
 const SCOPE = 'https://www.googleapis.com/auth/firebase.database';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
@@ -122,19 +124,26 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     return json(503, { error: error instanceof Error ? error.message : 'Firebase is not available' });
   }
-  const target = ROOT + String(path).split('/').map(encodeURIComponent).join('/') + '.json';
+  const suffix = String(path).split('/').map(encodeURIComponent).join('/') + '.json';
+  const send = (host: string) => fetch(host + suffix, {
+    method: action === 'read' ? 'GET' : action === 'delete' ? 'DELETE' : 'PUT',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    ...(action === 'write' ? { body: JSON.stringify(body.value) } : {}),
+    signal: AbortSignal.timeout(10000)
+  });
   let res: Response;
+  let text = '';
   try {
-    res = await fetch(target, {
-      method: action === 'read' ? 'GET' : action === 'delete' ? 'DELETE' : 'PUT',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      ...(action === 'write' ? { body: JSON.stringify(body.value) } : {}),
-      signal: AbortSignal.timeout(10000)
-    });
+    res = await send(HOSTS[0]);
+    text = await res.text();
+    if (res.status === 404) {
+      const second = await send(HOSTS[1]);
+      const secondText = await second.text();
+      if (second.ok || second.status !== 404) { res = second; text = secondText; }
+    }
   } catch {
     return json(503, { error: 'The database did not answer' });
   }
-  const text = await res.text();
   if (!res.ok) {
     // Report the database's own reason. It names a missing permission, a wrong
     // database URL or a rejected value, which no generic message can do.
