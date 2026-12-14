@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1588,
+  "count": 1589,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ceff5dae","date":"2026-12-14","author":"Codebuff","subject":"Republish presence when a tab becomes visible, and give the owner a Firebase editor"},
   {"sha":"e538cee8","date":"2026-12-14","author":"Codebuff","subject":"Add EvantheTester to the people slide."},
   {"sha":"6653d20e","date":"2026-12-14","author":"Codebuff","subject":"Rebalance the 15 account types against the real accounts and name real builders."},
   {"sha":"73bc6efa","date":"2026-12-14","author":"Codebuff","subject":"Add the people slide, 15 account types and a way back, and show the nudge once."},
