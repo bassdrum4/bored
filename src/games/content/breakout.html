@@ -633,6 +633,17 @@
                     const moved = Math.hypot(b.x - prevX, b.y - prevY);
                     b.stall = moved < 1 ? (b.stall || 0) + 1 : 0;
                     if (b.stall > 8) freeStalledBall(b);
+                    // A ball wedged between two indestructible bricks can keep
+                    // bouncing inside a small box and never score zero movement.
+                    // Watch the area it stays in, and free it after three seconds.
+                    if (!b.anchor || Math.hypot(b.x - b.anchor.x, b.y - b.anchor.y) > 12) {
+                        b.anchor = { x: b.x, y: b.y };
+                        b.anchorFrames = 0;
+                    } else if (++b.anchorFrames > 180) {
+                        b.anchor = null;
+                        b.anchorFrames = 0;
+                        freeStalledBall(b);
+                    }
 
                     // Death
                     if (b.y > H + 20) {
@@ -689,8 +700,23 @@
             }
         }
 
-        // Give a stalled ball its speed back and point it at the paddle.
+        // Give a stalled ball its speed back and point it at the paddle. A ball
+        // that keeps getting caught (a sealed pocket of indestructible bricks)
+        // is put back on the paddle after a few rescues, so a level can always
+        // be finished.
         function freeStalledBall(b) {
+            b.stall = 0;
+            b.anchor = null;
+            b.anchorFrames = 0;
+            b.frees = (b.frees || 0) + 1;
+            if (b.frees > 3) {
+                b.frees = 0;
+                b.x = paddle.x + paddle.w / 2;
+                b.y = paddle.y - b.r - 1;
+                b.dx = (Math.random() - 0.5) * 2.4;
+                b.dy = -Math.max(3.4, Math.abs(b.dy));
+                return;
+            }
             let hit = null;
             for (const br of bricks) {
                 if (br.alive && b.x + b.r > br.x && b.x - b.r < br.x + br.w &&
@@ -700,7 +726,6 @@
             const speed = Math.max(4, Math.hypot(b.dx, b.dy));
             b.dx = (Math.random() - 0.5) * speed * 0.6;
             b.dy = Math.sqrt(Math.max(0, speed * speed - b.dx * b.dx));
-            b.stall = 0;
         }
 
         function draw() {
