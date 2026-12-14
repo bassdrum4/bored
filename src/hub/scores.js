@@ -329,7 +329,7 @@ export const HIGH_SCORE_GAMES = [
   // The career only ever grows, so a partial race cannot inflate it. Totals
   // above the ceiling are stale and are refused here rather than re-posted.
   highScore('trackbound', 'Trackmania', 'points', {
-    metric: 'points', max: 125
+    metric: 'points', max: 145
   }),
   highScore("transit-chaos", "Transit Chaos", "passengers", { metric: "delivered", when: snapshot => snapshot.finished === true }),
   // Compare completed races on the fixed Classic mountain at standard Mayhem difficulty.
