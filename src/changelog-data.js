@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1609,
+  "count": 1610,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b3f7a834","date":"2026-12-14","author":"Daniel Lowe","subject":"Keep the Together Scrabble rack on the viewer’s seat","pr":591},
   {"sha":"ace4bae0","date":"2026-12-14","author":"Daniel Lowe","subject":"Reduce cloud-save and analytics disk I/O","pr":590},
   {"sha":"fbf43f8c","date":"2026-12-14","author":"Daniel Lowe","subject":"Roof both Shelter corners and archive pre-roof pace times","pr":589},
   {"sha":"fe839ce2","date":"2026-12-14","author":"Daniel Lowe","subject":"Keep Trackbound hail from steering before the race starts","pr":588},
