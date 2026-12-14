@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1610,
+  "count": 1611,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8a136dc2","date":"2026-12-14","author":"bassdrum4","subject":"Keep the other seat's Scrabble rack off this device, and fix six more reports"},
   {"sha":"b3f7a834","date":"2026-12-14","author":"Daniel Lowe","subject":"Keep the Together Scrabble rack on the viewer’s seat","pr":591},
   {"sha":"ace4bae0","date":"2026-12-14","author":"Daniel Lowe","subject":"Reduce cloud-save and analytics disk I/O","pr":590},
   {"sha":"fbf43f8c","date":"2026-12-14","author":"Daniel Lowe","subject":"Roof both Shelter corners and archive pre-roof pace times","pr":589},
