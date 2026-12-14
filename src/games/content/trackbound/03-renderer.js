@@ -66,7 +66,8 @@ const WEATHER_SKIES = {
   rain: { skyTop:[.14,.24,.35], skyHorizon:[.47,.58,.65], skyLow:[.27,.34,.40], fog:[.46,.57,.64], ground:[.35,.42,.50], sunColor:[.48,.58,.72] },
   fog: { skyTop:[.59,.66,.69], skyHorizon:[.82,.86,.86], skyLow:[.71,.77,.78], fog:[.80,.85,.85], ground:[.55,.63,.65], sunColor:[.62,.68,.68] },
   snow: { skyTop:[.40,.57,.72], skyHorizon:[.89,.94,.98], skyLow:[.70,.81,.90], fog:[.85,.91,.96], ground:[.71,.82,.90], sunColor:[.83,.91,1] },
-  storm: { skyTop:[.075,.12,.21], skyHorizon:[.31,.39,.51], skyLow:[.19,.25,.34], fog:[.31,.40,.52], ground:[.28,.33,.43], sunColor:[.37,.48,.65] }
+  storm: { skyTop:[.075,.12,.21], skyHorizon:[.31,.39,.51], skyLow:[.19,.25,.34], fog:[.31,.40,.52], ground:[.28,.33,.43], sunColor:[.37,.48,.65] },
+  hail: { skyTop:[.30,.36,.44], skyHorizon:[.62,.67,.72], skyLow:[.44,.49,.55], fog:[.60,.66,.72], ground:[.44,.49,.55], sunColor:[.55,.62,.70] }
 };
 function applySky(index, weather) {
   const at = ((Math.round(index) || 0) % SKIES.length + SKIES.length) % SKIES.length;

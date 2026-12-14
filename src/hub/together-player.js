@@ -28,10 +28,11 @@ export const TOGETHER_ADAPTERS = Object.freeze({
 });
 
 // Games where the turn's outcome is the last thing you see: after a confirmed save the game stays on
-// screen for a couple of seconds, so the fight, the word or the final board is not cut off by the player
-// closing. Pool and Tank 2 play their shot out before they save, so they close as soon as it is saved.
+// screen for a moment, so the fight, the word or the final board is not cut off by the player closing.
+// Two seconds was long enough to feel like a wait at the end of every turn. Pool and Tank 2 play their
+// shot out before they save, so they close as soon as it is saved.
 export const TURN_LINGER = Object.freeze({
-  'multiverse-chess': 2000, chess: 2000, checkers: 2000, scrabble: 2000, risk: 2000, ashcrown: 2000, 'dungeon-deal': 2000, 'shotgun-roulette': 2000
+  'multiverse-chess': 1200, chess: 1200, checkers: 1200, scrabble: 1200, risk: 1200, ashcrown: 1200, 'dungeon-deal': 1200, 'shotgun-roulette': 1200
 });
 
 // Serialized into the ORIGINAL document before its script runs. No tokens,
@@ -194,8 +195,8 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
     }, 600);
   }
   function stop() { live = false; clearInterval(pollTimer); }
-  // The turn is saved and no longer this seat's: the room stays open for the couple of seconds its result
-  // deserves, then closes. A game whose outcome already played out before the save closes at once.
+  // The turn is saved and no longer this seat's: the room stays open for the moment its result deserves,
+  // then closes. A game whose outcome already played out before the save closes at once.
   const linger = TURN_LINGER[match.game] || 0;
   function leave() {
     if (leaving) return;

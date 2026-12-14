@@ -341,14 +341,19 @@ test('Trackbound career ceiling follows the campaign the game ships', async () =
 });
 
 test('Trackbound career points post outside a finished race', async () => {
-  const { scoreValue } = await import('../src/hub/scores.js');
+  const { scoreValue, HIGH_SCORE_GAMES } = await import('../src/hub/scores.js');
+  // The ceiling follows the campaign, so the stale total is one above whatever
+  // the board allows today rather than a number copied from a past campaign.
+  const ceiling = HIGH_SCORE_GAMES.find(game => game.id === 'trackbound').max;
   // The park is freeplay: sweeping its sixteen rings pays the last five career
   // points without crossing a finish line, so the board cannot wait for one.
   assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 105, finished: false }), 105,
     'a swept park posts the career total');
   assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 104, finished: false }), 104,
     'an unfinished race still posts the career banked so far');
-  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: 126, finished: false }), 0,
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: ceiling, finished: false }), ceiling,
+    'a complete career posts at the ceiling');
+  assert.equal(scoreValue('trackbound', { slug: 'trackbound', points: ceiling + 1, finished: false }), 0,
     'a trick total above the ceiling is stale and is skipped');
 });
 
@@ -372,13 +377,57 @@ test('Trackbound campaign is chaptered, and each chapter has its own light', () 
   assert.equal(skies.size, T.CHAPTERS.length, 'a new chapter does not reuse the light of an old one');
 });
 
+test('Trackbound Squall chapter is the hail showcase', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const squall = T.CAMPAIGN.filter(entry => T.CHAPTERS[entry.chapter] && T.CHAPTERS[entry.chapter].name === 'Squall');
+  assert.ok(squall.length >= 1, 'the hail chapter is in the campaign');
+  for (const entry of squall) {
+    assert.equal(entry.weather, 'hail', entry.id + ' races in hail');
+    assert.equal(entry.chapter, T.CHAPTERS.length - 1, entry.id + ' closes the campaign');
+  }
+  const last = T.CAMPAIGN[T.CAMPAIGN.length - 1];
+  assert.equal(T.skyFor({ kind: 'campaign', index: T.CAMPAIGN.length - 1 }), last.chapter,
+    'the chapter still chooses its own light');
+});
+
+test('Trackbound hail never turns the car while waiting at the start', () => {
+  const T = load().sandbox.__test;
+  for (const [index, entry] of T.CAMPAIGN.entries()) {
+    if (entry.weather !== 'hail') continue;
+    T.loadRace('campaign', index);
+    const car = T.car();
+    const heading = car.f.slice();
+    for (let i = 0; i < 240; i++) T.stepRace(1 / 120, {});
+    assert.equal(T.race.state, 'ready', entry.id + ' waits for input');
+    assert.equal(T.race.t, 0, entry.id + ' does not start the timer');
+    assert.ok(Math.abs(T.signedAngle(heading, car.f, car.u)) < 0.001,
+      entry.id + ' still faces down the road after two seconds');
+    T.stepRace(1 / 120, { gas: true });
+    assert.equal(T.race.state, 'running', entry.id + ' starts on input');
+  }
+});
+
+test('Trackbound Shelter shields both corners without removing hail on open road', () => {
+  const T = load().sandbox.__test;
+  T.loadRace('campaign', T.CAMPAIGN.findIndex(entry => entry.id === 'shelter'));
+  const track = T.world();
+  const turns = track.line.filter(frame => frame.turn);
+  assert.equal(track.chain.filter(piece => piece.def.arcSweep).length, 2);
+  assert.ok(turns.length && turns.every(frame => frame.covered), 'every turn is roofed');
+  assert.ok(turns.every(frame => T.weatherDrive(track, frame.p, 0.05).nudge === 0));
+  const open = track.line.find(frame => !frame.covered);
+  assert.notEqual(T.weatherDrive(track, open.p, 0.05).nudge, 0, 'hail remains on open road');
+});
+
 test('Trackbound newer campaign courses finish and medal at bronze', () => {
   const page = load();
   const T = page.sandbox.__test;
   // Courses added with the chapters: banked turns, a roofed narrow bore, the
   // park's wave pieces, a second loop, a frozen lap and a long mixed one.
   for (const id of ['chicane', 'banked', 'causeway', 'tailings', 'skydrop', 'loophole',
-    'aqueduct', 'tower', 'whiteout', 'meridian']) {
+    'aqueduct', 'tower', 'whiteout', 'meridian',
+    'graupel', 'shelter', 'hailstone', 'churn', 'squallline']) {
     const index = T.CAMPAIGN.findIndex(entry => entry.id === id);
     assert.ok(index >= 0, id + ' is still in the campaign');
     const lap = autopilot(page, index, { lookahead: 20, brakeSpeed: 42, brakeAngle: 0.32, liftAngle: 0.22 });
@@ -619,6 +668,21 @@ test('Trackbound files a daily run under its day, not under one shared id', () =
   assert.equal(bests && JSON.parse(bests).daily, undefined, 'nothing is filed under the shared daily id');
   assert.equal(T.dailyStreak().current, 1, 'today counts as a one-day streak');
   assert.equal(page.sandbox.__boredSnapshot().dailyMs, record.ms, 'the snapshot reports the daily time');
+});
+
+test('Trackbound daily rank total counts the other times plus your own', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  T.useTrack(T.buildTrack(['start', 'straight', 'finish'], { id: 'daily', name: 'Daily' }));
+  T.race.state = 'finished';
+  vm.runInContext("paintCrowd({ population: 7, betterThan: 86, yourRank: 2 }, 18000)", page.sandbox);
+  const crowd = page.element('resCrowd');
+  assert.equal(crowd.hidden, false);
+  assert.equal(crowd.textContent, 'TODAY · faster than 86% of 7 · #2 of 8');
+  vm.runInContext("paintCrowd({ population: 0, yourRank: 1 }, 18000)", page.sandbox);
+  assert.equal(crowd.textContent, 'TODAY · 0 other times today · #1 of 1');
+  vm.runInContext("paintCrowd({ population: 1, yourRank: null }, 18000)", page.sandbox);
+  assert.equal(crowd.textContent, 'TODAY · 1 other time today');
 });
 
 test('Trackbound packs a ghost to half the rate without moving the line', () => {
@@ -1144,7 +1208,7 @@ test('Weather is fixed on campaign courses and round-trips through community cod
   assert.equal(elements.length, 5);
   assert.equal(new Set(elements.map(entry => entry.weather)).size, 5);
   const blocks = ['sprint','curveR','straight','checkpoint','curveL','sprint'];
-  for (const weather of ['overcast','rain','fog','snow','storm']) {
+  for (const weather of ['overcast','rain','fog','snow','storm','hail']) {
     const code = T.encodeTrackCode(blocks, weather);
     assert.match(code, /^TB3-/);
     const decoded = T.decodeTrackCode(code);
@@ -1242,6 +1306,28 @@ test('Trackbound weather changes the drive, not just the view', () => {
   const gustSide = side(gust.frame, gust.car.p);
   assert.ok(Math.abs(gustSide - calmSide) > 0.6, 'the gust moved the car across the road (' +
     Math.abs(gustSide - calmSide).toFixed(2) + ')')
+  // Hail: stones on the view, and a strike that turns the car instead of
+  // pushing it. The tunnel is shelter, so the strike is tested on open road.
+  const hail = T.buildTrack(['start', 'sprint', 'straight', 'bowlR', 'straight', 'tunnel', 'straight', 'finish'], meta('hail', 'hail'));
+  const hailOpen = hail.line.find(frame => !frame.covered && frame.turn);
+  const hailShelter = hail.line.find(frame => frame.covered);
+  assert.ok(T.weatherDrive(hail, hailOpen.p, 0.05).splat > 0.9, 'hail stones sit on the view');
+  assert.notEqual(T.weatherDrive(hail, hailOpen.p, 0.05).nudge, 0, 'a strike pulls the wheel');
+  assert.equal(T.weatherDrive(hail, hailOpen.p, 1.2).nudge, 0, 'between strikes the car runs straight');
+  assert.equal(T.weatherDrive(hail, hailShelter.p, 0.05).nudge, 0, 'the tunnel is shelter');
+  const hailYaw = clock => {
+    T.useTrack(hail);
+    const drive = T.car();
+    drive.p = onRoad(hail, hailOpen.p);
+    drive.f = hailOpen.z.slice();
+    drive.u = hailOpen.y.slice();
+    T.race.state = 'running';
+    for (let i = 0; i < 12; i++) { T.race.t = clock; T.stepRace(1 / 120, { gas: true }); }
+    return Math.abs(T.signedAngle(hailOpen.z, drive.f, drive.u));
+  };
+  const struck = hailYaw(0.05), straight = hailYaw(1.2);
+  assert.ok(struck > 0.05, 'the strike turns the car (' + struck.toFixed(3) + ' rad)');
+  assert.ok(struck > straight * 4, 'and it is a jolt, not a slow drift');
 });
 
 test('Trackbound Elements courses are distinct, fair and winnable', () => {

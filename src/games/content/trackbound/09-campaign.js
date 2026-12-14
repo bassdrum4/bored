@@ -18,7 +18,8 @@ const CHAPTERS = [
   { name: 'Air', note: 'kickers · drops · a full loop' },
   { name: 'Heights', note: 'wall rides · tunnels · climbs' },
   { name: 'Distance', note: 'long laps · thin ice' },
-  { name: 'Elements', note: 'overcast · rain · fog · snow · storm' }
+  { name: 'Elements', note: 'overcast · rain · fog · snow · storm' },
+  { name: 'Squall', note: 'hail · pellets on the screen · a sharp tug' }
 ];
 
 const CAMPAIGN = [
@@ -164,7 +165,27 @@ const CAMPAIGN = [
   {"id":"cloudburst","name":"Cloudburst","weather":"rain","author":16975,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","bowlL","sprint","boost","straight","checkpoint","curveL","straight","curveR","straight","checkpoint","sprint","bowlR","straight","finish"],"chapter":5},
   {"id":"lowvisibility","name":"Low Visibility","weather":"fog","author":18365,"blocks":["start","sprint","straight","curveR","checkpoint","sprint","up","straight","down","hairpinL","straight","checkpoint","tunnel+narrow","straight","curveL","straight","checkpoint","hairpinR","sprint","straight","finish"],"chapter":5},
   {"id":"snowdrift","name":"Snowdrift","weather":"snow","author":18478,"blocks":["start","sprint","curveL","straight","checkpoint","straight","curveR","sprint","straight","curveL","straight","checkpoint","down","straight","curveR","straight","up","checkpoint","straight","sprint","finish"],"chapter":5},
-  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":15843,"blocks":["start","sprint","straight","bowlL","straight","checkpoint","straight","bowlR","sprint","checkpoint","tunnel","straight","checkpoint","curveL","straight","curveR","boost","straight","finish"],"chapter":5}
+  {"id":"thunderhead","name":"Thunderhead","weather":"storm","author":15843,"blocks":["start","sprint","straight","bowlL","straight","checkpoint","straight","bowlR","sprint","checkpoint","tunnel","straight","checkpoint","curveL","straight","curveR","boost","straight","finish"],"chapter":5},
+
+  // 7 · Squall. Hail is the chapter: the view fills with ice and a stone on the
+  // windscreen jerks the wheel for a moment, so the five courses are five
+  // different answers to it, not one road five times.
+  //   Graupel   — flat out. Boosts and a kicker, nothing to brake for: the only
+  //               corner on it is the one a strike makes for you.
+  //   Shelter   — under cover. Every corner has a roof over it and a narrow lane
+  //               under the roof, so a strike there costs nothing and a wall does.
+  //   Hailstone — the air. Crests, a whoops and a kicker between hairpins, so the
+  //               car is light more than once and a strike lands while it is.
+  //   Churn     — the loop. Two bowls feed a loop, and the second bowl is taken
+  //               at boost speed, so the strike that hurts most is the one that
+  //               fires while the car is upside down.
+  //   Squall Line — the long one. Frozen road, two wall rides, a tunnel and the
+  //               only roofed climb in the campaign.
+  {"id":"graupel","name":"Graupel","weather":"hail","author":11731,"blocks":["start","sprint","straight","boost","sprint","checkpoint","straight","kicker","sprint","straight","checkpoint","boost","straight","sprint","curveR","checkpoint","straight","sprint","finish"],"chapter":6},
+  {"id":"shelter","name":"Shelter","weather":"hail","author":12999,"blocks":["start","sprint","tunnel","straight","narrow","checkpoint","up","tunnel","straight","curveL+narrow+tunnel","checkpoint","down","tunnel","sprint","curveR+narrow+tunnel","finish"],"chapter":6},
+  {"id":"hailstone","name":"Hailstone","weather":"hail","author":14066,"blocks":["start","sprint","hairpinR","whoops","straight","checkpoint","crest","hairpinL","sprint","checkpoint","kicker","hairpinR","sprint","straight","finish"],"chapter":6},
+  {"id":"churn","name":"Churn","weather":"hail","author":14748,"blocks":["start","sprint","bowlR","straight","checkpoint","straight","loop","bowlL","sprint","checkpoint","boost","bowlR","straight","sprint","finish"],"chapter":6},
+  {"id":"squallline","name":"Squall Line","weather":"hail","author":19764,"blocks":["start","sprint","straight","curveR","ice","checkpoint","wallL","straight","tunnel","checkpoint","ice","curveL","sprint","boost","straight","checkpoint","up","wallR","straight","down","loop","checkpoint","sprint","straight","finish"],"chapter":6}
 ];
 
 const MEDALS = [

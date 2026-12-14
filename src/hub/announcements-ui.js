@@ -423,7 +423,11 @@ export function createAnnouncementsUI({ track = () => {} } = {}) {
     const boot = $('hub-loading');
     if (boot) new MutationObserver(() => render()).observe(boot, { attributes: true, attributeFilter: ['hidden'] });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { entries = entries.filter(visibleNow); render(); } });
-    void refresh({ force: true });
+    // The banner is not the first screen: read it once the hub has painted, so it
+    // does not queue behind the modules that draw the game list.
+    const first = () => void refresh({ force: true });
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(first, { timeout: 600 });
+    else setTimeout(first, 60);
   }
   return { initAnnouncements };
 }

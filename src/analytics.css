@@ -129,3 +129,17 @@
 .feedback-assignment-editor legend{font-size:.85em;font-weight:600;padding:0 4px 0 0;white-space:normal}
 .feedback-assignment-editor label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .feedback-assignment-editor input{margin:0}
+
+/* Owner-only editor for the Firebase presence tree. */
+#firebase-view{max-width:1050px;padding-top:24px}
+#firebase-view>h2{font-family:var(--display);font-size:28px;font-weight:400}
+.firebase-editor{display:grid;gap:12px;margin:18px 0 30px;padding:20px;border:1px solid var(--rule);background:#fffdf7}
+.firebase-editor label{display:grid;gap:6px;font:12px/1.4 var(--mono)}
+.firebase-editor select,.firebase-editor textarea{width:100%;min-width:0;border:1px solid var(--rule);background:var(--paper);color:var(--ink);padding:9px}
+.firebase-editor select{font:13px var(--mono)}
+.firebase-editor textarea{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.firebase-editor textarea:focus,.firebase-editor select:focus{outline:2px solid var(--red);outline-offset:1px}
+.firebase-actions{display:flex;flex-wrap:wrap;gap:8px}
+#firebase-status{min-height:20px;margin:0;font:12px/1.5 var(--mono);color:var(--dim)}
+#firebase-delete{border-color:var(--red);color:var(--red)}
+@media(max-width:650px){.firebase-editor{padding:12px}}

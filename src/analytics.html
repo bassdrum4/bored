@@ -4,6 +4,25 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Analytics · Bored</title>
 <link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./analytics.css">
+<style>
+/* Feedback inbox: the counts are the filters, and each row is a place to act. */
+.feedback-counts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}
+.feedback-counts button{display:flex;align-items:baseline;gap:7px;padding:7px 11px;border:1px solid #aaa;border-radius:3px;background:transparent;font:inherit;cursor:pointer}
+.feedback-counts button strong{font-size:1.05rem;font-variant-numeric:tabular-nums}
+.feedback-counts button span{font-size:.78rem}
+.feedback-counts [aria-pressed=true]{background:#222;border-color:#222;color:#fff}
+.feedback-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
+.feedback-controls label{display:grid;gap:6px;font-size:.8rem}
+.feedback-controls input,.feedback-controls select{min-height:36px;max-width:260px;padding:6px;font:inherit;background:transparent;border:1px solid #aaa}
+.feedback-age{font-size:.72rem;color:#555;margin-top:3px;white-space:nowrap}
+.feedback-age.is-old{color:#b3261e;font-weight:600}
+.feedback-pill{display:inline-block;margin-top:6px;padding:2px 6px;border:1px solid currentColor;border-radius:2px;font-size:.7rem;letter-spacing:.04em}
+.feedback-reply-actions{display:flex;flex-wrap:wrap;gap:5px}
+.feedback-reply-actions button{padding:5px 8px;font-size:.75rem}
+.feedback-saved{font-size:.72rem;color:#456653;min-height:1em}
+#admin-feedback-list tbody tr[hidden]{display:none!important}
+@media(max-width:760px){.feedback-controls{display:grid}.feedback-controls input,.feedback-controls select{max-width:none;width:100%}}
+</style>
 </head>
 <body><main class="analytics-page">
 <header class="analytics-header"><div><a href="./index.html">← Bored</a><h1>Gameplay analytics</h1></div><button id="refresh" type="button" hidden>Refresh</button></header>
@@ -18,7 +37,7 @@
 </form>
 <p class="analytics-note">Admin accounts don't count anywhere here. Active time needs the game visible and focused, menu closed, input in the last minute. Visible time includes idling. Samples miss the last 30 seconds of unfinished sessions. Remote games only report presence.</p>
 <div id="totals" class="analytics-totals"></div>
-<nav class="analytics-tabs" aria-label="Analytics views"><button type="button" data-view="overview" aria-pressed="true">Overview</button><button type="button" data-view="engagement" aria-pressed="false">Enjoyment & retention</button><button type="button" data-view="history" aria-pressed="false">Funnels & history</button><button type="button" data-view="users" aria-pressed="false">Users</button><button type="button" data-view="sessions" aria-pressed="false">Sessions & errors</button><button type="button" data-view="invites" aria-pressed="false">Invites</button><button type="button" data-view="feedback" aria-pressed="false">Feedback</button><button type="button" data-view="creators" aria-pressed="false">Game owners</button><button type="button" data-view="announcements" aria-pressed="false">Announcements</button></nav>
+<nav class="analytics-tabs" aria-label="Analytics views"><button type="button" data-view="overview" aria-pressed="true">Overview</button><button type="button" data-view="engagement" aria-pressed="false">Enjoyment & retention</button><button type="button" data-view="history" aria-pressed="false">Funnels & history</button><button type="button" data-view="users" aria-pressed="false">Users</button><button type="button" data-view="sessions" aria-pressed="false">Sessions & errors</button><button type="button" data-view="invites" aria-pressed="false">Invites</button><button type="button" data-view="feedback" aria-pressed="false">Feedback</button><button type="button" data-view="creators" aria-pressed="false">Game owners</button><button type="button" data-view="announcements" aria-pressed="false">Announcements</button><button type="button" data-view="firebase" aria-pressed="false">Firebase</button></nav>
 <section id="overview-view"><div class="analytics-charts"><section><h2>Active time by game · all modes</h2><div id="game-chart"></div></section><section><h2>Daily active time</h2><div id="day-chart"></div></section><section><h2>Discovery source</h2><div id="source-chart"></div></section><section><h2>Device & embed</h2><div id="device-chart"></div></section><section><h2>Daily challenge vs free play</h2><div id="mode-chart"></div></section><section><h2>Time of day · Detroit</h2><div id="hour-chart"></div></section></div><h2>Game popularity · standalone vs Bored Together</h2>
   <p class="analytics-note">Ranked by standalone launches, not repeated multiplayer reopens. “Together opens” are iframe/game opens, not new matches. Match and turn counts are from authoritative server records, excluding admin-involved matches. This table covers all players in the date range even if a player filter is selected.</p>
   <div id="popularity-chart" aria-label="Top games by standalone launches"></div>
@@ -75,9 +94,15 @@
 <section id="feedback-view" hidden>
   <h2>Feedback</h2>
   <p class="analytics-note">All submitted notes, independent of the analytics date, game and player filters. Replies are visible only to the signed-in author and admins. Use the checkboxes directly under any note to manually assign it to one or more developers. Leave them unchecked if you do not want to assign it. Every note stays in this inbox.</p>
-  <label>Status <select id="admin-feedback-filter"><option value="">All statuses</option></select></label>
-  <label>Manual assignment <select id="admin-feedback-assignee"><option value="">All feedback</option><option value="unassigned">No manual assignment</option></select></label>
-  <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
+  <div id="admin-feedback-summary" class="feedback-counts" role="group" aria-label="Feedback counts and filters"></div>
+  <p id="admin-feedback-headline" class="analytics-note"></p>
+  <div class="feedback-controls">
+    <label>Search <input type="search" id="admin-feedback-search" placeholder="Player, game or words" autocomplete="off"></label>
+    <label>Game <select id="admin-feedback-game"><option value="">All games</option></select></label>
+    <label>Status <select id="admin-feedback-filter"><option value="all">All notes</option></select></label>
+    <label>Manual assignment <select id="admin-feedback-assignee"><option value="">All feedback</option><option value="unassigned">No manual assignment</option></select></label>
+    <button id="admin-feedback-refresh" type="button">Refresh feedback</button>
+  </div>
   <p id="admin-feedback-status" role="status" aria-live="polite"></p>
   <div id="admin-feedback-list"></div>
 </section>
@@ -138,6 +163,17 @@
   </form>
   <div class="announcement-history-head"><h3>Sent announcements</h3><button id="announcement-refresh" type="button" class="action">Refresh</button></div>
   <div id="announcement-admin-list"></div>
+</section>
+<section id="firebase-view" hidden>
+  <h2>Online presence · Firebase</h2>
+  <p class="analytics-note">Reads and writes Bored's Realtime Database directly, through the owner-only function. Only the presence tree is reachable, and stored values must stay true, false or a short string. A deleted node leaves the online count at once, so dead guest sessions can be cleared without waiting for a reload.</p>
+  <div class="firebase-editor">
+    <label>Path<select id="firebase-path"></select></label>
+    <div class="firebase-actions"><button id="firebase-load" type="button">Reload</button><button id="firebase-save" type="button">Save JSON</button><button id="firebase-delete" type="button" disabled>Delete node</button></div>
+    <p id="firebase-summary" class="announcement-hint"></p>
+    <label>Data (JSON)<textarea id="firebase-json" rows="16" spellcheck="false" disabled></textarea></label>
+    <p id="firebase-status" role="status" aria-live="polite"></p>
+  </div>
 </section>
 <details class="analytics-definitions"><summary>Coverage and measurement</summary><p>Collection begins with this release. Old scores cannot reconstruct past play time. Launches include retries; a session ends on restart, switching games, closing, leaving the page or changing account. “No end received” can mean still playing, a crash, network loss or a closed browser, not proven abandonment. Sessions crossing the selected range are partial. Refresh is manual. Charts and date filters use Detroit time. Guest browser IDs are persistent only from the new tracking release onward, and can be erased by opting out. They cannot identify people across devices or private browsing.</p><p>Client-reported telemetry is useful for product decisions, not anti-cheat or proof of attendance. Opt-outs, blocked requests and outages reduce coverage. Retries are held in memory for this page only. Reports read at most 20,000 events per request and explicitly report a limit; narrow the date range when reached.</p></details>
 </div></main><script type="module" src="./hub/analytics-view.js"></script></body></html>

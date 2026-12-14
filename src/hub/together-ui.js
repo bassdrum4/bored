@@ -1,6 +1,6 @@
 import { hasIdentity, getSession, ensureProfile, isTransientError } from './backend.js';
 import { togetherRPC, inviteRPC, liveRPC, CONSENT_VERSION } from './together-api.js';
-import { TOGETHER_GAMES, ORDER } from '../games/catalog.js';
+import { TOGETHER_GAMES, ORDER, loadGameDocument } from '../games/catalog.js';
 import { PREVIEWS } from '../games/discovery.js';
 import { TOGETHER_ADAPTERS } from './together-player.js';
 import { TOGETHER_LIVE, LIVE_DEFAULTS } from './together-live.js';
@@ -92,6 +92,14 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   const name = game => TOGETHER_GAMES[game]?.name || ORDER.find(([id]) => id === game)?.[1] || game;
   // A retired game stays readable in the database but is no longer a row here.
   const offered = m => Boolean(TOGETHER_ADAPTERS[m.game]);
+  // The list already knows which game a row opens. Starting its document here
+  // downloads it while the match is read, so opening a game waits for the slower
+  // of the two reads instead of for both in turn.
+  const warmGame = slug => {
+    if (!slug) return;
+    try { void Promise.resolve(loadGameDocument(slug)).catch(() => { /* the open reports the failure */ }); }
+    catch { /* a game with no document of its own */ }
+  };
   const mySeat = g => (g?.seats || []).find(s => s.seat === g.me);
   // What a live row shows. Seconds-since-seen change on every read, so they stay out of what counts as a change.
   const liveSignature = list => JSON.stringify(list.map(g => [g.id, g.status, g.round, g.me, g.winner, g.config,
@@ -333,7 +341,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   }
   async function refresh(force = false) {
     resetIdentity();
-    if (!owner || document.hidden || busy && !force) return;
+    // A game on screen covers this page: leaving it refreshes. Polling through a
+    // match only spends requests and rebuilds a list nobody can see.
+    if (!owner || document.hidden || document.body.classList.contains('playing') || busy && !force) return;
     if (flight) return flight;
     // An unopened Together tab still gets badge updates, but doesn't poll
     // every 15 seconds for someone playing other games.
@@ -341,12 +351,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const stamp = generation;
     const task = (async () => {
       try {
+        // Live rooms are a separate endpoint, so it is asked for at the same time as the dashboard: one refresh
+        // costs one round trip, not two. If it is not there yet (its SQL has not been applied), the rest of Bored
+        // Together carries on without it.
+        const liveRead = liveRPC('list', {}, { force }).catch(() => null);
         const next = await togetherRPC('dashboard', {}, { force });
         if (stamp !== generation) return;
-        // Live rooms are a separate endpoint. If it is not there yet (its SQL has not been applied), the rest of
-        // Bored Together carries on without it.
-        let lives = null;
-        if (next?.enrolled) { try { lives = await liveRPC('list', {}, { force }); } catch { lives = null; } }
+        const lives = next?.enrolled ? await liveRead : null;
         if (stamp !== generation) return;
         const nextKey = Array.isArray(lives) ? liveSignature(lives) : liveKey;
         const changed = JSON.stringify(data) !== JSON.stringify(next) || nextKey !== liveKey;
@@ -369,8 +380,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     catch (error) { if (stamp === generation) status.textContent = error.message; }
     finally { if (stamp === generation) { busy = false; root.removeAttribute('aria-busy'); } }
   }
-  async function launch(id, preset = null) {
+  async function launch(id, preset = null, slug = null) {
     const stamp = generation, player = owner;
+    warmGame(preset?.game || slug);
     const match = preset || await togetherRPC('match', { match_id: id });
     if (stamp !== generation || !visible) return;
     if (!['active', 'completed'].includes(match.status)) { await refresh(true); return; }
@@ -683,6 +695,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         const key = person.id + ':' + selectedGame;
         if (members) {
           actions.append(button('Play', async () => {
+            warmGame(selectedGame);
             const match = await togetherRPC('challenge', { user_id: person.id, game: selectedGame });
             flow = null; people = null; outsiders = null; await launch(match.id);
           }, true), playerOptions(person));
@@ -769,10 +782,10 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     if (duel) copy.append(node('p', runLine(m, turn), 'bt-caption'));
     else if (unsent) copy.append(node('p', 'Unplayed games disappear after 7 days.', 'bt-caption'));
     const actions = node('div', undefined, 'bt-actions');
-    if (m.status === 'active' && turn) actions.append(button(unsent ? 'Play first turn' : duel ? 'Play run' : 'Play turn', () => launch(m.id), true));
+    if (m.status === 'active' && turn) actions.append(button(unsent ? 'Play first turn' : duel ? 'Play run' : 'Play turn', () => launch(m.id, null, m.game), true));
     // Watching the board you are waiting on is harmless in a turn game; a duel
     // has nothing to look at once your run is in.
-    else if (m.status === 'active' && !duel) actions.append(button('Open', () => launch(m.id)));
+    else if (m.status === 'active' && !duel) actions.append(button('Open', () => launch(m.id, null, m.game)));
     else if (m.status === 'completed') {
       // The result card may have been dismissed; the finished row keeps the replay.
       actions.append(button('Recap', () => void openRecap({ id: m.id,
@@ -782,7 +795,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         // A rematch is played first too, so it usually opens straight away. If the
         // other player already started it, there is nothing to send.
         const next = await togetherRPC('rematch', { match_id: m.id, game: m.game });
-        if (next.turn_user === owner) await launch(next.id);
+        if (next.turn_user === owner) await launch(next.id, null, m.game);
         else status.textContent = 'They already started the rematch.';
       }));
     }

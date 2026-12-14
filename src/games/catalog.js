@@ -15,7 +15,7 @@ import { isNewGame, launchTime } from '../hub/popularity.js';
 // four native arcade.js games came after the initial documents but before DEEP.
 // Keep their original NEW-badge chronology (Aim Lab, Connect Four, Memory,
 // 2048) between DEEP and SUMO; NEW_GAMES identifies the implementation type.
-export const ORDER = [["wordlinker", "WordLinker"], ["boxhead-bash", "Boxhead Bash"], ["zoo-keeper", "Zoo Keeper"], ["dino-runner", "Dino"], ["bo-kingdom", "Bo's Kingdom"], ["bored-slots", "Bored Slots"], ["lumen-swarm", "Lumen Swarm"], ["time-test", "Time Test"], ["checkers", "Checkers"], ["dungeon-deal", "Dungeon Deal"], ["vertex", "Vertex"], ["pinboard-agency", "The Pinboard Agency"], ["territory", "Territory"], ["candy-kart", "Kart Clash"], ["multiverse-chess", "Multiverse Chess"], ["skatepark3d", "Skatepark 3D"], ["gameboy", "Game Boy & Advance"], ["pulse-runner", "Pulse Runner"], ["water-sort", "Water Sort"], ["paper-io", "Ink Claim"], ["puzzle-box", "Puzzle Drawer"], ["mancala", "Mancala"], ["reversi", "Reversi"], ["iron-tide", "Iron Tide"], ["magma-storm", "Magma Storm"], ["thornfjord", "Thornfjord"], ["duck-life", "Duck Life"], ["relic-song", "Relic Song"], ["battleship", "Battleship"], ["squaretato", "Potato"], ["ballistic-chickens", "Ballistic Chickens"], ["getaway-shootout", "Getaway Shootout"], ["shotgun-roulette", "Shotgun Roulette"], ["crossword", "Crossword"], ["sudoku", "Sudoku"], ["photo-puzzle", "Photo Puzzle"], ["poke-gacha", "Poké TD"], ["poke-idle", "Poké Idle"], ["air-hockey", "Air Hockey"], ["pokedoku", "Pokédoku"], ["krillion","Krillion"],["quickdraw","Quickdraw"],["clicker", "Clicker"], ["downhill-mayhem","Downhill Mayhem"],["corner","Corner"],["ticket-to-ride","Ticket to Ride"],["wallbound","Sticky Ninja"],["risk","Risk"],["scrabble","Scrabble"],["basket-random","Basket Random"],["brick-run","Brick Run"],["trackbound","Trackmania"],["ashcrown","Civ Lite"],["typing-test","Typing Test"],["circuit","Circuit"],["transit-chaos","Transit Chaos"],["fluid","Fluid"],["prism-duel","Prism Duel"],["rooftop-snipers","Rooftop Snipers: Boring Edition"],["block-blast","Block Blast"],["chess","Chess"],["mahjong","Mahjong"],["minigolf","Minigolf"],["lights-out","Lights Out"],["deep","DEEP"],["aim-lab","Aim Lab"],["connect-four","Connect Four"],["memory","Memory"],["2048","2048"],["sumo","SUMO"],["sand","Sand"],["poker","Card Table"],["wordle","Wordle"],["lava","Lava"],["volletball","VolletBall"],["solitaire","Solitaire"],["commanders","Commanders"],["eco","Eco"],["void-runner","Void Runner"],["qbert","Q*bert"],["simon","Simon"],["frogger","Frogger"],["pac-man","Pac-man"],["snake","Snake"],["tank","Tank"],["space-invaders","Space Invaders"],["pong","Pong"],["asteroids","Asteroids"],["breakout","Breakout"],["tetris","Tetris"],["minesweeper","Minesweeper"],["tank2","Tank 2"],["gun-mayhem","Gun Mayhem"],["shadow-net","shadow.net"],["f-14","F-14"],["klang","Klang"],["8ball","8 Ball"]];
+export const ORDER = [["story-shelf", "Story Shelf"], ["wordlinker", "WordLinker"], ["boxhead-bash", "Boxhead Bash"], ["zoo-keeper", "Zoo Keeper"], ["dino-runner", "Dino"], ["bo-kingdom", "Bo's Kingdom"], ["bored-slots", "Bored Slots"], ["lumen-swarm", "Lumen Swarm"], ["time-test", "Time Test"], ["checkers", "Checkers"], ["dungeon-deal", "Dungeon Deal"], ["vertex", "Vertex"], ["pinboard-agency", "The Pinboard Agency"], ["territory", "Territory"], ["candy-kart", "Kart Clash"], ["multiverse-chess", "Multiverse Chess"], ["skatepark3d", "Skatepark 3D"], ["gameboy", "Game Boy & Advance"], ["pulse-runner", "Pulse Runner"], ["water-sort", "Water Sort"], ["paper-io", "Ink Claim"], ["puzzle-box", "Puzzle Drawer"], ["mancala", "Mancala"], ["reversi", "Reversi"], ["iron-tide", "Iron Tide"], ["magma-storm", "Magma Storm"], ["thornfjord", "Thornfjord"], ["duck-life", "Duck Life"], ["relic-song", "Relic Song"], ["battleship", "Battleship"], ["squaretato", "Potato"], ["ballistic-chickens", "Ballistic Chickens"], ["getaway-shootout", "Getaway Shootout"], ["shotgun-roulette", "Shotgun Roulette"], ["crossword", "Crossword"], ["sudoku", "Sudoku"], ["photo-puzzle", "Photo Puzzle"], ["poke-gacha", "Poké TD"], ["poke-idle", "Poké Idle"], ["air-hockey", "Air Hockey"], ["pokedoku", "Pokédoku"], ["krillion","Krillion"],["quickdraw","Quickdraw"],["clicker", "Clicker"], ["downhill-mayhem","Downhill Mayhem"],["corner","Corner"],["ticket-to-ride","Ticket to Ride"],["wallbound","Sticky Ninja"],["risk","Risk"],["scrabble","Scrabble"],["basket-random","Basket Random"],["brick-run","Brick Run"],["trackbound","Trackmania"],["ashcrown","Civ Lite"],["typing-test","Typing Test"],["circuit","Circuit"],["transit-chaos","Transit Chaos"],["fluid","Fluid"],["prism-duel","Prism Duel"],["rooftop-snipers","Rooftop Snipers: Boring Edition"],["block-blast","Block Blast"],["chess","Chess"],["mahjong","Mahjong"],["minigolf","Minigolf"],["lights-out","Lights Out"],["deep","DEEP"],["aim-lab","Aim Lab"],["connect-four","Connect Four"],["memory","Memory"],["2048","2048"],["sumo","SUMO"],["sand","Sand"],["poker","Card Table"],["wordle","Wordle"],["lava","Lava"],["volletball","VolletBall"],["solitaire","Solitaire"],["commanders","Commanders"],["eco","Eco"],["void-runner","Void Runner"],["qbert","Q*bert"],["simon","Simon"],["frogger","Frogger"],["pac-man","Pac-man"],["snake","Snake"],["tank","Tank"],["space-invaders","Space Invaders"],["pong","Pong"],["asteroids","Asteroids"],["breakout","Breakout"],["tetris","Tetris"],["minesweeper","Minesweeper"],["tank2","Tank 2"],["gun-mayhem","Gun Mayhem"],["shadow-net","shadow.net"],["f-14","F-14"],["klang","Klang"],["8ball","8 Ball"]];
 // Hidden development games are intentionally excluded from every public catalog surface.
 // Access is checked through the existing Supabase admin role before launch.
 export const ADMIN_PREVIEWS = Object.freeze({ 'cast-net': 'Cast Net' });
@@ -31,7 +31,7 @@ export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": 
 // Rooftop Snipers is the compiled original Unity export: it exposes no score API.
 // Krillion's dive total proved too easy to game from the client, so it keeps no
 // board here even though the game still shows the score it just earned.
-export const UNSCORED_GAMES = ["bo-kingdom", "pinboard-agency", "checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
+export const UNSCORED_GAMES = ["story-shelf", "bo-kingdom", "pinboard-agency", "checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
 export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
 // Collection pages participate in release rotation without becoming playable payloads.
 export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
@@ -40,6 +40,7 @@ export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
 // Temporary editorial pin, expiring at midnight Detroit time November 25.
 export const FEATURED_UNTIL = Object.freeze({ crossword: '2026-11-25T05:00:00Z' });
 export const LAUNCHED = {
+  "story-shelf": "2026-12-14T15:15:48.946Z",
   "wordlinker": "2026-12-11T21:54:17.714Z",
   "boxhead-bash": "2026-12-11T21:54:17.531Z",
   "zoo-keeper": "2026-12-11T16:29:30.501Z",
@@ -115,6 +116,7 @@ export function freshGames(now = Date.now()) {
 export const FRESH_GAMES = freshGames();
 
 export const META = {
+  "story-shelf": ["Online", "Post stories and books, read other people's work, and leave notes."],
   "wordlinker": ["Puzzle", "Link words against a bot before the timer runs out."],
   "boxhead-bash": ["Arcade", "Launch square-faced birds at towers of blocks and pigs across 30 levels."],
   "zoo-keeper": ["Arcade", "Hold the zoo wall together, jump the escapees and rescue Zelda from the monkey."],
@@ -217,11 +219,12 @@ if (!PAYLOAD_SLUGS.length) throw new Error('No game documents found in src/games
 const payloads = new Map();
 
 /**
- * The deploy workflow writes the commit it published into `version.json`, so a
- * game document is fetched from a URL that changes with every push to main.
- * Pages caches files for ten minutes; without the stamp a returning visitor can
- * open yesterday's game. Locally the file is just "dev", and a missing one
- * simply means no stamp.
+ * The deploy workflow writes `version.json`: the commit, one stamp for the hub's
+ * modules and a short hash per game document. A game is fetched from a URL that
+ * changes only when its own document changes, so a returning visitor keeps every
+ * game they already downloaded and refetches only the ones that moved. Pages
+ * caches files for ten minutes; without the stamp a visitor can open yesterday's
+ * game. Locally the file is missing, which simply means no stamp.
  */
 let versionTag = null;
 // Bound stalled network requests, including body downloads, so a retry can
@@ -232,15 +235,26 @@ async function fetchGameResource(url, options, timeout, read) {
   try { return await read(await fetch(url, { ...options, signal: controller.signal })); }
   finally { clearTimeout(timer); }
 }
+const NO_VERSION = Object.freeze({ commit: '', stamp: '', docs: {} });
 function deployVersion() {
   if (!versionTag) {
     versionTag = fetchGameResource(new URL('version.json', document.baseURI), { cache: 'no-store' }, 5000,
       response => response.ok ? response.json() : null)
-      .then(version => version && typeof version.commit === 'string' ? version.commit : '')
-      .catch(() => '');
+      .then(version => (version && typeof version === 'object' ? {
+        commit: typeof version.commit === 'string' ? version.commit : '',
+        stamp: typeof version.stamp === 'string' ? version.stamp : '',
+        docs: version.docs && typeof version.docs === 'object' ? version.docs : {}
+      } : NO_VERSION))
+      // A deploy stamp from before the per-document hashes carried only a commit.
+      .catch(() => NO_VERSION);
   }
   return versionTag;
 }
+
+// The stamp is only a cache-buster, but every game document used to wait for its
+// own read of version.json before the download could start. Reading it once while
+// the page boots takes that wait off the first game a player opens.
+if (typeof document !== 'undefined') void deployVersion();
 
 /**
  * Fetch a game document once and remember it for the rest of the visit. The
@@ -248,6 +262,9 @@ function deployVersion() {
  * document exactly once, and a failed download is forgotten so a retry works.
  */
 export function loadGameDocument(slug) {
+  // Callers may start this while something else is still being read; the cached
+  // promise makes the second call free.
+
   if (!PAYLOAD_SLUGS.includes(slug) && !Object.hasOwn(ADMIN_PREVIEWS, slug)) {
     return Promise.reject(new Error(slug + ' has no game document.'));
   }
@@ -258,7 +275,8 @@ export function loadGameDocument(slug) {
     payloads.set(payload, deployVersion()
       .then(version => {
         const url = new URL(PAYLOAD_DIR + payload + '.html', document.baseURI);
-        if (version) url.searchParams.set('v', version);
+        const doc = version.docs[payload] || version.stamp || version.commit;
+        if (doc) url.searchParams.set('v', doc);
         return fetchGameResource(url, {}, 120000, async response => {
           if (!response.ok) throw new Error(slug + ' returned HTTP ' + response.status);
           return response.text();

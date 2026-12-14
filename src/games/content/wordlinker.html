@@ -24,6 +24,7 @@ button{box-shadow:3px 3px 0 var(--ink);cursor:pointer}button:active{transform:tr
 #msg{min-height:20px;margin:6px 0 12px;font-size:14px}
 [hidden]{display:none!important}
 #f{display:flex;gap:10px}#w{flex:1;min-width:0;font-size:18px}
+#face{width:56px;height:56px;flex:none;display:flex}#face svg{display:block;width:100%;height:100%}
 </style></head><body><main>
 <header><div id="face"></div><div><h1>WORDLINKER</h1><div id="info"></div><div id="hs" style="font-size:13px;margin-top:2px"></div></div></header>
 <p style="font-size:12px">By SpriteMonkey</p>
@@ -302324,26 +302325,41 @@ const A='abcdefghijklmnopqrstuvwxyz';
 const cnt={},ccnt={},cby={};
 for(const l of A){cnt[l]=0;ccnt[l]=0;cby[l]=[]}
 D.forEach(w=>cnt[w[0]]++);COM.forEach(w=>{ccnt[w[0]]++;cby[w[0]].push(w)});
-const F={calm:[[2,4,3,2],[7,4,3,2],[3,8,6,1]],panic:[[2,3,3,3],[7,3,3,3],[5,8,2,2]],
- happy:[[2,5,1,1],[3,4,1,1],[4,5,1,1],[7,5,1,1],[8,4,1,1],[9,5,1,1],[3,7,1,1],[4,8,4,1],[8,7,1,1]],
- sleep:[[2,6,3,1],[7,6,3,1],[5,9,2,1],[7,2,3,1],[8,3,1,1],[7,4,3,1]]};
-let chain,used,uc,score,over,turn,limit,tEnd,ban,face,botTimer,rankedScore=0;
+let chain,used,uc,score,over,turn,limit,tEnd,ban,mood,botTimer,rankedScore=0;
 window.__boredSnapshot=()=>({slug:"wordlinker",score:rankedScore,finished:rankedScore>0});
-const R=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
-function setFace(f){face=f;$('face').innerHTML='<svg viewBox="0 0 13 13" width="64" shape-rendering="crispEdges">'+R(1,1,12,12,'#111')+R(0,0,12,12,'#111')+R(1,1,10,10,'#fbfaf6')+F[f].map(a=>R(...a,'#111')).join('')+(f==='panic'?R(3,4,1,1,'#fbfaf6')+R(8,4,1,1,'#fbfaf6'):'')+R(9,9,2,2,'#c0392b')+'</svg>'}
+// Bo, the site mascot, comes from the one drawing in bo.svg: this document
+// points a <use> at a mood symbol instead of drawing a face of its own. A bare
+// copy of this document (no hub beside it) falls back to ./bo.svg, and a missing
+// file leaves an empty box in the header, not an error.
+const BO_URL=new URL(/\/games\/content\/[^/]*$/.test(new URL(document.baseURI).pathname)?'../../bo.svg':'./bo.svg',document.baseURI).href;
+const BO_NS='http://www.w3.org/2000/svg';
+let boSvg=null,boUse=null;
+function setMood(name){
+  if(!boUse)return;
+  mood=name;boSvg.setAttribute('data-mood',name);boUse.setAttribute('href',BO_URL+'#'+name);
+}
+(function buildBo(){
+  const host=$('face');if(!host)return;
+  boSvg=document.createElementNS(BO_NS,'svg');
+  boSvg.setAttribute('viewBox','0 0 48 48');boSvg.setAttribute('aria-hidden','true');
+  const ink=(getComputedStyle(document.documentElement).getPropertyValue('--ink')||'').trim();
+  boSvg.style.setProperty('--ink',ink||'#111');boSvg.style.setProperty('--red','#c0392b');
+  boUse=document.createElementNS(BO_NS,'use');
+  boSvg.append(boUse);host.replaceChildren(boSvg);
+})();
 const say=m=>$('msg').textContent=m;
 function render(){$('chain').innerHTML=chain.map((w,i)=>`<span class="t ${i%2?'b':''}">${w.slice(0,-1)}<b>${w.slice(-1)}</b></span>`).join('');
  $('chain').scrollTop=1e6;$('hs').textContent=hsText();$('info').textContent=`Chain ${chain.length}, score ${score}`+(ban?`, no ${ban.toUpperCase()}`:'')}
 function newGame(){clearTimeout(botTimer);chain=[];used=new Set();uc={};for(const l of A)uc[l]=0;score=0;over=false;turn='you';
  ban=$('twist').checked?'kjqvxzwy'[Math.random()*8|0]:'';limit=15;tEnd=performance.now()+15000;
- setFace('calm');say((ban?`Words with ${ban.toUpperCase()} are banned. `:'')+'Type any word to start the chain.');render();$('w').focus()}
+ setMood('bored');say((ban?`Words with ${ban.toUpperCase()} are banned. `:'')+'Type any word to start the chain.');render();$('w').focus()}
 function play(w){chain.push(w);used.add(w);uc[w[0]]++}
 const hk=()=>'bored.wordlinker.best.'+$('diff').value;
 function getHs(){try{return JSON.parse(localStorage.getItem(hk()))||{s:0,c:0}}catch(e){return{s:0,c:0}}}
 function hsText(){const b=getHs();return`Best on ${$('diff').value}: score ${b.s}, chain ${b.c}`}
 window.addEventListener('storage',e=>{if(e.key===hk())$('hs').textContent=hsText()});
 function save(){if(!chain||!chain.length)return false;const b=getHs(),nb=score>b.s;if(nb)b.s=score;if(chain.length>b.c)b.c=chain.length;try{localStorage.setItem(hk(),JSON.stringify(b))}catch(e){}return nb}
-function end(m,f){over=true;clearTimeout(botTimer);if($("diff").value==="medium"&&!ban)rankedScore=Math.max(rankedScore,score);const nb=save();setFace(f||'panic');say(`${m} Chain of ${chain.length}, score ${score}.${nb?' New best!':''} Press New game to play again.`);render()}
+function end(m){over=true;clearTimeout(botTimer);if($("diff").value==="medium"&&!ban)rankedScore=Math.max(rankedScore,score);const nb=save();setMood('asleep');say(`${m} Chain of ${chain.length}, score ${score}.${nb?' New best!':''} Press New game to play again.`);render()}
 $('f').onsubmit=e=>{e.preventDefault();if(over||turn!=='you')return;
  const w=$('w').value.trim().toLowerCase();$('w').value='';
  const last=chain.length?chain[chain.length-1].slice(-1):'';let err='';
@@ -302353,19 +302369,23 @@ $('f').onsubmit=e=>{e.preventDefault();if(over||turn!=='you')return;
  else if(ban&&w.includes(ban))err=`Words with ${ban.toUpperCase()} are banned.`;
  else if(used.has(w))err='That word was already used.';
  else if(!D.has(w))err='That word is not in the dictionary.';
- if(err){say(err);return}
- play(w);score+=w.length*(w.length>=7?2:1);turn='bot';setFace('sleep');say('The bot is thinking…');render();
+ if(err){setMood('surprised');say(err);return}
+ setMood('pleased');play(w);score+=w.length*(w.length>=7?2:1);turn='bot';say('The bot is thinking…');render();
  botTimer=setTimeout(bot,700+Math.random()*700)};
 function bot(){if(over)return;const last=chain[chain.length-1].slice(-1),d=$('diff').value;
  let c=cby[last].filter(w=>!used.has(w)&&(!ban||!w.includes(ban))&&w.length<=(d==='easy'?5:9));
  c=c.filter(w=>cnt[w.slice(-1)]-uc[w.slice(-1)]>(w[0]===w.slice(-1)?1:0));
- if(!c.length){end('The bot is stumped, you win!','happy');return}
+ if(!c.length){end('The bot is stumped, you win!');return}
  if(d==='hard'){c.sort((a,b)=>ccnt[a.slice(-1)]-ccnt[b.slice(-1)]);c=c.slice(0,6)}
- const w=c[Math.random()*c.length|0];play(w);turn='you';setFace('calm');
+ const w=c[Math.random()*c.length|0];play(w);turn='you';
+ // A survivor with no unused word left for the player gets a shrug, not a
+ // promise the clock cannot keep.
+ const next=w.slice(-1);const any=(cby[next]||[]).some(x=>!used.has(x)&&(!ban||!x.includes(ban)));
+ setMood(any?'bored':'shrug');
  limit=Math.max(5,15-chain.length*.4);tEnd=performance.now()+limit*1000;
  say(`Your turn. Start with “${w.slice(-1).toUpperCase()}”.`);render();$('w').focus()}
 setInterval(()=>{if(over||turn!=='you')return;const r=(tEnd-performance.now())/1000;
  $('bar').style.width=Math.max(0,r/limit*100)+'%';
- if(r<4&&face!=='panic')setFace('panic');if(r<=0)end('Time is up!')},100);
+ if(r<4&&mood!=='surprised')setMood('surprised');if(r<=0)end('Time is up!')},100);
 $('new').onclick=newGame;$('diff').onchange=newGame;$('twist').onchange=newGame;newGame();
 </script></body></html>

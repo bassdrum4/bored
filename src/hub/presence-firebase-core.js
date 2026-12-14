@@ -7,6 +7,16 @@ export function presencePaths(uid, sid, handle) {
   if (account) entries['presence/names/' + uid + '/' + sid] = handle;
   return { entries, removals: Object.fromEntries(Object.keys(entries).map(path => [path, null])) };
 }
+// A tab that becomes visible publishes a new session id. Its own previous marker
+// moves in the same multi-path update, so one browser never leaves a second
+// entry behind. Nothing outside this tab's own paths is ever touched: the rules
+// only let a client delete its own nodes, so another browser's marker can never
+// be cleared from here.
+export function replacePresence(previous, next) {
+  const write = { ...next.entries };
+  for (const path of Object.keys(previous?.entries || {})) if (!(path in write)) write[path] = null;
+  return write;
+}
 export function hideAccount(uid) {
   return {
     ['presence/preferences/' + uid]: false,

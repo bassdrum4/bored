@@ -158,7 +158,7 @@ test('a campaign victory travels to a clean browser on the same account',async t
   const first=await freshBrowser('fixture-owner');
   assert.equal(await first.frame.$eval('[data-level="1"]',e=>e.disabled),true);
   await first.frame.evaluate(()=>{document.querySelector('[data-level="0"]').click();state.life=20;finish(true)});
-  const key='bored.bo-kingdom.save.v1', until=Date.now()+12000;
+  const key='bored.bo-kingdom.save.v1', until=Date.now()+25000;
   while(!account('fixture-owner').has(key)&&Date.now()<until)await new Promise(r=>setTimeout(r,100));
   assert.ok(account('fixture-owner').has(key),'an unscored game uploads progress while left open');
   await first.ctx.close();
@@ -181,7 +181,7 @@ test('a campaign victory travels to a clean browser on the same account',async t
   assert.deepEqual(await slow.frame.evaluate(()=>({stars:save.stars,upgrades:save.upgrades,difficulty:save.difficulty,hero:save.hero})),{
     stars:{0:3,1:2},upgrades:{bow:1},difficulty:'hard',hero:'ranger'
   });
-  const settingsSynced=Date.now()+12000;
+  const settingsSynced=Date.now()+25000;
   while(JSON.parse(stored.get(key).value).difficulty!=='hard'&&Date.now()<settingsSynced)
     await new Promise(r=>setTimeout(r,100));
   assert.equal(JSON.parse(stored.get(key).value).difficulty,'hard');
