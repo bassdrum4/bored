@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1596,
+  "count": 1597,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"05369e0f","date":"2026-12-14","author":"Buffy","subject":"Add a read-only health answer to the story-notes function"},
   {"sha":"147c9bd9","date":"2026-12-14","author":"bassdrum4","subject":"Add hail to Trackbound: ice on the view and a sharp tug on the wheel."},
   {"sha":"0bbe85e3","date":"2026-12-14","author":"Buffy","subject":"Move Story Shelf notes off Render and split long works on save"},
   {"sha":"8e9c5afa","date":"2026-12-14","author":"bassdrum4","subject":"Keep one Breakout stall guard instead of two."},
