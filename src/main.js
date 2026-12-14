@@ -52,6 +52,7 @@ import { createLivePlayer } from './hub/together-live.js';
 import { createLobbyBridge } from './hub/together-lobby.js';
 import { createFeedbackUI } from './hub/feedback-ui.js';
 import { createAnnouncementsUI } from './hub/announcements-ui.js';
+import { createWrappedPromo } from './hub/wrapped-promo.js';
 import { createAnalytics, ANALYTICS_BRIDGE, ANALYTICS_FRAME_BRIDGE, runtimeErrorMetadata, isProductionTelemetryUrl, qaSession } from './hub/analytics.js';
 import { getAnalyticsAccess } from './hub/analytics-access.js';
 import { createEnjoymentUI } from './hub/enjoyment-ui.js';
@@ -1578,6 +1579,7 @@ window.addEventListener('bored:identity', () => {
 initAnnouncements();
 initAccount();
 initInvites();
+createWrappedPromo().initWrappedPromo();
 
 // Medals ride on the public recruiter list, read once and repainted wherever a
 // name is printed. A new account also looks again at its own invite state.

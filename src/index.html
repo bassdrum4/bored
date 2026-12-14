@@ -95,6 +95,7 @@ try {
           <button id="account-action" type="button">Sign in</button>
           <button id="badge-open" type="button" hidden>My badges</button>
           <a id="changelog-nav" class="nav-link" href="./changelog.html">Changelog</a>
+          <a id="wrapped-nav" class="nav-link" href="./wrapped.html" hidden>Bored Wrapped</a>
         </div>
       </details>
     </div></div>
@@ -302,6 +303,11 @@ try {
   </div>
 </aside>
 
+<dialog id="wrapped-dialog" aria-labelledby="wrapped-title" aria-describedby="wrapped-copy">
+  <h2 id="wrapped-title">Your Bored Wrapped is ready</h2>
+  <p id="wrapped-copy">Your year in Bored: playtime, favorite games, badges and where you landed on the boards. It stays open until January 1.</p>
+  <div class="dialog-actions"><a id="wrapped-open" class="action" href="./wrapped.html">See my Wrapped</a><button id="wrapped-dialog-close" type="button">Close</button></div>
+</dialog>
 <dialog id="announcement-dialog" class="announcements-dialog" aria-labelledby="announcement-heading">
   <div class="announcement-dialog-head"><h2 id="announcement-heading">Announcements</h2><button type="button" class="action" id="announcement-close">Close</button></div>
   <p id="announcement-status" role="status"></p>
