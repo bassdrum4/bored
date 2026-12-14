@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1606,
+  "count": 1607,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"fe839ce2","date":"2026-12-14","author":"Daniel Lowe","subject":"Keep Trackbound hail from steering before the race starts","pr":588},
   {"sha":"2b53849f","date":"2026-12-14","author":"Codebuff","subject":"Load the Poké wallet, its bridges and the Center as an on-demand chunk"},
   {"sha":"eb84be2f","date":"2026-12-14","author":"Codebuff","subject":"Stamp the whole shell graph, not just the hub folder"},
   {"sha":"22bfc7f3","date":"2026-12-14","author":"Codebuff","subject":"Cache the shell across deploys and load the changelog on demand"},
