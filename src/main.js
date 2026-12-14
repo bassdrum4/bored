@@ -673,6 +673,9 @@ function closeGame({ force = false } = {}) {
   try { gameFrame.contentWindow?.__boredResume?.flush?.(); } catch {}
   // Likewise a game keeping saves in the account sends its last one now (the saves bridge takes it after closing).
   try { gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch {}
+  // Flush after the final local resume snapshot; continuous play is batched,
+  // but returning to the hub should not wait for the next interval.
+  void flushCloudPush();
   gameFrame.removeAttribute('src');
   gameFrame.srcdoc = '';
   activeSlug = null;
@@ -1112,6 +1115,7 @@ let cloudTimer = 0;
 let cloudPendingOwner = null;
 let cloudPushFlight = null;
 let cloudHubDirty = false;
+const CLOUD_BATCH_MS = 15_000;
 
 // A bounded batch, not a sliding debounce: continuous play never postpones a save
 // forever. Local state is written immediately by its existing callers.
@@ -1124,7 +1128,7 @@ function requestGameStoragePush() {
   if (!id || activePlayerScope() !== 'user:' + id || !backendReady()) return;
   cloudPendingOwner = id;
   if (cloudTimer || cloudPushFlight) return;
-  cloudTimer = setTimeout(flushCloudPush, 5000);
+  cloudTimer = setTimeout(flushCloudPush, CLOUD_BATCH_MS);
 }
 async function flushCloudPush() {
   clearTimeout(cloudTimer);
@@ -1154,7 +1158,7 @@ async function flushCloudPush() {
 }
 // Game frames write their own storage without going through the hub's setters.
 window.addEventListener('storage', event => {
-  if (event.storageArea === localStorage && isSyncableKey(event.key)) requestGameStoragePush();
+  if (event.storageArea === localStorage && event.oldValue !== event.newValue && isSyncableKey(event.key)) requestGameStoragePush();
 });
 window.addEventListener('online', () => {
   // Retry a restore missed while offline before shipping any new local writes.
