@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1592,
+  "count": 1593,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8e9c5afa","date":"2026-12-14","author":"bassdrum4","subject":"Keep one Breakout stall guard instead of two."},
   {"sha":"6e05e557","date":"2026-12-14","author":"bassdrum4","subject":"Fix reported feedback bugs, use Bo's faces, and upgrade the feedback tab."},
   {"sha":"effb3f06","date":"2026-12-14","author":"Codebuff","subject":"Try the second database hostname before reporting a failure"},
   {"sha":"79d58b7e","date":"2026-12-14","author":"Codebuff","subject":"Report why Firebase refused a presence edit"},
