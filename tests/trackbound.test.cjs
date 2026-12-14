@@ -1159,7 +1159,7 @@ test('Weather is fixed on campaign courses and round-trips through community cod
   assert.equal(elements.length, 5);
   assert.equal(new Set(elements.map(entry => entry.weather)).size, 5);
   const blocks = ['sprint','curveR','straight','checkpoint','curveL','sprint'];
-  for (const weather of ['overcast','rain','fog','snow','storm']) {
+  for (const weather of ['overcast','rain','fog','snow','storm','hail']) {
     const code = T.encodeTrackCode(blocks, weather);
     assert.match(code, /^TB3-/);
     const decoded = T.decodeTrackCode(code);
@@ -1257,6 +1257,28 @@ test('Trackbound weather changes the drive, not just the view', () => {
   const gustSide = side(gust.frame, gust.car.p);
   assert.ok(Math.abs(gustSide - calmSide) > 0.6, 'the gust moved the car across the road (' +
     Math.abs(gustSide - calmSide).toFixed(2) + ')')
+  // Hail: stones on the view, and a strike that turns the car instead of
+  // pushing it. The tunnel is shelter, so the strike is tested on open road.
+  const hail = T.buildTrack(['start', 'sprint', 'straight', 'bowlR', 'straight', 'tunnel', 'straight', 'finish'], meta('hail', 'hail'));
+  const hailOpen = hail.line.find(frame => !frame.covered && frame.turn);
+  const hailShelter = hail.line.find(frame => frame.covered);
+  assert.ok(T.weatherDrive(hail, hailOpen.p, 0.05).splat > 0.9, 'hail stones sit on the view');
+  assert.notEqual(T.weatherDrive(hail, hailOpen.p, 0.05).nudge, 0, 'a strike pulls the wheel');
+  assert.equal(T.weatherDrive(hail, hailOpen.p, 1.2).nudge, 0, 'between strikes the car runs straight');
+  assert.equal(T.weatherDrive(hail, hailShelter.p, 0.05).nudge, 0, 'the tunnel is shelter');
+  const hailYaw = clock => {
+    T.useTrack(hail);
+    const drive = T.car();
+    drive.p = onRoad(hail, hailOpen.p);
+    drive.f = hailOpen.z.slice();
+    drive.u = hailOpen.y.slice();
+    T.race.state = 'running';
+    for (let i = 0; i < 12; i++) { T.race.t = clock; T.stepRace(1 / 120, { gas: true }); }
+    return Math.abs(T.signedAngle(hailOpen.z, drive.f, drive.u));
+  };
+  const struck = hailYaw(0.05), straight = hailYaw(1.2);
+  assert.ok(struck > 0.05, 'the strike turns the car (' + struck.toFixed(3) + ' rad)');
+  assert.ok(struck > straight * 4, 'and it is a jolt, not a slow drift');
 });
 
 test('Trackbound Elements courses are distinct, fair and winnable', () => {

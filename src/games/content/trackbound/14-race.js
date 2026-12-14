@@ -3,7 +3,7 @@
    ../trackbound.html and the modules load in the order of their names. */
 
 // ── imports
-import { $, FRAME0, TAU, clamp, cross, dot, lerp, madd, mixv, norm, sub, toLocal, vlen } from './00-core.js';
+import { $, FRAME0, TAU, clamp, cross, dot, lerp, madd, mixv, norm, rot, sub, toLocal, vlen } from './00-core.js';
 import { WEATHER, weatherKey } from './00-core.js';
 import { dailyRecord, persist, saveDaily, saved, seedDate } from './01-store.js';
 import { PALETTE, R, applySky, gl, skyFor, uploadMesh } from './03-renderer.js';
@@ -472,7 +472,7 @@ function roadFrameAt(track, point) {
 function weatherDrive(track, point, clock) {
   const kind = weatherKey(track.weather);
   const conditions = WEATHER[kind];
-  const fx = { kind, grip: 1, slow: 1, wind: 0, mist: 0, haze: 0, flash: 0, danger: 0, cue: '' };
+  const fx = { kind, grip: 1, slow: 1, wind: 0, nudge: 0, splat: 0, mist: 0, haze: 0, flash: 0, danger: 0, cue: '' };
   if (kind === 'clear' || !track.line) return fx;
   const frame = roadFrameAt(track, point);
   if (!frame) return fx;
@@ -534,6 +534,18 @@ function weatherDrive(track, point, clock) {
     const flashAt = (clock + 1.1) % conditions.flash;
     fx.flash = flashAt < 0.16 ? 1 - flashAt / 0.16 : 0;
   }
+  if (conditions.nudge) {
+    // Hail is a strike, not a shove. Each stone that lands yanks the wheels for a
+    // fraction of a second and lets go, so the car darts out of line instead of
+    // drifting across the road like the crosswind does. A tunnel is shelter.
+    const cycle = 2.6, phase = clock % cycle, side = Math.floor(clock / cycle) % 2 ? 1 : -1;
+    const strike = phase < 0.16 ? 1 - phase / 0.16 : 0;
+    fx.splat = conditions.splat * (strike > 0 ? 1 : 0.5);
+    if (strike > 0 && !frame.covered) {
+      fx.nudge = side * conditions.nudge * strike;
+      fx.cue = side > 0 ? 'hail strike \u2190' : 'hail strike \u2192';
+    }
+  }
   if (conditions.lights) {
     for (const danger of marks.hazards || []) {
       if (along < danger.from - 30 || along > danger.to) continue;
@@ -587,6 +599,9 @@ function stepRace(dt, override) {
     // A gust is a sideways force on the whole car, applied after the wheels have
     // done their work so it reads as the road being pushed, not as steering.
     if (fx.wind) car.v = madd(car.v, norm(cross(car.u, car.f)), fx.wind * dt);
+    // A hail strike turns the chassis itself, and only while it lasts, so the
+    // correction is sharp: the wheel is pulled out of the driver's hands.
+    if (fx.nudge) car.f = norm(rot(car.f, car.u, fx.nudge * dt));
     if (race.state === 'running' && fx.cue && fx.cue !== race.weatherCue) {
       race.weatherCue = fx.cue;
       showMessage(fx.cue, 0.75);

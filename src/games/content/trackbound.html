@@ -322,6 +322,27 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
   opacity:.85;background-image:radial-gradient(circle at 17px 23px,#fff 0 1.5px,transparent 2px),radial-gradient(circle at 61px 77px,#fff 0 2px,transparent 2.6px),radial-gradient(circle at 103px 36px,#e8f5ff 0 1px,transparent 1.8px);
   background-size:137px 119px;animation:tbSnow 3.8s linear infinite}
 #weatherFX[data-weather=snow]::after{opacity:.55;background-size:209px 173px;animation-duration:6s}
+/* Hail: stones burst against the screen. These are splotches of ice on the view,
+   not a fog bank: patches of white that thicken as the strikes land. */
+/* Small hard stones, not snowflakes: tight white centres with a cold rim, so
+   they read as ice on the glass and never as a fog bank. */
+#weatherFX[data-weather=hail]::before{
+  opacity:.55;background-image:
+    radial-gradient(circle at 22px 30px,#fff 0 1.8px,rgba(223,238,255,.85) 2.2px,transparent 3.2px),
+    radial-gradient(circle at 78px 62px,#fff 0 1.4px,rgba(219,235,255,.8) 1.8px,transparent 2.6px),
+    radial-gradient(circle at 132px 24px,#fff 0 2.1px,rgba(223,238,255,.8) 2.5px,transparent 3.6px),
+    radial-gradient(circle at 46px 118px,#fff 0 1.3px,rgba(223,238,255,.75) 1.7px,transparent 2.5px),
+    radial-gradient(circle at 168px 104px,#fff 0 1.9px,rgba(219,235,255,.8) 2.3px,transparent 3.3px),
+    radial-gradient(circle at 200px 46px,#fff 0 1.5px,transparent 2.6px);
+  background-size:200px 150px}
+#weatherFX[data-weather=hail]::after{
+  opacity:.40;background-image:
+    radial-gradient(circle at 40px 44px,#fff 0 2.6px,rgba(214,233,255,.7) 3px,transparent 4.4px),
+    radial-gradient(circle at 140px 96px,#fff 0 3.2px,rgba(214,233,255,.6) 3.8px,transparent 5.2px),
+    radial-gradient(circle at 96px 16px,#fff 0 2px,transparent 3.4px);
+  background-size:250px 190px;filter:blur(.3px)}
+#weatherFX[data-weather=hail][data-splat="1"]::before{opacity:.92}
+#weatherFX[data-weather=hail][data-splat="1"]::after{opacity:.7}
 @keyframes tbRain{to{transform:translate(-45px,180px)}}
 @keyframes tbSnow{to{transform:translate(35px,119px)}}
 @keyframes tbLightning{0%,91%,94%,100%{background-color:transparent}92%{background-color:rgba(190,216,255,.20)}}
@@ -414,7 +435,7 @@ input{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1
         <div class="editorGrid">
           <div>
             <label class="editorField" for="editorWeather">WEATHER
-              <select id="editorWeather"><option value="clear">Clear · standard grip</option><option value="overcast">Overcast · standard grip</option><option value="rain">Rain · slippery</option><option value="fog">Fog · low visibility</option><option value="snow">Snow · low traction</option><option value="storm">Thunderstorm · very wet</option></select>
+              <select id="editorWeather"><option value="clear">Clear · standard grip</option><option value="overcast">Overcast · standard grip</option><option value="rain">Rain · slippery</option><option value="fog">Fog · low visibility</option><option value="snow">Snow · low traction</option><option value="storm">Thunderstorm · very wet</option><option value="hail">Hail · ice on the screen</option></select>
             </label>
             <label class="editorField" for="editorName">TRACK NAME
               <input id="editorName" type="text" maxlength="32" value="My track" autocomplete="off">
