@@ -68,6 +68,18 @@ export function mergeCloudState(remote, incoming) {
   return state;
 }
 
+// JSONB does not preserve object key insertion order. Comparing JSON strings
+// treats a server round-trip as a change even when the data is identical.
+function sameCloudData(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((value, i) => sameCloudData(value, b[i]));
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && sameCloudData(a[key], b[key]));
+}
+
 function sameSession(id) {
   return getSession()?.user?.id === id;
 }
@@ -112,13 +124,13 @@ export async function pushPlayerState(incoming) {
     let data = mergeCloudState(row?.data, incoming);
     // Repeated UI events can request the same save. Skip redundant PATCHes,
     // but periodically re-read so another device's progress is still merged.
-    if (row && JSON.stringify(data) === JSON.stringify(row.data)) {
+    if (row && sameCloudData(data, row.data)) {
       if (Date.now() - (known?.id === id ? known.checkedAt : 0) >= 120_000) {
         row = await currentRow(id);
         if (!sameSession(id)) return null;
         data = mergeCloudState(row?.data, incoming);
       }
-      if (row && JSON.stringify(data) === JSON.stringify(row.data))
+      if (row && sameCloudData(data, row.data))
         return sameSession(id) ? data : null;
     }
     const body = { data, updated_at: new Date().toISOString() };
