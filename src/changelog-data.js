@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1597,
+  "count": 1598,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"41f65cb5","date":"2026-12-14","author":"Buffy","subject":"Make the Story Shelf open faster and put the write button up front"},
   {"sha":"05369e0f","date":"2026-12-14","author":"Buffy","subject":"Add a read-only health answer to the story-notes function"},
   {"sha":"147c9bd9","date":"2026-12-14","author":"bassdrum4","subject":"Add hail to Trackbound: ice on the view and a sharp tug on the wheel."},
   {"sha":"0bbe85e3","date":"2026-12-14","author":"Buffy","subject":"Move Story Shelf notes off Render and split long works on save"},
