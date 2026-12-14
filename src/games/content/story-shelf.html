@@ -1,119 +1,229 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Story Shelf</title>
 <style>
-:root{--paper:#f5f2ea;--panel:#fffdf7;--ink:#191713;--dim:#6b6558;--rule:#d8d2c4;--accent:#2f5d50;--warn:#8a3b2c}
+:root{--paper:#f5f2ea;--panel:#fffdf7;--ink:#191713;--dim:#6b6558;--rule:#d8d2c4;--accent:#2f5d50;--warn:#8a3b2c;--soft:#ebe6da;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;--serif:Georgia,'Times New Roman',serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+  --r-font:var(--serif);--r-size:18px;--r-line:1.7;--r-width:720px}
+html[data-theme=sepia]{--paper:#f1e7d0;--panel:#f8f0dc;--ink:#3b2f20;--dim:#7a6a52;--rule:#d9c9a8;--accent:#4f5d2f;--warn:#8a3b2c;--soft:#e8dcc0}
+html[data-theme=dark]{--paper:#1b1a17;--panel:#23211d;--ink:#e6e0d2;--dim:#a39b8a;--rule:#3a372f;--accent:#86b8a6;--warn:#de8f78;--soft:#2c2a25}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);
-  font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
-body{overflow:hidden}
-#app{display:flex;flex-direction:column;height:100dvh}
-#bar{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-bottom:1px solid var(--rule);flex:none}
-#bar h1{margin:0;font-size:11px;font-weight:600;letter-spacing:.18em;white-space:nowrap}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:13px/1.45 var(--mono)}
+body{overflow:hidden;min-width:900px}
+#app{display:flex;flex-direction:column;height:100vh}
+#bar{display:flex;align-items:center;gap:14px;height:44px;padding:0 16px;border-bottom:1px solid var(--rule);flex:none;background:var(--paper)}
+#bar h1{margin:0;font-size:11px;font-weight:600;letter-spacing:.18em;white-space:nowrap;cursor:pointer}
 #bar h1 span{color:var(--accent)}
-#find{flex:1;min-width:0;max-width:280px;margin-left:auto;font:inherit;font-size:12px;
-  background:var(--panel);border:1px solid var(--rule);border-radius:3px;padding:6px 8px;color:inherit}
-#who{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button{font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;
-  color:inherit;background:none;border:1px solid var(--ink);border-radius:3px;padding:6px 10px;cursor:pointer}
+#tabs{display:flex;gap:2px}
+#tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:12px 8px 10px;color:var(--dim);font-weight:400}
+#tabs button:hover{background:none;color:var(--ink)}
+#tabs button[aria-current=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+#find{flex:1;min-width:120px;max-width:300px;margin-left:auto}
+#who{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+#readbar{height:3px;flex:none;background:var(--soft)}
+#readbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s linear}
+button{font:600 11px var(--mono);letter-spacing:.04em;color:inherit;background:none;border:1px solid var(--ink);
+  border-radius:3px;padding:6px 10px;cursor:pointer;white-space:nowrap}
 button:hover{background:var(--ink);color:var(--paper)}
 button.solid{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 button.solid:hover{background:var(--ink);border-color:var(--ink)}
 button.quiet{border-color:var(--rule);color:var(--dim)}
 button.quiet:hover{background:var(--dim);border-color:var(--dim);color:var(--panel)}
-button[disabled]{opacity:.5;cursor:default}
+button.link{border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;letter-spacing:0}
+button.link:hover{background:none;color:var(--ink)}
+button[disabled]{opacity:.45;cursor:default}
 button[disabled]:hover{background:none;color:inherit}
-#view{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px 16px 60px}
-.wrap{max-width:760px;margin:0 auto}
-.head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-.head h2{margin:0;font:600 20px/1.25 Georgia,'Times New Roman',serif}
+button.solid[disabled]:hover{background:var(--accent);color:var(--panel)}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#view{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px 24px 80px;position:relative}
+.wrap{max-width:1180px;margin:0 auto}
+.narrow{max-width:860px;margin:0 auto}
+h2{margin:0;font:600 21px/1.25 var(--serif)}
+h3{margin:0;font:600 16px/1.3 var(--serif)}
 .count{color:var(--dim);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 .note{color:var(--dim);font-size:12px;margin:8px 0}
-.rules{border-top:1px solid var(--rule);margin:14px 0}
-.shelf{list-style:none;margin:0;padding:0}
-.shelf li{border-bottom:1px solid var(--rule)}
-.story-link{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;
-  padding:14px 2px;cursor:pointer;font:inherit}
-.story-link:hover{background:var(--panel);color:inherit}
-.story-link:hover .story-title{color:var(--accent)}
-.story-title{display:block;font:600 17px/1.3 Georgia,'Times New Roman',serif}
-.story-blurb{display:block;color:var(--dim);font-size:12px;margin-top:3px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.story-meta{display:block;color:var(--dim);font-size:11px;margin-top:5px;letter-spacing:.04em}
-.chip{display:inline-block;border:1px solid var(--rule);border-radius:2px;padding:0 5px;
-  font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);vertical-align:1px}
-.chip.open{color:var(--accent);border-color:var(--accent)}
-.actions{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 16px}
-.shelf-actions{display:flex;flex-direction:column;gap:6px;margin:0 0 18px}
-.start{width:100%;padding:12px 14px;font-size:12px;letter-spacing:.09em;text-transform:uppercase;
-  background:var(--accent);border-color:var(--accent);color:var(--panel)}
-.start:hover{background:var(--ink);border-color:var(--ink);color:var(--panel)}
-.byline{color:var(--dim);font-size:12px}
-.summary{font:italic 15px/1.6 Georgia,'Times New Roman',serif;color:var(--dim);margin:0 0 16px}
-.parts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:0;list-style:none}
-.parts button{border-color:var(--rule);color:var(--dim);font-weight:400}
-.parts button[aria-current="true"]{border-color:var(--accent);color:var(--accent)}
-.body{min-height:120px}
-.prose{font:16px/1.68 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}
-.prose h1,.prose h2,.prose h3,.prose h4{font-family:Georgia,'Times New Roman',serif;line-height:1.3;margin:1.4em 0 .5em}
-.prose h1{font-size:24px}.prose h2{font-size:20px}.prose h3{font-size:17px}.prose h4{font-size:15px}
-.prose p{margin:0 0 1em}
-.prose blockquote{margin:0 0 1em;padding:0 0 0 14px;border-left:2px solid var(--rule);color:var(--dim)}
-.prose ul,.prose ol{margin:0 0 1em;padding-left:22px}
-.prose hr{border:0;border-top:1px solid var(--rule);margin:1.6em 0}
-.prose code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel);
-  border:1px solid var(--rule);border-radius:2px;padding:0 3px}
-.prose pre{background:var(--panel);border:1px solid var(--rule);border-radius:3px;padding:10px;overflow:auto}
-.prose pre code{border:0;background:none;padding:0}
-.prose table{border-collapse:collapse;margin:0 0 1em;font-size:14px}
-.prose th,.prose td{border:1px solid var(--rule);padding:4px 8px;text-align:left}
-.prose a{color:var(--accent);text-decoration:underline}
-.prose img{max-width:100%}
-.part-title{font:600 16px/1.3 Georgia,'Times New Roman',serif;margin:0 0 10px;color:var(--dim)}
-.more{margin:10px 0 24px}
-.plain{font:16px/1.68 Georgia,'Times New Roman',serif;white-space:pre-wrap;overflow-wrap:anywhere}
-.notes-head{display:flex;align-items:baseline;gap:8px;margin:28px 0 8px;border-top:1px solid var(--rule);padding-top:16px}
-.notes-head h3{margin:0;font:600 15px/1.2 Georgia,'Times New Roman',serif}
-.shelf-note{border-bottom:1px solid var(--rule);padding:12px 0}
-.shelf-note header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;color:var(--dim);font-size:11px}
-.shelf-note b{color:var(--ink);font-weight:600;font-size:12px}
-.shelf-note p{margin:6px 0 0;font:14px/1.55 Georgia,'Times New Roman',serif;white-space:pre-wrap;overflow-wrap:anywhere}
-.shelf-note .acts{display:flex;gap:6px;margin-top:6px}
-.shelf-note .acts button{font-size:10px;padding:3px 7px}
-form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
-label{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
-input[type=text],input[type=search],select,textarea{font:inherit;font-size:13px;color:inherit;
-  background:var(--panel);border:1px solid var(--rule);border-radius:3px;padding:8px}
-textarea{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;min-height:220px;width:100%}
-input:focus,textarea:focus,select:focus{outline:1px solid var(--accent);outline-offset:0}
+.banner{border:1px solid var(--rule);background:var(--panel);padding:8px 10px;font-size:12px;margin:0 0 12px;border-radius:3px}
+.error{color:var(--warn)}
+.hint{font-size:11px;color:var(--dim);margin:0}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .between{justify-content:space-between}
+.grow{flex:1}
+label,.label{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+input[type=text],input[type=search],input[type=number],select,textarea{font:inherit;font-size:13px;color:inherit;
+  background:var(--panel);border:1px solid var(--rule);border-radius:3px;padding:7px 8px}
+input[type=number]{width:90px}
+textarea{font:14px/1.5 var(--mono);resize:vertical;width:100%}
+input:focus,textarea:focus,select:focus{outline:1px solid var(--accent);outline-offset:0}
+input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:-1px}
+
+/* shelf */
+.shelf-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:28px;align-items:start}
+.shelf-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.blurbs{list-style:none;margin:0;padding:0}
+.blurb{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:11px 13px 9px;margin:0 0 10px}
+.blurb .top{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:12px;align-items:start}
+.req{display:grid;grid-template-columns:29px 29px;gap:3px}
+.req span{height:20px;display:flex;align-items:center;justify-content:center;font:600 9px var(--mono);
+  border:1px solid var(--rule);border-radius:2px;color:var(--dim);letter-spacing:0}
+.req .safe{border-color:var(--accent);color:var(--accent)}
+.req .hot{border-color:var(--warn);color:var(--warn)}
+.req .done{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.blurb .heading{font:600 17px/1.3 var(--serif);margin:0}
+.blurb .heading button.title{border:0;padding:0;font:inherit;color:var(--accent);letter-spacing:0;white-space:normal;text-align:left}
+.blurb .heading button.title:hover{background:none;text-decoration:underline}
+.blurb .by{font:400 13px var(--serif);color:var(--dim)}
+.blurb .fandoms{margin:3px 0 0;font-size:12px}
+.blurb .date{font-size:11px;color:var(--dim);white-space:nowrap}
+.tags{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.tag{border:1px solid var(--rule);border-radius:2px;padding:1px 6px;font:400 11px var(--mono);letter-spacing:0;color:var(--ink);background:none;white-space:normal;text-align:left}
+.tag:hover{border-color:var(--accent);color:var(--accent);background:none}
+.tag.warning{font-weight:600;color:var(--warn);border-color:var(--warn)}
+.tag.relationship{color:var(--accent)}
+.tag.fandom{border:0;padding:0;color:var(--accent);text-decoration:underline}
+.blurb .summary{font:14px/1.55 var(--serif);margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:anywhere}
+.blurb .series{font-size:12px;margin:6px 0 0;color:var(--dim)}
+.stats{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;margin:9px 0 0;font-size:11px;color:var(--dim)}
+.stats b{font-weight:600;color:var(--ink)}
+.blurb .foot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.blurb .foot .stats{margin:0;margin-left:auto}
+.badge{display:inline-block;border:1px solid var(--rule);border-radius:2px;padding:0 5px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);vertical-align:2px}
+.badge.draft{border-color:var(--warn);color:var(--warn)}
+.badge.fresh{border-color:var(--accent);color:var(--accent)}
+.mark{font-size:12px;margin:8px 0 0;padding:6px 8px;background:var(--soft);border-radius:2px}
+.pager{display:flex;gap:4px;justify-content:center;margin:16px 0}
+.pager button{min-width:34px}
+.skeleton{background:var(--soft);border-radius:2px;height:12px;margin:8px 0}
+.skeleton.box{height:110px;border:1px solid var(--rule);background:var(--panel);margin:0 0 10px;position:relative}
+.skeleton.box::after{content:'';position:absolute;left:84px;top:14px;width:40%;height:14px;background:var(--soft);box-shadow:0 26px 0 var(--soft),0 52px 0 var(--soft)}
+.empty{border:1px dashed var(--rule);padding:24px;text-align:center;color:var(--dim);border-radius:3px}
+
+/* filters */
+.filters{position:sticky;top:0;border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:12px}
+.filters h3{font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px}
+.filters fieldset{border:0;border-top:1px solid var(--rule);margin:10px 0 0;padding:8px 0 0}
+.filters legend{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:0}
+.filters .opt{display:block;font-size:12px;margin:3px 0}
+.filters select,.filters input[type=search],.filters input[type=text]{width:100%}
+.filters .pair{display:flex;gap:6px;align-items:center}
+.filters .pair input{flex:1;width:0}
+
+/* tag input */
+.taginput{position:relative;border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:3px;display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.taginput:focus-within{outline:1px solid var(--accent)}
+.taginput input{border:0!important;outline:0!important;flex:1;min-width:90px;padding:4px!important;background:none!important}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);background:var(--soft);border-radius:2px;padding:1px 2px 1px 6px;font-size:11px}
+.chip button{border:0;padding:0 4px;font-weight:400;color:var(--dim)}
+.chip button:hover{background:none;color:var(--warn)}
+.chip small{color:var(--dim);font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.suggest{position:absolute;left:-1px;right:-1px;top:100%;z-index:5;background:var(--panel);border:1px solid var(--ink);border-radius:0 0 3px 3px;max-height:240px;overflow:auto}
+.suggest button{display:flex;width:100%;justify-content:space-between;gap:8px;border:0;border-radius:0;text-align:left;font-weight:400;padding:5px 8px;white-space:normal}
+.suggest button[aria-selected=true],.suggest button:hover{background:var(--soft);color:var(--ink)}
+.suggest small{color:var(--dim)}
+
+/* reader */
+.toolbar{position:sticky;top:-18px;z-index:4;background:var(--paper);border-bottom:1px solid var(--rule);margin:-18px -24px 16px;padding:8px 24px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.toolbar select{max-width:220px;padding:5px 6px;font-size:12px}
+.toolbar .where{font-size:11px;color:var(--dim);white-space:nowrap}
+.seg{display:inline-flex}
+.seg button{border-radius:0}
+.seg button:first-child{border-radius:3px 0 0 3px}
+.seg button:last-child{border-radius:0 3px 3px 0;margin-left:-1px}
+.meta{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:10px 14px;margin:0 auto 22px;max-width:960px;display:grid;grid-template-columns:150px minmax(0,1fr);gap:5px 12px;font-size:12px}
+.meta dt{color:var(--dim);text-align:right;font-size:11px;padding-top:2px}
+.meta dd{margin:0}
+.meta dd .tags{margin:0}
+.meta .stats{justify-content:flex-start;margin:0}
+.reader{max-width:var(--r-width);margin:0 auto;font:var(--r-size)/var(--r-line) var(--r-font)}
+.reader .work-title{font:600 1.6em/1.2 var(--r-font);text-align:center;margin:10px 0 4px}
+.reader .byline{text-align:center;color:var(--dim);font-size:.85em;margin:0 0 18px}
+.notes-box{border:1px solid var(--rule);border-radius:3px;padding:10px 14px;margin:0 0 20px;font-size:.88em;background:var(--panel)}
+.notes-box h4{margin:0 0 4px;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.notes-box .prose p:last-child{margin-bottom:0}
+.chapter{margin:0 0 30px}
+.chapter-title{font:600 1.15em/1.3 var(--r-font);text-align:center;margin:28px 0 14px}
+.chapter-title small{display:block;font:400 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+.piece{overflow-wrap:anywhere}
+.piece.waiting{background:repeating-linear-gradient(var(--paper),var(--paper) 1.4em,var(--soft) 1.4em,var(--soft) 1.6em);opacity:.5}
+.prose p{margin:0 0 1em}
+.prose h1,.prose h2,.prose h3,.prose h4{line-height:1.3;margin:1.4em 0 .5em;font-family:var(--r-font)}
+.prose h1{font-size:1.4em}.prose h2{font-size:1.25em}.prose h3{font-size:1.1em}.prose h4{font-size:1em}
+.prose blockquote{margin:0 0 1em;padding:0 0 0 14px;border-left:2px solid var(--rule);color:var(--dim)}
+.prose ul,.prose ol{margin:0 0 1em;padding-left:1.4em}
+.prose hr{border:0;border-top:1px solid var(--rule);margin:1.6em auto;width:40%}
+.prose code{font:.85em var(--mono);background:var(--panel);border:1px solid var(--rule);border-radius:2px;padding:0 3px}
+.prose pre{background:var(--panel);border:1px solid var(--rule);border-radius:3px;padding:10px;overflow:auto}
+.prose pre code{border:0;background:none;padding:0}
+.prose table{border-collapse:collapse;margin:0 0 1em;font-size:.85em}
+.prose th,.prose td{border:1px solid var(--rule);padding:4px 8px;text-align:left}
+.prose a{color:var(--accent)}
+.plain{white-space:pre-wrap}
+.chapter-nav{display:flex;justify-content:center;gap:8px;margin:20px 0;font:13px var(--mono)}
+.endcap{max-width:var(--r-width);margin:0 auto;font-size:13px}
+.kudos{border-top:1px solid var(--rule);padding:14px 0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.kudos .who{color:var(--dim);font-size:12px;flex:1;min-width:0}
+.finding{position:fixed;left:50%;top:100px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 12px;border-radius:3px;font-size:12px;z-index:6}
+
+/* comments */
+.comments{border-top:1px solid var(--rule);padding-top:12px;margin-top:6px}
+.comment{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:9px 12px;margin:8px 0}
+.comment.reply{margin-left:36px}
+.comment header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;color:var(--dim);font-size:11px}
+.comment header b{color:var(--ink);font-size:12px}
+.comment p{margin:6px 0 0;font:14px/1.55 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.comment .acts{display:flex;gap:10px;margin-top:6px;font-size:11px}
+form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
 .meter{font-size:11px;color:var(--dim);margin-left:auto}
-.hint{font-size:11px;color:var(--dim);margin:0}
-.error{color:var(--warn)}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(90vw,520px);
-  background:var(--ink);color:var(--paper);border-radius:3px;padding:9px 12px;font-size:12px;
-  opacity:0;pointer-events:none;transition:opacity .18s ease}
+
+/* writing */
+.editor{max-width:900px;margin:0 auto}
+.editor section{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:14px 16px;margin:0 0 14px}
+.editor section h3{font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px;color:var(--dim)}
+.field{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:start;margin:0 0 10px}
+.field > label{padding-top:8px;text-align:right}
+.field .checks{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;font-size:12px;padding-top:6px}
+.field input[type=text],.field select,.field textarea{width:100%}
+.big{min-height:420px}
+.toolrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 0}
+.preview-box{border:1px solid var(--rule);border-radius:3px;padding:14px 18px;margin:10px 0 0;max-height:520px;overflow:auto;background:var(--paper)}
+.split-preview{margin:8px 0 0;padding:8px 10px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;font-size:12px;max-height:240px;overflow:auto}
+.split-preview ol{margin:4px 0 8px;padding-left:22px}
+.sticky-actions{position:sticky;bottom:-80px;background:var(--paper);border-top:1px solid var(--rule);padding:10px 0;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.chapters-list{list-style:none;margin:0;padding:0}
+.chapters-list li{display:flex;gap:10px;align-items:center;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:7px 10px;margin:0 0 5px}
+.chapters-list li[draggable=true]{cursor:grab}
+.chapters-list li.over{border-color:var(--accent);border-style:dashed}
+.chapters-list .grip{color:var(--dim);font-size:14px;user-select:none}
+.chapters-list .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.restored{display:flex;gap:8px;align-items:center;font-size:12px;margin:0 0 12px;padding:7px 10px;border:1px solid var(--accent);border-radius:3px;background:var(--panel)}
+
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(90vw,560px);background:var(--ink);color:var(--paper);
+  border-radius:3px;padding:9px 12px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .18s ease;z-index:20}
 #toast.show{opacity:1}
-dialog{border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:inherit;
-  padding:16px;max-width:min(92vw,420px);font:inherit}
+dialog{border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:inherit;padding:16px;width:min(92vw,440px);font:inherit}
 dialog::backdrop{background:rgba(25,23,19,.35)}
-dialog h2{margin:0 0 8px;font:600 15px Georgia,'Times New Roman',serif}
-dialog .row{margin-top:12px;justify-content:flex-end}
+dialog h2{margin:0 0 10px;font:600 15px var(--serif)}
+dialog .row.end{margin-top:12px;justify-content:flex-end}
+.setting{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin:8px 0}
+.setting input[type=range]{width:100%;accent-color:var(--accent)}
 </style>
 </head>
 <body>
 <main id="app">
   <header id="bar">
-    <h1>STORY <span>SHELF</span></h1>
+    <h1 id="home" title="Back to the shelf">STORY <span>SHELF</span></h1>
+    <nav id="tabs" aria-label="Shelves"></nav>
+    <input id="find" type="search" placeholder="Search titles, summaries, tags" aria-label="Search works">
     <span id="who"></span>
-    <input id="find" type="search" placeholder="Find a story" aria-label="Find a story">
+    <button id="post" class="solid" type="button">Post New Work</button>
   </header>
-  <section id="view" tabindex="-1" aria-live="polite"></section>
+  <div id="readbar" hidden><i></i></div>
+  <section id="view" tabindex="-1"></section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
+
 <dialog id="report-dialog" aria-labelledby="report-title">
   <h2 id="report-title">Report this</h2>
   <p class="hint" id="report-what"></p>
@@ -122,23 +232,53 @@ dialog .row{margin-top:12px;justify-content:flex-end}
     <select id="report-reason">
       <option>Not a story</option>
       <option>Hate or harassment</option>
-      <option>Sexual content</option>
+      <option>Sexual content involving minors</option>
       <option>Shares personal details</option>
-      <option>Graphic violence</option>
+      <option>Wrong rating or missing warnings</option>
       <option>Spam or advertising</option>
     </select>
-    <div class="row"><button value="cancel" class="quiet" type="submit">Cancel</button>
+    <div class="row end"><button value="cancel" class="quiet" type="submit">Cancel</button>
       <button value="send" class="solid" type="submit">Send report</button></div>
   </form>
 </dialog>
+
+<dialog id="bookmark-dialog" aria-labelledby="bookmark-title">
+  <h2 id="bookmark-title">Bookmark</h2>
+  <p class="hint">Only you can see your bookmark note and tags.</p>
+  <form method="dialog" class="stack">
+    <label for="bookmark-note">Note</label>
+    <textarea id="bookmark-note" rows="4" maxlength="2000" placeholder="Why you saved it, where you stopped..."></textarea>
+    <label for="bookmark-tags">Your tags (comma separated)</label>
+    <input id="bookmark-tags" type="text" placeholder="comfort read, reread">
+    <div class="row end"><button value="remove" class="quiet" type="submit" id="bookmark-remove">Remove bookmark</button>
+      <span class="grow"></span>
+      <button value="cancel" class="quiet" type="submit">Cancel</button>
+      <button value="save" class="solid" type="submit">Save bookmark</button></div>
+  </form>
+</dialog>
+
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title">Reading settings</h2>
+  <div class="setting"><span class="label">Font</span>
+    <span class="seg" id="set-font"><button type="button" value="serif">Serif</button><button type="button" value="sans">Sans</button></span></div>
+  <div class="setting"><label for="set-size">Size</label><input id="set-size" type="range" min="14" max="26" step="1"></div>
+  <div class="setting"><label for="set-line">Line height</label><input id="set-line" type="range" min="1.3" max="2.2" step="0.05"></div>
+  <div class="setting"><label for="set-width">Page width</label><input id="set-width" type="range" min="520" max="1100" step="20"></div>
+  <div class="setting"><span class="label">Theme</span>
+    <span class="seg" id="set-theme"><button type="button" value="light">Light</button><button type="button" value="sepia">Sepia</button><button type="button" value="dark">Dark</button></span></div>
+  <div class="setting"><span class="label">Details</span>
+    <label class="opt" style="text-transform:none;letter-spacing:0;font-size:12px;color:inherit"><input id="set-hide" type="checkbox">Hide tags and author's notes</label></div>
+  <form method="dialog"><div class="row end"><button class="solid" type="submit">Done</button></div></form>
+</dialog>
+
 <script>
 (function () {
   'use strict';
   var DIRECT = /\/story-shelf\.html$/.test(location.pathname);
   var ASSETS = DIRECT ? './story-shelf/' : './games/content/story-shelf/';
-  // The shelf needs no library. The markdown renderer and the Docs paste
-  // converter are fetched only when a story or the editor opens, so the list
-  // never waits behind them on a slow connection.
+  var DEMO = DIRECT && /[?&]demo\b/.test(location.search);
+  // Libraries are fetched on first use: the markdown renderer when a work opens,
+  // the paste converter and the .docx reader when the editor needs them.
   function loadScript(name) {
     return new Promise(function (resolve) {
       var script = document.createElement('script');
@@ -151,84 +291,121 @@ dialog .row{margin-top:12px;justify-content:flex-end}
 
   function start() {
     var $ = function (selector) { return document.querySelector(selector); };
-    var view = $('#view'), find = $('#find'), who = $('#who'), toastNode = $('#toast');
-    var TITLE_MAX = 120, SUMMARY_MAX = 400, PART_MAX = 250000, STORY_MAX = 2500000, NOTE_MAX = 2000, CHUNK = 60000;
-    var WORDS_PER_PAGE = 450;
-    var state = { stories: [], me: { signedIn: false, handle: '' }, filter: '', story: null, partId: '', editor: null };
+    var view = $('#view'), find = $('#find'), who = $('#who'), toastNode = $('#toast'), readbar = $('#readbar');
+    var TITLE_MAX = 200, SUMMARY_MAX = 1250, NOTES_MAX = 5000, CHAPTER_MAX = 5000000, COMMENT_MAX = 4000;
+    var WPM = 230, PIECE = 16000;
+    var RATINGS = [['General Audiences', 'G', 'safe'], ['Teen And Up Audiences', 'T', 'safe'], ['Mature', 'M', 'hot'], ['Explicit', 'E', 'hot'], ['Not Rated', 'NR', '']];
+    var WARNINGS = ['Creator Chose Not To Use Archive Warnings', 'No Archive Warnings Apply', 'Graphic Depictions Of Violence', 'Major Character Death', 'Rape/Non-Con', 'Underage'];
+    var CATEGORIES = ['F/F', 'F/M', 'Gen', 'M/M', 'Multi', 'Other'];
+    var TAG_TYPES = [['fandom', 'Fandoms'], ['relationship', 'Relationships'], ['character', 'Characters'], ['freeform', 'Additional Tags']];
+    var LANGUAGES = ['English', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', '中文', '日本語', '한국어', 'Polski', 'Nederlands', 'Svenska', 'Tiếng Việt', 'Bahasa Indonesia', 'Türkçe', 'العربية'];
+    var SORTS = [['updated', 'Date updated'], ['posted', 'Date posted'], ['kudos', 'Kudos'], ['hits', 'Hits'], ['words', 'Word count'], ['bookmarks', 'Bookmarks']];
+    var TABS = [['all', 'All'], ['mine', 'My Works'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
+    var KEYS = { settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
+
+    var state = { me: { signedIn: false, handle: '', legacy: false }, view: 'shelf' };
+    var shelf = freshShelf();
     var toastTimer = 0;
 
+    /* ── small things ──────────────────────────────────────────────────── */
     function el(tag, cls, text) {
       var node = document.createElement(tag);
       if (cls) node.className = cls;
       if (text != null) node.textContent = text;
       return node;
     }
+    function btn(text, cls, onclick, title) {
+      var b = el('button', cls || null, text);
+      b.type = 'button';
+      if (onclick) b.onclick = onclick;
+      if (title) b.title = title;
+      return b;
+    }
     function toast(message) {
       toastNode.textContent = message;
       toastNode.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { toastNode.classList.remove('show'); }, 3800);
+      toastTimer = setTimeout(function () { toastNode.classList.remove('show'); }, 4200);
     }
-    function fail(error) {
-      toast(String((error && error.message) || 'That did not work. Try again.'));
-    }
+    function fail(error) { toast(String((error && error.message) || 'That did not work. Try again.')); }
     function api(op, payload) {
       var bridge = window.__boredStoryShelf;
       if (!bridge) return Promise.reject(new Error('Open the Story Shelf from Bored.'));
       return bridge.call(op, payload);
     }
-    function when(ms) { return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
-    function words(text) { var m = String(text || '').match(/\S+/g); return m ? m.length : 0; }
+    function load(key, fallback) {
+      try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (error) { return fallback; }
+    }
+    function store(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (error) { return false; }
+    }
+    function drop(key) { try { localStorage.removeItem(key); } catch (error) {} }
+    function when(ms) { return ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''; }
+    function countWords(text) { var m = String(text || '').match(/\S+/g); return m ? m.length : 0; }
     function num(n) { return Number(n || 0).toLocaleString(); }
-    function pages(text) { return Math.max(1, Math.round(words(text) / WORDS_PER_PAGE)); }
-    // One text box, many stored parts. A long text is cut at blank lines, which is
-    // where a scene or a chapter ends in markdown. A single block wider than a part
-    // is cut again at lines, so nothing is ever refused for being long.
-    function splitForParts(text, limit) {
-      var blocks = String(text || '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
-      var chunks = [], current = '';
-      function close() {
-        var body = current.trim();
-        if (body) chunks.push(body);
-        current = '';
-      }
-      blocks.forEach(function (block) {
-        if (block.length > limit) {
-          close();
-          var buffer = '';
-          block.split('\n').forEach(function (line) {
-            if (buffer && buffer.length + line.length + 1 > limit) { chunks.push(buffer.trim()); buffer = ''; }
-            buffer += line + '\n';
-          });
-          current = buffer;
-          return;
-        }
-        if (current && current.length + block.length + 2 > limit) close();
-        current += (current ? '\n\n' : '') + block;
-      });
-      close();
-      return chunks.length ? chunks : [''];
-    }
-    function chunkTitle(chunk, index) {
-      var match = String(chunk || '').match(/^\s{0,3}#{1,6}\s+(.+)$/m);
-      var title = match ? match[1].replace(/[*_`#>]/g, '').trim().slice(0, TITLE_MAX) : '';
-      return title || 'Part ' + index;
-    }
     function plural(n, one, many) { return num(n) + ' ' + (Number(n) === 1 ? one : many); }
-    function signedInNote() { return 'Sign in from the Account menu at the top of Bored to write here.'; }
+    function minutes(words) {
+      var m = Math.max(1, Math.round(words / WPM));
+      return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+    }
+    function signInNote() { return 'Sign in from the Account menu at the top of Bored to do that.'; }
+    function needSignIn() { if (state.me.signedIn) return false; toast(signInNote()); return true; }
+    function chapterLabel(c) { return 'Chapter ' + c.position + (c.title ? ': ' + c.title : ''); }
+    function chaptersText(w) { return num(w.chapters) + '/' + (w.complete ? num(w.chapters) : w.expected ? num(w.expected) : '?'); }
+    function clear(cls) {
+      view.replaceChildren();
+      var wrap = el('div', cls || 'wrap');
+      view.append(wrap);
+      view.scrollTop = 0;
+      return wrap;
+    }
 
-    /* ── markdown, fetched on first use ───────────────────────────────────── */
+    /* ── settings, history and places (this browser) ───────────────────── */
+    var settings = Object.assign({ font: 'serif', size: 18, line: 1.7, width: 720, theme: 'light', hideMeta: false, mode: 'chapter' }, load(KEYS.settings, {}));
+    function saveSettings() { store(KEYS.settings, settings); applySettings(); }
+    function applySettings() {
+      document.documentElement.dataset.theme = settings.theme;
+      var root = document.documentElement.style;
+      root.setProperty('--r-font', settings.font === 'sans' ? 'var(--sans)' : 'var(--serif)');
+      root.setProperty('--r-size', settings.size + 'px');
+      root.setProperty('--r-line', String(settings.line));
+      root.setProperty('--r-width', settings.width + 'px');
+      document.querySelectorAll('.hideable').forEach(function (node) { node.hidden = !!settings.hideMeta; });
+    }
+    function remember(id) {
+      var list = load(KEYS.history, []).filter(function (row) { return row && row.id !== id; });
+      list.unshift({ id: id, at: Date.now() });
+      store(KEYS.history, list.slice(0, 100));
+    }
+    function historyIds() { return load(KEYS.history, []).map(function (row) { return row.id; }); }
+    function localPlace(id) { var all = load(KEYS.places, {}); return all[id] || null; }
+    function savePlace(id, place) {
+      var all = load(KEYS.places, {});
+      all[id] = place;
+      var keys = Object.keys(all);
+      if (keys.length > 200) {
+        keys.sort(function (a, b) { return (all[a].at || 0) - (all[b].at || 0); });
+        keys.slice(0, keys.length - 200).forEach(function (k) { delete all[k]; });
+      }
+      store(KEYS.places, all);
+    }
+    // The newer of this browser's place and the account's.
+    function placeFor(work) {
+      var local = localPlace(work.id), remote = work.progress;
+      if (remote && remote.chapter && (!local || (remote.at || 0) > (local.at || 0))) return { chapter: remote.chapter, pct: remote.pct || 0, at: remote.at };
+      return local;
+    }
+
+    /* ── markdown, fetched on first use ────────────────────────────────── */
     var md = null, turndown = null, markdownLoad = null, turndownLoad = null;
     function ensureMarkdown() {
       if (markdownLoad) return markdownLoad;
       markdownLoad = Promise.all([loadScript('vendor/markdown-it.min.js'), loadScript('vendor/purify.min.js')])
         .then(function (loaded) {
-          if (!loaded[0] || !loaded[1] || !window.markdownit || !window.DOMPurify) return false;
+          if (!loaded[0] || !loaded[1] || !window.markdownit || !window.DOMPurify) { console.log('[story-shelf] markdown renderer did not load; showing plain text'); return false; }
           md = window.markdownit({ html: false, linkify: true, breaks: false, typographer: false });
           md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
-            var index = tokens[idx].attrIndex('target');
-            if (index < 0) tokens[idx].attrPush(['target', '_blank']);
-            else tokens[idx].attrs[index][1] = '_blank';
+            tokens[idx].attrSet('target', '_blank');
             tokens[idx].attrSet('rel', 'noopener noreferrer nofollow');
             return self.renderToken(tokens, idx, options);
           };
@@ -240,7 +417,7 @@ dialog .row{margin-top:12px;justify-content:flex-end}
       if (turndownLoad) return turndownLoad;
       turndownLoad = loadScript('vendor/turndown.js').then(function (loaded) {
         if (!loaded || !window.TurndownService) return false;
-        turndown = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
+        turndown = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-', emDelimiter: '*' });
         turndown.addRule('boldStyle', {
           filter: function (node) { return node.nodeName === 'SPAN' && /font-weight:\s*(bold|[6-9]00)/i.test(node.getAttribute('style') || ''); },
           replacement: function (content) { return content.trim() ? '**' + content + '**' : content; }
@@ -254,47 +431,18 @@ dialog .row{margin-top:12px;justify-content:flex-end}
       return turndownLoad;
     }
     function safe(html) {
-      if (!window.DOMPurify) return null;
       return window.DOMPurify.sanitize(html, {
         FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'iframe', 'video', 'audio', 'svg'],
         FORBID_ATTR: ['style', 'srcset', 'onerror', 'onload']
       });
     }
-    // Text shows at once, as plain text. When the renderer arrives the plain copy
-    // is swapped for the formatted one, so a cold cache never leaves a blank page.
-    function paintProse(host, text) {
-      if (md && window.DOMPurify) { paintRich(host, text); return; }
-      var plain = el('div', 'plain', text);
-      host.append(plain);
-      ensureMarkdown().then(function (ready) {
-        if (!ready || !host.isConnected) return;
-        if (plain.parentNode) plain.remove();
-        paintRich(host, text);
-      });
-    }
-    function paintRich(host, text) {
-      var pieces = splitMarkdown(text, CHUNK), index = 0;
-      var more = el('button', 'quiet more', 'Load more of this part');
-      more.type = 'button';
-      function draw() {
-        var slice = pieces.slice(index, index + 2);
-        index += 2;
-        slice.forEach(function (piece) {
-          var clean = safe(md.render(piece));
-          if (!clean) return;
-          var box = el('div', 'prose');
-          box.innerHTML = clean;
-          host.insertBefore(box, more);
-        });
-        more.hidden = index >= pieces.length;
-      }
-      host.append(more);
-      draw();
-      more.onclick = draw;
-    }
+    // Cut markdown at blank lines (never inside a code fence) into pieces about
+    // `budget` characters long. A block with no blank lines at all is cut at a
+    // line end instead, so no single piece can be huge.
     function splitMarkdown(text, budget) {
       var lines = String(text || '').split('\n'), pieces = [], current = [], size = 0, fence = '';
-      lines.forEach(function (line) {
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
         var marker = line.match(/^\s{0,3}(```+|~~~+)/);
         if (marker) {
           if (!fence) fence = marker[1];
@@ -302,436 +450,1249 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         }
         current.push(line);
         size += line.length + 1;
-        if (!fence && size >= budget && !line.trim()) {
+        if (!fence && ((size >= budget && !line.trim()) || size >= budget * 4)) {
           pieces.push(current.join('\n'));
           current = [];
           size = 0;
         }
-      });
+      }
       if (current.length) pieces.push(current.join('\n'));
       return pieces.length ? pieces : [''];
     }
 
-    /* ── routing ──────────────────────────────────────────────────────────── */
-    function clear() {
-      view.replaceChildren();
-      var wrap = el('div', 'wrap');
-      view.append(wrap);
-      return wrap;
+    // The text of a chapter is painted in pieces from a queue, a few milliseconds
+    // at a time, so even a 500,000-word chapter never freezes the page. Pieces
+    // near the screen jump the queue. Until a piece is painted it holds a guess of
+    // its height, and the browser keeps the reading position steady as the real
+    // heights land.
+    var queue = [], pumping = false;
+    var near = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var job = entry.target.__job;
+        near.unobserve(entry.target);
+        if (!job || job.done) return;
+        var at = queue.indexOf(job);
+        if (at > 0) { queue.splice(at, 1); queue.unshift(job); }
+      });
+    }, { root: view, rootMargin: '1600px 0px' });
+    function paintPiece(job) {
+      job.done = true;
+      near.unobserve(job.node);
+      var node = job.node;
+      node.classList.remove('waiting');
+      node.style.minHeight = '';
+      if (md) node.innerHTML = safe(md.render(job.text));
+      else { node.classList.add('plain'); node.textContent = job.text; }
+      job.resolve();
     }
-    function showShelf() {
-      state.story = null;
-      state.partId = '';
-      state.editor = null;
+    function pump() {
+      if (pumping) return;
+      pumping = true;
+      ensureMarkdown().then(function () {
+        (function tick() {
+          var started = performance.now();
+          while (queue.length && performance.now() - started < 12) {
+            var job = queue.shift();
+            if (!job.node.isConnected) { job.done = true; job.resolve(); continue; }
+            paintPiece(job);
+          }
+          if (queue.length) setTimeout(tick, 0); else pumping = false;
+        })();
+      });
+    }
+    function renderText(host, text) {
+      var pieces = splitMarkdown(text, PIECE), jobs = [];
+      var perLine = Math.max(30, (Math.min(settings.width, view.clientWidth - 48)) / (settings.size * 0.5));
+      var lineHeight = settings.size * settings.line;
+      pieces.forEach(function (piece) {
+        var node = el('div', 'piece prose waiting');
+        node.style.minHeight = Math.round((piece.length / perLine + (piece.match(/\n\n/g) || []).length * 0.6) * lineHeight) + 'px';
+        var job = { node: node, text: piece, done: false };
+        job.promise = new Promise(function (resolve) { job.resolve = resolve; });
+        node.__job = job;
+        host.append(node);
+        queue.push(job);
+        jobs.push(job);
+        near.observe(node);
+      });
+      pump();
+      return Promise.all(jobs.map(function (job) { return job.promise; }));
+    }
+    // Short text (notes, summaries in the reader) is painted straight away.
+    function renderSmall(host, text) {
+      var box = el('div', 'prose plain', text);
+      host.append(box);
+      ensureMarkdown().then(function (ready) {
+        if (!ready || !box.isConnected) return;
+        box.classList.remove('plain');
+        box.innerHTML = safe(md.render(text));
+      });
+      return box;
+    }
+
+    /* ── tag input with suggestions ────────────────────────────────────── */
+    // values: [{ id?, name, type }]. With `strict` only existing tags can be
+    // picked (the shelf filters need their ids); otherwise anything typed is a tag.
+    function tagInput(opts) {
+      var box = el('div', 'taginput'), input = el('input'), list = el('div', 'suggest'), items = [], active = -1, timer = 0, ask = 0;
+      input.type = 'text';
+      input.placeholder = opts.placeholder || '';
+      input.setAttribute('aria-label', opts.label || 'Tags');
+      list.hidden = true;
+      function chips() {
+        box.querySelectorAll('.chip').forEach(function (chip) { chip.remove(); });
+        opts.values.forEach(function (tag, index) {
+          var chip = el('span', 'chip');
+          chip.append(document.createTextNode(tag.name));
+          if (opts.showType && tag.type) chip.append(el('small', null, tag.type === 'freeform' ? 'tag' : tag.type));
+          var x = btn('×', null, function () { opts.values.splice(index, 1); chips(); if (opts.onChange) opts.onChange(); }, 'Remove ' + tag.name);
+          chip.append(x);
+          box.insertBefore(chip, input);
+        });
+      }
+      function add(tag) {
+        var key = tag.name.toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!key) return;
+        if (opts.values.some(function (t) { return t.name.toLowerCase().replace(/\s+/g, ' ') === key && (t.type || '') === (tag.type || ''); })) return;
+        opts.values.push(tag);
+        input.value = '';
+        hide();
+        chips();
+        if (opts.onChange) opts.onChange();
+      }
+      function hide() { list.hidden = true; items = []; active = -1; }
+      function show(rows) {
+        list.replaceChildren();
+        items = rows;
+        active = rows.length ? 0 : -1;
+        rows.forEach(function (row, i) {
+          var option = el('button');
+          option.type = 'button';
+          option.setAttribute('aria-selected', String(i === active));
+          option.append(el('span', null, row.name), el('small', null, (opts.showType ? (row.type === 'freeform' ? 'tag' : row.type) + ' · ' : '') + plural(row.uses || 0, 'work', 'works')));
+          option.onmousedown = function (event) { event.preventDefault(); add({ id: row.id, name: row.name, type: row.type }); };
+          list.append(option);
+        });
+        list.hidden = !rows.length;
+      }
+      function mark() { Array.prototype.forEach.call(list.children, function (n, i) { n.setAttribute('aria-selected', String(i === active)); }); }
+      input.addEventListener('input', function () {
+        clearTimeout(timer);
+        var typed = input.value.trim();
+        if (!opts.strict && typed.indexOf(',') >= 0) {
+          typed.split(',').forEach(function (part) { if (part.trim()) add({ name: part.trim(), type: opts.type }); });
+          return;
+        }
+        if (!typed) { hide(); return; }
+        timer = setTimeout(function () {
+          var mine = ++ask;
+          api('tags', { type: opts.type || null, prefix: typed }).then(function (rows) {
+            if (mine !== ask || input.value.trim() !== typed) return;
+            show(rows || []);
+          }).catch(function () { hide(); });
+        }, 160);
+      });
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown' && items.length) { event.preventDefault(); active = (active + 1) % items.length; mark(); }
+        else if (event.key === 'ArrowUp' && items.length) { event.preventDefault(); active = (active - 1 + items.length) % items.length; mark(); }
+        else if (event.key === 'Enter' || (event.key === 'Tab' && input.value.trim())) {
+          if (!input.value.trim()) return;
+          event.preventDefault();
+          if (active >= 0 && items[active]) add({ id: items[active].id, name: items[active].name, type: items[active].type });
+          else if (!opts.strict) add({ name: input.value.trim(), type: opts.type });
+          else toast('Pick a tag from the list.');
+        } else if (event.key === 'Backspace' && !input.value && opts.values.length) {
+          opts.values.pop(); chips(); if (opts.onChange) opts.onChange();
+        } else if (event.key === 'Escape' && !list.hidden) { event.stopPropagation(); hide(); }
+      });
+      input.addEventListener('blur', function () {
+        setTimeout(hide, 120);
+        if (!opts.strict && input.value.trim()) add({ name: input.value.trim(), type: opts.type });
+      });
+      box.addEventListener('click', function (event) { if (event.target === box) input.focus(); });
+      box.append(input, list);
+      chips();
+      return box;
+    }
+
+    /* ── the shelf ─────────────────────────────────────────────────────── */
+    function freshShelf() {
+      return { tab: 'all', q: '', include: [], exclude: [], ratings: [], warnings: [], categories: [], complete: false,
+        words_min: '', words_max: '', language: '', sort: 'updated', page: 1 };
+    }
+    var shelfAsk = 0;
+    function paintTabs() {
+      var tabs = $('#tabs');
+      tabs.replaceChildren();
+      TABS.forEach(function (tab) {
+        var b = btn(tab[1], null, function () {
+          var keep = shelf.sort;
+          shelf = freshShelf();
+          shelf.tab = tab[0];
+          shelf.sort = keep;
+          find.value = '';
+          showShelf();
+        });
+        b.setAttribute('aria-current', String(state.view === 'shelf' && shelf.tab === tab[0]));
+        tabs.append(b);
+      });
+    }
+    function filterByTag(tag) {
+      shelf = freshShelf();
+      shelf.include = [{ id: tag.id, name: tag.name, type: tag.type }];
+      find.value = '';
+      showShelf();
+    }
+
+    async function showShelf() {
+      leaveReader();
+      state.view = 'shelf';
+      paintTabs();
       var wrap = clear();
-      var head = el('div', 'head');
-      head.append(el('h2', null, 'Stories'), el('span', 'count', plural(state.stories.length, 'story', 'stories')));
-      wrap.append(head, el('p', 'note', 'Read anything. Sign in to post your own work and leave notes.'));
-      var actions = el('div', 'shelf-actions');
-      var startButton = el('button', 'start', 'Start a story');
-      startButton.type = 'button';
-      startButton.onclick = writeNew;
-      actions.append(startButton, el('p', 'hint', 'One box takes a short story or a 600-page book. Long text publishes in parts.'));
-      wrap.append(actions);
-      if (!state.stories.length) {
-        wrap.append(el('p', 'note', 'Nothing here yet. Be the first to start a story.'));
+      var layout = el('div', 'shelf-layout'), main = el('div'), aside = el('aside');
+      layout.append(main, aside);
+      wrap.append(layout);
+      aside.append(filtersPanel());
+
+      var head = el('div', 'shelf-head');
+      var title = el('h2', null, (TABS.filter(function (t) { return t[0] === shelf.tab; })[0] || TABS[0])[1] === 'All' ? 'Works' : (TABS.filter(function (t) { return t[0] === shelf.tab; })[0] || TABS[0])[1]);
+      var count = el('span', 'count', '');
+      head.append(title, count);
+      main.append(head);
+      if (shelf.include.length === 1 && shelf.tab === 'all') {
+        var tag = shelf.include[0];
+        title.textContent = tag.name;
+        head.append(el('span', 'badge', tag.type === 'freeform' ? 'Additional tag' : tag.type));
+      }
+      if (state.me.legacy) main.append(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'));
+
+      var personal = { mine: 1, drafts: 1, bookmarks: 1, subscriptions: 1 };
+      if (personal[shelf.tab] && !state.me.signedIn) {
+        main.append(el('div', 'empty', signInNote()));
         return;
       }
-      var list = el('ul', 'shelf');
-      var filter = state.filter.trim().toLowerCase();
-      var shown = state.stories.filter(function (row) {
-        if (!filter) return true;
-        return (row.title + ' ' + (row.summary || '') + ' ' + (row.handle || '')).toLowerCase().includes(filter);
+      var list = el('ol', 'blurbs');
+      for (var i = 0; i < 4; i++) list.append(el('li', 'skeleton box'));
+      main.append(list);
+      var pager = el('div', 'pager');
+      main.append(pager);
+
+      var mine = ++shelfAsk;
+      var query = {
+        tab: shelf.tab, q: shelf.q, sort: shelf.sort, page: shelf.page,
+        include: shelf.include.map(function (t) { return t.id; }), exclude: shelf.exclude.map(function (t) { return t.id; }),
+        ratings: shelf.ratings, warnings: shelf.warnings, categories: shelf.categories, complete: shelf.complete,
+        words_min: shelf.words_min, words_max: shelf.words_max, language: shelf.language,
+        ids: shelf.tab === 'history' ? historyIds() : undefined
+      };
+      var out;
+      try { out = await api('works', query); } catch (error) {
+        if (mine !== shelfAsk) return;
+        list.replaceChildren();
+        var retry = btn('Try again', null, showShelf);
+        var box = el('div', 'empty');
+        box.append(el('p', 'error', String(error.message || 'Sorry, I could not load the shelf.')), retry);
+        list.append(box);
+        return;
+      }
+      if (mine !== shelfAsk) return;
+      if (out.legacy && !state.me.legacy) { state.me.legacy = true; main.insertBefore(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'), list); }
+      var works = out.works || [];
+      if (shelf.tab === 'history') {
+        var order = historyIds();
+        works.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
+      }
+      var from = (out.page - 1) * out.per + 1;
+      count.textContent = out.total ? num(from) + ' – ' + num(from + works.length - 1) + ' of ' + plural(out.total, 'work', 'works') : '';
+      if (shelf.include.length === 1 && shelf.tab === 'all') count.textContent = plural(out.total, 'work', 'works') + ' in this tag';
+      list.replaceChildren();
+      if (!works.length) {
+        var empty = {
+          all: filtered() ? 'Nothing matches those filters.' : 'Nothing on the shelf yet. Post the first work!',
+          mine: 'You have not posted anything yet.', drafts: 'No drafts.', bookmarks: 'No bookmarks yet.',
+          subscriptions: 'You are not subscribed to anything yet.', history: 'Works you open show up here.'
+        }[shelf.tab];
+        list.append(el('li', 'empty', empty));
+      }
+      works.forEach(function (w) { list.append(blurb(w)); });
+      paintPager(pager, out);
+    }
+    function filtered() {
+      return !!(shelf.q || shelf.include.length || shelf.exclude.length || shelf.ratings.length || shelf.warnings.length ||
+        shelf.categories.length || shelf.complete || shelf.words_min || shelf.words_max || shelf.language);
+    }
+    function paintPager(pager, out) {
+      var pages = Math.max(1, Math.ceil(out.total / out.per));
+      if (pages <= 1) return;
+      function go(p) { return function () { shelf.page = p; showShelf(); }; }
+      var prev = btn('‹ Previous', 'quiet', go(out.page - 1));
+      prev.disabled = out.page <= 1;
+      pager.append(prev);
+      var shown = {};
+      [1, 2, out.page - 2, out.page - 1, out.page, out.page + 1, out.page + 2, pages - 1, pages].forEach(function (p) { if (p >= 1 && p <= pages) shown[p] = true; });
+      var last = 0;
+      Object.keys(shown).map(Number).sort(function (a, b) { return a - b; }).forEach(function (p) {
+        if (p - last > 1) pager.append(el('span', 'note', '…'));
+        var b = btn(String(p), p === out.page ? null : 'quiet', go(p));
+        if (p === out.page) b.setAttribute('aria-pressed', 'true');
+        pager.append(b);
+        last = p;
       });
-      if (!shown.length) wrap.append(el('p', 'note', 'No story matches that.'));
-      shown.forEach(function (row) {
-        var item = el('li');
-        var button = el('button', 'story-link');
-        button.type = 'button';
-        button.append(el('span', 'story-title', row.title));
-        if (row.summary) button.append(el('span', 'story-blurb', row.summary));
-        var meta = el('span', 'story-meta');
-        var chip = el('span', 'chip' + (row.status === 'finished' ? '' : ' open'), row.status === 'finished' ? 'Finished' : 'In progress');
-        meta.append(chip, document.createTextNode(' ' + (row.handle || 'Bored player') + ' · ' +
-          plural(row.words || 0, 'word', 'words') + ' · ' + plural(row.parts || 0, 'part', 'parts') +
-          ' · ' + plural(row.notes || 0, 'note', 'notes')));
-        button.append(meta);
-        button.onclick = function () { openStory(row.id); };
-        item.append(button);
-        list.append(item);
+      var next = btn('Next ›', 'quiet', go(out.page + 1));
+      next.disabled = out.page >= pages;
+      pager.append(next);
+    }
+
+    function requiredTags(w) {
+      var box = el('div', 'req');
+      var rating = RATINGS.filter(function (r) { return r[0] === w.rating; })[0] || RATINGS[4];
+      var r = el('span', rating[2], rating[1]);
+      r.title = w.rating;
+      var warned = (w.warnings || []).filter(function (x) { return x !== 'No Archive Warnings Apply' && x !== 'Creator Chose Not To Use Archive Warnings'; });
+      var chose = (w.warnings || []).indexOf('Creator Chose Not To Use Archive Warnings') >= 0;
+      var wn = el('span', warned.length ? 'hot' : '', warned.length ? '!' : chose ? '?' : '–');
+      wn.title = (w.warnings || []).length ? w.warnings.join(', ') : 'No warnings given';
+      var cats = w.categories || [];
+      var c = el('span', '', cats.length > 1 ? 'Mix' : cats.length ? { 'F/F': 'F/F', 'F/M': 'F/M', 'Gen': 'Gen', 'M/M': 'M/M', 'Multi': 'Mul', 'Other': 'Oth' }[cats[0]] : '–');
+      c.title = cats.length ? cats.join(', ') : 'No category';
+      var done = el('span', w.complete ? 'done' : '', w.complete ? 'Done' : 'WIP');
+      done.title = w.complete ? 'Complete work' : 'Work in progress';
+      box.append(r, wn, c, done);
+      return box;
+    }
+    function tagButton(tag) {
+      var b = btn(tag.name, 'tag ' + tag.type, function () { filterByTag(tag); }, 'Works tagged ' + tag.name + (tag.uses ? ' (' + num(tag.uses) + ')' : ''));
+      return b;
+    }
+    function warningButton(name) {
+      var b = btn(name, 'tag warning', function () { shelf = freshShelf(); shelf.warnings = [name]; showShelf(); }, 'Works with this warning');
+      return b;
+    }
+    function stats(w) {
+      var box = el('dl', 'stats');
+      function add(label, value) {
+        var item = el('span');
+        item.append(document.createTextNode(label + ': '), el('b', null, value));
+        box.append(item);
+      }
+      add('Language', w.language || 'English');
+      add('Words', num(w.words));
+      add('Chapters', chaptersText(w));
+      add('Comments', num(w.comments));
+      add('Kudos', num(w.kudos));
+      add('Bookmarks', num(w.bookmarks));
+      add('Hits', num(w.hits));
+      return box;
+    }
+
+    function blurb(w) {
+      var item = el('li', 'blurb');
+      var top = el('div', 'top');
+      var mid = el('div');
+      var heading = el('h3', 'heading');
+      var title = btn(w.title, 'title', function () { openWork(w.id); });
+      heading.append(title, el('span', 'by', ' by ' + (w.handle || 'Bored player')));
+      if (!w.published) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Draft'));
+      if (w.progress && w.updated > (w.progress.at || 0) + 1000 && shelf.tab === 'subscriptions') heading.append(document.createTextNode(' '), el('span', 'badge fresh', 'Updated since you read'));
+      mid.append(heading);
+      var fandoms = (w.tags || []).filter(function (t) { return t.type === 'fandom'; });
+      if (fandoms.length) {
+        var f = el('div', 'fandoms');
+        fandoms.forEach(function (t, i) { if (i) f.append(document.createTextNode(', ')); f.append(tagButton(t)); });
+        mid.append(f);
+      }
+      top.append(requiredTags(w), mid, el('span', 'date', when(w.updated)));
+      item.append(top);
+
+      var tags = el('ul', 'tags');
+      (w.warnings || []).forEach(function (name) { var li = el('li'); li.append(warningButton(name)); tags.append(li); });
+      (w.tags || []).filter(function (t) { return t.type !== 'fandom'; }).forEach(function (t) {
+        var li = el('li');
+        li.append(tagButton(t));
+        tags.append(li);
       });
-      wrap.append(list);
-    }
-
-    function loading(text) {
-      var wrap = clear();
-      var note = el('p', 'note', text || 'Loading…');
-      wrap.append(note);
-      setTimeout(function () {
-        if (note.isConnected) note.textContent = 'Still loading. The shelf is slow right now.';
-      }, 6000);
-    }
-
-    async function openStory(id) {
-      loading('Opening the story…');
-      try {
-        var data = await api('get', { id: id });
-        state.story = data;
-        state.partId = data.parts && data.parts.length ? data.parts[0].id : '';
-        paintStory();
-        view.scrollTop = 0;
-      } catch (error) { fail(error); showShelf(); }
-    }
-
-    function paintStory() {
-      var data = state.story, story = data.story, wrap = clear();
-      var head = el('div', 'head');
-      head.append(el('h2', null, story.title));
-      var chip = el('span', 'chip' + (story.status === 'finished' ? '' : ' open'), story.status === 'finished' ? 'Finished' : 'In progress');
-      head.append(chip);
-      wrap.append(head);
-      wrap.append(el('p', 'byline', 'By ' + (story.handle || 'Bored player') + ' · started ' + when(story.at) +
-        ' · updated ' + when(story.updated) + ' · ' + plural(story.words || 0, 'word', 'words')));
-      if (story.summary) wrap.append(el('p', 'summary', story.summary));
-
-      var actions = el('div', 'actions');
-      var back = el('button', 'quiet', '‹ All stories');
-      back.type = 'button';
-      back.onclick = showShelf;
-      actions.append(back);
-      if (story.mine) {
-        var add = el('button', 'solid', 'Add a part');
-        add.type = 'button';
-        add.onclick = function () { editPart(story.id, ''); };
-        var edit = el('button', null, 'Edit story');
-        edit.type = 'button';
-        edit.onclick = function () { editDetails(story.id); };
-        var remove = el('button', 'quiet', 'Delete story');
-        remove.type = 'button';
-        remove.onclick = function () {
-          if (!confirm('Delete "' + story.title + '"? Its parts and notes go too.')) return;
-          api('storyDelete', { id: story.id }).then(showShelf).catch(fail);
-        };
-        actions.append(add, edit, remove);
-      } else if (state.me.signedIn) {
-        var report = el('button', 'quiet', 'Report story');
-        report.type = 'button';
-        report.onclick = function () { reportTarget({ story: story.id }, story.title); };
-        actions.append(report);
+      if (tags.children.length) item.append(tags);
+      if (w.summary) item.append(el('blockquote', 'summary', w.summary));
+      if (w.series) {
+        var s = el('p', 'series', 'Part ' + (w.series.position || '?') + ' of ');
+        s.append(el('b', null, w.series.title));
+        item.append(s);
       }
-      wrap.append(actions);
+      if (w.bookmark) {
+        var mark = el('div', 'mark');
+        mark.append(el('b', null, 'Your bookmark'), document.createTextNode(w.bookmark.note ? ': ' + w.bookmark.note : ''));
+        if ((w.bookmark.tags || []).length) mark.append(document.createTextNode(' · ' + w.bookmark.tags.join(', ')));
+        item.append(mark);
+      }
+      var foot = el('div', 'foot');
+      var place = placeFor(w);
+      if (place && place.chapter && w.chapters) {
+        foot.append(btn('Continue reading', 'solid', function () { openWork(w.id, { resume: true }); }));
+      }
+      if (w.mine) foot.append(btn('Edit', 'quiet', function () { editWork(w.id); }));
+      foot.append(stats(w));
+      item.append(foot);
+      return item;
+    }
 
-      var partsHost = el('div');
-      if (data.parts && data.parts.length) {
-        var parts = el('ul', 'parts');
-        data.parts.forEach(function (part) {
-          var item = el('li');
-          var button = el('button', null, 'Part ' + part.position + ' · ' + part.title);
-          button.type = 'button';
-          button.setAttribute('aria-current', String(part.id === state.partId));
-          button.onclick = function () { state.partId = part.id; paintStory(); };
-          item.append(button);
-          parts.append(item);
+    function filtersPanel() {
+      var form = el('form', 'filters');
+      form.append(el('h3', null, 'Sort and filter'));
+      var sort = el('select');
+      sort.setAttribute('aria-label', 'Sort by');
+      SORTS.forEach(function (s) { var o = el('option', null, s[1]); o.value = s[0]; o.selected = shelf.sort === s[0]; sort.append(o); });
+      var sortRow = el('div', 'stack');
+      sortRow.append(el('label', null, 'Sort by'), sort);
+      form.append(sortRow);
+
+      function section(name) { var f = el('fieldset'); f.append(el('legend', null, name)); form.append(f); return f; }
+      var inc = section('Include tags');
+      var include = shelf.include.slice(), exclude = shelf.exclude.slice();
+      inc.append(tagInput({ values: include, strict: true, showType: true, placeholder: 'Fandom, character, tag…', label: 'Include tags' }));
+      var exc = section('Exclude tags');
+      exc.append(tagInput({ values: exclude, strict: true, showType: true, placeholder: 'Tags to leave out', label: 'Exclude tags' }));
+
+      function checks(name, options, chosen, labels) {
+        var f = section(name), boxes = [];
+        options.forEach(function (value, i) {
+          var label = el('label', 'opt');
+          label.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit';
+          var box = el('input');
+          box.type = 'checkbox';
+          box.value = value;
+          box.checked = chosen.indexOf(value) >= 0;
+          label.append(box, document.createTextNode(labels ? labels[i] : value));
+          f.append(label);
+          boxes.push(box);
         });
-        partsHost.append(parts);
+        return function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); };
       }
-      var bodyHost = el('div', 'body');
-      var current = (data.parts || []).filter(function (part) { return part.id === state.partId; })[0];
-      bodyHost.append(el('h3', 'part-title', current ? 'Part ' + current.position + ' · ' + current.title : ''));
-      var textHost = el('div');
-      bodyHost.append(textHost);
-      if (current) {
-        api('part', { id: current.id }).then(function (part) { paintProse(textHost, part.body); }).catch(function (error) {
-          textHost.replaceChildren(el('p', 'note error', String(error.message || 'That part did not load.')));
-        });
-      }
-      partsHost.append(bodyHost);
-      wrap.append(partsHost);
+      var ratings = checks('Rating', RATINGS.map(function (r) { return r[0]; }), shelf.ratings);
+      var warnings = checks('Warnings', WARNINGS, shelf.warnings);
+      var categories = checks('Category', CATEGORIES, shelf.categories);
 
-      var nav = el('div', 'actions');
-      var at = (data.parts || []).findIndex(function (part) { return part.id === state.partId; });
-      if (at > 0) {
-        var prev = el('button', 'quiet', '‹ Part ' + data.parts[at - 1].position);
-        prev.type = 'button';
-        prev.onclick = function () { state.partId = data.parts[at - 1].id; paintStory(); view.scrollTop = 0; };
-        nav.append(prev);
-      }
-      if (at >= 0 && at < (data.parts || []).length - 1) {
-        var next = el('button', null, 'Part ' + data.parts[at + 1].position + ' ›');
-        next.type = 'button';
-        next.onclick = function () { state.partId = data.parts[at + 1].id; paintStory(); view.scrollTop = 0; };
-        nav.append(next);
-      }
-      if (nav.children.length) wrap.append(nav);
+      var more = section('More');
+      var completeLabel = el('label', 'opt');
+      completeLabel.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit';
+      var complete = el('input');
+      complete.type = 'checkbox';
+      complete.checked = shelf.complete;
+      completeLabel.append(complete, document.createTextNode('Complete works only'));
+      more.append(completeLabel);
+      var pair = el('div', 'pair');
+      var wmin = el('input'), wmax = el('input');
+      [wmin, wmax].forEach(function (input) { input.type = 'number'; input.min = '0'; input.step = '1000'; });
+      wmin.placeholder = 'From';
+      wmax.placeholder = 'To';
+      wmin.value = shelf.words_min;
+      wmax.value = shelf.words_max;
+      wmin.setAttribute('aria-label', 'Words from');
+      wmax.setAttribute('aria-label', 'Words to');
+      pair.append(wmin, el('span', 'hint', '–'), wmax);
+      more.append(el('label', null, 'Words'), pair);
+      var lang = el('input');
+      lang.type = 'text';
+      lang.placeholder = 'Any language';
+      lang.value = shelf.language;
+      lang.setAttribute('list', 'shelf-languages');
+      lang.setAttribute('aria-label', 'Language');
+      var langs = el('datalist');
+      langs.id = 'shelf-languages';
+      LANGUAGES.forEach(function (l) { var o = el('option'); o.value = l; langs.append(o); });
+      more.append(el('label', null, 'Language'), lang, langs);
 
-      wrap.append(notesSection(data));
+      var actions = el('div', 'row');
+      actions.style.marginTop = '12px';
+      var apply = el('button', 'solid', 'Sort and filter');
+      apply.type = 'submit';
+      var reset = btn('Clear filters', 'quiet', function () {
+        var tab = shelf.tab;
+        shelf = freshShelf();
+        shelf.tab = tab;
+        find.value = '';
+        showShelf();
+      });
+      actions.append(apply, reset);
+      form.append(actions);
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        shelf.sort = sort.value;
+        shelf.include = include;
+        shelf.exclude = exclude;
+        shelf.ratings = ratings();
+        shelf.warnings = warnings();
+        shelf.categories = categories();
+        shelf.complete = complete.checked;
+        shelf.words_min = wmin.value;
+        shelf.words_max = wmax.value;
+        shelf.language = lang.value.trim();
+        shelf.page = 1;
+        showShelf();
+      };
+      sort.onchange = function () { shelf.sort = sort.value; shelf.page = 1; showShelf(); };
+      return form;
     }
 
-    function notesSection(data) {
-      var wrap = el('section');
-      var head = el('div', 'notes-head');
-      head.append(el('h3', null, 'Notes'), el('span', 'count', plural((data.notes || []).length, 'note', 'notes')));
-      wrap.append(head, el('p', 'hint', 'One note per reader. Notes are checked by OpenAI moderation before they post. Stories are not.'));
-      (data.notes || []).forEach(function (note) {
-        var row = el('div', 'shelf-note');
+    /* ── the reader ────────────────────────────────────────────────────── */
+    var reader = null, readerAsk = 0;
+    var chapterCache = new Map();
+    function fetchChapter(id) {
+      if (chapterCache.has(id)) return chapterCache.get(id);
+      var ask = api('chapter', { id: id });
+      chapterCache.set(id, ask);
+      ask.catch(function () { chapterCache.delete(id); });
+      // Keep a handful; a long book is one or two of these on its own.
+      if (chapterCache.size > 6) chapterCache.delete(chapterCache.keys().next().value);
+      return ask;
+    }
+
+    async function openWork(id, opts) {
+      opts = opts || {};
+      leaveReader();
+      state.view = 'work';
+      paintTabs();
+      var mine = ++readerAsk;
+      var wrap = clear('narrow');
+      for (var i = 0; i < 8; i++) { var line = el('div', 'skeleton'); line.style.width = (60 + (i * 37) % 40) + '%'; wrap.append(line); }
+      var work;
+      try { work = await api('work', { id: id }); } catch (error) {
+        if (mine !== readerAsk) return;
+        fail(error);
+        showShelf();
+        return;
+      }
+      if (mine !== readerAsk) return;
+      remember(id);
+      api('hit', { work: id }).catch(function () {});
+      reader = {
+        work: work, ask: mine, toc: work.toc || [], mode: settings.mode, index: 0, sections: [],
+        loaded: 0, loading: null, observer: null, lastLocal: 0, lastSave: 0, saveTimer: 0, dirty: false
+      };
+      var startIndex = 0, pct = 0;
+      var place = opts.chapter ? { chapter: opts.chapter, pct: 0 } : opts.resume ? placeFor(work) : null;
+      if (place) {
+        var found = reader.toc.findIndex(function (c) { return c.id === place.chapter; });
+        if (found >= 0) { startIndex = found; pct = opts.resume ? place.pct || 0 : 0; }
+      }
+      paintReader(startIndex, pct, !!opts.resume);
+    }
+
+    function leaveReader() {
+      if (!reader) return;
+      saveProgress(true);
+      if (reader.observer) reader.observer.disconnect();
+      clearTimeout(reader.saveTimer);
+      reader = null;
+      readbar.hidden = true;
+    }
+
+    function totalWords() { return reader.toc.reduce(function (sum, c) { return sum + (c.words || 0); }, 0); }
+
+    function paintReader(startIndex, pct, resuming) {
+      var w = reader.work, toc = reader.toc;
+      var wrap = clear('wrap');
+      readbar.hidden = false;
+
+      // The toolbar stays at the top while reading.
+      var bar = el('div', 'toolbar');
+      bar.append(btn('‹ Shelf', 'quiet', showShelf));
+      var seg = el('span', 'seg');
+      var entire = btn('Entire Work', null, function () { switchMode('entire'); });
+      var byChapter = btn('Chapter by Chapter', null, function () { switchMode('chapter'); });
+      entire.setAttribute('aria-pressed', String(reader.mode === 'entire'));
+      byChapter.setAttribute('aria-pressed', String(reader.mode === 'chapter'));
+      seg.append(entire, byChapter);
+      var pick = el('select');
+      pick.setAttribute('aria-label', 'Chapter');
+      toc.forEach(function (c, i) {
+        var o = el('option', null, c.position + '. ' + (c.title || 'Chapter ' + c.position) + (c.published ? '' : ' (draft)'));
+        o.value = String(i);
+        pick.append(o);
+      });
+      pick.onchange = function () { goTo(Number(pick.value)); };
+      var prev = btn('‹ Prev', 'quiet', function () { goTo(reader.index - 1); }, 'Previous chapter (left arrow)');
+      var next = btn('Next ›', 'quiet', function () { goTo(reader.index + 1); }, 'Next chapter (right arrow)');
+      var where = el('span', 'where');
+      var spacer = el('span', 'grow');
+      var settingsButton = btn('Aa', 'quiet', openSettings, 'Reading settings');
+      var details = btn('Details', 'quiet', function () {
+        settings.hideMeta = !settings.hideMeta;
+        saveSettings();
+        details.setAttribute('aria-pressed', String(!settings.hideMeta));
+      }, "Show or hide tags and author's notes");
+      details.setAttribute('aria-pressed', String(!settings.hideMeta));
+      bar.append(seg);
+      if (toc.length > 1) bar.append(pick, prev, next);
+      bar.append(where, spacer, settingsButton, details);
+      if (w.mine) {
+        if (!w.published) bar.append(btn('Post work', 'solid', function () {
+          api('workPost', { id: w.id }).then(function () { toast('Posted!'); openWork(w.id); }).catch(fail);
+        }));
+        bar.append(btn('Edit work', null, function () { editWork(w.id); }), btn('Add chapter', null, function () { editChapter(w.id, ''); }));
+      } else if (w.published) {
+        var bookmarkButton = btn(w.bookmark ? 'Bookmarked' : 'Bookmark', null, function () { openBookmark(w, bookmarkButton); });
+        if (w.bookmark) bookmarkButton.setAttribute('aria-pressed', 'true');
+        var subscribe = btn(w.subscribed ? 'Subscribed' : 'Subscribe', null, function () {
+          if (needSignIn()) return;
+          var on = !w.subscribed;
+          api('subscribe', { work: w.id, on: on }).then(function () {
+            w.subscribed = on;
+            subscribe.textContent = on ? 'Subscribed' : 'Subscribe';
+            subscribe.setAttribute('aria-pressed', String(on));
+            toast(on ? 'Subscribed. It shows up under Subscriptions.' : 'Unsubscribed.');
+          }).catch(fail);
+        });
+        subscribe.setAttribute('aria-pressed', String(!!w.subscribed));
+        bar.append(bookmarkButton, subscribe);
+      }
+      wrap.append(bar);
+      reader.controls = { pick: pick, prev: prev, next: next, where: where };
+
+      // Work details, AO3 style.
+      var meta = el('dl', 'meta hideable');
+      function row(label, content) {
+        if (!content) return;
+        meta.append(el('dt', null, label));
+        var dd = el('dd');
+        if (typeof content === 'string') dd.textContent = content; else dd.append(content);
+        meta.append(dd);
+      }
+      function tagRow(type) {
+        var list = (w.tags || []).filter(function (t) { return t.type === type; });
+        if (!list.length) return null;
+        var ul = el('ul', 'tags');
+        list.forEach(function (t) { var li = el('li'); li.append(tagButton(t)); ul.append(li); });
+        return ul;
+      }
+      row('Rating', w.rating);
+      if ((w.warnings || []).length) {
+        var wl = el('ul', 'tags');
+        w.warnings.forEach(function (name) { var li = el('li'); li.append(warningButton(name)); wl.append(li); });
+        row('Archive Warnings', wl);
+      }
+      if ((w.categories || []).length) row('Category', w.categories.join(', '));
+      TAG_TYPES.forEach(function (t) { row(t[1], tagRow(t[0])); });
+      row('Language', w.language || 'English');
+      if (w.series) {
+        var sbox = el('span');
+        sbox.append(document.createTextNode('Part ' + (w.series.position || '?') + ' of ' + w.series.title));
+        (w.series_works || []).forEach(function (o) {
+          if (o.id === w.id) return;
+          sbox.append(document.createTextNode(' · '), btn((o.position ? o.position + '. ' : '') + o.title, 'link', function () { openWork(o.id); }));
+        });
+        row('Series', sbox);
+      }
+      var st = stats(w);
+      var published = el('span');
+      published.append(document.createTextNode('Published: '), el('b', null, w.published ? when(w.posted) : 'not yet (draft)'));
+      var updated = el('span');
+      updated.append(document.createTextNode('Updated: '), el('b', null, when(w.updated)));
+      st.prepend(published, updated);
+      row('Stats', st);
+      wrap.append(meta);
+
+      var body = el('article', 'reader');
+      body.append(el('h2', 'work-title', w.title), el('p', 'byline', 'by ' + (w.handle || 'Bored player') + ' · ' + minutes(totalWords()) + ' to read'));
+      if (w.summary) {
+        var summary = el('div', 'notes-box');
+        summary.append(el('h4', null, 'Summary'));
+        renderSmall(summary, w.summary);
+        body.append(summary);
+      }
+      if (w.notes_start) {
+        var notes = el('div', 'notes-box hideable');
+        notes.append(el('h4', null, 'Notes'));
+        renderSmall(notes, w.notes_start);
+        body.append(notes);
+      }
+      var chapters = el('div');
+      body.append(chapters);
+      wrap.append(body);
+      var tail = el('div', 'endcap');
+      wrap.append(tail);
+      reader.host = chapters;
+      reader.tail = tail;
+      applySettings();
+
+      if (!toc.length) {
+        chapters.append(el('div', 'empty', w.mine ? 'No chapters yet. Add one to post this work.' : 'No chapters here yet.'));
+        return;
+      }
+      if (reader.mode === 'entire') startEntire(startIndex, pct, resuming); else showChapter(startIndex, pct, resuming);
+    }
+
+    function switchMode(mode) {
+      if (!reader || reader.mode === mode) return;
+      var here = currentPlace();
+      settings.mode = mode;
+      saveSettings();
+      reader.mode = mode;
+      reader.sections = [];
+      reader.loaded = 0;
+      if (reader.observer) reader.observer.disconnect();
+      paintReader(here ? here.index : reader.index, here ? here.pct : 0, true);
+    }
+
+    function updateControls() {
+      var c = reader.controls, toc = reader.toc;
+      if (!c) return;
+      c.pick.value = String(reader.index);
+      c.prev.disabled = reader.index <= 0;
+      c.next.disabled = reader.index >= toc.length - 1;
+      c.where.textContent = toc.length > 1 ? 'Chapter ' + (reader.index + 1) + ' of ' + toc.length + (reader.work.complete ? '' : reader.work.expected ? ' (' + reader.work.expected + ' planned)' : '') : '';
+    }
+
+    function chapterSection(c) {
+      var section = el('section', 'chapter');
+      section.dataset.id = c.id;
+      var head = el('h3', 'chapter-title');
+      if (reader.toc.length > 1 || c.title) {
+        head.append(el('small', null, 'Chapter ' + c.position + (c.published ? '' : ' · draft')));
+        head.append(document.createTextNode(c.title || 'Chapter ' + c.position));
+        section.append(head);
+      }
+      var text = el('div');
+      section.append(text);
+      section.__text = text;
+      return section;
+    }
+    // Fills a chapter section: its summary and notes, then the text in pieces.
+    async function fillChapter(section, c) {
+      var data;
+      try { data = await fetchChapter(c.id); } catch (error) {
+        section.__text.replaceChildren(el('p', 'error', String(error.message || 'Sorry, that chapter did not load.')),
+          btn('Try again', null, function () { section.__text.replaceChildren(); fillChapter(section, c); }));
+        return;
+      }
+      if (!section.isConnected) return;
+      if (data.summary) {
+        var s = el('div', 'notes-box');
+        s.append(el('h4', null, 'Chapter summary'));
+        renderSmall(s, data.summary);
+        section.insertBefore(s, section.__text);
+      }
+      if (data.notes_start) {
+        var n = el('div', 'notes-box hideable');
+        n.append(el('h4', null, 'Chapter notes'));
+        renderSmall(n, data.notes_start);
+        section.insertBefore(n, section.__text);
+      }
+      section.__done = renderText(section.__text, data.body);
+      if (data.notes_end) {
+        var e = el('div', 'notes-box hideable');
+        e.append(el('h4', null, 'Chapter end notes'));
+        renderSmall(e, data.notes_end);
+        section.append(e);
+      }
+      applySettings();
+      return section.__done;
+    }
+
+    function scrollToPlace(section, pct) {
+      var top = section.offsetTop + pct * section.offsetHeight - 70;
+      view.scrollTop = Math.max(0, top);
+    }
+    // Waits for every piece above the saved spot to be painted, then jumps there.
+    async function restore(section, pct) {
+      if (!pct) return;
+      var note = el('div', 'finding', 'Finding your place…');
+      view.append(note);
+      try { await section.__done; } finally { note.remove(); }
+      if (reader && section.isConnected) scrollToPlace(section, pct);
+    }
+
+    async function showChapter(index, pct, resuming) {
+      var c = reader.toc[index];
+      if (!c) return;
+      reader.index = index;
+      updateControls();
+      var host = reader.host, tail = reader.tail;
+      host.replaceChildren();
+      tail.replaceChildren();
+      var section = chapterSection(c);
+      reader.sections = [section];
+      host.append(section);
+      if (!resuming || !pct) {
+        var top = host.offsetTop - 70;
+        view.scrollTop = index === 0 ? 0 : Math.max(0, top);
+      }
+      var ask = reader.ask;
+      var filled = fillChapter(section, c);
+      // The end of a chapter: its end notes, the way on, kudos and comments.
+      var nav = el('div', 'chapter-nav');
+      if (index > 0) nav.append(btn('‹ ' + chapterLabel(reader.toc[index - 1]), 'quiet', function () { goTo(index - 1); }));
+      if (index < reader.toc.length - 1) nav.append(btn(chapterLabel(reader.toc[index + 1]) + ' ›', null, function () { goTo(index + 1); }));
+      if (index === reader.toc.length - 1) workEnd(tail);
+      tail.prepend(nav);
+      tail.append(kudosBlock(), commentsBlock(c.id));
+      if (resuming && pct) { await filled; if (reader && reader.ask === ask) restore(section, pct); }
+      // Fetch the next chapter early so Next is instant.
+      if (reader.toc[index + 1]) setTimeout(function () { if (reader && reader.ask === ask) fetchChapter(reader.toc[index + 1].id).catch(function () {}); }, 1500);
+      trackScroll();
+    }
+
+    function workEnd(tail) {
+      var w = reader.work;
+      if (w.notes_end) {
+        var n = el('div', 'notes-box hideable');
+        n.append(el('h4', null, 'End notes'));
+        renderSmall(n, w.notes_end);
+        tail.append(n);
+      }
+      if (!w.complete) tail.append(el('p', 'note', 'This work is still in progress.' + (w.mine ? '' : ' Subscribe to see it under Subscriptions when it updates.')));
+      applySettings();
+    }
+
+    // Entire Work: chapters are added one after another as the reader nears the
+    // end of what is on the page. No buttons, no breaks.
+    function startEntire(index, pct, resuming) {
+      reader.loaded = 0;
+      reader.sections = [];
+      var sentinel = el('div');
+      sentinel.style.height = '1px';
+      reader.sentinel = sentinel;
+      reader.host.append(sentinel);
+      reader.observer = new IntersectionObserver(function (entries) {
+        if (entries.some(function (e) { return e.isIntersecting; })) loadNext();
+      }, { root: view, rootMargin: '0px 0px 2400px 0px' });
+      reader.index = index;
+      updateControls();
+      var ask = reader.ask;
+      // Everything up to the saved chapter goes on first, then the jump.
+      (async function () {
+        while (reader && reader.ask === ask && reader.loaded <= index) await loadNext(true);
+        if (!reader || reader.ask !== ask) return;
+        var target = reader.sections[index];
+        if (target && index > 0 && !pct) {
+          var note = el('div', 'finding', 'Finding your place…');
+          view.append(note);
+          try { await Promise.all(reader.sections.slice(0, index).map(function (s) { return s.__done; })); } finally { note.remove(); }
+          if (reader && reader.ask === ask) scrollToPlace(target, 0);
+        } else if (target && pct) {
+          await Promise.all(reader.sections.slice(0, index).map(function (s) { return s.__done; }));
+          if (reader && reader.ask === ask) await restore(target, pct);
+        }
+        if (reader && reader.ask === ask) reader.observer.observe(sentinel);
+        trackScroll();
+      })();
+    }
+    function loadNext(force) {
+      if (!reader || reader.mode !== 'entire') return Promise.resolve();
+      if (reader.loading) return reader.loading;
+      var k = reader.loaded, c = reader.toc[k];
+      if (!c) return Promise.resolve();
+      reader.loading = loadChapterAt(k, c, force);
+      return reader.loading;
+    }
+    async function loadChapterAt(k, c, force) {
+      reader.loaded++;
+      var section = chapterSection(c);
+      reader.sections.push(section);
+      reader.host.insertBefore(section, reader.sentinel);
+      var ask = reader.ask;
+      var data = fillChapter(section, c);
+      // Wait for the text to arrive (not to be painted) before the next one.
+      await fetchChapter(c.id).catch(function () {});
+      if (!reader || reader.ask !== ask) return;
+      reader.loading = null;
+      if (k === reader.toc.length - 1) {
+        reader.sentinel.remove();
+        reader.observer.disconnect();
+        workEnd(reader.tail);
+        reader.tail.append(kudosBlock(), commentsBlock(null));
+        return data;
+      }
+      // Still close to the bottom? Keep going.
+      if (!force && reader.sentinel.getBoundingClientRect().top < view.getBoundingClientRect().bottom + 2400) setTimeout(function () { loadNext(); }, 0);
+      return data;
+    }
+
+    async function goTo(index) {
+      if (!reader || index < 0 || index >= reader.toc.length) return;
+      if (reader.mode === 'chapter') { showChapter(index, 0, false); saveProgress(); return; }
+      reader.index = index;
+      updateControls();
+      var ask = reader.ask;
+      while (reader && reader.ask === ask && reader.loaded <= index) await loadNext(true);
+      if (!reader || reader.ask !== ask) return;
+      var target = reader.sections[index];
+      var before = reader.sections.slice(0, index).map(function (s) { return s.__done; });
+      await Promise.all(before);
+      if (reader && reader.ask === ask && target) scrollToPlace(target, 0);
+    }
+
+    // Where the reader is: the chapter at the top of the screen and how far into it.
+    function currentPlace() {
+      if (!reader || !reader.sections.length) return null;
+      var top = view.scrollTop + 90, at = 0;
+      for (var i = 0; i < reader.sections.length; i++) {
+        if (reader.sections[i].offsetTop <= top) at = i; else break;
+      }
+      var section = reader.sections[at];
+      var pct = Math.max(0, Math.min(1, (top - section.offsetTop) / Math.max(1, section.offsetHeight)));
+      var index = reader.mode === 'chapter' ? reader.index : at;
+      return { index: index, chapter: reader.toc[index].id, pct: pct };
+    }
+    var scrollFrame = 0;
+    function trackScroll() {
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = requestAnimationFrame(function () {
+        if (!reader) return;
+        var here = currentPlace();
+        if (!here) return;
+        if (reader.mode === 'entire' && here.index !== reader.index) { reader.index = here.index; updateControls(); }
+        var words = 0;
+        for (var i = 0; i < here.index; i++) words += reader.toc[i].words || 0;
+        var total = totalWords() || 1;
+        var read = words + here.pct * (reader.toc[here.index].words || 0);
+        readbar.firstElementChild.style.width = (100 * read / total).toFixed(2) + '%';
+        if (reader.controls) {
+          var left = Math.max(0, total - read);
+          var label = reader.toc.length > 1 ? 'Chapter ' + (here.index + 1) + ' of ' + reader.toc.length + ' · ' : '';
+          var atEnd = here.index === reader.toc.length - 1 && here.pct > 0.97;
+          reader.controls.where.textContent = label + (atEnd ? 'the end' : minutes(left) + ' left');
+        }
+        reader.place = here;
+        reader.dirty = true;
+        if (Date.now() - reader.lastLocal > 500) {
+          reader.lastLocal = Date.now();
+          savePlace(reader.work.id, { chapter: here.chapter, pct: here.pct, at: Date.now() });
+        }
+        clearTimeout(reader.saveTimer);
+        reader.saveTimer = setTimeout(function () { saveProgress(); }, 4000);
+      });
+    }
+    function saveProgress(leaving) {
+      if (!reader || !reader.place) return;
+      if (leaving) savePlace(reader.work.id, { chapter: reader.place.chapter, pct: reader.place.pct, at: Date.now() });
+      if (!reader.dirty || !state.me.signedIn) return;
+      reader.dirty = false;
+      api('progress', { work: reader.work.id, chapter: reader.place.chapter, pct: reader.place.pct }).catch(function () {});
+    }
+    view.addEventListener('scroll', function () { if (reader) trackScroll(); }, { passive: true });
+    addEventListener('pagehide', function () { saveProgress(true); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveProgress(true); });
+
+    function kudosBlock() {
+      var w = reader.work, box = el('div', 'kudos');
+      var who = el('span', 'who');
+      function names() {
+        var list = w.kudos_by || [];
+        var shown = list.slice(0, 30), more = Math.max(0, (w.kudos || 0) - shown.length);
+        who.textContent = shown.length ? shown.join(', ') + (more ? ' and ' + plural(more, 'other', 'others') : '') + ' left kudos on this work!'
+          : w.kudos ? plural(w.kudos, 'reader', 'readers') + ' left kudos on this work!' : 'No kudos yet.';
+      }
+      names();
+      if (w.published && !w.mine) {
+        var give = btn(w.kudosed ? 'You left kudos' : 'Kudos', 'solid', function () {
+          if (needSignIn()) return;
+          give.disabled = true;
+          api('kudos', { work: w.id }).then(function (out) {
+            if (out.already) { toast('You already left kudos here. Once is the rule.'); }
+            else {
+              w.kudos = out.kudos;
+              w.kudosed = true;
+              w.kudos_by = [state.me.handle || 'You'].concat(w.kudos_by || []);
+              toast('Kudos sent. Nice.');
+            }
+            give.textContent = 'You left kudos';
+            names();
+          }).catch(function (error) { give.disabled = false; fail(error); });
+        });
+        give.disabled = !!w.kudosed;
+        box.append(give);
+      }
+      box.append(who);
+      if (w.published && !w.mine && state.me.signedIn) box.append(btn('Report work', 'quiet', function () { reportTarget({ work: w.id }, '"' + w.title + '"'); }));
+      return box;
+    }
+
+    /* ── comments ──────────────────────────────────────────────────────── */
+    function commentsBlock(chapterId) {
+      var w = reader.work, box = el('section', 'comments');
+      var head = el('div', 'row');
+      var title = el('h3', null, chapterId ? 'Comments on this chapter' : 'Comments');
+      var count = el('span', 'count', '');
+      head.append(title, count);
+      box.append(head, el('p', 'hint', 'Comments are checked by OpenAI moderation before they post. The work itself is not.'));
+      var list = el('div');
+      list.append(el('div', 'skeleton'));
+      box.append(list);
+      function reload() {
+        api('comments', { work: w.id, chapter: chapterId }).then(function (rows) {
+          list.replaceChildren();
+          var total = rows.reduce(function (n, r) { return n + 1 + (r.replies || []).length; }, 0);
+          count.textContent = total ? plural(total, 'comment', 'comments') : '';
+          if (!rows.length) list.append(el('p', 'note', 'No comments yet.'));
+          rows.forEach(function (row) {
+            list.append(comment(row, false));
+            (row.replies || []).forEach(function (reply) { list.append(comment(reply, true, row)); });
+          });
+        }).catch(function (error) { list.replaceChildren(el('p', 'error', String(error.message || 'Sorry, comments did not load.'))); });
+      }
+      function comment(row, isReply, parent) {
+        var node = el('div', 'comment' + (isReply ? ' reply' : ''));
         var header = el('header');
-        header.append(el('b', null, note.handle || 'Bored player'), el('span', null, when(note.at)));
-        row.append(header, el('p', null, note.body));
-        if (note.mine) {
-          var acts = el('div', 'acts');
-          var remove = el('button', 'quiet', 'Remove');
-          remove.type = 'button';
-          remove.onclick = function () {
-            if (!confirm('Remove your note?')) return;
-            api('noteDelete', { id: note.id }).then(function () { openStory(data.story.id); }).catch(fail);
-          };
-          acts.append(remove);
-          row.append(acts);
-        } else if (state.me.signedIn) {
-          var acts = el('div', 'acts');
-          var report = el('button', 'quiet', 'Report note');
-          report.type = 'button';
-          report.onclick = function () { reportTarget({ note: note.id }, 'the note by ' + (note.handle || 'Bored player')); };
-          acts.append(report);
-          row.append(acts);
-        }
-        wrap.append(row);
-      });
-      if (!state.me.signedIn) {
-        wrap.append(el('p', 'note', signedInNote()));
-        return wrap;
+        header.append(el('b', null, row.handle));
+        if (row.creator) header.append(el('span', 'badge fresh', 'Author'));
+        header.append(el('span', null, when(row.at) + (row.edited ? ' · edited' : '')));
+        if (!chapterId && row.position) header.append(el('span', null, 'on Chapter ' + row.position));
+        node.append(header, el('p', null, row.body));
+        var acts = el('div', 'acts');
+        if (state.me.signedIn && !isReply && !state.me.legacy) acts.append(btn('Reply', 'link', function () { inlineForm(node, { parent: row.id, chapter: row.chapter }); }));
+        if (row.mine && !state.me.legacy) acts.append(btn('Edit', 'link', function () { inlineForm(node, { id: row.id, body: row.body }); }));
+        if (row.can_delete) acts.append(btn('Delete', 'link', function () {
+          if (!confirm('Delete this comment' + (isReply ? '' : ' and its replies') + '?')) return;
+          api('commentDelete', { id: row.id }).then(function () { toast('Comment deleted.'); reload(); }).catch(fail);
+        }));
+        if (state.me.signedIn && !row.mine) acts.append(btn('Report', 'link', function () { reportTarget({ comment: row.id }, 'the comment by ' + row.handle); }));
+        if (acts.children.length) node.append(acts);
+        return node;
       }
-      var mine = (data.notes || []).filter(function (note) { return note.mine; })[0];
-      var form = el('form', 'stack');
-      var label = el('label', null, mine ? 'Edit your note' : 'Leave a note');
-      label.setAttribute('for', 'note-body');
-      var box = el('textarea');
-      box.id = 'note-body';
-      box.maxLength = NOTE_MAX;
-      box.placeholder = 'What worked, what did not, where you stopped reading.';
-      box.style.minHeight = '90px';
-      if (mine) box.value = mine.body;
-      var row = el('div', 'row');
-      var send = el('button', 'solid', mine ? 'Save note' : 'Post note');
-      send.type = 'submit';
-      var meter = el('span', 'meter', '0 / ' + num(NOTE_MAX));
-      function count() { meter.textContent = box.value.length + ' / ' + num(NOTE_MAX); }
-      box.addEventListener('input', count);
-      count();
-      row.append(send, meter);
-      form.append(label, box, row);
-      form.onsubmit = function (event) {
-        event.preventDefault();
-        if (!box.value.trim()) { toast('Write a note first.'); return; }
-        send.disabled = true;
-        api('notePost', { story: data.story.id, body: box.value }).then(function () {
-          toast('Note posted.');
-          openStory(data.story.id);
-        }).catch(function (error) { send.disabled = false; fail(error); });
-      };
-      wrap.append(form);
-      return wrap;
+      function inlineForm(after, target) {
+        var existing = after.nextElementSibling;
+        if (existing && existing.classList.contains('inline-form')) { existing.remove(); return; }
+        var form = commentForm(target, function () { form.remove(); reload(); });
+        form.classList.add('inline-form');
+        if (target.parent) form.style.marginLeft = '36px';
+        after.after(form);
+        form.querySelector('textarea').focus();
+      }
+      function commentForm(target, done) {
+        var form = el('form', 'stack');
+        var text = el('textarea');
+        text.rows = target.parent || target.id ? 3 : 5;
+        text.maxLength = COMMENT_MAX;
+        text.placeholder = target.parent ? 'Write a reply' : 'What worked, what didn’t, your favourite line...';
+        text.value = target.body || '';
+        text.setAttribute('aria-label', 'Comment');
+        var row = el('div', 'row');
+        var send = el('button', 'solid', target.id ? 'Save comment' : target.parent ? 'Reply' : 'Comment');
+        send.type = 'submit';
+        var meter = el('span', 'meter');
+        function count() { meter.textContent = text.value.length + ' / ' + num(COMMENT_MAX); }
+        text.addEventListener('input', count);
+        count();
+        row.append(send, meter);
+        form.append(text, row);
+        form.onsubmit = function (event) {
+          event.preventDefault();
+          if (!text.value.trim()) { toast('Write a comment first.'); return; }
+          send.disabled = true;
+          send.textContent = 'Checking…';
+          api('commentPost', { work: w.id, chapter: target.chapter !== undefined ? target.chapter : chapterId, parent: target.parent, id: target.id, body: text.value })
+            .then(function () { toast(target.id ? 'Comment saved.' : 'Comment posted.'); done(); })
+            .catch(function (error) { send.disabled = false; send.textContent = target.id ? 'Save comment' : target.parent ? 'Reply' : 'Comment'; fail(error); });
+        };
+        return form;
+      }
+      reload();
+      if (!state.me.signedIn) box.append(el('p', 'note', 'Sign in from the Account menu at the top of Bored to comment.'));
+      else if (state.me.legacy) box.append(el('p', 'note', 'Comments are paused while I finish updating the shelf.'));
+      else if (w.published || w.mine) {
+        var form = commentForm({}, function () { form.querySelector('textarea').value = ''; reload(); });
+        box.append(form);
+      }
+      return box;
     }
 
-    /* ── editor ───────────────────────────────────────────────────────────── */
-    function editDetails(storyId) {
-      state.editor = { storyId: storyId, partId: '', mode: 'details' };
-      loading('Loading the editor…');
-      api('get', { id: storyId }).then(function (data) {
-        paintEditor(data.story, data.parts || []);
-      }).catch(fail);
-    }
-    function editPart(storyId, partId) {
-      state.editor = { storyId: storyId, partId: partId, mode: 'part' };
-      loading(partId ? 'Opening the part…' : 'Loading the story…');
-      Promise.all([api('get', { id: storyId }), partId ? api('part', { id: partId }) : Promise.resolve(null)])
-        .then(function (out) {
-          state.story = out[0];
-          paintEditor(out[0].story, out[0].parts || [], out[1]);
+    /* ── dialogs ───────────────────────────────────────────────────────── */
+    function reportTarget(target, what) {
+      var dialog = $('#report-dialog'), reason = $('#report-reason');
+      if (needSignIn()) return;
+      $('#report-what').textContent = 'About ' + what + '.';
+      dialog.returnValue = '';
+      dialog.showModal();
+      dialog.addEventListener('close', function () {
+        if (dialog.returnValue !== 'send') return;
+        api('report', { work: target.work, comment: target.comment, reason: reason.value }).then(function (out) {
+          toast(out && out.already ? 'You already reported this.' : 'Thanks. The report went to the moderators.');
         }).catch(fail);
+      }, { once: true });
     }
-    function writeNew() {
-      if (!state.me.signedIn) { toast(signedInNote()); return; }
-      state.editor = { storyId: '', partId: '', mode: 'new' };
-      paintEditor(null, []);
+    function openBookmark(w, button) {
+      if (needSignIn()) return;
+      var dialog = $('#bookmark-dialog'), note = $('#bookmark-note'), tags = $('#bookmark-tags');
+      note.value = w.bookmark ? w.bookmark.note || '' : '';
+      tags.value = w.bookmark ? (w.bookmark.tags || []).join(', ') : '';
+      $('#bookmark-remove').hidden = !w.bookmark;
+      dialog.returnValue = '';
+      dialog.showModal();
+      dialog.addEventListener('close', function () {
+        var choice = dialog.returnValue;
+        if (choice !== 'save' && choice !== 'remove') return;
+        var marks = tags.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+        api('bookmark', { work: w.id, note: note.value, tags: marks, remove: choice === 'remove' }).then(function () {
+          w.bookmark = choice === 'remove' ? null : { note: note.value.trim(), tags: marks };
+          button.textContent = w.bookmark ? 'Bookmarked' : 'Bookmark';
+          button.setAttribute('aria-pressed', String(!!w.bookmark));
+          toast(choice === 'remove' ? 'Bookmark removed.' : 'Bookmarked. It is under Bookmarks.');
+        }).catch(fail);
+      }, { once: true });
     }
-
-    function paintEditor(story, parts, part) {
-      var mode = state.editor.mode, wrap = clear();
-      var head = el('div', 'head');
-      head.append(el('h2', null, mode === 'new' ? 'Start a story' : mode === 'details' ? 'Story details' : 'Write a part'));
-      wrap.append(head);
-
-      var back = el('button', 'quiet', '‹ Back');
-      back.type = 'button';
-      back.onclick = function () {
-        if (state.editor && state.editor.storyId) openStory(state.editor.storyId); else showShelf();
-      };
-      var actions = el('div', 'actions');
-      actions.append(back);
-      if (mode === 'details') {
-        var add = el('button', 'solid', 'Add a part');
-        add.type = 'button';
-        add.onclick = function () { editPart(state.editor.storyId, ''); };
-        actions.append(add);
-      }
-      wrap.append(actions);
-
-      var form = el('form', 'stack');
-      var titleInput = el('input');
-      titleInput.type = 'text';
-      titleInput.maxLength = TITLE_MAX;
-      titleInput.placeholder = 'Story title';
-      titleInput.setAttribute('aria-label', 'Story title');
-      titleInput.value = story ? story.title : '';
-      var summaryInput = el('input');
-      summaryInput.type = 'text';
-      summaryInput.maxLength = SUMMARY_MAX;
-      summaryInput.placeholder = 'One line about it (optional)';
-      summaryInput.setAttribute('aria-label', 'Summary');
-      summaryInput.value = story ? story.summary || '' : '';
-      var statusSelect = el('select');
-      statusSelect.setAttribute('aria-label', 'Status');
-      [['ongoing', 'In progress'], ['finished', 'Finished']].forEach(function (option) {
-        var node = el('option', null, option[1]);
-        node.value = option[0];
-        if (story && story.status === option[0]) node.selected = true;
-        statusSelect.append(node);
-      });
-      if (mode === 'part') form.append(el('p', 'hint', 'Adding to: ' + (story ? story.title : 'your story')));
-      else form.append(el('label', null, 'Title'), titleInput, el('label', null, 'Summary'), summaryInput,
-        el('label', null, 'Status'), statusSelect);
-
-      var partTitle = null, bodyBox = null, meter = null, meterUpdate = function () {}, publishNote = null;
-      if (mode === 'part' || mode === 'new') {
-        partTitle = el('input');
-        partTitle.type = 'text';
-        partTitle.maxLength = TITLE_MAX;
-        partTitle.placeholder = 'Part title';
-        partTitle.setAttribute('aria-label', 'Part title');
-        partTitle.value = part ? part.title : (mode === 'new' ? 'Part 1' : '');
-        bodyBox = el('textarea');
-        bodyBox.spellcheck = true;
-        bodyBox.placeholder = 'Write here. Markdown works: # heading, **bold**, *italic*, > quote, - list. Paste from Google Docs and the formatting comes along.';
-        bodyBox.value = part ? part.body : '';
-        meter = el('span', 'meter');
-        publishNote = el('p', 'hint');
-        meterUpdate = function () {
-          if (!meter || !bodyBox) return;
-          var text = bodyBox.value, chars = text.length;
-          var parts = Math.max(1, Math.ceil(chars / PART_MAX));
-          var line = num(words(text)) + ' words · ' + num(pages(text)) + ' ' + (pages(text) === 1 ? 'page' : 'pages');
-          if (parts > 1) line += ' · publishes as ' + parts + ' parts';
-          meter.textContent = line;
-          if (publishNote) {
-            publishNote.textContent = parts > 1
-              ? 'This is longer than one part. Save it once and the shelf cuts it into ' + parts + ' parts at blank lines, in order. You keep one text box.'
-              : '';
-            publishNote.hidden = parts <= 1;
-          }
-        };
-        bodyBox.addEventListener('input', function () { meterUpdate(); saveDraft(); });
-        meterUpdate();
-        bodyBox.addEventListener('paste', convertPaste);
-
-        var preview = el('button', 'quiet', 'Preview');
-        preview.type = 'button';
-        var previewBox = el('div', 'body');
-        previewBox.hidden = true;
-        preview.onclick = function () {
-          previewBox.hidden = !previewBox.hidden;
-          preview.textContent = previewBox.hidden ? 'Preview' : 'Hide preview';
-          if (!previewBox.hidden) { previewBox.replaceChildren(); paintProse(previewBox, bodyBox.value); }
-        };
-        form.append(el('label', null, 'Part title'), partTitle, el('label', null, 'Text'), bodyBox);
-        var tools = el('div', 'row');
-        tools.append(preview, meter);
-        form.append(tools, previewBox);
-        var hint = el('p', 'hint', 'Long text is cut into parts for you, so paste the whole book at once. One story holds about 600 pages. Images stay as links.');
-        form.append(publishNote, hint);
-      }
-
-        ensureTurndown();
-      var save = el('button', 'solid', mode === 'new' ? 'Start the story' : 'Save');
-      save.type = 'submit';
-      var row = el('div', 'row');
-      row.append(save);
-      form.append(row);
-      form.onsubmit = function (event) {
-        event.preventDefault();
-        save.disabled = true;
-        saveAll(titleInput, summaryInput, statusSelect, partTitle, bodyBox).then(function (storyId) {
-          clearDraft();
-          state.editor = null;
-          if (storyId) openStory(storyId); else showShelf();
-        }).catch(function (error) { save.disabled = false; fail(error); });
-      };
-      wrap.append(form);
-
-      if (mode === 'details' && parts.length) {
-        wrap.append(el('div', 'rules'));
-        wrap.append(el('p', 'hint', 'Parts'));
-        var list = el('ul', 'shelf');
-        parts.forEach(function (item) {
-          var li = el('li');
-          var row = el('div', 'row between');
-          var label = el('span', null, 'Part ' + item.position + ' · ' + item.title + ' · ' + num(item.words) + ' words');
-          var edit = el('button', 'quiet', 'Edit');
-          edit.type = 'button';
-          edit.onclick = function () { editPart(state.editor.storyId, item.id); };
-          var remove = el('button', 'quiet', 'Delete');
-          remove.type = 'button';
-          remove.onclick = function () {
-            if (!confirm('Delete part ' + item.position + '?')) return;
-            api('partDelete', { id: item.id }).then(function () { editDetails(state.editor.storyId); }).catch(fail);
-          };
-          var buttons = el('span');
-          buttons.append(edit, document.createTextNode(' '), remove);
-          row.append(label, buttons);
-          li.append(row);
-          list.append(li);
+    function openSettings() {
+      var dialog = $('#settings-dialog');
+      function seg(id, key) {
+        $(id).querySelectorAll('button').forEach(function (b) {
+          b.setAttribute('aria-pressed', String(settings[key] === b.value));
+          b.onclick = function () { settings[key] = b.value; saveSettings(); seg(id, key); };
         });
-        wrap.append(list);
       }
+      seg('#set-font', 'font');
+      seg('#set-theme', 'theme');
+      [['#set-size', 'size'], ['#set-line', 'line'], ['#set-width', 'width']].forEach(function (pair) {
+        var input = $(pair[0]);
+        input.value = settings[pair[1]];
+        input.oninput = function () {
+          var place = currentPlace();
+          settings[pair[1]] = Number(input.value);
+          saveSettings();
+          if (place && reader && reader.sections[reader.mode === 'chapter' ? 0 : place.index]) scrollToPlace(reader.sections[reader.mode === 'chapter' ? 0 : place.index], place.pct);
+        };
+      });
+      var hide = $('#set-hide');
+      hide.checked = !!settings.hideMeta;
+      hide.onchange = function () { settings.hideMeta = hide.checked; saveSettings(); };
+      dialog.showModal();
+    }
 
-      function saveDraft() {
-        if (!state.editor) return;
-        try {
-          localStorage.setItem(draftKey(), JSON.stringify({
-            title: titleInput.value, summary: summaryInput.value,
-            partTitle: partTitle ? partTitle.value : '', body: bodyBox ? bodyBox.value : ''
-          }));
-        } catch (error) { /* storage is optional */ }
+    /* ── writing ───────────────────────────────────────────────────────── */
+    // Import: a .txt or .md file is read as it is; a .docx is turned into markdown.
+    function importFile(file) {
+      var name = String(file.name || '').toLowerCase();
+      if (/\.docx$/.test(name)) {
+        return loadScript('docx.js').then(function (ok) {
+          if (!ok || !window.StoryShelfDocx) throw new Error('Sorry, the .docx reader did not load.');
+          return window.StoryShelfDocx.toMarkdown(file);
+        });
       }
-      titleInput.addEventListener('input', saveDraft);
-      summaryInput.addEventListener('input', saveDraft);
-      if (partTitle) partTitle.addEventListener('input', saveDraft);
-      restoreDraft();
-      function draftKey() {
-        var editor = state.editor || {};
-        return 'bored.story-shelf.draft.' + (editor.storyId || 'new') + '.' + (editor.partId || 'new');
-      }
-      function clearDraft() { try { localStorage.removeItem(draftKey()); } catch (error) {} }
-      function restoreDraft() {
-        var draft = null;
-        try { draft = JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (error) { draft = null; }
-        if (!draft || typeof draft !== 'object') return;
-        if (bodyBox && typeof draft.body === 'string' && draft.body && !bodyBox.value) {
-          bodyBox.value = draft.body;
-          if (mode === 'part') {
-            var restored = el('p', 'hint', 'Unsent draft restored.');
-            bodyBox.after(restored);
-          }
-          meterUpdate();
-        }
-        if (mode === 'new') {
-          if (draft.title && !titleInput.value) titleInput.value = draft.title;
-          if (draft.summary && !summaryInput.value) summaryInput.value = draft.summary;
-          if (partTitle && draft.partTitle && !partTitle.value) partTitle.value = draft.partTitle;
-        }
-      }
+      if (/\.(txt|md|markdown|text)$/.test(name) || !name.includes('.')) return file.text();
+      return Promise.reject(new Error('Pick a .txt, .md or .docx file.'));
+    }
+    // Chapters by heading: the biggest heading level used (# before ##) marks a
+    // new chapter. Text before the first heading joins the first chapter.
+    function splitAtHeadings(text) {
+      var lines = String(text || '').split('\n'), level = 7, fence = false;
+      lines.forEach(function (line) {
+        if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
+        var m = !fence && line.match(/^(#{1,3})\s+\S/);
+        if (m && m[1].length < level) level = m[1].length;
+      });
+      if (level > 3) return [];
+      var out = [], current = null, lead = [];
+      fence = false;
+      var mark = new RegExp('^#{' + level + '}\\s+(.+?)\\s*#*\\s*$');
+      lines.forEach(function (line) {
+        if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
+        var m = !fence && line.match(mark);
+        if (m) {
+          current = { title: m[1].replace(/[*_`]/g, '').trim().slice(0, TITLE_MAX), lines: [] };
+          if (!out.length && lead.join('\n').trim()) current.lines = lead.concat(['']);
+          out.push(current);
+        } else if (current) current.lines.push(line);
+        else lead.push(line);
+      });
+      return out.map(function (c) { return { title: c.title, body: c.lines.join('\n').trim() }; }).filter(function (c) { return c.body; });
+    }
 
-      function convertPaste(event) {
+    function field(label, control, hint) {
+      var row = el('div', 'field');
+      var l = el('label', null, label);
+      row.append(l);
+      var box = el('div');
+      box.append(control);
+      if (hint) box.append(el('p', 'hint', hint));
+      row.append(box);
+      return row;
+    }
+    function textInput(value, max, placeholder) {
+      var input = el('input');
+      input.type = 'text';
+      input.maxLength = max;
+      input.value = value || '';
+      if (placeholder) input.placeholder = placeholder;
+      return input;
+    }
+    function area(value, max, rows, placeholder) {
+      var t = el('textarea');
+      t.rows = rows;
+      if (max) t.maxLength = max;
+      t.value = value || '';
+      if (placeholder) t.placeholder = placeholder;
+      return t;
+    }
+    function checkGrid(options, chosen) {
+      var grid = el('div', 'checks'), boxes = [];
+      options.forEach(function (value) {
+        var label = el('label');
+        label.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit;font-size:12px';
+        var box = el('input');
+        box.type = 'checkbox';
+        box.value = value;
+        box.checked = chosen.indexOf(value) >= 0;
+        label.append(box, document.createTextNode(value));
+        grid.append(label);
+        boxes.push(box);
+      });
+      grid.value = function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); };
+      grid.set = function (list) { boxes.forEach(function (b) { b.checked = list.indexOf(b.value) >= 0; }); };
+      return grid;
+    }
+
+    // The chapter text box with everything around it: live word count, rich
+    // paste to markdown, file import, preview and the optional split at headings.
+    function chapterText(initial, opts) {
+      var box = el('div');
+      var text = area(initial || '', 0, 18, 'Paste or write here. Markdown works: # heading, **bold**, *italic*, > quote, - list. Paste from Google Docs or Word and the formatting comes along.');
+      text.className = 'big';
+      text.spellcheck = true;
+      var tools = el('div', 'toolrow');
+      var file = el('input');
+      file.type = 'file';
+      file.accept = '.txt,.md,.markdown,.docx';
+      file.hidden = true;
+      var importButton = btn('Import .txt / .md / .docx', 'quiet', function () { file.click(); });
+      var previewButton = btn('Preview', 'quiet');
+      var meter = el('span', 'meter');
+      tools.append(importButton, file, previewButton);
+      var split = null, splitBox = null, splitPreview = null;
+      if (opts.allowSplit) {
+        var label = el('label');
+        label.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit;font-size:12px;margin-left:8px';
+        split = el('input');
+        split.type = 'checkbox';
+        label.append(split, document.createTextNode('Split into chapters at headings'));
+        tools.append(label);
+        splitPreview = el('div', 'split-preview');
+        splitPreview.hidden = true;
+      }
+      tools.append(meter);
+      var preview = el('div', 'preview-box reader');
+      preview.hidden = true;
+      box.append(text, tools);
+      if (splitPreview) box.append(splitPreview);
+      box.append(preview);
+
+      var state2 = { confirmed: null };
+      var countTimer = 0;
+      function count() {
+        clearTimeout(countTimer);
+        countTimer = setTimeout(function () {
+          var n = countWords(text.value);
+          meter.textContent = num(n) + ' words · about ' + minutes(n) + ' to read' + (text.value.length > CHAPTER_MAX ? ' · too long for one chapter' : '');
+          meter.classList.toggle('error', text.value.length > CHAPTER_MAX);
+        }, text.value.length > 200000 ? 400 : 60);
+      }
+      function changed() {
+        count();
+        if (state2.confirmed) { state2.confirmed = null; if (split) { split.checked = false; splitPreview.hidden = true; } toast('The text changed, so the chapter split was undone. Tick it again to redo it.'); }
+        if (opts.onInput) opts.onInput();
+      }
+      text.addEventListener('input', changed);
+      count();
+      ensureTurndown();
+      text.addEventListener('paste', function (event) {
         if (!turndown || !event.clipboardData) return;
         var html = event.clipboardData.getData('text/html');
         if (!html || !/<(p|b|strong|i|em|h[1-6]|ul|ol|li|blockquote|pre)\b/i.test(html)) return;
@@ -739,104 +1700,502 @@ dialog .row{margin-top:12px;justify-content:flex-end}
         try { markdown = turndown.turndown(html); } catch (error) { return; }
         if (!markdown) return;
         event.preventDefault();
-        var box = event.target;
         if (document.execCommand) {
-          try { if (document.execCommand('insertText', false, markdown)) { meterUpdate(); saveDraft(); return; } } catch (error) {}
+          try { if (document.execCommand('insertText', false, markdown)) { changed(); return; } } catch (error) {}
         }
-        var start = box.selectionStart || 0, end = box.selectionEnd || 0;
-        box.setRangeText(markdown, start, end, 'end');
-        meterUpdate();
-        saveDraft();
+        text.setRangeText(markdown, text.selectionStart || 0, text.selectionEnd || 0, 'end');
+        changed();
+      });
+      file.onchange = function () {
+        var f = file.files && file.files[0];
+        file.value = '';
+        if (!f) return;
+        if (text.value.trim() && !confirm('Replace the text in the box with ' + f.name + '?')) return;
+        importButton.disabled = true;
+        importButton.textContent = 'Reading ' + f.name + '…';
+        importFile(f).then(function (out) {
+          text.value = String(out || '').replace(/\r\n?/g, '\n');
+          changed();
+          if (opts.onImport) opts.onImport(f.name);
+          toast('Imported ' + f.name + '. ' + plural(countWords(text.value), 'word', 'words') + '.');
+        }).catch(fail).finally(function () { importButton.disabled = false; importButton.textContent = 'Import .txt / .md / .docx'; });
+      };
+      previewButton.onclick = function () {
+        preview.hidden = !preview.hidden;
+        previewButton.textContent = preview.hidden ? 'Preview' : 'Hide preview';
+        if (!preview.hidden) { preview.replaceChildren(); renderText(preview, text.value); }
+      };
+      if (split) split.onchange = function () {
+        state2.confirmed = null;
+        splitPreview.replaceChildren();
+        splitPreview.hidden = !split.checked;
+        if (!split.checked) return;
+        var parts = splitAtHeadings(text.value);
+        if (parts.length < 2) {
+          splitPreview.append(el('p', null, 'I found ' + (parts.length ? 'only one heading' : 'no # headings') + ', so this stays one chapter. Put "# Chapter title" on its own line where each chapter starts.'));
+          return;
+        }
+        splitPreview.append(el('b', null, 'This would make ' + parts.length + ' chapters:'));
+        var ol = el('ol');
+        parts.slice(0, 200).forEach(function (p) { ol.append(el('li', null, (p.title || 'Untitled') + ' — ' + plural(countWords(p.body), 'word', 'words'))); });
+        splitPreview.append(ol);
+        var row = el('div', 'row');
+        var yes = btn('Use these ' + parts.length + ' chapters', 'solid', function () {
+          state2.confirmed = parts;
+          row.replaceChildren(el('span', null, 'Okay, it posts as ' + parts.length + ' chapters. Untick the box to keep it as one.'));
+        });
+        var no = btn('Keep it as one chapter', 'quiet', function () { split.checked = false; splitPreview.hidden = true; });
+        row.append(yes, no);
+        splitPreview.append(row);
+      };
+      return {
+        node: box, text: text,
+        chapters: function () { return state2.confirmed; },
+        set: function (value) { text.value = value; count(); }
+      };
+    }
+
+    // Unsent work stays in this browser until it is posted or thrown away.
+    function draftKey(workId, chapterId) { return 'bored.story-shelf.draft.' + (workId || 'new') + '.' + (chapterId || 'new'); }
+    function autosaver(key, read) {
+      var timer = 0;
+      return {
+        poke: function () {
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            if (!store(key, Object.assign({ at: Date.now() }, read()))) console.log('[story-shelf] draft too big for local storage; it is only in the box');
+          }, 900);
+        },
+        clear: function () { clearTimeout(timer); drop(key); }
+      };
+    }
+    function restoredNote(host, draft, apply, discard) {
+      var note = el('div', 'restored');
+      note.append(el('span', 'grow', 'Unsent draft from ' + new Date(draft.at || Date.now()).toLocaleString() + ' restored.'),
+        btn('Throw it away', 'quiet', function () { discard(); note.remove(); }));
+      host.prepend(note);
+      apply(draft);
+    }
+    function leaveEditor(message) {
+      return !state.editorDirty || confirm(message || 'Leave without saving? Your text is kept as a draft in this browser.');
+    }
+
+    async function editWork(id) {
+      if (needSignIn()) return;
+      leaveReader();
+      state.view = 'edit';
+      state.editorDirty = false;
+      paintTabs();
+      var wrap = clear('editor');
+      wrap.append(el('div', 'skeleton'));
+      var w = null;
+      if (id) {
+        try { w = await api('work', { id: id }); } catch (error) { fail(error); showShelf(); return; }
+        if (!w.mine) { toast('That work is not yours.'); showShelf(); return; }
+      }
+      paintWorkEditor(w);
+    }
+
+    function paintWorkEditor(w) {
+      var wrap = clear('editor');
+      var isNew = !w;
+      var head = el('div', 'row between');
+      head.style.margin = '0 0 14px';
+      head.append(el('h2', null, isNew ? 'Post New Work' : 'Edit Work'), btn('‹ Back', 'quiet', function () {
+        if (!leaveEditor()) return;
+        if (w) openWork(w.id); else showShelf();
+      }));
+      wrap.append(head);
+      if (state.me.legacy) wrap.append(el('p', 'banner', 'Sorry, posting is paused while I finish updating the shelf. Your text is kept in this browser.'));
+
+      var tagValues = {};
+      TAG_TYPES.forEach(function (t) {
+        tagValues[t[0]] = (w ? w.tags || [] : []).filter(function (x) { return x.type === t[0]; }).map(function (x) { return { name: x.name, type: t[0] }; });
+      });
+
+      var tagsBox = el('section');
+      tagsBox.append(el('h3', null, 'Tags'));
+      var rating = el('select');
+      RATINGS.forEach(function (r) { var o = el('option', null, r[0]); o.value = r[0]; o.selected = (w ? w.rating : 'Not Rated') === r[0]; rating.append(o); });
+      tagsBox.append(field('Rating', rating));
+      var warnings = checkGrid(WARNINGS, w ? w.warnings || [] : []);
+      tagsBox.append(field('Archive Warnings', warnings, 'Pick every one that applies, or "Creator Chose Not To Use Archive Warnings".'));
+      var categories = checkGrid(CATEGORIES, w ? w.categories || [] : []);
+      tagsBox.append(field('Category', categories));
+      var poke = function () { state.editorDirty = true; saver.poke(); };
+      TAG_TYPES.forEach(function (t) {
+        tagsBox.append(field(t[1], tagInput({ type: t[0], values: tagValues[t[0]], placeholder: t[0] === 'fandom' ? 'Original Work, or the fandom' : 'Type and press Enter', label: t[1], onChange: poke }),
+          t[0] === 'fandom' ? 'At least one. Use "Original Work" for your own world.' : null));
+      });
+      wrap.append(tagsBox);
+
+      var pre = el('section');
+      pre.append(el('h3', null, 'Preface'));
+      var title = textInput(w ? w.title : '', TITLE_MAX, 'Work title');
+      pre.append(field('Work Title', title));
+      var summary = area(w ? w.summary : '', SUMMARY_MAX, 4, 'What it is about, in a few lines.');
+      var summaryMeter = el('p', 'hint');
+      pre.append(field('Summary', summary));
+      summary.after(summaryMeter);
+      var notesStart = area(w ? w.notes_start : '', NOTES_MAX, 3, 'Shows before the work. Optional.');
+      var notesEnd = area(w ? w.notes_end : '', NOTES_MAX, 3, 'Shows after the work. Optional.');
+      pre.append(field('Notes at the beginning', notesStart), field('Notes at the end', notesEnd));
+      wrap.append(pre);
+
+      var assoc = el('section');
+      assoc.append(el('h3', null, 'Associations'));
+      var series = textInput(w && w.series ? w.series.title : '', TITLE_MAX, 'Series title (optional)');
+      var seriesPos = el('input');
+      seriesPos.type = 'number';
+      seriesPos.min = '1';
+      seriesPos.max = '999';
+      seriesPos.placeholder = 'Part #';
+      seriesPos.value = w && w.series ? w.series.position || '' : '';
+      var seriesRow = el('div', 'row');
+      seriesRow.append(series, seriesPos);
+      series.style.flex = '1';
+      assoc.append(field('Series', seriesRow, 'Works with the same series title are linked. Leave the part number blank to add it at the end.'));
+      var language = textInput(w ? w.language : 'English', 40);
+      language.setAttribute('list', 'edit-languages');
+      var langs = el('datalist');
+      langs.id = 'edit-languages';
+      LANGUAGES.forEach(function (l) { var o = el('option'); o.value = l; langs.append(o); });
+      assoc.append(field('Language', language), langs);
+      var completeLabel = el('label');
+      completeLabel.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit;font-size:12px;padding-top:7px;display:block';
+      var complete = el('input');
+      complete.type = 'checkbox';
+      complete.checked = !!(w && w.complete);
+      completeLabel.append(complete, document.createTextNode('This work is complete'));
+      var expected = el('input');
+      expected.type = 'number';
+      expected.min = '1';
+      expected.max = '999';
+      expected.placeholder = '?';
+      expected.value = w && w.expected ? w.expected : '';
+      var chapterRow = el('div', 'row');
+      chapterRow.append(el('span', 'hint', (w ? num(w.chapters) : '1') + ' /'), expected, completeLabel);
+      assoc.append(field('Chapters', chapterRow, 'How many chapters you plan. Leave it blank if you are not sure.'));
+      complete.onchange = function () { expected.disabled = complete.checked; poke(); };
+      expected.disabled = complete.checked;
+      wrap.append(assoc);
+
+      var chapter = null, chapterTitle = null, chapterBox = null;
+      if (isNew) {
+        chapterBox = el('section');
+        chapterBox.append(el('h3', null, 'Work Text'));
+        chapterTitle = textInput('', TITLE_MAX, 'Optional');
+        chapterBox.append(field('Chapter Title', chapterTitle));
+        chapter = chapterText('', { allowSplit: true, onInput: poke, onImport: function (name) {
+          if (!title.value.trim()) title.value = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, TITLE_MAX);
+        } });
+        chapterBox.append(chapter.node);
+        chapterBox.append(el('p', 'hint', 'A whole book can go in one box: it stays one chapter unless you split it. One chapter holds about 900,000 words.'));
+        wrap.append(chapterBox);
+      } else {
+        wrap.append(chapterManager(w));
       }
 
-      async function saveAll(titleInput, summaryInput, statusSelect, partTitle, bodyBox) {
-        var editingPart = state.editor.mode === 'part';
-        var storyId = state.editor.storyId;
-        if (!editingPart) {
-          var title = titleInput.value.trim();
-          if (!title) throw new Error('Give the story a title.');
-          var posted = await api('storyPost', {
-            id: storyId || undefined, title: title, summary: summaryInput.value.trim(), status: statusSelect.value
+      function read() {
+        var tags = {};
+        TAG_TYPES.forEach(function (t) { tags[t[0]] = tagValues[t[0]].map(function (x) { return x.name; }); });
+        return {
+          title: title.value, summary: summary.value, notes_start: notesStart.value, notes_end: notesEnd.value,
+          rating: rating.value, warnings: warnings.value(), categories: categories.value(), tags: tags,
+          language: language.value, complete: complete.checked, expected: expected.value,
+          series: series.value, series_position: seriesPos.value,
+          chapterTitle: chapterTitle ? chapterTitle.value : '', body: chapter ? chapter.text.value : ''
+        };
+      }
+      var key = draftKey(w ? w.id : '', '');
+      var saver = autosaver(key, read);
+      [title, summary, notesStart, notesEnd, language, series, seriesPos, expected, chapterTitle].forEach(function (input) { if (input) input.addEventListener('input', poke); });
+      [rating, warnings, categories].forEach(function (input) { input.addEventListener('change', poke); });
+      function meterSummary() { summaryMeter.textContent = summary.value.length + ' / ' + num(SUMMARY_MAX); }
+      summary.addEventListener('input', meterSummary);
+      meterSummary();
+
+      var draft = load(key, null);
+      if (draft && typeof draft === 'object') {
+        restoredNote(wrap, draft, function (d) {
+          title.value = d.title || title.value;
+          summary.value = d.summary || '';
+          notesStart.value = d.notes_start || '';
+          notesEnd.value = d.notes_end || '';
+          if (d.rating) rating.value = d.rating;
+          if (d.warnings) warnings.set(d.warnings);
+          if (d.categories) categories.set(d.categories);
+          if (d.language) language.value = d.language;
+          complete.checked = !!d.complete;
+          expected.value = d.expected || '';
+          series.value = d.series || '';
+          seriesPos.value = d.series_position || '';
+          if (chapterTitle) chapterTitle.value = d.chapterTitle || '';
+          if (chapter && d.body) chapter.set(d.body);
+          if (d.tags) TAG_TYPES.forEach(function (t) {
+            tagValues[t[0]].length = 0;
+            (d.tags[t[0]] || []).forEach(function (name) { tagValues[t[0]].push({ name: name, type: t[0] }); });
           });
-          storyId = posted.id || storyId;
-        }
-        if (!storyId) throw new Error('The story did not save. Try again.');
-        if (partTitle && bodyBox) {
-          var typedTitle = partTitle.value.trim();
-          var body = bodyBox.value;
-          if (typedTitle || body.trim()) {
-            if (!typedTitle) throw new Error('Give the part a title.');
-            if (body.length > STORY_MAX) throw new Error('That is more than about 600 pages. Put the rest in a second story.');
-            var chunks = splitForParts(body, PART_MAX);
-            for (var index = 0; index < chunks.length; index++) {
-              save.textContent = chunks.length > 1 ? 'Saving part ' + (index + 1) + ' of ' + chunks.length + '…' : 'Saving…';
-              await api('partPost', {
-                id: index === 0 ? (state.editor.partId || undefined) : undefined,
-                story: storyId,
-                title: index === 0 ? typedTitle : chunkTitle(chunks[index], index + 1),
-                body: chunks[index]
-              });
+          meterSummary();
+          state.editorDirty = true;
+        }, function () { saver.clear(); paintWorkEditor(w); });
+        // The tag inputs drew before the draft arrived; draw them again.
+        if (draft.tags) { var keep = state.editorDirty; paintAgainTags(); state.editorDirty = keep; }
+      }
+      function paintAgainTags() {
+        tagsBox.querySelectorAll('.taginput').forEach(function (node, i) {
+          var t = TAG_TYPES[i];
+          node.replaceWith(tagInput({ type: t[0], values: tagValues[t[0]], placeholder: node.querySelector('input').placeholder, label: t[1], onChange: poke }));
+        });
+      }
+
+      var actions = el('div', 'sticky-actions');
+      var status = el('span', 'hint grow');
+      var saveDraft = btn(isNew ? 'Save Draft' : 'Save', isNew || !w.published ? 'quiet' : 'solid');
+      var post = btn(isNew || !w.published ? 'Post' : 'Update', 'solid');
+      if (!isNew && w.published) { saveDraft.hidden = true; }
+      actions.append(status);
+      if (!isNew) actions.append(btn('Delete work', 'quiet', function () {
+        if (!confirm('Delete "' + w.title + '"? Its chapters, comments, kudos and bookmarks go too. This cannot be undone.')) return;
+        api('workDelete', { id: w.id }).then(function () { saver.clear(); state.editorDirty = false; toast('Deleted.'); showShelf(); }).catch(fail);
+      }));
+      actions.append(saveDraft, post);
+      wrap.append(actions);
+
+      var created = null;
+      async function submit(publish) {
+        var v = read();
+        if (!v.title.trim()) { toast('Give the work a title.'); title.focus(); return; }
+        if (publish && !v.tags.fandom.length) { toast('Add a fandom first. Use "Original Work" if it is your own world.'); return; }
+        if (isNew && publish && !v.body.trim()) { toast('Write or paste the work first.'); return; }
+        if (v.body.length > CHAPTER_MAX && !(chapter && chapter.chapters())) { toast('That is too long for one chapter. Split it at headings, or post the rest as a second work.'); return; }
+        saveDraft.disabled = post.disabled = true;
+        try {
+          status.textContent = 'Saving the work…';
+          var saved = await api('workSave', {
+            id: (w && w.id) || created || undefined, title: v.title, summary: v.summary, notes_start: v.notes_start, notes_end: v.notes_end,
+            rating: v.rating, warnings: v.warnings, categories: v.categories, tags: v.tags, language: v.language,
+            complete: v.complete, expected: v.expected, series: v.series, series_position: v.series_position,
+            publish: !isNew && publish
+          });
+          created = saved.id;
+          if (isNew && v.body.trim()) {
+            var parts = chapter.chapters() || [{ title: v.chapterTitle, body: v.body }];
+            for (var i = 0; i < parts.length; i++) {
+              status.textContent = parts.length > 1 ? 'Saving chapter ' + (i + 1) + ' of ' + parts.length + '…'
+                : v.body.length > 200000 ? 'Sending ' + plural(countWords(v.body), 'word', 'words') + '… big ones take a moment.' : 'Saving the text…';
+              await api('chapterSave', { work: created, title: parts[i].title, body: parts[i].body || ' ', publish: true });
             }
-            if (chunks.length > 1) toast('Published as ' + chunks.length + ' parts.');
+            chapter.set('');
+            if (publish) { status.textContent = 'Posting…'; await api('workPost', { id: created }); }
           }
+          saver.clear();
+          state.editorDirty = false;
+          toast(publish ? (isNew ? 'Posted!' : 'Updated.') : 'Saved. It is under Drafts until you post it.');
+          openWork(created);
+        } catch (error) {
+          saveDraft.disabled = post.disabled = false;
+          status.textContent = '';
+          fail(error);
+          // The work exists now even if a chapter did not make it; keep editing that one.
+          if (isNew && created) setTimeout(function () { toast('The work is saved as a draft. Check its chapters, then post it.'); editWork(created); }, 1600);
         }
-        return storyId;
       }
+      saveDraft.onclick = function () { submit(false); };
+      post.onclick = function () { submit(true); };
+      title.focus();
     }
 
-    /* ── report ───────────────────────────────────────────────────────────── */
-    function reportTarget(target, what) {
-      var dialog = $('#report-dialog'), reason = $('#report-reason');
-      if (!dialog || !reason) return;
-      if (!state.me.signedIn) { toast('Sign in to report a story.'); return; }
-      $('#report-what').textContent = 'About ' + what + '.';
-      dialog.returnValue = '';
-      dialog.showModal();
-      dialog.addEventListener('close', function onClose() {
-        dialog.removeEventListener('close', onClose);
-        if (dialog.returnValue !== 'send') return;
-        api('report', { story: target.story, note: target.note, reason: reason.value }).then(function (out) {
-          toast(out && out.already ? 'You already reported this.' : 'Report sent to the moderators.');
-        }).catch(fail);
-      }, { once: true });
+    function chapterManager(w) {
+      var box = el('section');
+      var head = el('div', 'row between');
+      head.append(el('h3', null, 'Chapters'), btn('Add chapter', 'solid', function () { if (leaveEditor()) editChapter(w.id, ''); }));
+      box.append(head);
+      var toc = (w.toc || []).slice();
+      if (!toc.length) { box.append(el('p', 'note', 'No chapters yet.')); return box; }
+      box.append(el('p', 'hint', 'Drag chapters to change their order.'));
+      var list = el('ol', 'chapters-list');
+      var dragging = null;
+      function paint() {
+        list.replaceChildren();
+        toc.forEach(function (c, i) {
+          var li = el('li');
+          li.draggable = true;
+          li.append(el('span', 'grip', '⋮⋮'), el('span', 'name', (i + 1) + '. ' + (c.title || 'Chapter ' + (i + 1))),
+            el('span', 'hint', plural(c.words, 'word', 'words')));
+          if (!c.published) li.append(el('span', 'badge draft', 'Draft'));
+          li.append(btn('Edit', 'quiet', function () { if (leaveEditor()) editChapter(w.id, c.id); }),
+            btn('Delete', 'quiet', function () {
+              if (!confirm('Delete "' + (c.title || 'Chapter ' + (i + 1)) + '" and its comments?')) return;
+              api('chapterDelete', { id: c.id }).then(function () { toast('Chapter deleted.'); editWork(w.id); }).catch(fail);
+            }));
+          li.addEventListener('dragstart', function (event) { dragging = i; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', String(i)); });
+          li.addEventListener('dragover', function (event) { event.preventDefault(); li.classList.add('over'); });
+          li.addEventListener('dragleave', function () { li.classList.remove('over'); });
+          li.addEventListener('drop', function (event) {
+            event.preventDefault();
+            li.classList.remove('over');
+            if (dragging == null || dragging === i) return;
+            var moved = toc.splice(dragging, 1)[0];
+            toc.splice(i, 0, moved);
+            dragging = null;
+            paint();
+            api('chapterOrder', { work: w.id, ids: toc.map(function (c) { return c.id; }) })
+              .then(function () { toast('Chapter order saved.'); })
+              .catch(function (error) { fail(error); editWork(w.id); });
+          });
+          list.append(li);
+        });
+      }
+      paint();
+      box.append(list);
+      return box;
     }
 
-    /* ── window wiring ────────────────────────────────────────────────────── */
-    async function load() {
-      loading('Loading the shelf…');
+    async function editChapter(workId, chapterId) {
+      if (needSignIn()) return;
+      leaveReader();
+      state.view = 'edit';
+      state.editorDirty = false;
+      paintTabs();
+      var wrap = clear('editor');
+      wrap.append(el('div', 'skeleton'));
+      var w, c = null;
       try {
-        var out = await api('list', {});
-        state.stories = out.stories || [];
-        try { var status = await api('status'); state.me = status || state.me; } catch (error) {}
-        who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
-        showShelf();
-      } catch (error) {
-        var wrap = clear();
-        wrap.append(el('h2', null, 'Story Shelf'), el('p', 'note error', String(error.message || 'The shelf did not load.')));
-        var retry = el('button', null, 'Try again');
-        retry.type = 'button';
-        retry.onclick = load;
-        wrap.append(retry);
+        w = await api('work', { id: workId });
+        if (chapterId) c = await api('chapter', { id: chapterId });
+      } catch (error) { fail(error); showShelf(); return; }
+      if (!w.mine) { toast('That work is not yours.'); showShelf(); return; }
+      wrap = clear('editor');
+      var head = el('div', 'row between');
+      head.style.margin = '0 0 14px';
+      var position = c ? c.position : (w.toc || []).length + 1;
+      head.append(el('h2', null, (c ? 'Edit Chapter ' : 'New Chapter ') + position + ' of ' + w.title), btn('‹ Back', 'quiet', function () {
+        if (leaveEditor()) openWork(w.id, chapterId ? { chapter: chapterId } : null);
+      }));
+      wrap.append(head);
+      if (state.me.legacy) wrap.append(el('p', 'banner', 'Sorry, posting is paused while I finish updating the shelf. Your text is kept in this browser.'));
+
+      var sec = el('section');
+      sec.append(el('h3', null, 'Chapter'));
+      var title = textInput(c ? c.title : '', TITLE_MAX, 'Optional');
+      sec.append(field('Chapter Title', title));
+      var summary = area(c ? c.summary : '', SUMMARY_MAX, 3, 'Optional');
+      var notesStart = area(c ? c.notes_start : '', NOTES_MAX, 3, 'Optional');
+      var notesEnd = area(c ? c.notes_end : '', NOTES_MAX, 3, 'Optional');
+      sec.append(field('Chapter Summary', summary), field('Notes at the beginning', notesStart), field('Notes at the end', notesEnd));
+      wrap.append(sec);
+      var textSec = el('section');
+      textSec.append(el('h3', null, 'Chapter Text'));
+      var poke = function () { state.editorDirty = true; saver.poke(); };
+      var chapter = chapterText(c ? c.body : '', { allowSplit: !c, onInput: poke });
+      textSec.append(chapter.node);
+      wrap.append(textSec);
+      function read() { return { title: title.value, summary: summary.value, notes_start: notesStart.value, notes_end: notesEnd.value, body: chapter.text.value }; }
+      var key = draftKey(w.id, chapterId);
+      var saver = autosaver(key, read);
+      [title, summary, notesStart, notesEnd].forEach(function (input) { input.addEventListener('input', poke); });
+      var draft = load(key, null);
+      if (draft && typeof draft === 'object' && draft.body) {
+        restoredNote(wrap, draft, function (d) {
+          title.value = d.title || '';
+          summary.value = d.summary || '';
+          notesStart.value = d.notes_start || '';
+          notesEnd.value = d.notes_end || '';
+          chapter.set(d.body || '');
+          state.editorDirty = true;
+        }, function () { saver.clear(); editChapter(workId, chapterId); });
       }
+
+      var actions = el('div', 'sticky-actions');
+      var status = el('span', 'hint grow');
+      var asDraft = btn(c ? (c.published ? 'Unpost (make draft)' : 'Save draft') : 'Save as draft', 'quiet');
+      var post = btn(c ? (c.published ? 'Update' : 'Post chapter') : w.published ? 'Post chapter' : 'Save chapter', 'solid');
+      if (!w.published) { asDraft.hidden = !c || c.published; }
+      actions.append(status, asDraft, post);
+      wrap.append(actions);
+      async function submit(publish) {
+        var v = read();
+        if (!v.body.trim()) { toast('Write something first.'); return; }
+        var parts = chapter.chapters();
+        if (!parts && v.body.length > CHAPTER_MAX) { toast('That is too long for one chapter. Split it at headings.'); return; }
+        asDraft.disabled = post.disabled = true;
+        try {
+          parts = parts || [{ title: v.title, body: v.body }];
+          for (var i = 0; i < parts.length; i++) {
+            status.textContent = parts.length > 1 ? 'Saving chapter ' + (i + 1) + ' of ' + parts.length + '…' : v.body.length > 200000 ? 'Sending it… big ones take a moment.' : 'Saving…';
+            await api('chapterSave', {
+              work: w.id, id: i === 0 ? chapterId || undefined : undefined, title: parts[i].title,
+              summary: i === 0 ? v.summary : '', notes_start: i === 0 ? v.notes_start : '', notes_end: i === parts.length - 1 ? v.notes_end : '',
+              body: parts[i].body || ' ', publish: publish
+            });
+          }
+          saver.clear();
+          state.editorDirty = false;
+          toast(publish ? (w.published ? 'Chapter posted.' : 'Chapter saved. It goes live when you post the work.') : 'Saved as a draft. Only you can see it.');
+          openWork(w.id);
+        } catch (error) {
+          asDraft.disabled = post.disabled = false;
+          status.textContent = '';
+          fail(error);
+        }
+      }
+      asDraft.onclick = function () { submit(false); };
+      post.onclick = function () { submit(true); };
     }
 
+    /* ── window wiring ─────────────────────────────────────────────────── */
+    $('#home').onclick = function () { if (state.view === 'edit' && !leaveEditor()) return; shelf = freshShelf(); find.value = ''; showShelf(); };
+    $('#post').onclick = function () {
+      if (needSignIn()) return;
+      if (state.view === 'edit' && !leaveEditor()) return;
+      editWork(null);
+    };
+    var findTimer = 0;
     find.addEventListener('input', function () {
-      state.filter = find.value;
-      if (!state.story && !state.editor) showShelf();
+      clearTimeout(findTimer);
+      findTimer = setTimeout(function () {
+        if (state.view === 'edit') return;
+        shelf.q = find.value.trim();
+        shelf.page = 1;
+        if (shelf.tab === 'history' || shelf.tab === 'drafts') shelf.tab = 'all';
+        showShelf();
+      }, 350);
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape') return;
-      var dialog = $('#report-dialog');
-      if (dialog && dialog.open) return;
-      if (state.editor) {
-        if (state.editor.storyId) openStory(state.editor.storyId); else showShelf();
-      } else if (state.story) showShelf();
+      var t = event.target || {};
+      var typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
+      if (event.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
+        if (typing) { t.blur(); return; }
+        if (state.view === 'edit') { if (leaveEditor()) showShelf(); }
+        else if (state.view === 'work') showShelf();
+        return;
+      }
+      if (typing || event.altKey || event.ctrlKey || event.metaKey || !reader || document.querySelector('dialog[open]')) return;
+      if (event.key === 'ArrowRight' && reader.index < reader.toc.length - 1) { event.preventDefault(); goTo(reader.index + 1); }
+      else if (event.key === 'ArrowLeft' && reader.index > 0) { event.preventDefault(); goTo(reader.index - 1); }
     });
+    addEventListener('beforeunload', function (event) { if (state.view === 'edit' && state.editorDirty) { event.preventDefault(); } });
 
-    load();
+    async function boot() {
+      applySettings();
+      paintTabs();
+      try { var status = await api('status'); state.me = Object.assign(state.me, status || {}); } catch (error) {
+        var wrap = clear('narrow');
+        wrap.append(el('h2', null, 'Story Shelf'), el('p', 'note error', String(error.message || 'The shelf did not load.')));
+        if (DIRECT) wrap.append(el('p', 'note', 'Opening this file on its own? Add ?demo to the address for test mode.'));
+        wrap.append(btn('Try again', null, boot));
+        return;
+      }
+      who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
+      showShelf();
+    }
+    window.__storyShelfTest = { state: function () { return { view: state.view, reader: reader && { index: reader.index, mode: reader.mode, sections: reader.sections.length, queue: queue.length } }; }, openWork: openWork, splitAtHeadings: splitAtHeadings };
+    boot();
   }
 
-  start();
+  if (DEMO && !window.__boredStoryShelf) loadScript('demo.js').then(start); else start();
 })();
 </script>
 </body>

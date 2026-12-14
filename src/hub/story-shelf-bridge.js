@@ -5,14 +5,22 @@ import { hasIdentity, getSession, getHandle, request, freshSession, ANON_TOKEN, 
 // over a channel only its own document knows. The hub checks who asked, then
 // calls the story_shelf_* functions with the player's session.
 //
-// Stories are written straight from here: the owner asked for no moderation on
-// the story text itself. Notes are different. They are the only text this
-// feature sends to OpenAI, so they go through the story-notes Edge Function,
-// which moderates first and stores second. A note that OpenAI flags, or a
-// moderation call that fails, is never stored.
+// Works and chapters are written straight from here: the owner asked for no
+// moderation on the writing itself. Comments are different. They are the only
+// text this feature sends to OpenAI, so they go through the story-notes Edge
+// Function, which moderates first and stores second. A comment that OpenAI flags,
+// or a moderation call that fails, is never stored.
 //
-// What the page is given: a public list of stories, one story with its parts and
-// notes, one part's text, and the answers to its own writes. No token, email or
+// A chapter is one chapter, however long. Anything over one database row is sent
+// in pieces (story_shelf_chunk_put) and swapped in by one call, so the author and
+// the reader only ever see the whole chapter.
+//
+// If the works migration has not been applied yet, the new functions are missing.
+// Reading then falls back to the old story functions and writing waits; both are
+// logged to the console instead of breaking the page.
+//
+// What the page is given: blurbs, one work's details, one chapter's text,
+// comments, tag suggestions and the answers to its own writes. No token, email or
 // account id ever enters the page.
 
 // Serialized into the game's document before its script runs, like the other
@@ -24,7 +32,7 @@ function storyShelfBridge(channel) {
     call(op, payload) {
       return new Promise((resolve, reject) => {
         const id = ++serial;
-        const timer = setTimeout(() => { waiting.delete(id); reject(new Error('Request timed out. Try again.')); }, 30000);
+        const timer = setTimeout(() => { waiting.delete(id); reject(new Error('Request timed out. Try again.')); }, 120000);
         waiting.set(id, { resolve, reject, timer });
         parent.postMessage({ type: 'bored:story-shelf-call', channel, id, op, payload: payload || {} }, '*');
       });
@@ -41,201 +49,420 @@ function storyShelfBridge(channel) {
   });
 }
 
-const LIST_LIMIT = 200;
-const TITLE_MAX = 120, SUMMARY_MAX = 400, PART_MAX = 250000, NOTE_MAX = 2000, REASON_MAX = 200;
-const STATUSES = new Set(['ongoing', 'finished']);
+export const ROW_MAX = 200000;
+const TITLE_MAX = 200, SUMMARY_MAX = 1250, NOTES_MAX = 5000, CHAPTER_MAX = 5000000, COMMENT_MAX = 4000;
+const REASON_MAX = 200, TAG_MAX = 100, TAGS_MAX = 75, BOOKMARK_NOTE_MAX = 2000, LANGUAGE_MAX = 40;
+export const RATINGS = ['General Audiences', 'Teen And Up Audiences', 'Mature', 'Explicit', 'Not Rated'];
+export const WARNINGS = ['Creator Chose Not To Use Archive Warnings', 'No Archive Warnings Apply',
+  'Graphic Depictions Of Violence', 'Major Character Death', 'Rape/Non-Con', 'Underage'];
+export const CATEGORIES = ['F/F', 'F/M', 'Gen', 'M/M', 'Multi', 'Other'];
+const TAG_TYPES = ['fandom', 'relationship', 'character', 'freeform'];
+const TABS = new Set(['all', 'mine', 'drafts', 'bookmarks', 'subscriptions', 'history']);
+const SORTS = new Set(['updated', 'posted', 'kudos', 'hits', 'words', 'bookmarks']);
+const VISITOR_KEY = 'bored.story-shelf.visitor';
+
 const refuse = message => { const error = new Error(message); error.permanent = true; return error; };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cleanId = value => (UUID.test(String(value || '').trim()) ? String(value).trim() : null);
+const pick = (list, value, fallback) => (list.includes(value) ? value : fallback);
+const pickAll = (list, values) => (Array.isArray(values) ? [...new Set(values.filter(v => list.includes(v)))] : []);
+const intOrNull = (value, min, max) => {
+  const n = Number(value);
+  return value === '' || value == null || !Number.isFinite(n) ? null : Math.max(min, Math.min(max, Math.round(n)));
+};
 
-// Titles, summaries and reports are single-line plain text. A story body keeps
-// its newlines and tabs, because markdown needs them; control characters go.
-function cleanLine(value, max, message) {
+// Titles, summaries, tags and reports are single-line plain text. Chapter text
+// and notes keep their newlines and tabs, because markdown needs them; control
+// characters go.
+function cleanLine(value, max, message, optional) {
   const text = String(value ?? '').normalize('NFKC').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  if (!text) throw refuse(message);
-  if ([...text].length > max) throw refuse(message);
+  if (!text) { if (optional) return ''; throw refuse(message); }
+  if (text.length > max) throw refuse(message);
   return text;
 }
-function cleanBody(value, max, message) {
+function cleanBody(value, max, message, optional) {
   const text = String(value ?? '').replace(/\r\n?/g, '\n')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/^[\n\t ]+|[\n\t ]+$/g, '');
-  if (!text) throw refuse(message);
-  if ([...text].length > max) throw refuse(message);
+  if (!text) { if (optional) return ''; throw refuse(message); }
+  if (text.length > max) throw refuse(message);
   return text;
 }
 
-async function publicList() {
-  const rows = await request('/rest/v1/rpc/story_shelf_list', {
-    method: 'POST', body: { p_limit: LIST_LIMIT }, token: ANON_TOKEN
-  });
-  return { stories: Array.isArray(rows) ? rows.slice(0, LIST_LIMIT) : [] };
-}
-
-async function storyGet(payload) {
-  const id = cleanId(payload.id);
-  if (!id) throw refuse('That story is not here.');
-  const row = await request('/rest/v1/rpc/story_shelf_get', {
-    method: 'POST', body: { p_id: id }, token: ANON_TOKEN
-  });
-  if (!row || !row.story) throw refuse('That story has gone.');
-  return row;
-}
-
-async function partGet(payload) {
-  const id = cleanId(payload.id);
-  if (!id) throw refuse('That part is not here.');
-  const row = await request('/rest/v1/rpc/story_shelf_part', {
-    method: 'POST', body: { p_part: id }, token: ANON_TOKEN
-  });
-  if (!row || typeof row.body !== 'string') throw refuse('That part has gone.');
-  return row;
-}
-
-// Every write below needs the account that owns it. `freshSession` refreshes an
-// expired token first, and the owner check runs again afterwards so an account
-// change mid-write can never land a row on the wrong profile.
-async function sessionFor(message) {
-  if (!hasIdentity()) throw refuse(message);
-  const session = await freshSession();
-  if (!session) throw refuse(message);
-  return session;
-}
-
-async function storyPost(payload) {
-  const title = cleanLine(payload.title, TITLE_MAX, 'Give the story a title.');
-  const summary = String(payload.summary ?? '').trim() ? cleanLine(payload.summary, SUMMARY_MAX, 'That summary is too long.') : '';
-  const status = STATUSES.has(payload.status) ? payload.status : 'ongoing';
-  const id = cleanId(payload.id);
-  const session = await sessionFor('Sign in to post a story.');
-  const result = await request('/rest/v1/rpc/story_shelf_story_post', {
-    method: 'POST',
-    body: id ? { p_id: id, p_title: title, p_summary: summary, p_status: status }
-      : { p_title: title, p_summary: summary, p_status: status },
-    token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { id: result && result.id ? String(result.id) : id, updated: !!(result && result.updated) };
-}
-
-async function partPost(payload) {
-  const story = cleanId(payload.story);
-  if (!story) throw refuse('That story is not here.');
-  const title = cleanLine(payload.title, TITLE_MAX, 'Give the part a title.');
-  const body = cleanBody(payload.body, PART_MAX, 'Write something first.');
-  const id = cleanId(payload.id);
-  const session = await sessionFor('Sign in to write.');
-  const result = await request('/rest/v1/rpc/story_shelf_part_post', {
-    method: 'POST',
-    body: id ? { p_id: id, p_story: story, p_title: title, p_body: body }
-      : { p_story: story, p_title: title, p_body: body },
-    token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { id: result && result.id ? String(result.id) : id, position: Number(result && result.position) || 0 };
-}
-
-async function storyDelete(payload) {
-  const id = cleanId(payload.id);
-  if (!id) throw refuse('That story is not here.');
-  const session = await sessionFor('Sign in to delete a story.');
-  await request('/rest/v1/rpc/story_shelf_story_delete', {
-    method: 'POST', body: { p_id: id }, token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { ok: true };
-}
-
-async function partDelete(payload) {
-  const id = cleanId(payload.id);
-  if (!id) throw refuse('That part is not here.');
-  const session = await sessionFor('Sign in to delete a part.');
-  await request('/rest/v1/rpc/story_shelf_part_delete', {
-    method: 'POST', body: { p_id: id }, token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { ok: true };
-}
-
-async function noteDelete(payload) {
-  const id = cleanId(payload.id);
-  if (!id) throw refuse('That note is not here.');
-  const session = await sessionFor('Sign in to remove a note.');
-  await request('/rest/v1/rpc/story_shelf_note_delete', {
-    method: 'POST', body: { p_id: id }, token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { ok: true };
-}
-
-// The one moderated write: the Edge Function checks the account, runs the note
-// through OpenAI's moderation endpoint, then stores it with the server key.
-async function notePost(payload) {
-  const story = cleanId(payload.story);
-  if (!story) throw refuse('That story is not here.');
-  const text = cleanBody(payload.body, NOTE_MAX, 'Write a note first.');
-  const session = await sessionFor('Sign in to leave a note.');
-  let response;
-  try {
-    response = await fetch(apiURL('/functions/v1/story-notes'), {
-      method: 'POST',
-      headers: {
-        apikey: ANON_TOKEN,
-        authorization: 'Bearer ' + session.access_token,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({ story, text }),
-      signal: AbortSignal.timeout(20000)
-    });
-  } catch {
-    throw refuse('Notes are offline right now. Try again in a minute.');
+// Fixed-size pieces that join back into exactly the same text. A cut never lands
+// between the two halves of a surrogate pair, so no piece holds half an emoji.
+export function splitRows(text, size = ROW_MAX) {
+  const out = [];
+  for (let at = 0; at < text.length;) {
+    let end = Math.min(text.length, at + size);
+    const code = text.charCodeAt(end - 1);
+    if (end < text.length && code >= 0xd800 && code <= 0xdbff) end--;
+    out.push(text.slice(at, end));
+    at = end;
   }
-  const data = await response.json().catch(() => null);
-  if (response.status === 422) throw refuse(data?.error ? String(data.error).slice(0, 140) : 'That note did not pass moderation.');
-  if (response.status === 401) throw refuse('Sign in again to leave a note.');
-  if (response.status === 429) throw refuse('Slow down a little, then try again.');
-  if (!response.ok || data?.ok !== true) throw refuse(data?.error ? String(data.error).slice(0, 140) : 'Notes are offline right now. Try again in a minute.');
-  return { ok: true, at: Number(data.at) || Date.now(), id: data.id ? String(data.id) : '' };
+  return out;
 }
 
-async function report(payload) {
-  const story = cleanId(payload.story);
-  const note = cleanId(payload.note);
-  if (!story && !note) throw refuse('Nothing to report.');
-  const reason = cleanLine(payload.reason, REASON_MAX, 'Pick a reason.');
-  const session = await sessionFor('Sign in to report a story.');
-  await request('/rest/v1/rpc/story_shelf_report', {
-    method: 'POST',
-    body: { p_story: story, p_note: note, p_reason: reason },
-    token: session.access_token
-  });
-  if (getSession()?.user?.id !== session.user.id) throw refuse('Your account changed. Please try again.');
-  return { ok: true };
+function cleanTags(value) {
+  const out = {};
+  let count = 0;
+  for (const type of TAG_TYPES) {
+    const seen = new Set();
+    out[type] = [];
+    for (const raw of Array.isArray(value?.[type]) ? value[type] : []) {
+      const name = cleanLine(raw, TAG_MAX, 'A tag can be 100 characters at most.', true);
+      const key = name.toLowerCase();
+      if (!name || seen.has(key)) continue;
+      seen.add(key);
+      out[type].push(name);
+      if (++count > TAGS_MAX) throw refuse('That is more than 75 tags.');
+    }
+  }
+  return out;
 }
+
+// The browser's own id for counting hits. It is random, stays on this device and
+// is never tied to the account.
+function visitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!cleanId(id)) { id = crypto.randomUUID(); localStorage.setItem(VISITOR_KEY, id); }
+    return id;
+  } catch { return crypto.randomUUID(); }
+}
+
+const missing = error => error && (error.code === 'PGRST202' || error.code === '42883' ||
+  (error.status === 404 && /function|schema cache/i.test(String(error.message || ''))));
 
 export function createStoryShelfBridge({ frame, deps = {} }) {
   const channel = crypto.randomUUID();
-  const ops = {
-    list: deps.list || publicList,
-    get: deps.get || storyGet,
-    part: deps.part || partGet,
-    storyPost: deps.storyPost || storyPost,
-    partPost: deps.partPost || partPost,
-    storyDelete: deps.storyDelete || storyDelete,
-    partDelete: deps.partDelete || partDelete,
-    notePost: deps.notePost || notePost,
-    noteDelete: deps.noteDelete || noteDelete,
-    report: deps.report || report
-  };
   const signedIn = deps.signedIn || (() => hasIdentity());
+  const session = deps.session || (async () => freshSession());
+  const currentUser = deps.currentUser || (() => getSession()?.user?.id);
+  const fetcher = deps.fetch || ((...args) => fetch(...args));
+  const call = deps.rpc || ((fn, body, token) => request('/rest/v1/rpc/' + fn, { method: 'POST', body, token }));
+  let legacy = false;
   let disposed = false;
+
+  const guest = (fn, body) => call(fn, body, ANON_TOKEN);
+  // Every write below needs the account that owns it. The session is refreshed
+  // first, and the owner check runs again afterwards so an account change mid-
+  // write can never land a row on the wrong profile.
+  async function sessionFor(message) {
+    if (!signedIn()) throw refuse(message);
+    const active = await session();
+    if (!active) throw refuse(message);
+    return active;
+  }
+  async function asOwner(message, fn, body) {
+    if (legacy) throw refuse('Posting is paused while the shelf updates. Reading still works.');
+    const active = await sessionFor(message);
+    let result;
+    try {
+      result = await call(fn, body, active.access_token);
+    } catch (error) {
+      if (missing(error)) {
+        console.log('[story-shelf] ' + fn + ' is not on the server yet; writing waits for the works migration.');
+        legacy = true;
+        throw refuse('Posting is paused while the shelf updates. Reading still works.');
+      }
+      throw error;
+    }
+    if (currentUser() !== active.user.id) throw refuse('Your account changed. Please try again.');
+    return result;
+  }
+  // Reads go as the account when there is one (so drafts, bookmarks and progress
+  // come back), and as a guest otherwise.
+  async function read(fn, body, fallback) {
+    if (!legacy) {
+      try {
+        const active = signedIn() ? await session() : null;
+        return await call(fn, body, active ? active.access_token : ANON_TOKEN);
+      } catch (error) {
+        if (!missing(error)) throw error;
+        console.log('[story-shelf] ' + fn + ' is not on the server yet; reading the old story shelf instead.');
+        legacy = true;
+      }
+    }
+    if (!fallback) throw refuse('That is not available until the shelf update lands.');
+    return fallback();
+  }
+
+  /* ── the old shelf, read-only, for before the migration ─────────────────── */
+  const oldWorks = new Map();
+  function oldBlurb(row) {
+    return {
+      id: row.id, title: row.title, summary: row.summary || '', handle: row.handle || 'Bored player',
+      rating: 'Not Rated', warnings: [], categories: [], language: 'English', complete: row.status === 'finished',
+      expected: null, chapters: Number(row.parts) || 0, words: Number(row.words) || 0, kudos: 0, bookmarks: 0,
+      hits: 0, comments: Number(row.notes) || 0, published: true, posted: row.at, updated: row.updated,
+      mine: !!row.mine, tags: [], series: null, progress: null, bookmark: null
+    };
+  }
+  async function oldList(filters) {
+    const rows = await guest('story_shelf_list', { p_limit: 200 });
+    let works = (Array.isArray(rows) ? rows : []).map(oldBlurb);
+    if (filters.tab === 'history') works = works.filter(w => filters.ids.includes(w.id));
+    else if (filters.tab === 'mine') works = works.filter(w => w.mine);
+    else if (filters.tab !== 'all') works = [];
+    const q = filters.q.toLowerCase();
+    if (q) works = works.filter(w => (w.title + ' ' + w.summary + ' ' + w.handle).toLowerCase().includes(q));
+    if (filters.complete) works = works.filter(w => w.complete);
+    if (filters.words_min != null) works = works.filter(w => w.words >= filters.words_min);
+    if (filters.words_max != null) works = works.filter(w => w.words <= filters.words_max);
+    const key = { posted: 'posted', words: 'words', kudos: 'kudos', hits: 'hits', bookmarks: 'bookmarks' }[filters.sort] || 'updated';
+    works.sort((a, b) => (b[key] || 0) - (a[key] || 0));
+    const start = (filters.page - 1) * 20;
+    return { total: works.length, page: filters.page, per: 20, works: works.slice(start, start + 20), legacy: true };
+  }
+  async function oldWork(id) {
+    const row = await guest('story_shelf_get', { p_id: id });
+    if (!row || !row.story) return null;
+    const work = Object.assign(oldBlurb({ ...row.story, parts: (row.parts || []).length, notes: (row.notes || []).length }), {
+      notes_start: '', notes_end: '', series_works: [], kudos_by: [], kudosed: false, subscribed: false,
+      toc: (row.parts || []).map(p => ({ id: p.id, position: p.position, title: p.title, words: p.words, published: true }))
+    });
+    oldWorks.set(id, (row.notes || []).map(n => ({ id: n.id, chapter: null, position: null, handle: n.handle, body: n.body,
+      at: n.at, edited: false, creator: false, mine: !!n.mine, can_delete: false, replies: [] })));
+    return work;
+  }
+
+  /* ── reading ──────────────────────────────────────────────────────────── */
+  async function works(payload) {
+    const filters = {
+      tab: TABS.has(payload.tab) ? payload.tab : 'all',
+      ids: (Array.isArray(payload.ids) ? payload.ids : []).map(cleanId).filter(Boolean).slice(0, 200),
+      q: cleanLine(payload.q, 200, 'That search is too long.', true),
+      include: (Array.isArray(payload.include) ? payload.include : []).map(Number).filter(Number.isSafeInteger).slice(0, 20),
+      exclude: (Array.isArray(payload.exclude) ? payload.exclude : []).map(Number).filter(Number.isSafeInteger).slice(0, 20),
+      ratings: pickAll(RATINGS, payload.ratings), warnings: pickAll(WARNINGS, payload.warnings),
+      categories: pickAll(CATEGORIES, payload.categories),
+      complete: payload.complete === true,
+      words_min: intOrNull(payload.words_min, 0, 1e9), words_max: intOrNull(payload.words_max, 0, 1e9),
+      language: cleanLine(payload.language, LANGUAGE_MAX, 'That language name is too long.', true),
+      sort: SORTS.has(payload.sort) ? payload.sort : 'updated',
+      page: intOrNull(payload.page, 1, 1000) || 1
+    };
+    if (filters.tab === 'history' && !filters.ids.length) return { total: 0, page: 1, per: 20, works: [] };
+    const out = await read('story_shelf_works', { p: filters }, () => oldList(filters));
+    return {
+      total: Number(out?.total) || 0, page: Number(out?.page) || filters.page, per: Number(out?.per) || 20,
+      works: Array.isArray(out?.works) ? out.works : [], legacy: legacy || undefined
+    };
+  }
+
+  async function work(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That work is not here.');
+    const row = await read('story_shelf_work', { p_id: id }, () => oldWork(id));
+    if (!row) throw refuse('That work has gone, or it is a draft.');
+    return row;
+  }
+
+  async function chapter(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That chapter is not here.');
+    const row = await read('story_shelf_chapter', { p_id: id }, async () => {
+      const part = await guest('story_shelf_part', { p_part: id });
+      return part ? { id: part.id, position: part.position, title: part.title, body: part.body, words: part.words,
+        summary: '', notes_start: '', notes_end: '', published: true } : null;
+    });
+    if (!row || typeof row.body !== 'string') throw refuse('That chapter has gone.');
+    return row;
+  }
+
+  async function comments(payload) {
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    const rows = await read('story_shelf_comments', { p_work: work, p_chapter: cleanId(payload.chapter) }, async () => {
+      if (!oldWorks.has(work)) await oldWork(work);
+      return payload.chapter ? [] : oldWorks.get(work) || [];
+    });
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function tags(payload) {
+    const type = TAG_TYPES.includes(payload.type) ? payload.type : null;
+    const prefix = cleanLine(payload.prefix, TAG_MAX, 'That tag is too long.', true);
+    const rows = await read('story_shelf_tags', { p_type: type, p_prefix: prefix }, () => []);
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function hit(payload) {
+    const work = cleanId(payload.work);
+    if (!work || legacy) return { ok: false };
+    try {
+      return await read('story_shelf_hit', { p_work: work, p_visitor: visitorId() }, () => ({ ok: false }));
+    } catch { return { ok: false }; }
+  }
+
+  /* ── writing ──────────────────────────────────────────────────────────── */
+  async function workSave(payload) {
+    const body = {
+      id: cleanId(payload.id) || undefined,
+      title: cleanLine(payload.title, TITLE_MAX, 'Give the work a title (200 characters at most).'),
+      summary: cleanBody(payload.summary, SUMMARY_MAX, 'That summary is over 1,250 characters.', true),
+      notes_start: cleanBody(payload.notes_start, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
+      notes_end: cleanBody(payload.notes_end, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
+      rating: pick(RATINGS, payload.rating, 'Not Rated'),
+      warnings: pickAll(WARNINGS, payload.warnings),
+      categories: pickAll(CATEGORIES, payload.categories),
+      language: cleanLine(payload.language, LANGUAGE_MAX, 'That language name is too long.', true) || 'English',
+      complete: payload.complete === true,
+      expected: intOrNull(payload.expected, 1, 999),
+      series: cleanLine(payload.series, TITLE_MAX, 'That series title is too long.', true),
+      series_position: intOrNull(payload.series_position, 1, 999),
+      tags: cleanTags(payload.tags),
+      publish: payload.publish === true
+    };
+    const result = await asOwner('Sign in to post a work.', 'story_shelf_work_save', { p: body });
+    return { id: String(result?.id || body.id || ''), published: !!result?.published };
+  }
+
+  async function workPost(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That work is not here.');
+    await asOwner('Sign in to post a work.', 'story_shelf_work_post', { p_id: id });
+    return { ok: true };
+  }
+
+  async function workDelete(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That work is not here.');
+    await asOwner('Sign in to delete a work.', 'story_shelf_work_delete', { p_id: id });
+    return { ok: true };
+  }
+
+  async function chapterSave(payload) {
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    const text = cleanBody(payload.body, CHAPTER_MAX, 'Write something first. (One chapter can be about 900,000 words at most.)');
+    const p = {
+      work, id: cleanId(payload.id) || undefined,
+      title: cleanLine(payload.title, TITLE_MAX, 'A chapter title can be 200 characters at most.', true),
+      summary: cleanBody(payload.summary, SUMMARY_MAX, 'That summary is over 1,250 characters.', true),
+      notes_start: cleanBody(payload.notes_start, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
+      notes_end: cleanBody(payload.notes_end, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
+      publish: payload.publish !== false
+    };
+    if (text.length <= ROW_MAX) {
+      p.body = text;
+    } else {
+      // Too long for one row: send the pieces, then swap them in with one call.
+      const rows = splitRows(text);
+      p.upload = crypto.randomUUID();
+      p.chunks = rows.length;
+      for (let seq = 0; seq < rows.length; seq++) {
+        await asOwner('Sign in to write.', 'story_shelf_chunk_put', { p_upload: p.upload, p_seq: seq, p_body: rows[seq] });
+      }
+    }
+    const result = await asOwner('Sign in to write.', 'story_shelf_chapter_save', { p });
+    return { id: String(result?.id || p.id || ''), position: Number(result?.position) || 0, words: Number(result?.words) || 0 };
+  }
+
+  async function chapterDelete(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That chapter is not here.');
+    await asOwner('Sign in to delete a chapter.', 'story_shelf_chapter_delete', { p_id: id });
+    return { ok: true };
+  }
+
+  async function chapterOrder(payload) {
+    const work = cleanId(payload.work);
+    const ids = (Array.isArray(payload.ids) ? payload.ids : []).map(cleanId);
+    if (!work || !ids.length || ids.some(id => !id)) throw refuse('The chapter list changed. Reload and try again.');
+    await asOwner('Sign in to reorder chapters.', 'story_shelf_chapters_order', { p_work: work, p_ids: ids });
+    return { ok: true };
+  }
+
+  async function kudos(payload) {
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    const out = await asOwner('Sign in to leave kudos.', 'story_shelf_kudos', { p_work: work });
+    return { already: !!out?.already, kudos: Number(out?.kudos) || 0 };
+  }
+
+  async function bookmark(payload) {
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    const note = cleanBody(payload.note, BOOKMARK_NOTE_MAX, 'A bookmark note can be 2,000 characters at most.', true);
+    const marks = (Array.isArray(payload.tags) ? payload.tags : []).map(t => cleanLine(t, 50, 'A bookmark tag can be 50 characters at most.', true)).filter(Boolean).slice(0, 20);
+    await asOwner('Sign in to bookmark.', 'story_shelf_bookmark', { p_work: work, p_note: note, p_tags: marks, p_remove: payload.remove === true });
+    return { ok: true };
+  }
+
+  async function subscribe(payload) {
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    await asOwner('Sign in to subscribe.', 'story_shelf_subscribe', { p_work: work, p_on: payload.on !== false });
+    return { ok: true, subscribed: payload.on !== false };
+  }
+
+  async function progress(payload) {
+    const work = cleanId(payload.work), chapterId = cleanId(payload.chapter);
+    const pct = Math.max(0, Math.min(1, Number(payload.pct) || 0));
+    if (!work || !chapterId || !signedIn() || legacy) return { ok: false };
+    try {
+      await asOwner('Sign in to keep your place.', 'story_shelf_progress_save', { p_work: work, p_chapter: chapterId, p_pct: pct });
+      return { ok: true };
+    } catch { return { ok: false }; }
+  }
+
+  // The one moderated write: the Edge Function checks the account, runs the
+  // comment through OpenAI's moderation endpoint, then stores it with the server key.
+  async function commentPost(payload) {
+    if (legacy) throw refuse('Comments are paused while the shelf updates. Reading still works.');
+    const work = cleanId(payload.work);
+    if (!work) throw refuse('That work is not here.');
+    const text = cleanBody(payload.body, COMMENT_MAX, 'Write a comment first (4,000 characters at most).');
+    const active = await sessionFor('Sign in to comment.');
+    let response;
+    try {
+      response = await fetcher(apiURL('/functions/v1/story-notes'), {
+        method: 'POST',
+        headers: { apikey: ANON_TOKEN, authorization: 'Bearer ' + active.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ work, chapter: cleanId(payload.chapter), parent: cleanId(payload.parent), id: cleanId(payload.id), text }),
+        signal: AbortSignal.timeout(20000)
+      });
+    } catch {
+      throw refuse('Comments are offline right now. Try again in a minute.');
+    }
+    const data = await response.json().catch(() => null);
+    if (response.status === 422) throw refuse(data?.error ? String(data.error).slice(0, 160) : 'That comment did not pass moderation.');
+    if (response.status === 401) throw refuse('Sign in again to comment.');
+    if (response.status === 429) throw refuse('Slow down a little, then try again.');
+    if (!response.ok || data?.ok !== true) throw refuse(data?.error ? String(data.error).slice(0, 160) : 'Comments are offline right now. Try again in a minute.');
+    return { ok: true, at: Number(data.at) || Date.now(), id: data.id ? String(data.id) : '' };
+  }
+
+  async function commentDelete(payload) {
+    const id = cleanId(payload.id);
+    if (!id) throw refuse('That comment is not here.');
+    await asOwner('Sign in to delete a comment.', 'story_shelf_comment_delete', { p_id: id });
+    return { ok: true };
+  }
+
+  async function report(payload) {
+    const work = cleanId(payload.work), comment = cleanId(payload.comment);
+    if (!work && !comment) throw refuse('Nothing to report.');
+    const reason = cleanLine(payload.reason, REASON_MAX, 'Pick a reason.');
+    const out = await asOwner('Sign in to report.', 'story_shelf_flag',
+      { p_work: comment ? null : work, p_comment: comment, p_reason: reason });
+    return { ok: true, already: !!out?.already };
+  }
+
+  const ops = {
+    works, work, chapter, comments, tags, hit,
+    workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,
+    kudos, bookmark, subscribe, progress, commentPost, commentDelete, report
+  };
   const send = message => {
     try { frame.contentWindow?.postMessage(Object.assign({ channel }, message), '*'); } catch { /* the frame is gone */ }
   };
 
-  async function call(op, payload) {
-    if (op === 'status') return { signedIn: signedIn(), handle: signedIn() ? getHandle() : '' };
+  async function answer(op, payload) {
+    if (op === 'status') return { signedIn: signedIn(), handle: signedIn() ? (deps.handle || getHandle)() : '', legacy };
     if (!Object.hasOwn(ops, op)) throw refuse('Unknown operation.');
-    return ops[op](payload || {});
+    return ops[op](payload && typeof payload === 'object' ? payload : {});
   }
 
   return {
@@ -249,7 +476,7 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
       const asked = event.data;
       if (disposed || event.source !== frame.contentWindow || !asked || asked.channel !== channel || asked.type !== 'bored:story-shelf-call') return;
       try {
-        const result = await call(asked.op, asked.payload);
+        const result = await answer(asked.op, asked.payload);
         if (!disposed) send({ type: 'bored:story-shelf-result', id: asked.id, result: result === undefined ? null : result });
       } catch (error) {
         if (!disposed) send({ type: 'bored:story-shelf-result', id: asked.id, error: String((error && error.message) || 'Something went wrong.') });

@@ -1,10 +1,17 @@
-// Story Shelf notes, as a Bored Edge Function.
+// Story Shelf comments, as a Bored Edge Function. (It kept the name it had when
+// comments were called notes, so the deployed URL does not move.)
 //
-// Stories are the author's own work and never leave the browser for moderation.
-// Notes are different: they are public text under someone else's story, so they
+// Works are the author's own writing and never leave the browser for moderation.
+// Comments are different: they are public text under someone else's work, so they
 // take the path chat messages take. The account is verified, the text goes to
-// OpenAI's moderation endpoint, and only a clean note is stored. A flagged note,
-// a missing key or a failed call stores nothing.
+// OpenAI's moderation endpoint, and only a clean comment is stored. A flagged
+// comment, a missing key or a failed call stores nothing.
+//
+// The body is { work, chapter?, parent?, id?, text }: a comment on a chapter (or
+// on the whole work when chapter is missing), a reply to a top-level comment, or
+// an edit of the account's own comment. The old { story, text } shape still
+// works. Until the works migration is applied, a comment on a whole work falls
+// back to the old one-note-per-reader store.
 //
 // This runs on Supabase, not on the presence server: the project already holds
 // the account, and an Edge Function keeps the OpenAI key server-side. The key is
@@ -16,7 +23,7 @@
 // function records, and a client cannot post as someone else.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NOTE_MAX = 2000;
+const NOTE_MAX = 4000;
 const MAX_BODY = 16_384;
 
 const CORS = {
@@ -66,28 +73,42 @@ function allowed(account: string): boolean {
   return true;
 }
 
-// Domain refusals (daily cap, missing story, signed out) are the player's to
+// Domain refusals (daily cap, missing work, signed out) are the player's to
 // read. Anything else is our problem, so it stays a plain sentence.
-async function store(account: string, story: string, text: string): Promise<Record<string, unknown>> {
-  let response: Response;
+type Target = { work: string; chapter: string | null; parent: string | null; id: string | null };
+
+async function rpc(name: string, args: Record<string, unknown>): Promise<Response> {
   try {
-    response = await fetch(SUPABASE_URL + '/rest/v1/rpc/story_shelf_note_store', {
+    return await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
       method: 'POST',
       headers: { apikey: SERVICE_KEY, authorization: 'Bearer ' + SERVICE_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ p_story: story, p_author: account, p_body: text }),
+      body: JSON.stringify(args),
       signal: AbortSignal.timeout(8000)
     });
   } catch {
-    throw new Error('Notes are unavailable right now.');
+    throw new Error('Comments are unavailable right now.');
+  }
+}
+
+async function store(account: string, target: Target, text: string): Promise<Record<string, unknown>> {
+  let response = await rpc('story_shelf_comment_store', {
+    p_work: target.work, p_chapter: target.chapter, p_parent: target.parent, p_id: target.id,
+    p_author: account, p_body: text
+  });
+  let data = response.ok ? null : await response.json().catch(() => null);
+  // Before the works migration there is only the old note store.
+  if (!response.ok && (data?.code === 'PGRST202' || response.status === 404) && !target.chapter && !target.parent && !target.id) {
+    console.log('story_shelf_comment_store is missing; storing as an old-style note');
+    response = await rpc('story_shelf_note_store', { p_story: target.work, p_author: account, p_body: text });
+    data = response.ok ? null : await response.json().catch(() => null);
   }
   if (response.ok) return await response.json().catch(() => ({}));
-  const data = await response.json().catch(() => null);
   if (['P0001', '42501', '22023', '53400', '23503'].includes(data?.code)) {
-    const error = new Error(String(data.message || 'That note could not be saved.'));
+    const error = new Error(String(data.message || 'That comment could not be saved.'));
     (error as Error & { permanent?: boolean }).permanent = true;
     throw error;
   }
-  throw new Error('Notes are unavailable right now.');
+  throw new Error('Comments are unavailable right now.');
 }
 
 Deno.serve(async request => {
@@ -102,9 +123,9 @@ Deno.serve(async request => {
   if (request.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
 
   const account = accountFrom(request);
-  if (!account) return reply({ error: 'Sign in again to leave a note.' }, 401);
-  if (!SUPABASE_URL || !SERVICE_KEY) return reply({ error: 'Notes are not configured yet.' }, 503);
-  if (!OPENAI_KEY) return reply({ error: 'Notes are not moderated yet. An administrator must add OPENAI_API_KEY.' }, 503);
+  if (!account) return reply({ error: 'Sign in again to comment.' }, 401);
+  if (!SUPABASE_URL || !SERVICE_KEY) return reply({ error: 'Comments are not configured yet.' }, 503);
+  if (!OPENAI_KEY) return reply({ error: 'Comments are not moderated yet. An administrator must add OPENAI_API_KEY.' }, 503);
 
   let body: Record<string, unknown>;
   try {
@@ -115,10 +136,14 @@ Deno.serve(async request => {
     return reply({ error: 'Invalid request.' }, 400);
   }
 
-  const story = typeof body.story === 'string' && UUID.test(body.story) ? body.story : '';
+  const uuid = (value: unknown) => (typeof value === 'string' && UUID.test(value) ? value : null);
+  const target: Target = {
+    work: uuid(body.work) || uuid(body.story) || '',
+    chapter: uuid(body.chapter), parent: uuid(body.parent), id: uuid(body.id)
+  };
   const note = typeof body.text === 'string' ? body.text.trim() : '';
-  if (!story) return reply({ error: 'That story is not here.' }, 400);
-  if (!note || [...note].length > NOTE_MAX) return reply({ error: 'Write a note first.' }, 400);
+  if (!target.work) return reply({ error: 'That work is not here.' }, 400);
+  if (!note || [...note].length > NOTE_MAX) return reply({ error: 'Write a comment first (4,000 characters at most).' }, 400);
   if (!allowed(account)) return reply({ error: 'Slow down a little, then try again.' }, 429);
 
   let flagged: boolean;
@@ -134,15 +159,15 @@ Deno.serve(async request => {
     if (typeof result?.flagged !== 'boolean') throw new Error('moderation failed');
     flagged = result.flagged;
   } catch {
-    return reply({ error: 'Moderation is unavailable. The note was not posted.' }, 503);
+    return reply({ error: 'Moderation is unavailable. The comment was not posted.' }, 503);
   }
-  if (flagged) return reply({ error: 'That note did not pass moderation.' }, 422);
+  if (flagged) return reply({ error: 'That comment did not pass moderation.' }, 422);
 
   try {
-    const saved = await store(account, story, note);
+    const saved = await store(account, target, note);
     return reply({ ok: true, id: saved?.id ? String(saved.id) : '', at: Number(saved?.at) || Date.now() });
   } catch (error) {
     const permanent = (error as Error & { permanent?: boolean }).permanent === true;
-    return reply({ error: String((error as Error).message || 'Notes are unavailable right now.') }, permanent ? 422 : 503);
+    return reply({ error: String((error as Error).message || 'Comments are unavailable right now.') }, permanent ? 422 : 503);
   }
 });
