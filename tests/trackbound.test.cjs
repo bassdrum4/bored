@@ -391,6 +391,23 @@ test('Trackbound Squall chapter is the hail showcase', () => {
     'the chapter still chooses its own light');
 });
 
+test('Trackbound hail never turns the car while waiting at the start', () => {
+  const T = load().sandbox.__test;
+  for (const [index, entry] of T.CAMPAIGN.entries()) {
+    if (entry.weather !== 'hail') continue;
+    T.loadRace('campaign', index);
+    const car = T.car();
+    const heading = car.f.slice();
+    for (let i = 0; i < 240; i++) T.stepRace(1 / 120, {});
+    assert.equal(T.race.state, 'ready', entry.id + ' waits for input');
+    assert.equal(T.race.t, 0, entry.id + ' does not start the timer');
+    assert.ok(Math.abs(T.signedAngle(heading, car.f, car.u)) < 0.001,
+      entry.id + ' still faces down the road after two seconds');
+    T.stepRace(1 / 120, { gas: true });
+    assert.equal(T.race.state, 'running', entry.id + ' starts on input');
+  }
+});
+
 test('Trackbound newer campaign courses finish and medal at bronze', () => {
   const page = load();
   const T = page.sandbox.__test;
