@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1604,
+  "count": 1606,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"2b53849f","date":"2026-12-14","author":"Codebuff","subject":"Load the Poké wallet, its bridges and the Center as an on-demand chunk"},
+  {"sha":"eb84be2f","date":"2026-12-14","author":"Codebuff","subject":"Stamp the whole shell graph, not just the hub folder"},
   {"sha":"22bfc7f3","date":"2026-12-14","author":"Codebuff","subject":"Cache the shell across deploys and load the changelog on demand"},
   {"sha":"3b2db23c","date":"2026-12-14","author":"Codebuff","subject":"Send the Together game list without every board"},
   {"sha":"f3a3b3d6","date":"2026-12-14","author":"Codebuff","subject":"Make Bored Together turn matches open and close faster"},
