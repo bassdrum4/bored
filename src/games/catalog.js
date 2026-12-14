@@ -244,12 +244,20 @@ function deployVersion() {
   return versionTag;
 }
 
+// The stamp is only a cache-buster, but every game document used to wait for its
+// own read of version.json before the download could start. Reading it once while
+// the page boots takes that wait off the first game a player opens.
+if (typeof document !== 'undefined') void deployVersion();
+
 /**
  * Fetch a game document once and remember it for the rest of the visit. The
  * cache stores the promise, so opening two games at once still downloads each
  * document exactly once, and a failed download is forgotten so a retry works.
  */
 export function loadGameDocument(slug) {
+  // Callers may start this while something else is still being read; the cached
+  // promise makes the second call free.
+
   if (!PAYLOAD_SLUGS.includes(slug) && !Object.hasOwn(ADMIN_PREVIEWS, slug)) {
     return Promise.reject(new Error(slug + ' has no game document.'));
   }
