@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1585,
+  "count": 1586,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"73bc6efa","date":"2026-12-14","author":"Codebuff","subject":"Add the people slide, 15 account types and a way back, and show the nudge once."},
   {"sha":"a3cc2bfd","date":"2026-12-14","author":"Codebuff","subject":"Give Wrapped Bo, real badges and charts."},
   {"sha":"1c29eaba","date":"2026-12-14","author":"Codebuff","subject":"Nudge signed-in players to Bored Wrapped once, and keep a link in the account menu."},
   {"sha":"ebb419d0","date":"2026-12-14","author":"Codebuff","subject":"Publish Bored Wrapped 2026 for every account, open through January 1."},
