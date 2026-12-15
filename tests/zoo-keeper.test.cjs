@@ -506,3 +506,49 @@ describe('Zoo Keeper', () => {
     });
   });
 });
+
+it('the Bored launcher sends a finished Zoo Keeper best while the game stays open', async t => {
+  const zooSite = await serve(path.join(root, 'src'));
+  let zooBrowser;
+  t.after(async () => { try { await zooBrowser?.close(); } finally { await zooSite.close(); } });
+  zooBrowser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
+  const page = await zooBrowser.newPage();
+  const owner = 'zoo-board-fixture';
+  const posts = [];
+  await page.evaluateOnNewDocument(o => {
+    if (window !== top) return;
+    localStorage.setItem('bored.session', JSON.stringify({ access_token: 'fixture', refresh_token: 'fixture', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: o, is_anonymous: false } }));
+  }, owner);
+  await page.setRequestInterception(true);
+  page.on('request', req => {
+    const addr = new URL(req.url());
+    if (addr.origin === zooSite.origin || !/^https?:/.test(addr.protocol)) return req.continue();
+    if (addr.hostname !== 'djdpttltfmwkofdrvkem.supabase.co') return req.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS, PATCH' };
+    const reply = data => req.respond({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(data) });
+    if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
+    if (addr.pathname === '/rest/v1/profiles') return reply([{ id: owner, handle: 'ZooFixture' }]);
+    if (addr.pathname === '/rest/v1/score_rules') return reply([{ game: 'zoo-keeper', label: 'Score', better: 'high', min_value: 1, max_value: 50000000 }]);
+    if (addr.pathname === '/rest/v1/rpc/submit_score') {
+      const submitted = JSON.parse(req.postData());
+      posts.push(submitted);
+      return reply({ status: 'accepted', best: submitted.p_value });
+    }
+    if (addr.pathname.startsWith('/auth/v1/')) return reply({ id: owner, is_anonymous: false });
+    return reply([]);
+  });
+  await page.goto(zooSite.url);
+  await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden && scoreRules.has('zoo-keeper'));
+  await page.evaluate(() => openGame('zoo-keeper'));
+  await page.waitForFunction(() => typeof document.querySelector('#frame')?.contentWindow?.__boredSnapshot === 'function');
+  const frame = await (await page.$('#frame')).contentFrame();
+  // Fixture score, real end-of-run and hub-posting paths; no live score is written.
+  await frame.evaluate(() => { score = 1250; });
+  assert.equal(await page.evaluate(() => captureHighScore({leaving: true})), false);
+  assert.deepEqual(posts, []);
+  await frame.evaluate(() => gameOver());
+  await page.waitForFunction(o => JSON.parse(localStorage.getItem('bored.submitted.' + o) || '{}')['zoo-keeper'] === 1250, {}, owner);
+  assert.equal(await page.evaluate(() => current), 'zoo-keeper');
+  assert.deepEqual(posts, [{ p_game: 'zoo-keeper', p_value: 1250, p_receipt: true }]);
+  assert.equal(await page.evaluate(() => localStorage.getItem('bored.high.zoo-keeper')), '1250');
+});

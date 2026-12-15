@@ -326,7 +326,8 @@ function gameOver() {
   best = Math.max(best, Math.round(score));
   try {
     best = Math.max(best, Number(localStorage.getItem('bored.high.zoo-keeper')) || 0);
-    localStorage.setItem('bored.high.zoo-keeper', String(best));
+    // In Bored the hub saves from the finished snapshot, then posts the improvement.
+    if (!window.__boredHubOwnsZooScore) localStorage.setItem('bored.high.zoo-keeper', String(best));
   } catch (e) {}
   tone(196, .18, 'triangle', .05); setTimeout(() => tone(147, .3, 'triangle', .05), 180);
 }

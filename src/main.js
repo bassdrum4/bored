@@ -571,6 +571,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
         };
         head += '<script>window.__boredReadDinoBest=function(show){return parent.__boredDinoBest(window,' + token + ',show)};</' + 'script>';
       }
+      if (slug === 'zoo-keeper' && !adminPreview && !sandboxed) head += '<script>window.__boredHubOwnsZooScore = true;</' + 'script>';
       if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
