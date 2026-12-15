@@ -190,6 +190,16 @@ form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
 .preview-box{border:1px solid var(--rule);border-radius:3px;padding:14px 18px;margin:10px 0 0;max-height:520px;overflow:auto;background:var(--paper)}
 .split-preview{margin:8px 0 0;padding:8px 10px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;font-size:12px;max-height:240px;overflow:auto}
 .split-preview ol{margin:4px 0 8px;padding-left:22px}
+.split-preview li button.x{margin-left:4px;text-decoration:none;font-weight:600;color:var(--dim)}
+.split-preview li button.x:hover{color:var(--warn)}
+.file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+.toolrow .opt{font-size:12px;text-transform:none;letter-spacing:0;color:inherit;margin-left:8px;display:inline-flex;gap:4px;align-items:center}
+select.mini{width:auto;padding:2px 4px;font-size:12px}
+.post-progress{flex:1 0 100%;display:flex;gap:8px;align-items:center}
+.post-progress progress{flex:1;height:8px;accent-color:var(--accent)}
+.import-box{margin:14px 0 0;padding:10px 12px;border:1px solid var(--rule);border-radius:3px;background:var(--paper)}
+.import-box h4{margin:0 0 6px}
+.chapter-title .edit-chapter{float:right;font-size:12px}
 .sticky-actions{position:sticky;bottom:-80px;background:var(--paper);border-top:1px solid var(--rule);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
 .post-rule{flex:1 0 100%;margin:0;text-align:right;font-weight:600}
 .chapters-list{list-style:none;margin:0;padding:0}
@@ -284,7 +294,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
   function loadScript(name) {
     return new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = ASSETS + name;
+      script.src = /^https:\/\//.test(name) ? name : ASSETS + name;
       script.onload = function () { resolve(true); };
       script.onerror = function () { resolve(false); };
       document.head.appendChild(script);
@@ -1154,7 +1164,12 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var section = el('section', 'chapter');
       section.dataset.id = c.id;
       var head = el('h3', 'chapter-title');
-      if (reader.toc.length > 1 || c.title) {
+      if (reader.work.mine) {
+        var edit = btn('Edit chapter', 'link edit-chapter', function () { editChapter(reader.work.id, c.id); });
+        edit.title = 'Change this chapter\'s title and text';
+        head.append(edit);
+      }
+      if (reader.toc.length > 1 || c.title || reader.work.mine) {
         head.append(el('small', null, 'Chapter ' + c.position + (c.published ? '' : ' · draft')));
         head.append(document.createTextNode(c.title || 'Chapter ' + c.position));
         section.append(head);
@@ -1565,42 +1580,75 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     }
 
     /* ── writing ───────────────────────────────────────────────────────── */
-    // Import: a .txt or .md file is read as it is; a .docx is turned into markdown.
+    // Import: a .txt or .md file is read as it is; a .docx is turned into
+    // markdown with mammoth.js (from the CDN), or the built-in reader if that
+    // does not load.
+    var IMPORT_MAX = 20 * 1024 * 1024;
+    var MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
+    var mammothLoad = null;
+    // Lines like "~1,234 words · 5 min read" that some sites put under each chapter title.
+    var READING_TIME = /^\s*[~≈]?\s*(about\s+)?[\d.,]+\s*k?\s+words?\s*[·•|,–—-]\s*(about\s+)?[\d.,]+\s*(min|mins|minutes?)(\s+read)?\s*$/i;
+    function stripReadingTime(text) {
+      var lines = String(text || '').split('\n');
+      var kept = lines.filter(function (line) { return !READING_TIME.test(line.replace(/[*_]/g, '')); });
+      return kept.length === lines.length ? String(text || '') : kept.join('\n').replace(/\n{3,}/g, '\n\n');
+    }
+    function builtInDocx(file) {
+      return loadScript('docx.js').then(function (ok) {
+        if (!ok || !window.StoryShelfDocx) throw new Error('Sorry, the .docx reader did not load.');
+        return window.StoryShelfDocx.toMarkdown(file);
+      });
+    }
+    function docxToMarkdown(file) {
+      if (!mammothLoad) mammothLoad = loadScript(MAMMOTH_URL).then(function (ok) { return ok && !!window.mammoth; });
+      return Promise.all([mammothLoad, ensureTurndown()]).then(function (ready) {
+        if (!ready[0] || !ready[1]) { console.log('[story-shelf] mammoth.js or turndown did not load; using the built-in .docx reader'); return null; }
+        return file.arrayBuffer().then(function (buffer) {
+          return window.mammoth.convertToHtml({ arrayBuffer: buffer });
+        }).then(function (out) { return turndown.turndown(out.value || ''); });
+      }).catch(function (error) {
+        console.log('[story-shelf] mammoth.js could not read the file; using the built-in .docx reader', error);
+        return null;
+      }).then(function (markdown) { return markdown == null ? builtInDocx(file) : markdown; });
+    }
     function importFile(file) {
       var name = String(file.name || '').toLowerCase();
-      if (/\.docx$/.test(name)) {
-        return loadScript('docx.js').then(function (ok) {
-          if (!ok || !window.StoryShelfDocx) throw new Error('Sorry, the .docx reader did not load.');
-          return window.StoryShelfDocx.toMarkdown(file);
-        });
-      }
+      if (file.size > IMPORT_MAX) return Promise.reject(new Error('That file is over 20 MB. Split it in two and import the halves one after the other.'));
+      if (/\.docx$/.test(name)) return docxToMarkdown(file);
       if (/\.(txt|md|markdown|text)$/.test(name) || !name.includes('.')) return file.text();
-      return Promise.reject(new Error('Pick a .txt, .md or .docx file.'));
+      return Promise.reject(new Error('Pick a .md, .txt or .docx file.'));
     }
-    // Chapters by heading: the biggest heading level used (# before ##) marks a
-    // new chapter. Text before the first heading joins the first chapter.
-    function splitAtHeadings(text) {
-      var lines = String(text || '').split('\n'), level = 7, fence = false;
-      lines.forEach(function (line) {
-        if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
-        var m = !fence && line.match(/^(#{1,3})\s+\S/);
-        if (m && m[1].length < level) level = m[1].length;
-      });
-      if (level > 3) return [];
-      var out = [], current = null, lead = [];
-      fence = false;
+    // Chapters by heading: every # (or ## when level is 2) heading starts a new
+    // chapter and gives it its title. Text before the first heading becomes
+    // chapter 1, titled leadTitle.
+    function splitAtHeadings(text, level, leadTitle) {
+      level = level === 2 ? 2 : 1;
+      var lines = String(text || '').split('\n'), out = [], current = null, lead = [], fence = false;
       var mark = new RegExp('^#{' + level + '}\\s+(.+?)\\s*#*\\s*$');
       lines.forEach(function (line) {
         if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
         var m = !fence && line.match(mark);
-        if (m) {
-          current = { title: m[1].replace(/[*_`]/g, '').trim().slice(0, TITLE_MAX), lines: [] };
-          if (!out.length && lead.join('\n').trim()) current.lines = lead.concat(['']);
-          out.push(current);
-        } else if (current) current.lines.push(line);
+        if (m) { current = { title: m[1].replace(/[*_`]/g, '').trim().slice(0, TITLE_MAX), lines: [] }; out.push(current); }
+        else if (current) current.lines.push(line);
         else lead.push(line);
       });
-      return out.map(function (c) { return { title: c.title, body: c.lines.join('\n').trim() }; }).filter(function (c) { return c.body; });
+      var parts = out.map(function (c) { return { title: c.title, body: c.lines.join('\n').trim() }; });
+      var before = lead.join('\n').trim();
+      if (before && parts.length) parts.unshift({ title: String(leadTitle || '').trim().slice(0, TITLE_MAX), body: before });
+      return parts.filter(function (c) { return c.body; });
+    }
+    // A progress bar for posting many chapters in a row.
+    function progressBar() {
+      var node = el('div', 'post-progress');
+      var bar = el('progress');
+      var label = el('span', 'hint');
+      node.append(bar, label);
+      node.hidden = true;
+      return {
+        node: node,
+        set: function (done, total, text) { node.hidden = false; bar.max = total; bar.value = done; label.textContent = text; },
+        hide: function () { node.hidden = true; }
+      };
     }
 
     function field(label, control, hint) {
@@ -1651,26 +1699,39 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     // paste to markdown, file import, preview and the optional split at headings.
     function chapterText(initial, opts) {
       var box = el('div');
-      var text = area(initial || '', 0, 18, 'Paste or write here. Markdown works: # heading, **bold**, *italic*, > quote, - list. Paste from Google Docs or Word and the formatting comes along.');
+      var text = area(initial || '', 0, opts.rows || 18, 'Paste or write here. Markdown works: # heading, **bold**, *italic*, > quote, - list. Paste from Google Docs or Word and the formatting comes along.');
       text.className = 'big';
       text.spellcheck = true;
       var tools = el('div', 'toolrow');
-      var file = el('input');
+      // A real file input, kept in the page (just out of sight) so automation can set its files.
+      var file = el('input', 'file-input');
       file.type = 'file';
-      file.accept = '.txt,.md,.markdown,.docx';
-      file.hidden = true;
-      var importButton = btn('Import .txt / .md / .docx', 'quiet', function () { file.click(); });
+      file.id = 'shelf-import-file';
+      file.accept = '.md,.txt,.docx';
+      file.tabIndex = -1;
+      file.setAttribute('aria-label', 'Import file');
+      var importButton = btn('Import file', 'quiet', function () { file.click(); });
+      importButton.title = '.md, .txt or .docx, up to 20 MB';
+      var stripLabel = el('label', 'opt');
+      var strip = el('input');
+      strip.type = 'checkbox';
+      strip.checked = true;
+      stripLabel.append(strip, document.createTextNode('Strip reading-time lines'));
+      stripLabel.title = 'Removes lines like "~1,234 words · 5 min read"';
       var previewButton = btn('Preview', 'quiet');
       var meter = el('span', 'meter');
-      tools.append(importButton, file, previewButton);
-      var split = null, splitBox = null, splitPreview = null;
+      tools.append(importButton, file, stripLabel, previewButton);
+      var split = null, level = null, splitLabel = null, splitPreview = null;
       if (opts.allowSplit) {
-        var label = el('label');
-        label.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit;font-size:12px;margin-left:8px';
+        splitLabel = el('label', 'opt');
         split = el('input');
         split.type = 'checkbox';
-        label.append(split, document.createTextNode('Split into chapters at headings'));
-        tools.append(label);
+        splitLabel.append(split, document.createTextNode('Split into chapters at headings'));
+        level = el('select', 'mini');
+        [['1', 'H1 (#)'], ['2', 'H2 (##)']].forEach(function (o) { var opt = el('option', null, o[1]); opt.value = o[0]; level.append(opt); });
+        level.setAttribute('aria-label', 'Heading level that starts a chapter');
+        level.hidden = true;
+        tools.append(splitLabel, level);
         splitPreview = el('div', 'split-preview');
         splitPreview.hidden = true;
       }
@@ -1681,19 +1742,69 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if (splitPreview) box.append(splitPreview);
       box.append(preview);
 
-      var state2 = { confirmed: null };
-      var countTimer = 0;
+      var found = [], removed = {};
+      var countTimer = 0, splitTimer = 0;
       function count() {
         clearTimeout(countTimer);
         countTimer = setTimeout(function () {
           var n = countWords(text.value);
-          meter.textContent = num(n) + ' words · about ' + minutes(n) + ' to read' + (text.value.length > CHAPTER_MAX ? ' · too long for one chapter' : '');
-          meter.classList.toggle('error', text.value.length > CHAPTER_MAX);
+          var tooLong = text.value.length > CHAPTER_MAX && !splitting();
+          meter.textContent = num(n) + ' words · about ' + minutes(n) + ' to read' + (tooLong ? ' · too long for one chapter' : '');
+          meter.classList.toggle('error', tooLong);
         }, text.value.length > 200000 ? 400 : 60);
+      }
+      function splitting() { return !!(split && split.checked && found.length > 1); }
+      function kept() { return found.filter(function (p, i) { return !removed[i]; }); }
+      function report() { if (opts.onSplit) opts.onSplit(splitting() ? kept().length : 1); }
+      function paintSplit() {
+        if (!split) return;
+        splitPreview.replaceChildren();
+        splitPreview.hidden = !split.checked;
+        level.hidden = !split.checked;
+        if (!split.checked) { report(); return; }
+        var lv = Number(level.value);
+        found = splitAtHeadings(text.value, lv, opts.leadTitle ? opts.leadTitle() : '');
+        if (found.length < 2) {
+          var other = splitAtHeadings(text.value, lv === 1 ? 2 : 1, '').length > 1;
+          splitPreview.append(el('p', null, 'I found ' + (found.length ? 'only one ' : 'no ') + (lv === 1 ? '# (H1)' : '## (H2)') + ' heading' + (found.length ? '' : 's') +
+            ', so this stays one chapter.' + (other ? ' Try ' + (lv === 1 ? 'H2' : 'H1') + ' in the little menu.' : ' Put "# Chapter title" on its own line where each chapter starts.')));
+          report();
+          count();
+          return;
+        }
+        var list = kept();
+        var gone = found.length - list.length;
+        var head = el('b', null, 'Found ' + plural(list.length, 'chapter', 'chapters') + (gone ? ' (' + gone + ' removed)' : ''));
+        splitPreview.append(head);
+        if (list.length > 500) splitPreview.append(el('p', 'error', 'A work can hold 500 chapters. Remove some, or post the rest as a second work.'));
+        var ol = el('ol');
+        found.slice(0, 1000).forEach(function (p, i) {
+          if (removed[i]) return;
+          var li = el('li');
+          li.append(el('span', null, (p.title || 'Untitled') + ' · ' + plural(countWords(p.body), 'word', 'words') + ' '));
+          var x = btn('×', 'link x', function () { removed[i] = true; paintSplit(); if (opts.onInput) opts.onInput(); });
+          x.setAttribute('aria-label', 'Remove ' + (p.title || 'this chapter'));
+          x.title = 'Leave this chapter out';
+          li.append(x);
+          ol.append(li);
+        });
+        splitPreview.append(ol);
+        var row = el('div', 'row');
+        if (gone) row.append(btn('Put removed chapters back', 'quiet', function () { removed = {}; paintSplit(); }));
+        row.append(btn('Keep it as one chapter', 'quiet', function () { split.checked = false; paintSplit(); count(); }));
+        splitPreview.append(row);
+        splitPreview.append(el('p', 'hint', 'Removed chapters stay in the box above. They just are not posted.'));
+        report();
+        count();
+      }
+      function resplit() {
+        if (!split || !split.checked) return;
+        clearTimeout(splitTimer);
+        splitTimer = setTimeout(function () { removed = {}; paintSplit(); }, text.value.length > 200000 ? 700 : 250);
       }
       function changed() {
         count();
-        if (state2.confirmed) { state2.confirmed = null; if (split) { split.checked = false; splitPreview.hidden = true; } toast('The text changed, so the chapter split was undone. Tick it again to redo it.'); }
+        resplit();
         if (opts.onInput) opts.onInput();
       }
       text.addEventListener('input', changed);
@@ -1715,50 +1826,45 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       });
       file.onchange = function () {
         var f = file.files && file.files[0];
-        file.value = '';
         if (!f) return;
-        if (text.value.trim() && !confirm('Replace the text in the box with ' + f.name + '?')) return;
+        if (text.value.trim() && !confirm('Replace the text in the box with ' + f.name + '?')) { file.value = ''; return; }
         importButton.disabled = true;
         importButton.textContent = 'Reading ' + f.name + '…';
         importFile(f).then(function (out) {
-          text.value = String(out || '').replace(/\r\n?/g, '\n');
+          var value = String(out || '').replace(/\r\n?/g, '\n');
+          if (strip.checked) value = stripReadingTime(value);
+          text.value = value;
+          removed = {};
           changed();
           if (opts.onImport) opts.onImport(f.name);
-          toast('Imported ' + f.name + '. ' + plural(countWords(text.value), 'word', 'words') + '.');
-        }).catch(fail).finally(function () { importButton.disabled = false; importButton.textContent = 'Import .txt / .md / .docx'; });
+          toast('Imported ' + f.name + '. ' + plural(countWords(text.value), 'word', 'words') + '. Check it, then post.');
+        }).catch(fail).finally(function () { file.value = ''; importButton.disabled = false; importButton.textContent = 'Import file'; });
+      };
+      strip.onchange = function () {
+        if (!strip.checked) return;
+        var cleaned = stripReadingTime(text.value);
+        if (cleaned !== text.value) { text.value = cleaned; changed(); toast('Reading-time lines removed.'); }
       };
       previewButton.onclick = function () {
         preview.hidden = !preview.hidden;
         previewButton.textContent = preview.hidden ? 'Preview' : 'Hide preview';
         if (!preview.hidden) { preview.replaceChildren(); renderText(preview, text.value); }
       };
-      if (split) split.onchange = function () {
-        state2.confirmed = null;
-        splitPreview.replaceChildren();
-        splitPreview.hidden = !split.checked;
-        if (!split.checked) return;
-        var parts = splitAtHeadings(text.value);
-        if (parts.length < 2) {
-          splitPreview.append(el('p', null, 'I found ' + (parts.length ? 'only one heading' : 'no # headings') + ', so this stays one chapter. Put "# Chapter title" on its own line where each chapter starts.'));
-          return;
-        }
-        splitPreview.append(el('b', null, 'This would make ' + parts.length + ' chapters:'));
-        var ol = el('ol');
-        parts.slice(0, 200).forEach(function (p) { ol.append(el('li', null, (p.title || 'Untitled') + ' — ' + plural(countWords(p.body), 'word', 'words'))); });
-        splitPreview.append(ol);
-        var row = el('div', 'row');
-        var yes = btn('Use these ' + parts.length + ' chapters', 'solid', function () {
-          state2.confirmed = parts;
-          row.replaceChildren(el('span', null, 'Okay, it posts as ' + parts.length + ' chapters. Untick the box to keep it as one.'));
-        });
-        var no = btn('Keep it as one chapter', 'quiet', function () { split.checked = false; splitPreview.hidden = true; });
-        row.append(yes, no);
-        splitPreview.append(row);
-      };
+      if (split) {
+        split.onchange = function () { removed = {}; paintSplit(); count(); };
+        level.onchange = function () { removed = {}; paintSplit(); };
+      }
       return {
         node: box, text: text,
-        chapters: function () { return state2.confirmed; },
-        set: function (value) { text.value = value; count(); }
+        // The chapters to post when the split is on (maybe empty if all were removed), else null.
+        chapters: function () { return splitting() ? kept() : null; },
+        set: function (value) { text.value = value; removed = {}; count(); resplit(); },
+        resplit: function () { if (split && split.checked) paintSplit(); },
+        allowSplit: function (yes) {
+          if (!split) return;
+          splitLabel.hidden = !yes;
+          if (!yes && split.checked) { split.checked = false; paintSplit(); }
+        }
       };
     }
 
@@ -1881,9 +1987,17 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       expected.placeholder = '?';
       expected.value = w && w.expected ? w.expected : '';
       var chapterRow = el('div', 'row');
-      chapterRow.append(el('span', 'hint', (w ? num(w.chapters) : '1') + ' /'), expected, completeLabel);
+      var chapterCount = el('span', 'hint', (w ? num(w.chapters) : '1') + ' /');
+      chapterRow.append(chapterCount, expected, completeLabel);
+      var splitCount = 1;
+      // With a split, x/y follows the chapter count; a complete work is n/n.
+      function showCount() {
+        if (!isNew) return;
+        chapterCount.textContent = num(splitCount) + ' /';
+        if (complete.checked) expected.value = splitCount;
+      }
       assoc.append(field('Chapters', chapterRow, 'How many chapters you plan. Leave it blank if you are not sure.'));
-      complete.onchange = function () { expected.disabled = complete.checked; poke(); };
+      complete.onchange = function () { expected.disabled = complete.checked; showCount(); poke(); };
       expected.disabled = complete.checked;
       wrap.append(assoc);
 
@@ -1893,11 +2007,15 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         chapterBox.append(el('h3', null, 'Work Text'));
         chapterTitle = textInput('', TITLE_MAX, 'Optional');
         chapterBox.append(field('Chapter Title', chapterTitle));
-        chapter = chapterText('', { allowSplit: true, onInput: poke, onImport: function (name) {
-          if (!title.value.trim()) title.value = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, TITLE_MAX);
-        } });
+        chapter = chapterText('', { allowSplit: true, onInput: poke,
+          leadTitle: function () { return chapterTitle.value; },
+          onSplit: function (n) { splitCount = n; showCount(); },
+          onImport: function (name) {
+            if (!title.value.trim()) title.value = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, TITLE_MAX);
+          } });
+        chapterTitle.addEventListener('input', function () { chapter.resplit(); });
         chapterBox.append(chapter.node);
-        chapterBox.append(el('p', 'hint', 'A whole book can go in one box: it stays one chapter unless you split it. One chapter holds about 900,000 words.'));
+        chapterBox.append(el('p', 'hint', 'A whole book can go in one box: it stays one chapter unless you split it. One chapter holds about 900,000 words. Splitting? Text before the first heading becomes chapter 1, named by Chapter Title.'));
         wrap.append(chapterBox);
       } else {
         wrap.append(chapterManager(w));
@@ -1966,35 +2084,54 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (!confirm('Delete "' + w.title + '"? Its chapters, comments, kudos and bookmarks go too. This cannot be undone.')) return;
         api('workDelete', { id: w.id }).then(function () { saver.clear(); state.editorDirty = false; toast('Deleted.'); showShelf(); }).catch(fail);
       }));
-      actions.append(saveDraft, post);
+      var progress = progressBar();
+      actions.append(saveDraft, post, progress.node);
       wrap.append(actions);
 
-      var created = null;
+      // A new work is saved as a draft first, then its chapters one by one, then
+      // posted. If a chapter fails, the ones before it stay in the draft and
+      // pressing Post again carries on from the one that failed.
+      var created = null, savedParts = 0, savedFor = '';
       async function submit(publish) {
         var v = read();
         if (!v.title.trim()) { toast('Give the work a title.'); title.focus(); return; }
         if (publish && !v.tags.fandom.length) { toast('Add a fandom first. Use "Original Work" if it is your own world.'); return; }
         if (isNew && publish && !v.body.trim()) { toast('Write or paste the work first.'); return; }
-        if (v.body.length > CHAPTER_MAX && !(chapter && chapter.chapters())) { toast('That is too long for one chapter. Split it at headings, or post the rest as a second work.'); return; }
+        var split = chapter && chapter.chapters();
+        if (split && !split.length) { toast('You removed every chapter. Put some back, or untick the split.'); return; }
+        if (split && split.length > 500) { toast('A work can hold 500 chapters. Remove some first.'); return; }
+        if (v.body.length > CHAPTER_MAX && !split) { toast('That is too long for one chapter. Split it at headings, or post the rest as a second work.'); return; }
+        var parts = isNew && v.body.trim() ? split || [{ title: v.chapterTitle, body: v.body }] : [];
+        var sig = parts.length + '|' + parts.map(function (p) { return p.title + ':' + p.body.length; }).join('|');
+        if (savedParts && sig !== savedFor) {
+          toast('The chapters changed after the post stopped. The ' + plural(savedParts, 'chapter', 'chapters') + ' already saved are in your draft; fix it there.');
+          saver.clear(); state.editorDirty = false; editWork(created); return;
+        }
+        savedFor = sig;
         saveDraft.disabled = post.disabled = true;
+        var at = -1;
         try {
           status.textContent = 'Saving the work…';
           var saved = await api('workSave', {
             id: (w && w.id) || created || undefined, title: v.title, summary: v.summary, notes_start: v.notes_start, notes_end: v.notes_end,
             rating: v.rating, warnings: v.warnings, categories: v.categories, tags: v.tags, language: v.language,
-            complete: v.complete, expected: v.expected, series: v.series, series_position: v.series_position,
+            complete: v.complete, expected: v.complete && parts.length > 1 ? parts.length : v.expected,
+            series: v.series, series_position: v.series_position,
             publish: !isNew && publish
           });
           created = saved.id;
-          if (isNew && v.body.trim()) {
-            var parts = chapter.chapters() || [{ title: v.chapterTitle, body: v.body }];
-            for (var i = 0; i < parts.length; i++) {
-              status.textContent = parts.length > 1 ? 'Saving chapter ' + (i + 1) + ' of ' + parts.length + '…'
-                : v.body.length > 200000 ? 'Sending ' + plural(countWords(v.body), 'word', 'words') + '… big ones take a moment.' : 'Saving the text…';
+          if (parts.length) {
+            for (var i = savedParts; i < parts.length; i++) {
+              at = i;
+              if (parts.length > 1) { progress.set(i, parts.length, 'Posting chapter ' + (i + 1) + '/' + parts.length + '…'); status.textContent = ''; }
+              else status.textContent = v.body.length > 200000 ? 'Sending ' + plural(countWords(v.body), 'word', 'words') + '… big ones take a moment.' : 'Saving the text…';
               await api('chapterSave', { work: created, title: parts[i].title, body: parts[i].body || ' ', publish: true });
+              savedParts = i + 1;
             }
-            chapter.set('');
+            at = -1;
+            if (parts.length > 1) progress.set(parts.length, parts.length, 'All ' + parts.length + ' chapters saved.');
             if (publish) { status.textContent = 'Posting…'; await api('workPost', { id: created }); }
+            chapter.set('');
           }
           saver.clear();
           state.editorDirty = false;
@@ -2002,10 +2139,20 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           openWork(created);
         } catch (error) {
           saveDraft.disabled = post.disabled = false;
-          status.textContent = '';
-          fail(error);
-          // The work exists now even if a chapter did not make it; keep editing that one.
-          if (isNew && created) setTimeout(function () { toast('The work is saved as a draft. Check its chapters, then post it.'); editWork(created); }, 1600);
+          var why = String((error && error.message) || 'Something went wrong.');
+          if (at >= 0 && parts.length > 1) {
+            progress.set(at, parts.length, 'Stopped at chapter ' + (at + 1) + '/' + parts.length + '.');
+            status.textContent = 'Chapter ' + (at + 1) + ' ("' + (parts[at].title || 'Untitled') + '") did not save: ' + why + ' ' +
+              (at ? 'Chapters 1–' + at + ' are saved in a draft. ' : 'The work is saved as a draft. ') + 'Press ' + (publish ? 'Post' : 'Save Draft') + ' again to carry on from chapter ' + (at + 1) + '.';
+            console.log('[story-shelf] chapter ' + (at + 1) + ' of ' + parts.length + ' failed', error);
+          } else if (isNew && created && savedParts === parts.length && parts.length) {
+            status.textContent = 'Every chapter is saved in a draft, but posting did not work: ' + why + ' Press Post to try again.';
+          } else {
+            status.textContent = '';
+            fail(error);
+            // The work exists now even if a chapter did not make it; keep editing that one.
+            if (isNew && created) setTimeout(function () { toast('The work is saved as a draft. Check its chapters, then post it.'); editWork(created); }, 1600);
+          }
         }
       }
       saveDraft.onclick = function () { submit(false); };
@@ -2019,7 +2166,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       head.append(el('h3', null, 'Chapters'), btn('Add chapter', 'solid', function () { if (leaveEditor()) editChapter(w.id, ''); }));
       box.append(head);
       var toc = (w.toc || []).slice();
-      if (!toc.length) { box.append(el('p', 'note', 'No chapters yet.')); return box; }
+      if (!toc.length) { box.append(el('p', 'note', 'No chapters yet.'), importPanel(w, toc)); return box; }
       box.append(el('p', 'hint', 'Drag chapters to change their order.'));
       var list = el('ol', 'chapters-list');
       var dragging = null;
@@ -2056,7 +2203,89 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       }
       paint();
       box.append(list);
+      box.append(importPanel(w, toc));
       return box;
+    }
+
+    // Import into a work that already exists: replace every chapter, add the
+    // file as new chapters at the end, or swap out one chapter's text.
+    function importPanel(w, toc) {
+      var panel = el('div', 'import-box');
+      panel.append(el('h4', null, 'Import file'));
+      var mode = el('select');
+      [['append', 'Append as new chapters'], ['replace', 'Replace all chapters'], ['one', 'Replace one chapter']].forEach(function (o) {
+        var opt = el('option', null, o[1]);
+        opt.value = o[0];
+        mode.append(opt);
+      });
+      mode.setAttribute('aria-label', 'What the import does');
+      var which = el('select');
+      toc.forEach(function (c, i) { var opt = el('option', null, (i + 1) + '. ' + (c.title || 'Chapter ' + (i + 1))); opt.value = c.id; which.append(opt); });
+      which.setAttribute('aria-label', 'Chapter to replace');
+      which.hidden = true;
+      var row = el('div', 'row');
+      row.append(mode, which);
+      panel.append(row);
+      var chapter = chapterText('', { allowSplit: true, rows: 8, onInput: function () { state.editorDirty = true; } });
+      panel.append(chapter.node);
+      var status = el('p', 'hint');
+      var progress = progressBar();
+      var go = btn('Import into this work', 'solid');
+      var foot = el('div', 'row end');
+      foot.append(go);
+      panel.append(progress.node, status, foot);
+      mode.onchange = function () {
+        which.hidden = mode.value !== 'one';
+        chapter.allowSplit(mode.value !== 'one');
+      };
+      go.onclick = async function () {
+        var body = chapter.text.value;
+        if (!body.trim()) { toast('Import a file or paste the text first.'); return; }
+        var how = mode.value;
+        var parts = how === 'one' ? [{ title: null, body: body }] : chapter.chapters() || [{ title: '', body: body }];
+        if (!parts.length) { toast('You removed every chapter. Put some back, or untick the split.'); return; }
+        if (parts.some(function (p) { return p.body.length > CHAPTER_MAX; })) { toast('That is too long for one chapter. Split it at headings.'); return; }
+        if (how !== 'replace' && toc.length + (how === 'one' ? 0 : parts.length) > 500) { toast('A work can hold 500 chapters.'); return; }
+        if (how === 'replace' && !confirm('Replace all ' + plural(toc.length, 'chapter', 'chapters') + ' with ' + plural(parts.length, 'new chapter', 'new chapters') + '? The old chapters and their comments are deleted once the new ones are saved.')) return;
+        if (how === 'one' && !confirm('Replace the text of "' + which.options[which.selectedIndex].textContent + '"? Its title, notes and comments stay.')) return;
+        go.disabled = mode.disabled = which.disabled = true;
+        var at = 0, step = '';
+        try {
+          if (how === 'one') {
+            step = 'chapter';
+            status.textContent = 'Saving…';
+            var old = await api('chapter', { id: which.value });
+            await api('chapterSave', { work: w.id, id: old.id, title: old.title, summary: old.summary, notes_start: old.notes_start, notes_end: old.notes_end,
+              body: body, publish: old.published !== false });
+          } else {
+            step = 'add';
+            for (at = 0; at < parts.length; at++) {
+              progress.set(at, parts.length, 'Posting chapter ' + (at + 1) + '/' + parts.length + '…');
+              await api('chapterSave', { work: w.id, title: parts[at].title, body: parts[at].body || ' ', publish: true });
+            }
+            if (how === 'replace') {
+              step = 'remove';
+              for (at = 0; at < toc.length; at++) {
+                progress.set(at, toc.length, 'Removing old chapter ' + (at + 1) + '/' + toc.length + '…');
+                await api('chapterDelete', { id: toc[at].id });
+              }
+            }
+          }
+          state.editorDirty = false;
+          toast(how === 'one' ? 'Chapter replaced.' : how === 'replace' ? 'All chapters replaced.' : 'Added ' + plural(parts.length, 'chapter', 'chapters') + '.');
+          editWork(w.id);
+        } catch (error) {
+          go.disabled = mode.disabled = which.disabled = false;
+          var why = String((error && error.message) || 'Something went wrong.');
+          console.log('[story-shelf] import into work stopped', step, at, error);
+          status.textContent = step === 'add' ? 'Chapter ' + (at + 1) + ' ("' + (parts[at].title || 'Untitled') + '") did not save: ' + why + ' ' +
+              (at ? 'Chapters 1–' + at + ' were added at the end.' : 'Nothing was added.') + (how === 'replace' ? ' The old chapters are all still there.' : '')
+            : step === 'remove' ? 'The new chapters are in, but removing old chapter ' + (at + 1) + ' did not work: ' + why + ' Delete the rest from the list.'
+            : 'That did not save: ' + why;
+          if (step !== 'chapter') foot.prepend(btn('Reload the chapter list', 'quiet', function () { state.editorDirty = false; editWork(w.id); }));
+        }
+      };
+      return panel;
     }
 
     async function editChapter(workId, chapterId) {
@@ -2095,7 +2324,8 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var textSec = el('section');
       textSec.append(el('h3', null, 'Chapter Text'));
       var poke = function () { state.editorDirty = true; saver.poke(); };
-      var chapter = chapterText(c ? c.body : '', { allowSplit: !c, onInput: poke });
+      var chapter = chapterText(c ? c.body : '', { allowSplit: !c, onInput: poke, leadTitle: function () { return title.value; } });
+      title.addEventListener('input', function () { chapter.resplit(); });
       textSec.append(chapter.node);
       wrap.append(textSec);
       function read() { return { title: title.value, summary: summary.value, notes_start: notesStart.value, notes_end: notesEnd.value, body: chapter.text.value }; }
@@ -2119,23 +2349,31 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var asDraft = btn(c ? (c.published ? 'Unpost (make draft)' : 'Save draft') : 'Save as draft', 'quiet');
       var post = btn(c ? (c.published ? 'Update' : 'Post chapter') : w.published ? 'Post chapter' : 'Save chapter', 'solid');
       if (!w.published) { asDraft.hidden = !c || c.published; }
-      actions.append(el('p', 'hint post-rule', POST_RULE), status, asDraft, post);
+      var progress = progressBar();
+      actions.append(el('p', 'hint post-rule', POST_RULE), status, asDraft, post, progress.node);
       wrap.append(actions);
+      var savedParts = 0;
       async function submit(publish) {
         var v = read();
         if (!v.body.trim()) { toast('Write something first.'); return; }
         var parts = chapter.chapters();
+        if (parts && !parts.length) { toast('You removed every chapter. Put some back, or untick the split.'); return; }
         if (!parts && v.body.length > CHAPTER_MAX) { toast('That is too long for one chapter. Split it at headings.'); return; }
         asDraft.disabled = post.disabled = true;
+        var at = -1;
         try {
           parts = parts || [{ title: v.title, body: v.body }];
-          for (var i = 0; i < parts.length; i++) {
-            status.textContent = parts.length > 1 ? 'Saving chapter ' + (i + 1) + ' of ' + parts.length + '…' : v.body.length > 200000 ? 'Sending it… big ones take a moment.' : 'Saving…';
+          if (savedParts >= parts.length) savedParts = 0;
+          for (var i = savedParts; i < parts.length; i++) {
+            at = i;
+            if (parts.length > 1) { progress.set(i, parts.length, 'Posting chapter ' + (i + 1) + '/' + parts.length + '…'); status.textContent = ''; }
+            else status.textContent = v.body.length > 200000 ? 'Sending it… big ones take a moment.' : 'Saving…';
             await api('chapterSave', {
               work: w.id, id: i === 0 ? chapterId || undefined : undefined, title: parts[i].title,
               summary: i === 0 ? v.summary : '', notes_start: i === 0 ? v.notes_start : '', notes_end: i === parts.length - 1 ? v.notes_end : '',
               body: parts[i].body || ' ', publish: publish
             });
+            savedParts = i + 1;
           }
           saver.clear();
           state.editorDirty = false;
@@ -2143,8 +2381,15 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           openWork(w.id);
         } catch (error) {
           asDraft.disabled = post.disabled = false;
-          status.textContent = '';
-          fail(error);
+          if (at >= 0 && parts.length > 1) {
+            progress.set(at, parts.length, 'Stopped at chapter ' + (at + 1) + '/' + parts.length + '.');
+            status.textContent = 'Chapter ' + (at + 1) + ' ("' + (parts[at].title || 'Untitled') + '") did not save: ' + String((error && error.message) || 'Something went wrong.') +
+              (at ? ' Chapters 1–' + at + ' are saved.' : '') + ' Press the button again to carry on from chapter ' + (at + 1) + '.';
+            console.log('[story-shelf] chapter ' + (at + 1) + ' of ' + parts.length + ' failed', error);
+          } else {
+            status.textContent = '';
+            fail(error);
+          }
         }
       }
       asDraft.onclick = function () { submit(false); };

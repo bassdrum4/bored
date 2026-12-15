@@ -172,6 +172,7 @@
   subs[ME + ':' + works[2].id] = true;
 
   /* ── the rules ───────────────────────────────────────────────────────── */
+  var failedOnce = {};
   function refuse(message) { return Promise.reject(new Error(message)); }
   function find(workId) { return works.filter(function (w) { return w.id === workId; })[0]; }
   function visible(w) { return w && (w.published || w.author === ME); }
@@ -318,6 +319,8 @@
       if (!w || w.author !== ME) return refuse('That work is not yours.');
       var body = String(p.body || '').replace(/^\s+|\s+$/g, '');
       if (!body) return refuse('Write something first.');
+      // Test mode: a chapter with the word "failonce" fails the first time it is sent.
+      if (/\bfailonce\b/.test(body) && !failedOnce[body.length]) { failedOnce[body.length] = true; return refuse('The server did not answer. Try again.'); }
       var list = chapters[w.id], c = p.id ? list.filter(function (x) { return x.id === p.id; })[0] : null, was = c ? c.published : false;
       if (!c) { c = { id: id(), position: list.length + 1, posted: Date.now() }; list.push(c); }
       Object.assign(c, { title: p.title || '', summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', published: p.publish !== false });
