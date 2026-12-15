@@ -603,6 +603,29 @@
                    color: #bfb38c; text-shadow: none }
   body.r3sp .say:empty { display: none }
   body.r3sp .don-bank { top: auto; bottom: 14px; right: 16px }
+  /* UI batch E: clear button states everywhere, and the result card in the room's own terminal look.
+     Press shows on pointer-down (no wait for the click), focus is a 1px ring, disabled reads as off. */
+  .choice, .plain { transition: background-color 80ms, border-color 80ms, color 80ms }
+  .choice:hover:not(:disabled) { border-color: var(--gold) }
+  .choice.primary:hover:not(:disabled) { background: #fff3df }
+  .choice:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px); filter: brightness(.85) }
+  .choice:disabled, .plain:disabled { opacity: .45; cursor: default }
+  .result .result-score { margin-top: 4px; font: 13px var(--mono); color: var(--gold); letter-spacing: .04em }
+  .result .result-score:empty { display: none }
+  body.r3sp .log { -webkit-mask: linear-gradient(#000 0 0) top / 100% 1px no-repeat, linear-gradient(to bottom, transparent 0, #000 20px);
+                   mask: linear-gradient(#000 0 0) top / 100% 1px no-repeat, linear-gradient(to bottom, transparent 0, #000 20px) }
+  body.r3sp .result { width: 420px; padding: 14px 16px 16px; background: #040604f4; border: 1px solid #1d3a24; border-radius: 0; text-align: left; font: 12px/1.5 var(--mono) }
+  body.r3sp .result h2 { font: 600 14px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: #8af0a0 }
+  body.r3sp .result.lost h2 { color: #d0705f }
+  body.r3sp .result .result-score { margin-top: 2px; font-size: 12px; color: #a7d8b0 }
+  body.r3sp .result p { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1d3a24; font-size: 12px; color: #5f9c6c }
+  body.r3sp .result .again { justify-content: flex-start; gap: 8px; margin-top: 12px }
+  body.r3sp .result .choice { padding: 6px 12px; border: 1px solid #2c5a37; border-radius: 0; background: none; color: #8af0a0; font: 12px/1.3 var(--mono); text-transform: uppercase; white-space: nowrap }
+  body.r3sp .result .choice.primary { background: #8af0a0; border-color: #8af0a0; color: #040604 }
+  body.r3sp .result .choice:hover:not(:disabled) { border-color: #8af0a0 }
+  body.r3sp .result .choice.primary:hover:not(:disabled) { background: #a8f5b8 }
+  body.r3sp .result .choice:focus-visible, body.r3sp .sp-top .plain:focus-visible { outline: 1px solid #8af0a0; outline-offset: 2px }
+  @media (prefers-reduced-motion: reduce) { .choice:active, .plain:active { transform: none } }
 
   @media (prefers-reduced-motion: reduce) {
     .mp-plate .mp-buddy { animation: none }
@@ -766,6 +789,7 @@
     </div>
     <div class="result" id="result" hidden>
       <h2 id="result-title"></h2>
+      <div class="result-score" id="result-score"></div>
       <p id="result-text"></p>
       <div class="again">
         <button class="choice primary" id="again" type="button">Play again</button>
@@ -1942,6 +1966,8 @@ async function endGame(won, forfeit = false) {
   if (forfeit || g !== game) return;
   $("#result-title").textContent = won ? "You beat " + MODES[game.mode].name + "." : MODES[game.mode].name + " wins.";
   $("#result-text").textContent = text;
+  $("#result-score").textContent = game.wins ? "You " + game.wins[YOU] + ", " + FN() + " " + game.wins[FOE] : "";
+  $("#result").classList.toggle("lost", !won);
   $("#again").textContent = game.test ? "Play another test game" : "Play again, bet " + game.bet.toLocaleString("en-US");
   $("#result").hidden = false;
   $("#say").textContent = "";
