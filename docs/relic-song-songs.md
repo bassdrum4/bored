@@ -1051,6 +1051,20 @@ dominant.
   Her line Mega Evolves on the first hook, glides, teleports, has two flips, and a second line on AT.
 - **Kalos has no hidden tracks yet.**
 
+**Alola** (opens after Champion Diantha). No gyms: four island trials, kept in the save as gyms 25-28, each
+"badge" a Z-Crystal. Its verse is in Bb and ends on the dominant.
+
+| Trial | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Lana (Water) | 2 / 4.5, 1.5 / 4.5 | Wishiwashi School 3 / 5.5 / 9 | swims small and narrow, then the school forms: the line widens and rolls; on IN the school splits, notes from both sides |
+| Kiawe (Fire) | 2 / 3.5, 2 / 4.5 | Salazzle Toxic 3.5 / 5.5 / 10 | flickers in a heat haze and lunges forward like a flame jet; thicker haze and drift on IN |
+| Mallow (Grass) | 2.5 / 5, 3 / 5.5 | Lurantis Solar Blade 3.5 / 6.5 / 8.5 | sways like a stalk, cuts on the fourth beat; cuts every two beats on IN |
+| Nanu (Dark) | 3 / 6, 3 / 4.5 | Krookodile Crunch 3.5 / 6.5 / 8.5 | sinks into the dark, Crunch snaps twice; notes from both sides and offbeat snaps on IN |
+
+- **Champion Kukui**, "Lycanroc at Mount Lanakila", is 4.5 / 10 / 11.5 / 12. His sections are each a trial's band.
+  His line howls (a slow turn), sprints in bursts, has two flips, slams that shake, and a second line.
+- **Alola has no hidden tracks yet.**
+
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
 Blue and the finale included).
