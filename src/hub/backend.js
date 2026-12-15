@@ -365,6 +365,8 @@ export async function ensureProfile(preferred) {
 export function authErrorMessage(err) {
   const message = String(err?.message || err);
   if (/invalid login credentials/i.test(message)) return 'Wrong email or password.';
+  if (/email link is invalid or has expired|expired.*(token|link)|invalid.*(token|link)/i.test(message)) return 'That reset link expired. Request a new one.';
+  if (err?.status === 429 || /rate limit|too many/i.test(message)) return 'Too many emails. Wait a bit and try again.';
   if (/user already registered/i.test(message)) return 'That email already has an account. Try signing in.';
   if (/email not confirmed/i.test(message)) return 'Check your email to confirm the account first.';
   if (/password should be at least/i.test(message)) return 'Use at least 6 characters for the password.';
@@ -398,6 +400,21 @@ export async function signUp(email, password, name, invite = '') {
   const confirmed = Boolean(payload?.access_token && payload?.user);
   if (confirmed) applySession(payload);
   return { confirmed, userId: data.user?.id || payload?.user?.id || null };
+}
+
+export async function requestPasswordReset(email) {
+  const redirectTo = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+  await request('/auth/v1/recover' + (redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : ''), {
+    method: 'POST',
+    body: { email },
+    token: API_KEY
+  });
+}
+
+export async function setNewPassword(access, refresh, expiresIn, password) {
+  const user = await request('/auth/v1/user', { method: 'PUT', body: { password }, token: access });
+  if (!user) throw new Error('Could not save the new password. Try again.');
+  return applySession({ access_token: access, refresh_token: refresh, expires_in: expiresIn, user });
 }
 
 export async function signOut() {

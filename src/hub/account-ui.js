@@ -1,4 +1,4 @@
-import { backendReady, request, getSession, getHandle, suggestedHandle, handleNameError, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
+import { backendReady, request, getSession, getHandle, suggestedHandle, handleNameError, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile, requestPasswordReset, setNewPassword } from './backend.js';
 import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 import { element, openDialog, closeDialog } from './dom.js';
@@ -8,6 +8,7 @@ export function createAccountUI({ state: ui, activateProfile, applyPendingClaim,
 const $ = selector => document.querySelector(selector);
 let authMode = 'signin';
 let authBusy = false;
+let recoverySession = null;
 
 function paintNameError(input, message, text) {
   if (input) {
@@ -70,32 +71,65 @@ function renderAccount() {
 
 function openAuthDialog(mode = 'signin') {
   if (!backendReady()) return;
-  authMode = mode === 'signup' ? 'signup' : 'signin';
+  if (mode === 'reset' && !recoverySession) mode = 'signin';
+  if (mode !== 'reset') recoverySession = null;
+  authMode = ['signup', 'forgot', 'reset'].includes(mode) ? mode : 'signin';
   const dialog = $('#auth-dialog');
-  $('#auth-title').textContent = authMode === 'signup' ? 'Create an account' : 'Sign in';
-  $('#auth-blurb').textContent = authMode === 'signup'
-    ? 'Pick a name for the board. The email is just for signing in.'
-    : 'Keep your scores between devices, and see who\'s beating you.';
-  $('#auth-email-row').hidden = false;
-  $('#auth-pass-row').hidden = false;
-  $('#auth-name-row').hidden = authMode === 'signin';
+  const titles = { signin: 'Sign in', signup: 'Create an account', forgot: 'Reset password', reset: 'Choose a new password' };
+  const blurbs = {
+    signin: 'Keep your scores between devices, and see who\'s beating you.',
+    signup: 'Pick a name for the board. The email is just for signing in.',
+    forgot: 'Type the email for your account and I\'ll send you a link to choose a new password.',
+    reset: 'Type a new password for your account.'
+  };
+  const submits = { signin: 'Sign in', signup: 'Create account', forgot: 'Send reset link', reset: 'Save new password' };
+  $('#auth-title').textContent = titles[authMode];
+  $('#auth-blurb').textContent = blurbs[authMode];
+  $('#auth-email-row').hidden = authMode === 'reset';
+  $('#auth-pass-row').hidden = authMode === 'forgot';
+  $('#auth-pass-label').textContent = authMode === 'reset' ? 'New password' : 'Password';
+  $('#auth-password').autocomplete = authMode === 'reset' || authMode === 'signup' ? 'new-password' : 'current-password';
+  $('#auth-name-row').hidden = authMode !== 'signup';
   $('#auth-invite-row').hidden = authMode !== 'signup';
+  $('#auth-forgot-row').hidden = authMode !== 'signin';
   if (authMode !== 'signup') $('#auth-invite').value = '';
-  $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+  $('#auth-submit').textContent = submits[authMode];
   const toggle = $('#auth-toggle');
-  toggle.hidden = false;
-  toggle.textContent = authMode === 'signup' ? 'Already have an account? Sign in' : 'New here? Create an account';
+  toggle.hidden = authMode === 'reset';
+  toggle.textContent = authMode === 'signup' ? 'Already have an account? Sign in'
+    : authMode === 'forgot' ? 'Back to sign in' : 'New here? Create an account';
   const nameInput = $('#auth-name');
   $('#auth-message').textContent = '';
   nameInput.value = '';
   nameInput.removeAttribute('aria-invalid');
   $('#auth-password').value = '';
   openDialog(dialog);
-  setTimeout(() => $('#auth-email').focus(), 40);
+  setTimeout(() => (authMode === 'reset' ? $('#auth-password') : $('#auth-email')).focus(), 40);
 }
 
 function closeAuthDialog() {
   closeDialog($('#auth-dialog'));
+}
+
+async function completeSignedIn(notice = '') {
+  const fromGuest = activePlayerScope() === 'guest';
+  activateProfile();
+  try { await ensureProfile(); } catch {}
+  try { await syncInvite(); } catch {}
+  if (adoptSignupProgress(getSession()?.user?.id, null,
+    fromGuest ? parkedPlayerSnapshot('guest') : null)) {
+    loadLibrary(); renderRecent(); renderLibrary(); renderWeekly();
+  }
+  applyPendingClaim();
+  ui.lbNotice = notice;
+  closeAuthDialog();
+  renderAccount();
+  renderLeaderboard();
+  await restorePlayerState();
+  await syncSharedScores();
+  await checkNameChange();
+  renderAccount();
+  loadLeaderboard(true);
 }
 
 async function submitAuth(event) {
@@ -107,6 +141,44 @@ async function submitAuth(event) {
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const invite = $('#auth-invite').value.trim();
+  if (authMode === 'forgot') {
+    if (!email) { message.textContent = 'Type the email for your account.'; return; }
+    const sent = 'If that email has an account, a reset link is on its way. Check your spam folder too.';
+    authBusy = true;
+    $('#auth-submit').disabled = true;
+    message.textContent = 'Sending the link…';
+    try {
+      await requestPasswordReset(email);
+      message.textContent = sent;
+    } catch (err) {
+      message.textContent = err?.status === 404 || /user not found/i.test(String(err?.message || err))
+        ? sent : authErrorMessage(err);
+    } finally {
+      authBusy = false;
+      $('#auth-submit').disabled = false;
+    }
+    return;
+  }
+  if (authMode === 'reset') {
+    if (!password) { message.textContent = 'Choose a new password.'; return; }
+    if (password.length < 6) { message.textContent = 'Use at least 6 characters for the password.'; return; }
+    if (!recoverySession) { message.textContent = 'That reset link expired. Request a new one.'; return; }
+    authBusy = true;
+    $('#auth-submit').disabled = true;
+    message.textContent = 'Saving the new password…';
+    try {
+      const recovery = recoverySession;
+      await setNewPassword(recovery.access, recovery.refresh, recovery.expiresIn, password);
+      recoverySession = null;
+      await completeSignedIn('Password updated.');
+    } catch (err) {
+      message.textContent = authErrorMessage(err);
+    } finally {
+      authBusy = false;
+      $('#auth-submit').disabled = false;
+    }
+    return;
+  }
   if (!email || !password) { message.textContent = 'Email and password are required.'; return; }
   if (password.length < 6) { message.textContent = 'Use at least 6 characters for the password.'; return; }
   if (authMode === 'signup') {
@@ -197,14 +269,30 @@ async function consumeAuthRedirect() {
   const params = new URLSearchParams(location.hash.slice(1));
   const access = params.get('access_token');
   const refresh = params.get('refresh_token');
+  const recovery = params.get('type') === 'recovery';
   const error = params.get('error_description') || params.get('error');
-  if (!access && !error) return false;
+  if (!access && !error && !recovery) return false;
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   if (error) {
+    if (recovery) {
+      openAuthDialog('forgot');
+      $('#auth-message').textContent = 'That reset link expired. Request a new one.';
+      return true;
+    }
     let reason = error;
     try { reason = decodeURIComponent(error.replace(/\+/g, ' ')); } catch {}
     ui.lbNotice = reason;
     renderAccount();
+    return true;
+  }
+  if (recovery) {
+    if (!access || !refresh) {
+      openAuthDialog('forgot');
+      $('#auth-message').textContent = 'That reset link expired. Request a new one.';
+      return true;
+    }
+    recoverySession = { access, refresh, expiresIn: Number(params.get('expires_in')) || 3600 };
+    openAuthDialog('reset');
     return true;
   }
   try {
@@ -328,7 +416,8 @@ function initAccount() {
   document.addEventListener('pointerdown', event => { if (profile.open && !profile.contains(event.target)) profile.open = false; });
   profile.addEventListener('keydown', event => { if (event.key === 'Escape' && profile.open) { profile.open = false; profile.querySelector('summary').focus(); } });
   $('#auth-cancel').onclick = closeAuthDialog;
-  $('#auth-toggle').onclick = () => openAuthDialog(authMode === 'signup' ? 'signin' : 'signup');
+  $('#auth-toggle').onclick = () => openAuthDialog(authMode === 'forgot' ? 'signin' : authMode === 'signup' ? 'signin' : 'signup');
+  $('#auth-forgot').onclick = () => openAuthDialog('forgot');
   $('#auth-form').addEventListener('submit', submitAuth);
   const liveNameCheck = (input, message) => {
     if (!input || !message) return;
@@ -343,6 +432,7 @@ function initAccount() {
   if (nameChangeInput) nameChangeInput.addEventListener('input', () =>
     liveNameCheck(nameChangeInput, $('#name-change-message')));
   $('#auth-dialog').addEventListener('click', event => { if (event.target === $('#auth-dialog')) closeAuthDialog(); });
+  $('#auth-dialog').addEventListener('close', () => { if (authMode === 'reset') recoverySession = null; });
   if ($('#account-name-change')) $('#account-name-change').onclick = () => openNameChangeDialog(false);
   if ($('#name-change-form')) {
     $('#name-change-form').addEventListener('submit', submitNameChange);
