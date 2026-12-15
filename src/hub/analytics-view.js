@@ -726,6 +726,7 @@ function renderF14(rows) {
 // The Users tab is an account roster, not a dated report: its totals are
 // all-time, its rows are every non-staff profile, and its one action is the
 // name-change hold that the player sees the next time they open Bored.
+let accountBans = null;
 function renderUsers() {
   const host = $('#user-totals');
   if (!host) return;
@@ -740,14 +741,15 @@ function renderUsers() {
     ['Total accounts', totals.users], ['New today', totals.new_today],
     ['New · 7 days', totals.new_7d], ['New · 30 days', totals.new_30d],
     ['Active · 7 days', totals.active_7d], ['Tracked browsers', totals.tracked_browsers],
-    ['Name changes required', totals.name_change_pending]
+    ['Name changes required', totals.name_change_pending],
+    ['Account bans', accountBans?.size ?? 0]
   ];
   host.replaceChildren(...stats.map(([label, value]) => {
     const n = el('div'); n.className = 'analytics-stat';
     n.append(el('strong', Number(value || 0).toLocaleString()), el('span', label)); return n;
   }));
   // Newest account first; the RPC already orders rows that way.
-  table('#users-table', ['Account','Email','Joined','Last seen','Sessions','Play time','Games','Name',''], users.map(user => [
+  table('#users-table', ['Account','Email','Joined','Last seen','Sessions','Play time','Games','Name','','Account ban',''], users.map(user => [
     user.handle || '—',
     user.email || '—',
     user.created_at ? dateTime(user.created_at) : '—',
@@ -758,7 +760,10 @@ function renderUsers() {
     Number(user.games) || 0,
     user.name_change_required ? 'Change required' : 'OK',
     action(user.name_change_required ? 'Release requirement' : 'Require name change',
-      () => void setNameRequirement(user, !user.name_change_required))
+      () => void setNameRequirement(user, !user.name_change_required)),
+    accountBans === null ? 'Unavailable' : accountBans.has(user.id) ? 'Banned from leaderboards' : 'OK',
+    accountBans === null ? '—' : action(accountBans.has(user.id) ? 'Lift account ban' : 'Account ban',
+      () => void setAccountBan(user, !accountBans.has(user.id)))
   ]));
   if (!users.length) $('#users-table').replaceChildren(el('p', 'No accounts yet.'));
 }
@@ -769,7 +774,27 @@ async function loadUsers() {
   } catch {
     usersSummary = null;
   }
+  try {
+    const rows = await request('/rest/v1/rpc/admin_account_bans', { method: 'POST', body: {} });
+    accountBans = Array.isArray(rows) ? new Set(rows.map(row => row.user_id)) : null;
+  } catch { accountBans = null; }
   renderUsers();
+}
+
+async function setAccountBan(user, banned) {
+  const name = user.handle || 'this account';
+  if (!(await BoredDialogs.confirm(banned
+    ? 'Account ban for ' + name + '? Existing scores will be hidden, not deleted. New leaderboard submissions will be blocked; personal progress and the account stay available.'
+    : 'Lift the account ban for ' + name + '? Existing scores will become public again.'))) return;
+  try {
+    const session = await freshSession();
+    if (!session?.access_token) throw new Error('Sign in again to update that account.');
+    await request('/rest/v1/rpc/admin_set_account_ban', {
+      method: 'POST', token: session.access_token, body: { p_user: user.id, p_banned: banned }
+    });
+    $('#status').textContent = (banned ? 'Account banned from leaderboards: ' : 'Account ban lifted: ') + name;
+    await loadUsers();
+  } catch (error) { $('#status').textContent = error.message || 'Could not update account ban.'; }
 }
 
 async function setNameRequirement(user, required) {
