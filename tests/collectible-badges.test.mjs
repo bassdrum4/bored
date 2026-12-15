@@ -123,3 +123,13 @@ test('Public Menace counts three outright firsts and a new score re-checks at on
   assert.match(score, /update public\.player_badge_collections set checked_at = null where user_id = uid/);
   assert.ok(scoreFile >= '20261214120000', 'the score path was fixed after the badge catalog');
 });
+
+
+test('Evan’s personal glitch effect is painted and cleared in game frames',()=>{
+ const html=frameBadgeHead({evanthetester:1},'https://example.com/',{evanthetester:'evan-glitch'});
+ const window={addEventListener(){}},document={addEventListener(){},querySelectorAll(){return []}},parent={};
+ new Function('window','document','parent',html.slice(8,-9))(window,document,parent);
+ const classes=new Set(),el={dataset:{},classList:{add(...v){v.forEach(x=>classes.add(x))},remove(...v){v.forEach(x=>classes.delete(x))}},querySelectorAll(){return []},removeAttribute(){}};
+ window.__boredBadge(el,'EvantheTester');assert.ok(classes.has('inv-name-evan-glitch'));assert.equal(el.title,'Glitch');
+ window.__boredBadge(el,'Other');assert.ok(!classes.has('inv-name-evan-glitch'));
+});
