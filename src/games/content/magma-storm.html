@@ -85,6 +85,19 @@
   .choice { padding: 9px 18px; border: 1px solid var(--cream); border-radius: 2px; background: #000b; font: 17px/1.2 var(--type); letter-spacing: .06em; cursor: pointer }
   .choice.primary { background: var(--cream); color: #140c0a }
   .choice.quiet { border-color: #ffffff44; color: var(--dim) }
+  /* UI batch E: clear button states (pressed shows on pointer-down, a 1px focus ring, disabled reads as off), and a
+     tidier result sheet: one line of buttons, the run's numbers as a small mono line under a rule, a loss in ember. */
+  .choice, .plain, .side-tag { transition: background-color 80ms, border-color 80ms, color 80ms, opacity 80ms }
+  .choice:hover:not(:disabled) { border-color: var(--ember) }
+  .choice.primary:hover:not(:disabled) { background: #fff1dc }
+  .choice:active:not(:disabled), .plain:active:not(:disabled), .side-tag:active:not(:disabled) { transform: translateY(1px); filter: brightness(.85) }
+  .choice:disabled, .plain:disabled { opacity: .45; cursor: default }
+  .choice:focus-visible, .plain:focus-visible, .side-tag:focus-visible { outline: 1px solid var(--cream); outline-offset: 2px }
+  #result { width: 500px; text-align: center }
+  #result.lost h2 { color: var(--led) }
+  #result #result-stats { margin-top: 12px; padding-top: 10px; border-top: 1px solid #3a2a1c; font: 12px/1.5 var(--mono); letter-spacing: .04em; color: #9c7444 }
+  #result .choice { white-space: nowrap; font-size: 15px; padding: 8px 14px }
+  @media (prefers-reduced-motion: reduce) { .choice:active, .plain:active, .side-tag:active { transform: none } }
   .scene2d { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer }
   .scene2d[hidden] { display: none }
   .scene2d canvas { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated }
@@ -2221,6 +2234,7 @@ async function endGame(forfeit = false) {
   const you = g.s[YOU];
   $("#result-title").textContent = won ? "You beat " + MODES[game.mode].name + "." : MODES[game.mode].name + " wins.";
   $("#result-text").textContent = text;
+  $("#result").classList.toggle("lost", !won);
   $("#result-stats").textContent = "Cards flipped " + you.flips + " · redraws " + you.redraws + " · items used " + you.used + " · about " + minutes + " min";
   $("#again").textContent = game.test ? "Play another test game" : "Play again, bet " + game.bet.toLocaleString("en-US");
   $("#result").hidden = false;
