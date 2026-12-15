@@ -130,6 +130,9 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  // Cast Net ranks the points of a finished timed run: leaving mid-run is not
+  // a result, so the round has to end before the score counts.
+  highScore("cast-net", "Cast Net", "points", { metric: "points", min: 1, max: 1000000, when: snapshot => snapshot.finished === true }),
   highScore("wordlinker", "WordLinker", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("boxhead-bash", "Boxhead Bash", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("zoo-keeper", "Zoo Keeper", "points", { metric: "score", min: 1, max: 50000000, when: snapshot => snapshot.finished === true }),

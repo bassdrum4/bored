@@ -1,12 +1,14 @@
 'use strict';
-// Cast Net is an admin-preview game: one self-contained document. These tests
-// load the real document in Chrome, use its small __test bridge and check the
-// shop, the net cooldown, the catch wall and the area unlocks. Read top to
-// bottom: every `it` names one rule and the comment says what it protects.
+// Cast Net is a public game: one self-contained document. These tests load the
+// real document in Chrome, use its small __test bridge and check the shop, the
+// net cooldown, spawning, the catch wall and the area unlocks, plus the hub
+// card and shared board it registers with. Read top to bottom: every `it`
+// names one rule and the comment says what it protects.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const puppeteer = require('puppeteer-core');
 const { serve } = require('./serve.cjs');
 
@@ -59,18 +61,28 @@ describe('Cast Net', () => {
     try { await browser?.close(); } finally { await site?.close(); }
   });
 
-  // Protects the release gate: Cast Net stays a hidden admin preview and never
-  // appears in the public library, its discovery data or its score rules.
-  it('stays an admin preview and is not in the public catalog', async () => {
-    const { ORDER, ADMIN_PREVIEWS } = await import('../src/games/catalog.js');
-    const { DISCOVERY } = await import('../src/games/discovery.js');
+  // Protects the public launch: Cast Net is a catalog game with a card, a
+  // preview, discovery data and one shared board, and it is no longer hidden.
+  it('is a public catalog game with a shared board', async () => {
+    const { ORDER, META, LAUNCHED, ADMIN_PREVIEWS } = await import('../src/games/catalog.js');
+    const { DISCOVERY, PREVIEWS } = await import('../src/games/discovery.js');
+    const { HIGH_SCORE_GAMES } = await import('../src/hub/scores.js');
     const rules = JSON.parse(fs.readFileSync(path.join(root, 'src/games/score-rules.json'), 'utf8'));
     const html = fs.readFileSync(path.join(root, 'src/games/content/cast-net.html'), 'utf8');
 
-    assert.equal(ADMIN_PREVIEWS['cast-net'], 'Cast Net');
-    assert.ok(!ORDER.some(([slug]) => slug === 'cast-net'), 'no public card is added');
-    assert.equal(DISCOVERY['cast-net'], undefined, 'no public discovery entry is added');
-    assert.equal(rules['cast-net'], undefined, 'no shared score rule is added');
+    assert.ok(ORDER.some(([slug, name]) => slug === 'cast-net' && name === 'Cast Net'), 'the library lists Cast Net');
+    assert.equal(ADMIN_PREVIEWS['cast-net'], undefined, 'it is no longer an admin preview');
+    assert.ok(Array.isArray(META['cast-net']) && META['cast-net'].length === 2, 'it has a category and blurb');
+    assert.ok(Number.isFinite(Date.parse(LAUNCHED['cast-net'])), 'it has a launch time');
+    assert.ok(DISCOVERY['cast-net'], 'it has discovery metadata');
+    assert.match(PREVIEWS['cast-net'] || '', /cast-net\.(svg|webp)$/, 'it has a preview image');
+    assert.ok(fs.existsSync(fileURLToPath(PREVIEWS['cast-net'])), 'the preview image exists');
+    assert.deepEqual(rules['cast-net'], { label: 'Points in a finished run', better: 'high', max_value: 1000000 });
+    const board = HIGH_SCORE_GAMES.find(game => game.id === 'cast-net');
+    assert.ok(board, 'the shared board captures Cast Net');
+    assert.equal(board.metric, 'points');
+    assert.equal(board.when({ slug: 'cast-net', points: 100, finished: false }), false, 'an unfinished run does not post');
+    assert.equal(board.when({ slug: 'cast-net', points: 100, finished: true }), true, 'a finished run posts');
     assert.doesNotMatch(html, /<(?:script|link|img)[^>]+(?:src|href)=["']https?:/i, 'the game uses no remote assets');
   });
 
@@ -144,6 +156,36 @@ describe('Cast Net', () => {
     assert.ok(Math.abs(facts.half - 1) < 0.02, 'one second later half the wait is left');
     assert.equal(facts.ready, 0, 'the wait reaches zero');
     assert.ok(facts.distance <= facts.reach + 1, 'a far click is clamped to the net reach');
+  });
+
+  // Protects the reticle: aiming at a far corner clamps to the net's real
+  // reach, so the ring is drawn where the net lands instead of out of reach.
+  it('keeps the cast reticle inside the net reach', async t => {
+    const page = await openGame(t);
+    const facts = await page.evaluate(() => {
+      const t = window.__test;
+      t.startRun();
+      const canvas = document.querySelector('#sea');
+      const rect = canvas.getBoundingClientRect();
+      const far = { clientX: rect.left + 2, clientY: rect.top + 2, bubbles: true };
+      const dock = { x: t.view.w * 0.5, y: t.view.waterH };
+      const raw = Math.hypot(2 - dock.x, 2 - dock.y);
+      canvas.dispatchEvent(new PointerEvent('pointermove', far));
+      const aim = t.aim();
+      const distance = Math.hypot(aim.x - dock.x, aim.y - dock.y);
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...far, button: 0 }));
+      const net = t.net();
+      return {
+        raw, distance, reach: t.maxReach(), aim,
+        net: net ? { x: net.tx, y: net.ty } : null
+      };
+    });
+
+    assert.ok(facts.raw > facts.reach, 'the corner is outside the base reach');
+    assert.ok(facts.distance <= facts.reach + 0.001, 'the reticle stops at the net reach');
+    assert.ok(facts.net, 'a click throws the net');
+    assert.ok(Math.abs(facts.net.x - facts.aim.x) < 0.001 && Math.abs(facts.net.y - facts.aim.y) < 0.001,
+      'the net lands on the drawn reticle');
   });
 
   // Protects the shop: a purchase spends coins, raises the level, changes the
@@ -244,6 +286,62 @@ describe('Cast Net', () => {
     await page.click('#wall-back');
     assert.equal(await page.$eval('#end-screen', element => element.hidden), false,
       'Back returns to the end screen, not the title');
+  });
+
+  // Protects the shoal: a pond left alone must keep changing species instead of
+  // locking at the cap, and rare fish already at their pair limit are skipped
+  // rather than wasting a spawn wave.
+  it('keeps fish spawning after the pond fills and skips capped rare fish', async t => {
+    const page = await openGame(t);
+    const facts = await page.evaluate(() => {
+      const t = window.__test;
+      t.startRun();
+      t.update(16); // the jetty's later fish and jellyfish are now eligible
+      t.clearShoal();
+      t.placeFish('koi');
+      t.placeFish('koi');
+      const picksWithPair = Array.from({ length: 200 }, () => t.weightedKind());
+      t.clearShoal();
+      for (let i = 0; i < t.CAP; i++) t.placeFish('minnow');
+      const filled = t.shoal().length;
+      let max = filled;
+      const seen = new Set();
+      for (let i = 0; i < 160; i++) {
+        t.spawnWave();
+        const s = t.shoal();
+        max = Math.max(max, s.length);
+        for (const fish of s) seen.add(fish.kind);
+      }
+      return { picksWithPair, filled, max, cap: t.CAP, seen: [...seen] };
+    });
+
+    assert.ok(!facts.picksWithPair.includes('koi'), 'a rare fish at its pair limit is not picked');
+    assert.equal(facts.filled, facts.cap, 'the test fills the pond to the cap');
+    assert.ok(facts.max <= facts.cap, 'the pond never grows past the cap');
+    assert.ok(facts.seen.length > 1, 'new species arrive after the pond is full');
+  });
+
+  // Protects the catch wall's saved data: counts for fish that are not in the
+  // game, or for jellyfish, which are never caught, are dropped on load.
+  it('drops unknown and jellyfish counts from the saved catch wall', async t => {
+    const page = await openGame(t);
+    await page.evaluate(() => {
+      localStorage.setItem('bored.cast-net.catches', JSON.stringify({ minnow: 2, dragon: 5, jelly: 4, bream: 0 }));
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.__test === 'object');
+    const wall = await page.evaluate(() => {
+      __test.openWall('start');
+      return {
+        catches: { ...__test.catches },
+        count: document.querySelector('#wall-count').textContent,
+        caught: document.querySelectorAll('#wall-list .wall-tile.caught').length
+      };
+    });
+
+    assert.deepEqual(wall.catches, { minnow: 2 }, 'only real caught fish are kept');
+    assert.equal(wall.count, '1 of 20 caught', 'the wall counts real caught species');
+    assert.equal(wall.caught, 1, 'one wall tile is in colour');
   });
 
   // Protects the four waters and their gates: a locked area shows its target,
@@ -402,8 +500,8 @@ describe('Cast Net', () => {
     assert.equal(await page.evaluate(() => __test.state.phase), 'running', 'Space starts a run from the title screen');
   });
 
-  // Protects sandboxed play: an admin preview has no localStorage, so the hub
-  // injects saved values and takes writes for the game's own keys.
+  // Protects sandboxed play: in an opaque-origin frame localStorage throws, so
+  // the hub injects saved values and takes writes for the game's own keys.
   it('reads injected progress and posts saves from a sandboxed frame', async t => {
     const page = await openGame(t);
     const html = fs.readFileSync(path.join(root, 'src/games/content/cast-net.html'), 'utf8');
@@ -516,5 +614,65 @@ describe('Cast Net', () => {
     assert.equal(end.wallButton, true, 'the end screen offers the catch wall');
     assert.equal(end.phase, 'over');
     assert.equal(end.snapshot.finished, true, 'the run reports itself finished');
+  });
+
+  // Protects the launch wiring: the hub shows Cast Net's card, opens its real
+  // document, and sends a finished run to the shared board.
+  it('opens from the hub and sends a finished run to the shared board', async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    const owner = 'cast-net-board-fixture';
+    const posts = [];
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.evaluateOnNewDocument(o => {
+      if (window !== top) return;
+      localStorage.setItem('bored.session', JSON.stringify({
+        access_token: 'fixture', refresh_token: 'fixture',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: o, is_anonymous: false }
+      }));
+    }, owner);
+    await page.setRequestInterception(true);
+    page.on('request', req => {
+      const addr = new URL(req.url());
+      if (addr.origin === site.origin || !/^https?:/.test(addr.protocol)) return req.continue();
+      if (addr.hostname !== 'djdpttltfmwkofdrvkem.supabase.co') return req.abort();
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS, PATCH' };
+      const reply = data => req.respond({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(data) });
+      if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
+      if (addr.pathname === '/rest/v1/profiles') return reply([{ id: owner, handle: 'CastFixture' }]);
+      if (addr.pathname === '/rest/v1/score_rules') return reply([{ game: 'cast-net', label: 'Points in a finished run', better: 'high', min_value: 1, max_value: 1000000 }]);
+      if (addr.pathname === '/rest/v1/rpc/submit_score') {
+        const submitted = JSON.parse(req.postData());
+        posts.push(submitted);
+        return reply({ status: 'accepted', best: submitted.p_value });
+      }
+      if (addr.pathname.startsWith('/auth/v1/')) return reply({ id: owner, is_anonymous: false });
+      return reply([]);
+    });
+    try {
+      await page.setViewport({ width: 1100, height: 800 });
+      await page.goto(site.url, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden && scoreRules.has('cast-net'));
+      assert.equal(await page.$eval('.card[data-slug="cast-net"]', element => !!element), true, 'the library shows the card');
+      await page.evaluate(() => openGame('cast-net'));
+      await page.waitForFunction(() => typeof document.querySelector('#frame')?.contentWindow?.__test === 'object');
+      const frame = await (await page.$('#frame')).contentFrame();
+      assert.equal(await page.$eval('#frame', element => element.getAttribute('sandbox')), null, 'a public game is not sandboxed');
+      assert.equal(await frame.evaluate(() => document.title), 'Cast Net');
+      await frame.evaluate(() => {
+        __test.startRun();
+        __test.state.score = 640;
+        __test.finishRun();
+      });
+      await page.waitForFunction(o => JSON.parse(localStorage.getItem('bored.submitted.' + o) || '{}')['cast-net'] === 640, {}, owner);
+      assert.equal(await page.evaluate(() => localStorage.getItem('bored.high.cast-net')), '640', 'the hub keeps the finished run as the best');
+      assert.deepEqual(posts, [{ p_game: 'cast-net', p_value: 640, p_receipt: true }], 'the finished run is posted once');
+      assert.equal(await frame.evaluate(() => __boredSnapshot().points), 640, 'the snapshot reports the run score');
+    } finally {
+      await context.close();
+      assert.deepEqual(errors, [], 'the hub and Cast Net raised no page errors');
+    }
   });
 });
