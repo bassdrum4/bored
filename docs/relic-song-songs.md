@@ -1037,6 +1037,20 @@ the dominant.
   has Dragon Dance spins that get faster, two flips, Outrage snaps that shake, and a second line.
 - **Unova has no hidden tracks yet.** The map's box says "Nothing hidden here yet."
 
+**Kalos** (opens after Champion Iris). Gyms 21-24. Its verse is in F, a fifth under Unova's, and ends on the
+dominant.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Grant (Rock) | 2 / 4, 1.5 / 3.5 | Tyrunt Head Smash 3 / 5 / 8 | stomps down on the beat with a shake and climbs back; on IN it lunges side to side, notes from both sides |
+| Korrina (Fighting) | 3.5 / 6, 3 / 6 | Lucario Aura Sphere 4.5 / 7.5 / 10 | jabs out and back; halfway it Mega Evolves (a flash and a turn); the jabs come in twos on IN |
+| Valerie (Fairy) | 3 / 7.5, 1.5 / 7.5 | Sylveon Moonblast 4 / 9 / 10.5 | twirls in half turns and bounces on the offbeat; ties a second line in a bow on IN; Moonblast flashes |
+| Olympia (Psychic) | 3 / 5.5, 2.5 / 5 | Meowstic Mirror 4 / 7 / 10.5 | a second line hangs upside down over the first (HD and up) and the notes take turns; Psyshock teleports both |
+
+- **Champion Diantha**, "Gardevoir's Encore", is 5.5 / 10.5 / 13.5 / 14. Her sections are each a Kalos gym's band.
+  Her line Mega Evolves on the first hook, glides, teleports, has two flips, and a second line on AT.
+- **Kalos has no hidden tracks yet.**
+
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
 Blue and the finale included).
