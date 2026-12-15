@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1612,
+  "count": 1613,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f2a9e941","date":"2026-12-14","author":"Daniel Lowe","subject":"Bring Marcus’s Pinboard Agency v1.5 to Bored","pr":593},
   {"sha":"ca7cf60e","date":"2026-12-14","author":"PenguinV360","subject":"Story Shelf: AO3-style works, chapters, tags and reader","pr":592},
   {"sha":"8a136dc2","date":"2026-12-14","author":"bassdrum4","subject":"Keep the other seat's Scrabble rack off this device, and fix six more reports"},
   {"sha":"b3f7a834","date":"2026-12-14","author":"Daniel Lowe","subject":"Keep the Together Scrabble rack on the viewer’s seat","pr":591},
