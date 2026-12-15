@@ -1065,6 +1065,20 @@ dominant.
   His line howls (a slow turn), sprints in bursts, has two flips, slams that shake, and a second line.
 - **Alola has no hidden tracks yet.**
 
+**Galar** (opens after Champion Kukui). Gyms 29-32, each a stadium with a crowd. Its verse is in Eb, a fifth under
+Alola's, and ends on the dominant.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Allister (Ghost) | 2 / 4, 2 / 4 | Gengar Hex 2.5 / 5 / 8 | fades into the dark and jumps somewhere else between phrases; every bar on IN, notes from both sides |
+| Opal (Fairy) | 3 / 7.5, 3 / 8 | Alcremie Swirl 4 / 9 / 11 | spins slowly round and bobs on the offbeat; the swirl turns the other way and a second line sits on top on IN |
+| Melony (Ice) | 3 / 7, 3 / 5 | Lapras Sheer Cold 4 / 7.5 / 9.5 | glides wide and slow, then freezes for a bar and cracks free; twice as many freezes on IN, notes from both sides |
+| Raihan (Dragon) | 4 / 7, 4 / 4.5 | Duraludon Sandstorm 4.5 / 7.5 / 11 | stands tall and narrow, shaken by the storm, notes from the sides; Dynamax makes it huge for the last hook |
+
+- **Champion Leon**, "Charizard's Wildfire", is 6 / 10.5 / 13 / 13.5. His sections are each a Galar gym's band.
+  His line Dynamaxes, dives in swoops, has two flips, G-Max Wildfire's flickers, and a second line on AT.
+- **Galar has no hidden tracks yet.**
+
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
 Blue and the finale included).
