@@ -92,6 +92,17 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .badge{display:inline-block;border:1px solid var(--rule);border-radius:2px;padding:0 5px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);vertical-align:2px}
 .badge.draft{border-color:var(--warn);color:var(--warn)}
 .badge.fresh{border-color:var(--accent);color:var(--accent)}
+button.danger{border-color:var(--warn);color:var(--warn)}
+button.solid.danger{background:var(--warn);border-color:var(--warn);color:var(--panel)}
+.hidden-banner{border-color:var(--warn);color:var(--warn)}
+.comment.hidden-c{border-style:dashed;opacity:.8}
+.chapter-mod{display:flex;gap:12px;justify-content:flex-end;font-size:11px;margin:-4px 0 8px}
+dialog.ask{width:min(520px,92vw)}
+.mod-nav{margin:0 0 14px}
+.mod-list{list-style:none;margin:10px 0 0;padding:0}
+.mod-list li{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:9px 12px;margin:0 0 8px}
+.mod-list li p{margin:4px 0}
+.mod-list .snapshot{margin:6px 0;padding:0 0 0 10px;border-left:2px solid var(--rule);font:13px/1.5 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
 .mark{font-size:12px;margin:8px 0 0;padding:6px 8px;background:var(--soft);border-radius:2px}
 .pager{display:flex;gap:4px;justify-content:center;margin:16px 0}
 .pager button{min-width:34px}
@@ -318,7 +329,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var TABS = [['all', 'All'], ['mine', 'My Works'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
     var KEYS = { settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
 
-    var state = { me: { signedIn: false, handle: '', legacy: false }, view: 'shelf' };
+    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false }, view: 'shelf' };
     var shelf = freshShelf();
     var toastTimer = 0;
 
@@ -640,8 +651,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     function paintTabs() {
       var tabs = $('#tabs');
       tabs.replaceChildren();
-      TABS.forEach(function (tab) {
+      TABS.concat(state.me.mod ? [['mod', 'Mod']] : []).forEach(function (tab) {
         var b = btn(tab[1], null, function () {
+          if (tab[0] === 'mod') { if (state.view === 'edit' && !leaveEditor()) return; showMod(); return; }
           var keep = shelf.sort;
           shelf = freshShelf();
           shelf.tab = tab[0];
@@ -649,7 +661,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           find.value = '';
           showShelf();
         });
-        b.setAttribute('aria-current', String(state.view === 'shelf' && shelf.tab === tab[0]));
+        b.setAttribute('aria-current', String(tab[0] === 'mod' ? state.view === 'mod' : state.view === 'shelf' && shelf.tab === tab[0]));
         tabs.append(b);
       });
     }
@@ -808,6 +820,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var title = btn(w.title, 'title', function () { openWork(w.id); });
       heading.append(title, el('span', 'by', ' by ' + (w.handle || 'Bored player')));
       if (!w.published) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Draft'));
+      if (w.hidden) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Hidden by a mod'));
       if (w.progress && w.updated > (w.progress.at || 0) + 1000 && shelf.tab === 'subscriptions') heading.append(document.createTextNode(' '), el('span', 'badge fresh', 'Updated since you read'));
       mid.append(heading);
       var fandoms = (w.tags || []).filter(function (t) { return t.type === 'fandom'; });
@@ -1063,7 +1076,15 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         subscribe.setAttribute('aria-pressed', String(!!w.subscribed));
         bar.append(bookmarkButton, subscribe);
       }
+      if (w.moderator && !w.mine) {
+        bar.append(btn(w.hidden ? 'Unhide work' : 'Hide work', 'danger', function () {
+          modHide('work', w.id, !w.hidden, 'this work').then(function (done) { if (done) openWork(w.id); });
+        }, 'Moderator: hide this work from everyone but its author and the mods'), btn('Delete work', 'danger', function () {
+          modDelete('work', w.id, '"' + w.title + '"').then(function (done) { if (done) showShelf(); });
+        }, 'Moderator: delete this work'));
+      }
       wrap.append(bar);
+      if (w.hidden) wrap.append(hiddenBanner('work', w.hidden_reason, w.mine));
       reader.controls = { pick: pick, prev: prev, next: next, where: where };
 
       // Work details, AO3 style.
@@ -1173,6 +1194,16 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         head.append(el('small', null, 'Chapter ' + c.position + (c.published ? '' : ' · draft')));
         head.append(document.createTextNode(c.title || 'Chapter ' + c.position));
         section.append(head);
+      }
+      if (c.hidden) section.append(hiddenBanner('chapter', '', reader.work.mine));
+      if (reader.work.moderator && !reader.work.mine) {
+        var tools = el('div', 'chapter-mod');
+        tools.append(btn(c.hidden ? 'Unhide chapter' : 'Hide chapter', 'link', function () {
+          modHide('chapter', c.id, !c.hidden, 'this chapter').then(function (done) { if (done) openWork(reader.work.id, { chapter: c.id }); });
+        }), btn('Delete chapter', 'link', function () {
+          modDelete('chapter', c.id, 'chapter ' + c.position).then(function (done) { if (done) openWork(reader.work.id); });
+        }));
+        section.append(tools);
       }
       var text = el('div');
       section.append(text);
@@ -1454,10 +1485,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         }).catch(function (error) { list.replaceChildren(el('p', 'error', String(error.message || 'Sorry, comments did not load.'))); });
       }
       function comment(row, isReply, parent) {
-        var node = el('div', 'comment' + (isReply ? ' reply' : ''));
+        var node = el('div', 'comment' + (isReply ? ' reply' : '') + (row.hidden ? ' hidden-c' : ''));
         var header = el('header');
         header.append(el('b', null, row.handle));
         if (row.creator) header.append(el('span', 'badge fresh', 'Author'));
+        if (row.hidden) header.append(el('span', 'badge draft', 'Hidden by a mod'));
         header.append(el('span', null, when(row.at) + (row.edited ? ' · edited' : '')));
         if (!chapterId && row.position) header.append(el('span', null, 'on Chapter ' + row.position));
         node.append(header, el('p', null, row.body));
@@ -1465,10 +1497,20 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (state.me.signedIn && !isReply && !state.me.legacy) acts.append(btn('Reply', 'link', function () { inlineForm(node, { parent: row.id, chapter: row.chapter }); }));
         if (row.mine && !state.me.legacy) acts.append(btn('Edit', 'link', function () { inlineForm(node, { id: row.id, body: row.body }); }));
         if (row.can_delete) acts.append(btn('Delete', 'link', function () {
-          if (!confirm('Delete this comment' + (isReply ? '' : ' and its replies') + '?')) return;
-          api('commentDelete', { id: row.id }).then(function () { toast('Comment deleted.'); reload(); }).catch(fail);
+          ask({ title: 'Delete this comment' + (isReply ? '' : ' and its replies') + '?', ok: 'Delete', danger: true }).then(function (out) {
+            if (!out) return;
+            api('commentDelete', { id: row.id }).then(function () { toast('Comment deleted.'); reload(); }).catch(fail);
+          });
         }));
-        if (state.me.signedIn && !row.mine) acts.append(btn('Report', 'link', function () { reportTarget({ comment: row.id }, 'the comment by ' + row.handle); }));
+        if (state.me.signedIn && !row.mine && !row.can_mod) acts.append(btn('Report', 'link', function () { reportTarget({ comment: row.id }, 'the comment by ' + row.handle); }));
+        if (row.can_mod && !row.mine) {
+          acts.append(btn(row.hidden ? 'Unhide' : 'Hide', 'link', function () {
+            modHide('comment', row.id, !row.hidden, 'this comment').then(function (done) { if (done) reload(); });
+          }));
+          if (!row.can_delete) acts.append(btn('Delete', 'link', function () {
+            modDelete('comment', row.id, 'the comment by ' + row.handle).then(function (done) { if (done) reload(); });
+          }));
+        }
         if (acts.children.length) node.append(acts);
         return node;
       }
@@ -1517,6 +1559,124 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         box.append(form);
       }
       return box;
+    }
+
+    /* ── moderation ────────────────────────────────────────────────────── */
+    function dateTime(ms) { return ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+    function capital(text) { text = String(text || ''); return text.charAt(0).toUpperCase() + text.slice(1); }
+    function hiddenBanner(what, reason, mine) {
+      return el('p', 'banner hidden-banner', 'Hidden by a moderator. Only ' + (mine ? 'you' : 'its author') + ' and the mods can see this ' + what + '.' + (reason ? ' Reason: ' + reason : ''));
+    }
+
+    // An in-page dialog (instead of window.confirm). Resolves with { reason }
+    // when confirmed, or null when cancelled.
+    function ask(opts) {
+      return new Promise(function (resolve) {
+        var dialog = el('dialog', 'ask');
+        dialog.setAttribute('aria-label', opts.title);
+        var form = el('form', 'stack');
+        form.method = 'dialog';
+        form.append(el('h2', null, opts.title));
+        if (opts.text) form.append(el('p', 'hint', opts.text));
+        var reason = null;
+        if (opts.reason) {
+          reason = el('textarea');
+          reason.rows = 3;
+          reason.maxLength = 300;
+          reason.placeholder = opts.reason;
+          reason.setAttribute('aria-label', 'Reason');
+          form.append(el('label', null, 'Reason (optional)'), reason);
+        }
+        var row = el('div', 'row end');
+        var cancel = el('button', 'quiet', 'Cancel');
+        cancel.value = 'cancel';
+        var ok = el('button', opts.danger ? 'solid danger' : 'solid', opts.ok || 'OK');
+        ok.value = 'ok';
+        row.append(cancel, ok);
+        form.append(row);
+        dialog.append(form);
+        dialog.addEventListener('close', function () {
+          var out = dialog.returnValue === 'ok' ? { reason: reason ? reason.value.trim() : '' } : null;
+          dialog.remove();
+          resolve(out);
+        }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+        (reason || ok).focus();
+      });
+    }
+    function modHide(kind, id, hide, what) {
+      var go = hide ? ask({ title: 'Hide ' + what + '?', text: 'Only its author and the mods will see it, with a banner.', reason: 'Why? The author sees this.', ok: 'Hide' })
+        : ask({ title: 'Unhide ' + what + '?', text: 'Everyone will be able to see it again.', ok: 'Unhide' });
+      return go.then(function (out) {
+        if (!out) return false;
+        return api('modHide', { kind: kind, id: id, hide: hide, reason: out.reason }).then(function () { toast(hide ? 'Hidden.' : 'Unhidden.'); return true; });
+      }).catch(function (error) { fail(error); return false; });
+    }
+    function modDelete(kind, id, what) {
+      return ask({ title: 'Delete ' + what + '?', text: kind === 'work' ? 'Its chapters, comments, kudos and bookmarks go too. This cannot be undone.'
+          : kind === 'chapter' ? 'Its comments go too. This cannot be undone.' : 'Its replies go too. This cannot be undone.',
+        ok: 'Delete', danger: true }).then(function (out) {
+        if (!out) return false;
+        return api('modDelete', { kind: kind, id: id, reason: out.reason }).then(function () { toast('Deleted.'); return true; });
+      }).catch(function (error) { fail(error); return false; });
+    }
+
+    // The Mod tab: the reports queue.
+    var modView = { status: 'open' };
+    async function showMod() {
+      if (!state.me.mod) { showShelf(); return; }
+      leaveReader();
+      state.view = 'mod';
+      paintTabs();
+      var wrap = clear('narrow');
+      wrap.append(el('h2', null, 'Reports'));
+      var seg = el('div', 'seg mod-nav');
+      [['open', 'Open'], ['resolved', 'Resolved']].forEach(function (s) {
+        var b = btn(s[1], null, function () { modView.status = s[0]; showMod(); });
+        b.setAttribute('aria-pressed', String(modView.status === s[0]));
+        seg.append(b);
+      });
+      wrap.append(seg);
+      var body = el('div');
+      body.append(el('div', 'skeleton'));
+      wrap.append(body);
+      var rows;
+      try { rows = await api('modReports', { status: modView.status }); } catch (error) {
+        body.replaceChildren(el('p', 'note error', String(error.message || 'The reports did not load.')), btn('Try again', null, showMod));
+        return;
+      }
+      body.replaceChildren();
+      if (!rows.length) { body.append(el('div', 'empty', modView.status === 'open' ? 'No open reports. Nice and quiet.' : 'No resolved reports yet.')); return; }
+      var list = el('ol', 'mod-list');
+      rows.forEach(function (r) {
+        var li = el('li');
+        var top = el('div', 'row');
+        top.append(el('span', 'badge', r.kind), el('b', null, r.kind === 'comment' ? 'Comment on "' + r.title + '"' + (r.position ? ', chapter ' + r.position : '') : '"' + r.title + '"'));
+        if (r.hidden && !r.gone) top.append(el('span', 'badge draft', 'Hidden'));
+        if (r.gone) top.append(el('span', 'badge draft', 'Gone'));
+        li.append(top, el('p', 'hint', r.reason + ' · reported by ' + r.reporter + ' · ' + dateTime(r.at) + (r.author ? ' · written by ' + r.author : '')));
+        if (r.snapshot) li.append(el('blockquote', 'snapshot', r.snapshot.slice(0, 400) + (r.snapshot.length > 400 ? '…' : '')));
+        var acts = el('div', 'row');
+        if (!r.gone && r.work) acts.append(btn('Open', 'link', function () { openWork(r.work, r.chapter ? { chapter: r.chapter } : null); }));
+        if (r.resolved) acts.append(el('span', 'hint', capital(r.resolved.how) + ' by ' + r.resolved.by + ' · ' + dateTime(r.resolved.at)));
+        else {
+          var act = function (action, label, opts) {
+            return btn(label, opts.danger ? 'danger' : null, async function () {
+              var out = await ask({ title: label + '?', text: opts.text, reason: action === 'hide' ? 'Why? The author sees this. Leave it blank to use the report reason.' : '',
+                ok: label, danger: opts.danger });
+              if (!out) return;
+              api('modResolve', { report: r.id, action: action, note: out.reason }).then(function () { toast('Done.'); showMod(); }).catch(fail);
+            });
+          };
+          acts.append(act('dismiss', 'Dismiss', { text: 'The report closes and the ' + r.kind + ' stays as it is.' }));
+          if (!r.gone) acts.append(act('hide', 'Hide item', { text: 'Only its author and the mods will see it.' }),
+            act('delete', 'Delete item', { danger: true, text: 'This cannot be undone.' }));
+        }
+        li.append(acts);
+        list.append(li);
+      });
+      body.append(list);
     }
 
     /* ── dialogs ───────────────────────────────────────────────────────── */
@@ -2439,6 +2599,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (DIRECT) wrap.append(el('p', 'note', 'Opening this file on its own? Add ?demo to the address for test mode.'));
         wrap.append(btn('Try again', null, boot));
         return;
+      }
+      if (state.me.signedIn) {
+        // Mod status. Missing mod tables just mean no mod tools.
+        var mod = await api('modStatus').catch(function (error) { console.log('[story-shelf] mod status did not load', error); return null; });
+        if (mod) { state.me.mod = !!mod.mod; state.me.admin = !!mod.admin; }
       }
       who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
       showShelf();
