@@ -8,7 +8,9 @@ import { subscribeChanges } from './realtime.js';
 export const TOGETHER_LIVE = Object.freeze({
   ashcrown: { min: 1, max: 3 },
   // Shotgun Roulette: 2 to 4 players at one table, free for all, no CPUs (rooms are opened with unjoined: 'drop').
-  'shotgun-roulette': { min: 2, max: 4 }
+  'shotgun-roulette': { min: 2, max: 4 },
+  // Magma Storm: 1v1, no CPUs (rooms are opened with unjoined: 'drop').
+  'magma-storm': { min: 2, max: 2 }
 });
 
 // What a new room starts with. The host changes it in the game's own setup screen before starting.

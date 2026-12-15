@@ -392,3 +392,81 @@ test('the SQL shares one cap across both tables and refuses impossible scores', 
   await assert.rejects(magmaSubmit('normal', 1, 2), /daily win cap/);
   await db.close();
 });
+
+/* ── Multiplayer: the room's action log, replayed on both screens ── */
+const mpStart = page.indexOf('const MagmaMP = (function () {');
+const mpEnd = page.indexOf('\n})();', mpStart);
+const mpScreen = () => new Function(page.slice(start, end + 6) + '\n' + page.slice(mpStart, mpEnd + 6) + '\nreturn { R: MagmaRules, MP: MagmaMP };')();
+// The guest's board is the host's turned around, its sides swapped: the same game seen from the other chair.
+const turned = i => (6 - Math.floor(i / 7)) * 7 + (i % 7);
+function sameGame(h, gst) {
+  const flip = h.cells.map((c, i) => h.cells[turned(i)]);
+  assert.deepEqual(gst.cells.map(c => [c.t, c.burned, c.cut, c.wisp, c.seen[0], c.seen[1]]), flip.map(c => [c.t, c.burned, c.cut, c.wisp, c.seen[1], c.seen[0]]));
+  assert.deepEqual([gst.s[0].items, gst.s[1].items], [h.s[1].items, h.s[0].items]);
+  assert.deepEqual([gst.turn, gst.turns, gst.pending, gst.phase, gst.over, gst.over ? gst.winner : null], [1 - h.turn, h.turns, h.pending, h.phase, h.over, h.over ? 1 - h.winner : null]);
+  assert.deepEqual(gst.grave, h.grave);
+}
+function playMP(seed, random) {
+  const A = mpScreen(), B = mpScreen();
+  const screens = [A.MP.game(seed, 0), B.MP.game(seed, 1)], mods = [A, B], log = [];
+  const send = (seat, type, args) => { const a = { seq: log.length + 1, seat, type, args }; log.push(a); screens.forEach((g, me) => mods[me].MP.apply(g, me, JSON.parse(JSON.stringify(a)))); };
+  for (let step = 0; step < 4000 && !screens[0].over; step++) {
+    const seat = screens[0].turn === 0 ? 0 : 1, g = screens[seat], { R, MP } = mods[seat], roll = random();
+    if (roll < 0.03) send(seat, 'expire', { turn: g.turns });
+    else if (roll < 0.05) send(1 - seat, 'flip', { turn: g.turns, i: 24 });                       // not their turn
+    else if (roll < 0.06) send(seat, 'flip', { turn: g.turns - 1, i: 24 });                       // a stale turn
+    else if (roll < 0.062) send(Math.floor(random() * 2), 'leave', {});
+    else if (g.choice) send(seat, 'trash', { turn: g.turns, slot: Math.floor(random() * 5) - 1 });
+    else {
+      const slot = g.phase === 'items' && g.s[0].items.length && roll < 0.4 ? Math.floor(random() * g.s[0].items.length) : -1;
+      const aim = slot >= 0 ? R.targets(g, 0, g.s[0].items[slot]) : [];
+      if (aim.length) send(seat, 'use', { turn: g.turns, slot, i: MP.wire(seat, aim[Math.floor(random() * aim.length)]) });
+      else { const list = R.legal(g, 0); send(seat, 'flip', { turn: g.turns, i: MP.wire(seat, list[Math.floor(random() * list.length)]) }); }
+    }
+    sameGame(screens[0], screens[1]);
+  }
+  return { host: screens[0], guest: screens[1], log };
+}
+
+test('multiplayer: both screens fed the same log hold the same game, and every game ends', () => {
+  let ended = 0, longest = 0;
+  for (let k = 0; k < 400; k++) {
+    const { host, guest } = playMP(9000 + k, seeded(k));
+    assert.equal(host.over, true, 'game ' + k + ' ended');
+    assert.equal(guest.winner, 1 - host.winner);
+    ended++; longest = Math.max(longest, host.turns);
+  }
+  assert.equal(ended, 400);
+  assert.ok(longest < 400, 'longest game ' + longest + ' turns');
+});
+
+test('multiplayer: Normal rules, 4 lockers, one item each, the host first, no caps, no Magma Storm', () => {
+  const { MP } = mpScreen();
+  const host = MP.game(77, 0), guest = MP.game(77, 1);
+  assert.deepEqual([host.slots, host.hard, host.storm.ready, host.noCaps], [4, false, false, true]);
+  assert.deepEqual([host.s[0].items.length, host.s[1].items.length], [1, 1]);
+  assert.equal(host.turn, 0, "the host's turn on the host's screen");
+  assert.equal(guest.turn, 1, "and the opponent's on the guest's");
+  assert.equal(guest.cells[guest.shrine[0]].t, 'shrine', "the guest's own shrine sits at the bottom of the guest's board");
+  sameGame(host, guest);
+});
+
+test('multiplayer: leaving hands the other player the win; a run-out clock still flips', () => {
+  const { MP } = mpScreen();
+  const g = MP.game(5, 1);
+  assert.equal(MP.apply(g, 1, { seat: 0, type: 'expire', args: { turn: 1 } }), true);
+  assert.ok(g.cells[24].burned && g.turn === 0 && g.turns === 2, "the host's opening flip was made, now it is the guest's turn");
+  assert.equal(MP.apply(g, 1, { seat: 0, type: 'flip', args: { turn: 2, i: 17 } }), false, 'not the host\'s turn');
+  assert.equal(MP.apply(g, 1, { seat: 1, type: 'leave', args: {} }), true);
+  assert.deepEqual([g.over, MP.winnerSeat(g, 1)], [true, 0]);
+  assert.equal(MP.apply(g, 1, { seat: 0, type: 'leave', args: {} }), false, 'nothing counts once it is over');
+});
+
+test('multiplayer: past turn 120 a Water Gun has nothing to aim at', () => {
+  const { R, MP } = mpScreen();
+  const g = MP.game(3, 0);
+  g.cells[24].burned = true; g.s[0].items = ['water']; g.phase = 'items';
+  assert.ok(R.targets(g, 0, 'water').length > 0);
+  g.turns = MP.WATER_UNTIL + 1;
+  assert.deepEqual(R.targets(g, 0, 'water'), []);
+});
