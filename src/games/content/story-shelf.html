@@ -189,6 +189,10 @@ form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
 .toolrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 0}
 .preview-box{border:1px solid var(--rule);border-radius:3px;padding:14px 18px;margin:10px 0 0;max-height:520px;overflow:auto;background:var(--paper)}
 .split-preview{margin:8px 0 0;padding:8px 10px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;font-size:12px;max-height:240px;overflow:auto}
+img.shelf-img{display:block;max-width:100%;height:auto;margin:14px auto;border-radius:3px;border:1px solid var(--rule);cursor:zoom-in}
+.img-missing{display:block;max-width:100%;margin:14px auto;padding:8px 10px;border:1px solid var(--rule);border-radius:3px;background:var(--panel);font:12px/1.5 var(--mono);text-align:center;overflow-wrap:anywhere}
+.img-missing b{display:block;font-weight:600}
+.img-missing a{color:var(--accent)}
 .split-preview ol{margin:4px 0 8px;padding-left:22px}
 .split-preview li button.x{margin-left:4px;text-decoration:none;font-weight:600;color:var(--dim)}
 .split-preview li button.x:hover{color:var(--warn)}
@@ -424,6 +428,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
             tokens[idx].attrSet('rel', 'noopener noreferrer nofollow');
             return self.renderToken(tokens, idx, options);
           };
+          window.DOMPurify.addHook('afterSanitizeAttributes', imageHook);
           return true;
         }).catch(function () { return false; });
       return markdownLoad;
@@ -447,10 +452,53 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     }
     function safe(html) {
       return window.DOMPurify.sanitize(html, {
-        FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'iframe', 'video', 'audio', 'svg'],
-        FORBID_ATTR: ['style', 'srcset', 'onerror', 'onload']
+        FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'video', 'audio', 'svg', 'picture', 'source'],
+        FORBID_ATTR: ['style', 'srcset', 'sizes', 'onerror', 'onload']
       });
     }
+    // Images: https only. Google Drive share links become direct thumbnail links.
+    function imageUrl(src) {
+      var url;
+      try { url = new URL(String(src || '')); } catch (error) { return ''; }
+      if (url.protocol !== 'https:') return '';
+      if (url.hostname === 'drive.google.com') {
+        var m = url.pathname.match(/^\/file\/d\/([\w-]+)/);
+        var id = m ? m[1] : (url.pathname === '/open' || url.pathname === '/uc') ? url.searchParams.get('id') : '';
+        if (id && /^[\w-]+$/.test(id)) return 'https://drive.google.com/thumbnail?id=' + id + '&sz=w2400';
+      }
+      return url.href;
+    }
+    function imageHook(node) {
+      if (node.nodeName !== 'IMG') return;
+      var src = imageUrl(node.getAttribute('src'));
+      var alt = node.getAttribute('alt') || '';
+      Array.prototype.slice.call(node.attributes).forEach(function (a) { node.removeAttribute(a.name); });
+      if (!src) { node.replaceWith(document.createTextNode(alt)); return; }
+      node.setAttribute('src', src);
+      node.setAttribute('alt', alt);
+      if (alt) node.setAttribute('title', alt);
+      node.setAttribute('referrerpolicy', 'no-referrer');
+      node.setAttribute('loading', 'lazy');
+      node.setAttribute('class', 'shelf-img');
+    }
+    // A broken image turns into its alt text and a link; a working one opens full size.
+    document.addEventListener('error', function (event) {
+      var img = event.target;
+      if (!img || img.nodeName !== 'IMG' || !img.classList.contains('shelf-img')) return;
+      var box = el('span', 'img-missing');
+      var link = el('a', null, img.getAttribute('src'));
+      link.href = img.getAttribute('src');
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer nofollow';
+      box.append(el('b', null, img.getAttribute('alt') || 'Image did not load'), link);
+      img.replaceWith(box);
+    }, true);
+    document.addEventListener('click', function (event) {
+      var img = event.target;
+      if (!img || img.nodeName !== 'IMG' || !img.classList.contains('shelf-img') || img.closest('a')) return;
+      var open = window.open(img.getAttribute('src'), '_blank', 'noopener,noreferrer');
+      if (open) open.opener = null;
+    });
     // Cut markdown at blank lines (never inside a code fence) into pieces about
     // `budget` characters long. A block with no blank lines at all is cut at a
     // line end instead, so no single piece can be huge.
