@@ -563,7 +563,7 @@ function rawScoreValue(slug, snapshot, { leaving = false } = {}) {
   const value = spec.transform ? spec.transform(snapshot) : Number(snapshot[spec.metric]);
   if (!Number.isFinite(value)) return 0;
   const rounded = Math.round(value);
-  return rounded > 0 && rounded <= 2147483647 ? rounded : 0;
+  return rounded > 0 && rounded <= Number.MAX_SAFE_INTEGER ? rounded : 0;
 }
 
 export function scoreValue(slug, snapshot, options) {
@@ -606,7 +606,7 @@ export function recordBest(slug, snapshot, options) {
   if (!value) return false;
   let previous = bestValue(spec);
   const previousRaw = Math.round(spec.read ? spec.read() : readNumber(spec.key));
-  if (previousRaw > 0 && previousRaw <= 2147483647 && (!previous || outside(previousRaw))) {
+  if (previousRaw > 0 && previousRaw <= Number.MAX_SAFE_INTEGER && (!previous || outside(previousRaw))) {
     rememberReview(slug, previousRaw, getSession()?.user?.id);
     previous = 0;
   }
@@ -782,7 +782,7 @@ async function performScoreSync() {
       continue;
     }
     const raw = game.read ? game.read() : readNumber(game.key);
-    const candidates = [...new Set([review[game.id], raw].map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= 2147483647).map(Math.round))];
+    const candidates = [...new Set([review[game.id], raw].map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER).map(Math.round))];
     const rule = scoreRules.get(game.id);
     for (const score of candidates) {
       const receiptId = game.id + ':' + score;
