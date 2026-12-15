@@ -53,6 +53,7 @@ import { createEnjoymentUI } from './hub/enjoyment-ui.js';
 import { createGameDocument } from './hub/game-document.js';
 import { resumeScript } from './hub/resume.js';
 import { createSavesBridge, SAVE_GAMES } from './hub/saves-bridge.js';
+import { previewStorageHead, previewStorageKey, previewStorageValue } from './hub/preview-storage.js';
 import { createF14Bridge } from './hub/f14-bridge.js';
 import { createTracksBridge } from './hub/tracks-bridge.js?bored-build=20261129-community';
 import { createStoryShelfBridge } from './hub/story-shelf-bridge.js';
@@ -574,7 +575,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       if (slug === 'zoo-keeper' && !adminPreview && !sandboxed) head += '<script>window.__boredHubOwnsZooScore = true;</' + 'script>';
       if (challenge) head += '<script>window.__boredWeekly=' + JSON.stringify(challenge) + ';window.__boredSeed={date:' + JSON.stringify(challenge.start) + ',seed:' + challenge.seed + ',match:true};</' + 'script>';
       gameFrame.srcdoc = injectHead(html, adminPreview
-        ? '<script>window.__boredPreviewAuthorized=true;</' + 'script>' + head
+        ? previewStorageHead(slug) + head
         : sandboxed ? ANALYTICS_FRAME_BRIDGE + head
         : resumeScript(slug, { online: !!multiplayer || !!activeHunt || !!challenge }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
       const ownsEsc = OWNS_ESCAPE.has(slug);
@@ -602,7 +603,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       try { void paint(secretZero ? gameZeroHTML() : nativeHTML(slug)).catch(fail); } catch (error) { fail(error); }
     } else {
       const document = loadGameDocument(slug);
-      const waitForSave = !multiplayer && !sandboxed && activePlayerId()
+      // Admin previews are sandboxed too, but their own saved keys are injected
+      // into the document, so wait for the account copy like any other game.
+      const waitForSave = !multiplayer && (!sandboxed || adminPreview) && activePlayerId()
         ? Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))])
         : Promise.resolve();
       Promise.all([document, waitForSave]).then(([html]) => paint(html)).catch(fail);
@@ -1404,6 +1407,21 @@ addEventListener('message', event => {
     case 'bored:getaway-loading':
       if (activeSlug === 'getaway-shootout' && event.origin === location.origin) onGetawayLoading(event.data);
       break;
+    case 'bored:preview-storage': {
+      // Sandboxed admin previews cannot use localStorage. Keep their own
+      // `bored.<slug>.` keys in the hub's storage so progress survives a reload.
+      if (!Object.hasOwn(ADMIN_PREVIEWS, activeSlug) || !adminPreviewAccess || !hasIdentity()) break;
+      const key = previewStorageKey(activeSlug, event.data.key);
+      const value = previewStorageValue(event.data.value);
+      if (!key || value === null) break;
+      try {
+        if (localStorage.getItem(key) !== value) {
+          localStorage.setItem(key, value);
+          requestGameStoragePush();
+        }
+      } catch { /* storage blocked: the preview still plays this session */ }
+      break;
+    }
     case 'bored:admin-preview-wallet-request':
       // The untrusted sandbox has only this read-only, narrowly scoped bridge:
       // admin previews for an admin, and public sandboxed games for anyone.

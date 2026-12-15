@@ -37,7 +37,7 @@
   "bored-slots": {
     "label": "Points in a finished 12-spin run",
     "better": "high",
-    "max_value": 4128000
+    "max_value": 9007199254740991
   },
   "boxhead-bash": {
     "label": "Score",
@@ -51,6 +51,11 @@
   },
   "brick-run": {
     "label": "Score",
+    "better": "high",
+    "max_value": 1000000
+  },
+  "cast-net": {
+    "label": "Points in a finished run",
     "better": "high",
     "max_value": 1000000
   },

@@ -189,7 +189,9 @@ canvas{display:block;width:100%;height:100%}
       </dl>
       <div class="actions">
         <button id="restart" class="primary" type="button">Cast again</button>
+        <button id="end-shop" class="secondary" type="button">Upgrades</button>
         <button id="end-wall" class="secondary" type="button">Catch wall</button>
+        <button id="end-dock" class="secondary" type="button">Change water</button>
       </div>
       <p class="note" id="end-note"></p>
     </section>
@@ -206,14 +208,37 @@ const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
 const safe = fn => { try { return fn(); } catch { return null; } };
-const readRaw = key => safe(() => localStorage.getItem(key));
+/* Sandboxed admin previews run on an opaque origin, so localStorage throws.
+   The hub injects their saved values and takes new writes under the same keys. */
+const previewStore = safe(() => window.__boredPreviewStorage);
+const memoryStore = Object.create(null);
+if (previewStore && typeof previewStore === 'object') {
+  for (const key of Object.keys(previewStore)) {
+    if (typeof previewStore[key] === 'string') memoryStore[key] = previewStore[key];
+  }
+}
+const readRaw = key => {
+  const stored = safe(() => localStorage.getItem(key));
+  if (stored !== null && stored !== undefined) return stored;
+  return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+};
 const readNumber = (key, fallback) => {
   const raw = readRaw(key);
   const value = Number(raw);
   return raw !== null && raw !== '' && Number.isFinite(value) ? value : fallback;
 };
 const readFlag = key => readRaw(key) === '1';
-const writeValue = (key, value) => safe(() => { localStorage.setItem(key, String(value)); return true; });
+const writeValue = (key, value) => {
+  const text = String(value);
+  if (safe(() => { localStorage.setItem(key, text); return true; })) return true;
+  memoryStore[key] = text;
+  safe(() => {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'bored:preview-storage', key, value: text }, '*');
+    }
+  });
+  return true;
+};
 
 /* The hub keeps its own settings in localStorage; read them where allowed. */
 const hubPrefs = safe(() => JSON.parse(localStorage.getItem('bored.ui.preferences') || 'null')) || {};
@@ -313,7 +338,8 @@ let lifetime = Math.max(0, Math.floor(readNumber(SAVE_KEY.lifetime, 0)));
 const catches = readJson(SAVE_KEY.catches, {});
 for (const kind of Object.keys(catches)) {
   const count = Math.floor(Number(catches[kind]) || 0);
-  if (count > 0) catches[kind] = count; else delete catches[kind];
+  if (count > 0 && Object.hasOwn(TYPES, kind) && TYPES[kind].shape !== 'jelly') catches[kind] = count;
+  else delete catches[kind];
 }
 const savedArea = clamp(Math.floor(readNumber(SAVE_KEY.area, 0)), 0, AREAS.length - 1);
 
@@ -385,6 +411,13 @@ function reachable(tx, ty) {
   if (distance <= limit || !distance) return { x: tx, y: ty };
   return { x: sx + dx / distance * limit, y: sy + dy / distance * limit };
 }
+/* Keep the reticle on the spot the net can really land, so the ring is never
+   drawn out of reach and the throw does not stop short of it. */
+function aimAt(tx, ty) {
+  const spot = reachable(clamp(tx, 20, view.w - 20), clamp(ty, 30, view.waterH - 20));
+  aim = { x: spot.x, y: spot.y };
+  return aim;
+}
 function fishKinds() { return Object.keys(TYPES).filter(kind => TYPES[kind].shape !== 'jelly'); }
 function caughtKinds() { return fishKinds().filter(kind => (catches[kind] || 0) > 0).length; }
 function saveUpgrades() { writeValue(SAVE_KEY.upgrades, JSON.stringify(upgrades)); }
@@ -396,6 +429,7 @@ function addCoins(amount) { coins = Math.max(0, coins + amount); saveCoins(); re
 
 function renderAreas() {
   startSub.textContent = currentArea().sub;
+  startBest.textContent = String(state.best);
   areaPick.replaceChildren();
   AREAS.forEach((area, index) => {
     const button = document.createElement('button');
@@ -416,10 +450,11 @@ function renderAreas() {
 }
 
 function selectArea(index) {
-  if (!areaUnlocked(index)) return false;
+  if (state.phase === 'running' || !areaUnlocked(index)) return false;
   state.area = index;
   saveArea();
   buildScenery();
+  clearWater();
   renderAreas();
   return true;
 }
@@ -433,6 +468,10 @@ function buyUpgrade(key) {
   upgrades[key] += 1;
   saveCoins();
   saveUpgrades();
+  if (state.phase === 'ready') {
+    state.timeLeft = runLengthMs();
+    state.baitCount = baitMax();
+  }
   renderShop();
   syncHud();
   return true;
@@ -470,9 +509,12 @@ function renderShop() {
   }
 }
 
-function openShop() {
+let shopReturn = 'start';
+function openShop(from) {
+  shopReturn = from === 'end' ? 'end' : 'start';
   startEl.hidden = true;
   endEl.hidden = true;
+  wallEl.hidden = true;
   upgradeEl.hidden = false;
   renderShop();
   $('shop-back').focus({ preventScroll: true });
@@ -480,9 +522,13 @@ function openShop() {
 
 function closeShop() {
   upgradeEl.hidden = true;
-  startEl.hidden = false;
-  renderAreas();
-  $('open-shop').focus({ preventScroll: true });
+  if (shopReturn === 'end') {
+    endEl.hidden = false;
+    setText(endCoinTotal, String(coins));
+    $('end-shop').focus({ preventScroll: true });
+  } else {
+    showDock($('open-shop'));
+  }
 }
 
 let wallReturn = 'start';
@@ -562,11 +608,13 @@ function drawFishIcon(canvas, kind) {
   c.restore();
 }
 
-$('open-shop').addEventListener('click', openShop);
+$('open-shop').addEventListener('click', () => openShop('start'));
+$('end-shop').addEventListener('click', () => openShop('end'));
 $('shop-back').addEventListener('click', closeShop);
 $('open-wall').addEventListener('click', () => openWall('start'));
 $('end-wall').addEventListener('click', () => openWall('end'));
 $('wall-back').addEventListener('click', closeWall);
+$('end-dock').addEventListener('click', () => showDock(startBtn));
 
 /* ── Sound: quiet, and off until asked ──────────────────────────────────── */
 let soundOn = readFlag('bored.cast-net.sound');
@@ -683,11 +731,10 @@ function resize() {
     const sx = view.w / prevW, sy = view.waterH / prevWater;
     for (const f of shoal) { f.x *= sx; f.y *= sy; }
     if (bait) { bait.x *= sx; bait.y *= sy; }
-    aim.x *= sx;
-    aim.y = clamp(aim.y * sy, 20, view.waterH - 20);
+    aimAt(aim.x * sx, aim.y * sy);
     for (const t of floats) { t.x *= sx; t.y *= sy; }
   } else {
-    aim = { x: view.w * 0.5, y: view.waterH * 0.45 };
+    aimAt(view.w * 0.5, view.waterH * 0.45);
   }
   buildScenery();
 }
@@ -721,8 +768,17 @@ function syncHud() {
 }
 
 /* ── Run flow ───────────────────────────────────────────────────────────── */
-function startRun() {
-  state.phase = 'running';
+function clearWater() {
+  shoal = [];
+  bait = null;
+  net = null;
+  bursts = [];
+  hauls = [];
+  floats = [];
+  toasts = [];
+}
+
+function resetRunState() {
   state.timeLeft = runLengthMs();
   state.score = 0;
   state.fishCount = 0;
@@ -737,19 +793,31 @@ function startRun() {
   state.legendCaught = false;
   elapsed = 0;
   spawnClock = 0.85;
-  shoal = [];
-  bait = null;
-  net = null;
-  bursts = [];
-  hauls = [];
-  floats = [];
-  toasts = [];
+  clearWater();
   cooldown = 0;
   cooldownMax = cooldownSeconds();
   jam = 0;
   shake = 0;
   newBest = false;
-  aim = { x: view.w * 0.5, y: view.waterH * 0.45 };
+}
+
+/* Back to the title screen: pick a water, spend coins, or start another cast. */
+function showDock(focusEl) {
+  state.phase = 'ready';
+  resetRunState();
+  endEl.hidden = true;
+  upgradeEl.hidden = true;
+  wallEl.hidden = true;
+  startEl.hidden = false;
+  renderAreas();
+  syncHud();
+  (focusEl || startBtn).focus({ preventScroll: true });
+}
+
+function startRun() {
+  state.phase = 'running';
+  resetRunState();
+  aimAt(view.w * 0.5, view.waterH * 0.45);
   seedShoal();
   startEl.hidden = true;
   endEl.hidden = true;
@@ -763,7 +831,7 @@ function startRun() {
 }
 
 function finishRun() {
-  if (state.phase === 'over') return;
+  if (state.phase !== 'running') return;
   state.phase = 'over';
   state.timeLeft = 0;
   net = null;
@@ -851,10 +919,16 @@ function seedShoal() {
   shoal.push(makeFish(otherKind, { x: cx + rand(-60, 60), y: cy + rand(-40, 40) }));
 }
 
+function kindAtCap(kind) {
+  if (kind === 'jelly') return shoal.filter(f => f.kind === 'jelly').length >= 3;
+  if (TYPES[kind].rare) return shoal.filter(f => f.kind === kind).length >= 2;
+  return false;
+}
+
 function weightedKind() {
   const seconds = elapsed / 1000;
   const table = currentArea().fish
-    .filter(([, weight, after]) => weight > 0 && seconds >= after)
+    .filter(([kind, weight, after]) => weight > 0 && seconds >= after && !kindAtCap(kind))
     .map(([kind, weight]) => [kind, weight * (TYPES[kind].rare ? 1 + upgrades.luck * 0.35 : 1)]);
   let total = 0;
   for (const [, weight] of table) total += weight;
@@ -866,30 +940,47 @@ function weightedKind() {
   return currentArea().seed[0];
 }
 
+/* Fish stay in the water until they are caught, so a shoal left alone fills
+   the cap in a few seconds. Retire the oldest ordinary fish to make room, so
+   the water keeps changing instead of locking into its first waves. */
+function retireOne() {
+  while (shoal.length >= CAP) {
+    const index = shoal.findIndex(f => f.kind !== 'jelly' && f.shape !== 'gold' && !f.rare);
+    if (index < 0) return false;
+    shoal.splice(index, 1);
+  }
+  return true;
+}
+
+function addFish(f) {
+  if (!retireOne()) return false;
+  shoal.push(f);
+  return true;
+}
+
 function spawnWave() {
   const kind = weightedKind();
   if (kind === 'jelly') {
     if (shoal.filter(f => f.kind === 'jelly').length >= 3) return;
-    shoal.push(makeFish('jelly'));
+    addFish(makeFish('jelly'));
     return;
   }
   if (TYPES[kind].rare && shoal.filter(f => f.kind === kind).length >= 2) return;
-  if (shoal.length >= CAP) return;
   if (TYPES[kind].shoal) {
     const count = 3 + Math.floor(Math.random() * 4);
     const leader = makeFish(kind);
-    shoal.push(leader);
-    for (let i = 1; i < count && shoal.length < CAP; i++) {
+    if (!addFish(leader)) return;
+    for (let i = 1; i < count; i++) {
       const f = makeFish(kind, {
         x: leader.x + rand(-28, 28),
         y: leader.y + rand(-18, 18)
       });
       f.heading = leader.heading + rand(-0.3, 0.3);
-      shoal.push(f);
+      if (!addFish(f)) break;
     }
     return;
   }
-  shoal.push(makeFish(kind));
+  addFish(makeFish(kind));
 }
 
 function spawnLegend() {
@@ -901,7 +992,7 @@ function spawnLegend() {
   f.heading = 0;
   f.speed = 108;
   f.baseSpeed = 108;
-  shoal.push(f);
+  addFish(f);
   toasts.push({ text: TYPES[kind].name + ' is circling.', t: 0, life: 3, size: 16 });
   playLegend();
 }
@@ -1754,13 +1845,15 @@ function pointFromEvent(event) {
 
 canvas.addEventListener('pointermove', event => {
   if (state.phase !== 'running') return;
-  aim = pointFromEvent(event);
+  const p = pointFromEvent(event);
+  aimAt(p.x, p.y);
 }, { passive: true });
 
 canvas.addEventListener('pointerdown', event => {
   if (state.phase !== 'running') return;
   event.preventDefault();
-  aim = pointFromEvent(event);
+  const p = pointFromEvent(event);
+  aimAt(p.x, p.y);
   if (event.button === 2) dropBait();
   else if (event.button === 0) throwNet(aim.x, aim.y);
 }, { passive: false });
@@ -1775,8 +1868,7 @@ function moveAim(key) {
   if (key === 'arrowright' || key === 'd') aim.x += step;
   if (key === 'arrowup' || key === 'w') aim.y -= step;
   if (key === 'arrowdown' || key === 's') aim.y += step;
-  aim.x = clamp(aim.x, 20, view.w - 20);
-  aim.y = clamp(aim.y, 24, view.waterH - 20);
+  aimAt(aim.x, aim.y);
 }
 
 document.addEventListener('keydown', event => {
@@ -1785,7 +1877,7 @@ document.addEventListener('keydown', event => {
     if (key === ' ' || key === 'enter') return;
   }
   if (key === ' ' || key === 'enter') {
-    if (state.phase === 'ready') {
+    if (state.phase === 'ready' && !startEl.hidden) {
       event.preventDefault();
       startRun();
     } else if (state.phase === 'running') {
@@ -1826,6 +1918,8 @@ window.__boredSnapshot = () => ({
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off';
 soundBtn.setAttribute('aria-pressed', String(soundOn));
+state.timeLeft = runLengthMs();
+state.baitCount = baitMax();
 setText(startBest, String(state.best));
 baitBtn.hidden = true;
 renderAreas();
@@ -1837,12 +1931,19 @@ resize();
 // The admin previews use this to prove the shop, wall and area rules without
 // reaching into the closure. Nothing in the game calls it.
 window.__test = {
-  state, view, TYPES, AREAS, UPGRADES, upgrades, catches,
+  state, view, TYPES, AREAS, UPGRADES, upgrades, catches, CAP,
   startRun, finishRun, throwNet, dropBait, update, buyUpgrade,
   selectArea, renderAreas, renderShop, renderWall, openWall, closeWall,
   netRadius, maxReach, cooldownSeconds, runLengthMs, baitMax, legendDelay,
+  weightedKind, spawnWave, spawnLegend,
   net: () => net,
   bait: () => bait,
+  aim: () => ({ x: aim.x, y: aim.y }),
+  clearShoal() { shoal = []; },
+  placeFish(kind) {
+    shoal.push(makeFish(kind, { x: view.w * 0.5, y: view.waterH * 0.5 }));
+    return shoal.length;
+  },
   weightFor(kind) {
     const row = currentArea().fish.find(([key]) => key === kind);
     return row ? row[1] * (TYPES[kind].rare ? 1 + upgrades.luck * 0.35 : 1) : 0;

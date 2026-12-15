@@ -41,7 +41,7 @@ button.gamble{background:var(--white);color:var(--red);min-width:112px}button.ga
 <div class="deck" id="deck" aria-label="Five reels; only the center row counts"><div class="line"></div></div>
 <div class="paytable" id="paytable" aria-label="Paytable"></div>
 <div class="panel"><div><div class="status" id="message" aria-live="polite">Match Bo's faces.</div><div class="left" id="left">12 spins left</div><div class="news" id="news" hidden>New best!</div><div class="marks" id="marks" aria-hidden="true"></div></div><div class="actions"><button id="spin" type="button">Spin</button><div class="choice" id="choice" hidden><button id="bank" type="button">Bank <span id="bankValue">+0</span></button><button id="gamble" class="gamble" type="button">Gamble next spin</button></div></div></div>
-<details class="rules"><summary>Scoring, heat and the gamble</summary><p>Only the middle row counts. Five of a kind pays 250 and starts a bonus. Four pays 20, three pays 8, two pairs pay 4, and one pair pays 2. No match pays nothing.</p><p>Three or more matching starts three free spins at double points. Those spins do not use your twelve. The wild is Bo with a star: it stands in for any face, so two faces plus a wild count as three.</p><p>A spin that pays nothing raises heat. The next win pays more: &times;1, &times;1.5, &times;2, &times;2.5, then &times;3 at four heat. A win cashes the heat and resets it to zero.</p><p>After a win you choose. Bank keeps the points. Gamble immediately uses the next available spin: multiply the unbanked points by the next spin’s payout (including heat and bonus). No match means zero. A multiplied win must be banked; already banked points are safe. Keyboard: Space banks and spins, B banks, G gambles.</p><p>Points are for the leaderboard only. Free spins, no bets or prizes.</p></details>
+<details class="rules"><summary>Scoring, heat and the gamble</summary><p>Only the middle row counts. Five of a kind pays 250 and starts a bonus. Four pays 20, three pays 8, two pairs pay 4, and one pair pays 2. No match pays nothing.</p><p>Three or more matching starts three free spins at double points. Those spins do not use your twelve. The wild is Bo with a star: it stands in for any face, so two faces plus a wild count as three.</p><p>A spin that pays nothing raises heat. The next win pays more: &times;1, &times;1.5, &times;2, &times;2.5, then &times;3 at four heat. A win cashes the heat and resets it to zero.</p><p>After a win you choose. Bank keeps the points. Gamble uses the next available spin: your unbanked points are multiplied by that spin’s payout (including heat and bonus). No match means you lose them. You can gamble a win again and again while spins remain; only banking makes it safe. Keyboard: Space banks and spins, B banks, G gambles.</p><p>Points are for the leaderboard only. Free spins, no bets or prizes.</p></details>
 </section>
 <footer><span>Free spins only. No bets or prizes.</span><span class="keys"><span>Space bank + spin &middot; B bank &middot; G gamble</span><button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button></span></footer>
 </main>
@@ -108,7 +108,7 @@ function loadStore(key){
 function scope(){try{return localStorage.getItem(SCOPE_KEY)}catch(e){return null}}
 function recordNumber(n){return Number.isSafeInteger(n)&&n>0?n:0}
 const saved=loadStore(RECORD_KEY);
-let points=0,remaining=TOTAL,freeSpins=0,heat=0,pendingAmount=0,gambleStake=0,gambleUsed=false,busy=false,finished=false,freshRun=true,newBest=false,ticking=false,tickToken=0;
+let points=0,remaining=TOTAL,freeSpins=0,heat=0,pendingAmount=0,gambleStake=0,busy=false,finished=false,freshRun=true,newBest=false,ticking=false,tickToken=0;
 let owner=scope(),best=recordNumber(saved.best),streak=recordNumber(saved.streak),muted=loadStore(SOUND_KEY).muted===true,runToken=0;
 const reels=[];
 function saveRecord(){
@@ -187,7 +187,7 @@ function hud(){
   $('choice').hidden=!choosing;
   $('bankValue').textContent='+'+pendingAmount;
   $('bank').disabled=!choosing;
-  $('gamble').disabled=!choosing||gambleUsed||(remaining===0&&freeSpins===0);
+  $('gamble').disabled=!choosing||(remaining===0&&freeSpins===0);
   $('spin').disabled=busy||choosing;
   $('spin').textContent=finished?'New run':'Spin';
   $('mute').textContent=muted?'Sound off':'Sound on';
@@ -204,7 +204,7 @@ function clearMood(){
 }
 function reset(){
   tickToken++;runToken++;ticking=false;
-  points=0;remaining=TOTAL;freeSpins=0;heat=0;pendingAmount=0;gambleStake=0;gambleUsed=false;busy=false;finished=false;freshRun=true;newBest=false;
+  points=0;remaining=TOTAL;freeSpins=0;heat=0;pendingAmount=0;gambleStake=0;busy=false;finished=false;freshRun=true;newBest=false;
   $('deck').classList.remove('row-win','jackpot');
   clearMood();
   reels.forEach((r,i)=>{r.box.classList.remove('match','stopped','hold');setPosition(r,i%r.strip.length)});
@@ -270,12 +270,12 @@ function settle(row,free){
     heat=0;
     if(info.rank>=3&&!free&&freeSpins===0){freeSpins=FREE_SPINS;info.rank===5?sfxJackpot():sfxBonus()}
     else info.rank===5?sfxJackpot():sfxWin();
-    pendingAmount=stake?stake*value:value;gambleUsed=stake>0;busy=true;
+    pendingAmount=Math.min(Number.MAX_SAFE_INTEGER,stake?stake*value:value);busy=true;
     celebrate(row,info,reduced);
     let text=stake?stake+' × '+value+' = +'+pendingAmount:'+'+value;
     if(mult>1)text+=' (includes ×'+fmtMult(mult)+' heat)';
     if(info.rank>=3&&!free)text+=' · bonus';
-    text+=gambleUsed||(remaining===0&&freeSpins===0)?' · bank':' · bank or gamble';
+    text+=(remaining===0&&freeSpins===0)?' · bank':' · bank or gamble';
     $('message').textContent=text;
   }else{
     heat=Math.min(HEAT_CAP,heat+1);
@@ -328,7 +328,7 @@ function bank(){
   if(!pendingAmount||owner!==scope())return;
   audio();
   const amount=pendingAmount,from=points;
-  points+=amount;pendingAmount=0;gambleUsed=false;
+  points=Math.min(Number.MAX_SAFE_INTEGER,points+amount);pendingAmount=0;
   flyCoins(reducedMotion());
   tickCounter(from,points,reducedMotion());
   sfxBank();
@@ -339,7 +339,7 @@ function bank(){
   hud();
 }
 function gamble(){
-  if(!pendingAmount||gambleUsed||owner!==scope()||(remaining===0&&freeSpins===0))return;
+  if(!pendingAmount||owner!==scope()||(remaining===0&&freeSpins===0))return;
   gambleStake=pendingAmount;pendingAmount=0;busy=false;
   spin();
 }
@@ -354,7 +354,7 @@ $('mute').addEventListener('click',()=>{muted=!muted;audio();saveSound();hud()})
 document.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.key==='b'||e.key==='B'){if(pendingAmount>0){e.preventDefault();bank()}return}
-  if(e.key==='g'||e.key==='G'){if(pendingAmount>0&&!gambleUsed){e.preventDefault();gamble()}return}
+  if(e.key==='g'||e.key==='G'){if(pendingAmount>0){e.preventDefault();gamble()}return}
   if(e.code==='Space'&&(e.target===document.body||e.target===$('spin')||e.target===$('bank')||e.target===$('gamble'))){e.preventDefault();bankAndSpin()}
 });
 window.addEventListener('storage',e=>{

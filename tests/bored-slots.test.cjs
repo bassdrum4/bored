@@ -192,8 +192,8 @@ test('two dry spins build heat and the next win cashes it',()=>{
   bankNow(env);
   assert.equal(env.snapshot().points,6);
 });
-test('Gamble consumes the next spin and multiplies payouts, then requires banking',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,2,3]),...rowRands([0,1,2,3,4])]);
+test('Gamble consumes the next spin and can chain wins until you bank or lose',()=>{
+  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,2,3]),...rowRands([0,1,2,3,4])]);
   env.click('spin');env.advance(3000);
   assert.equal(env.nodes.get('bankValue').textContent,'+2');
   env.click('gamble');
@@ -201,15 +201,19 @@ test('Gamble consumes the next spin and multiplies payouts, then requires bankin
   assert.equal(env.nodes.get('spin').disabled,true);
   env.advance(3000);
   assert.equal(env.nodes.get('bankValue').textContent,'+8');
-  assert.equal(env.nodes.get('gamble').disabled,true);
-  assert.equal(env.nodes.get('message').textContent,'2 × 4 = +8 · bank');
+  assert.equal(env.nodes.get('gamble').disabled,false);
+  assert.equal(env.nodes.get('message').textContent,'2 × 4 = +8 · bank or gamble');
   assert.equal(env.nodes.get('left').textContent,'10 spins left');
-  env.click('bank');assert.equal(env.snapshot().points,8);
+  env.click('gamble');env.advance(3000);
+  assert.equal(env.nodes.get('bankValue').textContent,'+32');
+  assert.equal(env.nodes.get('message').textContent,'8 × 4 = +32 · bank or gamble');
+  assert.equal(env.nodes.get('left').textContent,'9 spins left');
+  env.click('bank');assert.equal(env.snapshot().points,32);
   env.click('spin');env.advance(3000);
   env.click('gamble');env.advance(3000);
   assert.equal(env.nodes.get('choice').hidden,true);
   assert.match(env.nodes.get('message').textContent,/2 × 0 = 0 · gamble lost/);
-  assert.equal(env.snapshot().points,8);
+  assert.equal(env.snapshot().points,32);
   assert.equal(env.nodes.get('spin').disabled,false);
 });
 test('Space banks and spins, B banks, G gambles immediately',()=>{

@@ -130,6 +130,9 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  // Cast Net ranks the points of a finished timed run: leaving mid-run is not
+  // a result, so the round has to end before the score counts.
+  highScore("cast-net", "Cast Net", "points", { metric: "points", min: 1, max: 1000000, when: snapshot => snapshot.finished === true }),
   highScore("wordlinker", "WordLinker", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("boxhead-bash", "Boxhead Bash", "points", { metric: "score", when: snapshot => snapshot.finished === true }),
   highScore("zoo-keeper", "Zoo Keeper", "points", { metric: "score", min: 1, max: 50000000, when: snapshot => snapshot.finished === true }),
@@ -560,7 +563,7 @@ function rawScoreValue(slug, snapshot, { leaving = false } = {}) {
   const value = spec.transform ? spec.transform(snapshot) : Number(snapshot[spec.metric]);
   if (!Number.isFinite(value)) return 0;
   const rounded = Math.round(value);
-  return rounded > 0 && rounded <= 2147483647 ? rounded : 0;
+  return rounded > 0 && rounded <= Number.MAX_SAFE_INTEGER ? rounded : 0;
 }
 
 export function scoreValue(slug, snapshot, options) {
@@ -603,7 +606,7 @@ export function recordBest(slug, snapshot, options) {
   if (!value) return false;
   let previous = bestValue(spec);
   const previousRaw = Math.round(spec.read ? spec.read() : readNumber(spec.key));
-  if (previousRaw > 0 && previousRaw <= 2147483647 && (!previous || outside(previousRaw))) {
+  if (previousRaw > 0 && previousRaw <= Number.MAX_SAFE_INTEGER && (!previous || outside(previousRaw))) {
     rememberReview(slug, previousRaw, getSession()?.user?.id);
     previous = 0;
   }
@@ -779,7 +782,7 @@ async function performScoreSync() {
       continue;
     }
     const raw = game.read ? game.read() : readNumber(game.key);
-    const candidates = [...new Set([review[game.id], raw].map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= 2147483647).map(Math.round))];
+    const candidates = [...new Set([review[game.id], raw].map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER).map(Math.round))];
     const rule = scoreRules.get(game.id);
     for (const score of candidates) {
       const receiptId = game.id + ':' + score;

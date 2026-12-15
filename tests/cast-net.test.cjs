@@ -1,12 +1,14 @@
 'use strict';
-// Cast Net is an admin-preview game: one self-contained document. These tests
-// load the real document in Chrome, use its small __test bridge and check the
-// shop, the net cooldown, the catch wall and the area unlocks. Read top to
-// bottom: every `it` names one rule and the comment says what it protects.
+// Cast Net is a public game: one self-contained document. These tests load the
+// real document in Chrome, use its small __test bridge and check the shop, the
+// net cooldown, spawning, the catch wall and the area unlocks, plus the hub
+// card and shared board it registers with. Read top to bottom: every `it`
+// names one rule and the comment says what it protects.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const puppeteer = require('puppeteer-core');
 const { serve } = require('./serve.cjs');
 
@@ -59,18 +61,28 @@ describe('Cast Net', () => {
     try { await browser?.close(); } finally { await site?.close(); }
   });
 
-  // Protects the release gate: Cast Net stays a hidden admin preview and never
-  // appears in the public library, its discovery data or its score rules.
-  it('stays an admin preview and is not in the public catalog', async () => {
-    const { ORDER, ADMIN_PREVIEWS } = await import('../src/games/catalog.js');
-    const { DISCOVERY } = await import('../src/games/discovery.js');
+  // Protects the public launch: Cast Net is a catalog game with a card, a
+  // preview, discovery data and one shared board, and it is no longer hidden.
+  it('is a public catalog game with a shared board', async () => {
+    const { ORDER, META, LAUNCHED, ADMIN_PREVIEWS } = await import('../src/games/catalog.js');
+    const { DISCOVERY, PREVIEWS } = await import('../src/games/discovery.js');
+    const { HIGH_SCORE_GAMES } = await import('../src/hub/scores.js');
     const rules = JSON.parse(fs.readFileSync(path.join(root, 'src/games/score-rules.json'), 'utf8'));
     const html = fs.readFileSync(path.join(root, 'src/games/content/cast-net.html'), 'utf8');
 
-    assert.equal(ADMIN_PREVIEWS['cast-net'], 'Cast Net');
-    assert.ok(!ORDER.some(([slug]) => slug === 'cast-net'), 'no public card is added');
-    assert.equal(DISCOVERY['cast-net'], undefined, 'no public discovery entry is added');
-    assert.equal(rules['cast-net'], undefined, 'no shared score rule is added');
+    assert.ok(ORDER.some(([slug, name]) => slug === 'cast-net' && name === 'Cast Net'), 'the library lists Cast Net');
+    assert.equal(ADMIN_PREVIEWS['cast-net'], undefined, 'it is no longer an admin preview');
+    assert.ok(Array.isArray(META['cast-net']) && META['cast-net'].length === 2, 'it has a category and blurb');
+    assert.ok(Number.isFinite(Date.parse(LAUNCHED['cast-net'])), 'it has a launch time');
+    assert.ok(DISCOVERY['cast-net'], 'it has discovery metadata');
+    assert.match(PREVIEWS['cast-net'] || '', /cast-net\.(svg|webp)$/, 'it has a preview image');
+    assert.ok(fs.existsSync(fileURLToPath(PREVIEWS['cast-net'])), 'the preview image exists');
+    assert.deepEqual(rules['cast-net'], { label: 'Points in a finished run', better: 'high', max_value: 1000000 });
+    const board = HIGH_SCORE_GAMES.find(game => game.id === 'cast-net');
+    assert.ok(board, 'the shared board captures Cast Net');
+    assert.equal(board.metric, 'points');
+    assert.equal(board.when({ slug: 'cast-net', points: 100, finished: false }), false, 'an unfinished run does not post');
+    assert.equal(board.when({ slug: 'cast-net', points: 100, finished: true }), true, 'a finished run posts');
     assert.doesNotMatch(html, /<(?:script|link|img)[^>]+(?:src|href)=["']https?:/i, 'the game uses no remote assets');
   });
 
@@ -144,6 +156,36 @@ describe('Cast Net', () => {
     assert.ok(Math.abs(facts.half - 1) < 0.02, 'one second later half the wait is left');
     assert.equal(facts.ready, 0, 'the wait reaches zero');
     assert.ok(facts.distance <= facts.reach + 1, 'a far click is clamped to the net reach');
+  });
+
+  // Protects the reticle: aiming at a far corner clamps to the net's real
+  // reach, so the ring is drawn where the net lands instead of out of reach.
+  it('keeps the cast reticle inside the net reach', async t => {
+    const page = await openGame(t);
+    const facts = await page.evaluate(() => {
+      const t = window.__test;
+      t.startRun();
+      const canvas = document.querySelector('#sea');
+      const rect = canvas.getBoundingClientRect();
+      const far = { clientX: rect.left + 2, clientY: rect.top + 2, bubbles: true };
+      const dock = { x: t.view.w * 0.5, y: t.view.waterH };
+      const raw = Math.hypot(2 - dock.x, 2 - dock.y);
+      canvas.dispatchEvent(new PointerEvent('pointermove', far));
+      const aim = t.aim();
+      const distance = Math.hypot(aim.x - dock.x, aim.y - dock.y);
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...far, button: 0 }));
+      const net = t.net();
+      return {
+        raw, distance, reach: t.maxReach(), aim,
+        net: net ? { x: net.tx, y: net.ty } : null
+      };
+    });
+
+    assert.ok(facts.raw > facts.reach, 'the corner is outside the base reach');
+    assert.ok(facts.distance <= facts.reach + 0.001, 'the reticle stops at the net reach');
+    assert.ok(facts.net, 'a click throws the net');
+    assert.ok(Math.abs(facts.net.x - facts.aim.x) < 0.001 && Math.abs(facts.net.y - facts.aim.y) < 0.001,
+      'the net lands on the drawn reticle');
   });
 
   // Protects the shop: a purchase spends coins, raises the level, changes the
@@ -220,7 +262,7 @@ describe('Cast Net', () => {
       const tiles = [...document.querySelectorAll('#wall-list .wall-tile')];
       return {
         count: document.querySelector('#wall-count').textContent,
-        minnow: tiles.find(tile => tile.querySelector('b')?.textContent === 'Minnow')?.innerText,
+        minnow: tiles.find(tile => tile.querySelector('b')?.textContent === 'Minnow')?.textContent,
         caughtTiles: tiles.filter(tile => tile.classList.contains('caught')).length,
         lockedTiles: tiles.filter(tile => tile.classList.contains('locked')).length,
         uncaughtName: tiles.find(tile => tile.classList.contains('locked'))?.querySelector('b')?.textContent,
@@ -244,6 +286,62 @@ describe('Cast Net', () => {
     await page.click('#wall-back');
     assert.equal(await page.$eval('#end-screen', element => element.hidden), false,
       'Back returns to the end screen, not the title');
+  });
+
+  // Protects the shoal: a pond left alone must keep changing species instead of
+  // locking at the cap, and rare fish already at their pair limit are skipped
+  // rather than wasting a spawn wave.
+  it('keeps fish spawning after the pond fills and skips capped rare fish', async t => {
+    const page = await openGame(t);
+    const facts = await page.evaluate(() => {
+      const t = window.__test;
+      t.startRun();
+      t.update(16); // the jetty's later fish and jellyfish are now eligible
+      t.clearShoal();
+      t.placeFish('koi');
+      t.placeFish('koi');
+      const picksWithPair = Array.from({ length: 200 }, () => t.weightedKind());
+      t.clearShoal();
+      for (let i = 0; i < t.CAP; i++) t.placeFish('minnow');
+      const filled = t.shoal().length;
+      let max = filled;
+      const seen = new Set();
+      for (let i = 0; i < 160; i++) {
+        t.spawnWave();
+        const s = t.shoal();
+        max = Math.max(max, s.length);
+        for (const fish of s) seen.add(fish.kind);
+      }
+      return { picksWithPair, filled, max, cap: t.CAP, seen: [...seen] };
+    });
+
+    assert.ok(!facts.picksWithPair.includes('koi'), 'a rare fish at its pair limit is not picked');
+    assert.equal(facts.filled, facts.cap, 'the test fills the pond to the cap');
+    assert.ok(facts.max <= facts.cap, 'the pond never grows past the cap');
+    assert.ok(facts.seen.length > 1, 'new species arrive after the pond is full');
+  });
+
+  // Protects the catch wall's saved data: counts for fish that are not in the
+  // game, or for jellyfish, which are never caught, are dropped on load.
+  it('drops unknown and jellyfish counts from the saved catch wall', async t => {
+    const page = await openGame(t);
+    await page.evaluate(() => {
+      localStorage.setItem('bored.cast-net.catches', JSON.stringify({ minnow: 2, dragon: 5, jelly: 4, bream: 0 }));
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.__test === 'object');
+    const wall = await page.evaluate(() => {
+      __test.openWall('start');
+      return {
+        catches: { ...__test.catches },
+        count: document.querySelector('#wall-count').textContent,
+        caught: document.querySelectorAll('#wall-list .wall-tile.caught').length
+      };
+    });
+
+    assert.deepEqual(wall.catches, { minnow: 2 }, 'only real caught fish are kept');
+    assert.equal(wall.count, '1 of 20 caught', 'the wall counts real caught species');
+    assert.equal(wall.caught, 1, 'one wall tile is in colour');
   });
 
   // Protects the four waters and their gates: a locked area shows its target,
@@ -301,6 +399,193 @@ describe('Cast Net', () => {
     assert.ok(!reefKinds.includes('minnow'), 'the jetty minnow is not in the reef list');
   });
 
+  // Protects the after-run routes: coins can be spent from the end screen,
+  // Back returns there, and Change water reopens the dock so a newly unlocked
+  // water can be picked without reloading the page.
+  it('opens upgrades and the dock from the end screen', async t => {
+    const page = await openGame(t);
+    await page.evaluate(() => {
+      __test.setLifetime(19);
+      __test.startRun();
+      __test.catchOne('minnow');
+      __test.state.score = 500;
+      __test.finishRun();
+    });
+
+    const buttons = await page.evaluate(() => [...document.querySelectorAll('#end-screen button')].map(button => button.id));
+    assert.deepEqual(buttons, ['restart', 'end-shop', 'end-wall', 'end-dock']);
+
+    await page.click('#end-shop');
+    const shop = await page.evaluate(() => ({
+      open: !document.querySelector('#upgrade-screen').hidden,
+      endHidden: document.querySelector('#end-screen').hidden,
+      coins: document.querySelector('#shop-coins').textContent
+    }));
+    assert.equal(shop.open, true, 'Upgrades opens from the end screen');
+    assert.equal(shop.endHidden, true);
+    assert.equal(shop.coins, 'You have 500 coins', 'the shop shows the coins just earned');
+
+    await page.click('#shop-list .shop-item button');
+    await page.click('#shop-back');
+    const spent = await page.evaluate(() => ({
+      endOpen: !document.querySelector('#end-screen').hidden,
+      shopHidden: document.querySelector('#upgrade-screen').hidden,
+      coins: __test.coins(),
+      net: __test.upgrades.net,
+      total: document.querySelector('#end-coin-total').textContent
+    }));
+    assert.equal(spent.endOpen, true, 'Back returns to the end screen');
+    assert.equal(spent.shopHidden, true);
+    assert.equal(spent.net, 1, 'the purchase raises the upgrade level');
+    assert.equal(spent.coins, 380);
+    assert.equal(spent.total, '380', 'the end screen shows the balance after spending');
+
+    await page.click('#end-dock');
+    const dock = await page.evaluate(() => ({
+      titleOpen: !document.querySelector('#start-screen').hidden,
+      endHidden: document.querySelector('#end-screen').hidden,
+      phase: __test.state.phase,
+      best: document.querySelector('#start-best').textContent,
+      score: document.querySelector('#hud-score').textContent,
+      reef: {
+        locked: document.querySelectorAll('#area-pick button')[1].disabled,
+        text: document.querySelectorAll('#area-pick button')[1].querySelector('small').textContent
+      }
+    }));
+    assert.equal(dock.titleOpen, true, 'Change water returns to the dock');
+    assert.equal(dock.endHidden, true);
+    assert.equal(dock.phase, 'ready', 'the dock is ready for a new run');
+    assert.equal(dock.best, '500', 'the dock shows the new best');
+    assert.equal(dock.score, '0', 'the HUD resets for the next run');
+    assert.equal(dock.reef.locked, false, 'catching the 20th fish unlocks the reef');
+    assert.equal(dock.reef.text, 'Open');
+
+    await page.click('#area-pick button:nth-child(2)');
+    assert.equal(await page.evaluate(() => __test.currentArea()), 'reef');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => __test.state.phase), 'running', 'Space starts a run from the dock');
+  });
+
+  // Protects the keyboard: Space and Enter only start a run while the dock is
+  // showing, never behind the shop or the catch wall overlay.
+  it('does not start a run from the keyboard while an overlay is open', async t => {
+    const page = await openGame(t);
+    await page.click('#open-shop');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press('Space');
+    let state = await page.evaluate(() => ({
+      phase: __test.state.phase,
+      shopOpen: !document.querySelector('#upgrade-screen').hidden,
+      titleHidden: document.querySelector('#start-screen').hidden
+    }));
+    assert.equal(state.phase, 'ready', 'Space does not start a run behind the shop');
+    assert.equal(state.shopOpen, true);
+    assert.equal(state.titleHidden, true);
+
+    await page.click('#shop-back');
+    await page.click('#open-wall');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press('Enter');
+    state = await page.evaluate(() => ({
+      phase: __test.state.phase,
+      wallOpen: !document.querySelector('#wall-screen').hidden
+    }));
+    assert.equal(state.phase, 'ready', 'Enter does not start a run behind the wall');
+    assert.equal(state.wallOpen, true);
+
+    await page.click('#wall-back');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => __test.state.phase), 'running', 'Space starts a run from the title screen');
+  });
+
+  // Protects sandboxed play: in an opaque-origin frame localStorage throws, so
+  // the hub injects saved values and takes writes for the game's own keys.
+  it('reads injected progress and posts saves from a sandboxed frame', async t => {
+    const page = await openGame(t);
+    const html = fs.readFileSync(path.join(root, 'src/games/content/cast-net.html'), 'utf8');
+    const saved = {
+      'bored.cast-net.coins': '750',
+      'bored.cast-net.upgrades': JSON.stringify({ net: 2 }),
+      'bored.cast-net.lifetime': '65',
+      'bored.cast-net.area': '2'
+    };
+    const head = '<scr' + 'ipt>window.__boredPreviewStorage=' + JSON.stringify(saved) + ';</scr' + 'ipt>';
+    const probe = '<scr' + 'ipt>try{var t=window.__test;var before={coins:t.coins(),net:t.upgrades.net,area:t.currentArea()};' +
+      't.buyUpgrade("net");parent.postMessage({type:"cast-net-probe",before:before,after:{coins:t.coins(),net:t.upgrades.net}},"*");}' +
+      'catch(e){parent.postMessage({type:"cast-net-probe",error:String(e)},"*");}</scr' + 'ipt>';
+    const doc = html.replace('<head>', '<head>' + head);
+    const at = doc.lastIndexOf('</body>');
+    const srcdoc = doc.slice(0, at) + probe + doc.slice(at);
+
+    const result = await page.evaluate(source => new Promise(resolve => {
+      const writes = [], failed = [];
+      const guard = setTimeout(() => { removeEventListener('message', onMessage); resolve({ failed }); }, 4000);
+      const onMessage = event => {
+        const data = event.data;
+        if (!data) return;
+        if (data.type === 'bored:preview-storage') writes.push(data);
+        else if (data.type === 'cast-net-probe') {
+          clearTimeout(guard);
+          removeEventListener('message', onMessage);
+          setTimeout(() => resolve({ probe: data, writes }), 80);
+        }
+      };
+      addEventListener('message', onMessage);
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.width = '900px';
+      frame.style.height = '700px';
+      frame.srcdoc = source;
+      document.body.append(frame);
+      failed.push(frame);
+    }), srcdoc);
+
+    assert.ok(result.probe, 'the sandboxed game boots and reports');
+    assert.equal(result.probe.error, undefined);
+    assert.deepEqual(result.probe.before, { coins: 750, net: 2, area: 'trench' },
+      'the injected coins, upgrades and unlocked water load');
+    assert.deepEqual(result.probe.after, { coins: 450, net: 3 }, 'the purchase spends the injected coins');
+    const writes = Object.fromEntries(result.writes.map(write => [write.key, write.value]));
+    assert.equal(writes['bored.cast-net.coins'], '450', 'the new coin balance is posted to the hub');
+    assert.deepEqual(JSON.parse(writes['bored.cast-net.upgrades']), { net: 3, reach: 0, speed: 0, bait: 0, time: 0, luck: 0 },
+      'the new upgrade levels are posted to the hub');
+  });
+
+  // Protects the hub side of preview storage: only one preview's own keys,
+  // inside its size limit, and never a script break out of the injected head.
+  it('limits preview storage to one preview key prefix and size', async () => {
+    const { previewStorageKey, previewStorageValue, readPreviewStorage, previewStorageHead, PREVIEW_VALUE_LIMIT } =
+      await import('../src/hub/preview-storage.js');
+
+    assert.equal(previewStorageKey('cast-net', 'bored.cast-net.coins'), 'bored.cast-net.coins');
+    assert.equal(previewStorageKey('cast-net', 'bored.scores.cast-net'), null);
+    assert.equal(previewStorageKey('cast-net', 'bored.cast-net.' + 'x'.repeat(80)), null);
+    assert.equal(previewStorageValue('ok'), 'ok');
+    assert.equal(previewStorageValue('x'.repeat(PREVIEW_VALUE_LIMIT + 1)), null);
+    assert.equal(previewStorageValue(5), null);
+
+    const map = new Map([
+      ['bored.cast-net.coins', '12'],
+      ['bored.cast-net.huge', 'x'.repeat(PREVIEW_VALUE_LIMIT + 1)],
+      ['bored.other.coins', '99']
+    ]);
+    const storage = {
+      get length() { return map.size; },
+      key: index => [...map.keys()][index],
+      getItem: key => map.has(key) ? map.get(key) : null
+    };
+    assert.deepEqual(readPreviewStorage('cast-net', storage), { 'bored.cast-net.coins': '12' });
+
+    const head = previewStorageHead('cast-net', {
+      length: 1,
+      key: () => 'bored.cast-net.coins',
+      getItem: () => '12</script><script>alert(1)</script>'
+    });
+    assert.ok(!head.includes('</script><script>alert'), 'a value cannot close the injected script');
+  });
+
   // Protects the run economy: the run score becomes coins at the end, and the
   // end screen offers the wall before the next cast.
   it('adds the run score to the coin balance when the run ends', async t => {
@@ -329,5 +614,65 @@ describe('Cast Net', () => {
     assert.equal(end.wallButton, true, 'the end screen offers the catch wall');
     assert.equal(end.phase, 'over');
     assert.equal(end.snapshot.finished, true, 'the run reports itself finished');
+  });
+
+  // Protects the launch wiring: the hub shows Cast Net's card, opens its real
+  // document, and sends a finished run to the shared board.
+  it('opens from the hub and sends a finished run to the shared board', async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    const owner = 'cast-net-board-fixture';
+    const posts = [];
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.evaluateOnNewDocument(o => {
+      if (window !== top) return;
+      localStorage.setItem('bored.session', JSON.stringify({
+        access_token: 'fixture', refresh_token: 'fixture',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: o, is_anonymous: false }
+      }));
+    }, owner);
+    await page.setRequestInterception(true);
+    page.on('request', req => {
+      const addr = new URL(req.url());
+      if (addr.origin === site.origin || !/^https?:/.test(addr.protocol)) return req.continue();
+      if (addr.hostname !== 'djdpttltfmwkofdrvkem.supabase.co') return req.abort();
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS, PATCH' };
+      const reply = data => req.respond({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(data) });
+      if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
+      if (addr.pathname === '/rest/v1/profiles') return reply([{ id: owner, handle: 'CastFixture' }]);
+      if (addr.pathname === '/rest/v1/score_rules') return reply([{ game: 'cast-net', label: 'Points in a finished run', better: 'high', min_value: 1, max_value: 1000000 }]);
+      if (addr.pathname === '/rest/v1/rpc/submit_score') {
+        const submitted = JSON.parse(req.postData());
+        posts.push(submitted);
+        return reply({ status: 'accepted', best: submitted.p_value });
+      }
+      if (addr.pathname.startsWith('/auth/v1/')) return reply({ id: owner, is_anonymous: false });
+      return reply([]);
+    });
+    try {
+      await page.setViewport({ width: 1100, height: 800 });
+      await page.goto(site.url, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden && scoreRules.has('cast-net'));
+      assert.equal(await page.$eval('.card[data-slug="cast-net"]', element => !!element), true, 'the library shows the card');
+      await page.evaluate(() => openGame('cast-net'));
+      await page.waitForFunction(() => typeof document.querySelector('#frame')?.contentWindow?.__test === 'object');
+      const frame = await (await page.$('#frame')).contentFrame();
+      assert.equal(await page.$eval('#frame', element => element.getAttribute('sandbox')), null, 'a public game is not sandboxed');
+      assert.equal(await frame.evaluate(() => document.title), 'Cast Net');
+      await frame.evaluate(() => {
+        __test.startRun();
+        __test.state.score = 640;
+        __test.finishRun();
+      });
+      await page.waitForFunction(o => JSON.parse(localStorage.getItem('bored.submitted.' + o) || '{}')['cast-net'] === 640, {}, owner);
+      assert.equal(await page.evaluate(() => localStorage.getItem('bored.high.cast-net')), '640', 'the hub keeps the finished run as the best');
+      assert.deepEqual(posts, [{ p_game: 'cast-net', p_value: 640, p_receipt: true }], 'the finished run is posted once');
+      assert.equal(await frame.evaluate(() => __boredSnapshot().points), 640, 'the snapshot reports the run score');
+    } finally {
+      await context.close();
+      assert.deepEqual(errors, [], 'the hub and Cast Net raised no page errors');
+    }
   });
 });
