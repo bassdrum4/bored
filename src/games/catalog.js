@@ -116,7 +116,7 @@ export function freshGames(now = Date.now()) {
 export const FRESH_GAMES = freshGames();
 
 export const META = {
-  "story-shelf": ["Online", "Post stories and books, read other people's work, and leave notes."],
+  "story-shelf": ["Online", "Post your stories and books (yes, even the really long ones), tag them, and read everyone else's."],
   "wordlinker": ["Puzzle", "Link words against a bot before the timer runs out."],
   "boxhead-bash": ["Arcade", "Launch square-faced birds at towers of blocks and pigs across 30 levels."],
   "zoo-keeper": ["Arcade", "Hold the zoo wall together, jump the escapees and rescue Zelda from the monkey."],

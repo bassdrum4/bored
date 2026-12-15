@@ -1,0 +1,411 @@
+// Story Shelf test mode: open story-shelf.html?demo straight from the dev server.
+//
+// This stands in for the hub's bridge with an in-memory shelf that follows the
+// same rules as the database functions (drafts, tags, kudos once, bookmarks,
+// hits once a day, comments with one level of replies, chapters stored in rows
+// and stitched on read). Nothing leaves the page and nothing is kept after a
+// reload. Add &guest to read signed out.
+//
+// Seeded with a ~300,000-word work in one chapter, a work that looks like an old
+// auto-cut "Part 1 / Part 2" story, a handful of tagged works for the filters and
+// enough filler to fill three pages.
+(function () {
+  'use strict';
+  var ROW = 200000;
+  var guest = /[?&]guest\b/.test(location.search);
+  var ME = 'me', handles = { me: 'DemoWriter', a: 'Inkwell', b: 'PaperMoth', c: 'QuietOwl', d: 'Lanternfish' };
+  var now = Date.now(), day = 86400000;
+  var works = [], chapters = {}, rows = {}, tags = [], workTags = {}, kudos = {}, bookmarks = {}, subs = {}, hits = {}, progress = {}, comments = [];
+  var seq = 0;
+  function id() { seq++; return '00000000-0000-4000-8000-' + String(seq).padStart(12, '0'); }
+
+  // Deterministic filler prose, so the long work is the same on every load.
+  var seed = 7;
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  var WORDS = ('the a of and to in was she he it that her his with for on as had at by from they not but this were said ' +
+    'river lantern harbour road north winter salt quiet window letter boat stone light morning glass rope ' +
+    'remembered walked carried folded answered waited turned watched counted listened opened closed ' +
+    'slowly again almost already never softly finally carefully suddenly').split(' ');
+  function sentence() {
+    var n = 6 + Math.floor(rnd() * 14), out = [];
+    for (var i = 0; i < n; i++) out.push(WORDS[Math.floor(rnd() * WORDS.length)]);
+    if (rnd() < 0.12) out[2] = '*' + out[2] + '*';
+    var s = out.join(' ');
+    return s[0].toUpperCase() + s.slice(1) + (rnd() < 0.1 ? '?' : '.');
+  }
+  function prose(words) {
+    var out = [], count = 0;
+    while (count < words) {
+      var para = [], n = 2 + Math.floor(rnd() * 6);
+      for (var i = 0; i < n; i++) { var s = sentence(); para.push(s); count += s.split(' ').length; }
+      out.push(rnd() < 0.15 ? '"' + para.join(' ') + '"' : para.join(' '));
+      if (rnd() < 0.01) out.push('* * *');
+    }
+    return out.join('\n\n');
+  }
+  function countWords(text) { var m = String(text).match(/\S+/g); return m ? m.length : 0; }
+
+  function tagFor(type, name) {
+    var key = name.toLowerCase().replace(/\s+/g, ' ').trim();
+    var t = tags.filter(function (x) { return x.type === type && x.key === key; })[0];
+    if (!t) { t = { id: tags.length + 1, type: type, name: name.replace(/\s+/g, ' ').trim(), key: key, uses: 0 }; tags.push(t); }
+    return t;
+  }
+  function recountTags() {
+    tags.forEach(function (t) { t.uses = 0; });
+    works.forEach(function (w) { if (w.published) (workTags[w.id] || []).forEach(function (tid) { tags[tid - 1].uses++; }); });
+  }
+  function setTags(w, byType) {
+    var list = [];
+    ['fandom', 'relationship', 'character', 'freeform'].forEach(function (type) {
+      (byType[type] || []).forEach(function (name) { if (String(name).trim()) { var t = tagFor(type, String(name)); if (list.indexOf(t.id) < 0) list.push(t.id); } });
+    });
+    workTags[w.id] = list;
+  }
+  function putChapter(w, c, text) {
+    var pieces = [];
+    for (var at = 0; at < text.length; at += ROW) pieces.push(text.slice(at, at + ROW));
+    rows[c.id] = pieces;
+    c.words = countWords(text);
+    c.chars = text.length;
+  }
+  function recount(w) {
+    var list = (chapters[w.id] || []).filter(function (c) { return c.published; });
+    w.words = list.reduce(function (n, c) { return n + c.words; }, 0);
+    w.chapter_count = list.length;
+  }
+
+  function addWork(o) {
+    var w = Object.assign({ id: id(), author: 'a', summary: '', notes_start: '', notes_end: '', rating: 'Not Rated', warnings: [], categories: [],
+      language: 'English', complete: false, expected: null, series: null, series_position: null, published: true, posted: now - day * 30,
+      updated: now - day * 2, kudos: 0, bookmarks: 0, hits: 0, comments: 0, words: 0, chapter_count: 0 }, o.work);
+    works.push(w);
+    chapters[w.id] = [];
+    setTags(w, o.tags || {});
+    (o.chapters || []).forEach(function (c, i) {
+      var ch = { id: id(), position: i + 1, title: c.title || '', summary: c.summary || '', notes_start: c.notes_start || '', notes_end: c.notes_end || '', published: c.published !== false, posted: w.posted };
+      chapters[w.id].push(ch);
+      putChapter(w, ch, c.body);
+    });
+    recount(w);
+    return w;
+  }
+
+  var long = addWork({
+    work: { title: 'The Long Road North', author: 'a', rating: 'Teen And Up Audiences', warnings: ['No Archive Warnings Apply'], categories: ['Gen'],
+      complete: true, summary: 'A ferry pilot, a winter that will not end, and a letter that arrives forty years late.\n\nA whole book in one chapter, for testing.',
+      notes_start: 'This is the test-mode book: about 300,000 words in a single chapter. It should read with no breaks.', kudos: 212, bookmarks: 40, hits: 5400, posted: now - day * 200, updated: now - day * 40 },
+    tags: { fandom: ['Original Work'], character: ['Ada Strand', 'The Ferryman'], freeform: ['Slow Burn', 'Found Family', 'Winter', 'Long Book'] },
+    chapters: [{ title: '', body: '# The Long Road North\n\n' + prose(300000) + '\n\nThe end.' }]
+  });
+  addWork({
+    work: { title: 'Lanterns Over the Harbour', author: 'b', rating: 'General Audiences', warnings: ['No Archive Warnings Apply'], categories: ['F/F'],
+      complete: true, summary: 'Two lighthouse keepers trade letters across the bay for a year.', kudos: 88, bookmarks: 12, hits: 1300, updated: now - day * 5,
+      series: { title: 'Harbour Lights' }, series_position: 1, notes_end: 'Thanks for reading! Part two is in the series.' },
+    tags: { fandom: ['Original Work'], relationship: ['Mara/Ines'], character: ['Mara', 'Ines'], freeform: ['Fluff', 'Epistolary', 'Found Family'] },
+    chapters: [1, 2, 3, 4, 5].map(function (n) { return { title: ['Spring', 'The Storm', 'Letters', 'The Ferry', 'Light'][n - 1], body: prose(2200 + n * 300), notes_start: n === 1 ? 'Chapter notes live here.' : '' }; })
+  });
+  addWork({
+    work: { title: 'Lanterns, Again', author: 'b', rating: 'General Audiences', warnings: ['No Archive Warnings Apply'], categories: ['F/F'],
+      summary: 'The bay freezes. The letters keep coming.', expected: 4, kudos: 20, hits: 300, updated: now - day * 1,
+      series: { title: 'Harbour Lights' }, series_position: 2 },
+    tags: { fandom: ['Original Work'], relationship: ['Mara/Ines'], freeform: ['Fluff', 'Winter'] },
+    chapters: [{ title: 'Ice', body: prose(1800) }, { title: 'Thaw', body: prose(1600) }]
+  });
+  addWork({
+    work: { title: 'Dust Roads', author: 'c', rating: 'Mature', warnings: ['Major Character Death', 'Graphic Depictions Of Violence'], categories: ['Gen', 'M/M'],
+      language: 'Español', summary: 'Tres hermanos cruzan el desierto. No todos llegan.', kudos: 41, bookmarks: 9, hits: 900, updated: now - day * 9 },
+    tags: { fandom: ['Original Work'], relationship: ['Tomás/Rafa'], freeform: ['Angst', 'Desert', 'Found Family'] },
+    chapters: [{ title: 'Uno', body: prose(4000) }, { title: 'Dos', body: prose(3800) }]
+  });
+  addWork({
+    work: { title: 'Small Hours', author: 'd', rating: 'General Audiences', warnings: ['Creator Chose Not To Use Archive Warnings'], categories: ['M/M'],
+      summary: 'A night-shift baker and the man who keeps buying the burnt loaves.', complete: true, kudos: 140, bookmarks: 30, hits: 2100, updated: now - day * 60 },
+    tags: { fandom: ['Bakery AU'], relationship: ['Theo/Sam'], freeform: ['Fluff', 'Insomnia', 'Coffee Shop'] },
+    chapters: [{ title: '', body: prose(6500) }]
+  });
+  // What an old story looks like after the migration: its auto-cut parts are
+  // still chapters, untouched, with no tags or rating.
+  addWork({
+    work: { title: 'Old Book (from before the update)', author: 'c', complete: true, summary: 'Posted on the old shelf, where long pastes were cut into parts.', comments: 1, posted: now - day * 3, updated: now - day * 3 },
+    chapters: [{ title: 'Part 1', body: prose(9000) }, { title: 'Part 2', body: prose(5000) }]
+  });
+  var draft = addWork({
+    work: { title: 'Untitled Thing I Am Writing', author: ME, published: false, posted: null, summary: 'Only I can see this.', updated: now - day / 2 },
+    tags: { fandom: ['Original Work'], freeform: ['Work In Progress'] },
+    chapters: [{ title: 'Opening', body: prose(1200) }]
+  });
+  var mine = addWork({
+    work: { title: 'Notes From the Night Ferry', author: ME, rating: 'Teen And Up Audiences', warnings: ['No Archive Warnings Apply'], categories: ['Other'],
+      summary: 'Short pieces written on the 2am crossing.', expected: 5, kudos: 3, hits: 40, updated: now - day * 4 },
+    tags: { fandom: ['Original Work'], freeform: ['Vignettes', 'Night'] },
+    chapters: [{ title: 'Departure', body: prose(900) }, { title: 'Mid-channel', body: prose(800) }, { title: 'Not ready yet', body: prose(300), published: false }]
+  });
+  var FANDOMS = ['Original Work', 'Bakery AU', 'Space Opera', 'Fairy Tales'];
+  var FREE = ['Fluff', 'Angst', 'Humor', 'Hurt/Comfort', 'Short', 'Drabble', 'Alternate Universe'];
+  var RATINGS = ['General Audiences', 'Teen And Up Audiences', 'Mature', 'Not Rated'];
+  for (var i = 1; i <= 22; i++) {
+    addWork({
+      work: { title: 'Short Piece No. ' + i, author: ['a', 'b', 'c', 'd'][i % 4], rating: RATINGS[i % 4], warnings: [i % 5 ? 'No Archive Warnings Apply' : 'Creator Chose Not To Use Archive Warnings'],
+        categories: [['Gen', 'F/M', 'F/F', 'M/M', 'Multi'][i % 5]], complete: i % 3 !== 0, kudos: (i * 7) % 50, hits: i * 31, bookmarks: i % 6,
+        posted: now - day * (60 + i), updated: now - day * (10 + i * 2), summary: 'Filler work number ' + i + ' for paging and filters.' },
+      tags: { fandom: [FANDOMS[i % 4]], freeform: [FREE[i % 7], FREE[(i * 3) % 7]] },
+      chapters: [{ title: '', body: prose(300 + i * 150) }]
+    });
+  }
+  recountTags();
+  function addComment(w, ch, author, body, parent, ago) {
+    var c = { id: id(), work: w.id, chapter: ch, parent: parent || null, author: author, body: body, at: now - (ago || 0) };
+    comments.push(c);
+    w.comments++;
+    return c;
+  }
+  var lantern = works[1];
+  var top = addComment(lantern, chapters[lantern.id][0].id, 'c', 'The first letter made me cry a little. Ok, a lot.', null, day * 3);
+  addComment(lantern, chapters[lantern.id][0].id, 'b', 'Thank you! That one was the hardest to write.', top.id, day * 2);
+  addComment(lantern, chapters[lantern.id][1].id, 'd', 'The storm chapter is perfect.', null, day);
+  addComment(long, null, 'b', 'I read the whole thing in two nights.', null, day * 10);
+  addComment(works[5], null, 'a', 'An old note from before the update, now a comment on the whole work.', null, day * 3);
+  kudos[lantern.id] = ['c', 'd'];
+  bookmarks[ME + ':' + long.id] = { note: 'Stopped somewhere in the middle.', tags: ['reread'] };
+  subs[ME + ':' + works[2].id] = true;
+
+  /* ── the rules ───────────────────────────────────────────────────────── */
+  function refuse(message) { return Promise.reject(new Error(message)); }
+  function find(workId) { return works.filter(function (w) { return w.id === workId; })[0]; }
+  function visible(w) { return w && (w.published || w.author === ME); }
+  function blurb(w) {
+    var series = w.series ? { id: 'series-' + w.series.title, title: w.series.title, position: w.series_position } : null;
+    var p = progress[w.id];
+    return {
+      id: w.id, title: w.title, summary: w.summary, handle: handles[w.author], rating: w.rating, warnings: w.warnings.slice(),
+      categories: w.categories.slice(), language: w.language, complete: w.complete, expected: w.expected, chapters: w.chapter_count,
+      words: w.words, kudos: w.kudos + (kudos[w.id] || []).length, bookmarks: w.bookmarks + Object.keys(bookmarks).filter(function (k) { return k.split(':')[1] === w.id; }).length,
+      hits: w.hits + Object.keys(hits).filter(function (k) { return k.split(':')[0] === w.id; }).length, comments: w.comments, published: w.published,
+      posted: w.posted || w.updated, updated: w.updated, mine: !guest && w.author === ME,
+      tags: (workTags[w.id] || []).map(function (tid) { var t = tags[tid - 1]; return { id: t.id, type: t.type, name: t.name, uses: t.uses }; }),
+      series: series, progress: guest ? null : p ? { chapter: p.chapter, pct: p.pct, at: p.at } : null,
+      bookmark: guest ? null : bookmarks[ME + ':' + w.id] || null
+    };
+  }
+  function signed() { if (guest) throw new Error('Sign in from the Account menu at the top of Bored to do that.'); }
+
+  var ops = {
+    status: function () { return { signedIn: !guest, handle: guest ? '' : handles.me, legacy: false }; },
+    works: function (f) {
+      var list = works.filter(function (w) { return w.published || (!guest && w.author === ME); });
+      var tab = f.tab || 'all';
+      if (guest && /mine|drafts|bookmarks|subscriptions/.test(tab)) return { total: 0, page: 1, per: 20, works: [] };
+      if (tab === 'mine') list = list.filter(function (w) { return w.author === ME; });
+      else if (tab === 'drafts') list = list.filter(function (w) { return w.author === ME && !w.published; });
+      else if (tab === 'bookmarks') list = list.filter(function (w) { return bookmarks[ME + ':' + w.id]; });
+      else if (tab === 'subscriptions') list = list.filter(function (w) { return subs[ME + ':' + w.id]; });
+      else if (tab === 'history') list = list.filter(function (w) { return (f.ids || []).indexOf(w.id) >= 0; });
+      else list = list.filter(function (w) { return w.published; });
+      var q = String(f.q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      if (q.length) list = list.filter(function (w) {
+        var hay = (w.title + ' ' + w.summary + ' ' + handles[w.author] + ' ' + (workTags[w.id] || []).map(function (t) { return tags[t - 1].name; }).join(' ')).toLowerCase().split(/[^\p{L}\p{N}]+/u);
+        return q.every(function (word) { return hay.some(function (h) { return h.indexOf(word) === 0; }); });
+      });
+      (f.include || []).forEach(function (t) { list = list.filter(function (w) { return (workTags[w.id] || []).indexOf(t) >= 0; }); });
+      if ((f.exclude || []).length) list = list.filter(function (w) { return !(workTags[w.id] || []).some(function (t) { return f.exclude.indexOf(t) >= 0; }); });
+      if ((f.ratings || []).length) list = list.filter(function (w) { return f.ratings.indexOf(w.rating) >= 0; });
+      if ((f.warnings || []).length) list = list.filter(function (w) { return w.warnings.some(function (x) { return f.warnings.indexOf(x) >= 0; }); });
+      if ((f.categories || []).length) list = list.filter(function (w) { return w.categories.some(function (x) { return f.categories.indexOf(x) >= 0; }); });
+      if (f.complete) list = list.filter(function (w) { return w.complete; });
+      if (f.language) list = list.filter(function (w) { return w.language.toLowerCase() === String(f.language).toLowerCase(); });
+      if (f.words_min !== '' && f.words_min != null) list = list.filter(function (w) { return w.words >= Number(f.words_min); });
+      if (f.words_max !== '' && f.words_max != null) list = list.filter(function (w) { return w.words <= Number(f.words_max); });
+      var blurbs = list.map(blurb);
+      var key = { posted: 'posted', kudos: 'kudos', hits: 'hits', words: 'words', bookmarks: 'bookmarks' }[f.sort] || 'updated';
+      blurbs.sort(function (a, b) { return (b[key] || 0) - (a[key] || 0) || b.updated - a.updated; });
+      var page = Math.max(1, Number(f.page) || 1);
+      return { total: blurbs.length, page: page, per: 20, works: blurbs.slice((page - 1) * 20, page * 20) };
+    },
+    work: function (p) {
+      var w = find(p.id);
+      if (!visible(w) || (guest && !w.published)) return refuse('That work has gone, or it is a draft.');
+      var mine = !guest && w.author === ME;
+      return Object.assign(blurb(w), {
+        notes_start: w.notes_start, notes_end: w.notes_end, series_position: w.series_position,
+        toc: (chapters[w.id] || []).filter(function (c) { return c.published || mine; }).map(function (c) {
+          return { id: c.id, position: c.position, title: c.title, words: c.words, published: c.published, posted: c.posted };
+        }),
+        kudos_by: (kudos[w.id] || []).map(function (a) { return handles[a]; }),
+        kudosed: (kudos[w.id] || []).indexOf(ME) >= 0, subscribed: !!subs[ME + ':' + w.id],
+        series_works: w.series ? works.filter(function (o) { return o.series && o.series.title === w.series.title && visible(o); })
+          .map(function (o) { return { id: o.id, title: o.title, position: o.series_position }; }) : []
+      });
+    },
+    chapter: function (p) {
+      for (var wid in chapters) {
+        var c = chapters[wid].filter(function (x) { return x.id === p.id; })[0];
+        if (!c) continue;
+        var w = find(wid);
+        if (!((c.published && w.published) || (!guest && w.author === ME))) break;
+        return Object.assign({}, c, { work: wid, body: rows[c.id].join('') });
+      }
+      return refuse('That chapter has gone.');
+    },
+    comments: function (p) {
+      var w = find(p.work);
+      var list = comments.filter(function (c) { return c.work === p.work && (!p.chapter || c.chapter === p.chapter); });
+      function shape(c) {
+        var ch = (chapters[c.work] || []).filter(function (x) { return x.id === c.chapter; })[0];
+        return { id: c.id, chapter: c.chapter, position: ch ? ch.position : null, handle: handles[c.author], body: c.body, at: c.at,
+          edited: !!c.edited, creator: c.author === w.author, mine: !guest && c.author === ME, can_delete: !guest && (c.author === ME || w.author === ME) };
+      }
+      return list.filter(function (c) { return !c.parent; }).sort(function (a, b) { return a.at - b.at; }).map(function (c) {
+        return Object.assign(shape(c), { replies: list.filter(function (r) { return r.parent === c.id; }).map(shape) });
+      });
+    },
+    tags: function (p) {
+      var key = String(p.prefix || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      return tags.filter(function (t) { return (!p.type || t.type === p.type) && t.key.indexOf(key) === 0 && (t.uses || key); })
+        .sort(function (a, b) { return b.uses - a.uses || a.name.localeCompare(b.name); }).slice(0, 12)
+        .map(function (t) { return { id: t.id, type: t.type, name: t.name, uses: t.uses }; });
+    },
+    hit: function (p) {
+      var w = find(p.work);
+      if (!w || !w.published || (!guest && w.author === ME)) return { ok: false };
+      var k = p.work + ':' + new Date().toISOString().slice(0, 10);
+      var counted = !hits[k];
+      hits[k] = true;
+      return { ok: true, counted: counted };
+    },
+    workSave: function (p) {
+      signed();
+      if (!String(p.title || '').trim()) return refuse('Give the work a title (200 characters at most).');
+      var w = p.id ? find(p.id) : null;
+      if (p.id && (!w || w.author !== ME)) return refuse('That work is not yours.');
+      if (!w) { w = addWork({ work: { author: ME, published: false, posted: null, updated: Date.now() } }); }
+      Object.assign(w, {
+        title: String(p.title).trim(), summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', rating: p.rating || 'Not Rated',
+        warnings: p.warnings || [], categories: p.categories || [], language: p.language || 'English', complete: !!p.complete,
+        expected: p.expected ? Number(p.expected) : null, series: p.series ? { title: p.series } : null, series_position: p.series ? Number(p.series_position) || 1 : null
+      });
+      setTags(w, p.tags || {});
+      recountTags();
+      if (p.publish) return ops.workPost({ id: w.id }).then(function () { return { id: w.id, published: true }; });
+      return { id: w.id, published: w.published };
+    },
+    workPost: function (p) {
+      signed();
+      var w = find(p.id);
+      if (!w || w.author !== ME) return refuse('That work is not yours.');
+      if (w.published) return { ok: true };
+      if (!(workTags[w.id] || []).some(function (t) { return tags[t - 1].type === 'fandom'; })) return refuse('Add a fandom first. Use "Original Work" if it is your own world.');
+      if (!(chapters[w.id] || []).some(function (c) { return c.published && c.words; })) return refuse('Write a chapter first.');
+      w.published = true;
+      w.posted = w.posted || Date.now();
+      w.updated = Date.now();
+      recountTags();
+      return { ok: true };
+    },
+    workDelete: function (p) {
+      signed();
+      var w = find(p.id);
+      if (!w || w.author !== ME) return refuse('That work is not yours.');
+      works.splice(works.indexOf(w), 1);
+      recountTags();
+      return { ok: true };
+    },
+    chapterSave: function (p) {
+      signed();
+      var w = find(p.work);
+      if (!w || w.author !== ME) return refuse('That work is not yours.');
+      var body = String(p.body || '').replace(/^\s+|\s+$/g, '');
+      if (!body) return refuse('Write something first.');
+      var list = chapters[w.id], c = p.id ? list.filter(function (x) { return x.id === p.id; })[0] : null, was = c ? c.published : false;
+      if (!c) { c = { id: id(), position: list.length + 1, posted: Date.now() }; list.push(c); }
+      Object.assign(c, { title: p.title || '', summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', published: p.publish !== false });
+      putChapter(w, c, body);
+      recount(w);
+      if (c.published && !was && w.published) w.updated = Date.now();
+      return { id: c.id, position: c.position, words: c.words };
+    },
+    chapterDelete: function (p) {
+      signed();
+      for (var wid in chapters) {
+        var list = chapters[wid], c = list.filter(function (x) { return x.id === p.id; })[0];
+        if (!c) continue;
+        var w = find(wid);
+        if (w.author !== ME) break;
+        if (w.published && list.filter(function (x) { return x.published && x !== c; }).length === 0) return refuse('A posted work needs at least one chapter. Delete the work instead.');
+        list.splice(list.indexOf(c), 1);
+        list.forEach(function (x, i) { x.position = i + 1; });
+        comments = comments.filter(function (x) { return x.chapter !== c.id; });
+        recount(w);
+        return { ok: true };
+      }
+      return refuse('That chapter is not yours.');
+    },
+    chapterOrder: function (p) {
+      signed();
+      var w = find(p.work), list = chapters[p.work];
+      if (!w || w.author !== ME || p.ids.length !== list.length) return refuse('The chapter list changed. Reload and try again.');
+      chapters[p.work] = p.ids.map(function (cid, i) { var c = list.filter(function (x) { return x.id === cid; })[0]; c.position = i + 1; return c; });
+      return { ok: true };
+    },
+    kudos: function (p) {
+      signed();
+      var w = find(p.work);
+      if (w.author === ME) return refuse('You can’t leave kudos on your own work.');
+      var list = kudos[p.work] = kudos[p.work] || [];
+      var already = list.indexOf(ME) >= 0;
+      if (!already) list.unshift(ME);
+      return { already: already, kudos: blurb(w).kudos };
+    },
+    bookmark: function (p) {
+      signed();
+      if (p.remove) delete bookmarks[ME + ':' + p.work]; else bookmarks[ME + ':' + p.work] = { note: p.note || '', tags: p.tags || [] };
+      return { ok: true };
+    },
+    subscribe: function (p) { signed(); if (p.on === false) delete subs[ME + ':' + p.work]; else subs[ME + ':' + p.work] = true; return { ok: true }; },
+    progress: function (p) { if (guest) return { ok: false }; progress[p.work] = { chapter: p.chapter, pct: p.pct, at: Date.now() }; return { ok: true }; },
+    commentPost: function (p) {
+      signed();
+      var text = String(p.body || '').trim();
+      if (!text) return refuse('Write a comment first.');
+      // Test mode has no OpenAI; this word stands in for a flagged comment.
+      if (/\bflagme\b/i.test(text)) return refuse('That comment did not pass moderation.');
+      if (p.id) { var own = comments.filter(function (c) { return c.id === p.id && c.author === ME; })[0]; if (!own) return refuse('That comment is not yours.'); own.body = text; own.edited = true; return { ok: true, id: own.id }; }
+      var chapterId = p.chapter || null;
+      if (p.parent) {
+        var parent = comments.filter(function (c) { return c.id === p.parent && !c.parent; })[0];
+        if (!parent) return refuse('That comment is not here to reply to.');
+        chapterId = parent.chapter;
+      }
+      return { ok: true, id: addComment(find(p.work), chapterId, ME, text, p.parent).id };
+    },
+    commentDelete: function (p) {
+      signed();
+      var c = comments.filter(function (x) { return x.id === p.id; })[0];
+      if (!c) return refuse('That comment is not here.');
+      var w = find(c.work);
+      if (c.author !== ME && w.author !== ME) return refuse('That comment is not yours to delete.');
+      var gone = comments.filter(function (x) { return x.id === c.id || x.parent === c.id; });
+      comments = comments.filter(function (x) { return gone.indexOf(x) < 0; });
+      w.comments -= gone.length;
+      return { ok: true };
+    },
+    report: function () { signed(); return { ok: true }; }
+  };
+
+  window.__boredStoryShelf = {
+    demo: true,
+    call: function (op, payload) {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try {
+            if (!ops[op]) throw new Error('Unknown operation.');
+            Promise.resolve(ops[op](payload || {})).then(function (out) { resolve(JSON.parse(JSON.stringify(out))); }, reject);
+          } catch (error) { reject(error); }
+        }, op === 'chapter' ? 150 : 60 + Math.random() * 80);
+      });
+    }
+  };
+  console.log('[story-shelf] test mode: in-memory shelf, nothing is saved. The long work has ' +
+    chapters[long.id][0].words.toLocaleString() + ' words in one chapter.');
+  void draft; void mine;
+})();
