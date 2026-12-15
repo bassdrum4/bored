@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1640,
+  "count": 1641,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5784dc36","date":"2026-12-15","author":"Codebuff","subject":"Add a forgot-password flow to the account dialog"},
   {"sha":"2508942f","date":"2026-12-15","author":"bassdrum4","subject":"Validate display names in the picker with clear errors"},
   {"sha":"c114b8b8","date":"2026-12-15","author":"bassdrum4","subject":"Give short ASCII signup names a valid handle"},
   {"sha":"b1fb6e9d","date":"2026-12-15","author":"Codebuff","subject":"Cast Net: send a fish off screen instead of deleting it when the pond fills"},
