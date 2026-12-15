@@ -239,6 +239,16 @@ test('a long gamble chain uses the shared board ceiling without rounding',()=>{
   env.store.data[key]=JSON.stringify({best:cap,streak:2});env.changed(key);
   assert.equal(env.nodes.get('record').textContent,'BEST '+cap+' · STREAK 2','an existing best restores exactly');
 });
+test('the hub captures and prints exact Slots scores at the ceiling',async()=>{
+  const { HIGH_SCORE_GAMES, scoreValue, formatScore }=await import('../src/hub/scores.js');
+  const game=HIGH_SCORE_GAMES.find(game=>game.id==='bored-slots');
+  const cap=Number.MAX_SAFE_INTEGER;
+  assert.equal(scoreValue(game.id,{slug:game.id,points:cap,finished:false}),0);
+  for(const points of [cap-6,cap-3,cap]){
+    assert.equal(scoreValue(game.id,{slug:game.id,points,finished:true}),points);
+    assert.equal(formatScore(points,game),points+' points');
+  }
+});
 test('Space banks and spins, B banks, G gambles immediately',()=>{
   const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),...rowRands([0,0,1,1,2])]);
   env.key(' ','Space');env.advance(3000);
