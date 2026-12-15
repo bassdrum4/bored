@@ -452,10 +452,52 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
     return { ok: true, already: !!out?.already };
   }
 
+  /* ── mod tools (sql/story_shelf_mods_min.sql) ───────────────────────────── */
+  // The database checks every one of these; the page only decides what to show.
+  let modsMissing = false;
+  async function asMod(fn, body) {
+    if (modsMissing) throw refuse('Mod tools are not on the server yet.');
+    const active = await sessionFor('Sign in first.');
+    let result;
+    try {
+      result = await call(fn, body, active.access_token);
+    } catch (error) {
+      if (missing(error)) {
+        console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
+        modsMissing = true;
+        throw refuse('Mod tools are not on the server yet.');
+      }
+      throw error;
+    }
+    if (currentUser() !== active.user.id) throw refuse('Your account changed. Please try again.');
+    return result;
+  }
+  const KINDS = new Set(['work', 'chapter', 'comment']);
+  const kindOf = payload => { if (!KINDS.has(payload.kind)) throw refuse('That is not something mods can act on.'); return payload.kind; };
+  const idOf = value => { const id = cleanId(value); if (!id) throw refuse('That is not here any more.'); return id; };
+  const noteOf = value => cleanBody(value, 300, 'Keep the reason under 300 characters.', true);
+  async function modStatus() {
+    const none = { mod: false, admin: false };
+    if (!signedIn() || modsMissing || legacy) return none;
+    try { return Object.assign(none, await asMod('story_shelf_mod_status', {}) || {}); } catch (error) {
+      if (!modsMissing) console.log('[story-shelf] mod status did not load', error);
+      return none;
+    }
+  }
+  const modOps = {
+    modReports: p => asMod('story_shelf_mod_reports', { p_status: p.status === 'resolved' ? 'resolved' : 'open' }),
+    modResolve: p => {
+      if (!['dismiss', 'hide', 'delete'].includes(p.action)) throw refuse('Pick what to do.');
+      return asMod('story_shelf_mod_resolve', { p_report: idOf(p.report), p_action: p.action, p_note: noteOf(p.note) });
+    },
+    modHide: p => asMod('story_shelf_mod_hide', { p_kind: kindOf(p), p_id: idOf(p.id), p_hide: p.hide !== false, p_reason: noteOf(p.reason) }),
+    modDelete: p => asMod('story_shelf_mod_delete', { p_kind: kindOf(p), p_id: idOf(p.id), p_reason: noteOf(p.reason) })
+  };
+
   const ops = {
     works, work, chapter, comments, tags, hit,
     workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,
-    kudos, bookmark, subscribe, progress, commentPost, commentDelete, report
+    kudos, bookmark, subscribe, progress, commentPost, commentDelete, report, modStatus, ...modOps
   };
   const send = message => {
     try { frame.contentWindow?.postMessage(Object.assign({ channel }, message), '*'); } catch { /* the frame is gone */ }
