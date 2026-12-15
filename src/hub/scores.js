@@ -735,6 +735,7 @@ let retryDelay = 5000;
 let syncFlight = null;
 let syncAgain = false;
 let scoreStatusListener = () => {};
+let competitiveBan = null;
 export function onScoreStatus(listener) { scoreStatusListener = listener; }
 function retryScores() {
   if (!getSession() || retryTimer) return;
@@ -769,6 +770,7 @@ async function performScoreSync() {
   if (!(await freshSession())) { retryScores(); return false; }
   const session = getSession();
   if (!session || session.user.id !== owner) return false;
+  if (competitiveBan?.owner === owner && Date.now() < competitiveBan.until) return false;
   try {
     const scope = readRaw('bored.player.active');
     if (scope && scope !== 'user:' + owner) return false;
@@ -832,6 +834,12 @@ async function performScoreSync() {
         if (getSession()?.user?.id !== session.user.id) return false;
         // Numeric replies support old test fixtures; production returns a receipt.
         const status = typeof result === 'number' ? 'accepted' : result?.status;
+        // Competitive bans are not rejected scores: preserve every local best and stop retrying.
+        if (status === 'banned') {
+          competitiveBan = { owner, until: Date.now() + 60000 };
+          clearTimeout(retryTimer); retryTimer = 0; retryDelay = 5000;
+          return { posted: false, banned: true };
+        }
         if (!['accepted', 'pending', 'rejected'].includes(status)) throw new Error('Invalid score confirmation');
         const best = Number(typeof result === 'number' ? result : result.best);
         if (status === 'accepted' && (!Number.isFinite(best) || best <= 0)) throw new Error('Invalid score confirmation');
