@@ -106,7 +106,6 @@ const BOT_EXPAND = 0.3;     // share of its troops a rival spends on empty land
 const BOT_WAR = 0.3;        // share of its troops a rival spends on a neighbour
 const BOT_PICK_ON_WEAK = 0.6; // how often a rival takes the easy border, not the leader
 const OPENING_TICKS = 120;  // the first twelve seconds are for claiming land, not war
-const MIN_LANDMASS = 120;   // nations only start on land this big, so they can always expand
 const OVEREXTENSION = 4;    // how much slower a rival moves for every share of the map it holds
 const HINT = 'Tap land that touches yours. Taking it costs troops; holding it earns them.';
 
@@ -233,11 +232,11 @@ function claimBlob(index, id) {
   }
 }
 
-// Islands small enough to be swallowed by a starting blob would trap a nation
-// with nowhere to expand, so starts are limited to the sizeable landmasses.
-function startingLand() {
+// Armies cannot cross water. Keep the largest connected landmass so every
+// tile in the 100% victory target is reachable from every starting nation.
+function keepPlayableLand() {
   const seen = new Uint8Array(CELLS);
-  const ok = new Uint8Array(CELLS);
+  let mainland = [];
   for (let start = 0; start < CELLS; start++) {
     if (owner[start] !== EMPTY || seen[start]) continue;
     const blob = [start];
@@ -253,9 +252,11 @@ function startingLand() {
         blob.push(n);
       }
     }
-    if (blob.length >= MIN_LANDMASS) for (const cell of blob) ok[cell] = 1;
+    if (blob.length > mainland.length) mainland = blob;
   }
-  return ok;
+  owner.fill(WATER);
+  for (const cell of mainland) owner[cell] = EMPTY;
+  landTotal = mainland.length;
 }
 
 // Six starts, each as far from the others as the land allows, so nobody is born
@@ -265,13 +266,12 @@ function placeNations() {
   for (let id = 0; id <= RIVALS; id++) {
     factions.push({ id, alive: true, balance: START_TROOPS, tiles: 0, nextAct: 0 });
   }
-  const open = startingLand();
   const seeds = [];
   for (let id = 0; id <= RIVALS; id++) {
     let bestTile = -1, bestGap = -1;
     for (let attempt = 0; attempt < 400; attempt++) {
       const i = Math.floor(rand() * CELLS);
-      if (owner[i] !== EMPTY || !open[i]) continue;
+      if (owner[i] !== EMPTY) continue;
       const x = i % COLS, y = (i - x) / COLS;
       let nearest = Infinity;
       for (const s of seeds) {
@@ -516,6 +516,7 @@ function newRun() {
 
   clearInterval(timer);
   generateMap();
+  keepPlayableLand();
   placeNations();
   taken = 0;
   tick = 0;
