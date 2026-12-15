@@ -2,14 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1631,
+  "count": 1633,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e40ca828","date":"2026-12-15","author":"Codebuff","subject":"Ship Cast Net with a shared board and fix its shoal spawning"},
   {"sha":"5de91622","date":"2026-12-15","author":"Codebuff","subject":"Allow Bored Slots to chain gambles for bigger scores"},
+  {"sha":"37485fda","date":"2026-12-15","author":"Codebuff","subject":"Cast Net: reach upgrades and waters after a run, and keep saves in the hub preview"},
   {"sha":"f0d17d34","date":"2026-12-15","author":"Claude","subject":"Story Shelf: file import, chapter split preview and resumable posting"},
   {"sha":"2b4b2538","date":"2026-12-15","author":"Daniel Lowe","subject":"Enable Zoo Keeper’s scored leaderboard"},
   {"sha":"8c38c052","date":"2026-12-15","author":"Claude","subject":"Magma Storm MP: mark a lost result like solo does"},
