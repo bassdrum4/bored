@@ -299,6 +299,15 @@ language sql security definer set search_path = '' as $$
   where s.id = p_work;
 $$;
 
+create function public.story_shelf_recount_comments(p_work uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.story_shelf_stories s set comments = (
+    select count(*) from public.story_shelf_comments c
+    left join public.story_shelf_parts pt on pt.id = c.chapter
+    where c.work = s.id and (c.chapter is null or pt.published)
+  ) where s.id = p_work;
+$$;
+
 -- A tag's count is the number of published works that carry it.
 create function public.story_shelf_recount_tags(p_tags bigint[]) returns void
 language sql security definer set search_path = '' as $$
@@ -354,6 +363,7 @@ $$;
 revoke all on function public.story_shelf_account() from public, anon, authenticated;
 revoke all on function public.story_shelf_tag_key(text) from public, anon, authenticated;
 revoke all on function public.story_shelf_recount(uuid) from public, anon, authenticated;
+revoke all on function public.story_shelf_recount_comments(uuid) from public, anon, authenticated;
 revoke all on function public.story_shelf_recount_tags(bigint[]) from public, anon, authenticated;
 revoke all on function public.story_shelf_reindex(uuid) from public, anon, authenticated;
 revoke all on function public.story_shelf_blurb(uuid, uuid) from public, anon, authenticated;
@@ -525,8 +535,8 @@ language sql stable security definer set search_path = '' as $$
    cross join viewer v
    left join public.story_shelf_parts pt on pt.id = c.chapter
    left join public.profiles pp on pp.id = c.author
-   where p_chapter is null or c.chapter = p_chapter
-      or c.parent in (select t.id from public.story_shelf_comments t where t.work = p_work and t.chapter = p_chapter)
+   where (c.chapter is null or pt.published or w.author = v.u)
+    and (p_chapter is null or c.chapter = p_chapter)
  )
  select coalesce(jsonb_agg(t.j || jsonb_build_object('replies', coalesce((
      select jsonb_agg(r.j order by r.created_at) from shaped r where r.parent = t.id), '[]'::jsonb))
@@ -795,6 +805,7 @@ begin
   if v_upload is not null then delete from public.story_shelf_uploads where upload = v_upload and author = u; end if;
 
   perform public.story_shelf_recount(w_id);
+  perform public.story_shelf_recount_comments(w_id);
   -- A newly posted chapter on a posted work is what moves "updated".
   if v_publish and not was_published and w.published then
     update public.story_shelf_stories set updated_at = now() where id = w_id;
@@ -820,7 +831,7 @@ begin
     where pt.id = o.id and pt.position <> o.n;
   set constraints public.story_shelf_parts_story_position_key immediate;
   perform public.story_shelf_recount(w_id);
-  update public.story_shelf_stories set comments = (select count(*) from public.story_shelf_comments where work = w_id) where id = w_id;
+  perform public.story_shelf_recount_comments(w_id);
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -938,7 +949,8 @@ begin
   if p_parent is not null then
     select chapter into v_chapter from public.story_shelf_comments where id = p_parent and work = p_work and parent is null;
     if not found then raise exception 'That comment is not here to reply to.' using errcode = '22023'; end if;
-  elsif v_chapter is not null and not exists(
+  end if;
+  if v_chapter is not null and not exists(
       select 1 from public.story_shelf_parts where id = v_chapter and story = p_work and (published or s.author = p_author)) then
     raise exception 'That chapter is not here.' using errcode = '22023';
   end if;
@@ -946,7 +958,9 @@ begin
   if today >= 60 then raise exception 'Sixty comments a day is the limit. Try again tomorrow.' using errcode = '53400'; end if;
   insert into public.story_shelf_comments(work, chapter, parent, author, body)
     values (p_work, v_chapter, p_parent, p_author, btrim(p_body)) returning * into c;
-  update public.story_shelf_stories set comments = comments + 1 where id = p_work;
+  if v_chapter is null or exists (select 1 from public.story_shelf_parts where id = v_chapter and published) then
+    update public.story_shelf_stories set comments = comments + 1 where id = p_work;
+  end if;
   return jsonb_build_object('ok', true, 'id', c.id, 'at', extract(epoch from c.created_at) * 1000);
 end $$;
 
@@ -961,7 +975,7 @@ begin
     where c.id = p_id and (c.author = u or s.author = u);
   if w_id is null then raise exception 'That comment is not yours to delete.' using errcode = '42501'; end if;
   delete from public.story_shelf_comments where id = p_id;
-  update public.story_shelf_stories set comments = (select count(*) from public.story_shelf_comments where work = w_id) where id = w_id;
+  perform public.story_shelf_recount_comments(w_id);
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -976,7 +990,10 @@ begin
   select count(*) into today from public.story_shelf_reports where reporter = u and created_at > now() - interval '1 day';
   if today >= 20 then raise exception 'That is enough reports for today.' using errcode = '53400'; end if;
   if p_comment is not null then
-    select left(c.body, 2000) into snap from public.story_shelf_comments c where c.id = p_comment;
+    select left(c.body, 2000) into snap from public.story_shelf_comments c
+      join public.story_shelf_stories s on s.id = c.work
+      left join public.story_shelf_parts pt on pt.id = c.chapter
+      where c.id = p_comment and s.published and (c.chapter is null or pt.published);
     if not found then raise exception 'That comment is not here.' using errcode = '22023'; end if;
     if exists(select 1 from public.story_shelf_reports where reporter = u and comment = p_comment) then
       return jsonb_build_object('ok', true, 'already', true);
@@ -984,7 +1001,7 @@ begin
   else
     select left(s.title || coalesce(' — ' || nullif(s.summary, ''), '') ||
       coalesce(E'\n\n' || (select left(pt.body, 1500) from public.story_shelf_parts pt
-        where pt.story = s.id order by pt.position limit 1), ''), 2000)
+        where pt.story = s.id and pt.published order by pt.position limit 1), ''), 2000)
       into snap from public.story_shelf_stories s where s.id = p_work and s.published;
     if not found then raise exception 'That work is not here.' using errcode = '22023'; end if;
     if exists(select 1 from public.story_shelf_reports where reporter = u and story = p_work) then
@@ -1021,11 +1038,11 @@ begin
   end if;
   if p_comment is not null then
     delete from public.story_shelf_comments where id = p_comment returning work into w_id;
-    update public.story_shelf_stories set comments = (select count(*) from public.story_shelf_comments where work = w_id) where id = w_id;
+    perform public.story_shelf_recount_comments(w_id);
   elsif p_note is not null then
     delete from public.story_shelf_notes where id = p_note;
     delete from public.story_shelf_comments where id = p_note returning work into w_id;
-    update public.story_shelf_stories set comments = (select count(*) from public.story_shelf_comments where work = w_id) where id = w_id;
+    perform public.story_shelf_recount_comments(w_id);
   elsif p_story is not null then
     select array(select tag from public.story_shelf_work_tags where work = p_story) into tags;
     delete from public.story_shelf_stories where id = p_story;

@@ -133,6 +133,15 @@ test('a 300,000-word paste is one chapter, stitched back exactly, and drafts sta
   assert.equal((await rpc(db, A, 'public.story_shelf_work($1)', [work])).toc.length, 2);
   assert.equal(await rpc(db, B, 'public.story_shelf_chapter($1)', [draft.id]), null);
   assert.equal((await rpc(db, null, 'public.story_shelf_work($1)', [work])).words, 2);
+  const note = await rpc(db, 'service', 'public.story_shelf_comment_store($1, $2, null, null, $3, $4)', [work, draft.id, A, 'Private draft note']);
+  assert.equal((await rpc(db, A, 'public.story_shelf_comments($1, $2)', [work, draft.id]))[0].id, note.id);
+  assert.deepEqual(await rpc(db, null, 'public.story_shelf_comments($1)', [work]), []);
+  assert.deepEqual(await rpc(db, B, 'public.story_shelf_comments($1, $2)', [work, draft.id]), []);
+  assert.equal((await rpc(db, null, 'public.story_shelf_work($1)', [work])).comments, 0);
+  await rpc(db, A, 'public.story_shelf_chapter_save($1::jsonb)', [JSON.stringify({ work, id: draft.id, title: 'Next', body: 'Ready now', publish: true })]);
+  assert.equal((await rpc(db, null, 'public.story_shelf_comments($1)', [work]))[0].id, note.id);
+  assert.equal((await rpc(db, null, 'public.story_shelf_work($1)', [work])).comments, 1);
+
 });
 
 test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order', async () => {
