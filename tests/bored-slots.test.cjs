@@ -1,5 +1,5 @@
 const test=require('node:test'), assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const script=fs.readFileSync('src/games/content/bored-slots.html','utf8').split('<script>')[1].split('</script>')[0];
+const script=fs.readFileSync(process.env.BORED_SLOTS_TEST_HTML||'src/games/content/bored-slots.html','utf8').split('<script>')[1].split('</script>')[0];
 const logic=script.split('const $=')[0],ctx=vm.createContext({Math});
 vm.runInContext(logic,ctx);
 const run=expr=>vm.runInContext(expr,ctx);
@@ -216,25 +216,38 @@ test('Gamble consumes the next spin and can chain wins until you bank or lose',(
   assert.equal(env.snapshot().points,32);
   assert.equal(env.nodes.get('spin').disabled,false);
 });
-test('a long gamble chain stops at the in-game ceiling and submits an exact safe number',()=>{
+test('a long gamble chain uses the shared board ceiling without rounding',()=>{
   const rows=[];for(let i=0;i<24;i++)rows.push(...rowRands([0,0,0,0,0]));
   const env=queueEnv([...riggedRands(),...rows],{reduced:true});
+  const cap=JSON.parse(fs.readFileSync('src/games/score-rules.json','utf8'))['bored-slots'].max_value;
+  assert.equal(cap,Number.MAX_SAFE_INTEGER,'leaderboard accepts the highest exact score');
   env.click('spin');env.advance(0);
-  const seen=[];
+  let expected=2n;
   for(let i=0;i<10;i++){
     env.click('gamble');env.advance(0);
-    const shown=Number(env.nodes.get('bankValue').textContent.replace('+',''));
-    assert.ok(Number.isSafeInteger(shown)&&shown>0&&shown<=1000000000,'payout stays a sensible safe integer: '+shown);
-    seen.push(shown);
+    const value=i%4===0?250n:500n;
+    const product=expected*value;
+    expected=product>BigInt(cap)?BigInt(cap):product;
+    assert.equal(env.nodes.get('bankValue').textContent,'+'+expected,'payout '+(i+1)+' is exact');
   }
-  assert.deepEqual(seen.slice(0,4),[500,250000,125000000,1000000000],'each win multiplies exactly until the ceiling');
-  assert.equal(seen.at(-1),1000000000,'the chain is capped in game');
-  assert.notEqual(seen.at(-1),Number.MAX_SAFE_INTEGER);
+  assert.equal(expected,BigInt(cap));
   env.click('bank');
-  const points=env.snapshot().points;
-  assert.equal(points,1000000000,'the submitted total is the banked total');
-  assert.equal(Number.isSafeInteger(points),true);
-  assert.notEqual(points,Number.MAX_SAFE_INTEGER,'never submits MAX_SAFE_INTEGER');
+  assert.equal(env.snapshot().points,cap,'the banked total equals the leaderboard ceiling');
+  env.click('spin');env.advance(0);env.click('bank');
+  assert.equal(env.snapshot().points,cap,'banking again cannot round or overflow the total');
+  const key='bored.bored-slots.record.v1';
+  env.store.data[key]=JSON.stringify({best:cap,streak:2});env.changed(key);
+  assert.equal(env.nodes.get('record').textContent,'BEST '+cap+' · STREAK 2','an existing best restores exactly');
+});
+test('the hub captures and prints exact Slots scores at the ceiling',async()=>{
+  const { HIGH_SCORE_GAMES, scoreValue, formatScore }=await import('../src/hub/scores.js');
+  const game=HIGH_SCORE_GAMES.find(game=>game.id==='bored-slots');
+  const cap=Number.MAX_SAFE_INTEGER;
+  assert.equal(scoreValue(game.id,{slug:game.id,points:cap,finished:false}),0);
+  for(const points of [cap-6,cap-3,cap]){
+    assert.equal(scoreValue(game.id,{slug:game.id,points,finished:true}),points);
+    assert.equal(formatScore(points,game),points+' points');
+  }
 });
 test('Space banks and spins, B banks, G gambles immediately',()=>{
   const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),...rowRands([0,0,1,1,2])]);
