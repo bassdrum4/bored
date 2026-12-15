@@ -500,6 +500,21 @@ test('an unconfirmed email signup does not touch the account already signed in',
   assert.equal(auth.hasIdentity(), true);
 });
 
+test('the name picker explains short, long and spaced names', () => {
+  const { handleNameError } = moduleUnderTest('src/hub/backend.js', ['handleNameError'], {
+    readStored: () => null, writeStored: () => true, removeStored: () => {}
+  });
+  assert.equal(handleNameError(''), 'Choose a display name.');
+  assert.equal(handleNameError('EM'), 'Names need at least 3 characters.');
+  assert.equal(handleNameError('abc'), '');
+  assert.equal(handleNameError('a'.repeat(16)), '');
+  assert.equal(handleNameError('a'.repeat(17)), 'Names can be 16 characters at most.');
+  assert.equal(handleNameError('John Doe'), "Names can't have spaces.");
+  assert.equal(handleNameError('bad!name'), 'Names can only use letters, numbers, emoji, _ and -.');
+  assert.equal(handleNameError('🙂🙂🙂'), '');
+  assert.equal(handleNameError('🙂🙂'), 'Names need at least 3 characters.');
+});
+
 test('a short ASCII signup name still gets a profile with a valid handle', async () => {
   const storage = new MemoryStorage();
   storage.setItem('bored.session', JSON.stringify({

@@ -1,4 +1,4 @@
-import { backendReady, request, getSession, getHandle, suggestedHandle, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
+import { backendReady, request, getSession, getHandle, suggestedHandle, handleNameError, hasIdentity, authErrorMessage, signIn, signUp, signOut, adoptToken, setHandle, loadRules, freshSession, ensureProfile } from './backend.js';
 import { activePlayerScope, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, parkedPlayerSnapshot } from './player-storage.js';
 import { addMedal, syncInvite } from './invites.js';
 import { element, openDialog, closeDialog } from './dom.js';
@@ -8,6 +8,14 @@ export function createAccountUI({ state: ui, activateProfile, applyPendingClaim,
 const $ = selector => document.querySelector(selector);
 let authMode = 'signin';
 let authBusy = false;
+
+function paintNameError(input, message, text) {
+  if (input) {
+    if (text) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+  if (message) message.textContent = text || '';
+}
 /* ── Account ──────────────────────────────────────────────────────────────── */
 
 function renderAccount() {
@@ -77,8 +85,10 @@ function openAuthDialog(mode = 'signin') {
   const toggle = $('#auth-toggle');
   toggle.hidden = false;
   toggle.textContent = authMode === 'signup' ? 'Already have an account? Sign in' : 'New here? Create an account';
+  const nameInput = $('#auth-name');
   $('#auth-message').textContent = '';
-  $('#auth-name').value = '';
+  nameInput.value = '';
+  nameInput.removeAttribute('aria-invalid');
   $('#auth-password').value = '';
   openDialog(dialog);
   setTimeout(() => $('#auth-email').focus(), 40);
@@ -92,13 +102,18 @@ async function submitAuth(event) {
   event.preventDefault();
   if (!backendReady() || authBusy) return;
   const message = $('#auth-message');
-  const name = $('#auth-name').value.trim().slice(0, 20);
+  const nameInput = $('#auth-name');
+  const name = nameInput.value.trim();
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const invite = $('#auth-invite').value.trim();
   if (!email || !password) { message.textContent = 'Email and password are required.'; return; }
   if (password.length < 6) { message.textContent = 'Use at least 6 characters for the password.'; return; }
-  if (authMode === 'signup' && !name) { message.textContent = 'Choose a display name.'; return; }
+  if (authMode === 'signup') {
+    if (!name) { paintNameError(nameInput, message, 'Choose a display name.'); return; }
+    const nameProblem = handleNameError(name);
+    if (nameProblem) { paintNameError(nameInput, message, nameProblem); return; }
+  }
   if (authMode === 'signup' && invite && !/^\d{3,4}$/.test(invite)) {
     message.textContent = 'Invite codes are 3 or 4 digits.'; return;
   }
@@ -252,6 +267,7 @@ function openNameChangeDialog(required = false) {
     ? "Sorry, but your username isn't quite school appropriate... This is a school site, you know. Change it to something better, or a more obscure reference :)"
     : 'This is the name on the board and next to your scores.';
   $('#name-change-input').value = '';
+  $('#name-change-input').removeAttribute('aria-invalid');
   $('#name-change-message').textContent = '';
   openDialog(dialog);
   setTimeout(() => $('#name-change-input').focus(), 40);
@@ -273,7 +289,9 @@ async function submitNameChange(event) {
   const input = $('#name-change-input');
   const message = $('#name-change-message');
   const name = input.value.trim();
-  if (!name) { message.textContent = 'Choose a new name first.'; return; }
+  if (!name) { paintNameError(input, message, 'Choose a new name first.'); return; }
+  const nameProblem = handleNameError(name);
+  if (nameProblem) { paintNameError(input, message, nameProblem); return; }
   nameChangeBusy = true;
   $('#name-change-submit').disabled = true;
   message.textContent = 'Saving…';
@@ -312,6 +330,18 @@ function initAccount() {
   $('#auth-cancel').onclick = closeAuthDialog;
   $('#auth-toggle').onclick = () => openAuthDialog(authMode === 'signup' ? 'signin' : 'signup');
   $('#auth-form').addEventListener('submit', submitAuth);
+  const liveNameCheck = (input, message) => {
+    if (!input || !message) return;
+    const value = input.value.trim();
+    paintNameError(input, message, value ? handleNameError(value) : '');
+  };
+  const authName = $('#auth-name');
+  if (authName) authName.addEventListener('input', () => {
+    if (authMode === 'signup') liveNameCheck(authName, $('#auth-message'));
+  });
+  const nameChangeInput = $('#name-change-input');
+  if (nameChangeInput) nameChangeInput.addEventListener('input', () =>
+    liveNameCheck(nameChangeInput, $('#name-change-message')));
   $('#auth-dialog').addEventListener('click', event => { if (event.target === $('#auth-dialog')) closeAuthDialog(); });
   if ($('#account-name-change')) $('#account-name-change').onclick = () => openNameChangeDialog(false);
   if ($('#name-change-form')) {

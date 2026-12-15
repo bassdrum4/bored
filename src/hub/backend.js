@@ -304,6 +304,19 @@ function nameParts(value) {
   }
 }
 
+// The same bounds the name picker shows before anything goes to the server:
+// 3–16 characters, no spaces, and only name characters.
+export function handleNameError(value) {
+  const name = String(value || '');
+  if (!name) return 'Choose a display name.';
+  const length = Array.from(name).length;
+  if (length < 3) return 'Names need at least 3 characters.';
+  if (length > 16) return 'Names can be 16 characters at most.';
+  if (/\s/.test(name)) return "Names can't have spaces.";
+  if (!Array.from(name).every(char => NAME_CHAR.test(char))) return 'Names can only use letters, numbers, emoji, _ and -.';
+  return '';
+}
+
 // A name keeps its own script and emoji. Stripping to ASCII turned "✈" into
 // nothing and then padded it with underscores, which is how a player ended up
 // called "___" on the board.
@@ -312,8 +325,8 @@ function cleanHandle(value) {
     .filter(part => Array.from(part).every(char => NAME_CHAR.test(char)))
     .slice(0, 16);
   const clean = kept.join('') || 'player';
-  // The server refuses 1–2 character plain-ASCII handles. Pad them instead of
-  // letting profile creation fail and leaving the account without a profile.
+  // The server refuses 1–2 character plain-ASCII handles. Pad them for an
+  // account that already exists; the signup picker blocks new short names.
   return /^[A-Za-z0-9_-]{1,2}$/.test(clean) ? clean + '_'.repeat(3 - clean.length) : clean;
 }
 
@@ -355,8 +368,7 @@ export function authErrorMessage(err) {
   if (/user already registered/i.test(message)) return 'That email already has an account. Try signing in.';
   if (/email not confirmed/i.test(message)) return 'Check your email to confirm the account first.';
   if (/password should be at least/i.test(message)) return 'Use at least 6 characters for the password.';
-  if (/names use 1 to 16/i.test(message)) return 'Names use 1–16 characters: letters, numbers or emoji, no spaces.';
-  if (/names use 3 to 16/i.test(message)) return 'Names use 3–16 letters, numbers, _ or -.';
+  if (/names use (?:1|3) to 16/i.test(message)) return 'Names use 3–16 characters: letters, numbers or emoji, no spaces.';
   if (/taken|already in use|duplicate/i.test(message)) return 'That name is taken. Try another.';
   if (/failed to fetch/i.test(message)) return 'Could not reach the leaderboard server.';
   return message;
