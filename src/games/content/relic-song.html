@@ -1351,6 +1351,9 @@ const SINNOH_MOTIF = { lead: "e5 - a5 - b5 - c6 - | b5 - a5 - e5 - - - | f5 - a5
 // Unova's: Iris's Haxorus has been humming it all week. Sinnoh's ends on E; this opens in its relative major and
 // ends on the dominant, to hand on.
 const UNOVA_MOTIF = { lead: "c5 - e5 - g5 - c6 - | b5 - g5 - e5 - - - | f5 - a5 - c6 - a5 - | g5 - f5 - d5 - . .", chords: "C Em F G", key: "C" };
+// Kalos's: Diantha's Gardevoir sings it back, an encore. Unova's ends on G; this opens a fifth lower, in F, and ends on
+// the dominant, to hand on.
+const KALOS_MOTIF = { lead: "a4 - c5 - f5 - a5 - | g5 - e5 - c5 - - - | bb4 - d5 - f5 - e5 - | f5 - g5 - - - . .", chords: "F C Bb C", key: "F" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1367,7 +1370,10 @@ const REGIONS = [
     done: "Four verses back! It's getting louder in my head every time, in a good way. Five to go. Let's keep going, together." },
   { id: "unova", name: "Unova", gyms: [17, 18, 19, 20], verse: UNOVA_MOTIF, champ: "Iris", after: "sinnoh",
     champLine: "All four bars of Unova's verse! Iris is waiting at the League. Her Haxorus has been humming it all week, she says. Badly, but it's trying.",
-    done: "Five verses back, four to go. Past halfway! I can almost hear where the song turns." }
+    done: "Five verses back, four to go. Past halfway! I can almost hear where the song turns." },
+  { id: "kalos", name: "Kalos", gyms: [21, 22, 23, 24], verse: KALOS_MOTIF, champ: "Diantha", after: "unova",
+    champLine: "All four bars of Kalos's verse! Diantha is waiting at the League. Her Gardevoir has been singing it back to her, like an encore.",
+    done: "Six verses back, three to go. It sounds like a real song now. Like mine again." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 // The final (the whole Relic Song) waits for all nine regions and every champion.
@@ -2572,7 +2578,189 @@ const SONGS = [
              O: { lead: "d5 - b4 - d5 - g5 - | c5 - - - - - . .", chords: "G C" } },
     form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
     before: "Haxorus and I have been waiting for someone like you! It heard the song too, you know. It's been humming it all week!", after: "Aww, we lost! But that was the best battle ever. Here, the verse is yours. Haxorus wants you to have it.",
-    ps: "Meloetta: Five verses back. Four more out there." }
+    ps: "Meloetta: Five verses back. Four more out there." },
+  // ── Kalos ── Gyms 21-24, then Champion Diantha. Kalos's verse is in F; it ends on the dominant, to hand on.
+  // ── Grant, Cyllage Gym (Rock) ── A climber: his songs go up a wall one hold at a time.
+  { id: "cyllage-climb", region: "kalos", key: "Gm", band: true, gym: 21, title: "Cyllage Climb", bpm: 112, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "g4 - - - d5 - - - | bb4 - a4 - g4 - . .", chords: "Gm D" },
+             H: { lead: "g4 - bb4 - d5 - c5 - | bb4 - a4 - f4 - - - | eb5 - d5 - c5 - bb4 - | a4 - - - f#4 - - -", chords: "Gm F Eb D" },
+             A: { lead: "d5 - - - c5 - bb4 - | c5 - - - bb4 - a4 - | bb4 - - - a4 - g4 - | a4 - - - - - . .", chords: "Gm F Gm D", hint: "bass" },
+             B: { lead: "bb4 - d5 - g5 - . . | a4 - c5 - f5 - . . | g4 - bb4 - eb5 - . . | f#4 - a4 - d5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . d5 c5 | . . . . . . c5 bb4", chords: "Gm F Eb D" },
+             O: { lead: "a4 - f#4 - d4 - f#4 - | g4 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H A H B H O" },
+  { id: "glittering-cave", region: "kalos", key: "Eb", band: true, gym: 21, title: "Glittering Cave", bpm: 106, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "eb5 - - - bb4 - - - | g4 - bb4 - eb5 - . .", chords: "Eb Bb" },
+             H: { lead: "bb4 - eb5 - g5 - f5 - | eb5 - c5 - bb4 - - - | ab4 - c5 - eb5 - d5 - | eb5 - - - - - . .", chords: "Eb Cm Ab Bb" },
+             A: { lead: "g4 - ab4 - bb4 - g4 - | c5 - bb4 - ab4 - c5 - | bb4 - ab4 - g4 - f4 - | eb4 - f4 - g4 - - -", chords: "Eb Ab Eb Bb", hint: "arp" },
+             B: { lead: "c5 - eb5 - g5 - . . | ab4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | g4 - bb4 - eb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . d5 c5 | . . . . . . eb5 d5 | . . . . . . c5 bb4", chords: "Cm Ab Bb Eb" },
+             O: { lead: "f4 - d4 - bb4 - d5 - | eb5 - - - - - . .", chords: "Bb Eb" } },
+    form: "I H A H B H A H B H O" },
+  // Tyrunt: Head Smash. The line stomps, dropping hard on the downbeat with a shake, and climbs back up. On IN it
+  // charges: quick lunges left and right, and the notes come from both sides.
+  { id: "tyrunt-head-smash", region: "kalos", key: "Bbm", band: true, gym: 21, boss: true, title: "Tyrunt Head Smash", bpm: 118, bar: 4, style: "Rock",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3], s: [4], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "bb4 - db5 - f5 - bb5 - | a5 - f5 - c5 - . .", chords: "Bbm F" },
+             H: { lead: "f5 - db5 - bb4 - db5 - | eb5 - c5 - ab4 - c5 - | db5 - bb4 - gb4 - bb4 - | c5 - a4 - f4 - - -", chords: "Bbm Ab Gb F" },
+             A: { lead: "bb4 - c5 - db5 - bb4 - | ab4 - bb4 - c5 - ab4 - | gb4 - ab4 - bb4 - db5 - | c5 - - - a4 - - -", chords: "Bbm Ab Gb F", hint: "arp", arpRun: "up8" },
+             B: { lead: "bb4 - db5 - f5 - . . | ab4 - c5 - eb5 - . . | gb4 - bb4 - db5 - . . | f4 - a4 - c5 - . .",
+                  answer: ". . . . . . ab5 gb5 | . . . . . . gb5 f5 | . . . . . . f5 eb5 | . . . . . . eb5 f5", chords: "Bbm Ab Gb F" },
+             C: { lead: "db5 - eb5 - f5 - - - | eb5 - f5 - gb5 - - - | f5 - eb5 - db5 - c5 - | bb4 - a4 - - - . .", chords: "Gb Ab Bbm F", arpRun: "up8" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bbm" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 52, 4, b => [{ at: b, len: 0.08, kind: "snap", dy: 36 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -36 }]),
+           ...every(52, 104, 4, (b, i) => ({ at: b, len: 0.25, kind: "snap", x: i % 2 ? 580 : 700, diffs: ["in", "at"] })),
+           { at: 52, len: 52, kind: "sides", diffs: ["in", "at"] },
+           ...every(52, 104, 8, b => [{ at: b, len: 0.08, kind: "snap", dy: 30, diffs: ["ez", "hd"] }, { at: b, kind: "shake", diffs: ["ez", "hd"] }, { at: b + 0.5, len: 3, kind: "fly", dy: -30, diffs: ["ez", "hd"] }])] },
+
+  // ── Korrina, Shalour Gym (Fighting) ── She skates in on roller skates: her songs roll and punch.
+  { id: "shalour-skate", region: "kalos", key: "Dm", band: true, gym: 22, title: "Shalour Skate", bpm: 138, bar: 4, style: "Fighting",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "d5 - a4 - d5 - f5 - | e5 - c#5 - a4 - . .", chords: "Dm A" },
+             H: { lead: "a4 - d5 - f5 - e5 - | d5 - c5 - a4 - - - | bb4 - d5 - g5 - f5 - | e5 - - - c#5 - - -", chords: "Dm C Bb A" },
+             A: { lead: "f5 - - - e5 - d5 - | e5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | a4 - - - - - . .", chords: "Dm C Bb A", hint: "bass" },
+             B: { lead: "d5 - f5 - a5 - . . | c5 - e5 - g5 - . . | bb4 - d5 - f5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . f5 e5 | . . . . . . e5 d5 | . . . . . . d5 e5", chords: "Dm C Bb A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "tower-of-mastery", region: "kalos", key: "A", band: true, gym: 22, title: "Tower of Mastery", bpm: 132, bar: 4, style: "Fighting",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "a4 - - - e5 - - - | c#5 - d5 - e5 - . .", chords: "A E" },
+             H: { lead: "e5 - a5 - g#5 - e5 - | f#5 - d5 - b4 - - - | c#5 - e5 - a5 - g#5 - | a5 - - - - - . .", chords: "A D E A" },
+             A: { lead: "c#5 - d5 - e5 - c#5 - | d5 - e5 - f#5 - d5 - | e5 - d5 - c#5 - b4 - | a4 - b4 - c#5 - - -", chords: "A D A E", hint: "arp" },
+             B: { lead: "f#4 - a4 - c#5 - . . | d5 - f#5 - a5 - . . | e5 - g#5 - b5 - . . | c#5 - e5 - a5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . e5 c#5", chords: "F#m D E A" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Lucario: Aura Sphere. The line jabs out and back on the beat; halfway it Mega Evolves (a flash) and spins once,
+  // and on IN the jabs come in bursts of two.
+  { id: "lucario-aura-sphere", region: "kalos", key: "Em", band: true, gym: 22, boss: true, title: "Lucario Aura Sphere", bpm: 146, bar: 4, style: "Fighting",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "e5 - b4 - e5 - g5 - | f#5 - d#5 - b4 - . .", chords: "Em B" },
+             H: { lead: "b4 - e5 - g5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - a5 - g5 - | f#5 - - - d#5 - - -", chords: "Em Em Am B" },
+             A: { lead: "g5 - - - f#5 - e5 - | f#5 - - - e5 - d5 - | e5 - - - d5 - c5 - | b4 - - - - - . .", chords: "Em D C B", hint: "bass" },
+             B: { lead: "e5 - g5 - b5 - . . | d5 - f#5 - a5 - . . | c5 - e5 - g5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "Em D C B" },
+             C: { lead: "b5 - a5 - g5 - e5 - | a5 - g5 - f#5 - d5 - | g5 - f#5 - e5 - c5 - | d#5 - - - b4 - - -", chords: "Em D C B" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 60, 4, (b, i) => [{ at: b, len: 0.16, kind: "snap", dx: i % 2 ? -40 : 40 }, { at: b + 1, len: 1, kind: "fly", x: 640 }]),
+           { at: 60, kind: "flash" }, { at: 60, len: 4, kind: "spin", perBeat: 90 },
+           ...every(64, 140, 4, (b, i) => [{ at: b, len: 0.16, kind: "snap", dx: i % 2 ? -40 : 40 }, { at: b + 1, len: 1, kind: "fly", x: 640 }, { at: b + 2, len: 0.16, kind: "snap", dx: i % 2 ? 40 : -40, diffs: ["in", "at"] }, { at: b + 3, len: 1, kind: "fly", x: 640, diffs: ["in", "at"] }])] },
+
+  // ── Valerie, Laverre Gym (Fairy) ── She designs dresses: her songs twirl, lace and ribbon.
+  { id: "laverre-lace", region: "kalos", key: "Bb", band: true, gym: 23, title: "Laverre Lace", bpm: 124, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.2 }, ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "bb4 - d5 - f5 - d5 - | c5 - a4 - f4 - . .", chords: "Bb F" },
+             H: { lead: "f5 - d5 - bb4 - d5 - | g5 - f5 - eb5 - c5 - | d5 - f5 - bb5 - a5 - | bb5 - - - - - . .", chords: "Bb Eb Bb F" },
+             A: { lead: "d5 - eb5 - f5 - d5 - | eb5 - f5 - g5 - eb5 - | f5 - eb5 - d5 - c5 - | bb4 - c5 - d5 - - -", chords: "Bb Eb Bb F", hint: "arp" },
+             B: { lead: "g4 - bb4 - d5 - . . | eb5 - g5 - bb5 - . . | f5 - a5 - c6 - . . | d5 - f5 - bb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . f5 eb5 | . . . . . . g5 f5 | . . . . . . f5 d5", chords: "Gm Eb F Bb" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bb" } },
+    form: "I H A H B H A H B H O" },
+  { id: "gossamer-tree", region: "kalos", key: "G", band: true, gym: 23, title: "Gossamer Tree", bpm: 128, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { hd: { step: 0.2 }, ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "g5 - - - d5 - - - | b4 - c5 - d5 - . .", chords: "G D" },
+             H: { lead: "d5 - g5 - b5 - a5 - | g5 - e5 - c5 - - - | d5 - f#5 - a5 - g5 - | f#5 - - - d5 - - -", chords: "G C D D" },
+             A: { lead: "b4 - c5 - d5 - b4 - | c5 - d5 - e5 - c5 - | d5 - c5 - b4 - a4 - | g4 - a4 - b4 - - -", chords: "G C G D", hint: "bass" },
+             B: { lead: "e5 - g5 - b5 - . . | c5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . e5 d5", chords: "Em C D G" },
+             O: { lead: "a4 - f#4 - d5 - f#5 - | g5 - - - - - . .", chords: "D G" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Sylveon: its ribbons. The line twirls in half turns and bounces up on the offbeat; from halfway it ties a bow (a
+  // second line) on IN, and Moonblast flashes at the end.
+  { id: "sylveon-moonblast", region: "kalos", key: "C#m", band: true, gym: 23, boss: true, title: "Sylveon Moonblast", bpm: 134, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "c#5 - e5 - g#5 - e5 - | d#5 - b#4 - g#4 - . .", chords: "C#m G#" },
+             H: { lead: "e5 - g#5 - c#6 - b5 - | a5 - f#5 - d#5 - - - | e5 - g#5 - b5 - a5 - | g#5 - - - - - . .", chords: "C#m F# B E" },
+             A: { lead: "c#5 - d#5 - e5 - c#5 - | d#5 - e5 - f#5 - d#5 - | e5 - f#5 - g#5 - e5 - | d#5 - - - b#4 - - -", chords: "C#m B A G#", hint: "arp", arpRun: "up8" },
+             B: { lead: "c#5 - e5 - g#5 - . . | b4 - d#5 - f#5 - . . | a4 - c#5 - e5 - . . | g#4 - b#4 - d#5 - . .",
+                  answer: ". . . . . . b5 a5 | . . . . . . a5 g#5 | . . . . . . g#5 f#5 | . . . . . . f#5 g#5", chords: "C#m B A G#" },
+             C: { lead: "g#5 - a5 - g#5 - e5 - | f#5 - g#5 - f#5 - d#5 - | e5 - f#5 - e5 - c#5 - | b#4 - - - g#4 - - -", chords: "C#m B A G#", arpRun: "up8" },
+             O: { lead: "d#5 - b#4 - g#4 - b#4 - | c#5 - - - - - . .", chords: "G# C#m" } },
+    form: "I H A H B H A H relic C H B H A H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 52, 8, (b, i) => [{ at: b, len: 2, kind: "spin", perBeat: (i % 2 ? -90 : 90) }, { at: b + 4, len: 0.2, kind: "snap", dy: -24 }, { at: b + 4.5, len: 1.5, kind: "fly", dy: 24 }]),
+           { at: 52, len: 2, kind: "fly", x: 640, y: 560, rot: 0 },
+           { at: 56, len: 48, kind: "tide", amp: 12, period: 8, tilt: 3 },
+           { at: 52, kind: "snap", x: 640, y: 340, rot: 180, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "width", w: 0.5, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "speed", to: 0.7, line: 1, diffs: ["in", "at"] },
+           { at: 52, len: 1, kind: "fade", to: 1, line: 1, diffs: ["in", "at"] }, { at: 56, len: 40, kind: "notes", lines: [0, 1], diffs: ["in", "at"] }, { at: 96, len: 2, kind: "fade", to: 0, line: 1, diffs: ["in", "at"] },
+           ...[104, 112, 120].map(b => ({ at: b, kind: "flash" }))] },
+
+  // ── Olympia, Anistar Gym (Psychic) ── She reads the stars: her songs turn slowly, like a sundial's shadow.
+  { id: "anistar-sundial", region: "kalos", key: "E", band: true, gym: 24, title: "Anistar Sundial", bpm: 112, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "e5 - - - b4 - - - | g#4 - b4 - e5 - . .", chords: "E B" },
+             H: { lead: "g#4 - b4 - e5 - d#5 - | c#5 - a4 - f#4 - - - | a4 - c#5 - f#5 - e5 - | d#5 - - - b4 - - -", chords: "E F#m A B" },
+             A: { lead: "b4 - c#5 - d#5 - b4 - | c#5 - d#5 - e5 - c#5 - | d#5 - e5 - f#5 - d#5 - | e5 - - - - - . .", chords: "E A B E", hint: "arp" },
+             B: { lead: "c#5 - e5 - g#5 - . . | a4 - c#5 - e5 - . . | b4 - d#5 - f#5 - . . | g#4 - b4 - e5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . d#5 c#5 | . . . . . . e5 d#5 | . . . . . . c#5 b4", chords: "C#m A B E" },
+             O: { lead: "f#4 - d#4 - b4 - d#5 - | e5 - - - - - . .", chords: "B E" } },
+    form: "I H A H B H A H B H O" },
+  { id: "anistar-starfall", region: "kalos", key: "Cm", band: true, gym: 24, title: "Anistar Starfall", bpm: 104, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "c5 - - - g5 - - - | eb5 - d5 - c5 - . .", chords: "Cm G" },
+             H: { lead: "g5 - eb5 - c5 - eb5 - | f5 - d5 - bb4 - d5 - | eb5 - c5 - ab4 - c5 - | d5 - - - b4 - - -", chords: "Cm Bb Ab G" },
+             A: { lead: "c5 - d5 - eb5 - c5 - | d5 - eb5 - f5 - d5 - | eb5 - f5 - g5 - eb5 - | d5 - - - - - . .", chords: "Cm Bb Cm G", hint: "bass" },
+             B: { lead: "ab4 - c5 - eb5 - . . | f4 - ab4 - c5 - . . | g4 - b4 - d5 - . . | c5 - eb5 - g5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . eb5 d5 | . . . . . . f5 eb5 | . . . . . . d5 c5", chords: "Ab Fm G Cm" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H O" },
+  // Meowstic: two of them, mirrored. A second line hangs upside down over the first, and the notes take turns between
+  // them; Psyshock teleports both. EZ keeps one line.
+  { id: "meowstic-mirror", region: "kalos", key: "F#m", band: true, gym: 24, boss: true, title: "Meowstic Mirror", bpm: 116, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f#4 - a4 - c#5 - f#5 - | e#5 - c#5 - g#4 - . .", chords: "F#m C#" },
+             H: { lead: "c#5 - f#5 - a5 - g#5 - | f#5 - d5 - b4 - - - | c#5 - e5 - a5 - g#5 - | e#5 - - - c#5 - - -", chords: "F#m D A C#", arpRun: "up8" },
+             A: { lead: "a4 - b4 - c#5 - a4 - | b4 - c#5 - d5 - b4 - | c#5 - d5 - e5 - c#5 - | e#5 - - - - - . .", chords: "F#m Bm A C#", hint: "arp", arpRun: "up8" },
+             B: { lead: "a4 - c#5 - f#5 - . . | g#4 - b4 - e5 - . . | f#4 - a4 - d5 - . . | e#4 - g#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g#5 | . . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "F#m E D C#" },
+             C: { lead: "f#5 - e5 - d5 - c#5 - | b4 - c#5 - d5 - e5 - | f#5 - g#5 - a5 - f#5 - | e#5 - - - - - . .", chords: "D E F#m C#", arpRun: "up8" },
+             O: { lead: "g#4 - e#4 - c#5 - e#5 - | f#5 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.7 },
+           { at: 0, kind: "snap", x: 640, y: 300, rot: 180, line: 1, diffs: ["hd", "in", "at"] }, { at: 0, kind: "width", w: 0.7, line: 1, diffs: ["hd", "in", "at"] },
+           { at: 0, len: 1, kind: "fade", to: 1, line: 1, diffs: ["hd", "in", "at"] }, { at: 4, len: 94, kind: "notes", lines: [0, 1], diffs: ["hd", "in", "at"] },
+           ...every(12, 100, 8, (b, i) => [{ at: b - 0.25, len: 0.5, kind: "teleport", x: i % 2 ? 580 : 700, y: 580 }, { at: b - 0.25, len: 0.5, kind: "teleport", x: i % 2 ? 700 : 580, y: 300, line: 1, diffs: ["hd", "in", "at"] }]),
+           { at: 100, len: 2, kind: "fade", to: 0, line: 1, diffs: ["hd", "in", "at"] }, { at: 100, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 100, len: 2, kind: "width", w: 0.8 }] },
+
+  // ── Champion Diantha (Fairy/Psychic) ── Each section is a Kalos gym's band; the last is Kalos's verse.
+  // Mega Gardevoir: it Mega Evolves on the first hook (a flash and a turn), Moonblast glides, Psyshock teleports, two
+  // flips, and a second line on AT that dances with the first.
+  { id: "champion-diantha", region: "kalos", key: "F", band: true, champion: true, boss: true, at: true, title: "Gardevoir's Encore", bpm: 138, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { K: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Fairy/Psychic", type: "Fairy", art: 282, place: "Pokémon League", foe: { num: 282, name: "Diantha's Gardevoir", types: ["Psychic", "Fairy"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 4, kind: "flash" }, { at: 4, len: 4, kind: "spin", perBeat: 45 },
+           ...every(8, 28, 4, (b, i) => [{ at: b - 0.25, len: 0.5, kind: "teleport", x: [560, 720, 600, 680, 640][i % 5], y: 440 }]),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 180 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 180 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 14, period: 8, tilt: 3 },
+           ...every(44, 84, 8, (b, i) => ({ at: b, len: 4, kind: "fly", x: i % 2 ? 580 : 700, rot: 720 + (i % 2 ? 6 : -6), diffs: ["hd", "in", "at"] })),
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           ...every(88, 104, 4, (b, i) => ({ at: b - 0.25, len: 0.5, kind: "teleport", x: i % 2 ? 590 : 690, y: 580 })),
+           { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
+           { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 16, period: 8, tilt: -4, line: 1 },
+           { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
+    parts: { I: { lead: "f5 - c5 - a4 - c5 - | e5 - c5 - g4 - . .", chords: "F C" },
+             H: { lead: "c5 - f5 - a5 - g5 - | f5 - d5 - bb4 - d5 - | c5 - f5 - a5 - c6 - | bb5 - g5 - e5 - - -", chords: "F Bb F C" },
+             A: { lead: "a4 - - - c5 - d5 - | c5 - - - bb4 - a4 - | g4 - - - a4 - bb4 - | c5 - - - - - . .", chords: "F Bb Gm C", style: "Rock" },
+             B: { lead: "d5 - f5 - a5 - . . | bb4 - d5 - f5 - . . | c5 - e5 - g5 - . . | a4 - c5 - f5 - . .",
+                  answer: ". . . . . . c6 bb5 | . . . . . . a5 g5 | . . . . . . bb5 a5 | . . . . . . g5 f5", chords: "Dm Bb C F", style: "Fighting" },
+             C: { lead: "f5 - g5 - a5 - f5 - | g5 - a5 - bb5 - g5 - | a5 - bb5 - c6 - a5 - | g5 - - - e5 - - -", chords: "F Gm Am C", style: "Fairy" },
+             D: { lead: "a5 - - - g5 - - - | f5 - - - d5 - - - | e5 - - - f5 - - - | g5 - - - c5 - - -", chords: "F Dm C C", style: "Psychic" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "g5 - e5 - c5 - e5 - | f5 - - - - - . .", chords: "C F" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "A song older than Kalos, and you're bringing it home. Then let's give it the stage it deserves.", after: "What a performance. I'm not sad to lose to that. Take the verse, and take a bow.",
+    ps: "Meloetta: Six verses back. Three more out there." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -2643,7 +2831,20 @@ const GYMS = [
     leader: { before: "Ya want my badge? Ya gotta dig for it.", after: "Well, I'll be. Ya dug deep. The Quake Badge is yours." } },
   { name: "Skyla", place: "Mistralton Gym", type: "Flying", badge: "Jet Badge", ace: 581, aceName: "Swanna", aceTypes: ["Water", "Flying"], style: "Flying",
     hello: "Three bars! Skyla flies cargo planes. Her Swanna rides the wind: long glides that bank and swell, and the wind picks up as it goes. Last gym in Unova.",
-    leader: { before: "Ready for takeoff? Fasten your seatbelt!", after: "What a flight! You've got the wind on your side. The Jet Badge is yours." } }
+    leader: { before: "Ready for takeoff? Fasten your seatbelt!", after: "What a flight! You've got the wind on your side. The Jet Badge is yours." } },
+  // ── Kalos ──
+  { name: "Grant", place: "Cyllage Gym", type: "Rock", badge: "Cliff Badge", ace: 696, aceName: "Tyrunt", aceTypes: ["Rock", "Dragon"], style: "Rock",
+    hello: "Kalos! Diantha has the next verse. Grant climbs walls, and his songs go up one hold at a time. His Tyrunt stomps the line down on the beat.",
+    leader: { before: "Every wall has a way up. Let's see if you can find it.", after: "You found the route. That was a great climb. The Cliff Badge is yours." } },
+  { name: "Korrina", place: "Shalour Gym", type: "Fighting", badge: "Rumble Badge", ace: 448, aceName: "Lucario", aceTypes: ["Fighting", "Steel"], style: "Fighting",
+    hello: "One bar! Korrina skates in on roller skates. Her Lucario jabs the line out and back, and halfway it Mega Evolves. You'll see.",
+    leader: { before: "Let's roll! Lucario and I have been training all morning!", after: "Whoa, you're good! Lucario wants a rematch already. The Rumble Badge is yours." } },
+  { name: "Valerie", place: "Laverre Gym", type: "Fairy", badge: "Fairy Badge", ace: 700, aceName: "Sylveon", style: "Fairy",
+    hello: "Two bars! Valerie designs dresses, and her songs are all lace and ribbon. Her Sylveon twirls the line, and on IN it ties a second line in a bow.",
+    leader: { before: "Oh. You're here. My Sylveon has been looking forward to this.", after: "How lovely. You danced right through the ribbons. The Fairy Badge is yours." } },
+  { name: "Olympia", place: "Anistar Gym", type: "Psychic", badge: "Psychic Badge", ace: 678, aceName: "Meowstic", style: "Psychic",
+    hello: "Three bars! Olympia reads the stars. Her Meowstic come in a pair: a second line hangs upside down over the first, and the notes take turns. Last gym in Kalos.",
+    leader: { before: "The stars told me you would come. They did not say how it ends.", after: "As foretold, and yet a surprise. The Psychic Badge is yours." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
