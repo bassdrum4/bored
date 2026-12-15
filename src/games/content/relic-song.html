@@ -1354,6 +1354,9 @@ const UNOVA_MOTIF = { lead: "c5 - e5 - g5 - c6 - | b5 - g5 - e5 - - - | f5 - a5 
 // Kalos's: Diantha's Gardevoir sings it back, an encore. Unova's ends on G; this opens a fifth lower, in F, and ends on
 // the dominant, to hand on.
 const KALOS_MOTIF = { lead: "a4 - c5 - f5 - a5 - | g5 - e5 - c5 - - - | bb4 - d5 - f5 - e5 - | f5 - g5 - - - . .", chords: "F C Bb C", key: "F" };
+// Alola's: Kukui heard it in Lycanroc's howl on Mount Lanakila. Kalos's ends on C; this opens a fifth lower again, in
+// Bb, and ends on the dominant, to hand on.
+const ALOLA_MOTIF = { lead: "f5 - d5 - bb4 - d5 - | eb5 - g5 - f5 - - - | d5 - f5 - bb5 - a5 - | g5 - a5 - - - . .", chords: "Bb Eb Bb F", key: "Bb" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1373,7 +1376,10 @@ const REGIONS = [
     done: "Five verses back, four to go. Past halfway! I can almost hear where the song turns." },
   { id: "kalos", name: "Kalos", gyms: [21, 22, 23, 24], verse: KALOS_MOTIF, champ: "Diantha", after: "unova",
     champLine: "All four bars of Kalos's verse! Diantha is waiting at the League. Her Gardevoir has been singing it back to her, like an encore.",
-    done: "Six verses back, three to go. It sounds like a real song now. Like mine again." }
+    done: "Six verses back, three to go. It sounds like a real song now. Like mine again." },
+  { id: "alola", name: "Alola", gyms: [25, 26, 27, 28], verse: ALOLA_MOTIF, champ: "Kukui", after: "kalos",
+    champLine: "All four bars of Alola's verse! Professor Kukui is waiting at the brand new League. He says Lycanroc howled it on Mount Lanakila.",
+    done: "Seven verses back, two to go. I can hear the end of it now. I'm a little scared to, and a lot excited." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 // The final (the whole Relic Song) waits for all nine regions and every champion.
@@ -2760,7 +2766,188 @@ const SONGS = [
              O: { lead: "g5 - e5 - c5 - e5 - | f5 - - - - - . .", chords: "C F" } },
     form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
     before: "A song older than Kalos, and you're bringing it home. Then let's give it the stage it deserves.", after: "What a performance. I'm not sad to lose to that. Take the verse, and take a bow.",
-    ps: "Meloetta: Six verses back. Three more out there." }
+    ps: "Meloetta: Six verses back. Three more out there." },
+  // ── Alola ── No gyms here: four island trials (gyms 25-28 in the save), then Champion Kukui. Alola's verse is in
+  // Bb; it ends on the dominant, to hand on.
+  // ── Lana, Brooklet Hill (Water) ── A fisher: her songs bob and drift, and something big waits under them.
+  { id: "brooklet-hill", region: "alola", key: "D", band: true, gym: 25, title: "Brooklet Hill", bpm: 100, bar: 4, style: "Water",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "d5 - - - a4 - - - | f#4 - a4 - d5 - . .", chords: "D A" },
+             H: { lead: "a4 - d5 - f#5 - e5 - | d5 - b4 - g4 - - - | a4 - c#5 - e5 - d5 - | c#5 - - - a4 - - -", chords: "D G A A" },
+             A: { lead: "f#4 - g4 - a4 - f#4 - | g4 - a4 - b4 - g4 - | a4 - b4 - c#5 - a4 - | d5 - - - - - . .", chords: "D G A D", hint: "bass" },
+             B: { lead: "b4 - d5 - f#5 - . . | g4 - b4 - d5 - . . | a4 - c#5 - e5 - . . | f#4 - a4 - d5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . c#5 b4 | . . . . . . d5 c#5 | . . . . . . b4 a4", chords: "Bm G A D" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H A H B H O" },
+  { id: "melemele-tide", region: "alola", key: "Gm", band: true, gym: 25, title: "Melemele Tide", bpm: 108, bar: 4, style: "Water",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: [2, 6] },
+    parts: { I: { lead: "g4 - bb4 - d5 - bb4 - | a4 - f#4 - a4 - . .", chords: "Gm D" },
+             H: { lead: "d5 - g5 - f5 - d5 - | eb5 - c5 - g4 - - - | bb4 - d5 - g5 - f5 - | d5 - - - a4 - - -", chords: "Gm Cm Gm D" },
+             A: { lead: "bb4 - - - c5 - d5 - | eb5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | a4 - - - - - . .", chords: "Gm Cm Bb D", hint: "arp" },
+             B: { lead: "eb5 - g5 - bb5 - . . | c5 - eb5 - g5 - . . | d5 - f#5 - a5 - . . | bb4 - d5 - g5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f5 eb5 | . . . . . . g5 f#5 | . . . . . . f5 d5", chords: "Eb Cm D Gm" },
+             O: { lead: "a4 - f#4 - d5 - f#5 - | g5 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H A H B H O" },
+  // Wishiwashi: a single small fish, then the school forms. The line swims small and wide, then the school: it swells
+  // and rolls like a wave, and on IN the notes come from both sides as the school splits.
+  { id: "wishiwashi-school", region: "alola", key: "Bm", band: true, gym: 25, boss: true, title: "Wishiwashi School", bpm: 112, bar: 4, style: "Water",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3], s: [4], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "b4 - d5 - f#5 - d5 - | c#5 - a#4 - f#4 - . .", chords: "Bm F#" },
+             H: { lead: "f#5 - e5 - d5 - b4 - | g4 - b4 - e5 - d5 - | c#5 - e5 - a5 - g5 - | f#5 - - - c#5 - - -", chords: "Bm Em A F#", arpRun: "up8" },
+             A: { lead: "d5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | b4 - - - a4 - g4 - | f#4 - - - - - . .", chords: "Bm A G F#", hint: "arp", arpRun: "up8" },
+             B: { lead: "b4 - d5 - f#5 - . . | a4 - c#5 - e5 - . . | g4 - b4 - d5 - . . | f#4 - a#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "Bm A G F#" },
+             C: { lead: "g5 - f#5 - e5 - d5 - | f#5 - e5 - d5 - c#5 - | e5 - d5 - c#5 - b4 - | a#4 - - - f#4 - - -", chords: "G D Em F#", arpRun: "up8" },
+             O: { lead: "c#5 - a#4 - f#4 - a#4 - | b4 - - - - - . .", chords: "F# Bm" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.5 },
+           ...every(4, 36, 4, (b, i) => ({ at: b, len: 4, kind: "fly", x: i % 2 ? 600 : 680 })),
+           { at: 36, len: 4, kind: "width", w: 1 }, { at: 36, kind: "flash" },
+           { at: 40, len: 64, kind: "tide", amp: 16, period: 8, tilt: 4 },
+           { at: 56, len: 48, kind: "sides", diffs: ["in", "at"] }] },
+
+  // ── Kiawe, Wela Volcano Park (Fire) ── A fire dancer: his songs stamp and spin.
+  { id: "wela-volcano", region: "alola", key: "Em", band: true, gym: 26, title: "Wela Volcano", bpm: 150, bar: 4, style: "Fire",
+    ezBusy: 99, tune: { ez: { step: 0.18 } }, drums: { k: [0], s: [4], h: "16" },
+    parts: { I: { lead: "e5 - b4 - g4 - b4 - | d#5 - b4 - f#4 - . .", chords: "Em B" },
+             H: { lead: "b4 - e5 - g5 - f#5 - | e5 - d5 - b4 - - - | c5 - e5 - a5 - g5 - | f#5 - - - d#5 - - -", chords: "Em G Am B" },
+             A: { lead: "g4 - a4 - b4 - g4 - | a4 - b4 - c5 - a4 - | b4 - c5 - d5 - b4 - | c5 - - - - - . .", chords: "Em Am G C", hint: "arp" },
+             B: { lead: "e5 - g5 - b5 - . . | c5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . e5 d#5", chords: "Em C D B" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "fire-dance", region: "alola", key: "A", band: true, gym: 26, title: "Fire Dance", bpm: 160, bar: 4, style: "Fire",
+    ezBusy: 99, tune: { ez: { step: 0.18 } }, drums: { k: [0], s: [4], h: "16" },
+    parts: { I: { lead: "a4 - - - e5 - - - | c#5 - b4 - a4 - . .", chords: "A E" },
+             H: { lead: "e5 - a5 - g5 - e5 - | d5 - b4 - g4 - - - | a4 - c#5 - e5 - d5 - | c#5 - - - a4 - - -", chords: "A G A A" },
+             A: { lead: "c#5 - - - d5 - e5 - | d5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | b4 - - - - - . .", chords: "A G A E", hint: "bass" },
+             B: { lead: "f#4 - a4 - c#5 - . . | d5 - f#5 - a5 - . . | g4 - b4 - d5 - . . | e5 - g#5 - b5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . e5 d5 | . . . . . . e5 d5 | . . . . . . a5 g#5", chords: "F#m D G E" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Salazzle: poison smoke. The line flickers in and out like a heat haze, and every other bar it lunges forward, a
+  // flame jet. On IN the haze thickens: the line fades further and drips down between the jets.
+  { id: "salazzle-toxic", region: "alola", key: "Cm", band: true, gym: 26, boss: true, title: "Salazzle Toxic", bpm: 156, bar: 4, style: "Fire",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "16" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "c5 - eb5 - g5 - eb5 - | d5 - b4 - g4 - . .", chords: "Cm G" },
+             H: { lead: "g5 - f5 - eb5 - c5 - | ab4 - c5 - f5 - eb5 - | d5 - f5 - bb5 - ab5 - | g5 - - - d5 - - -", chords: "Cm Fm Bb G" },
+             A: { lead: "eb5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | c5 - - - bb4 - ab4 - | g4 - - - - - . .", chords: "Cm Bb Ab G", hint: "arp" },
+             B: { lead: "c5 - eb5 - g5 - . . | bb4 - d5 - f5 - . . | ab4 - c5 - eb5 - . . | g4 - b4 - d5 - . .",
+                  answer: ". . . . . . bb5 ab5 | . . . . . . ab5 g5 | . . . . . . g5 f5 | . . . . . . f5 g5", chords: "Cm Bb Ab G" },
+             C: { lead: "ab5 - g5 - f5 - eb5 - | g5 - f5 - eb5 - d5 - | f5 - eb5 - d5 - c5 - | b4 - - - g4 - - -", chords: "Ab Eb Fm G", arpRun: "up8" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 60, 8, b => [{ at: b, len: 1, kind: "fade", to: 0.55 }, { at: b + 2, len: 1, kind: "fade", to: 1 }, { at: b + 4, len: 0.2, kind: "snap", dy: -40 }, { at: b + 4.5, len: 3, kind: "fly", dy: 40 }]),
+           { at: 60, len: 2, kind: "fly", x: 640, y: 540, rot: 0 },
+           ...every(64, 140, 8, b => [{ at: b, len: 1, kind: "fade", to: 0.55, diffs: ["ez", "hd"] }, { at: b, len: 1, kind: "fade", to: 0.4, diffs: ["in", "at"] }, { at: b + 2, len: 1, kind: "fade", to: 1 },
+                                      { at: b + 4, len: 0.2, kind: "snap", dy: -40 }, { at: b + 4.5, len: 3, kind: "fly", dy: 40 }, { at: b + 2, len: 2, kind: "fly", dx: 30, diffs: ["in", "at"] }])] },
+
+  // ── Mallow, Lush Jungle (Grass) ── A cook: her songs are slow, warm and full of spice.
+  { id: "lush-jungle", region: "alola", key: "F", band: true, gym: 27, title: "Lush Jungle", bpm: 96, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3], s: [4], h: [2, 6] },
+    parts: { I: { lead: "f5 - - - c5 - - - | a4 - c5 - f5 - . .", chords: "F C" },
+             H: { lead: "c5 - f5 - a5 - g5 - | f5 - d5 - bb4 - - - | c5 - e5 - g5 - f5 - | e5 - - - c5 - - -", chords: "F Bb C C" },
+             A: { lead: "a4 - - - bb4 - c5 - | d5 - - - c5 - bb4 - | a4 - - - g4 - f4 - | g4 - - - - - . .", chords: "F Bb F C", hint: "arp" },
+             B: { lead: "d5 - f5 - a5 - . . | bb4 - d5 - f5 - . . | c5 - e5 - g5 - . . | a4 - c5 - f5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . e5 d5 | . . . . . . f5 e5 | . . . . . . d5 c5", chords: "Dm Bb C F" },
+             O: { lead: "g4 - e4 - c5 - e5 - | f5 - - - - - . .", chords: "C F" } },
+    form: "I H A H B H A H B H O" },
+  { id: "aina-kitchen", region: "alola", key: "Am", band: true, gym: 27, title: "Aina Kitchen", bpm: 102, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3], s: [4], h: [2, 6] },
+    parts: { I: { lead: "a4 - c5 - e5 - c5 - | b4 - g#4 - e4 - . .", chords: "Am E" },
+             H: { lead: "e5 - d5 - c5 - a4 - | d5 - c5 - b4 - g4 - | c5 - b4 - a4 - f4 - | e4 - - - g#4 - - -", chords: "Am G F E" },
+             A: { lead: "a4 - - - b4 - c5 - | b4 - - - c5 - d5 - | c5 - - - d5 - e5 - | e5 - - - - - . .", chords: "Am G Am E", hint: "bass" },
+             B: { lead: "f4 - a4 - c5 - . . | g4 - b4 - d5 - . . | a4 - c5 - e5 - . . | g#4 - b4 - e5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . f5 e5 | . . . . . . g5 f5 | . . . . . . d5 c5", chords: "F G Am E" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E Am" } },
+    form: "I H A H B H A H B H O" },
+  // Lurantis: petal blades. The line sways like a stalk, then the blade: a fast cut (a snap with a turn) on the
+  // fourth beat; on IN the cuts come every two beats and leave the line tilted.
+  { id: "lurantis-solar-blade", region: "alola", key: "Ebm", band: true, gym: 27, boss: true, title: "Lurantis Solar Blade", bpm: 100, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "eb5 - gb5 - bb5 - gb5 - | f5 - d5 - bb4 - . .", chords: "Ebm Bb" },
+             H: { lead: "bb4 - eb5 - gb5 - f5 - | eb5 - db5 - bb4 - - - | cb5 - eb5 - ab5 - gb5 - | f5 - - - d5 - - -", chords: "Ebm Gb Cb Bb" },
+             A: { lead: "gb4 - - - ab4 - bb4 - | ab4 - - - bb4 - cb5 - | bb4 - - - cb5 - db5 - | d5 - - - - - . .", chords: "Ebm Db Ebm Bb", hint: "arp", arpRun: "up8" },
+             B: { lead: "cb5 - eb5 - gb5 - . . | db5 - f5 - ab5 - . . | eb5 - gb5 - bb5 - . . | d5 - f5 - bb5 - . .",
+                  answer: ". . . . . . ab5 gb5 | . . . . . . bb5 ab5 | . . . . . . ab5 gb5 | . . . . . . gb5 f5", chords: "Cb Db Ebm Bb", arpRun: "up8" },
+             C: { lead: "bb5 - ab5 - gb5 - f5 - | ab5 - gb5 - f5 - eb5 - | gb5 - f5 - eb5 - db5 - | d5 - - - bb4 - - -", chords: "Ebm Ab Cb Bb", arpRun: "up8" },
+             O: { lead: "f5 - d5 - bb4 - d5 - | eb5 - - - - - . .", chords: "Bb Ebm" } },
+    form: "I H A H B H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 88, 4, (b, i) => [{ at: b, len: 3, kind: "fly", rot: i % 2 ? 5 : -5 }, { at: b + 3, len: 0.2, kind: "snap", rot: i % 2 ? -9 : 9, diffs: ["ez", "hd"] }]),
+           ...every(36, 88, 2, (b, i) => ({ at: b + 1, len: 0.2, kind: "snap", rot: i % 2 ? -12 : 12, dx: i % 2 ? -24 : 24, diffs: ["in", "at"] }))] },
+
+  // ── Nanu, Malie City (Dark) ── A tired policeman: his songs slouch on the offbeat, in no hurry at all.
+  { id: "malie-beat", region: "alola", key: "Dm", band: true, gym: 28, title: "Malie Beat", bpm: 104, bar: 4, style: "Dark",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "d5 - - - a4 - - - | f4 - a4 - d5 - . .", chords: "Dm A" },
+             H: { lead: ". d5 - f5 . a5 - g5 | . f5 - d5 . bb4 - - | . c5 - e5 . g5 - f5 | . e5 - - . c#5 - -", chords: "Dm Bb C A" },
+             A: { lead: "f4 - g4 - a4 - f4 - | g4 - a4 - bb4 - g4 - | a4 - bb4 - c5 - a4 - | c#5 - - - - - . .", chords: "Dm Gm Dm A", hint: "bass" },
+             B: { lead: "bb4 - d5 - f5 - . . | g4 - bb4 - d5 - . . | a4 - c#5 - e5 - . . | f4 - a4 - d5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . c5 bb4 | . . . . . . d5 c#5 | . . . . . . bb4 a4", chords: "Bb Gm A Dm" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H B H O" },
+  { id: "po-town", region: "alola", key: "Gm", band: true, gym: 28, title: "Po Town", bpm: 110, bar: 4, style: "Dark",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "bb4 - d5 - g5 - d5 - | c5 - a4 - f#4 - . .", chords: "Gm D" },
+             H: { lead: "g4 - . bb4 d5 - . c5 | bb4 - . a4 g4 - - - | f4 - . a4 c5 - . bb4 | a4 - - - f#4 - - -", chords: "Gm Gm F D" },
+             A: { lead: "d5 - - - c5 - bb4 - | c5 - - - bb4 - a4 - | bb4 - - - a4 - g4 - | f#4 - - - - - . .", chords: "Gm F Eb D", hint: "arp" },
+             B: { lead: "eb5 - g5 - bb5 - . . | c5 - eb5 - g5 - . . | d5 - f#5 - a5 - . . | bb4 - d5 - g5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f5 eb5 | . . . . . . g5 f#5 | . . . . . . f5 d5", chords: "Eb Cm D Gm" },
+             O: { lead: "a4 - f#4 - d5 - f#5 - | g5 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H A H B H O" },
+  // Krookodile: it lies in the sand. The line sinks into the dark (a fade) and the notes slide in on the offbeat from
+  // the sides; Crunch: two quick snaps, jaws shutting. IN keeps the notes coming from both sides all the way through.
+  { id: "krookodile-crunch", region: "alola", key: "F#m", band: true, gym: 28, boss: true, title: "Krookodile Crunch", bpm: 108, bar: 4, style: "Dark",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f#4 - a4 - c#5 - a4 - | g#4 - e#4 - g#4 - . .", chords: "F#m C#" },
+             H: { lead: ". c#5 - f#5 . a5 - g#5 | . f#5 - d5 . b4 - - | . c#5 - e5 . a5 - g#5 | . e#5 - - . c#5 - -", chords: "F#m D A C#" },
+             A: { lead: "a4 - - - b4 - c#5 - | b4 - - - c#5 - d5 - | c#5 - - - d5 - e5 - | e#5 - - - - - . .", chords: "F#m E F#m C#", hint: "arp", arpRun: "up8" },
+             B: { lead: "a4 - c#5 - f#5 - . . | g#4 - b4 - e5 - . . | f#4 - a4 - d5 - . . | e#4 - g#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g#5 | . . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "F#m E D C#" },
+             C: { lead: "f#5 - e5 - d5 - c#5 - | e5 - d5 - c#5 - b4 - | d5 - c#5 - b4 - a4 - | g#4 - - - e#4 - - -", chords: "D A Bm C#", arpRun: "up8" },
+             O: { lead: "g#4 - e#4 - c#5 - e#5 - | f#5 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           { at: 4, len: 2, kind: "fade", to: 0.6 },
+           ...every(8, 92, 8, (b, i) => [{ at: b + 6, len: 0.12, kind: "snap", dy: 24 }, { at: b + 6.5, len: 0.12, kind: "snap", dy: -24 }, { at: b + 6.5, kind: "shake" }]),
+           { at: 36, len: 56, kind: "sides", diffs: ["in", "at"] },
+           ...every(36, 92, 2, (b, i) => ({ at: b + 1, len: 0.16, kind: "snap", rot: i % 2 ? 8 : -8, dx: i % 2 ? -24 : 24, diffs: ["in", "at"] })),
+           { at: 92, len: 2, kind: "fade", to: 1 }] },
+
+  // ── Champion Kukui (Rock) ── Each section is an Alolan trial's band; the last is Alola's verse.
+  // Lycanroc: Accelerock. The line howls (a slow turn up), then sprints: bursts of speed with snaps, two flips, a ground
+  // slam that shakes, and a second line on AT running beside the first.
+  { id: "champion-kukui", region: "alola", key: "Bb", band: true, champion: true, boss: true, at: true, title: "Lycanroc at Mount Lanakila", bpm: 122, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.13 } }, drums: { K: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Rock", type: "Rock", art: 745, place: "Pokémon League", foe: { num: 745, name: "Kukui's Lycanroc", types: ["Rock"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 4, len: 4, kind: "spin", perBeat: 45 },
+           ...every(8, 28, 4, (b, i) => [{ at: b, kind: "speed", to: 1.15 }, { at: b, len: 0.16, kind: "snap", dx: i % 2 ? -36 : 36 }, { at: b + 2, kind: "speed", to: 0.7 }]),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 180 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 180 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 12, period: 8, tilt: 2 },
+           ...every(40, 84, 8, b => [{ at: b, len: 0.08, kind: "snap", dy: 36, diffs: ["hd", "in", "at"] }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -36, diffs: ["hd", "in", "at"] }]),
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           ...every(88, 104, 4, b => [{ at: b, len: 0.08, kind: "snap", dy: 40 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -40 }]),
+           { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
+           { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 18, period: 8, tilt: 4, line: 1 },
+           { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
+    parts: { I: { lead: "bb4 - d5 - f5 - d5 - | c5 - a4 - f4 - . .", chords: "Bb F" },
+             H: { lead: "f5 - bb5 - a5 - f5 - | g5 - eb5 - c5 - - - | d5 - f5 - bb5 - a5 - | g5 - - - f5 - - -", chords: "Bb Eb Bb F" },
+             A: { lead: "d5 - - - eb5 - f5 - | eb5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | c5 - - - - - . .", chords: "Bb Cm Bb F", style: "Water" },
+             B: { lead: "g4 - bb4 - d5 - . . | eb5 - g5 - bb5 - . . | f5 - a5 - c6 - . . | d5 - f5 - bb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . f5 eb5 | . . . . . . g5 f5 | . . . . . . f5 d5", chords: "Gm Eb F Bb", style: "Grass" },
+             C: { lead: "bb4 - - - c5 - - - | d5 - - - eb5 - - - | f5 - - - eb5 - - - | d5 - - - c5 - - -", chords: "Bb Cm Bb F", style: "Fire" },
+             D: { lead: ". d5 - f5 . bb5 - a5 | . g5 - eb5 . c5 - - | . d5 - f5 . bb5 - a5 | . f5 - - . c5 - -", chords: "Bb Eb Bb F", style: "Dark" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bb" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "Alola never had a League until now, and the first song through the door is older than the islands. Woo! Let's battle!", after: "Now that's a battle! Alola's first champion fight, and I lost it to a song. The verse is yours.",
+    ps: "Meloetta: Seven verses back. Two more out there." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -2844,7 +3031,20 @@ const GYMS = [
     leader: { before: "Oh. You're here. My Sylveon has been looking forward to this.", after: "How lovely. You danced right through the ribbons. The Fairy Badge is yours." } },
   { name: "Olympia", place: "Anistar Gym", type: "Psychic", badge: "Psychic Badge", ace: 678, aceName: "Meowstic", style: "Psychic",
     hello: "Three bars! Olympia reads the stars. Her Meowstic come in a pair: a second line hangs upside down over the first, and the notes take turns. Last gym in Kalos.",
-    leader: { before: "The stars told me you would come. They did not say how it ends.", after: "As foretold, and yet a surprise. The Psychic Badge is yours." } }
+    leader: { before: "The stars told me you would come. They did not say how it ends.", after: "As foretold, and yet a surprise. The Psychic Badge is yours." } },
+  // ── Alola ── Island trials, not gyms: the "badge" is the trial's Z-Crystal.
+  { name: "Lana", place: "Brooklet Hill", type: "Water", badge: "Waterium Z", ace: 746, aceName: "Wishiwashi", style: "Water",
+    hello: "Alola! No gyms here, only trials, and Kukui has the next verse. Lana fishes, and her songs bob and drift. Her Wishiwashi starts tiny, then the school arrives.",
+    leader: { before: "Shh. Something big is under the water. Let's reel it in together.", after: "You caught it! I knew you would. The Waterium Z is yours." } },
+  { name: "Kiawe", place: "Wela Volcano Park", type: "Fire", badge: "Firium Z", ace: 758, aceName: "Salazzle", aceTypes: ["Poison", "Fire"], style: "Fire",
+    hello: "One bar! Kiawe is a fire dancer, so his songs stamp and spin. Salazzle's smoke flickers the line in and out, and it lunges forward like a flame jet.",
+    leader: { before: "Feel the heat of my dance! Only a burning soul can pass this trial!", after: "Your fire burns brighter than mine. The Firium Z is yours." } },
+  { name: "Mallow", place: "Lush Jungle", type: "Grass", badge: "Grassium Z", ace: 754, aceName: "Lurantis", style: "Grass",
+    hello: "Two bars! Mallow cooks, and her songs are slow and warm. Her Lurantis sways like a stalk and cuts on the fourth beat. On IN it cuts every two.",
+    leader: { before: "Okay, chef! This trial is a recipe. Let's see if you can follow it!", after: "Perfectly cooked! You deserve a feast. The Grassium Z is yours." } },
+  { name: "Nanu", place: "Malie City", type: "Dark", badge: "Darkinium Z", ace: 553, aceName: "Krookodile", aceTypes: ["Ground", "Dark"], style: "Dark",
+    hello: "Three bars! Nanu is a very tired policeman. His songs slouch on the offbeat. Krookodile sinks the line into the dark and snaps its jaws. Last trial in Alola.",
+    leader: { before: "Kid, I was napping. Fine. Let's get this over with.", after: "Huh. You're the real deal. Take the Darkinium Z and let me sleep." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
