@@ -189,7 +189,9 @@ canvas{display:block;width:100%;height:100%}
       </dl>
       <div class="actions">
         <button id="restart" class="primary" type="button">Cast again</button>
+        <button id="end-shop" class="secondary" type="button">Upgrades</button>
         <button id="end-wall" class="secondary" type="button">Catch wall</button>
+        <button id="end-dock" class="secondary" type="button">Change water</button>
       </div>
       <p class="note" id="end-note"></p>
     </section>
@@ -206,14 +208,37 @@ const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
 const safe = fn => { try { return fn(); } catch { return null; } };
-const readRaw = key => safe(() => localStorage.getItem(key));
+/* Sandboxed admin previews run on an opaque origin, so localStorage throws.
+   The hub injects their saved values and takes new writes under the same keys. */
+const previewStore = safe(() => window.__boredPreviewStorage);
+const memoryStore = Object.create(null);
+if (previewStore && typeof previewStore === 'object') {
+  for (const key of Object.keys(previewStore)) {
+    if (typeof previewStore[key] === 'string') memoryStore[key] = previewStore[key];
+  }
+}
+const readRaw = key => {
+  const stored = safe(() => localStorage.getItem(key));
+  if (stored !== null && stored !== undefined) return stored;
+  return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+};
 const readNumber = (key, fallback) => {
   const raw = readRaw(key);
   const value = Number(raw);
   return raw !== null && raw !== '' && Number.isFinite(value) ? value : fallback;
 };
 const readFlag = key => readRaw(key) === '1';
-const writeValue = (key, value) => safe(() => { localStorage.setItem(key, String(value)); return true; });
+const writeValue = (key, value) => {
+  const text = String(value);
+  if (safe(() => { localStorage.setItem(key, text); return true; })) return true;
+  memoryStore[key] = text;
+  safe(() => {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'bored:preview-storage', key, value: text }, '*');
+    }
+  });
+  return true;
+};
 
 /* The hub keeps its own settings in localStorage; read them where allowed. */
 const hubPrefs = safe(() => JSON.parse(localStorage.getItem('bored.ui.preferences') || 'null')) || {};
@@ -396,6 +421,7 @@ function addCoins(amount) { coins = Math.max(0, coins + amount); saveCoins(); re
 
 function renderAreas() {
   startSub.textContent = currentArea().sub;
+  startBest.textContent = String(state.best);
   areaPick.replaceChildren();
   AREAS.forEach((area, index) => {
     const button = document.createElement('button');
@@ -416,10 +442,11 @@ function renderAreas() {
 }
 
 function selectArea(index) {
-  if (!areaUnlocked(index)) return false;
+  if (state.phase === 'running' || !areaUnlocked(index)) return false;
   state.area = index;
   saveArea();
   buildScenery();
+  clearWater();
   renderAreas();
   return true;
 }
@@ -433,6 +460,10 @@ function buyUpgrade(key) {
   upgrades[key] += 1;
   saveCoins();
   saveUpgrades();
+  if (state.phase === 'ready') {
+    state.timeLeft = runLengthMs();
+    state.baitCount = baitMax();
+  }
   renderShop();
   syncHud();
   return true;
@@ -470,9 +501,12 @@ function renderShop() {
   }
 }
 
-function openShop() {
+let shopReturn = 'start';
+function openShop(from) {
+  shopReturn = from === 'end' ? 'end' : 'start';
   startEl.hidden = true;
   endEl.hidden = true;
+  wallEl.hidden = true;
   upgradeEl.hidden = false;
   renderShop();
   $('shop-back').focus({ preventScroll: true });
@@ -480,9 +514,13 @@ function openShop() {
 
 function closeShop() {
   upgradeEl.hidden = true;
-  startEl.hidden = false;
-  renderAreas();
-  $('open-shop').focus({ preventScroll: true });
+  if (shopReturn === 'end') {
+    endEl.hidden = false;
+    setText(endCoinTotal, String(coins));
+    $('end-shop').focus({ preventScroll: true });
+  } else {
+    showDock($('open-shop'));
+  }
 }
 
 let wallReturn = 'start';
@@ -562,11 +600,13 @@ function drawFishIcon(canvas, kind) {
   c.restore();
 }
 
-$('open-shop').addEventListener('click', openShop);
+$('open-shop').addEventListener('click', () => openShop('start'));
+$('end-shop').addEventListener('click', () => openShop('end'));
 $('shop-back').addEventListener('click', closeShop);
 $('open-wall').addEventListener('click', () => openWall('start'));
 $('end-wall').addEventListener('click', () => openWall('end'));
 $('wall-back').addEventListener('click', closeWall);
+$('end-dock').addEventListener('click', () => showDock(startBtn));
 
 /* ── Sound: quiet, and off until asked ──────────────────────────────────── */
 let soundOn = readFlag('bored.cast-net.sound');
@@ -721,8 +761,17 @@ function syncHud() {
 }
 
 /* ── Run flow ───────────────────────────────────────────────────────────── */
-function startRun() {
-  state.phase = 'running';
+function clearWater() {
+  shoal = [];
+  bait = null;
+  net = null;
+  bursts = [];
+  hauls = [];
+  floats = [];
+  toasts = [];
+}
+
+function resetRunState() {
   state.timeLeft = runLengthMs();
   state.score = 0;
   state.fishCount = 0;
@@ -737,18 +786,30 @@ function startRun() {
   state.legendCaught = false;
   elapsed = 0;
   spawnClock = 0.85;
-  shoal = [];
-  bait = null;
-  net = null;
-  bursts = [];
-  hauls = [];
-  floats = [];
-  toasts = [];
+  clearWater();
   cooldown = 0;
   cooldownMax = cooldownSeconds();
   jam = 0;
   shake = 0;
   newBest = false;
+}
+
+/* Back to the title screen: pick a water, spend coins, or start another cast. */
+function showDock(focusEl) {
+  state.phase = 'ready';
+  resetRunState();
+  endEl.hidden = true;
+  upgradeEl.hidden = true;
+  wallEl.hidden = true;
+  startEl.hidden = false;
+  renderAreas();
+  syncHud();
+  (focusEl || startBtn).focus({ preventScroll: true });
+}
+
+function startRun() {
+  state.phase = 'running';
+  resetRunState();
   aim = { x: view.w * 0.5, y: view.waterH * 0.45 };
   seedShoal();
   startEl.hidden = true;
@@ -763,7 +824,7 @@ function startRun() {
 }
 
 function finishRun() {
-  if (state.phase === 'over') return;
+  if (state.phase !== 'running') return;
   state.phase = 'over';
   state.timeLeft = 0;
   net = null;
@@ -1785,7 +1846,7 @@ document.addEventListener('keydown', event => {
     if (key === ' ' || key === 'enter') return;
   }
   if (key === ' ' || key === 'enter') {
-    if (state.phase === 'ready') {
+    if (state.phase === 'ready' && !startEl.hidden) {
       event.preventDefault();
       startRun();
     } else if (state.phase === 'running') {
@@ -1826,6 +1887,8 @@ window.__boredSnapshot = () => ({
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off';
 soundBtn.setAttribute('aria-pressed', String(soundOn));
+state.timeLeft = runLengthMs();
+state.baitCount = baitMax();
 setText(startBest, String(state.best));
 baitBtn.hidden = true;
 renderAreas();
