@@ -3058,6 +3058,7 @@ function mpOnEnd(won) {
   const other = FN(), you = g.s[YOU];
   $("#result-title").textContent = won ? (g.left != null ? other + " left. You win." : "You beat " + other + ".") : other + " wins.";
   $("#result-text").textContent = "No tokens at this table. Just for fun.";
+  $("#result").classList.toggle("lost", !won);
   $("#result-stats").textContent = "Cards flipped " + you.flips + " · redraws " + you.redraws + " · items used " + you.used + " · " + g.turns + " turns";
   $("#again").hidden = true;
   $("#to-lobby").textContent = "Leave the room";
