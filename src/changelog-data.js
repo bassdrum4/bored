@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1624,
+  "count": 1628,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8c38c052","date":"2026-12-15","author":"Claude","subject":"Magma Storm MP: mark a lost result like solo does"},
   {"sha":"bb819b29","date":"2026-12-15","author":"Claude","subject":"Magma Storm: HUD buttons and result polish (UI batch E)"},
   {"sha":"f99c8b4e","date":"2026-12-15","author":"Claude","subject":"Relic Song: results screen polish (UI batch E)"},
   {"sha":"71ec8595","date":"2026-12-15","author":"Claude","subject":"Shotgun Roulette: room HUD and result polish (UI batch E)"},
@@ -17,6 +18,9 @@ export const CHANGELOG = [
   {"sha":"384428d1","date":"2026-12-15","author":"Claude","subject":"Relic Song: Alola, four island trials and Champion Kukui"},
   {"sha":"be672aa3","date":"2026-12-15","author":"Claude","subject":"Relic Song: Kalos, gyms 21-24 and Champion Diantha"},
   {"sha":"d04f491f","date":"2026-12-15","author":"Claude","subject":"Relic Song: Unova, gyms 17-20 and Champion Iris"},
+  {"sha":"61cedebd","date":"2026-12-15","author":"Claude","subject":"Pokédoku: Versus, a 1v1 race on one board in Bored Together live rooms"},
+  {"sha":"0f36e8e8","date":"2026-12-15","author":"Claude","subject":"Magma Storm: 1v1 multiplayer fixes, screenshots"},
+  {"sha":"070f8cdb","date":"2026-12-15","author":"Claude","subject":"Magma Storm: 1v1 multiplayer on Bored Together live rooms (WIP)"},
   {"sha":"e32537a7","date":"2026-12-14","author":"PenguinV360","subject":"Story Shelf: school-appropriate ratings, content notes and categories","pr":595},
   {"sha":"42872e50","date":"2026-12-14","author":"Daniel Lowe","subject":"Mask usernames immediately during forced name changes"},
   {"sha":"9ead156e","date":"2026-12-14","author":"Daniel Lowe","subject":"Add EvantheTester's personal glitch name effect","pr":594},
