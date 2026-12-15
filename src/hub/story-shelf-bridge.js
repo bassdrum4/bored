@@ -52,10 +52,11 @@ function storyShelfBridge(channel) {
 export const ROW_MAX = 200000;
 const TITLE_MAX = 200, SUMMARY_MAX = 1250, NOTES_MAX = 5000, CHAPTER_MAX = 5000000, COMMENT_MAX = 4000;
 const REASON_MAX = 200, TAG_MAX = 100, TAGS_MAX = 75, BOOKMARK_NOTE_MAX = 2000, LANGUAGE_MAX = 40;
-export const RATINGS = ['General Audiences', 'Teen And Up Audiences', 'Mature', 'Explicit', 'Not Rated'];
-export const WARNINGS = ['Creator Chose Not To Use Archive Warnings', 'No Archive Warnings Apply',
-  'Graphic Depictions Of Violence', 'Major Character Death', 'Rape/Non-Con', 'Underage'];
-export const CATEGORIES = ['F/F', 'F/M', 'Gen', 'M/M', 'Multi', 'Other'];
+// School site: Teen is the top rating (implied romance at most).
+export const RATINGS = ['General', 'Teen'];
+// Optional light content notes. The server column is still called "warnings".
+export const WARNINGS = ['Mild violence', 'Character death', 'Sad themes'];
+export const CATEGORIES = ['Gen', 'Romance', 'Multi', 'Other'];
 const TAG_TYPES = ['fandom', 'relationship', 'character', 'freeform'];
 const TABS = new Set(['all', 'mine', 'drafts', 'bookmarks', 'subscriptions', 'history']);
 const SORTS = new Set(['updated', 'posted', 'kudos', 'hits', 'words', 'bookmarks']);
@@ -192,7 +193,7 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   function oldBlurb(row) {
     return {
       id: row.id, title: row.title, summary: row.summary || '', handle: row.handle || 'Bored player',
-      rating: 'Not Rated', warnings: [], categories: [], language: 'English', complete: row.status === 'finished',
+      rating: 'General', warnings: [], categories: [], language: 'English', complete: row.status === 'finished',
       expected: null, chapters: Number(row.parts) || 0, words: Number(row.words) || 0, kudos: 0, bookmarks: 0,
       hits: 0, comments: Number(row.notes) || 0, published: true, posted: row.at, updated: row.updated,
       mine: !!row.mine, tags: [], series: null, progress: null, bookmark: null
@@ -235,6 +236,7 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
       include: (Array.isArray(payload.include) ? payload.include : []).map(Number).filter(Number.isSafeInteger).slice(0, 20),
       exclude: (Array.isArray(payload.exclude) ? payload.exclude : []).map(Number).filter(Number.isSafeInteger).slice(0, 20),
       ratings: pickAll(RATINGS, payload.ratings), warnings: pickAll(WARNINGS, payload.warnings),
+      warnings_not: pickAll(WARNINGS, payload.warnings_not),
       categories: pickAll(CATEGORIES, payload.categories),
       complete: payload.complete === true,
       words_min: intOrNull(payload.words_min, 0, 1e9), words_max: intOrNull(payload.words_max, 0, 1e9),
@@ -303,7 +305,7 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
       summary: cleanBody(payload.summary, SUMMARY_MAX, 'That summary is over 1,250 characters.', true),
       notes_start: cleanBody(payload.notes_start, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
       notes_end: cleanBody(payload.notes_end, NOTES_MAX, 'Notes can be 5,000 characters at most.', true),
-      rating: pick(RATINGS, payload.rating, 'Not Rated'),
+      rating: pick(RATINGS, payload.rating, 'General'),
       warnings: pickAll(WARNINGS, payload.warnings),
       categories: pickAll(CATEGORIES, payload.categories),
       language: cleanLine(payload.language, LANGUAGE_MAX, 'That language name is too long.', true) || 'English',

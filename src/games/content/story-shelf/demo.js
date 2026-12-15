@@ -76,7 +76,7 @@
   }
 
   function addWork(o) {
-    var w = Object.assign({ id: id(), author: 'a', summary: '', notes_start: '', notes_end: '', rating: 'Not Rated', warnings: [], categories: [],
+    var w = Object.assign({ id: id(), author: 'a', summary: '', notes_start: '', notes_end: '', rating: 'General', warnings: [], categories: [],
       language: 'English', complete: false, expected: null, series: null, series_position: null, published: true, posted: now - day * 30,
       updated: now - day * 2, kudos: 0, bookmarks: 0, hits: 0, comments: 0, words: 0, chapter_count: 0 }, o.work);
     works.push(w);
@@ -92,34 +92,34 @@
   }
 
   var long = addWork({
-    work: { title: 'The Long Road North', author: 'a', rating: 'Teen And Up Audiences', warnings: ['No Archive Warnings Apply'], categories: ['Gen'],
+    work: { title: 'The Long Road North', author: 'a', rating: 'Teen', warnings: ['Sad themes'], categories: ['Gen'],
       complete: true, summary: 'A ferry pilot, a winter that will not end, and a letter that arrives forty years late.\n\nA whole book in one chapter, for testing.',
       notes_start: 'This is the test-mode book: about 300,000 words in a single chapter. It should read with no breaks.', kudos: 212, bookmarks: 40, hits: 5400, posted: now - day * 200, updated: now - day * 40 },
     tags: { fandom: ['Original Work'], character: ['Ada Strand', 'The Ferryman'], freeform: ['Slow Burn', 'Found Family', 'Winter', 'Long Book'] },
     chapters: [{ title: '', body: '# The Long Road North\n\n' + prose(300000) + '\n\nThe end.' }]
   });
   addWork({
-    work: { title: 'Lanterns Over the Harbour', author: 'b', rating: 'General Audiences', warnings: ['No Archive Warnings Apply'], categories: ['F/F'],
+    work: { title: 'Lanterns Over the Harbour', author: 'b', rating: 'General', warnings: [], categories: ['Romance'],
       complete: true, summary: 'Two lighthouse keepers trade letters across the bay for a year.', kudos: 88, bookmarks: 12, hits: 1300, updated: now - day * 5,
       series: { title: 'Harbour Lights' }, series_position: 1, notes_end: 'Thanks for reading! Part two is in the series.' },
     tags: { fandom: ['Original Work'], relationship: ['Mara/Ines'], character: ['Mara', 'Ines'], freeform: ['Fluff', 'Epistolary', 'Found Family'] },
     chapters: [1, 2, 3, 4, 5].map(function (n) { return { title: ['Spring', 'The Storm', 'Letters', 'The Ferry', 'Light'][n - 1], body: prose(2200 + n * 300), notes_start: n === 1 ? 'Chapter notes live here.' : '' }; })
   });
   addWork({
-    work: { title: 'Lanterns, Again', author: 'b', rating: 'General Audiences', warnings: ['No Archive Warnings Apply'], categories: ['F/F'],
+    work: { title: 'Lanterns, Again', author: 'b', rating: 'General', warnings: [], categories: ['Romance'],
       summary: 'The bay freezes. The letters keep coming.', expected: 4, kudos: 20, hits: 300, updated: now - day * 1,
       series: { title: 'Harbour Lights' }, series_position: 2 },
     tags: { fandom: ['Original Work'], relationship: ['Mara/Ines'], freeform: ['Fluff', 'Winter'] },
     chapters: [{ title: 'Ice', body: prose(1800) }, { title: 'Thaw', body: prose(1600) }]
   });
   addWork({
-    work: { title: 'Dust Roads', author: 'c', rating: 'Mature', warnings: ['Major Character Death', 'Graphic Depictions Of Violence'], categories: ['Gen', 'M/M'],
+    work: { title: 'Dust Roads', author: 'c', rating: 'Teen', warnings: ['Character death', 'Mild violence'], categories: ['Gen', 'Multi'],
       language: 'Español', summary: 'Tres hermanos cruzan el desierto. No todos llegan.', kudos: 41, bookmarks: 9, hits: 900, updated: now - day * 9 },
     tags: { fandom: ['Original Work'], relationship: ['Tomás/Rafa'], freeform: ['Angst', 'Desert', 'Found Family'] },
     chapters: [{ title: 'Uno', body: prose(4000) }, { title: 'Dos', body: prose(3800) }]
   });
   addWork({
-    work: { title: 'Small Hours', author: 'd', rating: 'General Audiences', warnings: ['Creator Chose Not To Use Archive Warnings'], categories: ['M/M'],
+    work: { title: 'Small Hours', author: 'd', rating: 'General', warnings: [], categories: ['Romance'],
       summary: 'A night-shift baker and the man who keeps buying the burnt loaves.', complete: true, kudos: 140, bookmarks: 30, hits: 2100, updated: now - day * 60 },
     tags: { fandom: ['Bakery AU'], relationship: ['Theo/Sam'], freeform: ['Fluff', 'Insomnia', 'Coffee Shop'] },
     chapters: [{ title: '', body: prose(6500) }]
@@ -136,18 +136,19 @@
     chapters: [{ title: 'Opening', body: prose(1200) }]
   });
   var mine = addWork({
-    work: { title: 'Notes From the Night Ferry', author: ME, rating: 'Teen And Up Audiences', warnings: ['No Archive Warnings Apply'], categories: ['Other'],
+    work: { title: 'Notes From the Night Ferry', author: ME, rating: 'Teen', warnings: [], categories: ['Other'],
       summary: 'Short pieces written on the 2am crossing.', expected: 5, kudos: 3, hits: 40, updated: now - day * 4 },
     tags: { fandom: ['Original Work'], freeform: ['Vignettes', 'Night'] },
     chapters: [{ title: 'Departure', body: prose(900) }, { title: 'Mid-channel', body: prose(800) }, { title: 'Not ready yet', body: prose(300), published: false }]
   });
   var FANDOMS = ['Original Work', 'Bakery AU', 'Space Opera', 'Fairy Tales'];
   var FREE = ['Fluff', 'Angst', 'Humor', 'Hurt/Comfort', 'Short', 'Drabble', 'Alternate Universe'];
-  var RATINGS = ['General Audiences', 'Teen And Up Audiences', 'Mature', 'Not Rated'];
+  var RATINGS = ['General', 'Teen'];
+  var NOTES = ['Mild violence', 'Character death', 'Sad themes'];
   for (var i = 1; i <= 22; i++) {
     addWork({
-      work: { title: 'Short Piece No. ' + i, author: ['a', 'b', 'c', 'd'][i % 4], rating: RATINGS[i % 4], warnings: [i % 5 ? 'No Archive Warnings Apply' : 'Creator Chose Not To Use Archive Warnings'],
-        categories: [['Gen', 'F/M', 'F/F', 'M/M', 'Multi'][i % 5]], complete: i % 3 !== 0, kudos: (i * 7) % 50, hits: i * 31, bookmarks: i % 6,
+      work: { title: 'Short Piece No. ' + i, author: ['a', 'b', 'c', 'd'][i % 4], rating: RATINGS[i % 2], warnings: i % 4 ? [] : [NOTES[i % 3]],
+        categories: [['Gen', 'Romance', 'Multi', 'Other'][i % 4]], complete: i % 3 !== 0, kudos: (i * 7) % 50, hits: i * 31, bookmarks: i % 6,
         posted: now - day * (60 + i), updated: now - day * (10 + i * 2), summary: 'Filler work number ' + i + ' for paging and filters.' },
       tags: { fandom: [FANDOMS[i % 4]], freeform: [FREE[i % 7], FREE[(i * 3) % 7]] },
       chapters: [{ title: '', body: prose(300 + i * 150) }]
@@ -211,6 +212,7 @@
       if ((f.exclude || []).length) list = list.filter(function (w) { return !(workTags[w.id] || []).some(function (t) { return f.exclude.indexOf(t) >= 0; }); });
       if ((f.ratings || []).length) list = list.filter(function (w) { return f.ratings.indexOf(w.rating) >= 0; });
       if ((f.warnings || []).length) list = list.filter(function (w) { return w.warnings.some(function (x) { return f.warnings.indexOf(x) >= 0; }); });
+      if ((f.warnings_not || []).length) list = list.filter(function (w) { return !w.warnings.some(function (x) { return f.warnings_not.indexOf(x) >= 0; }); });
       if ((f.categories || []).length) list = list.filter(function (w) { return w.categories.some(function (x) { return f.categories.indexOf(x) >= 0; }); });
       if (f.complete) list = list.filter(function (w) { return w.complete; });
       if (f.language) list = list.filter(function (w) { return w.language.toLowerCase() === String(f.language).toLowerCase(); });
@@ -280,7 +282,7 @@
       if (p.id && (!w || w.author !== ME)) return refuse('That work is not yours.');
       if (!w) { w = addWork({ work: { author: ME, published: false, posted: null, updated: Date.now() } }); }
       Object.assign(w, {
-        title: String(p.title).trim(), summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', rating: p.rating || 'Not Rated',
+        title: String(p.title).trim(), summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', rating: p.rating || 'General',
         warnings: p.warnings || [], categories: p.categories || [], language: p.language || 'English', complete: !!p.complete,
         expected: p.expected ? Number(p.expected) : null, series: p.series ? { title: p.series } : null, series_position: p.series ? Number(p.series_position) || 1 : null
       });

@@ -190,7 +190,8 @@ form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
 .preview-box{border:1px solid var(--rule);border-radius:3px;padding:14px 18px;margin:10px 0 0;max-height:520px;overflow:auto;background:var(--paper)}
 .split-preview{margin:8px 0 0;padding:8px 10px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;font-size:12px;max-height:240px;overflow:auto}
 .split-preview ol{margin:4px 0 8px;padding-left:22px}
-.sticky-actions{position:sticky;bottom:-80px;background:var(--paper);border-top:1px solid var(--rule);padding:10px 0;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.sticky-actions{position:sticky;bottom:-80px;background:var(--paper);border-top:1px solid var(--rule);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
+.post-rule{flex:1 0 100%;margin:0;text-align:right;font-weight:600}
 .chapters-list{list-style:none;margin:0;padding:0}
 .chapters-list li{display:flex;gap:10px;align-items:center;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:7px 10px;margin:0 0 5px}
 .chapters-list li[draggable=true]{cursor:grab}
@@ -230,11 +231,12 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
   <form method="dialog" class="stack">
     <label for="report-reason">Reason</label>
     <select id="report-reason">
+      <option>Not school-appropriate</option>
       <option>Not a story</option>
       <option>Hate or harassment</option>
       <option>Sexual content involving minors</option>
       <option>Shares personal details</option>
-      <option>Wrong rating or missing warnings</option>
+      <option>Wrong rating or missing content notes</option>
       <option>Spam or advertising</option>
     </select>
     <div class="row end"><button value="cancel" class="quiet" type="submit">Cancel</button>
@@ -294,9 +296,12 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var view = $('#view'), find = $('#find'), who = $('#who'), toastNode = $('#toast'), readbar = $('#readbar');
     var TITLE_MAX = 200, SUMMARY_MAX = 1250, NOTES_MAX = 5000, CHAPTER_MAX = 5000000, COMMENT_MAX = 4000;
     var WPM = 230, PIECE = 16000;
-    var RATINGS = [['General Audiences', 'G', 'safe'], ['Teen And Up Audiences', 'T', 'safe'], ['Mature', 'M', 'hot'], ['Explicit', 'E', 'hot'], ['Not Rated', 'NR', '']];
-    var WARNINGS = ['Creator Chose Not To Use Archive Warnings', 'No Archive Warnings Apply', 'Graphic Depictions Of Violence', 'Major Character Death', 'Rape/Non-Con', 'Underage'];
-    var CATEGORIES = ['F/F', 'F/M', 'Gen', 'M/M', 'Multi', 'Other'];
+    // School site: Teen is the top rating, and it means implied romance at most.
+    var RATINGS = [['General', 'G', 'safe'], ['Teen', 'T', 'safe']];
+    // Optional light content notes (stored in the "warnings" field).
+    var WARNINGS = ['Mild violence', 'Character death', 'Sad themes'];
+    var CATEGORIES = ['Gen', 'Romance', 'Multi', 'Other'];
+    var POST_RULE = 'Keep it school-appropriate. Highest allowed is implied romance.';
     var TAG_TYPES = [['fandom', 'Fandoms'], ['relationship', 'Relationships'], ['character', 'Characters'], ['freeform', 'Additional Tags']];
     var LANGUAGES = ['English', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', '中文', '日本語', '한국어', 'Polski', 'Nederlands', 'Svenska', 'Tiếng Việt', 'Bahasa Indonesia', 'Türkçe', 'العربية'];
     var SORTS = [['updated', 'Date updated'], ['posted', 'Date posted'], ['kudos', 'Kudos'], ['hits', 'Hits'], ['words', 'Word count'], ['bookmarks', 'Bookmarks']];
@@ -618,7 +623,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     /* ── the shelf ─────────────────────────────────────────────────────── */
     function freshShelf() {
-      return { tab: 'all', q: '', include: [], exclude: [], ratings: [], warnings: [], categories: [], complete: false,
+      return { tab: 'all', q: '', include: [], exclude: [], ratings: [], warnings: [], warnings_not: [], categories: [], complete: false,
         words_min: '', words_max: '', language: '', sort: 'updated', page: 1 };
     }
     var shelfAsk = 0;
@@ -682,7 +687,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var query = {
         tab: shelf.tab, q: shelf.q, sort: shelf.sort, page: shelf.page,
         include: shelf.include.map(function (t) { return t.id; }), exclude: shelf.exclude.map(function (t) { return t.id; }),
-        ratings: shelf.ratings, warnings: shelf.warnings, categories: shelf.categories, complete: shelf.complete,
+        ratings: shelf.ratings, warnings: shelf.warnings, warnings_not: shelf.warnings_not, categories: shelf.categories, complete: shelf.complete,
         words_min: shelf.words_min, words_max: shelf.words_max, language: shelf.language,
         ids: shelf.tab === 'history' ? historyIds() : undefined
       };
@@ -719,7 +724,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       paintPager(pager, out);
     }
     function filtered() {
-      return !!(shelf.q || shelf.include.length || shelf.exclude.length || shelf.ratings.length || shelf.warnings.length ||
+      return !!(shelf.q || shelf.include.length || shelf.exclude.length || shelf.ratings.length || shelf.warnings.length || shelf.warnings_not.length ||
         shelf.categories.length || shelf.complete || shelf.words_min || shelf.words_max || shelf.language);
     }
     function paintPager(pager, out) {
@@ -746,15 +751,14 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     function requiredTags(w) {
       var box = el('div', 'req');
-      var rating = RATINGS.filter(function (r) { return r[0] === w.rating; })[0] || RATINGS[4];
+      var rating = RATINGS.filter(function (r) { return r[0] === w.rating; })[0] || RATINGS[0];
       var r = el('span', rating[2], rating[1]);
       r.title = w.rating;
-      var warned = (w.warnings || []).filter(function (x) { return x !== 'No Archive Warnings Apply' && x !== 'Creator Chose Not To Use Archive Warnings'; });
-      var chose = (w.warnings || []).indexOf('Creator Chose Not To Use Archive Warnings') >= 0;
-      var wn = el('span', warned.length ? 'hot' : '', warned.length ? '!' : chose ? '?' : '–');
-      wn.title = (w.warnings || []).length ? w.warnings.join(', ') : 'No warnings given';
+      var noted = w.warnings || [];
+      var wn = el('span', noted.length ? 'hot' : '', noted.length ? '!' : '–');
+      wn.title = noted.length ? 'Content notes: ' + noted.join(', ') : 'No content notes';
       var cats = w.categories || [];
-      var c = el('span', '', cats.length > 1 ? 'Mix' : cats.length ? { 'F/F': 'F/F', 'F/M': 'F/M', 'Gen': 'Gen', 'M/M': 'M/M', 'Multi': 'Mul', 'Other': 'Oth' }[cats[0]] : '–');
+      var c = el('span', '', cats.length > 1 ? 'Mix' : cats.length ? { 'Gen': 'Gen', 'Romance': 'Rom', 'Multi': 'Mul', 'Other': 'Oth' }[cats[0]] : '–');
       c.title = cats.length ? cats.join(', ') : 'No category';
       var done = el('span', w.complete ? 'done' : '', w.complete ? 'Done' : 'WIP');
       done.title = w.complete ? 'Complete work' : 'Work in progress';
@@ -766,7 +770,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       return b;
     }
     function warningButton(name) {
-      var b = btn(name, 'tag warning', function () { shelf = freshShelf(); shelf.warnings = [name]; showShelf(); }, 'Works with this warning');
+      var b = btn(name, 'tag warning', function () { shelf = freshShelf(); shelf.warnings = [name]; showShelf(); }, 'Works with this content note');
       return b;
     }
     function stats(w) {
@@ -869,7 +873,8 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         return function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); };
       }
       var ratings = checks('Rating', RATINGS.map(function (r) { return r[0]; }), shelf.ratings);
-      var warnings = checks('Warnings', WARNINGS, shelf.warnings);
+      var warnings = checks('Include content notes', WARNINGS, shelf.warnings);
+      var warningsNot = checks('Exclude content notes', WARNINGS, shelf.warnings_not);
       var categories = checks('Category', CATEGORIES, shelf.categories);
 
       var more = section('More');
@@ -922,6 +927,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         shelf.exclude = exclude;
         shelf.ratings = ratings();
         shelf.warnings = warnings();
+        shelf.warnings_not = warningsNot();
         shelf.categories = categories();
         shelf.complete = complete.checked;
         shelf.words_min = wmin.value;
@@ -1027,6 +1033,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       bar.append(where, spacer, settingsButton, details);
       if (w.mine) {
         if (!w.published) bar.append(btn('Post work', 'solid', function () {
+          if (!confirm(POST_RULE + ' Post "' + w.title + '" now?')) return;
           api('workPost', { id: w.id }).then(function () { toast('Posted!'); openWork(w.id); }).catch(fail);
         }));
         bar.append(btn('Edit work', null, function () { editWork(w.id); }), btn('Add chapter', null, function () { editChapter(w.id, ''); }));
@@ -1069,7 +1076,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if ((w.warnings || []).length) {
         var wl = el('ul', 'tags');
         w.warnings.forEach(function (name) { var li = el('li'); li.append(warningButton(name)); wl.append(li); });
-        row('Archive Warnings', wl);
+        row('Content notes', wl);
       }
       if ((w.categories || []).length) row('Category', w.categories.join(', '));
       TAG_TYPES.forEach(function (t) { row(t[1], tagRow(t[0])); });
@@ -1816,10 +1823,10 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var tagsBox = el('section');
       tagsBox.append(el('h3', null, 'Tags'));
       var rating = el('select');
-      RATINGS.forEach(function (r) { var o = el('option', null, r[0]); o.value = r[0]; o.selected = (w ? w.rating : 'Not Rated') === r[0]; rating.append(o); });
-      tagsBox.append(field('Rating', rating));
+      RATINGS.forEach(function (r) { var o = el('option', null, r[0]); o.value = r[0]; o.selected = (w ? w.rating : 'General') === r[0]; rating.append(o); });
+      tagsBox.append(field('Rating', rating, 'Teen is the highest rating. It allows implied romance (kissing, fade-to-black) and nothing more.'));
       var warnings = checkGrid(WARNINGS, w ? w.warnings || [] : []);
-      tagsBox.append(field('Archive Warnings', warnings, 'Pick every one that applies, or "Creator Chose Not To Use Archive Warnings".'));
+      tagsBox.append(field('Content notes', warnings, 'Optional. Tick any that fit so readers know what is coming.'));
       var categories = checkGrid(CATEGORIES, w ? w.categories || [] : []);
       tagsBox.append(field('Category', categories));
       var poke = function () { state.editorDirty = true; saver.poke(); };
@@ -1954,7 +1961,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var saveDraft = btn(isNew ? 'Save Draft' : 'Save', isNew || !w.published ? 'quiet' : 'solid');
       var post = btn(isNew || !w.published ? 'Post' : 'Update', 'solid');
       if (!isNew && w.published) { saveDraft.hidden = true; }
-      actions.append(status);
+      actions.append(el('p', 'hint post-rule', POST_RULE), status);
       if (!isNew) actions.append(btn('Delete work', 'quiet', function () {
         if (!confirm('Delete "' + w.title + '"? Its chapters, comments, kudos and bookmarks go too. This cannot be undone.')) return;
         api('workDelete', { id: w.id }).then(function () { saver.clear(); state.editorDirty = false; toast('Deleted.'); showShelf(); }).catch(fail);
@@ -2112,7 +2119,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var asDraft = btn(c ? (c.published ? 'Unpost (make draft)' : 'Save draft') : 'Save as draft', 'quiet');
       var post = btn(c ? (c.published ? 'Update' : 'Post chapter') : w.published ? 'Post chapter' : 'Save chapter', 'solid');
       if (!w.published) { asDraft.hidden = !c || c.published; }
-      actions.append(status, asDraft, post);
+      actions.append(el('p', 'hint post-rule', POST_RULE), status, asDraft, post);
       wrap.append(actions);
       async function submit(publish) {
         var v = read();
