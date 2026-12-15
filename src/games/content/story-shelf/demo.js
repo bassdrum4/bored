@@ -145,6 +145,19 @@
     tags: { fandom: ['Original Work'], freeform: ['Vignettes', 'Night'] },
     chapters: [{ title: 'Departure', body: prose(900) }, { title: 'Mid-channel', body: prose(800) }, { title: 'Not ready yet', body: prose(300), published: false }]
   });
+  // A five-part series, so the shelf can fold it into one card.
+  [['Book 1', 12, 'Teen', ['Sad themes'], 'Two transfer students, one dorm room, and a school year that keeps mixing them up.', ['School Life', 'Roommates']],
+    ['Book 2', 9, 'Teen', ['Mild violence'], 'Second year. A rival class, a festival, and a broken trophy.', ['School Life', 'Festival']],
+    ['Extra Stories B1', 4, 'General', [], 'Short side stories set during Book 1.', ['Side Stories']],
+    ['Extra Stories B2', 3, 'General', [], 'Short side stories set during Book 2.', ['Side Stories']],
+    ['Glossary', 1, 'General', [], 'Who is who, and what the clubs are called.', ['Reference']]].forEach(function (b, i) {
+    addWork({
+      work: { title: b[0], author: ME, rating: b[2], warnings: b[3], categories: ['Gen'], complete: i !== 1, summary: b[4],
+        series: { title: 'Mix Match School Life' }, series_position: i + 1, kudos: 30 - i * 5, hits: 600 - i * 100, posted: now - day * (50 - i * 10), updated: now - day * (8 - i) },
+      tags: { fandom: ['Original Work'], freeform: b[5] },
+      chapters: Array.apply(null, Array(b[1])).map(function (_, n) { return { title: 'Chapter ' + (n + 1), body: prose(400 + n * 30) }; })
+    });
+  });
   var FANDOMS = ['Original Work', 'Bakery AU', 'Space Opera', 'Fairy Tales'];
   var FREE = ['Fluff', 'Angst', 'Humor', 'Hurt/Comfort', 'Short', 'Drabble', 'Alternate Universe'];
   var RATINGS = ['General', 'Teen'];
