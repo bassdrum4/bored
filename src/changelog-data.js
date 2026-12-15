@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1644,
+  "count": 1645,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"fec73981","date":"2026-12-15","author":"Claude","subject":"Story Shelf: fold works in a series into one card, add a series page"},
   {"sha":"7605f754","date":"2026-12-15","author":"Daniel Lowe","subject":"Align the Bored Slots cap with the leaderboard","pr":612},
   {"sha":"867eded3","date":"2026-12-15","author":"Codebuff","subject":"Fix Scrabble racks, Slots cap, tie order, Skatepark best and names"},
   {"sha":"259df41b","date":"2026-12-15","author":"Daniel Lowe","subject":"Let Territory end after full conquest","pr":611},
