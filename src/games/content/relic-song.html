@@ -1357,6 +1357,9 @@ const KALOS_MOTIF = { lead: "a4 - c5 - f5 - a5 - | g5 - e5 - c5 - - - | bb4 - d5
 // Alola's: Kukui heard it in Lycanroc's howl on Mount Lanakila. Kalos's ends on C; this opens a fifth lower again, in
 // Bb, and ends on the dominant, to hand on.
 const ALOLA_MOTIF = { lead: "f5 - d5 - bb4 - d5 - | eb5 - g5 - f5 - - - | d5 - f5 - bb5 - a5 - | g5 - a5 - - - . .", chords: "Bb Eb Bb F", key: "Bb" };
+// Galar's: the crowd in Wyndon chants it. Alola's ends on F; this opens a fifth lower again, in Eb, and ends on the
+// dominant, to hand on.
+const GALAR_MOTIF = { lead: "bb4 - eb5 - g5 - bb5 - | ab5 - f5 - d5 - - - | c5 - eb5 - ab5 - g5 - | f5 - d5 - - - . .", chords: "Eb Bb Ab Bb", key: "Eb" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1379,7 +1382,10 @@ const REGIONS = [
     done: "Six verses back, three to go. It sounds like a real song now. Like mine again." },
   { id: "alola", name: "Alola", gyms: [25, 26, 27, 28], verse: ALOLA_MOTIF, champ: "Kukui", after: "kalos",
     champLine: "All four bars of Alola's verse! Professor Kukui is waiting at the brand new League. He says Lycanroc howled it on Mount Lanakila.",
-    done: "Seven verses back, two to go. I can hear the end of it now. I'm a little scared to, and a lot excited." }
+    done: "Seven verses back, two to go. I can hear the end of it now. I'm a little scared to, and a lot excited." },
+  { id: "galar", name: "Galar", gyms: [29, 30, 31, 32], verse: GALAR_MOTIF, champ: "Leon", after: "alola",
+    champLine: "All four bars of Galar's verse! Leon is waiting in Wyndon Stadium. The whole crowd has been chanting it, and they don't even know what it is.",
+    done: "Eight verses back, one to go. One! I can almost sing the whole thing. Almost." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 // The final (the whole Relic Song) waits for all nine regions and every champion.
@@ -2947,7 +2953,188 @@ const SONGS = [
              O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bb" } },
     form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
     before: "Alola never had a League until now, and the first song through the door is older than the islands. Woo! Let's battle!", after: "Now that's a battle! Alola's first champion fight, and I lost it to a song. The verse is yours.",
-    ps: "Meloetta: Seven verses back. Two more out there." }
+    ps: "Meloetta: Seven verses back. Two more out there." },
+  // ── Galar ── Gyms 29-32 (stadiums), then Champion Leon. Galar's verse is in Eb; it ends on the dominant, to hand on.
+  // ── Allister, Stow-on-Side Stadium (Ghost) ── A shy boy behind a mask: his songs whisper.
+  { id: "stow-on-side", region: "galar", key: "Am", band: true, gym: 29, title: "Stow-on-Side", bpm: 98, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0], s: [4], H: [6] },
+    parts: { I: { lead: "a4 - - - e5 - - - | c5 - b4 - a4 - . .", chords: "Am E" },
+             H: { lead: "e5 - c5 - a4 - c5 - | d5 - b4 - g4 - - - | c5 - a4 - f4 - a4 - | b4 - - - g#4 - - -", chords: "Am G F E" },
+             A: { lead: "a4 - - - b4 - c5 - | b4 - - - a4 - g4 - | a4 - - - g4 - f4 - | e4 - - - - - . .", chords: "Am G F E", hint: "bass" },
+             B: { lead: "f4 - a4 - c5 - . . | g4 - b4 - d5 - . . | a4 - c5 - e5 - . . | g#4 - b4 - e5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . f5 e5 | . . . . . . g5 f5 | . . . . . . d5 c5", chords: "F G Am E" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E Am" } },
+    form: "I H A H B H A H B H O" },
+  { id: "the-masked-boy", region: "galar", key: "Fm", band: true, gym: 29, title: "The Masked Boy", bpm: 92, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0], s: [4], H: [6] },
+    parts: { I: { lead: "f4 - ab4 - c5 - ab4 - | g4 - e4 - g4 - . .", chords: "Fm C" },
+             H: { lead: "c5 - f5 - eb5 - c5 - | db5 - bb4 - f4 - - - | ab4 - c5 - f5 - eb5 - | e5 - - - c5 - - -", chords: "Fm Bbm Fm C" },
+             A: { lead: "ab4 - - - bb4 - c5 - | db5 - - - c5 - bb4 - | c5 - - - bb4 - ab4 - | g4 - - - - - . .", chords: "Fm Db Fm C", hint: "arp" },
+             B: { lead: "db5 - f5 - ab5 - . . | bb4 - db5 - f5 - . . | c5 - e5 - g5 - . . | ab4 - c5 - f5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . eb5 db5 | . . . . . . f5 e5 | . . . . . . eb5 c5", chords: "Db Bbm C Fm" },
+             O: { lead: "g4 - e4 - c5 - e5 - | f5 - - - - - . .", chords: "C Fm" } },
+    form: "I H A H B H A H B H O" },
+  // Gengar: Hex. The line fades into the dark and jumps somewhere else between phrases. EZ and HD only
+  // get slow fades and a jump every two bars; IN every bar, with notes from both sides.
+  { id: "gengar-hex", region: "galar", key: "C#m", band: true, gym: 29, boss: true, title: "Gengar Hex", bpm: 104, bar: 4, style: "Ghost",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 3], s: [4], H: [6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "c#5 - e5 - g#5 - e5 - | d#5 - b#4 - g#4 - . .", chords: "C#m G#" },
+             H: { lead: "g#5 - e5 - c#5 - e5 - | f#5 - d#5 - b4 - - - | e5 - c#5 - a4 - c#5 - | d#5 - - - b#4 - - -", chords: "C#m B A G#" },
+             A: { lead: "e5 - - - d#5 - c#5 - | d#5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | g#4 - - - - - . .", chords: "C#m B A G#", hint: "arp", arpRun: "up8" },
+             B: { lead: "a4 - c#5 - e5 - . . | b4 - d#5 - f#5 - . . | c#5 - e5 - g#5 - . . | b#4 - d#5 - g#5 - . .",
+                  answer: ". . . . . . g#5 f#5 | . . . . . . a5 g#5 | . . . . . . b5 a5 | . . . . . . f#5 e5", chords: "A B C#m G#" },
+             C: { lead: "c#6 - b5 - a5 - g#5 - | b5 - a5 - g#5 - f#5 - | a5 - g#5 - f#5 - e5 - | d#5 - - - b#4 - - -", chords: "A E F#m G#", arpRun: "up8" },
+             O: { lead: "d#5 - b#4 - g#4 - b#4 - | c#5 - - - - - . .", chords: "G# C#m" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 100, 8, (b, i) => [{ at: b, len: 1, kind: "fade", to: 0.4 }, { at: b + 2.5, len: 0.5, kind: "fade", to: 1 }, { at: b + 7.75, len: 0.5, kind: "teleport", x: [560, 720, 610, 670][i % 4], y: 560 }]),
+           ...every(36, 100, 8, (b, i) => [{ at: b + 4, len: 1, kind: "fade", to: 0.4, diffs: ["in", "at"] }, { at: b + 6.5, len: 0.5, kind: "fade", to: 1, diffs: ["in", "at"] }, { at: b + 3.75, len: 0.5, kind: "teleport", x: [700, 580, 660, 620][i % 4], y: 560, diffs: ["in", "at"] }]),
+           { at: 36, len: 64, kind: "sides", diffs: ["in", "at"] }] },
+
+  // ── Opal, Ballonlea Stadium (Fairy) ── She quizzes you mid-battle: her songs ask a question and wait for the answer.
+  { id: "ballonlea-glow", region: "galar", key: "Eb", band: true, gym: 30, title: "Ballonlea Glow", bpm: 126, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "eb5 - - - bb4 - - - | g4 - bb4 - eb5 - . .", chords: "Eb Bb" },
+             H: { lead: "g5 - eb5 - bb4 - eb5 - | f5 - d5 - bb4 - - - | ab4 - c5 - eb5 - d5 - | eb5 - - - - - . .", chords: "Eb Bb Ab Bb" },
+             A: { lead: "bb4 - c5 - d5 - bb4 - | c5 - d5 - eb5 - c5 - | d5 - eb5 - f5 - d5 - | eb5 - - - - - . .", chords: "Eb Ab Bb Eb", hint: "arp" },
+             B: { lead: "c5 - eb5 - g5 - . . | ab4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | g4 - bb4 - eb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . d5 c5 | . . . . . . eb5 d5 | . . . . . . c5 bb4", chords: "Cm Ab Bb Eb" },
+             O: { lead: "f4 - d4 - bb4 - d5 - | eb5 - - - - - . .", chords: "Bb Eb" } },
+    form: "I H A H B H A H B H O" },
+  { id: "glimwood-tangle", region: "galar", key: "D", band: true, gym: 30, title: "Glimwood Tangle", bpm: 132, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "d5 - f#5 - a5 - f#5 - | e5 - c#5 - a4 - . .", chords: "D A" },
+             H: { lead: "a4 - d5 - f#5 - e5 - | d5 - b4 - g4 - - - | a4 - c#5 - e5 - d5 - | c#5 - - - a4 - - -", chords: "D G A A" },
+             A: { lead: "f#5 - - - e5 - d5 - | e5 - - - d5 - c#5 - | d5 - - - c#5 - b4 - | a4 - - - - - . .", chords: "D A Bm A", hint: "bass" },
+             B: { lead: "g4 - b4 - d5 - . . | e5 - g5 - b5 - . . | f#5 - a5 - d5 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . a5 g5 | . . . . . . e5 d5 | . . . . . . b4 a4", chords: "G Em D A" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Alcremie: a swirl of cream. The line spins slowly round and bobs on the offbeat like a whipped peak; on IN the swirl
+  // goes the other way every four bars and a second line, a cherry on top, sits above it for a while.
+  { id: "alcremie-swirl", region: "galar", key: "Gm", band: true, gym: 30, boss: true, title: "Alcremie Swirl", bpm: 130, bar: 4, style: "Fairy",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "g4 - bb4 - d5 - bb4 - | a4 - f#4 - a4 - . .", chords: "Gm D" },
+             H: { lead: "d5 - g5 - bb5 - a5 - | g5 - eb5 - c5 - - - | d5 - f5 - bb5 - a5 - | f#5 - - - d5 - - -", chords: "Gm Cm Bb D" },
+             A: { lead: "bb4 - c5 - d5 - bb4 - | c5 - d5 - eb5 - c5 - | d5 - eb5 - f5 - d5 - | f#5 - - - - - . .", chords: "Gm Cm Bb D", hint: "arp", arpRun: "up8" },
+             B: { lead: "eb5 - g5 - bb5 - . . | f5 - a5 - c6 - . . | d5 - g5 - bb5 - . . | d5 - f#5 - a5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . bb5 a5 | . . . . . . a5 g5 | . . . . . . g5 f#5", chords: "Eb F Gm D" },
+             C: { lead: "g5 - f5 - eb5 - d5 - | f5 - eb5 - d5 - c5 - | eb5 - d5 - c5 - bb4 - | a4 - - - f#4 - - -", chords: "Eb Bb Cm D", arpRun: "up8" },
+             O: { lead: "a4 - f#4 - d5 - f#5 - | g5 - - - - - . .", chords: "D Gm" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           { at: 4, len: 32, kind: "spin", perBeat: 360 / 32 },
+           ...every(4, 100, 4, b => [{ at: b + 1, len: 0.2, kind: "snap", dy: -20 }, { at: b + 1.5, len: 1.5, kind: "fly", dy: 20 }]),
+           { at: 36, len: 32, kind: "spin", perBeat: -360 / 32, diffs: ["in", "at"] }, { at: 36, len: 32, kind: "spin", perBeat: 360 / 32, diffs: ["ez", "hd"] },
+           { at: 68, len: 32, kind: "spin", perBeat: 360 / 32 },
+           { at: 52, kind: "snap", x: 640, y: 320, rot: 0, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "width", w: 0.45, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "speed", to: 0.7, line: 1, diffs: ["in", "at"] },
+           { at: 52, len: 1, kind: "fade", to: 1, line: 1, diffs: ["in", "at"] }, { at: 56, len: 28, kind: "notes", lines: [0, 1], diffs: ["in", "at"] }, { at: 86, len: 2, kind: "fade", to: 0, line: 1, diffs: ["in", "at"] }] },
+
+  // ── Melony, Circhester Stadium (Ice) ── A warm mother of five in a cold town: her songs are lullabies in the snow.
+  { id: "circhester-baths", region: "galar", key: "Bb", band: true, gym: 31, title: "Circhester Baths", bpm: 106, bar: 4, style: "Ice",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "bb4 - - - f5 - - - | d5 - c5 - bb4 - . .", chords: "Bb F" },
+             H: { lead: "f5 - d5 - bb4 - d5 - | eb5 - c5 - g4 - - - | bb4 - d5 - f5 - eb5 - | d5 - - - c5 - - -", chords: "Bb Cm Bb F" },
+             A: { lead: "d5 - eb5 - f5 - d5 - | g5 - f5 - eb5 - g5 - | f5 - eb5 - d5 - c5 - | bb4 - - - - - . .", chords: "Bb Eb Bb F", hint: "arp" },
+             B: { lead: "g4 - bb4 - d5 - . . | eb5 - g5 - bb5 - . . | f5 - a5 - c6 - . . | d5 - f5 - bb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . f5 eb5 | . . . . . . g5 f5 | . . . . . . f5 d5", chords: "Gm Eb F Bb" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bb" } },
+    form: "I H A H B H A H B H O" },
+  { id: "snowslide-slope", region: "galar", key: "Em", band: true, gym: 31, title: "Snowslide Slope", bpm: 114, bar: 4, style: "Ice",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "e5 - b4 - g4 - b4 - | d#5 - b4 - f#4 - . .", chords: "Em B" },
+             H: { lead: "b4 - e5 - g5 - f#5 - | e5 - c5 - a4 - - - | b4 - d5 - g5 - f#5 - | d#5 - - - b4 - - -", chords: "Em Am G B" },
+             A: { lead: "g4 - - - a4 - b4 - | c5 - - - b4 - a4 - | b4 - - - a4 - g4 - | f#4 - - - - - . .", chords: "Em Am Em B", hint: "bass" },
+             B: { lead: "c5 - e5 - g5 - . . | a4 - c5 - e5 - . . | b4 - d#5 - f#5 - . . | g4 - b4 - e5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . d5 c5 | . . . . . . e5 d#5 | . . . . . . c5 b4", chords: "C Am B Em" },
+             O: { lead: "f#4 - d#4 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A H B H O" },
+  // Lapras: Sheer Cold. The line glides wide and slow over the water, then freezes dead for a bar (it stops, and the
+  // notes crawl in), then cracks free. On IN the freezes come twice as often and the notes slide in from both sides.
+  { id: "lapras-sheer-cold", region: "galar", key: "Dm", band: true, gym: 31, boss: true, title: "Lapras Sheer Cold", bpm: 112, bar: 4, style: "Ice",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "d5 - f5 - a5 - f5 - | e5 - c#5 - a4 - . .", chords: "Dm A" },
+             H: { lead: "a5 - f5 - d5 - f5 - | g5 - e5 - c5 - - - | f5 - d5 - bb4 - d5 - | e5 - - - c#5 - - -", chords: "Dm C Bb A" },
+             A: { lead: "f5 - - - e5 - d5 - | e5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | a4 - - - - - . .", chords: "Dm C Bb A", hint: "arp", arpRun: "up8" },
+             B: { lead: "bb4 - d5 - f5 - . . | c5 - e5 - g5 - . . | d5 - f5 - a5 - . . | c#5 - e5 - a5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . bb5 a5 | . . . . . . g5 f5 | . . . . . . g5 f5", chords: "Bb C Dm A" },
+             C: { lead: "d6 - c6 - bb5 - a5 - | c6 - bb5 - a5 - g5 - | bb5 - a5 - g5 - f5 - | e5 - - - c#5 - - -", chords: "Bb F Gm A", arpRun: "up8" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.9 },
+           ...every(4, 100, 16, (b, i) => [{ at: b, len: 12, kind: "fly", x: i % 2 ? 580 : 700, rot: i % 2 ? 4 : -4 }, { at: b + 12, kind: "speed", to: 0.4 }, { at: b + 12, kind: "flash" }, { at: b + 16, kind: "speed", to: 1 }]),
+           ...every(36, 100, 16, b => [{ at: b + 4, kind: "speed", to: 0.4, diffs: ["in", "at"] }, { at: b + 8, kind: "speed", to: 1, diffs: ["in", "at"] }]),
+           { at: 36, len: 64, kind: "sides", diffs: ["in", "at"] }] },
+
+  // ── Raihan, Hammerlocke Stadium (Dragon) ── He takes selfies mid-battle and calls up sandstorms: his songs are loud.
+  { id: "hammerlocke-vault", region: "galar", key: "Cm", band: true, gym: 32, title: "Hammerlocke Vault", bpm: 136, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "c5 - - - g5 - - - | eb5 - d5 - c5 - . .", chords: "Cm G" },
+             H: { lead: "g5 - eb5 - c5 - eb5 - | f5 - d5 - bb4 - - - | ab4 - c5 - f5 - eb5 - | d5 - - - b4 - - -", chords: "Cm Bb Fm G" },
+             A: { lead: "eb5 - f5 - g5 - eb5 - | f5 - g5 - ab5 - f5 - | g5 - f5 - eb5 - d5 - | c5 - - - - - . .", chords: "Cm Fm Cm G", hint: "arp" },
+             B: { lead: "ab4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | c5 - eb5 - g5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . ab5 g5 | . . . . . . bb5 ab5 | . . . . . . f5 eb5", chords: "Ab Bb Cm G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "energy-plant", region: "galar", key: "A", band: true, gym: 32, title: "Energy Plant", bpm: 142, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "a4 - c#5 - e5 - c#5 - | b4 - g#4 - e4 - . .", chords: "A E" },
+             H: { lead: "e5 - a5 - g#5 - e5 - | f#5 - d5 - a4 - - - | c#5 - e5 - a5 - g#5 - | e5 - - - b4 - - -", chords: "A D A E" },
+             A: { lead: "c#5 - - - d5 - e5 - | f#5 - - - e5 - d5 - | e5 - - - d5 - c#5 - | b4 - - - - - . .", chords: "A D A E", hint: "bass" },
+             B: { lead: "f#4 - a4 - c#5 - . . | d5 - f#5 - a5 - . . | e5 - g#5 - b5 - . . | c#5 - e5 - a5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . e5 c#5", chords: "F#m D E A" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Duraludon: a skyscraper in a sandstorm. The line stands tall and narrow and barely sways, while the storm shakes it
+  // and the notes come in hard from the sides; Dynamax at the end makes the line huge for the last hook.
+  { id: "duraludon-sandstorm", region: "galar", key: "F#m", band: true, gym: 32, boss: true, title: "Duraludon Sandstorm", bpm: 144, bar: 4, style: "Dragon",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f#4 - a4 - c#5 - a4 - | g#4 - e#4 - g#4 - . .", chords: "F#m C#" },
+             H: { lead: "c#5 - f#5 - a5 - g#5 - | f#5 - d5 - b4 - - - | c#5 - e5 - a5 - g#5 - | e#5 - - - c#5 - - -", chords: "F#m D A C#" },
+             A: { lead: "a4 - - - b4 - c#5 - | d5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | g#4 - - - - - . .", chords: "F#m Bm F#m C#", hint: "arp", arpRun: "up8" },
+             B: { lead: "a4 - c#5 - f#5 - . . | g#4 - b4 - e5 - . . | f#4 - a4 - d5 - . . | e#4 - g#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g#5 | . . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "F#m E D C#" },
+             C: { lead: "f#5 - g#5 - a5 - f#5 - | e5 - f#5 - g#5 - e5 - | d5 - e5 - f#5 - d5 - | e#5 - - - c#5 - - -", chords: "F#m E D C#", arpRun: "up8" },
+             O: { lead: "g#4 - e#4 - c#5 - e#5 - | f#5 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H A H relic C H B H A H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.5 },
+           ...every(4, 104, 4, (b, i) => [{ at: b, kind: "shake" }, { at: b, len: 4, kind: "fly", rot: i % 2 ? 2 : -2 }]),
+           { at: 36, len: 68, kind: "sides", diffs: ["hd", "in", "at"] },
+           ...every(36, 104, 2, (b, i) => ({ at: b + 1, len: 0.16, kind: "snap", dx: i % 2 ? -20 : 20, diffs: ["in", "at"] })),
+           { at: 104, len: 2, kind: "width", w: 1.1 }, { at: 104, kind: "flash" }, { at: 120, len: 2, kind: "width", w: 0.8 }] },
+
+  // ── Champion Leon (Fire/Flying) ── Each section is a Galar stadium's band; the last is Galar's verse.
+  // Charizard: Max Airstream. It Dynamaxes (the line grows huge with a flash), dives in swoops, has two flips, G-Max
+  // Wildfire's burning flickers, and a second line on AT.
+  { id: "champion-leon", region: "galar", key: "Eb", band: true, champion: true, boss: true, at: true, title: "Charizard's Wildfire", bpm: 146, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.12 } }, drums: { K: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Fire/Flying", type: "Fire", art: 6, place: "Wyndon Stadium", foe: { num: 6, name: "Leon's Charizard", types: ["Fire", "Flying"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 4, len: 2, kind: "width", w: 1.1 }, { at: 4, kind: "flash" },
+           ...every(8, 28, 8, (b, i) => [{ at: b, len: 4, kind: "fly", y: 400, x: i % 2 ? 580 : 700 }, { at: b + 4, len: 4, kind: "fly", y: 480, x: 640 }]),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 12, period: 8, tilt: 2 },
+           ...every(40, 84, 8, b => [{ at: b, len: 1, kind: "fade", to: 0.6 }, { at: b + 2, len: 1, kind: "fade", to: 1 }]),
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           ...every(88, 104, 4, (b, i) => [{ at: b, len: 2, kind: "fly", dy: -40, x: i % 2 ? 600 : 680 }, { at: b + 2, len: 2, kind: "fly", dy: 40 }]),
+           { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
+           { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 18, period: 8, tilt: 4, line: 1 },
+           { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
+    parts: { I: { lead: "eb5 - g5 - bb5 - g5 - | f5 - d5 - bb4 - . .", chords: "Eb Bb" },
+             H: { lead: "bb4 - eb5 - g5 - f5 - | eb5 - c5 - ab4 - - - | bb4 - d5 - f5 - eb5 - | d5 - - - bb4 - - -", chords: "Eb Ab Bb Bb" },
+             A: { lead: "g4 - - - ab4 - bb4 - | c5 - - - bb4 - ab4 - | g4 - - - f4 - eb4 - | f4 - - - - - . .", chords: "Eb Ab Eb Bb", style: "Ghost" },
+             B: { lead: "c5 - eb5 - g5 - . . | ab4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | g4 - bb4 - eb5 - . .",
+                  answer: ". . . . . . f5 eb5 | . . . . . . d5 c5 | . . . . . . eb5 d5 | . . . . . . c5 bb4", chords: "Cm Ab Bb Eb", style: "Fairy" },
+             C: { lead: "eb5 - - - d5 - - - | c5 - - - bb4 - - - | ab4 - - - c5 - - - | bb4 - - - - - . .", chords: "Eb Bb Ab Bb", style: "Ice" },
+             D: { lead: "g5 - f5 - eb5 - g5 - | f5 - eb5 - d5 - f5 - | eb5 - d5 - c5 - eb5 - | d5 - - - bb4 - - -", chords: "Eb Bb Cm Bb", style: "Dragon" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "f5 - d5 - bb4 - d5 - | eb5 - - - - - . .", chords: "Bb Eb" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "A song older than Galar, and you've brought it to my stadium? Then let's have a champion time!", after: "That was a champion time. The best I've had. The verse is yours, and so's the crowd.",
+    ps: "Meloetta: Eight verses back. One more out there." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -3044,7 +3231,20 @@ const GYMS = [
     leader: { before: "Okay, chef! This trial is a recipe. Let's see if you can follow it!", after: "Perfectly cooked! You deserve a feast. The Grassium Z is yours." } },
   { name: "Nanu", place: "Malie City", type: "Dark", badge: "Darkinium Z", ace: 553, aceName: "Krookodile", aceTypes: ["Ground", "Dark"], style: "Dark",
     hello: "Three bars! Nanu is a very tired policeman. His songs slouch on the offbeat. Krookodile sinks the line into the dark and snaps its jaws. Last trial in Alola.",
-    leader: { before: "Kid, I was napping. Fine. Let's get this over with.", after: "Huh. You're the real deal. Take the Darkinium Z and let me sleep." } }
+    leader: { before: "Kid, I was napping. Fine. Let's get this over with.", after: "Huh. You're the real deal. Take the Darkinium Z and let me sleep." } },
+  // ── Galar ── Stadium gyms, with a crowd.
+  { name: "Allister", place: "Stow-on-Side Stadium", type: "Ghost", badge: "Ghost Badge", ace: 94, aceName: "Gengar", aceTypes: ["Ghost", "Poison"], style: "Ghost",
+    hello: "Galar! Every gym is a stadium, with a crowd, and Leon has the next verse. Allister hides behind a mask. His Gengar fades the line out, then jumps it somewhere else.",
+    leader: { before: "...Um. The mask helps. Please don't look at me. Look at Gengar.", after: "...You were really good. Here. The Ghost Badge. ...Thank you." } },
+  { name: "Opal", place: "Ballonlea Stadium", type: "Fairy", badge: "Fairy Badge", ace: 869, aceName: "Alcremie", style: "Fairy",
+    hello: "One bar! Opal quizzes people mid-battle, so her songs ask a question and wait. Her Alcremie swirls the line round like cream.",
+    leader: { before: "A quiz, dearie! What's my favourite colour? Answer with your rhythm.", after: "Pink! Well, close enough. You have plenty of pink in you. The Fairy Badge is yours." } },
+  { name: "Melony", place: "Circhester Stadium", type: "Ice", badge: "Ice Badge", ace: 131, aceName: "Lapras", aceTypes: ["Water", "Ice"], style: "Ice",
+    hello: "Two bars! Melony is warm, in a cold town, and her songs are lullabies in the snow. Her Lapras glides, then freezes dead for a bar. Don't panic. It cracks free.",
+    leader: { before: "Bundle up, dear. My Lapras and I are going to give you a chill.", after: "Oh my, you're warmer than I thought. The Ice Badge is yours. Wrap up on the way out." } },
+  { name: "Raihan", place: "Hammerlocke Stadium", type: "Dragon", badge: "Dragon Badge", ace: 884, aceName: "Duraludon", aceTypes: ["Steel", "Dragon"], style: "Dragon",
+    hello: "Three bars! Raihan takes selfies mid-battle and calls up sandstorms. His Duraludon stands tall in the storm, and the notes come in hard from the sides. Last gym in Galar.",
+    leader: { before: "Hold on, let me get a selfie first. Okay. Now let's go!", after: "That's going on my feed. You beat me fair. The Dragon Badge is yours." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
