@@ -34,3 +34,27 @@ test('Pokedoku launches playable modes and counts only completed daily results',
   assert.equal(saved.finished,true);
   assert.deepEqual(errors,[]);
 });
+
+test('Pokédoku Versus starts a late frame from the shared room clock', async t => {
+  const site = await serve(path.join(__dirname, '../src'));
+  const executablePath = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+  let browser;
+  t.after(async () => { try { await browser?.close(); } finally { await site.close(); } });
+  browser = await puppeteer.launch({ executablePath, headless: true });
+  const page = await browser.newPage();
+  await page.evaluateOnNewDocument(() => {
+    window.__boredLive = { on() {}, async call(op) {
+      if (op !== 'hello') return {};
+      return {
+        game: { id: 'fixture', status: 'active', me: 1, started_at: '2026-12-15T10:40:00Z', start: { seats: [{seat:0,handle:'Host'},{seat:1,handle:'Guest'}], options: { seed: 42 } } },
+        server_now: '2026-12-15T10:44:30Z',
+        actions: []
+      };
+    } };
+  });
+  await page.goto(site.origin + '/games/content/pokedoku.html');
+  for (let n = 0; n < 2; n++) {
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some(f => /5:(?:2[7-9]|30)/.test(f.contentDocument?.querySelector('#hudr')?.textContent || '')));
+    if (n === 0) await page.reload();
+  }
+});

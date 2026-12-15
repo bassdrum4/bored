@@ -608,7 +608,8 @@
   .choice, .plain { transition: background-color 80ms, border-color 80ms, color 80ms }
   .choice:hover:not(:disabled) { border-color: var(--gold) }
   .choice.primary:hover:not(:disabled) { background: #fff3df }
-  .choice:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px); filter: brightness(.85) }
+  .choice:active:not(:disabled), .plain:active:not(:disabled) { filter: brightness(.85) }
+  @media (prefers-reduced-motion: no-preference) { .choice:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px) } }
   .choice:disabled, .plain:disabled { opacity: .45; cursor: default }
   .result .result-score { margin-top: 4px; font: 13px var(--mono); color: var(--gold); letter-spacing: .04em }
   .result .result-score:empty { display: none }
@@ -625,7 +626,6 @@
   body.r3sp .result .choice:hover:not(:disabled) { border-color: #8af0a0 }
   body.r3sp .result .choice.primary:hover:not(:disabled) { background: #a8f5b8 }
   body.r3sp .result .choice:focus-visible, body.r3sp .sp-top .plain:focus-visible { outline: 1px solid #8af0a0; outline-offset: 2px }
-  @media (prefers-reduced-motion: reduce) { .choice:active, .plain:active { transform: none } }
 
   @media (prefers-reduced-motion: reduce) {
     .mp-plate .mp-buddy { animation: none }
@@ -636,7 +636,7 @@
 
   /* UI polish: one back style, aligned cards, clear press and disabled states. */
   .plain, .island, .pick, .bet-step, .bet-pick { transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out, transform 60ms ease-out }
-  .plain:active:not(:disabled), .island:active:not(:disabled), .pick:active, .bet-step:active:not(:disabled), .bet-pick:active { transform: translateY(1px) }
+  @media (prefers-reduced-motion: no-preference) { .plain:active:not(:disabled), .island:active:not(:disabled), .pick:active, .bet-step:active:not(:disabled), .bet-pick:active { transform: translateY(1px) } }
   .plain:focus-visible, .island:focus-visible, .bet-step:focus-visible, .bet-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
   .lobby .view-back { display: inline-block; margin: 18px 0 0; padding: 6px 12px; border: 1px solid #ffffff33; border-radius: 3px; background: #0008 }
   .lobby .view-back:hover { border-color: var(--ink) }

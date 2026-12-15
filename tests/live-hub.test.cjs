@@ -458,7 +458,7 @@ test('the player: the bridge is put in the document once, and only the right sen
 
 test('only a live game can be opened live', async () => {
   const { createLivePlayer, TOGETHER_LIVE, LIVE_DEFAULTS } = await hub();
-  assert.deepEqual(Object.keys(TOGETHER_LIVE), ['ashcrown', 'shotgun-roulette']);
+  assert.deepEqual(Object.keys(TOGETHER_LIVE), ['ashcrown', 'shotgun-roulette', 'magma-storm', 'pokedoku']);
   assert.deepEqual(TOGETHER_LIVE['shotgun-roulette'], { min: 2, max: 4 });
   assert.throws(() => createLivePlayer({ game: { id: 'x', game: 'chess' }, owner: OWNER, frame: {}, close() {}, onExit() {}, reload() {}, notify() {} }), /not available live/);
   assert.equal(LIVE_DEFAULTS.timer, 0);
@@ -562,4 +562,22 @@ test('inviting into an open lobby: members come as references, never account ids
   assert.deepEqual(sent.map(a => a.user), ['user-friend']);
   assert.equal(g.seats[1].state, 'invited');
   await assert.rejects(s.call('invite', { ref: 'made-up' }), /Pick the member again/);
+});
+
+test('a timed room carries the shared start, server clock and replay action time to a new frame', async t => {
+  const r = room({ status: 'active', start: { seats: [] } });
+  const started = '2026-12-15T10:40:00Z', server = '2026-12-15T10:41:00Z', at = '2026-12-15T10:40:39Z';
+  r.add(0, 'flip', { i: 1 }).at = at;
+  const rpc = r.rpc;
+  r.rpc = async (op, args) => {
+    const response = await rpc(op, args);
+    if (op === 'game') return { ...response, game: 'magma-storm', started_at: started };
+    if (op === 'sync') return { ...response, server_now: server };
+    return response;
+  };
+  const s = await session(t, r);
+  const hello = await s.call('hello', {});
+  assert.equal(hello.game.started_at, started);
+  assert.equal(hello.server_now, server);
+  assert.equal(hello.actions[0].at, at);
 });

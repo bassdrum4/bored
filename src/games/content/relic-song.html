@@ -4677,6 +4677,7 @@ const badges = () => GYMS.filter((g, i) => g && save.badges[i]).length;
 // A region's champion beaten (Kanto's is save.champion, from before regions), and a region open: its
 // previous region's champion beaten (Kanto always).
 const champDone = id => id === "kanto" ? !!save.champion : !!(save.champs || {})[id];
+const allVersesFound = () => REGIONS.length >= REGIONS_TOTAL && REGIONS.every(r => champDone(r.id));
 const regionOpen = r => !!r && (opts.test || !r.after || champDone(r.after));
 const lockedWhy = r => "Beat Champion " + REGIONS.find(x => x.id === r.after).champ + " to unlock";
 const gymSongs = g => SONGS.filter(s => s.gym === g);
@@ -4685,7 +4686,7 @@ function open(song) {
   if (song.hidden) return hiddenOpen(song);
   // The finale (for now) after Blue. In a region that's open: a gym after the one before it, its champion
   // after all four badges.
-  if (song.final) return cleared(song) || (REGIONS.length >= REGIONS_TOTAL && REGIONS.every(r => champDone(r.id)));
+  if (song.final) return cleared(song) || allVersesFound();
   const reg = regionOf(song);
   if (!regionOpen(reg)) return false;
   if (song.champion) return reg.gyms.every(g => save.badges[g]);
@@ -4807,7 +4808,10 @@ function drawMap() {
     card.append(el("div", "badge" + (save.badges[gi] ? " got" : ""), save.badges[gi] ? g.badge + " · earned · bar " + (i + 1) + " back" : g.badge + " · not earned"));
     gyms.append(card);
   });
-  const fin = $("#finale"); fin.replaceChildren(); fin.className = "finale" + (kanto ? "" : " two");
+  const final = SONGS.find(s => s.final);
+  const allVerses = allVersesFound();
+  const showFinal = kanto || (reg.id === "paldea" && allVerses);
+  const fin = $("#finale"); fin.replaceChildren(); fin.className = "finale" + (showFinal ? "" : " two");
   // The champion: wider than a gym, in gold.
   const champ = SONGS.find(s => s.champion && s.region === reg.id), done = champDone(reg.id);
   const cc = el("div", "gym champ" + (done ? " thawed" : "") + (open(champ) ? "" : " locked"));
@@ -4816,8 +4820,7 @@ function drawMap() {
   ctop.append(cpic, cwho); cc.append(ctop, songRow(champ, "Champion: " + champ.title));
   cc.append(tipped(el("div", "badge" + (done ? " got" : ""), done ? reg.name + "'s verse · back" : reg.champ + ": \u201c" + champ.before + "\u201d")));
   fin.append(cc);
-  if (kanto) {
-    const final = SONGS.find(s => s.final);
+  if (showFinal) {
     const fc = el("div", "gym" + (save.badges[4] ? " thawed" : "") + (open(final) ? "" : " locked"));
     const top = el("div", "top"), pic = el("span", "pic"), img = el("img"); pix(img, sprite(MELOETTA), 80); img.alt = "Meloetta"; pic.append(img);
     const who = el("div"); who.append(el("h2", "", "Meloetta"), tipped(el("div", "dim", open(final) ? "The whole song · Aria and Pirouette" : "Find all " + REGIONS_TOTAL + " verses.")));
@@ -4837,7 +4840,9 @@ function drawMap() {
   const next = reg.gyms.find(g => !save.badges[g]);
   if (!regionOpen(reg)) say(lockedWhy(reg) + " " + reg.name + ".");
   else if (!kanto) say(done ? reg.done : next == null ? reg.champLine : GYMS[next].hello, MELOETTA, done);
-  else if (save.badges[4]) say("Kanto's verse, sung whole. Thank you. Eight more are out there, somewhere I haven't been yet.");
+  else if (allVerses && save.badges[4]) say("All nine verses, sung together. Thank you for helping me find my song.", MELOETTA, true);
+  else if (allVerses) say("That's all nine verses. Ready to sing the whole song?", MELOETTA, true);
+  else if (save.badges[4]) say("Thanks for singing with me. There are still verses to find.");
   else if (save.champion) say("That's one verse back. Johto's is next: Lance has guarded it since the night it fell. Or sing what I have with me first, if you can keep up.", MELOETTA, true);
   else if (next == null) say("All four bars! Blue has the rest of the verse stuck in his head. That Pidgey didn't stay small.");
   else if (!lessonOk()) say("I'm Meloetta. My song came apart, and Kanto's gym leaders each kept a bar of its verse. Help me win them back? First, a short lesson: Pewter Steps opens after it.");
