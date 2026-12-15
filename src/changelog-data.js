@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1642,
+  "count": 1643,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"867eded3","date":"2026-12-15","author":"Codebuff","subject":"Fix Scrabble racks, Slots cap, tie order, Skatepark best and names"},
   {"sha":"259df41b","date":"2026-12-15","author":"Daniel Lowe","subject":"Let Territory end after full conquest","pr":611},
   {"sha":"5784dc36","date":"2026-12-15","author":"Codebuff","subject":"Add a forgot-password flow to the account dialog"},
   {"sha":"2508942f","date":"2026-12-15","author":"bassdrum4","subject":"Validate display names in the picker with clear errors"},
