@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1629,
+  "count": 1630,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f0d17d34","date":"2026-12-15","author":"Claude","subject":"Story Shelf: file import, chapter split preview and resumable posting"},
   {"sha":"2b4b2538","date":"2026-12-15","author":"Daniel Lowe","subject":"Enable Zoo Keeper’s scored leaderboard"},
   {"sha":"8c38c052","date":"2026-12-15","author":"Claude","subject":"Magma Storm MP: mark a lost result like solo does"},
   {"sha":"bb819b29","date":"2026-12-15","author":"Claude","subject":"Magma Storm: HUD buttons and result polish (UI batch E)"},
