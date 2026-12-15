@@ -347,6 +347,17 @@
   #result table td { padding: 4px 18px 4px 0 }
   #result table td:last-child { font-variant-numeric: tabular-nums }
   #result .ps { margin-top: 18px; font-style: italic; color: var(--dim) }
+  /* UI batch E: an unranked run (a miss, Autoplay, Practice) shows a quiet dash, not a big gold bar; the stats read
+     as a table: dim labels, right-aligned numbers, the score first, judgments in their own colours, rules between groups. */
+  #result .big.none { font-size: 72px; font-weight: 200; color: var(--faint); text-shadow: none }
+  #result table { border-collapse: collapse; min-width: 300px }
+  #result table td:first-child { color: var(--dim) }
+  #result table td:last-child { padding-right: 0; text-align: right }
+  #result tr.lead td { padding-bottom: 8px; font-size: 20px; color: var(--ink) }
+  #result tr.sep td { border-top: 1px solid var(--rule); padding-top: 8px }
+  #result tr.j-perfect td:first-child { color: var(--perfect) }
+  #result tr.j-great td:first-child { color: var(--great) }
+  #result tr.j-miss td:last-child { color: var(--dim) }
   /* After a run: how hard did it feel? One small row. */
   #result .fb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 16px; font-size: 12px }
   #result .fb button { padding: 1px 8px; font-size: 12px }
@@ -5950,28 +5961,29 @@ function showResult({ song, diff, s, rank, won, why }) {
   pracAt = { song, diff, beat: P.faintBeat || 0 };
   $("#r-auto").hidden = !P.watched && !P.practice; $("#r-auto").textContent = P.practice ? "Practice" : "Autoplay";
   $("#r-rank").textContent = P.watched || P.practice ? "—" : won ? rank : "—";
+  $("#r-rank").classList.toggle("none", $("#r-rank").textContent === "—");
   feedbackRow(P.watched || P.practice || (P.given && P.given.editor) ? null
     : { song: song.id, diff, level: shown(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
   $("#r-badge").textContent = P.watched || P.practice ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
   $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "The Relic Song, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
-  const add = (a, b) => { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
-  add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""));
+  const add = (a, b, cls) => { const r = el("tr"); if (cls) r.className = cls; r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
+  add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""), "lead");
   if (song.shiny) add("Shiny note", P.shinyBonus ? "+" + fmt(P.shinyBonus) : "missed it");
   add("Accuracy", (P.n ? 100 * P.points / P.n : 0).toFixed(2) + "%");
   add("Max combo", P.maxCombo + " / " + P.judged);
-  for (const j of ["Perfect", "Great", "Good", "Miss"]) add(j, P.counts[j]);
+  for (const j of ["Perfect", "Great", "Good", "Miss"]) add(j, P.counts[j], "j-" + j.toLowerCase() + (j === "Perfect" ? " sep" : ""));
   // Timing: every pressed hit's offset (late positive), its average and spread, so an offset to calibrate shows apart
   // from a chart that's hard; and how many of the Greats and Goods were early or late.
   const hits = P.notes.filter(n => n.dt != null && n.hit && n.hit !== "Miss");
   if (hits.length) {
     const ms = hits.map(n => n.dt * 1000), avg = ms.reduce((a, b) => a + b, 0) / ms.length, sd = Math.sqrt(ms.reduce((a, b) => a + (b - avg) ** 2, 0) / ms.length);
     const off = hits.filter(n => n.hit !== "Perfect");
-    add("Timing", "Avg " + Math.abs(Math.round(avg)) + "ms " + (Math.round(avg) < 0 ? "early" : Math.round(avg) > 0 ? "late" : "on time") + " · ±" + Math.round(sd) + "ms");
+    add("Timing", "Avg " + Math.abs(Math.round(avg)) + "ms " + (Math.round(avg) < 0 ? "early" : Math.round(avg) > 0 ? "late" : "on time") + " · ±" + Math.round(sd) + "ms", "sep");
     add("Early · Late", off.filter(n => n.dt < 0).length + " · " + off.filter(n => n.dt >= 0).length + " (Great and Good)");
   }
-  if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""));
+  if (old) add("Best", fmt(old.score) + " · " + old.rank + (old.ap ? " · AP" : old.fc ? " · FC" : ""), "sep");
   $("#r-pay").textContent = ""; $("#r-note").textContent = !won || P.watched ? "" : talk ? talk.who + ": \u201c" + talk.after + "\u201d" : song.note || "";
   $("#r-ps").hidden = !(won && song.ps) || P.watched || !!P.practice; $("#r-ps").textContent = song.id === "sssssssnakes" ? "S" + "s".repeat(2 + 2 * Math.max(0, rankIndex(rank))) + "..." : song.ps || "";
   // Practice: nothing saved, paid, posted or unlocked.
