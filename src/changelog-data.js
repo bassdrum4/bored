@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1634,
+  "count": 1635,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"805a813a","date":"2026-12-15","author":"bassdrum4","subject":"Fix Trackbound codes for combined extras like boost and puddle"},
   {"sha":"ab8b6848","date":"2026-12-15","author":"Codebuff","subject":"Raise the score ceiling and show badges in presence"},
   {"sha":"e40ca828","date":"2026-12-15","author":"Codebuff","subject":"Ship Cast Net with a shared board and fix its shoal spawning"},
   {"sha":"5de91622","date":"2026-12-15","author":"Codebuff","subject":"Allow Bored Slots to chain gambles for bigger scores"},
