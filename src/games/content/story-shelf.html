@@ -85,6 +85,16 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .tag.fandom{border:0;padding:0;color:var(--accent);text-decoration:underline}
 .blurb .summary{font:14px/1.55 var(--serif);margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:anywhere}
 .blurb .series{font-size:12px;margin:6px 0 0;color:var(--dim)}
+.blurb .series button.link,.meta button.link{font-weight:600}
+.series-card{border-left:3px solid var(--accent)}
+.series-card .totals{font-size:12px;margin:8px 0 0;color:var(--dim)}
+.series-card .totals b{color:var(--ink);font-weight:600}
+.parts{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:2px;font-size:12px}
+.parts li{display:flex;gap:6px;align-items:baseline}
+.parts button.link{text-align:left;white-space:normal}
+.blurbs.nested{margin:10px 0 0 6px}
+.series-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.series-page .meta{max-width:none}
 .stats{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;margin:9px 0 0;font-size:11px;color:var(--dim)}
 .stats b{font-weight:600;color:var(--ink)}
 .blurb .foot{display:flex;align-items:center;gap:8px;margin-top:8px}
@@ -331,7 +341,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var LANGUAGES = ['English', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', '中文', '日本語', '한국어', 'Polski', 'Nederlands', 'Svenska', 'Tiếng Việt', 'Bahasa Indonesia', 'Türkçe', 'العربية'];
     var SORTS = [['updated', 'Date updated'], ['posted', 'Date posted'], ['kudos', 'Kudos'], ['hits', 'Hits'], ['words', 'Word count'], ['bookmarks', 'Bookmarks']];
     var TABS = [['all', 'All'], ['mine', 'My Works'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
-    var KEYS = { settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
+    var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
 
     var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false }, view: 'shelf' };
     var shelf = freshShelf();
@@ -361,6 +371,8 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     function api(op, payload) {
       var bridge = window.__boredStoryShelf;
       if (!bridge) return Promise.reject(new Error('Open the Story Shelf from Bored.'));
+      // Anything that changes a work makes the series built from it stale.
+      if (!/^(status|works|work|chapter|comments|tags|hit|progress|subscribe|modStatus|modReports)$/.test(op) && typeof seriesCache !== 'undefined') seriesCache.clear();
       return bridge.call(op, payload);
     }
     function load(key, fallback) {
@@ -790,7 +802,8 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         }[shelf.tab];
         list.append(el('li', 'empty', empty));
       }
-      works.forEach(function (w) { list.append(blurb(w)); });
+      if ((shelf.tab === 'all' || shelf.tab === 'mine') && !load(KEYS.separate, false)) paintGrouped(list, works, shelf.tab === 'mine', mine);
+      else works.forEach(function (w) { list.append(blurb(w)); });
       paintPager(pager, out);
     }
     function filtered() {
@@ -891,7 +904,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if (w.summary) item.append(el('blockquote', 'summary', w.summary));
       if (w.series) {
         var s = el('p', 'series', 'Part ' + (w.series.position || '?') + ' of ');
-        s.append(el('b', null, w.series.title));
+        s.append(btn(w.series.title, 'link', function () { openSeries(w.series.id, w.id); }, 'Open the series'));
         item.append(s);
       }
       if (w.bookmark) {
@@ -956,6 +969,14 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       complete.checked = shelf.complete;
       completeLabel.append(complete, document.createTextNode('Complete works only'));
       more.append(completeLabel);
+      var separateLabel = el('label', 'opt');
+      separateLabel.style.cssText = 'text-transform:none;letter-spacing:0;color:inherit';
+      var separate = el('input');
+      separate.type = 'checkbox';
+      separate.checked = !!load(KEYS.separate, false);
+      separate.onchange = function () { store(KEYS.separate, separate.checked); showShelf(); };
+      separateLabel.append(separate, document.createTextNode('Show parts separately'));
+      more.append(separateLabel);
       var pair = el('div', 'pair');
       var wmin = el('input'), wmax = el('input');
       [wmin, wmax].forEach(function (input) { input.type = 'number'; input.min = '0'; input.step = '1000'; });
@@ -1009,6 +1030,218 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       };
       sort.onchange = function () { shelf.sort = sort.value; shelf.page = 1; showShelf(); };
       return form;
+    }
+
+    /* ── series ────────────────────────────────────────────────────────── */
+    // A series is built here from the works it holds: the work call already
+    // leaves out parts the viewer may not see (drafts, parts hidden by a mod).
+    var seriesCache = new Map();
+    function loadSeries(sid, anyId) {
+      var hit = seriesCache.get(sid);
+      if (hit && Date.now() - hit.at < 120000) return hit.ask;
+      var ask = api('work', { id: anyId }).then(function (first) {
+        var ids = (first.series_works || []).map(function (o) { return o.id; });
+        if (ids.indexOf(first.id) < 0) ids.push(first.id);
+        return Promise.all(ids.map(function (id) {
+          return id === first.id ? first : api('work', { id: id }).catch(function (error) { console.log('[story-shelf] series part ' + id + ' did not load', error); return null; });
+        }));
+      }).then(function (parts) {
+        parts = parts.filter(function (p) { return p && p.series; });
+        parts.sort(function (a, b) { return (a.series.position || 999) - (b.series.position || 999) || (a.posted || 0) - (b.posted || 0); });
+        if (!parts.length) throw new Error('That series has gone.');
+        return { id: sid, title: parts[0].series.title, parts: parts };
+      });
+      ask.catch(function () { seriesCache.delete(sid); });
+      seriesCache.set(sid, { at: Date.now(), ask: ask });
+      return ask;
+    }
+    function shortWords(n) {
+      n = Number(n || 0);
+      return n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (Math.round(n / 100) / 10) + 'k' : num(n);
+    }
+    // Totals count only the parts everyone can see: a part hidden by a mod is
+    // listed for its author and the mods, marked, but adds nothing.
+    function seriesTotals(parts) {
+      var counted = parts.filter(function (p) { return !p.hidden; });
+      var sum = function (key) { return counted.reduce(function (n, p) { return n + Number(p[key] || 0); }, 0); };
+      var rank = function (r) { return RATINGS.findIndex(function (x) { return x[0] === r; }); };
+      var rating = counted.reduce(function (best, p) { return rank(p.rating) > rank(best) ? p.rating : best; }, RATINGS[0][0]);
+      var warnings = [], categories = [], tags = [], seen = {}, handles = [];
+      counted.forEach(function (p) {
+        (p.warnings || []).forEach(function (x) { if (warnings.indexOf(x) < 0) warnings.push(x); });
+        (p.categories || []).forEach(function (x) { if (categories.indexOf(x) < 0) categories.push(x); });
+        (p.tags || []).forEach(function (t) {
+          var key = t.type + ':' + String(t.name).toLowerCase();
+          if (!seen[key]) { seen[key] = true; tags.push(t); }
+        });
+        var h = p.handle || 'Bored player';
+        if (handles.indexOf(h) < 0) handles.push(h);
+      });
+      return {
+        count: counted.length, rating: rating, warnings: warnings, categories: categories, tags: tags, handles: handles,
+        words: sum('words'), chapters: sum('chapters'), comments: sum('comments'), kudos: sum('kudos'), bookmarks: sum('bookmarks'), hits: sum('hits'),
+        complete: counted.length > 0 && counted.every(function (p) { return p.complete; }),
+        updated: counted.reduce(function (m, p) { return Math.max(m, p.updated || 0); }, 0),
+        summary: (counted[0] || parts[0] || {}).summary || ''
+      };
+    }
+    function partLine(p) {
+      return 'Part ' + (p.series.position || '?') + ' · ' + p.title + ' · ' + num(p.chapters) + ' ch · ' + shortWords(p.words) + ' words';
+    }
+    // The shelf page: works that share a series fold into one card, placed
+    // where the first of them falls in the sort.
+    function paintGrouped(list, works, expanded, ask) {
+      var groups = {}, order = [];
+      works.forEach(function (w) {
+        var key = w.series && w.series.id;
+        if (!key) { order.push({ work: w }); return; }
+        if (!groups[key]) { groups[key] = { id: key, rows: [] }; order.push({ group: groups[key] }); }
+        groups[key].rows.push(w);
+      });
+      order.forEach(function (o) {
+        if (o.work) { list.append(blurb(o.work)); return; }
+        var g = o.group;
+        var slot = g.rows.length > 1 ? seriesCard({ id: g.id, title: g.rows[0].series.title, parts: g.rows.slice() }, null, expanded) : blurb(g.rows[0]);
+        list.append(slot);
+        loadSeries(g.id, g.rows[0].id).then(function (s) {
+          if (ask !== shelfAsk || !slot.isConnected) return;
+          var parts = s.parts.filter(function (p) { return expanded || p.published; });
+          if (parts.length < 2) return;
+          var matched = g.rows.map(function (w) { return w.id; });
+          var narrowed = filtered() && parts.some(function (p) { return matched.indexOf(p.id) < 0; });
+          var card = seriesCard({ id: s.id, title: s.title, parts: parts }, narrowed ? matched : null, expanded);
+          slot.replaceWith(card);
+          slot = card;
+        }).catch(function (error) { console.log('[story-shelf] series ' + g.id + ' did not load; showing what this page has', error); });
+      });
+    }
+    function seriesCard(s, matching, expanded) {
+      var all = s.parts;
+      var shown = matching ? all.filter(function (p) { return matching.indexOf(p.id) >= 0; }) : all;
+      var t = seriesTotals(all);
+      var item = el('li', 'blurb series-card');
+      var top = el('div', 'top');
+      var mid = el('div');
+      var heading = el('h3', 'heading');
+      heading.append(btn(s.title, 'title', function () { openSeries(s.id, all[0].id); }), el('span', 'by', ' by ' + t.handles.join(', ')),
+        document.createTextNode(' '), el('span', 'badge', 'Series'));
+      mid.append(heading);
+      var fandoms = t.tags.filter(function (x) { return x.type === 'fandom'; });
+      if (fandoms.length) {
+        var f = el('div', 'fandoms');
+        fandoms.forEach(function (x, i) { if (i) f.append(document.createTextNode(', ')); f.append(tagButton(x)); });
+        mid.append(f);
+      }
+      top.append(requiredTags(t), mid, el('span', 'date', when(t.updated)));
+      item.append(top);
+      var tags = el('ul', 'tags');
+      t.warnings.forEach(function (name) { var li = el('li'); li.append(warningButton(name)); tags.append(li); });
+      t.tags.filter(function (x) { return x.type !== 'fandom'; }).forEach(function (x) { var li = el('li'); li.append(tagButton(x)); tags.append(li); });
+      if (tags.children.length) item.append(tags);
+      if (t.summary) item.append(el('blockquote', 'summary', t.summary));
+      var totals = el('p', 'totals');
+      totals.append(el('b', null, plural(t.count, 'part', 'parts')), document.createTextNode(' · ' + plural(t.words, 'word', 'words') + ' · ' + plural(t.chapters, 'chapter', 'chapters')));
+      if (matching) totals.append(document.createTextNode(' (' + num(shown.length) + ' of ' + num(all.length) + ' parts match)'));
+      item.append(totals);
+      if (expanded) {
+        var nested = el('ol', 'blurbs nested');
+        shown.forEach(function (p) { nested.append(blurb(p)); });
+        item.append(nested);
+      } else {
+        var parts = el('ul', 'parts');
+        shown.forEach(function (p) {
+          var li = el('li');
+          li.append(btn(partLine(p), 'link', function () { openWork(p.id); }));
+          if (p.hidden) li.append(el('span', 'badge draft', 'Hidden by a mod'));
+          if (!p.published) li.append(el('span', 'badge draft', 'Draft'));
+          parts.append(li);
+        });
+        item.append(parts);
+      }
+      return item;
+    }
+
+    async function openSeries(sid, anyId) {
+      if (state.view === 'edit' && !leaveEditor()) return;
+      leaveReader();
+      state.view = 'series';
+      paintTabs();
+      var mine = ++readerAsk;
+      var wrap = clear('narrow');
+      for (var i = 0; i < 6; i++) { var line = el('div', 'skeleton'); line.style.width = (60 + (i * 37) % 40) + '%'; wrap.append(line); }
+      var s;
+      try { s = await loadSeries(sid, anyId); } catch (error) {
+        if (mine !== readerAsk) return;
+        fail(error);
+        showShelf();
+        return;
+      }
+      if (mine !== readerAsk) return;
+      wrap.replaceChildren();
+      wrap.classList.add('series-page');
+      var t = seriesTotals(s.parts);
+      var bar = el('div', 'row');
+      bar.append(btn('‹ Back to the shelf', 'quiet', showShelf));
+      var open = s.parts.filter(function (p) { return p.published && !p.mine; });
+      if (state.me.signedIn && open.length) {
+        var on = open.every(function (p) { return p.subscribed; });
+        var subscribe = btn(on ? 'Subscribed to series' : 'Subscribe to series', null, function () {
+          var want = !on;
+          subscribe.disabled = true;
+          Promise.all(open.map(function (p) { return api('subscribe', { work: p.id, on: want }).then(function () { p.subscribed = want; }); })).then(function () {
+            on = want;
+            subscribe.textContent = on ? 'Subscribed to series' : 'Subscribe to series';
+            toast(on ? 'Subscribed to every part. New chapters show in Subscriptions.' : 'Unsubscribed from the series.');
+          }).catch(fail).finally(function () { subscribe.disabled = false; });
+        }, 'Subscribe to every part of this series');
+        bar.append(el('span', 'grow'), subscribe);
+      }
+      wrap.append(bar);
+
+      var head = el('article', 'reader');
+      head.append(el('h2', 'work-title', s.title), el('p', 'byline', 'A series by ' + t.handles.join(', ')));
+      wrap.append(head);
+      var meta = el('dl', 'meta');
+      function row(label, content) {
+        if (!content) return;
+        meta.append(el('dt', null, label));
+        var dd = el('dd');
+        if (typeof content === 'string') dd.textContent = content; else dd.append(content);
+        meta.append(dd);
+      }
+      var rating = RATINGS.filter(function (r) { return r[0] === t.rating; })[0] || RATINGS[0];
+      row('Rating', rating[0]);
+      if (t.warnings.length) {
+        var wl = el('ul', 'tags');
+        t.warnings.forEach(function (name) { var li = el('li'); li.append(warningButton(name)); wl.append(li); });
+        row('Content notes', wl);
+      }
+      if (t.categories.length) row('Category', t.categories.join(', '));
+      TAG_TYPES.forEach(function (type) {
+        var list = t.tags.filter(function (x) { return x.type === type[0]; });
+        if (!list.length) return;
+        var ul = el('ul', 'tags');
+        list.forEach(function (x) { var li = el('li'); li.append(tagButton(x)); ul.append(li); });
+        row(type[1], ul);
+      });
+      var st = el('dl', 'stats');
+      [['Parts', num(t.count)], ['Words', num(t.words)], ['Chapters', num(t.chapters)], ['Comments', num(t.comments)], ['Kudos', num(t.kudos)],
+        ['Bookmarks', num(t.bookmarks)], ['Hits', num(t.hits)], ['Updated', when(t.updated)], ['Complete', t.complete ? 'Yes' : 'No']].forEach(function (pair) {
+        var item = el('span');
+        item.append(document.createTextNode(pair[0] + ': '), el('b', null, pair[1]));
+        st.append(item);
+      });
+      row('Stats', st);
+      wrap.append(meta);
+
+      var list = el('ol', 'blurbs');
+      s.parts.forEach(function (p) {
+        var card = blurb(p);
+        var foot = card.querySelector('.foot');
+        if (!foot.querySelector('button.solid')) foot.prepend(btn('Continue reading', 'solid', function () { openWork(p.id, { resume: true }); }));
+        list.append(card);
+      });
+      wrap.append(list);
     }
 
     /* ── the reader ────────────────────────────────────────────────────── */
@@ -1161,12 +1394,17 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       TAG_TYPES.forEach(function (t) { row(t[1], tagRow(t[0])); });
       row('Language', w.language || 'English');
       if (w.series) {
-        var sbox = el('span');
-        sbox.append(document.createTextNode('Part ' + (w.series.position || '?') + ' of ' + w.series.title));
-        (w.series_works || []).forEach(function (o) {
-          if (o.id === w.id) return;
-          sbox.append(document.createTextNode(' · '), btn((o.position ? o.position + '. ' : '') + o.title, 'link', function () { openWork(o.id); }));
-        });
+        var sbox = el('span', 'series-nav');
+        var partOf = el('span', null, 'Part ' + (w.series.position || '?') + ' of ');
+        partOf.append(btn(w.series.title, 'link', function () { openSeries(w.series.id, w.id); }, 'Open the series page'));
+        var siblings = w.series_works || [];
+        var at = siblings.findIndex(function (o) { return o.id === w.id; });
+        var prevPart = at > 0 ? siblings[at - 1] : null, nextPart = at >= 0 && at < siblings.length - 1 ? siblings[at + 1] : null;
+        var prevButton = btn('‹ Prev part', 'quiet', function () { openWork(prevPart.id); }, prevPart ? prevPart.title : 'This is the first part');
+        var nextButton = btn('Next part ›', 'quiet', function () { openWork(nextPart.id); }, nextPart ? nextPart.title : 'This is the last part');
+        prevButton.disabled = !prevPart;
+        nextButton.disabled = !nextPart;
+        sbox.append(partOf, prevButton, nextButton);
         row('Series', sbox);
       }
       var st = stats(w);
@@ -2629,7 +2867,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (document.querySelector('dialog[open]')) return;
         if (typing) { t.blur(); return; }
         if (state.view === 'edit') { if (leaveEditor()) showShelf(); }
-        else if (state.view === 'work') showShelf();
+        else if (state.view === 'work' || state.view === 'series') showShelf();
         return;
       }
       if (typing || event.altKey || event.ctrlKey || event.metaKey || !reader || document.querySelector('dialog[open]')) return;
