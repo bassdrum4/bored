@@ -48,7 +48,7 @@ button.gamble{background:var(--white);color:var(--red);min-width:112px}button.ga
 <script>
 const MOODS=['bored','asleep','shrug','pleased','surprised','angry'],WILD=MOODS.length;
 const PAY={five:250,four:20,three:8,two:4,pair:2};
-const TOTAL=12,REELS=5,REPEATS=8,FREE_SPINS=3,HEAT_CAP=4,MAX_SCORE=1000000000,RECORD_KEY='bored.bored-slots.record.v1', SOUND_KEY='bored-slots-v1', SCOPE_KEY='bored.player.active';
+const TOTAL=12,REELS=5,REPEATS=8,FREE_SPINS=3,HEAT_CAP=4,MAX_SCORE=Number.MAX_SAFE_INTEGER,RECORD_KEY='bored.bored-slots.record.v1', SOUND_KEY='bored-slots-v1', SCOPE_KEY='bored.player.active';
 const STRIPS=[[0,3,5,1,4,2,0,6,3,5,2,1,4],[2,4,0,5,1,3,6,2,5,4,1,0,3],[1,0,3,2,5,4,3,5,6,0,4,2,1],[4,2,1,3,0,5,5,1,4,6,2,3,0],[3,1,4,0,2,5,4,5,0,2,6,1,3]];
 function scoreInfo(row){
   const wild=row.filter(x=>x===WILD).length,counts=MOODS.map((_,f)=>row.filter(x=>x===f).length);
@@ -270,9 +270,9 @@ function settle(row,free){
     heat=0;
     if(info.rank>=3&&!free&&freeSpins===0){freeSpins=FREE_SPINS;info.rank===5?sfxJackpot():sfxBonus()}
     else info.rank===5?sfxJackpot():sfxWin();
-    // stake is capped at MAX_SCORE and value is at most 1500, so the product
-    // stays an exact safe integer; the in-game ceiling keeps a long chain sane.
-    pendingAmount=Math.min(MAX_SCORE,stake?stake*value:value);busy=true;
+    // Multiply exactly, then clamp before converting to a leaderboard number.
+    const payout=BigInt(stake||1)*BigInt(value);
+    pendingAmount=payout>BigInt(MAX_SCORE)?MAX_SCORE:Number(payout);busy=true;
     celebrate(row,info,reduced);
     let text=stake?stake+' × '+value+' = +'+pendingAmount:'+'+value;
     if(mult>1)text+=' (includes ×'+fmtMult(mult)+' heat)';
@@ -330,7 +330,7 @@ function bank(){
   if(!pendingAmount||owner!==scope())return;
   audio();
   const amount=pendingAmount,from=points;
-  points=Math.min(MAX_SCORE,points+amount);pendingAmount=0;
+  points+=Math.min(amount,MAX_SCORE-points);pendingAmount=0;
   flyCoins(reducedMotion());
   tickCounter(from,points,reducedMotion());
   sfxBank();
