@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1617,
+  "count": 1618,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"be672aa3","date":"2026-12-15","author":"Claude","subject":"Relic Song: Kalos, gyms 21-24 and Champion Diantha"},
   {"sha":"d04f491f","date":"2026-12-15","author":"Claude","subject":"Relic Song: Unova, gyms 17-20 and Champion Iris"},
   {"sha":"e32537a7","date":"2026-12-14","author":"PenguinV360","subject":"Story Shelf: school-appropriate ratings, content notes and categories","pr":595},
   {"sha":"42872e50","date":"2026-12-14","author":"Daniel Lowe","subject":"Mask usernames immediately during forced name changes"},
