@@ -21,9 +21,11 @@ A public library of stories, reached from its arcade card (`#story-shelf`). Play
 
 The function needs an OpenAI key as a Supabase secret. Add `OPENAI_API_KEY` in the dashboard (Project Settings → Edge Functions → Secrets) or run `supabase secrets set OPENAI_API_KEY=…`. Until then every note is refused with "Notes are not moderated yet", and nothing is stored. No redeploy is needed after adding the secret.
 
-## Administrator work
+## Moderators and administrator work
 
-Reports are read with `select public.story_shelf_reports_list();` while signed in as an analytics administrator, and a reported story or note is removed with `select public.story_shelf_admin_remove(p_story := '…');` or `p_note := '…'`. There is no button for this in the hub yet.
+The Story Shelf has its own moderator position. A row in `public.story_shelf_moderators` lets an account see the **Moderation** button on the shelf, read reports and remove a reported work or comment. Analytics administrators can do the same. The roster is private and has no client access.
+
+To change the roster, insert or delete the account's profile id in `public.story_shelf_moderators`. The same actions also work from SQL: read reports with `select public.story_shelf_reports_list();`, and remove a reported story, note or comment with `select public.story_shelf_admin_remove(p_story := '…');`, `p_note := '…'` or `p_comment := '…'`.
 
 ## Checks
 

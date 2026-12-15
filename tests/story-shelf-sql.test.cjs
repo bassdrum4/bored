@@ -21,6 +21,7 @@ async function database() {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create table public.profiles(id uuid primary key references auth.users(id), handle text);
+    create table public.analytics_admins(user_id uuid primary key references auth.users(id));
     create function public.my_analytics_access() returns jsonb language sql stable as $$ select '{"admin":false}'::jsonb $$;`);
   for (const [id, handle] of [[A, 'Inkwell'], [B, 'PaperMoth'], [C, 'QuietOwl']]) {
     await db.query('insert into auth.users(id, email) values ($1, $2)', [id, handle + '@example.test']);
@@ -257,6 +258,41 @@ test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order',
   await rpc(db, B, 'public.story_shelf_work_delete($1)', [two]);
   assert.equal((await rpc(db, null, "public.story_shelf_tags('fandom', 'orig')"))[0].uses, 1);
   await assert.rejects(rpc(db, B, 'public.story_shelf_work_delete($1)', [one]), /not yours/);
+});
+
+test('a Story Shelf moderator can read reports and remove reported works and comments', async () => {
+  const db = await database();
+  await db.exec(migration('20261215002000_story_shelf_works.sql'));
+  await db.exec(migration('20261215030000_story_shelf_school.sql'));
+  await db.exec(migration('20261215130000_story_shelf_moderators.sql'));
+  const work = (await rpc(db, A, 'public.story_shelf_work_save($1::jsonb)',
+    [JSON.stringify({ title: 'Reported', rating: 'General', categories: ['Gen'], tags: { fandom: ['Original Work'] } })])).id;
+  await rpc(db, A, 'public.story_shelf_chapter_save($1::jsonb)', [JSON.stringify({ work, body: 'A chapter.' })]);
+  await rpc(db, A, 'public.story_shelf_work_post($1)', [work]);
+  const comment = await rpc(db, 'service', 'public.story_shelf_comment_store($1, null, null, null, $2, $3)',
+    [work, B, 'A reportable comment']);
+  await rpc(db, C, "public.story_shelf_flag($1, null, 'Not a story')", [work]);
+  await rpc(db, C, "public.story_shelf_flag(null, $1, 'Hate or harassment')", [comment.id]);
+
+  // An ordinary account cannot use the moderation desk.
+  assert.equal(await rpc(db, C, 'public.story_shelf_moderator()'), false);
+  await assert.rejects(rpc(db, C, 'public.story_shelf_reports_list()'), /Moderators only/);
+  await assert.rejects(rpc(db, C, 'public.story_shelf_admin_remove($1)', [comment.id]), /Moderators only/);
+
+  // A moderator reads both reports and removes the comment and the work.
+  await db.query('insert into public.story_shelf_moderators(user_id) values ($1)', [B]);
+  assert.equal(await rpc(db, B, 'public.story_shelf_moderator()'), true);
+  const reports = await rpc(db, B, 'public.story_shelf_reports_list()');
+  assert.equal(reports.length, 2);
+  assert.ok(reports.every(r => r.work === work));
+  await rpc(db, B, 'public.story_shelf_admin_remove(null, null, $1)', [comment.id]);
+  assert.deepEqual(await rpc(db, null, 'public.story_shelf_comments($1)', [work]), []);
+  await rpc(db, B, 'public.story_shelf_admin_remove($1)', [work]);
+  assert.equal(await rpc(db, null, 'public.story_shelf_work($1)', [work]), null);
+
+  // Analytics administrators keep the same access.
+  await db.query('insert into public.analytics_admins(user_id) values ($1)', [C]);
+  assert.equal(await rpc(db, C, 'public.story_shelf_moderator()'), true);
 });
 
 test('the school migration maps old ratings, warnings and categories, and hides Mature or Explicit works', async () => {

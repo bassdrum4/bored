@@ -452,17 +452,56 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
     return { ok: true, already: !!out?.already };
   }
 
+  /* ── moderation ───────────────────────────────────────────────────────── */
+  async function moderator() {
+    if (!signedIn()) return false;
+    try {
+      const active = await session();
+      if (!active) return false;
+      return (await call('story_shelf_moderator', {}, active.access_token)) === true;
+    } catch { return false; }
+  }
+
+  async function asModerator(fn, body) {
+    if (legacy) throw refuse('The moderation desk is not on the server yet.');
+    const active = await sessionFor('Sign in to use the moderation desk.');
+    try {
+      return await call(fn, body, active.access_token);
+    } catch (error) {
+      if (missing(error)) throw refuse('The moderation desk is not on the server yet.');
+      if (error?.code === '42501') throw refuse('You are not a Story Shelf moderator.');
+      throw error;
+    }
+  }
+
+  async function reports() {
+    if (legacy) return [];
+    const rows = await asModerator('story_shelf_reports_list', {});
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function moderateRemove(payload) {
+    const work = cleanId(payload.work), note = cleanId(payload.note), comment = cleanId(payload.comment);
+    if (!work && !note && !comment) throw refuse('Nothing to remove.');
+    await asModerator('story_shelf_admin_remove', { p_story: work, p_note: note, p_comment: comment });
+    return { ok: true };
+  }
+
   const ops = {
     works, work, chapter, comments, tags, hit,
     workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,
-    kudos, bookmark, subscribe, progress, commentPost, commentDelete, report
+    kudos, bookmark, subscribe, progress, commentPost, commentDelete, report,
+    reports, moderateRemove
   };
   const send = message => {
     try { frame.contentWindow?.postMessage(Object.assign({ channel }, message), '*'); } catch { /* the frame is gone */ }
   };
 
   async function answer(op, payload) {
-    if (op === 'status') return { signedIn: signedIn(), handle: signedIn() ? (deps.handle || getHandle)() : '', legacy };
+    if (op === 'status') return {
+      signedIn: signedIn(), handle: signedIn() ? (deps.handle || getHandle)() : '', legacy,
+      moderator: await moderator()
+    };
     if (!Object.hasOwn(ops, op)) throw refuse('Unknown operation.');
     return ops[op](payload && typeof payload === 'object' ? payload : {});
   }

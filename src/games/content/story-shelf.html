@@ -174,6 +174,10 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .comment header b{color:var(--ink);font-size:12px}
 .comment p{margin:6px 0 0;font:14px/1.55 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
 .comment .acts{display:flex;gap:10px;margin-top:6px;font-size:11px}
+.report{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:10px 12px;margin:0 0 10px}
+.report header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;color:var(--dim);font-size:11px}
+.report header b{color:var(--ink);font-size:12px}
+.report blockquote{margin:8px 0;font:14px/1.55 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid var(--rule);padding-left:10px}
 form.stack{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
 .meter{font-size:11px;color:var(--dim);margin-left:auto}
 
@@ -218,6 +222,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     <nav id="tabs" aria-label="Shelves"></nav>
     <input id="find" type="search" placeholder="Search titles, summaries, tags" aria-label="Search works">
     <span id="who"></span>
+    <button id="moderate" class="quiet" type="button" hidden>Moderation</button>
     <button id="post" class="solid" type="button">Post New Work</button>
   </header>
   <div id="readbar" hidden><i></i></div>
@@ -747,6 +752,54 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var next = btn('Next ›', 'quiet', go(out.page + 1));
       next.disabled = out.page >= pages;
       pager.append(next);
+    }
+
+    async function showModeration() {
+      if (!state.me.moderator) { showShelf(); return; }
+      leaveReader();
+      state.view = 'moderation';
+      paintTabs();
+      var wrap = clear('narrow');
+      var head = el('div', 'row between');
+      head.append(el('h2', null, 'Moderation'), btn('‹ Shelf', 'quiet', showShelf));
+      wrap.append(head, el('p', 'note', 'Reports from readers. Removing a work or comment deletes it from the shelf.'));
+      var list = el('div');
+      list.append(el('div', 'skeleton'));
+      wrap.append(list);
+      var rows;
+      try { rows = await api('reports'); } catch (error) {
+        if (state.view !== 'moderation') return;
+        list.replaceChildren();
+        var box = el('div', 'empty');
+        box.append(el('p', 'error', String(error.message || 'Sorry, I could not load the reports.')), btn('Try again', null, showModeration));
+        list.append(box);
+        return;
+      }
+      if (state.view !== 'moderation') return;
+      list.replaceChildren();
+      if (!rows.length) { list.append(el('p', 'note', 'No reports right now.')); return; }
+      rows.forEach(function (r) { list.append(reportCard(r)); });
+    }
+    function reportCard(r) {
+      var card = el('div', 'report');
+      var header = el('header');
+      header.append(el('b', null, r.reason), el('span', null, 'Reported by ' + (r.handle || 'Bored player')), el('span', null, when(r.at)));
+      card.append(header);
+      if (r.snapshot) card.append(el('blockquote', null, r.snapshot));
+      var acts = el('div', 'row');
+      var work = r.work || r.story;
+      if (work) acts.append(btn('Open work', 'quiet', function () { openWork(work); }));
+      var isComment = !!(r.comment || r.note);
+      var label = isComment ? 'Remove comment' : 'Remove work';
+      acts.append(btn(label, 'quiet', function () {
+        if (!confirm(label + '? This cannot be undone.')) return;
+        api('moderateRemove', { work: isComment ? undefined : r.story, comment: r.comment || undefined, note: r.note || undefined }).then(function () {
+          toast(isComment ? 'Comment removed.' : 'Work removed.');
+          showModeration();
+        }).catch(fail);
+      }));
+      card.append(acts);
+      return card;
     }
 
     function requiredTags(w) {
@@ -2153,6 +2206,10 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     /* ── window wiring ─────────────────────────────────────────────────── */
     $('#home').onclick = function () { if (state.view === 'edit' && !leaveEditor()) return; shelf = freshShelf(); find.value = ''; showShelf(); };
+    $('#moderate').onclick = function () {
+      if (state.view === 'edit' && !leaveEditor()) return;
+      showModeration();
+    };
     $('#post').onclick = function () {
       if (needSignIn()) return;
       if (state.view === 'edit' && !leaveEditor()) return;
@@ -2176,7 +2233,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (document.querySelector('dialog[open]')) return;
         if (typing) { t.blur(); return; }
         if (state.view === 'edit') { if (leaveEditor()) showShelf(); }
-        else if (state.view === 'work') showShelf();
+        else if (state.view === 'work' || state.view === 'moderation') showShelf();
         return;
       }
       if (typing || event.altKey || event.ctrlKey || event.metaKey || !reader || document.querySelector('dialog[open]')) return;
@@ -2196,9 +2253,10 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         return;
       }
       who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
+      $('#moderate').hidden = !state.me.moderator;
       showShelf();
     }
-    window.__storyShelfTest = { state: function () { return { view: state.view, reader: reader && { index: reader.index, mode: reader.mode, sections: reader.sections.length, queue: queue.length } }; }, openWork: openWork, splitAtHeadings: splitAtHeadings };
+    window.__storyShelfTest = { state: function () { return { view: state.view, reader: reader && { index: reader.index, mode: reader.mode, sections: reader.sections.length, queue: queue.length } }; }, openWork: openWork, splitAtHeadings: splitAtHeadings, showModeration: showModeration };
     boot();
   }
 

@@ -94,7 +94,7 @@ test('signed out: reads work, writes are refused before the server is asked', as
   await w.ask('works', {});
   assert.notEqual(w.calls[0].token, 'token', 'a guest reads with the public key, not an account token');
   w.calls.length = 0;
-  for (const [op, payload] of [['kudos', { work: WORK }], ['bookmark', { work: WORK }], ['workSave', { title: 'x' }], ['chapterSave', { work: WORK, body: 'x' }]]) {
+  for (const [op, payload] of [['kudos', { work: WORK }], ['bookmark', { work: WORK }], ['workSave', { title: 'x' }], ['chapterSave', { work: WORK, body: 'x' }], ['reports', {}], ['moderateRemove', { work: WORK }]]) {
     await assert.rejects(w.ask(op, payload), /Sign in/);
   }
   assert.equal(w.calls.length, 0);
@@ -120,6 +120,26 @@ test('before the works migration: the old shelf is read, writes wait, and it say
     await assert.rejects(w.ask('commentPost', { work: WORK, body: 'hi' }), /paused/);
     assert.ok(logged.some(line => /story_shelf_works is not on the server yet/.test(line)));
   } finally { console.log = log; }
+});
+
+test('moderators get the moderation flag and the moderation ops call the server with their token', async () => {
+  const calls = [];
+  const w = await world({
+    rpc: async (fn, body, token) => {
+      calls.push({ fn, body, token });
+      if (fn === 'story_shelf_moderator') return true;
+      if (fn === 'story_shelf_reports_list') return [{ id: 'r1', reason: 'Spam', story: WORK }];
+      return { ok: true };
+    }
+  });
+  const status = await w.ask('status');
+  assert.equal(status.moderator, true);
+  assert.deepEqual((await w.ask('reports', {})).map(r => r.id), ['r1']);
+  await w.ask('moderateRemove', { work: WORK });
+  const remove = calls.find(c => c.fn === 'story_shelf_admin_remove');
+  assert.equal(remove.body.p_story, WORK);
+  assert.equal(remove.token, 'token');
+  await assert.rejects(w.ask('moderateRemove', {}), /Nothing to remove/);
 });
 
 test('work details are cleaned: unknown ratings, content notes and duplicate tags never reach the server', async () => {
