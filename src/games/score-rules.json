@@ -241,7 +241,7 @@
   "relic-song": {
     "label": "Sum of best scores across every song",
     "better": "high",
-    "max_value": 171000000
+    "max_value": 333500000
   },
   "reversi": {
     "label": "Win margin on Hard",

@@ -90,20 +90,34 @@
   .choice, .plain, .side-tag { transition: background-color 80ms, border-color 80ms, color 80ms, opacity 80ms }
   .choice:hover:not(:disabled) { border-color: var(--ember) }
   .choice.primary:hover:not(:disabled) { background: #fff1dc }
-  .choice:active:not(:disabled), .plain:active:not(:disabled), .side-tag:active:not(:disabled) { transform: translateY(1px); filter: brightness(.85) }
+  .choice:active:not(:disabled), .plain:active:not(:disabled), .side-tag:active:not(:disabled) { filter: brightness(.85) }
+  @media (prefers-reduced-motion: no-preference) { .choice:active:not(:disabled), .plain:active:not(:disabled), .side-tag:active:not(:disabled) { transform: translateY(1px) } }
   .choice:disabled, .plain:disabled { opacity: .45; cursor: default }
   .choice:focus-visible, .plain:focus-visible, .side-tag:focus-visible { outline: 1px solid var(--cream); outline-offset: 2px }
   #result { width: 500px; text-align: center }
   #result.lost h2 { color: var(--led) }
   #result #result-stats { margin-top: 12px; padding-top: 10px; border-top: 1px solid #3a2a1c; font: 12px/1.5 var(--mono); letter-spacing: .04em; color: #9c7444 }
   #result .choice { white-space: nowrap; font-size: 15px; padding: 8px 14px }
-  @media (prefers-reduced-motion: reduce) { .choice:active, .plain:active, .side-tag:active { transform: none } }
   .scene2d { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer }
   .scene2d[hidden] { display: none }
   .scene2d canvas { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated }
   .scene-box { z-index: 2 }
   .scene2d .skip { top: 16px; display: block }
   .story-sheet { z-index: 25; width: 600px }
+  /* Multiplayer: the menu's panel and the room before the game. */
+  .mp-sheet { z-index: 26; width: 520px }
+  .mp-sheet .row { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap }
+  .mp-sheet input { width: 10ch; padding: 6px 8px; border: 1px solid #4a2a1e; border-radius: 2px; background: #1a0f0b; color: var(--cream); font: 600 15px var(--mono); text-transform: uppercase; letter-spacing: .12em }
+  .mp-sheet .note { text-align: center; min-height: 1.5em }
+  .mp-sheet .rooms { display: grid; gap: 6px; margin-top: 10px }
+  .mp-sheet .rooms .plain { text-align: left }
+  .mp-seats { list-style: none; padding: 0 !important; margin-top: 12px; display: grid; gap: 6px }
+  .mp-seats li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid #4a2a1e; border-radius: 2px; margin: 0 !important }
+  .mp-seats li.empty { border-style: dotted; color: var(--dim) }
+  .mp-seats img { width: 32px; height: 32px; image-rendering: pixelated }
+  .mp-seats .state { margin-left: auto; font: 13px var(--mono); color: var(--dim) }
+  .mp-seats .state.ready { color: var(--ember) }
+  .mp-code { padding: 2px 8px; border: 1px solid #4a2a1e; border-radius: 2px; background: #1a0f0b; color: var(--cream); font: 600 16px var(--mono); letter-spacing: .16em; cursor: pointer }
   .story-sheet .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; margin-top: 12px; font: 15px var(--type); letter-spacing: .06em; text-transform: uppercase }
   .story-sheet .stats span:nth-child(even) { text-align: right; color: var(--cream) }
   .story-sheet .stats span:nth-child(odd) { color: var(--dim) }
@@ -189,7 +203,7 @@
   .title-sub, .door-line { color: #e0583a; letter-spacing: .16em }
   .door, .island, .plain { transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out, transform 60ms ease-out }
   .door:hover, .island:hover:not(:disabled):not(.test) { border-color: var(--cream); background: #2a1912 }
-  .door:active, .island:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px) }
+  @media (prefers-reduced-motion: no-preference) { .door:active, .island:active:not(:disabled), .plain:active:not(:disabled) { transform: translateY(1px) } }
   .island.test:hover { border-color: var(--cream) }
   .islands.four, .islands.two { align-items: stretch }
   .islands.four .island, .islands.two .island { display: flex; flex-direction: column; justify-content: flex-start }
@@ -281,6 +295,31 @@
     <div class="again" id="story-sheet-buttons"></div>
   </div>
 
+  <!-- Multiplayer: the menu's panel (open, join or go back to a room) and, inside a live room, the room before the game. -->
+  <div class="sheet mp-sheet" id="mp-panel" hidden>
+    <h2>Multiplayer</h2>
+    <p class="note" id="mp-note" role="status" aria-live="polite"></p>
+    <div class="row" id="mp-actions">
+      <button class="choice primary" id="mp-create" type="button">Open a room</button>
+      <input id="mp-code" maxlength="8" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false">
+      <button class="choice" id="mp-join" type="button">Join</button>
+    </div>
+    <div class="rooms" id="mp-rooms"></div>
+    <div class="again"><button class="choice" id="mp-together" type="button" hidden></button><button class="choice" id="mp-close" type="button">Close</button></div>
+  </div>
+  <div class="sheet mp-sheet" id="mp-room" hidden>
+    <h2>The room</h2>
+    <p class="note" id="mp-code-line"></p>
+    <ul class="mp-seats" id="mp-seats"></ul>
+    <p class="note" id="mp-lobby-note" role="status" aria-live="polite"></p>
+    <div class="again">
+      <button class="choice primary" id="mp-ready" type="button" hidden>Ready</button>
+      <button class="choice primary" id="mp-start" type="button" hidden>Start</button>
+      <button class="choice" id="mp-newcode" type="button" hidden>New code</button>
+      <button class="choice" id="mp-leave-lobby" type="button">Leave room</button>
+    </div>
+  </div>
+
   <!-- The menu: a first screen with two doors (Quick Play, Story), then a screen for each. -->
   <div class="lobby" id="lobby" hidden>
     <div class="top lobby-top"><button class="plain" id="back" type="button">&#8249; Back to the arcade</button>
@@ -335,7 +374,7 @@
             </div>
           </div>
           <button class="island later" type="button" id="mp-open" disabled>
-            <span class="name">Multiplayer</span><span class="level">Coming soon</span><span class="pays">1v1, live. No tokens. Just for fun.</span>
+            <span class="name">Multiplayer</span><span class="level" id="mp-open-level">Open Magma Storm in Bored to play</span><span class="pays">1v1, live. No tokens. Just for fun.</span>
           </button>
         </div>
       </main>
@@ -512,7 +551,7 @@ const MagmaRules = (function () {
     return list;
   }
 
-  // opts: { hard, rng, slots, deck, opener, foeItems, youItems, ai, gimmick, noWater, storm, fizzle }
+  // opts: { hard, rng, slots, deck, opener, foeItems, youItems, ai, gimmick, noWater, storm, fizzle, noCaps, waterUntil }
   //   deck: { n, item, redraw, plain } (the shrines are extra); whatever doesn't fit on the board starts in the graveyard.
   //   ai: "smart" (default) or "dumb" (Story's Slugma: any legal card, no items).
   //   gimmick: "flamebody" (Story II, Magcargo) or "thief" (Story III, Houndoom). noWater: Story IV, no Water Guns.
@@ -535,7 +574,9 @@ const MagmaRules = (function () {
       s: [side(), side()], turn: opts.opener == null ? YOU : opts.opener,
       phase: "items", pending: 1, over: false, winner: null, turns: 0,
       storm: { ready: opts.storm != null ? !!opts.storm : !!opts.hard, used: false }, choice: null, events: [],
-      ai: opts.ai || "smart", gimmick: opts.gimmick || null, noWater: !!opts.noWater, stolen: false, slip: opts.slip || 0, waste: opts.waste
+      ai: opts.ai || "smart", gimmick: opts.gimmick || null, noWater: !!opts.noWater, stolen: false, slip: opts.slip || 0, waste: opts.waste,
+      // Multiplayer only: no draw caps, and past turn waterUntil a Water Gun has nothing to put out (the game must end).
+      noCaps: !!opts.noCaps, waterUntil: opts.waterUntil || 0
     };
     // Story carries your lockers from stage to stage.
     if (Array.isArray(opts.youItems)) for (const kind of opts.youItems.slice(0, g.slots)) if (KINDS.includes(kind) && !(g.noWater && kind === "water")) g.s[YOU].items.push(kind);
@@ -588,7 +629,7 @@ const MagmaRules = (function () {
     const d = g.s[side].drawn;
     for (let k = 0; k < 50; k++) {
       const kind = KINDS[Math.floor(g.rng() * KINDS.length)];
-      if (LIMIT[kind] != null && d[kind] >= LIMIT[kind]) continue;
+      if (!g.noCaps && LIMIT[kind] != null && d[kind] >= LIMIT[kind]) continue;
       if (g.noWater && kind === "water") continue;
       return kind;
     }
@@ -598,7 +639,7 @@ const MagmaRules = (function () {
   // Hand `side` a random item. Full lockers: the AI trashes its weakest; a person is asked (g.choice).
   function give(g, side, ask) {
     const kind = pickKind(g, side), s = g.s[side];
-    if (LIMIT[kind] != null) s.drawn[kind]++;
+    if (LIMIT[kind] != null) s.drawn[kind]++;   // counted even without caps, so the stats read the same
     s.gained++;
     g.events.push({ k: "gain", side, kind });
     if (s.items.length < g.slots) { s.items.push(kind); return kind; }
@@ -708,7 +749,7 @@ const MagmaRules = (function () {
     for (let i = 0; i < g.cells.length; i++) {
       const c = g.cells[i];
       if (kind === "cut" && !c.burned && !c.cut && c.t !== "shrine") out.push(i);
-      else if (kind === "water" && c.burned && c.t !== "shrine") out.push(i);
+      else if (kind === "water" && c.burned && c.t !== "shrine" && !(g.waterUntil && g.turns > g.waterUntil)) out.push(i);
       else if (kind === "scope" && !c.burned && !c.seen[side]) out.push(i);
       else if (kind === "wisp" && !c.burned && c.t !== "shrine") out.push(i);
     }
@@ -870,8 +911,76 @@ const MagmaRules = (function () {
     return g;
   }
 
-  return { YOU, FOE, KINDS, LIMIT, DECK, FIZZLE, newGame, legal, owner, neighbors, startTurn, flip, use, trash, targets,
+  return { YOU, FOE, KINDS, LIMIT, DECK, FIZZLE, newGame, legal, owner, neighbors, startTurn, flip, use, trash, targets, give, lose,
            turnDone, magmaStorm, wantsStorm, thiefWants, steal, plan, odds, supply, botTurn, playOut, shuffle };
+})();
+/* ── Multiplayer rules: two people, one board, through Bored Together's live rooms ──
+   Quick Play Normal between two humans: the 7x7 board, the same deck and items with no
+   draw caps, 4 lockers each, the host first, one item each to start. Every screen replays
+   the room's one action log through the same rules from the room's seed, so every screen
+   holds the same game. On the wire a card is its index on the host's board; the guest's
+   screen turns the board around so both players have their shrine at the bottom:
+     flip   {turn, i}         flip card i
+     use    {turn, slot, i}   use the item in locker `slot` on card i
+     trash  {turn, slot}      lockers full: trash that locker (-1 throws the new item away)
+     expire {turn}            the turn clock ran out: the turn's flips are made for them
+     leave  {}                the sender is out, and the other player wins
+   An action for a turn that is already over is ignored, so a late timer never counts twice. */
+const MagmaMP = (function () {
+  const R = MagmaRules, N = 7;
+  // 45 seconds a turn; past turn 120 a Water Gun has nothing to put out, so a game always ends.
+  const TURN_MS = 45000, WATER_UNTIL = 120;
+  const turned = i => (N - 1 - Math.floor(i / N)) * N + (i % N);      // its own inverse
+  const local = (me, i) => (me === 0 ? i : turned(i));                 // wire index <-> this screen's index
+  const sideOf = (me, seat) => (seat === me ? R.YOU : R.FOE);
+  // mulberry32: the room's seed deals every screen the same deck and the same draws.
+  const seeded = seed => () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  function game(seed, me) {
+    const g = R.newGame({ rng: seeded(Number(seed) >>> 0), slots: 4, foeItems: 0, noCaps: true, waterUntil: WATER_UNTIL, storm: false });
+    if (me === 1) { const cells = g.cells.slice(); cells.forEach((c, i) => { g.cells[turned(i)] = c; }); }
+    // One item each to start, the host's drawn first on every screen; then the host's turn.
+    R.give(g, sideOf(me, 0), true);
+    R.give(g, sideOf(me, 1), true);
+    g.events.length = 0;
+    R.startTurn(g, sideOf(me, 0));
+    return g;
+  }
+  // The turn's flips, made for a player whose clock ran out: a full locker throws the new item away,
+  // and each flip is a random legal card, picked in wire order so every screen picks the same one.
+  function expire(g, me, side) {
+    for (let step = 0; step < 100 && !g.over && (g.choice || g.pending > 0); step++) {
+      if (g.choice) { R.trash(g, -1); continue; }
+      const list = R.legal(g, side).map(i => local(me, i)).sort((a, b) => a - b);
+      if (!list.length || !R.flip(g, side, local(me, list[Math.floor(g.rng() * list.length)]), true)) return false;
+    }
+    return true;
+  }
+  // Apply one logged action. Returns false (and changes nothing) for one that doesn't count.
+  function apply(g, me, a, turnStartedAt = NaN) {
+    if (!a || g.over || (a.seat !== 0 && a.seat !== 1)) return false;
+    const side = sideOf(me, a.seat), args = a.args || {};
+    if (a.type === "leave") { R.lose(g, side); g.left = a.seat; return true; }
+    if (args.turn !== g.turns) return false;
+    const at = Date.parse(a.at);
+    if (a.type === "expire" && Number.isFinite(turnStartedAt)) {
+      if (!Number.isFinite(at) || at < turnStartedAt + TURN_MS + (g.turn === side ? 0 : 4000)) return false;
+    } else if (g.turn !== side) return false;
+    let ok = false;
+    if (a.type === "flip") ok = Number.isInteger(args.i) && args.i >= 0 && args.i < N * N && R.flip(g, side, local(me, args.i), true);
+    else if (a.type === "use") ok = Number.isInteger(args.slot) && Number.isInteger(args.i) && args.i >= 0 && args.i < N * N && R.use(g, side, args.slot, local(me, args.i));
+    else if (a.type === "trash") ok = !!g.choice && g.choice.side === side && Number.isInteger(args.slot) && R.trash(g, args.slot);
+    else if (a.type === "expire") ok = expire(g, me, g.turn);
+    if (ok && R.turnDone(g)) R.startTurn(g, 1 - g.turn);
+    return ok;
+  }
+  // The winner as a seat (0 the host, 1 the guest), from this screen's game.
+  const winnerSeat = (g, me) => (g.winner === R.YOU ? me : 1 - me);
+  return { TURN_MS, WATER_UNTIL, game, apply, local, wire: local, winnerSeat, seeded };
 })();
 
 /* ── simMagma: the same rules, no animation ─────────────────────────────
@@ -972,7 +1081,7 @@ const R3 = { ok: false };
   let T = null, renderer, rt, scene, cam, post, postScene, postCam, caster, mouse;
   let pipe, valve, chair, stranger, packs = [], cine = null, foePlaque = null;
   const STILL_EMBERS = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "true";
-  let n = 7, cards = [], heatran, heatranMat, lavaTex, lavaMats = [], windowLight, underLight, embers, ring = [], bin, lockerMeshes = { 0: [], 1: [] };
+  let n = 7, cards = [], heatran, heatranMat, watcher, watcherMat, lavaTex, lavaMats = [], windowLight, underLight, embers, ring = [], bin, lockerMeshes = { 0: [], 1: [] };
   let pickables = [], hover = null, onPick = () => {}, onHover = () => {}, frameNo = 0;
   const state = { view: 0, viewGoal: 0, burn: 0, burnGoal: 0, shimmer: 0.0016, flash: 0, mega: false, danger: 0, t0: performance.now() };
   const tweens = [];
@@ -1338,6 +1447,10 @@ const R3 = { ok: false };
     heatranMat = lam({ map: heatranTex(false), alphaTest: 0.5, emissive: 0x3a1410, side: T.DoubleSide });
     heatran = add(new T.PlaneGeometry(3.6, 2.48), heatranMat, 0, 1.15, -3.95);
     heatran.rotation.x = -0.18;
+    // Multiplayer: Heatran watches from the lava in the right-hand window while a person takes its seat.
+    watcherMat = new T.MeshBasicMaterial({ map: heatranTex(false), alphaTest: 0.5, color: 0xa8705a, fog: false });
+    watcher = add(new T.PlaneGeometry(1.5, 1.03), watcherMat, 2.1, 0.55, wallZ - 0.3);
+    watcher.visible = false;
     // Embers drifting up.
     const count = 140, pts = new Float32Array(count * 3);
     for (let k = 0; k < count; k++) pts.set([rnd() * 11 - 5.5, rnd() * 5 - 1.5, rnd() * 10 - 6], k * 3);
@@ -1450,6 +1563,7 @@ const R3 = { ok: false };
     heatranMat.emissiveMap = mega ? heatranGlow() : null;
     heatranMat.needsUpdate = true;
   };
+  R3.setWatcher = on => { if (watcher) watcher.visible = !!on; };
   // The host's plane sits on the table: its bottom edge stays where Heatran's is, whatever its height.
   const hostY = () => 1.24 * heatran.scale.y - 0.09;
   R3.setFoeLabel = name => {
@@ -2079,6 +2193,7 @@ function forcedCheck() {
     setPrompt("Your *shrine* is the only card you can flip.", "The fire has nowhere else to go.", prompt.sign);
 }
 async function youFlip(i) {
+  if (meta && meta.cfg && meta.cfg.kind === "mp") return mpAct("flip", { i });
   const id = meta.id;
   if (busy || !MagmaRules.flip(g, YOU, i, true)) return;
   busy = true;
@@ -2122,6 +2237,7 @@ async function useOn(i) {
   const id = meta.id, { slot } = armed;
   if (!MagmaRules.targets(g, YOU, armed.kind).includes(i)) return;
   armed = null;
+  if (meta.cfg && meta.cfg.kind === "mp") return mpAct("use", { slot, i });
   if (!MagmaRules.use(g, YOU, slot, i)) return show();
   busy = true;
   await drain();
@@ -2164,7 +2280,7 @@ async function foeTurn(id) {
 // cfg (Story and Double-Down): { kind: "story" | "dd", foe, sprite, mega, opts (for newGame), label, onEnd(won) }
 function begin(mode, test, bet = 0, betId = null, cfg = null) {
   const id = ++run;
-  g = MagmaRules.newGame({ hard: mode === "hard", ...(cfg ? cfg.opts : {}) });
+  g = cfg && cfg.game ? cfg.game : MagmaRules.newGame({ hard: mode === "hard", ...(cfg ? cfg.opts : {}) });
   g.events.length = 0;               // the opponent's starting items are in the log below instead
   meta = { id, mode, test, bet, betId, started: Date.now(), done: false, profit: 0, cfg, foe: cfg ? cfg.foe : MODES[mode].name.replace(/^Mega /, "") };
   if (!cfg) lastStart = { mode, test, bet };
@@ -2173,7 +2289,8 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   $("#lobby").hidden = true; $("#hud").hidden = false; $("#result").hidden = true; $("#rules").hidden = true;
   $("#mode-label").textContent = cfg ? cfg.label : MODES[mode].name + " · " + MODES[mode].level + (test ? " · test game" : " · bet " + bet.toLocaleString("en-US"));
   R3.resetScene();
-  R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard");
+  R3.setWatcher(false);
+  R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard", cfg && cfg.grow || 1);
   R3.setFoeLabel(meta.foe);
   $("#room").setAttribute("aria-label", "The magma chamber: the card board, " + FN() + " across the table");
   R3.valveVisible(!!cfg && cfg.kind === "story");
@@ -2189,6 +2306,7 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   play(id);
 }
 async function play(id) {
+  if (meta.cfg && meta.cfg.kind === "mp") return;   // a live room's game moves on the room's log (mpPump)
   while (alive(id) && !g.over) {
     await yourTurn(id);
     if (!alive(id) || g.over) break;
@@ -2260,12 +2378,14 @@ async function startReal(mode, bet) {
   begin(mode, false, bet, reply.betId);
 }
 function toLobby() {
+  if (mpLive) { mpLive.call("exit").catch(() => {}); return; }
   meta = meta && { ...meta, done: true };
   g = null; armed = null; busy = false;
   $("#hud").hidden = true; $("#lobby").hidden = false; $("#result").hidden = true;
   refreshCoins(); refreshStatus(); refreshRewards(); showScreen(screen); refreshStory();
 }
 async function leave() {
+  if (mpLive) return mpLeave();
   if (!meta || meta.done) return toLobby();
   if (meta.cfg && meta.cfg.kind === "story") {
     if (!confirm("Leave Story? Your run is saved at the start of this stage.")) return;
@@ -2329,6 +2449,12 @@ R3.onPick(h => {
     // A quarter turn. It hisses. Nothing else happens.
     if (srun && srun.s >= 1) srun.vb |= 1 << srun.s;
     R3.turnValve();
+    return;
+  }
+  if (g.choice && meta.cfg && meta.cfg.kind === "mp") {
+    if (g.choice.side !== YOU) return;
+    if (h.kind === "locker" && h.side === YOU && g.s[YOU].items[h.slot]) mpAct("trash", { slot: h.slot });
+    else if (h.kind === "bin") mpAct("trash", { slot: -1 });
     return;
   }
   if (g.choice) {
@@ -2699,6 +2825,8 @@ async function boot() {
   const ready = R3.ok ? true : await Promise.race([R3.start(), wait(10000).then(() => "late")]);
   if (ready === true) {
     $("#loading").hidden = true;
+    // A live room (multiplayer) opens on the room, not the menu.
+    if (window.__boredLive) { $("#mp-room").hidden = false; mpHello(); return; }
     $("#lobby").hidden = false;
     refreshCoins(); refreshStatus(); refreshRewards(); showScreen("home"); loadLast(); refreshStory();
     return;
@@ -2712,6 +2840,310 @@ $("#loading-retry").onclick = boot;
 $("#loading-back").onclick = () => parent.postMessage({ type: "bored:close" }, "*");
 boot();
 
+/* ── Multiplayer: the menu's panel and the live room ─────────────────────────
+   Outside a room, window.__boredLobby (src/hub/together-lobby.js) opens one, joins one by
+   code or by invitation, or goes back to one. Inside one, window.__boredLive
+   (src/hub/together-live.js) gives the room's lobby and its one ordered log of actions,
+   which MagmaMP replays. The other player sits in Heatran's seat as their buddy; Heatran
+   watches from the lava. No tokens, no bets. */
+let mpLive = null, mpLobby = null;
+try { mpLive = window.__boredLive || null; } catch {}
+try { mpLobby = window.__boredLobby || null; } catch {}
+const MP_ROOM = { unjoined: "drop", cpus: 0, timer: 0, mode: "ffa", map: "magma-1" };
+const mp = { room: null, host: false, me: 0, names: ["", ""], seq: 0, queue: [], pumping: false, sending: false, finished: false, ended: false, clock: { key: "", at: 0, sent: false }, online: [true, true], exit: false };
+const mpOther = () => 1 - mp.me;
+const mpName = seat => String(mp.names[seat] || (seat ? "The guest" : "The host")).slice(0, 24);
+const mpBuddy = {};
+async function mpBuddies(handles) {
+  const want = handles.filter(h => typeof h === "string" && h && !(h in mpBuddy));
+  if (!want.length) return;
+  for (const h of want) mpBuddy[h] = null;
+  const reply = await ask("buddies", { handles: want }, 5000);
+  if (reply && reply.ok && reply.buddies) Object.assign(mpBuddy, reply.buddies);
+}
+// A buddy's sprite path (shiny ones from their own folder); Ditto stands in for someone without one.
+const mpSprite = handle => { const b = mpBuddy[handle]; return b && b.species ? (b.shiny ? "shiny/" : "") + b.species : 132; };
+
+/* The menu's panel. */
+const mpNote = text => { $("#mp-note").textContent = text; };
+async function mpPanel() {
+  $("#mp-panel").hidden = false;
+  $("#mp-actions").hidden = true;
+  $("#mp-together").hidden = true;
+  $("#mp-rooms").replaceChildren();
+  mpNote("Checking your account...");
+  let status;
+  try { status = await mpLobby.call("status"); } catch (error) { return mpNote(error.message || "The arcade didn't answer."); }
+  const extra = $("#mp-together");
+  if (!status.signedIn) { mpNote("Sign in to Bored to play multiplayer."); extra.textContent = "Sign in"; extra.dataset.op = "sign-in"; extra.hidden = false; return; }
+  if (!status.enrolled) { mpNote("Multiplayer runs on Bored Together. Join it there first, then come back."); extra.textContent = "Open Bored Together"; extra.dataset.op = "open-together"; extra.hidden = false; return; }
+  mpNote("1v1 live. Quick Play Normal rules, 4 lockers each, no tokens.");
+  $("#mp-actions").hidden = false;
+  const rooms = $("#mp-rooms"), add = (text, fn) => { const b = document.createElement("button"); b.className = "plain"; b.type = "button"; b.textContent = text; b.onclick = fn; rooms.appendChild(b); };
+  try {
+    const [invites, games] = await Promise.all([mpLobby.call("invites"), mpLobby.call("games")]);
+    for (const inv of invites || []) add("Join " + inv.host + "'s room", () => mpGo("join", { invite: inv.id }));
+    for (const room of (games && games.live) || []) {
+      const who = (room.players || []).map(p => p.name).join(" vs ");
+      if (room.status === "lobby") add("Back to your room (" + who + ")", () => mpGo("open", { game: room.id }));
+      else if (room.status === "active") add("Back to your game (" + who + ")", () => mpGo("open", { game: room.id }));
+    }
+  } catch {}
+}
+async function mpGo(op, payload) {
+  for (const b of document.querySelectorAll("#mp-panel button")) b.disabled = true;
+  mpNote(op === "host" ? "Opening a room..." : "Joining...");
+  try { await mpLobby.call(op, payload); }
+  catch (error) {
+    // Until the server knows Magma Storm rooms (the timed arcade rooms migration), it answers "Unknown game."
+    mpNote(/unknown game/i.test(error.message || "") ? "Multiplayer isn't switched on for Magma Storm yet. Soon." : error.message || "That didn't go through.");
+  }
+  for (const b of document.querySelectorAll("#mp-panel button")) b.disabled = false;
+}
+if (mpLobby && !mpLive) {
+  const card = $("#mp-open");
+  card.disabled = false;
+  card.classList.remove("later");
+  $("#mp-open-level").textContent = "Against a friend";
+  card.onclick = mpPanel;
+  $("#mp-close").onclick = () => { $("#mp-panel").hidden = true; };
+  $("#mp-create").onclick = () => mpGo("host", { settings: MP_ROOM, invitees: [], humans: 2 });
+  $("#mp-join").onclick = () => {
+    const code = $("#mp-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length < 4) return mpNote("Type the room code your friend sent you.");
+    mpGo("join-code", { code });
+  };
+  $("#mp-code").addEventListener("keydown", event => { if (event.key === "Enter") $("#mp-join").click(); });
+  $("#mp-together").onclick = () => mpLobby.call($("#mp-together").dataset.op || "open-together").catch(() => {});
+  mpLobby.on(event => { if (event && event.event === "account" && !$("#mp-panel").hidden) mpPanel(); });
+}
+
+/* The room before the game. */
+const mpLobbyNote = text => { $("#mp-lobby-note").textContent = text; };
+function mpDrawRoom(room) {
+  mp.room = room;
+  $("#mp-room").hidden = false;
+  const seats = (room.seats || []).filter(s => s.state !== "left").sort((a, b) => a.seat - b.seat);
+  const mine = seats.find(s => s.seat === room.me) || {};
+  // The host is the seat whose user opened the room; seat 0 when the room doesn't say.
+  const isHost = s => (s.user && room.host ? s.user === room.host : s.seat === 0);
+  const host = isHost(mine) || mp.host;
+  const line = $("#mp-code-line");
+  line.replaceChildren();
+  if (room.code) {
+    const code = document.createElement("button");
+    code.className = "mp-code"; code.type = "button"; code.textContent = room.code; code.title = "Copy the room code";
+    const said = document.createElement("span");
+    code.onclick = async () => { const reply = await ask("copy", { text: room.code }, 2000); said.textContent = reply && reply.ok ? " Copied." : " The code is " + room.code + "."; setTimeout(() => { said.textContent = ""; }, 1600); };
+    line.append("Room code ", code, said, document.createElement("br"), "Your friend joins with it from Multiplayer.");
+  } else line.textContent = "This room has no code right now.";
+  const list = $("#mp-seats");
+  list.replaceChildren();
+  for (let k = 0; k < 2; k++) {
+    const s = seats[k], li = document.createElement("li");
+    if (!s) { li.className = "empty"; li.textContent = "Empty seat"; list.appendChild(li); continue; }
+    const b = mpBuddy[s.handle], img = document.createElement("img");
+    img.alt = ""; img.src = SPRITE_DIR + mpSprite(s.handle) + ".png";
+    const who = document.createElement("span"); who.textContent = (s.handle || "Player") + (s.seat === room.me ? " (you)" : "");
+    const hostSeat = isHost(s), st = document.createElement("span");
+    st.className = "state" + (hostSeat || s.state === "ready" ? " ready" : "");
+    st.textContent = hostSeat ? "Host, goes first" : s.state === "ready" ? "Ready" : s.state === "invited" ? "Invited" : "Not ready";
+    li.append(img, who, st);
+    if (!b && !(s.handle in mpBuddy)) mpBuddies([s.handle]).then(() => { if (mp.room === room && !g) mpDrawRoom(room); });
+    list.appendChild(li);
+  }
+  const joined = seats.filter(s => s.state === "joined" || s.state === "ready");
+  const waiting = joined.filter(s => !isHost(s) && s.state !== "ready");
+  $("#mp-ready").hidden = host;
+  $("#mp-ready").textContent = mine.state === "ready" ? "Not ready" : "Ready";
+  $("#mp-start").hidden = !host;
+  $("#mp-newcode").hidden = !host;
+  $("#mp-start").disabled = joined.length < 2 || waiting.length > 0;
+  $("#mp-leave-lobby").textContent = host ? "Close room" : "Leave room";
+  if (!$("#mp-lobby-note").dataset.held) mpLobbyNote(host
+    ? joined.length < 2 ? "Waiting for your friend to join." : waiting.length ? "Waiting for your friend to be ready." : "Ready. Start when you like."
+    : mine.state === "ready" ? "Ready. The host starts the game." : "Press Ready when you are.");
+}
+async function mpRoomCall(op, payload) {
+  for (const b of document.querySelectorAll("#mp-room button")) b.disabled = true;
+  try {
+    const room = await mpLive.call(op, payload);
+    if (room && room.status === "active") return mpHello();
+    if (room) mpDrawRoom(room);
+  } catch (error) {
+    mpLobbyNote(error.message || "That didn't go through.");
+    const note = $("#mp-lobby-note"); note.dataset.held = "1"; setTimeout(() => { delete note.dataset.held; }, 4000);
+  }
+  for (const b of document.querySelectorAll("#mp-room button")) b.disabled = false;
+  if (mp.room && mp.room.status === "lobby") mpDrawRoom(mp.room);
+}
+$("#mp-ready").onclick = () => { const mine = ((mp.room && mp.room.seats) || []).find(s => s.seat === mp.room.me) || {}; mpRoomCall("lobby", { ready: mine.state !== "ready" }); };
+$("#mp-start").onclick = () => mpRoomCall("start");
+$("#mp-newcode").onclick = () => mpRoomCall("new-code");
+$("#mp-leave-lobby").onclick = async () => { try { await mpLive.call("leave"); } catch {} mpLive.call("exit").catch(() => {}); };
+
+/* The game: replay the log, send this screen's moves, keep the turn clock. */
+async function mpHello() {
+  let r;
+  try { r = await mpLive.call("hello"); }
+  catch (error) { $("#mp-room").hidden = false; mpLobbyNote(error.message || "The room didn't answer."); return; }
+  const room = r.game || {};
+  mp.host = !!r.host;
+  if (room.status === "lobby") return mpDrawRoom(room);
+  if (room.status !== "active" && room.status !== "completed") {
+    mp.room = room;
+    $("#mp-room").hidden = false;
+    $("#mp-seats").replaceChildren(); $("#mp-code-line").textContent = "";
+    for (const id of ["#mp-ready", "#mp-start", "#mp-newcode"]) $(id).hidden = true;
+    $("#mp-leave-lobby").textContent = "Back";
+    return mpLobbyNote("This room was closed.");
+  }
+  if (g && meta && meta.cfg && meta.cfg.kind === "mp") return;
+  mp.room = room;
+  const seats = ((room.start && room.start.seats) || []).slice().sort((a, b) => a.seat - b.seat);
+  const options = (room.start && room.start.options) || {};
+  mp.me = room.me === 1 ? 1 : 0;
+  mp.names = [0, 1].map(k => (seats[k] && seats[k].handle) || "");
+  mp.finished = room.status === "completed";
+  mp.serverNow = Date.parse(r.server_now || room.server_now);
+  mp.clockSample = performance.now();
+  mp.clock = { at: Date.parse(room.started_at), sent: false };
+  await mpBuddies(mp.names);
+  $("#mp-room").hidden = true;
+  const other = mpName(mpOther());
+  begin("normal", true, 0, null, { kind: "mp", foe: other, sprite: mpSprite(mp.names[mpOther()]), mega: false, grow: 0.75,
+    game: MagmaMP.game(options.seed || 1, mp.me), label: "Multiplayer · vs " + other, onEnd: mpOnEnd });
+  R3.setWatcher(true);
+  log(mp.me === 0 ? "You're the host: you go first." : other + " is the host and goes first.");
+  mp.queue.push(...(r.actions || []));
+  await mpPump(true);
+  mpAfter();
+}
+async function mpAct(type, args) {
+  if (!g || g.over || busy || mp.sending || mp.pumping || g.turn !== YOU) return;
+  const wire = { turn: g.turns };
+  if (args.slot != null) wire.slot = args.slot;
+  if (args.i != null) wire.i = MagmaMP.wire(mp.me, args.i);
+  mp.sending = true;
+  hoverText = null;
+  show();
+  const safety = setTimeout(() => { mp.sending = false; show(); }, 9000);
+  try { await mpLive.call("send", { type, args: wire }); }
+  catch (error) { clearTimeout(safety); mp.sending = false; setPrompt("That didn't go through.", error.message || "Try again.", prompt.sign); show(); }
+}
+async function mpPump(fast = false) {
+  if (mp.pumping || !g) return;
+  mp.pumping = true;
+  try {
+    while (mp.queue.length && g) {
+      const action = mp.queue.shift();
+      if (!(action.seq > mp.seq)) continue;
+      mp.seq = action.seq;
+      if (action.seat === mp.me && action.type !== "leave") mp.sending = false;
+      g.events.length = 0;
+      const turn = g.turns, turnWasMine = g.turn === YOU;
+      if (!MagmaMP.apply(g, mp.me, action, mp.clock.at)) continue;
+      if (g.turns !== turn) mp.clock = { at: Date.parse(action.at), sent: false };
+      // A long backlog (a game opened again mid-way) is caught up without the animations.
+      if (fast || mp.queue.length > 4) { g.events.length = 0; continue; }
+      busy = true;
+      if (action.seat !== mp.me && action.type === "use") { setPrompt(FN() + " uses an item.", "", prompt.sign); await R3.heatranAct(); }
+      if (!turnWasMine && action.type === "expire") log(FN() + " ran out of time. The fire picks for them.");
+      if (turnWasMine && action.type === "expire") log("You ran out of time. The fire picked for you.");
+      await drain();
+      busy = false;
+    }
+  } finally { mp.pumping = false; busy = false; }
+  if (!fast) mpAfter();
+}
+function mpAfter() {
+  if (!g) return;
+  if (g.over) {
+    if (!mp.ended) { mp.ended = true; show(); endGame(); }
+    return;
+  }
+  if (g.turn === YOU) {
+    if (g.choice && g.choice.side === YOU) { lockersFull(); return; }
+    const first = !g.cells.some(c => c.burned);
+    if (first) setPrompt("A *fire* starts here.", "Flip the center card to light it.", "-Your turn-");
+    else if (g.phase === "items") setPrompt("Your turn.", "Use items first if you want, then flip a card next to the fire.", "-Your turn-");
+    else setPrompt(g.pending > 1 ? "Flip *" + g.pending + "* more." : "*Flip again.*", "Items wait until your next turn.", "-Your turn-");
+    forcedCheck();
+  } else setPrompt(g.choice ? FN() + " is choosing what to keep." : FN() + " studies the board.", "", "-" + FN() + "'s turn-");
+  show();
+}
+function mpOnEnd(won) {
+  if (!mp.finished && !mp.exit) {
+    mp.finished = true;
+    // Both screens report the winner they worked out; the room ends once they agree.
+    mpLive.call("finish", { winner: MagmaMP.winnerSeat(g, mp.me), why: g.left != null ? "left" : "won" }).catch(() => { mp.finished = false; });
+  }
+  const other = FN(), you = g.s[YOU];
+  $("#result-title").textContent = won ? (g.left != null ? other + " left. You win." : "You beat " + other + ".") : other + " wins.";
+  $("#result-text").textContent = "No tokens at this table. Just for fun.";
+  $("#result").classList.toggle("lost", !won);
+  $("#result-stats").textContent = "Cards flipped " + you.flips + " · redraws " + you.redraws + " · items used " + you.used + " · " + g.turns + " turns";
+  $("#again").hidden = true;
+  $("#to-lobby").textContent = "Leave the room";
+  $("#result").hidden = false;
+  $("#to-lobby").focus();
+}
+async function mpLeave() {
+  const button = $("#leave");
+  if (!g || g.over || mp.exit) return mpLive.call("exit").catch(() => {});
+  if (!button.dataset.confirm) {
+    button.dataset.confirm = "1"; button.textContent = "Leave and lose";
+    setTimeout(() => { delete button.dataset.confirm; button.textContent = "Leave table"; }, 4000);
+    return;
+  }
+  mp.exit = true;
+  button.disabled = true;
+  try {
+    await mpLive.call("send", { type: "leave", args: {} });
+    await mpLive.call("finish", { winner: mpOther(), why: "left" });
+  } catch {}
+  mpLive.call("exit").catch(() => {});
+}
+// The turn clock, four times a second: the turn's own screen calls time first; the other waits a moment
+// in case that screen has gone, so a player who closed the tab still runs out of time.
+function mpTick() {
+  if (!g || !meta || !meta.cfg || meta.cfg.kind !== "mp" || g.over || mp.exit) return;
+  const now = mp.serverNow + (performance.now() - mp.clockSample);
+  if (!Number.isFinite(now) || !Number.isFinite(mp.clock.at)) return;
+  const left = Math.max(0, MagmaMP.TURN_MS - (now - mp.clock.at));
+  const away = mp.online[mpOther()] === false ? " · " + FN() + " is away" : "";
+  $("#mode-label").textContent = meta.cfg.label + " · " + (g.turn === YOU ? "your turn " : FN() + "'s turn ") + Math.ceil(left / 1000) + "s" + away;
+  const grace = g.turn === YOU ? 0 : 4000;
+  if (!mp.clock.sent && !mp.pumping && now - mp.clock.at > MagmaMP.TURN_MS + grace) {
+    const clock = mp.clock;
+    clock.sent = true;
+    mpLive.call("send", { type: "expire", args: { turn: g.turns } }).catch(() => { clock.sent = false; });
+  }
+}
+if (mpLive) {
+  $("#lobby").hidden = true;
+  for (const id of ["#mp-ready", "#mp-start", "#mp-newcode"]) $(id).hidden = true;
+  mpLobbyNote("Opening the room...");
+  mpLive.on(event => {
+    if (!event) return;
+    if (event.event === "game" && event.game) {
+      if (event.game.status === "lobby") mpDrawRoom(event.game);
+      else if (!g) mpHello();
+    } else if (event.event === "actions" && g) {
+      mp.queue.push(...(event.actions || []));
+      mpPump();
+    } else if (event.event === "presence") {
+      for (const s of event.seats || []) mp.online[s.seat] = !!s.online;
+    } else if (event.event === "net") {
+      log(event.online ? "Back online." : "Connection lost. Trying again...");
+    } else if (event.event === "removed") {
+      mpLobbyNote("The host removed you from this room.");
+      setTimeout(() => mpLive.call("exit").catch(() => {}), 2500);
+    }
+  });
+  setInterval(mpTick, 250);
+}
+
 // The hub reads this. The board ranks `profit` from a real, won game; the frame is
 // sandboxed, so src/hub/magma.js records the same value when it pays the win.
 window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over), won: !!(g && g.over && g.winner === YOU),
@@ -2721,7 +3153,7 @@ window.__boredSnapshot = () => ({ slug: "magma-storm", finished: !!(g && g.over)
 const playFrom = (stage, vb = 0, items = []) => { story = story || { save: null, cleared: false, titles: [], buddy: null, taught: true, offline: true };
   srun = { r: newRunId(), s: stage, rv: 0, it: items, vb, tg: 1, st: { f: 0, d: 0, u: 0 } }; playStage(); };
 const ddLocal = bet => { story = { ...(story || {}), cleared: true }; dd = { betId: "offline", bet, wins: 0 }; ddGame(); };
-window.__magma = { playFrom, ddLocal, radio: radioClick, get busy() { return busy; }, get g() { return g; }, get meta() { return meta; }, get srun() { return srun; }, get dd() { return dd; }, startStory, startDoubleDown, refreshStory, get story() { return story; }, set story(v) { story = v; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules };
+window.__magma = { playFrom, ddLocal, radio: radioClick, get busy() { return busy; }, get g() { return g; }, get meta() { return meta; }, get srun() { return srun; }, get dd() { return dd; }, startStory, startDoubleDown, refreshStory, get story() { return story; }, set story(v) { story = v; }, begin, showScreen, markLast, R3, show, flip: youFlip, arm, useOn, toggleLockers, rules: MagmaRules, MP: MagmaMP, mp, mpAct, get legal() { return [...legalNow()]; } };
 }
 </script>
 </body>

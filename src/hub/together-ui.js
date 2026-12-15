@@ -12,7 +12,7 @@ import { RECAP_TURN_MS, recapTurns, createRecapStage } from './together-recap.js
 
 // Shotgun Roulette's live rooms open from the game's own Multiplayer screen, so Bored Together only
 // starts its turn-based match; Civ Lite's live rooms are still made here.
-const LIVE_FROM_GAME = new Set(['shotgun-roulette']);
+const LIVE_FROM_GAME = new Set(['shotgun-roulette', 'magma-storm', 'pokedoku']);
 
 export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   const $ = s => document.querySelector(s);
@@ -618,7 +618,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const openSeats = liveCapacity - 1 - liveSelected.size;
     box.append(node('p', liveSelected.size + ' invited · ' + openSeats + ' seat' + (openSeats === 1 ? '' : 's') + ' available by code', 'bt-caption'));
     const make = button('Create live room', async () => {
-      const game = await liveRPC('create', { game: liveGame, invite: [...liveSelected], capacity: liveCapacity, config: liveGame === 'shotgun-roulette' ? { unjoined: 'drop', cpus: 0, mode: 'ffa' } : LIVE_DEFAULTS });
+      const game = await liveRPC('create', { game: liveGame, invite: [...liveSelected], capacity: liveCapacity, config: LIVE_FROM_GAME.has(liveGame) ? { unjoined: 'drop', cpus: 0, mode: 'ffa' } : LIVE_DEFAULTS });
       flow = null; people = null; liveSelected.clear(); liveCapacity = 2;
       await launchLive(game.id);
     }, true);

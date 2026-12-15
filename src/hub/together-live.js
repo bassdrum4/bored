@@ -8,7 +8,11 @@ import { subscribeChanges } from './realtime.js';
 export const TOGETHER_LIVE = Object.freeze({
   ashcrown: { min: 1, max: 3 },
   // Shotgun Roulette: 2 to 4 players at one table, free for all, no CPUs (rooms are opened with unjoined: 'drop').
-  'shotgun-roulette': { min: 2, max: 4 }
+  'shotgun-roulette': { min: 2, max: 4 },
+  // Magma Storm: 1v1, no CPUs (rooms are opened with unjoined: 'drop').
+  'magma-storm': { min: 2, max: 2 },
+  // Pokédoku Versus: a 1v1 race on one board, opened from the game's own Versus box.
+  pokedoku: { min: 2, max: 2 }
 });
 
 // What a new room starts with. The host changes it in the game's own setup screen before starting.
@@ -82,7 +86,7 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
 
   const tell = event => { if (!stopped) { try { emit(event); } catch (error) { /* the page's problem */ } } };
   const normal = a => ({ seq: Number(a.seq), seat: Number(a.seat), type: String(a.type),
-    args: typeof a.args === 'string' ? JSON.parse(a.args) : (a.args || {}) });
+    ...(typeof a.at === 'string' ? { at: a.at } : {}), args: typeof a.args === 'string' ? JSON.parse(a.args) : (a.args || {}) });
 
   function worked() {
     failures = 0;
@@ -277,6 +281,8 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
     if (g.status === 'active') activate();
     const read = await readFrom(after);
     out.actions = read.list;
+    const serverNow = read.last?.server_now || g.server_now;
+    if (serverNow) out.server_now = serverNow;
     out.presence = read.last && Array.isArray(read.last.seats)
       ? { seats: read.last.seats, round: read.last.round, round_age: read.last.round_age, timer: read.last.timer } : null;
     seats = out.presence ? seatsKey(out.presence.seats) : ''; seatsAt = clock();

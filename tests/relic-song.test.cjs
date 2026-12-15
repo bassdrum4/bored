@@ -175,6 +175,37 @@ test('Relic Song boots, has playable charts and uses the shared leaderboard cont
     localStorage.clear();localStorage.setItem('bored.relic-song.save.v2',JSON.stringify({best:{},badges:{4:1},champs:{},ranks:2}));R.loadSave();out.snakesKept=R.hiddenOpen(snakes);
     R.save.best['relic-song:hd']={score:900000,rank:'A'};out.finalKept=R.open(fin);out.total=R.REGIONS_TOTAL;localStorage.clear();R.loadSave();return out;});
   assert.deepEqual(locks,{snakesNew:false,magma:false,final:false,snakesHof:true,magmaSecret:true,snakesKept:true,finalKept:true,total:9});
+  const finale = await page.evaluate(() => {
+    const R = window.__relicSong, counts = { Perfect: 1 };
+    const max = R.SONGS.reduce((sum, song) => sum + song.diffs.length *
+      (R.scoreOf(counts, 1, 1, !!song.boss) + (song.shiny ? 10_000 : 0)), 0);
+    const playFinal = () => [...document.querySelectorAll('#finale .row')].find(row =>
+      row.querySelector('.t').textContent === 'Final: Relic Song');
+    const say = () => document.querySelector('#say-text').textContent;
+    R.save.champion = 1;
+    for (const region of R.REGIONS) if (!['kanto', 'paldea'].includes(region.id)) R.save.champs[region.id] = 1;
+    R.region('paldea');
+    const locked = !playFinal();
+    R.save.champs.paldea = 1;
+    R.region('paldea');
+    const row = playFinal(), playable = !row?.querySelector('.go').disabled && !!row;
+    row?.querySelector('.go').click();
+    const launched = R.play?.song.id === 'relic-song';
+    document.querySelector('#b-quit').click();
+    R.region('kanto');
+    const before = say();
+    R.save.badges[4] = 1;
+    R.region('kanto');
+    const after = say();
+    const result = { max, locked, playable, launched, before, after };
+    localStorage.clear(); R.loadSave();
+    return result;
+  });
+  assert.deepEqual(finale, {
+    max: sqlCap, locked: true, playable: true, launched: true,
+    before: "That's all nine verses. Ready to sing the whole song?",
+    after: 'All nine verses, sung together. Thank you for helping me find my song.'
+  });
   const tall=await page.evaluate(async()=>{const R=window.__relicSong,ids=['onix-rising','champion-steven','champion-blue'];const out=[];
     for(const id of ids){R.start(id,'hd');const img=document.querySelector('#boss-img');for(let i=0;i<50&&!img.style.height;i++)await new Promise(r=>setTimeout(r,40));out.push(parseFloat(img.style.height));document.querySelector('#b-quit').click();}
     return out;});

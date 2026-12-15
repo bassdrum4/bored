@@ -442,6 +442,33 @@ export function createMagmaBridge({ onChange = () => {}, claims = null, log = (.
         return { ok: true, payout: paid.payout, wins: run.wins, ...status() };
       }
 
+      // Multiplayer: the buddies of the two players, by display name, from the public buddy board
+      // (the sandboxed table can't read it itself). Unknown names have no buddy.
+      case 'buddies': {
+        const names = (Array.isArray(data.handles) ? data.handles : []).filter(h => typeof h === 'string' && h.length <= 40).slice(0, 2);
+        if (!names.length) return { ok: true, buddies: {} };
+        try {
+          const list = names.map(h => '"' + h.replace(/["\\]/g, '') + '"').join(',');
+          const rows = await request('/rest/v1/buddy_board?select=handle,species,shiny&handle=in.(' + encodeURIComponent(list) + ')', { token: ANON_TOKEN });
+          const buddies = {};
+          for (const row of Array.isArray(rows) ? rows : []) {
+            const species = Math.trunc(Number(row.species));
+            if (names.includes(row.handle) && species >= 1 && species <= 1025) buddies[row.handle] = { species, shiny: row.shiny === true };
+          }
+          return { ok: true, buddies };
+        } catch (error) {
+          log('Magma Storm: buddies unavailable.', error.message);
+          return { ok: true, buddies: {} };
+        }
+      }
+
+      // The room code, copied for the player: a sandboxed frame usually may not write to the clipboard.
+      case 'copy': {
+        const text = typeof data.text === 'string' ? data.text : '';
+        if (!/^[A-Z0-9]{4,8}$/.test(text)) return { ok: false, reason: 'text' };
+        try { await navigator.clipboard.writeText(text); return { ok: true }; } catch (error) { return { ok: false, reason: 'clipboard' }; }
+      }
+
       // The menu's last door (Quick Play or Story), kept here because the sandboxed frame has no storage.
       case 'menu': {
         if (data.last === 'quick' || data.last === 'story') writeStored(MENU_KEY, data.last);
