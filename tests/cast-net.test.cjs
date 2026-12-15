@@ -288,37 +288,59 @@ describe('Cast Net', () => {
       'Back returns to the end screen, not the title');
   });
 
-  // Protects the shoal: a pond left alone must keep changing species instead of
-  // locking at the cap, and rare fish already at their pair limit are skipped
-  // rather than wasting a spawn wave.
-  it('keeps fish spawning after the pond fills and skips capped rare fish', async t => {
+  // Protects the shoal: a pond left alone keeps changing fish instead of
+  // locking at the cap, rare fish already at their pair limit are skipped, and
+  // a full pond sends a fish off screen rather than deleting one in view.
+  it('keeps fish spawning after the pond fills without fish vanishing in view', async t => {
     const page = await openGame(t);
     const facts = await page.evaluate(() => {
       const t = window.__test;
       t.startRun();
       t.update(16); // the jetty's later fish and jellyfish are now eligible
+      t.state.legendSpawned = true; // keep the legend out of this spawning check
       t.clearShoal();
       t.placeFish('koi');
       t.placeFish('koi');
       const picksWithPair = Array.from({ length: 200 }, () => t.weightedKind());
       t.clearShoal();
+      const picksOpen = Array.from({ length: 200 }, () => t.weightedKind());
       for (let i = 0; i < t.CAP; i++) t.placeFish('minnow');
-      const filled = t.shoal().length;
-      let max = filled;
-      const seen = new Set();
-      for (let i = 0; i < 160; i++) {
-        t.spawnWave();
-        const s = t.shoal();
-        max = Math.max(max, s.length);
-        for (const fish of s) seen.add(fish.kind);
+      const start = t.shoal();
+      const known = new Set(start);
+      let newFish = 0, vanishedInside = 0, max = start.length, leavingSeen = false;
+      let previous = start;
+      for (let frame = 0; frame < 30 * 30; frame++) {
+        t.update(1 / 30);
+        const now = t.shoal();
+        max = Math.max(max, now.length);
+        if (now.some(f => f.leaving)) leavingSeen = true;
+        const current = new Set(now);
+        for (const f of previous) {
+          if (current.has(f)) continue;
+          // A fish may leave the shoal only after it swam past the water edge.
+          const offscreen = f.x < -f.r * 2 - 24 || f.x > t.view.w + f.r * 2 + 24 || f.y < -f.r * 2 - 24;
+          if (!offscreen) vanishedInside++;
+        }
+        for (const f of now) {
+          if (!known.has(f)) { known.add(f); newFish++; }
+        }
+        previous = now;
       }
-      return { picksWithPair, filled, max, cap: t.CAP, seen: [...seen] };
+      return {
+        picksWithPair, picksOpen: [...new Set(picksOpen)],
+        filled: start.length, cap: t.CAP, max, leavingSeen, vanishedInside, newFish,
+        after: t.shoal().length
+      };
     });
 
     assert.ok(!facts.picksWithPair.includes('koi'), 'a rare fish at its pair limit is not picked');
+    assert.ok(facts.picksOpen.includes('koi'), 'a rare fish with room is still picked');
     assert.equal(facts.filled, facts.cap, 'the test fills the pond to the cap');
+    assert.equal(facts.vanishedInside, 0, 'no fish is deleted while still in the water');
+    assert.equal(facts.leavingSeen, true, 'the full pond sends a fish off to the edge');
     assert.ok(facts.max <= facts.cap, 'the pond never grows past the cap');
-    assert.ok(facts.seen.length > 1, 'new species arrive after the pond is full');
+    assert.ok(facts.newFish > 0, 'new fish arrive after the pond is full');
+    assert.ok(facts.after >= facts.cap - 1 && facts.after <= facts.cap, 'the pond stays filled');
   });
 
   // Protects the catch wall's saved data: counts for fish that are not in the
