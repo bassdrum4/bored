@@ -1348,6 +1348,9 @@ const JOHTO_MOTIF = { lead: "a4 - d5 - e5 - f#5 - | e5 - d5 - b4 - - - | g4 - b4
 const HOENN_MOTIF = { lead: "d5 - g5 - a5 - b5 - | a5 - g5 - e5 - - - | c5 - e5 - g5 - a5 - | b5 - a5 - - - . .", chords: "G Em C D", key: "G" };
 // Sinnoh's: the old myth Cynthia knows, of a song older than Sinnoh. It ends on the dominant, to hand on.
 const SINNOH_MOTIF = { lead: "e5 - a5 - b5 - c6 - | b5 - a5 - e5 - - - | f5 - a5 - c6 - b5 - | a5 - g#5 - - - . .", chords: "Am Em F E", key: "Am" };
+// Unova's: Iris's Haxorus has been humming it all week. Sinnoh's ends on E; this opens in its relative major and
+// ends on the dominant, to hand on.
+const UNOVA_MOTIF = { lead: "c5 - e5 - g5 - c6 - | b5 - g5 - e5 - - - | f5 - a5 - c6 - a5 - | g5 - f5 - d5 - . .", chords: "C Em F G", key: "C" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1361,7 +1364,10 @@ const REGIONS = [
     done: "Three verses back. I'm not scared of the next ones any more. Six to go, and I'll sing every one of them with you." },
   { id: "sinnoh", name: "Sinnoh", gyms: [13, 14, 15, 16], verse: SINNOH_MOTIF, champ: "Cynthia", after: "hoenn",
     champLine: "All four bars of Sinnoh's verse! Cynthia is waiting. She's studied the old myth of the Relic Song her whole life, and now she's heard it.",
-    done: "Four verses back! It's getting louder in my head every time, in a good way. Five to go. Let's keep going, together." }
+    done: "Four verses back! It's getting louder in my head every time, in a good way. Five to go. Let's keep going, together." },
+  { id: "unova", name: "Unova", gyms: [17, 18, 19, 20], verse: UNOVA_MOTIF, champ: "Iris", after: "sinnoh",
+    champLine: "All four bars of Unova's verse! Iris is waiting at the League. Her Haxorus has been humming it all week, she says. Badly, but it's trying.",
+    done: "Five verses back, four to go. Past halfway! I can almost hear where the song turns." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 // The final (the whole Relic Song) waits for all nine regions and every champion.
@@ -2378,7 +2384,195 @@ const SONGS = [
                   answer: ". . . . . . bb5 a5 | . . . . . . a5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5", chords: "Dm C Bb A" },
              C: { lead: "d6 c6 a5 - f5 - a5 - | c6 bb5 g5 - e5 - g5 - | bb5 a5 f5 - d5 - f5 - | e5 - c#5 - a4 - - -", chords: "Dm C Bb A", style: "Steel" },
              O: { lead: "e5 - c#5 - e5 - a5 - | d5 - - - - - . .", chords: "A Dm" } },
-    form: "I H A H relic B H C H O", note: "The fire's out. For now." }
+    form: "I H A H relic B H C H O", note: "The fire's out. For now." },
+  // ── Unova ── Gyms 17-20, then Champion Iris. Unova's verse is in C; it ends on the dominant, to hand on.
+  // ── Burgh, Castelia Gym (Bug) ── An artist: his songs are busy little patterns, sewn and resewn.
+  { id: "castelia-hive", region: "unova", key: "F#m", band: true, gym: 17, title: "Castelia Hive", bpm: 150, bar: 4, style: "Bug",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "f#4 - a4 - c#5 - f#5 - | e#5 - c#5 - g#4 - . .", chords: "F#m C#" },
+             H: { lead: "c#5 - f#5 - e5 - c#5 - | b4 - d5 - c#5 - a4 - | b4 - c#5 - d5 - e5 - | e#5 - c#5 - - - . .", chords: "F#m Bm D C#" },
+             A: { lead: "a4 - b4 - c#5 - a4 - | b4 - c#5 - d5 - b4 - | c#5 - d5 - e5 - c#5 - | d5 - c#5 - b4 - - -", chords: "F#m Bm A E", hint: "arp" },
+             B: { lead: "f#4 - a4 - c#5 - . . | e4 - g#4 - b4 - . . | d4 - f#4 - a4 - . . | c#4 - e#4 - g#4 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . d5 c#5 | . . . . . . c#5 b4 | . . . . . . b4 c#5", chords: "F#m E D C#" },
+             O: { lead: "g#4 - e#4 - c#4 - e#4 - | f#4 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "pinwheel-forest", region: "unova", key: "D", band: true, gym: 17, title: "Pinwheel Forest", bpm: 156, bar: 4, style: "Bug",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "d5 - - - a4 - - - | b4 - c#5 - d5 - . .", chords: "D A" },
+             H: { lead: "f#5 - e5 - d5 - e5 - | f#5 - a5 - g5 - f#5 - | e5 - d5 - b4 - d5 - | e5 - - - c#5 - - -", chords: "D A Bm A" },
+             A: { lead: "d5 - e5 - f#5 - d5 - | g5 - f#5 - e5 - g5 - | f#5 - e5 - d5 - c#5 - | b4 - a4 - - - . .", chords: "D G D A", hint: "bass" },
+             B: { lead: "b4 - d5 - f#5 - . . | g4 - b4 - d5 - . . | a4 - c#5 - e5 - . . | f#4 - a4 - d5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . e5 d5", chords: "Bm G A D" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Leavanny: the line weaves, side to side, like a needle through cloth. Unova's first boss: EZ and HD only get the
+  // slow weave (no flips); IN tightens it into quick stitches and the notes come from both sides.
+  { id: "leavanny-silkweave", region: "unova", key: "Bm", band: true, gym: 17, boss: true, title: "Leavanny Silkweave", bpm: 154, bar: 4, style: "Bug",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "16" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "b4 - d5 - f#5 - b5 - | a#5 - f#5 - c#5 - . .", chords: "Bm F#" },
+             H: { lead: "f#5 - d5 - b4 - d5 - | e5 - c#5 - a4 - c#5 - | d5 - b4 - g4 - b4 - | c#5 - a#4 - f#4 - - -", chords: "Bm A G F#" },
+             A: { lead: "b4 c#5 d5 - c#5 - b4 - | a4 b4 c#5 - b4 - a4 - | g4 a4 b4 - d5 - g5 - | f#5 - e5 - c#5 - - -", chords: "Bm A G F#", hint: "arp" },
+             B: { lead: "b4 - d5 - f#5 - . . | a4 - c#5 - e5 - . . | g4 - b4 - d5 - . . | f#4 - a#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . g5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "Bm A G F#" },
+             C: { lead: "d5 e5 f#5 - e5 - d5 - | c#5 d5 e5 - d5 - c#5 - | b4 c#5 d5 - e5 - f#5 - | g5 - f#5 - e5 - - -", chords: "G A Bm Em" },
+             O: { lead: "c#5 - a#4 - f#4 - a#4 - | b4 - - - - - . .", chords: "F# Bm", arpRun: "flow16" } },
+    form: "I H A H B H A H relic C H B H A C H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 56, 4, (b, i) => ({ at: b, len: 4, kind: "fly", x: i % 2 ? 560 : 720, rot: i % 2 ? 4 : -4, diffs: ["ez", "hd"] })),
+           ...every(4, 28, 4, (b, i) => ({ at: b, len: 0.25, kind: "snap", x: i % 2 ? 590 : 690, rot: i % 2 ? 7 : -7, diffs: ["in", "at"] })),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 440, rot: 0, diffs: ["in", "at"] }, { at: 28, len: 2, kind: "width", w: 0.55, diffs: ["in", "at"] }, { at: 28, kind: "speed", to: 0.6, diffs: ["in", "at"] },
+           { at: 32, len: 72, kind: "sides", diffs: ["in", "at"] }] },
+
+  // ── Elesa, Nimbasa Gym (Electric) ── A model on a runway: her songs strut, and the lights come up on the beat.
+  { id: "nimbasa-runway", region: "unova", key: "A", band: true, gym: 18, title: "Nimbasa Runway", bpm: 160, bar: 4, style: "Electric",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "a4 - c#5 - e5 - a5 - | g#5 - e5 - b4 - . .", chords: "A E" },
+             H: { lead: "e5 - e5 - a5 - g#5 - | f#5 - f#5 - d5 - c#5 - | b4 - b4 - e5 - d5 - | c#5 - b4 - a4 - - -", chords: "A D E A" },
+             A: { lead: "c#5 - e5 - c#5 - a4 - | d5 - f#5 - d5 - b4 - | c#5 - e5 - a5 - e5 - | d5 - c#5 - b4 - - -", chords: "A Bm A E", hint: "bass" },
+             B: { lead: "f#4 - a4 - c#5 - . . | d4 - f#4 - a4 - . . | e4 - g#4 - b4 - . . | a4 - c#5 - e5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . e5 d5 | . . . . . . d5 c#5 | . . . . . . c#5 b4", chords: "F#m D E A" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "ferris-wheel", region: "unova", key: "E", band: true, gym: 18, title: "Ferris Wheel", bpm: 152, bar: 4, style: "Electric",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "e5 - - - b4 - - - | g#4 - b4 - e5 - . .", chords: "E B" },
+             H: { lead: "b4 - e5 - g#5 - f#5 - | e5 - c#5 - b4 - - - | a4 - c#5 - e5 - d#5 - | e5 - - - - - . .", chords: "E C#m A B" },
+             A: { lead: "g#4 - a4 - b4 - g#4 - | c#5 - b4 - a4 - c#5 - | b4 - a4 - g#4 - f#4 - | e4 - f#4 - g#4 - - -", chords: "E A E B", hint: "arp" },
+             B: { lead: "c#5 - e5 - g#5 - . . | a4 - c#5 - e5 - . . | b4 - d#5 - f#5 - . . | g#4 - b4 - e5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . d#5 c#5 | . . . . . . e5 d#5 | . . . . . . c#5 b4", chords: "C#m A B E" },
+             O: { lead: "f#4 - d#4 - b4 - d#5 - | e5 - - - - - . .", chords: "B E" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Zebstrika: a gallop. The line jolts from spot to spot on the beat like a runway's flashbulbs, and gallops faster
+  // from halfway, the snaps doubling.
+  { id: "zebstrika-stampede", region: "unova", key: "C#m", band: true, gym: 18, boss: true, title: "Zebstrika Stampede", bpm: 168, bar: 4, style: "Electric",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "16" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "c#5 - e5 - g#5 - e5 - | d#5 - b#4 - g#4 - . .", chords: "C#m G#" },
+             H: { lead: "g#5 - e5 - c#5 - e5 - | f#5 - d#5 - b4 - d#5 - | e5 - c#5 - a4 - c#5 - | d#5 - b#4 - g#4 - - -", chords: "C#m B A G#" },
+             A: { lead: "c#5 - c#5 - g#5 - c#5 - | b4 - b4 - f#5 - b4 - | a4 - a4 - e5 - a4 - | g#4 - b#4 - d#5 - - -", chords: "C#m B A G#", hint: "arp" },
+             B: { lead: "c#5 - e5 - g#5 - . . | b4 - d#5 - f#5 - . . | a4 - c#5 - e5 - . . | g#4 - b#4 - d#5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . e5 d#5 | . . . . . . d#5 c#5 | . . . . . . c#5 b#4", chords: "C#m B A G#" },
+             C: { lead: "e5 d#5 e5 f#5 g#5 f#5 e5 d#5 | e5 - c#5 - g#4 - e4 - | f#5 e5 f#5 g#5 a5 g#5 f#5 e5 | d#5 - b#4 - g#4 - - -", chords: "C#m C#m F#m G#" },
+             O: { lead: "d#5 - b#4 - g#4 - b#4 - | c#5 - - - - - . .", chords: "G# C#m" } },
+    form: "I H A H B H A H relic C H B H A C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 }, { at: 4, len: 48, kind: "flash", on: "chords" },
+           ...every(4, 48, 4, (b, i) => [{ at: b - 0.25, len: 0.5, kind: "teleport", x: [520, 760, 600, 700][i % 4], y: [565, 585, 550, 595][i % 4] }, { at: b + 2, len: 0.16, kind: "snap", rot: i % 2 ? 9 : -9 }]),
+           { at: 48, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 48, kind: "speed", to: 1.1 },
+           ...every(52, 140, 2, (b, i) => ({ at: b, len: 0.16, kind: "snap", rot: i % 2 ? 11 : -11, dx: i % 2 ? -36 : 36, diffs: ["in", "at"] })),
+           ...every(52, 140, 4, (b, i) => ({ at: b, len: 0.16, kind: "snap", rot: i % 2 ? 8 : -8, diffs: ["ez", "hd"] })),
+           { at: 140, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 140, kind: "speed", to: 1 }] },
+
+  // ── Clay, Driftveil Gym (Ground) ── A miner: his songs are low and heavy, and dig in.
+  { id: "driftveil-dig", region: "unova", key: "Cm", band: true, gym: 19, title: "Driftveil Dig", bpm: 108, bar: 4, style: "Ground",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 3, 4], s: [2, 6], H: [5] },
+    parts: { I: { lead: "c5 - - - g4 - - - | eb5 - d5 - c5 - . .", chords: "Cm G" },
+             H: { lead: "c5 - eb5 - g5 - f5 - | eb5 - d5 - c5 - bb4 - | ab4 - c5 - eb5 - d5 - | b4 - - - g4 - - -", chords: "Cm Bb Ab G" },
+             A: { lead: "g4 - ab4 - g4 - eb5 - | f5 - eb5 - d5 - c5 - | bb4 - ab4 - g4 - f4 - | g4 - - - - - . .", chords: "Cm Fm Bb G", hint: "bass" },
+             B: { lead: "c5 - eb5 - g5 - . . | bb4 - d5 - f5 - . . | ab4 - c5 - eb5 - . . | g4 - b4 - d5 - . .",
+                  answer: ". . . . . . bb5 ab5 | . . . . . . ab5 g5 | . . . . . . g5 f5 | . . . . . . f5 eb5", chords: "Cm Bb Ab G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H O" },
+  { id: "cold-storage", region: "unova", key: "G", band: true, gym: 19, title: "Cold Storage", bpm: 100, bar: 4, style: "Ground",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 3, 4, 7], s: [2, 6], H: [5] },
+    parts: { I: { lead: "g4 - b4 - d5 - g5 - | f#5 - d5 - a4 - . .", chords: "G D" },
+             H: { lead: "d5 - b4 - g4 - b4 - | c5 - e5 - d5 - c5 - | b4 - g4 - e4 - g4 - | a4 - - - f#4 - - -", chords: "G C Em D" },
+             A: { lead: "g4 - a4 - b4 - d5 - | e5 - d5 - c5 - a4 - | b4 - c5 - d5 - b4 - | a4 - g4 - - - . .", chords: "G Am G D", hint: "arp" },
+             B: { lead: "e4 - g4 - b4 - . . | c4 - e4 - g4 - . . | d4 - f#4 - a4 - . . | g4 - b4 - d5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . c5 b4 | . . . . . . d5 c5 | . . . . . . b4 a4", chords: "Em C D G" },
+             O: { lead: "a4 - f#4 - d4 - f#4 - | g4 - - - - - . .", chords: "D G" } },
+    form: "I H A H B H A H O" },
+  // Excadrill: it drills. The line bores round in slow turns while the ground shakes on the downbeats, then it surfaces
+  // and slams. EZ and HD feel the shakes and the slams; the drill turns are IN's.
+  { id: "excadrill-drill-run", region: "unova", key: "Em", band: true, gym: 19, boss: true, title: "Excadrill Drill Run", bpm: 112, bar: 4, style: "Ground",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { K: [0, 3, 4], s: [2, 6], H: [5] }, arp: "arp", arpRun: "up8", bassRun: "oneThree",
+    parts: { I: { lead: "e4 - g4 - b4 - e5 - | d#5 - b4 - f#4 - . .", chords: "Em B" },
+             H: { lead: "e5 - e5 - g5 - f#5 - | e5 - d5 - c5 - b4 - | a4 - a4 - c5 - b4 - | a4 - g4 - f#4 - - -", chords: "Em C Am B" },
+             A: { lead: "b4 - c5 - b4 - g4 - | a4 - b4 - c5 - e5 - | d5 - c5 - b4 - a4 - | g4 - f#4 - - - . .", chords: "Em Am D B", hint: "bass" },
+             B: { lead: "e5 - g5 - b5 - . . | d5 - f#5 - a5 - . . | c5 - e5 - g5 - . . | b4 - d#5 - f#5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . d5 c5 | . . . . . . c5 b4 | . . . . . . b4 c5", chords: "Em D C B" },
+             C: { lead: "g5 f#5 e5 - b4 - e5 - | f#5 e5 d5 - a4 - d5 - | e5 d5 c5 - g4 - c5 - | b4 - d#5 - f#5 - - -", chords: "Em D C B" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 48, 4, b => [{ at: b, kind: "shake" }, { at: b, len: 0.08, kind: "snap", dy: 30 }, { at: b + 0.5, len: 3, kind: "fly", dy: -30 }]),
+           { at: 48, len: 2, kind: "fly", x: 640, y: 440, rot: 0, diffs: ["in", "at"] }, { at: 48, len: 2, kind: "width", w: 0.55, diffs: ["in", "at"] }, { at: 48, kind: "speed", to: 0.6, diffs: ["in", "at"] },
+           { at: 52, len: 32, kind: "spin", perBeat: 360 / 16, diffs: ["in", "at"] },
+           { at: 84, len: 2, kind: "fly", x: 640, y: 560, rot: 720, diffs: ["in", "at"] }, { at: 84, len: 2, kind: "width", w: 0.8, diffs: ["in", "at"] }, { at: 84, kind: "speed", to: 1, diffs: ["in", "at"] },
+           ...every(52, 84, 4, b => ({ at: b, kind: "shake", diffs: ["ez", "hd"] })),
+           ...every(88, 104, 4, b => [{ at: b, len: 0.08, kind: "snap", dy: 40 }, { at: b, kind: "shake" }, { at: b + 0.5, len: 3, kind: "fly", dy: -40 }])] },
+
+  // ── Skyla, Mistralton Gym (Flying) ── A cargo pilot: her songs take off, cruise and bank.
+  { id: "mistralton-cargo", region: "unova", key: "F", band: true, gym: 20, title: "Mistralton Cargo", bpm: 128, bar: 4, style: "Flying",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "f4 - a4 - c5 - f5 - | e5 - c5 - g4 - . .", chords: "F C" },
+             H: { lead: "c5 - f5 - a5 - g5 - | f5 - d5 - bb4 - d5 - | c5 - a4 - f4 - a4 - | g4 - - - e4 - - -", chords: "F Bb F C" },
+             A: { lead: "a4 - bb4 - c5 - a4 - | d5 - c5 - bb4 - d5 - | c5 - bb4 - a4 - g4 - | f4 - g4 - a4 - - -", chords: "F Bb F C", hint: "arp" },
+             B: { lead: "d5 - f5 - a5 - . . | bb4 - d5 - f5 - . . | c5 - e5 - g5 - . . | a4 - c5 - f5 - . .",
+                  answer: ". . . . . . bb5 a5 | . . . . . . g5 f5 | . . . . . . a5 g5 | . . . . . . e5 f5", chords: "Dm Bb C F" },
+             O: { lead: "g4 - e4 - c5 - e5 - | f5 - - - - - . .", chords: "C F" } },
+    form: "I H A H B H A H B H O" },
+  { id: "celestial-tower", region: "unova", key: "Dm", band: true, gym: 20, title: "Celestial Tower", bpm: 122, bar: 4, style: "Flying",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] },
+    parts: { I: { lead: "d5 - - - a4 - - - | f4 - a4 - d5 - . .", chords: "Dm A" },
+             H: { lead: "a4 - d5 - f5 - e5 - | d5 - c5 - a4 - - - | bb4 - d5 - g5 - f5 - | e5 - - - c#5 - - -", chords: "Dm F Gm A" },
+             A: { lead: "f4 - g4 - a4 - f4 - | bb4 - a4 - g4 - bb4 - | a4 - g4 - f4 - e4 - | d4 - e4 - f4 - - -", chords: "Dm Gm Dm A", hint: "bass" },
+             B: { lead: "bb4 - d5 - f5 - . . | g4 - bb4 - d5 - . . | a4 - c#5 - e5 - . . | d4 - f4 - a4 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . c5 bb4 | . . . . . . d5 c#5 | . . . . . . bb4 a4", chords: "Bb Gm A Dm" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A Dm" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Swanna: it rides the Tailwind. Long banking glides and a gentle swell; from halfway the wind picks up, the line
+  // bowing harder and speeding up in gusts. Hurricane at the end: one slow turn all the way round.
+  { id: "swanna-tailwind", region: "unova", key: "Bb", band: true, gym: 20, boss: true, title: "Swanna Tailwind", bpm: 136, bar: 4, style: "Flying",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [1, 3, 5, 7] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "bb4 - d5 - f5 - bb5 - | a5 - f5 - c5 - . .", chords: "Bb F" },
+             H: { lead: "f5 - d5 - bb4 - d5 - | eb5 - g5 - f5 - eb5 - | d5 - bb4 - g4 - bb4 - | c5 - - - a4 - - -", chords: "Bb Eb Gm F" },
+             A: { lead: "d5 - f5 - eb5 - d5 - | c5 - eb5 - d5 - c5 - | bb4 - d5 - f5 - bb5 - | a5 - g5 - f5 - - -", chords: "Bb Cm Bb F", hint: "arp", arpRun: "up8" },
+             B: { lead: "g4 - bb4 - d5 - . . | eb4 - g4 - bb4 - . . | f4 - a4 - c5 - . . | bb4 - d5 - f5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . eb5 d5 | . . . . . . f5 eb5 | . . . . . . d5 c5", chords: "Gm Eb F Bb" },
+             C: { lead: "bb5 - a5 - g5 - f5 - | eb5 - d5 - c5 - bb4 - | c5 - eb5 - f5 - g5 - | a5 - - - f5 - - -", chords: "Gm Eb Cm F", arpRun: "up8" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bb" } },
+    form: "I H A H B H relic C H B H A H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           { at: 4, len: 52, kind: "tide", amp: 12, period: 8, tilt: 3 },
+           ...every(4, 52, 8, (b, i) => ({ at: b, len: 8, kind: "fly", x: i % 2 ? 580 : 700, rot: i % 2 ? 5 : -5 })),
+           { at: 56, kind: "speed", to: 1.1, diffs: ["hd"] },
+           { at: 56, len: 48, kind: "tide", amp: 16, period: 8, tilt: 4, diffs: ["in", "at"] },
+           { at: 56, len: 48, kind: "tide", amp: 16, period: 8, tilt: 4, diffs: ["ez", "hd"] },
+           ...every(56, 104, 4, (b, i) => ({ at: b + 2, len: 0.2, kind: "snap", rot: i % 2 ? 9 : -9, dx: i % 2 ? -30 : 30, diffs: ["in", "at"] })),
+           { at: 104, kind: "speed", to: 1 }, { at: 104, len: 2, kind: "fly", x: 640, y: 440, rot: 0, diffs: ["in", "at"] }, { at: 104, len: 2, kind: "width", w: 0.55, diffs: ["in", "at"] },
+           { at: 108, len: 16, kind: "spin", perBeat: 360 / 16, diffs: ["in", "at"] },
+           { at: 124, len: 2, kind: "fly", x: 640, y: 560, rot: 360, diffs: ["in", "at"] }, { at: 124, len: 2, kind: "width", w: 0.8, diffs: ["in", "at"] }] },
+
+  // ── Champion Iris (Dragon) ── Each section is a Unova gym's band; the last is Unova's verse.
+  // Haxorus: Dragon Dance (it spins faster each time), Outrage (snaps that shake, and it won't stop), two flips, and a
+  // second line on AT.
+  { id: "champion-iris", region: "unova", key: "C", band: true, champion: true, boss: true, at: true, title: "Haxorus Outrage", bpm: 148, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.11 } }, drums: { K: [0, 3, 4, 7], s: [2, 6], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Dragon", type: "Dragon", art: 612, place: "Pokémon League", foe: { num: 612, name: "Iris's Haxorus", types: ["Dragon"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 440, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.55 }, { at: 0, kind: "speed", to: 0.6 },
+           ...every(4, 28, 8, (b, i) => [{ at: b, len: 4, kind: "spin", perBeat: (i % 2 ? -360 : 360) / (6 - i) }, { at: b + 4, kind: "speed", to: 0.5 + i * 0.1 }, { at: b + 7.5, kind: "speed", to: 0.6 }]),
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 28, len: 2, kind: "width", w: 1 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 0 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 720 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           ...every(36, 84, 4, (b, i) => [{ at: b, len: 0.12, kind: "snap", rot: 720 + (i % 2 ? 8 : -8), dx: i % 2 ? -24 : 24, diffs: ["hd", "in", "at"] }, ...(i % 2 ? [] : [{ at: b, kind: "shake" }])]),
+           { at: 36, len: 48, kind: "tide", amp: 10, period: 8, tilt: 1.2, diffs: ["ez"] },
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 720 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           { at: 88, len: 16, kind: "tide", amp: 12, period: 8, tilt: 2 },
+           { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
+           { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 18, period: 8, tilt: 4, line: 1 },
+           { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
+    parts: { I: { lead: "c5 - e5 - g5 - c6 - | b5 - g5 - d5 - . .", chords: "C G" },
+             H: { lead: "g5 - g5 f5 e5 - c5 - | f5 - e5 - d5 - a4 - | e5 - e5 d5 c5 - a4 - | b4 - d5 - g5 - - -", chords: "C F Am G" },
+             A: { lead: "e5 - f5 - g5 - e5 - | f5 - g5 - a5 - f5 - | e5 - d5 - c5 - e5 - | d5 - b4 - g4 - - -", chords: "C Dm C G", style: "Bug" },
+             B: { lead: "a4 - c5 - e5 - . . | f4 - a4 - c5 - . . | g4 - b4 - d5 - . . | c5 - e5 - g5 - . .",
+                  answer: ". . . . . . a5 g5 | . . . . . . f5 e5 | . . . . . . g5 f5 | . . . . . . e5 d5", chords: "Am F G C", style: "Electric" },
+             C: { lead: "c5 - - - g4 - - - | a4 - - - c5 - - - | f4 - a4 - c5 - f5 - | e5 - d5 - - - . .", chords: "C Am F G", style: "Ground" },
+             D: { lead: "g5 f5 g5 - e5 - c5 - | a5 g5 a5 - f5 - d5 - | g5 f5 e5 - d5 - c5 - | b4 - d5 - g5 - - -", chords: "C Dm C G", style: "Flying" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "d5 - b4 - d5 - g5 - | c5 - - - - - . .", chords: "G C" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "Haxorus and I have been waiting for someone like you! It heard the song too, you know. It's been humming it all week!", after: "Aww, we lost! But that was the best battle ever. Here, the verse is yours. Haxorus wants you to have it.",
+    ps: "Meloetta: Five verses back. Four more out there." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -2436,7 +2630,20 @@ const GYMS = [
     leader: { before: "Focus! That's my motto. Show me how focused you can be!", after: "Wow, your focus is amazing! The Icicle Badge is yours. Keep it cool." } },
   { name: "Volkner", place: "Sunyshore Gym", type: "Electric", badge: "Beacon Badge", ace: 466, aceName: "Electivire", style: "Electric",
     hello: "Three bars! Volkner's songs crackle. His Electivire zaps and teleports, and halfway the line sweeps round like the lighthouse beam. Last gym in Sinnoh. Let's light it up.",
-    leader: { before: "It's been so long since anyone gave me a jolt. Let's see if you can.", after: "Ha, I'm actually smiling. Thanks for the spark. The Beacon Badge is yours." } }
+    leader: { before: "It's been so long since anyone gave me a jolt. Let's see if you can.", after: "Ha, I'm actually smiling. Thanks for the spark. The Beacon Badge is yours." } },
+  // ── Unova ──
+  { name: "Burgh", place: "Castelia Gym", type: "Bug", badge: "Insect Badge", ace: 542, aceName: "Leavanny", aceTypes: ["Bug", "Grass"], style: "Bug",
+    hello: "Unova! Iris has the next verse. Burgh paints, and his songs are little patterns, sewn and resewn. His Leavanny weaves the line side to side, slowly at first.",
+    leader: { before: "Ah, a muse! Let's see what kind of art we make together.", after: "What a masterpiece. You've inspired me. The Insect Badge is yours." } },
+  { name: "Elesa", place: "Nimbasa Gym", type: "Electric", badge: "Bolt Badge", ace: 523, aceName: "Zebstrika", style: "Electric",
+    hello: "One bar! Elesa's songs strut like a runway. Her Zebstrika gallops: the line jumps from spot to spot like flashbulbs, and gets faster halfway.",
+    leader: { before: "The lights are on. Shall we give them a show?", after: "You stole the spotlight. I don't mind. The Bolt Badge is yours." } },
+  { name: "Clay", place: "Driftveil Gym", type: "Ground", badge: "Quake Badge", ace: 530, aceName: "Excadrill", aceTypes: ["Ground", "Steel"], style: "Ground",
+    hello: "Two bars! Clay's songs are low and heavy. His Excadrill shakes the ground on the beat, and on the harder charts it drills round and round.",
+    leader: { before: "Ya want my badge? Ya gotta dig for it.", after: "Well, I'll be. Ya dug deep. The Quake Badge is yours." } },
+  { name: "Skyla", place: "Mistralton Gym", type: "Flying", badge: "Jet Badge", ace: 581, aceName: "Swanna", aceTypes: ["Water", "Flying"], style: "Flying",
+    hello: "Three bars! Skyla flies cargo planes. Her Swanna rides the wind: long glides that bank and swell, and the wind picks up as it goes. Last gym in Unova.",
+    leader: { before: "Ready for takeoff? Fasten your seatbelt!", after: "What a flight! You've got the wind on your side. The Jet Badge is yours." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
@@ -3811,6 +4018,8 @@ function drawMap() {
     if (hiddenOpen(s)) hc.append(songRow(s));
     else { const r = el("div", "row off"), t = el("button", "t", "???"); t.type = "button"; t.disabled = true; if (s.clue) r.title = s.clue; r.append(t, el("span", "best dim", "-")); hc.append(r); }
   }
+  // A region whose hidden tracks aren't written yet says so, instead of an empty box.
+  if (hc.children.length === 1) hc.append(el("div", "dim", "Nothing hidden here yet."));
   fin.append(hc);
   const next = reg.gyms.find(g => !save.badges[g]);
   if (!regionOpen(reg)) say(lockedWhy(reg) + " " + reg.name + ".");

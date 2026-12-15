@@ -1023,6 +1023,20 @@ Hoenn pays 920 tokens for its story on EZ, and 6,090 for 100% of it.
 
 Sinnoh pays 925 tokens for its story on EZ, and 6,195 for 100% of it.
 
+**Unova** (opens after Champion Cynthia). Gyms 17-20. Its verse is in C, Sinnoh's relative major, and ends on
+the dominant.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Burgh (Bug) | 2 / 4, 2 / 4 | Leavanny Silkweave 3.5 / 6.5 / 10 | weaves side to side; slow on EZ/HD with no flips, quick stitches and notes from both sides on IN |
+| Elesa (Electric) | 2.5 / 4.5, 2 / 4 | Zebstrika Stampede 4 / 7 / 10.5 | jumps from spot to spot like flashbulbs, then gallops: the snaps double on IN |
+| Clay (Ground) | 2.5 / 5, 2.5 / 5 | Excadrill Drill Run 4 / 7 / 11 | the ground shakes on the beat; on IN it drills round in slow turns, then slams |
+| Skyla (Flying) | 3.5 / 8, 3.5 / 8 | Swanna Tailwind 4.5 / 8.5 / 12 | long banking glides on a swell, gusts as the wind picks up, Hurricane: one slow turn on IN |
+
+- **Champion Iris**, "Haxorus Outrage", is 6 / 9 / 12 / 13.5. Her sections are each a Unova gym's band. Her line
+  has Dragon Dance spins that get faster, two flips, Outrage snaps that shake, and a second line.
+- **Unova has no hidden tracks yet.** The map's box says "Nothing hidden here yet."
+
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
 Blue and the finale included).
