@@ -812,6 +812,57 @@ test('Trackbound editor codes round-trip road blocks and reject corrupt or unkno
   assert.equal(T.encodeTrackCode(['start', 'finish']), '', 'structural pieces cannot be forged');
 });
 
+test('Trackbound combined extras fit one code across every mask and weather', () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  const maskRe = /^TB4-[0-9a-z]{3,109}-[0-9a-z]{4}$/;
+  const serverRe = /^TB[1234]-[0-9a-z]{3,109}-[0-9a-z]{4}$/;
+  // Every six-bit mask round-trips, including masks 36 and up (boost + puddle is 48).
+  for (let mask = 0; mask < (1 << T.EXTRA_KEYS.length); mask++) {
+    const extras = T.EXTRA_KEYS.filter((key, index) => mask & (1 << index));
+    const blocks = [T.joinPiece('straight', extras), 'checkpoint', 'sprint'];
+    const code = T.encodeTrackCode(blocks, 'clear');
+    assert.match(code, mask >= 36 ? maskRe : /^TB2-/, 'mask ' + mask + ' uses the right version');
+    assert.equal(serverRe.test(code), true, 'mask ' + mask + ' matches the server check');
+    const decoded = Array.from(T.decodeTrackCode(code));
+    assert.deepEqual(decoded, blocks, 'mask ' + mask + ' round-trips');
+    assert.equal(T.encodeTrackCode(decoded), code, 'mask ' + mask + ' re-encodes identically');
+  }
+  // Combined extras keep the road and the weather together.
+  for (const weather of ['clear', 'overcast', 'rain', 'fog', 'snow', 'storm', 'hail']) {
+    const blocks = ['up+ice+boost', 'curveL+boost+puddle', 'down+boost+puddle', 'checkpoint'];
+    const code = T.encodeTrackCode(blocks, weather);
+    assert.match(code, maskRe);
+    assert.equal(serverRe.test(code), true);
+    const decoded = T.decodeTrackCode(code);
+    assert.equal(decoded.join('|'), blocks.join('|'));
+    assert.equal(decoded.weather, weather, 'weather survives ' + weather);
+    assert.equal(T.encodeTrackCode(decoded), code);
+  }
+  // The longest course with weather and combined extras stays inside the limit.
+  const longest = Array(36).fill('straight');
+  longest[0] = 'straight+boost+puddle';
+  const code = T.encodeTrackCode(longest, 'storm');
+  assert.match(code, maskRe);
+  assert.equal(serverRe.test(code), true);
+  assert.deepEqual(Array.from(T.decodeTrackCode(code)), longest);
+  // A saved draft that failed before now encodes to a postable TB4 code.
+  const reported = ['up+ice+boost', 'curveL+boost+puddle', 'up+ice+boost', 'up+ice+boost',
+    'curveL+boost+puddle', 'up+ice+boost', 'up+ice+boost', 'up+ice+boost', 'curveL+boost+puddle',
+    'up+ice+boost', 'up+ice+boost', 'up+ice+boost', 'curveL+boost+puddle', 'up+ice+boost',
+    'up+ice+boost', 'curveL+boost+puddle', 'up+boost+puddle', 'down+boost+puddle',
+    'down+boost+puddle', 'curveL+boost+puddle', 'down+boost+puddle', 'down+boost+puddle',
+    'down+boost+puddle', 'curveL+boost+puddle', 'down+boost+puddle', 'curveL+boost+puddle',
+    'down+boost+puddle', 'down+boost+puddle', 'curveL+boost+puddle', 'down+boost+puddle',
+    'curveL+boost+puddle', 'down+boost+puddle', 'down+boost+puddle', 'down+boost+puddle'];
+  const reportedCode = T.encodeTrackCode(reported, 'hail');
+  assert.match(reportedCode, maskRe);
+  assert.equal(serverRe.test(reportedCode), true);
+  const reportedBack = T.decodeTrackCode(reportedCode);
+  assert.equal(reportedBack.join('|'), reported.join('|'));
+  assert.equal(reportedBack.weather, 'hail');
+});
+
 test('Trackbound editor builds valid courses and rejects incomplete or unsupported roads', () => {
   const page = load();
   const T = page.sandbox.__test;

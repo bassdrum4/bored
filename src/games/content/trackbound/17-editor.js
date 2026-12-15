@@ -77,6 +77,13 @@ function customTrackId(blocks, weather) {
 // piece and still decodes, so courses already shared keep working. Version 2
 // writes the road and its extras mask, two characters a piece, which is what
 // lets a code carry an iced tunnel bend.
+//
+// One base36 digit only carries masks 0-35, and there are six extras, so a
+// combination like boost + puddle (48) spilled into two digits and shifted the
+// rest of the code. Version 4 writes every mask as two base36 digits, three
+// characters a piece, after a weather digit. That holds all 64 masks (0-63) and
+// keeps the body at most 1 + 36 * 3 = 109 characters. It is used only when a
+// mask needs it, so codes already shared keep their version and meaning.
 function extrasMask(extras) {
   let mask = 0;
   EXTRA_KEYS.forEach((key, index) => { if (extras.includes(key)) mask |= 1 << index; });
@@ -88,18 +95,26 @@ function extrasFromMask(mask) {
 function encodeTrackCode(blocks, weather = blocks && blocks.weather) {
   if (!Array.isArray(blocks) || blocks.length < EDITOR_MIN || blocks.length > EDITOR_MAX ||
       blocks.some(id => !validPiece(id))) return '';
-  let body = blocks.map(id => {
-    const { base, extras } = splitPiece(id);
-    return EDITOR_PIECES.indexOf(base).toString(36) + extrasMask(extras).toString(36);
-  }).join('');
-  const key = weatherKey(weather), version = key === 'clear' ? '2' : '3';
-  if (version === '3') body = WEATHER_KEYS.indexOf(key).toString(36) + body;
+  const key = weatherKey(weather);
+  const parts = blocks.map(id => ({
+    base: EDITOR_PIECES.indexOf(splitPiece(id).base).toString(36),
+    mask: extrasMask(splitPiece(id).extras)
+  }));
+  const version = parts.some(part => part.mask >= 36) ? '4' : key === 'clear' ? '2' : '3';
+  let body;
+  if (version === '4') {
+    body = WEATHER_KEYS.indexOf(key).toString(36) +
+      parts.map(part => part.base + part.mask.toString(36).padStart(2, '0')).join('');
+  } else {
+    body = parts.map(part => part.base + part.mask.toString(36)).join('');
+    if (version === '3') body = WEATHER_KEYS.indexOf(key).toString(36) + body;
+  }
   const checksum = (hashLayout('TB' + version + ':' + body) % (36 ** 4)).toString(36).padStart(4, '0');
   return 'TB' + version + '-' + body + '-' + checksum;
 }
 function decodeTrackCode(code) {
   const normalized = String(code || '').trim().toLowerCase();
-  const match = /^tb([123])-([0-9a-z]{3,73})-([0-9a-z]{4})$/.exec(normalized);
+  const match = /^tb([1234])-([0-9a-z]{3,109})-([0-9a-z]{4})$/.exec(normalized);
   if (!match) throw new Error('That is not a track code.');
   const version = match[1]; let body = match[2];
   const actual = (hashLayout('TB' + version + ':' + body) % (36 ** 4)).toString(36).padStart(4, '0');
@@ -110,9 +125,26 @@ function decodeTrackCode(code) {
     return blocks;
   }
   let weather = 'clear';
-  if (version === '3') { weather = WEATHER_KEYS[parseInt(body[0],36)]; body = body.slice(1); if (!weather || weather === 'clear') throw new Error('Unknown weather.'); }
-  if (body.length % 2 || body.length > EDITOR_MAX * 2) throw new Error('This code is damaged.');
+  if (version === '3' || version === '4') {
+    weather = WEATHER_KEYS[parseInt(body[0], 36)];
+    body = body.slice(1);
+    if (!weather || (version === '3' && weather === 'clear')) throw new Error('Unknown weather.');
+  }
   const blocks = [];
+  if (version === '4') {
+    if (body.length % 3 || body.length > EDITOR_MAX * 3) throw new Error('This code is damaged.');
+    for (let i = 0; i < body.length; i += 3) {
+      const base = EDITOR_PIECES[parseInt(body[i], 36)];
+      const mask = parseInt(body.slice(i + 1, i + 3), 36);
+      if (!base || !(mask >= 0 && mask < (1 << EXTRA_KEYS.length))) {
+        throw new Error('This code uses a road piece this version does not support.');
+      }
+      blocks.push(joinPiece(base, extrasFromMask(mask)));
+    }
+    Object.defineProperty(blocks, 'weather', { value: weather });
+    return blocks;
+  }
+  if (body.length % 2 || body.length > EDITOR_MAX * 2) throw new Error('This code is damaged.');
   for (let i = 0; i < body.length; i += 2) {
     const base = EDITOR_PIECES[parseInt(body[i], 36)];
     const mask = parseInt(body[i + 1], 36);

@@ -40,9 +40,10 @@ function tracksBridge(channel) {
 
 const LIST_LIMIT = 60;
 const refuse = message => { const error = new Error(message); error.permanent = true; return error; };
-// TB1 is one character a piece, TB2 carries the road and its extras, and TB3
-// also carries the weather (the game's decoder accepts 3 to 73 body characters).
-const TRACK_CODE = /^TB([123])-([0-9a-z]{3,73})-([0-9a-z]{4})$/i;
+// TB1 is one character a piece, TB2 carries the road and its extras, TB3 also
+// carries the weather, and TB4 writes a two-digit extras mask after the weather
+// so every mask 0-63 fits (the game's decoder accepts 3 to 109 body characters).
+const TRACK_CODE = /^TB([1234])-([0-9a-z]{3,109})-([0-9a-z]{4})$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cleanTrackId = value => (UUID.test(String(value || '').trim()) ? String(value).trim() : null);
 const RUN_MIN_MS = 4000, RUN_MAX_MS = 600000;
