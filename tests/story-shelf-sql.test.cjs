@@ -61,7 +61,7 @@ test('old stories, parts and notes come through as works, chapters and comments'
   await rpc(db, A, 'public.story_shelf_part_post($1, $2, $3)', [story, 'Part 2', 'Four five.']);
   await rpc(db, 'service', 'public.story_shelf_note_store($1, $2, $3)', [story, B, 'Loved it']);
 
-  await db.exec(migration('20261215000000_story_shelf_works.sql'));
+  await db.exec(migration('20261215002000_story_shelf_works.sql'));
 
   const shelf = await rpc(db, null, "public.story_shelf_works('{}'::jsonb)");
   assert.equal(shelf.total, 1);
@@ -91,7 +91,7 @@ test('old stories, parts and notes come through as works, chapters and comments'
 
 test('a 300,000-word paste is one chapter, stitched back exactly, and drafts stay private', async () => {
   const db = await database();
-  await db.exec(migration('20261215000000_story_shelf_works.sql'));
+  await db.exec(migration('20261215002000_story_shelf_works.sql'));
   const save = (user, p) => rpc(db, user, 'public.story_shelf_work_save($1::jsonb)', [JSON.stringify(p)]);
   const { id: work } = await save(A, { title: 'The Long One', rating: 'Teen And Up Audiences',
     warnings: ['No Archive Warnings Apply'], categories: ['Gen'], tags: { fandom: ['Original Work'], freeform: ['Slow Burn'] } });
@@ -137,7 +137,7 @@ test('a 300,000-word paste is one chapter, stitched back exactly, and drafts sta
 
 test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order', async () => {
   const db = await database();
-  await db.exec(migration('20261215000000_story_shelf_works.sql'));
+  await db.exec(migration('20261215002000_story_shelf_works.sql'));
   const save = (user, p) => rpc(db, user, 'public.story_shelf_work_save($1::jsonb)', [JSON.stringify(p)]);
   const chapter = (user, p) => rpc(db, user, 'public.story_shelf_chapter_save($1::jsonb)', [JSON.stringify(p)]);
   const list = (user, p) => rpc(db, user, 'public.story_shelf_works($1::jsonb)', [JSON.stringify(p)]);
