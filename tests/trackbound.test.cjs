@@ -559,6 +559,26 @@ test('Trackmania ranks completed campaigns by pace ahead of medal points everywh
   assert.deepEqual(boardLeaders(partial).get('trackbound').handles, ['Siv']);
 });
 
+test('leaderboard ties rank the score recorded first', async () => {
+  const { accountStandings, boardTop, boardLeaders } =
+    await import('../src/hub/scores.js');
+  const rows = [
+    { game: '2048', handle: 'Ada', value: 300, updated_at: '2026-12-10T12:00:00Z' },
+    { game: '2048', handle: 'Ben', value: 300, updated_at: '2026-12-10T09:00:00Z' },
+    { game: 'snake', handle: 'Ada', value: 12, updated_at: '2026-12-09T08:00:00Z' },
+    { game: 'snake', handle: 'Ben', value: 12, updated_at: '2026-12-09T10:00:00Z' }
+  ];
+  // Ben reached both tied scores first, so he is ahead in the overall tie.
+  assert.deepEqual(accountStandings(rows).map(row => row.handle), ['Ben', 'Ada']);
+  assert.deepEqual(boardTop(rows, '2048').map(row => row.handle), ['Ben', 'Ada']);
+  assert.deepEqual(boardTop(rows, 'snake').map(row => row.handle), ['Ada', 'Ben']);
+  assert.deepEqual(boardLeaders(rows).get('2048').handles, ['Ben', 'Ada']);
+  assert.deepEqual(boardLeaders(rows).get('snake').handles, ['Ada', 'Ben']);
+  // Rows without timestamps still keep the deterministic alphabetical tie.
+  const undated = rows.map(({ updated_at, ...row }) => row);
+  assert.deepEqual(boardTop(undated, '2048').map(row => row.handle), ['Ada', 'Ben']);
+});
+
 test('Trackbound keeps bests, ghosts and medals in IndexedDB', async () => {
   const store = new Map();
   const page = load({ idb: store });

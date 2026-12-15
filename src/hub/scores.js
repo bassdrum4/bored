@@ -36,12 +36,21 @@ export function formatBoardScore(row, game) {
   return formatScore(row.value, game);
 }
 
+// Scores recorded earlier win a tie: the table stores updated_at, the time the
+// current best value was written. Rows without a time sort after dated ones.
+const rowTime = row => {
+  const at = Date.parse(row?.updated_at ?? '');
+  return Number.isFinite(at) ? at : Infinity;
+};
+
 function sortGameScores(rows, game, paceByPlayer) {
+  const time = row => (Number.isFinite(row.at) ? row.at : Infinity);
   if (game.id === 'trackbound') {
     for (const row of rows) row.pace = paceByPlayer.get(row.key) || 0;
-    rows.sort((a, b) => compareTrackbound(a, b) || a.key.localeCompare(b.key));
+    rows.sort((a, b) => compareTrackbound(a, b) || (time(a) - time(b) || 0) || a.key.localeCompare(b.key));
   } else {
-    rows.sort((a, b) => (game.lower ? a.value - b.value : b.value - a.value) || a.key.localeCompare(b.key));
+    rows.sort((a, b) => (game.lower ? a.value - b.value : b.value - a.value) ||
+      (time(a) - time(b) || 0) || a.key.localeCompare(b.key));
   }
 }
 
@@ -65,9 +74,9 @@ export function accountStandings(scores) {
     const value = Number(row.value);
     if (!gameScores || !handle || !Number.isFinite(value) || value <= 0) continue;
     const key = handle.toLowerCase();
-    if (!accounts.has(key)) accounts.set(key, { handle, points: 0, gamesPlayed: 0, gamesRanked: 0, wins: 0 });
+    if (!accounts.has(key)) accounts.set(key, { handle, points: 0, gamesPlayed: 0, gamesRanked: 0, wins: 0, tieAt: -Infinity });
     accounts.get(key).gamesPlayed++;
-    gameScores.push({ key, value });
+    gameScores.push({ key, value, at: rowTime(row) });
   }
   for (const game of LB_GAMES) {
     const rows = scoresByGame.get(game.id);
@@ -85,11 +94,13 @@ export function accountStandings(scores) {
       account.points += rankPoints(rank);
       account.gamesRanked++;
       if (rank === 1) account.wins++;
+      // A tied overall score goes to whoever reached their current points first.
+      if (current.at > account.tieAt) account.tieAt = current.at;
     }
   }
   return [...accounts.values()].sort((a, b) =>
     b.points - a.points || b.wins - a.wins || b.gamesRanked - a.gamesRanked ||
-    a.handle.localeCompare(b.handle)
+    (a.tieAt - b.tieAt || 0) || a.handle.localeCompare(b.handle)
   );
 }
 
@@ -143,11 +154,14 @@ export const HIGH_SCORE_GAMES = [
   // Tiles taken, not share held: a won run always ends at the same share, so
   // the land you actually captured is what separates two good games.
   highScore("territory", "Territory", "tiles", { metric: "taken", when: snapshot => snapshot.finished === true }),
-  // The board ranks completion, not a trick run: every goal is worth 1-10,
-  // every trick 1-10 the first time it is landed, and every easter egg 20. The
-  // total only grows, so a run that is still going is already worth keeping
-  // when the player leaves.
-  highScore("skatepark3d", "Skatepark 3D", "points", { metric: "challenges", min: 1, resumable: true, when: snapshot => snapshot.challenges > 0 }),
+  // The board ranks the park Best run the game shows, so the submitted value
+  // is exactly that saved best. The key moved from the old challenge-point
+  // metric so an old total cannot outrank a park run score.
+  highScore("skatepark3d", "Skatepark 3D", "points", {
+    metric: "best", min: 1, resumable: true,
+    when: snapshot => snapshot.best > 0,
+    key: 'bored.high.skatepark3d-park-v1'
+  }),
   // Pulse Runner scores its levels, not an endless run: each built-in level's
   // best percent, added up, so one level finished is 100 and the whole set is
   // 100 for every level. A level left at 40% keeps the 40.
@@ -455,14 +469,24 @@ export function boardLeaders(rows) {
     const handle = String(row.handle || '').trim();
     const value = Number(row.value);
     if (!spec || !handle || !Number.isFinite(value) || value <= 0) continue;
+    const key = handle.toLowerCase();
+    const at = Date.parse(row.updated_at ?? '');
+    const when = Number.isFinite(at) ? at : Infinity;
     const held = leaders.get(spec.id);
     if (!held || (spec.lower ? value < held.value : value > held.value)) {
-      leaders.set(spec.id, { value, handle, handles: [handle] });
-    } else if (value === held.value && !held.handles.some(name => name.toLowerCase() === handle.toLowerCase())) {
-      // We cannot prove who first achieved an old tied score. Keep all
-      // verified co-leaders instead of accidentally rewarding alphabetical order.
+      leaders.set(spec.id, { value, handle, handles: [handle], times: new Map([[key, when]]) });
+    } else if (value === held.value && !held.handles.some(name => name.toLowerCase() === key)) {
+      // Keep every verified co-leader, earliest recorded score first.
       held.handles.push(handle);
-      held.handles.sort((a, b) => a.localeCompare(b));
+      if (held.times) held.times.set(key, when);
+      held.handles.sort((a, b) => {
+        const ta = held.times?.get(a.toLowerCase()) ?? Infinity;
+        const tb = held.times?.get(b.toLowerCase()) ?? Infinity;
+        return (ta - tb || 0) || a.localeCompare(b);
+      });
+    } else if (value === held.value && held.times) {
+      const prior = held.times.get(key);
+      if (when < prior) held.times.set(key, when);
     }
   }
   if (leaders.has('trackbound')) {
@@ -491,16 +515,19 @@ export function boardTop(rows, id, limit = 3) {
     const value = Number(row.value);
     if (!handle || !Number.isFinite(value) || value <= 0) continue;
     const key = handle.toLowerCase();
+    const at = rowTime(row);
     const held = best.get(key);
-    if (!held || (spec.lower ? value < held.value : value > held.value)) best.set(key, { handle, value });
+    if (!held || (spec.lower ? value < held.value : value > held.value)) best.set(key, { handle, value, at });
+    else if (value === held.value && at < held.at) held.at = at;
   }
   const ranked = [...best.values()];
   if (id === 'trackbound') {
     const pace = careerPaces(rows);
     for (const row of ranked) row.pace = pace.get(row.handle.toLowerCase()) || 0;
-    ranked.sort((a, b) => compareTrackbound(a, b) || a.handle.localeCompare(b.handle));
+    ranked.sort((a, b) => compareTrackbound(a, b) || (a.at - b.at || 0) || a.handle.localeCompare(b.handle));
   } else {
-    ranked.sort((a, b) => (spec.lower ? a.value - b.value : b.value - a.value) || a.handle.localeCompare(b.handle));
+    ranked.sort((a, b) => (spec.lower ? a.value - b.value : b.value - a.value) ||
+      (a.at - b.at || 0) || a.handle.localeCompare(b.handle));
   }
   return ranked.slice(0, limit);
 }
@@ -811,6 +838,14 @@ async function performScoreSync() {
         if (status !== 'accepted') {
           receipts[receiptId] = { status, bounds, checkedAt: Date.now() };
           writeStored(receiptKey, receipts);
+          // A refused or out-of-bounds score must not leave a higher local best
+          // sitting there forever. Replace it with the server's accepted best,
+          // or clear it so a later valid run can post.
+          const storedBest = Math.round(Number(game.read ? game.read() : readNumber(game.key)) || 0);
+          if (storedBest === score) {
+            const acceptedBest = Number(typeof result === 'number' ? result : result?.best);
+            writeRaw(game.key, Number.isInteger(acceptedBest) && acceptedBest > 0 ? acceptedBest : 0);
+          }
           if (receipt?.status !== status) scoreStatusListener({ game, score, status });
           continue;
         }

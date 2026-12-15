@@ -1,4 +1,4 @@
-import { hasIdentity, getSession, getHandle } from './backend.js';
+import { hasIdentity, getSession, getHandle, safeHandle } from './backend.js';
 import { liveRPC, togetherRPC } from './together-api.js';
 
 // Civ Lite's Multiplayer screen (5.2). The game has no network and no credentials, so everything it shows or does
@@ -58,7 +58,7 @@ export function cleanSettings(settings) {
   return out;
 }
 
-const name = value => String(value || 'Player').slice(0, 40);
+const name = value => safeHandle(String(value || 'Player').slice(0, 40));
 const mode = g => (g && g.config && g.config.mode === 'coop' ? 'coop' : 'ffa');
 const seatOf = g => (g.seats || []).find(s => s.seat === g.me);
 const hostName = g => name(((g.seats || []).find(s => s.user === g.host) || {}).handle || 'The host');

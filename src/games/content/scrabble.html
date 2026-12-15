@@ -10431,10 +10431,10 @@ function onlinePack() {
   rememberOwnRack();
   return {
     board: board.map(cell => cell ? [cell.letter, cell.blank ? 1 : 0] : 0),
-    // Only the seat that just played sends its rack. The other seat keeps its
-    // own tiles on its device, so a stored position never carries a hand the
-    // next player could look at, and only the count of the hidden rack travels.
-    racks: racks.map((list, player) => player === mine ? list.map(pack) : []),
+    // No rack travels in the shared position. Each seat keeps its own tiles on
+    // its device, and only the counts cross the wire; a device with no saved
+    // rack draws its count from the stored bag when the position loads.
+    racks: [[], []],
     counts: racks.map((list, player) => player === mine ? list.length : awayRack),
     bag: bag.map(pack),
     scores: scores.slice(), turn, passes, passStreak, turns, mode, level, over,
@@ -10458,19 +10458,29 @@ function onlineStart() {
   if (saved && Array.isArray(saved.board) && saved.board.length === 225 &&
       Array.isArray(saved.racks) && saved.racks.length === 2) {
     const mine = onlineMine();
-    // The position from the other seat carries only the other seat's rack. Drop
-    // it before it reaches the screen, keep this seat's own tiles from its last
-    // turn on this device, and learn the other seat's count.
-    const shared = { ...saved, racks: saved.racks.map((list, player) => player === mine ? list : []) };
+    // The shared position carries no racks. Keep this seat's own tiles from its
+    // last turn on this device when there are any, and never the other seat's.
+    const shared = { ...saved, racks: [[], []] };
     restoreRun({ state: shared });
     const kept = recallOwnRack();
-    // A position saved before this change still carries both racks: keep this
-    // seat's own half of it, and never the other seat's.
+    // A position saved before this change still carries the mover's rack: keep
+    // this seat's own half of it, and never the other seat's.
     const legacyOwn = Array.isArray(saved.racks[mine]) ? saved.racks[mine].filter(Array.isArray).map(unpack) : [];
     if (kept) racks[mine] = kept;
     else if (legacyOwn.length) racks[mine] = legacyOwn;
-    const myCount = Array.isArray(saved.counts) ? Math.max(0, Number(saved.counts[mine]) || 0) : racks[mine].length;
-    awayRack = Array.isArray(saved.counts) ? Math.max(0, Number(saved.counts[1 - mine]) || 0) : 7;
+    const countKnown = Array.isArray(saved.counts);
+    const myCount = countKnown ? Math.max(0, Number(saved.counts[mine]) || 0) : racks[mine].length;
+    awayRack = countKnown ? Math.max(0, Number(saved.counts[1 - mine]) || 0) : 7;
+    if (countKnown) {
+      if (racks[mine].length > myCount) racks[mine] = racks[mine].slice(0, myCount);
+      // A seat that has tiles but no saved rack on this device (a new browser,
+      // or a position that carried no hands) draws its count from the stored
+      // bag. The rack and bag stay in step, and the bag travels with the move.
+      if (racks[mine].length < myCount && bag.length) {
+        while (racks[mine].length < myCount && bag.length) racks[mine].push(bag.pop());
+        rememberOwnRack();
+      }
+    }
     over = Boolean(saved.over);
     if (over) {
       const verdict = scores[0] === scores[1] ? 'A draw'
@@ -10478,7 +10488,7 @@ function onlineStart() {
       statusEl.textContent = 'Final: ' + label(0) + ' ' + scores[0] +
         ' \u2013 ' + label(1) + ' ' + scores[1] + '. ' + verdict + '.';
     } else if (myCount > 0 && !racks[mine].length) {
-      statusEl.textContent = 'Your tiles are on the device where you last played. Pass, or open the match there.';
+      statusEl.textContent = 'The bag is empty, so your tiles could not be restored.';
     } else {
       statusEl.textContent = turn === mine ? 'Your turn.' : 'Their turn.';
     }

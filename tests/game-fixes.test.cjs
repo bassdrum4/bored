@@ -2172,6 +2172,22 @@ test('Pulse Runner scores the best percent of every level, 100 a level', () => {
 });
 
 
+test('Skatepark 3D submits exactly the Best run it shows', () => {
+  const html = load('src/games/content/skatepark3d.html');
+  const shown = html.match(/Best run: \$\{([^}]+)\}/);
+  assert.ok(shown, 'the Park screen shows a Best run');
+  assert.match(shown[1], /SAVE\.best\.park/);
+  const start = html.indexOf('window.__boredSnapshot');
+  const snapshot = html.slice(start, html.indexOf('boot()', start));
+  assert.match(snapshot, /best: Math\.max\(0, Math\.round\(SAVE\.best\.park \|\| 0\)\)/,
+    'the snapshot reports the same rounded Best run');
+  const scores = load('src/hub/scores.js');
+  const at = scores.indexOf('highScore("skatepark3d"');
+  assert.ok(at >= 0);
+  const spec = scores.slice(at, at + 400);
+  assert.match(spec, /metric: "best"/, 'the leaderboard ranks the shown Best run');
+});
+
 test('Thornfjord leaderboard sums each campaign level best once, including restored saves', async () => {
   const html = load('src/games/content/thornfjord.html');
   const source = html.match(/function campaignStars\(\)\{[^\n]+\}/)[0];

@@ -216,6 +216,26 @@ test('Gamble consumes the next spin and can chain wins until you bank or lose',(
   assert.equal(env.snapshot().points,32);
   assert.equal(env.nodes.get('spin').disabled,false);
 });
+test('a long gamble chain stops at the in-game ceiling and submits an exact safe number',()=>{
+  const rows=[];for(let i=0;i<24;i++)rows.push(...rowRands([0,0,0,0,0]));
+  const env=queueEnv([...riggedRands(),...rows],{reduced:true});
+  env.click('spin');env.advance(0);
+  const seen=[];
+  for(let i=0;i<10;i++){
+    env.click('gamble');env.advance(0);
+    const shown=Number(env.nodes.get('bankValue').textContent.replace('+',''));
+    assert.ok(Number.isSafeInteger(shown)&&shown>0&&shown<=1000000000,'payout stays a sensible safe integer: '+shown);
+    seen.push(shown);
+  }
+  assert.deepEqual(seen.slice(0,4),[500,250000,125000000,1000000000],'each win multiplies exactly until the ceiling');
+  assert.equal(seen.at(-1),1000000000,'the chain is capped in game');
+  assert.notEqual(seen.at(-1),Number.MAX_SAFE_INTEGER);
+  env.click('bank');
+  const points=env.snapshot().points;
+  assert.equal(points,1000000000,'the submitted total is the banked total');
+  assert.equal(Number.isSafeInteger(points),true);
+  assert.notEqual(points,Number.MAX_SAFE_INTEGER,'never submits MAX_SAFE_INTEGER');
+});
 test('Space banks and spins, B banks, G gambles immediately',()=>{
   const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),...rowRands([0,0,1,1,2])]);
   env.key(' ','Space');env.advance(3000);

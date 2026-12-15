@@ -1,4 +1,4 @@
-import { hasIdentity, getSession, ensureProfile, isTransientError } from './backend.js';
+import { hasIdentity, getSession, ensureProfile, isTransientError, safeHandle } from './backend.js';
 import { togetherRPC, inviteRPC, liveRPC, CONSENT_VERSION } from './together-api.js';
 import { TOGETHER_GAMES, ORDER, loadGameDocument } from '../games/catalog.js';
 import { PREVIEWS } from '../games/discovery.js';
@@ -112,7 +112,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
   function playerOptions(person, matchId = null) {
     const menu = node('details', undefined, 'bt-more bt-player-options');
     const summary = node('summary', '\u2026');
-    summary.setAttribute('aria-label', 'Options for ' + (person.handle || 'player'));
+    summary.setAttribute('aria-label', 'Options for ' + safeHandle(person.handle || 'player'));
     menu.append(summary);
     if (matchId) {
       menu.append(node('p', 'Delete this game for both players. No winner is recorded.', 'bt-caption'),
@@ -148,7 +148,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       if (m.status !== 'completed' || m.revealed_at == null) continue;
       out.push({ key: 'match:' + m.id, id: m.id,
         outcome: m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw',
-        game: name(m.game), who: m.opponent?.handle || '' });
+        game: name(m.game), who: safeHandle(m.opponent?.handle || '') });
     }
     for (const g of liveGames) {
       if (g.status !== 'completed') continue;
@@ -314,13 +314,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       : waiting.length + ' games waiting on you';
     const note = waiting.length > 1
       ? 'Bored Together · take a turn when you have a minute.'
-      : unsent ? 'Play your first turn and it goes to ' + (first.opponent?.handle || 'them') + '.'
-        : 'with ' + (first.opponent?.handle || 'your opponent');
+      : unsent ? 'Play your first turn and it goes to ' + safeHandle(first.opponent?.handle || 'them') + '.'
+        : 'with ' + safeHandle(first.opponent?.handle || 'your opponent');
     const titleEl = $('#together-notice-title'), noteEl = $('#together-notice-note');
     if (titleEl.textContent !== title) titleEl.textContent = title;
     if (noteEl.textContent !== note) {
       noteEl.textContent = note;
-      addMedal(noteEl, waiting.length === 1 ? first.opponent?.handle : '');
+      addMedal(noteEl, waiting.length === 1 ? safeHandle(first.opponent?.handle || '') : '');
     }
     notice.hidden = false;
   }
@@ -604,12 +604,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         const picked = liveSelected.has(person.id);
         const row = node('label', undefined, 'bt-person');
         const who = node('div');
-        const whoName = node('strong', person.handle);
-        addMedal(whoName, person.handle);
+        const whoLabel = safeHandle(person.handle);
+        const whoName = node('strong', whoLabel);
+        addMedal(whoName, whoLabel);
         who.append(whoName, node('span', person.email || 'No email on this account', 'bt-caption'));
         const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = picked; checkbox.id = 'bt-live-pick-' + person.id;
         checkbox.disabled = !picked && liveSelected.size >= maxInvites;
-        checkbox.setAttribute('aria-label', 'Invite ' + person.handle);
+        checkbox.setAttribute('aria-label', 'Invite ' + whoLabel);
         checkbox.onchange = () => { if (checkbox.checked) liveSelected.add(person.id); else liveSelected.delete(person.id); render(); };
         row.append(who, checkbox); list.append(row);
       }
@@ -689,7 +690,8 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       for (const person of filtered) {
         const row = node('div', undefined, 'bt-person bt-picker-person');
         const who = node('div', undefined, 'bt-person-copy');
-        who.append(addMedal(node('strong', person.handle), person.handle));
+        const personLabel = safeHandle(person.handle);
+        who.append(addMedal(node('strong', personLabel), personLabel));
         if (members && person.email) who.append(node('span', person.email, 'bt-caption'));
         const actions = node('div', undefined, 'bt-person-actions');
         const key = person.id + ':' + selectedGame;
@@ -703,8 +705,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         else actions.append(button('Invite', async () => {
           const sent = await inviteRPC('send', { user_id: person.id, game: selectedGame });
           invited.set(key, true);
-          status.textContent = 'Invite sent to ' + sent.handle + '. It waits for them until they join.';
-          addMedal(status, sent.handle); render();
+          const sentLabel = safeHandle(sent.handle);
+          status.textContent = 'Invite sent to ' + sentLabel + '. It waits for them until they join.';
+          addMedal(status, sentLabel); render();
         }, true));
         row.append(who, actions); list.append(row);
       }
@@ -776,8 +779,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         done ? (m.winner === owner ? 'You won' : m.winner ? 'You lost' : 'Draw')
           : unsent ? 'Not sent' : turn ? 'Your turn' : 'Their turn',
         'bt-chip' + (turn ? ' bt-chip-turn' : '')));
-    const opponentLine = node('p', 'with ' + (m.opponent?.handle || 'Former member'), 'bt-opponent');
-    addMedal(opponentLine, m.opponent?.handle);
+    const opponentLabel = safeHandle(m.opponent?.handle || 'Former member');
+    const opponentLine = node('p', 'with ' + opponentLabel, 'bt-opponent');
+    addMedal(opponentLine, opponentLabel);
     copy.append(head, opponentLine);
     if (duel) copy.append(node('p', runLine(m, turn), 'bt-caption'));
     else if (unsent) copy.append(node('p', 'Unplayed games disappear after 7 days.', 'bt-caption'));
@@ -790,7 +794,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       // The result card may have been dismissed; the finished row keeps the replay.
       actions.append(button('Recap', () => void openRecap({ id: m.id,
         outcome: m.winner === owner ? 'won' : m.winner ? 'lost' : 'draw',
-        game: name(m.game), who: m.opponent?.handle || '' })));
+        game: name(m.game), who: safeHandle(m.opponent?.handle || '') })));
       actions.append(button('Rematch', async () => {
         // A rematch is played first too, so it usually opens straight away. If the
         // other player already started it, there is nothing to send.
@@ -809,11 +813,12 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     const state = lobby ? ({ invited: 'invited', joined: 'joined', ready: 'ready' }[s.state] || s.state)
       : s.controller === 'cpu' ? 'a CPU is playing' : s.online ? 'online' : 'away';
     const item = node('li', undefined, 'bt-live-seat' + (s.online ? ' bt-online' : ''));
-    const seatName = node('strong', (s.handle || 'Player') + (s.seat === g.me ? ' (you)' : ''));
-    addMedal(seatName, s.handle);
+    const seatLabel = safeHandle(s.handle || 'Player');
+    const seatName = node('strong', seatLabel + (s.seat === g.me ? ' (you)' : ''));
+    addMedal(seatName, seatLabel);
     item.append(node('span', s.online ? '\u25cf ' : '\u25cb ', 'bt-dot'),
       seatName, node('span', ' \u00b7 ' + state, 'bt-caption'));
-    item.setAttribute('aria-label', (s.handle || 'Player') + ', ' + state);
+    item.setAttribute('aria-label', seatLabel + ', ' + state);
     return item;
   }
   function liveRow(g, host) {
@@ -830,11 +835,13 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     for (const s of g.seats || []) if (s.state !== 'left') players.append(liveSeatLine(g, s));
     const host0 = (g.seats || []).find(s => s.user === g.host);
     const winnerSeat = done && g.winner != null ? (g.seats || []).find(s => s.seat === g.winner) : null;
-    const winner = done ? (g.winner == null ? 'Nobody won.' : (winnerSeat?.handle || 'A CPU') + ' won.') : '';
-    const note = node('p', lobby ? (invitedMe ? (host0?.handle || 'The host') + ' invited you. Join the lobby.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
+    const winnerLabel = winnerSeat?.handle ? safeHandle(winnerSeat.handle) : 'A CPU';
+    const winner = done ? (g.winner == null ? 'Nobody won.' : winnerLabel + ' won.') : '';
+    const hostLabel = host0?.handle ? safeHandle(host0.handle) : 'The host';
+    const note = node('p', lobby ? (invitedMe ? hostLabel + ' invited you. Join the lobby.' : g.host === owner ? 'Waiting for everyone to be ready.' : 'The host starts the game once everyone is ready.')
       : done ? winner : 'Round ' + (g.round || 1) + (mine?.controller === 'cpu' && g.game === 'ashcrown' ? ' \u00b7 a CPU is playing your civ until you rejoin' : ''), 'bt-caption');
-    if (lobby && invitedMe) addMedal(note, host0?.handle);
-    else if (done && winnerSeat?.handle) addMedal(note, winnerSeat.handle);
+    if (lobby && invitedMe) addMedal(note, hostLabel);
+    else if (done && winnerSeat?.handle) addMedal(note, winnerLabel);
     copy.append(head, players, note);
     const actions = node('div', undefined, 'bt-actions');
     const rejoin = !lobby && !done && (mine?.controller === 'cpu' || !mine?.online);
@@ -921,8 +928,9 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
       blocked.append(node('summary', 'Blocked players (' + data.blocks.length + ')'));
       for (const person of data.blocks) {
         const row = node('div', undefined, 'bt-person');
-        const blockedName = node('strong', person.handle);
-        addMedal(blockedName, person.handle);
+        const blockedLabel = safeHandle(person.handle);
+        const blockedName = node('strong', blockedLabel);
+        addMedal(blockedName, blockedLabel);
         row.append(blockedName, button('Unblock', async () => {
           await togetherRPC('unblock', { user_id: person.id });
           clearPicker();

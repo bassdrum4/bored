@@ -1,5 +1,5 @@
 import { WEEKS,weeklyDate,weeklyEvent,weeklyValue,weeklyFormat,better } from '../weekly.js';
-import { request,ANON_TOKEN,hasIdentity,getSession,freshSession,ensureProfile,getHandle } from './backend.js';
+import { request,ANON_TOKEN,hasIdentity,getSession,freshSession,ensureProfile,getHandle,safeHandle } from './backend.js';
 import { readStored,writeStored } from './store.js';
 import { addMedal } from './invites.js';
 const $=id=>document.getElementById(id);
@@ -29,12 +29,13 @@ export function createWeekly({previewFor,openGame}) {
   if(!rows.length){list.textContent='No scores yet. Be the first.';return;}
   for(const row of rows){
    const li=document.createElement('li'), name=document.createElement('span'), score=document.createElement('strong');
-   name.textContent=row.handle;name.dataset.boredHandle=row.handle;addMedal(name,row.handle);
+   const shown=safeHandle(row.handle);
+   name.textContent=shown;name.dataset.boredHandle=row.handle;addMedal(name,shown);
    score.textContent=weeklyFormat(w,Number(row.value));
    li.append(document.createTextNode('#'+row.rank+' '),name,score);list.append(li);
    if(row.rank<=3)li.dataset.podium=String(row.rank);
   }
-  if(w.end<=weeklyDate()&&rows.length){const champ=document.createElement('span');champ.textContent=' · Champion: '+rows[0].handle;addMedal(champ,rows[0].handle);$('weekly-count').append(champ);}
+  if(w.end<=weeklyDate()&&rows.length){const champ=document.createElement('span');const shown=safeHandle(rows[0].handle);champ.textContent=' · Champion: '+shown;addMedal(champ,shown);$('weekly-count').append(champ);}
  }
  async function load(w,force=false){
   const seq=++generation, token=getSession()?.access_token||ANON_TOKEN;
@@ -57,7 +58,7 @@ export function createWeekly({previewFor,openGame}) {
  let previousId='', previousChecked=0, previousBusy=false;
  function showWinner(previous,winner){
   const box=$('weekly-winner');if(!winner){box.hidden=true;return;}
-  const name=$('weekly-winner-name');name.textContent=winner.handle;name.dataset.boredHandle=winner.handle;addMedal(name,winner.handle);
+  const name=$('weekly-winner-name');const shown=safeHandle(winner.handle);name.textContent=shown;name.dataset.boredHandle=winner.handle;addMedal(name,shown);
   $('weekly-winner-score').textContent=weeklyFormat(previous,Number(winner.value));
   $('weekly-winner-event').textContent=previous.title;box.hidden=false;
  }

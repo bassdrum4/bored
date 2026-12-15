@@ -1,4 +1,4 @@
-import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_TOKEN } from './backend.js';
+import { backendReady, request, getHandle, hasIdentity, authErrorMessage, ANON_TOKEN, safeHandle } from './backend.js';
 import { LB_GAMES, TRACKBOUND_PACE_ID, accountStandings, rankPoints, bestValue, formatScore, compareTrackbound, formatBoardScore } from './scores.js';
 import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
@@ -80,15 +80,16 @@ function renderLeaderboard() {
   const handle = getHandle();
   const mineKey = handle && hasIdentity() ? handle.toLowerCase() : '';
   rows.slice(0, 10).forEach((row, index) => {
-    const name = String(row.handle || 'player');
-    const key = name.toLowerCase();
+    const rawName = String(row.handle || 'player');
+    const name = safeHandle(rawName);
+    const key = rawName.toLowerCase();
     const mine = Boolean(mineKey) && key === mineKey;
     const item = element('li', mine ? 'you' : '');
     const button = element('button', 'lb-row');
     button.type = 'button';
     const rank = element('span', 'lb-rank', String(index + 1).padStart(2, '0'));
     const label = element('span', 'lb-name', name + (mine ? ' (you)' : ''));
-    addMedal(label, name);
+    addMedal(label, rawName);
     label.prepend(avatar(key, name));
     const score = element('span', 'lb-score');
 
@@ -245,7 +246,7 @@ async function readWholeBoard() {
   const pageSize = 1000;
   for (let offset = 0; offset < 50000; offset += pageSize) {
     const query = new URLSearchParams({
-      select: 'game,handle,value',
+      select: 'game,handle,value,updated_at',
       order: 'game.asc,handle.asc',
       limit: String(pageSize),
       offset: String(offset)
@@ -262,7 +263,13 @@ async function readWholeBoard() {
 // The three best of every board, in one small read (public.leaderboard_top).
 // This is all a library card prints, so the hub never asks for the whole board.
 async function readTopBoards() {
-  const rows = await request('/rest/v1/leaderboard_top?select=game,handle,value', { token: ANON_TOKEN });
+  let rows;
+  try {
+    rows = await request('/rest/v1/leaderboard_top?select=game,handle,value,updated_at', { token: ANON_TOKEN });
+  } catch (error) {
+    // Older view deployments do not expose updated_at yet; the board still works.
+    rows = await request('/rest/v1/leaderboard_top?select=game,handle,value', { token: ANON_TOKEN });
+  }
   if (!Array.isArray(rows)) throw new Error('Invalid leaderboard response.');
   return rows;
 }

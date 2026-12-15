@@ -8653,7 +8653,7 @@ const Modes = {
   endRun() {
     if (!Game.running) return;
     Game.running = false;
-    const sc = Score.run;
+    const sc = Math.round(Score.run);
     if (sc > SAVE.best.park) SAVE.best.park = sc;
     Bus.emit('runEnd', { mode: 'park', score: sc });
     if (sc === 10000) { Eggs.unlock('ghost'); Eggs.ghostStart(); }
@@ -9380,7 +9380,7 @@ const UI = {
     this.prevScreen = () => this.modeSelect();
   },
   parkSelect() {
-    this.show(`<h2>Park</h2><p>Best run: ${SAVE.best.park.toLocaleString()}</p><button class="btn" data-go="parkRun">2:00 RUN</button><button class="btn alt" data-go="parkFree">FREE SKATE</button><button class="btn alt small" data-go="modes">Back</button>`, 'park');
+    this.show(`<h2>Park</h2><p>Best run: ${Math.max(0, Math.round(SAVE.best.park || 0)).toLocaleString()}</p><button class="btn" data-go="parkRun">2:00 RUN</button><button class="btn alt" data-go="parkFree">FREE SKATE</button><button class="btn alt small" data-go="modes">Back</button>`, 'park');
   },
   pause() {
     if (!Game.running) return;
@@ -9837,7 +9837,8 @@ function frame(now) {
 }
 let boredCompletedParkScore = 0;
 Bus.on('runEnd', e => { if (e.mode === 'park') boredCompletedParkScore = Math.max(0, Math.round(e.score)); });
-window.__boredSnapshot = () => ({ slug: 'skatepark3d', score: boredCompletedParkScore, finished: boredCompletedParkScore > 0,
+window.__boredSnapshot = () => ({ slug: 'skatepark3d', best: Math.max(0, Math.round(SAVE.best.park || 0)),
+  score: boredCompletedParkScore, finished: boredCompletedParkScore > 0,
   challenges: challengePoints(), goals: (SAVE.goalsDone || []).length, eggs: (SAVE.eggsFound || []).length,
   tricks: (SAVE.tricksLanded || []).length, trickPoints: trickPoints() });
 boot().then(() => { if (IS_DEBUG) toggleDebug(); }).catch(error => {

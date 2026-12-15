@@ -4,7 +4,7 @@ import { DEVELOPER_NOTES } from '../games/developer-notes.js';
 import { LB_GAMES, boardLeaders, boardTop, TRACKBOUND_PACE_ID, bestValue, formatScore, formatBoardScore } from './scores.js';
 import { readStored, writeStored } from './store.js';
 import { element } from './dom.js';
-import { backendReady, request, ANON_TOKEN, hasIdentity, getHandle } from './backend.js';
+import { backendReady, request, ANON_TOKEN, hasIdentity, getHandle, safeHandle } from './backend.js';
 import { createGameRatings } from './game-ratings.js';
 import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCacheDay, pinNewGames, nextLaunchExpiry, launchTime } from './popularity.js';
 
@@ -161,7 +161,7 @@ async function personalBoard(slug) {
     const rows = [];
     const game = slug === 'trackbound' ? 'in.(' + slug + ',' + TRACKBOUND_PACE_ID + ')' : 'eq.' + slug;
     for (let offset = 0; offset < 50000; offset += 1000) {
-      const params = new URLSearchParams({select:'game,handle,value', game, order:'game.asc,handle.asc', limit:'1000', offset:String(offset)});
+      const params = new URLSearchParams({select:'game,handle,value,updated_at', game, order:'game.asc,handle.asc', limit:'1000', offset:String(offset)});
       const page = await request('/rest/v1/leaderboard?' + params, {token: ANON_TOKEN});
       if (!Array.isArray(page)) throw new Error('Invalid board');
       rows.push(...page);
@@ -184,7 +184,8 @@ function cardBest(slug) {
   const { leader, top } = boardData(slug);
   const own = bestValue(spec);
   if (leader) {
-    const tied = leader.handles || [leader.handle];
+    const tiedRaw = leader.handles || [leader.handle];
+    const tied = tiedRaw.map(safeHandle);
     if (tied.length === 1) {
       line.textContent = 'Best ' + formatBoardScore(leader, spec) + ' · ' + tied[0];
       addMedal(line, tied[0]);
@@ -204,8 +205,9 @@ function cardBest(slug) {
   if (top.length) tip.append(element('span', 'card-best-tip-title', 'Top ' + top.length + ' · ' + spec.name));
   top.forEach((row, index) => {
     const item = element('span', 'card-best-tip-row');
-    const tipName = element('span', 'card-best-tip-name', row.handle);
-    addMedal(tipName, row.handle);
+    const shownName = safeHandle(row.handle);
+    const tipName = element('span', 'card-best-tip-name', shownName);
+    addMedal(tipName, shownName);
     item.append(element('span', 'card-best-tip-rank', String(index + 1)),
       tipName,
       element('span', 'card-best-tip-value', formatBoardScore(row, spec)));

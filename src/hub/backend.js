@@ -304,6 +304,34 @@ function nameParts(value) {
   }
 }
 
+// A small list of clearly offensive names and slurs for new names, and for
+// hiding old ones from public lists. Leetspeak, punctuation and censorship
+// stars are folded away before the check.
+const OFFENSIVE_WHOLE = new Set([
+  'fag', 'fags', 'spic', 'spics', 'kike', 'kikes', 'coon', 'coons', 'dick', 'dicks',
+  'cock', 'cocks', 'piss', 'pissed', 'rape', 'raped', 'rapes', 'rapist', 'rapists',
+  'pedo', 'pedos', 'pedophile', 'pedophiles', 'kkk', 'hitler', 'nazi', 'nazis',
+  'whore', 'whores', 'slut', 'sluts', 'cunt', 'cunts', 'bitch', 'bitches', 'bitchy',
+  'tranny', 'trannie', 'trannies', 'retard', 'retards', 'retarded', 'chink', 'chinks',
+  'wetback', 'wetbacks', 'beaner', 'beaners', 'towelhead', 'towelheads',
+  'raghead', 'ragheads', 'asshole', 'assholes', 'bastard', 'bastards', 'pussy', 'pussies',
+  'shit', 'shits', 'shitty', 'fuck', 'fucks', 'fucked', 'fucker', 'fuckers', 'fucking'
+]);
+const OFFENSIVE_STEM = /^(?:n[iy]*g{2,}(?:a+|as|az|er|ers)?|f+a+g{2,}o?t|b[i]+tch|wh[o]+re|sl[u]+t|c[u]+nt|f[u]+ck|sh[i]+t|a[s]+h[o]+le|p[u]+ssy|d[i]+ck|h[i]+tler|n[a]+z[i]+|r[e]+t[a]+rd|t+r+a+n+n)/;
+
+function compactName(value) {
+  const leet = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't' };
+  return String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[0-9@$!|+*]/g, char => leet[char] ?? '')
+    .replace(/[^a-z]/g, '');
+}
+
+function offensiveName(value) {
+  const joined = compactName(value);
+  if (!joined) return false;
+  return OFFENSIVE_WHOLE.has(joined.replace(/\d+$/, '')) || OFFENSIVE_STEM.test(joined);
+}
+
 // The same bounds the name picker shows before anything goes to the server:
 // 3–16 characters, no spaces, and only name characters.
 export function handleNameError(value) {
@@ -313,8 +341,17 @@ export function handleNameError(value) {
   if (length < 3) return 'Names need at least 3 characters.';
   if (length > 16) return 'Names can be 16 characters at most.';
   if (/\s/.test(name)) return "Names can't have spaces.";
+  if (offensiveName(name)) return 'Pick a name that is school appropriate.';
   if (!Array.from(name).every(char => NAME_CHAR.test(char))) return 'Names can only use letters, numbers, emoji, _ and -.';
   return '';
+}
+
+// A public-safe display name: old accounts with an offensive or held name show
+// a neutral placeholder in pickers and on leaderboards instead of the raw text.
+export function safeHandle(value) {
+  const name = String(value || '').trim();
+  if (!name || name === '{nul}' || offensiveName(name)) return 'Bored player';
+  return name;
 }
 
 // A name keeps its own script and emoji. Stripping to ASCII turned "✈" into

@@ -515,6 +515,22 @@ test('the name picker explains short, long and spaced names', () => {
   assert.equal(handleNameError('🙂🙂'), 'Names need at least 3 characters.');
 });
 
+test('the name picker rejects slurs, leetspeak and censored spellings, and old ones display safely', () => {
+  const { handleNameError, safeHandle } = moduleUnderTest('src/hub/backend.js',
+    ['handleNameError', 'safeHandle'], {
+      readStored: () => null, writeStored: () => true, removeStored: () => {}
+    });
+  for (const bad of ['n*gga', 'N1gga', 'n!gger', 'faggot', 'F4ggot', 'r3tard', 'b1tch', 'Hitler', 'wh0re', 'tranny', 'kkk'])
+    assert.notEqual(handleNameError(bad), '', 'rejects ' + bad);
+  for (const fine of ['abc', 'BoredPlayer', 'Classic', 'Nigeria', 'Spice', 'assassin', 'Scunthorpe'])
+    assert.equal(handleNameError(fine), '', 'keeps ' + fine);
+  assert.equal(safeHandle('n*gga'), 'Bored player');
+  assert.equal(safeHandle('n1gger'), 'Bored player');
+  assert.equal(safeHandle('{nul}'), 'Bored player');
+  assert.equal(safeHandle(''), 'Bored player');
+  assert.equal(safeHandle('Ada'), 'Ada');
+});
+
 test('a short ASCII signup name still gets a profile with a valid handle', async () => {
   const storage = new MemoryStorage();
   storage.setItem('bored.session', JSON.stringify({
