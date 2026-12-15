@@ -122,15 +122,15 @@ test('before the works migration: the old shelf is read, writes wait, and it say
   } finally { console.log = log; }
 });
 
-test('work details are cleaned: unknown ratings, warnings and duplicate tags never reach the server', async () => {
+test('work details are cleaned: unknown ratings, content notes and duplicate tags never reach the server', async () => {
   const w = await world();
-  await w.ask('workSave', { title: '  My   Work ', rating: 'Spicy', warnings: ['Major Character Death', 'Made Up'], categories: ['F/F', 'Q'],
+  await w.ask('workSave', { title: '  My   Work ', rating: 'Mature', warnings: ['Character death', 'Rape/Non-Con'], categories: ['M/M', 'Romance'],
     tags: { fandom: ['Original Work', 'original work'], freeform: [' Slow  Burn '] }, expected: '0' });
   const p = w.calls[0].body.p;
   assert.equal(p.title, 'My Work');
-  assert.equal(p.rating, 'Not Rated');
-  assert.deepEqual(p.warnings, ['Major Character Death']);
-  assert.deepEqual(p.categories, ['F/F']);
+  assert.equal(p.rating, 'General');
+  assert.deepEqual(p.warnings, ['Character death']);
+  assert.deepEqual(p.categories, ['Romance']);
   assert.deepEqual(p.tags.fandom, ['Original Work']);
   assert.deepEqual(p.tags.freeform, ['Slow Burn']);
   assert.equal(p.expected, 1);

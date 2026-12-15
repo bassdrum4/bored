@@ -62,6 +62,7 @@ test('old stories, parts and notes come through as works, chapters and comments'
   await rpc(db, 'service', 'public.story_shelf_note_store($1, $2, $3)', [story, B, 'Loved it']);
 
   await db.exec(migration('20261215002000_story_shelf_works.sql'));
+  await db.exec(migration('20261215030000_story_shelf_school.sql'));
 
   const shelf = await rpc(db, null, "public.story_shelf_works('{}'::jsonb)");
   assert.equal(shelf.total, 1);
@@ -92,9 +93,10 @@ test('old stories, parts and notes come through as works, chapters and comments'
 test('a 300,000-word paste is one chapter, stitched back exactly, and drafts stay private', async () => {
   const db = await database();
   await db.exec(migration('20261215002000_story_shelf_works.sql'));
+  await db.exec(migration('20261215030000_story_shelf_school.sql'));
   const save = (user, p) => rpc(db, user, 'public.story_shelf_work_save($1::jsonb)', [JSON.stringify(p)]);
-  const { id: work } = await save(A, { title: 'The Long One', rating: 'Teen And Up Audiences',
-    warnings: ['No Archive Warnings Apply'], categories: ['Gen'], tags: { fandom: ['Original Work'], freeform: ['Slow Burn'] } });
+  const { id: work } = await save(A, { title: 'The Long One', rating: 'Teen',
+    warnings: ['Sad themes'], categories: ['Gen'], tags: { fandom: ['Original Work'], freeform: ['Slow Burn'] } });
 
   const text = words(300000) + ' 🙂 the end';
   assert.ok(text.length > 1_500_000, 'a book-sized paste');
@@ -147,15 +149,16 @@ test('a 300,000-word paste is one chapter, stitched back exactly, and drafts sta
 test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order', async () => {
   const db = await database();
   await db.exec(migration('20261215002000_story_shelf_works.sql'));
+  await db.exec(migration('20261215030000_story_shelf_school.sql'));
   const save = (user, p) => rpc(db, user, 'public.story_shelf_work_save($1::jsonb)', [JSON.stringify(p)]);
   const chapter = (user, p) => rpc(db, user, 'public.story_shelf_chapter_save($1::jsonb)', [JSON.stringify(p)]);
   const list = (user, p) => rpc(db, user, 'public.story_shelf_works($1::jsonb)', [JSON.stringify(p)]);
 
-  const one = (await save(A, { title: 'Harbour Lights', rating: 'General Audiences', categories: ['F/F'], complete: true,
+  const one = (await save(A, { title: 'Harbour Lights', rating: 'General', categories: ['Romance'], complete: true,
     tags: { fandom: ['Original Work'], relationship: ['Mara/Ines'], freeform: ['Fluff', 'Found  Family'] } })).id;
   await chapter(A, { work: one, title: 'One', body: words(1200) });
   await rpc(db, A, 'public.story_shelf_work_post($1)', [one]);
-  const two = (await save(B, { title: 'Dust Roads', rating: 'Mature', categories: ['Gen'], warnings: ['Major Character Death'],
+  const two = (await save(B, { title: 'Dust Roads', rating: 'Teen', categories: ['Gen'], warnings: ['Character death'],
     language: 'Español', tags: { fandom: ['original work'], freeform: ['angst', 'found family'] }, publish: false })).id;
   await chapter(B, { work: two, title: 'Uno', body: words(300) });
   await rpc(db, B, 'public.story_shelf_work_post($1)', [two]);
@@ -176,9 +179,14 @@ test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order',
   assert.deepEqual(titles(await list(null, { include: [fandom.id] })).sort(), ['Dust Roads', 'Harbour Lights']);
   assert.deepEqual(titles(await list(null, { include: [fandom.id, fluff.id] })), ['Harbour Lights']);
   assert.deepEqual(titles(await list(null, { exclude: [angst.id] })), ['Harbour Lights']);
-  assert.deepEqual(titles(await list(null, { ratings: ['Mature', 'Explicit'] })), ['Dust Roads']);
-  assert.deepEqual(titles(await list(null, { warnings: ['Major Character Death'] })), ['Dust Roads']);
-  assert.deepEqual(titles(await list(null, { categories: ['F/F'] })), ['Harbour Lights']);
+  assert.deepEqual(titles(await list(null, { ratings: ['Teen'] })), ['Dust Roads']);
+  assert.deepEqual(titles(await list(null, { warnings: ['Character death'] })), ['Dust Roads']);
+  assert.deepEqual(titles(await list(null, { warnings_not: ['Character death'] })), ['Harbour Lights']);
+  assert.deepEqual(titles(await list(null, { categories: ['Romance'] })), ['Harbour Lights']);
+  // Only General and Teen exist, and only the light content notes.
+  await assert.rejects(save(A, { title: 'Too Much', rating: 'Mature' }), /rating/);
+  await assert.rejects(save(A, { title: 'Too Much', warnings: ['Underage'] }), /warnings/);
+  await assert.rejects(save(A, { title: 'Too Much', categories: ['M/M'] }), /categories/);
   assert.deepEqual(titles(await list(null, { complete: true })), ['Harbour Lights']);
   assert.deepEqual(titles(await list(null, { language: 'español' })), ['Dust Roads']);
   assert.deepEqual(titles(await list(null, { words_min: 1000 })), ['Harbour Lights']);
@@ -249,4 +257,22 @@ test('tags, filters, sorts, kudos, bookmarks, hits, comments and chapter order',
   await rpc(db, B, 'public.story_shelf_work_delete($1)', [two]);
   assert.equal((await rpc(db, null, "public.story_shelf_tags('fandom', 'orig')"))[0].uses, 1);
   await assert.rejects(rpc(db, B, 'public.story_shelf_work_delete($1)', [one]), /not yours/);
+});
+
+test('the school migration maps old ratings, warnings and categories, and hides Mature or Explicit works', async () => {
+  const db = await database();
+  await db.exec(migration('20261215002000_story_shelf_works.sql'));
+  const add = (title, rating, warnings, categories) => db.query(
+    `insert into public.story_shelf_stories(author, title, rating, warnings, categories, published)
+     values ($1, $2, $3, $4, $5, true)`, [A, title, rating, warnings, categories]);
+  await add('Teen One', 'Teen And Up Audiences', ['Major Character Death', 'No Archive Warnings Apply'], ['F/F']);
+  await add('Mature One', 'Mature', ['Graphic Depictions Of Violence'], ['Gen', 'M/M']);
+  await add('Plain One', 'Not Rated', ['Creator Chose Not To Use Archive Warnings'], ['Other']);
+  await db.exec(migration('20261215030000_story_shelf_school.sql'));
+  const rows = (await db.query('select title, rating, warnings, categories, published from public.story_shelf_stories order by title')).rows;
+  assert.deepEqual(rows.map(r => [r.title, r.rating, r.warnings, r.categories.sort(), r.published]), [
+    ['Mature One', 'General', ['Mild violence'], ['Gen', 'Romance'], false],
+    ['Plain One', 'General', [], ['Other'], true],
+    ['Teen One', 'Teen', ['Character death'], ['Romance'], true]
+  ]);
 });
