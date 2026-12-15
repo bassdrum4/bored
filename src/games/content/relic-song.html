@@ -1360,6 +1360,9 @@ const ALOLA_MOTIF = { lead: "f5 - d5 - bb4 - d5 - | eb5 - g5 - f5 - - - | d5 - f
 // Galar's: the crowd in Wyndon chants it. Alola's ends on F; this opens a fifth lower again, in Eb, and ends on the
 // dominant, to hand on.
 const GALAR_MOTIF = { lead: "bb4 - eb5 - g5 - bb5 - | ab5 - f5 - d5 - - - | c5 - eb5 - ab5 - g5 - | f5 - d5 - - - . .", chords: "Eb Bb Ab Bb", key: "Eb" };
+// Paldea's, the last: it starts in Ab, a fifth under Galar's, and turns through C to B, the dominant of Kanto's
+// E minor, so the finale comes home after the ninth verse.
+const PALDEA_MOTIF = { lead: "c5 - eb5 - ab5 - c6 - | bb5 - g5 - eb5 - - - | c5 - e5 - g5 - e5 - | d#5 - f#5 - b5 - . .", chords: "Ab Eb C B", key: "Ab" };
 // A region: its gyms (indexes into GYMS), its verse, its champion's name, and the region whose champion
 // opens it (after). Meloetta's lines: intro is the first gym's hello; champLine once the four badges are in,
 // done once the champion hands the verse back. Kanto's are written into drawMap(), from before regions.
@@ -1385,7 +1388,10 @@ const REGIONS = [
     done: "Seven verses back, two to go. I can hear the end of it now. I'm a little scared to, and a lot excited." },
   { id: "galar", name: "Galar", gyms: [29, 30, 31, 32], verse: GALAR_MOTIF, champ: "Leon", after: "alola",
     champLine: "All four bars of Galar's verse! Leon is waiting in Wyndon Stadium. The whole crowd has been chanting it, and they don't even know what it is.",
-    done: "Eight verses back, one to go. One! I can almost sing the whole thing. Almost." }
+    done: "Eight verses back, one to go. One! I can almost sing the whole thing. Almost." },
+  { id: "paldea", name: "Paldea", gyms: [33, 34, 35, 36], verse: PALDEA_MOTIF, champ: "Geeta", after: "galar",
+    champLine: "All four bars of Paldea's verse, the very last one! Geeta is waiting at the Pokémon League. After her, there's nothing left to find.",
+    done: "Nine verses back. That's all of them. The whole Relic Song. Come on. I want to sing it with you." }
 ];
 // Kanto's songs were written before regions: a gym song or the finale is Kanto's.
 // The final (the whole Relic Song) waits for all nine regions and every champion.
@@ -1652,8 +1658,8 @@ const SONGS = [
     ps: "Meloetta: That's one verse back. Eight more out there." },
 
   // ── The finale: Meloetta ──
-  // For now the ending, until all nine regions are in: built on Kanto's verse (the hook), with room
-  // for the other eight at the break (finalVerses()).
+  // The ending: built on Kanto's verse (the hook); the other eight come in at the break (finalVerses()),
+  // and it opens once all nine regions' champions are beaten.
   { id: "relic-song", region: "kanto", key: "Em", band: true, gym: 4, boss: true, final: true, title: "Relic Song", bpm: 130, bar: 4, style: "relic",
     roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, at: { chord: 2, step: 0.075 } }, drums: { k: [0, 3, 4], s: [2, 6], h: "all", t: [7] }, arp: "arp", arpRun: "up8", bassRun: "octaves",
     parts: { I: { lead: "e5 - - - b4 - - - | e5 - g5 - b5 - . .", chords: "Em B" },
@@ -3134,7 +3140,189 @@ const SONGS = [
              O: { lead: "f5 - d5 - bb4 - d5 - | eb5 - - - - - . .", chords: "Bb Eb" } },
     form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
     before: "A song older than Galar, and you've brought it to my stadium? Then let's have a champion time!", after: "That was a champion time. The best I've had. The verse is yours, and so's the crowd.",
-    ps: "Meloetta: Eight verses back. One more out there." }
+    ps: "Meloetta: Eight verses back. One more out there." },
+  // ── Paldea ── Gyms 33-36, then Champion Geeta. Paldea's is the last verse: it starts in Ab and turns, through C,
+  // to B, the dominant of Kanto's E minor, so the finale comes home after it.
+  // ── Brassius, Artazon Gym (Grass) ── An artist who treats every battle as a sculpture: slow, careful songs.
+  { id: "artazon-garden", region: "paldea", key: "G", band: true, gym: 33, title: "Artazon Garden", bpm: 96, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [6], h: [2, 6] },
+    parts: { I: { lead: "g4 - - - d5 - - - | b4 - a4 - g4 - . .", chords: "G D" },
+             H: { lead: "d5 - b4 - g4 - b4 - | c5 - a4 - e4 - - - | g4 - b4 - d5 - c5 - | a4 - - - f#4 - - -", chords: "G Am G D" },
+             A: { lead: "b4 - c5 - d5 - b4 - | c5 - d5 - e5 - c5 - | b4 - a4 - g4 - a4 - | g4 - - - - - . .", chords: "G C G D", hint: "bass" },
+             B: { lead: "e4 - g4 - b4 - . . | c5 - e5 - g5 - . . | a4 - c5 - e5 - . . | d5 - f#5 - a5 - . .",
+                  answer: ". . . . . . d5 c5 | . . . . . . f#5 e5 | . . . . . . d5 c5 | . . . . . . g5 f#5", chords: "Em C Am D" },
+             O: { lead: "a4 - f#4 - d4 - f#4 - | g4 - - - - - . .", chords: "D G" } },
+    form: "I H A H B H A H B H O" },
+  { id: "the-sculptor", region: "paldea", key: "Bbm", band: true, gym: 33, title: "The Sculptor", bpm: 100, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [6], h: [2, 6] },
+    parts: { I: { lead: "bb4 - db5 - f5 - db5 - | c5 - a4 - f4 - . .", chords: "Bbm F" },
+             H: { lead: "f5 - db5 - bb4 - db5 - | eb5 - c5 - ab4 - - - | gb4 - bb4 - db5 - c5 - | a4 - - - f4 - - -", chords: "Bbm Ab Gb F" },
+             A: { lead: "db5 - - - eb5 - f5 - | eb5 - - - db5 - c5 - | db5 - - - c5 - bb4 - | a4 - - - - - . .", chords: "Bbm Ab Gb F", hint: "arp" },
+             B: { lead: "gb4 - bb4 - db5 - . . | ab4 - c5 - eb5 - . . | bb4 - db5 - f5 - . . | a4 - c5 - f5 - . .",
+                  answer: ". . . . . . eb5 db5 | . . . . . . f5 eb5 | . . . . . . gb5 f5 | . . . . . . eb5 c5", chords: "Gb Ab Bbm F" },
+             O: { lead: "c5 - a4 - f4 - a4 - | bb4 - - - - - . .", chords: "F Bbm" } },
+    form: "I H A H B H A H B H O" },
+  // Arboliva: an olive tree. The line grows taller (wider) branch by branch and sways like a tree in the wind; on IN
+  // a branch (a second line) grows off it, and the olives drop from both sides.
+  { id: "arboliva-grove", region: "paldea", key: "Em", band: true, gym: 33, boss: true, title: "Arboliva Grove", bpm: 102, bar: 4, style: "Grass",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "e5 - g5 - b5 - g5 - | f#5 - d#5 - b4 - . .", chords: "Em B" },
+             H: { lead: "b4 - e5 - g5 - f#5 - | e5 - c5 - a4 - - - | b4 - d5 - g5 - f#5 - | d#5 - - - b4 - - -", chords: "Em Am G B" },
+             A: { lead: "g5 - - - f#5 - e5 - | f#5 - - - e5 - d5 - | e5 - - - d5 - c5 - | b4 - - - - - . .", chords: "Em D C B", hint: "arp", arpRun: "up8" },
+             B: { lead: "c5 - e5 - g5 - . . | d5 - f#5 - a5 - . . | e5 - g5 - b5 - . . | d#5 - f#5 - b5 - . .",
+                  answer: ". . . . . . b5 a5 | . . . . . . c6 b5 | . . . . . . a5 g5 | . . . . . . a5 g5", chords: "C D Em B" },
+             C: { lead: "e6 - d6 - c6 - b5 - | d6 - c6 - b5 - a5 - | c6 - b5 - a5 - g5 - | f#5 - - - d#5 - - -", chords: "C G Am B", arpRun: "up8" },
+             O: { lead: "f#5 - d#5 - b4 - d#5 - | e5 - - - - - . .", chords: "B Em" } },
+    form: "I H A H B H A relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.5 },
+           { at: 8, len: 4, kind: "width", w: 0.65 }, { at: 20, len: 4, kind: "width", w: 0.8 }, { at: 32, len: 4, kind: "width", w: 0.95 },
+           ...every(4, 96, 8, (b, i) => ({ at: b, len: 8, kind: "fly", rot: i % 2 ? 4 : -4 })),
+           { at: 32, len: 64, kind: "sides", diffs: ["in", "at"] },
+           { at: 52, kind: "snap", x: 640, y: 320, rot: 0, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "width", w: 0.45, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "speed", to: 0.7, line: 1, diffs: ["in", "at"] },
+           { at: 52, len: 1, kind: "fade", to: 1, line: 1, diffs: ["in", "at"] }, { at: 56, len: 24, kind: "notes", lines: [0, 1], diffs: ["in", "at"] }, { at: 82, len: 2, kind: "fade", to: 0, line: 1, diffs: ["in", "at"] }] },
+
+  // ── Iono, Levincia Gym (Electric) ── A streamer: her gym is a live show, her songs are loud and fast and full of hype.
+  { id: "levincia-stream", region: "paldea", key: "E", band: true, gym: 34, title: "Levincia Stream", bpm: 156, bar: 4, style: "Electric",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "e5 - - - b4 - - - | g#4 - b4 - e5 - . .", chords: "E B" },
+             H: { lead: "b4 - e5 - g#5 - f#5 - | e5 - c#5 - a4 - - - | b4 - d#5 - f#5 - e5 - | d#5 - - - b4 - - -", chords: "E A B B" },
+             A: { lead: "g#4 - a4 - b4 - g#4 - | a4 - b4 - c#5 - a4 - | b4 - c#5 - d#5 - b4 - | e5 - - - - - . .", chords: "E A B E", hint: "arp" },
+             B: { lead: "c#5 - e5 - g#5 - . . | a4 - c#5 - e5 - . . | b4 - d#5 - f#5 - . . | g#4 - b4 - e5 - . .",
+                  answer: ". . . . . . f#5 e5 | . . . . . . d#5 c#5 | . . . . . . e5 d#5 | . . . . . . c#5 b4", chords: "C#m A B E" },
+             O: { lead: "f#4 - d#4 - b4 - d#5 - | e5 - - - - - . .", chords: "B E" } },
+    form: "I H A H B H A H B H A B H O" },
+  { id: "smash-that-like", region: "paldea", key: "C#m", band: true, gym: 34, title: "Smash That Like", bpm: 162, bar: 4, style: "Electric",
+    tune: { ez: { step: 0.25 } }, drums: { k: [0], h: "16" },
+    parts: { I: { lead: "c#5 - e5 - g#5 - e5 - | d#5 - b#4 - g#4 - . .", chords: "C#m G#" },
+             H: { lead: "g#4 - c#5 - e5 - d#5 - | c#5 - a4 - f#4 - - - | g#4 - b4 - e5 - d#5 - | b#4 - - - g#4 - - -", chords: "C#m F#m E G#" },
+             A: { lead: "e5 - - - d#5 - c#5 - | d#5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | g#4 - - - - - . .", chords: "C#m B A G#", hint: "bass" },
+             B: { lead: "a4 - c#5 - e5 - . . | f#4 - a4 - c#5 - . . | g#4 - b#4 - d#5 - . . | e4 - g#4 - c#5 - . .",
+                  answer: ". . . . . . d#5 c#5 | . . . . . . b4 a4 | . . . . . . c#5 b#4 | . . . . . . a4 g#4", chords: "A F#m G# C#m" },
+             O: { lead: "d#5 - b#4 - g#4 - b#4 - | c#5 - - - - - . .", chords: "G# C#m" } },
+    form: "I H A H B H A H B H A B H O" },
+  // Bellibolt: a bouncy, electric frog. The line hops: up on the offbeat, down on the beat, and every two bars it
+  // sparks (a flash and a short snap sideways); on IN it hops every beat and sparks every bar, notes from the sides.
+  { id: "bellibolt-hop", region: "paldea", key: "Bbm", band: true, gym: 34, boss: true, title: "Bellibolt Hop", bpm: 168, bar: 4, style: "Electric",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0], s: [4], h: "16" }, arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "bb4 - db5 - f5 - db5 - | c5 - a4 - c5 - . .", chords: "Bbm F" },
+             H: { lead: "f5 - bb5 - db6 - c6 - | bb5 - gb5 - eb5 - - - | f5 - ab5 - db6 - c6 - | a5 - - - f5 - - -", chords: "Bbm Ebm Db F" },
+             A: { lead: "db5 - - - eb5 - f5 - | gb5 - - - f5 - eb5 - | f5 - - - eb5 - db5 - | c5 - - - - - . .", chords: "Bbm Gb Db F", hint: "arp" },
+             B: { lead: "gb5 - bb5 - db6 - . . | ab5 - c6 - eb6 - . . | f5 - bb5 - db6 - . . | f5 - a5 - c6 - . .",
+                  answer: ". . . . . . c6 bb5 | . . . . . . db6 c6 | . . . . . . c6 bb5 | . . . . . . bb5 a5", chords: "Gb Ab Bbm F" },
+             C: { lead: "bb5 - ab5 - gb5 - f5 - | ab5 - gb5 - f5 - eb5 - | gb5 - f5 - eb5 - db5 - | c5 - - - a4 - - -", chords: "Gb Db Ebm F", arpRun: "up8" },
+             O: { lead: "c5 - a4 - f5 - a5 - | bb5 - - - - - . .", chords: "F Bbm" } },
+    form: "I H A H B H A H relic C H B H A H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 132, 2, b => [{ at: b + 1, len: 0.2, kind: "snap", dy: -18 }, { at: b + 1.5, len: 0.5, kind: "fly", dy: 18 }]),
+           ...every(4, 132, 8, (b, i) => [{ at: b + 4, kind: "flash" }, { at: b + 4, len: 0.16, kind: "snap", dx: i % 2 ? -24 : 24 }]),
+           { at: 40, len: 92, kind: "sides", diffs: ["in", "at"] },
+           ...every(40, 132, 8, (b, i) => [{ at: b, kind: "flash", diffs: ["in", "at"] }, { at: b, len: 0.16, kind: "snap", dx: i % 2 ? 20 : -20, diffs: ["in", "at"] }])] },
+
+  // ── Larry, Medali Gym (Normal) ── A tired salaryman who'd rather be eating: plain, steady, a little weary songs.
+  { id: "medali-treasure-eatery", region: "paldea", key: "Bm", band: true, gym: 35, title: "Treasure Eatery", bpm: 116, bar: 4, style: "Normal",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "b4 - - - f#5 - - - | d5 - c#5 - b4 - . .", chords: "Bm F#" },
+             H: { lead: "f#5 - d5 - b4 - d5 - | e5 - c#5 - a4 - - - | g4 - b4 - d5 - c#5 - | a#4 - - - f#4 - - -", chords: "Bm A G F#" },
+             A: { lead: "d5 - - - e5 - f#5 - | e5 - - - d5 - c#5 - | d5 - - - c#5 - b4 - | a#4 - - - - - . .", chords: "Bm A G F#", hint: "bass" },
+             B: { lead: "g4 - b4 - d5 - . . | a4 - c#5 - e5 - . . | b4 - d5 - f#5 - . . | a#4 - c#5 - f#5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . g5 f#5 | . . . . . . e5 c#5", chords: "G A Bm F#" },
+             O: { lead: "c#5 - a#4 - f#4 - a#4 - | b4 - - - - - . .", chords: "F# Bm" } },
+    form: "I H A H B H A H B H O" },
+  { id: "overtime", region: "paldea", key: "D", band: true, gym: 35, title: "Overtime", bpm: 122, bar: 4, style: "Normal",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [2, 6], h: [2, 6] },
+    parts: { I: { lead: "d5 - f#5 - a5 - f#5 - | e5 - c#5 - a4 - . .", chords: "D A" },
+             H: { lead: "a4 - d5 - f#5 - e5 - | d5 - b4 - g4 - - - | a4 - c#5 - e5 - d5 - | c#5 - - - a4 - - -", chords: "D G A A" },
+             A: { lead: "f#4 - g4 - a4 - f#4 - | g4 - a4 - b4 - g4 - | a4 - b4 - c#5 - a4 - | d5 - - - - - . .", chords: "D G A D", hint: "arp" },
+             B: { lead: "b4 - d5 - f#5 - . . | g4 - b4 - d5 - . . | a4 - c#5 - e5 - . . | f#4 - a4 - d5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . c#5 b4 | . . . . . . d5 c#5 | . . . . . . b4 a4", chords: "Bm G A D" },
+             O: { lead: "e5 - c#5 - a4 - c#5 - | d5 - - - - - . .", chords: "A D" } },
+    form: "I H A H B H A H B H O" },
+  // Dudunsparce: a very long snake. The line is long and low and crawls: it slides slowly side to side and coils
+  // (a slow turn and back) every four bars; on IN it gets a third segment (it's the three-segment form), a second line
+  // trailing behind.
+  { id: "dudunsparce-coil", region: "paldea", key: "Fm", band: true, gym: 35, boss: true, title: "Dudunsparce Coil", bpm: 126, bar: 4, style: "Normal",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [2, 6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f4 - ab4 - c5 - ab4 - | g4 - e4 - g4 - . .", chords: "Fm C" },
+             H: { lead: "c5 - f5 - ab5 - g5 - | f5 - db5 - bb4 - - - | c5 - eb5 - ab5 - g5 - | e5 - - - c5 - - -", chords: "Fm Bbm Ab C" },
+             A: { lead: "ab4 - - - bb4 - c5 - | db5 - - - c5 - bb4 - | c5 - - - bb4 - ab4 - | g4 - - - - - . .", chords: "Fm Db Fm C", hint: "arp", arpRun: "up8" },
+             B: { lead: "db5 - f5 - ab5 - . . | eb5 - g5 - bb5 - . . | c5 - f5 - ab5 - . . | c5 - e5 - g5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . ab5 g5 | . . . . . . g5 f5 | . . . . . . f5 e5", chords: "Db Eb Fm C" },
+             C: { lead: "f5 - eb5 - db5 - c5 - | eb5 - db5 - c5 - bb4 - | db5 - c5 - bb4 - ab4 - | g4 - - - e4 - - -", chords: "Db Ab Bbm C", arpRun: "up8" },
+             O: { lead: "g4 - e4 - c5 - e5 - | f5 - - - - - . .", chords: "C Fm" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 580, rot: 0 }, { at: 0, len: 2, kind: "width", w: 1 },
+           ...every(4, 100, 8, (b, i) => ({ at: b, len: 8, kind: "fly", x: i % 2 ? 600 : 680 })),
+           ...every(4, 100, 16, b => [{ at: b + 12, len: 2, kind: "fly", rot: 30 }, { at: b + 14, len: 2, kind: "fly", rot: 0 }]),
+           { at: 52, kind: "snap", x: 640, y: 380, rot: 0, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "width", w: 0.6, line: 1, diffs: ["in", "at"] }, { at: 52, kind: "speed", to: 0.7, line: 1, diffs: ["in", "at"] },
+           { at: 52, len: 1, kind: "fade", to: 1, line: 1, diffs: ["in", "at"] }, { at: 56, len: 28, kind: "notes", lines: [0, 1], diffs: ["in", "at"] }, { at: 86, len: 2, kind: "fade", to: 0, line: 1, diffs: ["in", "at"] }] },
+
+  // ── Tulip, Alfornada Gym (Psychic) ── A makeup artist: her songs are pretty, precise, a little unsettling.
+  { id: "alfornada-mirror", region: "paldea", key: "A", band: true, gym: 36, title: "Alfornada Mirror", bpm: 104, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [6], h: [2, 6] },
+    parts: { I: { lead: "a4 - c#5 - e5 - c#5 - | b4 - g#4 - e4 - . .", chords: "A E" },
+             H: { lead: "e5 - c#5 - a4 - c#5 - | d5 - b4 - f#4 - - - | a4 - c#5 - e5 - d5 - | b4 - - - g#4 - - -", chords: "A Bm A E" },
+             A: { lead: "c#5 - d5 - e5 - c#5 - | f#5 - e5 - d5 - f#5 - | e5 - d5 - c#5 - b4 - | a4 - - - - - . .", chords: "A D A E", hint: "arp" },
+             B: { lead: "f#4 - a4 - c#5 - . . | d5 - f#5 - a5 - . . | e5 - g#5 - b5 - . . | c#5 - e5 - a5 - . .",
+                  answer: ". . . . . . e5 d5 | . . . . . . e5 d5 | . . . . . . f#5 e5 | . . . . . . e5 c#5", chords: "F#m D E A" },
+             O: { lead: "b4 - g#4 - e4 - g#4 - | a4 - - - - - . .", chords: "E A" } },
+    form: "I H A H B H A H B H O" },
+  { id: "the-makeover", region: "paldea", key: "Cm", band: true, gym: 36, title: "The Makeover", bpm: 110, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 4], s: [6], h: [2, 6] },
+    parts: { I: { lead: "c5 - - - g5 - - - | eb5 - d5 - c5 - . .", chords: "Cm G" },
+             H: { lead: "g5 - eb5 - c5 - eb5 - | f5 - d5 - bb4 - - - | ab4 - c5 - f5 - eb5 - | d5 - - - b4 - - -", chords: "Cm Bb Fm G" },
+             A: { lead: "eb5 - - - d5 - c5 - | d5 - - - c5 - bb4 - | c5 - - - bb4 - ab4 - | g4 - - - - - . .", chords: "Cm Bb Ab G", hint: "bass" },
+             B: { lead: "ab4 - c5 - eb5 - . . | bb4 - d5 - f5 - . . | c5 - eb5 - g5 - . . | b4 - d5 - g5 - . .",
+                  answer: ". . . . . . g5 f5 | . . . . . . ab5 g5 | . . . . . . bb5 ab5 | . . . . . . f5 eb5", chords: "Ab Bb Cm G" },
+             O: { lead: "d5 - b4 - g4 - b4 - | c5 - - - - - . .", chords: "G Cm" } },
+    form: "I H A H B H A H B H O" },
+  // Espathra: a staring ostrich with Lumina Crash. The line stares (it stops dead and the notes crawl in), then
+  // dashes (snaps across) with a flash; on IN a mirrored line hangs upside down above it and the notes take turns.
+  { id: "espathra-lumina", region: "paldea", key: "F#m", band: true, gym: 36, boss: true, title: "Espathra Lumina Crash", bpm: 114, bar: 4, style: "Psychic",
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 } }, drums: { k: [0, 3, 4], s: [6], h: [2, 6] }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    parts: { I: { lead: "f#4 - a4 - c#5 - a4 - | g#4 - e#4 - g#4 - . .", chords: "F#m C#" },
+             H: { lead: "c#5 - f#5 - a5 - g#5 - | f#5 - d5 - b4 - - - | c#5 - e5 - a5 - g#5 - | e#5 - - - c#5 - - -", chords: "F#m D A C#" },
+             A: { lead: "a4 - - - b4 - c#5 - | d5 - - - c#5 - b4 - | c#5 - - - b4 - a4 - | g#4 - - - - - . .", chords: "F#m Bm F#m C#", hint: "arp", arpRun: "up8" },
+             B: { lead: "a4 - c#5 - f#5 - . . | g#4 - b4 - e5 - . . | f#4 - a4 - d5 - . . | e#4 - g#4 - c#5 - . .",
+                  answer: ". . . . . . a5 g#5 | . . . . . . g#5 f#5 | . . . . . . f#5 e5 | . . . . . . e5 f#5", chords: "F#m E D C#" },
+             C: { lead: "f#5 - g#5 - a5 - f#5 - | e5 - f#5 - g#5 - e5 - | d5 - e5 - f#5 - d5 - | e#5 - - - c#5 - - -", chords: "F#m E D C#", arpRun: "up8" },
+             O: { lead: "g#4 - e#4 - c#5 - e#5 - | f#5 - - - - - . .", chords: "C# F#m" } },
+    form: "I H A H B H A H relic C H B H O",
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.8 },
+           ...every(4, 100, 16, (b, i) => [{ at: b + 8, kind: "speed", to: 0.45 }, { at: b + 12, kind: "speed", to: 1 }, { at: b + 12, kind: "flash" }, { at: b + 12, len: 0.25, kind: "fly", x: i % 2 ? 600 : 680 }]),
+           { at: 36, kind: "snap", x: 640, y: 300, rot: 180, line: 1, diffs: ["hd", "in", "at"] }, { at: 36, kind: "width", w: 0.6, line: 1, diffs: ["hd", "in", "at"] }, { at: 36, kind: "speed", to: 0.7, line: 1, diffs: ["hd", "in", "at"] },
+           { at: 36, len: 1, kind: "fade", to: 1, line: 1, diffs: ["hd", "in", "at"] }, { at: 40, len: 40, kind: "notes", lines: [0, 1], diffs: ["in", "at"] }, { at: 82, len: 2, kind: "fade", to: 0, line: 1, diffs: ["hd", "in", "at"] }] },
+
+  // ── Champion Geeta (Rock/Poison) ── Each section is a Paldea gym's band; the last is Paldea's verse, the last verse.
+  // Glimmora: a crystal flower. It Terastallizes (a flash and a slow, glittering spin), Mortal Spins (fast turns that
+  // land straight), scatters Toxic Debris (notes from both sides), has two flips, and a second line on AT.
+  { id: "champion-geeta", region: "paldea", key: "Ab", band: true, champion: true, boss: true, at: true, title: "Glimmora's Tera Blast", bpm: 122, bar: 4,
+    roles: { ez: ["lead", "kick"] }, tune: { ez: { step: 0.25 }, in: { step: 0.13 }, at: { chord: 2, step: 0.12 } }, drums: { K: [0, 1, 3, 4, 5, 7], s: [2, 6, 7], h: "all" }, arp: "arp", arpRun: "sparse", bassRun: "oneThree",
+    style: "Rock/Poison", type: "Rock", art: 970, place: "Pokémon League", foe: { num: 970, name: "Geeta's Glimmora", types: ["Rock", "Poison"] },
+    line: [{ at: 0, len: 2, kind: "fly", x: 640, y: 540, rot: 0 }, { at: 0, len: 2, kind: "width", w: 0.6 }, { at: 0, kind: "speed", to: 0.6 },
+           { at: 4, kind: "flash" }, { at: 4, len: 24, kind: "spin", perBeat: 360 / 24 }, { at: 4, len: 2, kind: "width", w: 0.9 },
+           { at: 28, len: 2, kind: "fly", x: 640, y: 540, rot: 360 }, { at: 32, kind: "speed", to: 1 },
+           { at: 32, len: 0.5, kind: "fly", x: 640, y: 400, rot: 360 }, { at: 32, kind: "flash" }, { at: 32.5, len: 1, kind: "spin", perBeat: 540 },
+           { at: 33.5, len: 0.5, kind: "flip" }, { at: 34, len: 0.5, kind: "fly", x: 640, y: 540, rot: 1080 }, { at: 34, len: 0.5, kind: "width", w: 1 },
+           { at: 36, len: 48, kind: "tide", amp: 10, period: 8, tilt: 2 },
+           ...every(40, 84, 8, b => [{ at: b, kind: "shake" }, { at: b + 4, kind: "flash" }]),
+           { at: 84, len: 0.5, kind: "fly", x: 640, y: 400, rot: 1080 }, { at: 84, kind: "flash" }, { at: 84.5, len: 1, kind: "spin", perBeat: -540 },
+           { at: 85.5, len: 0.5, kind: "flip", dir: -1 }, { at: 86, len: 0.5, kind: "fly", x: 640, y: 560, rot: 0 }, { at: 86, len: 0.5, kind: "width", w: 0.8 },
+           { at: 88, len: 16, kind: "sides" },
+           { at: 103, kind: "snap", x: 640, y: 320, rot: 180, line: 1 }, { at: 103, kind: "width", w: 0.5, line: 1 }, { at: 103, kind: "speed", to: 0.7, line: 1 },
+           { at: 103, len: 1, kind: "fade", to: 1, line: 1 }, { at: 108, len: 26, kind: "tide", amp: 16, period: 8, tilt: 4, line: 1 },
+           { at: 108, len: 28, kind: "notes", lines: [0, 1] }, { at: 136, len: 2, kind: "fade", to: 0, line: 1 }],
+    parts: { I: { lead: "ab4 - c5 - eb5 - c5 - | bb4 - g4 - bb4 - . .", chords: "Ab Eb" },
+             H: { lead: "eb5 - ab5 - c6 - bb5 - | ab5 - f5 - db5 - - - | eb5 - g5 - bb5 - ab5 - | g5 - - - eb5 - - -", chords: "Ab Db Eb Eb" },
+             A: { lead: "c5 - - - db5 - eb5 - | f5 - - - eb5 - db5 - | c5 - - - bb4 - ab4 - | bb4 - - - - - . .", chords: "Ab Db Ab Eb", style: "Grass" },
+             B: { lead: "f5 - ab5 - c6 - . . | db5 - f5 - ab5 - . . | eb5 - g5 - bb5 - . . | c5 - eb5 - ab5 - . .",
+                  answer: ". . . . . . bb5 ab5 | . . . . . . g5 f5 | . . . . . . ab5 g5 | . . . . . . f5 eb5", chords: "Fm Db Eb Ab", style: "Electric" },
+             C: { lead: "ab5 - - - g5 - - - | f5 - - - eb5 - - - | db5 - - - f5 - - - | eb5 - - - - - . .", chords: "Ab Eb Db Eb", style: "Normal" },
+             D: { lead: "c6 - bb5 - ab5 - c6 - | bb5 - ab5 - g5 - bb5 - | ab5 - g5 - f5 - ab5 - | g5 - - - eb5 - - -", chords: "Ab Eb Fm Eb", style: "Psychic" },
+             E: { motif: true, lead: "", chords: "" },
+             O: { lead: "d#5 - f#5 - b5 - - - | b5 - - - - - . .", chords: "B B" } },
+    form: "I H A H B H A relic C H flip D H B flip C H^2 E O",
+    before: "So you're the one collecting that old song. Show me it was worth carrying all this way.", after: "Worth it. Every step. The last verse is yours. Go on, she's waiting for you.",
+    ps: "Meloetta: Nine verses. All of them. Come find me. I'll sing it with you." }
 ];
 // key is the song's key ("Em" minor, "C" major): for the recipe check and to move a region's verse into it.
 // heat is how much of the filler layer a song takes: gym 1 lowest, the finale and the hidden
@@ -3244,7 +3432,20 @@ const GYMS = [
     leader: { before: "Bundle up, dear. My Lapras and I are going to give you a chill.", after: "Oh my, you're warmer than I thought. The Ice Badge is yours. Wrap up on the way out." } },
   { name: "Raihan", place: "Hammerlocke Stadium", type: "Dragon", badge: "Dragon Badge", ace: 884, aceName: "Duraludon", aceTypes: ["Steel", "Dragon"], style: "Dragon",
     hello: "Three bars! Raihan takes selfies mid-battle and calls up sandstorms. His Duraludon stands tall in the storm, and the notes come in hard from the sides. Last gym in Galar.",
-    leader: { before: "Hold on, let me get a selfie first. Okay. Now let's go!", after: "That's going on my feed. You beat me fair. The Dragon Badge is yours." } }
+    leader: { before: "Hold on, let me get a selfie first. Okay. Now let's go!", after: "That's going on my feed. You beat me fair. The Dragon Badge is yours." } },
+  // ── Paldea ── The last region.
+  { name: "Brassius", place: "Artazon Gym", type: "Grass", badge: "Grass Badge", ace: 930, aceName: "Arboliva", aceTypes: ["Grass", "Normal"], style: "Grass",
+    hello: "Paldea, the last verse! Geeta has it. Brassius treats every battle like a sculpture. His Arboliva grows the line taller, branch by branch.",
+    leader: { before: "Art! Battle is art! Let us sculpt something together.", after: "Magnificent. A masterpiece. Take the Grass Badge, my fellow artist." } },
+  { name: "Iono", place: "Levincia Gym", type: "Electric", badge: "Electric Badge", ace: 939, aceName: "Bellibolt", style: "Electric",
+    hello: "One bar! Iono streams her battles live, so her songs are loud and fast. Her Bellibolt hops the line and sparks it sideways.",
+    leader: { before: "Hey hey! Who's ready for a battle stream? Smash that like!", after: "Chat is going wild! You won, fair and square. The Electric Badge is yours!" } },
+  { name: "Larry", place: "Medali Gym", type: "Normal", badge: "Normal Badge", ace: 982, aceName: "Dudunsparce", style: "Normal",
+    hello: "Two bars! Larry would rather be eating. His songs are plain and steady. His Dudunsparce crawls the line along and coils it round.",
+    leader: { before: "Overtime again. Let's keep this simple, alright?", after: "Huh. Not bad. Here's the Normal Badge. I'm getting lunch." } },
+  { name: "Tulip", place: "Alfornada Gym", type: "Psychic", badge: "Psychic Badge", ace: 956, aceName: "Espathra", style: "Psychic",
+    hello: "Three bars! Tulip is a makeup artist: pretty songs, a little unsettling. Her Espathra stares the line still, then dashes. Last gym of all.",
+    leader: { before: "Let me see your true colours, sweetie.", after: "Beautiful. Truly. The Psychic Badge suits you." } }
 ];
 const FINAL = { name: "Meloetta", type: ["Normal", "Psychic"], pirouette: ["Normal", "Fighting"] };
 
@@ -5753,7 +5954,7 @@ function showResult({ song, diff, s, rank, won, why }) {
     : { song: song.id, diff, level: shown(levelOf(song, diff)), score: s, accuracy: P.n ? +(100 * P.points / P.n).toFixed(2) : 0 });
   $("#r-badge").textContent = P.watched || P.practice ? "" : won && ap ? "AP" : won && fc ? "FC" : ""; $("#r-badge").className = ap ? "ap" : "";
   const talk = leaderOf(song);
-  $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "Kanto's verse, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
+  $("#r-clear").textContent = P.watched ? "Played by Autoplay." : won ? (song.champion ? talk.who + " hands back " + regionOf(song).name + "'s verse." : song.boss ? (song.final ? "The Relic Song, sung whole." : GYMS[song.gym].badge + "!") : "Cleared.") : "Not cleared. " + why;
   const rows = $("#r-table"); rows.replaceChildren();
   const add = (a, b) => { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); rows.append(r); };
   add("Score", fmt(s) + (P.edge ? " (type edge +3%)" : ""));

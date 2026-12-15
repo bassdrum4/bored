@@ -1079,6 +1079,23 @@ Alola's, and ends on the dominant.
   His line Dynamaxes, dives in swoops, has two flips, G-Max Wildfire's flickers, and a second line on AT.
 - **Galar has no hidden tracks yet.**
 
+**Paldea** (opens after Champion Leon). Gyms 33-36, the last region. Its verse starts in Ab and turns through C to
+B, the dominant of Kanto's E minor, so the finale comes home after the ninth verse.
+
+| Gym | Songs (EZ / HD) | Boss (EZ / HD / IN) | Its line |
+|---|---|---|---|
+| Brassius (Grass) | 2.5 / 5, 2.5 / 5 | Arboliva Grove 3.5 / 5.5 / 8 | grows wider branch by branch and sways; a branch (second line) grows off it on IN, notes from both sides |
+| Iono (Electric) | 2 / 4, 2 / 4.5 | Bellibolt Hop 4 / 6.5 / 9.5 | hops on the offbeat and sparks sideways every two bars; sparks every bar on IN, notes from both sides |
+| Larry (Normal) | 3 / 7, 3 / 8 | Dudunsparce Coil 4 / 8.5 / 11 | long and low, crawls side to side and coils round every four bars; a trailing second line on IN |
+| Tulip (Psychic) | 2.5 / 5.5, 3 / 5.5 | Espathra Lumina Crash 4 / 6.5 / 9 | stares (stops dead), then dashes with a flash; a mirrored line hangs above it (HD up), notes take turns on IN |
+
+- **Champion Geeta**, "Glimmora's Tera Blast", is 5 / 10 / 12 / 15. Her sections are each a Paldea gym's band.
+  Her line Terastallizes (a glittering spin), Mortal Spins into two flips, scatters Toxic Debris from both sides, and
+  gets a second line.
+- **Paldea has no hidden tracks yet.**
+- **The final Relic Song** now opens once all nine champions are beaten (a song you've already cleared stays open).
+  Its break sings all nine verses.
+
 **Tokens a region adds.** Projected by the script from the level targets: about 840 for its story
 on EZ and about 4,835 for 100% of it, against the remastered Kanto's 1,505 and 9,570 (the lesson,
 Blue and the finale included).
