@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1646,
+  "count": 1648,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"04c8a06c","date":"2026-12-15","author":"Daniel Lowe","subject":"Add account ban and lift controls to admin Users tab"},
+  {"sha":"5deb4ba2","date":"2026-12-15","author":"Daniel Lowe","subject":"Keep local high scores intact during competitive account bans"},
   {"sha":"76de6675","date":"2026-12-15","author":"Daniel Lowe","subject":"Add reversible leaderboard-only account bans"},
   {"sha":"fec73981","date":"2026-12-15","author":"Claude","subject":"Story Shelf: fold works in a series into one card, add a series page"},
   {"sha":"7605f754","date":"2026-12-15","author":"Daniel Lowe","subject":"Align the Bored Slots cap with the leaderboard","pr":612},
