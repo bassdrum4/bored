@@ -1431,7 +1431,7 @@ const R3 = { ok: false };
     heatran = add(new T.PlaneGeometry(3.6, 2.48), heatranMat, 0, 1.15, -3.95);
     heatran.rotation.x = -0.18;
     // Multiplayer: Heatran watches from the lava in the right-hand window while a person takes its seat.
-    watcherMat = new T.MeshBasicMaterial({ map: heatranTex(false), alphaTest: 0.5, color: 0x8a5a48, fog: false });
+    watcherMat = new T.MeshBasicMaterial({ map: heatranTex(false), alphaTest: 0.5, color: 0xa8705a, fog: false });
     watcher = add(new T.PlaneGeometry(1.5, 1.03), watcherMat, 2.1, 0.55, wallZ - 0.3);
     watcher.visible = false;
     // Embers drifting up.
@@ -2273,7 +2273,7 @@ function begin(mode, test, bet = 0, betId = null, cfg = null) {
   $("#mode-label").textContent = cfg ? cfg.label : MODES[mode].name + " · " + MODES[mode].level + (test ? " · test game" : " · bet " + bet.toLocaleString("en-US"));
   R3.resetScene();
   R3.setWatcher(false);
-  R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard");
+  R3.setHost(cfg ? cfg.sprite : 485, cfg ? !!cfg.mega : mode === "hard", cfg && cfg.grow || 1);
   R3.setFoeLabel(meta.foe);
   $("#room").setAttribute("aria-label", "The magma chamber: the card board, " + FN() + " across the table");
   R3.valveVisible(!!cfg && cfg.kind === "story");
@@ -2907,7 +2907,9 @@ function mpDrawRoom(room) {
   $("#mp-room").hidden = false;
   const seats = (room.seats || []).filter(s => s.state !== "left").sort((a, b) => a.seat - b.seat);
   const mine = seats.find(s => s.seat === room.me) || {};
-  const host = (mine.user && mine.user === room.host) || mp.host;
+  // The host is the seat whose user opened the room; seat 0 when the room doesn't say.
+  const isHost = s => (s.user && room.host ? s.user === room.host : s.seat === 0);
+  const host = isHost(mine) || mp.host;
   const line = $("#mp-code-line");
   line.replaceChildren();
   if (room.code) {
@@ -2925,15 +2927,15 @@ function mpDrawRoom(room) {
     const b = mpBuddy[s.handle], img = document.createElement("img");
     img.alt = ""; img.src = SPRITE_DIR + mpSprite(s.handle) + ".png";
     const who = document.createElement("span"); who.textContent = (s.handle || "Player") + (s.seat === room.me ? " (you)" : "");
-    const isHost = s.user === room.host, st = document.createElement("span");
-    st.className = "state" + (isHost || s.state === "ready" ? " ready" : "");
-    st.textContent = isHost ? "Host, goes first" : s.state === "ready" ? "Ready" : s.state === "invited" ? "Invited" : "Not ready";
+    const hostSeat = isHost(s), st = document.createElement("span");
+    st.className = "state" + (hostSeat || s.state === "ready" ? " ready" : "");
+    st.textContent = hostSeat ? "Host, goes first" : s.state === "ready" ? "Ready" : s.state === "invited" ? "Invited" : "Not ready";
     li.append(img, who, st);
     if (!b && !(s.handle in mpBuddy)) mpBuddies([s.handle]).then(() => { if (mp.room === room && !g) mpDrawRoom(room); });
     list.appendChild(li);
   }
   const joined = seats.filter(s => s.state === "joined" || s.state === "ready");
-  const waiting = joined.filter(s => s.user !== room.host && s.state !== "ready");
+  const waiting = joined.filter(s => !isHost(s) && s.state !== "ready");
   $("#mp-ready").hidden = host;
   $("#mp-ready").textContent = mine.state === "ready" ? "Not ready" : "Ready";
   $("#mp-start").hidden = !host;
@@ -2988,7 +2990,7 @@ async function mpHello() {
   await mpBuddies(mp.names);
   $("#mp-room").hidden = true;
   const other = mpName(mpOther());
-  begin("normal", true, 0, null, { kind: "mp", foe: other, sprite: mpSprite(mp.names[mpOther()]), mega: false,
+  begin("normal", true, 0, null, { kind: "mp", foe: other, sprite: mpSprite(mp.names[mpOther()]), mega: false, grow: 0.75,
     game: MagmaMP.game(options.seed || 1, mp.me), label: "Multiplayer · vs " + other, onEnd: mpOnEnd });
   R3.setWatcher(true);
   log(mp.me === 0 ? "You're the host: you go first." : other + " is the host and goes first.");
