@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1614,
+  "count": 1615,
   "newest": "2026-12-14",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"42872e50","date":"2026-12-14","author":"Daniel Lowe","subject":"Mask usernames immediately during forced name changes"},
   {"sha":"9ead156e","date":"2026-12-14","author":"Daniel Lowe","subject":"Add EvantheTester's personal glitch name effect","pr":594},
   {"sha":"f2a9e941","date":"2026-12-14","author":"Daniel Lowe","subject":"Bring Marcus’s Pinboard Agency v1.5 to Bored","pr":593},
   {"sha":"ca7cf60e","date":"2026-12-14","author":"PenguinV360","subject":"Story Shelf: AO3-style works, chapters, tags and reader","pr":592},
