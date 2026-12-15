@@ -941,19 +941,32 @@ function weightedKind() {
 }
 
 /* Fish stay in the water until they are caught, so a shoal left alone fills
-   the cap in a few seconds. Retire the oldest ordinary fish to make room, so
-   the water keeps changing instead of locking into its first waves. */
-function retireOne() {
-  while (shoal.length >= CAP) {
-    const index = shoal.findIndex(f => f.kind !== 'jelly' && f.shape !== 'gold' && !f.rare);
-    if (index < 0) return false;
-    shoal.splice(index, 1);
-  }
-  return true;
+   the cap in a few seconds. When the pond is full, the oldest ordinary fish
+   heads for the nearest edge and is only removed once it is off screen; the
+   next wave fills the gap. No fish pops out of the water in view. */
+function nearestExit(f) {
+  const exits = [
+    { edge: 'left', d: f.x },
+    { edge: 'right', d: view.w - f.x },
+    { edge: 'top', d: f.y }
+  ];
+  exits.sort((a, b) => a.d - b.d);
+  return exits[0].edge;
+}
+
+function makeRoom() {
+  if (shoal.length < CAP) return true;
+  if (shoal.some(f => f.leaving)) return false;
+  const oldest = shoal.find(f => f.kind !== 'jelly' && f.shape !== 'gold' && !f.rare);
+  if (!oldest) return false;
+  oldest.leaving = true;
+  oldest.exit = nearestExit(oldest);
+  oldest.speed = Math.max(oldest.baseSpeed, 96);
+  return false;
 }
 
 function addFish(f) {
-  if (!retireOne()) return false;
+  if (!makeRoom()) return false;
   shoal.push(f);
   return true;
 }
@@ -992,7 +1005,7 @@ function spawnLegend() {
   f.heading = 0;
   f.speed = 108;
   f.baseSpeed = 108;
-  addFish(f);
+  shoal.push(f);
   toasts.push({ text: TYPES[kind].name + ' is circling.', t: 0, life: 3, size: 16 });
   playLegend();
 }
@@ -1114,6 +1127,15 @@ function updateShoal(dt) {
   const margin = 14;
   for (const f of shoal) {
     f.phase += dt * (5 + f.baseSpeed * 0.04);
+    if (f.leaving) {
+      const target = f.exit === 'left' ? Math.PI : f.exit === 'right' ? 0 : -Math.PI / 2;
+      turnTo(f, target, 3.5, dt);
+      f.speed = lerp(f.speed, Math.max(f.baseSpeed, 96), Math.min(1, dt * 2));
+      f.x += Math.cos(f.heading) * f.speed * dt;
+      f.y += Math.sin(f.heading) * f.speed * dt;
+      if (f.x < -f.r * 2 - 24 || f.x > view.w + f.r * 2 + 24 || f.y < -f.r * 2 - 24) f.gone = true;
+      continue;
+    }
     const isJelly = f.kind === 'jelly';
     let desired = null, turnRate = 1.1;
 
@@ -1156,6 +1178,7 @@ function updateShoal(dt) {
     f.x = clamp(f.x, margin, view.w - margin);
     f.y = clamp(f.y, margin, view.waterH - margin);
   }
+  if (shoal.some(f => f.gone)) shoal = shoal.filter(f => !f.gone);
 }
 
 function update(dt) {
