@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1621,
+  "count": 1622,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"71ec8595","date":"2026-12-15","author":"Claude","subject":"Shotgun Roulette: room HUD and result polish (UI batch E)"},
   {"sha":"ea32254d","date":"2026-12-15","author":"Claude","subject":"Relic Song: Paldea region (Geeta), gyms 33-36; final song opens at nine verses"},
   {"sha":"08c44498","date":"2026-12-15","author":"Claude","subject":"Relic Song: Galar region (Leon), gyms 29-32"},
   {"sha":"384428d1","date":"2026-12-15","author":"Claude","subject":"Relic Song: Alola, four island trials and Champion Kukui"},
