@@ -311,7 +311,10 @@ function cleanHandle(value) {
   const kept = nameParts(value)
     .filter(part => Array.from(part).every(char => NAME_CHAR.test(char)))
     .slice(0, 16);
-  return kept.join('') || 'player';
+  const clean = kept.join('') || 'player';
+  // The server refuses 1–2 character plain-ASCII handles. Pad them instead of
+  // letting profile creation fail and leaving the account without a profile.
+  return /^[A-Za-z0-9_-]{1,2}$/.test(clean) ? clean + '_'.repeat(3 - clean.length) : clean;
 }
 
 export function suggestedHandle() {

@@ -499,3 +499,30 @@ test('an unconfirmed email signup does not touch the account already signed in',
   assert.equal(auth.getHandle(), 'old-player');
   assert.equal(auth.hasIdentity(), true);
 });
+
+test('a short ASCII signup name still gets a profile with a valid handle', async () => {
+  const storage = new MemoryStorage();
+  storage.setItem('bored.session', JSON.stringify({
+    access_token: 'tok', refresh_token: 'ref', expires_at: 9999999999,
+    user: { id: 'short-1', is_anonymous: false, email: 'em@test.invalid',
+      user_metadata: { display_name: 'EM' } }
+  }));
+  const readStored = (key, fallback) => JSON.parse(storage.getItem(key) || 'null') || fallback;
+  const writeStored = (key, value) => { storage.setItem(key, JSON.stringify(value)); return true; };
+  const removeStored = key => storage.removeItem(key);
+  const saved = [];
+  const request = async (url, options) => {
+    if (url.startsWith('/rest/v1/profiles?select=handle&id=eq.')) return [];
+    if (url === '/rest/v1/rpc/set_handle') {
+      saved.push(options.body.p_handle);
+      return options.body.p_handle;
+    }
+    throw Error('unexpected endpoint ' + url);
+  };
+  const auth = moduleUnderTest('src/hub/backend.js', ['ensureProfile', 'getHandle'], {
+    readStored, writeStored, removeStored, request
+  });
+  assert.equal(await auth.ensureProfile(), 'EM_');
+  assert.equal(auth.getHandle(), 'EM_');
+  assert.deepEqual(saved, ['EM_']);
+});
