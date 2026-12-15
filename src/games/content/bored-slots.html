@@ -270,7 +270,7 @@ function settle(row,free){
     heat=0;
     if(info.rank>=3&&!free&&freeSpins===0){freeSpins=FREE_SPINS;info.rank===5?sfxJackpot():sfxBonus()}
     else info.rank===5?sfxJackpot():sfxWin();
-    pendingAmount=stake?stake*value:value;busy=true;
+    pendingAmount=Math.min(Number.MAX_SAFE_INTEGER,stake?stake*value:value);busy=true;
     celebrate(row,info,reduced);
     let text=stake?stake+' × '+value+' = +'+pendingAmount:'+'+value;
     if(mult>1)text+=' (includes ×'+fmtMult(mult)+' heat)';
@@ -328,7 +328,7 @@ function bank(){
   if(!pendingAmount||owner!==scope())return;
   audio();
   const amount=pendingAmount,from=points;
-  points+=amount;pendingAmount=0;
+  points=Math.min(Number.MAX_SAFE_INTEGER,points+amount);pendingAmount=0;
   flyCoins(reducedMotion());
   tickCounter(from,points,reducedMotion());
   sfxBank();

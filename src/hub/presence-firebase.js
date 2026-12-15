@@ -1,7 +1,7 @@
 import { FIREBASE_CONFIG, FIREBASE_SDK, FIREBASE_PRESENCE_ENABLED } from './presence-firebase-config.js';
 import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence } from './presence-firebase-core.js';
 import { ANON_TOKEN, backendReady, freshSession, getSession, hasIdentity } from './backend.js';
-import { addMedal } from './invites.js';
+import { addMedal, loadMedals } from './invites.js';
 import { readRaw, writeRaw } from './store.js';
 
 const GUEST = 'guest';
@@ -52,6 +52,9 @@ export function mountFirebasePresence() {
   if (!details || !summary || !list || !status || !panel || !setting || !note || !privacy || !link) return;
   if (!FIREBASE_PRESENCE_ENABLED || !backendReady() || !liveSite()) return;
   details.hidden = panel.hidden = false;
+  // main.js's stamped module graph can hold its own copy of invites.js, so the
+  // medal maps it fills are not the ones this module's addMedal reads.
+  void loadMedals().catch(()=>{});
   let context = null, owner = null, generation = 0, retry = 0, failures = 0;
   let teardown = Promise.resolve();
   let suspended = false, chatOpen = false, guestEnabled = readRaw(PREF) !== 'off';
@@ -264,7 +267,7 @@ export function mountFirebasePresence() {
       paint(null,'Online status paused.');scheduleRetry();
     }finally{clearTimeout(timer);}
   });
-  details.addEventListener('toggle',()=>{if(context){watchNames(context);paint(context);}});
+  details.addEventListener('toggle',()=>{if(context){if(details.open)void loadMedals(true).catch(()=>{});watchNames(context);paint(context);}});
   link.addEventListener('click',()=>{details.open=false;});
   document.addEventListener('pointerdown',e=>{if(details.open&&!details.contains(e.target))details.open=false;});
   details.addEventListener('keydown',e=>{if(e.key==='Escape'){details.open=false;summary.focus();}});
