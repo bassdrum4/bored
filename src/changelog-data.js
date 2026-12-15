@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1623,
+  "count": 1624,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"bb819b29","date":"2026-12-15","author":"Claude","subject":"Magma Storm: HUD buttons and result polish (UI batch E)"},
   {"sha":"f99c8b4e","date":"2026-12-15","author":"Claude","subject":"Relic Song: results screen polish (UI batch E)"},
   {"sha":"71ec8595","date":"2026-12-15","author":"Claude","subject":"Shotgun Roulette: room HUD and result polish (UI batch E)"},
   {"sha":"ea32254d","date":"2026-12-15","author":"Claude","subject":"Relic Song: Paldea region (Geeta), gyms 33-36; final song opens at nine verses"},
