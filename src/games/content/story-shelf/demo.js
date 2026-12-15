@@ -14,6 +14,14 @@
   var ROW = 200000;
   var guest = /[?&]guest\b/.test(location.search);
   var ME = 'me', handles = { me: 'DemoWriter', a: 'Inkwell', b: 'PaperMoth', c: 'QuietOwl', d: 'Lanternfish' };
+  // Test mode: DemoWriter is a shelf mod unless &notmod; &muted shows a mute.
+  var MOD = !guest && !/[?&]notmod\b/.test(location.search);
+  var mods = [{ handle: 'PenguinV360', protected: true, admin: false, by: null, at: Date.now() - 864e5 * 30 }, { handle: 'DemoWriter', protected: false, admin: false, by: 'PenguinV360', at: Date.now() - 864e5 * 3 }];
+  var reports = [], modLog = [], mutes = [], warnings = [], modId = 0;
+  if (/[?&]muted\b/.test(location.search)) mutes.push({ handle: 'DemoWriter', until: Date.now() + 864e5, reason: 'Testing the mute banner', by: 'PenguinV360', at: Date.now() });
+  function logMod(action, target, work, detail) { modLog.unshift({ id: ++modId, mod: handles.me, action: action, target: target, work: work || null, detail: detail || '', at: Date.now() }); }
+  function modOnly() { if (!MOD) throw new Error('Only shelf moderators can do that.'); }
+  function mutedMe() { var m = mutes.filter(function (x) { return x.handle === handles.me && (!x.until || x.until > Date.now()); })[0]; return m || null; }
   var now = Date.now(), day = 86400000;
   var works = [], chapters = {}, rows = {}, tags = [], workTags = {}, kudos = {}, bookmarks = {}, subs = {}, hits = {}, progress = {}, comments = [];
   var seq = 0;
@@ -175,7 +183,7 @@
   var failedOnce = {};
   function refuse(message) { return Promise.reject(new Error(message)); }
   function find(workId) { return works.filter(function (w) { return w.id === workId; })[0]; }
-  function visible(w) { return w && (w.published || w.author === ME); }
+  function visible(w) { return w && (w.published || w.author === ME) && (!w.hidden || w.author === ME || MOD); }
   function blurb(w) {
     var series = w.series ? { id: 'series-' + w.series.title, title: w.series.title, position: w.series_position } : null;
     var p = progress[w.id];
@@ -187,7 +195,8 @@
       posted: w.posted || w.updated, updated: w.updated, mine: !guest && w.author === ME,
       tags: (workTags[w.id] || []).map(function (tid) { var t = tags[tid - 1]; return { id: t.id, type: t.type, name: t.name, uses: t.uses }; }),
       series: series, progress: guest ? null : p ? { chapter: p.chapter, pct: p.pct, at: p.at } : null,
-      bookmark: guest ? null : bookmarks[ME + ':' + w.id] || null
+      bookmark: guest ? null : bookmarks[ME + ':' + w.id] || null,
+      hidden: !!w.hidden, comments_locked: !!w.locked
     };
   }
   function signed() { if (guest) throw new Error('Sign in from the Account menu at the top of Bored to do that.'); }
@@ -195,7 +204,7 @@
   var ops = {
     status: function () { return { signedIn: !guest, handle: guest ? '' : handles.me, legacy: false }; },
     works: function (f) {
-      var list = works.filter(function (w) { return w.published || (!guest && w.author === ME); });
+      var list = works.filter(function (w) { return (w.published || (!guest && w.author === ME)) && visible(w); });
       var tab = f.tab || 'all';
       if (guest && /mine|drafts|bookmarks|subscriptions/.test(tab)) return { total: 0, page: 1, per: 20, works: [] };
       if (tab === 'mine') list = list.filter(function (w) { return w.author === ME; });
@@ -231,8 +240,9 @@
       var mine = !guest && w.author === ME;
       return Object.assign(blurb(w), {
         notes_start: w.notes_start, notes_end: w.notes_end, series_position: w.series_position,
-        toc: (chapters[w.id] || []).filter(function (c) { return c.published || mine; }).map(function (c) {
-          return { id: c.id, position: c.position, title: c.title, words: c.words, published: c.published, posted: c.posted };
+        moderator: MOD, hidden_reason: w.hidden ? w.hidden_reason || '' : null,
+        toc: (chapters[w.id] || []).filter(function (c) { return (c.published || mine) && (!c.hidden || mine || MOD); }).map(function (c) {
+          return { id: c.id, position: c.position, title: c.title, words: c.words, published: c.published, posted: c.posted, hidden: !!c.hidden };
         }),
         kudos_by: (kudos[w.id] || []).map(function (a) { return handles[a]; }),
         kudosed: (kudos[w.id] || []).indexOf(ME) >= 0, subscribed: !!subs[ME + ':' + w.id],
@@ -246,17 +256,19 @@
         if (!c) continue;
         var w = find(wid);
         if (!((c.published && w.published) || (!guest && w.author === ME))) break;
+        if ((c.hidden || w.hidden) && w.author !== ME && !MOD) break;
         return Object.assign({}, c, { work: wid, body: rows[c.id].join('') });
       }
       return refuse('That chapter has gone.');
     },
     comments: function (p) {
       var w = find(p.work);
-      var list = comments.filter(function (c) { return c.work === p.work && (!p.chapter || c.chapter === p.chapter); });
+      var list = comments.filter(function (c) { return c.work === p.work && (!p.chapter || c.chapter === p.chapter) && (!c.hidden || MOD || c.author === ME || w.author === ME); });
       function shape(c) {
         var ch = (chapters[c.work] || []).filter(function (x) { return x.id === c.chapter; })[0];
         return { id: c.id, chapter: c.chapter, position: ch ? ch.position : null, handle: handles[c.author], body: c.body, at: c.at,
-          edited: !!c.edited, creator: c.author === w.author, mine: !guest && c.author === ME, can_delete: !guest && (c.author === ME || w.author === ME) };
+          edited: !!c.edited, creator: c.author === w.author, mine: !guest && c.author === ME, can_delete: !guest && (c.author === ME || w.author === ME),
+          hidden: !!c.hidden, can_mod: MOD };
       }
       return list.filter(function (c) { return !c.parent; }).sort(function (a, b) { return a.at - b.at; }).map(function (c) {
         return Object.assign(shape(c), { replies: list.filter(function (r) { return r.parent === c.id; }).map(shape) });
@@ -374,6 +386,9 @@
       if (!text) return refuse('Write a comment first.');
       // Test mode has no OpenAI; this word stands in for a flagged comment.
       if (/\bflagme\b/i.test(text)) return refuse('That comment did not pass moderation.');
+      if (mutedMe()) return refuse('A moderator muted you on Story Shelf. Reason: ' + mutedMe().reason);
+      var target = find(p.work);
+      if (target && target.locked && !MOD) return refuse('A moderator locked comments on this work.');
       if (p.id) { var own = comments.filter(function (c) { return c.id === p.id && c.author === ME; })[0]; if (!own) return refuse('That comment is not yours.'); own.body = text; own.edited = true; return { ok: true, id: own.id }; }
       var chapterId = p.chapter || null;
       if (p.parent) {
@@ -394,8 +409,136 @@
       w.comments -= gone.length;
       return { ok: true };
     },
-    report: function () { signed(); return { ok: true }; }
+    report: function (p) {
+      signed();
+      var w = find(p.work), kind = p.comment ? 'comment' : p.chapter ? 'chapter' : 'work', c = null, ch = null;
+      if (p.comment) { c = comments.filter(function (x) { return x.id === p.comment; })[0]; w = c && find(c.work); }
+      if (p.chapter) for (var wid in chapters) { var hit = chapters[wid].filter(function (x) { return x.id === p.chapter; })[0]; if (hit) { ch = hit; w = find(wid); } }
+      if (!w) return refuse('That is not here.');
+      reports.unshift({ id: id(), kind: kind, reason: p.reason, at: Date.now(), reporter: handles.me, title: w.title, work: w.id,
+        chapter: ch ? ch.id : c ? c.chapter : null, comment: c ? c.id : null, position: ch ? ch.position : null,
+        author: handles[c ? c.author : w.author], snapshot: c ? c.body : ch ? (ch.title || '') : w.summary, resolved: null });
+      return { ok: true };
+    },
+
+    /* mod tools, in memory */
+    modStatus: function () {
+      return { mod: MOD, admin: false, mute: mutedMe() && { reason: mutedMe().reason, until: mutedMe().until },
+        warnings: warnings.filter(function (x) { return !x.seen; }) };
+    },
+    warningSeen: function (p) { warnings.forEach(function (x) { if (x.id === p.id) x.seen = true; }); return { ok: true }; },
+    modReports: function (p) {
+      modOnly();
+      return reports.filter(function (r) { return p.status === 'resolved' ? r.resolved : !r.resolved; }).map(function (r) {
+        var t = modTarget(r.kind, r.comment || r.chapter || r.work);
+        return Object.assign({}, r, { gone: !t, hidden: !!(t && t.thing.hidden) });
+      });
+    },
+    modResolve: function (p) {
+      modOnly();
+      var r = reports.filter(function (x) { return x.id === p.report; })[0];
+      if (!r) return refuse('That report is not here.');
+      var targetId = r.comment || r.chapter || r.work;
+      if (p.action === 'hide') ops.modHide({ kind: r.kind, id: targetId, hide: true, reason: p.note || r.reason });
+      if (p.action === 'delete') ops.modDelete({ kind: r.kind, id: targetId, reason: p.note || r.reason });
+      if (p.action === 'warn') { warnings.push({ id: id(), reason: p.note || r.reason, work: r.title, at: Date.now() }); logMod('warn', r.author + ' about "' + r.title + '"', r.work, p.note || r.reason); }
+      if (p.action === 'dismiss') logMod('dismiss report', r.kind + ' "' + r.title + '"', null, r.reason);
+      reports.forEach(function (x) {
+        if (x === r || ((p.action === 'hide' || p.action === 'delete') && (x.comment || x.chapter || x.work) === targetId && !x.resolved))
+          x.resolved = { at: Date.now(), by: handles.me, how: { dismiss: 'dismissed', hide: 'hidden', delete: 'deleted', warn: 'warned' }[p.action] };
+      });
+      return { ok: true };
+    },
+    modHide: function (p) {
+      modOnly();
+      var t = modTarget(p.kind, p.id);
+      if (!t) return refuse('That is not here any more.');
+      t.thing.hidden = p.hide !== false;
+      t.thing.hidden_reason = p.reason || '';
+      t.thing.hidden_at = Date.now();
+      logMod((t.thing.hidden ? 'hide ' : 'unhide ') + p.kind, t.label, t.work.id, p.reason);
+      return { ok: true };
+    },
+    modDelete: function (p) {
+      modOnly();
+      var t = modTarget(p.kind, p.id);
+      if (!t) return refuse('That is not here any more.');
+      if (p.kind === 'work') works.splice(works.indexOf(t.work), 1);
+      else if (p.kind === 'chapter') { var list = chapters[t.work.id]; list.splice(list.indexOf(t.thing), 1); list.forEach(function (c, i) { c.position = i + 1; }); recount(t.work); }
+      else comments = comments.filter(function (c) { return c.id !== p.id && c.parent !== p.id; });
+      logMod('delete ' + p.kind, t.label, p.kind === 'work' ? null : t.work.id, p.reason);
+      return { ok: true };
+    },
+    modWork: function (p) {
+      modOnly();
+      var w = find(p.id), changed = 0;
+      if (p.rating && p.rating !== w.rating) { w.rating = p.rating; changed++; }
+      if (p.warnings && p.warnings.join() !== w.warnings.join()) { w.warnings = p.warnings.slice(); changed++; }
+      if (typeof p.comments_locked === 'boolean' && p.comments_locked !== !!w.locked) { w.locked = p.comments_locked; changed++; }
+      if (changed) logMod('change work', '"' + w.title + '"', w.id, 'rating ' + w.rating + '; notes ' + (w.warnings.join(', ') || 'none') + (w.locked ? '; comments locked' : ''));
+      return { ok: true, changed: changed };
+    },
+    modHidden: function () {
+      modOnly();
+      var out = [];
+      works.forEach(function (w) {
+        if (w.hidden) out.push({ kind: 'work', id: w.id, work: w.id, label: w.title, author: handles[w.author], by: handles.me, reason: w.hidden_reason, at: w.hidden_at });
+        (chapters[w.id] || []).forEach(function (c) {
+          if (c.hidden) out.push({ kind: 'chapter', id: c.id, work: w.id, chapter: c.id, label: 'Chapter ' + c.position + ' of ' + w.title, author: handles[w.author], by: handles.me, reason: c.hidden_reason, at: c.hidden_at });
+        });
+      });
+      comments.forEach(function (c) {
+        if (c.hidden) out.push({ kind: 'comment', id: c.id, work: c.work, chapter: c.chapter, label: c.body.slice(0, 160), author: handles[c.author], by: handles.me, reason: c.hidden_reason, at: c.hidden_at });
+      });
+      return out.sort(function (a, b) { return b.at - a.at; });
+    },
+    modLog: function (p) { modOnly(); return modLog.filter(function (l) { return !p.before || l.id < p.before; }).slice(0, 100); },
+    modMute: function (p) {
+      modOnly();
+      var who = p.handle;
+      if (p.comment) who = handles[(comments.filter(function (c) { return c.id === p.comment; })[0] || {}).author];
+      else if (p.work) who = handles[(find(p.work) || {}).author];
+      if (!who) return refuse('Nobody on Bored has that name.');
+      mutes = mutes.filter(function (m) { return m.handle !== who; });
+      mutes.unshift({ handle: who, until: p.days ? Date.now() + p.days * 864e5 : null, reason: p.reason, by: handles.me, at: Date.now() });
+      logMod('mute', who, p.work, (p.days ? p.days + (p.days === 1 ? ' day' : ' days') : 'for good') + ': ' + p.reason);
+      return { ok: true, handle: who };
+    },
+    modUnmute: function (p) { modOnly(); mutes = mutes.filter(function (m) { return m.handle !== p.handle; }); logMod('unmute', p.handle); return { ok: true }; },
+    modMutes: function () { modOnly(); return mutes.filter(function (m) { return !m.until || m.until > Date.now(); }); },
+    modList: function () { modOnly(); return mods; },
+    modAdd: function (p) {
+      modOnly();
+      if (mods.some(function (m) { return m.handle.toLowerCase() === p.handle.toLowerCase(); })) return { ok: true, already: true };
+      mods.push({ handle: p.handle, protected: false, admin: false, by: handles.me, at: Date.now() });
+      logMod('add mod', p.handle);
+      return { ok: true };
+    },
+    modRemove: function (p) {
+      modOnly();
+      var m = mods.filter(function (x) { return x.handle === p.handle; })[0];
+      if (!m) return refuse('They are not a mod.');
+      if (m.protected) return refuse('Only a site admin can remove that moderator.');
+      mods.splice(mods.indexOf(m), 1);
+      logMod('remove mod', p.handle);
+      return { ok: true };
+    },
+    modWarn: function (p) { modOnly(); logMod('warn', p.handle, null, p.reason); return { ok: true }; }
   };
+  function modTarget(kind, targetId) {
+    if (kind === 'work') { var w = find(targetId); return w ? { thing: w, work: w, label: '"' + w.title + '"' } : null; }
+    if (kind === 'chapter') {
+      for (var wid in chapters) { var c = chapters[wid].filter(function (x) { return x.id === targetId; })[0]; if (c) return { thing: c, work: find(wid), label: 'chapter ' + c.position + ' of "' + find(wid).title + '"' }; }
+      return null;
+    }
+    var cm = comments.filter(function (x) { return x.id === targetId; })[0];
+    return cm ? { thing: cm, work: find(cm.work), label: 'a comment by ' + handles[cm.author] } : null;
+  }
+
+  // One report waiting in the mod queue.
+  var reported = works.filter(function (w) { return w.title === 'Dust Roads'; })[0];
+  if (reported) reports.push({ id: id(), kind: 'work', reason: 'Wrong rating or missing content notes', at: now - day / 2, reporter: 'PaperMoth',
+    title: reported.title, work: reported.id, chapter: null, comment: null, position: null, author: handles[reported.author], snapshot: reported.summary, resolved: null });
 
   window.__boredStoryShelf = {
     demo: true,
