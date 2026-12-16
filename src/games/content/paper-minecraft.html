@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Minecraft</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#202520;color:#e8e9df;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:6px 12px;border-bottom:1px solid #434b40}header a{color:#d1d9c8}#game{display:block;flex:1;width:100%;min-height:0;border:0;background:#171b17}#save-status{color:#d1d9c8}
+</style></head><body>
+<header><span>Paper Minecraft by <a href="https://scratch.mit.edu/projects/10128407/" target="_blank" rel="noopener noreferrer">griffpatch</a> · <a href="https://minecraft.net/" target="_blank" rel="noopener noreferrer">Minecraft</a> graphics</span><span id="save-status" role="status">Press O in game to save.</span></header>
+<iframe id="game" title="Paper Minecraft player" sandbox="allow-scripts" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+<script>
+'use strict';
+// Only this small, same-origin wrapper touches Bored storage. The Scratch VM,
+// project and downloaded assets run in a separate, opaque-origin frame.
+const KEY='bored.paper-minecraft.save.v1', SCOPE='bored.player.active', MAX=2*1024*1024;
+const frame=document.getElementById('game'), status=document.getElementById('save-status');
+function read(key){try{return localStorage.getItem(key)}catch{return null}}
+const scope=read(SCOPE);
+let blocked=false;
+function checkScope(){
+  if(blocked||read(SCOPE)!==scope){
+    blocked=true;status.textContent='Your Bored account changed. Reopen the game to keep your saves separate.';
+    frame.contentWindow?.postMessage({type:'pm:account-changed'},'*');
+    return false;
+  }
+  return true;
+}
+function valid(code){return typeof code==='string'&&code.trim().length>0&&code.length<=MAX}
+function shareSave(){
+  if(!checkScope())return;
+  const saved=read(KEY);
+  frame.contentWindow?.postMessage({type:'pm:saved-world',code:valid(saved)?saved:null},'*');
+  if(valid(saved))status.textContent='Saved world available. Choose Load Game to continue.';
+}
+addEventListener('message',event=>{
+  if(event.source!==frame.contentWindow||event.origin!=='null'||!event.data||typeof event.data!=='object')return;
+  const {type,code}=event.data;
+  if(type==='pm:ready'){shareSave();return}
+  if(type==='pm:save'){
+    if(!checkScope())return;
+    if(!valid(code)){status.textContent='This world is too large to store. Copy its original save code.';return}
+    try{
+      if(read(KEY)!==code)localStorage.setItem(KEY,code);
+      status.textContent='World saved on this browser. Bored syncs saves when you’re signed in.';
+      frame.contentWindow.postMessage({type:'pm:save-result',ok:true,code},'*');
+    }catch{
+      status.textContent='Could not save to this browser. Copy your original save code.';
+      frame.contentWindow.postMessage({type:'pm:save-result',ok:false},'*');
+    }
+    return;
+  }
+  if(parent!==window){
+    const shortcuts={'pm:escape':'bored:escape','pm:restart':'bored:restart','pm:fullscreen':'bored:fullscreen','pm:chat':'bored:chat-toggle','pm:pointer':'bored:menuclose'};
+    if(Object.hasOwn(shortcuts,type))parent.postMessage({type:shortcuts[type]},'*');
+  }
+});
+addEventListener('storage',event=>{
+  if(event.key===SCOPE){checkScope();return}
+  if(event.key===KEY)shareSave();
+});
+// srcdoc inherits the hub URL; direct visits use the game document URL.
+const base=new URL(document.baseURI);
+frame.src=new URL(base.pathname.endsWith('/paper-minecraft.html')?'./paper-minecraft/player.html':'./games/content/paper-minecraft/player.html',base).href;
+</script></body></html>
