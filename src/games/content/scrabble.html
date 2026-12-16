@@ -9774,12 +9774,27 @@ const rackCount = player => ONLINE
   ? (player === onlineMine() ? racks[player].length : awayRack)
   : racks[player].length;
 
-// The seat's own tiles, kept on this device between turns. That is what lets a
-// match position leave the other player's hand out of the payload.
-const OWN_RACK_KEY = 'bored.scrabble.rack';
+// Keep only this seat's tiles, scoped to the match and to the Bored account.
+// The existing private account storage sync handles this key across browsers.
+// Existing matches keep the deployed rack behavior. An unversioned cached
+// rack cannot safely be migrated into any particular match's new key.
+const ownRackFormat = ONLINE?.context?.state?.game && ONLINE.context.state.game.rackFormat !== 2 ? 1 : 2;
+const ownRackScope = (() => {
+  try { return localStorage.getItem('bored.player.active'); } catch { return null; }
+})();
+function ownRackKey() {
+  const matchId = ONLINE?.context?.matchId;
+  const seat = Number(ONLINE?.context?.seat);
+  if ((seat !== 1 && seat !== 2) || localStorage.getItem('bored.player.active') !== ownRackScope) return null;
+  if (ownRackFormat === 1) return 'bored.scrabble.rack';
+  if (typeof matchId !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(matchId)) return null;
+  return 'bored.scrabble.rack.v2.' + matchId + '.' + seat;
+}
 function rememberOwnRack() {
   try {
-    localStorage.setItem(OWN_RACK_KEY, JSON.stringify({
+    const key = ownRackKey();
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify({
       seat: onlineSeat(),
       tiles: racks[onlineMine()].map(tile => [tile.letter, tile.value, tile.blank ? 1 : 0])
     }));
@@ -9787,7 +9802,9 @@ function rememberOwnRack() {
 }
 function recallOwnRack() {
   try {
-    const saved = JSON.parse(localStorage.getItem(OWN_RACK_KEY) || 'null');
+    const key = ownRackKey();
+    if (!key) return null;
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
     if (!saved || saved.seat !== onlineSeat() || !Array.isArray(saved.tiles)) return null;
     return saved.tiles.filter(Array.isArray).slice(0, 7).map(unpack);
   } catch (error) { return null; }
@@ -10435,6 +10452,7 @@ function onlinePack() {
     // its device, and only the counts cross the wire; a device with no saved
     // rack draws its count from the stored bag when the position loads.
     racks: [[], []],
+    ...(ownRackFormat === 2 ? { rackFormat: 2 } : {}),
     counts: racks.map((list, player) => player === mine ? list.length : awayRack),
     bag: bag.map(pack),
     scores: scores.slice(), turn, passes, passStreak, turns, mode, level, over,

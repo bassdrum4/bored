@@ -624,7 +624,8 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       const document = loadGameDocument(slug);
       // Admin previews are sandboxed too, but their own saved keys are injected
       // into the document, so wait for the account copy like any other game.
-      const waitForSave = !multiplayer && (!sandboxed || adminPreview) && activePlayerId()
+      // Together Scrabble keeps its own rack in account storage, not in the shared match.
+      const waitForSave = (!multiplayer || slug === 'scrabble') && (!sandboxed || adminPreview) && activePlayerId()
         ? Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))])
         : Promise.resolve();
       Promise.all([document, waitForSave]).then(([html]) => paint(html)).catch(fail);

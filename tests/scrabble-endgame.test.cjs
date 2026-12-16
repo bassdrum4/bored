@@ -180,8 +180,8 @@ test('Scrabble: a Together seat never receives or shows the other hand', async (
   };
   try {
     const sent = [];
-    const bridge = (seat, state) => ({
-      context: { seat, state, canPlay: true, players: ['One', 'Two'] },
+    const bridge = (seat, state, matchId = 'match-1') => ({
+      context: { matchId, seat, state, canPlay: true, players: ['One', 'Two'] },
       submit(move) { sent.push(move.game); return Promise.resolve(); },
       finishTurn() {}, error(error) { throw error; }
     });
@@ -194,6 +194,7 @@ test('Scrabble: a Together seat never receives or shows the other hand', async (
     await Promise.resolve();
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].racks, [[], []], 'the shared position stores no rack at all');
+    assert.equal(sent[0].rackFormat, 2, 'new matches identify the scoped storage format');
     assert.deepEqual(sent[0].counts, [7, 7], 'each hand travels as a count only');
     const bagAfterFirst = sent[0].bag.length;
 
@@ -215,7 +216,22 @@ test('Scrabble: a Together seat never receives or shows the other hand', async (
 
     // The seat's own tiles come back from this device when the turn returns.
     const own = [['a', 1, 0], ['b', 3, 0], ['c', 3, 0], ['d', 2, 0], ['e', 1, 0], ['f', 4, 0], ['g', 2, 0]];
-    store.set('bored.scrabble.rack', JSON.stringify({ seat: 2, tiles: own }));
+    store.set('bored.scrabble.rack.v2.match-1.2', JSON.stringify({ seat: 2, tiles: own }));
+    const otherTiles = Array.from({ length: 7 }, () => ['z', 10, 0]);
+    store.set('bored.scrabble.rack.v2.match-2.2', JSON.stringify({ seat: 2, tiles: otherTiles }));
+    const other = boot(null, bridge(2, { game: { ...sent[0], turn: 1 } }, 'match-2'));
+    assert.deepEqual(other.nodes.rack.children.map(tile => tile.textContent), Array(7).fill('Z'));
+    store.set('bored.scrabble.rack', JSON.stringify({ seat: 2, tiles: otherTiles }));
+    const fresh = boot(null, bridge(2, { game: { ...sent[0], turn: 1 } }, 'match-3'));
+    assert.notDeepEqual(fresh.nodes.rack.children.map(tile => tile.textContent), Array(7).fill('Z'),
+      'a new match never reads the old unscoped rack');
+    const { rackFormat, ...legacyPosition } = sent[0];
+    const legacy = boot(null, bridge(2, { game: { ...legacyPosition, turn: 1 } }, 'legacy-match'));
+    assert.deepEqual(legacy.nodes.rack.children.map(tile => tile.textContent), Array(7).fill('Z'),
+      'an active pre-rollout match can still reopen with its old rack');
+    legacy.nodes.pass.onclick();
+    await Promise.resolve();
+    assert.equal(sent.at(-1).rackFormat, undefined, 'pre-rollout matches retain their storage format');
     const back = boot(null, bridge(2, { game: { ...sent[0], turn: 1 } }));
     assert.equal(back.state().racks[1].length, 7, 'its own seven tiles are restored');
     assert.deepEqual(back.nodes.rack.children.map(tile => tile.textContent), ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
