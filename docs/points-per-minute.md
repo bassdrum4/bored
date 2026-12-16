@@ -141,7 +141,7 @@ playing, and the board never moved. They are the boards where a human is needed.
   Aim Lab, Brick Run). The slow boards count a *result* — a win, a finished
   campaign, a solved grid — so a minute of play is worth a fraction of a point
   and only a win moves them.
-- For daily-challenge sizing use the measured rows above and treat every zero as
+- For challenge sizing use the measured rows above and treat every zero as
   "unknown, needs a human", not as "this game pays nothing".
 
 ## Re-running the bench

@@ -318,7 +318,7 @@ function renderLibrary() {
   else if (sortMode === 'popular') sortPopularGames(state.visibleGames, popularRankings, { featuredUntil: FEATURED_UNTIL, launches: LAUNCHED, now });
 
   // A collection hub participates in discovery and release order, but not
-  // the playable random pool or daily challenges.
+  // the playable random pool or weekly challenges.
   const entries = [...state.visibleGames];
   const showCenter = (!filter || 'poké center poke pokemon pokémon collection trainer dashboard progress vettel'.includes(filter)) &&
     (['All', 'Pokemon'].includes(state.category) ||

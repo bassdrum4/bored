@@ -5,10 +5,10 @@ loads `main.js` and the hub modules as native ES modules, and the games are sepa
 documents in `src/games/content/` that the hub fetches over HTTP when you open one. Nothing is
 built or bundled — `src/` is both the source and the deployed tree. There is no framework, no
 router, no server. Read this before adding or editing a game — a game that misses these hooks
-silently disappears from scores, the daily challenge, or the build. When you need to make backend changes, use the supabase integration to apply the changes.
+silently disappears from scores, weekly challenges, or the build. When you need to make backend changes, use the supabase integration to apply the changes.
 
 ```
-src/main.js              hub wiring: library, player chrome, daily, leaderboard + account UI
+src/main.js              hub wiring: library, player chrome, weekly, leaderboard + account UI
 src/hub/library-view.js  game library, filters, preview cards and recent shelf
 src/hub/leaderboard-view.js  leaderboard rendering and fetching
 src/hub/account-ui.js  sign-in and profile dialogs
@@ -36,7 +36,8 @@ src/hub/cloud.js         player_state pull/push — the account follows the play
 src/hub/scores.js        score specs, best capture, sync, ranking
 src/hub/feedback.js      write-only feedback insert (anon key, no reads)
 src/hub/store.js         safe localStorage helpers
-src/daily.js             daily rotation, snapshot adapters, streak counting
+src/daily.js             shared Detroit day, daily seed and streak counting
+src/hub/snapshot-adapters.js  snapshot adapters for legacy game documents
 src/games/catalog.js     ORDER, META, EXTERNS, NEW_GAMES + the on-demand document loader
 src/games/score-rules.json  what each game's score means on the shared board (label, better, max)
 src/games/content/*.html one file per game — the game's entire source, and the payload
@@ -56,7 +57,7 @@ scripts/setup-feedback.mjs    create the feedback table (scripts/feedback-setup.
 scripts/player-state.sql     create the per-account player_state table (SQL editor)
 ```
 
-The homepage begins with Favorites when nonempty, then up to four unpinned recent games or starter choices for new visitors, Daily Challenge, and All Games. Leaderboard is separate. Do not add an editorial shelf or empty first-visit history message.
+The homepage begins with Favorites when nonempty, then up to four unpinned recent games or starter choices for new visitors, The Weekly, and All Games. Leaderboard is separate. Do not add an editorial shelf or empty first-visit history message.
 
 Feedback posts through `src/hub/feedback.js` with the publishable key. `feedback_entries` is
 insert-only for that key (`npm run feedback:setup`), so the page can send a note and never read
@@ -69,7 +70,7 @@ Before adding or changing any player-facing text, read [`WRITING.md`](WRITING.md
 
 ## Keep the repository expandable
 
-- Treat `catalog.js`, `daily.js`, and the score/discovery registries as the source of truth.
+- Treat `catalog.js`, `weekly.js`, and the score/discovery registries as the source of truth.
   Derive counts, lists, and eligibility from them; do not repeat changing totals or complete
   inventories in documentation, UI, tests, or scripts. Keep historical examples clearly labeled.
 - Register new content through the existing game contract. Prefer generic iteration over
@@ -147,7 +148,7 @@ npm run games:add -- <slug> "<Name>" "<Category>" "<blurb>" [--unit points] [--l
 ```
 
 It writes a playable starter, adds the slug to `ORDER` and `META`, records its metadata and score rule, installs the high-score capture spec automatically, and creates
-an SVG preview placeholder. Daily challenges remain opt-in because their goals need deliberate design. Then:
+an SVG preview placeholder. Weekly challenges are curated because their rules need deliberate design. Then:
 
 ```bash
 npm run games:check           # catalog, score, preview and document validation
@@ -184,14 +185,14 @@ assertions. What it still insists on:
 
 ## Hook 1 — snapshot (required by everything else)
 
-Every game exposes one global, injected at the end of load by `installDailyAdapter`:
+Every game exposes one global, injected at the end of load by `installSnapshotAdapter`:
 
 ```js
 window.__boredSnapshot = () => ({ slug: 'mygame', /* metrics */ });
 ```
 
 The hub reads it through the iframe (`frame.contentWindow.__boredSnapshot()`) to award high
-scores, rank the leaderboard and check the daily challenge. Rules:
+scores, rank the leaderboard and check weekly challenges. Rules:
 
 - Include `slug` exactly matching the file name and `catalog.js` key.
 - Metrics are integers. Count something a player can be proud of — apples eaten, lines cleared,
@@ -201,7 +202,7 @@ scores, rank the leaderboard and check the daily challenge. Rules:
 - Booleans are allowed and are used as qualifiers (`won`, `cpu`, `finished`, `standard`,
   `hints`, `solved`, `undoUsed`, `handOver`, `pairs`, `accuracy`).
 
-Add the adapter to `DAILY_ADAPTERS` in `src/daily.js`. Prefer an `expression` — a JS object
+Add the adapter to `SNAPSHOT_ADAPTERS` in `src/hub/snapshot-adapters.js`. Prefer an `expression` — a JS object
 literal over in-scope game variables:
 
 ```js
@@ -213,9 +214,8 @@ not anything the game keeps inside a closure or a class. If the values are only 
 a function, use `{ closure: true, expression: '…' }` when they are globals on the window, or give
 the game a small accessor of its own (e.g. `__test` in 8-ball, `__boredSnapshot` written by hand)
 and set `setup` for any scaffolding. If the game writes `window.__boredSnapshot` itself (as
-`lights-out` does), leave `DAILY_ADAPTERS` alone — an entry there would inject a second copy and
-throw when the injection point is not a closure. A game with neither will look broken in the
-daily feature.
+`lights-out` does), leave `SNAPSHOT_ADAPTERS` alone — an entry there would inject a second copy and
+throw when the injection point is not a closure. A game with neither will have no score capture.
 
 ## Hook 2 — high score
 
@@ -243,21 +243,6 @@ players. Games in that list rank on the shared board, so the id must match the s
 posts once it has a rule row: keep `src/games/score-rules.json` in step with the specs and run
 `npm run games:register` after adding games. A game with no row never posts — every game gets its
 own board, nothing shares one.
-
-## Hook 3 — daily challenge
-
-Add to `CHALLENGES` in `src/daily.js`:
-
-```js
-{ slug: 'mygame', label: 'Short title', goal: 'Reach {target} points in one run.',
-  metric: 'points', targets: [10, 20, 30], unit: 'points' }
-```
-
-`{target}` is replaced from `targets` in a 3-step rotation, one challenge per calendar day across
-the whole list, so adding an entry reshuffles the schedule — that is expected. Use `rule` when
-the goal needs a qualifier the plain metric cannot express (`cpu`, `merge`, `mines`, `aim`,
-`poker`, `connect`, `memory`, `word`, `sand`, `eco`); each rule lives in `dailyCheck` and reads a
-snapshot boolean. Adding a new rule means a new `case` there plus a snapshot field that proves it.
 
 ## Accounts and scores (hub-owned — mostly nothing for a game to do)
 

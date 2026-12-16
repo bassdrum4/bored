@@ -1,10 +1,11 @@
 // Static server for scripts/measure-ppm.mjs: serves `src/` the way GitHub Pages
-// does, injecting the same daily adapter and seed the hub puts into a game.
+// does, injecting the same snapshot adapter and seed the hub puts into a game.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installDailyAdapter, dailyDate, seedNumber, seedCode } from '../src/daily.js';
+import { dailyDate, seedNumber, seedCode } from '../src/daily.js';
+import { installSnapshotAdapter } from '../src/hub/snapshot-adapters.js';
 import { nativeHTML } from '../src/games/arcade.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -64,7 +65,7 @@ http.createServer((req, res) => {
   fs.readFile(file, 'utf8', (error, body) => {
     if (error) { res.writeHead(error.code === 'ENOENT' ? 404 : 500).end(); return; }
     const slug = pathname.match(/^\/games\/content\/([a-z0-9-]+)\.html$/)?.[1];
-    if (slug) body = SEED + installDailyAdapter(body, slug);
+    if (slug) body = SEED + installSnapshotAdapter(body, slug);
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store'

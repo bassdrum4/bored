@@ -18,7 +18,6 @@ const inner = fs.readFileSync(path.join(vendor, 'index.html'), 'utf8');
 test('downhill mayhem is a catalogued, locally packaged, scored game', async () => {
   const { ORDER, META, EXTERNS, UNSCORED_GAMES, PAYLOAD_SLUGS } = await import('../src/games/catalog.js');
   const { DISCOVERY, PREVIEWS, PREVIEW_FALLBACKS } = await import('../src/games/discovery.js');
-  const { CHALLENGES } = await import('../src/daily.js');
   const { LB_GAMES } = await import('../src/hub/scores.js');
   const rules = JSON.parse(fs.readFileSync(path.join(root, 'src/games/score-rules.json'), 'utf8'));
 
@@ -32,7 +31,6 @@ test('downhill mayhem is a catalogued, locally packaged, scored game', async () 
   assert.ok(PAYLOAD_SLUGS.includes('downhill-mayhem'));
   assert.equal(rules['downhill-mayhem'].better, 'low');
   assert.ok(LB_GAMES.some(game => game.id === 'downhill-mayhem' && game.lower));
-  assert.ok(!CHALLENGES.some(game => game.slug === 'downhill-mayhem'));
   assert.equal(PREVIEW_FALLBACKS['downhill-mayhem'], undefined);
   assert.ok(PREVIEWS['downhill-mayhem'].endsWith('/downhill-mayhem.webp'));
   assert.ok(fs.existsSync(new URL(PREVIEWS['downhill-mayhem'])));

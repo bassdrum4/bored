@@ -6,8 +6,8 @@ before building it.
 
 ## Scope
 
-The economy only involves these games. Leave every other game alone, and keep the site-wide
-daily challenge out of it.
+The economy only involves these games. Leave every other game alone, and keep site-wide
+challenges out of it.
 
 - **Poké Idle** (`poke-idle`, which Vettel calls pokeclicker)
 - **Pokédoku**, all 3 modes (`pokedoku`, `inverse-doku`, `shiny-hunt`). They share `pokedoku.html`

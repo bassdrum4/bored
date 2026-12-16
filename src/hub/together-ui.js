@@ -973,7 +973,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     document.getElementById('together-recap')?.remove();
     if (resultDialog?.open) dialogClose(resultDialog);
     document.body.classList.remove('together-open'); $('#together-nav').removeAttribute('aria-current');
-    for (const el of document.querySelectorAll('#daily,#recent,#leaderboard,#library,.activity-notice')) el.hidden = false;
+    for (const el of document.querySelectorAll('#recent,#leaderboard,#library,.activity-notice')) el.hidden = false;
   }
   $('#together-notice-open')?.addEventListener('click', () => open());
   $('#together-notice-close')?.addEventListener('click', () => {

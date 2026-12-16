@@ -184,7 +184,7 @@ test('browser score and library keys follow their account, not the next person',
 
   localStorage.setItem('bored.best.2048', '256');
   localStorage.setItem('bored.library', '{"favorites":["snake"]}');
-  localStorage.setItem('bored.daily.today', '{"id":"today"}');
+  localStorage.setItem('bored.weekly.sample', '{"id":"sample"}');
   activatePlayerStorage('guest');
   const guest = capturePlayerSnapshot();
 
@@ -323,7 +323,7 @@ test('the account copy carries game saves and never a credential', () => {
   for (const key of ['bored.trackbound.best', 'bored.trackbound.daily', 'bored.resume.chess',
     'bored.relic-song.save.v2', 'bored.iron-tide.career.v1', 'bored.pokedoku.secrets',
     'bored.pokedoku.sum-doku', 'bored.hunt.game-zero.campaign-v3', 'bored.scrabble.daily',
-    'bored.daily.v6:2026-12-04:chess', 'bored.block-blast.best', 'bored.civlite.save.v2'])
+    'bored.block-blast.best', 'bored.civlite.save.v2'])
     assert.equal(isSyncableKey(key), true, key + ' follows the account');
   for (const key of ['bored.session', 'bored.analytics.visitor', 'bored.presence.guest.key',
     'bored.chat.messages.seen', 'bored.announcements.guestVotes', 'bored.together.results',
