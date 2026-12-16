@@ -9776,14 +9776,18 @@ const rackCount = player => ONLINE
 
 // Keep only this seat's tiles, scoped to the match and to the Bored account.
 // The existing private account storage sync handles this key across browsers.
+// Existing matches keep the deployed rack behavior. An unversioned cached
+// rack cannot safely be migrated into any particular match's new key.
+const ownRackFormat = ONLINE?.context?.state?.game && ONLINE.context.state.game.rackFormat !== 2 ? 1 : 2;
 const ownRackScope = (() => {
   try { return localStorage.getItem('bored.player.active'); } catch { return null; }
 })();
 function ownRackKey() {
   const matchId = ONLINE?.context?.matchId;
   const seat = Number(ONLINE?.context?.seat);
-  if (typeof matchId !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(matchId) || (seat !== 1 && seat !== 2)) return null;
-  if (localStorage.getItem('bored.player.active') !== ownRackScope) return null;
+  if ((seat !== 1 && seat !== 2) || localStorage.getItem('bored.player.active') !== ownRackScope) return null;
+  if (ownRackFormat === 1) return 'bored.scrabble.rack';
+  if (typeof matchId !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(matchId)) return null;
   return 'bored.scrabble.rack.v2.' + matchId + '.' + seat;
 }
 function rememberOwnRack() {
@@ -10448,6 +10452,7 @@ function onlinePack() {
     // its device, and only the counts cross the wire; a device with no saved
     // rack draws its count from the stored bag when the position loads.
     racks: [[], []],
+    ...(ownRackFormat === 2 ? { rackFormat: 2 } : {}),
     counts: racks.map((list, player) => player === mine ? list.length : awayRack),
     bag: bag.map(pack),
     scores: scores.slice(), turn, passes, passStreak, turns, mode, level, over,
