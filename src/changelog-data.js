@@ -2,13 +2,19 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1652,
-  "newest": "2026-12-15",
+  "count": 1659,
+  "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"30753c7b","date":"2026-12-16","author":"Claude","subject":"Story Shelf: per-work stats with a drop-off bar"},
+  {"sha":"6baebad6","date":"2026-12-16","author":"Claude","subject":"Story Shelf: mute tags and authors, block players"},
+  {"sha":"56596648","date":"2026-12-16","author":"Claude","subject":"Story Shelf: co-authors"},
+  {"sha":"21d04d98","date":"2026-12-16","author":"Claude","subject":"Story Shelf: an inbox, written by the database"},
+  {"sha":"cbfc9cc1","date":"2026-12-16","author":"Claude","subject":"Story Shelf: author pages, following, and buddies next to author names"},
+  {"sha":"d591c2d1","date":"2026-12-16","author":"Claude","subject":"Story Shelf: post-bans, a recent-posts feed for mods, and rate limits"},
   {"sha":"340d1f2a","date":"2026-12-15","author":"bassdrum4","subject":"Replace Territory with offline WarFront adaptation"},
   {"sha":"2d6af73a","date":"2026-12-15","author":"Daniel Lowe","subject":"Integrate Paper Minecraft world saves with Bored"},
   {"sha":"22a7677f","date":"2026-12-15","author":"Daniel Lowe","subject":"Add Paper Minecraft as an unscored external game"},
@@ -28,6 +34,7 @@ export const CHANGELOG = [
   {"sha":"ab8b6848","date":"2026-12-15","author":"Codebuff","subject":"Raise the score ceiling and show badges in presence"},
   {"sha":"e40ca828","date":"2026-12-15","author":"Codebuff","subject":"Ship Cast Net with a shared board and fix its shoal spawning"},
   {"sha":"0623ccc5","date":"2026-12-15","author":"Claude","subject":"Story Shelf: shelf moderators with a reports queue and hide/delete (minimum)"},
+  {"sha":"843b75c9","date":"2026-12-15","author":"Claude","subject":"Story Shelf: full mod tools (parked for a second PR; SQL not run)"},
   {"sha":"5de91622","date":"2026-12-15","author":"Codebuff","subject":"Allow Bored Slots to chain gambles for bigger scores"},
   {"sha":"37485fda","date":"2026-12-15","author":"Codebuff","subject":"Cast Net: reach upgrades and waters after a run, and keep saves in the hub preview"},
   {"sha":"de4f0863","date":"2026-12-15","author":"Claude","subject":"Story Shelf: show Markdown images in works, summaries and notes"},
