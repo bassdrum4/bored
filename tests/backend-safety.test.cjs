@@ -330,7 +330,7 @@ test('a definitively rejected score is not published and is not retried', async 
   assert.equal(h.notices.at(-1).status,'rejected');
 });
 test('a refused or out-of-bounds score does not leave a higher local best forever', async () => {
-  const key = 'bored.high.skatepark3d-park-v1';
+  const key = 'bored.high.skatepark3d';
   const rejected = receiptHarness({[key]:5000}, {skatepark3d:{min_value:1,max_value:1200}},
     () => ({status:'pending',best:null}));
   await rejected.api.syncScores();
