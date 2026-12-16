@@ -59,8 +59,8 @@ shop = must(shop, `      STUFF.upgrades[selectedOffer]++;
 // 4. menu.js: the original sends an embedded copy of the game to a new tab
 //    ("OPEN"), which is exactly how it cannot run inside the arcade.
 let menu = read('code/menu.js');
-menu = must(menu, `      text([(window.self == window.top ? 'PLAY' : 'OPEN'), 'HELP'][i], {`,
-  `      text(['PLAY', 'HELP'][i], {`, 'menu label');
+menu = must(menu, `      text([(window.self == window.top ? 'PLAY' : 'OPEN'), 'ACHIEVEMENTS'][i], {`,
+  `      text(['PLAY', 'ACHIEVEMENTS'][i], {`, 'menu label');
 menu = must(menu, `  onClick('clickable', (b) => {
     if (window.self == window.top) { 
       fadeOut();
