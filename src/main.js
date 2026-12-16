@@ -503,7 +503,15 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // Keep this exception narrow: all other catalog games retain the normal
     // document injection, saving and analytics bridges.
     gameFrame.removeAttribute('srcdoc');
-    gameFrame.src = slug === 'f-14' ? external + '?bored=1&release=hunt-landing-v4' + (activeHunt ? '&hunt=' + encodeURIComponent(JSON.stringify({...activeHunt,token})) : '') : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
+    const launchUrl = slug === 'f-14' ? external + '?bored=1&release=hunt-landing-v4' + (activeHunt ? '&hunt=' + encodeURIComponent(JSON.stringify({...activeHunt,token})) : '') : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
+    const draftOwner = slug === 'f-14' && new URL(launchUrl).origin === location.origin && activePlayerId();
+    if (draftOwner) {
+      // The sibling Pages app reads the mission draft from the shared origin.
+      // Let fresh browsers pull it before launch, without blocking offline play.
+      void Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))]).then(() => {
+        if (token === loadToken && activePlayerId() === draftOwner) gameFrame.src = launchUrl;
+      });
+    } else gameFrame.src = launchUrl;
     showHint(external ? 'Internet required · use All games to return' :
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
