@@ -581,3 +581,26 @@ test('a timed room carries the shared start, server clock and replay action time
   assert.equal(hello.server_now, server);
   assert.equal(hello.actions[0].at, at);
 });
+
+
+test('fallback synchronization backs off during server failures and recovers', async t => {
+  const r = room({ status: 'active' });
+  let now = 10000, failing = false, attempts = 0;
+  const original = r.rpc;
+  r.rpc = async (action, args) => {
+    if (action === 'sync' && failing) {
+      attempts++;
+      throw Object.assign(new Error('backend busy'), { status: 503 });
+    }
+    return original(action, args);
+  };
+  const s = await session(t, r, { extra: { clock: () => now } });
+  await s.call('hello', {});
+  failing = true;
+  await until(() => attempts === 1);
+  await wait(100);
+  assert.equal(attempts, 1, 'repeated timer ticks respect the retry deadline');
+  failing = false; now += 1000;
+  r.add(1, 'move');
+  await until(() => s.log().includes(1));
+});

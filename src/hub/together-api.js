@@ -84,7 +84,7 @@ export async function liveRPC(action, args = {}, { force = false } = {}) {
   });
   const result = await (action === 'list'
     ? readOnce(owner, session.access_token, 'bt_live_rpc', action, args, send, force) : send());
-  if (action !== 'list' && !['heartbeat','hello','actions','game'].includes(action)) invalidateReads();
+  if (action !== 'list' && !['heartbeat','hello','actions','game','sync','load','pings'].includes(action)) invalidateReads();
   if (getSession()?.user?.id !== owner) throw new Error('Your account changed. Please try again.');
   // A room code that does not work is answered, not raised (a raised error would undo the server's count of tries):
   // {ok:false, error}. It reads as an ordinary refusal here, and never as a lost connection (it has a status).
