@@ -1,11 +1,11 @@
 // Shapez is distributed separately from the Bored hub. This patch targets
-// the original GPL-3.0 upstream web source, not an official hosted game.
+// the GPL-3.0 Tvarovna Community Edition browser fork, not a hosted demo.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const upstreamRevision = '8a79de5255fb6756f3a1d26579b1e9bc36e0c811';
+export const upstreamRevision = 'efcabd7420dc211267af4528f092825bae2b0ddb';
 export const maxLevel = 1000;
 const anchor = '        this.root.signals.storyGoalCompleted.dispatch(this.level - 1, reward);';
 const marker = '// Bored score adapter';
