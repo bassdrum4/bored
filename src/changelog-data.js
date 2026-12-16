@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1676,
+  "count": 1677,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"e112dbae","date":"2026-12-16","author":"Daniel Lowe","subject":"Keep Shapez factory visible during level unlocks","pr":631},
   {"sha":"b2a23d05","date":"2026-12-16","author":"Daniel Lowe","subject":"fix: reduce live game database contention and back off polling under load"},
   {"sha":"da107d00","date":"2026-12-16","author":"Codebuff","subject":"Fix Bo dark mode, add Bo's Kingdom leaderboard and SNES core, repair Shapez assets, simplify Paper Minecraft, restore Dungeon Deal reactions, clean analytics, and use real previews."},
   {"sha":"5e441664","date":"2026-12-16","author":"bassdrum4","subject":"Fix Scrabble rules for scoreless turns, swaps and rack scoring"},
