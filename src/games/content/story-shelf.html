@@ -85,6 +85,10 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .tag.fandom{border:0;padding:0;color:var(--accent);text-decoration:underline}
 .blurb .summary{font:14px/1.55 var(--serif);margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:anywhere}
 .blurb .series{font-size:12px;margin:6px 0 0;color:var(--dim)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:5px;vertical-align:1px}
+.inbox li.read{opacity:.75}
+.inbox .what{margin:0}
+.inbox li .dot{margin:0 4px 0 0}
 .author{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline}
 .author button.who{font:inherit;color:inherit;padding:0;border:0;background:none;text-decoration:underline;text-decoration-color:var(--rule)}
 .author button.who:hover{color:var(--accent);text-decoration-color:currentColor}
@@ -359,7 +363,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var TABS = [['all', 'All'], ['mine', 'My Works'], ['following', 'Following'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
     var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
 
-    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [] }, view: 'shelf' };
+    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [], unread: 0 }, view: 'shelf' };
     var shelf = freshShelf();
     var toastTimer = 0;
 
@@ -727,9 +731,10 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     function paintTabs() {
       var tabs = $('#tabs');
       tabs.replaceChildren();
-      TABS.concat(state.me.mod ? [['mod', 'Mod']] : []).forEach(function (tab) {
+      TABS.concat(state.me.signedIn ? [['inbox', 'Inbox']] : [], state.me.mod ? [['mod', 'Mod']] : []).forEach(function (tab) {
         var b = btn(tab[1], null, function () {
           if (tab[0] === 'mod') { if (state.view === 'edit' && !leaveEditor()) return; showMod('reports'); return; }
+          if (tab[0] === 'inbox') { if (state.view === 'edit' && !leaveEditor()) return; showInbox(); return; }
           var keep = shelf.sort;
           shelf = freshShelf();
           shelf.tab = tab[0];
@@ -737,7 +742,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           find.value = '';
           showShelf();
         });
-        b.setAttribute('aria-current', String(tab[0] === 'mod' ? state.view === 'mod' : state.view === 'shelf' && shelf.tab === tab[0]));
+        if (tab[0] === 'inbox' && state.me.unread) {
+          b.append(el('span', 'dot', ''));
+          b.title = plural(state.me.unread, 'unread notification', 'unread notifications');
+        }
+        b.setAttribute('aria-current', String(tab[0] === 'mod' || tab[0] === 'inbox' ? state.view === tab[0] : state.view === 'shelf' && shelf.tab === tab[0]));
         tabs.append(b);
       });
     }
@@ -1055,6 +1064,103 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       };
       sort.onchange = function () { shelf.sort = sort.value; shelf.page = 1; showShelf(); };
       return form;
+    }
+
+    /* ── inbox ─────────────────────────────────────────────────────────── */
+    // The database writes every notification; the page reads them and marks them read.
+    function refreshUnread() {
+      if (!state.me.signedIn) return;
+      api('inboxUnread').then(function (out) {
+        var n = Number(out && out.unread) || 0;
+        if (n !== state.me.unread) { state.me.unread = n; paintTabs(); }
+      }).catch(function () {});
+    }
+    setInterval(function () { if (document.visibilityState === 'visible') refreshUnread(); }, 60000);
+    function inboxLine(i) {
+      var line = el('p', 'what');
+      function who() { return i.actor ? authorLink(i.actor) : document.createTextNode('Someone'); }
+      function work() {
+        if (!i.work) return el('b', null, '"' + i.title + '"');
+        return btn('"' + i.title + '"', 'link', function () { openFromInbox(i); });
+      }
+      var t = function (text) { return document.createTextNode(text); };
+      if (i.kind === 'chapter') line.append(t('New chapter in '), work(), t(': ' + i.detail));
+      else if (i.kind === 'work') line.append(who(), t(' posted a new work: '), work());
+      else if (i.kind === 'reply') line.append(who(), t(' replied to your comment on '), work());
+      else if (i.kind === 'comment') line.append(who(), t(' commented on '), work());
+      else if (i.kind === 'kudos') line.append(work(), t(' reached ' + num(i.detail) + ' kudos.'));
+      else if (i.kind === 'mod') line.append(t('A moderator ' + i.detail + ' · '), work());
+      else line.append(work());
+      return line;
+    }
+    function openFromInbox(i) {
+      if (!i.read) api('inboxRead', { ids: [i.id] }).then(function (out) { state.me.unread = Number(out && out.unread) || 0; }).catch(function () {});
+      if (i.work) openWork(i.work, i.chapter ? { chapter: i.chapter } : null);
+    }
+    async function showInbox() {
+      if (needSignIn()) return;
+      leaveReader();
+      state.view = 'inbox';
+      paintTabs();
+      var wrap = clear('narrow');
+      var head = el('div', 'row');
+      head.append(el('h2', null, 'Inbox'), el('span', 'grow'));
+      wrap.append(head);
+      var body = el('div');
+      body.append(el('div', 'skeleton'));
+      wrap.append(body);
+      var out;
+      try { out = await api('inbox', {}); } catch (error) {
+        body.replaceChildren(el('p', 'note error', String(error.message || 'Your inbox did not load.')), btn('Try again', null, showInbox));
+        return;
+      }
+      if (state.view !== 'inbox') return;
+      state.me.unread = Number(out.unread) || 0;
+      paintTabs();
+      var all = btn('Mark all read', 'quiet', function () {
+        all.disabled = true;
+        api('inboxRead', { all: true }).then(function () { state.me.unread = 0; showInbox(); }).catch(function (error) { all.disabled = false; fail(error); });
+      });
+      all.disabled = !state.me.unread;
+      head.append(all);
+      body.replaceChildren();
+      var items = out.items || [];
+      if (!items.length) { body.append(el('div', 'empty', 'Nothing here yet. Subscribe to works and follow authors, and their news shows up here.')); return; }
+      var list = el('ol', 'mod-list inbox');
+      function add(rows) {
+        rows.forEach(function (i) {
+          var li = el('li', i.read ? 'read' : 'unread');
+          var top = el('div', 'row');
+          if (!i.read) top.append(el('span', 'dot', ''));
+          top.append(inboxLine(i), el('span', 'grow'), el('span', 'hint', dateTime(i.at)));
+          li.append(top);
+          if ((i.kind === 'comment' || i.kind === 'reply') && i.detail) li.append(el('blockquote', 'snapshot', i.detail));
+          if (!i.read) {
+            var mark = btn('Mark read', 'link', function () {
+              api('inboxRead', { ids: [i.id] }).then(function (res) {
+                i.read = true;
+                state.me.unread = Number(res && res.unread) || 0;
+                paintTabs();
+                li.className = 'read';
+                var dot = li.querySelector('.dot');
+                if (dot) dot.remove();
+                mark.remove();
+                all.disabled = !state.me.unread;
+              }).catch(fail);
+            });
+            li.append(mark);
+          }
+          list.append(li);
+        });
+      }
+      add(items);
+      body.append(list);
+      if (items.length === 50) {
+        var more = btn('Older', 'quiet', function () {
+          api('inbox', { before: items[items.length - 1].id }).then(function (older) { items = older.items || []; add(items); if (items.length < 50) more.remove(); }).catch(fail);
+        });
+        body.append(more);
+      }
     }
 
     /* ── authors ───────────────────────────────────────────────────────── */
@@ -3348,7 +3454,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (document.querySelector('dialog[open]')) return;
         if (typing) { t.blur(); return; }
         if (state.view === 'edit') { if (leaveEditor()) showShelf(); }
-        else if (state.view === 'work' || state.view === 'series' || state.view === 'author') showShelf();
+        else if (state.view === 'work' || state.view === 'series' || state.view === 'author' || state.view === 'inbox') showShelf();
         return;
       }
       if (typing || event.altKey || event.ctrlKey || event.metaKey || !reader || document.querySelector('dialog[open]')) return;
@@ -3371,6 +3477,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         // Mod status and any mute or warning. Missing mod tables just mean no mod tools.
         var mod = await api('modStatus').catch(function (error) { console.log('[story-shelf] mod status did not load', error); return null; });
         if (mod) { state.me.mod = !!mod.mod; state.me.admin = !!mod.admin; state.me.mute = mod.mute || null; state.me.warnings = mod.warnings || []; }
+        refreshUnread();
       }
       who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
       showShelf();

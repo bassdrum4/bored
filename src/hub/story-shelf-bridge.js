@@ -647,7 +647,28 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
     return out;
   }
 
+  const INBOX = 'story_shelf_inbox.sql';
+  async function inbox(p) {
+    return feature(INBOX, 'story_shelf_inbox_list', { p_before: Number.isSafeInteger(p.before) ? p.before : null }, { owner: true, message: 'Sign in to see your inbox.' });
+  }
+  async function inboxRead(p) {
+    const ids = p.all === true ? null : (Array.isArray(p.ids) ? p.ids : []).filter(Number.isSafeInteger).slice(0, 200);
+    if (ids && !ids.length) return { ok: true };
+    return feature(INBOX, 'story_shelf_inbox_read', { p_ids: ids }, { owner: true, message: 'Sign in to see your inbox.' });
+  }
+  // The unread count is polled, so a missing inbox stays quiet: 0, logged once.
+  let inboxMissing = false;
+  async function inboxUnread() {
+    if (!signedIn() || inboxMissing) return { unread: 0 };
+    try { return { unread: Number(await feature(INBOX, 'story_shelf_inbox_unread', {}, { owner: true })) || 0 }; } catch (error) {
+      inboxMissing = true;
+      if (!/not on the server/.test(String(error.message))) console.log('[story-shelf] inbox count did not load', error);
+      return { unread: 0 };
+    }
+  }
+
   const ops = {
+    inbox, inboxRead, inboxUnread,
     author, bioSave, follow, following, buddies,
     works, work, chapter, comments, tags, hit,
     workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,

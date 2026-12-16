@@ -34,6 +34,24 @@
   // Author pages: bios, follows, and a few buddies from the Poké Center (QuietOwl has none).
   var bios = { a: 'I write slow, cold books about boats.', b: 'Letters, lighthouses, and very soft endings.' }, follows = { b: true };
   var BUDDIES = { Inkwell: [25, false], PaperMoth: [133, true], DemoWriter: [7, false], Lanternfish: [170, false] };
+  // The inbox: in the real shelf the database writes these. Test mode seeds a few.
+  var inboxSeed = null;
+  function inboxRows() {
+    if (inboxSeed) return inboxSeed;
+    var lantern = works.filter(function (w) { return w.title === 'Lanterns, Again'; })[0];
+    var ferry = works.filter(function (w) { return w.title === 'Notes From the Night Ferry'; })[0];
+    var book = works.filter(function (w) { return w.title === 'Book 1'; })[0];
+    var n = 0, t = Date.now();
+    inboxSeed = [
+      { kind: 'chapter', work: lantern.id, chapter: chapters[lantern.id][1].id, actor: 'PaperMoth', title: lantern.title, detail: 'Chapter 2: Thaw', at: t - 36e5 },
+      { kind: 'comment', work: ferry.id, chapter: null, actor: 'QuietOwl', title: ferry.title, detail: 'The mid-channel one got me.', at: t - 72e5 },
+      { kind: 'reply', work: lantern.id, chapter: null, actor: 'PaperMoth', title: lantern.title, detail: 'Thank you! Part three is coming.', at: t - 864e5 },
+      { kind: 'kudos', work: book.id, chapter: null, actor: null, title: book.title, detail: '10', at: t - 2 * 864e5, read: true },
+      { kind: 'work', work: lantern.id, chapter: null, actor: 'PaperMoth', title: lantern.title, detail: '', at: t - 3 * 864e5, read: true },
+      { kind: 'mod', work: ferry.id, chapter: null, actor: null, title: ferry.title, detail: 'locked comments on the work', at: t - 4 * 864e5, read: true }
+    ].map(function (i) { return Object.assign({ id: 100 - (++n), read: false, comment: null }, i); });
+    return inboxSeed;
+  }
   function logMod(action, target, work, detail) { modLog.unshift({ id: ++modId, mod: handles.me, action: action, target: target, work: work || null, detail: detail || '', at: Date.now() }); }
   function modOnly() { if (!MOD) throw new Error('Only shelf moderators can do that.'); }
   function mutedMe() { var m = mutes.filter(function (x) { return x.handle === handles.me && (!x.until || x.until > Date.now()); })[0]; return m || null; }
@@ -616,6 +634,17 @@
         if (b) out[h] = { species: b[0], shiny: b[1], src: './pokedoku/sprites/' + (b[1] ? 'shiny/' : '') + b[0] + '.png', plain: './pokedoku/sprites/' + b[0] + '.png' };
       });
       return out;
+    },
+    inbox: function (p) {
+      signed();
+      var rows = inboxRows().filter(function (i) { return !p.before || i.id < p.before; }).slice(0, 50);
+      return { unread: inboxRows().filter(function (i) { return !i.read; }).length, items: rows };
+    },
+    inboxUnread: function () { return { unread: guest ? 0 : inboxRows().filter(function (i) { return !i.read; }).length }; },
+    inboxRead: function (p) {
+      signed();
+      inboxRows().forEach(function (i) { if (p.all || (p.ids || []).indexOf(i.id) >= 0) i.read = true; });
+      return { ok: true, unread: inboxRows().filter(function (i) { return !i.read; }).length };
     },
     modUnmute: function (p) { modOnly(); mutes = mutes.filter(function (m) { return m.handle !== p.handle; }); logMod('unmute', p.handle); return { ok: true }; },
     modMutes: function () { modOnly(); return mutes.filter(function (m) { return !m.until || m.until > Date.now(); }); },
