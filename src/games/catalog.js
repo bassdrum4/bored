@@ -24,7 +24,7 @@ export const ADMIN_PREVIEWS = Object.freeze({});
 // Shotgun Roulette bets Poké Gacha coins; src/hub/roulette.js answers it.
 // Magma Storm bets the same chips; src/hub/magma.js answers it.
 export const SANDBOXED_GAMES = Object.freeze(['shotgun-roulette', 'magma-storm']);
-export const EXTERNS = {"paper-minecraft": "https://turbowarp.org/10128407/embed", "f-14": "https://bassdrum4.github.io/f-14-4/", "klang": "https://site-c34c9896e1dc43759ac9d67d703052cd.freebuff.page/"};
+export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": "https://site-c34c9896e1dc43759ac9d67d703052cd.freebuff.page/"};
 // Offline games with no board of their own: they still play, but the hub keeps
 // no best for them. 8 Ball, Sand and Eco are open-ended toys, so a "high score"
 // only invited comparing two unrelated afternoons.
@@ -118,7 +118,7 @@ export function freshGames(now = Date.now()) {
 export const FRESH_GAMES = freshGames();
 
 export const META = {
-  "paper-minecraft": ["Sandbox", "Mine, craft, build and survive in griffpatch's 2D sandbox. Internet required; keep your save codes."],
+  "paper-minecraft": ["Sandbox", "Mine, craft, build and survive in griffpatch's 2D sandbox. Press O to save your world."],
   "cast-net": ["Arcade", "Throw a net into four busy waters. Catch fish, dodge jellyfish, buy better gear."],
   "story-shelf": ["Online", "Post your stories and books (yes, even the really long ones), tag them, and read everyone else's."],
   "wordlinker": ["Puzzle", "Link words against a bot before the timer runs out."],
