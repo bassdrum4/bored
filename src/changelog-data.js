@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1661,
+  "count": 1662,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"dd6820e3","date":"2026-12-16","author":"Daniel Lowe","subject":"Flush pending game saves after an in-flight upload"},
   {"sha":"9d478729","date":"2026-12-16","author":"Daniel Lowe","subject":"Add Shapez browser edition with level leaderboard"},
   {"sha":"bdcadb0a","date":"2026-12-16","author":"Daniel Lowe","subject":"Make Paper Minecraft world saving reliable"},
   {"sha":"30753c7b","date":"2026-12-16","author":"Claude","subject":"Story Shelf: per-work stats with a drop-off bar"},
