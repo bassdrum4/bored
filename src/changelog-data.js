@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1648,
+  "count": 1649,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d76348ba","date":"2026-12-15","author":"Daniel Lowe","subject":"Remove single-pair payouts from Bored Slots","pr":614},
   {"sha":"04c8a06c","date":"2026-12-15","author":"Daniel Lowe","subject":"Add account ban and lift controls to admin Users tab"},
   {"sha":"5deb4ba2","date":"2026-12-15","author":"Daniel Lowe","subject":"Keep local high scores intact during competitive account bans"},
   {"sha":"76de6675","date":"2026-12-15","author":"Daniel Lowe","subject":"Add reversible leaderboard-only account bans"},
