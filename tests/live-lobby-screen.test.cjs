@@ -189,7 +189,7 @@ test('host a live game: the Game setup with Human players (2 to 4) and an option
   assert.equal(await visible(page, '#seats'), false);
   assert.equal(await visible(page, '#room-code'), false, 'the code comes with the lobby, not before');
   for (const id of ['#opt-timer', '#opt-unjoined', '#opt-mode', '#opt-map', '#opt-size', '#opt-level', '#opt-close', '#opt-cpus', '#mp-pick']) assert.equal(await visible(page, id), true, id + ' is on the setup');
-  assert.deepEqual(await page.$$eval('#mp-people .mp-person span', s => s.map(e => e.textContent)), ['Ben', 'Cleo', 'Dee', 'Eli'], 'names only');
+  assert.deepEqual(await page.$$eval('#mp-people .mp-person span[data-bored-badge-handle]', s => s.map(e => e.textContent)), ['Ben', 'Cleo', 'Dee', 'Eli'], 'names only');
   assert.ok(!(await page.$eval('#mp-pick', e => e.outerHTML)).includes('@'), 'no emails');
   assert.equal(await page.$eval('#btn-begin', b => b.disabled), false, 'nobody has to be invited: the room code is enough');
   assert.equal(await visible(page, '#btn-ready'), false);

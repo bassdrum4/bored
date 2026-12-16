@@ -361,6 +361,8 @@ test('browser regressions', async t => {
       await rouletteFrame.waitForFunction(() => typeof window.__boredSnapshot === 'function' && !document.querySelector('#lobby').hidden);
       assert.equal(await rouletteFrame.evaluate(() => getComputedStyle(document.body).visibility), 'visible');
       assert.equal(await rouletteFrame.evaluate(() => document.querySelector('#startup-error').hidden), true);
+      await rouletteFrame.click('#pick-quick');
+      await rouletteFrame.waitForFunction(() => !document.querySelector('#view-quick').hidden);
       assert.equal(await rouletteFrame.evaluate(() => document.querySelector('#mp-open').hidden), false);
       await rouletteFrame.click('button[data-mode="normal"]');
       await rouletteFrame.waitForFunction(() => /not enough tokens|sign in/i.test(document.querySelector('#lobby-note').textContent));
@@ -409,6 +411,8 @@ test('browser regressions', async t => {
       for (const mode of ['normal','hard']) {
         await directPage.reload();
         await directPage.waitForFunction(() => typeof window.__boredSnapshot === 'function' && document.querySelector('#coins').textContent === '1,000');
+        await directPage.click('#pick-quick');
+        await directPage.waitForFunction(() => !document.querySelector('#view-quick').hidden);
         await directPage.click('button[data-mode="' + mode + '"]');
         await directPage.waitForFunction(() => document.querySelector('#lobby').hidden && !document.querySelector('#hud').hidden && /Round 1/.test(document.querySelector('#round-label').textContent));
         assert.equal(await directPage.evaluate(() => window.__boredSnapshot().real), true);
@@ -429,30 +433,30 @@ test('browser regressions', async t => {
       puzzle: ORDER.filter(([slug]) => ['Puzzle', 'Strategy'].includes(META[slug][0])).length,
       online: Object.keys(EXTERNS).length
     }));
-    assert.equal(await page.$$eval('.card', els => els.length), catalog.total);
-    assert.equal(await text(page, '#count'), String(catalog.total));
+    assert.equal(await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), catalog.total);
+    assert.equal(await text(page, '#count'), String(await page.evaluate(() => ORDER.length)));
     // Popular is the default, but Newest preserves catalog order on demand.
     assert.equal(await page.$eval('#sort', el => el.value), 'popular');
-    const unfeatured = (await page.$$eval('.card', els => els.map(el => el.dataset.slug))).filter(slug => !catalog.featured.includes(slug));
+    const unfeatured = (await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.map(el => el.dataset.slug))).filter(slug => !catalog.featured.includes(slug));
     const fresh = catalog.fresh.filter(slug => !catalog.featured.includes(slug));
     assert.deepEqual(unfeatured.slice(0, fresh.length).sort(), fresh.slice().sort(), 'NEW games stay at the top after explicitly featured games');
     await page.$eval('#sort', el => { el.value = 'original'; el.dispatchEvent(new Event('change')); });
     assert.equal(catalog.newest, catalog.fresh.length, 'NEW badges reflect active release timestamps');
     assert.deepEqual(
-      await page.$$eval('.card', els => els.map(el => el.dataset.slug).filter(s => s !== 'poke-center')),
+      await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.map(el => el.dataset.slug).filter(s => s !== 'poke-center')),
       await page.evaluate(() => [...FRESH_GAMES.filter(s => s !== 'poke-center'), ...ORDER.map(([slug]) => slug).filter(s => !FRESH_GAMES.includes(s))]),
       'the library pins active launches before catalog order'
     );
     assert.deepEqual(
-      await page.$$eval('.card', els => els.filter(el => el.querySelector('.badge')).map(el => el.dataset.slug).sort()),
+      await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.filter(el => el.querySelector('.badge')).map(el => el.dataset.slug).sort()),
       catalog.fresh.slice().sort(),
       'the NEW badge marks the newest arrivals in place'
     );
     await filter('Puzzle');
-    assert.equal(await page.$$eval('.card', els => els.length), catalog.puzzle);
+    assert.equal(await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), catalog.puzzle);
     await filter('All');
     await page.type('#q', 'internet required');
-    const onlineMatches = await page.$$eval('.card', els => els.map(el => el.dataset.slug));
+    const onlineMatches = await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.map(el => el.dataset.slug));
     assert.deepEqual(
       (await page.evaluate(() => Object.keys(EXTERNS))).filter(slug => !onlineMatches.includes(slug)),
       [],
@@ -463,21 +467,21 @@ test('browser regressions', async t => {
     assert.equal(await page.$eval('#empty', el => el.hidden), false);
     await page.$eval('#q', el => { el.value = ''; el.dispatchEvent(new Event('input')); });
     await page.$eval('#sort', el => { el.value = 'az'; el.dispatchEvent(new Event('change')); });
-    const names = await page.$$eval('.card:not(:has(.badge)) .name', els => els.map(el => el.firstChild.textContent));
+    const names = await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"]):not(:has(.badge)) .name', els => els.map(el => el.firstChild.textContent));
     assert.deepEqual(names, names.slice().sort((a, b) => a.localeCompare(b)));
     await page.$eval('#sort', el => { el.value = 'popular'; el.dispatchEvent(new Event('change')); });
     // The popularity refresh can rebuild cards between Puppeteer's element lookup
     // and its coordinate click. Dispatch from within the page to the current node.
     await page.$eval('[aria-label="Add Memory to favorites"]', el => el.click());
     await filter('Favorites');
-    assert.equal(await page.$$eval('.card', els => els.length), 1);
+    assert.equal(await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), 1);
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
     await settleBoard();
     await filter('Favorites');
-    assert.equal(await page.$$eval('.card', els => els.length), 1);
+    assert.equal(await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), 1);
     await page.$eval('[aria-label="Remove Memory from favorites"]', el => el.click());
-    assert.equal(await page.$$eval('.card', els => els.length), 0);
+    assert.equal(await page.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), 0);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.filter), 'Favorites');
     await filter('All');
     await noOverflow();
@@ -1731,6 +1735,15 @@ test('browser regressions', async t => {
           assert.match(await page.$eval('#frame', frame => frame.src), /\/games\/content\/getaway-shootout\.html/);
           continue;
         }
+        // These independent document games do not use the injected daily-seed adapter.
+        if (['shapez', 'multiverse-chess'].includes(slug)) {
+          await page.waitForFunction(id => {
+            const frame = document.querySelector('#frame');
+            return new URL(frame.src).pathname.endsWith('/' + id + '/index.html') &&
+              frame.contentWindow?.__boredSnapshot?.().slug === id;
+          }, {}, slug);
+          continue;
+        }
         if (await page.$eval('#frame', frame => frame.hasAttribute('sandbox'))) continue;
         // A populated iframe can still be the loading stand-in. Wait for the
         // current document's title and seed, not a fixed delay or live metrics
@@ -1796,7 +1809,7 @@ test('browser regressions', async t => {
     });
     await restricted.goto(url);
     await restricted.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-    assert.equal(await restricted.$$eval('.card', els => els.length), await page.evaluate(() => ORDER.length));
+    assert.equal(await restricted.$$eval('#grid .card[data-slug]:not([data-slug="game-zero"])', els => els.length), await page.evaluate(async () => ORDER.length + Object.keys((await import('./games/catalog.js')).COLLECTION_HUBS).length));
     for (const slug of ['2048', 'memory', 'connect-four', 'aim-lab']) {
       await restricted.evaluate(id => openGame(id), slug);
       await restricted.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelector('#board')?.childElementCount > 0);

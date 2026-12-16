@@ -101,7 +101,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
     await page.$$eval('#together button',(buttons,text)=>buttons.find(b=>b.textContent===text).click(),text);
     await page.waitForFunction(()=>!document.querySelector('#together').hasAttribute('aria-busy'));
   }
-  async function open(page){await page.waitForFunction(()=>document.querySelector('#hub-loading')?.hidden===true);await page.click('#together-nav');await page.waitForFunction(()=>!document.querySelector('#together').hidden);}
+  async function open(page){await page.waitForFunction(()=>document.querySelector('#hub-loading')?.hidden===true);await page.$eval('#together-nav', button => button.click());await page.waitForFunction(()=>!document.querySelector('#together').hidden);}
   // Production refreshes automatically on reconnect; there is no manual button.
   async function refresh(page) {
     await page.waitForFunction(() => !document.querySelector('#together').hasAttribute('aria-busy'));

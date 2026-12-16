@@ -38,7 +38,7 @@ test('Poké Gacha opens through the hub, and every screen draws without an error
   });
   await tab.setViewport({ width: 1280, height: 800 });
   await tab.goto(site.url);
-  await tab.waitForFunction(() => typeof openGame === 'function');
+  await tab.waitForFunction(() => typeof openGame === 'function' && typeof window.__boredGacha?.pull === 'function');
 
   // The hub's bridge: the gacha, and the tower defense engine beside it.
   const bridge = await tab.evaluate(() => ({ gacha: typeof window.__boredGacha?.pull, td: window.__boredGacha?.td?.stages?.length || 0 }));

@@ -69,7 +69,7 @@ test('Mahjong requires a full timed deal for a leaderboard entry', () => {
       snapshot.total === 144 && snapshot.pairs === 72
   };
   const scoreCtx = vm.createContext({ highScoreSpec: new Map([['mahjong', scoreRule]]) });
-  vm.runInContext(extractFunction(scores, 'scoreValue'), scoreCtx);
+  vm.runInContext(extractFunction(scores, 'rawScoreValue') + '\n' + extractFunction(scores, 'scoreValue'), scoreCtx);
   assert.equal(scoreCtx.scoreValue('mahjong', completed), 120);
   assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, seconds: 3 }), 0);
   assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, pairs: 6, total: 12 }), 0);
@@ -726,7 +726,7 @@ test('Ashcrown 4.5: coming into sight of a unit, a city or land sets met both wa
   // Their card is shown on their own turn, in their colors, and names the civ.
   r.run('G.news.length = 0; G.news.push({ i: 0, kind: "meet", other: 1, pts: 2, first: true }); showNews()');
   const card = r.modals.at(-1);
-  assert.ok(card.includes('First contact') && card.includes(r.run('CIVS[pl(1).civ].land')) && card.includes(r.run('fullName(pl(1))')));
+  assert.ok(card.includes('First contact') && card.includes(r.run('CIVS[pl(1).civ].land')) && card.includes(r.run('factionNameHtml(pl(1), fullName(pl(1)))')));
   assert.ok(card.includes('data-act="council"') && card.includes('Open Council') && card.includes('Got it'));
   assert.ok(card.includes(r.run('CIVS[pl(1).civ].hello')), 'their greeting');
   assert.ok(card.includes('You’re at peace.') && card.includes('Their borders are open.'), 'before Early Empire their borders are open');
@@ -1142,7 +1142,7 @@ for (const seat of [0, 1]) {
     const html = r.modals.at(-1);
     const land = r.run('CIVS[pl(' + them + ').civ].land'), the = r.run('THE_LANDS.includes(pl(' + them + ').civ)') ? 'the ' : '';
     assert.ok(html.includes('Declare war on ' + the + land + '?'), 'the title names their civ');
-    assert.ok(html.includes('Attacking their Warrior means <b>war with ' + r.run('fullName(pl(' + them + '))') + ', starting now</b>.'), 'the body says what you do and with whom');
+    assert.ok(html.includes('Attacking their Warrior means <b>war with ' + r.run('knownNameHtml(G.viewer, ' + them + ')') + ', starting now</b>.'), 'the body says what you do and with whom');
     r.run('askWar(' + them + ')');
     const council = r.modals.at(-1);
     assert.ok(council.includes(r.run('WAR_NOTE')) && html.includes(r.run('WAR_NOTE')), 'the same consequences the Council gives');

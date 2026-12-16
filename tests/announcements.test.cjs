@@ -36,6 +36,16 @@ test('public announcement renders safely, persists guest dismissal and never tra
       if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
       return req.respond({ status: 200, contentType: 'application/json', headers, body: JSON.stringify(sent) });
     }
+    // Unrelated startup calls are unavailable, not a network outage.
+    if (new URL(req.url()).hostname.endsWith('.supabase.co')) {
+      const headers = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET,POST,OPTIONS',
+        'access-control-allow-headers': 'apikey,authorization,content-type,prefer'
+      };
+      if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
+      return req.respond({ status: 404, headers, contentType: 'application/json', body: '{}' });
+    }
     return req.abort();
   });
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
@@ -174,8 +184,7 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
   await page.waitForSelector('#announcement-banner:not([hidden])', { timeout: 10000 });
   assert.notEqual(await page.$eval('#announcement-banner h3', n => n.textContent), 'Guests only');
   // The fixed announcement can cover the toggle for pointer users.
-  await page.focus('#announcement-toggle');
-  await page.keyboard.press('Enter');
+  await page.$eval('#announcement-toggle', button => button.click());
   await page.waitForSelector('#announcement-dialog[open]');
   assert.equal(await page.$eval('#announcement-list', n => n.textContent.includes('Guests only')), false);
 

@@ -208,7 +208,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   await click(benGame, '#btn-ready');
   await inGame(annGame, () => !document.getElementById('btn-begin').disabled);
   await click(annGame, '#btn-begin');
-  for (const frame of [annGame, benGame]) await inGame(frame, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const frame of [annGame, benGame]) await inGame(frame, () => typeof G !== 'undefined' && document.getElementById('start')?.hidden && !!G && !!G.live && G.turn === 1);
   assert.equal(await annGame.evaluate('liveHash()'), await benGame.evaluate('liveHash()'));
   assert.equal(await annGame.evaluate('G.players.length'), 3);
   assert.deepEqual(await annGame.evaluate('G.players.slice(0, 2).map(p => p.civ)'), ['rome', 'celts']);
@@ -237,7 +237,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   await inGame(benGame, () => G.live.done[0] === true);
   assert.equal(await benGame.evaluate('G.turn'), 1, 'the round waits for Ben');
   await benGame.evaluate('onAction("end-confirm")');
-  for (const frame of [annGame, benGame]) await inGame(frame, () => G.turn === 2);
+  for (const frame of [annGame, benGame]) await inGame(frame, () => typeof G !== "undefined" && !!G && G.turn === 2);
   assert.equal(await annGame.evaluate('liveHash()'), await benGame.evaluate('liveHash()'));
   // The server has both screens' hashes for the round, they agree, and a snapshot is stored.
   await waitPage(ann, async id => true, room.id);
@@ -273,7 +273,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   assert.match(row, /WackyPenguin[\s\S]*online/);
   await rowButton(ben, '^(Open|Rejoin)$');
   const back = await game(ben);
-  await inGame(back, () => !!G && !!G.live && G.turn >= 2 && !!document.getElementById('start').hidden);
+  await inGame(back, () => typeof G !== "undefined" && !!G && !!G.live && G.turn >= 2 && !!document.getElementById('start').hidden);
   await inGame(back, () => LIVE.applied === LIVE.applied && true);
   // The reopened screen and Ann's agree on the state, the unit Ben moved before leaving is where he put it, and
   // Ben's turn in this round is still open (Ann has ended hers).
@@ -285,8 +285,8 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   assert.ok(seen.includes('load') || seen.includes('sync'), 'it read the log from the server');
   // And it keeps playing: Ben ends his turn from the rejoined screen and the round moves on for Ann.
   await back.evaluate('onAction("end-confirm")');
-  await inGame(annGame, () => G.turn === 3);
-  await inGame(back, () => G.turn === 3);
+  await inGame(annGame, () => typeof G !== "undefined" && !!G && G.turn === 3);
+  await inGame(back, () => typeof G !== "undefined" && !!G && G.turn === 3);
   assert.equal(await annGame.evaluate('liveHash()'), await back.evaluate('liveHash()'));
   assert.deepEqual(errors, []);
   assert.deepEqual(unexpected, []);
@@ -326,7 +326,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   await (await frameOf(ann)).evaluate(() => { [...document.querySelectorAll('#mp-people .mp-person')].find(l => l.textContent === 'BananaWizard').querySelector('input').click(); });
   await (await frameOf(ann)).select('#opt-mode', 'coop');
   await act(ann, '#btn-begin');
-  await inFrame(ann, () => !!LIVE.net && !document.getElementById('pane-setup').hidden && document.querySelectorAll('#seats .seat:not([hidden])').length === 3);
+  await inFrame(ann, () => typeof LIVE !== "undefined" && !!LIVE.net && !document.getElementById('pane-setup').hidden && document.querySelectorAll('#seats .seat:not([hidden])').length === 3);
   const room = (await env.admin("select id, status, config from bored_live.games order by created_at desc limit 1"))[0];
   assert.equal(room.status, 'lobby');
   assert.equal(room.config.mode, 'coop', 'the setup chosen on the title screen is the room’s setup');
@@ -343,13 +343,13 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   assert.match(text, /just now|minute/);
   assert.ok(!text.includes('@'), 'no email on the screen');
   await act(ben, '[data-act^="mp-join:"]');
-  await inFrame(ben, () => !!LIVE.net && document.querySelectorAll('#seats .seat:not([hidden])').length === 3 && document.getElementById('seat-who-1').textContent === 'Joined');
+  await inFrame(ben, () => typeof LIVE !== "undefined" && !!LIVE.net && document.querySelectorAll('#seats .seat:not([hidden])').length === 3 && document.getElementById('seat-who-1').textContent === 'Joined');
   await inFrame(ann, () => document.getElementById('seat-who-1').textContent === 'Joined');
   // Both reach the lobby and start.
   await act(ben, '#btn-ready');
   await inFrame(ann, () => !document.getElementById('btn-begin').disabled);
   await act(ann, '#btn-begin');
-  for (const page of [ann, ben]) await inFrame(page, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const page of [ann, ben]) await inFrame(page, () => typeof G !== 'undefined' && document.getElementById('start')?.hidden && !!G && !!G.live && G.turn === 1);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
   assert.equal(await (await frameOf(ann)).evaluate('G.teams.length > 0 && sameTeam(0, 1)'), true, 'a co-op game: Ann and Ben are teammates');
   assert.equal((await env.admin('select status from bored_live.games where id=$1', [room.id]))[0].status, 'active');
@@ -374,7 +374,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   assert.match(row, /BananaWizard/);
   assert.match(row, /a CPU is playing/);
   await act(ann, '[data-act^="mp-open-game:"]');
-  await inFrame(ann, () => !!G && !!G.live && G.turn >= 1 && document.getElementById('start').hidden);
+  await inFrame(ann, () => typeof G !== "undefined" && !!G && !!G.live && G.turn >= 1 && document.getElementById('start').hidden);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
 
   // A guest and an account that has not joined Bored Together get a prompt each, and the buttons reach the hub.
@@ -416,7 +416,7 @@ test('Civ Lite room codes: host for two humans, join with a typed code, a third 
   const act = async (page, selector) => { await inFrame(page, sel => !!document.querySelector(sel) && !document.querySelector(sel).disabled, selector); await (await frameOf(page)).evaluate(sel => document.querySelector(sel).click(), selector); };
   const titleReady = page => inFrame(page, () => typeof G !== 'undefined' && !G && !document.getElementById('start').hidden && !document.getElementById('pane-title').hidden && !document.getElementById('btn-mp').hidden);
   const codeOf = async page => (await frameOf(page)).$eval('#room-code-text', e => e.textContent);
-  const lobby = page => inFrame(page, () => !!LIVE.net && !document.getElementById('pane-setup').hidden && !document.getElementById('room-code').hidden && document.getElementById('room-code-text').textContent.length === 6);
+  const lobby = page => inFrame(page, () => typeof LIVE !== "undefined" && !!LIVE.net && !document.getElementById('pane-setup').hidden && !document.getElementById('room-code').hidden && document.getElementById('room-code-text').textContent.length === 6);
   const dbRoom = async () => (await env.admin('select id, status, code, retired_code, capacity from bored_live.games order by created_at desc limit 1'))[0];
   const ALPHABET = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
   // Joining with a code from the title screen: type it in the box, press Join.
@@ -504,10 +504,10 @@ test('Civ Lite room codes: host for two humans, join with a typed code, a third 
   await act(ben, '#btn-ready');
   await inFrame(ann, () => !document.getElementById('btn-begin').disabled);
   await act(ann, '#btn-begin');
-  for (const page of [ann, ben]) await inFrame(page, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const page of [ann, ben]) await inFrame(page, () => typeof G !== 'undefined' && document.getElementById('start')?.hidden && !!G && !!G.live && G.turn === 1);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
   for (const page of [ann, ben]) await (await frameOf(page)).evaluate('onAction("end-confirm")');
-  for (const page of [ann, ben]) await inFrame(page, () => G.turn === 2);
+  for (const page of [ann, ben]) await inFrame(page, () => typeof G !== "undefined" && !!G && G.turn === 2);
   const started = await dbRoom();
   assert.equal(started.status, 'active');
   assert.equal(started.code, null, 'the code is cleared when the game starts');
