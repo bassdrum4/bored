@@ -13,7 +13,7 @@ function replace(path, before, after) {
 }
 replace('src/js/states/preload.js',
   'this.moveToState(IS_WEB_PLATFORM ? "CoopState" : "MainMenuState");',
-  'this.moveToState("MainMenuState");');
+  'this.moveToState("MainMenuState"); window.__boredLaunchReady?.();');
 replace('src/js/platform/web/idb_fs.ts',
   'const DB_NAME = "tvarovna";',
   'const DB_NAME = "bored.shapez.v1";');
