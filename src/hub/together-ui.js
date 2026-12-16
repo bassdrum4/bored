@@ -418,6 +418,7 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
         return next;
       },
       reload() { run(() => launch(id)); },
+      read: matchId => togetherRPC('match', { match_id: matchId }),
       onExit() { if (stamp === generation) refresh(true); }
     });
   }

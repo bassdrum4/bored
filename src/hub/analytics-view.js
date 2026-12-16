@@ -738,7 +738,7 @@ function renderUsers() {
   }
   const totals = usersSummary.totals || {};
   const stats = [
-    ['Total accounts', totals.users], ['New today', totals.new_today],
+    ['Total accounts', totals.users],
     ['New · 7 days', totals.new_7d], ['New · 30 days', totals.new_30d],
     ['Active · 7 days', totals.active_7d], ['Tracked browsers', totals.tracked_browsers],
     ['Name changes required', totals.name_change_pending],
@@ -779,6 +779,7 @@ async function loadUsers() {
     accountBans = Array.isArray(rows) ? new Set(rows.map(row => row.user_id)) : null;
   } catch { accountBans = null; }
   renderUsers();
+  renderTotals();
 }
 
 async function setAccountBan(user, banned) {
@@ -831,10 +832,10 @@ function renderHistory() {
         ['Organic matches created', total('matches_started')],
         ['Organic turns played', total('turns_played')]]
       : [['Game opens (including Together)', totals.launches]]),
-    ['Meaningful sessions', totals.meaningful],
-    ['Tracked browsers', totals.browsers], ['Active game time', duration(totals.active_ms)],
-    ['Error sessions', totals.error_sessions]
   ];
+  // Meaningful sessions live on the engagement tab, tracked browsers on Users,
+  // and playtime in the main header; the full-history block keeps only its own
+  // launch and match totals.
   $('#history-totals').replaceChildren(...items.map(([name, value]) => {
     const n = el('div'); n.className = 'analytics-stat';
     n.append(el('strong', value), el('span', name)); return n;
@@ -941,13 +942,40 @@ function renderInvitesView() {
   table('#invite-recruiters', ['Recruiter','Credited','Pending'],
     recruiters.map(r => [r.handle, r.credited, r.pending]));
 }
+// The main header is the one place for today's audience and playtime. Other
+// tabs keep their own measures so no number is repeated without a distinct meaning.
+function renderTotals() {
+  if (!report) return;
+  const selected = $('#person').value;
+  const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
+  const t = report.totals;
+  const today = detroitDay(new Date());
+  const todayRows = rows.filter(e => detroitDay(new Date(e.received_at)) === today);
+  const browsersToday = new Set(todayRows.map(e => e.visitor_id).filter(Boolean)).size;
+  const usersToday = new Set(todayRows.map(e => e.user_id).filter(Boolean)).size;
+  const newUsersToday = Number(usersSummary?.totals?.new_today) || 0;
+  const stats = [
+    ['Active time', duration(t.active)],
+    ['Visible time', duration(t.visible)],
+    ['Tracked browsers today', browsersToday],
+    ['New users today', newUsersToday],
+    ['Users today', usersToday],
+    ['Signed-in accounts', t.accounts],
+    ['Guest sessions', t.guests],
+    ['Repeat accounts', t.repeatAccounts],
+    ['Legacy daily completions', t.completed],
+    ['Errors', t.errors]
+  ];
+  $('#totals').replaceChildren(...stats.map(([label, value]) => {
+    const n = el('div'); n.className = 'analytics-stat';
+    n.append(el('strong', value), el('span', label)); return n;
+  }));
+}
 function render() {
   const selected = $('#person').value;
   const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
   report = summarizeEvents(rows, handles);
-  const t = report.totals;
-  const stats = [['Active time', duration(t.active)], ['Sessions', t.sessions], ['Signed-in accounts', t.accounts], ['Guest sessions', t.guests], ['Visible time', duration(t.visible)], ['Repeat accounts', t.repeatAccounts], ['Legacy daily completions', t.completed], ['Errors', t.errors]];
-  $('#totals').replaceChildren(...stats.map(([label, value]) => { const n = el('div'); n.className = 'analytics-stat'; n.append(el('strong', value), el('span', label)); return n; }));
+  renderTotals();
   bars('#game-chart', report.games, r => names[r.id] || r.id);
   bars('#day-chart', report.days, r => r.id);
   donut('#source-chart', report.sources, r => r.id, r => r.active, duration);

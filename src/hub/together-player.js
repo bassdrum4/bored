@@ -99,12 +99,12 @@ function gameBridge(context, channel, engineURL) {
   });
 }
 
-export function createTogetherPlayer({ match, owner, frame, submit, reload, close, onExit, notify, onUpdate }) {
+export function createTogetherPlayer({ match, owner, frame, submit, reload, read, close, onExit, notify, onUpdate }) {
   const adapter = TOGETHER_ADAPTERS[match.game];
   if (!adapter || match.rules_version !== adapter.rulesVersion) throw new Error('This game version is not available yet.');
   const duel = adapter.mode === 'duel';
   const channel = crypto.randomUUID();
-  let current = match, saving = false, disposed = false, confirmed = false, live = true, pollTimer = 0, retryAt = 0, leaving = 0;
+  let current = match, saving = false, disposed = false, confirmed = false, live = true, pollTimer = 0, waitTimer = 0, retryAt = 0, leaving = 0;
   // A settle that arrives while a save is in flight waits for it instead of
   // leaving the game's promise unanswered.
   let queued = null;
@@ -194,7 +194,26 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
       });
     }, 600);
   }
-  function stop() { live = false; clearInterval(pollTimer); }
+  function stopWait() { clearInterval(waitTimer); waitTimer = 0; }
+  // Dungeon Deal's reaction step hands the turn to the other seat for one
+  // decision. Keep this seat's game open and watch for the fight coming back.
+  function startWait() {
+    if (waitTimer || !read) return;
+    waitTimer = setInterval(async () => {
+      if (!live || disposed || saving || !identity()) return;
+      try {
+        const next = await read(current.id);
+        if (!live || disposed || !identity() || !next || next.version <= current.version) return;
+        current = next; confirmed = true;
+        changed(current);
+        if (context(current).canPlay || current.status !== 'active') { stopWait(); reload(); }
+      } catch { /* keep waiting; the next poll retries */ }
+    }, 1500);
+  }
+  function stop() { live = false; clearInterval(pollTimer); stopWait(); }
+  // A reload during the reaction step must keep watching for the fight to return.
+  if (current.game === 'dungeon-deal' && current.status === 'active' &&
+      current.state?.phase === 'react' && !context(current).canPlay) startWait();
   // The turn is saved and no longer this seat's: the room stays open for the moment its result deserves,
   // then closes. A game whose outcome already played out before the save closes at once.
   const linger = TURN_LINGER[match.game] || 0;
@@ -264,6 +283,8 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
         current = next; confirmed = true;
         changed(current);
         frame.contentWindow.postMessage({ type: 'bored:together-result', channel, id: request.id, context: context(current) }, '*');
+        if (current.game === 'dungeon-deal' && current.status === 'active' &&
+            current.state?.phase === 'react' && !context(current).canPlay) startWait();
       } catch (error) {
         if (identity()) frame.contentWindow.postMessage({ type: 'bored:together-result', channel, id: request.id, error: reason(error) }, '*');
       } finally { saving = false; drain(); }

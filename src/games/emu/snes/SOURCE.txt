@@ -1,0 +1,2 @@
+Snes9x libretro core from EmulatorJS (https://github.com/EmulatorJS/snes9x), version 2.0.2.
+License: see license.txt.

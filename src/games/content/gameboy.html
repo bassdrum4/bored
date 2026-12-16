@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Game Boy &amp; Advance</title>
-<meta name="description" content="Play your own Game Boy cartridges. Bring a .gb, .gbc or .gba file; it stays in this browser and is never uploaded.">
+<title>Game Boy, Advance &amp; SNES</title>
+<meta name="description" content="Play your own Game Boy, Game Boy Advance and Super Nintendo cartridges. Bring a .gb, .gbc, .gba, .sfc or .smc file; it stays in this browser and is never uploaded.">
 <style>
   :root {
     --bg: #f5f2ea;
@@ -194,7 +194,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>Game Boy &amp; Advance</h1>
+    <h1>Game Boy, Advance &amp; SNES</h1>
     <div id="hud"><span>cartridges <b id="count">0</b></span></div>
   </header>
 
@@ -202,9 +202,9 @@
     <section id="insert" aria-labelledby="insert-title">
       <div id="drop">
         <p class="big" id="insert-title">Insert a cartridge</p>
-        <p class="note">Drop a <b>.gb</b>, <b>.gbc</b> or <b>.gba</b> file, or choose one. It is saved in this browser and never uploaded.</p>
+        <p class="note">Drop a <b>.gb</b>, <b>.gbc</b>, <b>.gba</b>, <b>.sfc</b> or <b>.smc</b> file, or choose one. It is saved in this browser and never uploaded.</p>
         <button class="primary" id="choose" type="button">choose file</button>
-        <input id="file" type="file" accept=".gb,.gbc,.gba,application/octet-stream" hidden>
+        <input id="file" type="file" accept=".gb,.gbc,.gba,.sfc,.smc,application/octet-stream" hidden>
         <p class="fine">No games or ROMs are included or hosted here.</p>
       </div>
       <p id="msg" role="status"></p>
@@ -216,7 +216,7 @@
 
     <section id="play" hidden>
       <div id="bezel">
-        <canvas id="lcd" width="160" height="144" tabindex="0" aria-label="Game Boy screen" role="img"></canvas>
+        <canvas id="lcd" width="160" height="144" tabindex="0" aria-label="Game screen" role="img"></canvas>
         <p id="paused" hidden>paused</p>
       </div>
       <div id="now">
@@ -243,6 +243,8 @@
         <div id="face">
           <button type="button" data-key="l" aria-label="Left shoulder" hidden>L</button>
           <button type="button" data-key="r" aria-label="Right shoulder" hidden>R</button>
+          <button type="button" data-key="y" aria-label="Y" hidden>Y</button>
+          <button type="button" data-key="x" aria-label="X" hidden>X</button>
           <button type="button" data-key="b" aria-label="B">B</button>
           <button type="button" data-key="a" aria-label="A">A</button>
         </div>
@@ -251,12 +253,17 @@
     </section>
   </main>
 
-  <footer>Nothing you load leaves this browser. Emulation by binjgb (MIT) and <a href="https://mgba.io/" target="_blank" rel="noopener">mGBA</a> (MPL 2.0).</footer>
+  <footer>Nothing you load leaves this browser. Emulation by binjgb (MIT), <a href="https://mgba.io/" target="_blank" rel="noopener">mGBA</a> (MPL 2.0) and Snes9x.</footer>
 </div>
 
 <script>
 (function () {
   'use strict';
+
+  // The SNES core asks for a screen wake lock; a browser that refuses it is fine.
+  addEventListener('unhandledrejection', event => {
+    if (event.reason?.name === 'NotAllowedError' && /wake lock/i.test(event.reason.message || '')) event.preventDefault();
+  });
 
   // ── Where things live ──────────────────────────────────────────────────────
   // The hub opens every game as a srcdoc frame, so relative URLs resolve from
@@ -453,7 +460,29 @@
   }
 
   // The cartridge header names the game, which is friendlier than a file name.
-  function readHeader(buffer) {
+  function readSnesHeader(buffer) {
+    const bytes = new Uint8Array(buffer);
+    for (const off of [0x7fc0, 0xffc0, 0x81c0, 0x101c0]) {
+      if (off + 0x20 > bytes.length) continue;
+      const sum = bytes[off + 0x1c] | (bytes[off + 0x1d] << 8);
+      const comp = bytes[off + 0x1e] | (bytes[off + 0x1f] << 8);
+      if (((sum + comp) & 0xffff) !== 0xffff) continue;
+      let title = '';
+      for (let i = 0; i < 21; i++) {
+        const code = bytes[off + i];
+        title += code >= 0x20 && code < 0x7f ? String.fromCharCode(code) : ' ';
+      }
+      title = title.replace(/\s+/g, ' ').trim();
+      if (title) return { title, platform: 'snes' };
+    }
+    return null;
+  }
+
+  function readHeader(buffer, name = '') {
+    const ext = (name.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1];
+    if (['sfc', 'smc', 'swc', 'fig', 'bs', 'st'].includes(ext)) {
+      return readSnesHeader(buffer) || { title: name.replace(/\.[^.]+$/, ''), platform: 'snes' };
+    }
     if (buffer.byteLength < 0x150) return null;
     const head = new Uint8Array(buffer, 0, 0x150);
     // GBA fixed header byte and complement checksum. Legacy GB IDs are unchanged.
@@ -508,7 +537,8 @@
 
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = (record.platform === 'gba' ? 'Game Boy Advance' : record.color ? 'Game Boy Color' : 'Game Boy') + ' \u00b7 ' + sizeLabel(record.size);
+    const platform = record.platform === 'snes' ? 'Super Nintendo' : record.platform === 'gba' ? 'Game Boy Advance' : record.color ? 'Game Boy Color' : 'Game Boy';
+    meta.textContent = platform + ' \u00b7 ' + sizeLabel(record.size);
 
     playButton.append(name, meta);
 
@@ -540,9 +570,9 @@
     try { bytes = await file.arrayBuffer(); }
     catch (error) { say('That file could not be read.'); return; }
 
-    const header = readHeader(bytes);
+    const header = readHeader(bytes, file.name);
     if (!header || (/\.gba$/i.test(file.name) && header.platform !== 'gba')) { say('That file is not a valid cartridge.'); return; }
-    if (header.platform !== 'gba' && bytes.byteLength > MAX_GB_ROM) { say('Game Boy and Game Boy Color cartridges can be up to 8 MB.'); return; }
+    if (header.platform !== 'gba' && header.platform !== 'snes' && bytes.byteLength > MAX_GB_ROM) { say('Game Boy and Game Boy Color cartridges can be up to 8 MB.'); return; }
 
     const record = {
       id: contentId(bytes),
@@ -628,11 +658,44 @@
     return gbaCorePromise;
   }
 
-  function configureScreen(gba) {
-    ui.lcd.width = gba ? 240 : 160; ui.lcd.height = gba ? 160 : 144;
-    ui.lcd.style.aspectRatio = gba ? "3 / 2" : "10 / 9";
-    for (const button of ui.pad.querySelectorAll("[data-key=l], [data-key=r]")) button.hidden = !gba;
-    $("#gba-hint").hidden = !gba;
+  let snesScriptPromise = null;
+  function loadSnesCore() {
+    if (!snesScriptPromise) snesScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = EMU_BASE + 'snes/snes9x_libretro.js';
+      script.onload = () => { if (typeof window.EJS_Runtime !== 'function') reject(new Error('The SNES emulator did not start.')); else resolve(); };
+      script.onerror = () => reject(new Error('The SNES emulator could not be downloaded. Check the connection and try again.'));
+      document.head.appendChild(script);
+    }).catch(error => { snesScriptPromise = null; throw error; });
+    return snesScriptPromise.then(() => window.EJS_Runtime({
+      noInitialRun: true,
+      canvas: ui.lcd,
+      parent: ui.lcd.parentNode,
+      callbacks: {},
+      locateFile: name => EMU_BASE + 'snes/' + name,
+      getSavExt: () => '.srm',
+      getInputText: () => '',
+      print: () => {},
+      printErr: () => {}
+    }));
+  }
+
+  function configureScreen(platform) {
+    const snes = platform === 'snes', gba = platform === 'gba';
+    // A canvas cannot switch between 2D and WebGL, so each cartridge gets a fresh one.
+    const old = ui.lcd;
+    const canvas = document.createElement('canvas');
+    canvas.id = 'lcd'; canvas.tabIndex = 0; canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', snes ? 'Super Nintendo screen' : gba ? 'Game Boy Advance screen' : 'Game Boy screen');
+    old.replaceWith(canvas); ui.lcd = canvas;
+    canvas.width = canvas.widthNative = snes ? 256 : gba ? 240 : 160;
+    canvas.height = canvas.heightNative = snes ? 224 : gba ? 160 : 144;
+    canvas.style.aspectRatio = snes ? '4 / 3' : gba ? '3 / 2' : '10 / 9';
+    for (const button of ui.pad.querySelectorAll('[data-key=l], [data-key=r]')) button.hidden = !(gba || snes);
+    for (const button of ui.pad.querySelectorAll('[data-key=x], [data-key=y]')) button.hidden = !snes;
+    const hint = $('#gba-hint');
+    hint.hidden = !(gba || snes);
+    hint.textContent = snes ? ' \u00b7 C = X \u00b7 V = Y \u00b7 Q = L \u00b7 E = R' : ' \u00b7 Q = L \u00b7 E = R';
   }
 
   async function play(id) {
@@ -651,15 +714,16 @@
 
     stopMachine();
     loading = true;
-    const gba = record.platform === "gba";
-    configureScreen(gba);
+    const platform = record.platform || 'gb';
+    const gba = platform === 'gba', snes = platform === 'snes';
+    configureScreen(platform);
     ui.insert.hidden = true;
     ui.play.hidden = false;
     ui.title.textContent = record.title;
     say('');
 
     try {
-      const module = await (gba ? loadGbaCore() : loadCore());
+      const module = await (snes ? loadSnesCore() : gba ? loadGbaCore() : loadCore());
       let save = null;
       let savedAt = 0;
       try {
@@ -671,13 +735,13 @@
       // shelf's own write was cut short; use it and let the shelf catch up.
       if (activeScope() !== ownerAtLaunch || saveOwner !== ownerAtLaunch) return;
       const mirror = readMirror(id);
-      if (mirror && mirror.at > savedAt && (!save || gba || mirror.bytes.byteLength === save.byteLength)) {
+      if (mirror && mirror.at > savedAt && (!save || gba || snes || mirror.bytes.byteLength === save.byteLength)) {
         save = mirror.bytes;
         putSave(id, mirror.bytes).catch(() => {});
       }
-      machine = new (gba ? GbaMachine : Machine)(module, { id: record.id, title: record.title, bytes, platform: gba ? "gba" : "gb" }, save);
+      machine = new (snes ? SnesMachine : gba ? GbaMachine : Machine)(module, { id: record.id, title: record.title, bytes, platform }, save);
       const current = machine.readSave();
-      if (gba && !current) batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
+      if ((gba || snes) && !current) batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
       else if (!current) batteryNote('no battery', 'This cartridge has no battery-backed save.');
       else if (save && save.byteLength) batteryNote('battery: saved', 'Saved in this browser; the game writes it while you play.');
       else batteryNote('battery: no save', 'Saved in this browser as soon as the game writes one.');
@@ -719,10 +783,11 @@
     const record = machine.record;
     stopMachine();
     try {
-      const gba = record.platform === "gba";
-      const module = await (gba ? loadGbaCore() : loadCore());
-      configureScreen(gba);
-      machine = new (gba ? GbaMachine : Machine)(module, record, saved);
+      const platform = record.platform || 'gb';
+      const gba = platform === 'gba', snes = platform === 'snes';
+      const module = await (snes ? loadSnesCore() : gba ? loadGbaCore() : loadCore());
+      configureScreen(platform);
+      machine = new (snes ? SnesMachine : gba ? GbaMachine : Machine)(module, record, saved);
       batteryNote(saved && saved.byteLength ? 'battery: saved' : 'no battery',
         saved && saved.byteLength ? 'Saved in this browser; the game writes it while you play.' : 'This cartridge has no battery-backed save.');
       ui.title.textContent = record.title;
@@ -1133,11 +1198,119 @@
   }
 
 
+  class SnesMachine {
+    constructor(module, record, save) {
+      this.module = module; this.record = record; this.romId = record.id;
+      this.paused = false; this.autoPaused = false; this.muted = false; this.dead = false;
+      this.lastSaveAt = 0; this.previousSave = null; this.savePath = '/data/saves/game.srm';
+      const FS = module.FS;
+      const mkdir = path => { try { FS.mkdir(path); } catch (error) {} };
+      for (const path of ['/data', '/data/saves', '/home', '/home/web_user', '/home/web_user/.config', '/home/web_user/.config/retroarch', '/home/web_user/retroarch', '/home/web_user/retroarch/userdata', '/home/web_user/retroarch/userdata/config']) mkdir(path);
+      let rate = 44100;
+      try { const Ctx = window.AudioContext || window.webkitAudioContext; const ac = new Ctx(); rate = ac.sampleRate || rate; ac.close(); } catch (error) {}
+      FS.writeFile('/home/web_user/.config/retroarch/retroarch.cfg',
+        'autosave_interval = 60\nscreenshot_directory = "/"\nblock_sram_overwrite = false\nvideo_gpu_screenshot = false\naudio_latency = 64\naudio_out_rate = ' + rate + '\nvideo_vsync = true\nvideo_smooth = false\nsavefile_directory = "/data/saves"\n');
+      FS.writeFile('/game.sfc', new Uint8Array(record.bytes));
+      if (save && save.byteLength) FS.writeFile(this.savePath, save);
+      try {
+        module.callMain(['/game.sfc']);
+        const actual = module.UTF8ToString(module._save_file_path());
+        if (actual && actual !== this.savePath) {
+          this.savePath = actual;
+          if (save && save.byteLength) { FS.writeFile(actual, save); module._refresh_save_files(); }
+        }
+        this.previousSave = this.readSave();
+        module.resumeMainLoop();
+        this.onPageHide = () => this.tickSave(true);
+        this.onBlur = () => { if (!this.paused) this.pause(true); };
+        this.onFocus = () => { if (this.autoPaused) this.resume(); };
+        this.onVisibility = () => { if (document.hidden) { if (!this.paused) this.pause(true); this.tickSave(true); } else if (this.autoPaused) this.resume(); };
+        addEventListener('pagehide', this.onPageHide); addEventListener('blur', this.onBlur); addEventListener('focus', this.onFocus);
+        document.addEventListener('visibilitychange', this.onVisibility);
+      } catch (error) {
+        this.destroy();
+        throw error;
+      }
+    }
+    press(key, down) {
+      const index = SNES_BUTTONS[key];
+      if (index === undefined || this.dead || this.paused) return;
+      this.module._simulate_input(0, index, down ? 1 : 0);
+      if (down) { const ac = this.module.AL?.currentCtx?.audioCtx; if (ac?.state === 'suspended') ac.resume().catch(() => {}); }
+    }
+    releaseAll() {
+      if (this.dead) return;
+      for (const index of Object.values(SNES_BUTTONS)) { try { this.module._simulate_input(0, index, 0); } catch (error) {} }
+    }
+    readSave() {
+      try {
+        const path = this.savePath;
+        if (!this.module.FS.analyzePath(path).exists) return null;
+        const bytes = this.module.FS.readFile(path);
+        return bytes && bytes.byteLength ? bytes : null;
+      } catch (error) { return null; }
+    }
+    tickSave(force = false) {
+      if (this.dead) return;
+      if (!force && Date.now() - this.lastSaveAt < 500) return;
+      this.lastSaveAt = Date.now();
+      try { this.module._cmd_savefiles(); } catch (error) {}
+      const bytes = this.readSave();
+      if (!bytes) return;
+      const old = this.previousSave;
+      if (old && old.length === bytes.length && bytes.every((b, i) => b === old[i])) return;
+      this.previousSave = bytes.slice();
+      mirrorSave(this.romId, bytes);
+      putSave(this.romId, bytes).then(() => { if (machine === this) batteryNote('battery: saved', 'Saved in this browser.'); }).catch(() => { if (machine === this) batteryNote('battery: not saving', 'This browser refused the save.'); });
+    }
+    pause(auto = false) {
+      if (this.paused) return;
+      this.paused = true; this.autoPaused = auto;
+      this.releaseAll();
+      try { this.module.pauseMainLoop(); } catch (error) {}
+      const ac = this.module.AL?.currentCtx?.audioCtx;
+      if (ac) { try { ac.suspend().catch(() => {}); } catch (error) {} }
+      this.tickSave(true);
+      ui.paused.hidden = false;
+      ui.tools.querySelector('[data-act="pause"]').textContent = 'resume';
+    }
+    resume() {
+      if (!this.paused) return;
+      this.paused = false; this.autoPaused = false;
+      const ac = this.module.AL?.currentCtx?.audioCtx;
+      if (ac) { try { ac.resume().catch(() => {}); } catch (error) {} }
+      try { this.module.resumeMainLoop(); } catch (error) {}
+      ui.paused.hidden = true;
+      ui.tools.querySelector('[data-act="pause"]').textContent = 'pause';
+    }
+    toggle() { if (this.paused) this.resume(); else this.pause(); }
+    setMuted(muted) {
+      this.muted = muted;
+      const ctx = this.module.AL?.currentCtx;
+      if (ctx?.gain) ctx.gain.gain.value = muted ? 0 : 1;
+    }
+    destroy() {
+      if (this.dead) return;
+      this.dead = true;
+      removeEventListener('pagehide', this.onPageHide);
+      removeEventListener('blur', this.onBlur);
+      removeEventListener('focus', this.onFocus);
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      try { this.module._cmd_savefiles(); } catch (error) {}
+      const bytes = this.readSave();
+      if (bytes) { mirrorSave(this.romId, bytes); putSave(this.romId, bytes).catch(() => {}); }
+      try { this.module.pauseMainLoop(); } catch (error) {}
+      const ctx = this.module.AL?.currentCtx;
+      if (ctx) { clearInterval(ctx.interval); try { ctx.audioCtx?.close(); } catch (error) {} }
+    }
+  }
+
   const KEYS = {
     ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
     KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
-    KeyX: 'a', KeyZ: 'b', KeyQ: 'l', KeyE: 'r', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select'
+    KeyX: 'a', KeyZ: 'b', KeyC: 'x', KeyV: 'y', KeyQ: 'l', KeyE: 'r', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select'
   };
+  const SNES_BUTTONS = { b:0, y:1, select:2, start:3, up:4, down:5, left:6, right:7, a:8, x:9, l:10, r:11 };
   const PRESS = {
     up: '_set_joyp_up', down: '_set_joyp_down', left: '_set_joyp_left', right: '_set_joyp_right',
     a: '_set_joyp_A', b: '_set_joyp_B', start: '_set_joyp_start', select: '_set_joyp_select'
@@ -1145,6 +1318,7 @@
 
   function press(key, down) {
     if (!machine) return;
+    if (machine.record.platform === "snes") { machine.press(key, down); return; }
     if (machine.record.platform === "gba") { machine.press(key, down); return; }
     const method = PRESS[key];
     if (method) machine.module[method](machine.e, down ? 1 : 0);

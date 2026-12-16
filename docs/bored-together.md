@@ -54,11 +54,12 @@ order and records the result the mover reports. It does not simulate the moves,
 so this is the same trust Tank 2 and Civ Lite use, not a server-refereed board.
 
 **Dungeon Deal** is refereed by the database, so the deck, the rolls and the
-hidden hands are the database's. Online, the room you enter is yours: exploring
-keeps the turn, and only **End turn** passes the match and closes the player.
-Local pass-and-play still gives everyone else their chance to interfere before
-a fight. A turn whose outcome is the last thing on screen — a fight, a word, a
-final board — stays open about two seconds after it is saved, then closes.
+hidden hands are the database's. Exploring a monster gives the other seat one
+chance to boost or sabotage before the fight returns to the explorer; the
+explorer's game stays open while that reaction is pending. Local pass-and-play
+gives everyone else the same chance before a fight. A turn whose outcome is the
+last thing on screen — a fight, a word, a final board — stays open about two
+seconds after it is saved, then closes.
 
 **Shotgun Roulette** is turn-based in Bored Together; its live rooms are not
 made here. The table travels with each turn -- the seed, both names, the

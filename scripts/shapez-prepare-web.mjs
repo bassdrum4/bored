@@ -17,6 +17,11 @@ replace('src/js/states/preload.js',
 replace('src/js/platform/web/idb_fs.ts',
   'const DB_NAME = "tvarovna";',
   'const DB_NAME = "bored.shapez.v1";');
+// Build the atlas JSON before the bundle scans it. Running both in parallel
+// let rspack embed an empty atlas when TexturePacker finished first.
+replace('gulp/tasks.js',
+  'const resourcesAndCode = gulp.parallel(step.baseResources, code);',
+  'const resourcesAndCode = gulp.series(step.baseResources, code);');
 // Use a separate local save database and omit external import for ranked play.
 // This is a client-side safeguard, not authoritative anti-cheat.
 const menu='src/js/states/main_menu.js';

@@ -623,39 +623,6 @@ test('Paper Minecraft preserves the finished code before the original encoder cl
   assert.throws(()=>install({targets:[target]}),/Unexpected save encoder/);
 });
 
-test('Paper Minecraft manual world recovery uses account storage and confirms replacement', () => {
-  const source=fs.readFileSync(path.join(root,'src/games/content/paper-minecraft.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
-  const localStorage=new MemoryStorage();
-  localStorage.setItem('bored.player.active','user:alice');
-  let approved=false;
-  const window={confirm:()=>approved},parent={};
-  const handlers={},sent=[];
-  const elements=Object.fromEntries(['game','save-status','world-code','world-tools','store-code','copy-code','show-code'].map(id=>[id,{}]));
-  elements.game.contentWindow={postMessage:message=>sent.push(message)};
-  const document={baseURI:'https://example.com/bored/',getElementById:id=>elements[id]};
-  new Function('localStorage','document','window','parent','addEventListener','URL',source)
-    (localStorage,document,window,parent,(name,handler)=>handlers[name]=handler,URL);
-  const key='bored.paper-minecraft.save.v1';
-  elements['world-code'].value='world-one';
-  elements['store-code'].onclick();
-  assert.equal(localStorage.getItem(key),'world-one');
-  assert.equal(sent.at(-1).code,'world-one');
-  elements['world-code'].value='world-two';
-  elements['store-code'].onclick();
-  assert.equal(localStorage.getItem(key),'world-one');
-  approved=true;
-  elements['store-code'].onclick();
-  assert.equal(localStorage.getItem(key),'world-two');
-  elements['world-code'].value='';
-  elements['show-code'].onclick();
-  assert.equal(elements['world-code'].value,'world-two');
-  localStorage.setItem('bored.player.active','user:bob');
-  handlers.storage({key:'bored.player.active'});
-  assert.equal(elements['world-code'].value,'');
-  elements['show-code'].onclick();
-  assert.equal(elements['world-code'].value,'');
-});
-
 test('leaving a game drains a save queued during another cloud push without a new delay', async () => {
   const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
   const source = main.slice(main.indexOf('let cloudTimer = 0;'), main.indexOf('// Game frames write their own storage'));

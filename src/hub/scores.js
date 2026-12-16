@@ -142,6 +142,14 @@ const highScore = (id, name, unit, extra = {}) => ({
 
 export const HIGH_SCORE_GAMES = [
   highScore("shapez", "Shapez", "levels", { metric: "levelsCompleted", when: snapshot => snapshot.finished === true }),
+  // Bo's Kingdom keeps the best stars earned across its 12 roads (3 each).
+  // The total only grows, so leaving mid-campaign still keeps what was won.
+  highScore("bo-kingdom", "Bo's Kingdom", "stars", {
+    metric: "stars", min: 1, max: 36,
+    when: snapshot => snapshot.stars > 0,
+    resumable: true,
+    note: "Best stars across all 12 roads"
+  }),
   // Cast Net ranks the points of a finished timed run: leaving mid-run is not
   // a result, so the round has to end before the score counts.
   highScore("cast-net", "Cast Net", "points", { metric: "points", min: 1, max: 1000000, when: snapshot => snapshot.finished === true }),

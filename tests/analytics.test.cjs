@@ -280,11 +280,11 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.setRequestInterception(true);
   let admin = false, flightAvailable = false, creatorAssignments = [{game:'ashcrown',creator:'vettel'}], creatorWrites = [], scopedGames = [], isCreator = false, noteAssignments = [], assignmentWrites = [];
   const fixture = [
-    { id:'a', session_id:'s1', user_id:'admin-id', game:'snake', kind:'start', received_at:new Date().toISOString(), active_ms:0, visible_ms:0, details:{} },
-    { id:'b', session_id:'s1', user_id:'admin-id', game:'snake', kind:'end', received_at:new Date().toISOString(), active_ms:30000, visible_ms:45000, details:{score:10,reason:'close',snapshot:{score:10}} },
-    { id:'c', session_id:'s2', user_id:null, game:'memory', kind:'error', received_at:new Date().toISOString(), active_ms:5000, visible_ms:5000, details:{code:'runtime'} },
-    { id:'d', session_id:'s3', user_id:'player-id', game:'snake', kind:'start', received_at:new Date().toISOString(), active_ms:0, visible_ms:0, details:{} },
-    { id:'e', session_id:'s3', user_id:'player-id', game:'snake', kind:'end', received_at:new Date().toISOString(), active_ms:20000, visible_ms:20000, details:{score:20,reason:'close',snapshot:{score:20}} }
+    { id:'a', session_id:'s1', user_id:'admin-id', visitor_id:'v-admin', game:'snake', kind:'start', received_at:new Date().toISOString(), active_ms:0, visible_ms:0, details:{} },
+    { id:'b', session_id:'s1', user_id:'admin-id', visitor_id:'v-admin', game:'snake', kind:'end', received_at:new Date().toISOString(), active_ms:30000, visible_ms:45000, details:{score:10,reason:'close',snapshot:{score:10}} },
+    { id:'c', session_id:'s2', user_id:null, visitor_id:'v-guest', game:'memory', kind:'error', received_at:new Date().toISOString(), active_ms:5000, visible_ms:5000, details:{code:'runtime'} },
+    { id:'d', session_id:'s3', user_id:'player-id', visitor_id:'v-player', game:'snake', kind:'start', received_at:new Date().toISOString(), active_ms:0, visible_ms:0, details:{} },
+    { id:'e', session_id:'s3', user_id:'player-id', visitor_id:'v-player', game:'snake', kind:'end', received_at:new Date().toISOString(), active_ms:20000, visible_ms:20000, details:{score:20,reason:'close',snapshot:{score:20}} }
   ];
   // Native F-14 flights are stored in a different table and must be read
   // through the admin-only RPC, not the Bored play_events endpoint.
@@ -382,11 +382,19 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.evaluate(() => localStorage.setItem('bored.session',JSON.stringify({access_token:'test',refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'admin-id'}})));
   admin = true;
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll('#totals strong').length === 8);
+  await page.waitForFunction(() => document.querySelectorAll('#totals strong').length === 10);
+  await page.waitForFunction(() => [...document.querySelectorAll('#totals .analytics-stat')].some(n => n.querySelector('span')?.textContent === 'New users today' && n.querySelector('strong')?.textContent === '1'));
   // Admin play is staff activity: its two snake events never reach the report.
   assert.match(await page.$eval('#status',n=>n.textContent), /2 staff\/admin events recorded and excluded/);
   assert.equal(await page.$$eval('#person option', options => options.some(o => o.value === 'admin-id')), false);
   assert.equal(await page.$eval('#totals strong',n=>n.textContent), '25 s');
+  const totals = await page.$$eval('#totals .analytics-stat', nodes => Object.fromEntries(nodes.map(n => [n.querySelector('span').textContent, n.querySelector('strong').textContent])));
+  assert.equal(totals['Active time'], '25 s');
+  assert.equal(totals['Visible time'], '25 s');
+  assert.equal(totals['Tracked browsers today'], '2');
+  assert.equal(totals['New users today'], '1');
+  assert.equal(totals['Users today'], '1');
+  assert.equal(totals['Sessions'], undefined);
   // Long messages and private replies fit the feedback inbox on every screen.
   await page.click('[data-view="feedback"]');
   await page.waitForSelector('#admin-feedback-list tbody tr');

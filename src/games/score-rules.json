@@ -34,6 +34,12 @@
     "better": "high",
     "max_value": 10000000
   },
+  "bo-kingdom": {
+    "label": "Best stars across all 12 roads",
+    "better": "high",
+    "min_value": 1,
+    "max_value": 36
+  },
   "bored-slots": {
     "label": "Points in a finished 12-spin run",
     "better": "high",

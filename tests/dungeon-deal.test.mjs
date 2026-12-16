@@ -36,6 +36,16 @@ test('pass-and-play privacy and local save',()=>{
  run("s.rooms=['m0'];explore();update()");assert.match(dom.get('app').innerHTML,/Pass to Player 2/);
 });
 
+test('sabotage in the reaction step adds strength to the monster',()=>{
+ const {run}=game();
+ run("init(2,2,5);s.players[0].hand=[];s.players[1].hand=['t0'];s.rooms=['m0'];explore();covered=false;update()");
+ assert.equal(run('s.phase'),'react');
+ assert.equal(run('enemy()'),2);
+ assert.equal(run('play(0)'),true);
+ assert.equal(run('s.fight.sabotage'),4);
+ assert.equal(run('enemy()'),6);
+});
+
 test('setup keeps player choices valid and starts the chosen match',()=>{
  const {run,dom}=game();
  assert.match(dom.get('app').innerHTML,/Play solo/);

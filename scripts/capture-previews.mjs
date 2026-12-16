@@ -19,8 +19,8 @@ try {
     await page.setViewport({ width: 768, height, deviceScaleFactor: 1 });
     await page.setRequestInterception(true);
     // Off-site requests are blocked, except Google Fonts: a game's webfont is part of how it looks.
-    const fonts = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
-    page.on('request', request => /^https?:/.test(request.url()) && !request.url().startsWith(site.origin + '/') && !fonts.test(request.url()) ? request.abort() : request.continue());
+    const allowed = /^https:\/\/(fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net|trampoline\.turbowarp\.org|projects\.scratch\.mit\.edu|assets\.scratch\.mit\.edu|turbowarp\.org)\//;
+    page.on('request', request => /^https?:/.test(request.url()) && !request.url().startsWith(site.origin + '/') && !allowed.test(request.url()) ? request.abort() : request.continue());
     await page.evaluateOnNewDocument(() => {
       let seed = 4981;
       Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -39,11 +39,15 @@ try {
     tank: '#m1', '8ball': '#btnCpu', tetris: '#start-btn',
     'brick-run': '#start', 'transit-chaos': '#start', ashcrown: '#btn-begin',
     trackbound: '#btnDaily', chess: '#new', mahjong: '#deal',
-    'basket-random': '#start', 'ticket-to-ride': '#overlayActions button.primary'
+    'basket-random': '#start', 'ticket-to-ride': '#overlayActions button.primary',
+    'cast-net': '#start', 'pinboard-agency': '#begin', 'lumen-swarm': '#soloBtn',
+    'time-test': '#action'
   };
-  const buttons = { pong: '1 PLAYER', 'gun-mayhem': '1 PLAYER vs CPU' };
+  const buttons = { pong: '1 PLAYER', 'gun-mayhem': '1 PLAYER vs CPU',
+    'paper-io': 'Play', 'pulse-runner': 'Play', 'pokedoku': 'Play', 'poke-idle': 'New game' };
   const keys = { commanders: 'Space', qbert: 'Space', frogger: 'Space', 'pac-man': 'Space',
-    'space-invaders': 'Space', asteroids: 'Space', breakout: 'Space', tank2: 'Digit1' };
+    'space-invaders': 'Space', asteroids: 'Space', breakout: 'Space', tank2: 'Digit1',
+    'zoo-keeper': 'Space', 'dino-runner': 'Space' };
   for (const [slug] of games) {
     if (requested.size && !requested.has(slug)) continue;
     // Duck Life is one launcher for five Flash games, so its card is the
@@ -95,11 +99,55 @@ try {
     if (buttons[slug]) await frame.evaluate(label => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === label)?.click(), buttons[slug]);
     async function press(code) {
       const key = code === 'Space' ? ' ' : code.startsWith('Digit') ? code.slice(5) : code.startsWith('Key') ? code.slice(3).toLowerCase() : code;
-      await frame.evaluate(({ code, key }) => document.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true })), { code, key });
+      const keyCode = code === 'Space' ? 32 : code.startsWith('Digit') ? Number(code.slice(5)) + 48 : code.startsWith('Key') ? code.toUpperCase().charCodeAt(0) : 0;
+      await frame.evaluate(({ code, key, keyCode }) => document.dispatchEvent(new KeyboardEvent('keydown', { code, key, keyCode, which: keyCode, bubbles: true })), { code, key, keyCode });
       await new Promise(resolve => setTimeout(resolve, 80));
-      await frame.evaluate(({ code, key }) => document.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true })), { code, key });
+      await frame.evaluate(({ code, key, keyCode }) => document.dispatchEvent(new KeyboardEvent('keyup', { code, key, keyCode, which: keyCode, bubbles: true })), { code, key, keyCode });
     }
     if (keys[slug]) await press(keys[slug]);
+    if (slug === 'dino-runner') {
+      const canvas = await frame.$('canvas');
+      if (canvas) await canvas.click();
+      await page.keyboard.press('Space');
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+    if (slug === 'shapez') {
+      const play = await frame.evaluateHandle(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Play'));
+      if (play?.asElement()) await play.asElement().click();
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    if (slug === 'dungeon-deal') {
+      const solo = await frame.$('[data-act="setup-mode:solo"]');
+      if (solo) await solo.click();
+      const start = await frame.$('[data-act="start"]');
+      if (start) await start.click();
+    }
+    if (slug === 'thornfjord') {
+      try {
+        await frame.click('#btnCampaign');
+        await frame.click('#lvList [data-lv]');
+        await frame.click('#btnStart');
+      } catch {}
+    }
+    if (slug === 'puzzle-box') {
+      const puzzle = await frame.evaluateHandle(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Akari')));
+      if (puzzle?.asElement()) await puzzle.asElement().click();
+    }
+    if (slug === 'paper-minecraft') {
+      const player = page.frames().find(f => f.url().includes('/paper-minecraft/player.html'));
+      await player?.waitForFunction(() => { const b = document.querySelector('#start'); return b && !b.disabled; }, { timeout: 180000 }).catch(() => {});
+      const start = await player?.$('#start');
+      if (start) await start.click();
+      await new Promise(resolve => setTimeout(resolve, 8000));
+    }
+    if (slug === 'getaway-shootout') {
+      await frame.waitForFunction(() => window.__boredSnapshot?.().loaded === true, { timeout: 90000 }).catch(() => {});
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      const canvas = await frame.$('canvas');
+      const box = await canvas?.boundingBox();
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
     if (slug === 'ashcrown') {
       // Give the CPUs a couple of turns so the card is not one settler on an
       // empty map. Ending a turn with units still idle asks for confirmation,

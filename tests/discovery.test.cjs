@@ -296,6 +296,10 @@ test('account UI and score sync still work through the redesigned hub (mock back
       // The public aggregate contains rankings, never raw player analytics.
       return reply([{ game: 'trackbound', ranking: 1 }, { game: 'krillion', ranking: 2 }]);
     }
+    if (url.pathname === '/rest/v1/rpc/weekly_board' || url.pathname === '/rest/v1/rpc/bored_game_rating_summaries'
+      || url.pathname === '/rest/v1/rpc/badge_display_board' || url.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
+    if (url.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
+    if (url.pathname === '/rest/v1/rpc/bt_live_rpc') return reply({ ok: true, rooms: [] });
     if (url.pathname === '/auth/v1/token') return reply({ access_token: 'mock-access', refresh_token: 'mock-refresh', expires_in: 3600, user: { id: 'test-user', email: 'tester@example.test' } });
     if (url.pathname === '/rest/v1/profiles') return reply([{ handle: 'tester' }]);
     if (url.pathname === '/rest/v1/player_storage') return reply([]);
@@ -342,6 +346,7 @@ test('account UI and score sync still work through the redesigned hub (mock back
   });
   await page.goto(site.url);
   await page.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
   await page.click('#profile-menu > summary');
   await page.click('#account-action');
   await page.waitForFunction(() => document.querySelector('#auth-dialog')?.open === true);
@@ -364,6 +369,7 @@ test('account UI and score sync still work through the redesigned hub (mock back
     closeGame();
   });
   // The full board is a page read now, so open it before waiting for its rows.
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
   await page.click('#leaderboard-nav');
   await page.waitForFunction(() => document.querySelector('#lb-list').textContent.includes('tester'));
   assert.equal(posted.length, 1, 'score is posted once');
@@ -384,14 +390,14 @@ test('account UI and score sync still work through the redesigned hub (mock back
   // and beat it.
   await page.waitForFunction(() => document.querySelector('#lb-list').textContent.includes('rival'));
   // The card byline names the board leader, and a game with no board has none.
-  await page.waitForFunction(() => document.querySelector('#grid [data-slug="lights-out"] .card-best')?.textContent.includes('rival'));
-  assert.equal(await page.$eval('#grid [data-slug="lights-out"] .card-best', el => el.textContent), 'Best 9 boards · rival');
+  await page.waitForFunction(() => document.querySelector('#grid .row:has([data-slug="lights-out"]) .card-best')?.textContent.includes('rival'));
+  assert.equal(await page.$eval('#grid .row:has([data-slug="lights-out"]) .card-best', el => el.textContent), 'Best 9 boards · rival');
   assert.equal(await page.$eval('#grid [data-slug="8ball"]', card => card.querySelector('.card-best')), null);
   // The tooltip exists only when the refreshed board carries both rows. The
   // byline above is already true from the pre-score fetch, so wait for the
   // wrap itself rather than reading the card mid-repaint.
-  await page.waitForFunction(() => document.querySelector('#grid [data-slug="lights-out"] .card-best-wrap'));
-  const detail = await page.$eval('#grid [data-slug="lights-out"] .card-best-wrap', node => ({
+  await page.waitForFunction(() => document.querySelector('#grid .row:has([data-slug="lights-out"]) .card-best-wrap'));
+  const detail = await page.$eval('#grid .row:has([data-slug="lights-out"]) .card-best-wrap', node => ({
     count: node.querySelectorAll('.card-best-tip-row').length,
     names: [...node.querySelectorAll('.card-best-tip-name')].map(el => el.textContent)
   }));

@@ -1221,13 +1221,16 @@ async function flushCloudPush() {
 }
 // Game frames write their own storage without going through the hub's setters.
 window.addEventListener('storage', event => {
-  if (event.storageArea === localStorage && event.oldValue !== event.newValue && isSyncableKey(event.key)) requestGameStoragePush();
+  if (event.storageArea !== localStorage || event.oldValue === event.newValue || !isSyncableKey(event.key)) return;
+  // Paper Minecraft autosaves locally while playing; its account copy waits until the player leaves.
+  if (event.key === 'bored.paper-minecraft.save.v1' && activeSlug === 'paper-minecraft') return;
+  requestGameStoragePush();
 });
 window.addEventListener('online', () => {
   // Retry a restore missed while offline before shipping any new local writes.
   void restoreGameStorage({ retry: true }).then(requestCloudPush);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) void flushCloudPush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && activeSlug !== 'paper-minecraft') void flushCloudPush(); });
 window.addEventListener('pagehide', () => { void flushCloudPush(); });
 
 // Called as soon as a session exists. A table that has not been created yet, an
