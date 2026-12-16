@@ -557,3 +557,37 @@ test('a short ASCII signup name still gets a profile with a valid handle', async
   assert.equal(auth.getHandle(), 'EM_');
   assert.deepEqual(saved, ['EM_']);
 });
+
+test('Paper Minecraft world bridge accepts only its player and current Bored account', () => {
+  const source = fs.readFileSync(path.join(root, 'src/games/content/paper-minecraft.html'), 'utf8')
+    .match(/<script>([\s\S]*?)<\/script>/)[1];
+  const localStorage = new MemoryStorage();
+  localStorage.setItem('bored.player.active', 'user:alice');
+  const sent = [], handlers = {};
+  const child = { postMessage: (message, origin) => sent.push({ message, origin }) };
+  const frame = { contentWindow: child }, status = {};
+  const window = {}, parent = {};
+  const document = { baseURI: 'https://example.com/bored/', getElementById: id => id === 'game' ? frame : status };
+  new Function('localStorage','document','window','parent','addEventListener','URL',source)
+    (localStorage,document,window,parent,(name,handler)=>handlers[name]=handler,URL);
+  assert.equal(frame.src, 'https://example.com/bored/games/content/paper-minecraft/player.html');
+  const origin='https://example.com', key='bored.paper-minecraft.save.v1';
+  const post=(data,from=child,site=origin)=>handlers.message({source:from,origin:site,data});
+  post({type:'pm:save',code:'wrong'}, {});
+  post({type:'pm:save',code:'wrong'}, child, 'https://other.example');
+  assert.equal(localStorage.getItem(key),null);
+  post({type:'pm:save',code:'world-one'});
+  assert.equal(localStorage.getItem(key),'world-one');
+  assert.equal(sent.at(-1).message.ok,true);
+  post({type:'pm:ready'});
+  assert.equal(sent.at(-1).message.code,'world-one');
+  post({type:'pm:save',code:' '.repeat(10)});
+  assert.equal(localStorage.getItem(key),'world-one');
+  localStorage.setItem('bored.player.active','user:bob');
+  localStorage.setItem(key,'world-two');
+  handlers.storage({key:'bored.player.active'});
+  post({type:'pm:save',code:'world-one-overwrite'});
+  assert.equal(localStorage.getItem(key),'world-two');
+  post({type:'pm:ready'});
+  assert.equal(sent.at(-1).message.type,'pm:account-changed');
+});
