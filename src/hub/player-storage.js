@@ -54,12 +54,42 @@ const PORTABLE_EXACT = new Set([
   'dungeon-deal.save.v1', 'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest',
   'minesweeper_scores', 'scHi', 'breakout_hi_pro', 'tetris-high-score'
 ]);
+// Ruffle's web backend stores SharedObjects as host/movie path/object name.
+// These are the five original duck saves, not other SWFs or analytics objects.
+const DUCK_ROWS = 'bored.duck-life.flash.';
+const DUCK_MOVIES = Object.freeze([
+  'duck-life/duck-life-1.swf/mydata',
+  'duck-life/duck-life-2.swf/mydata',
+  'duck-life-3/game.swf/mydata',
+  'duck-life/duck-life-4.swf/mydata',
+  'duck-life/duck-life-5.swf/dlthv1.1'
+]);
+function duckFlashKey(index) {
+  if (typeof location !== 'object' || !location.hostname || !/^https?:$/.test(location.protocol)) return null;
+  const host = location.hostname; // Bundled Ruffle 0.8 uses plain localhost.
+  const path = location.pathname;
+  // In the launcher document, resolve from the same arcade root as the hub.
+  const content = path.indexOf('/games/content/');
+  const base = content < 0 ? path.slice(0, path.lastIndexOf('/') + 1) : path.slice(0, content + 1);
+  return host + base + 'games/content/' + DUCK_MOVIES[index];
+}
+function duckFlashIndex(key) {
+  return DUCK_MOVIES.findIndex((_, index) => duckFlashKey(index) === key);
+}
 const LEGACY_ROW = 'bored.synced.legacy.';
 const legacyKey = key => /^(?:gameboy\.save\.[a-z0-9]+(?:-[a-z0-9]+)?)$/.test(key) ||
   (PORTABLE_EXACT.has(key) && !key.startsWith('bored.'));
-export const cloudStorageKey = key => legacyKey(key) ? LEGACY_ROW + key : key;
+export function cloudStorageKey(key) {
+  const duck = duckFlashIndex(key);
+  if (duck >= 0) return DUCK_ROWS + (duck + 1) + '.v1';
+  return legacyKey(key) ? LEGACY_ROW + key : key;
+}
 export function localStorageKey(key) {
   if (typeof key !== 'string') return null;
+  if (key.startsWith(DUCK_ROWS)) {
+    const id = /^([1-5])\.v1$/.exec(key.slice(DUCK_ROWS.length));
+    return id ? duckFlashKey(Number(id[1]) - 1) : null;
+  }
   if (key.startsWith(LEGACY_ROW)) {
     const local = key.slice(LEGACY_ROW.length);
     return legacyKey(local) ? local : null;
@@ -72,9 +102,9 @@ const NEVER_SYNC_PREFIXES = Object.freeze(['bored.relic-song.test.', 'bored.poke
 /** Whether one key is part of the player's cross-device profile. */
 export function isSyncableKey(key) {
   if (typeof key !== 'string' || !key) return false;
-  if (NEVER_SYNC.has(key) || key.startsWith(LEGACY_ROW)) return false;
+  if (NEVER_SYNC.has(key) || key.startsWith(LEGACY_ROW) || key.startsWith(DUCK_ROWS)) return false;
   if (NEVER_SYNC_PREFIXES.some(prefix => key.startsWith(prefix))) return false;
-  return legacyKey(key) || PORTABLE_EXACT.has(key) || SYNC_PREFIXES.some(prefix => key.startsWith(prefix));
+  return duckFlashIndex(key) >= 0 || legacyKey(key) || PORTABLE_EXACT.has(key) || SYNC_PREFIXES.some(prefix => key.startsWith(prefix));
 }
 
 // Keys that belong to the player on this browser even though they do not travel:

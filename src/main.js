@@ -979,7 +979,7 @@ function activateProfile() {
   const id = activePlayerId();
   const nextScope = id ? 'user:' + id : 'guest';
   if (activePlayerScope() !== nextScope) {
-    if (activeSlug === 'dino-runner') closeGame({ force: true });
+    if (activeSlug === 'dino-runner' || activeSlug === 'duck-life') closeGame({ force: true });
     clearTimeout(cloudTimer);
     cloudTimer = 0;
     cloudPendingOwner = null;

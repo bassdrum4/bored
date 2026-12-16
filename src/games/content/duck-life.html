@@ -4,6 +4,19 @@
 <body><iframe id="game" title="Duck Life" allow="autoplay; fullscreen"></iframe><script>
 const frame=document.getElementById('game');
 const base=new URL(document.baseURI);
+const scopeKey='bored.player.active';
+function activeScope(){try{return localStorage.getItem(scopeKey)}catch{return null}}
+const scope=activeScope();
+window.addEventListener('storage',event=>{
+  if(event.key!==scopeKey && event.key!==null)return;
+  if(activeScope()===scope || !frame.isConnected)return;
+  frame.remove();
+  const status=document.createElement('p');
+  status.textContent='Your Bored account changed. Reopen Duck Life to keep your saves separate.';
+  status.setAttribute('role','status');
+  status.style.cssText='color:#eef3f1;font:14px system-ui;padding:12px';
+  document.body.append(status);
+});
 const relative=base.pathname.endsWith('/duck-life.html')?'duck-life/index.html':'games/content/duck-life/index.html';
 frame.addEventListener('load',()=>{try{frame.contentWindow.focus()}catch{}});
 frame.src=new URL(relative,base).href;

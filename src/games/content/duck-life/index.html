@@ -192,11 +192,11 @@ footer a{color:var(--accent)}
     const last = GAMES.find(game => game.id === progress.last);
     if (last) {
       copy.textContent = 'Continue where you left off: ' + last.title +
-        (hasProgress(last) ? ' · saved progress' : '') + '. Progress stays in this browser.';
+        (hasProgress(last) ? ' · saved progress' : '') + '. Sign in to Bored to sync progress after it saves.';
       start.textContent = 'Continue ' + last.title;
       start.onclick = () => play(last);
     } else {
-      copy.textContent = 'All five Flash Duck Life games in one launcher. Progress stays in this browser.';
+      copy.textContent = 'All five Flash Duck Life games in one launcher. Sign in to Bored to sync progress after it saves.';
       start.textContent = 'Start with Duck Life';
       start.onclick = () => play(GAMES[0]);
     }
