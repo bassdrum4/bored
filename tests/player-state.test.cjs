@@ -215,7 +215,7 @@ test('portable game saves are synced and stay with the active player', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
     'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
-  const keys = ['bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1',
+  const keys = ['bored.paper-minecraft.save.v1', 'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1',
     'bored.boxhead-bash.best', 'bored.boxhead-bash.level', 'bored.wordlinker.best.easy',
     'bored.wordlinker.best.medium', 'bored.wordlinker.best.hard'];
   activatePlayerStorage('user:alice');
