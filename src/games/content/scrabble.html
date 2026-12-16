@@ -125,7 +125,7 @@
     <button id="new" type="button">New game</button>
   </div>
   <p id="status" role="status" aria-live="polite">Choose one player or two.</p>
-  <p id="hint">Tap a tile, then a square. The first word crosses the centre. Two consecutive passes end the game.</p>
+  <p id="hint">Tap a tile, then a square. The first word crosses the centre. Six scoreless turns in a row end the game.</p>
   <section id="setup" aria-label="Choose players">
     <h2>One player or two?</h2>
     <div class="choice">
@@ -9770,6 +9770,8 @@ const hand = () => racks[turn];
 // their hand.
 const onlineMine = () => onlineSeat() - 1;
 let awayRack = 7;            // the tiles the other seat still holds: count only
+let awayValue = 0;           // face value of the other seat's rack at its last turn
+let preRackScores = null;    // running scores before the end-of-game rack adjustment
 const rackCount = player => ONLINE
   ? (player === onlineMine() ? racks[player].length : awayRack)
   : racks[player].length;
@@ -9981,6 +9983,16 @@ function scoreMove(words, placements) {
   return total;
 }
 
+function rackPoints(list) {
+  return (list || []).reduce((sum, tile) => sum + (tile.blank ? 0 : (VALUES[tile.letter] || 0)), 0);
+}
+
+function winnerIndex() {
+  if (scores[0] !== scores[1]) return scores[0] > scores[1] ? 0 : 1;
+  if (preRackScores && preRackScores[0] !== preRackScores[1]) return preRackScores[0] > preRackScores[1] ? 0 : 1;
+  return -1;
+}
+
 /* ── Play ────────────────────────────────────────────────────────────────── */
 
 function fillRack(player) {
@@ -10023,8 +10035,12 @@ function passTurn() {
 
 function beginExchange() {
   if (!started || over || !myTurn() || thinking) return;
+  if (pending.length) { statusEl.textContent = 'Play or recall the tiles first.'; return; }
+  if (bag.length < 7) {
+    statusEl.textContent = bag.length ? 'You can swap only while the bag has at least 7 tiles.' : 'The bag is empty, so there is nothing to swap.';
+    return;
+  }
   if (!exchangeMode) {
-    if (!bag.length) { statusEl.textContent = 'The bag is empty, so there is nothing to swap.'; return; }
     exchangeMode = true;
     marked.clear();
     selected = null;
@@ -10033,22 +10049,20 @@ function beginExchange() {
     return;
   }
   if (!marked.size) { exchangeMode = false; render(); return; }
-  if (bag.length < marked.size) {
-    statusEl.textContent = 'Only ' + bag.length + ' tiles left in the bag.';
-    return;
-  }
   const outgoing = hand().filter(tile => marked.has(tile.id));
   racks[turn] = hand().filter(tile => !marked.has(tile.id));
+  // Draw replacements before the old tiles go back in the bag so a swap cannot
+  // hand the player the same tiles straight back.
+  fillRack(turn);
   bag.push(...outgoing);
   for (let i = bag.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [bag[i], bag[j]] = [bag[j], bag[i]];
   }
-  fillRack(turn);
   exchangeMode = false;
   marked.clear();
   passes += 1;
-  passStreak = 0;
+  passStreak += 1;
   turns += 1;
   advance('Swapped ' + outgoing.length + (outgoing.length === 1 ? ' tile.' : ' tiles.'));
 }
@@ -10058,7 +10072,7 @@ function advance(note) {
   const outOfTiles = bag.length === 0 && (rackCount(turn) === 0 ||
     (rackCount(0) === 0 && rackCount(1) === 0));
   if (outOfTiles) return finish(prefix);
-  if (passStreak >= 2 || passes >= 4) return finish(prefix);
+  if (passStreak >= 6) return finish(prefix);
   turn = 1 - turn;
   pending = [];
   planAxis = null;
@@ -10077,6 +10091,7 @@ function advance(note) {
 }
 
 function finish(note) {
+  if (over) return;
   over = true;
   thinking = false;
   generation += 1;
@@ -10085,8 +10100,22 @@ function finish(note) {
   selected = null;
   exchangeMode = false;
   marked.clear();
-  const verdict = scores[0] === scores[1] ? 'A draw'
-    : (scores[0] > scores[1] ? label(0) : label(1)) + ' wins';
+  const rackValues = [rackPoints(racks[0]), rackPoints(racks[1])];
+  if (ONLINE) {
+    const mine = onlineMine();
+    rackValues[mine] = rackPoints(racks[mine]);
+    rackValues[1 - mine] = awayValue;
+  }
+  const wentOut = bag.length === 0
+    ? (rackCount(0) === 0 && rackCount(1) > 0 ? 0
+      : rackCount(1) === 0 && rackCount(0) > 0 ? 1 : -1)
+    : -1;
+  preRackScores = scores.slice();
+  scores[0] -= rackValues[0];
+  scores[1] -= rackValues[1];
+  if (wentOut >= 0) scores[wentOut] += rackValues[1 - wentOut];
+  const winner = winnerIndex();
+  const verdict = winner < 0 ? 'A draw' : label(winner) + ' wins';
   statusEl.textContent = (note ? note + ' ' : '') + 'Final: ' + label(0) + ' ' + scores[0] +
     ' \u2013 ' + label(1) + ' ' + scores[1] + '. ' + verdict + '.';
   if (window.__boredResume) window.__boredResume.clear();
@@ -10375,6 +10404,7 @@ function startGame() {
   passStreak = 0;
   turns = 0;
   over = false;
+  preRackScores = null;
   thinking = false;
   started = true;
   fillRack(0);
@@ -10382,9 +10412,11 @@ function startGame() {
   if (ONLINE) {
     // Both seats draw from the same seeded bag, but this screen holds only its
     // own tiles: the other seat's hand is never on this device to be read. Its
-    // count still travels, because the end of the game needs both hands.
-    awayRack = racks[1 - onlineMine()].length;
-    racks[1 - onlineMine()] = [];
+    // count and rack value still travel, because the end of the game needs both.
+    const other = 1 - onlineMine();
+    awayRack = racks[other].length;
+    awayValue = rackPoints(racks[other]);
+    racks[other] = [];
     rememberOwnRack();
   }
   setupEl.hidden = true;
@@ -10400,6 +10432,9 @@ function reset() {
   thinking = false;
   started = false;
   over = false;
+  preRackScores = null;
+  awayRack = 7;
+  awayValue = 0;
   mode = '';
   board = new Array(225).fill(null);
   racks = [[], []];
@@ -10446,6 +10481,9 @@ function onlinePack() {
   const pack = tile => [tile.letter, tile.value, tile.blank ? 1 : 0];
   const mine = onlineMine();
   rememberOwnRack();
+  const rackValues = [0, 0];
+  rackValues[mine] = rackPoints(racks[mine]);
+  rackValues[1 - mine] = awayValue;
   return {
     board: board.map(cell => cell ? [cell.letter, cell.blank ? 1 : 0] : 0),
     // No rack travels in the shared position. Each seat keeps its own tiles on
@@ -10455,15 +10493,18 @@ function onlinePack() {
     ...(ownRackFormat === 2 ? { rackFormat: 2 } : {}),
     counts: racks.map((list, player) => player === mine ? list.length : awayRack),
     bag: bag.map(pack),
-    scores: scores.slice(), turn, passes, passStreak, turns, mode, level, over,
+    rackValues,
+    scores: scores.slice(), preScores: preRackScores ? preRackScores.slice() : null,
+    turn, passes, passStreak, turns, mode, level, over,
     seed: ONLINE?.context?.state?.seed ?? null
   };
 }
 function onlineSubmit(done) {
   if (!ONLINE || onlineBusy || onlineDone) return;
   onlineBusy = true;
-  const winner = done ? (scores[0] === scores[1] ? null : scores[0] > scores[1] ? 1 : 2) : null;
-  ONLINE.submit({ game: onlinePack(), winner, draw: done && winner === null })
+  const outcome = done ? winnerIndex() : -1;
+  const winner = outcome < 0 ? null : outcome + 1;
+  ONLINE.submit({ game: onlinePack(), winner, draw: done && outcome < 0 })
     .then(() => { onlineBusy = false; onlineDone = true; ONLINE.finishTurn(); })
     .catch(error => { onlineBusy = false; ONLINE.error(error, () => onlineSubmit(done)); });
 }
@@ -10499,10 +10540,15 @@ function onlineStart() {
         rememberOwnRack();
       }
     }
+    const savedValues = Array.isArray(saved.rackValues) ? saved.rackValues : null;
+    awayValue = savedValues && Number.isFinite(Number(savedValues[1 - mine]))
+      ? Math.max(0, Number(savedValues[1 - mine])) : 0;
     over = Boolean(saved.over);
+    preRackScores = over && Array.isArray(saved.preScores)
+      ? [Number(saved.preScores[0]) || 0, Number(saved.preScores[1]) || 0] : null;
     if (over) {
-      const verdict = scores[0] === scores[1] ? 'A draw'
-        : label(scores[0] > scores[1] ? 0 : 1) + ' wins';
+      const winner = winnerIndex();
+      const verdict = winner < 0 ? 'A draw' : label(winner) + ' wins';
       statusEl.textContent = 'Final: ' + label(0) + ' ' + scores[0] +
         ' \u2013 ' + label(1) + ' ' + scores[1] + '. ' + verdict + '.';
     } else if (myCount > 0 && !racks[mine].length) {
@@ -10522,7 +10568,7 @@ window.__boredSnapshot = () => ({
   opponent: scores[1],
   turns,
   placed: board.filter(Boolean).length,
-  won: over && mode === 'computer' && scores[0] > scores[1] ? 1 : 0,
+  won: over && mode === 'computer' && winnerIndex() === 0 ? 1 : 0,
   cpu: mode === 'computer',
   finished: over
 });
@@ -10559,6 +10605,7 @@ window.__test = {
     marked.clear();
     passes = 0;
     passStreak = 0;
+    preRackScores = null;
     level = DIFFICULTY[position.level] ? position.level : 'hard';
     levelEl.value = level;
     modeEl.value = mode;
@@ -10614,9 +10661,12 @@ function restoreRun(saved) {
     ? [Number(game.scores[0]) || 0, Number(game.scores[1]) || 0] : [0, 0];
   turn = game.turn === 1 ? 1 : 0;
   passes = Math.max(0, game.passes | 0);
-  // Older local saves and Together positions did not store this field.
-  passStreak = Math.max(0, game.passStreak | 0);
+  // Older local saves and Together positions did not store this field; their
+  // scoreless-turn count is the best estimate of the streak.
+  passStreak = typeof game.passStreak === 'number' && Number.isFinite(game.passStreak)
+    ? Math.max(0, game.passStreak | 0) : passes;
   turns = Math.max(0, game.turns | 0);
+  preRackScores = null;
   pending = [];
   planAxis = null;
   selected = null;
