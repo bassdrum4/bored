@@ -1,0 +1,4 @@
+# Territory (WarFront)
+Upstream: https://github.com/WarFrontIO/client at commit 58eb46b, MIT. Its MapCodec and protocol submodules are also MIT.
+The local adaptation is self-contained, with the two repository maps encoded into the game, no external map downloads, a 120-player cap, a simplified menu, and Bored-scoped settings. Old Territory scores are retained in storage but not presented as a new-game leaderboard.
+To rebuild: clone upstream, checkout 58eb46b, initialize submodules recursively, apply territory-warfront.patch, run npm ci, create the build directory, and run node node_modules/webpack/bin/webpack.js --config webpack.config.js --mode production --devtool false. Copy out/index.html to src/games/content/territory.html, preserving the full MIT and Overpass OFL notices from the committed HTML.

@@ -154,7 +154,6 @@ export const HIGH_SCORE_GAMES = [
   highScore("time-test", "Time Test", "error ticks", { metric: "errorTicks", when: snapshot => snapshot.finished === true, lower: true, format: n => ((n - 1) / 10000000).toFixed(3) + ' s off' }),
   // Tiles taken, not share held: a won run always ends at the same share, so
   // the land you actually captured is what separates two good games.
-  highScore("territory", "Territory", "tiles", { metric: "taken", when: snapshot => snapshot.finished === true }),
   // The board ranks the park Best run the game shows, so the submitted value
   // is exactly that saved best. The key moved from the old challenge-point
   // metric so an old total cannot outrank a park run score.

@@ -24,14 +24,14 @@ export const ADMIN_PREVIEWS = Object.freeze({});
 // Shotgun Roulette bets Poké Gacha coins; src/hub/roulette.js answers it.
 // Magma Storm bets the same chips; src/hub/magma.js answers it.
 export const SANDBOXED_GAMES = Object.freeze(['shotgun-roulette', 'magma-storm']);
-export const EXTERNS = {"paper-minecraft": "https://turbowarp.org/10128407/embed", "f-14": "https://bassdrum4.github.io/f-14-4/", "klang": "https://site-c34c9896e1dc43759ac9d67d703052cd.freebuff.page/"};
+export const EXTERNS = {"f-14": "https://bassdrum4.github.io/f-14-4/", "klang": "https://site-c34c9896e1dc43759ac9d67d703052cd.freebuff.page/"};
 // Offline games with no board of their own: they still play, but the hub keeps
 // no best for them. 8 Ball, Sand and Eco are open-ended toys, so a "high score"
 // only invited comparing two unrelated afternoons.
 // Rooftop Snipers is the compiled original Unity export: it exposes no score API.
 // Krillion's dive total proved too easy to game from the client, so it keeps no
 // board here even though the game still shows the score it just earned.
-export const UNSCORED_GAMES = ["paper-minecraft", "story-shelf", "bo-kingdom", "pinboard-agency", "checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
+export const UNSCORED_GAMES = ["territory", "paper-minecraft", "story-shelf", "bo-kingdom", "pinboard-agency", "checkers", "dungeon-deal", "vertex", "candy-kart", "multiverse-chess", "gameboy", "iron-tide", "duck-life", "battleship", "getaway-shootout", "prism-duel", "fluid", "rooftop-snipers", "basket-random", "8ball", "eco", "sand", "krillion"];
 export const NEW_GAMES = ['2048', 'memory', 'connect-four', 'aim-lab'];
 // Collection pages participate in release rotation without becoming playable payloads.
 export const COLLECTION_HUBS = Object.freeze({ "poke-center": "Poké Center" });
@@ -120,7 +120,7 @@ export const FRESH_GAMES = freshGames();
 
 export const META = {
   "shapez": ["Strategy", "Build a factory, automate shapes, and see how far you get."],
-  "paper-minecraft": ["Sandbox", "Mine, craft, build and survive in griffpatch's 2D sandbox. Internet required; keep your save codes."],
+  "paper-minecraft": ["Sandbox", "Mine, craft, build and survive in griffpatch's 2D sandbox. Press O to save your world."],
   "cast-net": ["Arcade", "Throw a net into four busy waters. Catch fish, dodge jellyfish, buy better gear."],
   "story-shelf": ["Online", "Post your stories and books (yes, even the really long ones), tag them, and read everyone else's."],
   "wordlinker": ["Puzzle", "Link words against a bot before the timer runs out."],
@@ -135,7 +135,7 @@ export const META = {
   "dungeon-deal": ["Strategy", "Fight monsters, collect loot, and make friends you probably shouldn't trust."],
   "vertex": ["Puzzle", "Connect numbered dots to reveal colorful low-poly pictures, one triangle at a time."],
   "pinboard-agency": ["Puzzle", "Connect evidence, interrogate the clues, and solve three detective cases against the clock."],
-  "territory": ["Strategy", "Claim the map pixel by pixel, hold your border, and out-grow five rival nations."],
+  "territory": ["Strategy", "Choose a starting point, build your army, and conquer Europe or the world."],
   "candy-kart": ["Arcade", "Battle across castles, city streets and rooftops. Grab weapons and smash rival karts."],
   "multiverse-chess": ["Strategy", "Chess across branching timelines. Explore time travel, play both sides, and analyze moves."],
   "skatepark3d": ["Arcade", "Carston Broderick's 3D skating game: explore the park and town, land tricks, grind rails, and race downhill."],

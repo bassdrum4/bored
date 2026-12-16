@@ -18,7 +18,7 @@ const PENDING = 'bored.player.signup.';
 export const SYNC_PREFIXES = Object.freeze([
   'bored.resume.',
   // Trackmania: best times, medals, daily times, ghosts and the custom tracks.
-  'bored.trackbound.',
+  'bored.trackbound.', 'bored.paper-minecraft.', 'bored.territory.warfront.',
   'bored.relic-song.', 'bored.wallbound.', 'bored.iron-tide.', 'bored.risk.',
   'bored.skatepark3d.', 'bored.squaretato.', 'bored.water-sort.', 'bored.duck-life.',
   'bored.photo-puzzle.', 'bored.ballistic-chickens.', 'bored.puzzle-box.',

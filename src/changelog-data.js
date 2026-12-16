@@ -2,13 +2,15 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1650,
+  "count": 1652,
   "newest": "2026-12-15",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"340d1f2a","date":"2026-12-15","author":"bassdrum4","subject":"Replace Territory with offline WarFront adaptation"},
+  {"sha":"2d6af73a","date":"2026-12-15","author":"Daniel Lowe","subject":"Integrate Paper Minecraft world saves with Bored"},
   {"sha":"22a7677f","date":"2026-12-15","author":"Daniel Lowe","subject":"Add Paper Minecraft as an unscored external game"},
   {"sha":"d76348ba","date":"2026-12-15","author":"Daniel Lowe","subject":"Remove single-pair payouts from Bored Slots","pr":614},
   {"sha":"04c8a06c","date":"2026-12-15","author":"Daniel Lowe","subject":"Add account ban and lift controls to admin Users tab"},
