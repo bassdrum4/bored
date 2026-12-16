@@ -444,27 +444,52 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   }
 
   async function report(payload) {
-    const work = cleanId(payload.work), comment = cleanId(payload.comment);
-    if (!work && !comment) throw refuse('Nothing to report.');
+    const work = cleanId(payload.work), comment = cleanId(payload.comment), chapterId = cleanId(payload.chapter);
+    if (!work && !comment && !chapterId) throw refuse('Nothing to report.');
     const reason = cleanLine(payload.reason, REASON_MAX, 'Pick a reason.');
-    const out = await asOwner('Sign in to report.', 'story_shelf_flag',
-      { p_work: comment ? null : work, p_comment: comment, p_reason: reason });
+    const body = comment ? { p_comment: comment } : chapterId ? { p_chapter: chapterId } : { p_work: work };
+    if (chapterId) {
+      // Chapter reports need the 4-argument flag from sql/story_shelf_mods_full.sql.
+      // Without it, say so; do not pause posting the way a missing works function would.
+      const active = await sessionFor('Sign in to report.');
+      try {
+        const out = await call('story_shelf_flag', Object.assign({ p_reason: reason }, body), active.access_token);
+        return { ok: true, already: !!out?.already };
+      } catch (error) {
+        if (!missing(error)) throw error;
+        console.log('[story-shelf] chapter reports wait for sql/story_shelf_mods_full.sql.');
+        throw refuse('Reporting a chapter is not on the server yet. Report the work instead.');
+      }
+    }
+    const out = await asOwner('Sign in to report.', 'story_shelf_flag', Object.assign({ p_reason: reason }, body));
     return { ok: true, already: !!out?.already };
   }
 
-  /* ── mod tools (sql/story_shelf_mods_min.sql) ───────────────────────────── */
+  /* ── mod tools (sql/story_shelf_mods_min.sql, then sql/story_shelf_mods_full.sql) ── */
   // The database checks every one of these; the page only decides what to show.
+  // The min file's tools work on their own: a function that only the full file
+  // adds is marked missing by itself, and the rest carry on.
   let modsMissing = false;
+  const FULL_ONLY = new Set(['story_shelf_mod_work', 'story_shelf_mod_hidden', 'story_shelf_mod_log_list', 'story_shelf_mod_mute',
+    'story_shelf_mod_unmute', 'story_shelf_mod_mutes', 'story_shelf_mods_list', 'story_shelf_mod_add', 'story_shelf_mod_remove',
+    'story_shelf_mod_warn', 'story_shelf_warning_seen']);
+  const BANS_ONLY = new Set(['story_shelf_mod_ban', 'story_shelf_mod_recent']);
+  const fullMissing = new Set();
   async function asMod(fn, body) {
-    if (modsMissing) throw refuse('Mod tools are not on the server yet.');
+    if (modsMissing || fullMissing.has(fn)) throw refuse('Mod tools are not on the server yet.');
     const active = await sessionFor('Sign in first.');
     let result;
     try {
       result = await call(fn, body, active.access_token);
     } catch (error) {
       if (missing(error)) {
-        console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
-        modsMissing = true;
+        if (FULL_ONLY.has(fn) || BANS_ONLY.has(fn)) {
+          console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/' + (BANS_ONLY.has(fn) ? 'story_shelf_bans.sql' : 'story_shelf_mods_full.sql') + '.');
+          fullMissing.add(fn);
+        } else {
+          console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
+          modsMissing = true;
+        }
         throw refuse('Mod tools are not on the server yet.');
       }
       throw error;
@@ -474,10 +499,15 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   }
   const KINDS = new Set(['work', 'chapter', 'comment']);
   const kindOf = payload => { if (!KINDS.has(payload.kind)) throw refuse('That is not something mods can act on.'); return payload.kind; };
-  const idOf = value => { const id = cleanId(value); if (!id) throw refuse('That is not here any more.'); return id; };
-  const noteOf = value => cleanBody(value, 300, 'Keep the reason under 300 characters.', true);
+  const idOf = (value, message) => { const id = cleanId(value); if (!id) throw refuse(message || 'That is not here any more.'); return id; };
+  const handleOf = value => cleanLine(value, 60, 'Type their Bored name.');
+  function reasonOf(value, needed) {
+    const text = cleanBody(value, 500, 'Keep the reason under 500 characters.', true);
+    if (needed && !text) throw refuse('Say why, so they know.');
+    return text;
+  }
   async function modStatus() {
-    const none = { mod: false, admin: false };
+    const none = { mod: false, admin: false, mute: null, warnings: [] };
     if (!signedIn() || modsMissing || legacy) return none;
     try { return Object.assign(none, await asMod('story_shelf_mod_status', {}) || {}); } catch (error) {
       if (!modsMissing) console.log('[story-shelf] mod status did not load', error);
@@ -487,14 +517,202 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   const modOps = {
     modReports: p => asMod('story_shelf_mod_reports', { p_status: p.status === 'resolved' ? 'resolved' : 'open' }),
     modResolve: p => {
-      if (!['dismiss', 'hide', 'delete'].includes(p.action)) throw refuse('Pick what to do.');
-      return asMod('story_shelf_mod_resolve', { p_report: idOf(p.report), p_action: p.action, p_note: noteOf(p.note) });
+      if (!['dismiss', 'hide', 'delete', 'warn'].includes(p.action)) throw refuse('Pick what to do.');
+      return asMod('story_shelf_mod_resolve', { p_report: idOf(p.report), p_action: p.action, p_note: reasonOf(p.note) });
     },
-    modHide: p => asMod('story_shelf_mod_hide', { p_kind: kindOf(p), p_id: idOf(p.id), p_hide: p.hide !== false, p_reason: noteOf(p.reason) }),
-    modDelete: p => asMod('story_shelf_mod_delete', { p_kind: kindOf(p), p_id: idOf(p.id), p_reason: noteOf(p.reason) })
+    modHide: p => asMod('story_shelf_mod_hide', { p_kind: kindOf(p), p_id: idOf(p.id), p_hide: p.hide !== false, p_reason: reasonOf(p.reason) }),
+    modDelete: p => asMod('story_shelf_mod_delete', { p_kind: kindOf(p), p_id: idOf(p.id), p_reason: reasonOf(p.reason) }),
+    modWork: p => {
+      const change = {};
+      if (p.rating !== undefined) change.rating = pick(RATINGS, p.rating, 'General');
+      if (p.warnings !== undefined) change.warnings = pickAll(WARNINGS, p.warnings);
+      if (p.comments_locked !== undefined) change.comments_locked = p.comments_locked === true;
+      return asMod('story_shelf_mod_work', { p_id: idOf(p.id), p: change });
+    },
+    modHidden: () => asMod('story_shelf_mod_hidden', {}),
+    modLog: p => asMod('story_shelf_mod_log_list', { p_before: Number.isSafeInteger(p.before) ? p.before : null }),
+    modMute: p => {
+      const days = p.days === 1 || p.days === 7 ? p.days : null;
+      const body = { p_days: days, p_reason: reasonOf(p.reason, true) };
+      if (cleanId(p.comment)) body.p_comment = cleanId(p.comment);
+      else if (cleanId(p.work)) body.p_work = cleanId(p.work);
+      else body.p_handle = handleOf(p.handle);
+      return asMod('story_shelf_mod_mute', body);
+    },
+    modBan: p => {
+      const until = Number.isSafeInteger(p.until) && p.until > Date.now() ? p.until : null;
+      if (p.until != null && until == null) throw refuse('Pick an end date in the future, or leave it empty.');
+      const body = { p_until: until, p_reason: reasonOf(p.reason) };
+      if (cleanId(p.comment)) body.p_comment = cleanId(p.comment);
+      else if (cleanId(p.work)) body.p_work = cleanId(p.work);
+      else body.p_handle = handleOf(p.handle);
+      return asMod('story_shelf_mod_ban', body);
+    },
+    modRecent: p => asMod('story_shelf_mod_recent', { p_before: Number.isSafeInteger(p.before) ? p.before : null }),
+    modUnmute: p => asMod('story_shelf_mod_unmute', { p_handle: handleOf(p.handle) }),
+    modMutes: () => asMod('story_shelf_mod_mutes', {}),
+    modList: () => asMod('story_shelf_mods_list', {}),
+    modAdd: p => asMod('story_shelf_mod_add', { p_handle: handleOf(p.handle) }),
+    modRemove: p => asMod('story_shelf_mod_remove', { p_handle: handleOf(p.handle) }),
+    modWarn: p => asMod('story_shelf_mod_warn', { p_handle: handleOf(p.handle), p_reason: reasonOf(p.reason, true) }),
+    warningSeen: p => asMod('story_shelf_warning_seen', { p_id: idOf(p.id) })
   };
 
+  /* ── features in their own SQL files ───────────────────────────────────── */
+  // Each round-2 feature lives in its own sql/story_shelf_*.sql. Until that file
+  // has run, its functions are missing: say so in the console, refuse with a
+  // plain sentence, and leave the rest of the shelf alone (no legacy switch).
+  async function feature(file, fn, body, { owner = false, message = 'Sign in first.' } = {}) {
+    const active = owner ? await sessionFor(message) : signedIn() ? await session() : null;
+    try {
+      const out = await call(fn, body, active ? active.access_token : ANON_TOKEN);
+      if (owner && currentUser() !== active.user.id) throw refuse('Your account changed. Please try again.');
+      return out;
+    } catch (error) {
+      if (!missing(error)) throw error;
+      console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/' + file + '.');
+      throw refuse('That is not on the server yet.');
+    }
+  }
+  const AUTHORS = 'story_shelf_authors.sql';
+  const BIO_MAX = 500;
+  async function author(p) {
+    const handle = cleanLine(p.handle, 60, 'That is not an author.');
+    if (!handle) throw refuse('That is not an author.');
+    return feature(AUTHORS, 'story_shelf_author', { p_handle: handle });
+  }
+  // A bio is public text, so it goes through story-notes (OpenAI moderation, then
+  // story_shelf_bio_store), like a comment. Clearing it needs no moderation.
+  async function bioSave(p) {
+    const text = cleanBody(p.bio, BIO_MAX, 'Keep your bio under 500 characters.', true);
+    if (!text) { await feature(AUTHORS, 'story_shelf_bio_clear', {}, { owner: true, message: 'Sign in to write a bio.' }); return { ok: true }; }
+    const active = await sessionFor('Sign in to write a bio.');
+    let response;
+    try {
+      response = await fetcher(apiURL('/functions/v1/story-notes'), {
+        method: 'POST',
+        headers: { apikey: ANON_TOKEN, authorization: 'Bearer ' + active.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'bio', text }),
+        signal: AbortSignal.timeout(20000)
+      });
+    } catch {
+      throw refuse('Bios are offline right now. Try again in a minute.');
+    }
+    const data = await response.json().catch(() => null);
+    if (response.status === 401) throw refuse('Sign in again to save your bio.');
+    if (response.status === 429) throw refuse('Slow down a little, then try again.');
+    if (!response.ok || data?.ok !== true) throw refuse(data?.error ? String(data.error).slice(0, 160) : 'Bios are offline right now. Try again in a minute.');
+    return { ok: true };
+  }
+  const follow = p => feature(AUTHORS, 'story_shelf_follow', { p_handle: cleanLine(p.handle, 60, 'That is not an author.'), p_on: p.on !== false },
+    { owner: true, message: 'Sign in to follow authors.' });
+  async function following(p) {
+    if (!signedIn()) return { total: 0, page: 1, per: 20, works: [], follows: [] };
+    const page = intOrNull(p.page, 1, 500) || 1;
+    const [out, follows] = await Promise.all([
+      feature(AUTHORS, 'story_shelf_following', { p_page: page }, { owner: true }),
+      feature(AUTHORS, 'story_shelf_follows_list', {}, { owner: true }).catch(() => [])
+    ]);
+    return { total: Number(out?.total) || 0, page: Number(out?.page) || page, per: Number(out?.per) || 20,
+      works: Array.isArray(out?.works) ? out.works : [], follows: Array.isArray(follows) ? follows : [] };
+  }
+  // Buddies for author handles, from the public buddy board, the way Shotgun
+  // Roulette reads them. A handle with no buddy is left out; the page shows the
+  // plain handle then. Only the species, shininess and the art's URL are passed on.
+  const buddyCache = new Map();
+  const spArt = deps.spArt || (async buddy => { try { return (await import('./sp-looks.js')).buddySpArt(buddy); } catch { return null; } });
+  const spriteURL = buddy => {
+    const path = './games/content/pokedoku/sprites/' + (buddy.shiny ? 'shiny/' : '') + buddy.species + '.png';
+    try { return new URL(path, location.href).href; } catch { return path; }
+  };
+  async function buddies(p) {
+    const names = [...new Set((Array.isArray(p.handles) ? p.handles : []).filter(h => typeof h === 'string' && h && h.length <= 40))].slice(0, 60);
+    const out = {}, ask = names.filter(h => !buddyCache.has(h));
+    if (ask.length) {
+      try {
+        const list = ask.map(h => '"' + h.replace(/["\\]/g, '') + '"').join(',');
+        const rows = await (deps.board || (q => request('/rest/v1/buddy_board?' + q, { token: ANON_TOKEN })))('select=handle,species,shiny,skin&handle=in.(' + encodeURIComponent(list) + ')');
+        ask.forEach(h => buddyCache.set(h, null));
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const species = Math.trunc(Number(row.species));
+          if (!ask.includes(row.handle) || !(species >= 1 && species <= 1025)) continue;
+          const buddy = { species, shiny: row.shiny === true, skin: typeof row.skin === 'string' ? row.skin : null };
+          buddyCache.set(row.handle, { species, shiny: buddy.shiny, src: (await spArt(buddy)) || spriteURL(buddy), plain: spriteURL(buddy) });
+        }
+      } catch (error) {
+        console.log('[story-shelf] buddies did not load', error);
+      }
+    }
+    for (const h of names) if (buddyCache.get(h)) out[h] = buddyCache.get(h);
+    return out;
+  }
+
+  const INBOX = 'story_shelf_inbox.sql';
+  async function inbox(p) {
+    return feature(INBOX, 'story_shelf_inbox_list', { p_before: Number.isSafeInteger(p.before) ? p.before : null }, { owner: true, message: 'Sign in to see your inbox.' });
+  }
+  async function inboxRead(p) {
+    const ids = p.all === true ? null : (Array.isArray(p.ids) ? p.ids : []).filter(Number.isSafeInteger).slice(0, 200);
+    if (ids && !ids.length) return { ok: true };
+    return feature(INBOX, 'story_shelf_inbox_read', { p_ids: ids }, { owner: true, message: 'Sign in to see your inbox.' });
+  }
+  // The unread count is polled, so a missing inbox stays quiet: 0, logged once.
+  let inboxMissing = false;
+  async function inboxUnread() {
+    if (!signedIn() || inboxMissing) return { unread: 0 };
+    try { return { unread: Number(await feature(INBOX, 'story_shelf_inbox_unread', {}, { owner: true })) || 0 }; } catch (error) {
+      inboxMissing = true;
+      if (!/not on the server/.test(String(error.message))) console.log('[story-shelf] inbox count did not load', error);
+      return { unread: 0 };
+    }
+  }
+
+  const COAUTHORS = 'story_shelf_coauthors.sql';
+  const workOf = p => { const id = cleanId(p.work); if (!id) throw refuse('That work is not here.'); return id; };
+  const nameOf = p => { const h = cleanLine(p.handle, 60, 'Type their Bored name.'); if (!h) throw refuse('Type their Bored name.'); return h; };
+  const coauthorInvite = p => feature(COAUTHORS, 'story_shelf_coauthor_invite', { p_work: workOf(p), p_handle: nameOf(p) }, { owner: true });
+  const coauthorAnswer = p => feature(COAUTHORS, 'story_shelf_coauthor_answer', { p_work: workOf(p), p_accept: p.accept === true }, { owner: true });
+  const coauthorRemove = p => feature(COAUTHORS, 'story_shelf_coauthor_remove', { p_work: workOf(p), p_handle: nameOf(p) }, { owner: true });
+
+  const BLOCKS = 'story_shelf_blocks.sql';
+  const EMPTY_FILTERS = { tags: [], authors: [], blocked: [] };
+  const shapeFilters = out => ({
+    tags: (Array.isArray(out?.tags) ? out.tags : []).filter(t => typeof t === 'string'),
+    authors: (Array.isArray(out?.authors) ? out.authors : []).filter(t => typeof t === 'string'),
+    blocked: (Array.isArray(out?.blocked) ? out.blocked : []).filter(t => typeof t === 'string')
+  });
+  async function filters() {
+    if (!signedIn()) return EMPTY_FILTERS;
+    return shapeFilters(await feature(BLOCKS, 'story_shelf_filters', {}, { owner: true }));
+  }
+  async function mute(p) {
+    const tag = p.tag == null ? null : cleanLine(p.tag, 100, 'A tag can be 100 characters at most.', true);
+    const handle = p.handle == null ? null : cleanLine(p.handle, 60, 'That is not an author.', true);
+    if (!tag === !handle) throw refuse('Pick a tag or an author to mute.');
+    return shapeFilters(await feature(BLOCKS, 'story_shelf_mute', { p_tag: tag || null, p_handle: handle || null, p_on: p.on !== false }, { owner: true }));
+  }
+  const block = async p => shapeFilters(await feature(BLOCKS, 'story_shelf_block', { p_handle: nameOf(p), p_on: p.on !== false },
+    { owner: true, message: 'Sign in to block players.' }));
+
+  const STATS = 'story_shelf_stats.sql';
+  // Chapter opens are counted quietly, like work hits: a missing file is logged once.
+  let chapterHitsMissing = false;
+  async function chapterHit(p) {
+    const chapter = cleanId(p.chapter);
+    if (!chapter || legacy || chapterHitsMissing) return { ok: false };
+    try { return await feature(STATS, 'story_shelf_chapter_hit', { p_chapter: chapter, p_visitor: visitorId() }); } catch (error) {
+      if (/not on the server/.test(String(error.message))) chapterHitsMissing = true;
+      return { ok: false };
+    }
+  }
+  const workStats = p => feature(STATS, 'story_shelf_work_stats', { p_work: workOf(p) }, { owner: true, message: 'Sign in to see your stats.' });
+
   const ops = {
+    chapterHit, workStats,
+    filters, mute, block,
+    coauthorInvite, coauthorAnswer, coauthorRemove,
+    inbox, inboxRead, inboxUnread,
+    author, bioSave, follow, following, buddies,
     works, work, chapter, comments, tags, hit,
     workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,
     kudos, bookmark, subscribe, progress, commentPost, commentDelete, report, modStatus, ...modOps

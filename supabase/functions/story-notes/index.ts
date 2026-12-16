@@ -13,6 +13,10 @@
 // works. Until the works migration is applied, a comment on a whole work falls
 // back to the old one-note-per-reader store.
 //
+// The body { kind: 'bio', text } sets the account's author bio (500 characters at
+// most) the same way: moderated first, stored by story_shelf_bio_store second.
+// Clearing a bio needs no moderation and goes straight from the browser.
+//
 // This runs on Supabase, not on the presence server: the project already holds
 // the account, and an Edge Function keeps the OpenAI key server-side. The key is
 // a function secret named OPENAI_API_KEY; until an administrator adds it, notes
@@ -24,6 +28,7 @@
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTE_MAX = 4000;
+const BIO_MAX = 500;
 const MAX_BODY = 16_384;
 
 const CORS = {
@@ -90,6 +95,22 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<Respons
   }
 }
 
+async function storeBio(account: string, text: string): Promise<void> {
+  const response = await rpc('story_shelf_bio_store', { p_account: account, p_bio: text });
+  if (response.ok) return;
+  const data = await response.json().catch(() => null);
+  if (data?.code === 'PGRST202' || response.status === 404) {
+    console.log('story_shelf_bio_store is missing; it waits for sql/story_shelf_authors.sql');
+    throw new Error('Author bios are not on the server yet.');
+  }
+  if (['P0001', '42501', '22023', '53400'].includes(data?.code)) {
+    const error = new Error(String(data.message || 'That bio could not be saved.'));
+    (error as Error & { permanent?: boolean }).permanent = true;
+    throw error;
+  }
+  throw new Error('Bios are unavailable right now.');
+}
+
 async function store(account: string, target: Target, text: string): Promise<Record<string, unknown>> {
   let response = await rpc('story_shelf_comment_store', {
     p_work: target.work, p_chapter: target.chapter, p_parent: target.parent, p_id: target.id,
@@ -136,14 +157,19 @@ Deno.serve(async request => {
     return reply({ error: 'Invalid request.' }, 400);
   }
 
+  const bio = body.kind === 'bio';
   const uuid = (value: unknown) => (typeof value === 'string' && UUID.test(value) ? value : null);
   const target: Target = {
     work: uuid(body.work) || uuid(body.story) || '',
     chapter: uuid(body.chapter), parent: uuid(body.parent), id: uuid(body.id)
   };
   const note = typeof body.text === 'string' ? body.text.trim() : '';
-  if (!target.work) return reply({ error: 'That work is not here.' }, 400);
-  if (!note || [...note].length > NOTE_MAX) return reply({ error: 'Write a comment first (4,000 characters at most).' }, 400);
+  if (bio) {
+    if (!note || [...note].length > BIO_MAX) return reply({ error: 'Write a bio of 500 characters at most.' }, 400);
+  } else {
+    if (!target.work) return reply({ error: 'That work is not here.' }, 400);
+    if (!note || [...note].length > NOTE_MAX) return reply({ error: 'Write a comment first (4,000 characters at most).' }, 400);
+  }
   if (!allowed(account)) return reply({ error: 'Slow down a little, then try again.' }, 429);
 
   let flagged: boolean;
@@ -159,9 +185,19 @@ Deno.serve(async request => {
     if (typeof result?.flagged !== 'boolean') throw new Error('moderation failed');
     flagged = result.flagged;
   } catch {
-    return reply({ error: 'Moderation is unavailable. The comment was not posted.' }, 503);
+    return reply({ error: 'Moderation is unavailable. The ' + (bio ? 'bio was not saved.' : 'comment was not posted.') }, 503);
   }
-  if (flagged) return reply({ error: 'That comment did not pass moderation.' }, 422);
+  if (flagged) return reply({ error: bio ? 'That bio did not pass moderation.' : 'That comment did not pass moderation.' }, 422);
+
+  if (bio) {
+    try {
+      await storeBio(account, note);
+      return reply({ ok: true });
+    } catch (error) {
+      const permanent = (error as Error & { permanent?: boolean }).permanent === true;
+      return reply({ error: String((error as Error).message || 'Bios are unavailable right now.') }, permanent ? 422 : 503);
+    }
+  }
 
   try {
     const saved = await store(account, target, note);
