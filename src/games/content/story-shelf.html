@@ -102,6 +102,19 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .mute-box form input{flex:1}
 .muted-note{margin:6px 0}
 .muted-link{margin:0 0 8px}
+.stats.stats-left{justify-content:flex-start;margin:8px 0 16px}
+.drop{display:grid;gap:6px;margin:8px 0 18px}
+.drop-row{display:grid;grid-template-columns:minmax(120px,220px) 1fr 96px;gap:12px;align-items:center;font-size:13px}
+.drop-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop-row .track{height:14px;background:var(--soft)}
+.drop-row .fill{height:100%;min-width:2px;background:var(--accent);border-radius:0 4px 4px 0}
+.drop-row:hover .fill{filter:brightness(1.15)}
+.drop-value{font-family:var(--mono);font-size:12px;color:var(--dim);text-align:right}
+.stat-table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 10px}
+.stat-table th,.stat-table td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left}
+.stat-table thead th{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
+.stat-table .n{text-align:right;font-variant-numeric:tabular-nums}
+.stat-table tbody th{font-weight:normal}
 .author-page .bio{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
 .author-page .meta{max-width:none}
 .blurb .series button.link,.meta button.link{font-weight:600}
@@ -398,7 +411,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var bridge = window.__boredStoryShelf;
       if (!bridge) return Promise.reject(new Error('Open the Story Shelf from Bored.'));
       // Anything that changes a work makes the series built from it stale.
-      if (!/^(status|works|work|chapter|comments|tags|hit|progress|subscribe|modStatus|modReports)$/.test(op) && typeof seriesCache !== 'undefined') seriesCache.clear();
+      if (!/^(status|works|work|chapter|comments|tags|hit|progress|subscribe|modStatus|modReports|chapterHit|workStats|filters|inbox|inboxUnread|author|buddies|following)$/.test(op) && typeof seriesCache !== 'undefined') seriesCache.clear();
       return bridge.call(op, payload);
     }
     function load(key, fallback) {
@@ -978,6 +991,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         foot.append(btn('Continue reading', 'solid', function () { openWork(w.id, { resume: true }); }));
       }
       if (w.mine) foot.append(btn('Edit', 'quiet', function () { editWork(w.id); }));
+      if (w.mine && w.published) foot.append(btn('Stats', 'quiet', function () { showStats(w.id); }, 'Hits, kudos, comments and bookmarks by chapter'));
       foot.append(stats(w));
       item.append(foot);
       return item;
@@ -1445,6 +1459,89 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       wrap.append(list);
     }
 
+    /* ── work stats ────────────────────────────────────────────────────── */
+    // For the work's author and co-authors. Readers are browsers that opened a
+    // chapter (once each); the drop-off bar compares each chapter with chapter 1.
+    async function showStats(id) {
+      if (state.view === 'edit' && !leaveEditor()) return;
+      leaveReader();
+      state.view = 'stats';
+      paintTabs();
+      var mine = ++readerAsk;
+      var wrap = clear('narrow');
+      for (var i = 0; i < 5; i++) { var line = el('div', 'skeleton'); line.style.width = (55 + (i * 29) % 40) + '%'; wrap.append(line); }
+      var st;
+      try { st = await api('workStats', { work: id }); } catch (error) {
+        if (mine !== readerAsk) return;
+        fail(error);
+        openWork(id);
+        return;
+      }
+      if (mine !== readerAsk) return;
+      wrap.replaceChildren();
+      var bar = el('div', 'row');
+      bar.append(btn('‹ Back to the work', 'quiet', function () { openWork(id); }));
+      wrap.append(bar, el('h2', 'work-title', 'Stats: ' + st.title));
+
+      var t = st.totals || {};
+      var totals = el('dl', 'stats stats-left');
+      [['Hits', t.hits], ['Kudos', t.kudos], ['Comments', t.comments], ['Bookmarks', t.bookmarks], ['Subscribers', t.subscribers]].forEach(function (pair) {
+        var item = el('span');
+        item.append(document.createTextNode(pair[0] + ': '), el('b', null, num(pair[1])));
+        totals.append(item);
+      });
+      wrap.append(totals);
+
+      var shown = (st.chapters || []).filter(function (c) { return c.published && !c.hidden; });
+      wrap.append(el('h3', null, 'Drop-off'));
+      var base = shown.length ? shown[0].readers : 0;
+      if (!base) {
+        wrap.append(el('p', 'hint', 'No chapter opens yet. They count from the day this update went live.'));
+      } else {
+        wrap.append(el('p', 'hint', 'Of the readers who opened chapter 1, how many opened each chapter. Each browser counts once.'));
+        var drop = el('div', 'drop');
+        drop.setAttribute('role', 'list');
+        shown.forEach(function (c) {
+          var share = Math.min(1, c.readers / base);
+          var pct = Math.round(share * 100);
+          var row = el('div', 'drop-row');
+          row.setAttribute('role', 'listitem');
+          row.title = 'Chapter ' + c.position + ': ' + plural(c.readers, 'reader', 'readers') + ', ' + pct + '% of chapter 1';
+          var track = el('div', 'track'), fill = el('div', 'fill');
+          fill.style.width = (share * 100).toFixed(1) + '%';
+          track.append(fill);
+          row.append(el('span', 'drop-name', 'Ch. ' + c.position + ' · ' + c.title), track, el('span', 'drop-value', num(c.readers) + ' · ' + pct + '%'));
+          drop.append(row);
+        });
+        wrap.append(drop);
+      }
+
+      wrap.append(el('h3', null, 'By chapter'));
+      var table = el('table', 'stat-table');
+      var head = el('tr');
+      ['Chapter', 'Words', 'Hits', 'Readers', 'Kudos', 'Comments', 'Bookmarks'].forEach(function (h, k) { var th = el('th', k ? 'n' : null, h); th.scope = 'col'; head.append(th); });
+      var thead = el('thead');
+      thead.append(head);
+      var tbody = el('tbody');
+      function addRow(name, cells, badge) {
+        var tr = el('tr');
+        var th = el('th', null, name);
+        th.scope = 'row';
+        if (badge) th.append(document.createTextNode(' '), el('span', 'badge draft', badge));
+        tr.append(th);
+        cells.forEach(function (v) { tr.append(el('td', 'n', v == null ? '–' : num(v))); });
+        tbody.append(tr);
+      }
+      (st.chapters || []).forEach(function (c) {
+        addRow(c.position + '. ' + c.title, [c.words, c.hits, c.readers, c.kudos, c.comments, c.bookmarks], c.hidden ? 'Hidden by a mod' : !c.published ? 'Draft' : '');
+      });
+      var whole = st.whole || {};
+      addRow('Whole work', [null, null, null, whole.kudos, whole.comments, whole.bookmarks]);
+      table.append(thead, tbody);
+      wrap.append(table);
+      wrap.append(el('p', 'hint', 'Kudos and bookmarks count on the chapter the reader was on when they left them. Older ones, and comments on the whole work, show under Whole work. Hits and readers here count chapter opens, so they can differ from the work\u2019s hit count. Your own visits never count.'));
+    }
+
     /* ── mutes and blocks ──────────────────────────────────────────────── */
     // Muting only changes what this reader sees. Signed in, the lists live on the
     // account; signed out (or before sql/story_shelf_blocks.sql runs) they stay in
@@ -1813,7 +1910,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       api('hit', { work: id }).catch(function () {});
       reader = {
         work: work, ask: mine, toc: work.toc || [], mode: settings.mode, index: 0, sections: [],
-        loaded: 0, loading: null, observer: null, lastLocal: 0, lastSave: 0, saveTimer: 0, dirty: false
+        loaded: 0, loading: null, observer: null, opened: {}, lastLocal: 0, lastSave: 0, saveTimer: 0, dirty: false
       };
       var startIndex = 0, pct = 0;
       var place = opts.chapter ? { chapter: opts.chapter, pct: 0 } : opts.resume ? placeFor(work) : null;
@@ -1877,6 +1974,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           api('workPost', { id: w.id }).then(function () { toast('Posted!'); openWork(w.id); }).catch(fail);
         }));
         bar.append(btn('Edit work', null, function () { editWork(w.id); }), btn('Add chapter', null, function () { editChapter(w.id, ''); }));
+        if (w.published) bar.append(btn('Stats', null, function () { showStats(w.id); }, 'Hits, kudos, comments and bookmarks by chapter'));
       } else if (w.published) {
         var bookmarkButton = btn(w.bookmark ? 'Bookmarked' : 'Bookmark', null, function () { openBookmark(w, bookmarkButton); });
         if (w.bookmark) bookmarkButton.setAttribute('aria-pressed', 'true');
@@ -2227,6 +2325,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           reader.controls.where.textContent = label + (atEnd ? 'the end' : minutes(left) + ' left');
         }
         reader.place = here;
+        // A chapter counts as opened once it is the reader's place, not when it is preloaded.
+        if (!reader.work.mine && reader.work.published && !reader.opened[here.chapter]) {
+          reader.opened[here.chapter] = true;
+          api('chapterHit', { work: reader.work.id, chapter: here.chapter }).catch(function () {});
+        }
         reader.dirty = true;
         if (Date.now() - reader.lastLocal > 500) {
           reader.lastLocal = Date.now();

@@ -681,6 +681,28 @@
       w.invites = (w.invites || []).filter(function (k) { return k !== key; });
       return { ok: true };
     },
+    chapterHit: function () { return { ok: true, counted: false }; },
+    // Stats in test mode are made up: readers fall off chapter by chapter.
+    workStats: function (p) {
+      signed();
+      var w = find(p.work);
+      if (!w) return refuse('That work is not here.');
+      if (!edits(w)) return refuse('Only the work\u2019s authors can see its stats.');
+      var list = chapters[w.id] || [], first = Math.max(12, Math.round((w.hits || 40) * 0.8)), left = first;
+      var per = list.map(function (c, i) {
+        if (i) left = Math.max(0, Math.round(left * (0.62 + ((i * 37) % 30) / 100)));
+        if (c.published === false) return { id: c.id, position: i + 1, title: c.title, words: c.words || 0, published: false, hidden: false, hits: 0, readers: 0, kudos: 0, comments: 0, bookmarks: 0 };
+        var mineComments = comments.filter(function (x) { return x.chapter === c.id; }).length;
+        return { id: c.id, position: i + 1, title: c.title, words: c.words || 0, published: c.published !== false, hidden: !!c.hidden,
+          hits: Math.round(left * 1.3), readers: left, kudos: Math.round(left / 9), comments: mineComments, bookmarks: Math.round(left / 15) };
+      });
+      var all = per.reduce(function (n, c) { return n + c.kudos; }, 0);
+      return { id: w.id, title: w.title, published: w.published,
+        totals: { hits: w.hits || 0, kudos: all + 2, comments: comments.filter(function (x) { return x.work === w.id; }).length,
+          bookmarks: per.reduce(function (n, c) { return n + c.bookmarks; }, 0), subscribers: 3 },
+        whole: { kudos: 2, comments: comments.filter(function (x) { return x.work === w.id && !x.chapter; }).length, bookmarks: 0 },
+        chapters: per };
+    },
     filters: function () {
       if (guest) return { tags: [], authors: [], blocked: [] };
       return JSON.parse(JSON.stringify(filters));

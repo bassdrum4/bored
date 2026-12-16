@@ -694,7 +694,21 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   const block = async p => shapeFilters(await feature(BLOCKS, 'story_shelf_block', { p_handle: nameOf(p), p_on: p.on !== false },
     { owner: true, message: 'Sign in to block players.' }));
 
+  const STATS = 'story_shelf_stats.sql';
+  // Chapter opens are counted quietly, like work hits: a missing file is logged once.
+  let chapterHitsMissing = false;
+  async function chapterHit(p) {
+    const chapter = cleanId(p.chapter);
+    if (!chapter || legacy || chapterHitsMissing) return { ok: false };
+    try { return await feature(STATS, 'story_shelf_chapter_hit', { p_chapter: chapter, p_visitor: visitorId() }); } catch (error) {
+      if (/not on the server/.test(String(error.message))) chapterHitsMissing = true;
+      return { ok: false };
+    }
+  }
+  const workStats = p => feature(STATS, 'story_shelf_work_stats', { p_work: workOf(p) }, { owner: true, message: 'Sign in to see your stats.' });
+
   const ops = {
+    chapterHit, workStats,
     filters, mute, block,
     coauthorInvite, coauthorAnswer, coauthorRemove,
     inbox, inboxRead, inboxUnread,
