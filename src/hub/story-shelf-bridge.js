@@ -674,7 +674,28 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   const coauthorAnswer = p => feature(COAUTHORS, 'story_shelf_coauthor_answer', { p_work: workOf(p), p_accept: p.accept === true }, { owner: true });
   const coauthorRemove = p => feature(COAUTHORS, 'story_shelf_coauthor_remove', { p_work: workOf(p), p_handle: nameOf(p) }, { owner: true });
 
+  const BLOCKS = 'story_shelf_blocks.sql';
+  const EMPTY_FILTERS = { tags: [], authors: [], blocked: [] };
+  const shapeFilters = out => ({
+    tags: (Array.isArray(out?.tags) ? out.tags : []).filter(t => typeof t === 'string'),
+    authors: (Array.isArray(out?.authors) ? out.authors : []).filter(t => typeof t === 'string'),
+    blocked: (Array.isArray(out?.blocked) ? out.blocked : []).filter(t => typeof t === 'string')
+  });
+  async function filters() {
+    if (!signedIn()) return EMPTY_FILTERS;
+    return shapeFilters(await feature(BLOCKS, 'story_shelf_filters', {}, { owner: true }));
+  }
+  async function mute(p) {
+    const tag = p.tag == null ? null : cleanLine(p.tag, 100, 'A tag can be 100 characters at most.', true);
+    const handle = p.handle == null ? null : cleanLine(p.handle, 60, 'That is not an author.', true);
+    if (!tag === !handle) throw refuse('Pick a tag or an author to mute.');
+    return shapeFilters(await feature(BLOCKS, 'story_shelf_mute', { p_tag: tag || null, p_handle: handle || null, p_on: p.on !== false }, { owner: true }));
+  }
+  const block = async p => shapeFilters(await feature(BLOCKS, 'story_shelf_block', { p_handle: nameOf(p), p_on: p.on !== false },
+    { owner: true, message: 'Sign in to block players.' }));
+
   const ops = {
+    filters, mute, block,
     coauthorInvite, coauthorAnswer, coauthorRemove,
     inbox, inboxRead, inboxUnread,
     author, bioSave, follow, following, buddies,

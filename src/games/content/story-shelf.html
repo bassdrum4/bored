@@ -96,6 +96,12 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .buddy img{max-width:100%;max-height:100%;image-rendering:pixelated}
 .author-head{display:flex;align-items:center;gap:12px;margin:14px 0}
 .author-head .byline{margin:2px 0 0}
+.mute-list{list-style:none;margin:8px 0;padding:0}
+.mute-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--rule)}
+.mute-list li.hint{display:block;border:0}
+.mute-box form input{flex:1}
+.muted-note{margin:6px 0}
+.muted-link{margin:0 0 8px}
 .author-page .bio{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
 .author-page .meta{max-width:none}
 .blurb .series button.link,.meta button.link{font-weight:600}
@@ -361,9 +367,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var LANGUAGES = ['English', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', '中文', '日本語', '한국어', 'Polski', 'Nederlands', 'Svenska', 'Tiếng Việt', 'Bahasa Indonesia', 'Türkçe', 'العربية'];
     var SORTS = [['updated', 'Date updated'], ['posted', 'Date posted'], ['kudos', 'Kudos'], ['hits', 'Hits'], ['words', 'Word count'], ['bookmarks', 'Bookmarks']];
     var TABS = [['all', 'All'], ['mine', 'My Works'], ['following', 'Following'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
-    var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
+    var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places', mutes: 'bored.story-shelf.mutes' };
 
-    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [], unread: 0 }, view: 'shelf' };
+    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [], unread: 0 }, view: 'shelf', filters: { tags: [], authors: [], blocked: [] }, filtersLocal: true };
     var shelf = freshShelf();
     var toastTimer = 0;
 
@@ -765,7 +771,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var layout = el('div', 'shelf-layout'), main = el('div'), aside = el('aside');
       layout.append(main, aside);
       wrap.append(layout);
-      aside.append(filtersPanel());
+      var mutedRow = el('p', 'hint muted-link');
+      mutedRow.append(mutedLink());
+      aside.append(mutedRow, filtersPanel());
 
       var head = el('div', 'shelf-head');
       var title = el('h2', null, (TABS.filter(function (t) { return t[0] === shelf.tab; })[0] || TABS[0])[1] === 'All' ? 'Works' : (TABS.filter(function (t) { return t[0] === shelf.tab; })[0] || TABS[0])[1]);
@@ -776,6 +784,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         var tag = shelf.include[0];
         title.textContent = tag.name;
         head.append(el('span', 'badge', tag.type === 'freeform' ? 'Additional tag' : tag.type));
+        var tagMuted = has(state.filters.tags, tag.name);
+        head.append(el('span', 'grow'), btn(tagMuted ? 'Unmute tag' : 'Mute tag', 'quiet', function () {
+          setMute('tag', tag.name, !tagMuted).then(function (ok) { if (ok) showShelf(); });
+        }, tagMuted ? 'Show works with this tag again' : 'Hide works with this tag from the shelf, search and Following'));
+        if (tagMuted) main.append(el('p', 'hint', 'You muted this tag. Its works still show here, and nowhere else on the shelf.'));
       }
       if (state.me.legacy) main.append(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'));
       modBanners(main, null);
@@ -812,6 +825,12 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if (mine !== shelfAsk) return;
       if (out.legacy && !state.me.legacy) { state.me.legacy = true; main.insertBefore(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'), list); }
       var works = out.works || [];
+      var hiddenCount = 0;
+      if (shelf.tab === 'all' || shelf.tab === 'following') {
+        var kept = works.filter(function (w) { return !mutedWork(w); });
+        hiddenCount = works.length - kept.length;
+        works = kept;
+      }
       if (shelf.tab === 'history') {
         var order = historyIds();
         works.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
@@ -820,7 +839,13 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       count.textContent = out.total ? num(from) + ' – ' + num(from + works.length - 1) + ' of ' + plural(out.total, 'work', 'works') : '';
       if (shelf.include.length === 1 && shelf.tab === 'all') count.textContent = plural(out.total, 'work', 'works') + ' in this tag';
       list.replaceChildren();
-      if (!works.length) {
+      if (hiddenCount) {
+        var hid = el('p', 'hint muted-note', plural(hiddenCount, 'muted work', 'muted works') + ' hidden on this page. ');
+        hid.append(mutedLink());
+        main.insertBefore(hid, list);
+      }
+      if (!works.length && hiddenCount) list.append(el('li', 'empty', 'Everything on this page is muted.'));
+      else if (!works.length) {
         var empty = {
           all: filtered() ? 'Nothing matches those filters.' : 'Nothing on the shelf yet. Post the first work!',
           mine: 'You have not posted anything yet.', drafts: 'No drafts.', bookmarks: 'No bookmarks yet.',
@@ -1324,7 +1349,27 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         followButton.setAttribute('aria-pressed', String(on));
         bar.append(el('span', 'grow'), followButton);
       }
+      if (!a.mine) {
+        if (!state.me.signedIn) bar.append(el('span', 'grow'));
+        var authorMuted = has(state.filters.authors, a.handle);
+        bar.append(btn(authorMuted ? 'Unmute' : 'Mute', 'quiet', function () {
+          setMute('author', a.handle, !authorMuted).then(function (ok) { if (ok) openAuthor(a.handle); });
+        }, authorMuted ? 'Show their works on the shelf again' : 'Hide their works from the shelf, search and Following'));
+        if (state.me.signedIn) {
+          var isBlocked = blocked(a.handle);
+          bar.append(btn(isBlocked ? 'Unblock' : 'Block', 'quiet', function () {
+            if (isBlocked) { setBlock(a.handle, false).then(function (ok) { if (ok) openAuthor(a.handle); }); return; }
+            ask({ title: 'Block ' + a.handle + '?', text: 'They will not be able to comment on your works or reply to your comments, and you will not see their comments. They are not told.', ok: 'Block', danger: true })
+              .then(function (out) { if (out) setBlock(a.handle, true).then(function (ok) { if (ok) openAuthor(a.handle); }); });
+          }, isBlocked ? 'Let them comment again' : 'Stop them commenting on your works or replying to you'));
+        }
+      }
       wrap.append(bar);
+      if (!a.mine && (has(state.filters.authors, a.handle) || blocked(a.handle))) {
+        var said = has(state.filters.authors, a.handle) && blocked(a.handle) ? 'You muted and blocked ' + a.handle + '.'
+          : has(state.filters.authors, a.handle) ? 'You muted ' + a.handle + '. Their works are hidden from the shelf, search and Following.' : 'You blocked ' + a.handle + '.';
+        wrap.append(el('p', 'hint', said));
+      }
 
       var head = el('div', 'author-head');
       head.append(buddySlot(a.handle, 64));
@@ -1398,6 +1443,130 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       else if (load(KEYS.separate, false)) a.works.forEach(function (w) { list.append(blurb(w)); });
       else paintGrouped(list, a.works, false, shelfAsk);
       wrap.append(list);
+    }
+
+    /* ── mutes and blocks ──────────────────────────────────────────────── */
+    // Muting only changes what this reader sees. Signed in, the lists live on the
+    // account; signed out (or before sql/story_shelf_blocks.sql runs) they stay in
+    // this browser. A guest's list moves to the account at the next sign-in.
+    function localFilters() {
+      var v = load(KEYS.mutes, null) || {};
+      return { tags: Array.isArray(v.tags) ? v.tags.filter(String) : [], authors: Array.isArray(v.authors) ? v.authors.filter(String) : [], blocked: [] };
+    }
+    async function loadFilters() {
+      var local = localFilters();
+      state.filters = local;
+      state.filtersLocal = true;
+      if (!state.me.signedIn) return;
+      var out;
+      try { out = await api('filters'); } catch (error) { console.log('[story-shelf] mutes stay in this browser for now', error); return; }
+      state.filtersLocal = false;
+      state.filters = out;
+      var moved = 0;
+      for (var i = 0; i < local.tags.length; i++) if (!has(out.tags, local.tags[i])) { try { state.filters = await api('mute', { tag: local.tags[i] }); moved++; } catch (error) {} }
+      for (var j = 0; j < local.authors.length; j++) if (!has(out.authors, local.authors[j])) { try { state.filters = await api('mute', { handle: local.authors[j] }); moved++; } catch (error) {} }
+      if (local.tags.length || local.authors.length) drop(KEYS.mutes);
+      if (moved) toast('Your muted tags and authors are saved to your account now.');
+    }
+    function has(list, name) {
+      var n = String(name || '').toLowerCase();
+      return (list || []).some(function (x) { return String(x).toLowerCase() === n; });
+    }
+    function blocked(handle) { return has(state.filters.blocked, handle); }
+    function mutedWork(w) {
+      if (!w || w.mine) return false;
+      var f = state.filters;
+      if (!f.tags.length && !f.authors.length) return false;
+      return writers(w).some(function (h) { return has(f.authors, h); }) || (w.tags || []).some(function (t) { return has(f.tags, t.name); });
+    }
+    // kind: 'tag' or 'author'. Resolves to true if it worked.
+    function setMute(kind, value, on) {
+      value = String(value || '').trim();
+      if (!value) { toast(kind === 'tag' ? 'Type a tag to mute.' : 'Type their Bored name.'); return Promise.resolve(false); }
+      var label = kind === 'tag' ? 'the tag "' + value + '"' : value;
+      var done = function () { toast(on ? 'Muted ' + label + '. Works with it are hidden from the shelf, search and Following.' : 'Unmuted ' + label + '.'); return true; };
+      if (!state.filtersLocal) {
+        return api('mute', kind === 'tag' ? { tag: value, on: on } : { handle: value, on: on })
+          .then(function (out) { state.filters = out; return done(); }).catch(function (error) { fail(error); return false; });
+      }
+      var f = state.filters, key = kind === 'tag' ? 'tags' : 'authors';
+      if (on && f[key].length >= 200) { toast('That is the limit: 200 ' + key + '.'); return Promise.resolve(false); }
+      f[key] = f[key].filter(function (x) { return x.toLowerCase() !== value.toLowerCase(); });
+      if (on) f[key].push(value);
+      store(KEYS.mutes, { tags: f.tags, authors: f.authors });
+      return Promise.resolve(done());
+    }
+    function setBlock(handle, on) {
+      handle = String(handle || '').trim();
+      if (!handle) { toast('Type their Bored name.'); return Promise.resolve(false); }
+      return api('block', { handle: handle, on: on }).then(function (out) {
+        state.filters = Object.assign(state.filters, { blocked: out.blocked });
+        if (!state.filtersLocal) state.filters = out;
+        toast(on ? 'Blocked ' + handle + '. They cannot comment on your works or reply to you, and you will not see their comments.' : 'Unblocked ' + handle + '.');
+        return true;
+      }).catch(function (error) { fail(error); return false; });
+    }
+    function mutedLink() {
+      return btn('Muted and blocked', 'link', function () { if (state.view === 'edit' && !leaveEditor()) return; showMuted(); }, 'Tags, authors and players you muted or blocked');
+    }
+
+    function showMuted() {
+      leaveReader();
+      state.view = 'muted';
+      paintTabs();
+      var wrap = clear('narrow');
+      var bar = el('div', 'row');
+      bar.append(btn('‹ Back to the shelf', 'quiet', showShelf));
+      wrap.append(bar, el('h2', null, 'Muted and blocked'));
+      wrap.append(el('p', 'hint', 'Muting hides works from the shelf, search and Following. Only you see these lists.'));
+      if (state.filtersLocal) wrap.append(el('p', 'hint', state.me.signedIn ? 'Your mutes are kept in this browser for now.' : 'You are reading as a guest, so your mutes are kept in this browser.'));
+
+      function section(title, note, items, empty, undoLabel, undo, addLabel, placeholder, add) {
+        var box = el('section', 'notes-box mute-box');
+        box.append(el('h4', null, title));
+        if (note) box.append(el('p', 'hint', note));
+        var list = el('ul', 'mute-list');
+        if (!items.length) list.append(el('li', 'hint', empty));
+        items.forEach(function (name) {
+          var li = el('li');
+          var b = btn(undoLabel, 'quiet', function () { b.disabled = true; undo(name).then(function (ok) { if (ok) showMuted(); else b.disabled = false; }); });
+          li.append(el('span', null, name), b);
+          list.append(li);
+        });
+        box.append(list);
+        if (add) {
+          var form = el('form', 'row');
+          var input = el('input');
+          input.type = 'text';
+          input.placeholder = placeholder;
+          input.maxLength = 100;
+          input.setAttribute('aria-label', placeholder);
+          var go = el('button', null, addLabel);
+          go.type = 'submit';
+          form.append(input, go);
+          form.onsubmit = function (event) {
+            event.preventDefault();
+            go.disabled = true;
+            add(input.value).then(function (ok) { if (ok) showMuted(); else go.disabled = false; });
+          };
+          box.append(form);
+        }
+        wrap.append(box);
+      }
+      var f = state.filters;
+      section('Muted tags', null, f.tags, 'No muted tags.', 'Unmute', function (n) { return setMute('tag', n, false); },
+        'Mute tag', 'A tag, like Fluff', function (v) { return setMute('tag', v, true); });
+      section('Muted authors', null, f.authors, 'No muted authors.', 'Unmute', function (n) { return setMute('author', n, false); },
+        'Mute author', 'Their Bored name', function (v) { return setMute('author', v, true); });
+      if (state.me.signedIn) {
+        section('Blocked players', 'Blocked players cannot comment on your works or reply to your comments, and you do not see their comments. They are not told.',
+          f.blocked, 'Nobody blocked.', 'Unblock', function (n) { return setBlock(n, false); },
+          'Block', 'Their Bored name', function (v) { return setBlock(v, true); });
+      } else {
+        var signed = el('section', 'notes-box mute-box');
+        signed.append(el('h4', null, 'Blocked players'), el('p', 'hint', 'Sign in to block players.'));
+        wrap.append(signed);
+      }
     }
 
     /* ── series ────────────────────────────────────────────────────────── */
@@ -2126,7 +2295,13 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       function reload() {
         api('comments', { work: w.id, chapter: chapterId }).then(function (rows) {
           list.replaceChildren();
+          // Comments from players I blocked are left out, with their replies.
+          var theirs = rows.reduce(function (n, r) { return n + (blocked(r.handle) ? 1 : 0) + (r.replies || []).filter(function (x) { return blocked(x.handle); }).length; }, 0);
+          rows = rows.filter(function (r) { return !blocked(r.handle); }).map(function (r) {
+            return Object.assign({}, r, { replies: (r.replies || []).filter(function (x) { return !blocked(x.handle); }) });
+          });
           var total = rows.reduce(function (n, r) { return n + 1 + (r.replies || []).length; }, 0);
+          if (theirs) list.append(el('p', 'hint', plural(theirs, 'comment', 'comments') + ' from players you blocked ' + (theirs === 1 ? 'is' : 'are') + ' hidden, with any replies.'));
           count.textContent = total ? plural(total, 'comment', 'comments') : '';
           if (!rows.length) list.append(el('p', 'note', 'No comments yet.'));
           rows.forEach(function (row) {
@@ -3550,6 +3725,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (mod) { state.me.mod = !!mod.mod; state.me.admin = !!mod.admin; state.me.mute = mod.mute || null; state.me.warnings = mod.warnings || []; }
         refreshUnread();
       }
+      await loadFilters();
       who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
       showShelf();
     }

@@ -14,6 +14,12 @@
   var ROW = 200000;
   var guest = /[?&]guest\b/.test(location.search);
   var ME = 'me', handles = { me: 'DemoWriter', a: 'Inkwell', b: 'PaperMoth', c: 'QuietOwl', d: 'Lanternfish' };
+  // Mutes and blocks. QuietOwl has blocked DemoWriter (try commenting with &notmod).
+  var filters = { tags: [], authors: [], blocked: [] }, blocksMe = ['c'];
+  function handleKey(name) {
+    var n = String(name || '').trim().toLowerCase();
+    return Object.keys(handles).filter(function (k) { return handles[k].toLowerCase() === n; })[0] || null;
+  }
   // Test mode: DemoWriter is a shelf mod unless &notmod; &muted shows a mute.
   var MOD = !guest && !/[?&]notmod\b/.test(location.search);
   var mods = [{ handle: 'PenguinV360', protected: true, admin: false, by: null, at: Date.now() - 864e5 * 30 }, { handle: 'DemoWriter', protected: false, admin: false, by: 'PenguinV360', at: Date.now() - 864e5 * 3 }];
@@ -446,6 +452,9 @@
       if (mutedMe()) return refuse('A moderator muted you on Story Shelf. Reason: ' + mutedMe().reason);
       var target = find(p.work);
       if (target && target.locked && !MOD) return refuse('A moderator locked comments on this work.');
+      // QuietOwl blocked DemoWriter, as the SQL trigger does it. Mods are never stopped.
+      if (!p.id && !MOD && target && blocksMe.indexOf(target.author) >= 0) return refuse('You cannot comment on this work.');
+      if (!p.id && !MOD && p.parent && comments.some(function (c) { return c.id === p.parent && blocksMe.indexOf(c.author) >= 0; })) return refuse('You cannot reply to that comment.');
       if (p.id) { var own = comments.filter(function (c) { return c.id === p.id && c.author === ME; })[0]; if (!own) return refuse('That comment is not yours.'); own.body = text; own.edited = true; return { ok: true, id: own.id }; }
       var chapterId = p.chapter || null;
       if (p.parent) {
@@ -671,6 +680,30 @@
       w.co = (w.co || []).filter(function (k) { return k !== key; });
       w.invites = (w.invites || []).filter(function (k) { return k !== key; });
       return { ok: true };
+    },
+    filters: function () {
+      if (guest) return { tags: [], authors: [], blocked: [] };
+      return JSON.parse(JSON.stringify(filters));
+    },
+    mute: function (p) {
+      signed();
+      var tag = String(p.tag || '').trim(), who = String(p.handle || '').trim();
+      if (!tag === !who) return refuse('Pick a tag or an author to mute.');
+      var key = tag ? 'tags' : 'authors', value = tag || handleKey(who) && handles[handleKey(who)];
+      if (!value) return refuse('Nobody on Bored has that name.');
+      if (value === handles[ME]) return refuse('You cannot mute yourself.');
+      filters[key] = filters[key].filter(function (x) { return x.toLowerCase() !== value.toLowerCase(); });
+      if (p.on !== false) filters[key].push(value);
+      return JSON.parse(JSON.stringify(filters));
+    },
+    block: function (p) {
+      signed();
+      var key = handleKey(p.handle);
+      if (!key) return refuse('Nobody on Bored has that name.');
+      if (key === ME) return refuse('You cannot block yourself.');
+      filters.blocked = filters.blocked.filter(function (x) { return x !== handles[key]; });
+      if (p.on !== false) filters.blocked.push(handles[key]);
+      return JSON.parse(JSON.stringify(filters));
     },
     inbox: function (p) {
       signed();
