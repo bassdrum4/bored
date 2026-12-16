@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1673,
+  "count": 1674,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5e441664","date":"2026-12-16","author":"bassdrum4","subject":"Fix Scrabble rules for scoreless turns, swaps and rack scoring"},
   {"sha":"028922e5","date":"2026-12-16","author":"bassdrum4","subject":"Fix Territory blank screen inside the hub frame"},
   {"sha":"f92a27ae","date":"2026-12-16","author":"bassdrum4","subject":"Remove the Change name button from client settings"},
   {"sha":"49fda974","date":"2026-12-16","author":"bassdrum4","subject":"Check Krillion's daily answer sheet in the warm canary"},
