@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1663,
+  "count": 1666,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"510b453f","date":"2026-12-16","author":"Daniel Lowe","subject":"Wait briefly for the saved Scrabble rack before opening a match"},
+  {"sha":"82037edf","date":"2026-12-16","author":"Daniel Lowe","subject":"Preserve old rack behavior for already-started matches"},
+  {"sha":"2914dbb0","date":"2026-12-16","author":"Daniel Lowe","subject":"Scope Scrabble’s private rack saves to each match"},
   {"sha":"3822f9ba","date":"2026-12-16","author":"Daniel Lowe","subject":"Sync F-14 editor drafts and Candy Kart preferences by account"},
   {"sha":"dd6820e3","date":"2026-12-16","author":"Daniel Lowe","subject":"Flush pending game saves after an in-flight upload"},
   {"sha":"9d478729","date":"2026-12-16","author":"Daniel Lowe","subject":"Add Shapez browser edition with level leaderboard"},
