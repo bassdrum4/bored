@@ -31,6 +31,9 @@
     posts[kind].push(t);
   }
   function banned() { var m = mutedMe(); return m ? new Error('A moderator stopped you posting on Story Shelf' + (m.reason ? '. Reason: ' + m.reason : '.') + ' You can still read.') : null; }
+  // Author pages: bios, follows, and a few buddies from the Poké Center (QuietOwl has none).
+  var bios = { a: 'I write slow, cold books about boats.', b: 'Letters, lighthouses, and very soft endings.' }, follows = { b: true };
+  var BUDDIES = { Inkwell: [25, false], PaperMoth: [133, true], DemoWriter: [7, false], Lanternfish: [170, false] };
   function logMod(action, target, work, detail) { modLog.unshift({ id: ++modId, mod: handles.me, action: action, target: target, work: work || null, detail: detail || '', at: Date.now() }); }
   function modOnly() { if (!MOD) throw new Error('Only shelf moderators can do that.'); }
   function mutedMe() { var m = mutes.filter(function (x) { return x.handle === handles.me && (!x.until || x.until > Date.now()); })[0]; return m || null; }
@@ -562,6 +565,57 @@
       });
       out.sort(function (a, b) { return b.at - a.at; });
       return out.filter(function (r) { return !p.before || r.at < p.before; }).slice(0, 60);
+    },
+    author: function (p) {
+      var key = Object.keys(handles).filter(function (k) { return handles[k].toLowerCase() === String(p.handle || '').toLowerCase(); })[0];
+      if (!key) return refuse('Nobody on Bored has that name.');
+      var list = works.filter(function (w) { return w.author === key && w.published && visible(w); });
+      var counted = list.filter(function (w) { return !w.hidden; });
+      var sum = function (k) { return counted.reduce(function (n, w) { return n + (w[k] || 0); }, 0); };
+      var series = {};
+      list.forEach(function (w) {
+        if (!w.series) return;
+        var s = series[w.series.title] || (series[w.series.title] = { id: 'series-' + w.series.title, title: w.series.title, parts: 0, first: w.id, at: 999 });
+        s.parts++;
+        if ((w.series_position || 999) < s.at) { s.at = w.series_position || 999; s.first = w.id; }
+      });
+      return { handle: handles[key], bio: bios[key] || '', mine: !guest && key === ME, following: !!follows[key], followers: (key === 'a' ? 12 : 3) + (follows[key] ? 1 : 0),
+        totals: { works: counted.length, words: sum('words'), kudos: counted.reduce(function (n, w) { return n + blurb(w).kudos; }, 0), chapters: sum('chapter_count') },
+        works: list.map(blurb).sort(function (a, b) { return b.updated - a.updated; }),
+        series: Object.keys(series).map(function (k) { return series[k]; }) };
+    },
+    bioSave: function (p) {
+      signed();
+      if (banned()) return refuse(banned().message);
+      var text = String(p.bio || '').trim();
+      if (text.length > 500) return refuse('Keep your bio under 500 characters.');
+      // Test mode has no OpenAI; this word stands in for a flagged bio.
+      if (/\bflagme\b/i.test(text)) return refuse('That bio did not pass moderation.');
+      bios[ME] = text;
+      return { ok: true };
+    },
+    follow: function (p) {
+      signed();
+      var key = Object.keys(handles).filter(function (k) { return handles[k] === p.handle; })[0];
+      if (!key) return refuse('Nobody on Bored has that name.');
+      if (key === ME) return refuse('You cannot follow yourself.');
+      if (p.on === false) delete follows[key]; else follows[key] = true;
+      return { ok: true, following: p.on !== false };
+    },
+    following: function (p) {
+      if (guest) return { total: 0, page: 1, per: 20, works: [], follows: [] };
+      var list = works.filter(function (w) { return follows[w.author] && w.published && visible(w); }).map(blurb).sort(function (a, b) { return b.updated - a.updated; });
+      var page = Math.max(1, Number(p.page) || 1);
+      return { total: list.length, page: page, per: 20, works: list.slice((page - 1) * 20, page * 20),
+        follows: Object.keys(follows).map(function (k) { return handles[k]; }) };
+    },
+    buddies: function (p) {
+      var out = {};
+      (p.handles || []).forEach(function (h) {
+        var b = BUDDIES[h];
+        if (b) out[h] = { species: b[0], shiny: b[1], src: './pokedoku/sprites/' + (b[1] ? 'shiny/' : '') + b[0] + '.png', plain: './pokedoku/sprites/' + b[0] + '.png' };
+      });
+      return out;
     },
     modUnmute: function (p) { modOnly(); mutes = mutes.filter(function (m) { return m.handle !== p.handle; }); logMod('unmute', p.handle); return { ok: true }; },
     modMutes: function () { modOnly(); return mutes.filter(function (m) { return !m.until || m.until > Date.now(); }); },

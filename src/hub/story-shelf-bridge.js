@@ -558,7 +558,97 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
     warningSeen: p => asMod('story_shelf_warning_seen', { p_id: idOf(p.id) })
   };
 
+  /* ── features in their own SQL files ───────────────────────────────────── */
+  // Each round-2 feature lives in its own sql/story_shelf_*.sql. Until that file
+  // has run, its functions are missing: say so in the console, refuse with a
+  // plain sentence, and leave the rest of the shelf alone (no legacy switch).
+  async function feature(file, fn, body, { owner = false, message = 'Sign in first.' } = {}) {
+    const active = owner ? await sessionFor(message) : signedIn() ? await session() : null;
+    try {
+      const out = await call(fn, body, active ? active.access_token : ANON_TOKEN);
+      if (owner && currentUser() !== active.user.id) throw refuse('Your account changed. Please try again.');
+      return out;
+    } catch (error) {
+      if (!missing(error)) throw error;
+      console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/' + file + '.');
+      throw refuse('That is not on the server yet.');
+    }
+  }
+  const AUTHORS = 'story_shelf_authors.sql';
+  const BIO_MAX = 500;
+  async function author(p) {
+    const handle = cleanLine(p.handle, 60, 'That is not an author.');
+    if (!handle) throw refuse('That is not an author.');
+    return feature(AUTHORS, 'story_shelf_author', { p_handle: handle });
+  }
+  // A bio is public text, so it goes through story-notes (OpenAI moderation, then
+  // story_shelf_bio_store), like a comment. Clearing it needs no moderation.
+  async function bioSave(p) {
+    const text = cleanBody(p.bio, BIO_MAX, 'Keep your bio under 500 characters.', true);
+    if (!text) { await feature(AUTHORS, 'story_shelf_bio_clear', {}, { owner: true, message: 'Sign in to write a bio.' }); return { ok: true }; }
+    const active = await sessionFor('Sign in to write a bio.');
+    let response;
+    try {
+      response = await fetcher(apiURL('/functions/v1/story-notes'), {
+        method: 'POST',
+        headers: { apikey: ANON_TOKEN, authorization: 'Bearer ' + active.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'bio', text }),
+        signal: AbortSignal.timeout(20000)
+      });
+    } catch {
+      throw refuse('Bios are offline right now. Try again in a minute.');
+    }
+    const data = await response.json().catch(() => null);
+    if (response.status === 401) throw refuse('Sign in again to save your bio.');
+    if (response.status === 429) throw refuse('Slow down a little, then try again.');
+    if (!response.ok || data?.ok !== true) throw refuse(data?.error ? String(data.error).slice(0, 160) : 'Bios are offline right now. Try again in a minute.');
+    return { ok: true };
+  }
+  const follow = p => feature(AUTHORS, 'story_shelf_follow', { p_handle: cleanLine(p.handle, 60, 'That is not an author.'), p_on: p.on !== false },
+    { owner: true, message: 'Sign in to follow authors.' });
+  async function following(p) {
+    if (!signedIn()) return { total: 0, page: 1, per: 20, works: [], follows: [] };
+    const page = intOrNull(p.page, 1, 500) || 1;
+    const [out, follows] = await Promise.all([
+      feature(AUTHORS, 'story_shelf_following', { p_page: page }, { owner: true }),
+      feature(AUTHORS, 'story_shelf_follows_list', {}, { owner: true }).catch(() => [])
+    ]);
+    return { total: Number(out?.total) || 0, page: Number(out?.page) || page, per: Number(out?.per) || 20,
+      works: Array.isArray(out?.works) ? out.works : [], follows: Array.isArray(follows) ? follows : [] };
+  }
+  // Buddies for author handles, from the public buddy board, the way Shotgun
+  // Roulette reads them. A handle with no buddy is left out; the page shows the
+  // plain handle then. Only the species, shininess and the art's URL are passed on.
+  const buddyCache = new Map();
+  const spArt = deps.spArt || (async buddy => { try { return (await import('./sp-looks.js')).buddySpArt(buddy); } catch { return null; } });
+  const spriteURL = buddy => {
+    const path = './games/content/pokedoku/sprites/' + (buddy.shiny ? 'shiny/' : '') + buddy.species + '.png';
+    try { return new URL(path, location.href).href; } catch { return path; }
+  };
+  async function buddies(p) {
+    const names = [...new Set((Array.isArray(p.handles) ? p.handles : []).filter(h => typeof h === 'string' && h && h.length <= 40))].slice(0, 60);
+    const out = {}, ask = names.filter(h => !buddyCache.has(h));
+    if (ask.length) {
+      try {
+        const list = ask.map(h => '"' + h.replace(/["\\]/g, '') + '"').join(',');
+        const rows = await (deps.board || (q => request('/rest/v1/buddy_board?' + q, { token: ANON_TOKEN })))('select=handle,species,shiny,skin&handle=in.(' + encodeURIComponent(list) + ')');
+        ask.forEach(h => buddyCache.set(h, null));
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const species = Math.trunc(Number(row.species));
+          if (!ask.includes(row.handle) || !(species >= 1 && species <= 1025)) continue;
+          const buddy = { species, shiny: row.shiny === true, skin: typeof row.skin === 'string' ? row.skin : null };
+          buddyCache.set(row.handle, { species, shiny: buddy.shiny, src: (await spArt(buddy)) || spriteURL(buddy), plain: spriteURL(buddy) });
+        }
+      } catch (error) {
+        console.log('[story-shelf] buddies did not load', error);
+      }
+    }
+    for (const h of names) if (buddyCache.get(h)) out[h] = buddyCache.get(h);
+    return out;
+  }
+
   const ops = {
+    author, bioSave, follow, following, buddies,
     works, work, chapter, comments, tags, hit,
     workSave, workPost, workDelete, chapterSave, chapterDelete, chapterOrder,
     kudos, bookmark, subscribe, progress, commentPost, commentDelete, report, modStatus, ...modOps

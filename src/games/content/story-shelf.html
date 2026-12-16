@@ -85,6 +85,15 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .tag.fandom{border:0;padding:0;color:var(--accent);text-decoration:underline}
 .blurb .summary{font:14px/1.55 var(--serif);margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:anywhere}
 .blurb .series{font-size:12px;margin:6px 0 0;color:var(--dim)}
+.author{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline}
+.author button.who{font:inherit;color:inherit;padding:0;border:0;background:none;text-decoration:underline;text-decoration-color:var(--rule)}
+.author button.who:hover{color:var(--accent);text-decoration-color:currentColor}
+.buddy{display:inline-flex;align-items:center;justify-content:center;width:var(--buddy);height:var(--buddy);flex:none}
+.buddy img{max-width:100%;max-height:100%;image-rendering:pixelated}
+.author-head{display:flex;align-items:center;gap:12px;margin:14px 0}
+.author-head .byline{margin:2px 0 0}
+.author-page .bio{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
+.author-page .meta{max-width:none}
 .blurb .series button.link,.meta button.link{font-weight:600}
 .series-card{border-left:3px solid var(--accent)}
 .series-card .totals{font-size:12px;margin:8px 0 0;color:var(--dim)}
@@ -347,7 +356,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var TAG_TYPES = [['fandom', 'Fandoms'], ['relationship', 'Relationships'], ['character', 'Characters'], ['freeform', 'Additional Tags']];
     var LANGUAGES = ['English', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', '中文', '日本語', '한국어', 'Polski', 'Nederlands', 'Svenska', 'Tiếng Việt', 'Bahasa Indonesia', 'Türkçe', 'العربية'];
     var SORTS = [['updated', 'Date updated'], ['posted', 'Date posted'], ['kudos', 'Kudos'], ['hits', 'Hits'], ['words', 'Word count'], ['bookmarks', 'Bookmarks']];
-    var TABS = [['all', 'All'], ['mine', 'My Works'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
+    var TABS = [['all', 'All'], ['mine', 'My Works'], ['following', 'Following'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
     var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
 
     var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [] }, view: 'shelf' };
@@ -762,7 +771,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if (state.me.legacy) main.append(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'));
       modBanners(main, null);
 
-      var personal = { mine: 1, drafts: 1, bookmarks: 1, subscriptions: 1 };
+      var personal = { mine: 1, following: 1, drafts: 1, bookmarks: 1, subscriptions: 1 };
       if (personal[shelf.tab] && !state.me.signedIn) {
         main.append(el('div', 'empty', signInNote()));
         return;
@@ -782,7 +791,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         ids: shelf.tab === 'history' ? historyIds() : undefined
       };
       var out;
-      try { out = await api('works', query); } catch (error) {
+      try { out = await api(shelf.tab === 'following' ? 'following' : 'works', query); } catch (error) {
         if (mine !== shelfAsk) return;
         list.replaceChildren();
         var retry = btn('Try again', null, showShelf);
@@ -806,12 +815,18 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         var empty = {
           all: filtered() ? 'Nothing matches those filters.' : 'Nothing on the shelf yet. Post the first work!',
           mine: 'You have not posted anything yet.', drafts: 'No drafts.', bookmarks: 'No bookmarks yet.',
-          subscriptions: 'You are not subscribed to anything yet.', history: 'Works you open show up here.'
+          subscriptions: 'You are not subscribed to anything yet.', history: 'Works you open show up here.',
+          following: 'Follow authors from their page, and their new works and chapters show up here.'
         }[shelf.tab];
         list.append(el('li', 'empty', empty));
       }
       if ((shelf.tab === 'all' || shelf.tab === 'mine') && !load(KEYS.separate, false)) paintGrouped(list, works, shelf.tab === 'mine', mine);
       else works.forEach(function (w) { list.append(blurb(w)); });
+      if (shelf.tab === 'following' && (out.follows || []).length) {
+        var followed = el('p', 'hint', 'You follow ');
+        followed.append(authorLinks(out.follows, { buddy: false }));
+        main.insertBefore(followed, list);
+      }
       paintPager(pager, out);
     }
     function filtered() {
@@ -887,7 +902,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var mid = el('div');
       var heading = el('h3', 'heading');
       var title = btn(w.title, 'title', function () { openWork(w.id); });
-      heading.append(title, el('span', 'by', ' by ' + (w.handle || 'Bored player')));
+      var by = el('span', 'by', ' by ');
+      by.append(authorLink(w.handle || 'Bored player'));
+      heading.append(title, by);
       if (!w.published) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Draft'));
       if (w.hidden) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Hidden by a mod'));
       if (w.progress && w.updated > (w.progress.at || 0) + 1000 && shelf.tab === 'subscriptions') heading.append(document.createTextNode(' '), el('span', 'badge fresh', 'Updated since you read'));
@@ -1040,6 +1057,172 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       return form;
     }
 
+    /* ── authors ───────────────────────────────────────────────────────── */
+    // An author's name, as a link to their page, with their Poké Center buddy in
+    // front when they have one. The buddy comes from the hub (the public buddy
+    // board); a handle with no buddy, or a board that did not answer, is just text.
+    var buddyWait = new Map(), buddyKnown = new Map(), buddyTimer = 0;
+    function buddySlot(handle, px) {
+      var slot = el('span', 'buddy');
+      slot.style.setProperty('--buddy', (px || 18) + 'px');
+      slot.hidden = true;
+      if (buddyKnown.has(handle)) { fillBuddy(slot, buddyKnown.get(handle), handle); return slot; }
+      if (!buddyWait.has(handle)) buddyWait.set(handle, []);
+      buddyWait.get(handle).push(slot);
+      clearTimeout(buddyTimer);
+      buddyTimer = setTimeout(askBuddies, 30);
+      return slot;
+    }
+    function fillBuddy(slot, buddy, handle) {
+      if (!buddy) return;
+      var img = el('img');
+      img.alt = '';
+      img.title = handle + "'s buddy";
+      img.src = buddy.src;
+      img.onerror = function () { if (buddy.plain && img.src !== buddy.plain) img.src = buddy.plain; else slot.hidden = true; };
+      slot.replaceChildren(img);
+      slot.hidden = false;
+    }
+    function askBuddies() {
+      var waiting = buddyWait;
+      buddyWait = new Map();
+      var handles = Array.from(waiting.keys());
+      if (!handles.length) return;
+      api('buddies', { handles: handles }).then(function (found) {
+        handles.forEach(function (h) {
+          buddyKnown.set(h, (found && found[h]) || null);
+          waiting.get(h).forEach(function (slot) { fillBuddy(slot, buddyKnown.get(h), h); });
+        });
+      }).catch(function (error) { console.log('[story-shelf] buddies did not load', error); });
+    }
+    function authorLink(handle, opts) {
+      opts = opts || {};
+      var box = el('span', 'author');
+      if (!handle || handle === 'Bored player') { box.append(document.createTextNode(handle || 'Bored player')); return box; }
+      if (opts.buddy !== false) box.append(buddySlot(handle, opts.px));
+      box.append(btn(handle, 'link who', function () { openAuthor(handle); }, 'See ' + handle + "'s works"));
+      return box;
+    }
+    // "A, B and C", each a link.
+    function authorLinks(handles, opts) {
+      var box = el('span', 'authors');
+      handles.forEach(function (h, i) {
+        if (i) box.append(document.createTextNode(i === handles.length - 1 ? ' and ' : ', '));
+        box.append(authorLink(h, opts));
+      });
+      return box;
+    }
+
+    async function openAuthor(handle) {
+      if (state.view === 'edit' && !leaveEditor()) return;
+      leaveReader();
+      state.view = 'author';
+      paintTabs();
+      var mine = ++readerAsk;
+      var wrap = clear('narrow');
+      for (var i = 0; i < 6; i++) { var line = el('div', 'skeleton'); line.style.width = (60 + (i * 37) % 40) + '%'; wrap.append(line); }
+      var a;
+      try { a = await api('author', { handle: handle }); } catch (error) {
+        if (mine !== readerAsk) return;
+        fail(error);
+        showShelf();
+        return;
+      }
+      if (mine !== readerAsk) return;
+      wrap.replaceChildren();
+      wrap.classList.add('author-page');
+      var bar = el('div', 'row');
+      bar.append(btn('‹ Back to the shelf', 'quiet', showShelf));
+      if (state.me.signedIn && !a.mine) {
+        var on = !!a.following;
+        var followButton = btn(on ? 'Following' : 'Follow', on ? null : 'solid', function () {
+          followButton.disabled = true;
+          api('follow', { handle: a.handle, on: !on }).then(function () {
+            on = !on;
+            followButton.textContent = on ? 'Following' : 'Follow';
+            followButton.className = on ? '' : 'solid';
+            toast(on ? 'Following ' + a.handle + '. Their new works show in the Following tab.' : 'You stopped following ' + a.handle + '.');
+          }).catch(fail).finally(function () { followButton.disabled = false; });
+        }, on ? 'Stop following' : 'See their new works in the Following tab');
+        followButton.setAttribute('aria-pressed', String(on));
+        bar.append(el('span', 'grow'), followButton);
+      }
+      wrap.append(bar);
+
+      var head = el('div', 'author-head');
+      head.append(buddySlot(a.handle, 64));
+      var names = el('div');
+      names.append(el('h2', 'work-title', a.handle), el('p', 'byline', plural(a.followers, 'follower', 'followers')));
+      head.append(names);
+      wrap.append(head);
+
+      var bio = el('div', 'notes-box');
+      bio.append(el('h4', null, 'About'));
+      var bioText = el('p', 'bio', a.bio || (a.mine ? 'You have not written a bio yet.' : 'No bio yet.'));
+      if (!a.bio) bioText.classList.add('hint');
+      bio.append(bioText);
+      if (a.mine) {
+        bio.append(btn(a.bio ? 'Edit bio' : 'Write a bio', 'quiet', function () {
+          var form = el('form', 'stack');
+          var text = el('textarea');
+          text.rows = 4;
+          text.maxLength = 500;
+          text.value = a.bio || '';
+          text.placeholder = 'A line or two about you and what you write.';
+          text.setAttribute('aria-label', 'Your bio');
+          var meter = el('span', 'hint', '');
+          var count = function () { meter.textContent = text.value.length + ' / 500'; };
+          text.addEventListener('input', count);
+          count();
+          var save = el('button', 'solid', 'Save bio');
+          save.type = 'submit';
+          var cancel = btn('Cancel', 'quiet', function () { openAuthor(a.handle); });
+          var row = el('div', 'row');
+          row.append(save, cancel, el('span', 'grow'), meter);
+          form.append(text, el('p', 'hint', 'Your bio is checked like a comment before it shows.'), row);
+          form.onsubmit = function (event) {
+            event.preventDefault();
+            if (muted()) return;
+            save.disabled = true;
+            api('bioSave', { bio: text.value.trim() }).then(function () { toast('Bio saved.'); openAuthor(a.handle); })
+              .catch(function (error) { save.disabled = false; fail(error); });
+          };
+          bio.replaceChildren(el('h4', null, 'About'), form);
+          text.focus();
+        }));
+      }
+      wrap.append(bio);
+
+      var meta = el('dl', 'meta');
+      var st = el('dl', 'stats');
+      [['Works', num(a.totals.works)], ['Chapters', num(a.totals.chapters)], ['Words', num(a.totals.words)], ['Kudos', num(a.totals.kudos)]].forEach(function (pair) {
+        var item = el('span');
+        item.append(document.createTextNode(pair[0] + ': '), el('b', null, pair[1]));
+        st.append(item);
+      });
+      meta.append(el('dt', null, 'Stats'));
+      var dd = el('dd');
+      dd.append(st);
+      meta.append(dd);
+      if ((a.series || []).length) {
+        meta.append(el('dt', null, 'Series'));
+        var sdd = el('dd');
+        a.series.forEach(function (s, i) {
+          if (i) sdd.append(document.createTextNode(' · '));
+          sdd.append(btn(s.title, 'link', function () { openSeries(s.id, s.first); }), document.createTextNode(' (' + plural(s.parts, 'part', 'parts') + ')'));
+        });
+        meta.append(sdd);
+      }
+      wrap.append(meta);
+
+      wrap.append(el('h3', null, a.mine ? 'Your works' : 'Works by ' + a.handle));
+      var list = el('ol', 'blurbs');
+      if (!a.works.length) list.append(el('li', 'empty', a.mine ? 'You have not posted anything yet.' : 'Nothing posted yet.'));
+      else if (load(KEYS.separate, false)) a.works.forEach(function (w) { list.append(blurb(w)); });
+      else paintGrouped(list, a.works, false, shelfAsk);
+      wrap.append(list);
+    }
+
     /* ── series ────────────────────────────────────────────────────────── */
     // A series is built here from the works it holds: the work call already
     // leaves out parts the viewer may not see (drafts, parts hidden by a mod).
@@ -1131,7 +1314,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var top = el('div', 'top');
       var mid = el('div');
       var heading = el('h3', 'heading');
-      heading.append(btn(s.title, 'title', function () { openSeries(s.id, all[0].id); }), el('span', 'by', ' by ' + t.handles.join(', ')),
+      heading.append(btn(s.title, 'title', function () { openSeries(s.id, all[0].id); }), (function () { var by = el('span', 'by', ' by '); by.append(authorLinks(t.handles)); return by; })(),
         document.createTextNode(' '), el('span', 'badge', 'Series'));
       mid.append(heading);
       var fandoms = t.tags.filter(function (x) { return x.type === 'fandom'; });
@@ -1207,7 +1390,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       wrap.append(bar);
 
       var head = el('article', 'reader');
-      head.append(el('h2', 'work-title', s.title), el('p', 'byline', 'A series by ' + t.handles.join(', ')));
+      head.append(el('h2', 'work-title', s.title), (function () { var by = el('p', 'byline', 'A series by '); by.append(authorLinks(t.handles)); return by; })());
       wrap.append(head);
       var meta = el('dl', 'meta');
       function row(label, content) {
@@ -1419,7 +1602,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       wrap.append(meta);
 
       var body = el('article', 'reader');
-      body.append(el('h2', 'work-title', w.title), el('p', 'byline', 'by ' + (w.handle || 'Bored player') + ' · ' + minutes(totalWords()) + ' to read'));
+      var byline = el('p', 'byline', 'by ');
+      byline.append(authorLink(w.handle || 'Bored player'), document.createTextNode(' · ' + minutes(totalWords()) + ' to read'));
+      body.append(el('h2', 'work-title', w.title), byline);
       if (w.summary) {
         var summary = el('div', 'notes-box');
         summary.append(el('h4', null, 'Summary'));
@@ -1777,7 +1962,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       function comment(row, isReply, parent) {
         var node = el('div', 'comment' + (isReply ? ' reply' : '') + (row.hidden ? ' hidden-c' : ''));
         var header = el('header');
-        header.append(el('b', null, row.handle));
+        var commenter = el('b');
+        commenter.append(authorLink(row.handle));
+        header.append(commenter);
         if (row.creator) header.append(el('span', 'badge fresh', 'Author'));
         if (row.hidden) header.append(el('span', 'badge draft', 'Hidden by a mod'));
         header.append(el('span', null, when(row.at) + (row.edited ? ' · edited' : '')));
@@ -3161,7 +3348,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         if (document.querySelector('dialog[open]')) return;
         if (typing) { t.blur(); return; }
         if (state.view === 'edit') { if (leaveEditor()) showShelf(); }
-        else if (state.view === 'work' || state.view === 'series') showShelf();
+        else if (state.view === 'work' || state.view === 'series' || state.view === 'author') showShelf();
         return;
       }
       if (typing || event.altKey || event.ctrlKey || event.metaKey || !reader || document.querySelector('dialog[open]')) return;

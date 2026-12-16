@@ -1,6 +1,6 @@
 // Story Shelf post-bans, recent posts and rate limits (sql/story_shelf_bans.sql,
-// run after the two mod files) on real PostgreSQL (PGlite).
-// every power is checked in the database, not just hidden in the page.
+// run after the two mod files) on real PostgreSQL (PGlite): every power is
+// checked in the database, not just hidden in the page.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
