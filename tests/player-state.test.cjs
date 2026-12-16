@@ -591,3 +591,52 @@ test('Paper Minecraft world bridge accepts only its player and current Bored acc
   post({type:'pm:ready'});
   assert.equal(sent.at(-1).message.type,'pm:account-changed');
 });
+
+test('Paper Minecraft preserves the finished code before the original encoder clears its list', () => {
+  const source=fs.readFileSync(path.join(root,'src/games/content/paper-minecraft/player.html'),'utf8');
+  const id='bored-paper-minecraft-completed-code-v1';
+  const original={opcode:'data_addtolist',next:'clear',parent:'prev',
+    fields:{LIST:['_SAVE_LIST','list']},inputs:{ITEM:[3,[13,'FULL_HACK','full'],[10,'']]}};
+  const target={name:'Save Game',variables:{},blocks:{original,clear:{opcode:'data_deleteoflist',parent:'original'}}};
+  const install=new Function('CAPTURE_ID',source.slice(source.indexOf('function installCapture('),source.indexOf('// Fetch original assets'))+'\nreturn installCapture')(id);
+  install({targets:[target]});
+  assert.equal(original.next,id);
+  assert.equal(target.blocks[id].next,'clear');
+  assert.equal(target.blocks.clear.parent,id);
+  assert.deepEqual(target.blocks[id].inputs.VALUE,original.inputs.ITEM);
+  assert.deepEqual(target.variables[id],['Bored completed save code','']);
+  assert.throws(()=>install({targets:[target]}),/Unexpected save encoder/);
+});
+
+test('Paper Minecraft manual world recovery uses account storage and confirms replacement', () => {
+  const source=fs.readFileSync(path.join(root,'src/games/content/paper-minecraft.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+  const localStorage=new MemoryStorage();
+  localStorage.setItem('bored.player.active','user:alice');
+  let approved=false;
+  const window={confirm:()=>approved},parent={};
+  const handlers={},sent=[];
+  const elements=Object.fromEntries(['game','save-status','world-code','world-tools','store-code','copy-code','show-code'].map(id=>[id,{}]));
+  elements.game.contentWindow={postMessage:message=>sent.push(message)};
+  const document={baseURI:'https://example.com/bored/',getElementById:id=>elements[id]};
+  new Function('localStorage','document','window','parent','addEventListener','URL',source)
+    (localStorage,document,window,parent,(name,handler)=>handlers[name]=handler,URL);
+  const key='bored.paper-minecraft.save.v1';
+  elements['world-code'].value='world-one';
+  elements['store-code'].onclick();
+  assert.equal(localStorage.getItem(key),'world-one');
+  assert.equal(sent.at(-1).code,'world-one');
+  elements['world-code'].value='world-two';
+  elements['store-code'].onclick();
+  assert.equal(localStorage.getItem(key),'world-one');
+  approved=true;
+  elements['store-code'].onclick();
+  assert.equal(localStorage.getItem(key),'world-two');
+  elements['world-code'].value='';
+  elements['show-code'].onclick();
+  assert.equal(elements['world-code'].value,'world-two');
+  localStorage.setItem('bored.player.active','user:bob');
+  handlers.storage({key:'bored.player.active'});
+  assert.equal(elements['world-code'].value,'');
+  elements['show-code'].onclick();
+  assert.equal(elements['world-code'].value,'');
+});

@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Minecraft</title>
 <style>
-*{box-sizing:border-box}html,body{height:100%;margin:0;background:#202520;color:#e8e9df;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:6px 12px;border-bottom:1px solid #434b40}header a{color:#d1d9c8}#game{display:block;flex:1;width:100%;min-height:0;border:0;background:#171b17}#save-status{color:#d1d9c8}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#202520;color:#e8e9df;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:6px 12px;border-bottom:1px solid #434b40}header a{color:#d1d9c8}#game{display:block;flex:1;width:100%;min-height:0;border:0;background:#171b17}#save-status{color:#d1d9c8}#world-tools{padding:6px 12px;border-bottom:1px solid #434b40;background:#272d26}summary{cursor:pointer;width:max-content}#world-panel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}textarea{width:100%;max-height:100px;resize:vertical;font:12px monospace;background:#141a14;color:#e8e9df;border:1px solid #82927c;padding:6px}button{background:#d9e2d0;border:1px solid #82927c;border-radius:3px;color:#182218;padding:5px 9px;cursor:pointer}
 </style></head><body>
 <header><span>Paper Minecraft by <a href="https://scratch.mit.edu/projects/10128407/" target="_blank" rel="noopener noreferrer">griffpatch</a> · <a href="https://minecraft.net/" target="_blank" rel="noopener noreferrer">Minecraft</a> graphics</span><span id="save-status" role="status">Press O in game to save.</span></header>
+<details id="world-tools"><summary>World save and backup</summary><div id="world-panel"><span>Press O in the game to save. For the original embed, copy its save code and paste it here. Use Load Game and paste your stored code to continue.</span><textarea id="world-code" rows="3" aria-label="World save code" placeholder="Paste a Paper Minecraft save code"></textarea><button id="store-code" type="button">Store pasted code</button><button id="copy-code" type="button">Copy stored code</button><button id="show-code" type="button">Show stored code</button></div></details>
 <iframe id="game" title="Paper Minecraft player" sandbox="allow-scripts allow-same-origin" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 <script>
 'use strict';
@@ -14,16 +15,52 @@ const frame=document.getElementById('game'), status=document.getElementById('sav
 const ORIGIN=new URL(document.baseURI).origin;
 function read(key){try{return localStorage.getItem(key)}catch{return null}}
 const scope=read(SCOPE);
+const field=document.getElementById('world-code');
+const tools=document.getElementById('world-tools');
 let blocked=false;
 function checkScope(){
   if(blocked||read(SCOPE)!==scope){
-    blocked=true;status.textContent='Your Bored account changed. Reopen the game to keep your saves separate.';
+    blocked=true;if(field)field.value='';if(tools)tools.open=false;status.textContent='Your Bored account changed. Reopen the game to keep your saves separate.';
     frame.contentWindow?.postMessage({type:'pm:account-changed'},ORIGIN);
     return false;
   }
   return true;
 }
 function valid(code){return typeof code==='string'&&code.trim().length>0&&code.length<=MAX}
+function storeWorld(code){
+  if(!checkScope())return false;
+  if(!valid(code)){status.textContent='Invalid or oversized save code. Your previous save is unchanged.';return false}
+  try{
+    if(read(KEY)!==code)localStorage.setItem(KEY,code);
+    status.textContent='World saved on this browser. Bored syncs saves when you’re signed in.';
+    return true;
+  }catch{
+    status.textContent='Could not save to this browser. Keep a copy of your original save code.';
+    return false;
+  }
+}
+function showCode(){
+  if(!checkScope())return null;
+  const code=read(KEY);
+  if(!valid(code)){status.textContent='No stored world yet.';return null}
+  if(field)field.value=code;
+  return code;
+}
+const storeButton=document.getElementById('store-code');
+const showButton=document.getElementById('show-code');
+const copyButton=document.getElementById('copy-code');
+if(storeButton)storeButton.onclick=()=>{
+  if(!checkScope())return;
+  const code=field.value.trim(), existing=read(KEY);
+  if(valid(existing)&&code!==existing&&!window.confirm('Replace your stored Paper Minecraft world?'))return;
+  if(storeWorld(code))shareSave();
+};
+if(showButton)showButton.onclick=showCode;
+if(copyButton)copyButton.onclick=async()=>{
+  const code=showCode();if(!code)return;
+  try{await navigator.clipboard.writeText(code);if(checkScope())status.textContent='Saved world code copied.'}
+  catch{if(checkScope()){field.focus();field.select();status.textContent='Select and copy the displayed world code.'}}
+};
 function shareSave(){
   if(!checkScope())return;
   const saved=read(KEY);
@@ -36,15 +73,8 @@ addEventListener('message',event=>{
   if(type==='pm:ready'){shareSave();return}
   if(type==='pm:save'){
     if(!checkScope())return;
-    if(!valid(code)){status.textContent='This world is too large to store. Copy its original save code.';return}
-    try{
-      if(read(KEY)!==code)localStorage.setItem(KEY,code);
-      status.textContent='World saved on this browser. Bored syncs saves when you’re signed in.';
-      frame.contentWindow.postMessage({type:'pm:save-result',ok:true,code},ORIGIN);
-    }catch{
-      status.textContent='Could not save to this browser. Copy your original save code.';
-      frame.contentWindow.postMessage({type:'pm:save-result',ok:false},ORIGIN);
-    }
+    const ok=storeWorld(code);
+    frame.contentWindow.postMessage({type:'pm:save-result',ok,...(ok?{code}:{})},ORIGIN);
     return;
   }
   if(parent!==window){
