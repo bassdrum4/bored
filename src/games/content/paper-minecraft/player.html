@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id), MAX=2*1024*1024;
 const RUNTIME='https://cdn.jsdelivr.net/npm/@turbowarp/packager@3.14.0/dist/scaffolding/scaffolding-min.js';
 const INTEGRITY='sha384-D92PSgVlI2msJl0F53UUaEh3aV95rX9F7Jk0sGC7mqakkCH1ZNIKrL5nNruIENU5';
 const PROJECT='10128407';
-let saved=null, player=null, saveList=null, lastCode=null, stopped=false, failed=false, pendingQuestion=0;
+let saved=null, player=null, saveList=null, lastCode=null, stopped=false, failed=false, abandoned=false, pendingQuestion=0;
 function send(type,extra={}){parent.postMessage({type,...extra},location.origin)}
 function valid(code){return typeof code==='string'&&code.trim().length>0&&code.length<=MAX}
 function showSaved(code){
@@ -68,7 +68,9 @@ async function get(url,mode='json'){
 }
 function failure(error){
   console.error(error.stack || String(error));
+  if(abandoned)return;
   failed=true;
+  clearTimeout(loadDeadline);
   if(player?.storage)player.storage.onprogress=null;
   clearInterval(poll);
   player?.stopAll();
@@ -76,30 +78,34 @@ function failure(error){
   $('start').disabled=true;$('fallback').classList.add('visible');
 }
 $('fallback').onclick=()=>{
-  clearInterval(poll);player?.stopAll();$('cover').hidden=true;
+  abandoned=true;clearTimeout(loadDeadline);clearInterval(poll);player?.stopAll();$('cover').hidden=true;
   $('notice').textContent='Original embed: save codes are manual.';
   $('use-save').disabled=true;
   const legacy=document.createElement('iframe');legacy.id='legacy';legacy.title='Original Paper Minecraft';legacy.src='https://turbowarp.org/10128407/embed';legacy.allow='fullscreen';$('stage').append(legacy);
 };
 async function init(){
   await loadScript(RUNTIME);
-  if(stopped)return;
+  if(stopped||abandoned||failed)return;
   const p=player=new Scaffolding.Scaffolding();
   p.width=480;p.height=360;p.resizeMode='preserve-ratio';
   p.setup();p.appendTo($('stage'));
   const storage=p.storage;
   storage.addWebStore([storage.AssetType.ImageVector,storage.AssetType.ImageBitmap,storage.AssetType.Sound],
     asset=>'https://assets.scratch.mit.edu/internalapi/asset/'+asset.assetId+'.'+asset.dataFormat+'/get/');
-  storage.onprogress=(total,loaded)=>{if(!failed)$('progress').textContent='Loading game assets '+loaded+' / '+total+'…'};
+  storage.onprogress=(total,loaded)=>{if(!failed&&!abandoned)$('progress').textContent='Loading game assets '+loaded+' / '+total+'…'};
   const meta=await get('https://trampoline.turbowarp.org/api/projects/'+PROJECT);
   if(typeof meta.project_token!=='string'||!meta.project_token)throw new Error('Original Scratch project is unavailable.');
+  if(stopped||abandoned||failed)return;
   const source=await get('https://projects.scratch.mit.edu/'+PROJECT+'?token='+encodeURIComponent(meta.project_token),'arrayBuffer');
   // Do not execute untrusted custom extensions in a shared project if upstream
   // changes: the original 11.7 project uses no extensions.
   const json=JSON.parse(new TextDecoder().decode(source));
   if(!Array.isArray(json.targets)||(json.extensions||[]).length)throw new Error('Unexpected project format.');
+  if(stopped||abandoned||failed)return;
   await p.loadProject(source);
-  if(stopped)return;
+  if(stopped||abandoned||failed)return;
+  clearTimeout(loadDeadline);
+  $('fallback').classList.remove('visible');
   const target=p.vm.runtime.targets.find(t=>t.isOriginal&&t.sprite?.name==='Save Game');
   saveList=Object.values(target?.variables||{}).find(v=>v.name==='_SAVE_LIST'&&v.type==='list');
   if(!saveList)throw new Error('Original save format changed.');
@@ -119,6 +125,8 @@ async function init(){
   $('start').disabled=false;
   $('start').onclick=()=>{if(stopped)return;$('cover').hidden=true;p.relayout();p.start()};
 }
+const loadDeadline=setTimeout(()=>failure(new Error('Original game assets took too long to load.')),240000);
+setTimeout(()=>{if($('start').disabled&&!stopped&&!abandoned)$('fallback').classList.add('visible')},15000);
 send('pm:ready');
 init().catch(failure);
 </script></body></html>
