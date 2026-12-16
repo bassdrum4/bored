@@ -49,6 +49,8 @@ const PORTABLE_EXACT = new Set([
   'bored.territory.daily', 'bored.lumen-swarm.bestWave', 'pulseRunner.save.v1', 'deep.best',
   'bored.boxhead-bash.best', 'bored.boxhead-bash.level',
   'bored.wordlinker.best.easy', 'bored.wordlinker.best.medium', 'bored.wordlinker.best.hard',
+  // Same-origin F-14's mission editor draft, not its login, publisher ID or telemetry.
+  'f14.community.draft.v1', 'candy-kart-settings',
   'dungeon-deal.save.v1', 'snake.bestScore', 'pacHi', 'voidrunner_best', 'simonBest',
   'minesweeper_scores', 'scHi', 'breakout_hi_pro', 'tetris-high-score'
 ]);

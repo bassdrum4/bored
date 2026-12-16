@@ -215,7 +215,7 @@ test('portable game saves are synced and stay with the active player', () => {
   const localStorage = new MemoryStorage();
   const { activatePlayerStorage, syncableSnapshot } = moduleUnderTest(
     'src/hub/player-storage.js', ['activatePlayerStorage', 'syncableSnapshot'], { localStorage });
-  const keys = ['bored.paper-minecraft.save.v1', 'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1',
+  const keys = ['f14.community.draft.v1', 'candy-kart-settings', 'bored.paper-minecraft.save.v1', 'bored.vertex.progress.v1', 'dungeon-deal.save.v1', 'bored.pinboard-agency.won', 'bored.bo-kingdom.save.v1',
     'bored.boxhead-bash.best', 'bored.boxhead-bash.level', 'bored.wordlinker.best.easy',
     'bored.wordlinker.best.medium', 'bored.wordlinker.best.hard'];
   activatePlayerStorage('user:alice');
@@ -382,6 +382,8 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   const clearLocal = () => { localStorage.items.clear(); selectAccount(); };
   selectAccount();
   const portable = {
+    'f14.community.draft.v1': '{"v":1,"n":"Practice draft","e":[]}',
+    'candy-kart-settings': '{"kart":"vanilla"}',
     'bored.bored-slots.record.v1': '{"best":80,"streak":2}',
     'bored.bo-kingdom.save.v1': '{"stars":{"0":3},"upgrades":{"bow":1}}',
     'bored.vertex.progress.v1': '{"solved":true}',
@@ -401,6 +403,11 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   for (const [key, value] of Object.entries(portable)) localStorage.setItem(key, value);
   localStorage.setItem('bored.iron-tide.token', 'private-token');
   localStorage.setItem('gameboy.save.not/a/rom', 'private-file');
+  for (const key of ['f14sim.accounts.v1', 'f14sim.settings.v1', 'f14.community.publisher', 'f14sim.feedback.v1']) {
+    localStorage.setItem(key, 'private-or-already-synced');
+    assert.equal(helpers.isSyncableKey(key), false);
+    assert.equal(helpers.localStorageKey('bored.synced.legacy.' + key), null);
+  }
   assert.equal(helpers.localStorageKey('bored.synced.legacy.bored.session'), null);
   assert.equal(helpers.localStorageKey('bored.synced.legacy.gameboy.save.abc-xy'), 'gameboy.save.abc-xy');
   // A signs in and sends its Trackmania best, ghost and all.
