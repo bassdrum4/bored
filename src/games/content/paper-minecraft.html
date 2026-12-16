@@ -4,20 +4,21 @@
 *{box-sizing:border-box}html,body{height:100%;margin:0;background:#202520;color:#e8e9df;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:6px 12px;border-bottom:1px solid #434b40}header a{color:#d1d9c8}#game{display:block;flex:1;width:100%;min-height:0;border:0;background:#171b17}#save-status{color:#d1d9c8}
 </style></head><body>
 <header><span>Paper Minecraft by <a href="https://scratch.mit.edu/projects/10128407/" target="_blank" rel="noopener noreferrer">griffpatch</a> · <a href="https://minecraft.net/" target="_blank" rel="noopener noreferrer">Minecraft</a> graphics</span><span id="save-status" role="status">Press O in game to save.</span></header>
-<iframe id="game" title="Paper Minecraft player" sandbox="allow-scripts" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+<iframe id="game" title="Paper Minecraft player" sandbox="allow-scripts allow-same-origin" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 <script>
 'use strict';
-// Only this small, same-origin wrapper touches Bored storage. The Scratch VM,
-// project and downloaded assets run in a separate, opaque-origin frame.
+// The wrapper owns Bored storage; the pinned TurboWarp player runs in a child
+// frame. TurboWarp SVG rendering needs same-origin access to its inner frame.
 const KEY='bored.paper-minecraft.save.v1', SCOPE='bored.player.active', MAX=2*1024*1024;
 const frame=document.getElementById('game'), status=document.getElementById('save-status');
+const ORIGIN=new URL(document.baseURI).origin;
 function read(key){try{return localStorage.getItem(key)}catch{return null}}
 const scope=read(SCOPE);
 let blocked=false;
 function checkScope(){
   if(blocked||read(SCOPE)!==scope){
     blocked=true;status.textContent='Your Bored account changed. Reopen the game to keep your saves separate.';
-    frame.contentWindow?.postMessage({type:'pm:account-changed'},'*');
+    frame.contentWindow?.postMessage({type:'pm:account-changed'},ORIGIN);
     return false;
   }
   return true;
@@ -26,11 +27,11 @@ function valid(code){return typeof code==='string'&&code.trim().length>0&&code.l
 function shareSave(){
   if(!checkScope())return;
   const saved=read(KEY);
-  frame.contentWindow?.postMessage({type:'pm:saved-world',code:valid(saved)?saved:null},'*');
+  frame.contentWindow?.postMessage({type:'pm:saved-world',code:valid(saved)?saved:null},ORIGIN);
   if(valid(saved))status.textContent='Saved world available. Choose Load Game to continue.';
 }
 addEventListener('message',event=>{
-  if(event.source!==frame.contentWindow||event.origin!=='null'||!event.data||typeof event.data!=='object')return;
+  if(event.source!==frame.contentWindow||event.origin!==ORIGIN||!event.data||typeof event.data!=='object')return;
   const {type,code}=event.data;
   if(type==='pm:ready'){shareSave();return}
   if(type==='pm:save'){
@@ -39,10 +40,10 @@ addEventListener('message',event=>{
     try{
       if(read(KEY)!==code)localStorage.setItem(KEY,code);
       status.textContent='World saved on this browser. Bored syncs saves when you’re signed in.';
-      frame.contentWindow.postMessage({type:'pm:save-result',ok:true,code},'*');
+      frame.contentWindow.postMessage({type:'pm:save-result',ok:true,code},ORIGIN);
     }catch{
       status.textContent='Could not save to this browser. Copy your original save code.';
-      frame.contentWindow.postMessage({type:'pm:save-result',ok:false},'*');
+      frame.contentWindow.postMessage({type:'pm:save-result',ok:false},ORIGIN);
     }
     return;
   }
