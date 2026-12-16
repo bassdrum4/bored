@@ -365,7 +365,7 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   };
   const helpers = moduleUnderTest('src/hub/player-storage.js', [
     'isSyncableKey', 'syncableSnapshot', 'cloudStorageKey', 'localStorageKey', 'activePlayerScope'
-  ], { localStorage });
+  ], { localStorage, location: new URL('https://bassdrum4.github.io/bored/') });
   const sync = moduleUnderTest('src/hub/storage-sync.js', ['pullStorage', 'pushStorage'], {
     request, localStorage, getSession: () => session, freshSession: async () => session,
     hasIdentity: () => true,
@@ -384,6 +384,11 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   const portable = {
     'f14.community.draft.v1': '{"v":1,"n":"Practice draft","e":[]}',
     'candy-kart-settings': '{"kart":"vanilla"}',
+    'bassdrum4.github.io/bored/games/content/duck-life/duck-life-1.swf/mydata': 'duck-life-1-flash',
+    'bassdrum4.github.io/bored/games/content/duck-life/duck-life-2.swf/mydata': 'duck-life-2-flash',
+    'bassdrum4.github.io/bored/games/content/duck-life-3/game.swf/mydata': 'duck-life-3-flash',
+    'bassdrum4.github.io/bored/games/content/duck-life/duck-life-4.swf/mydata': 'duck-life-4-flash',
+    'bassdrum4.github.io/bored/games/content/duck-life/duck-life-5.swf/dlthv1.1': 'duck-life-5-flash',
     'bored.bored-slots.record.v1': '{"best":80,"streak":2}',
     'bored.bo-kingdom.save.v1': '{"stars":{"0":3},"upgrades":{"bow":1}}',
     'bored.vertex.progress.v1': '{"solved":true}',
@@ -417,6 +422,9 @@ test('game saves follow the account, and unsent play is never overwritten', asyn
   assert.equal(rows.has('bored.iron-tide.token'), false);
   assert.equal(rows.size, Object.keys(portable).length+1);
   for (const [key, value] of Object.entries(portable)) assert.equal(rows.get(helpers.cloudStorageKey(key))?.value, value);
+  for (let index = 1; index <= 5; index++) {
+    assert.equal(rows.get('bored.duck-life.flash.' + index + '.v1')?.value, 'duck-life-' + index + '-flash');
+  }
   const aMeta = localStorage.getItem('bored.synced.storage');
 
   // A first visit must not overwrite an account save, even without a successful
@@ -673,3 +681,4 @@ test('leaving a game drains a save queued during another cloud push without a ne
   assert.deepEqual(sent, [['first', 'earlier'], ['first', 'latest']]);
   assert.equal(timers.size, 0);
 });
+require('./duck-life-storage.test.cjs');

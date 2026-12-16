@@ -50,6 +50,7 @@ function rebaseKingdomSettings(local, remote) {
     return JSON.stringify({ ...campaign, ...changes });
   } catch { return null; }
 }
+const storageLimit = key => cloudStorageKey(key).startsWith('bored.duck-life.flash.') ? 512 * 1024 : MAX_TEXT;
 const MAX_TEXT = 8 * 1024 * 1024;   // one key's text, before compression
 const PACK_OVER = 512;              // short values are stored exactly as written
 
@@ -138,7 +139,7 @@ export async function pullStorage() {
     if (typeof packed !== 'string') continue;
     let value;
     try { value = await unpack(packed); } catch { continue; }
-    if (typeof value !== 'string' || !value || value.length > MAX_TEXT) continue;
+    if (typeof value !== 'string' || !value || value.length > storageLimit(row.key)) continue;
     if (!stillOwner(id, mine)) return false;
     const local = readRaw(row.key);
     if (local === value) {
@@ -182,7 +183,7 @@ export async function pushStorage() {
   const meta = readMeta();
   const rows = [];
   for (const [key, value] of Object.entries(local)) {
-    if (typeof value !== 'string' || !value || value.length > MAX_TEXT) continue;
+    if (typeof value !== 'string' || !value || value.length > storageLimit(key)) continue;
     const h = fingerprint(value);
     if (meta[key]?.h === h) continue;
     rows.push({ key, value: await pack(value), h, known: !!meta[key] });
