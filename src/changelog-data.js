@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1672,
+  "count": 1673,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"028922e5","date":"2026-12-16","author":"bassdrum4","subject":"Fix Territory blank screen inside the hub frame"},
   {"sha":"f92a27ae","date":"2026-12-16","author":"bassdrum4","subject":"Remove the Change name button from client settings"},
   {"sha":"49fda974","date":"2026-12-16","author":"bassdrum4","subject":"Check Krillion's daily answer sheet in the warm canary"},
   {"sha":"3f36b93a","date":"2026-12-16","author":"bassdrum4","subject":"Rank Skatepark 3D on challenge and trick points again"},
