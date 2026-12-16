@@ -127,7 +127,7 @@ export function createTogetherPlayer({ match, owner, frame, submit, reload, clos
     if (!last || last.actor === owner || !last.actor) return null;
     return { seat: last.actor === m.p1 ? 1 : 2, move: last.move };
   };
-  const context = m => ({ state: m.state, status: m.status, seat: m.p1 === owner ? 1 : 2,
+  const context = m => ({ matchId: m.id, state: m.state, status: m.status, seat: m.p1 === owner ? 1 : 2,
     canPlay: m.status === 'active' && m.turn_user === owner,
     players: [m.p1_handle, m.p2_handle], lastMove: lastMove(m) });
   const replyTo = (request, payload) => frame.contentWindow?.postMessage({ type: 'bored:together-result', channel, id: request.id, ...payload }, '*');
