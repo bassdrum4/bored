@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1675,
+  "count": 1676,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b2a23d05","date":"2026-12-16","author":"Daniel Lowe","subject":"fix: reduce live game database contention and back off polling under load"},
   {"sha":"da107d00","date":"2026-12-16","author":"Codebuff","subject":"Fix Bo dark mode, add Bo's Kingdom leaderboard and SNES core, repair Shapez assets, simplify Paper Minecraft, restore Dungeon Deal reactions, clean analytics, and use real previews."},
   {"sha":"5e441664","date":"2026-12-16","author":"bassdrum4","subject":"Fix Scrabble rules for scoreless turns, swaps and rack scoring"},
   {"sha":"028922e5","date":"2026-12-16","author":"bassdrum4","subject":"Fix Territory blank screen inside the hub frame"},
