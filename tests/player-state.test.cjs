@@ -640,3 +640,29 @@ test('Paper Minecraft manual world recovery uses account storage and confirms re
   elements['show-code'].onclick();
   assert.equal(elements['world-code'].value,'');
 });
+
+test('leaving a game drains a save queued during another cloud push without a new delay', async () => {
+  const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
+  const source = main.slice(main.indexOf('let cloudTimer = 0;'), main.indexOf('// Game frames write their own storage'));
+  let account = 'first', save = 'earlier', release;
+  const sent = [], timers = new Map();
+  let next = 0;
+  const clock = (fn, delay) => { timers.set(++next, { fn, delay }); return next; };
+  const { requestGameStoragePush, flushCloudPush } = new Function(
+    'activePlayerId', 'activePlayerScope', 'backendReady', 'getSession', 'setTimeout', 'clearTimeout', 'pushStorage',
+    source + '\nreturn { requestGameStoragePush, flushCloudPush };'
+  )(() => account, () => 'user:' + account, () => true, () => ({ user: { id: account } }),
+    clock, id => timers.delete(id), async () => {
+      sent.push([account, save]);
+      if (sent.length === 1) await new Promise(resolve => { release = resolve; });
+    });
+  requestGameStoragePush();
+  const first = flushCloudPush();
+  save = 'latest';
+  requestGameStoragePush();
+  const closeSave = flushCloudPush();
+  release();
+  await Promise.all([first, closeSave]);
+  assert.deepEqual(sent, [['first', 'earlier'], ['first', 'latest']]);
+  assert.equal(timers.size, 0);
+});

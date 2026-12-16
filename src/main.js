@@ -1149,7 +1149,16 @@ async function flushCloudPush() {
   clearTimeout(cloudTimer);
   cloudTimer = 0;
   const id = cloudPendingOwner;
-  if (cloudPushFlight || !id || getSession()?.user?.id !== id || activePlayerScope() !== 'user:' + id) return;
+  if (!id || getSession()?.user?.id !== id || activePlayerScope() !== 'user:' + id) return;
+  if (cloudPushFlight) {
+    // Closing a game or hiding the page is an explicit flush. If a batch is
+    // already sending an older snapshot, send the latest one once it finishes
+    // instead of making the next browser wait for another batching interval.
+    await cloudPushFlight;
+    if (cloudPendingOwner === id && getSession()?.user?.id === id &&
+        activePlayerScope() === 'user:' + id) return flushCloudPush();
+    return;
+  }
   cloudPendingOwner = null;
   const hubDirty = cloudHubDirty;
   cloudHubDirty = false;
