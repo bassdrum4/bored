@@ -2,15 +2,18 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1666,
+  "count": 1669,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5e466aa8","date":"2026-12-16","author":"Daniel Lowe","subject":"Sync all five Duck Life Flash saves with Bored accounts"},
+  {"sha":"95d606d0","date":"2026-12-16","author":"Daniel Lowe","subject":"Match Shapez migration filename to production history"},
   {"sha":"510b453f","date":"2026-12-16","author":"Daniel Lowe","subject":"Wait briefly for the saved Scrabble rack before opening a match"},
   {"sha":"82037edf","date":"2026-12-16","author":"Daniel Lowe","subject":"Preserve old rack behavior for already-started matches"},
+  {"sha":"52c274a6","date":"2026-12-16","author":"Daniel Lowe","subject":"Sync Shapez factories across browsers on Bored accounts"},
   {"sha":"2914dbb0","date":"2026-12-16","author":"Daniel Lowe","subject":"Scope Scrabble’s private rack saves to each match"},
   {"sha":"3822f9ba","date":"2026-12-16","author":"Daniel Lowe","subject":"Sync F-14 editor drafts and Candy Kart preferences by account"},
   {"sha":"dd6820e3","date":"2026-12-16","author":"Daniel Lowe","subject":"Flush pending game saves after an in-flight upload"},
