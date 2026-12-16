@@ -269,6 +269,11 @@
     "better": "high",
     "max_value": 12000
   },
+  "shapez": {
+    "label": "Levels completed",
+    "better": "high",
+    "max_value": 1000
+  },
   "shotgun-roulette": {
     "label": "Biggest profit from one won game",
     "better": "high",
