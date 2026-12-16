@@ -912,7 +912,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var heading = el('h3', 'heading');
       var title = btn(w.title, 'title', function () { openWork(w.id); });
       var by = el('span', 'by', ' by ');
-      by.append(authorLink(w.handle || 'Bored player'));
+      by.append(authorLinks(writers(w)));
       heading.append(title, by);
       if (!w.published) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Draft'));
       if (w.hidden) heading.append(document.createTextNode(' '), el('span', 'badge draft', 'Hidden by a mod'));
@@ -1090,6 +1090,8 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       else if (i.kind === 'comment') line.append(who(), t(' commented on '), work());
       else if (i.kind === 'kudos') line.append(work(), t(' reached ' + num(i.detail) + ' kudos.'));
       else if (i.kind === 'mod') line.append(t('A moderator ' + i.detail + ' · '), work());
+      else if (i.kind === 'invite' && i.detail) line.append(who(), t(' ' + i.detail + ' your invite to co-write '), work());
+      else if (i.kind === 'invite') line.append(who(), t(' invited you to co-write '), work());
       else line.append(work());
       return line;
     }
@@ -1135,6 +1137,19 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           top.append(inboxLine(i), el('span', 'grow'), el('span', 'hint', dateTime(i.at)));
           li.append(top);
           if ((i.kind === 'comment' || i.kind === 'reply') && i.detail) li.append(el('blockquote', 'snapshot', i.detail));
+          if (i.kind === 'invite' && !i.detail && i.open) {
+            var answer = el('div', 'row');
+            var reply = function (yes) {
+              return btn(yes ? 'Accept' : 'Decline', yes ? 'solid' : 'quiet', function () {
+                api('coauthorAnswer', { work: i.work, accept: yes }).then(function () {
+                  toast(yes ? 'You are a co-author of "' + i.title + '" now. It is in My Works.' : 'Invite declined.');
+                  showInbox();
+                }).catch(fail);
+              });
+            };
+            answer.append(reply(true), reply(false));
+            li.append(answer);
+          } else if (i.kind === 'invite' && !i.detail) li.append(el('p', 'hint', 'You already answered this invite.'));
           if (!i.read) {
             var mark = btn('Mark read', 'link', function () {
               api('inboxRead', { ids: [i.id] }).then(function (res) {
@@ -1208,6 +1223,62 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       if (opts.buddy !== false) box.append(buddySlot(handle, opts.px));
       box.append(btn(handle, 'link who', function () { openAuthor(handle); }, 'See ' + handle + "'s works"));
       return box;
+    }
+    // Everyone who wrote a work: its author, then any co-authors.
+    function writers(w) {
+      var list = [w.handle || 'Bored player'];
+      (w.coauthors || []).forEach(function (h) { if (list.indexOf(h) < 0) list.push(h); });
+      return list;
+    }
+    // The editor's co-author box. The owner invites and removes; a co-author can leave.
+    function coauthorField(w) {
+      var box = el('div', 'stack coauthors');
+      function paint() {
+        box.replaceChildren();
+        if (w.owner === false) {
+          var row = el('div', 'row');
+          row.append(el('span', 'hint', 'You are a co-author. ' + (w.handle || 'The author') + ' owns this work.'), btn('Leave', 'quiet', function () {
+            ask({ title: 'Stop co-writing "' + w.title + '"?', text: 'You will not be able to edit it any more.', ok: 'Leave', danger: true }).then(function (out) {
+              if (!out) return;
+              api('coauthorRemove', { work: w.id, handle: state.me.handle }).then(function () { state.editorDirty = false; toast('You left "' + w.title + '".'); showShelf(); }).catch(fail);
+            });
+          }));
+          box.append(row);
+          return;
+        }
+        var list = el('ul', 'mod-list');
+        (w.invited || []).forEach(function (c) {
+          var li = el('li', 'row');
+          li.append(authorLink(c.handle), el('span', 'badge', c.status === 'accepted' ? 'Co-author' : 'Invited'), el('span', 'grow'), btn('Remove', 'link', function () {
+            api('coauthorRemove', { work: w.id, handle: c.handle }).then(function () {
+              w.invited = w.invited.filter(function (x) { return x.handle !== c.handle; });
+              toast(c.handle + ' is not a co-author any more.');
+              paint();
+            }).catch(fail);
+          }));
+          list.append(li);
+        });
+        if (list.children.length) box.append(list);
+        var invite = el('div', 'row');
+        var handle = textInput('', 60, 'Their Bored name');
+        handle.setAttribute('aria-label', 'Bored name to invite as a co-author');
+        handle.style.flex = '1';
+        var send = btn('Invite', 'quiet', function () {
+          var name = handle.value.trim();
+          if (!name) { toast('Type their Bored name.'); return; }
+          send.disabled = true;
+          api('coauthorInvite', { work: w.id, handle: name }).then(function (out) {
+            if (!out.already) (w.invited = w.invited || []).push({ handle: out.handle || name, status: 'invited' });
+            toast(out.already ? 'They are already invited.' : 'Invite sent. It shows in their Inbox.');
+            paint();
+          }).catch(fail).finally(function () { send.disabled = false; });
+        });
+        handle.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); send.click(); } });
+        invite.append(handle, send);
+        box.append(invite);
+      }
+      paint();
+      return field('Co-authors', box, 'Co-authors can edit this work and its chapters, and it shows on their author page. Only you can delete it.');
     }
     // "A, B and C", each a link.
     function authorLinks(handles, opts) {
@@ -1371,8 +1442,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           var key = t.type + ':' + String(t.name).toLowerCase();
           if (!seen[key]) { seen[key] = true; tags.push(t); }
         });
-        var h = p.handle || 'Bored player';
-        if (handles.indexOf(h) < 0) handles.push(h);
+        writers(p).forEach(function (h) { if (handles.indexOf(h) < 0) handles.push(h); });
       });
       return {
         count: counted.length, rating: rating, warnings: warnings, categories: categories, tags: tags, handles: handles,
@@ -1709,7 +1779,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
       var body = el('article', 'reader');
       var byline = el('p', 'byline', 'by ');
-      byline.append(authorLink(w.handle || 'Bored player'), document.createTextNode(' · ' + minutes(totalWords()) + ' to read'));
+      byline.append(authorLinks(writers(w)), document.createTextNode(' · ' + minutes(totalWords()) + ' to read'));
       body.append(el('h2', 'work-title', w.title), byline);
       if (w.summary) {
         var summary = el('div', 'notes-box');
@@ -2998,6 +3068,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       seriesRow.append(series, seriesPos);
       series.style.flex = '1';
       assoc.append(field('Series', seriesRow, 'Works with the same series title are linked. Leave the part number blank to add it at the end.'));
+      if (!isNew) assoc.append(coauthorField(w));
       var language = textInput(w ? w.language : 'English', 40);
       language.setAttribute('list', 'edit-languages');
       var langs = el('datalist');
@@ -3110,7 +3181,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var post = btn(isNew || !w.published ? 'Post' : 'Update', 'solid');
       if (!isNew && w.published) { saveDraft.hidden = true; }
       actions.append(el('p', 'hint post-rule', POST_RULE), status);
-      if (!isNew) actions.append(btn('Delete work', 'quiet', function () {
+      if (!isNew && w.owner !== false) actions.append(btn('Delete work', 'quiet', function () {
         if (!confirm('Delete "' + w.title + '"? Its chapters, comments, kudos and bookmarks go too. This cannot be undone.')) return;
         api('workDelete', { id: w.id }).then(function () { saver.clear(); state.editorDirty = false; toast('Deleted.'); showShelf(); }).catch(fail);
       }));

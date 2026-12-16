@@ -42,12 +42,15 @@
     var ferry = works.filter(function (w) { return w.title === 'Notes From the Night Ferry'; })[0];
     var book = works.filter(function (w) { return w.title === 'Book 1'; })[0];
     var n = 0, t = Date.now();
+    lantern.invites = [ME];
+    works.filter(function (w) { return w.title === 'Book 2'; })[0].co = ['c'];
     inboxSeed = [
       { kind: 'chapter', work: lantern.id, chapter: chapters[lantern.id][1].id, actor: 'PaperMoth', title: lantern.title, detail: 'Chapter 2: Thaw', at: t - 36e5 },
       { kind: 'comment', work: ferry.id, chapter: null, actor: 'QuietOwl', title: ferry.title, detail: 'The mid-channel one got me.', at: t - 72e5 },
       { kind: 'reply', work: lantern.id, chapter: null, actor: 'PaperMoth', title: lantern.title, detail: 'Thank you! Part three is coming.', at: t - 864e5 },
       { kind: 'kudos', work: book.id, chapter: null, actor: null, title: book.title, detail: '10', at: t - 2 * 864e5, read: true },
       { kind: 'work', work: lantern.id, chapter: null, actor: 'PaperMoth', title: lantern.title, detail: '', at: t - 3 * 864e5, read: true },
+      { kind: 'invite', work: lantern.id, chapter: null, actor: 'PaperMoth', title: lantern.title, detail: '', at: t - 18e5, open: true },
       { kind: 'mod', work: ferry.id, chapter: null, actor: null, title: ferry.title, detail: 'locked comments on the work', at: t - 4 * 864e5, read: true }
     ].map(function (i) { return Object.assign({ id: 100 - (++n), read: false, comment: null }, i); });
     return inboxSeed;
@@ -229,7 +232,9 @@
   var failedOnce = {};
   function refuse(message) { return Promise.reject(new Error(message)); }
   function find(workId) { return works.filter(function (w) { return w.id === workId; })[0]; }
-  function visible(w) { return w && (w.published || w.author === ME) && (!w.hidden || w.author === ME || MOD); }
+  // Co-authors: w.co lists accepted ones, w.invites the open invites (by handle key).
+  function edits(w) { return !!w && !guest && (w.author === ME || (w.co || []).indexOf(ME) >= 0); }
+  function visible(w) { return w && (w.published || edits(w)) && (!w.hidden || edits(w) || MOD); }
   function blurb(w) {
     var series = w.series ? { id: 'series-' + w.series.title, title: w.series.title, position: w.series_position } : null;
     var p = progress[w.id];
@@ -238,7 +243,7 @@
       categories: w.categories.slice(), language: w.language, complete: w.complete, expected: w.expected, chapters: w.chapter_count,
       words: w.words, kudos: w.kudos + (kudos[w.id] || []).length, bookmarks: w.bookmarks + Object.keys(bookmarks).filter(function (k) { return k.split(':')[1] === w.id; }).length,
       hits: w.hits + Object.keys(hits).filter(function (k) { return k.split(':')[0] === w.id; }).length, comments: w.comments, published: w.published,
-      posted: w.posted || w.updated, updated: w.updated, mine: !guest && w.author === ME,
+      posted: w.posted || w.updated, updated: w.updated, mine: edits(w), owner: !guest && w.author === ME, coauthors: (w.co || []).map(function (k) { return handles[k]; }),
       tags: (workTags[w.id] || []).map(function (tid) { var t = tags[tid - 1]; return { id: t.id, type: t.type, name: t.name, uses: t.uses }; }),
       series: series, progress: guest ? null : p ? { chapter: p.chapter, pct: p.pct, at: p.at } : null,
       bookmark: guest ? null : bookmarks[ME + ':' + w.id] || null,
@@ -250,11 +255,11 @@
   var ops = {
     status: function () { return { signedIn: !guest, handle: guest ? '' : handles.me, legacy: false }; },
     works: function (f) {
-      var list = works.filter(function (w) { return (w.published || (!guest && w.author === ME)) && visible(w); });
+      var list = works.filter(function (w) { return (w.published || edits(w)) && visible(w); });
       var tab = f.tab || 'all';
       if (guest && /mine|drafts|bookmarks|subscriptions/.test(tab)) return { total: 0, page: 1, per: 20, works: [] };
-      if (tab === 'mine') list = list.filter(function (w) { return w.author === ME; });
-      else if (tab === 'drafts') list = list.filter(function (w) { return w.author === ME && !w.published; });
+      if (tab === 'mine') list = list.filter(function (w) { return edits(w); });
+      else if (tab === 'drafts') list = list.filter(function (w) { return edits(w) && !w.published; });
       else if (tab === 'bookmarks') list = list.filter(function (w) { return bookmarks[ME + ':' + w.id]; });
       else if (tab === 'subscriptions') list = list.filter(function (w) { return subs[ME + ':' + w.id]; });
       else if (tab === 'history') list = list.filter(function (w) { return (f.ids || []).indexOf(w.id) >= 0; });
@@ -283,10 +288,12 @@
     work: function (p) {
       var w = find(p.id);
       if (!visible(w) || (guest && !w.published)) return refuse('That work has gone, or it is a draft.');
-      var mine = !guest && w.author === ME;
+      var mine = edits(w);
       return Object.assign(blurb(w), {
         notes_start: w.notes_start, notes_end: w.notes_end, series_position: w.series_position,
         moderator: MOD, hidden_reason: w.hidden ? w.hidden_reason || '' : null,
+        invited: !guest && w.author === ME ? (w.co || []).map(function (k) { return { handle: handles[k], status: 'accepted' }; })
+          .concat((w.invites || []).map(function (k) { return { handle: handles[k], status: 'invited' }; })) : [],
         toc: (chapters[w.id] || []).filter(function (c) { return (c.published || mine) && (!c.hidden || mine || MOD); }).map(function (c) {
           return { id: c.id, position: c.position, title: c.title, words: c.words, published: c.published, posted: c.posted, hidden: !!c.hidden };
         }),
@@ -301,8 +308,8 @@
         var c = chapters[wid].filter(function (x) { return x.id === p.id; })[0];
         if (!c) continue;
         var w = find(wid);
-        if (!((c.published && w.published) || (!guest && w.author === ME))) break;
-        if ((c.hidden || w.hidden) && w.author !== ME && !MOD) break;
+        if (!((c.published && w.published) || edits(w))) break;
+        if ((c.hidden || w.hidden) && !edits(w) && !MOD) break;
         return Object.assign({}, c, { work: wid, body: rows[c.id].join('') });
       }
       return refuse('That chapter has gone.');
@@ -338,7 +345,7 @@
       signed();
       if (!String(p.title || '').trim()) return refuse('Give the work a title (200 characters at most).');
       var w = p.id ? find(p.id) : null;
-      if (p.id && (!w || w.author !== ME)) return refuse('That work is not yours.');
+      if (p.id && (!w || !edits(w))) return refuse('That work is not yours.');
       if (!w) { if (banned()) return refuse(banned().message); limit('work'); w = addWork({ work: { author: ME, published: false, posted: null, updated: Date.now() } }); }
       Object.assign(w, {
         title: String(p.title).trim(), summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', rating: p.rating || 'General',
@@ -353,7 +360,7 @@
     workPost: function (p) {
       signed();
       var w = find(p.id);
-      if (!w || w.author !== ME) return refuse('That work is not yours.');
+      if (!w || !edits(w)) return refuse('That work is not yours.');
       if (w.published) return { ok: true };
       if (!(workTags[w.id] || []).some(function (t) { return tags[t - 1].type === 'fandom'; })) return refuse('Add a fandom first. Use "Original Work" if it is your own world.');
       if (!(chapters[w.id] || []).some(function (c) { return c.published && c.words; })) return refuse('Write a chapter first.');
@@ -374,7 +381,7 @@
     chapterSave: function (p) {
       signed();
       var w = find(p.work);
-      if (!w || w.author !== ME) return refuse('That work is not yours.');
+      if (!w || !edits(w)) return refuse('That work is not yours.');
       if (banned()) return refuse(banned().message);
       if (!p.id) limit('chapter');
       var body = String(p.body || '').replace(/^\s+|\s+$/g, '');
@@ -395,7 +402,7 @@
         var list = chapters[wid], c = list.filter(function (x) { return x.id === p.id; })[0];
         if (!c) continue;
         var w = find(wid);
-        if (w.author !== ME) break;
+        if (!edits(w)) break;
         if (w.published && list.filter(function (x) { return x.published && x !== c; }).length === 0) return refuse('A posted work needs at least one chapter. Delete the work instead.');
         list.splice(list.indexOf(c), 1);
         list.forEach(function (x, i) { x.position = i + 1; });
@@ -408,7 +415,7 @@
     chapterOrder: function (p) {
       signed();
       var w = find(p.work), list = chapters[p.work];
-      if (!w || w.author !== ME || p.ids.length !== list.length) return refuse('The chapter list changed. Reload and try again.');
+      if (!w || !edits(w) || p.ids.length !== list.length) return refuse('The chapter list changed. Reload and try again.');
       chapters[p.work] = p.ids.map(function (cid, i) { var c = list.filter(function (x) { return x.id === cid; })[0]; c.position = i + 1; return c; });
       return { ok: true };
     },
@@ -634,6 +641,36 @@
         if (b) out[h] = { species: b[0], shiny: b[1], src: './pokedoku/sprites/' + (b[1] ? 'shiny/' : '') + b[0] + '.png', plain: './pokedoku/sprites/' + b[0] + '.png' };
       });
       return out;
+    },
+    coauthorInvite: function (p) {
+      signed();
+      var w = find(p.work);
+      if (!w || w.author !== ME) return refuse('Only the work\u2019s author can invite co-authors.');
+      var key = Object.keys(handles).filter(function (k) { return handles[k].toLowerCase() === String(p.handle).toLowerCase(); })[0];
+      if (!key) return refuse('Nobody on Bored has that name.');
+      if (key === ME) return refuse('You already wrote it.');
+      w.co = w.co || []; w.invites = w.invites || [];
+      if (w.co.indexOf(key) >= 0 || w.invites.indexOf(key) >= 0) return { ok: true, already: true, handle: handles[key] };
+      w.invites.push(key);
+      return { ok: true, handle: handles[key] };
+    },
+    coauthorAnswer: function (p) {
+      signed();
+      var w = find(p.work);
+      if (!w || (w.invites || []).indexOf(ME) < 0) return refuse('That invite is not open any more.');
+      w.invites.splice(w.invites.indexOf(ME), 1);
+      if (p.accept) (w.co = w.co || []).push(ME);
+      inboxRows().forEach(function (i) { if (i.kind === 'invite' && i.work === w.id) i.read = true; });
+      return { ok: true, accepted: !!p.accept };
+    },
+    coauthorRemove: function (p) {
+      signed();
+      var w = find(p.work);
+      var key = Object.keys(handles).filter(function (k) { return handles[k] === p.handle; })[0];
+      if (!w || (w.author !== ME && key !== ME)) return refuse('Only the work\u2019s author can remove co-authors.');
+      w.co = (w.co || []).filter(function (k) { return k !== key; });
+      w.invites = (w.invites || []).filter(function (k) { return k !== key; });
+      return { ok: true };
     },
     inbox: function (p) {
       signed();

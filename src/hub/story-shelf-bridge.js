@@ -667,7 +667,15 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
     }
   }
 
+  const COAUTHORS = 'story_shelf_coauthors.sql';
+  const workOf = p => { const id = cleanId(p.work); if (!id) throw refuse('That work is not here.'); return id; };
+  const nameOf = p => { const h = cleanLine(p.handle, 60, 'Type their Bored name.'); if (!h) throw refuse('Type their Bored name.'); return h; };
+  const coauthorInvite = p => feature(COAUTHORS, 'story_shelf_coauthor_invite', { p_work: workOf(p), p_handle: nameOf(p) }, { owner: true });
+  const coauthorAnswer = p => feature(COAUTHORS, 'story_shelf_coauthor_answer', { p_work: workOf(p), p_accept: p.accept === true }, { owner: true });
+  const coauthorRemove = p => feature(COAUTHORS, 'story_shelf_coauthor_remove', { p_work: workOf(p), p_handle: nameOf(p) }, { owner: true });
+
   const ops = {
+    coauthorInvite, coauthorAnswer, coauthorRemove,
     inbox, inboxRead, inboxUnread,
     author, bioSave, follow, following, buddies,
     works, work, chapter, comments, tags, hit,
