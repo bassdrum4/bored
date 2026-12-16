@@ -54,7 +54,8 @@ with `npm run test:rooftop`.
 | [`src/games/discovery.js`](src/games/discovery.js) | Session estimates, gameplay controls, collections, preview URLs |
 | [`src/games/previews/`](src/games/previews) | Small WebP captures of every offline game, one file each, named after the slug |
 | [`src/games/score-rules.json`](src/games/score-rules.json) | What each game's score means on the shared board (label, better, max) |
-| [`src/daily.js`](src/daily.js) | Daily challenge rules and adapters |
+| [`src/daily.js`](src/daily.js) | Shared Detroit day, daily seed and streak helpers |
+| [`src/hub/snapshot-adapters.js`](src/hub/snapshot-adapters.js) | Snapshot adapters for legacy game documents |
 | [`scripts/games.mjs`](scripts/games.mjs) | Scaffold a playable game including all core metadata and score capture; register its rule |
 | [`scripts/validate-games.mjs`](scripts/validate-games.mjs) | Offline contract checks for catalog, assets, snapshots and leaderboard specs |
 | [`scripts/setup-feedback.mjs`](scripts/setup-feedback.mjs) | Creates the feedback table ([SQL](scripts/feedback-setup.sql)) |
@@ -64,9 +65,9 @@ with `npm run test:rooftop`.
 | [`.github/workflows/changelog-commit.yml`](.github/workflows/changelog-commit.yml) | Automatically commit regenerated changelog history to `main` |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Run browser and logic checks on pushes and pull requests |
 
-Adding a game? Read [`AGENTS.md`](AGENTS.md) first: it lists the three hooks
-(snapshot, high score, daily challenge) a game has to expose to show up in scores
-and the daily rotation, plus the house style. A game that skips a hook silently
+Adding a game? Read [`AGENTS.md`](AGENTS.md) first: it lists the hooks
+(snapshot, high score, weekly challenges) a game has to expose to show up in scores
+and weekly events, plus the house style. A game that skips a hook silently
 drops out of those features.
 
 Games are edited as normal HTML and fetched from `src/games/content/` when a card
@@ -116,8 +117,8 @@ Browser tests should continue mocking analytics requests as defense in depth.
 - **Favorites** pins saved games at the top of the homepage whenever you star a game.
   **Jump Back In** shows up to four other recently played games. New visitors get
   four playable starter choices. Use the Favorites filter to manage saved games.
-- A compact **Daily challenge** follows the shelf, retaining its goal, verified
-  completion and Play button.
+- **The Weekly** card follows the shelf, with the current event, its leaderboard
+  and a Play button.
 - **Leaderboard** is a separate view, linked in the masthead. The account strip
   offers optional sign-in and **Send feedback** sits beside it. The automatic
   guest score-to-account invitation appears only once per browser.
@@ -227,46 +228,13 @@ or Enter to take the stairs. On touch screens a d-pad, swipe gestures, and
 Drink/Descend buttons replace the keyboard. The canvas picks a tile window that
 matches the frame, so a portrait phone sees tall rooms rather than a letterbox.
 
-## Daily challenge
+## Shared daily seed
 
-The featured challenge rotates through the eligible games in [the daily registry](src/daily.js), with a distinct
-goal for each game. Everyone gets the same game and target for a given date;
-after a full circuit, most targets change difficulty. The day is **Eastern Time**:
-`dailyDate` formats the clock in `America/Detroit`, so the challenge rolls over at
-**midnight in Detroit** (DST included) wherever the player is, even when the hub
-is left open. The hub also hands every game one shared seed for the day
-(`window.__boredSeed`), so a board-generating game can open the day with the same
-layout for everyone — DEEP does, for its first dive, then cuts fresh ones. Most
-games stay random: the goal is shared, not identical boards or enemy spawns.
-
-Examples include clearing Tetris lines, completing Simon sequences (not merely
-watching them), beating the Connect Four computer, clearing Minesweeper without hints, growing Eco's populations, and
-building a multi-material Sand world. Each goal describes its rules before launch.
-
-Use the **daily challenge button** to enter a tracked attempt. The player shows
-live progress and automatically awards completion from current-run game state.
-Regular launches and saved high scores do not count. Restart or retry freely;
-a completed result remains saved for its date. Individual in-progress game runs
-are not resumed after closing the player.
-
-The challenge works without a connection once its game has been opened once.
-With storage blocked, completion survives within the
-current page session but not a reload.
-
-Completed days add up into a **streak**, shown as one quiet line under the
-challenge — `4-day streak · best 7`. It counts consecutive challenge days with a
-verified completion, and a run that reached yesterday is still alive while
-today's challenge is outstanding: finishing today grows it, missing today breaks
-it. Completions are stored one key per day and each is re-checked against its own
-challenge, so a partial or rewritten entry cannot inflate the count. The line
-stays hidden until there is something worth saying. Because daily completions
-sync with the account, a streak follows the player to another device.
-
-Verification runs locally in the browser. It prevents accidental completion and
-checks the stated conditions; it is **not anti-cheat**, and the optional shared
-leaderboard accepts browser-submitted bests too.
-Externally hosted games without a supported state bridge are excluded because the hub cannot inspect their
-cross-origin game state.
+The calendar day is **Eastern Time**: `dailyDate` in [`src/daily.js`](src/daily.js) formats the clock in
+`America/Detroit`, so the day rolls over at **midnight in Detroit** (DST included) wherever the player is.
+The hub hands every game one shared seed for the day (`window.__boredSeed`), so a board-generating game can open
+the day with the same layout for everyone — DEEP does, for its first dive, then cuts fresh ones. Most games stay
+random: the seed is shared, not identical boards or enemy spawns.
 
 ## Shared leaderboard (optional)
 
@@ -295,7 +263,7 @@ Chrome partitions third-party storage, so anything the arcade saves inside an
 embed — a Google Sites page, for instance — belongs to that embed alone. Opening
 `bassdrum4.github.io/bored/` directly, or in another embed, shows an empty
 profile. Signing in fixes that: [`src/hub/cloud.js`](src/hub/cloud.js) mirrors
-favorites, recently played, per-game bests and daily completions into the
+favorites, recently played and per-game bests into the
 `player_state` row for the account and merges them back on the next sign-in
 anywhere. The merge keeps the better of the two sides — the higher best, the
 union of favorites — so two devices that both played offline keep everything
@@ -458,16 +426,14 @@ accuracy and expiration, search/filter/sort, the jump palette, saved favorites,
 Escape and focus restoration, local game boot coverage, DEEP's seeded dungeon and boss gate, poker's
 simulated equity, no-peeking opponents and draw discards, 8 Ball's simulated shot planning
 (pots, safeties, escapes, no avoidable fouls or scratches, a whole self-played rack),
-daily challenge coverage, per-game goal acceptance/rejection, real Memory
-challenge completion,
-saved results, sharing with clipboard fallback, Detroit-time rollover, 320px layouts,
+320px layouts,
 blocked storage, high-score capture, one shared board per game with the
 local-only ones kept off it, and no external requests beyond the
 configured leaderboard API and the game APIs a game declares.
 
 The browser block loads `src/index.html` over loopback with `src/` as the site
 root, which is the same tree Pages deploys. The hub keeps the small `window`
-compatibility surface (`openGame`, `dailyDate`, `CHALLENGES`, and friends) that
+compatibility surface (`openGame`, `dailyDate`, and friends) that
 the original single-file hub exposed to its tests and console.
 
 For release screenshots and a live F-14 embed smoke test (requires internet):
@@ -491,8 +457,8 @@ npm run games:add -- whack-a-mole "Whack-a-Mole" Arcade "Bonk them before they h
 
 It automatically creates a starter HTML game, an SVG preview placeholder, discovery metadata,
 score rule and a `highScore()` capture spec. The generated snapshot reports a numeric metric and
-`finished` flag, so unfinished rounds are not posted. Daily challenges are deliberately opt-in:
-add a challenge in [`src/daily.js`](src/daily.js) only after choosing a measurable goal. Finish with:
+`finished` flag, so unfinished rounds are not posted. Weekly challenges are curated: add an event to
+[`src/weekly.js`](src/weekly.js) and [`scripts/weekly-challenges.sql`](scripts/weekly-challenges.sql). Finish with:
 
 ```bash
 npm run games:check      # fail on missing files, preview, score specs or snapshot hooks
@@ -524,7 +490,7 @@ part of the site and never was.
 
 `npm run games:check` is included in `npm test` and runs without accessing Supabase.
 It verifies unique slugs, catalog and discovery metadata, missing/orphan HTML files,
-preview assets, score rule consistency, registered best-score capture and daily challenge
+preview assets, score rule consistency, registered best-score capture and weekly challenge
 references. New scored games use a completed-run snapshot; intentionally unscored games
 must be created with `--no-score`. The starter is exercised in a temporary directory by
 `tests/scaffolder.test.cjs`.

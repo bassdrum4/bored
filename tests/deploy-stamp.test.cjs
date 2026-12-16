@@ -80,7 +80,7 @@ test('the deploy stamp covers every module the shell loads', () => {
   const version = run(dir);
   assert.match(version.stamp, /^[0-9a-f]{12}$/);
 
-  // The shell reaches the library, discovery and the daily challenge's modules,
+  // The shell reaches the library, discovery and the weekly challenge's modules,
   // and does not reach pages of their own.
   const graph = shellGraph(dir);
   for (const wanted of ['games/catalog.js', 'games/discovery.js', 'games/arcade.js', 'daily.js', 'weekly.js']) {

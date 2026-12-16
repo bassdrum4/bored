@@ -330,6 +330,8 @@ scene('shop', () => {
     every('counter', (c) => {
       c.text = STUFF.upgrades[c.forOffer];
     });
+
+    checkUpgradeAchievements();
   };
   updateShop();
 

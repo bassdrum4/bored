@@ -123,24 +123,11 @@ test('the entry document loads the hub as modules from its own folder', () => {
   }
 });
 
-function challengeRules() {
-  const start = source.indexOf('const CHALLENGES = [');
-  const end = source.indexOf('function dailyChallenge', start);
-  // `const` in the vm script is lexical, so hand the list to the test explicitly.
-  const context = rules(['dailyDate', 'dailyChallenge', 'dailyCheck', 'dailyResultCheck', 'parseDailyId', 'dailyStreak'],
-    source.slice(start, end).replace(/export\s+$/, '') + '\nthis.CHALLENGES = CHALLENGES;');
-  return context;
-}
-function dateFor(slug) {
-  const context = challengeRules();
-  for (let n = 0; n < 120; n++) {
-    const date = new Date(Date.UTC(2026, 9, 28 + n)).toISOString().slice(0, 10);
-    if (context.dailyChallenge(date).slug === slug) return date;
-  }
-  throw new Error('No challenge for ' + slug);
+function dailyHelpers() {
+  return rules(['dailyDate', 'dailyStreak']);
 }
 test('a streak counts consecutive completed days and survives an outstanding today', () => {
-  const { dailyStreak } = challengeRules();
+  const { dailyStreak } = dailyHelpers();
   const streak = (dates, today) => {
     const result = dailyStreak(dates, today);
     return result.current + '/' + result.best;
@@ -158,8 +145,8 @@ test('a streak counts consecutive completed days and survives an outstanding tod
   assert.equal(streak(['2030-12-31', '2031-01-01', '2031-03-01'], '2031-03-01'), '1/2');
 });
 
-test('the daily rotation covers every challenge game, changes targets, and uses Eastern Time', () => {
-  const { dailyDate, dailyChallenge, dailyResultCheck, CHALLENGES } = challengeRules();
+test('the daily calendar turns over at midnight in Detroit', () => {
+  const { dailyDate } = dailyHelpers();
   assert.equal(dailyDate(new Date('2026-10-09T00:30:00+02:00')), '2026-10-08');
   // The day turns at midnight in Detroit, not UTC: in summer (EDT, UTC-4)
   // 03:30Z is still the previous evening and 04:30Z is already the next day.
@@ -170,101 +157,6 @@ test('the daily rotation covers every challenge game, changes targets, and uses 
   assert.equal(dailyDate(new Date('2026-01-10T05:30:00Z')), '2026-01-10');
   // The spring-forward morning still produces one date per Detroit day.
   assert.equal(dailyDate(new Date('2026-03-08T06:30:00Z')), '2026-03-08');
-  // The v7 calendar starts on 2026-11-19 and runs circuits of its own size, so
-  // the first complete v7 circuit begins 2026-12-29. Test that whole circuit
-  // after the transition, not a mixed partial cycle.
-  const rotation = Array.from({ length: CHALLENGES.length }, (_, n) => dailyChallenge(new Date(Date.UTC(2026, 11, 29 + n)).toISOString().slice(0, 10)));
-  assert.equal(new Set(rotation.map(c => c.slug)).size, CHALLENGES.length);
-  assert.ok(rotation.every(c => !c.goal.includes('{target}')));
-  assert.deepEqual(JSON.parse(JSON.stringify(dailyChallenge('2026-10-08'))), JSON.parse(JSON.stringify(dailyChallenge('2026-10-08'))));
-  assert.notEqual(dailyChallenge('2026-10-08').slug, dailyChallenge('2026-10-09').slug);
-  assert.match(dailyChallenge('2026-10-27').id, /^v2:/, 'old challenges keep their IDs');
-  assert.match(dailyChallenge('2026-10-28').id, /^v3:/, 'new calendar uses versioned IDs');
-  // A one-day promotion takes its date without touching the calendar: the next
-  // day goes back to the rotation, and a run completed before it still counts.
-  assert.equal(dailyChallenge('2026-11-04').slug, 'ashcrown', 'the promotion takes its date');
-  assert.equal(dailyChallenge('2026-11-04').id, 'v4:2026-11-04:ashcrown', 'the promotion keeps the day');
-  assert.match(dailyChallenge('2026-11-05').id, /^v5:/, 'the calendar resumes the next day');
-  const promoted = { id: 'v4:2026-11-04:sand', snapshot: { slug: 'sand', cells: 250, materials: 4 } };
-  assert.equal(dailyResultCheck(promoted.id, promoted).complete, true, 'a completion from before the promotion still counts');
-  // No repeats within a circuit or across its boundaries, even years later.
-  const calendar = Array.from({ length: 200 }, (_, n) =>
-    dailyChallenge(new Date(Date.UTC(2026, 9, 21 + n)).toISOString().slice(0, 10)).slug);
-  for (let i = 7; i < calendar.length; i++) {
-    // v4 launched October 31 after three already-published v3 days:
-    // Aim Lab had also appeared on October 29. Preserve both saved daily IDs.
-    if (calendar[i] === dailyChallenge('2026-10-31').slug &&
-        i === 10) continue;
-    assert.ok(!calendar.slice(i - 7, i).includes(calendar[i]), 'no repeat in seven days at day ' + i);
-  }
-  // Targets step through a game's own list once per circuit, so the same game
-  // must not carry the same target in the next circuit of the calendar.
-  const tetrisDays = [];
-  for (let n = 0; n < rotation.length * 2 && tetrisDays.length < 2; n++) {
-    const challenge = dailyChallenge(new Date(Date.UTC(2026, 11, 13 + n)).toISOString().slice(0, 10));
-    if (challenge.slug === 'tetris') tetrisDays.push(challenge);
-  }
-  assert.equal(tetrisDays.length, 2, 'tetris is dealt once per circuit');
-  assert.notEqual(tetrisDays[0].target, tetrisDays[1].target);
-});
-test('a saved completion keeps its day when a goal is retuned or the calendar version changes', () => {
-  const { dailyChallenge, dailyCheck, dailyResultCheck, parseDailyId, CHALLENGES } = challengeRules();
-  // Find a plain counters challenge whose published target is not its easiest
-  // one, so the run below met the old bar but not today's.
-  let found = null;
-  for (let n = 0; n < 120 && !found; n++) {
-    const date = new Date(Date.UTC(2026, 9, 28 + n)).toISOString().slice(0, 10);
-    const challenge = dailyChallenge(date);
-    const definition = CHALLENGES.find(item => item.slug === challenge.slug);
-    const easiest = Math.min(...definition.targets);
-    // Needs a published target above the game's easiest one: a promotion can
-    // set a bar below it, and the run below has to have missed today's bar.
-    if (!challenge.rule && challenge.target > easiest) found = { date, challenge, easiest };
-  }
-  assert.ok(found, 'the calendar publishes a retuned target');
-  const snapshot = { slug: found.challenge.slug, [found.challenge.metric]: found.easiest };
-  const result = { id: found.challenge.id, snapshot };
-  assert.equal(dailyCheck(found.challenge, snapshot).complete, false, 'the higher goal for that day is not met');
-  const kept = dailyResultCheck(result.id, result);
-  assert.equal(kept.complete, true, 'the day it was earned on still counts');
-  assert.equal(kept.challenge.target, found.easiest);
-  // A completion stored before a calendar version bump keeps its date too.
-  const older = { id: 'v2:' + found.date + ':' + found.challenge.slug, snapshot };
-  assert.equal(parseDailyId(older.id).date, found.date);
-  assert.equal(parseDailyId(older.id).definition.slug, found.challenge.slug);
-  assert.equal(dailyResultCheck(older.id, older).complete, true);
-  // Rewritten, malformed, and unearned entries still count for nothing.
-  assert.equal(dailyResultCheck(older.id, { id: older.id, snapshot: { ...snapshot, slug: 'wrong' } }).complete, false);
-  assert.equal(dailyResultCheck('v2:2026-13-40:sand', result).complete, false);
-  assert.equal(dailyResultCheck('v2:2026-10-09:not-a-game', result).complete, false);
-  assert.equal(dailyResultCheck(result.id, null).complete, false);
-  assert.equal(parseDailyId('not-an-id'), null);
-});
-test('daily completion rejects idle state, wrong games, wrong modes, hints, undo, and partial wins', () => {
-  const { dailyChallenge, dailyCheck } = challengeRules();
-  const good = { solved: true, undoUsed: false, pairs: 8, cpu: true, finished: true, accuracy: 90, normal: true, won: true, standard: true, hints: 0, handOver: true, materials: 4, seconds: 60, herbs: 20, predators: 3 };
-  for (let n = 0; n < 40; n++) {
-    const challenge = dailyChallenge(new Date(Date.UTC(2026, 9, 8 + n)).toISOString().slice(0, 10));
-    const snapshot = { ...good, slug: challenge.slug, [challenge.metric]: challenge.target };
-    if (challenge.rule === 'connect') snapshot.won = 1;
-    assert.equal(dailyCheck(challenge, snapshot).complete, true, challenge.slug + ' accepts completed goal');
-    assert.equal(dailyCheck(challenge, { ...snapshot, slug: 'wrong' }).complete, false);
-    assert.equal(dailyCheck(challenge, null).complete, false);
-    const upperBound = ['word', 'memory', 'mines'].includes(challenge.rule);
-    assert.equal(dailyCheck(challenge, { ...snapshot, [challenge.metric]: upperBound ? challenge.target + 1 : -1 }).complete, false, challenge.slug + ' checks threshold');
-  }
-  for (const [slug, fields] of [
-    ['wordle', { solved: false }], ['2048', { undoUsed: true }], ['memory', { pairs: 7 }],
-    ['connect-four', { cpu: false }], ['aim-lab', { finished: false }], ['aim-lab', { accuracy: 79 }],
-    ['aim-lab', { normal: false }], ['minesweeper', { hints: 1 }], ['minesweeper', { won: false }],
-    ['minesweeper', { standard: false }], ['tank', { cpu: false }], ['poker', { handOver: false }],
-    ['sand', { materials: 3 }], ['eco', { herbs: 19 }], ['eco', { predators: 2 }], ['eco', { seconds: 59 }],
-    ['chess', { cpu: false }], ['chess', { won: 0 }]
-  ]) {
-    const challenge = dailyChallenge(dateFor(slug));
-    const snapshot = { ...good, slug, [challenge.metric]: challenge.target, ...fields };
-    assert.equal(dailyCheck(challenge, snapshot).complete, false, slug + ' rejects ' + JSON.stringify(fields));
-  }
 });
 
 test('2048 merges once per tile and reports the exact gained score', () => {

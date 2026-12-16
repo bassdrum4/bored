@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path';
 import { ORDER, META, EXTERNS, NEW_GAMES, LAUNCHED, UNSCORED_GAMES, PAYLOAD_SLUGS, ADMIN_PREVIEWS, COLLECTION_HUBS } from '../src/games/catalog.js';
 import { DISCOVERY, PREVIEWS } from '../src/games/discovery.js';
 import { LB_GAMES, HIGH_SCORE_GAMES } from '../src/hub/scores.js';
-import { installDailyAdapter } from '../src/daily.js';
+import { installSnapshotAdapter } from '../src/hub/snapshot-adapters.js';
 import { WEEKS } from '../src/weekly.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -63,8 +63,8 @@ for (const [id, name] of ORDER) {
       const html = readFileSync(file, 'utf8');
       check(/<html[\s>]/i.test(html) && /<\/html>/i.test(html), id + ': not a full HTML document');
       if (high.has(id) && id !== '8ball') {
-        const wired = installDailyAdapter(html, id);
-        check(wired.includes('__boredSnapshot'), id + ': no snapshot hook in game or daily adapter');
+        const wired = installSnapshotAdapter(html, id);
+        check(wired.includes('__boredSnapshot'), id + ': no snapshot hook in game or snapshot adapter');
       }
     }
   }

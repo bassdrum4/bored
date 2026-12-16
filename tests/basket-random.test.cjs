@@ -19,7 +19,6 @@ const sha = file => createHash('sha256').update(fs.readFileSync(path.join(vendor
 test('basket random is a catalogued, local, unscored two-player game', async () => {
   const { ORDER, META, EXTERNS, UNSCORED_GAMES, PAYLOAD_SLUGS } = await import('../src/games/catalog.js');
   const { DISCOVERY, PREVIEWS, PREVIEW_FALLBACKS } = await import('../src/games/discovery.js');
-  const { CHALLENGES } = await import('../src/daily.js');
   const { LB_GAMES } = await import('../src/hub/scores.js');
   const rules = JSON.parse(fs.readFileSync(path.join(root, 'src/games/score-rules.json'), 'utf8'));
 
@@ -32,7 +31,6 @@ test('basket random is a catalogued, local, unscored two-player game', async () 
   assert.ok(PAYLOAD_SLUGS.includes('basket-random'));
   assert.equal(rules['basket-random'], undefined);
   assert.ok(!LB_GAMES.some(game => game.id === 'basket-random'));
-  assert.ok(!CHALLENGES.some(game => game.slug === 'basket-random'));
   assert.equal(PREVIEW_FALLBACKS['basket-random'], undefined);
   assert.ok(PREVIEWS['basket-random'].endsWith('/basket-random.webp'));
   assert.ok(fs.existsSync(new URL(PREVIEWS['basket-random'])));

@@ -83,6 +83,17 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   let pingHead = null, pinging = null;
   let memberRefs = new Map();   // the members the page was last shown, by opaque reference   // co-op map pings: the newest one heard, and a poll under way
   const buffer = new Map();
+  // Each background poll backs off independently when the backend is overloaded.
+  // Explicit game actions and initial log replay are never gated by this budget.
+  const pollBudget = new Map();
+  const pollPaused = action => clock() < (pollBudget.get(action)?.until || 0);
+  function pollFailed(action, error, base) {
+    if (!isNetwork(error) && error?.status !== 429) return;
+    const count = Math.min(10, (pollBudget.get(action)?.count || 0) + 1);
+    const delay = Math.min(30000, base * 2 ** count * (1 + Math.random() * 0.25));
+    pollBudget.set(action, { count, until: clock() + delay });
+  }
+  function pollWorked(action) { pollBudget.delete(action); }
 
   const tell = event => { if (!stopped) { try { emit(event); } catch (error) { /* the page's problem */ } } };
   const normal = a => ({ seq: Number(a.seq), seat: Number(a.seat), type: String(a.type),
@@ -116,12 +127,12 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   function watchLobby() {
     if (lobbyTimer || stopped) return;
     lobbyTimer = repeat(async () => {
-      if (lobbyReading || stopped) return;
+      if (lobbyReading || stopped || pollPaused('game')) return;
       lobbyReading = true;
-      try { const next = await api('game', {}); if (!stopped && game?.status === 'lobby') setGame(next, true); } catch (error) {
+      try { const next = await api('game', {}); pollWorked('game'); if (!stopped && game?.status === 'lobby') setGame(next, true); } catch (error) {
         // The host removed this player: the room does not list them any more, so there is nothing to wait for.
         if (error && (error.status === 403 || error.code === '42501') && /not in this game/i.test(error.message || '')) { stopLobby(); tell({ event: 'removed' }); }
-        /* anything else: the next look tries again */
+        pollFailed('game', error, every.lobby);
       } finally { lobbyReading = false; }
     }, every.lobby);
   }
@@ -159,34 +170,38 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   }
   // Reads the log after what the page has. One read at a time; a request that arrives meanwhile reruns it.
   function catchUp() {
-    if (delivered === null || stopped) return Promise.resolve();
+    if (delivered === null || stopped || pollPaused('sync')) return Promise.resolve();
     if (syncing) { again = true; return syncing; }
     syncing = (async () => {
       try {
         do {
           again = false;
+          const before = delivered;
           const r = await api('sync', { after: delivered, limit: 500 });
+          pollWorked('sync');
           if (stopped) return;
           presence(r);
           ingest(r.actions || []);
           if (r.status && r.status !== 'active') { if (game) game.status = r.status; settle(); }
-          if ((r.actions || []).length >= 500) again = true;
+          // A buffered hole must not cause a tight loop when the server has no new rows.
+          again = (r.actions || []).length >= 500 || (again && delivered > before);
         } while (again && !stopped);
-      } catch (error) { /* the next poll tries again */ }
+      } catch (error) { pollFailed('sync', error, every.fallback); }
       finally { syncing = null; }
     })();
     return syncing;
   }
   async function heartbeat() {
-    if (beating || stopped) return;
+    if (beating || syncing || stopped || pollPaused('heartbeat')) return;
     beating = true;
     try {
       const r = await api('heartbeat', { after: delivered === null ? 0 : delivered });
+      pollWorked('heartbeat');
       if (stopped) return;
       presence(r, true);
       seeHead(r);
       if (r.status && r.status !== 'active') settle();
-    } catch (error) { /* the next one tries again */ } finally { beating = false; }
+    } catch (error) { pollFailed('heartbeat', error, every.heartbeat); } finally { beating = false; }
   }
 
   // Map pings are not game actions and never touch the log. They come in over Realtime, or by polling when there is no
@@ -202,15 +217,16 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
   }
   // The first read only learns where the pings stand, so a ping from before this screen opened is not shown late.
   function pollPings() {
-    if (pinging || stopped || !coop()) return pinging;
+    if (pinging || stopped || !coop() || pollPaused('pings')) return pinging;
     pinging = (async () => {
       try {
         const first = pingHead === null;
         const r = await api('pings', first ? {} : { after: pingHead });
+        pollWorked('pings');
         if (stopped) return;
         if (first) { pingHead = Number(r.head) || 0; return; }
         for (const p of r.pings || []) hearPing(p);
-      } catch (error) { /* the next poll tries again */ }
+      } catch (error) { pollFailed('pings', error, every.fallback); }
       finally { pinging = null; }
     })();
     return pinging;
@@ -305,7 +321,7 @@ export function createLiveSession({ id, owner, rpc, together = togetherRPC, subs
       } catch (error) {
         last = error;
         if (!isNetwork(error) || stopped) throw error;
-        await new Promise(done => later(done, Math.min(400 * 2 ** attempt, 4000)));
+        await new Promise(done => later(done, Math.min(400 * 2 ** attempt * (1 + Math.random() * 0.25), 4000)));
       }
     }
     throw last;

@@ -96,7 +96,7 @@ surface: `bt_invite_rpc` handles `candidates`, `send`, `list`, `accept` and
 `main.js` launches matches through the same `openGame`, original document loader,
 full-viewport `#player` and `#frame` used by ordinary games. The hub remains behind
 the player and is inert while playing. Multiplayer runs never post single-player
-high scores or count toward daily challenges. Restart is hidden for online games;
+high scores or count toward weekly challenges. Restart is hidden for online games;
 Escape or **Bored Together** in the normal player menu exits without forfeiting.
 
 Before the original game script runs, a bridge supplies:

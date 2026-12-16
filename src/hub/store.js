@@ -54,8 +54,8 @@ export function readNumber(key) {
 }
 
 // Every stored value under a prefix, keyed by the part after it. Used for the
-// daily completions, which are written one key per challenge rather than as a
-// single list.
+// per-day records (such as Pokédoku totals), written one key per day rather
+// than as a single list.
 export function readStoredPrefix(prefix) {
   const found = {};
   try {

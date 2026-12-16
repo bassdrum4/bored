@@ -8,7 +8,8 @@ import {
 } from './games/catalog.js';
 import { DISCOVERY, COLLECTIONS, PREVIEWS, inCollection, applyGameCreators } from './games/discovery.js';
 import { nativeHTML } from './games/arcade.js';
-import { dailyDate as defaultDailyDate, installDailyAdapter } from './daily.js';
+import { dailyDate as defaultDailyDate } from './daily.js';
+import { installSnapshotAdapter } from './hub/snapshot-adapters.js';
 import { createWeekly } from './hub/weekly-ui.js';
 import { weeklyEvent } from './weekly.js';
 import { readStored, writeStored, writeRaw, removeStored } from './hub/store.js';
@@ -554,9 +555,9 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       // its way. Dropping the response keeps a late document from painting over
       // whatever is on screen now.
       if (token !== loadToken) return;
-      let html = native ? source : installDailyAdapter(source, slug);
+      let html = native ? source : installSnapshotAdapter(source, slug);
       // A duel brings the match's own seed instead of the day's, injected before
-      // the game's script reads it; adding the daily one afterwards would
+      // the game's script reads it; adding the shared seed afterwards would
       // overwrite it and let a re-deal reroll the shared board.
       html = multiplayer?.mode === 'duel' || challenge ? html : injectSeed(html);
       if (multiplayer) html = multiplayer.document(html);
@@ -1632,7 +1633,7 @@ bootStep('weekly challenge', renderWeekly);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
 bootStep('buddy', renderBuddy);
-// The first screen is the library, the daily challenge and the account strip.
+// The first screen is the library, the weekly challenge and the account strip.
 // The cosmetic reads (popularity order, creator names, name medals) used to
 // start beside the ninety-odd modules still downloading, on a pipe they shared.
 // They now wait for the hub to paint, which is the moment the player can see it.

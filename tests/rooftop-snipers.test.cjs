@@ -15,11 +15,9 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 test('the original replaces the remake under its existing identity without obsolete scoring', async () => {
   const { ORDER, UNSCORED_GAMES } = await import('../src/games/catalog.js');
-  const { CHALLENGES } = await import('../src/daily.js');
   const { LB_GAMES } = await import('../src/hub/scores.js');
   assert.deepEqual(ORDER.filter(([slug]) => slug.startsWith('rooftop-snipers')), [['rooftop-snipers', 'Rooftop Snipers: Boring Edition']]);
   assert.ok(UNSCORED_GAMES.includes('rooftop-snipers'));
-  assert.ok(!CHALLENGES.some(game => game.slug === 'rooftop-snipers'));
   assert.ok(!LB_GAMES.some(game => game.id === 'rooftop-snipers'));
   assert.equal(fs.existsSync(path.join(root, 'src/games/content/rooftop-snipers-classic.html')), false);
   assert.match(html, /slug: 'rooftop-snipers'/);

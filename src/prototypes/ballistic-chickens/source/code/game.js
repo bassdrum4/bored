@@ -2,7 +2,10 @@ const STUFF = getData('save', {
   money: 0,
   upgrades: [0,0,0,0,0,0],
   achievements: [],
+  trampolines: 0,
 });
+if (!Array.isArray(STUFF.achievements)) STUFF.achievements = [];
+if (!Number.isFinite(STUFF.trampolines)) STUFF.trampolines = 0;
 
 var debugMode = false;
 debug.inspect = false;
@@ -24,6 +27,26 @@ function achieve(x) {
   if (!STUFF.achievements.includes(x)) {
     STUFF.achievements.push(x);
     setData('save', STUFF);
+  };
+};
+
+const DISTANCE_ACHIEVEMENTS = [
+  [500, 'd1'], [1000, 'd2'], [5000, 'd3'], [10000, 'd4'], [50000, 'd5'],
+  [100000, 'd6'], [500000, 'd7'], [1000000, 'd8'], [5000000, 'd9'], [1000000000, 'd10']
+];
+const TRAMPOLINE_ACHIEVEMENTS = [[1, 't1'], [10, 't2'], [100, 't3'], [1000, 't4']];
+const UPGRADE_ACHIEVEMENTS = [
+  [1, 'u1'], [5, 'u2'], [10, 'u3'], [15, 'u4'], [20, 'u5'],
+  [25, 'u6'], [30, 'u7'], [35, 'u8'], [40, 'u9'], [50, 'u10']
+];
+const SPEED_ACHIEVEMENTS = [
+  [343, 'v1'], [343 * 5, 'v2'], [343 * 10, 'v3'], [343 * 20, 'v4'], [343 * 50, 'v5']
+];
+
+function checkUpgradeAchievements() {
+  let lowest = Math.min(...STUFF.upgrades);
+  for (let i = 0; i < UPGRADE_ACHIEVEMENTS.length; i++) {
+    if (lowest >= UPGRADE_ACHIEVEMENTS[i][0]) achieve(UPGRADE_ACHIEVEMENTS[i][1]);
   };
 };
 
@@ -351,6 +374,11 @@ scene('game', () => {
       t.used = true;
       score += 5;
       chicken.yv = Math.abs(0.9 * chicken.yv);
+      STUFF.trampolines++;
+      setData('save', STUFF);
+      for (let i = 0; i < TRAMPOLINE_ACHIEVEMENTS.length; i++) {
+        if (STUFF.trampolines >= TRAMPOLINE_ACHIEVEMENTS[i][0]) achieve(TRAMPOLINE_ACHIEVEMENTS[i][1]);
+      };
       add([
         text('+5', {
           size: SCALE*0.6,
@@ -465,6 +493,13 @@ scene('game', () => {
       });
 
       every('scoreText', (s) => { s.text = score; });
+      for (let i = 0; i < DISTANCE_ACHIEVEMENTS.length; i++) {
+        if (distanceF >= DISTANCE_ACHIEVEMENTS[i][0]) achieve(DISTANCE_ACHIEVEMENTS[i][1]);
+      };
+      if (maxAltitude >= 100000) achieve('a1');
+      for (let i = 0; i < SPEED_ACHIEVEMENTS.length; i++) {
+        if (velocity >= SPEED_ACHIEVEMENTS[i][0]) achieve(SPEED_ACHIEVEMENTS[i][1]);
+      };
       fuel = Math.max(0, fuel);
       
       camPos(vec2(
