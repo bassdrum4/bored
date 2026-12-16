@@ -160,16 +160,11 @@ export const HIGH_SCORE_GAMES = [
   highScore("bored-slots", "Bored Slots", "points", { metric: "points", format: value => value + " points", when: snapshot => snapshot.finished === true }),
   highScore("lumen-swarm", "Lumen Swarm", "points", { metric: "points", when: snapshot => snapshot.finished === true }),
   highScore("time-test", "Time Test", "error ticks", { metric: "errorTicks", when: snapshot => snapshot.finished === true, lower: true, format: n => ((n - 1) / 10000000).toFixed(3) + ' s off' }),
-  // Tiles taken, not share held: a won run always ends at the same share, so
-  // the land you actually captured is what separates two good games.
-  // The board ranks the park Best run the game shows, so the submitted value
-  // is exactly that saved best. The key moved from the old challenge-point
-  // metric so an old total cannot outrank a park run score.
-  highScore("skatepark3d", "Skatepark 3D", "points", {
-    metric: "best", min: 1, resumable: true,
-    when: snapshot => snapshot.best > 0,
-    key: 'bored.high.skatepark3d-park-v1'
-  }),
+  // The board ranks completion, not a trick run: every goal is worth 1-10,
+  // every trick 1-10 the first time it is landed, and every easter egg 20. The
+  // total only grows, so a run that is still going is already worth keeping
+  // when the player leaves.
+  highScore("skatepark3d", "Skatepark 3D", "points", { metric: "challenges", min: 1, resumable: true, when: snapshot => snapshot.challenges > 0 }),
   // Pulse Runner scores its levels, not an endless run: each built-in level's
   // best percent, added up, so one level finished is 100 and the whole set is
   // 100 for every level. A level left at 40% keeps the 40.

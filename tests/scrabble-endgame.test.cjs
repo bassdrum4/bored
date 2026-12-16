@@ -51,41 +51,75 @@ function startTwoPlayer(game) {
   game.nodes.begin.onclick();
 }
 
-test('Scrabble: two consecutive passes finish and prevent another turn', () => {
+test('Scrabble: six scoreless turns finish and charge each rack to its owner', () => {
   const game = boot();
   startTwoPlayer(game);
+  for (let i = 0; i < 5; i++) {
+    game.nodes.pass.onclick();
+    assert.equal(game.state().over, false);
+    assert.equal(game.state().passStreak, i + 1);
+  }
   game.nodes.pass.onclick();
-  assert.equal(game.state().passes, 1);
-  assert.equal(game.state().passStreak, 1);
-  assert.equal(game.state().turn, 1);
-  assert.equal(game.state().over, false);
-  game.nodes.pass.onclick();
-  assert.equal(game.state().turns, 2);
-  assert.equal(game.state().passStreak, 2);
+  assert.equal(game.state().turns, 6);
+  assert.equal(game.state().passStreak, 6);
   assert.equal(game.state().over, true);
   assert.equal(game.win.__boredSnapshot().finished, true);
   assert.equal(game.nodes.pass.disabled, true);
   assert.match(game.nodes.status.textContent, /Final:/);
+  assert.ok(game.state().scores[0] < 0 && game.state().scores[1] < 0);
 });
 
-test('Scrabble: a swap breaks the pass streak but preserves the old scoreless-turn limit', () => {
+test('Scrabble: exchanges count as scoreless turns, need seven tiles in the bag, and draw before returning old tiles', () => {
   const game = boot();
   startTwoPlayer(game);
-  game.nodes.pass.onclick();
   game.nodes.swap.onclick();
   game.run('marked.add(racks[turn][0].id)');
   game.nodes.swap.onclick();
-  assert.equal(game.state().passes, 2);
-  assert.equal(game.state().passStreak, 0);
-  game.nodes.pass.onclick();
-  assert.equal(game.state().passes, 3);
   assert.equal(game.state().passStreak, 1);
   assert.equal(game.state().over, false);
+  game.win.__test.load({
+    mode: 'friend', turn: 0, board: {},
+    racks: [['z', 'a', 'b', 'c', 'd', 'e', 'f'], ['g']],
+    bag: ['h', 'i', 'j', 'k', 'l', 'm', 'n'], scores: [0, 0]
+  });
+  const random = Math.random;
+  Math.random = () => 0.99;
+  try {
+    game.nodes.swap.onclick();
+    game.run('marked.add(racks[turn].find(tile => tile.letter === "z").id)');
+    game.nodes.swap.onclick();
+  } finally {
+    Math.random = random;
+  }
+  assert.equal(game.state().racks[0].includes('z'), false, 'a swapped tile cannot come straight back');
+  assert.equal(game.state().racks[0].length, 7);
+  assert.equal(game.state().bag, 7);
+  assert.match(game.run("bag.map(tile => tile.letter).join('')"), /z/);
+  const short = boot();
+  short.win.__test.load({
+    mode: 'friend', turn: 0, board: {},
+    racks: [['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['h']],
+    bag: ['i', 'j', 'k', 'l', 'm', 'n'], scores: [0, 0]
+  });
+  short.nodes.swap.onclick();
+  assert.match(short.nodes.status.textContent, /at least 7 tiles/);
+  assert.equal(short.state().turns, 0);
+  assert.equal(short.state().racks[0].length, 7);
+  assert.equal(short.state().bag, 6);
+});
+
+test('Scrabble: swap is blocked while a tile is waiting on the board', () => {
+  const game = boot();
+  game.win.__test.load({
+    mode: 'friend', turn: 0, board: {},
+    racks: [['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['h']],
+    bag: ['i', 'j', 'k', 'l', 'm', 'n', 'o'], scores: [0, 0]
+  });
+  game.run("place(racks[turn][0], 112, 'a');");
   game.nodes.swap.onclick();
-  game.run('marked.add(racks[turn][0].id)');
-  game.nodes.swap.onclick();
-  assert.equal(game.state().passes, 4);
-  assert.equal(game.state().over, true);
+  assert.match(game.nodes.status.textContent, /Play or recall/);
+  assert.equal(game.state().pending.length, 1);
+  assert.equal(game.state().turns, 0);
 });
 
 test('Scrabble: scoring a word clears both counters', () => {
@@ -105,46 +139,78 @@ test('Scrabble: scoring a word clears both counters', () => {
   assert.equal(game.state().over, false);
 });
 
-test('Scrabble: pre-update saves load without a pass streak; new saves keep it', () => {
+test('Scrabble: pre-update saves derive the scoreless streak from passes; new saves keep it', () => {
   const oldSave = { state: {
     board: new Array(225).fill(0),
     racks: [[['e', 1, 0]], [['t', 1, 0]]],
-    bag: [], scores: [10, 20], turn: 0, passes: 1, turns: 6,
+    bag: ['x'], scores: [10, 20], turn: 0, passes: 1, turns: 6,
     mode: 'friend', level: 'medium'
   } };
   const game = boot(oldSave);
   assert.equal(game.state().started, true);
   assert.equal(game.state().passes, 1);
-  assert.equal(game.state().passStreak, 0);
+  assert.equal(game.state().passStreak, 1);
   game.nodes.pass.onclick();
   assert.equal(game.state().over, false);
-  assert.equal(game.state().passStreak, 1);
-  const onlinePosition = game.run('onlinePack()');
-  assert.equal(onlinePosition.passStreak, 1);
+  assert.equal(game.state().passStreak, 2);
+  assert.equal(game.run('onlinePack().passStreak'), 2);
   const localPosition = game.run('savedRun().state');
-  assert.equal(localPosition.passStreak, 1);
-  game.run('restoreRun({ state: onlinePack() })');
-  assert.equal(game.state().passStreak, 1);
-  game.nodes.pass.onclick();
+  assert.equal(localPosition.passStreak, 2);
+  game.run('restoreRun({ state: savedRun().state })');
+  assert.equal(game.state().passStreak, 2);
+  for (let i = 0; i < 4; i++) game.nodes.pass.onclick();
+  assert.equal(game.state().passStreak, 6);
   assert.equal(game.state().over, true);
 });
 
-test('Scrabble: a CPU pass also counts toward the two-pass finish', () => {
+test('Scrabble: CPU passes count toward the six-scoreless-turn finish', () => {
   const game = boot();
   game.win.__test.load({
     mode: 'computer', turn: 0,
     board: { 112: 'a', 113: 't' },
     racks: [['s'], []], bag: ['x'], scores: [7, 3]
   });
+  for (let i = 0; i < 2; i++) {
+    game.nodes.pass.onclick();
+    assert.equal(game.state().passStreak, i * 2 + 1);
+    assert.equal(game.timers.length, 1);
+    game.timers.shift()();
+    assert.equal(game.state().passStreak, i * 2 + 2);
+    assert.equal(game.state().over, false);
+  }
   game.nodes.pass.onclick();
-  assert.equal(game.state().passStreak, 1);
+  assert.equal(game.state().passStreak, 5);
   assert.equal(game.timers.length, 1);
   game.timers.shift()();
-  assert.equal(game.state().passStreak, 2);
+  assert.equal(game.state().passStreak, 6);
   assert.equal(game.state().over, true);
 });
 
-test('Scrabble: both Together seats use the local two-pass rule and retain the pass streak across saves', async () => {
+test('Scrabble: going out adds the opponent rack value to the player who went out', () => {
+  const game = boot();
+  game.win.__test.load({
+    mode: 'friend', turn: 0,
+    board: { 112: 'a', 113: 't' }, racks: [['e'], ['q']], bag: [], scores: [10, 20]
+  });
+  game.run("place(racks[turn][0], 114, 'e'); commit();");
+  assert.equal(game.state().over, true);
+  assert.deepEqual(game.state().scores, [23, 10]);
+  assert.match(game.nodes.status.textContent, /P1 wins/);
+});
+
+test('Scrabble: a tied final score goes to the higher score before rack adjustments', () => {
+  const game = boot();
+  game.win.__test.load({
+    mode: 'friend', turn: 0,
+    board: { 112: 'a', 113: 't' }, racks: [['e'], ['q']], bag: ['x'], scores: [11, 20]
+  });
+  for (let i = 0; i < 6; i++) game.nodes.pass.onclick();
+  assert.equal(game.state().over, true);
+  assert.deepEqual(game.state().scores, [10, 10]);
+  assert.match(game.nodes.status.textContent, /P2 wins/);
+});
+
+test('Scrabble: both Together seats share the six-scoreless-turn finish and rack adjustments', async () => {
   const sent = [], finished = [];
   const bridge = (seat, state) => ({
     context: { seat, state, canPlay: true, players: ['One', 'Two'] },
@@ -152,24 +218,24 @@ test('Scrabble: both Together seats use the local two-pass rule and retain the p
     finishTurn() { finished.push(seat); },
     error(error) { throw error; }
   });
-  const first = boot(null, bridge(1, { seed: 123 }));
-  first.nodes.pass.onclick();
-  await Promise.resolve();
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].game.passStreak, 1);
-  assert.equal(sent[0].game.over, false);
-  assert.equal(sent[0].game.turn, 1);
-  assert.deepEqual(finished, [1]);
-  const second = boot(null, bridge(2, sent[0]));
-  assert.equal(second.state().passStreak, 1);
-  second.nodes.pass.onclick();
-  await Promise.resolve();
-  assert.equal(sent.length, 2);
-  assert.equal(sent[1].game.passStreak, 2);
-  assert.equal(sent[1].game.over, true);
-  assert.equal(sent[1].draw, true);
-  assert.equal(second.nodes.pass.disabled, true);
-  assert.deepEqual(finished, [1, 2]);
+  let state = { seed: 123 };
+  let last = null;
+  for (let turn = 0; turn < 6; turn++) {
+    const seat = turn % 2 === 0 ? 1 : 2;
+    const game = boot(null, bridge(seat, state));
+    game.nodes.pass.onclick();
+    await Promise.resolve();
+    last = game;
+    state = sent.at(-1);
+    assert.equal(state.game.passStreak, turn + 1);
+    assert.equal(state.game.over, turn === 5);
+  }
+  assert.equal(sent.length, 6);
+  assert.equal(last.nodes.pass.disabled, true);
+  assert.deepEqual(finished, [1, 2, 1, 2, 1, 2]);
+  assert.ok(state.game.scores[0] < 0 && state.game.scores[1] < 0, 'unplayed tiles come off both scores');
+  assert.equal(state.draw, state.game.scores[0] === state.game.scores[1]);
+  assert.ok(state.game.rackValues.every(value => Number.isFinite(value) && value > 0));
 });
 test('Scrabble: a Together seat never receives or shows the other hand', async () => {
   const store = new Map();

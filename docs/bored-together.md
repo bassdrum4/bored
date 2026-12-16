@@ -255,9 +255,11 @@ participant checks, turn ownership, rule versions, stale-version checks and
 unique request IDs are unchanged.
 
 Chess sends `{board, turn, castling, ep, half, full}`; Scrabble sends the
-board, both racks, the bag, the scores and the turn; Risk sends territories,
-armies, reserves, cards and the turn. Chess adds `winner: 1|2` or `draw`, and
-Scrabble adds `winner: 1|2` when the bag is exhausted and a rack empties, two consecutive passes occur, or four consecutive scoreless turns occur (exchanges included). The dispatcher
+board, both racks, the bag, the scores, rack values and the turn; Risk sends
+territories, armies, reserves, cards and the turn. Chess adds `winner: 1|2` or
+`draw`, and Scrabble adds `winner: 1|2` or `draw` when the bag is exhausted and
+a rack empties, or after six consecutive scoreless turns (passes and exchanges
+included), with final scores adjusted for unplayed tiles. The dispatcher
 bounds each position at 400,000 bytes and strips it from the move log.
 
 Pool sends angle (integer tenths of a degree), power (1–100) and optional legal
