@@ -13,6 +13,7 @@ import { hasIdentity, getSession, request, freshSession } from './backend.js';
 // The games that keep saves in the account, each with its slots and the header keys its save list shows. The
 // server holds the same list (game and slot checks in public.game_saves): keep them in step.
 export const SAVE_GAMES = {
+  shapez: { slots: ['auto'], header: { v: 'n', at: 'n' } },
   ashcrown: {
     slots: ['auto', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'],
     header: { v: 'n', mv: 'n', at: 'n', kind: 's', name: 's', meta: 's', turn: 'n', seed: 'n', civ: 's', color: 's', ink: 's', era: 's' }
@@ -38,7 +39,7 @@ const LEAVE_GRACE = 3000;              // how long after the game closed its par
 // Serialized into the game's document before its script runs, like the other bridges: call(op, payload) answers
 // with the hub's result, and on(fn) hears what the hub pushes. onLeave(fn) is run by the hub, synchronously, just
 // before it closes the game (leave()), which a page's own pagehide is not guaranteed to be.
-function savesBridge(channel) {
+export function savesBridge(channel) {
   let serial = 0, listener = null, leaving = null;
   const waiting = new Map(), early = [];
   window.__boredSaves = {
@@ -54,7 +55,7 @@ function savesBridge(channel) {
       while (early.length) fn(early.shift());
     },
     onLeave(fn) { leaving = fn; },
-    leave() { try { if (leaving) leaving(); } catch (error) { /* the game is closing either way */ } }
+    leave() { try { if (leaving) return leaving(); } catch (error) { /* the game is closing either way */ } }
   };
   addEventListener('message', event => {
     const m = event.data;
@@ -189,6 +190,7 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
   const account = deps.account || (() => (hasIdentity() ? { id: getSession()?.user?.id } : null));
   const encode = deps.encode || encodeSave, decode = deps.decode || decodeSave;
   let disposed = false, closedAt = 0, listing = null;
+  const openingAccount = GAME === 'shapez' ? account()?.id ?? null : undefined;
   const puts = new Map();
 
   async function realRpc(fn, args, options) {
@@ -224,6 +226,7 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
   async function call(op, p) {
     p = p && typeof p === 'object' ? p : {};
     const me = account();
+    if (openingAccount !== undefined && openingAccount !== (me?.id ?? null)) throw refuse('Your account changed. Reopen the game.');
     if (op === 'status') return me ? { signedIn: true, account: accountRef(me.id) } : { signedIn: false, account: null };
     if (!me) throw refuse('Sign in to Bored to keep saves in your account.');
     switch (op) {

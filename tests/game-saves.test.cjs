@@ -148,6 +148,16 @@ async function scenarios(t,env) {
     assert.equal((await list(env,B,'iron-tide')).length,0,'B sees none of A’s');
   });
 
+  await t.test('Shapez keeps one versioned save without mixing users or games',async()=>{
+    const factory = {game:'shapez',head:{v:1,at:1000},data:'gz:FACTORY'};
+    assert.equal((await put(env,A,'auto',factory)).version,1);
+    assert.equal((await get(env,A,'auto','shapez')).data,'gz:FACTORY');
+    assert.deepEqual(await list(env,B,'shapez'),[]);
+    assert.deepEqual(await list(env,A,'ashcrown'),[]);
+    await refused(put(env,A,'m1',factory),/violates check constraint/);
+    await refused(list(env,ANON,'shapez'),/Sign in to your Bored account/);
+  });
+
   await t.test('a stale expected_version is refused with the stored header, and nothing changes',async()=>{
     const one=await put(env,A,'m1',{head:header({name:'first',at:1000}),data:'gz:one'});
     assert.equal(one.version,1);

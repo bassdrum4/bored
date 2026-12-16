@@ -225,7 +225,7 @@ test('accountChanged tells the page, and two list calls in flight share one requ
 
 test('Poké Idle gets its own game name, one slot and its own header keys; nothing else is reachable', async () => {
   const { createSavesBridge, SAVE_GAMES, cleanHeader } = await mod();
-  assert.deepEqual(Object.keys(SAVE_GAMES).sort(), ['ashcrown', 'iron-tide', 'poke-idle']);
+  assert.deepEqual(Object.keys(SAVE_GAMES).sort(), ['ashcrown', 'iron-tide', 'poke-idle', 'shapez']);
   assert.throws(() => createSavesBridge({ frame: { contentWindow: null }, game: 'chess' }), /No account saves for chess/);
   const w = await world('poke-idle');
   await w.send('list', {});
@@ -292,4 +292,16 @@ test('identical concurrent saves share a request but later writes still check th
   assert.equal(w.posted.filter(m => m.result?.version === 1).length, 2);
   w.hold = null; await w.send('put', payload);
   assert.equal(w.calls.filter(c => c.fn === 'save_put').length, 2);
+});
+
+test('Shapez is pinned to the launching identity and uses only its auto slot', async () => {
+  const w = await world('shapez');
+  await w.send('put', { slot: 'auto', expected: 0, header: { at: 42 }, state: 'factory' });
+  assert.equal(w.calls[0].args.p_game, 'shapez');
+  await w.send('put', { slot: 'm1', expected: 0, header: { at: 42 }, state: 'factory' });
+  assert.match(w.last().error, /save slot/);
+  w.me = { id: 'another-account' };
+  await w.send('put', { slot: 'auto', expected: 0, header: { at: 42 }, state: 'factory' });
+  assert.match(w.last().error, /account changed/);
+  assert.equal(w.calls.length, 1);
 });
