@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1670,
+  "count": 1671,
   "newest": "2026-12-16",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"49fda974","date":"2026-12-16","author":"bassdrum4","subject":"Check Krillion's daily answer sheet in the warm canary"},
   {"sha":"3f36b93a","date":"2026-12-16","author":"bassdrum4","subject":"Rank Skatepark 3D on challenge and trick points again"},
   {"sha":"5e466aa8","date":"2026-12-16","author":"Daniel Lowe","subject":"Sync all five Duck Life Flash saves with Bored accounts"},
   {"sha":"95d606d0","date":"2026-12-16","author":"Daniel Lowe","subject":"Match Shapez migration filename to production history"},
