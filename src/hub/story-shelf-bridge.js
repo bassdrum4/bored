@@ -473,6 +473,7 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   const FULL_ONLY = new Set(['story_shelf_mod_work', 'story_shelf_mod_hidden', 'story_shelf_mod_log_list', 'story_shelf_mod_mute',
     'story_shelf_mod_unmute', 'story_shelf_mod_mutes', 'story_shelf_mods_list', 'story_shelf_mod_add', 'story_shelf_mod_remove',
     'story_shelf_mod_warn', 'story_shelf_warning_seen']);
+  const BANS_ONLY = new Set(['story_shelf_mod_ban', 'story_shelf_mod_recent']);
   const fullMissing = new Set();
   async function asMod(fn, body) {
     if (modsMissing || fullMissing.has(fn)) throw refuse('Mod tools are not on the server yet.');
@@ -482,8 +483,8 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
       result = await call(fn, body, active.access_token);
     } catch (error) {
       if (missing(error)) {
-        if (FULL_ONLY.has(fn)) {
-          console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/story_shelf_mods_full.sql.');
+        if (FULL_ONLY.has(fn) || BANS_ONLY.has(fn)) {
+          console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/' + (BANS_ONLY.has(fn) ? 'story_shelf_bans.sql' : 'story_shelf_mods_full.sql') + '.');
           fullMissing.add(fn);
         } else {
           console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
@@ -538,6 +539,16 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
       else body.p_handle = handleOf(p.handle);
       return asMod('story_shelf_mod_mute', body);
     },
+    modBan: p => {
+      const until = Number.isSafeInteger(p.until) && p.until > Date.now() ? p.until : null;
+      if (p.until != null && until == null) throw refuse('Pick an end date in the future, or leave it empty.');
+      const body = { p_until: until, p_reason: reasonOf(p.reason) };
+      if (cleanId(p.comment)) body.p_comment = cleanId(p.comment);
+      else if (cleanId(p.work)) body.p_work = cleanId(p.work);
+      else body.p_handle = handleOf(p.handle);
+      return asMod('story_shelf_mod_ban', body);
+    },
+    modRecent: p => asMod('story_shelf_mod_recent', { p_before: Number.isSafeInteger(p.before) ? p.before : null }),
     modUnmute: p => asMod('story_shelf_mod_unmute', { p_handle: handleOf(p.handle) }),
     modMutes: () => asMod('story_shelf_mod_mutes', {}),
     modList: () => asMod('story_shelf_mods_list', {}),

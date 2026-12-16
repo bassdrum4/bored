@@ -19,6 +19,18 @@
   var mods = [{ handle: 'PenguinV360', protected: true, admin: false, by: null, at: Date.now() - 864e5 * 30 }, { handle: 'DemoWriter', protected: false, admin: false, by: 'PenguinV360', at: Date.now() - 864e5 * 3 }];
   var reports = [], modLog = [], mutes = [], warnings = [], modId = 0;
   if (/[?&]muted\b/.test(location.search)) mutes.push({ handle: 'DemoWriter', until: Date.now() + 864e5, reason: 'Testing the mute banner', by: 'PenguinV360', at: Date.now() });
+  // Rate limits, as the SQL has them: 5 new works a day, 30 chapters and 20 comments an hour. Mods skip.
+  var posts = { work: [], chapter: [], comment: [] };
+  var LIMITS = { work: [5, 864e5, 'You can start 5 new works a day. Try again tomorrow.'],
+    chapter: [30, 36e5, 'You can add 30 chapters an hour. Wait a bit, then post the rest.'], comment: [20, 36e5, 'You can post 20 comments an hour. Wait a bit, then try again.'] };
+  function limit(kind) {
+    if (MOD && !/[?&]limits\b/.test(location.search)) return;
+    var l = LIMITS[kind], t = Date.now();
+    posts[kind] = posts[kind].filter(function (at) { return at > t - l[1]; });
+    if (posts[kind].length >= l[0]) throw new Error(l[2]);
+    posts[kind].push(t);
+  }
+  function banned() { var m = mutedMe(); return m ? new Error('A moderator stopped you posting on Story Shelf' + (m.reason ? '. Reason: ' + m.reason : '.') + ' You can still read.') : null; }
   function logMod(action, target, work, detail) { modLog.unshift({ id: ++modId, mod: handles.me, action: action, target: target, work: work || null, detail: detail || '', at: Date.now() }); }
   function modOnly() { if (!MOD) throw new Error('Only shelf moderators can do that.'); }
   function mutedMe() { var m = mutes.filter(function (x) { return x.handle === handles.me && (!x.until || x.until > Date.now()); })[0]; return m || null; }
@@ -306,7 +318,7 @@
       if (!String(p.title || '').trim()) return refuse('Give the work a title (200 characters at most).');
       var w = p.id ? find(p.id) : null;
       if (p.id && (!w || w.author !== ME)) return refuse('That work is not yours.');
-      if (!w) { w = addWork({ work: { author: ME, published: false, posted: null, updated: Date.now() } }); }
+      if (!w) { if (banned()) return refuse(banned().message); limit('work'); w = addWork({ work: { author: ME, published: false, posted: null, updated: Date.now() } }); }
       Object.assign(w, {
         title: String(p.title).trim(), summary: p.summary || '', notes_start: p.notes_start || '', notes_end: p.notes_end || '', rating: p.rating || 'General',
         warnings: p.warnings || [], categories: p.categories || [], language: p.language || 'English', complete: !!p.complete,
@@ -342,6 +354,8 @@
       signed();
       var w = find(p.work);
       if (!w || w.author !== ME) return refuse('That work is not yours.');
+      if (banned()) return refuse(banned().message);
+      if (!p.id) limit('chapter');
       var body = String(p.body || '').replace(/^\s+|\s+$/g, '');
       if (!body) return refuse('Write something first.');
       // Test mode: a chapter with the word "failonce" fails the first time it is sent.
@@ -395,7 +409,8 @@
     progress: function (p) { if (guest) return { ok: false }; progress[p.work] = { chapter: p.chapter, pct: p.pct, at: Date.now() }; return { ok: true }; },
     commentPost: function (p) {
       signed();
-      if (mutedMe()) return refuse('A moderator muted you, so you cannot comment right now.');
+      if (banned()) return refuse(banned().message);
+      if (!p.id) limit('comment');
       var text = String(p.body || '').trim();
       if (!text) return refuse('Write a comment first.');
       // Test mode has no OpenAI; this word stands in for a flagged comment.
@@ -517,6 +532,36 @@
       mutes.unshift({ handle: who, until: p.days ? Date.now() + p.days * 864e5 : null, reason: p.reason, by: handles.me, at: Date.now() });
       logMod('mute', who, p.work, (p.days ? p.days + (p.days === 1 ? ' day' : ' days') : 'for good') + ': ' + p.reason);
       return { ok: true, handle: who };
+    },
+    modBan: function (p) {
+      modOnly();
+      var who = p.handle;
+      if (p.comment) who = handles[(comments.filter(function (c) { return c.id === p.comment; })[0] || {}).author];
+      else if (p.work) who = handles[(find(p.work) || {}).author];
+      if (!who) return refuse('Nobody on Bored has that name.');
+      if (who === handles.me) return refuse('You cannot ban yourself.');
+      mutes = mutes.filter(function (m) { return m.handle !== who; });
+      mutes.unshift({ handle: who, until: p.until || null, reason: p.reason || '', by: handles.me, at: Date.now() });
+      logMod('ban', who, p.work, (p.until ? 'until ' + new Date(p.until).toDateString() : 'no end date') + (p.reason ? ': ' + p.reason : ''));
+      return { ok: true, handle: who };
+    },
+    modRecent: function (p) {
+      modOnly();
+      var out = [];
+      works.forEach(function (w) {
+        if (!w.published) return;
+        out.push({ kind: 'work', id: w.id, work: w.id, chapter: null, title: w.title, author: handles[w.author], text: (w.summary || '').slice(0, 300), hidden: !!w.hidden, at: w.posted || w.updated });
+        (chapters[w.id] || []).forEach(function (c) {
+          if (c.position > 1 && c.published) out.push({ kind: 'chapter', id: c.id, work: w.id, chapter: c.id, title: w.title, position: c.position, author: handles[w.author],
+            text: c.title || '', hidden: !!(c.hidden || w.hidden), at: c.posted || w.posted });
+        });
+      });
+      comments.forEach(function (c) {
+        var w = find(c.work);
+        if (w) out.push({ kind: 'comment', id: c.id, work: w.id, chapter: c.chapter, title: w.title, author: handles[c.author], text: c.body.slice(0, 300), hidden: !!c.hidden, at: c.at });
+      });
+      out.sort(function (a, b) { return b.at - a.at; });
+      return out.filter(function (r) { return !p.before || r.at < p.before; }).slice(0, 60);
     },
     modUnmute: function (p) { modOnly(); mutes = mutes.filter(function (m) { return m.handle !== p.handle; }); logMod('unmute', p.handle); return { ok: true }; },
     modMutes: function () { modOnly(); return mutes.filter(function (m) { return !m.until || m.until > Date.now(); }); },

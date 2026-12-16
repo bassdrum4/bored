@@ -1800,7 +1800,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           if (!row.can_delete) acts.append(btn('Delete', 'link', function () {
             modDelete('comment', row.id, 'the comment by ' + row.handle).then(function (done) { if (done) reload(); });
           }));
-          acts.append(btn('Mute ' + row.handle, 'link', function () { modMute({ comment: row.id }, row.handle); }));
+          acts.append(btn('Ban ' + row.handle, 'link', function () { modBan({ comment: row.id }, row.handle); }, 'Ban them from posting'));
         }
         if (acts.children.length) node.append(acts);
         return node;
@@ -1858,8 +1858,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     /* ── moderation ────────────────────────────────────────────────────── */
     function dateTime(ms) { return ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+    // A post-ban (stored as a mute): reading still works, posting does not.
     function muteText(m) {
-      return 'A moderator muted you on Story Shelf ' + (m.until ? 'until ' + dateTime(m.until) : 'for good') + '. Reason: ' + m.reason;
+      return 'A moderator stopped you posting on Story Shelf ' + (m.until ? 'until ' + dateTime(m.until) : 'for now') + '.' + (m.reason ? ' Reason: ' + m.reason : '');
     }
     function muted() {
       var m = state.me.mute;
@@ -1896,7 +1897,15 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         form.method = 'dialog';
         form.append(el('h2', null, opts.title));
         if (opts.text) form.append(el('p', 'hint', opts.text));
-        var days = null, reason = null;
+        var days = null, reason = null, until = null;
+        if (opts.until) {
+          until = el('input');
+          until.type = 'date';
+          var tomorrow = new Date(Date.now() + 864e5);
+          until.min = tomorrow.getFullYear() + '-' + String(tomorrow.getMonth() + 1).padStart(2, '0') + '-' + String(tomorrow.getDate()).padStart(2, '0');
+          until.setAttribute('aria-label', 'Ends on');
+          form.append(el('label', null, 'Ends on (leave empty for no end date)'), until);
+        }
         if (opts.days) {
           days = el('select');
           [['1', '1 day'], ['7', '7 days'], ['', 'Permanently']].forEach(function (o) { var opt = el('option', null, o[1]); opt.value = o[0]; days.append(opt); });
@@ -1923,7 +1932,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           if (event.submitter === ok && opts.reasonNeeded && reason && !reason.value.trim()) { event.preventDefault(); toast('Say why, so they know.'); reason.focus(); }
         });
         dialog.addEventListener('close', function () {
-          var out = dialog.returnValue === 'ok' ? { reason: reason ? reason.value.trim() : '', days: days ? (days.value ? Number(days.value) : null) : undefined } : null;
+          var out = dialog.returnValue === 'ok' ? { reason: reason ? reason.value.trim() : '', days: days ? (days.value ? Number(days.value) : null) : undefined,
+            // The ban ends at the start of the picked day, in the player's own time.
+            until: until && until.value ? new Date(until.value + 'T00:00').getTime() : null } : null;
           dialog.remove();
           resolve(out);
         }, { once: true });
@@ -1948,12 +1959,12 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         return api('modDelete', { kind: kind, id: id, reason: out.reason }).then(function () { toast('Deleted.'); return true; });
       }).catch(function (error) { fail(error); return false; });
     }
-    function modMute(target, who) {
-      return ask({ title: 'Mute ' + who + '?', text: 'They can still read, but cannot post, edit or comment on the shelf until it ends.', days: true,
-        reason: 'Why? They see this.', reasonNeeded: true, ok: 'Mute' }).then(function (out) {
+    function modBan(target, who) {
+      return ask({ title: 'Ban ' + who + ' from posting?', text: 'They can still read, but cannot post works, chapters or comments until it ends.', until: true,
+        reason: 'Why? They see this.', ok: 'Ban from posting', danger: true }).then(function (out) {
         if (!out) return false;
-        return api('modMute', Object.assign({ days: out.days, reason: out.reason }, target)).then(function (res) {
-          toast((res && res.handle || who) + ' is muted.');
+        return api('modBan', Object.assign({ until: out.until, reason: out.reason }, target)).then(function (res) {
+          toast((res && res.handle || who) + ' cannot post until the ban ends.');
           return true;
         });
       }).catch(function (error) { fail(error); return false; });
@@ -2009,7 +2020,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       box.append(el('h4', null, 'The author'));
       var who = el('div', 'row');
       who.append(btn('Warn ' + w.handle, null, function () { close(); modWarn(w.handle); }),
-        btn('Mute ' + w.handle, null, function () { close(); modMute({ work: w.id }, w.handle); }));
+        btn('Ban ' + w.handle + ' from posting', 'danger', function () { close(); modBan({ work: w.id }, w.handle); }));
       box.append(who);
       var foot = el('div', 'row end');
       foot.append(btn('Close', 'quiet', close));
@@ -2034,7 +2045,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       wrap.append(head);
       modBanners(wrap, head.nextSibling);
       var nav = el('div', 'seg mod-nav');
-      [['reports', 'Reports'], ['hidden', 'Hidden'], ['mutes', 'Muted players'], ['mods', 'Mods'], ['log', 'Mod log']].forEach(function (p) {
+      [['reports', 'Reports'], ['recent', 'Recent posts'], ['hidden', 'Hidden'], ['mutes', 'Banned'], ['mods', 'Mods'], ['log', 'Mod log']].forEach(function (p) {
         var b = btn(p[1], null, function () { showMod(p[0]); });
         b.setAttribute('aria-pressed', String(modView.part === p[0]));
         nav.append(b);
@@ -2043,7 +2054,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       var body = el('div', 'mod-body');
       body.append(el('div', 'skeleton'));
       wrap.append(body);
-      var paint = { reports: modReports, hidden: modHidden, mutes: modMutes, mods: modMods, log: modLog }[modView.part];
+      var paint = { reports: modReports, recent: modRecent, hidden: modHidden, mutes: modMutes, mods: modMods, log: modLog }[modView.part];
       try { await paint(body); } catch (error) {
         body.replaceChildren(el('p', 'note error', String(error.message || 'That did not load.')), btn('Try again', null, function () { showMod(); }));
       }
@@ -2122,27 +2133,63 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       });
       body.append(list);
     }
+    // Recent posts: the newest works, chapters and comments, to skim without waiting for reports.
+    async function modRecent(body) {
+      var rows = await api('modRecent', {});
+      body.replaceChildren();
+      if (!rows.length) { body.append(el('div', 'empty', 'Nothing posted yet.')); return; }
+      var list = el('ol', 'mod-list');
+      function add(entries) {
+        entries.forEach(function (r) {
+          var li = el('li');
+          var top = el('div', 'row');
+          top.append(el('span', 'badge', r.kind), el('b', null, r.kind === 'chapter' ? 'Chapter ' + (r.position || '?') + ' of "' + r.title + '"'
+            : r.kind === 'comment' ? 'Comment on "' + r.title + '"' : '"' + r.title + '"'));
+          if (r.hidden) top.append(el('span', 'badge draft', 'Hidden'));
+          li.append(top, el('p', 'hint', 'by ' + r.author + ' · ' + dateTime(r.at)));
+          if (r.text) li.append(el('blockquote', 'snapshot', r.text));
+          var acts = el('div', 'row');
+          acts.append(openLink('Open', r.work, r.chapter));
+          if (!r.hidden) acts.append(btn('Hide', null, function () {
+            modHide(r.kind, r.id, true, r.kind === 'work' ? 'this work' : 'this ' + r.kind).then(function (done) { if (done) showMod('recent'); });
+          }));
+          acts.append(btn('Ban ' + r.author, null, function () {
+            modBan(r.kind === 'comment' ? { comment: r.id } : { work: r.work }, r.author).then(function (done) { if (done) showMod('recent'); });
+          }));
+          li.append(acts);
+          list.append(li);
+        });
+      }
+      add(rows);
+      body.append(list);
+      if (rows.length === 60) {
+        var more = btn('Older', 'quiet', function () {
+          api('modRecent', { before: rows[rows.length - 1].at }).then(function (older) { rows = older; add(older); if (older.length < 60) more.remove(); }).catch(fail);
+        });
+        body.append(more);
+      }
+    }
     async function modMutes(body) {
       var rows = await api('modMutes');
       body.replaceChildren();
       var form = el('form', 'row mod-form');
       var handle = textInput('', 60, 'Bored name');
-      handle.setAttribute('aria-label', 'Bored name to mute');
-      var go = el('button', 'solid', 'Mute someone…');
+      handle.setAttribute('aria-label', 'Bored name to ban from posting');
+      var go = el('button', 'solid', 'Ban from posting…');
       go.type = 'submit';
       form.append(handle, go);
       form.onsubmit = function (event) {
         event.preventDefault();
         if (!handle.value.trim()) { toast('Type their Bored name.'); return; }
-        modMute({ handle: handle.value.trim() }, handle.value.trim()).then(function (done) { if (done) showMod('mutes'); });
+        modBan({ handle: handle.value.trim() }, handle.value.trim()).then(function (done) { if (done) showMod('mutes'); });
       };
       body.append(form);
-      if (!rows.length) { body.append(el('div', 'empty', 'Nobody is muted.')); return; }
+      if (!rows.length) { body.append(el('div', 'empty', 'Nobody is banned from posting.')); return; }
       var list = el('ol', 'mod-list');
       rows.forEach(function (m) {
         var li = el('li');
-        li.append(el('b', null, m.handle), el('p', 'hint', (m.until ? 'until ' + dateTime(m.until) : 'for good') + ' · ' + m.reason + ' · by ' + m.by + ' · ' + dateTime(m.at)));
-        li.append(btn('Unmute', null, function () {
+        li.append(el('b', null, m.handle), el('p', 'hint', (m.until ? 'until ' + dateTime(m.until) : 'no end date') + (m.reason ? ' · ' + m.reason : '') + ' · by ' + m.by + ' · ' + dateTime(m.at)));
+        li.append(btn('Unban', null, function () {
           api('modUnmute', { handle: m.handle }).then(function () { toast(m.handle + ' can post again.'); showMod('mutes'); }).catch(fail);
         }));
         list.append(li);
