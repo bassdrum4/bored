@@ -104,15 +104,22 @@ input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:
 .badge.fresh{border-color:var(--accent);color:var(--accent)}
 button.danger{border-color:var(--warn);color:var(--warn)}
 button.solid.danger{background:var(--warn);border-color:var(--warn);color:var(--panel)}
+.seg button+button{margin-left:-1px}
+.mod-banner{border-color:var(--warn)}
+.mod-banner button{margin-left:6px}
 .hidden-banner{border-color:var(--warn);color:var(--warn)}
 .comment.hidden-c{border-style:dashed;opacity:.8}
 .chapter-mod{display:flex;gap:12px;justify-content:flex-end;font-size:11px;margin:-4px 0 8px}
 dialog.ask{width:min(520px,92vw)}
+dialog.ask h4{margin:10px 0 2px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 .mod-nav{margin:0 0 14px}
+.mod-form{margin:0 0 8px}
+.mod-form input{flex:1}
 .mod-list{list-style:none;margin:10px 0 0;padding:0}
 .mod-list li{border:1px solid var(--rule);background:var(--panel);border-radius:3px;padding:9px 12px;margin:0 0 8px}
 .mod-list li p{margin:4px 0}
 .mod-list .snapshot{margin:6px 0;padding:0 0 0 10px;border-left:2px solid var(--rule);font:13px/1.5 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.mod-list.log li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12px}
 .mark{font-size:12px;margin:8px 0 0;padding:6px 8px;background:var(--soft);border-radius:2px}
 .pager{display:flex;gap:4px;justify-content:center;margin:16px 0}
 .pager button{min-width:34px}
@@ -343,7 +350,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     var TABS = [['all', 'All'], ['mine', 'My Works'], ['bookmarks', 'Bookmarks'], ['subscriptions', 'Subscriptions'], ['drafts', 'Drafts'], ['history', 'History']];
     var KEYS = { separate: 'bored.story-shelf.separate', settings: 'bored.story-shelf.settings', history: 'bored.story-shelf.history', places: 'bored.story-shelf.places' };
 
-    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false }, view: 'shelf' };
+    var state = { me: { signedIn: false, handle: '', legacy: false, mod: false, admin: false, mute: null, warnings: [] }, view: 'shelf' };
     var shelf = freshShelf();
     var toastTimer = 0;
 
@@ -713,7 +720,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       tabs.replaceChildren();
       TABS.concat(state.me.mod ? [['mod', 'Mod']] : []).forEach(function (tab) {
         var b = btn(tab[1], null, function () {
-          if (tab[0] === 'mod') { if (state.view === 'edit' && !leaveEditor()) return; showMod(); return; }
+          if (tab[0] === 'mod') { if (state.view === 'edit' && !leaveEditor()) return; showMod('reports'); return; }
           var keep = shelf.sort;
           shelf = freshShelf();
           shelf.tab = tab[0];
@@ -753,6 +760,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         head.append(el('span', 'badge', tag.type === 'freeform' ? 'Additional tag' : tag.type));
       }
       if (state.me.legacy) main.append(el('p', 'banner', 'Sorry, posting and comments are paused while I finish updating the shelf. Reading still works.'));
+      modBanners(main, null);
 
       var personal = { mine: 1, drafts: 1, bookmarks: 1, subscriptions: 1 };
       if (personal[shelf.tab] && !state.me.signedIn) {
@@ -1357,13 +1365,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         subscribe.setAttribute('aria-pressed', String(!!w.subscribed));
         bar.append(bookmarkButton, subscribe);
       }
-      if (w.moderator && !w.mine) {
-        bar.append(btn(w.hidden ? 'Unhide work' : 'Hide work', 'danger', function () {
-          modHide('work', w.id, !w.hidden, 'this work').then(function (done) { if (done) openWork(w.id); });
-        }, 'Moderator: hide this work from everyone but its author and the mods'), btn('Delete work', 'danger', function () {
-          modDelete('work', w.id, '"' + w.title + '"').then(function (done) { if (done) showShelf(); });
-        }, 'Moderator: delete this work'));
-      }
+      if (w.moderator && !w.mine) bar.append(btn('Mod', 'danger', function () { modWorkDialog(w); }, 'Moderator tools for this work'));
       wrap.append(bar);
       if (w.hidden) wrap.append(hiddenBanner('work', w.hidden_reason, w.mine));
       reader.controls = { pick: pick, prev: prev, next: next, where: where };
@@ -1482,15 +1484,17 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         section.append(head);
       }
       if (c.hidden) section.append(hiddenBanner('chapter', '', reader.work.mine));
+      var tools = el('div', 'chapter-mod');
       if (reader.work.moderator && !reader.work.mine) {
-        var tools = el('div', 'chapter-mod');
         tools.append(btn(c.hidden ? 'Unhide chapter' : 'Hide chapter', 'link', function () {
           modHide('chapter', c.id, !c.hidden, 'this chapter').then(function (done) { if (done) openWork(reader.work.id, { chapter: c.id }); });
         }), btn('Delete chapter', 'link', function () {
           modDelete('chapter', c.id, 'chapter ' + c.position).then(function (done) { if (done) openWork(reader.work.id); });
         }));
-        section.append(tools);
+      } else if (state.me.signedIn && !reader.work.mine && reader.work.published && c.published) {
+        tools.append(btn('Report chapter', 'link', function () { reportTarget({ chapter: c.id }, 'chapter ' + c.position + ' of "' + reader.work.title + '"'); }));
       }
+      if (tools.children.length) section.append(tools);
       var text = el('div');
       section.append(text);
       section.__text = text;
@@ -1796,6 +1800,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
           if (!row.can_delete) acts.append(btn('Delete', 'link', function () {
             modDelete('comment', row.id, 'the comment by ' + row.handle).then(function (done) { if (done) reload(); });
           }));
+          acts.append(btn('Mute ' + row.handle, 'link', function () { modMute({ comment: row.id }, row.handle); }));
         }
         if (acts.children.length) node.append(acts);
         return node;
@@ -1828,6 +1833,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         form.append(text, row);
         form.onsubmit = function (event) {
           event.preventDefault();
+          if (muted()) return;
           if (!text.value.trim()) { toast('Write a comment first.'); return; }
           send.disabled = true;
           send.textContent = 'Checking…';
@@ -1840,7 +1846,10 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       reload();
       if (!state.me.signedIn) box.append(el('p', 'note', 'Sign in from the Account menu at the top of Bored to comment.'));
       else if (state.me.legacy) box.append(el('p', 'note', 'Comments are paused while I finish updating the shelf.'));
+      else if (w.comments_locked && !w.moderator) box.append(el('p', 'note', 'A moderator locked comments on this work.'));
+      else if (state.me.mute) box.append(el('p', 'note', 'You are muted on the shelf, so you cannot comment right now.'));
       else if (w.published || w.mine) {
+        if (w.comments_locked) box.append(el('p', 'note', 'Comments are locked. Only mods can comment.'));
         var form = commentForm({}, function () { form.querySelector('textarea').value = ''; reload(); });
         box.append(form);
       }
@@ -1849,13 +1858,36 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     /* ── moderation ────────────────────────────────────────────────────── */
     function dateTime(ms) { return ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
-    function capital(text) { text = String(text || ''); return text.charAt(0).toUpperCase() + text.slice(1); }
+    function muteText(m) {
+      return 'A moderator muted you on Story Shelf ' + (m.until ? 'until ' + dateTime(m.until) : 'for good') + '. Reason: ' + m.reason;
+    }
+    function muted() {
+      var m = state.me.mute;
+      if (m && m.until && m.until < Date.now()) { state.me.mute = null; return false; }
+      if (m) toast(muteText(m) + ' You can still read.');
+      return !!m;
+    }
+    // Banners for the signed-in player: a mute and any warnings from the mods.
+    function modBanners(host, before) {
+      var m = state.me.mute;
+      if (m && (!m.until || m.until > Date.now())) host.insertBefore(el('p', 'banner mod-banner', muteText(m) + ' You can still read.'), before || host.firstChild);
+      (state.me.warnings || []).forEach(function (w) {
+        var note = el('div', 'banner mod-banner');
+        note.append(el('b', null, 'A moderator sent you a warning' + (w.work ? ' about "' + w.work + '"' : '') + ': '), document.createTextNode(w.reason + ' '));
+        note.append(btn('Got it', 'quiet', function () {
+          api('warningSeen', { id: w.id }).catch(function () {});
+          state.me.warnings = state.me.warnings.filter(function (x) { return x.id !== w.id; });
+          note.remove();
+        }));
+        host.insertBefore(note, before || host.firstChild);
+      });
+    }
     function hiddenBanner(what, reason, mine) {
       return el('p', 'banner hidden-banner', 'Hidden by a moderator. Only ' + (mine ? 'you' : 'its author') + ' and the mods can see this ' + what + '.' + (reason ? ' Reason: ' + reason : ''));
     }
 
-    // An in-page dialog (instead of window.confirm). Resolves with { reason }
-    // when confirmed, or null when cancelled.
+    // An in-page dialog (instead of window.confirm). Resolves with what was
+    // picked, or null if it was cancelled.
     function ask(opts) {
       return new Promise(function (resolve) {
         var dialog = el('dialog', 'ask');
@@ -1864,14 +1896,20 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         form.method = 'dialog';
         form.append(el('h2', null, opts.title));
         if (opts.text) form.append(el('p', 'hint', opts.text));
-        var reason = null;
+        var days = null, reason = null;
+        if (opts.days) {
+          days = el('select');
+          [['1', '1 day'], ['7', '7 days'], ['', 'Permanently']].forEach(function (o) { var opt = el('option', null, o[1]); opt.value = o[0]; days.append(opt); });
+          days.setAttribute('aria-label', 'How long');
+          form.append(el('label', null, 'How long'), days);
+        }
         if (opts.reason) {
           reason = el('textarea');
           reason.rows = 3;
-          reason.maxLength = 300;
+          reason.maxLength = 500;
           reason.placeholder = opts.reason;
           reason.setAttribute('aria-label', 'Reason');
-          form.append(el('label', null, 'Reason (optional)'), reason);
+          form.append(el('label', null, opts.reasonNeeded ? 'Reason (they see this)' : 'Reason (optional)'), reason);
         }
         var row = el('div', 'row end');
         var cancel = el('button', 'quiet', 'Cancel');
@@ -1881,8 +1919,11 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         row.append(cancel, ok);
         form.append(row);
         dialog.append(form);
+        form.addEventListener('submit', function (event) {
+          if (event.submitter === ok && opts.reasonNeeded && reason && !reason.value.trim()) { event.preventDefault(); toast('Say why, so they know.'); reason.focus(); }
+        });
         dialog.addEventListener('close', function () {
-          var out = dialog.returnValue === 'ok' ? { reason: reason ? reason.value.trim() : '' } : null;
+          var out = dialog.returnValue === 'ok' ? { reason: reason ? reason.value.trim() : '', days: days ? (days.value ? Number(days.value) : null) : undefined } : null;
           dialog.remove();
           resolve(out);
         }, { once: true });
@@ -1902,67 +1943,268 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     function modDelete(kind, id, what) {
       return ask({ title: 'Delete ' + what + '?', text: kind === 'work' ? 'Its chapters, comments, kudos and bookmarks go too. This cannot be undone.'
           : kind === 'chapter' ? 'Its comments go too. This cannot be undone.' : 'Its replies go too. This cannot be undone.',
-        ok: 'Delete', danger: true }).then(function (out) {
+        reason: 'For the mod log (optional)', ok: 'Delete', danger: true }).then(function (out) {
         if (!out) return false;
         return api('modDelete', { kind: kind, id: id, reason: out.reason }).then(function () { toast('Deleted.'); return true; });
       }).catch(function (error) { fail(error); return false; });
     }
+    function modMute(target, who) {
+      return ask({ title: 'Mute ' + who + '?', text: 'They can still read, but cannot post, edit or comment on the shelf until it ends.', days: true,
+        reason: 'Why? They see this.', reasonNeeded: true, ok: 'Mute' }).then(function (out) {
+        if (!out) return false;
+        return api('modMute', Object.assign({ days: out.days, reason: out.reason }, target)).then(function (res) {
+          toast((res && res.handle || who) + ' is muted.');
+          return true;
+        });
+      }).catch(function (error) { fail(error); return false; });
+    }
+    function modWarn(handle) {
+      return ask({ title: 'Warn ' + handle + '?', text: 'They see this as a banner until they dismiss it.', reason: 'What should they change?', reasonNeeded: true, ok: 'Send warning' })
+        .then(function (out) {
+          if (!out) return false;
+          return api('modWarn', { handle: handle, reason: out.reason }).then(function () { toast('Warning sent.'); return true; });
+        }).catch(function (error) { fail(error); return false; });
+    }
 
-    // The Mod tab: the reports queue.
-    var modView = { status: 'open' };
-    async function showMod() {
+    // The Mod button on a work: visibility, rating and content notes, comments, the author.
+    function modWorkDialog(w) {
+      var dialog = el('dialog', 'ask mod-dialog');
+      dialog.setAttribute('aria-label', 'Moderate this work');
+      var box = el('div', 'stack');
+      box.append(el('h2', null, 'Moderate "' + w.title + '"'), el('p', 'hint', 'by ' + w.handle + '. Mods cannot change the text; only its author can.'));
+      var close = function () { dialog.close(); };
+      var vis = el('div', 'row');
+      vis.append(btn(w.hidden ? 'Unhide work' : 'Hide work', null, function () {
+        close();
+        modHide('work', w.id, !w.hidden, 'this work').then(function (done) { if (done) openWork(w.id); });
+      }), btn('Delete work', 'danger', function () {
+        close();
+        modDelete('work', w.id, '"' + w.title + '"').then(function (done) { if (done) showShelf(); });
+      }));
+      box.append(el('h4', null, 'Visibility'), vis);
+
+      box.append(el('h4', null, 'Rating and content notes'));
+      var rating = el('select');
+      RATINGS.forEach(function (r) { var o = el('option', null, r[0]); o.value = r[0]; o.selected = w.rating === r[0]; rating.append(o); });
+      rating.setAttribute('aria-label', 'Rating');
+      var notes = checkGrid(WARNINGS, w.warnings || []);
+      var lockLabel = el('label', 'opt');
+      var lock = el('input');
+      lock.type = 'checkbox';
+      lock.checked = !!w.comments_locked;
+      lockLabel.append(lock, document.createTextNode('Lock comments (nobody but mods can comment)'));
+      box.append(field('Rating', rating), field('Content notes', notes, 'What you set here sticks: the author cannot change it back.'), lockLabel);
+      var save = btn('Save changes', 'solid', function () {
+        save.disabled = true;
+        api('modWork', { id: w.id, rating: rating.value, warnings: notes.value(), comments_locked: lock.checked }).then(function (out) {
+          close();
+          toast(out && out.changed ? 'Saved.' : 'Nothing changed.');
+          openWork(w.id);
+        }).catch(function (error) { save.disabled = false; fail(error); });
+      });
+      var saveRow = el('div', 'row end');
+      saveRow.append(save);
+      box.append(saveRow);
+
+      box.append(el('h4', null, 'The author'));
+      var who = el('div', 'row');
+      who.append(btn('Warn ' + w.handle, null, function () { close(); modWarn(w.handle); }),
+        btn('Mute ' + w.handle, null, function () { close(); modMute({ work: w.id }, w.handle); }));
+      box.append(who);
+      var foot = el('div', 'row end');
+      foot.append(btn('Close', 'quiet', close));
+      box.append(foot);
+      dialog.append(box);
+      dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    }
+
+    // The Mod tab: reports, hidden things, mutes, the mod list and the log.
+    var modView = { part: 'reports', status: 'open' };
+    async function showMod(part) {
       if (!state.me.mod) { showShelf(); return; }
       leaveReader();
       state.view = 'mod';
+      if (part) modView.part = part;
       paintTabs();
       var wrap = clear('narrow');
-      wrap.append(el('h2', null, 'Reports'));
-      var seg = el('div', 'seg mod-nav');
+      var head = el('div', 'row between');
+      head.append(el('h2', null, 'Moderation'));
+      wrap.append(head);
+      modBanners(wrap, head.nextSibling);
+      var nav = el('div', 'seg mod-nav');
+      [['reports', 'Reports'], ['hidden', 'Hidden'], ['mutes', 'Muted players'], ['mods', 'Mods'], ['log', 'Mod log']].forEach(function (p) {
+        var b = btn(p[1], null, function () { showMod(p[0]); });
+        b.setAttribute('aria-pressed', String(modView.part === p[0]));
+        nav.append(b);
+      });
+      wrap.append(nav);
+      var body = el('div', 'mod-body');
+      body.append(el('div', 'skeleton'));
+      wrap.append(body);
+      var paint = { reports: modReports, hidden: modHidden, mutes: modMutes, mods: modMods, log: modLog }[modView.part];
+      try { await paint(body); } catch (error) {
+        body.replaceChildren(el('p', 'note error', String(error.message || 'That did not load.')), btn('Try again', null, function () { showMod(); }));
+      }
+    }
+    function openLink(text, work, chapter) {
+      return btn(text, 'link', function () { openWork(work, chapter ? { chapter: chapter } : null); });
+    }
+    async function modReports(body) {
+      var rows = await api('modReports', { status: modView.status });
+      body.replaceChildren();
+      var seg = el('div', 'seg');
       [['open', 'Open'], ['resolved', 'Resolved']].forEach(function (s) {
-        var b = btn(s[1], null, function () { modView.status = s[0]; showMod(); });
+        var b = btn(s[1], null, function () { modView.status = s[0]; showMod('reports'); });
         b.setAttribute('aria-pressed', String(modView.status === s[0]));
         seg.append(b);
       });
-      wrap.append(seg);
-      var body = el('div');
-      body.append(el('div', 'skeleton'));
-      wrap.append(body);
-      var rows;
-      try { rows = await api('modReports', { status: modView.status }); } catch (error) {
-        body.replaceChildren(el('p', 'note error', String(error.message || 'The reports did not load.')), btn('Try again', null, showMod));
-        return;
-      }
-      body.replaceChildren();
+      body.append(seg);
       if (!rows.length) { body.append(el('div', 'empty', modView.status === 'open' ? 'No open reports. Nice and quiet.' : 'No resolved reports yet.')); return; }
       var list = el('ol', 'mod-list');
       rows.forEach(function (r) {
         var li = el('li');
         var top = el('div', 'row');
-        top.append(el('span', 'badge', r.kind), el('b', null, r.kind === 'comment' ? 'Comment on "' + r.title + '"' + (r.position ? ', chapter ' + r.position : '') : '"' + r.title + '"'));
-        if (r.hidden && !r.gone) top.append(el('span', 'badge draft', 'Hidden'));
+        top.append(el('span', 'badge', r.kind), el('b', null, r.kind === 'chapter' ? 'Chapter ' + (r.position || '?') + ' of "' + r.title + '"'
+          : r.kind === 'comment' ? 'Comment on "' + r.title + '"' : '"' + r.title + '"'));
+        if (r.hidden) top.append(el('span', 'badge draft', 'Hidden'));
         if (r.gone) top.append(el('span', 'badge draft', 'Gone'));
-        li.append(top, el('p', 'hint', r.reason + ' · reported by ' + r.reporter + ' · ' + dateTime(r.at) + (r.author ? ' · written by ' + r.author : '')));
+        li.append(top);
+        li.append(el('p', 'hint', r.reason + ' · reported by ' + r.reporter + ' · ' + dateTime(r.at) + (r.author ? ' · written by ' + r.author : '')));
         if (r.snapshot) li.append(el('blockquote', 'snapshot', r.snapshot.slice(0, 400) + (r.snapshot.length > 400 ? '…' : '')));
         var acts = el('div', 'row');
-        if (!r.gone && r.work) acts.append(btn('Open', 'link', function () { openWork(r.work, r.chapter ? { chapter: r.chapter } : null); }));
-        if (r.resolved) acts.append(el('span', 'hint', capital(r.resolved.how) + ' by ' + r.resolved.by + ' · ' + dateTime(r.resolved.at)));
-        else {
+        if (!r.gone && r.work) acts.append(openLink('Open', r.work, r.chapter));
+        if (r.resolved) {
+          acts.append(el('span', 'hint', capital(r.resolved.how) + ' by ' + r.resolved.by + ' · ' + dateTime(r.resolved.at)));
+        } else {
           var act = function (action, label, opts) {
-            return btn(label, opts.danger ? 'danger' : null, async function () {
-              var out = await ask({ title: label + '?', text: opts.text, reason: action === 'hide' ? 'Why? The author sees this. Leave it blank to use the report reason.' : '',
-                ok: label, danger: opts.danger });
-              if (!out) return;
-              api('modResolve', { report: r.id, action: action, note: out.reason }).then(function () { toast('Done.'); showMod(); }).catch(fail);
+            return btn(label, opts && opts.danger ? 'danger' : null, async function () {
+              var note = '';
+              if (action !== 'dismiss') {
+                var out = await ask({ title: label + '?', text: opts.text, reason: action === 'warn' ? 'What should they change?' : 'Why? (optional, defaults to the report reason)',
+                  reasonNeeded: false, ok: label, danger: opts && opts.danger });
+                if (!out) return;
+                note = out.reason;
+              }
+              api('modResolve', { report: r.id, action: action, note: note }).then(function () { toast('Done.'); showMod('reports'); }).catch(fail);
             });
           };
-          acts.append(act('dismiss', 'Dismiss', { text: 'The report closes and the ' + r.kind + ' stays as it is.' }));
-          if (!r.gone) acts.append(act('hide', 'Hide item', { text: 'Only its author and the mods will see it.' }),
-            act('delete', 'Delete item', { danger: true, text: 'This cannot be undone.' }));
+          acts.append(act('dismiss', 'Dismiss'));
+          if (!r.gone) {
+            acts.append(act('hide', 'Hide item', { text: 'Only its author and the mods will see it.' }),
+              act('delete', 'Delete item', { danger: true, text: 'This cannot be undone.' }),
+              act('warn', 'Warn user', { text: 'The author sees a warning banner until they dismiss it.' }));
+          }
         }
         li.append(acts);
         list.append(li);
       });
       body.append(list);
+    }
+    function capital(text) { text = String(text || ''); return text.charAt(0).toUpperCase() + text.slice(1); }
+    async function modHidden(body) {
+      var rows = await api('modHidden');
+      body.replaceChildren();
+      if (!rows.length) { body.append(el('div', 'empty', 'Nothing is hidden.')); return; }
+      var list = el('ol', 'mod-list');
+      rows.forEach(function (h) {
+        var li = el('li');
+        var top = el('div', 'row');
+        top.append(el('span', 'badge', h.kind), el('b', null, h.label));
+        li.append(top, el('p', 'hint', 'by ' + h.author + ' · hidden by ' + h.by + ' · ' + dateTime(h.at) + (h.reason ? ' · ' + h.reason : '')));
+        var acts = el('div', 'row');
+        acts.append(openLink('Open', h.work, h.chapter), btn('Unhide', null, function () {
+          api('modHide', { kind: h.kind, id: h.id, hide: false }).then(function () { toast('Unhidden.'); showMod('hidden'); }).catch(fail);
+        }));
+        li.append(acts);
+        list.append(li);
+      });
+      body.append(list);
+    }
+    async function modMutes(body) {
+      var rows = await api('modMutes');
+      body.replaceChildren();
+      var form = el('form', 'row mod-form');
+      var handle = textInput('', 60, 'Bored name');
+      handle.setAttribute('aria-label', 'Bored name to mute');
+      var go = el('button', 'solid', 'Mute someone…');
+      go.type = 'submit';
+      form.append(handle, go);
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        if (!handle.value.trim()) { toast('Type their Bored name.'); return; }
+        modMute({ handle: handle.value.trim() }, handle.value.trim()).then(function (done) { if (done) showMod('mutes'); });
+      };
+      body.append(form);
+      if (!rows.length) { body.append(el('div', 'empty', 'Nobody is muted.')); return; }
+      var list = el('ol', 'mod-list');
+      rows.forEach(function (m) {
+        var li = el('li');
+        li.append(el('b', null, m.handle), el('p', 'hint', (m.until ? 'until ' + dateTime(m.until) : 'for good') + ' · ' + m.reason + ' · by ' + m.by + ' · ' + dateTime(m.at)));
+        li.append(btn('Unmute', null, function () {
+          api('modUnmute', { handle: m.handle }).then(function () { toast(m.handle + ' can post again.'); showMod('mutes'); }).catch(fail);
+        }));
+        list.append(li);
+      });
+      body.append(list);
+    }
+    async function modMods(body) {
+      var rows = await api('modList');
+      body.replaceChildren();
+      var form = el('form', 'row mod-form');
+      var handle = textInput('', 60, 'Bored name');
+      handle.setAttribute('aria-label', 'Bored name to make a mod');
+      var add = el('button', 'solid', 'Add mod');
+      add.type = 'submit';
+      form.append(handle, add);
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        if (!handle.value.trim()) { toast('Type their Bored name.'); return; }
+        api('modAdd', { handle: handle.value.trim() }).then(function (out) { toast(out && out.already ? 'They are already a mod.' : 'Added.'); showMod('mods'); }).catch(fail);
+      };
+      body.append(form, el('p', 'hint', 'Site admins are always mods. Only a site admin can remove a protected mod.'));
+      var list = el('ol', 'mod-list');
+      rows.forEach(function (m) {
+        var li = el('li');
+        var top = el('div', 'row');
+        top.append(el('b', null, m.handle));
+        if (m.admin) top.append(el('span', 'badge fresh', 'Site admin'));
+        else if (m.protected) top.append(el('span', 'badge', 'Protected'));
+        li.append(top);
+        if (m.by || m.at) li.append(el('p', 'hint', (m.by ? 'added by ' + m.by + ' · ' : '') + dateTime(m.at)));
+        if (!m.at && m.admin) li.append(el('p', 'hint', 'a mod because they are a site admin'));
+        if (m.at && (!m.protected || state.me.admin) && m.handle !== state.me.handle) li.append(btn('Remove', null, function () {
+          ask({ title: 'Remove ' + m.handle + ' as a mod?', ok: 'Remove', danger: true }).then(function (out) {
+            if (!out) return;
+            api('modRemove', { handle: m.handle }).then(function () { toast('Removed.'); showMod('mods'); }).catch(fail);
+          });
+        }));
+        list.append(li);
+      });
+      body.append(list);
+    }
+    async function modLog(body) {
+      var rows = await api('modLog', {});
+      body.replaceChildren();
+      if (!rows.length) { body.append(el('div', 'empty', 'Nothing in the log yet.')); return; }
+      var list = el('ol', 'mod-list log');
+      function add(entries) {
+        entries.forEach(function (l) {
+          var li = el('li');
+          li.append(el('span', 'hint', dateTime(l.at)), el('b', null, l.mod), document.createTextNode(' ' + l.action + ' ' + l.target + (l.detail ? ' · ' + l.detail : '')));
+          if (l.work) li.append(document.createTextNode(' '), openLink('Open', l.work));
+          list.append(li);
+        });
+      }
+      add(rows);
+      body.append(list);
+      if (rows.length === 100) {
+        var more = btn('Older', 'quiet', function () {
+          api('modLog', { before: rows[rows.length - 1].id }).then(function (older) { rows = older; add(older); if (older.length < 100) more.remove(); }).catch(fail);
+        });
+        body.append(more);
+      }
     }
 
     /* ── dialogs ───────────────────────────────────────────────────────── */
@@ -1974,7 +2216,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       dialog.showModal();
       dialog.addEventListener('close', function () {
         if (dialog.returnValue !== 'send') return;
-        api('report', { work: target.work, comment: target.comment, reason: reason.value }).then(function (out) {
+        api('report', { work: target.work, comment: target.comment, chapter: target.chapter, reason: reason.value }).then(function (out) {
           toast(out && out.already ? 'You already reported this.' : 'Thanks. The report went to the moderators.');
         }).catch(fail);
       }, { once: true });
@@ -2341,6 +2583,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     async function editWork(id) {
       if (needSignIn()) return;
+      if (muted()) return;
       leaveReader();
       state.view = 'edit';
       state.editorDirty = false;
@@ -2366,6 +2609,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       }));
       wrap.append(head);
       if (state.me.legacy) wrap.append(el('p', 'banner', 'Sorry, posting is paused while I finish updating the shelf. Your text is kept in this browser.'));
+      modBanners(wrap, null);
 
       var tagValues = {};
       TAG_TYPES.forEach(function (t) {
@@ -2736,6 +2980,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
 
     async function editChapter(workId, chapterId) {
       if (needSignIn()) return;
+      if (muted()) return;
       leaveReader();
       state.view = 'edit';
       state.editorDirty = false;
@@ -2757,6 +3002,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
       }));
       wrap.append(head);
       if (state.me.legacy) wrap.append(el('p', 'banner', 'Sorry, posting is paused while I finish updating the shelf. Your text is kept in this browser.'));
+      modBanners(wrap, null);
 
       var sec = el('section');
       sec.append(el('h3', null, 'Chapter'));
@@ -2846,6 +3092,7 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
     $('#home').onclick = function () { if (state.view === 'edit' && !leaveEditor()) return; shelf = freshShelf(); find.value = ''; showShelf(); };
     $('#post').onclick = function () {
       if (needSignIn()) return;
+      if (muted()) return;
       if (state.view === 'edit' && !leaveEditor()) return;
       editWork(null);
     };
@@ -2887,9 +3134,9 @@ dialog .row.end{margin-top:12px;justify-content:flex-end}
         return;
       }
       if (state.me.signedIn) {
-        // Mod status. Missing mod tables just mean no mod tools.
+        // Mod status and any mute or warning. Missing mod tables just mean no mod tools.
         var mod = await api('modStatus').catch(function (error) { console.log('[story-shelf] mod status did not load', error); return null; });
-        if (mod) { state.me.mod = !!mod.mod; state.me.admin = !!mod.admin; }
+        if (mod) { state.me.mod = !!mod.mod; state.me.admin = !!mod.admin; state.me.mute = mod.mute || null; state.me.warnings = mod.warnings || []; }
       }
       who.textContent = state.me.signedIn ? 'Writing as ' + (state.me.handle || 'you') : 'Reading as a guest';
       showShelf();

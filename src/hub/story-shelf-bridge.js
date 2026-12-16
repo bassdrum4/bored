@@ -444,27 +444,51 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   }
 
   async function report(payload) {
-    const work = cleanId(payload.work), comment = cleanId(payload.comment);
-    if (!work && !comment) throw refuse('Nothing to report.');
+    const work = cleanId(payload.work), comment = cleanId(payload.comment), chapterId = cleanId(payload.chapter);
+    if (!work && !comment && !chapterId) throw refuse('Nothing to report.');
     const reason = cleanLine(payload.reason, REASON_MAX, 'Pick a reason.');
-    const out = await asOwner('Sign in to report.', 'story_shelf_flag',
-      { p_work: comment ? null : work, p_comment: comment, p_reason: reason });
+    const body = comment ? { p_comment: comment } : chapterId ? { p_chapter: chapterId } : { p_work: work };
+    if (chapterId) {
+      // Chapter reports need the 4-argument flag from sql/story_shelf_mods_full.sql.
+      // Without it, say so; do not pause posting the way a missing works function would.
+      const active = await sessionFor('Sign in to report.');
+      try {
+        const out = await call('story_shelf_flag', Object.assign({ p_reason: reason }, body), active.access_token);
+        return { ok: true, already: !!out?.already };
+      } catch (error) {
+        if (!missing(error)) throw error;
+        console.log('[story-shelf] chapter reports wait for sql/story_shelf_mods_full.sql.');
+        throw refuse('Reporting a chapter is not on the server yet. Report the work instead.');
+      }
+    }
+    const out = await asOwner('Sign in to report.', 'story_shelf_flag', Object.assign({ p_reason: reason }, body));
     return { ok: true, already: !!out?.already };
   }
 
-  /* ── mod tools (sql/story_shelf_mods_min.sql) ───────────────────────────── */
+  /* ── mod tools (sql/story_shelf_mods_min.sql, then sql/story_shelf_mods_full.sql) ── */
   // The database checks every one of these; the page only decides what to show.
+  // The min file's tools work on their own: a function that only the full file
+  // adds is marked missing by itself, and the rest carry on.
   let modsMissing = false;
+  const FULL_ONLY = new Set(['story_shelf_mod_work', 'story_shelf_mod_hidden', 'story_shelf_mod_log_list', 'story_shelf_mod_mute',
+    'story_shelf_mod_unmute', 'story_shelf_mod_mutes', 'story_shelf_mods_list', 'story_shelf_mod_add', 'story_shelf_mod_remove',
+    'story_shelf_mod_warn', 'story_shelf_warning_seen']);
+  const fullMissing = new Set();
   async function asMod(fn, body) {
-    if (modsMissing) throw refuse('Mod tools are not on the server yet.');
+    if (modsMissing || fullMissing.has(fn)) throw refuse('Mod tools are not on the server yet.');
     const active = await sessionFor('Sign in first.');
     let result;
     try {
       result = await call(fn, body, active.access_token);
     } catch (error) {
       if (missing(error)) {
-        console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
-        modsMissing = true;
+        if (FULL_ONLY.has(fn)) {
+          console.log('[story-shelf] ' + fn + ' is not on the server yet; it waits for sql/story_shelf_mods_full.sql.');
+          fullMissing.add(fn);
+        } else {
+          console.log('[story-shelf] ' + fn + ' is not on the server yet; mod tools wait for sql/story_shelf_mods_min.sql.');
+          modsMissing = true;
+        }
         throw refuse('Mod tools are not on the server yet.');
       }
       throw error;
@@ -474,10 +498,15 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   }
   const KINDS = new Set(['work', 'chapter', 'comment']);
   const kindOf = payload => { if (!KINDS.has(payload.kind)) throw refuse('That is not something mods can act on.'); return payload.kind; };
-  const idOf = value => { const id = cleanId(value); if (!id) throw refuse('That is not here any more.'); return id; };
-  const noteOf = value => cleanBody(value, 300, 'Keep the reason under 300 characters.', true);
+  const idOf = (value, message) => { const id = cleanId(value); if (!id) throw refuse(message || 'That is not here any more.'); return id; };
+  const handleOf = value => cleanLine(value, 60, 'Type their Bored name.');
+  function reasonOf(value, needed) {
+    const text = cleanBody(value, 500, 'Keep the reason under 500 characters.', true);
+    if (needed && !text) throw refuse('Say why, so they know.');
+    return text;
+  }
   async function modStatus() {
-    const none = { mod: false, admin: false };
+    const none = { mod: false, admin: false, mute: null, warnings: [] };
     if (!signedIn() || modsMissing || legacy) return none;
     try { return Object.assign(none, await asMod('story_shelf_mod_status', {}) || {}); } catch (error) {
       if (!modsMissing) console.log('[story-shelf] mod status did not load', error);
@@ -487,11 +516,35 @@ export function createStoryShelfBridge({ frame, deps = {} }) {
   const modOps = {
     modReports: p => asMod('story_shelf_mod_reports', { p_status: p.status === 'resolved' ? 'resolved' : 'open' }),
     modResolve: p => {
-      if (!['dismiss', 'hide', 'delete'].includes(p.action)) throw refuse('Pick what to do.');
-      return asMod('story_shelf_mod_resolve', { p_report: idOf(p.report), p_action: p.action, p_note: noteOf(p.note) });
+      if (!['dismiss', 'hide', 'delete', 'warn'].includes(p.action)) throw refuse('Pick what to do.');
+      return asMod('story_shelf_mod_resolve', { p_report: idOf(p.report), p_action: p.action, p_note: reasonOf(p.note) });
     },
-    modHide: p => asMod('story_shelf_mod_hide', { p_kind: kindOf(p), p_id: idOf(p.id), p_hide: p.hide !== false, p_reason: noteOf(p.reason) }),
-    modDelete: p => asMod('story_shelf_mod_delete', { p_kind: kindOf(p), p_id: idOf(p.id), p_reason: noteOf(p.reason) })
+    modHide: p => asMod('story_shelf_mod_hide', { p_kind: kindOf(p), p_id: idOf(p.id), p_hide: p.hide !== false, p_reason: reasonOf(p.reason) }),
+    modDelete: p => asMod('story_shelf_mod_delete', { p_kind: kindOf(p), p_id: idOf(p.id), p_reason: reasonOf(p.reason) }),
+    modWork: p => {
+      const change = {};
+      if (p.rating !== undefined) change.rating = pick(RATINGS, p.rating, 'General');
+      if (p.warnings !== undefined) change.warnings = pickAll(WARNINGS, p.warnings);
+      if (p.comments_locked !== undefined) change.comments_locked = p.comments_locked === true;
+      return asMod('story_shelf_mod_work', { p_id: idOf(p.id), p: change });
+    },
+    modHidden: () => asMod('story_shelf_mod_hidden', {}),
+    modLog: p => asMod('story_shelf_mod_log_list', { p_before: Number.isSafeInteger(p.before) ? p.before : null }),
+    modMute: p => {
+      const days = p.days === 1 || p.days === 7 ? p.days : null;
+      const body = { p_days: days, p_reason: reasonOf(p.reason, true) };
+      if (cleanId(p.comment)) body.p_comment = cleanId(p.comment);
+      else if (cleanId(p.work)) body.p_work = cleanId(p.work);
+      else body.p_handle = handleOf(p.handle);
+      return asMod('story_shelf_mod_mute', body);
+    },
+    modUnmute: p => asMod('story_shelf_mod_unmute', { p_handle: handleOf(p.handle) }),
+    modMutes: () => asMod('story_shelf_mod_mutes', {}),
+    modList: () => asMod('story_shelf_mods_list', {}),
+    modAdd: p => asMod('story_shelf_mod_add', { p_handle: handleOf(p.handle) }),
+    modRemove: p => asMod('story_shelf_mod_remove', { p_handle: handleOf(p.handle) }),
+    modWarn: p => asMod('story_shelf_mod_warn', { p_handle: handleOf(p.handle), p_reason: reasonOf(p.reason, true) }),
+    warningSeen: p => asMod('story_shelf_warning_seen', { p_id: idOf(p.id) })
   };
 
   const ops = {
