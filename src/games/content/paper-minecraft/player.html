@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Minecraft player</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#171b17;color:#e8e9df;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}#controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 16px;padding:6px 10px;background:#202520}button{border:1px solid #82927c;border-radius:3px;background:#d9e2d0;color:#182218;padding:7px 14px;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}#stage{position:relative;min-height:0;flex:1;width:100%;overflow:hidden}#cover{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:12px;padding:20px;background:#171b17;z-index:5}#cover[hidden]{display:none}#cover h1{margin:0;font:700 clamp(20px,5vw,36px) Georgia,serif}#progress{max-width:36em;line-height:1.5}#fallback{display:none}#fallback.visible{display:inline-block}label{display:flex;align-items:center;gap:5px}#legacy{position:absolute;inset:0;width:100%;height:100%;border:0}
+</style></head><body>
+<div id="controls"><span>O: save world</span><label><input id="use-save" type="checkbox" checked>Use Bored save when loading</label><span id="notice" role="status">No saved world yet.</span></div>
+<div id="stage"><div id="cover"><h1>Paper Minecraft</h1><div id="progress" role="status">Loading griffpatch's original game…</div><button id="start" disabled>Play</button><button id="fallback">Play original embed instead</button></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), MAX=2*1024*1024;
+const RUNTIME='https://cdn.jsdelivr.net/npm/@turbowarp/packager@3.14.0/dist/scaffolding/scaffolding-min.js';
+const PROJECT='10128407';
+let saved=null, player=null, saveList=null, lastCode=null, stopped=false, pendingQuestion=0;
+function send(type,extra={}){parent.postMessage({type,...extra},'*')}
+function valid(code){return typeof code==='string'&&code.trim().length>0&&code.length<=MAX}
+function showSaved(code){
+  saved=valid(code)?code:null;
+  $('notice').textContent=saved?'Bored save available.':'No saved world yet.';
+}
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data||typeof e.data!=='object')return;
+  if(e.data.type==='pm:saved-world'&&!stopped)showSaved(e.data.code);
+  if(e.data.type==='pm:save-result'){
+    if(e.data.ok&&!stopped){showSaved(e.data.code);$('notice').textContent='Saved.'}
+    else if(!stopped)$('notice').textContent='Not saved. Copy the original code.';
+  }
+  if(e.data.type==='pm:account-changed'){
+    stopped=true;saved=null;clearInterval(poll);player?.stopAll();
+    $('notice').textContent='Account changed. Reopen Paper Minecraft.';
+  }
+});
+addEventListener('keydown',e=>{
+  if(e.repeat)return;
+  const key=e.key.toLowerCase();
+  let type=null;
+  if(key==='escape')type='pm:escape';
+  else if((e.ctrlKey||e.metaKey)&&key==='b')type='pm:chat';
+  else if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'')){
+    if(key==='r')type='pm:restart';
+    else if(key==='f')type='pm:fullscreen';
+  }
+  if(type){e.preventDefault();e.stopImmediatePropagation();send(type)}
+},true);
+addEventListener('pointerdown',()=>send('pm:pointer'),true);
+let poll=0;
+function capture(){
+  if(stopped||!saveList)return;
+  // Save Game produces one complete, original save-code string in _SAVE_LIST.
+  // It stays visible until the next O press. Never serialize partial world state.
+  const list=saveList.value;
+  if(!Array.isArray(list)||list.length!==1){lastCode=null;return}
+  const code=String(list[0]);
+  if(!code||code===lastCode)return;
+  lastCode=code;
+  if(!valid(code)){$('notice').textContent='World too large. Copy the original save code.';return}
+  send('pm:save',{code});
+}
+function loadScript(url){
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=url;script.onload=resolve;script.onerror=()=>reject(new Error('Could not load TurboWarp.'));document.head.append(script);
+  });
+}
+async function get(url,mode='json'){
+  const response=await fetch(url,{signal:AbortSignal.timeout(45000),credentials:'omit'});
+  if(!response.ok)throw new Error('Game source returned '+response.status);
+  return mode==='json'?response.json():response.arrayBuffer();
+}
+function failure(error){
+  console.error(error);
+  clearInterval(poll);
+  player?.stopAll();
+  $('progress').textContent='Sorry, the game could not load. You can still play the original embed, but automatic Bored saves won’t work there.';
+  $('start').disabled=true;$('fallback').classList.add('visible');
+}
+$('fallback').onclick=()=>{
+  clearInterval(poll);player?.stopAll();$('cover').hidden=true;
+  $('notice').textContent='Original embed: save codes are manual.';
+  $('use-save').disabled=true;
+  const legacy=document.createElement('iframe');legacy.id='legacy';legacy.title='Original Paper Minecraft';legacy.src='https://turbowarp.org/10128407/embed';legacy.allow='fullscreen';$('stage').append(legacy);
+};
+async function init(){
+  await loadScript(RUNTIME);
+  if(stopped)return;
+  const p=player=new Scaffolding.Scaffolding();
+  p.width=480;p.height=360;p.resizeMode='preserve-ratio';
+  p.setup();p.appendTo($('stage'));
+  const storage=p.storage;
+  storage.addWebStore([storage.AssetType.ImageVector,storage.AssetType.ImageBitmap,storage.AssetType.Sound],
+    asset=>'https://assets.scratch.mit.edu/internalapi/asset/'+asset.assetId+'.'+asset.dataFormat+'/get/');
+  storage.onprogress=(total,loaded)=>{$('progress').textContent='Loading game assets '+loaded+' / '+total+'…'};
+  const meta=await get('https://trampoline.turbowarp.org/api/projects/'+PROJECT);
+  if(typeof meta.project_token!=='string'||!meta.project_token)throw new Error('Original Scratch project is unavailable.');
+  const source=await get('https://projects.scratch.mit.edu/'+PROJECT+'?token='+encodeURIComponent(meta.project_token),'arrayBuffer');
+  // Do not execute untrusted custom extensions in a shared project if upstream
+  // changes: the original 11.7 project uses no extensions.
+  const json=JSON.parse(new TextDecoder().decode(source));
+  if(!Array.isArray(json.targets)||(json.extensions||[]).length)throw new Error('Unexpected project format.');
+  await p.loadProject(source);
+  if(stopped)return;
+  const target=p.vm.runtime.targets.find(t=>t.isOriginal&&t.sprite?.name==='Save Game');
+  saveList=Object.values(target?.variables||{}).find(v=>v.name==='_SAVE_LIST'&&v.type==='list');
+  if(!saveList)throw new Error('Original save format changed.');
+  const rt=p.vm.runtime;
+  rt.on('QUESTION',question=>{
+    const ticket=++pendingQuestion;
+    if(stopped||!saved||!$('use-save').checked||question!=='Paste (Ctrl+V) a Save Game String Below:')return;
+    const code=saved;
+    // Let the VM enqueue the question and its UI first. Answer only the exact
+    // original Load Game prompt; never intercept example worlds or other inputs.
+    setTimeout(()=>{
+      if(!stopped&&ticket===pendingQuestion&&$('use-save').checked&&saved===code)rt.emit('ANSWER',code);
+    },0);
+  });
+  poll=setInterval(capture,100);
+  $('progress').textContent='Ready. Press O in game to save, and choose Load Game to continue your saved world.';
+  $('start').disabled=false;
+  $('start').onclick=()=>{if(stopped)return;$('cover').hidden=true;p.relayout();p.start()};
+}
+send('pm:ready');
+init().catch(failure);
+</script></body></html>
