@@ -1,0 +1,73 @@
+name: Build Shapez browser candidate
+on:
+  push:
+    branches: [shapez-browser-integration]
+    paths:
+      - .github/workflows/shapez-candidate.yml
+      - scripts/shapez-*.mjs
+      - scripts/package-shapez.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shapez-candidate
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/shapez-browser-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install isolated build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg default-jre-headless
+      - name: Checkout exact GPL browser source
+        run: |
+          git init "$RUNNER_TEMP/shapez"
+          git -C "$RUNNER_TEMP/shapez" remote add origin https://github.com/pesektomas/shapez-community-edition.git
+          git -C "$RUNNER_TEMP/shapez" fetch --depth 1 origin efcabd7420dc211267af4528f092825bae2b0ddb
+          git -C "$RUNNER_TEMP/shapez" checkout --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/shapez" ls-files | grep -Ei '(license|licence|copyright|credits|notice)' || true
+      - name: Patch source and test scoring
+        run: |
+          node --test tests/shapez-score-patch.test.mjs
+          node scripts/shapez-score-patch.mjs "$RUNNER_TEMP/shapez"
+          node scripts/shapez-prepare-web.mjs "$RUNNER_TEMP/shapez"
+      - name: Compile static browser edition
+        working-directory: ${{ runner.temp }}/shapez
+        run: |
+          npm ci
+          npm run build:web
+      - name: Register candidate game and check contracts
+        run: |
+          node scripts/package-shapez.mjs "$RUNNER_TEMP/shapez"
+          npm ci
+          npm run games:check
+      - name: Package corresponding modified source
+        run: |
+          mkdir -p "$RUNNER_TEMP/shapez/bored-build"
+          cp scripts/shapez-score-patch.mjs scripts/shapez-prepare-web.mjs scripts/package-shapez.mjs "$RUNNER_TEMP/shapez/bored-build/"
+          cp src/games/content/shapez/bored-bridge.js "$RUNNER_TEMP/shapez/bored-build/"
+          (cd "$RUNNER_TEMP/shapez"; { git ls-files -z; printf 'bored-build\0'; } | tar --null -T - -czf "$RUNNER_TEMP/shapez-source.tar.gz")
+          cp "$RUNNER_TEMP/shapez-source.tar.gz" src/games/content/shapez/source.tar.gz
+          test "$(stat -c %s src/games/content/shapez/source.tar.gz)" -lt 95000000
+      - name: Upload candidate for review (no production deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: shapez-candidate
+          path: |
+            src/games/content/shapez/
+            src/games/content/shapez.html
+            src/games/previews/shapez.svg
+            src/games/catalog.js
+            src/games/discovery.js
+            src/games/score-rules.json
+            src/hub/scores.js
+            src/main.js
+          if-no-files-found: error
+          retention-days: 7

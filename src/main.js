@@ -71,7 +71,7 @@ if (typeof window !== 'undefined') window.dailyDate = defaultDailyDate;
 
 // Games that use Esc themselves: Bored leaves its Esc-closes-the-game shortcut out of their document (the
 // game has its own Back to Bored button, in its Menu and on its title screen). Every other game still closes on Esc.
-const OWNS_ESCAPE = new Set(['bo-kingdom', 'ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm', 'story-shelf']);
+const OWNS_ESCAPE = new Set(['shapez', 'bo-kingdom', 'ashcrown', 'poke-gacha', 'relic-song', 'shotgun-roulette', 'squaretato', 'magma-storm', 'story-shelf']);
 
 // Games whose page calls the gacha wallet, the tower defense or a casino bridge,
 // so the Poké extras must be loaded before their document is injected.
@@ -98,7 +98,7 @@ let getawayLoaderTimer = 0;
 let documentLoaderTimer = 0;
 let documentLoaderToken = null;
 let documentLoaderStarted = 0;
-const EXPLICIT_GAME_READY = new Set(['iron-tide', 'skatepark3d']);
+const EXPLICIT_GAME_READY = new Set(['shapez', 'iron-tide', 'skatepark3d']);
 // The loading screens cover a fetch, they are not something to watch. A short
 // floor keeps a half-painted hub or game from flashing by; two seconds here was
 // a pause the player felt on every single open, even when the game was already
@@ -469,7 +469,18 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     $('#hint').hidden = true;
   } else beginDocumentLoader(name, token);
 
-  if (slug === 'multiverse-chess') {
+  if (slug === 'shapez') {
+    getawayLoaderText.textContent = 'Starting Shapez…';
+    documentLoaderTimer = setTimeout(() => {
+      if (token === documentLoaderToken && token === loadToken)
+        getawayLoaderText.textContent = 'Still loading. Use the menu to restart or go back.';
+    }, 15000);
+    gameFrame.removeAttribute('srcdoc');
+    const url = new URL('./games/content/shapez/index.html', document.baseURI);
+    url.searchParams.set('boredToken', String(token));
+    gameFrame.src = url.href;
+    showHint('Esc opens the game menu · Menu → Back to Bored leaves');
+  } else if (slug === 'multiverse-chess') {
     // Keep module workers and relative assets in a real document, not nested srcdoc.
     getawayLoaderText.textContent = 'Starting Multiverse Chess?';
     documentLoaderTimer = setTimeout(() => finishDocumentLoader(token), 12000);

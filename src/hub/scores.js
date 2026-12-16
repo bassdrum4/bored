@@ -141,6 +141,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("shapez", "Shapez", "levels", { metric: "levelsCompleted", when: snapshot => snapshot.finished === true }),
   // Cast Net ranks the points of a finished timed run: leaving mid-run is not
   // a result, so the round has to end before the score counts.
   highScore("cast-net", "Cast Net", "points", { metric: "points", min: 1, max: 1000000, when: snapshot => snapshot.finished === true }),
