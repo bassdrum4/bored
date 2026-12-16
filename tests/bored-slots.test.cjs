@@ -6,7 +6,7 @@ const run=expr=>vm.runInContext(expr,ctx);
 const STRIPS=Array.from(run('STRIPS'),strip=>Array.from(strip));
 const PAY=run('PAY'), MOODS=Array.from(run('MOODS')), WILD=run('WILD');
 const rowRands=row=>row.map((value,reel)=>(STRIPS[reel].indexOf(value)+.5)/STRIPS[reel].length);
-const riggedRands=()=>Array(MOODS.length+3).fill(.5);
+const openingRands=()=>rowRands([0,0,1,1,2]);
 
 // Independent reference: substitute every wild and keep the best concrete row.
 function concreteValue(row){
@@ -16,7 +16,6 @@ function concreteValue(row){
   if(sorted[0]===4)return PAY.four;
   if(sorted[0]===3)return PAY.three;
   if(sorted[0]===2&&sorted[1]===2)return PAY.two;
-  if(sorted[0]===2)return PAY.pair;
   return 0;
 }
 function referenceScore(row){
@@ -45,7 +44,7 @@ test('every five-reel outcome scores the advertised value, with wilds substitute
 test('named wild combinations pay as the player expects',()=>{
   const value=row=>run('scoreReels('+JSON.stringify(row)+')');
   assert.equal(value([0,1,2,3,4]),0);
-  assert.equal(value([0,0,1,2,3]),2);
+  assert.equal(value([0,0,1,2,3]),0);
   assert.equal(value([0,0,1,1,2]),4);
   assert.equal(value([0,0,0,1,2]),8);
   assert.equal(value([0,0,0,0,1]),20);
@@ -55,7 +54,7 @@ test('named wild combinations pay as the player expects',()=>{
   assert.equal(value([0,0,0,0,WILD]),250);
   assert.equal(value([0,0,0,WILD,WILD]),250);
   assert.equal(value([WILD,WILD,WILD,WILD,WILD]),250);
-  assert.equal(value([0,1,WILD,2,3]),2);
+  assert.equal(value([0,1,WILD,2,3]),0);
   assert.equal(value([0,1,2,WILD,WILD]),8,'two wilds turn a single into three');
   assert.equal(value([WILD,WILD,0,0,1]),20);
 });
@@ -73,15 +72,11 @@ test('heat pays ×1 to ×3 and stops at the cap',()=>{
   assert.deepEqual([0,1,2,3,4,5,9].map(h=>run('heatMultiplier('+h+')')),[1,1.5,2,2.5,3,3,3]);
   assert.equal(run('PAY.five*heatMultiplier(HEAT_CAP)'),750,'a capped jackpot stays 750 before the bonus');
 });
-test('the first spin of a fresh run is rigged to exactly one pair',()=>{
-  let seed=1;const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
-  const rows=run('(function(rand){const out=[];for(let i=0;i<400;i++)out.push(planRow(true,rand));return out})')(rand);
-  for(const row of rows){
-    assert.equal(run('scoreReels('+JSON.stringify(row)+')'),PAY.pair);
-    assert.equal(new Set(row).size,4,'one pair and three different faces');
-    assert.equal(row.includes(WILD),false,'the rig never needs a wild');
-  }
-  assert.ok(new Set(rows.map(row=>row.join(''))).size>1,'the rig still shuffles the reels');
+test('every spin draws directly from the reel strips',()=>{
+  const row=[0,1,2,3,4], values=rowRands(row);
+  const draw=run('drawRow')(()=>values.shift());
+  assert.deepEqual(Array.from(draw),row);
+  assert.equal(values.length,0);
 });
 test('the last reel can still make three of a kind when it is worth waiting for',()=>{
   const open=first=>run('bigStillOpen('+JSON.stringify(first)+')');
@@ -149,7 +144,7 @@ const queueEnv=(values,options)=>{
 const bankNow=env=>{assert.equal(env.nodes.get('choice').hidden,false,'a win waits for a choice');env.click('bank')};
 
 test('all reels start together, the last one spins longest, and the hold is only a pulse',()=>{
-  const env=fakeEnv();env.setRandom(()=>.5);
+  const env=queueEnv(openingRands());
   env.click('spin');
   assert.equal(env.animations.length,5,'all five reel animations are launched in the same tick');
   assert.deepEqual(env.animations.map(a=>a.at),[0,0,0,0,0],'no reel starts late');
@@ -162,11 +157,11 @@ test('all reels start together, the last one spins longest, and the hold is only
   assert.equal(env.nodes.get('deck').children[4].classList.contains('stopped'),true);
   assert.equal(env.nodes.get('choice').hidden,false);
   bankNow(env);
-  assert.equal(env.snapshot().points,2,'the rigged first spin pays one pair');
+  assert.equal(env.snapshot().points,4,'the first spin pays two pairs');
   assert.equal(env.nodes.get('left').textContent,'11 spins left');
 });
 test('reduced motion stays instant and skips the hold and the sweep',()=>{
-  const env=fakeEnv({reduced:true});
+  const env=queueEnv(openingRands(),{reduced:true});
   env.click('spin');
   assert.deepEqual(env.timers.map(t=>t.at),[0,0,0,0,0]);
   env.advance(0);
@@ -174,12 +169,12 @@ test('reduced motion stays instant and skips the hold and the sweep',()=>{
   assert.equal(env.nodes.get('deck').children[4].classList.contains('hold'),false);
   assert.equal(env.snapshot().points,0);
   bankNow(env);
-  assert.equal(env.snapshot().points,2);
+  assert.equal(env.snapshot().points,4);
 });
 test('two dry spins build heat and the next win cashes it',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,1,2,3,4]),...rowRands([0,1,2,3,4]),...rowRands([0,0,1,2,3])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,1,2,3,4]),...rowRands([0,1,2,3,4]),...rowRands([0,0,1,1,2])]);
   env.click('spin');env.advance(3000);bankNow(env);
-  assert.equal(env.snapshot().points,2);
+  assert.equal(env.snapshot().points,4);
   env.click('spin');env.advance(3000);
   assert.equal(env.nodes.get('message').textContent,'No match · heat ×1.5');
   assert.equal(env.nodes.get('heatFill').style.width,'25%');
@@ -187,42 +182,42 @@ test('two dry spins build heat and the next win cashes it',()=>{
   assert.equal(env.nodes.get('message').textContent,'No match · heat ×2');
   assert.equal(env.nodes.get('heatMult').textContent,'×2');
   env.click('spin');env.advance(3000);
-  assert.equal(env.nodes.get('message').textContent,'+4 (includes ×2 heat) · bank or gamble');
+  assert.equal(env.nodes.get('message').textContent,'+8 (includes ×2 heat) · bank or gamble');
   assert.equal(env.nodes.get('heatFill').style.width,'0%','a win cashes the heat');
   bankNow(env);
-  assert.equal(env.snapshot().points,6);
+  assert.equal(env.snapshot().points,12);
 });
 test('Gamble consumes the next spin and can chain wins until you bank or lose',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,2,3]),...rowRands([0,1,2,3,4])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,1,2]),...rowRands([0,1,2,3,4])]);
   env.click('spin');env.advance(3000);
-  assert.equal(env.nodes.get('bankValue').textContent,'+2');
+  assert.equal(env.nodes.get('bankValue').textContent,'+4');
   env.click('gamble');
   assert.equal(env.nodes.get('choice').hidden,true);
   assert.equal(env.nodes.get('spin').disabled,true);
   env.advance(3000);
-  assert.equal(env.nodes.get('bankValue').textContent,'+8');
+  assert.equal(env.nodes.get('bankValue').textContent,'+16');
   assert.equal(env.nodes.get('gamble').disabled,false);
-  assert.equal(env.nodes.get('message').textContent,'2 × 4 = +8 · bank or gamble');
+  assert.equal(env.nodes.get('message').textContent,'4 × 4 = +16 · bank or gamble');
   assert.equal(env.nodes.get('left').textContent,'10 spins left');
   env.click('gamble');env.advance(3000);
-  assert.equal(env.nodes.get('bankValue').textContent,'+32');
-  assert.equal(env.nodes.get('message').textContent,'8 × 4 = +32 · bank or gamble');
+  assert.equal(env.nodes.get('bankValue').textContent,'+64');
+  assert.equal(env.nodes.get('message').textContent,'16 × 4 = +64 · bank or gamble');
   assert.equal(env.nodes.get('left').textContent,'9 spins left');
-  env.click('bank');assert.equal(env.snapshot().points,32);
+  env.click('bank');assert.equal(env.snapshot().points,64);
   env.click('spin');env.advance(3000);
   env.click('gamble');env.advance(3000);
   assert.equal(env.nodes.get('choice').hidden,true);
-  assert.match(env.nodes.get('message').textContent,/2 × 0 = 0 · gamble lost/);
-  assert.equal(env.snapshot().points,32);
+  assert.match(env.nodes.get('message').textContent,/4 × 0 = 0 · gamble lost/);
+  assert.equal(env.snapshot().points,64);
   assert.equal(env.nodes.get('spin').disabled,false);
 });
 test('a long gamble chain uses the shared board ceiling without rounding',()=>{
   const rows=[];for(let i=0;i<24;i++)rows.push(...rowRands([0,0,0,0,0]));
-  const env=queueEnv([...riggedRands(),...rows],{reduced:true});
+  const env=queueEnv([...openingRands(),...rows],{reduced:true});
   const cap=JSON.parse(fs.readFileSync('src/games/score-rules.json','utf8'))['bored-slots'].max_value;
   assert.equal(cap,Number.MAX_SAFE_INTEGER,'leaderboard accepts the highest exact score');
   env.click('spin');env.advance(0);
-  let expected=2n;
+  let expected=4n;
   for(let i=0;i<10;i++){
     env.click('gamble');env.advance(0);
     const value=i%4===0?250n:500n;
@@ -250,37 +245,37 @@ test('the hub captures and prints exact Slots scores at the ceiling',async()=>{
   }
 });
 test('Space banks and spins, B banks, G gambles immediately',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,1,2,3]),...rowRands([0,0,1,1,2])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,0,1,1,2]),...rowRands([0,0,1,1,2])]);
   env.key(' ','Space');env.advance(3000);
   env.key(' ','Space');
-  assert.equal(env.snapshot().points,2);
+  assert.equal(env.snapshot().points,4);
   assert.equal(env.nodes.get('spin').disabled,true);
   env.advance(3000);
   env.key('g');env.advance(3000);
-  assert.equal(env.nodes.get('bankValue').textContent,'+8');
-  env.key('b');assert.equal(env.snapshot().points,10);
+  assert.equal(env.nodes.get('bankValue').textContent,'+16');
+  env.key('b');assert.equal(env.snapshot().points,20);
 });
 test('gambling uses a bonus spin and its double payout',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,2,3])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,1,2])]);
   env.click('spin');env.advance(3000);bankNow(env);
   env.click('spin');env.advance(3000);
   env.click('gamble');env.advance(3000);
-  assert.equal(env.nodes.get('bankValue').textContent,'+32');
+  assert.equal(env.nodes.get('bankValue').textContent,'+64');
   assert.equal(env.snapshot().bonus,2);
   assert.equal(env.nodes.get('left').textContent,'10 spins left');
 });
 test('last spin can be banked with Space but cannot gamble or immediately reset',()=>{
-  const rows=[];for(let i=0;i<11;i++)rows.push(...rowRands([0,0,1,2,3]));
-  const env=queueEnv([...riggedRands(),...rows]);
+  const rows=[];for(let i=0;i<11;i++)rows.push(...rowRands([0,0,1,1,2]));
+  const env=queueEnv([...openingRands(),...rows]);
   for(let i=0;i<11;i++){env.click('spin');env.advance(3000);bankNow(env)}
   env.click('spin');env.advance(3000);
   assert.equal(env.nodes.get('gamble').disabled,true);
-  env.click('gamble');assert.equal(env.nodes.get('bankValue').textContent,'+2');
+  env.click('gamble');assert.equal(env.nodes.get('bankValue').textContent,'+4');
   env.key(' ','Space');assert.equal(env.snapshot().finished,true);
-  assert.equal(env.snapshot().points,24);
+  assert.equal(env.snapshot().points,48);
 });
 test('three matching starts three free spins at double points and they cost no run spins',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,2,3])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,0,0,1,2]),...rowRands([0,0,1,1,2])]);
   env.click('spin');env.advance(3000);bankNow(env);
   env.click('spin');env.advance(3000);
   assert.equal(env.nodes.get('message').textContent,'+8 · bonus · bank or gamble');
@@ -289,17 +284,17 @@ test('three matching starts three free spins at double points and they cost no r
   assert.equal(env.nodes.get('free').textContent,'3 left');
   assert.equal(env.nodes.get('left').textContent,'10 spins left');
   bankNow(env);
-  assert.equal(env.snapshot().points,10);
+  assert.equal(env.snapshot().points,12);
   env.click('spin');env.advance(3000);
-  assert.equal(env.nodes.get('message').textContent,'+4 · bank or gamble','free spins pay double');
+  assert.equal(env.nodes.get('message').textContent,'+8 · bank or gamble','free spins pay double');
   assert.equal(env.snapshot().bonus,2);
   assert.equal(env.nodes.get('free').textContent,'2 left');
   assert.equal(env.nodes.get('left').textContent,'10 spins left','a free spin does not use the twelve');
   bankNow(env);
-  assert.equal(env.snapshot().points,14);
+  assert.equal(env.snapshot().points,20);
 });
 test('a five-of-a-kind keeps matching symbols, a jackpot glow and a bonus',()=>{
-  const env=queueEnv([...riggedRands(),...rowRands([0,0,0,0,0])]);
+  const env=queueEnv([...openingRands(),...rowRands([0,0,0,0,0])]);
   env.click('spin');env.advance(3000);bankNow(env);
   env.click('spin');env.advance(3000);
   assert.equal(env.nodes.get('message').textContent,'+250 · bonus · bank or gamble');
@@ -311,33 +306,33 @@ test('a five-of-a-kind keeps matching symbols, a jackpot glow and a bonus',()=>{
   const use=middle.children[middle.children.length-1].children[0];
   assert.match(use.getAttribute('href'),/#bored$/,'the jackpot still displays the landed face');
   bankNow(env);
-  assert.equal(env.snapshot().points,252);
+  assert.equal(env.snapshot().points,254);
 });
 test('twelve banked spins finish the run with a best and a streak',()=>{
   const rows=[];
   for(let i=0;i<11;i++)rows.push(...rowRands([0,0,1,1,2]));
-  const env=queueEnv([...riggedRands(),...rows]);
+  const env=queueEnv([...openingRands(),...rows]);
   for(let i=0;i<12;i++){
     env.click('spin');env.advance(3000);
     bankNow(env);
   }
   assert.equal(env.snapshot().finished,true);
-  assert.equal(env.snapshot().points,46);
+  assert.equal(env.snapshot().points,48);
   assert.equal(env.snapshot().streak,1);
-  assert.equal(env.nodes.get('message').textContent,'Final score: 46');
-  assert.equal(env.nodes.get('record').textContent,'BEST 46 · STREAK 1');
+  assert.equal(env.nodes.get('message').textContent,'Final score: 48');
+  assert.equal(env.nodes.get('record').textContent,'BEST 48 · STREAK 1');
   assert.equal(env.nodes.get('news').hidden,false);
   assert.equal(env.nodes.get('spin').textContent,'New run');
   assert.equal(env.nodes.get('marks').children.filter(m=>m.classList.contains('used')).length,12);
-  assert.deepEqual(JSON.parse(env.store.data['bored.bored-slots.record.v1']),{best:46,streak:1});
+  assert.deepEqual(JSON.parse(env.store.data['bored.bored-slots.record.v1']),{best:48,streak:1});
   env.click('spin');env.advance(0);
   assert.equal(env.snapshot().points,0,'New run starts over');
   assert.equal(env.nodes.get('news').hidden,true);
 });
 test('a blocked localStorage still plays and the mute toggle keeps working',()=>{
-  const env=queueEnv(riggedRands(),{storage:'blocked'});
+  const env=queueEnv(openingRands(),{storage:'blocked'});
   env.click('spin');env.advance(3000);bankNow(env);
-  assert.equal(env.snapshot().points,2);
+  assert.equal(env.snapshot().points,4);
   assert.equal(env.nodes.get('record').textContent,'BEST 0 · STREAK 0');
   assert.equal(env.nodes.get('mute').textContent,'Sound on');
   env.click('mute');
@@ -346,20 +341,22 @@ test('a blocked localStorage still plays and the mute toggle keeps working',()=>
 });
 test('the spin limit still ends the run and the button becomes New run',()=>{
   const dry=[];for(let i=0;i<11;i++)dry.push(...rowRands([0,1,2,3,4]));
-  const env=queueEnv([...riggedRands(),...dry]);
+  const env=queueEnv([...openingRands(),...dry]);
   env.click('spin');env.advance(3000);bankNow(env);
   for(let i=0;i<11;i++){env.click('spin');env.advance(3000)}
   assert.equal(env.snapshot().finished,true);
-  assert.equal(env.snapshot().points,2);
+  assert.equal(env.snapshot().points,4);
   assert.equal(env.nodes.get('spin').textContent,'New run');
-  assert.equal(env.nodes.get('message').textContent,'Final score: 2');
+  assert.equal(env.nodes.get('message').textContent,'Final score: 4');
 });
 
-test('a pair highlights two reels without changing any landed symbols',()=>{
-  const env=queueEnv(riggedRands(),{reduced:true});
+test('a single pair pays nothing and highlights no reels without changing any landed symbols',()=>{
+  const env=queueEnv(rowRands([0,0,1,2,3]),{reduced:true});
   env.click('spin');env.advance(0);
+  assert.equal(env.nodes.get('choice').hidden,true);
+  assert.equal(env.snapshot().points,0);
   const reels=env.nodes.get('deck').children;
-  assert.equal(reels.filter(r=>r.classList.contains('match')).length,2);
+  assert.equal(reels.filter(r=>r.classList.contains('match')).length,0);
   for(const reel of reels){
     const active=reel.children[0].children.find(c=>c.classList.contains('active'));
     assert.equal(active.children.at(-1).children[0].getAttribute('href').split('#').at(-1),reel.getAttribute('aria-label'));
@@ -380,8 +377,8 @@ test('a late account restore is displayed and switching accounts cancels an unfi
 test('angry is a shared symbol and lands as a regular matching face',()=>{
   const angry=MOODS.indexOf('angry');assert.equal(angry,5);
   assert.match(fs.readFileSync('src/bo.svg','utf8'),/<symbol id="angry"/);
-  assert.equal(run('scoreReels('+JSON.stringify([angry,angry,0,1,2])+')'),PAY.pair);
-  const env=queueEnv([...riggedRands(),...rowRands([angry,angry,0,1,2])],{reduced:true});
+  assert.equal(run('scoreReels('+JSON.stringify([angry,angry,0,1,2])+')'),0);
+  const env=queueEnv([...openingRands(),...rowRands([angry,angry,0,0,2])],{reduced:true});
   env.click('spin');env.advance(0);bankNow(env);env.click('spin');env.advance(0);
   const reel=env.nodes.get('deck').children[0];assert.equal(reel.getAttribute('aria-label'),'angry');assert.equal(reel.classList.contains('match'),true);
   const active=reel.children[0].children.find(c=>c.classList.contains('active'));assert.match(active.children[0].children[0].getAttribute('href'),/#angry$/);
