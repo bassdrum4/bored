@@ -357,6 +357,32 @@ let activeSaves = null;
 // The saves bridge of the game that just closed: it still takes that game's parting save for a moment.
 let closingSaves = null;
 const closeSaves = () => { if (activeSaves) { activeSaves.dispose(); closingSaves = activeSaves; activeSaves = null; } };
+// Shapez must read its committed IndexedDB files before the frame disappears.
+// Keep the old window and its bridge alive, but bound how long leaving can wait.
+let shapezDrain = null, shapezDrainedToken = null;
+function afterShapezDrain(action) {
+  if (activeSlug !== 'shapez' || shapezDrainedToken === loadToken) return false;
+  if (shapezDrain?.token === loadToken) { shapezDrain.action = action; return true; }
+  let task;
+  try { task = gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch { return false; }
+  if (!task?.then) return false;
+  const drain = { token: loadToken, action, visibility: gameFrame.style.visibility };
+  shapezDrain = drain;
+  gameFrame.style.visibility = 'hidden';
+  function finish() {
+    clearTimeout(limit);
+    if (shapezDrain !== drain) return;
+    shapezDrain = null;
+    if (loadToken !== drain.token) return;
+    gameFrame.style.visibility = drain.visibility;
+    shapezDrainedToken = drain.token;
+    drain.action();
+  }
+  const limit = setTimeout(finish, 3000);
+  Promise.resolve(task).then(finish, finish);
+  return true;
+}
+
 // Trackbound's public tracks go through the hub: it is the only side holding the account.
 let activeTracks = null;
 const closeTracks = () => { if (activeTracks) { activeTracks.dispose(); activeTracks = null; } };
@@ -380,6 +406,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   }
   const secretZero = slug === 'game-zero';
   if (secretZero ? (!huntUnlocked() || challenge || multiplayer) : (!ORDER.some(([id]) => id === slug) && !window.__boredAdminPreviewAllowed(slug))) return;
+  if (afterShapezDrain(() => openGame(slug, challenge, origin, multiplayer))) return;
   if (!activeSlug) {
     const from = origin || document.activeElement;
     // A caller that hands over the control it was launched from (the board's
@@ -478,6 +505,8 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     gameFrame.removeAttribute('srcdoc');
     const url = new URL('./games/content/shapez/index.html', document.baseURI);
     url.searchParams.set('boredToken', String(token));
+    activeSaves = createSavesBridge({ frame: gameFrame, game: 'shapez' });
+    url.searchParams.set('boredSaveChannel', activeSaves.channel);
     gameFrame.src = url.href;
     showHint('Esc opens the game menu · Menu → Back to Bored leaves');
   } else if (slug === 'multiverse-chess') {
@@ -661,6 +690,7 @@ function hideDuelFinish(focusGame = true) {
 }
 
 function closeGame({ force = false } = {}) {
+  if (afterShapezDrain(() => closeGame({ force }))) return;
   if (!force && activeTogether?.needsConfirm?.()) {
     // Escape is also how the bar is dismissed, so it never sticks around.
     if ($('#duel-finish').hidden) {
