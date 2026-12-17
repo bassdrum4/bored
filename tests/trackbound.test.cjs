@@ -883,6 +883,29 @@ test('Trackbound combined extras fit one code across every mask and weather', ()
   assert.equal(reportedBack.weather, 'hail');
 });
 
+test('Trackbound public list keeps a full TB4 code so newer tracks can be driven', async () => {
+  const page = load();
+  const T = page.sandbox.__test;
+  // A real 36-piece TB4 course with weather and combined extras: 118 characters.
+  const code = 'TB4-610030000060020010gg0gg0gg0gg00g00g00g00g00g00g00g00g0gg0gd1fd00d00d0051fc1fc1fc1fc00c00c00c00c00c00c00c00400-s6se';
+  assert.equal(code.length, 118);
+  assert.equal(T.validateCustom(T.decodeTrackCode(code)).ok, true, 'the full code is drivable');
+  const { listTracks } = await import('../src/hub/tracks-bridge.js');
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify(String(url).includes('trackbound_tracks_list')
+      ? [{ id: '11111111-1111-4111-8111-111111111111', name: 'bumpy', handle: 'Pilot', code, at: 1, best: [], mine: false }]
+      : [])
+  });
+  try {
+    const result = await listTracks();
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].code, code, 'the list does not cut the code before its checksum');
+    assert.equal(T.decodeTrackCode(result.tracks[0].code).length, 36, 'a listed newer track decodes');
+  } finally { globalThis.fetch = original; }
+});
+
 test('Trackbound editor builds valid courses and rejects incomplete or unsupported roads', () => {
   const page = load();
   const T = page.sandbox.__test;

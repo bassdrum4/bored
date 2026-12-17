@@ -128,37 +128,59 @@ scene('achievements', () => {
 
   for (let i = 0; i < achLength; i++) {
     let rowMod = 8;
-    let sy = SCALE*(2.7 + 1.1*Math.floor(i / rowMod));
-    if (STUFF.achievements.includes(achKeys[i])) {
-      for (let l = 0; l < 2; l++) {
-        if (!(ACHIEVEMENTS[achKeys[i]].icon[1] == -1 && l == 0)) {
-          add([
-            sprite(['banner', 'achievements'][l], { frame: (ACHIEVEMENTS[achKeys[i]].icon[1-l]) }),
-            pos(SCALE*(1.15 + 1.1*(i % rowMod)), sy),
-            origin('center'),
-            scale(TILE*0.8),
-            z(Z.main + l),
-            "scrollable",
-            {
-              startY: sy,
-            }
-          ]);
-        };
-      };
-    } else {
+    let ax = SCALE*(1.15 + 1.1*(i % rowMod));
+    let sy = SCALE*(2.7 + 1.26*Math.floor(i / rowMod));
+    let unlocked = STUFF.achievements.includes(achKeys[i]);
+    let iconY = sy - SCALE*0.08;
+    if (!unlocked) {
       add([
-        circle(SCALE*0.2),
-        pos(SCALE*(1.15 + 1.1*(i % rowMod)), sy),
+        circle(SCALE*0.38),
+        pos(ax, iconY),
         origin('center'),
-        color(BLACK),
-        opacity(0.15),
-        z(Z.main),
+        color(rgb(70,70,70)),
+        opacity(0.22),
+        z(Z.main -1),
         "scrollable",
         {
-          startY: sy,
-        }
+          startY: iconY,
+        },
       ]);
     };
+    for (let l = 0; l < 2; l++) {
+      if (!(ACHIEVEMENTS[achKeys[i]].icon[1] == -1 && l == 0)) {
+        const parts = [
+          sprite(['banner', 'achievements'][l], { frame: (ACHIEVEMENTS[achKeys[i]].icon[1-l]) }),
+          pos(ax, iconY),
+          origin('center'),
+          scale(TILE*0.8),
+          z(Z.main + l),
+        ];
+        if (unlocked) {
+          parts.push(opacity(1));
+        } else {
+          parts.push(color(rgb(150,150,150)), opacity(0.3));
+        };
+        parts.push("scrollable", { startY: iconY });
+        add(parts);
+      };
+    };
+    add([
+      text(ACHIEVEMENTS[achKeys[i]].description, {
+        size: SCALE*0.12,
+        align: 'center',
+        width: SCALE*1.08,
+        font: 'manrope',
+      }),
+      pos(ax, sy + SCALE*0.49),
+      origin('center'),
+      color(BLACK),
+      opacity(unlocked ? 0.9 : 0.55),
+      z(Z.main + 2),
+      "scrollable",
+      {
+        startY: sy + SCALE*0.49,
+      },
+    ]);
   };
 
 

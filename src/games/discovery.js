@@ -4,6 +4,7 @@ import { ORDER, EXTERNS } from './catalog.js';
 // Friends means sharing this device unless explicitly marked online.
 const info = (minutes, pace, inputs, extra = {}) => ({ minutes, pace, inputs, ...extra });
 export const DISCOVERY = {
+  "hoverboard": info('5–20 min', 'Relaxed', ['Keyboard', 'Touch']),
   "shapez": info('30+ min', 'Relaxed', ['Mouse', 'Keyboard']),
   "paper-minecraft": info('Open-ended', 'Focused', ['Keyboard', 'Mouse']),
   "cast-net": info('1–3 min', 'Competitive', ['Mouse', 'Touch', 'Keyboard'], { quick: true }),
@@ -147,7 +148,7 @@ export function inCollection(slug, collection) {
 // A newly scaffolded game starts with an SVG placeholder and is listed here
 // until a real capture replaces it. Klang uses a self-hosted illustrated SVG
 // preview; F-14 needs an explicit entry because it is an off-site game.
-export const PREVIEW_FALLBACKS = { 'f-14': '.webp', klang: '.svg' };
+export const PREVIEW_FALLBACKS = {"hoverboard": '.svg',  'f-14': '.webp', klang: '.svg' };
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
   ORDER.filter(([slug]) => !EXTERNS[slug] || PREVIEW_FALLBACKS[slug]).map(([slug]) => [slug, previewUrl(slug)]));

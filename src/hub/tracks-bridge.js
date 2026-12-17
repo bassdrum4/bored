@@ -44,6 +44,10 @@ const refuse = message => { const error = new Error(message); error.permanent = 
 // carries the weather, and TB4 writes a two-digit extras mask after the weather
 // so every mask 0-63 fits (the game's decoder accepts 3 to 109 body characters).
 const TRACK_CODE = /^TB([1234])-([0-9a-z]{3,109})-([0-9a-z]{4})$/i;
+// The longest code the editor writes is TB4 + 109 body + checksum, 118
+// characters. Cutting it shorter drops the checksum and the game refuses to
+// drive it, which broke every newer (TB4) public track with more than 28 pieces.
+const TRACK_CODE_MAX = 118;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cleanTrackId = value => (UUID.test(String(value || '').trim()) ? String(value).trim() : null);
 const RUN_MIN_MS = 4000, RUN_MAX_MS = 600000;
@@ -64,7 +68,7 @@ function cleanCode(value) {
 
 // Public read: the list function is granted to the publishable key, so this
 // answers signed out too.
-async function listTracks() {
+export async function listTracks() {
   const ask = token => request('/rest/v1/rpc/trackbound_tracks_list', {
     method: 'POST', body: { p_limit: LIST_LIMIT }, token
   });
@@ -89,7 +93,7 @@ async function listTracks() {
         name: String(row.name).slice(0, 32),
         handle: String(row.handle || 'Bored player').slice(0, 32),
         tier: medalFor(row.handle),
-        code: String(row.code).slice(0, 90),
+        code: String(row.code).slice(0, TRACK_CODE_MAX),
         at: Number(row.at) || 0,
         best: (Array.isArray(row.best) ? row.best : [])
           .filter(entry => entry && Number.isFinite(Number(entry.ms)))

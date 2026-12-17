@@ -141,6 +141,7 @@ const highScore = (id, name, unit, extra = {}) => ({
 });
 
 export const HIGH_SCORE_GAMES = [
+  highScore("hoverboard", "Hoverboard", "coins", { metric: "coins", when: snapshot => snapshot.finished === true }),
   highScore("shapez", "Shapez", "levels", { metric: "levelsCompleted", when: snapshot => snapshot.finished === true }),
   // Bo's Kingdom keeps the best stars earned across its 12 roads (3 each).
   // The total only grows, so leaving mid-campaign still keeps what was won.

@@ -52,9 +52,10 @@ Everything else is the original code, including its constants, upgrade maths and
    the wrapper's `window.__boredSnapshot()` turns that into
    `{ slug, meters, height, score, finished }`.
 
-Two things were left as the original has them: achievements (`achieve()` is defined but never
-called in this build, so the grid stays empty) and `source/index.html`'s `/js/all.js`, which the
-CDN answers with a 404 and which nothing in the game reads.
+Achievements are wired to real events in `game.js` and `shop.js`, and the Achievements page shows
+every achievement, with locked ones dimmed and described. An evil bird crosses the flight path
+every 100 meters from 40 meters on; hitting one unlocks `b1`. `source/index.html` still lists
+`/js/all.js`, which the CDN answers with a 404 and which nothing in the game reads.
 
 ## Network requirements
 
