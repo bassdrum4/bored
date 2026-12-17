@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Color Clues</title>
 <!-- Color Clues is a new single-player implementation of the Hues and Cues rules:
-     24 x 20 color board with letter and number coordinates, a one-word clue, an optional
-     two-word clue, two cones per guesser, and the 3 x 3 scoring frame. No art or branding
+     24 x 20 color board with letter and number coordinates, a one-word clue, a pale or deep
+     second clue, two cones per guesser, and the 3 x 3 scoring frame. No art or branding
      comes from the published board game. -->
 <style>
   :root {
@@ -146,13 +146,13 @@
       <ol>
         <li>A bot picks a secret color and gives a one-word clue.</li>
         <li>You and the other bot each place one cone on an empty square.</li>
-        <li>The clue giver gives a two-word clue. You each place a second cone.</li>
+        <li>The clue giver adds pale or deep to the same word. You each place a second cone.</li>
         <li>The secret color is revealed with a 3 by 3 scoring frame around it.</li>
         <li>Exact square: 3 points. Any other square in the frame: 2 points. A square touching the frame from outside: 1 point.</li>
         <li>The clue giver gets 2 points for every cone inside the frame (3 player game).</li>
       </ol>
       <p>Five rounds. Highest score wins. Only one cone can sit on a square.</p>
-      <p class="small">The clue cannot be a basic color word like blue or red, and it cannot be light or dark. The second clue is up to two words.</p>
+      <p class="small">Each clue word matches a real square on the board. Pale and deep mean two or three rows lighter or darker, and the answer is at most one column to the side.</p>
       <button id="play" class="btn" type="button">Play</button>
     </div>
   </section>
@@ -248,6 +248,7 @@
   let roundData = null;
   let phase = 'idle';
   let usedTargets = new Set();
+  let usedAnchors = new Set();
   let timerIds = [];
 
   const $ = selector => document.querySelector(selector);
@@ -345,12 +346,18 @@
     }
     for (const [word, h, s, l] of CLUE_ANCHORS) {
       const rgb = hslToRgb(h, s, l);
-      const near = allCells
-        .map(cell => ({ cell, d: colorDistance(cell.rgb, rgb) }))
-        .sort((a, b) => a.d - b.d)
-        .slice(0, 18)
-        .map(entry => entry.cell);
-      anchors.push({ word, h, s, l, near });
+      let best = null;
+      let bestD = Infinity;
+      for (const cell of allCells) {
+        const d = colorDistance(cell.rgb, rgb);
+        if (d < bestD) { bestD = d; best = cell; }
+      }
+      if (!best) continue;
+      const distance = Math.sqrt(bestD / 3);
+      // Keep words that really match a board color, and skip the top and bottom
+      // rows so both a pale and a deep second clue stay on the board.
+      if (distance > 0.1 || best.y < 3 || best.y > 16) continue;
+      anchors.push({ word, x: best.x, y: best.y });
     }
   }
 
@@ -403,37 +410,36 @@
     return mulberry32((Math.random() * 0xFFFFFFFF) >>> 0);
   }
 
-  function modifierFor(anchor, cell) {
-    const dl = cell.color.l - anchor.l;
-    const ds = cell.color.s - anchor.s;
-    if (dl > 4) return 'pale';
-    if (dl < -4) return 'deep';
-    if (ds > 3) return 'bright';
-    if (ds < -3) return 'dusty';
-    if (cell.color.l >= 70) return 'pale';
-    if (cell.color.l <= 40) return 'deep';
-    return cell.color.s >= 78 ? 'bright' : 'dusty';
-  }
-
   function pickRoundTarget() {
-    for (let tries = 0; tries < 200; tries++) {
+    for (let tries = 0; tries < 400; tries++) {
       const anchor = anchors[Math.floor(rng() * anchors.length)];
-      const options = anchor.near.filter(cell => !usedTargets.has(cell.label));
-      if (!options.length) continue;
-      const target = options[Math.floor(rng() * options.length)];
+      if (usedAnchors.has(anchor.word)) continue;
+      const modifier = rng() < 0.5 ? 'pale' : 'deep';
+      const step = modifier === 'pale' ? -(2 + Math.floor(rng() * 2)) : 2 + Math.floor(rng() * 2);
+      const x = anchor.x + Math.floor(rng() * 3) - 1;
+      const y = anchor.y + step;
+      if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+      const target = grid[y][x];
+      if (usedTargets.has(target.label)) continue;
+      usedAnchors.add(anchor.word);
       usedTargets.add(target.label);
-      return { anchor, target, modifier: modifierFor(anchor, target) };
+      return { anchor, target, modifier };
     }
-    // Fallback: any unused cell.
-    for (const cell of allCells) {
-      if (!usedTargets.has(cell.label)) {
-        usedTargets.add(cell.label);
-        const anchor = anchors[0];
-        return { anchor, target: cell, modifier: modifierFor(anchor, cell) };
+    for (const anchor of anchors) {
+      if (usedAnchors.has(anchor.word)) continue;
+      for (const modifier of ['pale', 'deep']) {
+        const y = anchor.y + (modifier === 'pale' ? -2 : 2);
+        if (y < 0 || y >= ROWS) continue;
+        const target = grid[y][anchor.x];
+        if (usedTargets.has(target.label)) continue;
+        usedAnchors.add(anchor.word);
+        usedTargets.add(target.label);
+        return { anchor, target, modifier };
       }
     }
-    const cell = allCells[Math.floor(rng() * allCells.length)];
-    return { anchor: anchors[0], target: cell, modifier: 'soft' };
+    const target = allCells.find(cell => !usedTargets.has(cell.label)) || allCells[0];
+    usedTargets.add(target.label);
+    return { anchor: anchors[0], target, modifier: 'pale' };
   }
 
   function otherBot(id) {
@@ -462,7 +468,7 @@
     };
     phase = 'place1';
     clue1El.textContent = picked.anchor.word;
-    setPrompt(PLAYER_BY_ID[cueGiver].name + ' is the clue giver. Place your first cone on the color you think it points to.');
+    setPrompt(PLAYER_BY_ID[cueGiver].name + ' is the clue giver. Place your first cone on the color you think the clue points to.');
     setCanPick(true);
     updateHud();
   }
@@ -495,11 +501,18 @@
   }
 
   function placeBotCone(botId, guess) {
-    const target = roundData.target;
-    const sigma = guess === 1 ? 3.4 : 1.9;
-    let gx = target.x + gaussian() * sigma;
-    let gy = target.y + gaussian() * sigma;
-    if (rng() < 0.5) gy += (gaussian() * 0.4);
+    // Bots only know the clue, not the secret square. They guess around the
+    // clue word's square, then around the paler or deeper square for clue 2.
+    const anchor = roundData.anchor;
+    let gx = anchor.x;
+    let gy = anchor.y;
+    if (guess === 2) {
+      gx += gaussian() * 2.8;
+      gy += (roundData.modifier === 'pale' ? -2.5 : 2.5) + gaussian() * 2.8;
+    } else {
+      gx += gaussian() * 3.2;
+      gy += gaussian() * 3.2;
+    }
     const spot = findFreeCell(gx, gy);
     placeCone(spot.x, spot.y, botId, guess);
   }
@@ -521,7 +534,7 @@
           clue2RowEl.hidden = false;
           clue2El.textContent = roundData.modifier + ' ' + roundData.anchor.word;
           phase = 'place2';
-          setPrompt('Clue 2 is in. Place your second cone on any empty square.');
+          setPrompt('Clue 2 is in. Place your second cone on the color you think it points to.');
           setCanPick(true);
         }, 420);
       }, 380);
@@ -596,7 +609,7 @@
     const sorted = [...PLAYERS].sort((a, b) => b.score - a.score);
     const topScore = sorted[0].score;
     const top = sorted.filter(player => player.score === topScore);
-    $('#endTitle').textContent = top.length > 1 ? 'Tie game' : top[0].name + ' wins';
+    $('#endTitle').textContent = top.length > 1 ? 'Tie game' : top[0].id === 'you' ? 'You win' : top[0].name + ' wins';
     const standings = $('#standings');
     standings.innerHTML = '';
     for (const player of sorted) {
@@ -617,6 +630,7 @@
     for (const player of PLAYERS) player.score = 0;
     round = 0;
     usedTargets = new Set();
+    usedAnchors = new Set();
     rng = makeGameRng();
     state = 'playing';
     phase = 'place1';
