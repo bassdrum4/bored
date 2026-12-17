@@ -352,12 +352,6 @@ try {
   </div>
 </dialog>
 
-<dialog id="game-note-dialog" aria-labelledby="game-note-title" aria-describedby="game-note-copy">
-  <h2 id="game-note-title"></h2>
-  <p id="game-note-copy"></p>
-  <div class="dialog-actions"><button id="game-note-close" type="button">Got it</button></div>
-</dialog>
-
 <dialog id="beginner-dialog" aria-labelledby="beginner-heading">
   <div class="dialog-head"><svg class="bo bo-sm" data-mood="pleased" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="./bo.svg#pleased"/></svg>
   <h2 id="beginner-heading">Beginner's Package</h2></div>
@@ -469,6 +463,7 @@ try {
   </div>
   <iframe id="frame" title="game" allow="autoplay; fullscreen; gamepad; pointer-lock; clipboard-write; encrypted-media; picture-in-picture"></iframe>
 </div>
+<div id="game-toast" role="status" aria-live="polite"></div>
 <script type="module" src="./hub/watchdog.js"></script>
 <aside id="bored-chat" class="bored-chat" aria-label="Global chat" hidden>
   <header class="bored-chat-header"><strong>Chat</strong><button id="bored-chat-close" type="button" aria-label="Close chat">×</button></header>

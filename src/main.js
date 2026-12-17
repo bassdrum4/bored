@@ -397,24 +397,27 @@ const lobbyDeps = {
   openTogether: () => { closeGame({ force: true }); document.querySelector('#together-nav')?.click(); }
 };
 
-// A short note shown the first time a player opens a game that needs one.
+// Short notes shown as a fading toast when a game opens, and when the player
+// comes back to the hub from it.
 const GAME_OPEN_NOTES = {
-  'grand-theft-auto': { key: 'bored.game-note.grand-theft-auto', title: 'Grand Theft Auto', copy: 'If the game freezes, try reloading.' }
+  'grand-theft-auto': 'If the game freezes, try reloading.'
+};
+const GAME_RETURN_NOTES = {
+  'grand-theft-auto': 'Keep it a secret and fool your friends.'
 };
 
-function showGameOpenNote(slug) {
-  const note = GAME_OPEN_NOTES[slug];
-  const dialog = $('#game-note-dialog');
-  if (!note || !dialog || readStored(note.key, false)) return;
-  writeStored(note.key, true);
-  $('#game-note-title').textContent = note.title;
-  $('#game-note-copy').textContent = note.copy;
-  if (!dialog.open) {
-    if (dialog.showModal) dialog.showModal();
-    else dialog.setAttribute('open', '');
-  }
+let gameToastTimer = 0;
+function showGameToast(message) {
+  const toast = $('#game-toast');
+  if (!toast || !message) return;
+  toast.textContent = message;
+  toast.classList.remove('show');
+  // Restart the transition when a new note lands while the last one is still fading.
+  void toast.offsetWidth;
+  toast.classList.add('show');
+  clearTimeout(gameToastTimer);
+  gameToastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
 }
-$('#game-note-close').onclick = () => $('#game-note-dialog').close();
 
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if (slug === 'poke-center') {
@@ -517,7 +520,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     beginGetawayLoader();
     $('#hint').hidden = true;
   } else beginDocumentLoader(name, token);
-  if (!multiplayer && !challenge && !adminPreview) showGameOpenNote(slug);
+  if (!multiplayer && !challenge && !adminPreview) showGameToast(GAME_OPEN_NOTES[slug]);
 
   if (slug === 'shapez') {
     getawayLoaderText.textContent = 'Starting Shapez…';
@@ -713,6 +716,7 @@ function hideDuelFinish(focusGame = true) {
 }
 
 function closeGame({ force = false } = {}) {
+  const leaving = activeSlug;
   if (afterShapezDrain(() => closeGame({ force }))) return;
   if (!force && activeTogether?.needsConfirm?.()) {
     // Escape is also how the bar is dismissed, so it never sticks around.
@@ -778,6 +782,7 @@ function closeGame({ force = false } = {}) {
   if ($('#invite-dialog')?.open) $('#invite-dialog').close();
   const wasWeekly = activeChallenge;
   activeChallenge = null;
+  if (leaving && !together && !wasWeekly) showGameToast(GAME_RETURN_NOTES[leaving]);
   $('#challenge-progress').hidden = true;
   syncSharedScores();
   renderWeekly();

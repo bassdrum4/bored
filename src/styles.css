@@ -161,7 +161,11 @@ dialog::backdrop{background:var(--backdrop)}
 dialog h2{font-family:var(--display);font-size:24px;font-weight:400;margin-bottom:4px}
 #auth-blurb{font-size:13px;color:var(--dim);margin-bottom:14px}
 #claim-blurb{font-size:13px;color:var(--dim);margin-bottom:16px}
-#game-note-copy{margin:6px 0 18px}
+#game-toast{position:fixed;top:18px;left:50%;transform:translate(-50%,-8px);z-index:70;
+  width:max-content;max-width:min(360px,calc(100vw - 32px));padding:9px 14px;border:1px solid var(--ink);
+  background:var(--paper);color:var(--ink);font:12px/1.5 var(--mono);text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .4s,transform .4s}
+#game-toast.show{opacity:1;transform:translate(-50%,0)}
 #claim-signin{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 #auth-form label{display:block;font:10.5px var(--mono);color:var(--dim);margin-bottom:10px}
 #auth-form input{display:block;width:100%;margin-top:4px;padding:8px;background:var(--field);border:1px solid var(--rule);font:13px var(--mono);color:var(--ink);border-radius:0}
