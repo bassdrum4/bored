@@ -1,63 +1,41 @@
-name: Capture second pass
+name: Package second approved previews
 on:
   push:
     branches: [fix/preview-capture-ci]
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
-  capture:
+  approved:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-      - name: Capture actual gameplay
+      - run: python3 -m pip install Pillow
+      - name: Download reviewed captures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 49954724974 --name second-pass --dir /tmp/reviewed
+      - name: Encode only approved images
         run: |
-          cat > scripts/preview-second.mjs <<'JS'
-          import puppeteer from 'puppeteer-core';
-          import {serve} from '../tests/serve.cjs';
-          import path from 'node:path';
-          import fs from 'node:fs/promises';
-          const site=await serve(path.resolve('src'));
-          const browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-          const wait=ms=>new Promise(r=>setTimeout(r,ms));
-          await fs.mkdir('/tmp/previews',{recursive:true});
-          for(const slug of ['pinboard-agency','pokedoku','pulse-runner','shapez','paper-minecraft','ballistic-chickens','lumen-swarm','krillion','dino-runner','tetris']){
-            const p=await browser.newPage();
-            p.setDefaultTimeout(5000);
-            await p.setViewport({width:768,height:600});
-            const shot=async n=>p.screenshot({path:'/tmp/previews/'+slug+'-'+n+'.png'});
-            const click=async(sel,f=p.mainFrame())=>{const el=await f.$(sel);if(el)await el.click().catch(()=>{})};
-            const byText=async(pattern,f=p.mainFrame())=>{const e=await f.evaluateHandle(rx=>[...document.querySelectorAll('button,[role=button],div,span')].find(x=>x.childElementCount===0&&x.getBoundingClientRect().width&&new RegExp(rx,'i').test(x.textContent.trim())),pattern);if(e.asElement())await e.asElement().click().catch(()=>{});};
-            try{
-              await p.goto(site.origin+'/games/content/'+(slug==='shapez'?'shapez/index.html':slug+'.html'),{waitUntil:'domcontentloaded',timeout:40000});
-              await wait(1800);
-              if(slug==='pinboard-agency'){await click('#begin');await wait(400);await shot('game');}
-              if(slug==='pokedoku'){await click('.go');await wait(500);await byText('^Play daily$');await wait(900);await shot('game');}
-              if(slug==='pulse-runner'){await p.keyboard.press('Enter');await wait(300);await p.keyboard.press('Enter');await wait(300);await shot('game');await p.keyboard.press('Space');await wait(400);await shot('action');}
-              if(slug==='shapez'){
-                await wait(5000);await byText('^Play$');await wait(2500);await shot('after-play');await byText('^new game$|^start game$|^create game$');await wait(3500);await shot('after-new');
-                await p.mouse.click(198,223);await wait(3000);await shot('map');
-              }
-              if(slug==='paper-minecraft'){
-                const f=p.frames().find(f=>f.url().includes('player.html'));if(f){await f.waitForFunction(()=>{const b=document.querySelector('#start');return b&&!b.disabled},{timeout:90000});await click('#start',f);await wait(6000);await shot('title');await p.mouse.click(205,218);await wait(5000);await shot('world-1');await p.mouse.click(384,300);await wait(5000);await shot('world-2');}
-              }
-              if(slug==='ballistic-chickens'){await wait(5000);await p.mouse.click(384,345);await wait(1000);await shot('play');await p.keyboard.press('Space');await p.mouse.click(384,300);await wait(1000);await shot('action');}
-              if(slug==='lumen-swarm'){await click('#soloBtn');await wait(4000);await shot('game');await p.mouse.move(500,250);await p.mouse.down();await wait(2500);await p.mouse.up();await shot('action');}
-              if(slug==='krillion'){await click('#practice-btn');await wait(700);await shot('game');}
-              if(slug==='dino-runner'){await p.mouse.click(384,300);await p.keyboard.press('Space');await wait(1500);await shot('game');}
-              if(slug==='tetris'){await click('#start-btn');for(let i=0;i<8;i++){await p.keyboard.press(['ArrowLeft','ArrowRight','ArrowUp'][i%3]);await p.keyboard.press('Space');await wait(80)}await shot('game');}
-              console.log('OK',slug);
-            }catch(e){console.log('FAIL',slug,e.message)}finally{await p.close()}
-          }
-          await browser.close();await site.close();
-          JS
-          node scripts/preview-second.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: second-pass
-          path: /tmp/previews/
+          python3 - <<'PY'
+          from PIL import Image, ImageOps
+          from pathlib import Path
+          picks={'pinboard-agency':'pinboard-agency-game','krillion':'krillion-game','lumen-swarm':'lumen-swarm-action','pulse-runner':'pulse-runner-action','tetris':'tetris-game'}
+          crops={'pulse-runner':(0,84,768,516),'lumen-swarm':(0,64,768,536),'tetris':(120,0,648,600),'pinboard-agency':(0,180,768,600)}
+          for n,f in picks.items():
+              im=Image.open('/tmp/reviewed/'+f+'.png').convert('RGB')
+              if n in crops: im=im.crop(crops[n])
+              if im.width/im.height>=1.2:
+                  im=ImageOps.fit(im,(384,240),method=Image.Resampling.LANCZOS)
+              else:
+                  im=ImageOps.pad(im,(384,240),color='#e7e2d6',method=Image.Resampling.LANCZOS)
+              p=Path('src/games/previews')/(n+'.webp')
+              im.save(p,quality=70,method=6)
+              with Image.open(p) as check: assert check.size==(384,240)
+              print(p,p.stat().st_size)
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add src/games/previews/{pinboard-agency,krillion,lumen-swarm,pulse-runner,tetris}.webp
+          git commit -m "Replace five reviewed game previews"
+          git push origin HEAD:fix/preview-capture-ci
