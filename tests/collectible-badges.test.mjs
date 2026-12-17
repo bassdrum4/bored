@@ -157,3 +157,12 @@ test('Evan’s personal glitch effect is painted and cleared in game frames',()=
  window.__boredBadge(el,'EvantheTester');assert.ok(classes.has('inv-name-evan-glitch'));assert.equal(el.title,'Glitch');
  window.__boredBadge(el,'Other');assert.ok(!classes.has('inv-name-evan-glitch'));
 });
+
+test('Early Access renders independently of invite tier and clears on repaint',()=>{
+ const html=frameBadgeHead({tester:0},'https://example.com/',{tester:'early-access'});
+ const window={addEventListener(){}},document={addEventListener(){},querySelectorAll(){return []}},parent={};
+ new Function('window','document','parent',html.slice(8,-9))(window,document,parent);
+ const classes=new Set(),el={dataset:{},classList:{add(...v){v.forEach(x=>classes.add(x))},remove(...v){v.forEach(x=>classes.delete(x))}},querySelectorAll(){return []},removeAttribute(){}};
+ window.__boredBadge(el,'Tester');assert.ok(classes.has('inv-name-early-access'));assert.equal(el.title,'Early Access');
+ window.__boredBadge(el,'Other');assert.ok(!classes.has('inv-name-early-access'));
+});
