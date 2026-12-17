@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1701,
+  "count": 1702,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ceca6d9f","date":"2026-12-17","author":"Codebuff","subject":"Remove the broken in-game leaderboard from Snowboarding"},
   {"sha":"b82c9e30","date":"2026-12-17","author":"bassdrum4","subject":"Add weekly guest account offer and Weekender badge"},
   {"sha":"d30c9abf","date":"2026-12-17","author":"Codebuff","subject":"Add four new Bored games and repair the candidate previews"},
   {"sha":"66eb9e57","date":"2026-12-17","author":"bassdrum4","subject":"Restore analytics layout and add in-place detail"},
