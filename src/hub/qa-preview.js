@@ -1,14 +1,15 @@
 import './dialogs.js';
 import { request, freshSession, getSession } from './backend.js';
-import { ORDER } from '../games/catalog.js';
+import { ORDER, ADMIN_PREVIEWS } from '../games/catalog.js';
 import { FEEDBACK_STATES } from './feedback.js';
 
 const $ = id => document.getElementById(id);
-const games = new Map(ORDER);
-const states = { needs_testing:'Needs testing', reproduced:'Reproduced', cannot_reproduce:'Cannot reproduce', needs_info:'Needs information', verify_fix:'Verify fix', passed:'Passed', failed:'Failed verification' };
+const games = new Map([...ORDER,...Object.entries(ADMIN_PREVIEWS)]);
+const states = { needs_testing:'Needs testing', reproduced:'Reproduced', cannot_reproduce:'Cannot reproduce', needs_info:'Needs information', verify_fix:'Verify fix', passed:'Passed', failed:'Failed verification', reviewed:'Preview feedback' };
 const priorities = { high:'High', normal:'Normal', low:'Low' };
 const closed = task => task.status === 'passed';
 const table = '/rest/v1/qa_preview_tasks';
+let testerNames = new Map();
 let owner = null, generation = 0, tasks = [], feedback = [], visible = 30, busy = false, feedbackLimited = false;
 const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
 function notice(message, error = false) { $('qa-status').textContent = message; $('qa-status').classList.toggle('qa-error',error); }
@@ -49,7 +50,7 @@ function taskCard(task) {
   card.append(el('h3',task.title),el('p',gameName(task.game)+(task.feedback_id?' · From feedback':''),'analytics-note'));
   const source=feedback.find(f=>f.id===task.feedback_id);
   if (source) card.append(el('p',source.body,'qa-body'));
-  if (task.tester_notes) {card.append(el('p','Tester report','analytics-note'),el('p',task.tester_notes,'qa-body'));}
+  if (task.tester_notes) {card.append(el('p','Tester report'+(testerNames.get(task.owner_id)?' · '+testerNames.get(task.owner_id):''),'analytics-note'),el('p',task.tester_notes,'qa-body'));}
   const form=el('form',undefined,'qa-card');form.style.border='0';form.style.padding='0';
   const status=select(states,task.status), priority=select(priorities,task.priority);
   const fields=el('div',undefined,'qa-fields');fields.append(label('Result',status),label('Priority',priority));
@@ -116,6 +117,12 @@ async function load() {
     if(!Array.isArray(admin)||!admin.some(m=>m.user_id===owner))throw new Error('Testing management is for admins.');
     const taskRows=await rows(table+'?select=*&order=created_at.desc,id.desc',options,epoch,1000);
     if(taskRows.limited)throw new Error('Too many testing tasks to load safely.');
+    const otherIds=[...new Set(taskRows.result.map(t=>t.owner_id).filter(id=>id&&id!==owner))];
+    testerNames=new Map();
+    if(otherIds.length){
+      const names=await request('/rest/v1/profiles?select=id,handle&id=in.('+otherIds.map(encodeURIComponent).join(',')+')',options).catch(()=>[]);
+      if(Array.isArray(names))testerNames=new Map(names.map(p=>[p.id,p.handle]));
+    }
     const feedbackRows=await rows('/rest/v1/feedback_entries?select=id,game,body,status,created_at&kind=eq.note&order=created_at.desc,id.desc',options,epoch,1000);
     if(!stillCurrent(epoch))return;
     tasks=taskRows.result;feedback=feedbackRows.result;feedbackLimited=feedbackRows.limited;visible=30;
@@ -123,7 +130,7 @@ async function load() {
   } catch(error){if(epoch===generation)lock(error.message||'Could not load testing.');}
   finally{busy=false;$('qa-refresh').disabled=false;}
 }
-$('qa-game').append(new Option('Bored / site-wide',''),...[...ORDER].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>new Option(name,id)));
+$('qa-game').append(new Option('Bored / site-wide',''),...[...games].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>new Option(name,id)));
 $('qa-form').onsubmit=e=>{e.preventDefault();const title=$('qa-title').value.trim();if(!title){notice('Enter a task title.',true);return;}void mutate('POST',null,{title,game:$('qa-game').value,priority:$('qa-priority').value,notes:$('qa-notes').value});};
 $('qa-refresh').onclick=()=>void load();
 $('qa-filter').onchange=renderTasks;$('qa-search').oninput=renderTasks;

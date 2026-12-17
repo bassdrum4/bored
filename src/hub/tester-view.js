@@ -1,11 +1,11 @@
 import { request, freshSession, getSession } from './backend.js';
-import { ORDER } from '../games/catalog.js';
+import { ORDER, ADMIN_PREVIEWS } from '../games/catalog.js';
 
 const $=id=>document.getElementById(id);
-const games=new Map(ORDER);
+const games=new Map([...ORDER,...Object.entries(ADMIN_PREVIEWS)]);
 const table='/rest/v1/qa_preview_tasks';
 const fields='id,game,title,instructions,notes,status,priority,tester_notes,created_at';
-const states={needs_testing:'Needs testing',verify_fix:'Verify fix',reproduced:'Bug reproduced',cannot_reproduce:'Could not reproduce',needs_info:'Need more information',passed:'Fix works',failed:'Still broken'};
+const states={needs_testing:'Needs testing',verify_fix:'Verify fix',reproduced:'Bug reproduced',cannot_reproduce:'Could not reproduce',needs_info:'Need more information',passed:'Fix works',failed:'Still broken',reviewed:'Preview feedback'};
 const reproduce={reproduced:states.reproduced,cannot_reproduce:states.cannot_reproduce,needs_info:states.needs_info};
 const verify={passed:states.passed,failed:states.failed,needs_info:states.needs_info};
 const pending=t=>t.status==='needs_testing'||t.status==='verify_fix';
@@ -37,6 +37,33 @@ function card(task){
   form.append(label('What happened?',result),label('Notes',notes),submit);node.append(form);
   form.onsubmit=event=>{event.preventDefault();if(Object.hasOwn(outcomes,result.value))void save(task,result.value,notes.value,form);};
   return node;
+}
+function renderPreviews(){
+  const previews=Object.entries(ADMIN_PREVIEWS);
+  $('tester-previews').hidden=!previews.length;
+  $('tester-preview-list').replaceChildren(...previews.map(([slug,name])=>{
+    const node=el('article',undefined,'tester-task'),link=el('a','Play '+name,'tester-game');
+    link.href='./index.html#'+encodeURIComponent(slug);link.target='_blank';link.rel='noopener';
+    const form=el('form'),notes=el('textarea'),submit=el('button','Send feedback','tester-submit');
+    notes.required=true;notes.maxLength=4000;notes.rows=4;
+    notes.placeholder='Which game did you try? What was fun, confusing, or broken?';
+    submit.type='submit';form.append(label('Your thoughts',notes),submit);
+    form.onsubmit=event=>{event.preventDefault();if(notes.value.trim())void sendReview(slug,name,notes.value.trim(),form);};
+    node.append(el('h3',name),link,form);return node;
+  }));
+}
+async function sendReview(game,name,notes,form){
+  if(busy||!owner)return;busy=true;const seq=epoch;
+  const controls=[...form.elements];for(const c of controls)c.disabled=true;
+  $('tester-refresh').disabled=true;
+  try{
+    const auth=await credentials();
+    const result=await request(table+'?select='+fields,{...auth,method:'POST',prefer:'return=representation',body:{game,title:'Preview feedback: '+name,status:'reviewed',tester_notes:notes}});
+    if(!current(seq))return;
+    if(!Array.isArray(result)||result.length!==1)throw Error('Could not send feedback.');
+    tasks.unshift(result[0]);form.reset();render();message('Feedback sent.');
+  }catch(error){if(current(seq))message(error.message||'Could not send feedback.',true);}
+  finally{busy=false;for(const c of controls)c.disabled=false;$('tester-refresh').disabled=false;}
 }
 function render(){
   const open=tasks.filter(pending).sort((a,b)=>(priority[a.priority]??1)-(priority[b.priority]??1)||String(a.created_at).localeCompare(String(b.created_at)));
@@ -77,7 +104,7 @@ async function load(){
       loaded.push(...batch);if(batch.length<100)break;
       if(offset>=900)throw Error('Too many testing tasks to load. Ask an admin.');
     }
-    tasks=loaded;render();$('tester-dashboard').hidden=false;$('tester-refresh').hidden=false;message('');
+    tasks=loaded;renderPreviews();render();$('tester-dashboard').hidden=false;$('tester-refresh').hidden=false;message('');
   }catch(error){if(seq===epoch)lock(error.message||'Could not load testing.');}
   finally{busy=false;$('tester-refresh').disabled=false;}
 }

@@ -1844,16 +1844,31 @@ let analyticsLinkEpoch = 0;
 async function renderAnalyticsLink() {
   const link = $('#admin-analytics-link');
   const previewLink = $('#admin-preview-link');
+  const testerLink = $('#tester-link');
   if (!link || !previewLink) return;
   const epoch = ++analyticsLinkEpoch;
   link.hidden = true;
   previewLink.hidden = true;
+  if (testerLink) testerLink.hidden = true;
   // A changed or revoked account must immediately lose access to its old preview.
   adminPreviewAccess = false;
   if (activeSlug && Object.hasOwn(ADMIN_PREVIEWS, activeSlug)) closeGame({ force: true });
   if (!hasIdentity()) return;
   try {
-    const access = await getAnalyticsAccess();
+    const session = await freshSession();
+    const id = session?.user?.id;
+    if (!id || !session.access_token) return;
+    const [access, membership] = await Promise.all([
+      getAnalyticsAccess(),
+      request('/rest/v1/qa_preview_access?select=user_id&user_id=eq.' + encodeURIComponent(id), {token:session.access_token}).catch(() => [])
+    ]);
+    if (epoch !== analyticsLinkEpoch || getSession()?.user?.id !== id) return;
+    const tester = Array.isArray(membership) && membership.some(row => row.user_id === id);
+    if (tester) {
+      adminPreviewAccess = true;
+      if (testerLink) testerLink.hidden = false;
+      if (Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1))) syncGameFromHash();
+    }
     if (epoch !== analyticsLinkEpoch || getSession()?.user?.id !== access.userId) return;
     if (access.kind !== 'admin' && access.kind !== 'game-reader') return;
     link.href = access.kind === 'admin' ? './analytics.html' : './civ-lite-analytics.html';
