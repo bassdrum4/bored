@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1714,
+  "count": 1715,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7db3a937","date":"2026-12-17","author":"Buff Theft Fan","subject":"Keep a Grand Theft Auto SVG preview for cached visitors"},
   {"sha":"93a55aac","date":"2026-12-17","author":"Buff Theft Fan","subject":"Use the official Buff Theft Auto cover as the game preview"},
   {"sha":"109cc395","date":"2026-12-17","author":"Buff Theft Fan","subject":"Redraw the Grand Theft Auto preview in classic VI style"},
   {"sha":"83835781","date":"2026-12-17","author":"Codebuff","subject":"Treat duplicate analytics rows as delivered so a single-row retry stops looping"},
