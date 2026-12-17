@@ -13,6 +13,8 @@ test('QA preview denies unapproved accounts and persists owner testing results',
   t.after(async()=>{try{await browser?.close();}finally{await site.close();}});
   browser=await puppeteer.launch({executablePath,headless:true});
   const page=await browser.newPage(), errors=[];
+  let nativeDialogs=0;
+  page.on('dialog',async dialog=>{nativeDialogs++;await dialog.dismiss();});
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
   page.on('request',r=>r.url().startsWith(site.origin)||!/^https?:/.test(r.url())?r.continue():r.abort());
@@ -42,6 +44,7 @@ test('QA preview denies unapproved accounts and persists owner testing results',
         let result;
         if(method==='POST'){result={id:'task-'+(tasks.length+1),status:'needs_testing',priority:'normal',notes:'',instructions:'',tester_notes:'',...body};tasks.push(result);}
         else if(method==='PATCH'){const id=url.searchParams.get('id').slice(3);result=tasks.find(x=>x.id===id);Object.assign(result,body);}
+        else if(method==='DELETE'){const id=url.searchParams.get('id').slice(3);result=tasks.find(x=>x.id===id);tasks=tasks.filter(x=>x.id!==id);}
         else throw Error('Unexpected method '+method);
         localStorage.setItem('qa-mock-tasks',JSON.stringify(tasks));
         return respond([result]);
@@ -101,6 +104,29 @@ test('QA preview denies unapproved accounts and persists owner testing results',
   await page.select('#qa-filter','passed');
   assert.ok(await page.$eval('#qa-tasks',el=>el.textContent.includes('Tester: fix confirmed')));
   assert.equal(await page.$eval('#qa-tasks textarea',x=>x.value),'Verified level transition');
+  // Confirmations must work in sandboxed embeds without allow-modals.
+  // Cancel must leave the task alone and confirm must remove it.
+  await page.evaluate(url=>{
+    const frame=document.createElement('iframe');
+    frame.id='qa-embedded';frame.sandbox='allow-scripts allow-same-origin';
+    frame.src=url+'?account=owner';frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:99999';
+    document.body.append(frame);
+  },base);
+  const frame=await (await page.waitForSelector('#qa-embedded')).contentFrame();
+  await frame.waitForFunction(()=>!document.querySelector('#qa-dashboard').hidden);
+  await frame.select('#qa-filter','passed');
+  await frame.click('#qa-tasks button[type=button]');
+  await frame.waitForSelector('dialog.bored-embed-dialog[open]');
+  await frame.click('dialog button[type=button]');
+  await frame.waitForFunction(()=>!document.querySelector('dialog[open]'));
+  assert.equal(await frame.$$eval('#qa-tasks article',items=>items.length),1);
+  assert.equal(await frame.evaluate(()=>window.qaCalls.filter(c=>c.method==='DELETE').length),0);
+  await frame.click('#qa-tasks button[type=button]');
+  await frame.waitForSelector('dialog.bored-embed-dialog[open]');
+  await frame.click('dialog button[type=submit]');
+  await frame.waitForFunction(()=>document.querySelector('#qa-status').textContent==='Task removed.');
+  assert.equal(await frame.$$eval('#qa-tasks article',items=>items.length),0);
+  assert.equal(nativeDialogs,0);
   await page.goto(tester+'?account=owner');
   await page.waitForFunction(()=>!document.querySelector('#tester-dashboard').hidden);
   await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'bored.session'})));

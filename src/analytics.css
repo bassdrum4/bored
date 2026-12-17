@@ -160,3 +160,10 @@
   .analytics-user-controls{display:grid}
   .analytics-user-controls input,.analytics-user-controls select{max-width:none;width:100%}
 }
+
+/* Analytics entry points remain visible, keyboard accessible, and fit embeds. */
+.analytics-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.analytics-header-actions .analytics-testing-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 20px;box-sizing:border-box;background:#26352b;color:#fff;border:1px solid #26352b;border-radius:3px;font-weight:600;font-size:1rem;line-height:1.2;text-decoration:none}
+.analytics-header-actions .analytics-testing-button:hover{background:#394d40;color:#fff}
+.analytics-header-actions .analytics-testing-button:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+@media(max-width:650px){.analytics-header:has(.analytics-header-actions){flex-wrap:wrap;gap:8px}.analytics-header-actions{justify-content:flex-start}}
