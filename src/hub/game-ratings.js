@@ -1,8 +1,19 @@
 import { backendReady, request, ANON_TOKEN, hasIdentity, freshSession, getSession } from './backend.js';
+import { readStored, writeStored } from './store.js';
+
+const RATINGS_CACHE_KEY = 'bored.cache.game-ratings.v1';
+const RATINGS_TTL = 5 * 60_000;
 
 export function createGameRatings() {
   const summaries = new Map();
   let attempted = false, loading = null, activeDialog = null;
+  function applyRows(rows) {
+    summaries.clear();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const average = Number(row.average_rating), count = Number(row.rating_count);
+      if (average >= 1 && average <= 5 && count > 0) summaries.set(row.game_slug, { average, count });
+    }
+  }
   function refreshLabels() {
     for (const node of document.querySelectorAll('.game-rating[data-game]')) {
       const summary = summaries.get(node.dataset.game);
@@ -19,16 +30,22 @@ export function createGameRatings() {
       await loading;
     }
     if (attempted && !force) return;
+    if (!force) {
+      const cached = readStored(RATINGS_CACHE_KEY, null);
+      if (cached && Array.isArray(cached.rows) && Date.now() >= cached.at && Date.now() - cached.at < RATINGS_TTL) {
+        applyRows(cached.rows);
+        attempted = true;
+        refreshLabels();
+        return;
+      }
+    }
     attempted = true;
     const job = (async () => {
       try {
         const rows = await request('/rest/v1/rpc/bored_game_rating_summaries', { method: 'POST', body: {}, token: ANON_TOKEN });
         if (!Array.isArray(rows)) return;
-        summaries.clear();
-        for (const row of rows) {
-          const average = Number(row.average_rating), count = Number(row.rating_count);
-          if (average >= 1 && average <= 5 && count > 0) summaries.set(row.game_slug, { average, count });
-        }
+        applyRows(rows);
+        writeStored(RATINGS_CACHE_KEY, { at: Date.now(), rows });
         refreshLabels();
       } catch { /* Keep the last successful ratings; retry after a vote. */ }
     })();

@@ -4,6 +4,9 @@ import { addMedal, loadMedals } from './invites.js';
 import { buddyPicture } from './buddy-picture.js';
 import { storedBuddy } from './gacha.js';
 import { element } from './dom.js';
+import { readStored, writeStored } from './store.js';
+const TOP_CACHE_KEY = 'bored.cache.leaderboard-top.v1';
+const BOARD_TTL = 120_000;
 export function createLeaderboardView({ state, openGame, onBoard = () => {} }) {
 const $ = selector => document.querySelector(selector);
 /* ── Leaderboard ──────────────────────────────────────────────────────────── */
@@ -281,8 +284,15 @@ async function loadLeaderboard(force = false, full = false) {
   await loadMedals();
   const everyone = full || boardPageOpen();
   const key = everyone ? 'overall' : 'top';
-  const cached = state.lbCache.get(key);
-  if (!force && cached && Date.now() - cached.at < 30000) {
+  let cached = state.lbCache.get(key);
+  if (!force && !everyone && !cached) {
+    const saved = readStored(TOP_CACHE_KEY, null);
+    if (saved && Array.isArray(saved.rows) && Date.now() >= saved.at && Date.now() - saved.at < BOARD_TTL) {
+      cached = { rows: saved.rows, at: saved.at };
+      state.lbCache.set('top', cached);
+    }
+  }
+  if (!force && cached && Date.now() - cached.at < BOARD_TTL) {
     if (everyone) { renderLeaderboard(); }
     return;
   }
@@ -296,7 +306,9 @@ async function loadLeaderboard(force = false, full = false) {
   }
   try {
     const rows = everyone ? await readWholeBoard() : await readTopBoards();
-    state.lbCache.set(key, { rows, at: Date.now() });
+    const at = Date.now();
+    state.lbCache.set(key, { rows, at });
+    if (key === 'top') writeStored(TOP_CACHE_KEY, { rows, at });
   } catch (err) {
     // A gateway outage must not erase the last successfully loaded rankings.
     if (!(err?.transient && cached && !cached.error)) {

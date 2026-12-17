@@ -1171,7 +1171,7 @@ let cloudTimer = 0;
 let cloudPendingOwner = null;
 let cloudPushFlight = null;
 let cloudHubDirty = false;
-const CLOUD_BATCH_MS = 15_000;
+const CLOUD_BATCH_MS = 30_000;
 
 // A bounded batch, not a sliding debounce: continuous play never postpones a save
 // forever. Local state is written immediately by its existing callers.
@@ -1646,8 +1646,18 @@ function afterHubPaint(run, timeout = 1200) {
 afterHubPaint(() => void loadPopularity());
 afterHubPaint(() => {
   if (!backendReady()) return;
+  const cache = 'bored.cache.game-creators.v1';
+  const apply = rows => { if (applyGameCreators(rows)) { renderLibrary(); renderRecent(); } };
+  const saved = readStored(cache, null);
+  if (saved && Array.isArray(saved.rows) && Date.now() >= saved.at && Date.now() - saved.at < 5 * 60_000) {
+    apply(saved.rows);
+    return;
+  }
   void request('/rest/v1/rpc/game_creators_v1', { method: 'POST', body: {}, token: ANON_TOKEN })
-    .then(rows => { if (applyGameCreators(rows)) { renderLibrary(); renderRecent(); } })
+    .then(rows => {
+      if (Array.isArray(rows)) writeStored(cache, { at: Date.now(), rows });
+      apply(rows);
+    })
     .catch(() => {});
 });
 // The shell's watchdog reads this. It also clears the watchdog's one retry so a
@@ -1711,7 +1721,9 @@ window.addEventListener('bored:identity', () => {
   if (uid === medalUser) return;
   medalUser = uid;
   void syncInvite().catch(() => {});
-  void renderInvites();
+  // Settings loads the invite panel when it opens; only refresh it here if it
+  // is already on screen and the account changed.
+  if (document.body.dataset.boredView === 'settings') void renderInvites();
   // A sign-in is exactly when a credit may have landed since the last read, so
   // this is the only place the one-minute medal cache is skipped. The boot's own
   // guest identity is not a change, and repeating it bought a second read.

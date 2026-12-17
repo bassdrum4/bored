@@ -142,7 +142,9 @@ export function initTravelingBadge(onPassed=async()=>{}){
   function click(event){if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(!event.target?.closest?.(badgeSelector))return;event.preventDefault();event.stopPropagation();show();}
   document.addEventListener('click',click,true);document.addEventListener('keydown',click,true);
   window.addEventListener('bored:identity',()=>{if(dialog.open&&!submitting)dialog.close();if(receipt&&receipt.account!==identity())receipt.finish(false);void checkExpiry();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkExpiry(true);});
+  // Returning to the tab keeps the fifteen-minute check budget; forcing a read
+  // on every tab switch was a large share of this endpoint's traffic.
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkExpiry();});
   setInterval(()=>void checkExpiry(),60000);void checkExpiry();
   return show;
 }

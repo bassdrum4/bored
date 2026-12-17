@@ -346,18 +346,19 @@ export function createTogetherUI({ openAuthDialog, playMatch, playLive }) {
     if (!owner || document.hidden || document.body.classList.contains('playing') || busy && !force) return;
     if (flight) return flight;
     // An unopened Together tab still gets badge updates, but doesn't poll
-    // every 15 seconds for someone playing other games.
-    if (!force && Date.now() - lastRefresh < (visible ? 14000 : 90000)) return;
+    // every 15 seconds for someone playing other games. Five minutes outside
+    // the tab keeps badge updates prompt enough for this free-plan budget.
+    if (!force && Date.now() - lastRefresh < (visible ? 14000 : 300000)) return;
     const stamp = generation;
     const task = (async () => {
       try {
-        // Live rooms are a separate endpoint, so it is asked for at the same time as the dashboard: one refresh
-        // costs one round trip, not two. If it is not there yet (its SQL has not been applied), the rest of Bored
-        // Together carries on without it.
-        const liveRead = liveRPC('list', {}, { force }).catch(() => null);
+        // The dashboard says whether this account uses Bored Together. Read the
+        // live room list only for enrolled accounts: every other signed-in tab
+        // was paying for a second heavy RPC it threw away. If the live SQL is
+        // not there yet, the rest of Bored Together carries on without it.
         const next = await togetherRPC('dashboard', {}, { force });
         if (stamp !== generation) return;
-        const lives = next?.enrolled ? await liveRead : null;
+        const lives = next?.enrolled ? await liveRPC('list', {}, { force }).catch(() => null) : null;
         if (stamp !== generation) return;
         const nextKey = Array.isArray(lives) ? liveSignature(lives) : liveKey;
         const changed = JSON.stringify(data) !== JSON.stringify(next) || nextKey !== liveKey;

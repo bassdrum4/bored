@@ -13,7 +13,8 @@ import {collectibleNodes} from './badge-catalog.js';
 const DAYS_KEY = 'bored.invite.days';
 const CODE_KEY = 'bored.invite.code';
 const NUDGE_KEY = 'bored.invite.nudge';
-const MEDALS_TTL = 60_000;
+const MEDALS_TTL = 5 * 60_000;
+const MEDALS_CACHE_KEY = 'bored.cache.medals.v1';
 const $ = selector => document.querySelector(selector);
 
 /** 0 for no badge, then Plus One, Enabler and Bad Influence at 1, 5 and 10. */
@@ -71,6 +72,27 @@ let medalsAt = 0;
 let medalFlight = null;
 let medalStamp = '';
 
+function applyMedalRows(rows) {
+  const next = new Map(), styles = new Map(), equipped = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const tier = row.tier == null ? inviteTier(row.credited) : Number(row.tier)||0;
+    if (!row.handle) continue;
+    const key = String(row.handle).trim().toLowerCase();
+    next.set(key, tier);
+    if(Array.isArray(row.equipped)&&row.equipped.length)equipped.set(key,row.equipped.slice(0,2));
+    if (typeof row.style === 'string' && Object.hasOwn(NAME_STYLES, row.style)) styles.set(key, row.style);
+  }
+  medalTiers = next;
+  medalStyles = styles;
+  collectibles = equipped;
+  medalStamp = [...medalTiers].map(([handle, tier]) => handle + ':' + tier + (medalStyles.get(handle) ? ':' + medalStyles.get(handle) : '')).sort().join('|')+';'+JSON.stringify([...collectibles].sort());
+}
+
+function repaintMedals() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-bored-handle]').forEach(el => addMedal(el, el.dataset.boredHandle));
+}
+
 export function medalFor(handle) {
   return medalTiers.get(String(handle || '').trim().toLowerCase()) || 0;
 }
@@ -117,6 +139,16 @@ export function addMedal(parent, handle) {
 export async function loadMedals(force = false) {
   if (medalFlight) return medalFlight;
   if (!force && Date.now() - medalsAt < MEDALS_TTL) return medalStamp;
+  if (!force) {
+    const cached = readStored(MEDALS_CACHE_KEY, null);
+    if (cached && Array.isArray(cached.rows) && cached.rows.length &&
+        Date.now() >= cached.at && Date.now() - cached.at < MEDALS_TTL) {
+      applyMedalRows(cached.rows);
+      medalsAt = cached.at;
+      repaintMedals();
+      return medalStamp;
+    }
+  }
   medalFlight = (async () => {
     try {
       // Tier 0 is nothing to wear, so a row with no credit is never printed. The
@@ -127,26 +159,13 @@ export async function loadMedals(force = false) {
       const rows = await request('/rest/v1/rpc/badge_display_board', {token: ANON_TOKEN})
         .catch(() => request(board + 'handle,credited,tier,style', { token: ANON_TOKEN }))
         .catch(() => request(board + 'handle,credited,tier', { token: ANON_TOKEN }));
-      const next = new Map(), styles = new Map(), equipped = new Map();
-      for (const row of Array.isArray(rows) ? rows : []) {
-        const tier = row.tier == null ? inviteTier(row.credited) : Number(row.tier)||0;
-        if (!row.handle) continue;
-        const key = String(row.handle).trim().toLowerCase();
-        next.set(key, tier);
-        if(Array.isArray(row.equipped)&&row.equipped.length)equipped.set(key,row.equipped.slice(0,2));
-        if (typeof row.style === 'string' && Object.hasOwn(NAME_STYLES, row.style)) styles.set(key, row.style);
-      }
-      medalTiers = next;
-      medalStyles = styles;
-      collectibles = equipped;
+      applyMedalRows(rows);
       medalsAt = Date.now();
-      if (typeof document !== 'undefined') {
-        document.querySelectorAll('[data-bored-handle]').forEach(el => addMedal(el, el.dataset.boredHandle));
-      }
+      if (Array.isArray(rows) && rows.length) writeStored(MEDALS_CACHE_KEY, { at: medalsAt, rows });
+      repaintMedals();
     } catch {
       // A board with no medals on it is still a board.
     }
-    medalStamp = [...medalTiers].map(([handle, tier]) => handle + ':' + tier + (medalStyles.get(handle) ? ':' + medalStyles.get(handle) : '')).sort().join('|')+';'+JSON.stringify([...collectibles].sort());
     medalFlight = null;
     return medalStamp;
   })();
@@ -336,7 +355,8 @@ export function initInvites() {
   });
   window.addEventListener('bored:identity', refreshInviteNudge);
   refreshInviteNudge();
-  void renderInvites();
+  // The Settings view asks for the invite code when it opens, so a normal page
+  // load does not spend a read on a panel that stays hidden.
 }
 
 export async function renderInvites() {

@@ -10,6 +10,10 @@ const API_KEY = 'sb_publishable_Ayx7pzjm55vlzQ4u8se9KA_O97WK-QZ';
 // token, so they keep working while a session is being refreshed.
 export const ANON_TOKEN = API_KEY;
 const SESSION_KEY = 'bored.session';
+// Public score rules change with a deploy, not with play. Reuse a recent copy so
+// a reload does not read them again; a stale list refreshes after five minutes.
+const RULES_CACHE_KEY = 'bored.cache.score-rules.v1';
+const RULES_TTL = 5 * 60_000;
 
 // game -> { label, better, max_value }. The scores table has a foreign key on
 // this list, so a game is only postable once its rule has been read.
@@ -224,11 +228,19 @@ export async function request(path, { method = 'GET', body, prefer, token, keepa
 
 export async function loadRules() {
   if (rulesReady) return true;
+  const cached = readStored(RULES_CACHE_KEY, null);
+  if (cached && Array.isArray(cached.rows) && cached.rows.length &&
+      Date.now() >= cached.at && Date.now() - cached.at < RULES_TTL) {
+    for (const row of cached.rows) scoreRules.set(row.game, row);
+    rulesReady = true;
+    return true;
+  }
   try {
     const rows = await request('/rest/v1/score_rules?select=game,label,better,min_value,max_value', { token: API_KEY });
     if (!Array.isArray(rows) || !rows.length) return false;
     for (const row of rows) scoreRules.set(row.game, row);
     rulesReady = true;
+    writeStored(RULES_CACHE_KEY, { at: Date.now(), rows });
     return true;
   } catch {
     return false;

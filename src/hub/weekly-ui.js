@@ -6,14 +6,16 @@ const $=id=>document.getElementById(id);
 const key=(w)=>'bored.weekly.'+w.id;
 const pending=new Map(), cache=new Map(), inflight=new Map();
 let selected='', generation=0;
-const BOARD_TTL=120000, WINNER_TTL=300000;
-// Account-specific boards may include the player's rank outside the public top 20.
-// Keep those in this tab only, scoped to the account; never reuse them for a guest.
+const BOARD_TTL=180000, WINNER_TTL=600000;
+// Board rows are public, except for the player's own rank. Keep the copy under
+// an account-scoped key so a guest or another account never reads it. The
+// cache prefix is not part of the synced player storage.
+const BOARD_KEY='bored.cache.weekly-board.v1.';
 function readBoard(stamp){
- try{const hit=JSON.parse(sessionStorage.getItem('bored.weekly.board.v1.'+stamp)||'null');return hit&&Array.isArray(hit.rows)&&Date.now()>=hit.at&&Date.now()-hit.at<BOARD_TTL?hit:null;}catch{return null;}
+ try{const hit=JSON.parse(localStorage.getItem(BOARD_KEY+stamp)||'null');return hit&&Array.isArray(hit.rows)&&Date.now()>=hit.at&&Date.now()-hit.at<BOARD_TTL?hit:null;}catch{return null;}
 }
 function rememberBoard(stamp,hit){
- try{sessionStorage.setItem('bored.weekly.board.v1.'+stamp,JSON.stringify(hit));}catch{}
+ try{localStorage.setItem(BOARD_KEY+stamp,JSON.stringify(hit));}catch{}
 }
 export function createWeekly({previewFor,openGame,openAuth=()=>{}}) {
  function local(w){return readStored(key(w),null);}
