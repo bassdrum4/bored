@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1687,
+  "count": 1688,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"34a0be5c","date":"2026-12-17","author":"Codebuff","subject":"Leave room for Bored's game menu button in candidate previews"},
   {"sha":"8fd24730","date":"2026-12-17","author":"Codebuff","subject":"Add candidate preview wrapper as an admin preview on Bored"},
   {"sha":"4faf18c0","date":"2026-12-17","author":"Codebuff","subject":"Add xkcd Hoverboard as a scored game"},
   {"sha":"f3fa030b","date":"2026-12-17","author":"Codebuff","subject":"Add evil bird encounter and show locked achievements"},
