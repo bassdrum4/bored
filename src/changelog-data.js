@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1715,
+  "count": 1716,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"11545a94","date":"2026-12-17","author":"Buff Theft Fan","subject":"Show a first-open reload note for Grand Theft Auto"},
   {"sha":"7db3a937","date":"2026-12-17","author":"Buff Theft Fan","subject":"Keep a Grand Theft Auto SVG preview for cached visitors"},
   {"sha":"93a55aac","date":"2026-12-17","author":"Buff Theft Fan","subject":"Use the official Buff Theft Auto cover as the game preview"},
   {"sha":"109cc395","date":"2026-12-17","author":"Buff Theft Fan","subject":"Redraw the Grand Theft Auto preview in classic VI style"},
