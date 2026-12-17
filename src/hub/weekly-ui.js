@@ -15,7 +15,7 @@ function readBoard(stamp){
 function rememberBoard(stamp,hit){
  try{sessionStorage.setItem('bored.weekly.board.v1.'+stamp,JSON.stringify(hit));}catch{}
 }
-export function createWeekly({previewFor,openGame}) {
+export function createWeekly({previewFor,openGame,openAuth=()=>{}}) {
  function local(w){return readStored(key(w),null);}
  function draw(w,rows){
   const list=$('weekly-board');list.replaceChildren();
@@ -104,10 +104,13 @@ export function createWeekly({previewFor,openGame}) {
    $('weekly-personal').textContent='';$('weekly-count').textContent='';$('weekly-summary').textContent='';
   }
   $('weekly-rankings').hidden=!w;
+  $('weekly-account').hidden=!w||hasIdentity();
   if(w)void load(w);
   if(w&&hasIdentity()&&Number.isInteger(local(w)))void send(w,local(w));
  }
  $('weekly-play').onclick=()=>{const w=weeklyEvent();if(w)openGame(w.slug,w,$('weekly-play'));};
+ $('weekly-account').onclick=()=>{if(!hasIdentity())openAuth('signup');};
+ window.addEventListener('bored:identity',render);
  async function send(w,v){
   const id=getSession()?.user?.id;
   if(!id||!hasIdentity())return;

@@ -36,6 +36,16 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   assert.equal(await page.$eval('#weekly-play',b=>b.disabled),false);
   assert.equal(await page.$eval('#weekly-rankings',el=>el.getBoundingClientRect().height>0),true);
   assert.equal(await page.$('#weekly-history'),null);
+  assert.equal(await page.$eval('#weekly-account',el=>el.hidden),false,'guests see the weekly account offer');
+  await page.setViewport({width:390,height:844});
+  assert.ok(await page.$eval('#weekly-account',el=>el.getBoundingClientRect().right<=window.innerWidth),'the weekly account offer fits on mobile');
+  await page.click('#weekly-account');
+  await page.waitForFunction(()=>document.querySelector('#auth-dialog')?.open===true);
+  assert.equal(await page.$eval('#auth-title',el=>el.textContent),'Create an account');
+  assert.equal(await page.$eval('#auth-submit',el=>el.textContent),'Create account');
+  await page.click('#auth-cancel');
+  await page.waitForFunction(()=>document.querySelector('#auth-dialog')?.open===false);
+  await page.setViewport({width:1100,height:800});
   await page.$eval('#weekly-play',b=>b.click());
   await page.waitForFunction(()=>document.querySelector('#frame').contentWindow.__boredSnapshot?.().slug==='circuit');
   assert.equal(await page.evaluate(()=>document.querySelector('#frame').contentWindow.__boredSnapshot().trackIndex),1);
