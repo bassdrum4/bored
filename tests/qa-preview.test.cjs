@@ -119,13 +119,13 @@ test('QA preview denies unapproved accounts and persists owner testing results',
   await frame.waitForSelector('dialog.bored-embed-dialog[open]');
   await frame.click('dialog button[type=button]');
   await frame.waitForFunction(()=>!document.querySelector('dialog[open]'));
-  assert.equal(await frame.$eval('#qa-tasks article',items=>items.length),1);
+  assert.equal(await frame.$$eval('#qa-tasks article',items=>items.length),1);
   assert.equal(await frame.evaluate(()=>window.qaCalls.filter(c=>c.method==='DELETE').length),0);
   await frame.click('#qa-tasks button[type=button]');
   await frame.waitForSelector('dialog.bored-embed-dialog[open]');
   await frame.click('dialog button[type=submit]');
   await frame.waitForFunction(()=>document.querySelector('#qa-status').textContent==='Task removed.');
-  assert.equal(await frame.$eval('#qa-tasks article',items=>items.length),0);
+  assert.equal(await frame.$$eval('#qa-tasks article',items=>items.length),0);
   assert.equal(nativeDialogs,0);
   await page.goto(tester+'?account=owner');
   await page.waitForFunction(()=>!document.querySelector('#tester-dashboard').hidden);
