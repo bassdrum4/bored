@@ -11,7 +11,7 @@ const PROJECT = 'bored-arcade-live';
 // Both hostnames name the same us-central1 database. A 404 from the first one
 // means the request never reached it, so the second is tried before giving up.
 const HOSTS = ['https://' + PROJECT + '-default-rtdb.firebaseio.com/', 'https://' + PROJECT + '.firebaseio.com/'];
-const SCOPE = 'https://www.googleapis.com/auth/firebase.database';
+const SCOPE = 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 const BODY_LIMIT = 200000;

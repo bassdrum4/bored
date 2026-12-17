@@ -8,6 +8,10 @@ verify_jwt = false
 [functions.firebase-presence-token]
 verify_jwt = false
 
+# Validates the caller with Supabase Auth and the analytics admin table.
+[functions.firebase-presence-admin]
+verify_jwt = false
+
 [functions.firebase-match-chat-token]
 verify_jwt = false
 
