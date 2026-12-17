@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1704,
+  "count": 1705,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"2bf1a579","date":"2026-12-17","author":"Codebuff","subject":"Add a local artifact cleanup script for the Cloud save limit"},
   {"sha":"e06612d1","date":"2026-12-17","author":"Codebuff","subject":"Reduce database write churn and serialize slow analytics reports"},
   {"sha":"a6ae5c91","date":"2026-12-17","author":"Codebuff","subject":"Upgrade Color Clues clues and make bots guess fairly"},
   {"sha":"ceca6d9f","date":"2026-12-17","author":"Codebuff","subject":"Remove the broken in-game leaderboard from Snowboarding"},
