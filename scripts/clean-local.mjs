@@ -13,6 +13,7 @@ const LIMIT = 4 * 1024 ** 3;
 const removable = ['.chrome', '.cache', '_build', 'dist', '.vite', 'freebuff-sites-build', 'supabase/.temp'];
 // Kept on purpose; reported so the user can decide.
 const keep = ['node_modules', '_source', 'eaglercraft-src'];
+const known = [...removable.map(d => `${d}/`), ...keep.map(d => `${d}/`)];
 
 function dirSize(target) {
   let total = 0;
@@ -49,16 +50,20 @@ for (const rel of removable) {
   if (!dryRun) fs.rmSync(target, { recursive: true, force: true });
 }
 if (!removed) console.log('  none found');
+let keptTotal = 0;
 for (const rel of keep) {
   const target = path.join(root, rel);
-  if (fs.existsSync(target)) console.log(`  kept ${rel}/ (${size(dirSize(target))})`);
+  if (!fs.existsSync(target)) continue;
+  const bytes = dirSize(target);
+  keptTotal += bytes;
+  console.log(`  kept ${rel}/ (${size(bytes)})`);
 }
 
-// 2. Report the tracked tree and the local-only files that remain.
+// 2. Report the tracked tree and the other local-only files that remain.
 const tracked = gitLines(['ls-files', '-z']);
 const untracked = gitLines(['ls-files', '--others', '--exclude-standard', '-z']);
 const ignored = gitLines(['ls-files', '--others', '--ignored', '--exclude-standard', '-z']);
-const localOnly = [...new Set([...untracked, ...ignored])];
+const localOnly = [...new Set([...untracked, ...ignored])].filter(rel => !known.some(prefix => rel.startsWith(prefix)));
 
 const folders = new Map();
 let trackedTotal = 0;
@@ -86,7 +91,7 @@ for (const [top, bytes] of [...folders].sort((a, b) => b[1] - a[1]).slice(0, 8))
   console.log(`  ${top}/ ${size(bytes)}`);
 }
 
-console.log(`\nLocal-only files (untracked or ignored): ${size(localTotal)}`);
+console.log(`\nOther local-only files (untracked or ignored, outside the kept folders): ${size(localTotal)}`);
 if (bigLocal.length) {
   console.log('Largest local-only files:');
   for (const item of bigLocal.sort((a, b) => b.bytes - a.bytes).slice(0, 20)) {
@@ -97,8 +102,9 @@ if (bigLocal.length) {
   console.log('  no local-only file is 5 MB or larger');
 }
 
-const remaining = trackedTotal + localTotal - (dryRun ? removed : 0);
+const remaining = trackedTotal + keptTotal + localTotal;
 console.log(`\nWorking tree after cleanup: roughly ${size(remaining)} (Cloud limit: 4 GiB, before Git history).`);
+if (dryRun) console.log(`Before cleanup it was about ${size(remaining + removed)}.`);
 if (remaining > LIMIT) {
-  console.log('It is still over the limit. Run with --dry-run to review, then remove the large local-only files listed above.');
+  console.log('It is still over the limit. Remove or move the large local-only files listed above.');
 }
