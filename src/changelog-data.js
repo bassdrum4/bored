@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1717,
+  "count": 1718,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c850dc82","date":"2026-12-17","author":"Daniel Lowe","subject":"Add Early Access name effect","pr":635},
   {"sha":"77e5b790","date":"2026-12-17","author":"Buff Theft Fan","subject":"Show game notes as fading toasts and add a leave note for Grand Theft Auto"},
   {"sha":"11545a94","date":"2026-12-17","author":"Buff Theft Fan","subject":"Show a first-open reload note for Grand Theft Auto"},
   {"sha":"7db3a937","date":"2026-12-17","author":"Buff Theft Fan","subject":"Keep a Grand Theft Auto SVG preview for cached visitors"},
