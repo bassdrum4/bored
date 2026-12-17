@@ -31,7 +31,7 @@ import { readEquipped, equippedStore } from './hub/locker.js';
 import { spBridge } from './hub/sp-looks.js';
 import { createClaims } from './hub/claims.js';
 import { isSyncableKey, activePlayerScope, activatePlayerStorage, capturePlayerSnapshot, stashPendingSignup, adoptSignupProgress, adoptBootSignup } from './hub/player-storage.js';
-import { pullStorage, pushStorage, resetStorageSync } from './hub/storage-sync.js';
+import { pullStorage, pushStorage, resetStorageSync, pendingStorageSummary } from './hub/storage-sync.js';
 import { createLibraryView } from './hub/library-view.js';
 import { createGameFinder } from './hub/game-finder.js';
 import { createLeaderboardView } from './hub/leaderboard-view.js';
@@ -731,7 +731,7 @@ function closeGame({ force = false } = {}) {
   try { gameFrame.contentWindow?.__boredSaves?.leave?.(); } catch {}
   // Flush after the final local resume snapshot; continuous play is batched,
   // but returning to the hub should not wait for the next interval.
-  void flushCloudPush();
+  void flushCloudPush(true);
   gameFrame.removeAttribute('src');
   gameFrame.srcdoc = '';
   activeSlug = null;
@@ -1168,10 +1168,32 @@ function syncBuddy() {
 }
 
 let cloudTimer = 0;
+let cloudTimerDelay = 0;
 let cloudPendingOwner = null;
 let cloudPushFlight = null;
 let cloudHubDirty = false;
+let cloudLargeDeferred = false;
 const CLOUD_BATCH_MS = 15_000;
+const CLOUD_LARGE_BATCH_MS = 60_000;
+
+// Kept inside the cloud block so the isolated player-state test can run this
+// code without the storage module; there it treats changes as small progress.
+function cloudStorageSummary() {
+  return typeof pendingStorageSummary === 'function' ? pendingStorageSummary() : { small: true, large: false };
+}
+
+function scheduleCloudFlush(delay) {
+  if (cloudTimer) {
+    if (delay >= cloudTimerDelay) return;
+    clearTimeout(cloudTimer);
+  }
+  cloudTimerDelay = delay;
+  cloudTimer = setTimeout(() => {
+    cloudTimer = 0;
+    cloudTimerDelay = 0;
+    void flushCloudPush(false);
+  }, delay);
+}
 
 // A bounded batch, not a sliding debounce: continuous play never postpones a save
 // forever. Local state is written immediately by its existing callers.
@@ -1183,12 +1205,24 @@ function requestGameStoragePush() {
   const id = activePlayerId();
   if (!id || activePlayerScope() !== 'user:' + id || !backendReady()) return;
   cloudPendingOwner = id;
-  if (cloudTimer || cloudPushFlight) return;
-  cloudTimer = setTimeout(flushCloudPush, CLOUD_BATCH_MS);
+  if (cloudPushFlight) return;
+  if (cloudTimer) {
+    // A new small change should not wait behind a deferred large save.
+    if (cloudLargeDeferred && cloudStorageSummary().small) {
+      cloudLargeDeferred = false;
+      scheduleCloudFlush(CLOUD_BATCH_MS);
+    }
+    return;
+  }
+  cloudLargeDeferred = false;
+  scheduleCloudFlush(CLOUD_BATCH_MS);
 }
-async function flushCloudPush() {
-  clearTimeout(cloudTimer);
-  cloudTimer = 0;
+async function flushCloudPush(immediate = false) {
+  if (cloudTimer) {
+    clearTimeout(cloudTimer);
+    cloudTimer = 0;
+    cloudTimerDelay = 0;
+  }
   const id = cloudPendingOwner;
   if (!id || getSession()?.user?.id !== id || activePlayerScope() !== 'user:' + id) return;
   if (cloudPushFlight) {
@@ -1197,12 +1231,13 @@ async function flushCloudPush() {
     // instead of making the next browser wait for another batching interval.
     await cloudPushFlight;
     if (cloudPendingOwner === id && getSession()?.user?.id === id &&
-        activePlayerScope() === 'user:' + id) return flushCloudPush();
+        activePlayerScope() === 'user:' + id) return flushCloudPush(immediate);
     return;
   }
   cloudPendingOwner = null;
   const hubDirty = cloudHubDirty;
   cloudHubDirty = false;
+  let deferred = false;
   const job = (async () => {
     try {
       const merged = hubDirty ? await pushPlayerState(localPlayerState()) : null;
@@ -1211,14 +1246,28 @@ async function flushCloudPush() {
       }
     } catch { /* Offline: the next save or login retries from durable local state. */ }
     // Game saves, resumes and records go out separately, so a failure on one
-    // side never holds up the other.
-    try { if (getSession()?.user?.id === id) await pushStorage(); } catch { /* Retried on the next save. */ }
+    // side never holds up the other. Large saves wait for the longer batch
+    // unless the player is leaving the game or hiding the page.
+    try {
+      if (getSession()?.user?.id === id) {
+        const pending = cloudStorageSummary();
+        if (!immediate && !cloudLargeDeferred && pending.large && !pending.small) {
+          deferred = true;
+          cloudLargeDeferred = true;
+          cloudPendingOwner = id;
+          if (!cloudTimer) scheduleCloudFlush(CLOUD_LARGE_BATCH_MS);
+          return;
+        }
+        cloudLargeDeferred = false;
+        await pushStorage();
+      }
+    } catch { /* Retried on the next save. */ }
   })();
   cloudPushFlight = job;
   try { await job; }
   finally {
     if (cloudPushFlight === job) cloudPushFlight = null;
-    if (cloudPendingOwner && getSession()?.user?.id === cloudPendingOwner) requestGameStoragePush();
+    if (!deferred && cloudPendingOwner && getSession()?.user?.id === cloudPendingOwner) requestGameStoragePush();
   }
 }
 // Game frames write their own storage without going through the hub's setters.
@@ -1232,8 +1281,8 @@ window.addEventListener('online', () => {
   // Retry a restore missed while offline before shipping any new local writes.
   void restoreGameStorage({ retry: true }).then(requestCloudPush);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && activeSlug !== 'paper-minecraft') void flushCloudPush(); });
-window.addEventListener('pagehide', () => { void flushCloudPush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && activeSlug !== 'paper-minecraft') void flushCloudPush(true); });
+window.addEventListener('pagehide', () => { void flushCloudPush(true); });
 
 // Called as soon as a session exists. A table that has not been created yet, an
 // unreachable network, or a token that will not refresh all resolve to "keep
@@ -1734,7 +1783,7 @@ afterHubPaint(() => void refreshMedals(), 1600);
 // The Poké extras are not on the first screen: load them once it is drawn, so the
 // buddy and the Poké Center are ready before a player can reach them.
 afterHubPaint(() => void ensurePokeExtras());
-initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats())requestCloudPush();await flushCloudPush();}});
+initBadgeCollection(()=>refreshMedals(true),{claim:async()=>{if(claimStoredBadgeFeats())requestCloudPush();await flushCloudPush(true);}});
 initFeedback();
 initVoice();
 

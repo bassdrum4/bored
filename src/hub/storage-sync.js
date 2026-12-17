@@ -86,6 +86,22 @@ function readMeta() {
   return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
 }
 
+// Tell the hub whether the next storage batch has small progress, a large save,
+// or both. Large saves can wait for a longer batch without delaying progress.
+export function pendingStorageSummary() {
+  const local = syncableSnapshot();
+  const meta = readMeta();
+  let small = false, large = false;
+  for (const [key, value] of Object.entries(local)) {
+    if (typeof value !== 'string' || !value || value.length > storageLimit(key)) continue;
+    if (meta[key]?.h === fingerprint(value)) continue;
+    if (value.length > 64 * 1024) large = true; else small = true;
+    if (small) break;
+  }
+  if (!small && Object.keys(meta).some(key => isSyncableKey(key) && !(key in local))) small = true;
+  return { small, large };
+}
+
 
 function stamp(iso, fallback) {
   const at = Date.parse(iso);
