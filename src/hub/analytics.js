@@ -140,7 +140,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
   // together wait for each other instead of each buying its own request.
   // Nothing is dropped: the queue is only ever delayed, a page that is closing
   // still flushes at once, and the keepalive flush covers the exit.
-  const FLUSH_WINDOW = 8000, FLUSH_SOON = 1500;
+  const FLUSH_WINDOW = 20000, FLUSH_SOON = 1500;
   // A hidden tab has no next scroll to wait for: its batch will not grow, so
   // what is queued leaves on the short window instead of the full one.
   const flushWindow = () => (document.hidden ? FLUSH_SOON : FLUSH_WINDOW);
@@ -256,7 +256,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
       if (user === undefined) return;
       const table = pending[0]._table === 'product_events' ? 'product_events' : 'play_events';
       const batch = pending.filter(event => event.user_id === user &&
-        (event._table === 'product_events' ? 'product_events' : 'play_events') === table).slice(0, 60);
+        (event._table === 'product_events' ? 'product_events' : 'play_events') === table).slice(0, 150);
       let token = ANON_TOKEN;
       if (user) {
         const fresh = await freshSession();

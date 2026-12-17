@@ -24,7 +24,7 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   });
   await page.setRequestInterception(true);
   page.on('request',r=>{
-    if(r.url().includes('/rest/v1/rpc/weekly_board')){
+    if(r.url().includes('/rest/v1/rpc/weekly_board')||r.url().includes('/rest/v1/rpc/weekly_winner')){
       const preflight=r.method()==='OPTIONS';
       return r.respond({status:preflight?204:200,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'},contentType:'application/json',body:preflight?'':JSON.stringify([{rank:1,handle:'Test Racer',value:2345,participants:1}])});
     }

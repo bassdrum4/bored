@@ -6,11 +6,21 @@ const $=id=>document.getElementById(id);
 const key=(w)=>'bored.weekly.'+w.id;
 const pending=new Map(), cache=new Map(), inflight=new Map();
 let selected='', generation=0;
-const BOARD_TTL=180000, WINNER_TTL=600000;
+const BOARD_TTL=600000, WINNER_TTL=600000;
 // Board rows are public, except for the player's own rank. Keep the copy under
 // an account-scoped key so a guest or another account never reads it. The
 // cache prefix is not part of the synced player storage.
 const BOARD_KEY='bored.cache.weekly-board.v1.';
+const SENT_KEY='bored.cache.weekly-sent.v1';
+function readSent(id,w){
+ const all=readStored(SENT_KEY,{}), value=all&&typeof all==='object'?all[id+'|'+w.id]:null;
+ return Number.isInteger(value)?value:null;
+}
+function rememberSent(id,w,value){
+ const all=readStored(SENT_KEY,{}), next=all&&typeof all==='object'?{...all}:{};
+ next[id+'|'+w.id]=value;
+ writeStored(SENT_KEY,next);
+}
 function readBoard(stamp){
  try{const hit=JSON.parse(localStorage.getItem(BOARD_KEY+stamp)||'null');return hit&&Array.isArray(hit.rows)&&Date.now()>=hit.at&&Date.now()-hit.at<BOARD_TTL?hit:null;}catch{return null;}
 }
@@ -75,7 +85,7 @@ export function createWeekly({previewFor,openGame,openAuth=()=>{}}) {
   if(!previous||previousBusy||Date.now()-previousChecked<WINNER_TTL)return;
   previousBusy=true;
   try{
-   const rows=await request('/rest/v1/rpc/weekly_board?limit=1',{method:'POST',body:{p_event:id},token:ANON_TOKEN});
+   const rows=await request('/rest/v1/rpc/weekly_winner',{method:'POST',body:{p_event:id},token:ANON_TOKEN});
    if(previousId!==id)return;
    if(!Array.isArray(rows))throw Error('Invalid board');
    previousChecked=Date.now();
@@ -118,13 +128,15 @@ export function createWeekly({previewFor,openGame,openAuth=()=>{}}) {
   if(!id||!hasIdentity())return;
   const k=id+'|'+w.id;
   const prev=pending.get(k);
-  if(prev?.busy||prev?.retryAt>Date.now()||!better(w,v,prev?.sent))return;
-  const state={busy:true,sent:prev?.sent,retryAt:0};pending.set(k,state);
+  const sent=prev?.sent??readSent(id,w);
+  if(prev?.busy||prev?.retryAt>Date.now()||!better(w,v,sent))return;
+  const state={busy:true,sent,retryAt:0};pending.set(k,state);
   try{
    if(!await freshSession()||getSession()?.user?.id!==id||!await ensureProfile()||getSession()?.user?.id!==id){state.retryAt=Date.now()+15000;return;}
    const best=await request('/rest/v1/rpc/submit_weekly',{method:'POST',body:{p_event:w.id,p_value:v}});
    if(getSession()?.user?.id!==id)return;
    state.sent=Number.isInteger(best)?best:v;
+   rememberSent(id,w,state.sent);
    if(selected===w.id)void load(w,true);
   }catch{state.retryAt=Date.now()+15000;}finally{state.busy=false;}
  }

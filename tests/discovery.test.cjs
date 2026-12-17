@@ -296,7 +296,7 @@ test('account UI and score sync still work through the redesigned hub (mock back
       // The public aggregate contains rankings, never raw player analytics.
       return reply([{ game: 'trackbound', ranking: 1 }, { game: 'krillion', ranking: 2 }]);
     }
-    if (url.pathname === '/rest/v1/rpc/weekly_board' || url.pathname === '/rest/v1/rpc/bored_game_rating_summaries'
+    if (url.pathname === '/rest/v1/rpc/weekly_board' || url.pathname === '/rest/v1/rpc/weekly_winner' || url.pathname === '/rest/v1/rpc/bored_game_rating_summaries'
       || url.pathname === '/rest/v1/rpc/badge_display_board' || url.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
     if (url.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
     if (url.pathname === '/rest/v1/rpc/bt_live_rpc') return reply({ ok: true, rooms: [] });

@@ -20,7 +20,7 @@ function readOnce(owner, token, endpoint, action, args, send, force = false) {
   const job = Promise.resolve().then(send).then(value => {
     if (epoch === readEpoch && value?.ok !== false) {
       if (completedReads.size >= 32) completedReads.clear();
-      completedReads.set(key, { value, expiresAt: Date.now() + (action === "people" ? 15000 : 5000) });
+      completedReads.set(key, { value, expiresAt: Date.now() + (action === "people" ? 60000 : 30000) });
     }
     return value;
   });
