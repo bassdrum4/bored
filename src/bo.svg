@@ -11,42 +11,62 @@
      The two favicons are flattened copies of "bored" and "asleep" and have to be kept by hand,
      because a favicon cannot reference another file. -->
 <defs>
+  <g id="winter-hat" style="display:var(--winter-hat,none)"><path d="M9 12Q10 6 17 3Q26 0.8 32 7L38 9L34 13L28 9L26 13Z" fill="#c72e45" stroke="#862337" stroke-width="1" stroke-linejoin="round"/><rect x="7" y="11" width="24" height="5" rx="2.5" fill="#fffaf4" stroke="#a9bfce" stroke-width=".8"/><circle cx="39" cy="10.5" r="3.4" fill="#fffaf4" stroke="#a9bfce" stroke-width=".7"/></g>
+  <g id="winter-scarf" style="display:var(--winter-scarf,none)"><path d="M3 37h38v5H28v5h-5v-5H3Z" fill="#4682a9" stroke="#285572" stroke-width=".8"/><path d="M7 37v5m6-5v5m6-5v5m16-5v5" stroke="#dceef8" stroke-width="1.4"/></g>
   <g id="frame">
     <rect style="fill:var(--ink,#191713)" x="5" y="5" width="40" height="40"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:2" x="2" y="2" width="40" height="40"/>
     <rect style="fill:var(--red,#b3261e)" x="33" y="33" width="6" height="6"/>
   </g>
   <symbol id="bored" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="9" y="15" width="10" height="8"/><rect style="fill:var(--ink,#191713)" x="9" y="15" width="10" height="4"/><rect style="fill:var(--ink,#191713)" x="9" y="20" width="3" height="3"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="25" y="15" width="10" height="8"/><rect style="fill:var(--ink,#191713)" x="25" y="15" width="10" height="4"/><rect style="fill:var(--ink,#191713)" x="25" y="20" width="3" height="3"/>
     <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M15 32h14"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
   <symbol id="asleep" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M9 21h10M25 21h10M19 32h6M32 9h6l-6 6h6"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
   <symbol id="pleased" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M9 23l5-6 5 6M25 23l5-6 5 6M15 30l3 4h8l3-4"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
   <symbol id="shrug" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="9" y="13" width="10" height="10"/><rect style="fill:var(--ink,#191713)" x="15" y="15" width="4" height="4"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="25" y="13" width="10" height="10"/><rect style="fill:var(--ink,#191713)" x="31" y="15" width="4" height="4"/>
     <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M11 32h5l3-3 3 3h5"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
   <symbol id="surprised" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="9" y="11" width="10" height="12"/><rect style="fill:var(--ink,#191713)" x="12" y="15" width="4" height="4"/>
     <rect style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5" x="25" y="11" width="10" height="12"/><rect style="fill:var(--ink,#191713)" x="28" y="15" width="4" height="4"/>
     <rect style="fill:var(--ink,#191713)" x="17" y="29" width="7" height="8"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
   <symbol id="angry" viewBox="0 0 48 48">
+    <g style="transform:var(--winter-bo-transform,none)">
     <use href="#frame"/>
     <path style="fill:var(--surface,#fffdf7);stroke:var(--ink,#191713);stroke-width:1.5;stroke-linejoin:miter" d="M9 13l10 5v5H9zM25 18l10-5v10H25z"/>
     <path style="fill:var(--ink,#191713)" d="M14 18h5v5h-5zM25 18h5v5h-5z"/>
     <path style="fill:none;stroke:var(--ink,#191713);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter" d="M9 12l10 5M25 17l10-5M15 33l3-4h8l3 4"/>
+    </g>
+    <use href="#winter-hat"/><use href="#winter-scarf"/>
   </symbol>
 </defs>
 </svg>

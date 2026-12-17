@@ -30,6 +30,9 @@ try {
   }
 } catch (error) {}
 </script>
+<script>
+(()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts().map(p=>[p.type,p.value]));const date=[parts.year,parts.month,parts.day].join('-'),local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);if(local||date>='2026-12-17'&&date<'2027-01-04'){document.documentElement.dataset.winter=date<='2026-12-25'?'christmas':'winter';try{if(localStorage.getItem('bored.winter.snow')==='off')document.documentElement.dataset.snow='off'}catch{}}})();
+</script>
 </head>
 <body>
 <div id="hub-loading" class="game-loading" role="status" aria-live="polite">
@@ -99,6 +102,7 @@ try {
         </div>
       </details>
     </div></div>
+    <div id="winter-lights" aria-hidden="true"></div>
     <p class="sub"><b id="count"></b> things to play &middot; in your browser </p>
     <div class="intro-row">
       <svg class="bo" id="bo-intro" data-mood="bored" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="./bo.svg#bored"/></svg>
@@ -121,6 +125,7 @@ try {
     <div id="together-content"></div>
   </section>
   <div id="home-shelves">
+    <section id="winter-banner" aria-label="Winter Break"><div><p>BORED / WINTER BREAK '26</p><h2>School's out. Game on.</h2><small>Stay warm. Play something good.</small></div><button id="winter-snow-toggle" type="button" aria-pressed="false">Turn snow off</button></section>
     <section id="favorites" class="shelf" aria-labelledby="favorites-heading" hidden>
       <div class="section-heading"><div><h2 id="favorites-heading">Favorites</h2></div></div>
       <div id="favorite-list" class="shelf-grid"></div>
@@ -476,6 +481,10 @@ try {
 </aside>
 <script type="module" src="./hub/chat.js?v=10"></script>
 <script type="module" src="./hub/presence-firebase.js"></script>
+<div id="winter-snow" aria-hidden="true"></div>
+<script>
+(()=>{const root=document.documentElement,b=document.getElementById('winter-snow-toggle');const paint=()=>{const off=root.dataset.snow==='off';b.textContent=off?'Turn snow on':'Turn snow off';b.setAttribute('aria-pressed',String(off))};paint();b.onclick=()=>{root.dataset.snow=root.dataset.snow==='off'?'on':'off';try{localStorage.setItem('bored.winter.snow',root.dataset.snow)}catch{}paint()}})();
+</script>
 <script type="module" src="./main.js?bored-build=20261202-shelves-2"></script>
 </body>
 </html>

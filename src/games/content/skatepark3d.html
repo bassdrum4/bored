@@ -4945,11 +4945,43 @@ class MeshBuilder {
         group.add(m);
       }
     }
+    if(this.winterBulbs?.length)group.add(winterBulbMesh(this.winterBulbs));
     return group;
   }
 }
 function shade(c, k) { const cc = new THREE.Color(c); cc.multiplyScalar(k); return cc; }
 let LEVEL_MAT = null;
+const WINTER_VISUAL=(()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts().map(x=>[x.type,x.value]));const d=[p.year,p.month,p.day].join('-');let local=false;try{local=['localhost','127.0.0.1','[::1]'].includes(new URL(document.referrer||location.href).hostname)}catch{}return !!window.__boredWinter||local||d>='2026-12-17'&&d<'2027-01-04'})();
+function winterSnowTexture(ctx,w,h,r){ctx.fillStyle='#edf5fa';ctx.fillRect(0,0,w,h);blotches(ctx,w,h,r,24,'rgba(127,166,191,A)',w*.24,.16);dots(ctx,w,h,r,w*8,['#fff','#d6e6f0','#e3eef5'],1,2.8,.65);}
+// World-space snow: two depth-tested particle layers, no repeating screen overlay.
+const WinterSnow={
+  layers:[],center:null,
+  init(scene){
+    if(!WINTER_VISUAL||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const cv=document.createElement('canvas');cv.width=cv.height=32;
+    const c=cv.getContext('2d'),g=c.createRadialGradient(16,16,1,16,16,16);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.55,'rgba(255,255,255,.88)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,32,32);
+    const tex=new THREE.CanvasTexture(cv);const low=SAVE.settings.quality==='low'||(SAVE.settings.quality==='auto'&&DEVICE==='phone');
+    for(const [count,size,opacity,radius] of [[low?220:640,.14,.88,32],[low?80:180,.25,.73,20]]){
+      const pos=new Float32Array(count*3),speeds=new Float32Array(count),phase=new Float32Array(count);
+      for(let i=0;i<count;i++){pos[i*3]=(Math.random()-.5)*radius*2;pos[i*3+1]=(Math.random()-.5)*36;pos[i*3+2]=(Math.random()-.5)*radius*2;speeds[i]=.65+Math.random()*.95;phase[i]=Math.random()*Math.PI*2;}
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3).setUsage(THREE.DynamicDrawUsage));
+      const mat=new THREE.PointsMaterial({color:0xf5faff,map:tex,size,sizeAttenuation:true,transparent:true,opacity,depthWrite:false,alphaTest:.025});
+      const obj=new THREE.Points(geo,mat);obj.frustumCulled=false;obj.name='Winter snowfall';scene.add(obj);
+      this.layers.push({obj,pos,speeds,phase,radius});
+    }
+  },
+  update(dt,cam,t){
+    if(!this.layers.length)return;
+    const cp=cam.position,prev=this.center;const dx=prev?cp.x-prev.x:0,dy=prev?cp.y-prev.y:0,dz=prev?cp.z-prev.z:0;if(prev)prev.copy(cp);else this.center=cp.clone();
+    const wrap=(v,r)=>((v+r)%(2*r)+2*r)%(2*r)-r;
+    for(const l of this.layers){const {pos,speeds,phase,radius,obj}=l;if(!obj.visible)continue;obj.position.copy(cp);
+      for(let i=0;i<speeds.length;i++){const j=i*3,p=phase[i];pos[j]=wrap(pos[j]-dx+dt*(.35+Math.sin(t*.7+p)*.32),radius);pos[j+1]=wrap(pos[j+1]-dy-dt*speeds[i],18);pos[j+2]=wrap(pos[j+2]-dz+dt*(.12+Math.cos(t*.55+p)*.26),radius);}
+      obj.geometry.attributes.position.needsUpdate=true;
+    }
+  }
+};
+
+
 const PAL = {
   concrete: 0xb9b3aa, concreteDark: 0x8f8a83, concreteLight: 0xd3cec6, metal: 0xe8eef5, coping: 0xdfe6ee,
   wood: 0xb07a45, grass: 0x6fae55, grassDark: 0x4f8a3e, asphalt: 0x4a4d53, line: 0xf2e9c9, brick: 0xa8553f,
@@ -4960,6 +4992,7 @@ const PAL = {
 // ===================== 03b TEXTURES: procedural canvas textures (no image files needed) =====================
 // Every surface channel gets a painted texture. Tiled textures are mapped in world units (scale = metres per tile),
 // so bricks and planks keep a real-world size on any wall. "vc" = also tint with the vertex colour.
+if(WINTER_VISUAL) Object.assign(PAL,{grass:0xe5eff6,grassDark:0xa7c1cf,tree:0x8aa9a4,rock:0xb5c3cb,dirt:0xc7d5db});
 const TEX = {};
 const CH = {
   base: { tex: 'stucco', scale: 3, vc: true },
@@ -5179,7 +5212,7 @@ function makeSky() {
   const W = DEVICE === 'phone' ? 1024 : 2048, H = W / 2;
   return canvasTex('sky', W, H, (ctx, w, h, r) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#3f7fc9'); g.addColorStop(0.32, '#7fb3e3'); g.addColorStop(0.49, '#d4e8f4'); g.addColorStop(0.5, '#e3eef2'); g.addColorStop(1, '#a9bfc9');
+    g.addColorStop(0, WINTER_VISUAL?'#859fb7':'#3f7fc9'); g.addColorStop(0.32, WINTER_VISUAL?'#b5cbdc':'#7fb3e3'); g.addColorStop(0.49, '#d4e8f4'); g.addColorStop(0.5, '#e3eef2'); g.addColorStop(1, '#a9bfc9');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     // sun: direction matches the light (azimuth from +x towards +z, elevation ~57 deg)
     const az = Math.atan2(20, 30), el = Math.atan2(55, Math.hypot(30, 20));
@@ -5209,7 +5242,8 @@ function initTextures() {
     else if (['window', 'door', 'shop', 'rollup', 'carpaint', 'glass', 'tire', 'plate'].includes(name)) w = h = Math.max(128, S / 2);
     else if (name === 'graffiti') w = h = 512;
     else if (big[name] && S >= 512) w = h = 1024;
-    TEX[name] = canvasTex(name, w, h, fn);
+    const paint=WINTER_VISUAL&&name==='grass'?winterSnowTexture:WINTER_VISUAL&&name==='shingles'?(ctx,w,h,r)=>{fn(ctx,w,h,r);ctx.fillStyle='rgba(232,243,250,.78)';ctx.fillRect(0,0,w,h);blotches(ctx,w,h,r,18,'rgba(139,170,191,A)',w*.13,.18)}:fn;
+    TEX[name] = canvasTex(name, w, h, paint);
   }
   TEX.grassCard = canvasTex('grassCard', 128, 128, paintGrassCard, { aniso: 2 });
   for (const [ch, def] of Object.entries(CH)) {
@@ -5255,6 +5289,7 @@ function building(mb, o) {
   const wallCh = o.wall || 'brick', col = o.color ?? 0xb8624a, trim = o.trim ?? 0xeeeae2;
   const front = o.front || '-z', floorH = o.floorH || 3.3, floors = Math.max(1, Math.round(h / floorH));
   const roof = o.roof || 'flat', parapet = o.parapet !== false && roof === 'flat';
+  winterBuildingLights(mb,cx,cz,w,d,h,roof,parapet);
   // ---- collision (what you see is what you hit) ----
   if (roof === 'gable') {
     const ridgeX = w >= d, half = (ridgeX ? d : w) / 2, rh = Math.min(half * 0.7, 4.5);
@@ -5340,12 +5375,12 @@ function building(mb, o) {
   }
   // ---- roof ----
   if (roof === 'flat') {
-    mb.use('gravel'); mb.quad([cx - w / 2, h + 0.02, cz - d / 2], [cx - w / 2, h + 0.02, cz + d / 2], [cx + w / 2, h + 0.02, cz + d / 2], [cx + w / 2, h + 0.02, cz - d / 2], 0xffffff);
+    mb.use(WINTER_VISUAL?'grass':'gravel'); mb.quad([cx - w / 2, h + 0.02, cz - d / 2], [cx - w / 2, h + 0.02, cz + d / 2], [cx + w / 2, h + 0.02, cz + d / 2], [cx + w / 2, h + 0.02, cz - d / 2], 0xffffff);
     if (parapet) {
       const t = 0.25, ph = 0.75; mb.use(wallCh);
       mb.box(cx, h, cz - d / 2 + t / 2, w, ph, t, 0, col); mb.box(cx, h, cz + d / 2 - t / 2, w, ph, t, 0, col);
       mb.box(cx - w / 2 + t / 2, h, cz, t, ph, d, 0, col); mb.box(cx + w / 2 - t / 2, h, cz, t, ph, d, 0, col);
-      mb.use('smooth'); mb.box(cx, h + ph, cz - d / 2 + t / 2, w + 0.06, 0.08, t + 0.1, 0, trim); mb.box(cx, h + ph, cz + d / 2 - t / 2, w + 0.06, 0.08, t + 0.1, 0, trim);
+      mb.use(WINTER_VISUAL?'grass':'smooth'); mb.box(cx, h + ph, cz - d / 2 + t / 2, w + 0.06, 0.08, t + 0.1, 0, trim); mb.box(cx, h + ph, cz + d / 2 - t / 2, w + 0.06, 0.08, t + 0.1, 0, trim);
       mb.box(cx - w / 2 + t / 2, h + ph, cz, t + 0.1, 0.08, d, 0, trim); mb.box(cx + w / 2 - t / 2, h + ph, cz, t + 0.1, 0.08, d, 0, trim);
     }
     // rooftop kit: AC units, vents, hatch
@@ -5363,8 +5398,8 @@ function building(mb, o) {
     const P = (a, b, y) => ridgeX ? [cx + a, y, cz + b] : [cx + b, y, cz + a];   // a along ridge, b across
     const k = rh / half, yo = h - ov * k;                                          // eave height with overhang
     mb.use('shingles');
-    mb.quad(P(-L / 2 - ov, -half - ov, yo), P(L / 2 + ov, -half - ov, yo), P(L / 2 + ov, 0, h + rh), P(-L / 2 - ov, 0, h + rh), o.roofColor ?? 0x5a4a44);
-    mb.quad(P(-L / 2 - ov, half + ov, yo), P(-L / 2 - ov, 0, h + rh), P(L / 2 + ov, 0, h + rh), P(L / 2 + ov, half + ov, yo), o.roofColor ?? 0x5a4a44);
+    mb.quad(P(-L / 2 - ov, -half - ov, yo), P(L / 2 + ov, -half - ov, yo), P(L / 2 + ov, 0, h + rh), P(-L / 2 - ov, 0, h + rh), WINTER_VISUAL?0xffffff:(o.roofColor ?? 0x5a4a44));
+    mb.quad(P(-L / 2 - ov, half + ov, yo), P(-L / 2 - ov, 0, h + rh), P(L / 2 + ov, 0, h + rh), P(L / 2 + ov, half + ov, yo), WINTER_VISUAL?0xffffff:(o.roofColor ?? 0x5a4a44));
     // gable end triangles
     mb.use(wallCh); for (const e of [-1, 1]) mb.tri(P(e * L / 2, -half, h), P(e * L / 2, half, h), P(e * L / 2, 0, h + rh), col);
     // fascia, rakes, ridge cap
@@ -5391,13 +5426,14 @@ function tree(mb, x, z, y = 0, s = 1) {
   for (let k = 0; k < sides; k++) { const a0 = k / sides * TAU, a1 = (k + 1) / sides * TAU; mb.quad([x + Math.cos(a0) * r0, y - 0.3, z + Math.sin(a0) * r0], [x + Math.cos(a0) * r1, y + th, z + Math.sin(a0) * r1], [x + Math.cos(a1) * r1, y + th, z + Math.sin(a1) * r1], [x + Math.cos(a1) * r0, y - 0.3, z + Math.sin(a1) * r0], 0xffffff); }
   if (pine) {
     mb.use('needles');
-    for (let i = 0; i < 4; i++) { const rad = (1.9 - i * 0.38) * s, cy = y + (1.0 + i * 1.05) * s; mb.cone(x, cy, z, rad, 1.9 * s, 8, i % 2 ? 0x7fa66f : 0x6f985f); }
+    for (let i = 0; i < 4; i++) { const rad = (1.9 - i * 0.38) * s, cy = y + (1.0 + i * 1.05) * s; mb.cone(x, cy, z, rad, 1.9 * s, 8, WINTER_VISUAL?(i%2?0xdbe8e4:0x9dbbb0):(i % 2 ? 0x7fa66f : 0x6f985f)); }
+    if(WINTER_VISUAL&&y<3&&Math.abs(Math.round(x*11+z*7))%3===0){for(let k=0;k<3;k++){const radius=(1.65-k*.38)*s;for(let j=0;j<12;j++){const a=j/12*TAU;winterBulb(mb,x+Math.cos(a)*radius,y+(1.45+k*1.05)*s,z+Math.sin(a)*radius,j+k,.24);}}}
   } else {
     mb.use('leaves');
     const blobs = 3 + ((r() * 3) | 0);
     for (let b = 0; b < blobs; b++) {
       const bx = x + (r() - 0.5) * 1.6 * s, bz = z + (r() - 0.5) * 1.6 * s, by = y + th + (0.4 + r() * 1.2) * s, br = (1.0 + r() * 0.7) * s;
-      const tint = [0x7fb05a, 0x6a9c4a, 0x8fbf66, 0x5f8f44][(r() * 4) | 0];
+      const tint=(WINTER_VISUAL?[0xe1edf2,0xc2d9dc,0xd6e4e9,0xaac4c9]:[0x7fb05a,0x6a9c4a,0x8fbf66,0x5f8f44])[(r()*4)|0];
       for (const t of _ico) mb.tri([bx + t[0][0] * br, by + t[0][1] * br * 0.85, bz + t[0][2] * br], [bx + t[1][0] * br, by + t[1][1] * br * 0.85, bz + t[1][2] * br], [bx + t[2][0] * br, by + t[2][1] * br * 0.85, bz + t[2][2] * br], shade(tint, 0.85 + r() * 0.3));
     }
   }
@@ -5410,6 +5446,7 @@ function lamp(mb, x, z, y = 0) {
   mb.cylinder(x, y, z, 0.12, 0.3, 6, 0x3a434c); mb.cylinder(x, y, z, 0.07, 4.6, 6, 0x48525c);
   mb.box(x + 0.4, y + 4.5, z, 0.9, 0.06, 0.08, 0, 0x48525c); mb.box(x + 0.85, y + 4.3, z, 0.45, 0.22, 0.3, 0, 0x2f363d);
   mb.use('paint'); mb.box(x + 0.85, y + 4.27, z, 0.38, 0.04, 0.24, 0, 0xfff2b0);
+  if(WINTER_VISUAL){for(let i=0;i<14;i++){const a=i*1.8;winterBulb(mb,x+Math.cos(a)*.14,y+.85+i*.25,z+Math.sin(a)*.14,i,.24);}}
   mb.use(old);
 }
 // planar strip of road with lane markings painted in the texture (u across 0..1, v along every 10 m)
@@ -5552,7 +5589,7 @@ function buildPark(scene) {
   World.addZone({ minX: -40, maxX: -37, minZ: 30.5, maxZ: 33, tag: 'fenceGap', secret: true });
   // gate: brick pillars + steel sign beam
   mb.use('brick'); solidBox(mb, -5.3, 30.2, 0.7, 0.7, 4, 0, 0xc0614a, { tag: 'gatePost' }); solidBox(mb, 5.3, 30.2, 0.7, 0.7, 4, 0, 0xc0614a, { tag: 'gatePost' });
-  mb.use('metal'); mb.box(0, 3.5, 30.2, 11.2, 0.7, 0.3, 0, 0x2b3f52); mb.use('smooth');
+  mb.use('metal'); mb.box(0, 3.5, 30.2, 11.2, 0.7, 0.3, 0, 0x2b3f52); if(WINTER_VISUAL){mb.use('glow');for(let i=0;i<23;i++){const c=[0xff6868,0xffd470,0x65d9b2,0x8bcfff][i%4];mb.box(-5.1+i*.46,3.45,30.0,.13,.19,.13,0,c);}} mb.use('smooth');
 
   mb.use('smooth');
   // ---- Start plaza (SW): flat, two low ledges, manual pad, spawn ----
@@ -5655,6 +5692,11 @@ function buildPark(scene) {
   [[-38, -2], [-38, 4], [38, 12], [-14, 28], [-8, -28], [26, -6]].forEach(([x, z]) => tree(mb, x, z, 0, 0.8));
   buildParkExt(mb, scene);
   buildParkFill(mb);
+  if(WINTER_VISUAL){
+    for(let xx=-95;xx<95;xx+=10){winterStrand(mb,xx,2.85,-170.05,xx+10,-170.05,.72,.26,.35);}
+    for(let zz=-165;zz<25;zz+=10){winterStrand(mb,-99.55,2.85,zz,-99.55,zz+10,.72,.26,.35);winterStrand(mb,99.55,2.85,zz,99.55,zz+10,.72,.26,.35);}
+    for(const side of [-1,1])for(let xx=10;xx<95;xx+=10){winterStrand(mb,side*xx,2.4,29.85,side*(xx+10),29.85,.7,.28,.3);}
+  }
   const mesh = mb.buildTextured({ tile: 60 }); scene.add(mesh);
   LevelGroup.park = mesh;
   return { spawn: V3(-22, 0, -24), spawnYaw: 0 };
@@ -7061,12 +7103,62 @@ function stairsWithRail(mb, cx, cz, yaw, width, steps, tag, topH) {
   const a = toWorld(f, -1.2, 0), b = toWorld(f, 0, 0), c = toWorld(f, steps * tread, 0), d = toWorld(f, steps * tread + 0.8, 0);
   rail(mb, [V3(a.x, topH + 0.85, a.z), V3(b.x, topH + 0.85, b.z), V3(c.x, 0.85 + 0.0, c.z), V3(d.x, 0.85, d.z)], tag, { postStep: 1.5 });
 }
+function winterTownDrifts(mb){
+  const old=mb.ch,r=hashRand(2626);mb.use('grass');
+  // Shallow piled snow on lawn edges; clear paths and avoid obstacles.
+  for(const [x0,x1,z0,z1] of TownProps.lawns){
+    for(let x=x0+1.2;x<x1-1.2;x+=2.4+r()*2.0){
+      for(const z of [z0+.8,z1-.8]){if(!spotClear(x,z,.7,{town:true}))continue;
+        const w=1.4+r()*1.0,h=.16+r()*.16,d=.55+r()*.35;
+        const a=[x-w/2,.012,z-d/2],b=[x+w/2,.012,z-d/2],c=[x+w/2,.012,z+d/2],e=[x-w/2,.012,z+d/2],p=[x-w*.22,h,z],q=[x+w*.22,h*.85,z];
+        mb.tri(a,b,q,0xffffff);mb.tri(a,q,p,0xffffff);mb.tri(b,c,q,0xffffff);mb.tri(c,e,p,0xffffff);mb.tri(c,p,q,0xffffff);mb.tri(e,a,p,0xffffff);
+      }
+    }
+  }
+  mb.use(old);
+}
+const WINTER_BULB_COLORS=[0xff5669,0xffd365,0x47df99,0x73caff,0xffeed0];
+function winterBulb(mb,x,y,z,i,size=.22){
+  const c=WINTER_BULB_COLORS[i%WINTER_BULB_COLORS.length];
+  // A point sprite per bulb, batched with its map. No light sources or shadow meshes.
+  (mb.winterBulbs ||= []).push([x,y,z,c]);
+}
+let winterBulbMaterial;
+function winterBulbMesh(bulbs){
+  if(!winterBulbMaterial){
+    const cv=document.createElement('canvas');cv.width=cv.height=32;
+    const ctx=cv.getContext('2d'),g=ctx.createRadialGradient(16,16,2,16,16,16);
+    g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.58,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,32,32);
+    winterBulbMaterial=new THREE.PointsMaterial({map:new THREE.CanvasTexture(cv),vertexColors:true,size:.34,sizeAttenuation:true,alphaTest:.35,transparent:false,depthWrite:true});
+  }
+  const pos=[],col=[],c=new THREE.Color();
+  for(const [x,y,z,hex] of bulbs){pos.push(x,y,z);c.setHex(hex);col.push(c.r,c.g,c.b);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeBoundingSphere();
+  const points=new THREE.Points(geo,winterBulbMaterial);points.name='Christmas light strands';return points;
+}
+function winterStrand(mb,ax,y,az,bx,bz,spacing=1.05,size=.25,sag=.24){
+  if(!WINTER_VISUAL)return;
+  const old=mb.ch,len=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.ceil(len/spacing));
+  for(let i=0;i<n;i++){const t=(i+.5)/n;winterBulb(mb,ax+(bx-ax)*t,y-sag*Math.sin(Math.PI*t),az+(bz-az)*t,i,size);}
+  mb.use(old);
+}
+function winterBuildingLights(mb,cx,cz,w,d,h,roof,parapet){
+  if(!WINTER_VISUAL||w<4||d<4)return;
+  const y=roof==='gable'?h-.45:h+(parapet?.35:-.18),edge=roof==='gable'?.55:.18;
+  winterStrand(mb,cx-w/2, y,cz-d/2-edge,cx+w/2,cz-d/2-edge);
+  winterStrand(mb,cx-w/2,y,cz+d/2+edge,cx+w/2,cz+d/2+edge);
+  winterStrand(mb,cx-w/2-edge,y,cz-d/2,cx-w/2-edge,cz+d/2);
+  winterStrand(mb,cx+w/2+edge,y,cz-d/2,cx+w/2+edge,cz+d/2);
+  // A second, brighter shopfront string at street level.
+  if(cz>30&&h>4.5){winterStrand(mb,cx-w/2,3.05,cz-d/2-.28,cx+w/2,cz-d/2-.28,.7,.28,.32);winterStrand(mb,cx-w/2,3.05,cz+d/2+.28,cx+w/2,cz+d/2+.28,.7,.28,.32);}
+}
 function buildTown(scene) {
   const mb = new MeshBuilder();
   fnSurface(TOWN.minX, TOWN.maxX, TOWN.minZ, TOWN.maxZ, (x, z) => 0, { tag: 'town' });
   // ground: blocks, sidewalks, streets
   const q = (x0, x1, z0, z1, c, y = 0) => mb.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], c);
-  mb.use('pavers'); q(TOWN.minX, TOWN.maxX, TOWN.minZ, TOWN.maxZ, 0xf0ece6);
+  mb.use(WINTER_VISUAL?'grass':'pavers'); q(TOWN.minX, TOWN.maxX, TOWN.minZ, TOWN.maxZ, 0xf0ece6);
   // streets: asphalt with the lane markings painted into the texture
   // (streets, intersections and curbs for the whole grid are drawn in buildTownExt)
   // crosswalk at the park gate
@@ -7235,6 +7327,7 @@ function buildTown(scene) {
   addCollectible('duck', 'duck_fountain', F.x + 2, 0.5, F.z, { r: 1.0 });
   buildTownExt(mb, scene);
   buildTownFill(mb);
+  if(WINTER_VISUAL)winterTownDrifts(mb);
   const mesh = mb.buildTextured({ tile: 60 }); scene.add(mesh); LevelGroup.town = mesh;
   return { spawn: V3(0, 0, 37), spawnYaw: Math.PI / 2 };
 }
@@ -7951,6 +8044,7 @@ function buildDownhill(scene) {
   mb.use('smooth');
   // summit lookout: platform, railing, telescope (at the back of the map, behind the start)
   const LK = DH.lookout;
+  if(WINTER_VISUAL){winterStrand(mb,461.8,LK.h+4.5,244.75,474.2,244.75,.55,.3,.25);winterStrand(mb,LK.minX+2,LK.h+.7,LK.maxZ-.5,LK.maxX-2,LK.maxZ-.5,.7,.24,.08);}
   mb.use('pavers'); mb.quad([LK.minX, LK.h + 0.01, LK.minZ], [LK.minX, LK.h + 0.01, LK.maxZ], [LK.maxX, LK.h + 0.01, LK.maxZ], [LK.maxX, LK.h + 0.01, LK.minZ], 0xf0e6d6); mb.use('rock');
   for (const [x0, z0, x1, z1] of [[LK.minX, LK.maxZ, LK.maxX, LK.maxZ], [LK.minX, LK.minZ, LK.minX, LK.maxZ], [LK.maxX, LK.minZ, LK.maxX, LK.maxZ], [LK.minX, LK.minZ, 462, LK.minZ], [474, LK.minZ, LK.maxX, LK.minZ]]) mb.box((x0 + x1) / 2, LK.h - 1.2, (z0 + z1) / 2, Math.max(0.4, Math.abs(x1 - x0)), 1.45, Math.max(0.4, Math.abs(z1 - z0)), 0, 0x9a948c);   // stone curb round the platform
   // start gate: banner arch and a chequered line across the road
@@ -8955,7 +9049,7 @@ function setNight(on) {
   if (Lights.hemiGround == null) Lights.hemiGround = Lights.hemi.groundColor.getHex();
   const sc = Game.scene;
   if (on) { sc.background = new THREE.Color(0x070818); sc.fog.color.setHex(0x0a0a22); Lights.sun.intensity = 0.3; Lights.hemi.intensity = 0.8; Lights.hemi.color.setHex(0x8a6cff); Lights.hemi.groundColor && Lights.hemi.groundColor.setHex(0x2a1a4a); if (Game.ring) Game.ring.material.color.setHex(0x221d44); }
-  else { sc.background = Game.skyTex; sc.fog.color.setHex(0xd6e6ee); Lights.sun.intensity = 2.6; Lights.hemi.intensity = 1.35; Lights.hemi.color.setHex(0xdcecff); if (Lights.hemiGround != null) Lights.hemi.groundColor.setHex(Lights.hemiGround); if (Game.ring) Game.ring.material.color.setHex(0xb8cad4); }
+  else { sc.background = Game.skyTex; sc.fog.color.setHex(WINTER_VISUAL?0xdceaf3:0xd6e6ee); Lights.sun.intensity = 2.6; Lights.hemi.intensity = 1.35; Lights.hemi.color.setHex(0xdcecff); if (Lights.hemiGround != null) Lights.hemi.groundColor.setHex(Lights.hemiGround); if (Game.ring) Game.ring.material.color.setHex(0xb8cad4); }
   Neon.set(on);
   if (UI.onTitle) UI.badges();
 }
@@ -9680,11 +9774,11 @@ async function boot() {
   await yieldBoot();
   Game.skyTex = makeSky(); Game.skyTex.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = Game.skyTex;
-  scene.fog = new THREE.Fog(0xd6e6ee, 140, 460);
+  scene.fog = new THREE.Fog(WINTER_VISUAL?0xdceaf3:0xd6e6ee, 140, 460);
   camera = new THREE.PerspectiveCamera(TUNING.fov, innerWidth / innerHeight, 0.1, 440);
   CamRig.cam = camera;
-  hemi = new THREE.HemisphereLight(0xdcecff, 0x8a7a62, 1.35); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.castShadow = true;
+  hemi = new THREE.HemisphereLight(0xdcecff, WINTER_VISUAL?0xb8c9dc:0x8a7a62, 1.35); scene.add(hemi);
+  sun = new THREE.DirectionalLight(WINTER_VISUAL?0xe9f4ff:0xfff0d8, 2.6); sun.castShadow = true;
   sun.shadow.camera.left = -45; sun.shadow.camera.right = 45; sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45; sun.shadow.camera.near = 1; sun.shadow.camera.far = 140; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
   scene.add(sun); scene.add(sun.target);
   Lights.sun = sun; Lights.hemi = hemi;
@@ -9698,7 +9792,7 @@ async function boot() {
   Goals.init(); Eggs.init(scene); AlienRoom.build(scene); Puff.build(scene); LotCrew.build(scene);
   await yieldBoot();
   // far landscape ring so the horizon isn't empty
-  const ring = new MeshBuilder(); for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, r = 520; ring.cone(150 + Math.cos(a) * r, -10, 110 + Math.sin(a) * r, 90 + (i % 3) * 25, 120 + (i % 4) * 30, 5, i % 2 ? 0x7d9a8a : 0x8fa99b); }
+  const ring = new MeshBuilder(); for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, r = 520; ring.cone(150 + Math.cos(a) * r, -10, 110 + Math.sin(a) * r, 90 + (i % 3) * 25, 120 + (i % 4) * 30, 5, WINTER_VISUAL?(i%2?0xc4d9e6:0xe0edf5):(i % 2 ? 0x7d9a8a : 0x8fa99b)); }
   const rm = ring.build({ receive: false }); rm.material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0xb8cad4 }); scene.add(rm); Game.ring = rm;
   const gmb = new MeshBuilder(); gmb.use('grass');
   const gq = (x0, x1, z0, z1) => gmb.quad([x0, -0.06, z0], [x0, -0.06, z1], [x1, -0.06, z1], [x1, -0.06, z0], 0xffffff);
@@ -9706,7 +9800,8 @@ async function boot() {
     const xs = [...new Set([-900, 1100, ...POOLS.flatMap(P => [P.x0, P.x1])])].sort((a, b) => a - b), zs = [...new Set([-800, 900, ...POOLS.flatMap(P => [P.z0, P.z1])])].sort((a, b) => a - b);
     for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2; if (!poolAt(cx, cz)) gq(xs[i], xs[i + 1], zs[j], zs[j + 1]); } }
   scene.add(gmb.buildTextured({ cast: false }));
-  scatterGrass(scene);
+  if(!WINTER_VISUAL)scatterGrass(scene);else Game.grassChunks=[];
+  WinterSnow.init(scene);
   await yieldBoot();
   // the device check runs before the game starts
   setupControls(DEVICE); setupHud(DEVICE); setupGraphics(DEVICE);
@@ -9831,6 +9926,7 @@ function frame(now) {
   Popup.update(dtReal); Toast.update(dtReal);
   Audio2.update(dtReal);
   if (DEVICE === 'phone' && Game.running) drawSwipeTrail();
+  WinterSnow.update(dtReal,camera,now/1000);
   renderer.render(scene, camera);
   window.__boredLaunchReady?.();
   fpsT += dtReal; fpsN++; if (fpsT > 1) { if (IS_DEBUG) $('fps').textContent = fpsN + ' fps · ' + renderer.info.render.calls + ' calls · ' + (renderer.info.render.triangles / 1000).toFixed(0) + 'k tris'; fpsT = 0; fpsN = 0; }

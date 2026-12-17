@@ -30,7 +30,7 @@ test('all Game Zero sectors are solvable by actual legal moves',async()=>{
 test('progress persists locally and cloud merge cannot roll it back',async()=>{
   const {HUNT_KEY,readHunt,mergeHunt,huntConfig}=await load();
   const m=new Map();global.localStorage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};
-  try{assert.equal(readHunt(),0);assert.equal(huntConfig('chess'),null);mergeHunt(1);assert.equal(readHunt(),1);assert.equal(huntConfig('chess').from,57);assert.equal(huntConfig('chess',false),null);mergeHunt(4);mergeHunt(1);assert.equal(readHunt(),4);assert.equal(JSON.parse(m.get(HUNT_KEY)),4);}
+  try{assert.equal(readHunt(),0);assert.equal(huntConfig('chess'),null);mergeHunt(1);assert.equal(readHunt(),1);assert.equal(huntConfig('chess'),null);assert.equal(huntConfig('chess',false),null);mergeHunt(4);mergeHunt(1);assert.equal(readHunt(),4);assert.equal(JSON.parse(m.get(HUNT_KEY)),4);}
   finally{delete global.localStorage;}
 });
 
@@ -77,7 +77,13 @@ test('separate local keys preserve new progress even if an older tab writes lega
  try{
    mergeHunt(103);assert.equal(m.get(HUNT_V2_KEY),'3');assert.equal(m.has(HUNT_KEY),false);
    m.set(HUNT_KEY,'1');assert.equal(readHunt(),mergeProgress(1,103));
-   assert.equal(huntConfig('chess').from,57);
+   assert.equal(huntConfig('chess'),null);
    mergeHunt(105);assert.equal(m.get(HUNT_V2_KEY),'5');assert.equal(m.get(HUNT_KEY),'1');
  }finally{delete global.localStorage;}
+});
+
+test('retired hunt cannot start or advance, but completed routes remain unlocked',async()=>{
+ const {completeHunt,huntNote,huntConfig,huntUnlocked,readHunt,HUNT_KEY}=await load();
+ const m=new Map([[HUNT_KEY,'1']]);global.localStorage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};
+ try {assert.equal(completeHunt('chess','opening'),false);assert.equal(readHunt(),1);assert.equal(huntConfig('chess'),null);assert.equal(huntNote('battleship'),'');assert.ok(huntUnlocked(10));assert.ok(huntUnlocked(14));assert.ok(huntUnlocked(113));}finally{delete global.localStorage;}
 });

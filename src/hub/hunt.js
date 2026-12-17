@@ -66,8 +66,10 @@ function storeHunt(n){const [old,v2]=parts(n);
   if(v2)writeStored(HUNT_V2_KEY,v2);
 }
 export function mergeHunt(n){const old=readHunt(),next=mergeProgress(old,n);if(next!==old)storeHunt(next);return next!==old;}
-export function huntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:count(n)+1}:null;}
-export function huntNote(slug){const event=stageAt(readHunt())?.event;if(event==='signal'&&slug==='2048')return ' · [Archive: VLJQDO]';return event==='terminal'&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}
+export function huntConfig(){return null;}
+function retiredHuntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:count(n)+1}:null;}
+export function huntNote(){return "";}
+function retiredHuntNote(slug){const event=stageAt(readHunt())?.event;if(event==='signal'&&slug==='2048')return ' · [Archive: VLJQDO]';return event==='terminal'&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}
 
 // Runs in the game's own document before game code, with no access to hub credentials.
 export function installHuntFrame(config,token){
@@ -190,7 +192,8 @@ export function huntFrameHead(config,token){return config?'<script>('+installHun
 const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
 let callbacks={};
 export function initHunt(options){callbacks=options;renderArchive();}
-export function completeHunt(game,event,crashed=false){
+export function completeHunt(){return false;}
+function retiredCompleteHunt(game,event,crashed=false){
   const old=readHunt(),next=advanceProgress(old,game,event);if(next===old)return false;
   storeHunt(next);renderArchive();callbacks.changed?.();callbacks.announce?.(count(next));
   if(game!=='library'||['echo','mirror','signal'].includes(event))showFragment(count(next),game==='f-14'&&crashed===true);
@@ -198,7 +201,8 @@ export function completeHunt(game,event,crashed=false){
 }
 function modal(title){document.getElementById('hunt-dialog')?.remove();const d=make('dialog');d.id='hunt-dialog';d.style.cssText='max-width:min(540px,92vw);max-height:88vh;overflow:auto;background:#f5f2ea;color:#29251e;border:1px solid #b8ad95;border-radius:12px;padding:24px;font:15px/1.5 system-ui;z-index:2147483646';const close=make('button','Close');close.style.cssText='float:right';close.onclick=()=>d.close();d.append(close,make('h2',title));d.addEventListener('close',()=>d.remove(),{once:true});(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(d);d.showModal();return d;}
 function showFragment(n,crashed=false){const d=modal('Fragment '+ROMAN[n]);if(crashed)d.append(make('p','Close enough.'));const stages=route(readHunt());if(stages[n-1].fragment){const s=make('p',stages[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',stages[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
-export function renderArchive(){
+export function renderArchive(){document.getElementById("hunt-archive")?.remove();}
+function retiredRenderArchive(){
   const panels=document.querySelector('#settings .settings-panels');if(!panels)return;
   let panel=document.getElementById('hunt-archive');const raw=readHunt(),n=count(raw),unlocked=huntUnlocked(raw),stages=route(raw),event=stageAt(raw)?.event;
   if(!n){panel?.remove();return;}
@@ -213,6 +217,7 @@ export function renderArchive(){
   if(unlocked){const play=make('button','Play Game Zero');play.onclick=playZero;panel.append(play);}
 }
 export function renderHuntLibrary(grid,filter,category){
+  if(!huntUnlocked())return;
   const n=readHunt(),event=stageAt(n)?.event,stages=route(n);if(category!=='All'&&!(huntUnlocked(n)&&category==='Puzzle'))return;
   let name,detail,action;
   if(event==='start'&&!filter){name='—';detail='An entry without a name.';action=()=>{if(completeHunt('library','start'))showFragment(1);};}

@@ -18,7 +18,19 @@ function frameStandIn(message, detail) {
     '<p>' + escapeHtml(message) + '</p><span>' + escapeHtml(detail) + '</span></body></html>';
 }
 
+// Only the shared paper-style UI palette changes; gameplay colors, JS and assets are untouched.
+function winterDocument(html) {
+  const mode=globalThis.document?.documentElement?.dataset.winter;
+  if(!mode)return html;
+  const palette={'#f5f2ea':'#eaf3f8','#f5f2e9':'#eaf3f8','#fffdf7':'#f8fcff','#faf7f0':'#f0f7fa','#eee9de':'#dceaf2','#fbf6ec':'#f8f6f0','#fff9ed':'#f9fcff','#e7e2d6':'#d4e4ed','#ede5d7':'#e0edf4','#e5d9c7':'#cfe2ed','#d8d2c4':'#b6cbd8','#191713':'#21384c','#6b6558':'#506b7e'};
+  const paper=/#(?:f5f2ea|f5f2e9|fffdf7)\b/i;
+  return html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,block=>{
+    if(!paper.test(block))return block;
+    return block.replace(/(--[\w-]+\s*:\s*|(?:background(?:-color)?|border(?:-[\w-]+)?|color)\s*:\s*)(#[\da-f]{6})\b/gi,(full,prefix,hex)=>prefix+(palette[hex.toLowerCase()]||hex));
+  });
+}
 function injectHead(html, extra) {
+  html=winterDocument(html);
   return html.replace(/<head([^>]*)>/i, (match, attrs) => '<head' + attrs + '>' + extra);
 }
 

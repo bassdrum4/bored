@@ -633,6 +633,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
       head += huntFrameHead(activeHunt, token);
+      if(document.documentElement.dataset.winter)head += '<script>window.__boredWinter='+JSON.stringify(document.documentElement.dataset.winter)+';</'+'script>';
       if (slug === 'dino-runner') {
         const owner = activePlayerId();
         const scope = activePlayerScope();
