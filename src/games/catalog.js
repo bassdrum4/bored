@@ -125,7 +125,7 @@ export function freshGames(now = Date.now()) {
 export const FRESH_GAMES = freshGames();
 
 export const META = {
-  "grand-theft-auto": ["Online", "It's finally here. The actual Grand Theft Auto, free, in your browser. Vice City, cars, mayhem. Internet required."],
+  "grand-theft-auto": ["Online", "GUYS I FINALLY MADE IT!!!!! GRAND THEFT AUTO IS HERE!!!!! The actual game, free, in your browser, right now. Vice City, cars, mayhem. Internet required."],
   "color-clues": ["Puzzle", "Read the clue, place your cones, and see how close you were."],
   "fable-devil": ["Arcade", "Jump to the door. The level might have other plans."],
   "snowboarding": ["Arcade", "Ride downhill, land flips and grabs, and chase a high score."],
