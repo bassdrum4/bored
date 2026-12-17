@@ -48,13 +48,14 @@ function taskCard(task) {
   card.append(el('h3',task.title),el('p',gameName(task.game)+(task.feedback_id?' · From feedback':''),'analytics-note'));
   const source=feedback.find(f=>f.id===task.feedback_id);
   if (source) card.append(el('p',source.body,'qa-body'));
+  if (task.tester_notes) {card.append(el('p','Tester report','analytics-note'),el('p',task.tester_notes,'qa-body'));}
   const form=el('form',undefined,'qa-card');form.style.border='0';form.style.padding='0';
   const status=select(states,task.status), priority=select(priorities,task.priority);
   const fields=el('div',undefined,'qa-fields');fields.append(label('Result',status),label('Priority',priority));
   const notes=el('textarea');notes.rows=3;notes.maxLength=4000;notes.value=task.notes||'';
   const actions=el('div',undefined,'qa-actions');const save=el('button','Save result','qa-primary');save.type='submit';
   const remove=button('Remove task',()=>{if(confirm('Remove this testing task? Player feedback will stay unchanged.')) void mutate('DELETE',task.id);});
-  actions.append(save,remove);form.append(fields,label('Testing notes',notes),actions);
+  actions.append(save,remove);form.append(fields,label('Steps or notes',notes),actions);
   form.onsubmit=e=>{e.preventDefault();void mutate('PATCH',task.id,{status:status.value,priority:priority.value,notes:notes.value,updated_at:new Date().toISOString()});};
   card.append(form);return card;
 }
@@ -67,7 +68,7 @@ function feedbackCard(row) {
   const card=el('article',undefined,'qa-card');
   card.append(el('h3',gameName(row.game)),el('p',(FEEDBACK_STATES[row.status]||'Under consideration')+' · '+new Date(row.created_at).toLocaleDateString(),'analytics-note'),el('p',row.body,'qa-body'));
   const existing=tasks.find(t=>t.feedback_id===row.id);
-  const add=button(existing?'Already in queue':'Add to testing queue',()=>void mutate('POST',null,{feedback_id:row.id,game:row.game||'',title:(row.body||'Feedback').trim().slice(0,200)||'Feedback',status:row.status==='released'?'verify_fix':'needs_testing'}));
+  const add=button(existing?'Already in queue':'Add to testing queue',()=>void mutate('POST',null,{feedback_id:row.id,game:row.game||'',title:(row.body||'Feedback').trim().slice(0,200)||'Feedback',instructions:(row.body||'').slice(0,4000),status:row.status==='released'?'verify_fix':'needs_testing'}));
   add.disabled=!!existing;card.append(add);return card;
 }
 function renderFeedback() {
@@ -104,6 +105,9 @@ async function load() {
     const membership=await request('/rest/v1/qa_preview_access?select=user_id&user_id=eq.'+encodeURIComponent(owner),options);
     if(!stillCurrent(epoch))return;
     if(!Array.isArray(membership)||!membership.some(m=>m.user_id===owner))throw new Error('The testing dashboard is private for now.');
+    const admin=await request('/rest/v1/analytics_admins?select=user_id&user_id=eq.'+encodeURIComponent(owner),options);
+    if(!stillCurrent(epoch))return;
+    if(!Array.isArray(admin)||!admin.some(m=>m.user_id===owner))throw new Error('Testing management is for admins.');
     const taskRows=await rows(table+'?select=*&order=created_at.desc,id.desc',options,epoch,1000);
     if(taskRows.limited)throw new Error('Too many testing tasks to load safely.');
     const feedbackRows=await rows('/rest/v1/feedback_entries?select=id,game,body,status,created_at&kind=eq.note&order=created_at.desc,id.desc',options,epoch,1000);

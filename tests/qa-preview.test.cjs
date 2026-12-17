@@ -30,6 +30,7 @@ test('QA preview denies unapproved accounts and persists owner testing results',
       window.qaCalls.push({resource,method});
       if(resource==='qa_preview_access')return respond(account==='owner'?[{user_id:'owner'}]:[]);
       if(account!=='owner')throw Error('Non-owner tried to read private data');
+      if(resource==='analytics_admins')return respond([{user_id:'owner'}]);
       if(resource==='feedback_entries'){
         if(method!=='GET')throw Error('Testing must not mutate feedback');
         return respond([{id:'report',game:'shapez',body:'Level ends with a blank screen',status:'released',created_at:'2026-12-16T00:00:00Z'}]);
@@ -39,7 +40,7 @@ test('QA preview denies unapproved accounts and persists owner testing results',
         if(method==='GET')return respond(tasks);
         const body=options.body?JSON.parse(options.body):{};
         let result;
-        if(method==='POST'){result={id:'task-'+(tasks.length+1),status:'needs_testing',priority:'normal',notes:'',...body};tasks.push(result);}
+        if(method==='POST'){result={id:'task-'+(tasks.length+1),status:'needs_testing',priority:'normal',notes:'',instructions:'',tester_notes:'',...body};tasks.push(result);}
         else if(method==='PATCH'){const id=url.searchParams.get('id').slice(3);result=tasks.find(x=>x.id===id);Object.assign(result,body);}
         else throw Error('Unexpected method '+method);
         localStorage.setItem('qa-mock-tasks',JSON.stringify(tasks));
@@ -48,7 +49,7 @@ test('QA preview denies unapproved accounts and persists owner testing results',
       throw Error('Unexpected resource '+resource);
     };
   });
-  const base=site.origin+'/testing.html';
+  const base=site.origin+'/testing-admin.html';
   await page.goto(base);
   await page.waitForFunction(()=>document.querySelector('#qa-status').textContent.includes('Sign in'));
   assert.deepEqual(await page.evaluate(()=>window.qaCalls),[]);
@@ -71,8 +72,40 @@ test('QA preview denies unapproved accounts and persists owner testing results',
   await page.waitForFunction(()=>!document.querySelector('#qa-dashboard').hidden);
   await page.select('#qa-filter','passed');
   assert.equal(await page.$eval('#qa-tasks textarea',x=>x.value),'Verified level transition');
+  // Reopen the task for the tester, keeping admin notes intact.
+  await page.select('#qa-tasks article select','verify_fix');
+  await page.click('#qa-tasks button[type=submit]');
+  await page.waitForFunction(()=>document.querySelector('#qa-status').textContent==='Testing task saved.');
+  const tester=site.origin+'/testing.html';
+  await page.goto(tester+'?account=other');
+  await page.waitForFunction(()=>document.querySelector('#tester-status').textContent.includes('private'));
+  assert.deepEqual(await page.evaluate(()=>window.qaCalls.map(c=>c.resource)),['qa_preview_access']);
+  await page.goto(tester+'?account=owner');
+  await page.waitForFunction(()=>!document.querySelector('#tester-dashboard').hidden);
+  assert.equal(await page.$('#qa-feedback'),null);
+  assert.equal(await page.$('#qa-form'),null);
+  assert.equal(await page.$eval('#tester-tasks a',a=>a.getAttribute('href')),'./index.html#shapez');
+  assert.ok(await page.$eval('#tester-tasks',el=>el.textContent.includes('Verified level transition')));
+  assert.deepEqual(await page.evaluate(()=>window.qaCalls.map(c=>c.resource)),['qa_preview_access','qa_preview_tasks']);
+  await page.select('#tester-tasks select','passed');
+  await page.type('#tester-tasks textarea','Tester: fix confirmed');
+  await page.click('#tester-tasks button[type=submit]');
+  await page.waitForFunction(()=>document.querySelector('#tester-status').textContent==='Result submitted.');
+  assert.equal(await page.$('#tester-tasks form'),null);
+  assert.ok(await page.$eval('#tester-results',el=>el.textContent.includes('Tester: fix confirmed')));
+  await page.reload();
+  await page.waitForFunction(()=>!document.querySelector('#tester-dashboard').hidden);
+  assert.ok(await page.$eval('#tester-results',el=>el.textContent.includes('Tester: fix confirmed')));
+  await page.goto(base+'?account=owner');
+  await page.waitForFunction(()=>!document.querySelector('#qa-dashboard').hidden);
+  await page.select('#qa-filter','passed');
+  assert.ok(await page.$eval('#qa-tasks',el=>el.textContent.includes('Tester: fix confirmed')));
+  assert.equal(await page.$eval('#qa-tasks textarea',x=>x.value),'Verified level transition');
+  await page.goto(tester+'?account=owner');
+  await page.waitForFunction(()=>!document.querySelector('#tester-dashboard').hidden);
   await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'bored.session'})));
-  assert.equal(await page.$eval('#qa-dashboard',x=>x.hidden),true);
-  assert.equal(await page.$eval('#qa-tasks',x=>x.childElementCount),0);
+  assert.equal(await page.$eval('#tester-dashboard',x=>x.hidden),true);
+  assert.equal(await page.$eval('#tester-tasks',x=>x.childElementCount),0);
+  assert.equal(await page.$eval('#tester-results',x=>x.childElementCount),0);
   assert.deepEqual(errors,[]);
 });
