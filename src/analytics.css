@@ -144,60 +144,19 @@
 #firebase-delete{border-color:var(--red);color:var(--red)}
 @media(max-width:650px){.firebase-editor{padding:12px}}
 
-/* Grouped admin navigation and scope labels. */
-.analytics-nav{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;border-bottom:1px solid #ccc;padding:0 0 16px;margin:24px 0 0}
-.analytics-nav-group{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
-.analytics-nav-label{font:10px/1.4 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:#666}
-.analytics-nav [aria-pressed=true]{background:#222;border-color:#222;color:#fff}
-.analytics-section-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.analytics-section-head h2,.analytics-section-head h3{margin-bottom:8px}
-.analytics-scope{display:inline-block;border:1px solid #bbb;border-radius:2px;padding:2px 6px;font:10px/1.5 var(--mono,monospace);letter-spacing:.02em;color:#555;background:#f4f0e7;white-space:normal}
-.analytics-stat span{display:block}
-.analytics-stat small{display:block;margin-top:4px;font-size:.72rem;line-height:1.4;color:#555;overflow-wrap:anywhere}
-.analytics-totals-compact{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
-.analytics-glance{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:26px 0;padding:4px 0 8px}
-.analytics-glance h3{margin-top:14px}
-.analytics-coverage{background:#f4f0e7;border-left:3px solid #456653;padding:8px 10px;margin:10px 0 4px}
-.analytics-charts section:last-child{grid-column:auto}
-.analytics-charts .analytics-chart-wide{grid-column:1/-1}
-.analytics-subsection{border-top:1px solid #ddd;margin-top:28px;padding-top:4px}
-.analytics-callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border:1px solid #ccc;background:#f9f6ef;padding:12px 14px;margin:16px 0}
-.analytics-callout p{margin:0;font-size:.82rem;line-height:1.5;color:#444}
-.analytics-link-button{padding:2px 6px!important;font-size:.78rem!important}
-.analytics-check{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0 4px}
-#overview-top-games{max-width:940px;margin:12px 0 24px}
-
-/* Account roster filters and paging. */
-.account-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0 4px}
-.account-controls label{display:grid;gap:6px;font-size:.8rem;flex:1 1 180px;max-width:260px;min-width:0}
-.account-controls input,.account-controls select{box-sizing:border-box;width:100%;min-height:36px;padding:6px;font:inherit;background:transparent;border:1px solid #aaa}
-#user-count{margin:0;align-self:center}
-#users-table .analytics-table-wrap{max-height:65vh}
-
-/* Session detail reads as a timeline; raw JSON stays collapsed below it. */
-.session-timeline{margin:10px 0 14px;padding-left:22px;font-size:.8rem;line-height:1.6}
+/* Metric definitions, session timeline, and account list controls. */
+.analytics-definitions dl{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:7px 18px;margin:12px 0 0}
+.analytics-definitions dt{font-weight:600;color:#333}
+.analytics-definitions dd{margin:0}
+.analytics-user-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
+.analytics-user-controls label{display:grid;gap:6px;font-size:.8rem}
+.analytics-user-controls input,.analytics-user-controls select{min-height:36px;max-width:260px;padding:6px;font:inherit;background:transparent;border:1px solid #aaa}
+.analytics-user-controls .analytics-note{margin:0;padding-bottom:8px}
+.session-timeline{margin:10px 0 18px;padding-left:22px;font-size:.8rem;line-height:1.6}
 .session-timeline li{margin:4px 0;overflow-wrap:anywhere}
-#session-timeline{padding-top:4px}
-
-/* Plain-language reference at the bottom of the admin page. */
-.analytics-help{border-top:1px solid #ccc;margin-top:20px;padding:12px 0;font-size:.82rem;line-height:1.6;color:#444}
-.analytics-help summary{cursor:pointer;font-weight:600;color:#222}
-.analytics-help[open] summary{margin-bottom:10px}
-.analytics-help p{max-width:900px}
-.analytics-help dl{display:grid;grid-template-columns:minmax(140px,210px) minmax(0,1fr);gap:8px 18px;max-width:1000px;margin:8px 0 0}
-.analytics-help dt{font-weight:600;color:#222}
-.analytics-help dd{margin:0;min-width:0;overflow-wrap:anywhere}
-@media(max-width:700px){
-  .analytics-nav{display:grid;gap:10px}
-  .analytics-nav-group{align-items:flex-start}
-  .analytics-nav-label{flex-basis:100%}
-  .analytics-section-head{align-items:flex-start}
-  .analytics-totals-compact{grid-template-columns:1fr}
-  .account-controls{display:grid}
-  .account-controls label{max-width:none;width:100%}
-  .analytics-help dl{grid-template-columns:1fr;gap:2px}
-  .analytics-help dd{margin-bottom:7px}
-}
-@media(max-width:400px){
-  .analytics-nav-group button{padding:7px 9px;font-size:.82rem}
+@media(max-width:650px){
+  .analytics-definitions dl{grid-template-columns:1fr;gap:3px}
+  .analytics-definitions dd{margin:0 0 8px}
+  .analytics-user-controls{display:grid}
+  .analytics-user-controls input,.analytics-user-controls select{max-width:none;width:100%}
 }

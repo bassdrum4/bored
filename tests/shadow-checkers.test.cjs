@@ -14,3 +14,36 @@ vm.runInContext("let printedError=false,locked=false,trace=0,logs=[]; const stat
 const sh=code=>vm.runInContext('printedError=false;logs=[];'+code,ctx);
 test('absolute ls paths, hidden flags, relative paths and pipe filters work',()=>{assert.match(sh("shellLs(['/etc'],true)"),/hosts/);assert.doesNotMatch(sh("shellLs(['/etc'],true)"),/\.hidden/);assert.match(sh("shellLs(['-a','/etc'],true)"),/\.hidden/);assert.equal(sh("shellLs(['../../etc'],true).includes('passwd')"),true);assert.equal(sh("runShellPipeline(splitPipes('ls /etc | grep hosts'));logs.at(-1)"),'hosts');assert.equal(sh("shellUtility('head',['-n','1','/etc/hosts'])"),'localhost');assert.equal(sh("shellUtility('wc',['-l','/etc/hosts'])"),'2');assert.equal(sh("shellUtility('find',['/etc','-name','host*'])"),'/etc/hosts');});
 test('encrypted, locked and burned files cannot be read as plaintext or bypass trace',()=>{assert.equal(sh("shellRead('/etc/secret')"),'VHFUHW');assert.equal(sh("shellUtility('grep',['SECRET','/etc/secret'])"),null);assert.equal(sh("locked=true;shellRead('/etc/hosts')"),null);assert.equal(sh("locked=false;shellRead('/etc/alarm')"),'warning');assert.equal(sh("trace"),12);assert.equal(sh("shellRead('/etc/alarm')"),null);assert.equal(sh("getNode('localhost','/constructor')"),null);});
+
+test('Shadow.net boots into a real first-file tutorial and only completes after download',async()=>{
+  const logs=[],nodes=new Map();
+  const element=()=>({style:{},classList:{add(){},remove(){}},appendChild(n){if(n.textContent)logs.push(n.textContent);},focus(){},addEventListener(){}});
+  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},createElement:element,createTextNode(textContent){return {textContent};},addEventListener(){}};
+  const game=vm.createContext({document,window:{},setTimeout:fn=>queueMicrotask(fn),setInterval(){},requestAnimationFrame:fn=>fn()});
+  const script=[...shadow.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('const CRACK_WORDS'));
+  assert.ok(script);
+  vm.runInContext(script.slice(0,script.lastIndexOf('if(window.__boredResume){')),game);
+  const run=code=>vm.runInContext(code,game);
+  await run('bootSequence()');
+  assert.equal(run('tutorial.on'),true);
+  assert.equal(run('tutorial.step'),0);
+  run('execCmd("ls");execCmd("cat /home/ghost/readme.txt");execCmd("scan")');
+  await run('commandPending');
+  assert.equal(run('tutorial.step'),3);
+  run('execCmd("connect nexus-corp.net");execCmd("crack");execCmd("exit")');
+  assert.equal(run('tutorial.step'),3);
+  run('execCmd("connect nexus-corp.net");execCmd("crack");execCmd(state.crackState.password)');
+  assert.equal(run('tutorial.step'),5);
+  run('execCmd("cd /home/jdoe/documents");execCmd("cat project_helios_brief.txt")');
+  assert.equal(run('tutorial.step'),7);
+  assert.equal(run('tutorial.on'),true);
+  run('execCmd("tutorial skip");execCmd("download missing.txt")');
+  assert.equal(run('tutorial.on'),true);
+  assert.equal(run('state.downloadCount'),0);
+  run('execCmd("download project_helios_brief.txt")');
+  assert.equal(run('tutorial.on'),false);
+  assert.equal(run('state.downloadCount'),1);
+  assert.equal(run('state.completedMissions.includes(3)'),true);
+  assert.match(run('getNode("localhost","/home/ghost/downloads/project_helios_brief.txt")'),/PROJECT HELIOS/);
+  assert.ok(logs.some(s=>s.includes('TUTORIAL COMPLETE - FIRST FILE DOWNLOADED')));
+});

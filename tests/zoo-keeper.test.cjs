@@ -126,7 +126,7 @@ describe('Zoo Keeper', () => {
         startStage(0);
         beginPlay();
         const animal = zoo.animals.find(a => a.kind === 'elephant' && !a.escaped);
-        animal.x = 100;
+        animal.x = PATH.l + 45 * WALL_X;
         animal.y = PEN.t + animal.r - 0.5;
         animal.vx = 0;
         animal.vy = -1;
@@ -302,10 +302,10 @@ describe('Zoo Keeper', () => {
   });
 
   describe('boss rules', () => {
-    // Protects the tower: five generated rows alternate direction, the bottom
+    // Protects the tower: six generated rows alternate direction, the bottom
     // row is the slow left-moving exception, fruit rides with its ledge, and
     // reaching Zelda still clears the stage.
-    it('the tower uses five generated rows that alternate direction', async t => {
+    it('the tower uses six generated rows that alternate direction', async t => {
       const page = await openGame(t);
       const facts = await page.evaluate(() => {
         startStage(3);
@@ -324,6 +324,12 @@ describe('Zoo Keeper', () => {
         const firstDelta = first.x - firstStart;
         const fruitMoved = first.x + first.fruit.offset - fruitX;
         const bottomWidthAfter = bottom.w;
+        const extraCount = P.extra.length;
+        const oldBottom = bottom.x;
+        bottom.x = -W - 1;
+        updatePlatform(1 / 60);
+        const neverWraps = bottom.x < -W;
+        bottom.x = oldBottom;
 
         // The fruit sits on the ledge and is collected by standing on it.
         first.x = 100; first.prevX = 100;
@@ -360,19 +366,21 @@ describe('Zoo Keeper', () => {
 
         return {
           mode, rowCount: rows.length, rows, screenW: W, bottomWidth, bottomWidthAfter,
-          bottomMoved, firstMoved, firstDelta, fruitMoved, fruitPay, waiting, spawnedOffscreen, landed, landingPay, topPay,
+          bottomMoved, firstMoved, firstDelta, fruitMoved, fruitPay, waiting, spawnedOffscreen, landed, landingPay, topPay, extraCount, neverWraps,
           state, title: summary && summary.title, kind: summary && summary.kind, bonus: summary && summary.total
         };
       });
 
       assert.equal(facts.mode, 'platform', 'the tower is its own platform stage');
-      assert.equal(facts.rowCount, 5, 'the tower has five platform rows');
-      assert.deepEqual(facts.rows.map(row => row.dir), [-1, 1, -1, 1, -1],
+      assert.equal(facts.rowCount, 6, 'the tower has six platform rows');
+      assert.deepEqual(facts.rows.map(row => row.dir), [-1, 1, -1, 1, -1, 1],
         'the rows alternate, with the bottom row moving left');
       assert.equal(facts.rows.every(row => row.fruit), true, 'every generated ledge carries fruit');
       assert.equal(facts.waiting, true, 'a row that leaves the screen waits for the next ledge');
       assert.equal(facts.spawnedOffscreen, true, 'the next ledge enters from off screen');
       assert.equal(facts.bottomMoved, true, 'the bottom ledge moves left');
+      assert.equal(facts.extraCount, 10, 'multiple ledges travel on each moving lane');
+      assert.equal(facts.neverWraps, true, 'the bottom ledge exits permanently');
       assert.equal(facts.bottomWidthAfter, facts.bottomWidth, 'the bottom ledge does not shrink');
       assert.equal(facts.firstMoved, true, 'the first row moves right');
       assert.ok(Math.abs(facts.fruitMoved - facts.firstDelta) < 0.01, 'fruit rides with its platform');

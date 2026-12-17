@@ -858,7 +858,7 @@ function cmdHelp(){
   print('  Chain with && (if it worked), || (if it failed), & or ; (always).', 'c-muted');
   print('');
   print('    score           Explain leaderboard points and show final score');
-  print('    tutorial        Optional walkthrough of the first mission');
+  print('    tutorial        Guided first-file mission (tutorial guide for other tools)');
   print('');
   print('  Navigation:', 'c-accent');
   print('    ls [-laR] [path]  List files in a directory');
@@ -897,49 +897,31 @@ function cmdHelp(){
   print('    whoami          Display identity');
 }
 
-// --- TUTORIAL (optional) ---
-// The walkthrough only watches: every step ticks off when the real command
-// lands, so it cannot change what a run scores or how much trace it costs.
-// It never starts on its own - "help" lists it first, and "tutorial" runs it.
+// --- FIRST-FILE TUTORIAL ---
+// New runs guide the player through a real mission. Commands still use the
+// ordinary game rules; only an actual successful download completes onboarding.
 const TUTORIAL = [
-  {id:'look', title:'Look around', how:'ls', say:'You are ghost, on your own machine. ls lists the folder you are in; cd moves; cat reads a file.',
-    done:()=>tutorial.did.ls},
-  {id:'readme', title:'Read the briefing', how:'cat readme.txt', say:'The readme names your handler and the channel you are using. ghost is the name; VEGA is the voice.',
-    done:()=>tutorial.did['cat:readme.txt']},
-  {id:'scan', title:'Find a way in', how:'scan', say:'Nothing is on the network map until you scan for it. Scan is the cheapest thing you can do out there.',
+  {id:'look', title:'Look around', how:'ls', say:"You are playing a fictional terminal game. Type commands at the bottom and press Enter. Your goal is to collect evidence for VEGA and complete missions before trace reaches 100. ls lists files and folders without opening them.", expect:"Look for readme.txt, practice.dat and the notes folder. Tab completes names; Up recalls a command.",
+    done:()=>tutorial.did.ls||SERVERS['nexus-corp.net'].discovered},
+  {id:'readme', title:'Read the briefing', how:'cat /home/ghost/readme.txt', say:"cat reads a file without downloading it. pwd shows your current folder, cd changes it and cd .. goes up one level. An absolute path starts with /; a relative path starts in the current folder.", expect:"Read the welcome message. VEGA is your handler; ghost is your identity.",
+    done:()=>tutorial.did['cat:readme.txt']||SERVERS['nexus-corp.net'].discovered},
+  {id:'scan', title:'Find a way in', how:'scan', say:"The gameplay loop is scan, connect, crack, explore, collect evidence, disconnect, then scan again. Scan only works from home and costs 3 trace.", expect:"Wait for the scan result. The first objective completes and a target appears.",
     done:()=>SERVERS['nexus-corp.net'].discovered},
-  {id:'session', title:'Open a session', how:'connect nexus-corp.net', say:'An uncracked host answers the network and shows nothing else. The lock comes first.',
+  {id:'session', title:'Open a session', how:'connect nexus-corp.net', say:"Connecting opens a session on the target computer. It does not unlock the files. Connecting to a locked host normally adds 5 trace; an already unlocked host adds 2.", expect:"Access denied is normal here. Type crack to open the password puzzle.",
     done:()=>state.connected==='nexus-corp.net'},
-  {id:'crack', title:'Break the lock', how:'crack', say:'Pick a word from the list. A wrong guess says how many letters already sit in the right place - that number is the whole puzzle. Four bad guesses drop the session; connect again and retry.',
+  {id:'crack', title:'Break the lock', how:'crack', say:"The password is one of the displayed words. Type a listed word and press Enter. Likeness counts letters in the SAME positions, not letters shared anywhere. STONE and STORE match in positions 1, 2, 3 and 5 (4/5). If STONE scores 4, keep only words that match STONE in exactly four places. Apply ALL your guesses as clues.", expect:"A correct guess unlocks the host. Four wrong guesses on the first lock add 10 trace and disconnect you. Reconnect for a new board; later hosts may have different attempt limits.",
     done:()=>SERVERS['nexus-corp.net'].cracked},
-  {id:'walk', title:'Walk the host', how:'cd /home/jdoe/documents', say:'Remote sessions start at /. ls maps a folder and cd moves into it. The brief is three levels in.',
-    done:()=>state.currentDir==='/home/jdoe/documents'},
-  {id:'evidence', title:'Read the evidence', how:'cat project_helios_brief.txt', say:'Read it before you take it. It is what the job is actually about.',
+  {id:'walk', title:'Walk the host', how:'cd /home/jdoe/documents', say:"Remote hosts start at /, the root folder. Use ls to see folders and cd to enter them. You can type cd home, cd jdoe and cd documents separately, or use the full path above.", expect:"The prompt should end in /home/jdoe/documents. Use ls to see the files.",
+    done:()=>state.connected==='nexus-corp.net'&&state.currentDir==='/home/jdoe/documents'},
+  {id:'evidence', title:'Read the evidence', how:'cat project_helios_brief.txt', say:"Read evidence to learn the story and find clues to later puzzles. Reading is not the same as collecting: cat displays a file, download takes a copy.", expect:"You should see a briefing about Project HELIOS. Your objective still requires downloading it.",
     done:()=>tutorial.did['cat:project_helios_brief.txt']},
-  {id:'copy', title:'Take a copy', how:'download project_helios_brief.txt', say:'download copies a file to /home/ghost/downloads and pays credits. Classified files cost more trace.',
-    done:()=>state.downloaded.includes('project_helios_brief.txt')},
-  {id:'leave', title:'Leave clean', how:'disconnect', say:'Get out before trace reaches 100. Disconnecting is free, and the next job starts from home.',
-    done:()=>!state.connected && SERVERS['nexus-corp.net'].cracked},
+  {id:'copy', title:'Download your first file', how:'download project_helios_brief.txt', say:"download copies a remote file to /home/ghost/downloads and earns credits. Normal files add 2 trace; classified files normally add 8. If a file is encrypted, decrypt it first. Avoid unnecessary downloads when trace is high.", expect:"The terminal confirms Downloaded and the evidence objective completes.",
+    done:()=>state.downloaded.includes('project_helios_brief.txt')}
 
-  // The rest of the toolbox: the commands the first breach never needs and the
-  // later missions cannot do without.
-  {id:'cipher', title:'Open a file', how:'decrypt practice.dat', say:'VEGA left a training file at home. decrypt opens the shift interface: try <n> previews for free, submit <n> spends an attempt, hint costs 3 trace. Read the preview, never the ciphertext.',
-    done:()=>tutorial.did['decrypt:practice.dat']},
-  {id:'keyword', title:'Try a keyword', how:'decrypt practice.key', say:'The archive later uses a keyword instead of a number. This one is keyed to PRACTICE: preview with "try practice", lock it with "submit practice".',
-    done:()=>tutorial.did['decrypt:practice.key']},
-  {id:'rescan', title:'Scan again', how:'scan', say:'Cracking a host opens the network behind it. A scan costs 3 trace, so scan when a job points you somewhere new.',
-    done:()=>SERVERS['relay.nexus-corp.net'].discovered},
-  {id:'relay', title:'Take the relay', how:'connect relay.nexus-corp.net', say:'The relay is where the vault key lives. Connect first, then ask the machine what its lock looks like.',
-    done:()=>state.connected==='relay.nexus-corp.net'},
-  {id:'analyze', title:'Ask before you guess', how:'analyze', say:'analyze costs 5 trace and returns the password length, the attempts the host allows, and where its clue lives. Cheaper than a lockout.',
-    done:()=>tutorial.did.analyze},
-  {id:'map', title:'Read the network', how:'map', say:'map draws every host you have found; [???] is one that exists but has not shown itself. The bar in the sidebar is the number trace prints.',
-    done:()=>tutorial.did.map},
-  {id:'shop', title:'Spend the money', how:'shop', say:'Credits buy trace, not access: trace_wipe 200cr is -25, heavy_wipe 400cr is -50, stealth 500cr halves every future gain. buy <id> pays; mission 7 wants you out below 75.',
-    done:()=>tutorial.did.shop}
 ];
 
 const tutorial = {on:false, step:0, did:{}};
+const FIRST_EVIDENCE = 'project_helios_brief.txt';
 
 function tutorialDid(name){
   tutorial.did[name] = true;
@@ -956,12 +938,14 @@ function tutorialLiking(a, b){
 function tutorialCrackHint(guess, likeness, cs){
   const step = TUTORIAL[tutorial.step];
   if(!tutorial.on || !step || step.id!=='crack') return;
-  const others = cs.words.filter(w=>w!==guess);
-  const left = others.filter(w=>tutorialLiking(guess, w)===likeness);
-  print(`  [tutorial] ${guess} scores ${likeness}, so the password scores exactly ${likeness} against it: ${left.length} of the ${others.length} other words fit.`, 'c-accent');
+  const clues = cs.tutorialClues || (cs.tutorialClues = []);
+  clues.push({guess, likeness});
+  const left = cs.words.filter(w=>clues.every(c=>w!==c.guess && tutorialLiking(c.guess,w)===c.likeness));
+  print(`  [tutorial] ${guess} scored ${likeness}. Compare each candidate to that guess, letter by letter in the same positions.`, 'c-accent');
+  print(`  [tutorial] ${left.length} of ${cs.words.length} words fit every clue so far.`, 'c-accent');
   print(left.length===1
-    ? '  [tutorial] One word still fits. That is the password.'
-    : '  [tutorial] Score the next guess the same way and the list halves itself.', 'c-accent');
+    ? '  [tutorial] One word fits all clues. Compare the remaining words against your guesses to identify it.'
+    : '  [tutorial] Rule out any word that disagrees with even one clue. Choose a remaining possibility.', 'c-accent');
 }
 
 function tutorialCrackLockout(server){
@@ -981,10 +965,25 @@ function tutorialTraceWarn(){
 }
 
 function finishTutorial(){
+  if(!state.downloaded.includes(FIRST_EVIDENCE)) return;
   tutorial.on = false;
   print('');
-  print('Tutorial done. From here it is the same loop against harder locks.', 'c-success');
-  print('"missions" has every objective; "tutorial" can be run again at any time.', 'c-muted');
+  print('TUTORIAL COMPLETE - FIRST FILE DOWNLOADED', 'c-success');
+  print('You collected real mission evidence and earned the normal mission reward. This is your actual run, not a practice copy.', 'c-success');
+  print('Next: type "disconnect" to return home, then "scan" to discover the next target. Use "missions" for objectives and "tutorial guide" for more help.', 'c-info');
+}
+
+function currentTutorialStep(){
+  if(!SERVERS['nexus-corp.net'].discovered){
+    if(!tutorial.did.ls) return 0;
+    if(!tutorial.did['cat:readme.txt']) return 1;
+    return 2;
+  }
+  if(state.connected!=='nexus-corp.net') return 3;
+  if(!SERVERS['nexus-corp.net'].cracked) return 4;
+  if(state.currentDir!=='/home/jdoe/documents') return 5;
+  if(!tutorial.did['cat:'+FIRST_EVIDENCE]) return 6;
+  return 7;
 }
 
 function printTutorialStep(){
@@ -992,20 +991,23 @@ function printTutorialStep(){
   if(!step) return;
   print('');
   print(`[tutorial ${tutorial.step+1}/${TUTORIAL.length}] ${step.title}`, 'c-accent');
-  print('  > ' + step.how, 'c-info');
-  print('  ' + step.say, 'c-default');
+  const command = step.id==='session' && state.connected ? 'disconnect' : step.how;
+  print('  > ' + command, 'c-info');
+  if(command==='disconnect') print('  Return home before connecting to the first target.', 'c-default');
+  else {
+    print('  Why: ' + step.say, 'c-default');
+    print('  What to expect: ' + step.expect, 'c-muted');
+  }
 }
 
-function tutorialTick(){
-  if(!tutorial.on) return;
-  let advanced = false;
-  while(TUTORIAL[tutorial.step] && TUTORIAL[tutorial.step].done()){
-    print('  ok: ' + TUTORIAL[tutorial.step].title, 'c-success');
-    tutorial.step++;
-    advanced = true;
-    if(tutorial.step >= TUTORIAL.length){ finishTutorial(); return; }
+function tutorialTick(force=false){
+  if(!tutorial.on || state.gameEnded) return;
+  if(state.downloaded.includes(FIRST_EVIDENCE)){ finishTutorial(); return; }
+  const next = currentTutorialStep();
+  if(force || next!==tutorial.step){
+    tutorial.step = next;
+    printTutorialStep();
   }
-  if(advanced) printTutorialStep();
 }
 
 function cmdTutorial(arg){
@@ -1016,23 +1018,37 @@ function cmdTutorial(arg){
     print('Tutorial off. Your run is exactly where you left it.','c-muted');
     return;
   }
-  if(sub==='skip'){
-    if(!tutorial.on){ print('Tutorial is not running. Type "tutorial" to start it.','c-muted'); return; }
-    print('  (skipped)', 'c-muted');
-    tutorial.step++;
-    if(tutorial.step >= TUTORIAL.length){ finishTutorial(); return; }
-    printTutorialStep();
+  if(sub==='guide'){
+    print('SHADOW.NET FIELD GUIDE (fictional game)', 'c-highlight');
+    print('  Goal: finish all missions with genuine evidence, not just unlocked hosts.', 'c-default');
+    print('  Loop: scan from home -> connect -> crack -> ls / cd / cat -> decrypt if needed -> download -> disconnect.', 'c-info');
+    print('  Passwords: type a listed word. Likeness counts matching letters at the same index. Keep only words consistent with ALL guesses.', 'c-default');
+    print('  Ciphers: try <number or keyword> previews for free; submit only when readable. exit cancels a puzzle. hint adds 3 trace.', 'c-default');
+    print('  Practice from home: decrypt /home/ghost/practice.dat, then try 4 and submit 4. For the keyword exercise: decrypt /home/ghost/practice.key, then try practice and submit practice. Successful practice decryptions have normal costs and rewards.', 'c-info');
+    print('  Analyze a locked host for clues (+5 trace), use map to see discovered hosts, and shop to see upgrade trade-offs. These are optional tools.', 'c-default');
+    print('  Trace: 100 ends the run. Disconnect does not erase trace. Shop wipes remove 25 or 50. Check status often.', 'c-warning');
+    print('  Later missions: inspect file headers and nearby notes, beware decoys and trace warnings, and read the current objective before leaving.', 'c-default');
+    print('  Help: missions, map, status, man <command>, tutorial repeat. The paid hint command gives a current objective clue.', 'c-muted');
     return;
   }
-  if(sub){ print('Usage: tutorial | tutorial skip | tutorial exit','c-error'); return; }
+  if(sub==='repeat'){
+    if(!tutorial.on){ print('Tutorial is not running. Type "tutorial" to start it.','c-muted'); return; }
+    tutorialTick(true);
+    return;
+  }
+  if(sub==='skip'){
+    if(!tutorial.on){ print('Tutorial is not running. Type "tutorial" to start it.','c-muted'); return; }
+    print('The first download is the tutorial goal. You can stop guidance with tutorial exit and continue playing freely.', 'c-muted');
+    tutorialTick(true);
+    return;
+  }
+  if(sub){ print('Usage: tutorial | tutorial repeat | tutorial guide | tutorial skip | tutorial exit','c-error'); return; }
+  if(state.downloaded.includes(FIRST_EVIDENCE)){ print('You already downloaded the first file. Use "tutorial guide" for the remaining tools.', 'c-success'); return; }
   tutorial.on = true;
-  tutorial.step = 0;
-  tutorial.did = {};
-  print('TUTORIAL - first mission (optional)', 'c-accent');
-  print('Type "score" to learn how a completed contract earns points: keep credits, stay quiet, and finish quickly.', 'c-muted');
-  print('The steps are the real commands, in order; each one ticks off when you run it.', 'c-muted');
-  print('"tutorial skip" passes a step, "tutorial exit" stops. The tutorial itself adds no trace and no credits.', 'c-muted');
-  printTutorialStep();
+  print('TUTORIAL - DOWNLOAD YOUR FIRST FILE', 'c-accent');
+  print('This is your real first mission. Follow the commands below and press Enter; the tutorial advances when you succeed.', 'c-default');
+  print('"tutorial repeat" repeats the current instruction; "tutorial exit" stops guidance. Normal trace and rewards apply.', 'c-muted');
+  tutorialTick(true);
 }
 
 // A connection is not access: until the password is broken the remote machine
@@ -1206,7 +1222,7 @@ const CMD_DOCS = {
   map:{usage:'map', what:'Draw the hosts you have found and the links between them.'},
   whoami:{usage:'whoami', what:'Print the identity this terminal is running under.'},
   score:{usage:'score', what:'Explain the credits, stealth and speed bonuses for a successful contract.'},
-  tutorial:{usage:'tutorial | tutorial skip | tutorial exit', what:'Optional guided walkthrough of the first job.'},
+  tutorial:{usage:'tutorial | tutorial repeat | tutorial guide | tutorial skip | tutorial exit', what:'Guided first-file mission and spoiler-light quick reference.'},
   help:{usage:'help', what:'List every command by group.'},
   exit:{usage:'exit', what:'Disconnect from the current host.'}
 };
@@ -1713,7 +1729,7 @@ function startCrackGame(server){
   });
 
   print('─'.repeat(40), 'c-muted');
-  print('Type a word to guess. Type "exit" to abort.\n', 'c-info');
+  print('Type a listed word. Likeness counts matching letters in the same positions. Type "exit" to abort.\n', 'c-info');
 }
 
 function handleCrackInput(input){
@@ -2090,6 +2106,7 @@ function restartGame(){
   updateUI();
   print('System reset. Welcome back, operator.','c-success');
   print('Type "missions" to view objectives.\n','c-info');
+  cmdTutorial();
 }
 
 // --- BOOT SEQUENCE ---
@@ -2112,7 +2129,8 @@ async function bootSequence(){
     {t:'',c:'c-default',d:80},
     {t:'Welcome, operator.',c:'c-default',d:300},
     {t:'Type "help" for available commands.',c:'c-muted',d:100},
-    {t:'Type "tutorial" for a guided first run (optional).',c:'c-muted',d:100},
+    {t:'VEGA will guide you through collecting your first real file.',c:'c-accent',d:100},
+    {t:'Your goal: collect evidence and finish missions before trace reaches 100.',c:'c-info',d:100},
     {t:'Type "missions" to view your objectives.',c:'c-muted',d:100},
     {t:'',c:'c-default',d:80},
     {t:'VEGA says: "We\'ve got a job. Nexus Corp is hiding',c:'c-info',d:200},
@@ -2127,6 +2145,7 @@ async function bootSequence(){
 
   state.booted = true;
   updateUI();
+  if(!state.downloaded.includes(FIRST_EVIDENCE) && !tutorial.on) cmdTutorial();
   inputEl.focus();
 }
 
@@ -2235,7 +2254,7 @@ function savedRun(){
   return {
     label:'trace ' + state.trace + '% \u00b7 ' + state.credits + ' CR \u00b7 mission ' + Math.min(state.missionIdx + 1, MISSIONS.length),
     state:{
-      connected:state.connected, currentDir:state.currentDir,
+      connected:state.connected, currentDir:state.currentDir, tutorialEnabled:tutorial.on,
       trace:state.trace, credits:state.credits,
       inventory:state.inventory.slice(), downloaded:state.downloaded.slice(),
       decrypted:state.decrypted.slice(), missionIdx:state.missionIdx,
@@ -2292,7 +2311,8 @@ function restoreRun(saved){
   output.innerHTML = '';
   updateUI();
   print('Session restored. Welcome back, operator.','c-success');
-  print('Type "missions" to check where you left off.\n','c-info');
+  print('Type "missions" to check where you left off, or "tutorial guide" for a refresher.\n','c-info');
+  if(!state.downloaded.includes(FIRST_EVIDENCE) && run.tutorialEnabled!==false) cmdTutorial();
   inputEl.focus();
   return true;
 }
