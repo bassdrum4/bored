@@ -128,6 +128,11 @@
     "better": "high",
     "max_value": 99
   },
+  "hoverboard": {
+    "label": "Coins in one deposit",
+    "better": "high",
+    "max_value": 169
+  },
   "lava": {
     "label": "Points scored against CPU (endless mode)",
     "better": "high",
