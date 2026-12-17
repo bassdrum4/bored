@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1735,
+  "count": 1736,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f1e0d98a","date":"2026-12-17","author":"bassdrum4","subject":"Fix Firebase management OAuth authorization"},
   {"sha":"52d01809","date":"2026-12-17","author":"Daniel Lowe","subject":"Cover separate management and tester views with shared results"},
   {"sha":"7518b183","date":"2026-12-17","author":"Daniel Lowe","subject":"Load only assigned tasks and submit separate tester notes"},
   {"sha":"bae75046","date":"2026-12-17","author":"Daniel Lowe","subject":"Simplify tester preview to assigned tasks and results"},
