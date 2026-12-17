@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- REQUIRED METADATA: locks zoom and scaling on mobile -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Planck Racer</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚙</text></svg>">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- TOGGLE BUTTONS -->
+    <button id="fullscreen-btn">📱 Fullscreen</button>
+    <button id="options-toggle-btn">⚙ Options</button>
+
+    <!-- GAME CONTAINER (Wraps the content to be scaled) -->
+    <div id="game-container">
+        <!-- THE SCREEN: Fixed resolution internal logic (960x540 for 16:9) -->
+        <div id="screen">
+            <canvas id="game-canvas"></canvas>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud">
+        <div class="hud-item">Speed: <span id="speed-value">0</span> km/h</div>
+        <div class="hud-item">RPM: <span id="rpm-value">0</span></div>
+        <div class="hud-item">Fuel: <span id="fuel-value">100</span>%</div>
+        <div class="hud-item">Distance: <span id="distance-value">0</span> m</div>
+        <div class="hud-item">Slope: <span id="slope-value">0</span>%</div>
+        <div class="hud-item">Angle: <span id="angle-value">0</span>°</div>
+        <div class="hud-item">Torque: <span id="torque-value">0</span></div>
+    </div>
+
+    <!-- HELP PANEL -->
+    <div id="help-panel" class="overlay-panel hidden">
+        <h2>🚙 Planck Racer Help</h2>
+        
+        <h3>✨ Features</h3>
+        <ul>
+            <li><b>Planck.js vehicle</b> with springy wheel joints, motor/brake torque, and in‑air pitch control.</li>
+            <li><b>Procedural terrain</b> (sinusoidal blend) with slope limiting, culling & on‑the‑fly generation.</li>
+            <li><b>HUD metrics:</b> Speed (km/h), RPM, Fuel %, Distance (m), Slope %, Angle (°) & Applied Torque.</li>
+            <li><b>Checkpoints & fuel cans</b> automatically placed on peaks.</li>
+            <li><b>Game states:</b> Pause/Resume, Debug overlay, Game Over on fuel depletion.</li>
+            <li><b>Full input support:</b> Keyboard, Gamepad, and Mobile touch controls.</li>
+            <li><b>Stable physics:</b> 120 Hz fixed-step simulation with an accumulator.</li>
+        </ul>
+
+        <h3>🎮 Controls</h3>
+        <table>
+            <thead>
+                <tr><th>Action</th><th>Keyboard</th><th>Gamepad</th><th>Mobile</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>Throttle</td><td>↑</td><td>RT (button 7)</td><td><b>Gas</b></td></tr>
+                <tr><td>Brake</td><td>↓</td><td>LT (button 6)</td><td><b>Brake</b></td></tr>
+                <tr><td>Pitch (in air)</td><td>← / →</td><td>Left stick (X)</td><td>◄ / ►</td></tr>
+                <tr><td>Pause/Resume</td><td>Space</td><td>Start (button 9)</td><td>—</td></tr>
+                <tr><td>Reset to Checkpoint</td><td>R</td><td>—</td><td>—</td></tr>
+                <tr><td>Toggle Help</td><td>H</td><td>—</td><td>—</td></tr>
+                <tr><td>Toggle Debug</td><td>D</td><td>—</td><td>—</td></tr>
+            </tbody>
+        </table>
+        <p><b>Tip:</b> In <b>Debug</b> mode, fuel is held at 100% for testing.</p>
+
+        <h3>🧪 Dev/Debug Shortcuts</h3>
+        <ul>
+            <li><b>H</b> — Toggle this Help panel</li>
+            <li><b>D</b> — Toggle Debug visuals (joint anchors, different HUD color)</li>
+            <li><b>Space</b> — Pause/resume the simulation</li>
+            <li><b>R</b> — Reset to the last checkpoint (spawns slightly above ground)</li>
+            <li><b>Out of bounds</b> (falling too far down) auto-resets the car.</li>
+        </ul>
+        <hr>
+        <p>Link to repo: <a href="https://github.com/pemmyz/js_climbhill" target="_blank" rel="noopener noreferrer">https://github.com/pemmyz/js_climbhill</a></p>
+        <button id="close-help-btn">Close</button>
+    </div>
+
+    <!-- OPTIONS PANEL -->
+    <div id="options-panel" class="overlay-panel hidden">
+        <h2>⚙ Options</h2>
+        <div style="margin: 20px 0;">
+            <label style="display: block; margin-bottom: 15px; font-size: 1.2em; cursor: pointer;">
+                <input type="checkbox" id="opt-rotate-world" style="transform: scale(1.5); margin-right: 10px;">
+                Keep Car Upright (Rotate World)
+            </label>
+            <label style="display: block; margin-bottom: 15px; font-size: 1.2em; cursor: pointer;">
+                <input type="checkbox" id="opt-gyro" style="transform: scale(1.5); margin-right: 10px;">
+                Enable Gyro Controls (Tilt to Rotate)
+            </label>
+            <label style="display: block; margin-bottom: 15px; font-size: 1.2em; cursor: pointer;">
+                Gyro Sensitivity: <input type="range" id="opt-gyro-sens" min="0.1" max="3.0" step="0.1" value="1.0" style="vertical-align: middle; margin: 0 10px;">
+                <span id="gyro-sens-val">1.0</span>x
+            </label>
+            <label style="display: block; margin-bottom: 15px; font-size: 1.2em; cursor: pointer;">
+                Gyro Aggressivity: <input type="range" id="opt-gyro-agg" min="0.5" max="4.0" step="0.1" value="2.0" style="vertical-align: middle; margin: 0 10px;">
+                <span id="gyro-agg-val">2.0</span>
+            </label>
+        </div>
+        <button id="close-options-btn">Close</button>
+    </div>
+    
+    <!-- MOBILE TOUCH CONTROLS OVERLAY -->
+    <div id="mobile-controls">
+        <div class="mobile-left">
+            <button id="tilt-backward-btn" class="mobile-btn">◄</button>
+            <button id="tilt-forward-btn" class="mobile-btn">►</button>
+        </div>
+        <div class="mobile-right">
+            <button id="brake-btn" class="mobile-btn">Brake</button>
+            <button id="throttle-btn" class="mobile-btn">Gas</button>
+        </div>
+    </div>
+
+    <!-- GYRO UI (Top Left) -->
+    <div id="gyro-ui-container">
+        <div id="gyro-circle">
+            <div id="gyro-pointer"></div>
+        </div>
+        <div id="gyro-meter-container">
+            <div id="gyro-meter-fill"></div>
+        </div>
+    </div>
+
+    <div id="dev-overlay" class="overlay-panel hidden">
+        <h3>Dev Tools</h3>
+    </div>
+
+    <div id="game-over-panel" class="overlay-panel hidden">
+        <h2>GAME OVER</h2>
+        <p>Out of fuel!</p>
+        <p>Press 'R' to restart from last checkpoint.</p>
+    </div>
+
+    <div id="help-toggle-button">Press 'H' for Help</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/planck@latest/dist/planck.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
