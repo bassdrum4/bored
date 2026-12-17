@@ -481,6 +481,12 @@ no build to run and no generated file to keep in step. Each game is a normal HTM
 file in [`src/games/content/`](src/games/content), so it can be changed without
 touching the other games or the hub.
 
+A local checkout can grow past 4 GiB from downloads, test captures and other
+ignored files, which stops Cloud from saving the project. Run
+`npm run clean:local` to delete the ignored build/test folders and list any
+large local-only files that remain. Add `-- --dry-run` to see the report without
+deleting anything.
+
 The author's ignored `_source/` and `_build/` folders contain the original game
 sources, collector, cached dependencies, and older verification scripts. The
 legacy `_build/build.py` generator **will overwrite these additions** — it is not
