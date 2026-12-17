@@ -119,5 +119,5 @@ $('qa-refresh').onclick=()=>void load();
 $('qa-filter').onchange=renderTasks;$('qa-search').oninput=renderTasks;
 $('qa-feedback-filter').onchange=$('qa-feedback-search').oninput=()=>{visible=30;renderFeedback();};
 $('qa-more').onclick=()=>{visible+=30;renderFeedback();};
-window.addEventListener('storage',event=>{if(event.key==='bored.session'&&getSession()?.user?.id!==owner)lock('Account changed. Reload to check access.');});
+window.addEventListener('storage',event=>{if(event.key==='bored.session')lock('Account changed. Reload to check access.');});
 void load();
