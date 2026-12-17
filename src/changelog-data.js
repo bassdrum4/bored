@@ -2,13 +2,21 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1727,
+  "count": 1735,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"52d01809","date":"2026-12-17","author":"Daniel Lowe","subject":"Cover separate management and tester views with shared results"},
+  {"sha":"7518b183","date":"2026-12-17","author":"Daniel Lowe","subject":"Load only assigned tasks and submit separate tester notes"},
+  {"sha":"bae75046","date":"2026-12-17","author":"Daniel Lowe","subject":"Simplify tester preview to assigned tasks and results"},
+  {"sha":"e9d62f8c","date":"2026-12-17","author":"Daniel Lowe","subject":"Require analytics membership for management link"},
+  {"sha":"6e8ddf37","date":"2026-12-17","author":"Daniel Lowe","subject":"Keep Analytics Testing link pointed to management"},
+  {"sha":"66371d4b","date":"2026-12-17","author":"Daniel Lowe","subject":"Keep management controls and surface tester reports"},
+  {"sha":"f654ce0d","date":"2026-12-17","author":"Daniel Lowe","subject":"Preserve full testing management view from Analytics"},
+  {"sha":"cd8741aa","date":"2026-12-17","author":"Daniel Lowe","subject":"Separate tester results from task instructions"},
   {"sha":"5662f4d9","date":"2026-12-17","author":"Daniel Lowe","subject":"Wait safely for async testing task creation"},
   {"sha":"9976d4e7","date":"2026-12-17","author":"Daniel Lowe","subject":"Run QA preview browser coverage in core checks"},
   {"sha":"45e04e07","date":"2026-12-17","author":"Daniel Lowe","subject":"Test private dashboard access and feedback verification flow"},
