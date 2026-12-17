@@ -1,28 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <link href="https://fonts.googleapis.com/css?family=Squada+One&display=swap" rel="stylesheet">
-    <title>Rocket Ball</title>
-    <style>
-        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
-        body { transform-origin: 0 0; width: 1920px; height: 850px; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rocketball</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #f5f2ea; color: #191713;
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud {
+    position: fixed; top: 10px; left: 0; right: 0; display: none; justify-content: center; gap: 10px;
+    pointer-events: none; z-index: 5;
+    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em;
+  }
+  #hud.on { display: flex; }
+  #hud span { background: rgba(245, 242, 234, .9); border: 1px solid #d8d2c4; border-radius: 2px; padding: 6px 10px; }
+  #hud .blue { color: #2f5d8a; }
+  #hud .orange { color: #8f3b24; }
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px; padding: 20px; text-align: center; background: #f5f2ea;
+  }
+  .overlay[hidden] { display: none; }
+  h1 { font: 700 clamp(30px, 7vw, 48px)/1.05 Georgia, "Times New Roman", serif; }
+  .sub { color: #6b6558; font-size: 13px; line-height: 1.5; max-width: 46ch; }
+  .keys {
+    display: grid; gap: 6px; margin: 4px 0 2px; padding: 12px 16px; border: 1px solid #d8d2c4;
+    border-radius: 2px; background: #fffdf7; text-align: left; font-size: 12px; line-height: 1.9;
+  }
+  .keys b { font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; margin-right: 4px; }
+  .k {
+    display: inline-block; border: 1px solid #d8d2c4; background: #f0ece2; padding: 2px 6px;
+    border-radius: 2px; font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; margin-right: 4px;
+  }
+  button {
+    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em;
+    text-transform: uppercase; border: 1px solid #191713; border-radius: 2px; padding: 11px 26px;
+    background: #191713; color: #f5f2ea; cursor: pointer;
+  }
+  button:hover { background: #8f3b24; border-color: #8f3b24; }
+  #goalMsg {
+    position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 6;
+    padding: 10px 18px; border: 1px solid #191713; border-radius: 2px; background: rgba(245, 242, 234, .94);
+    font: 700 clamp(18px, 3vw, 26px)/1.2 Georgia, "Times New Roman", serif; pointer-events: none;
+  }
+  #goalMsg[hidden] { display: none; }
+  #touch { position: fixed; inset: auto 0 12px 0; display: none; justify-content: space-between; padding: 0 12px; z-index: 7; pointer-events: none; }
+  #touch.on { display: flex; }
+  .tgroup { display: flex; gap: 8px; pointer-events: auto; }
+  .tbtn {
+    width: 56px; height: 56px; border: 1px solid #191713; border-radius: 3px;
+    background: rgba(245, 242, 234, .88); color: #191713; cursor: pointer;
+    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; touch-action: none;
+  }
+  .tbtn.held { background: #191713; color: #f5f2ea; }
+</style>
 </head>
 <body>
-    <script src='matter.js'></script>
-    <script src='script.js'></script>
-    <script>
-        function fitRocketball() {
-            const s = Math.min(innerWidth / 1920, innerHeight / 850);
-            const x = (innerWidth - 1920 * s) / 2;
-            const y = (innerHeight - 850 * s) / 2;
-            document.body.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-        }
-        addEventListener('resize', fitRocketball);
-        fitRocketball();
-    </script>
+<div id="stage"><canvas id="field" aria-label="Rocketball field"></canvas></div>
+
+<div id="hud">
+  <span class="blue" id="hudBlue">BLUE 0</span>
+  <span id="hudClock">2:00</span>
+  <span class="orange" id="hudOrange">0 ORANGE</span>
+</div>
+
+<div id="goalMsg" hidden></div>
+
+<div id="touch">
+  <div class="tgroup">
+    <button class="tbtn" data-key="KeyA" aria-label="Blue drive left">A</button>
+    <button class="tbtn" data-key="KeyW" aria-label="Blue jump">W</button>
+    <button class="tbtn" data-key="KeyD" aria-label="Blue drive right">D</button>
+  </div>
+  <div class="tgroup">
+    <button class="tbtn" data-key="ArrowLeft" aria-label="Orange drive left">&larr;</button>
+    <button class="tbtn" data-key="ArrowUp" aria-label="Orange jump">&uarr;</button>
+    <button class="tbtn" data-key="ArrowRight" aria-label="Orange drive right">&rarr;</button>
+  </div>
+</div>
+
+<div class="overlay" id="startScreen">
+  <h1>Rocketball</h1>
+  <p class="sub">Two-minute car soccer. Blue attacks right, orange attacks left. Most goals wins.</p>
+  <div class="keys">
+    <div><b>Blue</b><span class="k">A</span><span class="k">D</span> drive <span class="k">W</span> jump <span class="k">S</span> boost</div>
+    <div><b>Orange</b><span class="k">&larr;</span><span class="k">&rarr;</span> drive <span class="k">&uarr;</span> jump <span class="k">&darr;</span> boost</div>
+  </div>
+  <p class="sub">Jump, then hold a direction in the air to tilt. The ball bounces, so meet it with the bumper.</p>
+  <button id="startBtn" type="button">Play</button>
+</div>
+
+<div class="overlay" id="endScreen" hidden>
+  <h1 id="endTitle">Blue wins</h1>
+  <p class="sub" id="endScore">0 - 0</p>
+  <button id="againBtn" type="button">Play again</button>
+</div>
+
+<script src="matter.js"></script>
+<script src="script.js"></script>
 </body>
 </html>

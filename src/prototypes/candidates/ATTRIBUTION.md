@@ -14,7 +14,7 @@ storage throws; the shim lets each game start without keeping saves across reloa
 | Game | Candidate | Source | License | How it runs here |
 | --- | --- | --- | --- | --- |
 | Candy Crush | Match Three Game | [Alexandria/match-three-game](https://github.com/Alexandria/match-three-game) | MIT | Built from source into `match-three-game/` |
-| Candy Crush | Candy Crush Clone | [TobseF/Candy-Crush-Clone](https://github.com/TobseF/Candy-Crush-Clone) | MIT | Hosted web build |
+| Candy Crush | Candy Crush Clone | [TobseF/Candy-Crush-Clone](https://github.com/TobseF/Candy-Crush-Clone) | MIT | Local copy in `candy-crush-clone/` (from the project's `gh-pages` build) |
 | Subway Surfers | Subway Surfers Web | [nhut0902/subway-surfers-web](https://github.com/nhut0902/subway-surfers-web) | MIT | Hosted web demo |
 | Hill Climb Racing | Planck Racer | [pemmyz/js_climbhill](https://github.com/pemmyz/js_climbhill) | MIT | Local copy in `planck-racer/` |
 | Hill Climb Racing | Flip Runner | [markcastle/fliprunner](https://github.com/markcastle/fliprunner) | MIT | Local copy in `flip-runner/` |
@@ -46,6 +46,14 @@ storage throws; the shim lets each game start without keeping saves across reloa
   added a small media query that scales the fixed-width dice layout down in narrow preview frames.
 - **Snowboarding Game:** built with `npm run build`; online Firebase leaderboards are disabled
   because no local `.env` was provided, so only local high scores are available.
+- **Candy Crush Clone:** copied the project's `gh-pages` build into `candy-crush-clone/` so it
+  loads in the sandboxed admin preview. Added an in-memory storage fallback to `index.html` (the
+  game code is unchanged) and load this copy directly rather than through `srcdoc`; the MIT
+  license is included.
+- **Rocketball:** the original field, ball sprite, second car and goal logic were missing or
+  broken. Rebuilt `index.html` and `script.js` as a playable two-player car soccer match with a
+  visible field, ball, goals, score and two-minute clock. Physics still uses the restored
+  `matter.js`; unused images were left in place.
 - **Level Devil:** removed the Vercel analytics import map and `analytics.js` script. The rest of
   the files are unchanged.
 - The other local copies keep their original files and license files.

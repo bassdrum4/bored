@@ -135,6 +135,14 @@
       border: 0;
       background: #fff;
     }
+    iframe.portrait {
+      flex: 1 1 auto;
+      width: 100%;
+      max-width: 400px;
+      align-self: center;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+    }
     footer {
       padding: 6px 14px;
       border-top: 1px solid var(--line);
@@ -202,10 +210,12 @@
       {
         group: 'Candy Crush',
         name: 'Candy Crush Clone (KorGE)',
-        src: 'https://tobsef.github.io/Candy-Crush-Clone/',
+        src: 'candy-crush-clone/index.html',
+        direct: true,
+        portrait: true,
         source: 'https://github.com/TobseF/Candy-Crush-Clone',
         license: 'MIT',
-        note: 'Hosted web build. Kotlin/KorGE project with touch controls and custom skins.'
+        note: 'Local copy of the hosted web build. Kotlin/KorGE project with touch controls and custom skins.'
       },
       {
         group: 'Subway Surfers',
@@ -269,7 +279,7 @@
         src: 'rocketball/index.html',
         source: 'https://github.com/majicmaj/rocketball',
         license: 'MIT',
-        note: 'Local copy. Two-player 2D car soccer with matter.js. The GitHub Pages demo was blank because it did not serve matter.js, so the library was restored from the repo.'
+        note: 'Local copy. Two-player 2D car soccer with matter.js. The field, ball, goals and clock were rebuilt so the match is visible and playable.'
       },
       {
         group: 'Cork7 (snow sports)',
@@ -395,7 +405,7 @@
 
     async function loadCandidate(game, token) {
       const url = new URL(game.src, document.baseURI);
-      if (/^https?:/i.test(game.src)) {
+      if (/^https?:/i.test(game.src) || game.direct) {
         frame.removeAttribute('srcdoc');
         frame.src = url.href;
         return;
@@ -427,6 +437,7 @@
       sourceEl.href = game.source;
       openEl.href = new URL(game.src, document.baseURI).href;
       noteEl.textContent = game.note;
+      frame.classList.toggle('portrait', Boolean(game.portrait));
       picker.value = String(index);
       buttons.forEach((button, i) => {
         if (i === index) button.setAttribute('aria-current', 'true');
