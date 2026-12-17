@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1699,
+  "count": 1700,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d30c9abf","date":"2026-12-17","author":"Codebuff","subject":"Add four new Bored games and repair the candidate previews"},
   {"sha":"66eb9e57","date":"2026-12-17","author":"bassdrum4","subject":"Restore analytics layout and add in-place detail"},
   {"sha":"7beffe4e","date":"2026-12-17","author":"Codebuff","subject":"Allow links to open from admin previews"},
   {"sha":"34a0be5c","date":"2026-12-17","author":"Codebuff","subject":"Leave room for Bored's game menu button in candidate previews"},
