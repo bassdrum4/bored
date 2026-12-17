@@ -675,6 +675,8 @@ const UPGRADE_ACHIEVEMENTS = [
 const SPEED_ACHIEVEMENTS = [
   [343, 'v1'], [343 * 5, 'v2'], [343 * 10, 'v3'], [343 * 20, 'v4'], [343 * 50, 'v5']
 ];
+const EVIL_BIRD_FIRST = 40;
+const EVIL_BIRD_EVERY = 100;
 
 function checkUpgradeAchievements() {
   let lowest = Math.min(...STUFF.upgrades);
@@ -716,6 +718,7 @@ scene('game', () => {
   var lastCleanup = 0;
   
   var chickenShot = false;
+  var nextEvilBird = EVIL_BIRD_FIRST;
   var groundHit = false;
   var stopped = false;
   var endMenuShown = false;
@@ -1039,6 +1042,23 @@ scene('game', () => {
     return STUFF.upgrades[x] * OFFERS[x].gain;
   };
 
+  function spawnEvilBird() {
+    const xv = Math.max(chicken.xv, 1);
+    const travel = 5 / (xv + 1.4);
+    const grav = (50 * 16) / (upgradeMod(1) + 50);
+    const crossY = chicken.pos.y - chicken.yv*SCALE*travel + 0.5*grav*SCALE*travel*travel;
+    const birdY = Math.min(height()-SCALE*1.3, crossY + rand(-0.45, 0.45)*SCALE);
+    add([
+      sprite('evilBird'),
+      scale(TILE*0.9),
+      origin('center'),
+      pos(chicken.pos.x + SCALE*5, birdY),
+      z(Z.game +1),
+      "evilBird",
+      "skyObject",
+    ]);
+  };
+
   function getScore(x) {
     return (Math.log(x) / Math.log(1.5) /5) + 1 + x/30;
   };
@@ -1052,10 +1072,42 @@ scene('game', () => {
 
   onUpdate(() => {
     if (chickenShot && !stopped) {
+      const prevX = chicken.pos.x;
+      const prevY = chicken.pos.y;
       chicken.pos = chicken.pos.add(
         chicken.xv *SCALE *dt(),
         -chicken.yv *SCALE *dt()
       );
+
+      every('evilBird', (b) => {
+        const hitX = SCALE*0.48;
+        const hitY = SCALE*0.42;
+        if (chicken.pos.x >= b.pos.x - hitX && prevX <= b.pos.x + hitX) {
+          const dx = chicken.pos.x - prevX;
+          const t = dx > 0 ? Math.max(0, Math.min(1, (b.pos.x - prevX) / dx)) : 1;
+          const yAt = prevY + (chicken.pos.y - prevY) * t;
+          if (Math.abs(yAt - b.pos.y) <= hitY) {
+            achieve('b1');
+            score += 10;
+            chicken.xv *= 0.75;
+            chicken.yv = Math.max(chicken.yv * 0.6, 3);
+            add([
+              text('BONK!', {
+                size: SCALE*0.45,
+                font: 'rubik',
+                align: 'center',
+              }),
+              pos(toScreen(b.pos)),
+              color(rgb(255,80,80)),
+              origin('center'),
+              fixed(),
+              z(Z.ui),
+              lifespan(0.6, { fade: 0.4 }),
+            ]);
+            destroy(b);
+          };
+        };
+      });
 
       velocity = Math.sqrt(chicken.xv**2 + chicken.yv**2);
       velocityMach = (Math.sqrt(chicken.xv**2 + chicken.yv**2) / 343).toLocaleString('en-US');
@@ -1115,6 +1167,11 @@ scene('game', () => {
       distanceF = (chicken.pos.x / SCALE);
       every('distanceText', (d) => { d.text = `${shortNum(distanceF)}m travelled`; });
       distance = Math.floor(distanceF);
+
+      if (distanceF >= nextEvilBird) {
+        nextEvilBird += EVIL_BIRD_EVERY;
+        spawnEvilBird();
+      };
 
       altitude = ((height()-SCALE*1.1-chicken.pos.y) / SCALE);
       every('altitudeText', (a) => { a.text = `Altitude: ${shortNum(altitude)}m`; });
@@ -1248,6 +1305,12 @@ scene('game', () => {
     };
 
     // end of chicken motion thingy idk
+
+    every('evilBird', (b) => {
+      b.pos.x -= SCALE*1.4*dt();
+      b.pos.y += Math.max(-1, Math.min(1, (chicken.pos.y - b.pos.y) / SCALE)) * SCALE*0.6*dt();
+      b.angle = Math.sin(time()*9 + b.pos.x/SCALE)*6;
+    });
 
     every('ground', (g) => {
       if (camPos().sub(center()).x >= g.pos.x+SCALE) {
@@ -2289,37 +2352,59 @@ scene('achievements', () => {
 
   for (let i = 0; i < achLength; i++) {
     let rowMod = 8;
-    let sy = SCALE*(2.7 + 1.1*Math.floor(i / rowMod));
-    if (STUFF.achievements.includes(achKeys[i])) {
-      for (let l = 0; l < 2; l++) {
-        if (!(ACHIEVEMENTS[achKeys[i]].icon[1] == -1 && l == 0)) {
-          add([
-            sprite(['banner', 'achievements'][l], { frame: (ACHIEVEMENTS[achKeys[i]].icon[1-l]) }),
-            pos(SCALE*(1.15 + 1.1*(i % rowMod)), sy),
-            origin('center'),
-            scale(TILE*0.8),
-            z(Z.main + l),
-            "scrollable",
-            {
-              startY: sy,
-            }
-          ]);
-        };
-      };
-    } else {
+    let ax = SCALE*(1.15 + 1.1*(i % rowMod));
+    let sy = SCALE*(2.7 + 1.26*Math.floor(i / rowMod));
+    let unlocked = STUFF.achievements.includes(achKeys[i]);
+    let iconY = sy - SCALE*0.08;
+    if (!unlocked) {
       add([
-        circle(SCALE*0.2),
-        pos(SCALE*(1.15 + 1.1*(i % rowMod)), sy),
+        circle(SCALE*0.38),
+        pos(ax, iconY),
         origin('center'),
-        color(BLACK),
-        opacity(0.15),
-        z(Z.main),
+        color(rgb(70,70,70)),
+        opacity(0.22),
+        z(Z.main -1),
         "scrollable",
         {
-          startY: sy,
-        }
+          startY: iconY,
+        },
       ]);
     };
+    for (let l = 0; l < 2; l++) {
+      if (!(ACHIEVEMENTS[achKeys[i]].icon[1] == -1 && l == 0)) {
+        const parts = [
+          sprite(['banner', 'achievements'][l], { frame: (ACHIEVEMENTS[achKeys[i]].icon[1-l]) }),
+          pos(ax, iconY),
+          origin('center'),
+          scale(TILE*0.8),
+          z(Z.main + l),
+        ];
+        if (unlocked) {
+          parts.push(opacity(1));
+        } else {
+          parts.push(color(rgb(150,150,150)), opacity(0.3));
+        };
+        parts.push("scrollable", { startY: iconY });
+        add(parts);
+      };
+    };
+    add([
+      text(ACHIEVEMENTS[achKeys[i]].description, {
+        size: SCALE*0.12,
+        align: 'center',
+        width: SCALE*1.08,
+        font: 'manrope',
+      }),
+      pos(ax, sy + SCALE*0.49),
+      origin('center'),
+      color(BLACK),
+      opacity(unlocked ? 0.9 : 0.55),
+      z(Z.main + 2),
+      "scrollable",
+      {
+        startY: sy + SCALE*0.49,
+      },
+    ]);
   };
 
 
