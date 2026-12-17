@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1707,
+  "count": 1708,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"089cc613","date":"2026-12-17","author":"github-actions[bot]","subject":"Keep the cloud save batch at 15 seconds"},
   {"sha":"1e053262","date":"2026-12-17","author":"github-actions[bot]","subject":"Cut repeated reads and idle polling to fit the free plan"},
   {"sha":"443fb83b","date":"2026-12-17","author":"Codebuff","subject":"Keep node_modules and source folders out of the cleanup report"},
   {"sha":"2bf1a579","date":"2026-12-17","author":"Codebuff","subject":"Add a local artifact cleanup script for the Cloud save limit"},
