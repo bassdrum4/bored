@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="prototypes/candidates/">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Candidate Previews</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bg: #f5f1e8;
+      --panel: #fffdf7;
+      --ink: #201b14;
+      --muted: #6f6659;
+      --line: #d8cfbf;
+      --accent: #8f3b24;
+      --accent-soft: #f0dfd7;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    h1 {
+      margin: 0;
+      font: 700 20px/1.1 Georgia, "Times New Roman", serif;
+    }
+    .sub { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      flex: 1;
+      min-height: 0;
+    }
+    nav {
+      overflow: auto;
+      padding: 10px 8px 18px;
+      border-right: 1px solid var(--line);
+      background: #faf7f0;
+    }
+    .group {
+      margin: 14px 8px 4px;
+      color: var(--muted);
+      font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .group:first-child { margin-top: 4px; }
+    .pick {
+      display: block;
+      width: 100%;
+      margin: 1px 0;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .pick:hover { background: #f0e9dd; }
+    .pick[aria-current="true"] {
+      background: var(--accent-soft);
+      border-color: #d1a797;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .title span {
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .title strong {
+      font: 700 16px/1.2 Georgia, "Times New Roman", serif;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; }
+    .tools a { color: var(--accent); }
+    .tools .lic { color: var(--muted); }
+    button.reload {
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    button.reload:hover { border-color: var(--muted); }
+    .note {
+      margin: 0;
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      background: #fbf8f2;
+    }
+    iframe {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: 0;
+      background: #fff;
+    }
+    footer {
+      padding: 6px 14px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    footer a { color: var(--accent); }
+    .mobile-pick { display: none; }
+    .mobile-pick select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    @media (max-width: 700px) {
+      header { display: block; }
+      .mobile-pick { display: block; margin-top: 8px; }
+      .layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+      nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Candidate previews</h1>
+      <p class="sub">Open-source games to try before adding any of them to Bored.</p>
+    </div>
+    <div class="mobile-pick"><select id="picker" aria-label="Choose a candidate"></select></div>
+  </header>
+  <div class="layout">
+    <nav id="list" aria-label="Candidate games"></nav>
+    <main>
+      <div class="bar">
+        <div class="title"><span id="group"></span><strong id="name"></strong></div>
+        <div class="tools">
+          <span class="lic" id="license"></span>
+          <a id="source" target="_blank" rel="noopener">Source</a>
+          <a id="open" target="_blank" rel="noopener">Open in new tab</a>
+          <button class="reload" id="fullscreen" type="button">Fullscreen</button>
+          <button class="reload" id="reload" type="button">Reload</button>
+        </div>
+      </div>
+      <p class="note" id="note"></p>
+      <iframe id="frame" title="Candidate game" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+    </main>
+  </div>
+  <footer>
+    Left out: Papa's Freezeria, Gladihoppers and Rocket League Sideswipe (no simple open-source version), plus projects with no license or a required server/platform. See <a href="ATTRIBUTION.md" target="_blank" rel="noopener">ATTRIBUTION.md</a> for sources and changes.
+  </footer>
+  <script>
+    const GAMES = [
+      {
+        group: 'Candy Crush',
+        name: 'Match Three Game',
+        src: 'match-three-game/index.html',
+        source: 'https://github.com/Alexandria/match-three-game',
+        license: 'MIT',
+        note: 'Built locally from the repo. A 60-second browser match-3 game; the README link on GitHub Pages showed the repo page, not the game.'
+      },
+      {
+        group: 'Candy Crush',
+        name: 'Candy Crush Clone (KorGE)',
+        src: 'https://tobsef.github.io/Candy-Crush-Clone/',
+        source: 'https://github.com/TobseF/Candy-Crush-Clone',
+        license: 'MIT',
+        note: 'Hosted web build. Kotlin/KorGE project with touch controls and custom skins.'
+      },
+      {
+        group: 'Subway Surfers',
+        name: 'Subway Surfers Web',
+        src: 'https://subway-surfers-web.vercel.app/',
+        source: 'https://github.com/nhut0902/subway-surfers-web',
+        license: 'MIT',
+        note: 'Hosted WebGL demo. Three lanes, trains, coins and a police chase.'
+      },
+      {
+        group: 'Hill Climb Racing',
+        name: 'Planck Racer',
+        src: 'planck-racer/index.html',
+        source: 'https://github.com/pemmyz/js_climbhill',
+        license: 'MIT',
+        note: 'Local copy. Vanilla JS + Canvas + Planck.js, no build step.'
+      },
+      {
+        group: 'Hill Climb Racing',
+        name: 'Flip Runner',
+        src: 'flip-runner/index.html',
+        source: 'https://github.com/markcastle/fliprunner',
+        license: 'MIT',
+        note: 'Local copy. One HTML file with 10 hill-climb levels; gas, brake and parachute.'
+      },
+      {
+        group: 'Balatro',
+        name: 'Pocket Aces',
+        src: 'pocket-aces/index.html',
+        source: 'https://github.com/achimala/pocket-aces',
+        license: 'MIT code / CC BY 4.0 art',
+        note: 'Built locally from the repo. Paths were changed to work under this folder. Creature-collecting poker roguelike.'
+      },
+      {
+        group: 'Balatro',
+        name: 'Rogue Joker Cards',
+        src: 'rogue-joker/index.html',
+        source: 'https://github.com/liuhaisi2026212-maker/rogue-joker',
+        license: 'MIT / SIL OFL font',
+        note: 'Local single-file copy. Closest rule match (jokers, blinds, tarots), but the interface is in Chinese.'
+      },
+      {
+        group: 'Balatro',
+        name: 'Not-Balatro',
+        src: 'not-balatro/index.html',
+        source: 'https://github.com/Kartones/not-balatro',
+        license: 'Unlicense',
+        note: 'Local copy. Small poker-with-hackable-rules prototype; work in progress.'
+      },
+      {
+        group: 'Rocket League',
+        name: 'Wocket Weague',
+        src: 'https://wocket-weague.vercel.app/',
+        source: 'https://github.com/Aebel-Shajan/Wocket-Weague',
+        license: 'MIT',
+        note: 'Hosted browser 3D demo. Three.js + Rapier car soccer.'
+      },
+      {
+        group: 'Rocket League',
+        name: 'Rocketball',
+        src: 'rocketball/index.html',
+        source: 'https://github.com/majicmaj/rocketball',
+        license: 'MIT',
+        note: 'Local copy. Two-player 2D car soccer with matter.js. The GitHub Pages demo was blank because it did not serve matter.js, so the library was restored from the repo.'
+      },
+      {
+        group: 'Cork7 (snow sports)',
+        name: 'Snowboarding Game',
+        src: 'snowboarding-game/index.html',
+        source: 'https://github.com/zabri/snowboarding-game',
+        license: 'MIT',
+        note: 'Built locally from the repo. Phaser 3 + Box2D snowboarding with flips, spins and grab tricks; online leaderboards are off.'
+      },
+      {
+        group: 'Cork7 (snow sports)',
+        name: 'Snowboarder',
+        src: 'https://mrbid.github.io/snowboarder/',
+        source: 'https://github.com/mrbid/Snowboarder',
+        license: 'MIT',
+        note: 'Hosted WebGL build of a simple 3D snowboarding game.'
+      },
+      {
+        group: 'Big Tower Tiny Square',
+        name: 'FableDevil (Level Devil fan game)',
+        src: 'level-devil/index.html',
+        source: 'https://github.com/Leonxlnx/level-devil',
+        license: 'MIT',
+        note: 'Local copy with the Vercel analytics import removed. Browser rage platformer with planned traps.'
+      },
+      {
+        group: 'Big Tower Tiny Square',
+        name: "Blip's Grove",
+        src: 'platformer/index.html',
+        source: 'https://github.com/r4nd3l/Platformer',
+        license: 'MIT',
+        note: 'Local copy. Vanilla JS platformer with wall jumps, dash, double jump and a level editor.'
+      },
+      {
+        group: 'Hues and Cues',
+        name: 'Hues and Cues',
+        src: 'hues-and-cues/index.html',
+        source: 'https://github.com/furkankoykiran/hues-and-cues',
+        license: 'MIT',
+        note: 'Local copy. Plain HTML/CSS/JS; one-word color clues for 1-8 teams, English or Turkish.'
+      },
+      {
+        group: 'Yahtzee',
+        name: 'Yahtzee Dice',
+        src: 'yahtzee-dice/html5-yahtzee-dice.htm',
+        source: 'https://github.com/roberttuttle/yahtzee-dice',
+        license: 'MIT',
+        note: 'Local copy. Single 293-line HTML file; roll, keep dice and score a turn.'
+      }
+    ];
+
+    const list = document.getElementById('list');
+    const picker = document.getElementById('picker');
+    const frame = document.getElementById('frame');
+    const groupEl = document.getElementById('group');
+    const nameEl = document.getElementById('name');
+    const licenseEl = document.getElementById('license');
+    const sourceEl = document.getElementById('source');
+    const openEl = document.getElementById('open');
+    const noteEl = document.getElementById('note');
+    const reloadEl = document.getElementById('reload');
+    const buttons = [];
+
+    let lastGroup = null;
+    let pickGroup = null;
+    GAMES.forEach((game, index) => {
+      if (game.group !== lastGroup) {
+        const heading = document.createElement('div');
+        heading.className = 'group';
+        heading.textContent = game.group;
+        list.appendChild(heading);
+        lastGroup = game.group;
+      }
+      if (game.group !== pickGroup) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = game.group;
+        picker.appendChild(optgroup);
+        pickGroup = game.group;
+      }
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = game.name;
+      picker.lastElementChild.appendChild(option);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pick';
+      button.textContent = game.name;
+      button.addEventListener('click', () => select(index));
+      list.appendChild(button);
+      buttons.push(button);
+    });
+    picker.addEventListener('change', () => select(Number(picker.value)));
+
+    // Sandboxed admin previews run on an opaque origin, where localStorage and
+    // sessionStorage throw. Local candidate copies are fetched and loaded as
+    // srcdoc with a tiny in-memory storage shim so each game still starts.
+    const STORAGE_SHIM = `(function () {
+      function works(name) {
+        try { var s = window[name]; var k = '__bored_preview_probe__'; s.setItem(k, '1'); s.removeItem(k); return true; }
+        catch (error) { return false; }
+      }
+      function makeStore() {
+        var map = Object.create(null);
+        return {
+          getItem: function (key) { key = String(key); return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; },
+          setItem: function (key, value) { map[String(key)] = String(value); },
+          removeItem: function (key) { delete map[String(key)]; },
+          clear: function () { map = Object.create(null); },
+          key: function (index) { var keys = Object.keys(map); return index >= 0 && index < keys.length ? keys[index] : null; },
+          get length() { return Object.keys(map).length; }
+        };
+      }
+      ['localStorage', 'sessionStorage'].forEach(function (name) {
+        if (works(name)) return;
+        var store = makeStore();
+        try { Object.defineProperty(window, name, { configurable: true, get: function () { return store; } }); }
+        catch (error) {}
+      });
+    })();`;
+
+    let loadToken = 0;
+    let activeIndex = 0;
+
+    async function loadCandidate(game, token) {
+      const url = new URL(game.src, document.baseURI);
+      if (/^https?:/i.test(game.src)) {
+        frame.removeAttribute('srcdoc');
+        frame.src = url.href;
+        return;
+      }
+      try {
+        const response = await fetch(url.href, { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const html = await response.text();
+        if (token !== loadToken) return;
+        const base = new URL('./', url).href;
+        const head = '<base href="' + base + '"><scr' + 'ipt>' + STORAGE_SHIM + '</scr' + 'ipt>';
+        const doc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + head) : head + html;
+        frame.removeAttribute('src');
+        frame.srcdoc = doc;
+      } catch (error) {
+        if (token !== loadToken) return;
+        frame.removeAttribute('srcdoc');
+        frame.src = url.href;
+      }
+    }
+
+    function select(index) {
+      const game = GAMES[index];
+      if (!game) return;
+      activeIndex = index;
+      groupEl.textContent = game.group;
+      nameEl.textContent = game.name;
+      licenseEl.textContent = game.license;
+      sourceEl.href = game.source;
+      openEl.href = new URL(game.src, document.baseURI).href;
+      noteEl.textContent = game.note;
+      picker.value = String(index);
+      buttons.forEach((button, i) => {
+        if (i === index) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      });
+      try { if (location.hash !== '#' + index) history.replaceState(null, '', '#' + index); } catch {}
+      void loadCandidate(game, ++loadToken);
+    }
+
+    reloadEl.addEventListener('click', () => {
+      frame.removeAttribute('srcdoc');
+      frame.src = 'about:blank';
+      setTimeout(() => select(activeIndex), 60);
+    });
+    document.getElementById('fullscreen').addEventListener('click', () => {
+      if (frame.requestFullscreen) frame.requestFullscreen();
+    });
+
+    const start = Number(location.hash.slice(1));
+    select(Number.isInteger(start) && GAMES[start] ? start : 0);
+  </script>
+</body>
+</html>
