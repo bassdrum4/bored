@@ -1393,7 +1393,7 @@ $('#game-feedback').onclick = () => {
   openFeedbackDialog({ slug: activeSlug, title });
 };
 $('#restart').onclick = restartGame;
-weekly = createWeekly({previewFor,openGame});
+weekly = createWeekly({previewFor,openGame,openAuth:mode=>openAuthDialog(mode)});
 
 menuButton.onclick = event => {
   const open = menuPanel.hidden;

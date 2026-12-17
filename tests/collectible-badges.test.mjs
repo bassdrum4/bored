@@ -125,6 +125,30 @@ test('Public Menace counts three outright firsts and a new score re-checks at on
 });
 
 
+test('Weekender replaces The Contender and awards active weekend play', async () => {
+  assert.equal(BADGE_LOOKUP.contender, undefined, 'Contender is retired from the catalog');
+  const badge = BADGE_LOOKUP.weekender;
+  assert.ok(badge, 'the Weekender badge exists');
+  assert.equal(badge.name, 'Weekender');
+  assert.equal(badge.glyph, '☼');
+  assert.equal(badge.rarity, 'Uncommon');
+  assert.equal(badge.description, 'Play a game on a Saturday or Sunday, Eastern time.');
+  const {readdirSync, readFileSync} = await import('node:fs');
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const files = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+  const ruleFile = files.filter(name => readFileSync(new URL(name, dir), 'utf8').includes('award_weekender')).pop();
+  assert.ok(ruleFile, 'a migration awards Weekender');
+  const rule = readFileSync(new URL(ruleFile, dir), 'utf8');
+  assert.match(rule, /array_remove\(owned, 'contender'\)/);
+  assert.match(rule, /array_remove\(equipped, 'contender'\)/);
+  assert.doesNotMatch(rule, /array_append\(gained,'contender'\)/);
+  assert.match(rule, /extract\(isodow from \(new\.received_at at time zone 'America\/Detroit'\)\) not in \(6,7\)/);
+  assert.match(rule, /after insert on public\.play_events/);
+  assert.match(rule, /after insert on public\.f14_flight_events/);
+  assert.match(rule, /from public\.f14_flight_events/);
+  assert.match(rule, /on conflict \(user_id\) do update set owned=array_append\(c\.owned,'weekender'\)/);
+});
+
 test('Evan’s personal glitch effect is painted and cleared in game frames',()=>{
  const html=frameBadgeHead({evanthetester:1},'https://example.com/',{evanthetester:'evan-glitch'});
  const window={addEventListener(){}},document={addEventListener(){},querySelectorAll(){return []}},parent={};

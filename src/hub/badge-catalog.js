@@ -9,7 +9,6 @@ export const BADGES = Object.freeze([
   {id:'record-breaker',name:'Crown Thief',glyph:'\u265b',color:'#bd8618',rarity:'Rare',description:'Hold an outright first place on a contested leaderboard.'},
   {id:'public-menace',name:'Public Menace',glyph:'\u2620',color:'#c0394d',rarity:'Legendary',description:'Hold outright first place on three contested leaderboards at once.'},
   {id:'champion',name:'Champion',glyph:'\u2605',color:'#d39b21',rarity:'Legendary',description:'Win a completed weekly challenge against another player.'},
-  {id:'contender',name:'The Contender',glyph:'\u2691',color:'#3978bb',rarity:'Rare',description:'Submit a result in three completed weekly challenges.'},
   {id:'architect',name:'Architect',glyph:'\u2b21',color:'#ad6c37',rarity:'Uncommon',description:'Publish a Trackbound community track.'},
   {id:'mission-control',name:'Mission Control',glyph:'\u2708',color:'#4384bf',rarity:'Uncommon',description:'Publish an F-14 community mission while signed in.'},
   {id:'crowd-pleaser',name:'Crowd Pleaser',glyph:'\u2756',color:'#ad4d9d',rarity:'Epic',description:'Have five other registered players record a run on one of your tracks.'},
@@ -20,6 +19,7 @@ export const BADGES = Object.freeze([
     hidden:{name:'???',glyph:'?',description:'Two stories. Two hidden endings. Not every victory is an escape.'}},
   {id:'traveling-badge',name:'The Traveling Badge',glyph:'\u2727',color:'#b88732',rarity:'Unique',transferable:true,description:'One badge. One holder. A story written as it travels from player to player.'},
   {id:'night-owl',name:'Night Owl',glyph:'\u263d',color:'#6273b8',rarity:'Uncommon',description:'Play a game between midnight and 6 AM Eastern time.'},
+  {id:'weekender',name:'Weekender',glyph:'\u263c',color:'#3978bb',rarity:'Uncommon',description:'Play a game on a Saturday or Sunday, Eastern time.'},
   {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Donated money to Bored.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));

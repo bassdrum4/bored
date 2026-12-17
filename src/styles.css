@@ -866,6 +866,7 @@ body:not(.playing):not(.together-open):has(#together-notice:not([hidden])) > .si
 #weekly-board li{font:13px/1.5 var(--mono)}
 #weekly-board li>span{min-width:0;overflow-wrap:anywhere}
 #weekly-personal{margin:7px 0 0}
+#weekly-account{display:inline-block;max-width:100%;margin-top:2px;color:var(--red);text-align:left}
 #weekly-winner{margin-top:14px;padding:10px 12px;border:1px solid var(--rule);border-left:3px solid var(--red);min-width:0}
 .weekly-winner-label{font:10px/1.4 var(--mono);font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--red);margin-bottom:4px}
 .weekly-winner-result{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
