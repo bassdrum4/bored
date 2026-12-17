@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Testing management · Bored</title>
+<link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./analytics.css">
+<style>
+.qa-page{max-width:1100px}.qa-page [hidden]{display:none!important}.qa-top{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.qa-top a{font-size:.85rem}.qa-form{display:grid;gap:10px;border:1px solid var(--rule,#ccc);padding:16px;margin:16px 0}.qa-form label,.qa-card label{display:grid;gap:5px;font-size:.8rem}.qa-page input,.qa-page select,.qa-page textarea{font:inherit;color:inherit;background:var(--paper,#fff);border:1px solid var(--rule,#aaa);padding:8px;min-width:0;width:100%;box-sizing:border-box}.qa-form-row,.qa-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.qa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}.qa-card{border:1px solid var(--rule,#ccc);padding:14px;display:grid;gap:10px;align-content:start;min-width:0}.qa-card h3,.qa-card p{margin:0;overflow-wrap:anywhere}.qa-body{white-space:pre-wrap;font-size:.9rem;max-height:220px;overflow:auto}.qa-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.qa-page .qa-primary{background:#26352b;color:white;border-color:#26352b}.qa-error{color:#a52525}.qa-list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.qa-page .analytics-totals{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+</style>
+</head>
+<body><main class="analytics-page qa-page">
+<header class="analytics-header"><div><nav class="qa-top"><a href="./index.html">← Bored</a><a href="./analytics.html">Analytics</a><a href="./testing.html">Preview tester page</a></nav><h1>Testing management</h1></div><button id="qa-refresh" type="button" hidden>Refresh</button></header>
+<p id="qa-status" role="status" aria-live="polite">Checking access…</p>
+<section id="qa-dashboard" hidden>
+<p class="analytics-note">Private preview. Testing notes are separate from player feedback and aren't sent to players.</p>
+<div id="qa-counts" class="analytics-totals"></div>
+<details id="qa-create"><summary>New testing task</summary>
+<form id="qa-form" class="qa-form">
+<label>What needs testing?<input id="qa-title" maxlength="200" required></label>
+<div class="qa-form-row"><label>Game<select id="qa-game"></select></label><label>Priority<select id="qa-priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label></div>
+<label>Steps or notes<textarea id="qa-notes" maxlength="4000" rows="3"></textarea></label><div><button class="qa-primary" type="submit">Add task</button></div>
+</form></details>
+<h2>Testing queue</h2>
+<div class="qa-form-row"><label>Show<select id="qa-filter"><option value="open">Open tasks</option><option value="all">All tasks</option><option value="verify_fix">Verify fixes</option><option value="passed">Passed</option></select></label><label>Search<input id="qa-search" type="search" placeholder="Game or task"></label></div>
+<div id="qa-tasks" class="qa-grid" style="margin-top:12px"></div>
+<h2>Feedback to test</h2>
+<p class="analytics-note">Add a report to your queue to investigate it. This won't assign it to a developer or change its feedback status.</p>
+<div class="qa-form-row"><label>Show<select id="qa-feedback-filter"><option value="open">Outstanding feedback</option><option value="released">Released fixes</option><option value="all">All feedback</option></select></label><label>Search feedback<input id="qa-feedback-search" type="search" placeholder="Game or words"></label></div>
+<p id="qa-feedback-count" class="analytics-note"></p><div id="qa-feedback" class="qa-grid"></div><button id="qa-more" type="button" hidden>Show more</button>
+</section>
+</main><script type="module" src="./hub/qa-preview.js"></script></body></html>
