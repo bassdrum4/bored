@@ -1,3 +1,4 @@
+import './dialogs.js';
 import { request, freshSession, getSession } from './backend.js';
 import { ORDER } from '../games/catalog.js';
 import { FEEDBACK_STATES } from './feedback.js';
@@ -54,7 +55,12 @@ function taskCard(task) {
   const fields=el('div',undefined,'qa-fields');fields.append(label('Result',status),label('Priority',priority));
   const notes=el('textarea');notes.rows=3;notes.maxLength=4000;notes.value=task.notes||'';
   const actions=el('div',undefined,'qa-actions');const save=el('button','Save result','qa-primary');save.type='submit';
-  const remove=button('Remove task',()=>{if(confirm('Remove this testing task? Player feedback will stay unchanged.')) void mutate('DELETE',task.id);});
+  const remove=button('Remove task',async()=>{
+    const epoch=generation;
+    if(await globalThis.BoredDialogs.confirm('Remove this testing task? Player feedback will stay unchanged.')) {
+      if(stillCurrent(epoch)&&tasks.some(item=>item.id===task.id)) await mutate('DELETE',task.id);
+    }
+  });
   actions.append(save,remove);form.append(fields,label('Steps or notes',notes),actions);
   form.onsubmit=e=>{e.preventDefault();void mutate('PATCH',task.id,{status:status.value,priority:priority.value,notes:notes.value,updated_at:new Date().toISOString()});};
   card.append(form);return card;
