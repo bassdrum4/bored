@@ -216,7 +216,7 @@ export function mountFirebasePresence() {
       c.off.push(sdk.onValue(sdk.ref(c.db,'.info/serverTimeOffset'),snap=>{
         if(current(c)&&typeof snap.val()==='number') c.clockOffset=snap.val();
       }));
-      c.heartbeat=setInterval(()=>{if(current(c)&&c.connected&&c.visible===true&&Date.now()-(c.publishedAt||0)>=PRESENCE_REFRESH_MS)void publish(c,true);},PRESENCE_REFRESH_MS);
+      c.heartbeat=setInterval(()=>{if(current(c)&&c.connected&&c.visible===true)void publish(c,true);},PRESENCE_REFRESH_MS);
       if(ticket){
         c.pref=sdk.ref(c.db,'presence/preferences/'+c.uid);
         // The prior Supabase preference is imported once; RTDB is now authoritative.
