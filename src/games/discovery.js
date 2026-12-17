@@ -153,7 +153,7 @@ export function inCollection(slug, collection) {
 // A newly scaffolded game starts with an SVG placeholder and is listed here
 // until a real capture replaces it. Klang uses a self-hosted illustrated SVG
 // preview; F-14 needs an explicit entry because it is an off-site game.
-export const PREVIEW_FALLBACKS = {"color-clues": '.svg', "fable-devil": '.svg', "snowboarding": '.svg', "flip-runner": '.svg', "hoverboard": '.svg',  'f-14': '.webp', klang: '.svg', 'grand-theft-auto': '.svg' };
+export const PREVIEW_FALLBACKS = {"color-clues": '.svg', "fable-devil": '.svg', "snowboarding": '.svg', "flip-runner": '.svg', "hoverboard": '.svg',  'f-14': '.webp', klang: '.svg', 'grand-theft-auto': '.webp' };
 const previewUrl = slug => new URL('./previews/' + slug + (PREVIEW_FALLBACKS[slug] || '.webp'), import.meta.url).href;
 export const PREVIEWS = Object.fromEntries(
   ORDER.filter(([slug]) => !EXTERNS[slug] || PREVIEW_FALLBACKS[slug]).map(([slug]) => [slug, previewUrl(slug)]));
