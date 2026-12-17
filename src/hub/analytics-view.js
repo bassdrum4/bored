@@ -73,6 +73,24 @@ $('#creator-search').oninput = () => { if (creatorLoaded && !creatorSaving) rend
 $('#creator-refresh').onclick = () => void loadCreators();
 let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, page = 0, userPage = 0, loading = false, epoch = 0;
 const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
+// Server reports scan play_events and can take tens of seconds. Load them one
+// at a time so one page never holds several database connections, and keep
+// answers per date range so the same days are not scanned again until Refresh.
+const REPORT_TTL_MS = 15 * 60 * 1000;
+const reportCache = new Map();
+async function cachedReport(name, from, to, path, fallback) {
+  const key = (getSession()?.user?.id || '') + '|' + name + '|' + from + '|' + to;
+  const hit = reportCache.get(key);
+  if (hit && Date.now() - hit.at < REPORT_TTL_MS) return hit.value;
+  try {
+    const value = await request('/rest/v1/rpc/' + path, { method: 'POST', body: { p_from: from, p_to: to } });
+    if (value !== null && value !== undefined) reportCache.set(key, { at: Date.now(), value });
+    return value;
+  } catch (error) {
+    if (fallback === undefined) throw error;
+    return fallback;
+  }
+}
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
 const dateTime = iso => new Date(iso).toLocaleString([], { timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // Date filters are Detroit calendar days even though timestamps are stored in UTC.
@@ -1083,22 +1101,18 @@ async function load() {
       }
     }
     // Feature usage and feedback do not inflate gameplay session totals.
-    const [productLoaded,feedbackLoaded,authoritativeTogether,serverRollup,serverCohorts,serverPopularity,serverInvites] = await Promise.all([
-      request('/rest/v1/product_events?select=*&received_at=gte.' + start.toISOString() +
-        '&received_at=lt.' + end.toISOString() + '&order=received_at.asc&limit=20000'),
-      request('/rest/v1/feedback_entries?select=*&created_at=gte.' + start.toISOString() +
-        '&created_at=lt.' + end.toISOString() + '&order=created_at.asc&limit=20000'),
-      request('/rest/v1/rpc/analytics_together_summary',{method:'POST',
-        body:{p_from:start.toISOString(),p_to:end.toISOString()}}),
-      request('/rest/v1/rpc/analytics_rollup_v1',{method:'POST',
-        body:{p_from:start.toISOString(),p_to:end.toISOString()}}).catch(() => null),
-      request('/rest/v1/rpc/analytics_retention_cohorts_v1',{method:'POST',
-        body:{p_from:start.toISOString(),p_to:end.toISOString()}}).catch(() => []),
-      request('/rest/v1/rpc/analytics_game_popularity_v1',{method:'POST',
-        body:{p_from:start.toISOString(),p_to:end.toISOString()}}).catch(() => null),
-      request('/rest/v1/rpc/analytics_invites_v1',{method:'POST',
-        body:{p_from:start.toISOString(),p_to:end.toISOString()}}).catch(() => null)
-    ]);
+    // Run these one after another: each server report scans play_events, and
+    // running them together can exhaust the database connection pool.
+    const fromIso = start.toISOString(), toIso = end.toISOString();
+    const productLoaded = await request('/rest/v1/product_events?select=*&received_at=gte.' + fromIso +
+      '&received_at=lt.' + toIso + '&order=received_at.asc&limit=20000');
+    const feedbackLoaded = await request('/rest/v1/feedback_entries?select=*&created_at=gte.' + fromIso +
+      '&created_at=lt.' + toIso + '&order=created_at.asc&limit=20000');
+    const authoritativeTogether = await cachedReport('together', fromIso, toIso, 'analytics_together_summary');
+    const serverRollup = await cachedReport('rollup', fromIso, toIso, 'analytics_rollup_v1', null);
+    const serverCohorts = await cachedReport('cohorts', fromIso, toIso, 'analytics_retention_cohorts_v1', []);
+    const serverPopularity = await cachedReport('popularity', fromIso, toIso, 'analytics_game_popularity_v1', null);
+    const serverInvites = await cachedReport('invites', fromIso, toIso, 'analytics_invites_v1', null);
     const profiles = await request('/rest/v1/profiles?select=id,handle&order=id&limit=1000');
     // Admin accounts are staff, not players: their events never enter a report.
     const roster = await request('/rest/v1/analytics_admins?select=user_id');
@@ -1140,7 +1154,7 @@ $('#from').value = today;
 $('#through').value = today;
 [...ORDER, ['poke-center', 'Poké Center']].forEach(([id, name]) => $('#game').append(new Option(name, id)));
 $('#filters-form').onsubmit = event => { event.preventDefault(); void load(); };
-$('#refresh').onclick = () => void load();
+$('#refresh').onclick = () => { reportCache.clear(); void load(); };
 $('#person').onchange = () => { page = 0; render(); };
 $('#errors-only').onchange = () => { page = 0; renderSessions(); };
 $('#previous').onclick = () => { page--; renderSessions(); };
@@ -1162,5 +1176,5 @@ $('#export').onclick = () => {
   const link = el('a'); link.href = url; link.download = 'bored-activity.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Clear sensitive DOM when a different tab signs out or switches account.
-window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; feedbackAssignments = new Map(); events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; reportCache.clear(); creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; feedbackAssignments = new Map(); events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
 void load();

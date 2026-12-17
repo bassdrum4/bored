@@ -317,7 +317,7 @@ async function functional(t,env) {
   await t.test('rate limits: sending, and creating games',async()=>{
     const g=await startedGame(env);
     const id=g.id;
-    const bucket=async(user,name,uses)=>env.admin("insert into bored_together.limits(user_id,bucket,window_start,uses) values($1,$2,to_timestamp(floor(extract(epoch from now())/$3)*$3),$4) on conflict(user_id,bucket,window_start) do update set uses=$4",[user,name,name==='live-create'?3600:60,uses]);
+    const bucket=async(user,name,uses)=>env.admin("insert into bored_together.limits(user_id,bucket,window_start,uses) values($1,$2,to_timestamp(floor(extract(epoch from now())/$3)*$3),$4) on conflict(user_id,bucket) do update set uses=$4,window_start=excluded.window_start",[user,name,name==='live-create'?3600:60,uses]);
     await bucket(B,'live-send',299);
     await send(env,B,id,'unit-fortify',{unit:1}); // the 300th this minute
     await rejects(send(env,B,id,'unit-fortify',{unit:2}),/Too many requests/);
