@@ -36,3 +36,10 @@ export function rosterView(accounts, guests, names) {
   }).sort((a,b) => a.localeCompare(b));
   return { accounts: active.length, guests: guestCount, names: handles };
 }
+
+ // Time-bearing session IDs permit safe manual cleanup without adding a second
+ // public presence listener or changing the Firebase rules. Legacy UUIDs remain valid.
+export const PRESENCE_REFRESH_MS = 15 * 60_000;
+export function presenceSessionId(now, uuid) {
+  return Number.isSafeInteger(now) && now > 0 ? 't_' + now.toString(36) + '_' + uuid : uuid;
+}

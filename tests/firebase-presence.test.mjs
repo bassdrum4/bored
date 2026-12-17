@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence } from '../src/hub/presence-firebase-core.js';
+import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence, presenceSessionId, PRESENCE_REFRESH_MS } from '../src/hub/presence-firebase-core.js';
+import { planCleanup, sessionTime, STALE_MS } from '../supabase/functions/firebase-presence-admin/cleanup.mjs';
 const rules = JSON.parse(readFileSync(new URL('../firebase.database.rules.json', import.meta.url), 'utf8')).rules;
 test('deduplicates tabs and excludes disconnected names', () => {
   const view = rosterView({ a:{x:true,y:true}, b:{z:true}, c:{d:false} },
@@ -38,4 +39,22 @@ test('deny-by-default rules separate names from guest access and bind writes to 
   assert.doesNotMatch(rules.presence.names['.read'],/anonymous/);
   for(const type of ['names','accounts','guests']) assert.match(rules.presence[type].$uid.$sid['.write'],/auth.uid == \$uid/);
   assert.match(rules.presence.names.$uid.$sid['.validate'],/auth.token.boredHandle/);
+});
+
+test('cleanup removes expired leases and orphaned names, preserves live and legacy sessions and preferences',()=>{
+  const now=Date.UTC(2026,11,17,22);
+  const uuid='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  const old=presenceSessionId(now-STALE_MS-1,uuid), fresh=presenceSessionId(now-PRESENCE_REFRESH_MS,uuid);
+  const legacy='bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb';
+  assert.equal(sessionTime(old),now-STALE_MS-1);
+  assert.equal(sessionTime(legacy),null);
+  assert.equal(presenceSessionId(NaN,uuid),uuid);
+  assert.ok(/^[A-Za-z0-9_-]{20,64}$/.test(fresh));
+  const input={accounts:{a:{[old]:true,[fresh]:true,[legacy]:true},hidden:{[fresh]:true}},guests:{g:{[old]:true,[fresh]:true},h:{[legacy]:true},dead:{x:false}},names:{a:{[old]:'Bo',[fresh]:'Bo',[legacy]:'Bo',orphan:'Bo'},hidden:{[fresh]:'Hidden'}},preferences:{a:true,hidden:false},other:{untouched:true}};
+  const copy=structuredClone(input),result=planCleanup(input,now);
+  assert.deepEqual(input,copy);
+  assert.deepEqual(result,{value:{accounts:{a:{[fresh]:true,[legacy]:true}},guests:{g:{[fresh]:true},h:{[legacy]:true}},names:{a:{[fresh]:'Bo',[legacy]:'Bo'}},preferences:input.preferences,other:input.other},stale:2,inactive:2,orphanNames:3,unknown:2,total:7});
+  assert.equal(planCleanup(result.value,now).total,0);
+  assert.equal(planCleanup(null,now).total,0);
+  assert.throws(()=>planCleanup(true,now),/Unexpected presence data/);
 });

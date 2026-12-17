@@ -1,3 +1,4 @@
+import './dialogs.js';
 import { ANON_TOKEN, freshSession, getSession } from './backend.js';
 
 // Owner-only editor for Bored's Firebase Realtime Database presence tree. Every
@@ -43,7 +44,7 @@ export function createFirebaseAdmin() {
   const status = text => { const p = $('firebase-status'); if (p) p.textContent = text; };
   const guard = on => {
     busy = on;
-    for (const id of ['firebase-load', 'firebase-save', 'firebase-path']) $(id).disabled = on;
+    for (const id of ['firebase-load', 'firebase-save', 'firebase-path', 'firebase-cleanup']) $(id).disabled = on;
     $('firebase-delete').disabled = on || missing;
   };
   async function load(path) {
@@ -87,8 +88,9 @@ export function createFirebaseAdmin() {
   async function remove() {
     if (busy) return;
     const path = $('firebase-path').value;
-    if (!confirm('Delete everything under ' + path + '? This cannot be undone.')) return;
+    const owner = getSession()?.user?.id;
     guard(true);
+    if (!(await globalThis.BoredDialogs.confirm('Delete everything under ' + path + '? This cannot be undone.')) || getSession()?.user?.id !== owner) { guard(false); return; }
     status('Deleting ' + path + '…');
     try {
       await call('delete', path, null);
@@ -100,6 +102,30 @@ export function createFirebaseAdmin() {
       status(error.message || 'Could not delete from Firebase.');
     }
   }
+  async function cleanup() {
+    if (busy) return;
+    const owner = getSession()?.user?.id;
+    if (!owner) return;
+    guard(true);
+    status('Checking for stale connections…');
+    try {
+      const scan = await call('scan-cleanup', 'presence');
+      const summary = scan.stale + ' expired connections, ' + scan.inactive + ' inactive records, ' + scan.orphanNames + ' orphaned names.';
+      const legacy = scan.unknown ? '\n' + scan.unknown + ' older connections have no timestamp and will be left alone.' : '';
+      if (!scan.total) { status('Nothing safe to clean up.' + legacy); return; }
+      const confirmed = await globalThis.BoredDialogs.confirm('Clean up stale presence records?\n\n' + summary + legacy + '\n\nActive connections and visibility preferences will be preserved.');
+      if (!confirmed || getSession()?.user?.id !== owner) { status('Cleanup cancelled.'); return; }
+      status('Cleaning up stale connections…');
+      const result = await call('cleanup', 'presence');
+      guard(false);
+      await load();
+      status('Removed ' + result.deleted + ' stale or inactive records.' + (result.unknown ? ' Left ' + result.unknown + ' older unverified connections alone.' : ''));
+    } catch (error) {
+      status(error.message || 'Could not clean up Firebase.');
+    } finally {
+      guard(false);
+    }
+  }
   function init() {
     if (opened) return;
     opened = true;
@@ -108,6 +134,7 @@ export function createFirebaseAdmin() {
     $('firebase-load').onclick = () => void load();
     $('firebase-save').onclick = () => void save();
     $('firebase-delete').onclick = () => void remove();
+    $('firebase-cleanup').onclick = () => void cleanup();
     void load();
   }
   return { init, load };
