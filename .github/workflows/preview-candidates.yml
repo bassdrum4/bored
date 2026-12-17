@@ -1,0 +1,30 @@
+name: Preview capture candidates
+on:
+  push:
+    branches: [fix/preview-capture-ci]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: python3 -m pip install Pillow
+      - name: Capture candidates
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          for game in cast-net dungeon-deal pinboard-agency krillion pokedoku puzzle-box pulse-runner shapez paper-minecraft lumen-swarm dino-runner paper-io tetris; do
+            timeout 100 node scripts/capture-previews.mjs "$game" || true
+          done
+          python3 scripts/optimize-previews.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-candidates
+          path: _build/game-previews/
