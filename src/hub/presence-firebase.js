@@ -1,5 +1,5 @@
 import { FIREBASE_CONFIG, FIREBASE_SDK, FIREBASE_PRESENCE_ENABLED } from './presence-firebase-config.js';
-import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence } from './presence-firebase-core.js';
+import { initialPreference, presencePaths, hideAccount, rosterView, replacePresence, presenceSessionId, PRESENCE_REFRESH_MS } from './presence-firebase-core.js';
 import { ANON_TOKEN, backendReady, freshSession, getSession, hasIdentity } from './backend.js';
 import { addMedal, loadMedals } from './invites.js';
 import { readRaw, writeRaw } from './store.js';
@@ -116,6 +116,7 @@ export function mountFirebasePresence() {
     }
     watchNames(c);
   }
+  const newSessionId = c => presenceSessionId(Number.isFinite(c.clockOffset) ? Math.floor(Date.now()+c.clockOffset) : NaN, crypto.randomUUID());
   async function publish(c,fresh=false) {
     if(!current(c)||!c.connected||c.visible!==true||c.publishing)return;
     c.publishing=true;
@@ -126,7 +127,7 @@ export function mountFirebasePresence() {
       let write=c.paths.entries;
       if(fresh){
         const previous=c.paths;
-        c.paths=presencePaths(c.uid,crypto.randomUUID(),c.handle);
+        c.paths=presencePaths(c.uid,newSessionId(c),c.handle);
         write=replacePresence(previous,c.paths);
       }
       // Register server-side cleanup first; never publish a record without it.
@@ -142,13 +143,13 @@ export function mountFirebasePresence() {
   }
   function activate(c) {
     if(!current(c))return;
-    if(c.connected&&c.visible===true){watchRoster(c);void publish(c);}
+    if(c.connected&&c.visible===true){watchRoster(c);void publish(c,Date.now()-(c.publishedAt||0)>=PRESENCE_REFRESH_MS);}
     else {c.publishSerial++;c.publishing=false;clearRoster(c);}
     paint(c);
   }
   async function dispose(c, graceful=false) {
     if(!c)return;
-    clearTimeout(c.deadline);c.abort.abort();c.publishSerial++;clearRoster(c);
+    clearTimeout(c.deadline);clearInterval(c.heartbeat);c.abort.abort();c.publishSerial++;clearRoster(c);
     for(const off of c.off.splice(0))off();
     // On an explicit logout/opt-out, remove this tab's entries before closing.
     // Long-poll disconnect detection can be delayed; server cleanup remains the fallback.
@@ -211,7 +212,11 @@ export function mountFirebasePresence() {
       if(ticket && user.uid!==ticket.uid)throw Error('Firebase identity mismatch');
       c.db=sdk.getDatabase(c.app);sdk.goOnline(c.db);
       c.uid=user.uid;c.handle=ticket?.handle ?? null;
-      c.paths=presencePaths(c.uid,crypto.randomUUID(),c.handle);
+      c.paths=presencePaths(c.uid,newSessionId(c),c.handle);
+      c.off.push(sdk.onValue(sdk.ref(c.db,'.info/serverTimeOffset'),snap=>{
+        if(current(c)&&typeof snap.val()==='number') c.clockOffset=snap.val();
+      }));
+      c.heartbeat=setInterval(()=>{if(current(c)&&c.connected&&c.visible===true&&Date.now()-(c.publishedAt||0)>=PRESENCE_REFRESH_MS)void publish(c,true);},PRESENCE_REFRESH_MS);
       if(ticket){
         c.pref=sdk.ref(c.db,'presence/preferences/'+c.uid);
         // The prior Supabase preference is imported once; RTDB is now authoritative.
