@@ -1171,7 +1171,7 @@ let cloudTimer = 0;
 let cloudPendingOwner = null;
 let cloudPushFlight = null;
 let cloudHubDirty = false;
-const CLOUD_BATCH_MS = 30_000;
+const CLOUD_BATCH_MS = 15_000;
 
 // A bounded batch, not a sliding debounce: continuous play never postpones a save
 // forever. Local state is written immediately by its existing callers.
