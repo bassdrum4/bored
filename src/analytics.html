@@ -174,8 +174,8 @@
   <p class="analytics-note">Reads and writes Bored's Realtime Database directly, through the owner-only function. Only the presence tree is reachable, and stored values must stay true, false or a short string. A deleted node leaves the online count at once, so dead guest sessions can be cleared without waiting for a reload.</p>
   <div class="firebase-editor">
     <label>Path<select id="firebase-path"></select></label>
-    <div class="firebase-actions"><button id="firebase-load" type="button">Reload</button><button id="firebase-save" type="button">Save JSON</button><button id="firebase-delete" type="button" disabled>Delete node</button></div>
-    <p id="firebase-summary" class="announcement-hint"></p>
+    <div class="firebase-actions"><button id="firebase-load" type="button">Reload</button><button id="firebase-save" type="button">Save JSON</button><button id="firebase-delete" type="button" disabled>Delete node</button><button id="firebase-cleanup" class="action" type="button">Auto cleanup</button></div>
+    <p id="firebase-summary" class="announcement-hint"></p><p class="analytics-note">Auto cleanup removes expired connections and orphaned presence records. Older connections without timestamps are preserved unless they are known to be inactive.</p>
     <label>Data (JSON)<textarea id="firebase-json" rows="16" spellcheck="false" disabled></textarea></label>
     <p id="firebase-status" role="status" aria-live="polite"></p>
   </div>
