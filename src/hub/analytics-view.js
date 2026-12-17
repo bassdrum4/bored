@@ -71,8 +71,8 @@ async function loadCreators() {
 }
 $('#creator-search').oninput = () => { if (creatorLoaded && !creatorSaving) renderCreators(); };
 $('#creator-refresh').onclick = () => void loadCreators();
-let events = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, page = 0, loading = false, epoch = 0;
-const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, MAX_EVENTS = 20000;
+let events = [], previousEvents = [], productEvents = [], feedbackRows = [], togetherSummary = null, popularitySummary = null, aggregateSummary = null, aggregateCohorts = [], inviteSummary = null, usersSummary = null, handles = {}, report = null, previousReport = null, page = 0, userPage = 0, loading = false, epoch = 0, currentRange = null, previousRange = null, eventsCapped = false, comparisonCapped = false, activeView = 'overview';
+const names = { ...Object.fromEntries(ORDER), 'f-14': 'F-14 Simulator', 'poke-center': 'Poké Center' }, PAGE_SIZE = 40, USER_PAGE_SIZE = 25, MAX_EVENTS = 20000;
 const duration = ms => ms >= 3600000 ? (ms / 3600000).toFixed(1) + ' h' : ms >= 60000 ? (ms / 60000).toFixed(1) + ' min' : Math.round(ms / 1000) + ' s';
 const dateTime = iso => new Date(iso).toLocaleString([], { timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // Date filters are Detroit calendar days even though timestamps are stored in UTC.
@@ -97,13 +97,34 @@ function detroitMidnight(day) {
   return new Date(ts);
 }
 function el(tag, text) { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n; }
-function table(target, columns, rows) {
+function table(target, columns, rows, emptyText = 'No activity in this selection.') {
   const wrapper = el('div'); wrapper.className = 'analytics-table-wrap';
   const table = el('table'), head = el('tr'), body = el('tbody');
   columns.forEach(c => { const th = el('th', c); th.scope = 'col'; head.append(th); });
   const thead = el('thead'); thead.append(head); table.append(thead, body);
   rows.forEach(values => { const tr = el('tr'); values.forEach(value => { const td = el('td'); value instanceof Node ? td.append(value) : td.textContent = value; tr.append(td); }); body.append(tr); });
-  wrapper.append(table); $(target).replaceChildren(rows.length ? wrapper : el('p', 'No activity in this selection.'));
+  wrapper.append(table); $(target).replaceChildren(rows.length ? wrapper : el('p', emptyText));
+}
+function renderStats(target, stats) {
+  const host = $(target);
+  if (!host) return;
+  host.replaceChildren(...stats.map(([label, value, note, help]) => {
+    const n = el('div'); n.className = 'analytics-stat';
+    const strong = el('strong', String(value));
+    n.append(strong, el('span', label));
+    if (note) n.append(el('small', note));
+    if (help) n.title = help;
+    return n;
+  }));
+}
+function percentText(numerator, denominator) {
+  return denominator ? Math.round(numerator / denominator * 100) + '%' : '—';
+}
+function changeNote(current, previous) {
+  if (!previousRange || previous == null) return '';
+  if (!previous) return current ? 'Up from zero in the previous period' : 'No change vs previous period';
+  const change = Math.round((current - previous) * 100 / previous);
+  return (change > 0 ? '+' : '') + change + '% vs previous period';
 }
 function action(label, fn) { const b = el('button', label); b.type = 'button'; b.onclick = fn; return b; }
 function bars(target, rows, label) {
@@ -189,63 +210,137 @@ function stackedDays(target, rows, key, first, second, labels = ['New','Returnin
   if (!data.length) host.append(el('p','No activity recorded yet.'));
 }
 function gameRows(games) {
-  return games.map(g => [names[g.id] || g.id, g.sessions, g.users.size, duration(g.active), duration(g.visible), duration(g.active / g.sessions), g.completed, g.errors]);
+  return games.map(g => [names[g.id] || g.id, g.sessions, g.users.size, duration(g.active), duration(g.visible), duration(g.active / g.sessions), g.errors, g.sessions ? Math.round(g.errors * 100 / g.sessions) + '%' : '—']);
 }
-const gameColumns = ['Game','Sessions','Accounts','Active time','Visible time','Avg active / session','Legacy daily completions','Errors'];
-// This is the actual per-game popularity ranking. Reopening a multiplayer
-// iframe is not a new match and does not improve a game's solo rank.
-function renderPopularity() {
+const gameColumns = ['Game','Sessions','Signed-in accounts','Active play','Visible time','Avg active / session','Errors','Error rate'];
+function renderGameplayDetail() {
+  if (!report) return;
+  table('#games-table', gameColumns, gameRows(report.games), 'No gameplay sessions in this selection.');
+}
+function renderOverviewTopGames() {
+  const host = $('#overview-top-games');
+  if (!host) return;
   if (!Array.isArray(popularitySummary?.games)) {
-    $('#popularity-chart').replaceChildren();
-    $('#game-popularity').replaceChildren(el('p', 'Authoritative popularity breakdown is unavailable.'));
+    host.replaceChildren(el('p', 'Launch ranking is unavailable.'));
     return;
   }
-  const selectedGame = $('#game').value;
-  const rows = popularitySummary.games.filter(r => !selectedGame || r.game === selectedGame);
-  // Compare launches, not Together reopen events: the latter can repeatedly
-  // count the same multiplayer game and would distort the ranking.
-  const leaders = [...rows].sort((a,b) => b.standalone_launches - a.standalone_launches).slice(0, 12);
-  const maxLaunches = Math.max(1, ...leaders.map(r => Number(r.standalone_launches) || 0));
-  const popularityChart = $('#popularity-chart');
-  popularityChart.replaceChildren(...leaders.map(row => {
-    const line = el('div'); line.className = 'analytics-bar-row';
-    const label = el('span', names[row.game] || row.game); label.className = 'analytics-bar-label'; label.title = label.textContent;
-    const track = el('div'); track.className = 'analytics-bar-track'; track.setAttribute('aria-hidden', 'true');
-    const bar = el('div'); bar.className = 'analytics-bar';
-    bar.style.width = (100 * (Number(row.standalone_launches) || 0) / maxLaunches) + '%';
-    track.append(bar);
-    const value = el('span', Number(row.standalone_launches || 0).toLocaleString()); value.className = 'analytics-bar-value';
-    line.append(label, track, value); return line;
-  }));
-  if (!leaders.length) popularityChart.append(el('p', 'No launches recorded yet.'));
-  table('#game-popularity', ['Game','Standalone launches','Standalone browser IDs','Together opens','Organic matches','Organic turns'],
-    rows.map(r => [names[r.game] || r.game, r.standalone_launches, r.standalone_browsers,
-      r.together_opens, r.matches_started, r.turns_played]));
+  const rows = [...popularitySummary.games].sort((a, b) => Number(b.standalone_launches || 0) - Number(a.standalone_launches || 0));
+  rankedChart('#overview-top-games', rows, r => names[r.game] || r.game, r => r.standalone_launches, 5);
+  if (!rows.length) host.append(el('p', 'No launches recorded yet.'));
+}
+function renderGameDemand() {
+  const chart = $('#history-games-chart'), host = $('#history-games'), picker = $('#history-game-metric');
+  if (!chart || !host || !picker) return;
+  const popularGames = Array.isArray(popularitySummary?.games) ? popularitySummary.games : null;
+  const summaryGames = Array.isArray(aggregateSummary?.games) ? aggregateSummary.games : null;
+  if (!popularGames && !summaryGames) {
+    chart.replaceChildren(el('p', 'Game demand is unavailable.'));
+    host.replaceChildren(el('p', 'No server totals available.'));
+    picker.disabled = true;
+    return;
+  }
+  picker.disabled = false;
+  const byGame = new Map((summaryGames || []).map(g => [g.game, g]));
+  const percentage = (numerator, denominator) => denominator ? Math.round(numerator * 100 / denominator) + '%' : '—';
+  if (popularGames) {
+    const ordered = [...popularGames].sort((a, b) => Number(b.standalone_launches || 0) - Number(a.standalone_launches || 0));
+    table('#history-games', ['Game','Standalone launches','Standalone browsers','Together opens',
+      'Organic matches','Organic turns','Meaningful · all modes','Active · all modes'], ordered.map(g => {
+        const detail = byGame.get(g.game) || {};
+        return [names[g.game] || g.game, g.standalone_launches, g.standalone_browsers,
+          g.together_opens, g.matches_started, g.turns_played,
+          detail.meaningful || 0, duration(detail.active_ms || 0)];
+      }), 'No game demand recorded in this range.');
+  } else {
+    table('#history-games', ['Game','All-mode opens','Meaningful','Meaningful rate',
+      'Browser IDs','Active time','Median active','Errors'], summaryGames.map(g => [
+        names[g.game] || g.game, g.launches, g.meaningful,
+        percentage(g.meaningful, g.sessions), g.browsers, duration(g.active_ms),
+        duration(g.median_active_ms), g.errors
+      ]), 'No game demand recorded in this range.');
+  }
+  const drawGameComparison = () => {
+    const metric = picker.value;
+    const rows = popularGames || summaryGames || [];
+    const value = r => {
+      const detail = byGame.get(r.game) || {};
+      switch (metric) {
+        case 'browsers': return popularGames ? r.standalone_browsers : r.browsers;
+        case 'meaningful': return detail.meaningful ?? r.meaningful ?? 0;
+        case 'active': return detail.active_ms ?? r.active_ms ?? 0;
+        case 'together': return popularGames ? r.together_opens : 0;
+        case 'matches': return popularGames ? r.matches_started : 0;
+        case 'turns': return popularGames ? r.turns_played : 0;
+        default: return popularGames ? r.standalone_launches : r.launches;
+      }
+    };
+    rankedChart('#history-games-chart', rows, r => names[r.game] || r.game, value, 15, metric === 'active' ? duration : n => n.toLocaleString());
+  };
+  for (const option of picker.options) {
+    if (['together','matches','turns'].includes(option.value)) option.disabled = !popularGames;
+    if (option.value === 'launches') option.textContent = popularGames ? 'Standalone launches' : 'All-mode opens';
+    if (option.value === 'browsers') option.textContent = popularGames ? 'Standalone browsers' : 'Browser IDs';
+  }
+  if (!popularGames && ['together','matches','turns'].includes(picker.value)) picker.value = 'launches';
+  picker.onchange = drawGameComparison;
+  drawGameComparison();
+}
+function renderFeatureUsage() {
+  const chart = $('#history-ui-chart'), host = $('#history-ui');
+  if (!chart || !host) return;
+  if (!aggregateSummary) {
+    chart.replaceChildren(el('p', 'Feature use is unavailable.'));
+    host.replaceChildren(el('p', 'No feature data available.'));
+    return;
+  }
+  const actions = (aggregateSummary.ui_events || [])
+    .filter(e => featureEventLabel(e.kind) && !e.kind.startsWith('bt_'))
+    .sort((a,b) => b.events-a.events || a.kind.localeCompare(b.kind))
+    .slice(0,100);
+  rankedChart('#history-ui-chart', actions, e => [featureEventLabel(e.kind),e.action_name,names[e.game] || e.game].filter(Boolean).join(' · '), e => e.events);
+  table('#history-ui',['Feature','Game','Surface','Action','Actions / impressions','Browser IDs'], actions.map(e => [
+    featureEventLabel(e.kind), names[e.game] || e.game || '—',e.surface || '—',e.action_name || '—',e.events,e.browsers
+  ]), 'No feature use recorded in this range.');
+}
+function renderCohorts() {
+  const chart = $('#history-cohorts-chart'), host = $('#history-cohorts');
+  if (!chart || !host) return;
+  const percentage = (numerator, denominator) => denominator ? Math.round(numerator * 100 / denominator) + '%' : '—';
+  stackedDays('#history-cohorts-chart', aggregateCohorts.filter(c => c.d1_returned != null), c => c.first_day, c => c.d1_returned, c => Math.max(0, c.cohort - c.d1_returned), ['D1 returned','Did not return D1']);
+  table('#history-cohorts',['First play','Browsers','D1 returns','D7 returns','Next school day','School-day returns'],
+    aggregateCohorts.map(c => [c.first_day,c.cohort,
+      c.d1_returned == null ? 'Not mature' : c.d1_returned + ' (' + percentage(c.d1_returned,c.cohort) + ')',
+      c.d7_returned == null ? 'Not mature' : c.d7_returned + ' (' + percentage(c.d7_returned,c.cohort) + ')',
+      c.next_school || '—',
+      c.school_returned == null ? 'Not mature' : c.school_returned + ' (' + percentage(c.school_returned,c.cohort) + ')'
+    ]), 'No cohorts in this range.');
 }
 function renderEngagement(rows) {
   const selected = $('#person').value;
   const products = productEvents; // Together's server summary covers all players.
   const feedback = feedbackRows.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
   const data = summarizeEngagement(rows, products, feedback, new Date(detroitMidnight(shiftDay($('#through').value, 1)) - 1));
-  const percent = (numerator, denominator) => denominator ? Math.round(numerator / denominator * 100) + '%' : 'Not enough history';
+  const rate = (returned, eligible, notReadyReason) => eligible
+    ? [percentText(returned, eligible), returned + ' of ' + eligible + ' eligible', true]
+    : ['Not ready', notReadyReason, false];
+  const retention = rate(data.retention.returned, data.retention.eligible, 'No cohort is old enough yet');
+  const repeat = rate(data.repeatGame.returned, data.repeatGame.eligible, 'No player is 7 days old yet');
   const stats = [
-    ['Players with an ID', data.uniqueVisitors], ['Meaningful sessions', data.meaningful],
-    ['Players meaningfully engaged', data.identifiedEngaged],
-    ['Next-school-week retention', percent(data.retention.returned,data.retention.eligible)],
-    ['Eligible retention cohort', data.retention.eligible],
-    ['Repeat-game rate', percent(data.repeatGame.returned,data.repeatGame.eligible)],
-    ['Average enjoyment rating', data.survey.average === null ? 'No feedback' : data.survey.average.toFixed(1) + ' / 5']
+    ['Tracked players', data.uniqueVisitors, 'Accounts and browser IDs with a game start', 'Counts each account or browser ID once in this selection.'],
+    ['Meaningful sessions', data.meaningful, '60+ seconds active or a round finished', 'A meaningful session lasts at least 60 seconds or completes a round.'],
+    ['Engaged players', data.identifiedEngaged, 'Had a meaningful session', 'Counts each tracked player once.'],
+    ['Next-school-week retention', retention[0], retention[1], 'Share of matured first-time browsers that played in the next school week.'],
+    ['Repeat-game rate', repeat[0], repeat[1], 'Share of players whose first game session is at least 7 days old and who played it again.'],
+    ['Average enjoyment rating', data.survey.average === null ? 'No ratings yet' : data.survey.average.toFixed(1) + ' / 5', data.survey.responses + ' rating' + (data.survey.responses === 1 ? '' : 's'), 'Average star rating from 1 to 5.']
   ];
-  $('#engagement-kpis').replaceChildren(...stats.map(([label,value]) => {
-    const n=el('div');n.className='analytics-stat';n.append(el('strong',value),el('span',label));return n;
-  }));
+  renderStats('#engagement-kpis', stats);
   rankedChart('#engagement-games-chart', data.games, g => names[g.game] || g.game, g => g.meaningful);
   table('#engagement-games',
     ['Game','Opens','Meaningful sessions','Engaged players','Repeat players (matured)'],
-    data.games.map(g => [names[g.game]||g.game,g.sessions,g.meaningful,g.engagedPlayers,g.repeatPlayers]));
+    data.games.map(g => [names[g.game]||g.game,g.sessions,g.meaningful,g.engagedPlayers,g.repeatPlayers]), 'No game sessions in this selection.');
   stackedDays('#engagement-visitors-chart', data.visitorsByDay, d => d.day, d => d.new, d => d.returning);
   table('#engagement-visitors',['Detroit date','New tracked players','Returning tracked players'],
-    data.visitorsByDay.map(d=>[d.day,d.new,d.returning]));
+    data.visitorsByDay.map(d=>[d.day,d.new,d.returning]), 'No tracked players in this selection.');
   const match = togetherSummary && !Array.isArray(togetherSummary) ? togetherSummary : {};
   const multiplayer = [
     ['Matches created (all)',match.all_matches??'—'],
@@ -270,31 +365,16 @@ function renderEngagement(rows) {
     {label:'Both players moved',count:match.organic_both_played},
     {label:'Matches completed',count:match.organic_completed}
   ].filter(r => r.count != null),r=>r.label,r=>r.count);
-  table('#engagement-together',['Measure','Value'],multiplayer);
+  table('#engagement-together',['Measure','Value'],multiplayer, 'Together totals are unavailable.');
   const sentiment = [['Responses',data.survey.responses],
     ['Positive (4 or 5)',data.survey.positive],
-    ['Positive share',percent(data.survey.positive,data.survey.responses)]];
+    ['Positive share',percentText(data.survey.positive,data.survey.responses)]];
   donut('#engagement-feedback-chart', [{id:'Positive (4–5)',count:data.survey.positive},{id:'Other ratings',count:Math.max(0,data.survey.responses-data.survey.positive)}],r=>r.id,r=>r.count);
-  table('#engagement-feedback',['Measure','Value'],sentiment);
-  // A star rating with no words has nothing to read and is already counted in
-  // the enjoyment averages above, so the list keeps only ratings with a comment.
-  table('#engagement-comments',['Date','Type','Rating','Player','Game','Feedback','Status',''],feedback
-    .filter(row => row.kind !== 'rating' || String(row.body || '').trim())
-    .slice(-50).reverse()
-    .map(row => [
-      dateTime(row.created_at),
-      row.kind === 'rating' ? 'Rating' : 'Note',
-      row.kind === 'rating' ? row.rating : '—',
-      row.user_id ? (handles[row.user_id] || row.handle || row.user_id.slice(0, 8)) : (row.handle || 'Guest'),
-      row.game ? (names[row.game] || row.game) : '—',
-      row.body || '',
-      row.kind === 'note' ? feedbackStatusEditor(row) : '—',
-      action('Delete', () => void deleteFeedback(row))
-    ]));
+  table('#engagement-feedback',['Measure','Value'],sentiment, 'No ratings in this selection.');
 }
 
-// Every status write goes through one helper so the queue row, the engagement
-// list and the counts always speak the same words about the same note.
+// Every status write goes through one helper so the queue row and the counts
+// always speak the same words about the same note.
 async function saveFeedbackStatus(row, status, reply) {
   const owner = getSession()?.user?.id;
   const note = String(reply || '').trim() || null;
@@ -308,31 +388,6 @@ async function saveFeedbackStatus(row, status, reply) {
     if (item.id === row.id) Object.assign(item, { status, status_note: note });
   }
   return { status, note };
-}
-
-// The engagement tab keeps its compact status editor; the feedback inbox has
-// the fuller one below (counts, reply buttons, age).
-function feedbackStatusEditor(row) {
-  const box = el('div'); box.className = 'feedback-status-editor';
-  const state = el('select');
-  state.setAttribute('aria-label', 'Feedback status');
-  for (const [value, label] of Object.entries(FEEDBACK_STATES)) {
-    const option = el('option', label); option.value = value; state.append(option);
-  }
-  state.value = row.status || 'under_consideration';
-  const note = el('textarea'); note.rows = 3; note.maxLength = 500; note.placeholder = 'Private reply / decline reason'; note.setAttribute('aria-label', 'Private reply'); note.value = row.status_note || '';
-  const save = action('Save status', async () => {
-    save.disabled = state.disabled = note.disabled = true;
-    const notice = $('#feedback-view')?.hidden ? $('#status') : $('#admin-feedback-status');
-    try {
-      await saveFeedbackStatus(row, state.value, note.value);
-      notice.textContent = 'Feedback status saved.';
-      if (!$('#feedback-view')?.hidden) applyAdminFeedbackFilters({ quiet: true });
-    } catch (error) { notice.textContent = error.message || 'Could not save feedback status.'; }
-    finally { save.disabled = state.disabled = note.disabled = false; }
-  });
-  box.append(state, note, save);
-  return box;
 }
 
 function feedbackAssignmentEditor(row) {
@@ -672,7 +727,7 @@ async function deleteFeedback(row) {
  * A sortie is a session ID, not a raw event count. */
 function renderF14(rows) {
   const chosen = $('#game').value;
-  $('#f14-section').hidden = Boolean(chosen && chosen !== 'f-14');
+  $('#f14-section').hidden = chosen !== 'f-14';
   if ($('#f14-section').hidden) return;
   const sessions = new Map();
   for (const e of rows) {
@@ -734,22 +789,35 @@ function renderUsers() {
   if (!users) {
     host.replaceChildren(el('p', 'User accounts are unavailable.'));
     $('#users-table').replaceChildren(el('p', 'No user accounts loaded.'));
+    const count = $('#user-count'); if (count) count.textContent = 'Accounts are unavailable.';
+    const label = $('#user-page-label'); if (label) label.textContent = '';
     return;
   }
   const totals = usersSummary.totals || {};
   const stats = [
-    ['Total accounts', totals.users],
-    ['New · 7 days', totals.new_7d], ['New · 30 days', totals.new_30d],
-    ['Active · 7 days', totals.active_7d], ['Tracked browsers', totals.tracked_browsers],
-    ['Name changes required', totals.name_change_pending],
-    ['Account bans', accountBans?.size ?? 0]
+    ['Total accounts', Number(totals.users || 0).toLocaleString(), 'Player accounts, staff left out'],
+    ['New · 7 days', Number(totals.new_7d || 0).toLocaleString(), 'Accounts created in the last 7 days'],
+    ['New · 30 days', Number(totals.new_30d || 0).toLocaleString(), 'Accounts created in the last 30 days'],
+    ['Active · 7 days', Number(totals.active_7d || 0).toLocaleString(), 'Accounts that played in the last 7 days'],
+    ['Tracked browsers', Number(totals.tracked_browsers || 0).toLocaleString(), 'Browser IDs, not people or accounts'],
+    ['Name changes required', Number(totals.name_change_pending || 0).toLocaleString(), 'Accounts asked to pick a new name'],
+    ['Account bans', (accountBans?.size ?? 0).toLocaleString(), 'Accounts blocked from leaderboards']
   ];
-  host.replaceChildren(...stats.map(([label, value]) => {
-    const n = el('div'); n.className = 'analytics-stat';
-    n.append(el('strong', Number(value || 0).toLocaleString()), el('span', label)); return n;
-  }));
+  renderStats('#user-totals', stats);
+  const query = ($('#user-search')?.value || '').trim().toLowerCase();
+  const filter = $('#user-filter')?.value || '';
+  const matching = users.filter(user => {
+    if (query && ![user.handle, user.email, user.id].filter(Boolean).join(' ').toLowerCase().includes(query)) return false;
+    if (filter === 'banned' && !(accountBans && accountBans.has(user.id))) return false;
+    if (filter === 'name_hold' && !user.name_change_required) return false;
+    return true;
+  });
+  const pages = Math.max(1, Math.ceil(matching.length / USER_PAGE_SIZE));
+  userPage = Math.min(userPage, pages - 1);
+  const start = userPage * USER_PAGE_SIZE;
+  const shown = matching.slice(start, start + USER_PAGE_SIZE);
   // Newest account first; the RPC already orders rows that way.
-  table('#users-table', ['Account','Email','Joined','Last seen','Sessions','Play time','Games','Name','','Account ban',''], users.map(user => [
+  table('#users-table', ['Account','Email','Joined','Last seen','Sessions','Play time','Games','Name','','Account ban',''], shown.map(user => [
     user.handle || '—',
     user.email || '—',
     user.created_at ? dateTime(user.created_at) : '—',
@@ -764,8 +832,15 @@ function renderUsers() {
     accountBans === null ? 'Unavailable' : accountBans.has(user.id) ? 'Banned from leaderboards' : 'OK',
     accountBans === null ? '—' : action(accountBans.has(user.id) ? 'Lift account ban' : 'Account ban',
       () => void setAccountBan(user, !accountBans.has(user.id)))
-  ]));
-  if (!users.length) $('#users-table').replaceChildren(el('p', 'No accounts yet.'));
+  ]), users.length ? 'No accounts match these filters.' : 'No accounts yet.');
+  const count = $('#user-count');
+  if (count) count.textContent = matching.length
+    ? 'Showing ' + (start + 1) + '–' + (start + shown.length) + ' of ' + matching.length + ' accounts (' + users.length + ' total).'
+    : 'No accounts match (' + users.length + ' total).';
+  const label = $('#user-page-label'); if (label) label.textContent = (userPage + 1) + ' / ' + pages;
+  const previous = $('#user-previous'), next = $('#user-next');
+  if (previous) previous.disabled = userPage === 0;
+  if (next) next.disabled = userPage + 1 >= pages;
 }
 
 async function loadUsers() {
@@ -815,101 +890,6 @@ async function setNameRequirement(user, required) {
   }
 }
 
-function renderHistory() {
-  const totals = aggregateSummary?.totals;
-  if (!totals) {
-    $('#history-totals').replaceChildren(el('p', 'Aggregated history is unavailable.'));
-    for (const id of ['#history-games','#history-sources','#history-ui','#history-cohorts','#history-games-chart','#history-sources-chart','#history-ui-chart','#history-cohorts-chart'])
-      $(id).replaceChildren(el('p', 'No aggregate data available.'));
-    return;
-  }
-  const popularGames = Array.isArray(popularitySummary?.games) ? popularitySummary.games : null;
-  const total = field => popularGames.reduce((n, row) => n + Number(row[field] || 0), 0);
-  const items = [
-    ...(popularGames
-      ? [['Standalone launches', total('standalone_launches')],
-        ['Together reopens', total('together_opens')],
-        ['Organic matches created', total('matches_started')],
-        ['Organic turns played', total('turns_played')]]
-      : [['Game opens (including Together)', totals.launches]]),
-  ];
-  // Meaningful sessions live on the engagement tab, tracked browsers on Users,
-  // and playtime in the main header; the full-history block keeps only its own
-  // launch and match totals.
-  $('#history-totals').replaceChildren(...items.map(([name, value]) => {
-    const n = el('div'); n.className = 'analytics-stat';
-    n.append(el('strong', value), el('span', name)); return n;
-  }));
-  const percentage = (numerator, denominator) =>
-    denominator ? Math.round(numerator * 100 / denominator) + '%' : '—';
-  const byGame = new Map((aggregateSummary.games || []).map(g => [g.game, g]));
-  if (popularGames) {
-    // Server orders by standalone launches, never by reopens of old matches.
-    const gameRows = popularGames.map(g => {
-      const detail = byGame.get(g.game) || {};
-      return [names[g.game] || g.game,g.standalone_launches,g.standalone_browsers,
-        g.together_opens,g.matches_started,g.turns_played,
-        detail.meaningful || 0,duration(detail.active_ms || 0)];
-    });
-    table('#history-games', ['Game','Standalone launches','Standalone browsers','Together opens',
-      'Organic matches','Organic turns','Meaningful · all modes','Active · all modes'], gameRows);
-  } else {
-    const gameRows = (aggregateSummary.games || []).map(g => [
-      names[g.game] || g.game, g.launches, g.meaningful,
-      percentage(g.meaningful,g.sessions), g.browsers, duration(g.active_ms),
-      duration(g.median_active_ms), g.errors
-    ]);
-    table('#history-games', ['Game','All-mode opens','Meaningful','Meaningful rate',
-      'Browser IDs','Active time','Median active','Errors'], gameRows);
-  }
-  // Ranking is the primary interface; raw cross-metric data is optional below.
-  // Preserve the selected metric when the date filters refresh the report.
-  const picker = $('#history-game-metric');
-  const drawGameComparison = () => {
-    const metric = picker.value;
-    const rows = popularGames || aggregateSummary.games || [];
-    const value = r => {
-      const detail = byGame.get(r.game) || {};
-      switch (metric) {
-        case 'browsers': return popularGames ? r.standalone_browsers : r.browsers;
-        case 'meaningful': return detail.meaningful ?? r.meaningful ?? 0;
-        case 'active': return detail.active_ms ?? r.active_ms ?? 0;
-        case 'together': return popularGames ? r.together_opens : 0;
-        case 'matches': return popularGames ? r.matches_started : 0;
-        case 'turns': return popularGames ? r.turns_played : 0;
-        default: return popularGames ? r.standalone_launches : r.launches;
-      }
-    };
-    rankedChart('#history-games-chart', rows, r => names[r.game] || r.game, value, 15, metric === 'active' ? duration : n => n.toLocaleString());
-  };
-  for (const option of picker.options) {
-    if (['together','matches','turns'].includes(option.value)) option.disabled = !popularGames;
-    if (option.value === 'launches') option.textContent = popularGames ? 'Standalone launches' : 'All-mode opens';
-    if (option.value === 'browsers') option.textContent = popularGames ? 'Standalone browsers' : 'Browser IDs';
-  }
-  if (!popularGames && ['together','matches','turns'].includes(picker.value)) picker.value = 'launches';
-  picker.onchange = drawGameComparison;
-  drawGameComparison();
-  donut('#history-sources-chart',aggregateSummary.sources || [],r=>r.source,r=>r.launches);
-  table('#history-sources', ['Launch source','Launches','Meaningful','Active time'],
-    (aggregateSummary.sources || []).map(r => [r.source,r.launches,r.meaningful,duration(r.active_ms)]));
-  const actions = (aggregateSummary.ui_events || [])
-    .filter(e => featureEventLabel(e.kind) && !e.kind.startsWith('bt_'))
-    .sort((a,b) => b.events-a.events || a.kind.localeCompare(b.kind))
-    .slice(0,100);
-  rankedChart('#history-ui-chart', actions, e => [featureEventLabel(e.kind),e.action_name,names[e.game] || e.game].filter(Boolean).join(' · '), e => e.events);
-  table('#history-ui',['Feature','Game','Surface','Action','Actions / impressions','Browser IDs'], actions.map(e => [
-    featureEventLabel(e.kind), names[e.game] || e.game || '—',e.surface || '—',e.action_name || '—',e.events,e.browsers
-  ]));
-  stackedDays('#history-cohorts-chart',aggregateCohorts.filter(c=>c.d1_returned!=null),c=>c.first_day,c=>c.d1_returned,c=>Math.max(0,c.cohort-c.d1_returned),['D1 returned','Did not return D1']);
-  table('#history-cohorts',['First play','Browsers','D1 returns','D7 returns','Next school day','School-day returns'],
-    aggregateCohorts.map(c => [c.first_day,c.cohort,
-      c.d1_returned == null ? 'Not mature' : c.d1_returned + ' (' + percentage(c.d1_returned,c.cohort) + ')',
-      c.d7_returned == null ? 'Not mature' : c.d7_returned + ' (' + percentage(c.d7_returned,c.cohort) + ')',
-      c.next_school || '—',
-      c.school_returned == null ? 'Not mature' : c.school_returned + ' (' + percentage(c.school_returned,c.cohort) + ')'
-    ]));
-}
 // Invite totals come from one admin-only aggregate over invite_codes and
 // recruits; the raw tables are readable by no client role at all.
 function renderInvitesView() {
@@ -942,44 +922,70 @@ function renderInvitesView() {
   table('#invite-recruiters', ['Recruiter','Credited','Pending'],
     recruiters.map(r => [r.handle, r.credited, r.pending]));
 }
-// The main header is the one place for today's audience and playtime. Other
-// tabs keep their own measures so no number is repeated without a distinct meaning.
+function selectedEvents(list) {
+  const selected = $('#person').value;
+  return list.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
+}
+function accountsInRange(range, selected) {
+  if (!range || !Array.isArray(usersSummary?.users)) return 0;
+  return usersSummary.users.filter(user => {
+    if (!['', 'guest'].includes(selected || '') && user.id !== selected) return false;
+    if (selected === 'guest') return false;
+    const joined = Date.parse(user.created_at || '');
+    return Number.isFinite(joined) && joined >= +range.start && joined < +range.end;
+  }).length;
+}
+// The Overview totals always use the selected range. Today's numbers stay in
+// one clearly labelled block so they cannot be mistaken for range totals.
 function renderTotals() {
   if (!report) return;
   const selected = $('#person').value;
-  const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
-  const t = report.totals;
+  const rows = selectedEvents(events);
+  const t = report.totals, pt = previousReport?.totals || null;
+  const newAccounts = accountsInRange(currentRange, selected);
+  const newPrevious = accountsInRange(previousRange, selected);
+  renderStats('#totals', [
+    ['Active play time', duration(t.active), changeNote(t.active, pt?.active), 'Time with the game visible and focused, the menu closed, and input in the last minute.'],
+    ['Visible time', duration(t.visible), changeNote(t.visible, pt?.visible), 'Time with the game visible. Includes idle time.'],
+    ['Sessions', Number(t.sessions || 0).toLocaleString(), changeNote(t.sessions, pt?.sessions), 'Sessions in the selected date range and filters.'],
+    ['Signed-in players', Number(t.accounts || 0).toLocaleString(), changeNote(t.accounts, pt?.accounts), 'Signed-in accounts with at least one recorded event.'],
+    ['Guest sessions', Number(t.guests || 0).toLocaleString(), changeNote(t.guests, pt?.guests), 'Sessions with no signed-in account. This counts sessions, not people.'],
+    ['New accounts', newAccounts.toLocaleString(), changeNote(newAccounts, newPrevious), 'Accounts created in the selected date range. This follows signup date, not game play.'],
+    ['Errors', Number(t.errors || 0).toLocaleString(), changeNote(t.errors, pt?.errors), 'Recorded game errors in this selection.']
+  ]);
   const today = detroitDay(new Date());
+  const includesToday = !currentRange || (currentRange.from <= today && today <= currentRange.through);
+  const todaySection = $('#today-section');
+  if (todaySection) todaySection.hidden = !includesToday;
   const todayRows = rows.filter(e => detroitDay(new Date(e.received_at)) === today);
   const browsersToday = new Set(todayRows.map(e => e.visitor_id).filter(Boolean)).size;
   const usersToday = new Set(todayRows.map(e => e.user_id).filter(Boolean)).size;
   const newUsersToday = Number(usersSummary?.totals?.new_today) || 0;
-  const stats = [
-    ['Active time', duration(t.active)],
-    ['Visible time', duration(t.visible)],
-    ['Tracked browsers today', browsersToday],
-    ['New users today', newUsersToday],
-    ['Users today', usersToday],
-    ['Signed-in accounts', t.accounts],
-    ['Guest sessions', t.guests],
-    ['Repeat accounts', t.repeatAccounts],
-    ['Legacy daily completions', t.completed],
-    ['Errors', t.errors]
-  ];
-  $('#totals').replaceChildren(...stats.map(([label, value]) => {
-    const n = el('div'); n.className = 'analytics-stat';
-    n.append(el('strong', value), el('span', label)); return n;
-  }));
+  renderStats('#today-totals', [
+    ['Tracked browsers today', browsersToday.toLocaleString(), 'Browser IDs, not people', 'Browser IDs with at least one event today.'],
+    ['New accounts today', newUsersToday.toLocaleString(), 'All games', 'Accounts created today.'],
+    ['Signed-in players today', usersToday.toLocaleString(), 'With a recorded event today', 'Distinct signed-in accounts with at least one event today.']
+  ]);
+  const coverage = $('#coverage-inline');
+  if (coverage && currentRange) {
+    const parts = ['Showing ' + currentRange.from + ' to ' + currentRange.through + ' (' + currentRange.days + ' day' + (currentRange.days === 1 ? '' : 's') + ', Detroit time).'];
+    if (previousRange) parts.push('Compared with ' + previousRange.from + ' to ' + previousRange.through + '.');
+    if (eventsCapped) parts.push('Detailed events reached the 20,000 cap. Narrow the date range for exact session totals.');
+    if (comparisonCapped) parts.push('The comparison range reached the 20,000 cap.');
+    coverage.textContent = parts.join(' ');
+  }
 }
 function render() {
-  const selected = $('#person').value;
-  const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
+  const rows = selectedEvents(events);
   report = summarizeEvents(rows, handles);
+  previousReport = previousRange ? summarizeEvents(selectedEvents(previousEvents), handles) : null;
   renderTotals();
-  bars('#game-chart', report.games, r => names[r.id] || r.id);
   bars('#day-chart', report.days, r => r.id);
   donut('#source-chart', report.sources, r => r.id, r => r.active, duration);
+  table('#source-table', ['Source','Sessions','Signed-in accounts','Active play'],
+    report.sources.map(r => [r.id, r.sessions, r.users.size, duration(r.active)]), 'No source recorded in this selection.');
   donut('#device-chart', report.devices, r => r.id, r => r.active, duration);
+  donut('#embed-chart', report.embeds, r => r.id, r => r.active, duration);
   donut('#mode-chart', report.modes, r => r.id, r => r.active, duration);
   const maxHour = Math.max(1, ...report.hours.map(h => h.active));
   $('#hour-chart').replaceChildren(...report.hours.map(h => {
@@ -987,34 +993,112 @@ function render() {
     n.style.backgroundColor = `rgba(69,102,83,${(h.active / maxHour * .2).toFixed(3)})`;
     n.append(el('span', h.id + ':00'), el('strong', duration(h.active))); return n;
   }));
-  renderPopularity();
-  table('#games-table', gameColumns, gameRows(report.games));
+  renderOverviewTopGames();
+  renderGameplayDetail();
+  renderGameDemand();
+  renderFeatureUsage();
+  renderCohorts();
   renderF14(rows);
   renderEngagement(rows);
-  renderSessions(); $('#export').disabled = !rows.length;
+  renderSessions();
+  $('#export').disabled = !rows.length;
+}
+function errorLabel(event) {
+  const d = event.details || {};
+  const parts = [];
+  if (typeof d.error_name === 'string' && d.error_name) parts.push(d.error_name);
+  if (typeof d.error_kind === 'string' && d.error_kind) parts.push(d.error_kind);
+  if (!parts.length && typeof d.code === 'string' && d.code) parts.push(d.code);
+  return parts.join(' · ') || 'Unknown error';
+}
+function sessionTimeline(session) {
+  const list = el('ol'); list.className = 'session-timeline';
+  for (const event of session.events) {
+    const details = event.details || {};
+    let text = dateTime(event.received_at) + ' · ' + event.kind;
+    if (event.active_ms || event.visible_ms) text += ' · active ' + duration(event.active_ms || 0) + ' · visible ' + duration(event.visible_ms || 0);
+    if (event.kind === 'error') text += ' · ' + errorLabel(event);
+    if (event.kind === 'end' && details.reason) text += ' · ' + details.reason;
+    const score = details.best_score || details.score;
+    if (score > 0) text += ' · score ' + score;
+    list.append(el('li', text));
+  }
+  return list;
 }
 function renderSessions() {
   $('#session-detail').hidden = true;
   const sessions = report.sessions.filter(s => !$('#errors-only').checked || s.errors);
-  const errorsByGame = new Map();
-  for (const session of sessions) if (session.errors) errorsByGame.set(session.game,(errorsByGame.get(session.game)||0)+session.errors);
+  const errorsByGame = new Map(), errorsByType = new Map();
+  for (const session of sessions) {
+    if (session.errors) errorsByGame.set(session.game,(errorsByGame.get(session.game)||0)+session.errors);
+    const sessionKey = session.id + ':' + (session.user || 'guest');
+    for (const event of session.events) {
+      if (event.kind !== 'error') continue;
+      const label = errorLabel(event), key = session.game + '\u0000' + label;
+      if (!errorsByType.has(key)) errorsByType.set(key, { game: session.game, label, count: 0, sessions: new Set() });
+      const item = errorsByType.get(key);
+      item.count++;
+      item.sessions.add(sessionKey);
+    }
+  }
   rankedChart('#sessions-errors-chart',[...errorsByGame].map(([game,count])=>({game,count})),r=>names[r.game]||r.game,r=>r.count);
+  table('#errors-table', ['Game','Error type','Errors','Affected sessions'],
+    [...errorsByType.values()].sort((a, b) => b.count - a.count || (names[a.game] || a.game).localeCompare(names[b.game] || b.game)).map(item => [
+      names[item.game] || item.game, item.label, item.count, item.sessions.size
+    ]), 'No errors recorded in this selection.');
   const pages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE)); page = Math.min(page, pages - 1);
-  $('#session-note').textContent = sessions.length + ' sessions · latest first · Detroit time';
+  const withErrors = sessions.filter(s => s.errors).length;
+  $('#session-note').textContent = sessions.length + ' sessions · ' + withErrors + ' with errors (' + percentText(withErrors, sessions.length) + ') · latest first · Detroit time';
   table('#sessions-table', ['Player','Game','First received','Active','Visible','Status','Result','Device','Errors','Detail'], sessions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(s => [
     s.handle, names[s.game] || s.game, dateTime(s.start), duration(s.active), duration(s.visible),
     (!s.hasStart ? 'Partial · ' : '') + (s.ended ? s.events.findLast(e => e.kind === 'end')?.details?.reason || 'Ended' : 'No end received'),
     (s.latest?.details?.best_score || s.latest?.details?.score) > 0 ? String(s.latest.details.best_score || s.latest.details.score) : '—',
-    (s.latest?.details?.device || '—') + (s.latest?.details?.embedded ? ' · embedded' : ''), s.errors,
+    (s.latest?.details?.device || '—') + (s.latest?.details?.embedded ? ' · embedded' : ' · direct'), s.errors,
     action('Inspect', () => {
       $('#session-detail').hidden = false; $('#session-detail').open = true;
       $('#session-heading').textContent = s.handle + ' · ' + (names[s.game] || s.game);
+      $('#session-timeline').replaceChildren(sessionTimeline(s));
       $('#session-json').textContent = JSON.stringify(s.events, null, 2);
       $('#session-detail').scrollIntoView({ block: 'nearest' });
     })
-  ]));
+  ]), 'No sessions in this selection.');
   $('#page-label').textContent = (page + 1) + ' / ' + pages;
   $('#previous').disabled = page === 0; $('#next').disabled = page + 1 >= pages;
+}
+async function fetchPlayRange(start, end, cutoff) {
+  const base = '/rest/v1/play_events?select=*&received_at=gte.' + start.toISOString() + '&received_at=lt.' + end.toISOString() +
+    ($('#game').value ? '&game=eq.' + encodeURIComponent($('#game').value) : '');
+  const rows = []; let cursor = null, capped = false;
+  // Keyset paging remains stable while new telemetry arrives; timestamps are server-owned.
+  while (rows.length < MAX_EVENTS) {
+    const next = cursor ? '&or=' + encodeURIComponent('(received_at.gt.' + cursor.received_at + ',and(received_at.eq.' + cursor.received_at + ',id.gt.' + cursor.id + '))') : '';
+    const batch = await request(base + '&received_at=lte.' + cutoff + next + '&order=received_at.asc,id.asc&limit=1000');
+    rows.push(...batch);
+    if (batch.length < 1000) break;
+    cursor = batch.at(-1);
+    if (rows.length >= MAX_EVENTS) capped = true;
+  }
+  return { rows, capped };
+}
+async function fetchF14Range(start, end, cutoff) {
+  const rows = []; let cursor = null, capped = false;
+  if ($('#game').value && $('#game').value !== 'f-14') return { rows, capped };
+  // Live flight telemetry lives in an isolated table and is read through the admin-only RPC.
+  while (rows.length < MAX_EVENTS) {
+    const batch = await request('/rest/v1/rpc/analytics_f14_events', {
+      method: 'POST',
+      body: {
+        p_from: start.toISOString(), p_to: end.toISOString(),
+        p_cutoff: cutoff, p_after_at: cursor?.received_at ?? null,
+        p_after_id: cursor?.id ?? null, p_limit: 1000
+      }
+    });
+    rows.push(...batch);
+    if (batch.length < 1000) break;
+    cursor = batch.at(-1);
+    if (rows.length >= MAX_EVENTS) capped = true;
+  }
+  return { rows, capped };
 }
 async function load() {
   if (loading) return;
@@ -1027,44 +1111,26 @@ async function load() {
     if (!membership?.length) throw new Error('This account does not have analytics admin access.');
     authorized = true;
     announcementAdmin.init();
-    $('#access').hidden = true; $('#dashboard').hidden = false; $('#refresh').hidden = false;
+    $('#access').hidden = true; $('#dashboard').hidden = false; applyViewChrome();
     const start = detroitMidnight($('#from').value), end = detroitMidnight(shiftDay($('#through').value, 1));
     if (!Number.isFinite(+start) || !Number.isFinite(+end) || start >= end || end - start > 90 * 86400000) throw new Error('Choose a valid date range of at most 90 days.');
+    const span = +end - +start, days = Math.round(span / 86400000);
+    const previousStart = new Date(+start - span);
+    currentRange = { start, end, from: $('#from').value, through: $('#through').value, days };
+    previousRange = {
+      start: previousStart, end: start,
+      from: shiftDay($('#from').value, -days), through: shiftDay($('#from').value, -1), days
+    };
     $('#status').textContent = 'Loading activity…';
-    const base = '/rest/v1/play_events?select=*&received_at=gte.' + start.toISOString() + '&received_at=lt.' + end.toISOString() +
-      ($('#game').value ? '&game=eq.' + encodeURIComponent($('#game').value) : '');
-    const loaded = []; let cursor = null, capped = false;
-    // Keyset paging remains stable while new telemetry arrives; timestamps are server-owned.
     const cutoff = new Date().toISOString();
-    while (loaded.length < MAX_EVENTS) {
-      const next = cursor ? '&or=' + encodeURIComponent('(received_at.gt.' + cursor.received_at + ',and(received_at.eq.' + cursor.received_at + ',id.gt.' + cursor.id + '))') : '';
-      const batch = await request(base + '&received_at=lte.' + cutoff + next + '&order=received_at.asc,id.asc&limit=1000');
-      loaded.push(...batch);
-      if (batch.length < 1000) break;
-      cursor = batch.at(-1);
-      if (loaded.length >= MAX_EVENTS) capped = true;
-    }
-    // Since the F-14 migration, live flight telemetry lives in an isolated
-    // table. Load it through the admin-only RPC rather than duplicating the
-    // events into play_events or granting direct access to the flight table.
-    const flightLoaded = [];
-    if (!$('#game').value || $('#game').value === 'f-14') {
-      let flightCursor = null;
-      while (flightLoaded.length < MAX_EVENTS) {
-        const batch = await request('/rest/v1/rpc/analytics_f14_events', {
-          method: 'POST',
-          body: {
-            p_from: start.toISOString(), p_to: end.toISOString(),
-            p_cutoff: cutoff, p_after_at: flightCursor?.received_at ?? null,
-            p_after_id: flightCursor?.id ?? null, p_limit: 1000
-          }
-        });
-        flightLoaded.push(...batch);
-        if (batch.length < 1000) break;
-        flightCursor = batch.at(-1);
-        if (flightLoaded.length >= MAX_EVENTS) capped = true;
-      }
-    }
+    const [currentPlay, currentFlight, previousPlay, previousFlight] = await Promise.all([
+      fetchPlayRange(start, end, cutoff), fetchF14Range(start, end, cutoff),
+      fetchPlayRange(previousStart, start, cutoff), fetchF14Range(previousStart, start, cutoff)
+    ]);
+    const loaded = currentPlay.rows, flightLoaded = currentFlight.rows;
+    const previousLoaded = previousPlay.rows, previousFlightLoaded = previousFlight.rows;
+    eventsCapped = Boolean(currentPlay.capped || currentFlight.capped);
+    comparisonCapped = Boolean(previousPlay.capped || previousFlight.capped);
     // Feature usage and feedback do not inflate gameplay session totals.
     const [productLoaded,feedbackLoaded,authoritativeTogether,serverRollup,serverCohorts,serverPopularity,serverInvites] = await Promise.all([
       request('/rest/v1/product_events?select=*&received_at=gte.' + start.toISOString() +
@@ -1087,9 +1153,12 @@ async function load() {
     const roster = await request('/rest/v1/analytics_admins?select=user_id');
     if (seq !== epoch || getSession()?.user?.id !== user.user.id) throw new Error('Account changed. Reload this page.');
     handles = Object.fromEntries(profiles.map(p => [p.id, p.handle]));
-    const cleaned = excludeAdmins([...loaded,...flightLoaded,...productLoaded,...feedbackLoaded],roster.map(row => row.user_id));
+    const adminIds = roster.map(row => row.user_id);
+    const cleaned = excludeAdmins([...loaded,...flightLoaded,...previousLoaded,...previousFlightLoaded,...productLoaded,...feedbackLoaded], adminIds);
     const allowed = new Set(cleaned);
     events = [...loaded,...flightLoaded].filter(e => allowed.has(e))
+      .sort((a,b) => a.received_at.localeCompare(b.received_at) || a.id.localeCompare(b.id));
+    previousEvents = [...previousLoaded,...previousFlightLoaded].filter(e => allowed.has(e))
       .sort((a,b) => a.received_at.localeCompare(b.received_at) || a.id.localeCompare(b.id));
     productEvents = productLoaded.filter(e => allowed.has(e) && featureEventLabel(e.kind));
     feedbackRows = feedbackLoaded.filter(e => allowed.has(e));
@@ -1103,18 +1172,62 @@ async function load() {
     $('#person').replaceChildren(new Option('All players', ''), new Option('Unidentified guests', 'guest'),
       ...[...new Set(events.map(e => e.user_id).filter(Boolean))].map(id => new Option(handles[id] || id.slice(0, 8), id)));
     $('#person').value = [...$('#person').options].some(o => o.value === previous) ? previous : '';
-    page = 0; render(); renderHistory(); renderInvitesView(); void loadUsers();
+    page = 0; render(); renderInvitesView(); void loadUsers();
     const emptyReason = events.length ? '' : loaded.length + flightLoaded.length
       ? ' · Player report is empty because every recorded event in this selection was staff/admin activity.'
       : ' · No telemetry was received in this selection.';
-    $('#status').textContent = (capped ? 'DETAILED SESSION LIMIT REACHED — the Funnels & history tab still uses complete server-side summaries. Narrow the date range for individual sessions. ' : '') +
+    $('#status').textContent = (eventsCapped ? 'DETAILED EVENT LIMIT REACHED — Games and Retention server totals still cover the full range. Narrow the date range for exact sessions. ' : '') +
       events.length.toLocaleString() + ' player events loaded · refreshed ' + dateTime(cutoff) + emptyReason +
       (excluded ? ' · ' + excluded.toLocaleString() + ' staff/admin events recorded and excluded' : '');
   } catch (error) {
-    events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; aggregateCohorts = []; inviteSummary = null; usersSummary = null; report = null; $('#dashboard').hidden = !authorized; $('#access').hidden = authorized;
-    if (authorized) render();
+    events = []; previousEvents = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; aggregateCohorts = []; inviteSummary = null; usersSummary = null; report = null; previousReport = null; currentRange = null; previousRange = null; eventsCapped = false; comparisonCapped = false; $('#dashboard').hidden = !authorized; $('#access').hidden = authorized;
+    if (authorized) { render(); applyViewChrome(); }
     $('#status').textContent = error.message || 'Could not load analytics. Try again.';
   } finally { loading = false; $('#refresh').disabled = false; }
+}
+const VIEW_FILTERS = {
+  overview: ['date', 'game', 'player', 'export'],
+  games: ['date', 'game', 'player', 'export'],
+  engagement: ['date', 'game', 'player'],
+  sessions: ['date', 'game', 'player', 'export'],
+  invites: ['date']
+};
+const VIEW_SCOPES = {
+  overview: 'These filters apply to every chart and table on Overview. "Today at a glance" always means today.',
+  games: 'Date, game and player apply to Gameplay detail and F-14. Game demand uses the dates and covers all players and games.',
+  engagement: 'Date, game and player apply to session measures and the survey. Server totals (cohorts, Together and feature use) use the dates and cover all players and games.',
+  sessions: 'These filters apply to sessions and errors.',
+  invites: 'Only the date range applies on Invites. All players and games are included.'
+};
+function applyViewChrome() {
+  const allowed = VIEW_FILTERS[activeView];
+  const form = $('#filters-form');
+  if (form) {
+    form.hidden = !allowed;
+    for (const node of form.querySelectorAll('[data-filter]')) {
+      node.hidden = !allowed || !allowed.includes(node.dataset.filter);
+    }
+  }
+  const scope = $('#filter-scope');
+  if (scope) {
+    scope.hidden = !allowed;
+    scope.textContent = allowed ? (VIEW_SCOPES[activeView] || '') : '';
+  }
+  const refresh = $('#refresh');
+  if (refresh) refresh.hidden = $('#dashboard').hidden || !allowed;
+}
+function openView(name) {
+  activeView = name;
+  for (const tab of document.querySelectorAll('[data-view]')) {
+    const active = tab.dataset.view === name;
+    tab.setAttribute('aria-pressed', String(active));
+    const section = $('#' + tab.dataset.view + '-view');
+    if (section) section.hidden = !active;
+  }
+  applyViewChrome();
+  if (name === 'feedback') void loadAdminFeedback();
+  if (name === 'creators') void loadCreators();
+  if (name === 'firebase') firebaseAdmin.init();
 }
 // Open on today only: the dashboard loads the smallest useful slice first, and
 // both fields stay editable so any range up to the 90-day cap can be picked.
@@ -1128,18 +1241,19 @@ $('#person').onchange = () => { page = 0; render(); };
 $('#errors-only').onchange = () => { page = 0; renderSessions(); };
 $('#previous').onclick = () => { page--; renderSessions(); };
 $('#next').onclick = () => { page++; renderSessions(); };
-for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => {
-  for (const tab of document.querySelectorAll('[data-view]')) { const active = tab === button; tab.setAttribute('aria-pressed', String(active)); $('#' + tab.dataset.view + '-view').hidden = !active; }
-  if (button.dataset.view === 'feedback') void loadAdminFeedback();
-  if (button.dataset.view === 'creators') void loadCreators();
-  if (button.dataset.view === 'firebase') firebaseAdmin.init();
-};
+$('#user-search').oninput = () => { userPage = 0; renderUsers(); };
+$('#user-filter').onchange = () => { userPage = 0; renderUsers(); };
+$('#user-previous').onclick = () => { userPage--; renderUsers(); };
+$('#user-next').onclick = () => { userPage++; renderUsers(); };
+$('#open-feedback-from-engagement').onclick = () => openView('feedback');
+$('#overview-games-link').onclick = () => openView('games');
+for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => openView(button.dataset.view);
 $('#export').onclick = () => {
-  const selected = $('#person').value;
-  const rows = events.filter(e => !selected || (selected === 'guest' ? !e.user_id : e.user_id === selected));
+  const rows = selectedEvents(events);
   const url = URL.createObjectURL(new Blob([eventsCSV(rows, handles)], { type: 'text/csv;charset=utf-8' }));
   const link = el('a'); link.href = url; link.download = 'bored-activity.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Clear sensitive DOM when a different tab signs out or switches account.
-window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; feedbackAssignments = new Map(); events = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; report = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+window.addEventListener('storage', event => { if (event.key === 'bored.session') { epoch++; creatorEpoch++; creatorLoaded = false; creatorRows = []; adminFeedbackEpoch++; adminFeedbackRows = []; feedbackAssignments = new Map(); events = []; previousEvents = []; productEvents = []; feedbackRows = []; togetherSummary = null; popularitySummary = null; aggregateSummary = null; aggregateCohorts = []; inviteSummary = null; usersSummary = null; report = null; previousReport = null; currentRange = null; previousRange = null; $('#dashboard').replaceChildren(); $('#dashboard').hidden = true; $('#status').textContent = 'Account changed. Reload to check access again.'; } });
+openView('overview');
 void load();
