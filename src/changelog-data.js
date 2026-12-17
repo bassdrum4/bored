@@ -2,14 +2,27 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1736,
+  "count": 1749,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d0f7350c","date":"2026-12-17","author":"Daniel Lowe","subject":"Ensure periodic lease rotation despite intervening reconnects"},
+  {"sha":"d3b48df5","date":"2026-12-17","author":"Daniel Lowe","subject":"Fix embedded testing task count assertions"},
+  {"sha":"cb87c75b","date":"2026-12-17","author":"Daniel Lowe","subject":"Test stale lease cleanup and preservation of active and legacy records"},
+  {"sha":"a16a48fc","date":"2026-12-17","author":"Daniel Lowe","subject":"Expose Auto cleanup in Firebase Analytics"},
+  {"sha":"de60f0d0","date":"2026-12-17","author":"Daniel Lowe","subject":"Add Auto cleanup and use Bored confirmation dialogs"},
+  {"sha":"e7f3b262","date":"2026-12-17","author":"Daniel Lowe","subject":"Add admin-only cleanup scan and atomic stale lease deletion"},
+  {"sha":"a4f456cc","date":"2026-12-17","author":"Daniel Lowe","subject":"Plan stale presence cleanup without touching unknown or active leases"},
+  {"sha":"43d02732","date":"2026-12-17","author":"Daniel Lowe","subject":"Renew time-bearing presence marker every fifteen minutes"},
+  {"sha":"f5bdc0ad","date":"2026-12-17","author":"Daniel Lowe","subject":"Add timestamped presence session IDs"},
   {"sha":"f1e0d98a","date":"2026-12-17","author":"bassdrum4","subject":"Fix Firebase management OAuth authorization"},
+  {"sha":"f6839ec5","date":"2026-12-17","author":"Daniel Lowe","subject":"Exercise cancellation and deletion inside an embed without native modals"},
+  {"sha":"bb40c651","date":"2026-12-17","author":"Daniel Lowe","subject":"Use embed-safe confirmation for removing testing tasks"},
+  {"sha":"35053a7a","date":"2026-12-17","author":"Daniel Lowe","subject":"Style Testing as a prominent responsive button"},
+  {"sha":"f832e6f4","date":"2026-12-17","author":"Daniel Lowe","subject":"Promote Testing to Analytics header action"},
   {"sha":"52d01809","date":"2026-12-17","author":"Daniel Lowe","subject":"Cover separate management and tester views with shared results"},
   {"sha":"7518b183","date":"2026-12-17","author":"Daniel Lowe","subject":"Load only assigned tasks and submit separate tester notes"},
   {"sha":"bae75046","date":"2026-12-17","author":"Daniel Lowe","subject":"Simplify tester preview to assigned tasks and results"},
