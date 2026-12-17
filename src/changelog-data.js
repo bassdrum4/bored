@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1750,
+  "count": 1751,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"1a8f8300","date":"2026-12-17","author":"bassdrum4","subject":"Give testers early access to candidate games and private feedback"},
   {"sha":"e2d69e10","date":"2026-12-17","author":"bassdrum4","subject":"Add winter break theme and festive Skatepark scenery"},
   {"sha":"d0f7350c","date":"2026-12-17","author":"Daniel Lowe","subject":"Ensure periodic lease rotation despite intervening reconnects"},
   {"sha":"d3b48df5","date":"2026-12-17","author":"Daniel Lowe","subject":"Fix embedded testing task count assertions"},
