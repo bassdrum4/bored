@@ -60,7 +60,7 @@ test('QA preview denies unapproved accounts and persists owner testing results',
   await page.waitForFunction(()=>!document.querySelector('#qa-dashboard').hidden);
   await page.select('#qa-feedback-filter','released');
   await page.click('#qa-feedback button');
-  await page.waitForFunction(()=>document.querySelector('#qa-tasks article select').value==='verify_fix');
+  await page.waitForFunction(()=>document.querySelector('#qa-tasks article select')?.value==='verify_fix');
   await page.select('#qa-tasks article select','passed');
   await page.type('#qa-tasks textarea','Verified level transition');
   await page.click('#qa-tasks button[type=submit]');
