@@ -45,7 +45,9 @@ storage throws; the shim lets each game start without keeping saves across reloa
 - **Yahtzee Dice:** changed the viewport meta tag to `width=device-width, initial-scale=1` and
   added a small media query that scales the fixed-width dice layout down in narrow preview frames.
 - **Snowboarding Game:** built with `npm run build`; online Firebase leaderboards are disabled
-  because no local `.env` was provided, so only local high scores are available.
+  because no local `.env` was provided. The in-game Leaderboard button, leaderboard panel,
+  rank line, and submit-score form are hidden, leaving the game's own score summary and Bored's
+  leaderboard.
 - **Candy Crush Clone:** copied the project's `gh-pages` build into `candy-crush-clone/` so it
   loads in the sandboxed admin preview. Added an in-memory storage fallback to `index.html` (the
   game code is unchanged) and load this copy directly rather than through `srcdoc`; the MIT

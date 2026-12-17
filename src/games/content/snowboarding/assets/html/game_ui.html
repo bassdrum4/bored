@@ -274,6 +274,8 @@
   /* ====================== */
   #panel-leaderboards {
     width: 600px;
+    /* Online leaderboards are disabled, so the in-game leaderboard UI stays hidden. */
+    display: none !important;
   }
 
   #panel-leaderboards .leaderboard-note {
@@ -346,6 +348,7 @@
     margin-top: 4rem;
     margin-bottom: 4rem;
     line-height: 20px;
+    display: none !important;
   }
 
   .summary-rank > span {
@@ -361,6 +364,10 @@
   .summary-personal-best > span {
     color: var(--grey-700);
     font-size: 18px;
+  }
+
+  .submit-score {
+    display: none !important;
   }
 
   .submit-score button {
@@ -464,11 +471,8 @@
     <div class="row">
       <button class="col col-12 btn btn-primary" id="btn-resume-game">Resume Level</button>
     </div>
-    <div class="row">
-      <button class="col col-12 btn btn-default" id="btn-goto-select-level">Select Level</button>
-    </div>
     <div class="row" style="margin-bottom: 4rem;">
-      <button class="col col-12 btn btn-default" id="btn-goto-leaderboards">Leaderboard</button>
+      <button class="col col-12 btn btn-default" id="btn-goto-select-level">Select Level</button>
     </div>
     <div class="row">
       <button class="col col-12 btn btn-default" id="btn-goto-how-to-play">How To Play?</button>
