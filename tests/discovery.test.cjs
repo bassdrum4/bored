@@ -333,7 +333,6 @@ test('account UI and score sync still work through the redesigned hub (mock back
     if (url.pathname === '/rest/v1/leaderboard_top') {
       return reply([...rows.map(row => ({ ...row, handle: 'tester' })), { game: 'lights-out', handle: 'rival', value: 9 }]);
     }
-    if (url.pathname === '/rest/v1/daily_leaderboard') return reply([]);
     if (url.pathname === '/rest/v1/buddy_board') return reply([]);
     if (url.pathname === '/rest/v1/feedback_entries' && method === 'POST') {
       notes.push({ ...JSON.parse(request.postData()), authorization: request.headers().authorization });

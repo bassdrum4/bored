@@ -19,9 +19,9 @@ a time.
 - **The slug stays `tank2`.** Same catalog entry, same leaderboards, same save
   key, same preview pipeline. The game is "Pastel Tanks", not a new listing.
 - **Solo scoring contract unchanged.** The snapshot keeps `{ won, cpu,
-  started }` (internal names will move, the daily adapter in `daily.js` gets
-  rewritten alongside), so the shared board's rule row and the daily challenge
-  "Ballistic victory" keep working without player-visible changes.
+  started }` (internal names will move, the snapshot adapter in
+  `src/hub/snapshot-adapters.js` gets rewritten alongside), so the shared
+  board's rule row keeps working without player-visible changes.
 - **Quiet pastel presentation.** Repo style rules: 2–3 colours plus accents,
   1px borders, no neon, HUD on one line, motion only where it carries meaning.
 - **Offline is complete.** The document works alone in a frame: folds at any

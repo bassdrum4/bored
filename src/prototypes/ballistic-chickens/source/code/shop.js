@@ -114,6 +114,40 @@ scene('shop', () => {
     "navButton",
   ]);
 
+  add([
+    rect(SCALE*2.6, SCALE*0.55),
+    pos(width() - SCALE*0.15, SCALE*0.2),
+    origin('topright'),
+    color(BLACK),
+    z(Z.top),
+    area(),
+    'buyRect',
+    'btnOutline',
+  ]);
+  add([
+    rect(SCALE*2.5, SCALE*0.45),
+    pos(width() - SCALE*0.2, SCALE*0.25),
+    origin('topright'),
+    color(rgb(80,80,80)),
+    z(Z.top),
+    area(),
+    'buyRect',
+    'shopAchievements',
+  ]);
+  add([
+    text('ACHIEVEMENTS', {
+      align: 'center',
+      width: SCALE*2.4,
+      size: SCALE*0.2,
+      font: 'manrope',
+      letterSpacing: SCALE*0.015,
+    }),
+    pos(width() - SCALE*1.45, SCALE*0.475),
+    origin('center'),
+    color(WHITE),
+    z(Z.top + 1),
+  ]);
+
 
   for (let i = 0; i < 9; i++) {
     let border = SCALE*0.02;
@@ -330,6 +364,8 @@ scene('shop', () => {
     every('counter', (c) => {
       c.text = STUFF.upgrades[c.forOffer];
     });
+
+    checkUpgradeAchievements();
   };
   updateShop();
 
@@ -349,6 +385,10 @@ scene('shop', () => {
   onClick('menu', (m) => {
     fadeOut();
     setTimeout(() => { go('menu'); }, FADE_TIME);
+  });
+  onClick('shopAchievements', () => {
+    fadeOut();
+    setTimeout(() => { go('achievements'); }, FADE_TIME);
   });
   onClick('retry', (m) => {
     fadeOut();

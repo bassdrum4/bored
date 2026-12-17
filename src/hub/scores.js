@@ -382,8 +382,8 @@ export const HIGH_SCORE_GAMES = [
   highScore('block-blast', 'Block Blast', 'points', { metric: 'score', when: snapshot => snapshot.finished === true, resumable: true }),
   // Chess counts the human's wins against the computer in a session, like Connect Four.
   highScore('chess', 'Chess', 'wins', { metric: 'wins', qualify: snapshot => snapshot.cpu === true, when: snapshot => snapshot.won === 1, resumable: true }),
-  // Rank full 144-tile Mahjong clears by completion time; pairs remain
-  // available for daily challenges, but partial deals are not speed records.
+  // Rank full 144-tile Mahjong clears by completion time; partial deals are
+  // not speed records.
   highScore('mahjong', 'Mahjong', 'seconds', {
     metric: 'seconds', lower: true, min: 60, max: 86400,
     key: 'bored.high.mahjong-time-v4',
@@ -403,7 +403,7 @@ export const HIGH_SCORE_GAMES = [
   }),
   // These games keep a running score, so the board ranks that rather than the
   // coarse counter: two decent runs tie on lines cleared or waves survived and
-  // only separate on the score. The daily challenge still uses the counter.
+  // only separate on the score.
   highScore('tetris', 'Tetris', 'points', { metric: 'score' }),
   highScore('breakout', 'Breakout', 'points', { metric: 'score' }),
   highScore('frogger', 'Frogger', 'points', { metric: 'score' }),

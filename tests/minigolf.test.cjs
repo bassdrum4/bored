@@ -101,8 +101,6 @@ test('all nine minigolf holes can be played through physics and only the finishe
     [[310, 420], [310, 280], [90, 280], [90, 175], [235, 175], [235, 95], [320, 80]]
   ];
   const { scoreValue } = await import('../src/hub/scores.js');
-  const { CHALLENGES, dailyCheck } = await import('../src/daily.js');
-  const daily = { ...CHALLENGES.find(c => c.slug === 'minigolf'), target: 9 };
   for (let hole = 0; hole < routes.length; hole++) {
     for (const [x, y] of routes[hole]) {
       const error = run(`shootTo(${x}, ${y})`);
@@ -111,7 +109,6 @@ test('all nine minigolf holes can be played through physics and only the finishe
     }
     assert.equal(run('__boredSnapshot().holes'), hole + 1);
     const snapshot = run('__boredSnapshot()');
-    assert.equal(dailyCheck(daily, snapshot).complete, hole === 8);
     assert.equal(scoreValue('minigolf', snapshot), hole === 8 ? snapshot.strokes : 0);
     if (hole < 8) run('advanceHole()');
   }

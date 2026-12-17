@@ -75,7 +75,7 @@ Evaluate the past 7 days and compare with the previous appropriate period when p
 ## Draft PR quality bar
 
 - Branch from a recent `main` ref, use focused commits, and explain the scope of changes and why this was prioritized.
-- Preserve existing game catalog, scoring, daily challenge, mobile input, and Bored Together contracts; consult `AGENTS.md` for exact hooks.
+- Preserve existing game catalog, scoring, weekly challenges, mobile input, and Bored Together contracts; consult `AGENTS.md` for exact hooks.
 - Add regression tests when fixing a bug. Never weaken tests merely to make the PR green.
 - Distinguish locally run tests, remote CI observations and manual/visual checks. Record any gaps.
 - CI failures block claiming a change is ready, even if one run was flaky or a later run passed: explain the evidence.

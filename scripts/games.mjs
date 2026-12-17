@@ -135,8 +135,8 @@ const starterGame = ({ slug, name, unit, metric }) => `<!DOCTYPE html>
 <script>
 /* Replace everything here with the game itself. Two hooks must survive:
    <title> is the display name, and window.__boredSnapshot() reports the
-   current run so the hub can award a high score and check the daily
-   challenge. Keep persistence try/catch-ed and under "${slug}.…". */
+   current run so the hub can award a high score and rank weekly challenges.
+   Keep persistence try/catch-ed and under "${slug}.…". */
 const $ = selector => document.querySelector(selector);
 const ROUND = 20000;
 const UNIT = ${JSON.stringify(unit)};

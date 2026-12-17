@@ -28,7 +28,7 @@ export const SYNC_PREFIXES = Object.freeze([
   'bored.block-blast.', 'bored.breakout.', 'bored.scrabble.', 'bored.corner.',
   'bored.sudoku.', 'bored.ticket-to-ride.', 'bored.solitaire.', 'bored.magma-storm.',
   'bored.shotgun-roulette.', 'bored.poke-gacha.', 'bored.poke-center.', 'bored.ui.',
-  'bored.library.', 'bored.high.', 'bored.best.', 'bored.daily.', 'bored.weekly.',
+  'bored.library.', 'bored.high.', 'bored.best.', 'bored.weekly.',
   'bored.synced.'
 ]);
 

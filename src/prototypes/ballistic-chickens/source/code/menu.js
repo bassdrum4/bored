@@ -46,13 +46,13 @@ scene('menu', () => {
     z(Z.ui),
   ]);
 
-  for (let i = 0; i < 1; i++) {
-    let btnPos = vec2(center().add(0, SCALE*(0.9 + i)));
+  for (let i = 0; i < 2; i++) {
+    let btnPos = vec2(center().add(0, SCALE*(0.9 + i * 0.9)));
 
     add([
-      text([(window.self == window.top ? 'PLAY' : 'OPEN'), 'HELP'][i], {
+      text([(window.self == window.top ? 'PLAY' : 'OPEN'), 'ACHIEVEMENTS'][i], {
         align: 'center',
-        size: SCALE*0.4,
+        size: SCALE*(i == 0 ? 0.4 : 0.3),
         font: 'manrope',
       }),
       pos(btnPos.add(0, SCALE*0.03)),
@@ -82,7 +82,7 @@ scene('menu', () => {
       'button',
       'clickable',
       {
-        goTo: ['game', 'help'][i],
+        goTo: ['game', 'achievements'][i],
       }
     ]);
   
@@ -155,11 +155,11 @@ scene('menu', () => {
         rand(-1,7)*SCALE
       ));
     };
-
-    onKeyPress('a', () => {
-      go('achievements');
-    });
     
+  });
+
+  onKeyPress('a', () => {
+    go('achievements');
   });
 });
 
