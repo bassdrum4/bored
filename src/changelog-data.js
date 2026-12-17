@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1708,
+  "count": 1709,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c9dea862","date":"2026-12-17","author":"Buff Theft Fan","subject":"Add Grand Theft Auto to the arcade"},
   {"sha":"089cc613","date":"2026-12-17","author":"github-actions[bot]","subject":"Keep the cloud save batch at 15 seconds"},
   {"sha":"1e053262","date":"2026-12-17","author":"github-actions[bot]","subject":"Cut repeated reads and idle polling to fit the free plan"},
   {"sha":"443fb83b","date":"2026-12-17","author":"Codebuff","subject":"Keep node_modules and source folders out of the cleanup report"},
