@@ -161,6 +161,7 @@ dialog::backdrop{background:var(--backdrop)}
 dialog h2{font-family:var(--display);font-size:24px;font-weight:400;margin-bottom:4px}
 #auth-blurb{font-size:13px;color:var(--dim);margin-bottom:14px}
 #claim-blurb{font-size:13px;color:var(--dim);margin-bottom:16px}
+#game-note-copy{margin:6px 0 18px}
 #claim-signin{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 #auth-form label{display:block;font:10.5px var(--mono);color:var(--dim);margin-bottom:10px}
 #auth-form input{display:block;width:100%;margin-top:4px;padding:8px;background:var(--field);border:1px solid var(--rule);font:13px var(--mono);color:var(--ink);border-radius:0}

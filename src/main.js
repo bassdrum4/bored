@@ -396,6 +396,26 @@ const lobbyDeps = {
   // The Bored Together page sits under the player, so the game is closed first, then the page is opened as a click on its link would.
   openTogether: () => { closeGame({ force: true }); document.querySelector('#together-nav')?.click(); }
 };
+
+// A short note shown the first time a player opens a game that needs one.
+const GAME_OPEN_NOTES = {
+  'grand-theft-auto': { key: 'bored.game-note.grand-theft-auto', title: 'Grand Theft Auto', copy: 'If the game freezes, try reloading.' }
+};
+
+function showGameOpenNote(slug) {
+  const note = GAME_OPEN_NOTES[slug];
+  const dialog = $('#game-note-dialog');
+  if (!note || !dialog || readStored(note.key, false)) return;
+  writeStored(note.key, true);
+  $('#game-note-title').textContent = note.title;
+  $('#game-note-copy').textContent = note.copy;
+  if (!dialog.open) {
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }
+}
+$('#game-note-close').onclick = () => $('#game-note-dialog').close();
+
 function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if (slug === 'poke-center') {
     if (!challenge && !multiplayer && !activeSlug) {
@@ -497,6 +517,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     beginGetawayLoader();
     $('#hint').hidden = true;
   } else beginDocumentLoader(name, token);
+  if (!multiplayer && !challenge && !adminPreview) showGameOpenNote(slug);
 
   if (slug === 'shapez') {
     getawayLoaderText.textContent = 'Starting Shapez…';
