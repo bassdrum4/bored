@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1680,
-  "newest": "2026-12-16",
+  "count": 1681,
+  "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c57f83cc","date":"2026-12-17","author":"Codebuff","subject":"Add Achievements button to Ballistic Chickens shop"},
   {"sha":"d269427f","date":"2026-12-16","author":"Codebuff","subject":"Add open-source clone research for the requested games"},
   {"sha":"afc4d8ec","date":"2026-12-16","author":"Codebuff","subject":"Remove the retired daily challenge system"},
   {"sha":"71884535","date":"2026-12-16","author":"Codebuff","subject":"Turn on Ballistic Chickens achievements"},
