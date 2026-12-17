@@ -25,169 +25,80 @@
 </style>
 </head>
 <body><main class="analytics-page">
-<header class="analytics-header"><div><a href="./index.html">← Bored</a><h1>Gameplay analytics</h1></div><button id="refresh" type="button" hidden>Refresh data</button></header>
+<header class="analytics-header"><div><a href="./index.html">← Bored</a><h1>Gameplay analytics</h1></div><button id="refresh" type="button" hidden>Refresh</button></header>
 <p id="status" role="status" aria-live="polite">Checking if you made this site</p>
-<section id="access" hidden><h2>Admin access required</h2><p>You need an analytics admin account to open this page.</p><a href="./index.html">Go to sign in</a></section>
+<section id="access" hidden><h2>Admin access required</h2><p>You aren't Daniel Lowe, so you can't do this :(</p><a href="./index.html">Go to sign in</a></section>
 <div id="dashboard" hidden>
-<nav class="analytics-nav" aria-label="Analytics views">
-  <div class="analytics-nav-group"><span class="analytics-nav-label">Measure</span>
-    <button type="button" data-view="overview" aria-pressed="true">Overview</button>
-    <button type="button" data-view="games" aria-pressed="false">Games</button>
-    <button type="button" data-view="engagement" aria-pressed="false">Retention &amp; fun</button>
-    <button type="button" data-view="sessions" aria-pressed="false">Sessions &amp; errors</button>
-    <button type="button" data-view="invites" aria-pressed="false">Invites</button>
-  </div>
-  <div class="analytics-nav-group"><span class="analytics-nav-label">Manage</span>
-    <button type="button" data-view="users" aria-pressed="false">Accounts</button>
-    <button type="button" data-view="feedback" aria-pressed="false">Feedback</button>
-  </div>
-  <div class="analytics-nav-group"><span class="analytics-nav-label">Publish &amp; tools</span>
-    <button type="button" data-view="announcements" aria-pressed="false">Announcements</button>
-    <button type="button" data-view="creators" aria-pressed="false">Game owners</button>
-    <button type="button" data-view="firebase" aria-pressed="false">Firebase</button>
-  </div>
-</nav>
 <form id="filters-form" class="analytics-filters">
-<label data-filter="date">From (Detroit)<input id="from" type="date" required></label><label data-filter="date">Through (Detroit)<input id="through" type="date" required></label>
-<label data-filter="game">Game<select id="game"><option value="">All games</option></select></label>
-<label data-filter="player">Player<select id="person"><option value="">All players</option><option value="guest">Unidentified guests</option></select></label>
-<button type="submit">Apply filters</button><button id="export" type="button" data-filter="export" disabled>Export events CSV</button>
+<label>From (Detroit)<input id="from" type="date" required></label><label>Through (Detroit)<input id="through" type="date" required></label>
+<label>Game<select id="game"><option value="">All games</option></select></label>
+<label>Player<select id="person"><option value="">All players</option><option value="guest">Unidentified guests</option></select></label>
+<button type="submit">Apply</button><button id="export" type="button" disabled>Export events CSV</button>
 </form>
-<p id="filter-scope" class="analytics-note"></p>
-<section id="overview-view">
-  <h2>Overview</h2>
-  <p class="analytics-note">Selected date range in Detroit time. Admin accounts and their browser activity are left out. Active play needs the game visible and focused, the menu closed, and input in the last minute. Visible time includes idle time. Samples miss the last 30 seconds of unfinished sessions. Remote games only report presence.</p>
-  <p id="coverage-inline" class="analytics-note analytics-coverage"></p>
-  <h3>Selected range</h3>
-  <div id="totals" class="analytics-totals" aria-label="Selected range totals"></div>
-  <section id="today-section" class="analytics-glance">
-    <div class="analytics-section-head"><h3>Today at a glance</h3><span class="analytics-scope">Today · independent of the selected range</span></div>
-    <p class="analytics-note">These three numbers always mean today. The range totals above use the dates you chose.</p>
-    <div id="today-totals" class="analytics-totals analytics-totals-compact" aria-label="Today at a glance"></div>
-  </section>
-  <div class="analytics-section-head"><h2>Top games</h2><span class="analytics-scope">Selected dates · all players · standalone launches</span></div>
-  <p class="analytics-note">Ranked by standalone game launches, not reopens of old Together matches. <button id="overview-games-link" type="button" class="analytics-link-button">See all games</button></p>
-  <div id="overview-top-games" aria-label="Top games by standalone launches"></div>
+<p class="analytics-note">Admin accounts don't count anywhere here. Active time needs the game visible and focused, menu closed, input in the last minute. Visible time includes idling. Samples miss the last 30 seconds of unfinished sessions. Remote games only report presence.</p>
+<div id="totals" class="analytics-totals"></div>
+<nav class="analytics-tabs" aria-label="Analytics views"><button type="button" data-view="overview" aria-pressed="true">Overview</button><button type="button" data-view="engagement" aria-pressed="false">Enjoyment & retention</button><button type="button" data-view="history" aria-pressed="false">Funnels & history</button><button type="button" data-view="users" aria-pressed="false">Users</button><button type="button" data-view="sessions" aria-pressed="false">Sessions & errors</button><button type="button" data-view="invites" aria-pressed="false">Invites</button><button type="button" data-view="feedback" aria-pressed="false">Feedback</button><button type="button" data-view="creators" aria-pressed="false">Game owners</button><button type="button" data-view="announcements" aria-pressed="false">Announcements</button><button type="button" data-view="firebase" aria-pressed="false">Firebase</button></nav>
+<section id="overview-view"><div class="analytics-charts"><section><h2>Active time by game · all modes</h2><p class="analytics-note">Active play time in each game. Active time needs the game visible and focused, the menu closed, and input in the last minute.</p><div id="game-chart"></div></section><section><h2>Daily active time</h2><p class="analytics-note">Active play time for each Detroit calendar day in the selected range.</p><div id="day-chart"></div></section><section><h2>Discovery source</h2><p class="analytics-note">Share of active play time by the source recorded on the latest event of each session.</p><div id="source-chart"></div></section><section><h2>Device & embed</h2><p class="analytics-note">Share of active play time by device, split by whether the game opened embedded in Bored or from its own direct link.</p><div id="device-chart"></div></section><section><h2>Daily challenge vs free play</h2><p class="analytics-note">Share of active play time by play mode. The daily challenge is retired; older records can still appear under Retired daily challenge.</p><div id="mode-chart"></div></section><section><h2>Time of day · Detroit</h2><p class="analytics-note">Active play time in each Detroit hour. Darker boxes mean more active play.</p><div id="hour-chart"></div></section></div><h2>Game popularity · standalone vs Bored Together</h2>
+  <p class="analytics-note">Top 12 games ranked by standalone launches, not repeated reopens of existing Together matches. This chart covers all players in the date range even if a player filter is selected. The full comparison, including Together opens, organic matches and turns, is in Funnels &amp; history.</p>
+  <div id="popularity-chart" aria-label="Top games by standalone launches"></div>
+  <h2>Gameplay time by game · all modes</h2><details class="analytics-raw-data"><summary>Show full data table</summary><div id="games-table"></div></details>
+<section id="f14-section">
+  <h2>F-14 · flight analytics</h2>
+  <p class="analytics-note">Shares this dashboard's date and player filters. Only sorties, gameplay engagement, flight outcomes and vehicle/mission choices are collected; multiplayer room codes and callsigns are not. Recoveries are not necessarily mission victories.</p>
+  <div id="f14-totals" class="analytics-totals"></div>
   <div class="analytics-charts">
-    <section><div class="analytics-section-head"><h3>Daily active play time</h3><span class="analytics-scope">Selected filters</span></div><div id="day-chart"></div></section>
-    <section><div class="analytics-section-head"><h3>Where players came from</h3><span class="analytics-scope">Selected filters</span></div><p class="analytics-note">Share of active play time by the source recorded on each session's latest event. More than one session counts for a source.</p><div id="source-chart"></div><details class="analytics-raw-data"><summary>Show source table</summary><div id="source-table"></div></details></section>
-    <section><div class="analytics-section-head"><h3>Device</h3><span class="analytics-scope">Selected filters</span></div><div id="device-chart"></div></section>
-    <section><div class="analytics-section-head"><h3>How the game opened</h3><span class="analytics-scope">Selected filters</span></div><p class="analytics-note">Embedded means the game opened inside the Bored hub. Direct means it opened from its own game link.</p><div id="embed-chart"></div></section>
-    <section><div class="analytics-section-head"><h3>Play mode</h3><span class="analytics-scope">Selected filters</span></div><p class="analytics-note">The old daily challenge is retired. It can still appear in older records.</p><div id="mode-chart"></div></section>
-    <section class="analytics-chart-wide"><div class="analytics-section-head"><h3>Time of day · Detroit</h3><span class="analytics-scope">Selected filters</span></div><p class="analytics-note">Active play time in each hour. Darker boxes mean more play.</p><div id="hour-chart"></div></section>
+    <section><h3>Mission modes</h3><div id="f14-modes"></div></section>
+    <section><h3>Aircraft &amp; vessels</h3><div id="f14-aircraft"></div></section>
   </div>
-</section>
-<section id="games-view" hidden>
-  <h2>Games</h2>
-  <p class="analytics-note">Use this tab to compare games by demand and to inspect one game's play time, sessions and errors.</p>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Game demand</h3><span class="analytics-scope">Selected dates · all players · server totals</span></div>
-    <p class="analytics-note">Server totals cover the whole selected date range and are not limited by the 20,000-event session cap. They ignore the game and player filters. Standalone launches do not include Together reopens. Together opens are game opens, not new matches. Organic matches and turns come from the multiplayer server and leave out matches with an admin.</p>
-    <label class="analytics-metric-picker">Compare games by <select id="history-game-metric" aria-label="Game comparison metric"><option value="launches">Standalone launches</option><option value="browsers">Standalone browsers</option><option value="meaningful">Meaningful sessions</option><option value="active">Active play time</option><option value="together">Together opens</option><option value="matches">Organic matches</option><option value="turns">Organic turns</option></select></label>
-    <div id="history-games-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-games"></div></details>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Gameplay detail</h3><span class="analytics-scope">Selected dates · selected game and player filters</span></div>
-    <p class="analytics-note">Detailed sessions from recorded events. Error rate is errors divided by sessions. The old daily challenge is retired, so its completions are not shown here. Use the raw data below for session-level checks.</p>
-    <div id="games-table"></div>
-    <details class="analytics-raw-data"><summary>What counts as a session?</summary><p class="analytics-note">A session ends when the player restarts the game, switches games, closes the page, leaves the page or changes account. A session that crosses the start or end of the range is partial. An account count is the number of signed-in players with a session for that game.</p></details>
-  </div>
-  <section id="f14-section">
-    <div class="analytics-section-head"><h2>F-14 · flight analytics</h2><span class="analytics-scope">Selected dates · selected game and player filters</span></div>
-    <p class="analytics-note">Only sorties, play time, flight outcomes and aircraft or mission choices are collected. Room codes and callsigns are not collected. A recovery does not always mean the mission succeeded.</p>
-    <div id="f14-totals" class="analytics-totals"></div>
-    <div class="analytics-charts">
-      <section><h3>Mission modes</h3><div id="f14-modes"></div></section>
-      <section><h3>Aircraft &amp; vessels</h3><div id="f14-aircraft"></div></section>
-    </div>
-    <h3>Flight outcomes</h3><div id="f14-outcomes"></div>
-  </section>
-</section>
+  <h3>Flight outcomes</h3><div id="f14-outcomes"></div>
+</section></section>
 <section id="engagement-view" hidden>
-  <h2>Retention &amp; fun</h2>
-  <p class="analytics-note">Shows whether players come back, play for a useful amount of time, and enjoy the games. Counts marked as server totals cover the selected date range and ignore the game and player filters.</p>
+  <h2>Do players want to return?</h2>
+  <p class="analytics-note">Only genuinely engaged sessions count (at least 60 seconds of active play or a completed round). Visitor counts are browser-based estimates, not proven individuals. Next-school-week retention excludes cohorts whose following week has not yet ended. New tracking is not retroactive.</p>
   <div id="engagement-kpis" class="analytics-totals"></div>
-  <p class="analytics-note">A meaningful session lasts at least 60 seconds of active play or finishes a round. A tracked player is an account or browser ID that opened a game. Browser IDs estimate browsers, not proven people. Next-school-week retention waits until the full following school week has ended before it counts a cohort.</p>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>New vs returning tracked players</h3><span class="analytics-scope">Selected filters</span></div>
-    <p class="analytics-note">Daily players with a game start. Green bars are new tracked players that day. Orange bars are players seen on an earlier day. Bar lengths show the combined number.</p>
-    <div id="engagement-visitors-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-visitors"></div></details>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Retention cohorts</h3><span class="analytics-scope">Selected dates · all players · server totals</span></div>
-    <p class="analytics-note">D1 and D7 are exact calendar-day returns. Next school day skips weekends and known closed dates, including November 3, 2026. "Not mature" means the cohort does not have enough days yet. These are browser return estimates, not app-install retention.</p>
-    <p class="analytics-note">Green bars show browsers that returned the next day. Orange bars show browsers that did not return on D1. Only matured cohorts are charted.</p>
-    <div id="history-cohorts-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-cohorts"></div></details>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Engagement by game</h3><span class="analytics-scope">Selected filters</span></div>
-    <p class="analytics-note">Top games by meaningful sessions. Repeat players only count players whose first game session is at least 7 days old.</p>
-    <div id="engagement-games-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-games"></div></details>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Bored Together</h3><span class="analytics-scope">Selected dates · all players and games · server totals</span></div>
-    <p class="analytics-note">Matches started, both players moving, and matches completed come from server match records. Other action counts are reported by the browser. An organic match has no admin player.</p>
-    <div id="engagement-together-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-together"></div></details>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Enjoyment survey</h3><span class="analytics-scope">Selected dates · selected player filter</span></div>
-    <p class="analytics-note">Player ratings from 1 to 5. The positive share counts ratings of 4 or 5 and shows the response count in the table.</p>
-    <div id="engagement-feedback-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-feedback"></div></details>
-    <div class="analytics-callout">
-      <p>Player notes, replies and manual assignments are in one place now. Each note stays in the inbox.</p>
-      <button id="open-feedback-from-engagement" type="button">Open Feedback inbox</button>
-    </div>
-  </div>
-  <div class="analytics-subsection">
-    <div class="analytics-section-head"><h3>Feature use</h3><span class="analytics-scope">Selected dates · all games · server totals</span></div>
-    <p class="analytics-note">Announcement reach, favorite changes, saves and gameplay friction. Favorite counts include batched actions, not just database rows. Game completions and multiplayer turns are measured separately from session and match records. Search, sorting, filter and tutorial events are no longer collected.</p>
-    <div id="history-ui-chart"></div>
-    <details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-ui"></div></details>
-  </div>
+  <h2>Engagement by game</h2><p class="analytics-note">Top games by meaningful sessions.</p><div id="engagement-games-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-games"></div></details>
+  <h2>New vs returning players</h2><p class="analytics-note">Daily new (green) and returning (orange) tracked players based on game launches; bar lengths show combined volume.</p><div id="engagement-visitors-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-visitors"></div></details>
+  <h2>Bored Together · authoritative server records</h2><h3>Organic match progression</h3><p class="analytics-note">Started, both players moved, and completed are counted from actual server match records. The table also includes client-reported adoption actions.</p><div id="engagement-together-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-together"></div></details>
+  <h2>Enjoyment survey</h2><p class="analytics-note">Ratings from the enjoyment survey in the selected range. Positive means a rating of 4 or 5. Notes and comments are in the Feedback tab.</p><div id="engagement-feedback-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="engagement-feedback"></div></details>
+  <p class="analytics-note">Multiplayer summary covers all players and games in the selected date range, independent of player or game filters. Admin-involved matches are separated from organic matches.</p>
 </section>
-<section id="sessions-view" hidden>
-  <div class="analytics-section-head"><h2>Sessions &amp; errors</h2><span class="analytics-scope">Selected dates · selected game and player filters</span></div>
-  <p class="analytics-note">One row is one recorded session. "No end received" can mean the player is still playing, the browser crashed, the network dropped or the browser closed. It is not proof that the player quit. Error text stays private. We group errors by the safe type and location metadata we collect.</p>
-  <label class="analytics-check"><input id="errors-only" type="checkbox"> Only sessions with errors</label>
-  <p id="session-note"></p>
-  <h3>Errors by game</h3><div id="sessions-errors-chart"></div>
-  <h3>Common error types</h3><div id="errors-table"></div>
-  <h3>Recorded sessions</h3><div id="sessions-table"></div>
-  <div class="analytics-pagination"><button id="previous" type="button">Previous</button><span id="page-label"></span><button id="next" type="button">Next</button></div>
-  <details id="session-detail" hidden><summary id="session-heading">Session detail</summary><div id="session-timeline"></div><details class="analytics-raw-data"><summary>Raw event data</summary><pre id="session-json"></pre></details></details>
-</section>
-<section id="invites-view" hidden>
-  <h2>Invites</h2>
-  <div class="analytics-section-head"><span class="analytics-scope">Selected dates · all players · server totals</span></div>
-  <p class="analytics-note">Every account has a 3–4 digit code. A redemption is a new account that entered someone else's code. It becomes a credited recruit only after that account opens a game on two different days. Staff and admin accounts are left out everywhere here. Codes are made for all existing accounts, so the code count is not the same as adoption. Pending recruits have not reached their second play day yet. Dates use Detroit time.</p>
-  <div id="invite-totals" class="analytics-totals"></div>
-  <h3>Redemptions and credits by day</h3><p class="analytics-note">Green bars are codes entered that day. Orange bars are recruits that reached their second play day that day.</p><div id="invite-day-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="invite-table"></div></details>
-  <h3>Recruiters</h3><p class="analytics-note">Credited recruits count toward the medal tiers. The pending column waits on a second play day.</p><div id="invite-recruiters"></div>
+<section id="history-view" hidden>
+  <h2>Full-history summaries</h2>
+  <p class="analytics-note">Aggregated securely in Supabase over the entire selected date range. These summaries are not limited by the 20,000-event detailed-session cap. They always cover all non-admin players and games, independent of the optional game/player detail filters. Browser IDs are not unique people.</p>
+  <div id="history-totals" class="analytics-totals"></div>
+  <h3>Game demand · standalone launches, Together reopens, real matches and turns</h3><p class="analytics-note">Popularity is ranked by standalone launches. Bored Together opens may reopen existing matches; real matches and turns are counted separately from the multiplayer server. Gameplay time and meaningful sessions include all modes.</p><label class="analytics-metric-picker">Compare games by <select id="history-game-metric" aria-label="Game comparison metric"><option value="launches">Standalone launches</option><option value="browsers">Standalone browsers</option><option value="meaningful">Meaningful sessions</option><option value="active">Active play time</option><option value="together">Together opens</option><option value="matches">Organic matches</option><option value="turns">Organic turns</option></select></label><div id="history-games-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-games"></div></details>
+  <h3>Discovery sources</h3><div id="history-sources-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-sources"></div></details>
+  <h3>Feature usage</h3>
+  <p class="analytics-note">Announcement reach, favorite changes, saves and gameplay friction. Favorite counts include batched actions, not just database rows. Game completions and multiplayer turns are measured separately from session and match records; search, sorting, filter and tutorial events are no longer collected.</p>
+  <div id="history-ui-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-ui"></div></details>
+  <h3>First-visit retention cohorts</h3>
+  <p class="analytics-note">D1 and D7 are exact calendar-day returns. Next school day skips weekends and known closed dates, including November 3, 2026. A dash means the cohort is not mature. These are browser return estimates, not app-install retention.</p>
+  <p class="analytics-note">Next-day (D1) returning vs non-returning browsers, for matured cohorts only. Green indicates returns, orange indicates no D1 return.</p><div id="history-cohorts-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="history-cohorts"></div></details>
 </section>
 <section id="users-view" hidden>
-  <h2>Accounts</h2>
-  <div class="analytics-section-head"><span class="analytics-scope">All time · ignores date, game and player filters</span></div>
-  <p class="analytics-note">Every player account, with staff left out. Tracked browsers are browser IDs, not accounts or proven people. "Require name change" puts that account on hold: the next time it opens Bored it must pick a different name. An account ban hides existing scores and stops new leaderboard posts. The player keeps personal progress and account access. Emails are the sign-in address.</p>
+  <h2>Users</h2>
+  <p class="analytics-note">Every player account, with staff left out. The totals are all-time and ignore the date filters above. “Require name change” puts that account on a hold: the next time it opens Bored it is asked to pick a different name, and it cannot keep the current one. Emails are the sign-in address.</p>
   <div id="user-totals" class="analytics-totals"></div>
-  <h3>Account roster</h3>
-  <div class="account-controls">
-    <label>Search <input type="search" id="user-search" placeholder="Name or email" autocomplete="off"></label>
+  <h3>Accounts</h3>
+  <div class="analytics-user-controls">
+    <label>Search <input type="search" id="user-search" placeholder="Name, email or account ID" autocomplete="off"></label>
     <label>Show <select id="user-filter"><option value="">All accounts</option><option value="banned">Banned from leaderboards</option><option value="name_hold">Name change required</option></select></label>
     <span id="user-count" class="analytics-note" role="status" aria-live="polite"></span>
   </div>
   <div id="users-table"></div>
   <div class="analytics-pagination"><button id="user-previous" type="button">Previous</button><span id="user-page-label"></span><button id="user-next" type="button">Next</button></div>
 </section>
+<section id="sessions-view" hidden><h2>Sessions & errors</h2><p class="analytics-note">A session is one run in one game by one account or guest. “With errors” counts sessions with at least one recorded error event, and the rate is those sessions divided by the sessions shown. “Partial” means the start was not in the selected range. “No end received” can mean still playing, a crash, network loss or a closed browser.</p><label><input id="errors-only" type="checkbox"> Only sessions with errors</label><p id="session-note"></p><h3>Recorded errors by game</h3><div id="sessions-errors-chart"></div><h3>Error types</h3><p class="analytics-note">Error events for the sessions shown, grouped by game and error type. “Affected sessions” counts distinct sessions with that error.</p><div id="errors-table"></div><h3>Session list</h3><div id="sessions-table"></div><div class="analytics-pagination"><button id="previous" type="button">Previous</button><span id="page-label"></span><button id="next" type="button">Next</button></div><details id="session-detail" hidden><summary id="session-heading">Session detail</summary><div id="session-timeline"></div><details><summary>Raw events JSON</summary><pre id="session-json"></pre></details></details></section>
+<section id="invites-view" hidden>
+  <h2>Invites</h2>
+  <p class="analytics-note">Every account has a 3–4 digit code. A redemption is a new account that entered someone else's code; it only becomes a credited recruit once that account has opened a game on two different days. Staff/admin accounts are excluded everywhere here. Codes are minted for all existing accounts, so the code count is not the same as adoption. Date filters use Detroit time.</p>
+  <div id="invite-totals" class="analytics-totals"></div>
+  <h3>Redemptions and credits by day</h3><p class="analytics-note">Green bars are codes entered that day; orange bars are recruits that reached their second play day that day.</p><div id="invite-day-chart"></div><details class="analytics-raw-data"><summary>Show full data table</summary><div id="invite-table"></div></details>
+  <h3>Recruiters</h3><p class="analytics-note">Credited recruits only count toward the medal tiers; the pending column is waiting on a second play day.</p><div id="invite-recruiters"></div>
+</section>
 <section id="feedback-view" hidden>
-  <h2>Feedback inbox</h2>
-  <div class="analytics-section-head"><span class="analytics-scope">All time · ignores date, game and player filters</span></div>
-  <p class="analytics-note">All submitted notes live here. Replies are visible only to the signed-in author and admins. "Outstanding" means a note is not released, declined or noted as no action. Open a note's status to mark work as planned, in development, released, declined or noted. A missing reply leaves "Needs reply" on the note. Use the checkboxes under a note to manually assign it to one or more developers. That assignment is separate from the game owner setting. Deleting a note removes it from the database.</p>
+  <h2>Feedback</h2>
+  <p class="analytics-note">All submitted notes, independent of the analytics date, game and player filters. Replies are visible only to the signed-in author and admins. Use the checkboxes directly under any note to manually assign it to one or more developers. Leave them unchecked if you do not want to assign it. Every note stays in this inbox.</p>
   <div id="admin-feedback-summary" class="feedback-counts" role="group" aria-label="Feedback counts and filters"></div>
   <p id="admin-feedback-headline" class="analytics-note"></p>
   <div class="feedback-controls">
@@ -202,8 +113,7 @@
 </section>
 <section id="creators-view" hidden>
     <h2>Game owners</h2>
-    <div class="analytics-section-head"><span class="analytics-scope">All time · ignores date, game and player filters</span></div>
-    <p class="analytics-note">Assigning a game owner lets that owner read the game's analytics and feedback. It also adds the game to their creator collection and effects. Unassigned games stay with Bored. Changes take effect at once. Manual assignment in the Feedback inbox does not change game ownership.</p>
+    <p class="analytics-note">Assign a creator once to update their game analytics, feedback access, and library collection/effects. Unassigned games remain with Bored.</p>
     <label>Find game <input type="search" id="creator-search" placeholder="Game or creator"></label>
     <button type="button" id="creator-refresh">Refresh assignments</button>
     <p id="creator-status" role="status" aria-live="polite"></p>
@@ -211,8 +121,7 @@
 </section>
 <section id="announcements-view" hidden>
   <h2>Announcements</h2>
-  <div class="analytics-section-head"><span class="analytics-scope">All time · ignores date, game and player filters</span></div>
-  <p class="analytics-note">Create a message or collect feedback from players. Responses appear below. Delivery settings control who sees it and when it expires.</p>
+  <p class="analytics-note">Create a message or collect feedback from players. Responses appear below.</p>
   <form id="announcement-form" class="announcement-form">
     <div class="announcement-compose">
       <div class="announcement-fields">
@@ -262,8 +171,7 @@
 </section>
 <section id="firebase-view" hidden>
   <h2>Online presence · Firebase</h2>
-  <div class="analytics-section-head"><span class="analytics-scope">Live data · ignores all filters</span></div>
-  <p class="analytics-note">Reads and writes Bored's Realtime Database directly through the owner-only function. Only the presence tree is reachable. Stored values must stay true, false or a short string. A deleted node leaves the online count at once, so dead guest sessions can be cleared without waiting for a reload.</p>
+  <p class="analytics-note">Reads and writes Bored's Realtime Database directly, through the owner-only function. Only the presence tree is reachable, and stored values must stay true, false or a short string. A deleted node leaves the online count at once, so dead guest sessions can be cleared without waiting for a reload.</p>
   <div class="firebase-editor">
     <label>Path<select id="firebase-path"></select></label>
     <div class="firebase-actions"><button id="firebase-load" type="button">Reload</button><button id="firebase-save" type="button">Save JSON</button><button id="firebase-delete" type="button" disabled>Delete node</button></div>
@@ -272,27 +180,6 @@
     <p id="firebase-status" role="status" aria-live="polite"></p>
   </div>
 </section>
-<details class="analytics-help">
-  <summary>How to read these numbers</summary>
-  <dl>
-    <dt>Active play time</dt><dd>Time with the game visible and focused, the menu closed, and input in the last minute.</dd>
-    <dt>Visible time</dt><dd>Time with the game visible. It includes idle time and time with the game unfocused.</dd>
-    <dt>Session</dt><dd>A run in one game for one account or guest. A session ends on restart, switching games, leaving the page, changing account or closing the browser.</dd>
-    <dt>Meaningful session</dt><dd>A session with at least 60 seconds of active play or a completed round.</dd>
-    <dt>Tracked player</dt><dd>An account or browser ID that opened a game. A browser ID is a browser estimate, not a proven person. It cannot link people across devices or private browsing.</dd>
-    <dt>Standalone launch</dt><dd>A game opened by itself. It does not include reopening Bored Together inside a match.</dd>
-    <dt>Together open</dt><dd>A game opened in Bored Together. Opening the same match again counts as another open.</dd>
-    <dt>Organic match</dt><dd>A Bored Together match with no admin account as a player.</dd>
-    <dt>Mature cohort</dt><dd>A group of first-time browsers whose follow-up period has fully ended. A dash or "not mature" means it is too early to score.</dd>
-    <dt>Pending recruit</dt><dd>A new account that entered an invite code but has not yet opened a game on two different days.</dd>
-    <dt>Credited recruit</dt><dd>A new account that entered an invite code and opened a game on two different days.</dd>
-    <dt>New account</dt><dd>An account created in the selected date range. An account can join without playing a game yet.</dd>
-  </dl>
-</details>
-<details class="analytics-help">
-  <summary>Data coverage and limits</summary>
-  <p>Collection begins with the tracking release. Old scores cannot rebuild past play time. Launches include retries. "No end received" can mean still playing, a crash, network loss or a closed browser. It is not proven abandonment. Sessions that cross the selected range are partial.</p>
-  <p>Refresh is manual. Charts and date filters use Detroit time. Guest browser IDs are persistent only from the tracking release onward and can be erased by opting out. Client-reported telemetry helps with product decisions. It is not anti-cheat data or proof of attendance. Opt-outs, blocked requests and outages lower coverage.</p>
-  <p>Detailed reports read at most 20,000 events for each date range. When a report reaches that cap, the page says so. Games tab server totals and Retention server totals still cover the full selected range. Admin accounts and activity from browsers where an admin signed in are left out of every report. Some server summaries ignore the selected game or player filter, and each section says which filters apply.</p>
-</details>
+<details class="analytics-definitions"><summary>Metric definitions</summary><dl><dt>Active time</dt><dd>Game visible and focused, game menu closed, and input in the last minute.</dd><dt>Visible time</dt><dd>Game visible. Includes idle time and time with the game unfocused.</dd><dt>Session</dt><dd>One run in one game by one account or guest. It ends on restart, switching games, closing, leaving the page or changing account.</dd><dt>Tracked browser</dt><dd>A persistent browser ID, not a proven person. It cannot identify the same person across devices or private browsing.</dd><dt>Signed-in accounts</dt><dd>Distinct signed-in accounts with activity in the selected date range.</dd><dt>Guest sessions</dt><dd>Sessions that did not use a signed-in account.</dd><dt>Repeat accounts</dt><dd>Signed-in accounts active on more than one Detroit day in the selected range.</dd><dt>Meaningful session</dt><dd>A session with at least 60 seconds of active play or a finished round.</dd><dt>Players with an ID</dt><dd>Distinct signed-in accounts and tracked browser IDs that started a game in the selected range. Browser IDs are not proven people.</dd><dt>Next-school-week retention</dt><dd>Share of new players from a matured week who returned on a weekday in the next week. Matured means that following week has ended.</dd><dt>Repeat-game rate</dt><dd>Share of matured game and player pairs that returned to the same game on a later day. Matured means at least 7 days have passed since first play.</dd><dt>Standalone launches</dt><dd>Game starts outside a Bored Together match. Retries count separately.</dd><dt>Together opens</dt><dd>Game iframe opens inside Bored Together. Reopening an existing match counts again and is not a new match.</dd><dt>Organic match</dt><dd>A server match record with no admin account. Organic turns follow the same rule.</dd><dt>Legacy daily completions</dt><dd>Completed daily-challenge rounds still present in old records. The daily challenge is retired.</dd><dt>Errors</dt><dd>Recorded client-side error events. Error types are only known when the event includes a code or error name.</dd><dt>Average enjoyment rating</dt><dd>Mean score from 1 to 5 on the enjoyment survey. Positive share counts ratings of 4 or 5.</dd></dl></details>
+<details class="analytics-definitions"><summary>Coverage and measurement</summary><p>Collection begins with this release. Old scores cannot reconstruct past play time. Launches include retries; a session ends on restart, switching games, closing, leaving the page or changing account. “No end received” can mean still playing, a crash, network loss or a closed browser, not proven abandonment. Sessions crossing the selected range are partial. Refresh is manual. Charts and date filters use Detroit time. Guest browser IDs are persistent only from the new tracking release onward, and can be erased by opting out. They cannot identify people across devices or private browsing.</p><p>Client-reported telemetry is useful for product decisions, not anti-cheat or proof of attendance. Opt-outs, blocked requests and outages reduce coverage. Retries are held in memory for this page only. Reports read at most 20,000 events per request and explicitly report a limit; narrow the date range when reached.</p></details>
 </div></main><script type="module" src="./hub/analytics-view.js"></script></body></html>
