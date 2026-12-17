@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1712,
+  "count": 1713,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"109cc395","date":"2026-12-17","author":"Buff Theft Fan","subject":"Redraw the Grand Theft Auto preview in classic VI style"},
   {"sha":"83835781","date":"2026-12-17","author":"Codebuff","subject":"Treat duplicate analytics rows as delivered so a single-row retry stops looping"},
   {"sha":"145cf439","date":"2026-12-17","author":"github-actions[bot]","subject":"Cut repeated database work behind scores, weekly boards and saves"},
   {"sha":"2f98d72d","date":"2026-12-17","author":"Buff Theft Fan","subject":"Give Grand Theft Auto a louder welcome"},
