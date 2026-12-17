@@ -1,4 +1,5 @@
 import { SignJWT, importPKCS8 } from 'npm:jose@6.1.0';
+import { planCleanup } from './cleanup.mjs';
 
 // Owner-only reading and writing of Bored's Realtime Database presence tree.
 // The browser never receives a Firebase credential: this function checks the
@@ -88,7 +89,8 @@ Deno.serve(async (req: Request) => {
   let body: { action?: unknown; path?: unknown; value?: unknown };
   try { body = await req.json(); } catch { return json(400, { error: 'Bad request' }); }
   const action = body.action, path = body.path;
-  if (action !== 'read' && action !== 'write' && action !== 'delete') return json(400, { error: 'Bad request' });
+  if (action !== 'read' && action !== 'write' && action !== 'delete' && action !== 'scan-cleanup' && action !== 'cleanup') return json(400, { error: 'Bad request' });
+  if ((action === 'scan-cleanup' || action === 'cleanup') && path !== 'presence') return json(400, { error: 'Cleanup only applies to presence' });
   if (!pathAllowed(path)) return json(400, { error: 'Only the presence tree can be edited' });
   if (action !== 'read') {
     if (action === 'write' && JSON.stringify(body.value ?? null).length > BODY_LIMIT)
@@ -123,6 +125,37 @@ Deno.serve(async (req: Request) => {
     token = await serviceToken();
   } catch (error) {
     return json(503, { error: error instanceof Error ? error.message : 'Firebase is not available' });
+  }
+  // Read and conditionally replace only the presence subtree. If a client
+  // reconnects or changes preferences between read and write, Firebase's ETag
+  // rejects the whole write; recalculate from fresh data instead.
+  if (action === 'scan-cleanup' || action === 'cleanup') {
+    const auth = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    try {
+      let host = HOSTS[0];
+      const read = () => fetch(host + 'presence.json', {
+        headers: { ...auth, 'X-Firebase-ETag': 'true' }, signal: AbortSignal.timeout(10000)
+      });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let res = await read();
+        if (res.status === 404 && host === HOSTS[0]) { host = HOSTS[1]; res = await read(); }
+        if (!res.ok) return json(502, { error: 'Firebase refused the cleanup scan (HTTP ' + res.status + ')' });
+        const etag = res.headers.get('etag');
+        if (!etag) return json(502, { error: 'Firebase returned no revision; nothing was deleted.' });
+        const { value, ...counts } = planCleanup(await res.json());
+        if (action === 'scan-cleanup' || !counts.total) return json(200, { ok: true, ...counts, deleted: 0 });
+        const write = await fetch(host + 'presence.json', {
+          method: 'PUT', headers: { ...auth, 'if-match': etag }, body: JSON.stringify(value),
+          signal: AbortSignal.timeout(10000)
+        });
+        if (write.status === 412) continue;
+        if (!write.ok) return json(502, { error: 'Firebase refused cleanup (HTTP ' + write.status + ')' });
+        return json(200, { ok: true, ...counts, deleted: counts.total });
+      }
+      return json(409, { error: 'Presence changed during cleanup. Try again; nothing was deleted.' });
+    } catch (error) {
+      return json(503, { error: error instanceof Error ? error.message : 'Could not complete cleanup' });
+    }
   }
   const suffix = String(path).split('/').map(encodeURIComponent).join('/') + '.json';
   const send = (host: string) => fetch(host + suffix, {
