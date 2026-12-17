@@ -81,6 +81,11 @@
     "better": "high",
     "max_value": 10000000
   },
+  "color-clues": {
+    "label": "Points",
+    "better": "high",
+    "max_value": 25
+  },
   "commanders": {
     "label": "Score",
     "better": "high",
@@ -117,6 +122,16 @@
     "better": "low",
     "min_value": 15,
     "max_value": 3600
+  },
+  "fable-devil": {
+    "label": "Levels",
+    "better": "high",
+    "max_value": 30
+  },
+  "flip-runner": {
+    "label": "Stars",
+    "better": "high",
+    "max_value": 30
   },
   "frogger": {
     "label": "Score",
@@ -304,6 +319,11 @@
     "label": "Apples eaten",
     "better": "high",
     "max_value": 9999
+  },
+  "snowboarding": {
+    "label": "Score",
+    "better": "high",
+    "max_value": 1000000
   },
   "solitaire": {
     "label": "Seconds to clear all 52 cards",
