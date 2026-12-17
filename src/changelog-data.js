@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1685,
+  "count": 1686,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"4faf18c0","date":"2026-12-17","author":"Codebuff","subject":"Add xkcd Hoverboard as a scored game"},
   {"sha":"f3fa030b","date":"2026-12-17","author":"Codebuff","subject":"Add evil bird encounter and show locked achievements"},
   {"sha":"7471826e","date":"2026-12-17","author":"Codebuff","subject":"Add candidate preview wrapper for addable open-source clones"},
   {"sha":"13b3686b","date":"2026-12-17","author":"bassdrum4","subject":"Require agents to merge finished changes to main"},
