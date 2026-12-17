@@ -140,7 +140,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
   // together wait for each other instead of each buying its own request.
   // Nothing is dropped: the queue is only ever delayed, a page that is closing
   // still flushes at once, and the keepalive flush covers the exit.
-  const FLUSH_WINDOW = 8000, FLUSH_SOON = 1500;
+  const FLUSH_WINDOW = 20000, FLUSH_SOON = 1500;
   // A hidden tab has no next scroll to wait for: its batch will not grow, so
   // what is queued leaves on the short window instead of the full one.
   const flushWindow = () => (document.hidden ? FLUSH_SOON : FLUSH_WINDOW);
@@ -256,7 +256,7 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
       if (user === undefined) return;
       const table = pending[0]._table === 'product_events' ? 'product_events' : 'play_events';
       const batch = pending.filter(event => event.user_id === user &&
-        (event._table === 'product_events' ? 'product_events' : 'play_events') === table).slice(0, 60);
+        (event._table === 'product_events' ? 'product_events' : 'play_events') === table).slice(0, 150);
       let token = ANON_TOKEN;
       if (user) {
         const fresh = await freshSession();
@@ -279,16 +279,28 @@ export function createAnalytics({ frame, snapshot, score, paused = () => false, 
           method: 'POST', body: payload,
           token: accessToken, keepalive, prefer: 'return=minimal'
         });
+        // A duplicate key (23505) means the row already landed on an earlier
+        // attempt whose response was lost, so it counts as delivered at every
+        // batch size. A single row used to rethrow, stay queued, and post the
+        // same id again on every flush.
         const duplicate = error => error?.code === '23505';
+        const landed = new Set();
         const send = async accessToken => {
+          const rest = rows.filter(row => !landed.has(row.id));
+          if (!rest.length) return;
           try {
-            await post(rows.length === 1 ? rows[0] : rows, accessToken);
+            await post(rest.length === 1 ? rest[0] : rest, accessToken);
+            rest.forEach(row => landed.add(row.id));
           } catch (error) {
-            // A retried batch can hold one event that already landed. Send the
-            // rest on their own rather than lose the batch to a single repeat.
-            if (!duplicate(error) || rows.length === 1) throw error;
-            for (const row of rows) {
-              try { await post(row, accessToken); } catch (retry) { if (!duplicate(retry)) throw retry; }
+            if (!duplicate(error)) throw error;
+            // A retried batch can hold one event that already landed and one
+            // that is new. Send the rows on their own so the new ones still
+            // arrive, and never post a landed row again when a later row needs
+            // the refreshed token.
+            for (const row of rest) {
+              if (landed.has(row.id)) continue;
+              try { await post(row, accessToken); landed.add(row.id); }
+              catch (retry) { if (duplicate(retry)) landed.add(row.id); else throw retry; }
             }
           }
         };

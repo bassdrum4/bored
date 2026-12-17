@@ -42,7 +42,7 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
       if (req.method() === 'POST' && url.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
       if(url.pathname==='/rest/v1/rpc/my_analytics_access')return reply({admin:false,games:[]});
       if(url.pathname==='/rest/v1/rpc/bored_popular_games')return reply([{game:'trackbound',ranking:1}]);
-      if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
+      if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/weekly_winner','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
       if(url.pathname==='/rest/v1/rpc/traveling_badge_my_expiry')return reply(null);
       // Invite codes and recruiter medals are account-wide hub reads; the real SQL answers them, as it does the rest.
       if(url.pathname==='/rest/v1/recruiter_board'||/^\/rest\/v1\/rpc\/(my_invite|sync_invite)$/.test(url.pathname)) {
