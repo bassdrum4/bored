@@ -1,5 +1,20 @@
 # Working in this repo
 
+## Always merge finished code changes to main
+
+This is a standing instruction from the owner for every agent and every chat. Do not stop after pushing a feature or `freebuff/...` branch.
+
+After any code change:
+
+1. Run the checks required for the change. Do not merge failing or unfinished work.
+2. Commit the change on the current branch.
+3. Fetch the latest `main` from `origin` and merge it into the current branch. Resolve conflicts without discarding other work, and re-run the affected checks if the merge changes files.
+4. Push the finished result to remote `main` (for example, `git push origin HEAD:main`). If `main` is checked out in another worktree, do not switch to it or disturb that folder; push `HEAD` to remote `main` instead.
+5. If the push is rejected, fetch and merge the latest `main` again, re-run the affected checks, and push again. Never force-push.
+6. Confirm that remote `main` points to the commit you pushed.
+
+Do not ask whether to merge to `main`; the owner already gave this standing instruction. Skip the merge only when the owner explicitly says not to merge that change. A push to `main` deploys the site, so test before pushing, not after.
+
 Bored is a single-page arcade. The site is the `src/` folder served as written: `src/index.html`
 loads `main.js` and the hub modules as native ES modules, and the games are separate HTML
 documents in `src/games/content/` that the hub fetches over HTTP when you open one. Nothing is

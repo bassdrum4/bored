@@ -382,21 +382,35 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.evaluate(() => localStorage.setItem('bored.session',JSON.stringify({access_token:'test',refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'admin-id'}})));
   admin = true;
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll('#totals strong').length === 10);
-  await page.waitForFunction(() => [...document.querySelectorAll('#totals .analytics-stat')].some(n => n.querySelector('span')?.textContent === 'New users today' && n.querySelector('strong')?.textContent === '1'));
+  await page.waitForFunction(() => document.querySelectorAll('#totals strong').length === 7);
+  await page.waitForFunction(() => [...document.querySelectorAll('#today-totals .analytics-stat')].some(n => n.querySelector('span')?.textContent === 'New accounts today' && n.querySelector('strong')?.textContent === '1'));
   // Admin play is staff activity: its two snake events never reach the report.
   assert.match(await page.$eval('#status',n=>n.textContent), /2 staff\/admin events recorded and excluded/);
   assert.equal(await page.$$eval('#person option', options => options.some(o => o.value === 'admin-id')), false);
   assert.equal(await page.$eval('#totals strong',n=>n.textContent), '25 s');
   const totals = await page.$$eval('#totals .analytics-stat', nodes => Object.fromEntries(nodes.map(n => [n.querySelector('span').textContent, n.querySelector('strong').textContent])));
-  assert.equal(totals['Active time'], '25 s');
+  assert.equal(totals['Active play time'], '25 s');
   assert.equal(totals['Visible time'], '25 s');
-  assert.equal(totals['Tracked browsers today'], '2');
-  assert.equal(totals['New users today'], '1');
-  assert.equal(totals['Users today'], '1');
-  assert.equal(totals['Sessions'], undefined);
+  assert.equal(totals['Sessions'], '2');
+  assert.equal(totals['Signed-in players'], '1');
+  assert.equal(totals['Guest sessions'], '1');
+  assert.equal(totals['New accounts'], '0');
+  assert.equal(totals['Errors'], '1');
+  assert.equal(totals['Tracked browsers today'], undefined);
+  const todayTotals = await page.$$eval('#today-totals .analytics-stat', nodes => Object.fromEntries(nodes.map(n => [n.querySelector('span').textContent, n.querySelector('strong').textContent])));
+  assert.equal(todayTotals['Tracked browsers today'], '2');
+  assert.equal(todayTotals['New accounts today'], '1');
+  assert.equal(todayTotals['Signed-in players today'], '1');
+  // The range and comparison date are visible, and the range metrics have notes.
+  assert.match(await page.$eval('#coverage-inline', n => n.textContent), /Compared with/);
+  assert.match(await page.$eval('#totals .analytics-stat', n => n.textContent), /vs previous period/);
+  assert.equal(await page.$eval('#filters-form', n => n.hidden), false);
+  assert.equal(await page.$('#game-popularity'), null);
+  assert.equal(await page.$('#engagement-comments'), null);
   // Long messages and private replies fit the feedback inbox on every screen.
   await page.click('[data-view="feedback"]');
+  assert.equal(await page.$eval('#filters-form', n => n.hidden), true);
+  assert.match(await page.$eval('#filter-scope', n => n.textContent), /^$/);
   await page.waitForSelector('#admin-feedback-list tbody tr');
   assert.match(await page.$eval('#admin-feedback-list tbody tr', n => n.textContent), /A long feedback message/);
   await page.click('#admin-feedback-list input[value="vettel"]');
@@ -446,32 +460,50 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.select('#creator-list select','carston');
   await page.waitForFunction(()=>document.querySelector('#creator-status').textContent.includes('assigned to Carston'));
   assert.deepEqual(creatorWrites,[{p_game:'ashcrown',p_creator:'carston',p_title:'Civ Lite'}]);
-  // The new admin-only tab renders from the same protected endpoint set.
+  // Retention keeps the survey summary and server totals, but no second notes queue.
   await page.click('[data-view="engagement"]');
-  assert.equal(await page.$$eval('#engagement-kpis .analytics-stat', nodes => nodes.length), 7);
+  assert.equal(await page.$eval('#filters-form', n => n.hidden), false);
+  assert.equal(await page.$$eval('#engagement-kpis .analytics-stat', nodes => nodes.length), 6);
+  assert.match(await page.$eval('#engagement-kpis', n => n.textContent), /Not ready/);
   assert.match(await page.$eval('#engagement-together', n => n.textContent), /Organic matches/);
   assert.match(await page.$eval('#engagement-together-chart', n => n.textContent), /Matches completed/);
   assert.doesNotMatch(await page.$eval('#engagement-together', n => n.textContent), /Client-reported completions|Successful client move submissions/);
   assert.match(await page.$eval('#engagement-feedback', n => n.textContent), /Responses/);
-  await page.click('[data-view="history"]');
-  assert.match(await page.$eval('#history-totals', n => n.textContent), /Standalone launches/);
-  assert.match(await page.$eval('#history-games', n => n.textContent), /snake/i);
+  assert.equal(await page.$('#engagement-comments'), null);
+  assert.match(await page.$eval('#engagement-view', n => n.textContent), /Open Feedback inbox/);
   const usage = await page.$$eval('#history-ui tbody tr', rows => rows.map(row => [...row.cells].map(c => c.textContent)));
   assert.equal(usage.find(row => row[0] === 'Favorite changes')[4], '7');
   assert.equal(usage.find(row => row[0] === 'Announcement impressions')[4], '12');
   assert.equal(usage.length, 2);
   assert.match(await page.$eval('#history-cohorts', n => n.textContent), /2026-10-30/);
-  await page.click('[data-view="overview"]');
+  // One Games tab holds server demand, detailed gameplay, and F-14.
+  await page.click('[data-view="games"]');
+  assert.match(await page.$eval('#history-games', n => n.textContent), /snake/i);
+  assert.equal(await page.$eval('#history-games tbody tr:first-child td:nth-child(2)',n=>n.textContent), '1');
+  assert.equal(await page.$eval('#history-games tbody tr:first-child td:nth-child(4)',n=>n.textContent), '11');
+  assert.equal(await page.$eval('#history-games tbody tr:first-child td:nth-child(5)',n=>n.textContent), '2');
+  assert.equal(await page.$eval('#history-games tbody tr:first-child td:nth-child(6)',n=>n.textContent), '35');
   assert.equal(await page.$eval('#games-table tbody',n=>n.children.length),2);
-  assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(2)',n=>n.textContent), '1');
-  assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(4)',n=>n.textContent), '11');
-  assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(5)',n=>n.textContent), '2');
-  assert.equal(await page.$eval('#game-popularity tbody tr:first-child td:nth-child(6)',n=>n.textContent), '35');
+  assert.equal(await page.$eval('#f14-section', n => n.hidden), true);
+  await page.click('[data-view="overview"]');
+  assert.match(await page.$eval('#overview-top-games', n => n.textContent), /Snake/i);
+  assert.match(await page.$eval('#source-table', n => n.textContent), /unknown/i);
   await page.click('[data-view="users"]');
   await page.waitForFunction(() => document.querySelectorAll('#user-totals strong').length === 7);
   assert.match(await page.$eval('#users-table', n => n.textContent), /Player Two/);
   assert.match(await page.$eval('#users-table', n => n.textContent), /player@example\.com/);
   assert.doesNotMatch(await page.$eval('#users-table', n => n.textContent), /Daniel/);
+  assert.equal(await page.$eval('#filters-form', n => n.hidden), true);
+  // The account roster searches and filters without reloading the report.
+  await page.type('#user-search','zzz');
+  assert.match(await page.$eval('#users-table', n => n.textContent), /No accounts match these filters/);
+  await page.$eval('#user-search', n => { n.value = 'Player Two'; n.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.match(await page.$eval('#users-table', n => n.textContent), /Player Two/);
+  await page.select('#user-filter','name_hold');
+  assert.match(await page.$eval('#users-table', n => n.textContent), /No accounts match these filters/);
+  await page.select('#user-filter','');
+  await page.$eval('#user-search', n => { n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.match(await page.$eval('#users-table', n => n.textContent), /Player Two/);
   await page.click('[data-view="overview"]');
   fs.mkdirSync(path.join(root, '_build/shots'), { recursive:true });
   await page.setViewport({width:1100,height:900});
@@ -481,10 +513,13 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.click('[data-view="sessions"]');
   await page.click('#sessions-table button');
   assert.match(await page.$eval('#session-json',n=>n.textContent), /"score": 20/);
+  assert.match(await page.$eval('#session-timeline',n=>n.textContent), /score 20/);
   await page.select('#person','guest');
   await page.click('#errors-only');
   assert.equal(await page.$eval('#sessions-table tbody',n=>n.children.length),1);
   assert.match(await page.$eval('#sessions-table',n=>n.textContent), /Guest/);
+  assert.match(await page.$eval('#errors-table', n => n.textContent), /runtime/);
+  assert.match(await page.$eval('#session-note', n => n.textContent), /with errors/);
   for (const width of [1100,375,320]) {
     await page.setViewport({width,height:900});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'layout at ' + width);
