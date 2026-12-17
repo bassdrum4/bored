@@ -121,3 +121,11 @@
 /* Keep the cyan legible on Bored's light background. */
 :root:not([data-theme="dark"]) .inv-name-evan-glitch{color:#006c7c;background-image:linear-gradient(#c51c54,#c51c54),linear-gradient(100deg,#fff0 0 40%,#ffffffe6 50%,#fff0 60% 100%),linear-gradient(#006c7c,#006c7c)}
 @media(prefers-reduced-motion:reduce){.inv-name-evan-glitch{animation:none}}
+
+/* Early Access: an understated pearlescent lavender sweep. */
+.inv-name-early-access{font-weight:700;color:#765eaa;background:linear-gradient(115deg,#66508e 10%,#9079bd 44%,#72549b 60%,#66508e 90%) 100% 0/240% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none;animation:inv-name-early-access-shine 7s linear infinite}
+.inv-name-early-access::after{content:"";position:absolute;bottom:.03em;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,#9277be,transparent);pointer-events:none}
+[data-theme="dark"] .inv-name-early-access{color:#c7b6ec;background-image:linear-gradient(115deg,#a99bd7 10%,#f5eaff 45%,#baa7e4 60%,#a99bd7 90%)}
+[data-theme="dark"] .inv-name-early-access::after{background:linear-gradient(90deg,transparent,#cab4ff,transparent)}
+@keyframes inv-name-early-access-shine{from{background-position:100% 0}to{background-position:-100% 0}}
+@media(prefers-reduced-motion:reduce){.inv-name-early-access{animation:none;background-position:50% 0}}
