@@ -2,13 +2,22 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1718,
+  "count": 1727,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"5662f4d9","date":"2026-12-17","author":"Daniel Lowe","subject":"Wait safely for async testing task creation"},
+  {"sha":"9976d4e7","date":"2026-12-17","author":"Daniel Lowe","subject":"Run QA preview browser coverage in core checks"},
+  {"sha":"45e04e07","date":"2026-12-17","author":"Daniel Lowe","subject":"Test private dashboard access and feedback verification flow"},
+  {"sha":"57512e63","date":"2026-12-17","author":"Daniel Lowe","subject":"Reveal testing link only after server confirms access"},
+  {"sha":"7cd53d40","date":"2026-12-17","author":"Daniel Lowe","subject":"Link private testing preview from analytics"},
+  {"sha":"00324bff","date":"2026-12-17","author":"Daniel Lowe","subject":"Clear QA preview on cross-tab session changes"},
+  {"sha":"c64f5ac6","date":"2026-12-17","author":"Daniel Lowe","subject":"Connect QA queue to feedback and persistent testing tasks"},
+  {"sha":"bd5c387b","date":"2026-12-17","author":"Daniel Lowe","subject":"Add private Bored testing dashboard"},
+  {"sha":"10a98b53","date":"2026-12-17","author":"Daniel Lowe","subject":"Add owner-only QA preview schema"},
   {"sha":"c850dc82","date":"2026-12-17","author":"Daniel Lowe","subject":"Add Early Access name effect","pr":635},
   {"sha":"77e5b790","date":"2026-12-17","author":"Buff Theft Fan","subject":"Show game notes as fading toasts and add a leave note for Grand Theft Auto"},
   {"sha":"11545a94","date":"2026-12-17","author":"Buff Theft Fan","subject":"Show a first-open reload note for Grand Theft Auto"},
