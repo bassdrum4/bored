@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <link href="https://fonts.googleapis.com/css?family=Squada+One&display=swap" rel="stylesheet">
+    <title>Rocket Ball</title>
+    <style>
+        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+        body { transform-origin: 0 0; width: 1920px; height: 850px; }
+    </style>
+</head>
+<body>
+    <script src='matter.js'></script>
+    <script src='script.js'></script>
+    <script>
+        function fitRocketball() {
+            const s = Math.min(innerWidth / 1920, innerHeight / 850);
+            const x = (innerWidth - 1920 * s) / 2;
+            const y = (innerHeight - 850 * s) / 2;
+            document.body.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+        }
+        addEventListener('resize', fitRocketball);
+        fitRocketball();
+    </script>
+</body>
+</html>
