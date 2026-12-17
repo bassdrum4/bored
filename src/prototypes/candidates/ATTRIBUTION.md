@@ -1,7 +1,13 @@
 # Candidate previews
 
 This page lets you try open-source games that could be adapted for Bored, without adding any of
-them to the catalog yet. The page itself is in `index.html`.
+them to the catalog yet. It is registered as an admin preview in `src/games/content/candidate-previews.html`
+(seen in the Bored footer while signed in as an analytics admin), and the same page can still be
+opened directly at `prototypes/candidates/`.
+
+In the sandboxed admin preview, local candidate copies are loaded into a `srcdoc` frame with a small
+in-memory `localStorage` / `sessionStorage` shim. Sandboxed frames have an opaque origin, so native
+storage throws; the shim lets each game start without keeping saves across reloads.
 
 ## Included
 

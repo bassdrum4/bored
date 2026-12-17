@@ -29,7 +29,7 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 16px;
-      padding: 12px 16px;
+      padding: 12px 16px 12px 60px;
       border-bottom: 1px solid var(--line);
       background: var(--panel);
     }
@@ -362,28 +362,83 @@
     });
     picker.addEventListener('change', () => select(Number(picker.value)));
 
+    // Sandboxed admin previews run on an opaque origin, where localStorage and
+    // sessionStorage throw. Local candidate copies are fetched and loaded as
+    // srcdoc with a tiny in-memory storage shim so each game still starts.
+    const STORAGE_SHIM = `(function () {
+      function works(name) {
+        try { var s = window[name]; var k = '__bored_preview_probe__'; s.setItem(k, '1'); s.removeItem(k); return true; }
+        catch (error) { return false; }
+      }
+      function makeStore() {
+        var map = Object.create(null);
+        return {
+          getItem: function (key) { key = String(key); return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; },
+          setItem: function (key, value) { map[String(key)] = String(value); },
+          removeItem: function (key) { delete map[String(key)]; },
+          clear: function () { map = Object.create(null); },
+          key: function (index) { var keys = Object.keys(map); return index >= 0 && index < keys.length ? keys[index] : null; },
+          get length() { return Object.keys(map).length; }
+        };
+      }
+      ['localStorage', 'sessionStorage'].forEach(function (name) {
+        if (works(name)) return;
+        var store = makeStore();
+        try { Object.defineProperty(window, name, { configurable: true, get: function () { return store; } }); }
+        catch (error) {}
+      });
+    })();`;
+
+    let loadToken = 0;
+    let activeIndex = 0;
+
+    async function loadCandidate(game, token) {
+      const url = new URL(game.src, document.baseURI);
+      if (/^https?:/i.test(game.src)) {
+        frame.removeAttribute('srcdoc');
+        frame.src = url.href;
+        return;
+      }
+      try {
+        const response = await fetch(url.href, { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const html = await response.text();
+        if (token !== loadToken) return;
+        const base = new URL('./', url).href;
+        const head = '<base href="' + base + '"><scr' + 'ipt>' + STORAGE_SHIM + '</scr' + 'ipt>';
+        const doc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + head) : head + html;
+        frame.removeAttribute('src');
+        frame.srcdoc = doc;
+      } catch (error) {
+        if (token !== loadToken) return;
+        frame.removeAttribute('srcdoc');
+        frame.src = url.href;
+      }
+    }
+
     function select(index) {
       const game = GAMES[index];
       if (!game) return;
+      activeIndex = index;
       groupEl.textContent = game.group;
       nameEl.textContent = game.name;
       licenseEl.textContent = game.license;
       sourceEl.href = game.source;
-      openEl.href = game.src;
+      openEl.href = new URL(game.src, document.baseURI).href;
       noteEl.textContent = game.note;
       picker.value = String(index);
-      frame.src = game.src;
       buttons.forEach((button, i) => {
         if (i === index) button.setAttribute('aria-current', 'true');
         else button.removeAttribute('aria-current');
       });
-      if (location.hash !== '#' + index) history.replaceState(null, '', '#' + index);
+      try { if (location.hash !== '#' + index) history.replaceState(null, '', '#' + index); } catch {}
+      void loadCandidate(game, ++loadToken);
     }
 
     reloadEl.addEventListener('click', () => {
-      const current = frame.src;
+      frame.removeAttribute('srcdoc');
       frame.src = 'about:blank';
-      setTimeout(() => { frame.src = current; }, 50);
+      setTimeout(() => select(activeIndex), 60);
     });
     document.getElementById('fullscreen').addEventListener('click', () => {
       if (frame.requestFullscreen) frame.requestFullscreen();

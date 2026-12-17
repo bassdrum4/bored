@@ -305,3 +305,22 @@ test('Shapez is pinned to the launching identity and uses only its auto slot', a
   assert.match(w.last().error, /account changed/);
   assert.equal(w.calls.length, 1);
 });
+
+
+test('Shapez ignores same-account repaints during play but invalidates on a real identity change', async () => {
+  const w = await world('shapez');
+  await w.send('status', {});
+  const before = w.posted.length;
+  w.me = { id: OWNER }; // same owner, refreshed session object
+  w.bridge.accountChanged();
+  w.bridge.accountChanged();
+  assert.equal(w.posted.length, before, 'no account event that would hide the factory');
+  await w.send('put', { slot: 'auto', expected: 0, header: { at: 42 }, state: 'factory' });
+  assert.equal(w.last().result.version, 1);
+  w.me = null;
+  w.bridge.accountChanged();
+  assert.equal(w.last().event.event, 'account');
+  await w.send('put', { slot: 'auto', expected: 1, header: { at: 43 }, state: 'factory' });
+  assert.match(w.last().error, /account changed/);
+  assert.equal(w.calls.length, 1);
+});

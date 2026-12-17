@@ -2,18 +2,23 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1685,
+  "count": 1690,
   "newest": "2026-12-17",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7beffe4e","date":"2026-12-17","author":"Codebuff","subject":"Allow links to open from admin previews"},
+  {"sha":"34a0be5c","date":"2026-12-17","author":"Codebuff","subject":"Leave room for Bored's game menu button in candidate previews"},
+  {"sha":"8fd24730","date":"2026-12-17","author":"Codebuff","subject":"Add candidate preview wrapper as an admin preview on Bored"},
+  {"sha":"4faf18c0","date":"2026-12-17","author":"Codebuff","subject":"Add xkcd Hoverboard as a scored game"},
   {"sha":"f3fa030b","date":"2026-12-17","author":"Codebuff","subject":"Add evil bird encounter and show locked achievements"},
   {"sha":"7471826e","date":"2026-12-17","author":"Codebuff","subject":"Add candidate preview wrapper for addable open-source clones"},
   {"sha":"13b3686b","date":"2026-12-17","author":"bassdrum4","subject":"Require agents to merge finished changes to main"},
   {"sha":"b56aa564","date":"2026-12-17","author":"bassdrum4","subject":"Refactor admin analytics dashboard and remove duplicate views"},
   {"sha":"c57f83cc","date":"2026-12-17","author":"Codebuff","subject":"Add Achievements button to Ballistic Chickens shop"},
+  {"sha":"301315b9","date":"2026-12-16","author":"Daniel Lowe","subject":"Keep Shapez visible on same-account identity refresh","pr":632},
   {"sha":"d269427f","date":"2026-12-16","author":"Codebuff","subject":"Add open-source clone research for the requested games"},
   {"sha":"afc4d8ec","date":"2026-12-16","author":"Codebuff","subject":"Remove the retired daily challenge system"},
   {"sha":"71884535","date":"2026-12-16","author":"Codebuff","subject":"Turn on Ballistic Chickens achievements"},

@@ -294,6 +294,9 @@ export function createSavesBridge({ frame, game = 'ashcrown', deps = {} }) {
     },
     // The player signed in, out or switched accounts: the page is told, and asks again who is here.
     accountChanged() {
+      // The account UI emits bored:identity on every repaint. Shapez pins its
+      // database to the launch identity and hides the game on real switches only.
+      if (GAME === 'shapez' && openingAccount === (account()?.id ?? null)) return;
       listing = null;
       puts.clear();
       post({ type: 'bored:saves-event', event: { event: 'account' } });
