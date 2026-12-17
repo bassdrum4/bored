@@ -452,7 +452,8 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   // parent's session, call parent functions, or modify the Poké Gacha wallet.
   // Public games on SANDBOXED_GAMES get the same opaque origin.
   const sandboxed = adminPreview || SANDBOXED_GAMES.includes(slug);
-  if (sandboxed) gameFrame.setAttribute('sandbox', 'allow-scripts');
+  // Admin previews may open source/new-tab links; the popup still cannot read the opaque parent.
+  if (sandboxed) gameFrame.setAttribute('sandbox', adminPreview ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-scripts');
   else gameFrame.removeAttribute('sandbox');
   activeSlug = previousSlug = slug;
   activeHunt = huntConfig(slug, !challenge && !multiplayer && !adminPreview);
