@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1760,
+  "count": 1761,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"efafead7","date":"2026-12-18","author":"github-actions[bot]","subject":"Refresh the leaderboard top cache by diffing changed rows"},
   {"sha":"eb8b5352","date":"2026-12-18","author":"github-actions[bot]","subject":"Keep the gift hunt page unchanged after completion"},
   {"sha":"ccb03e01","date":"2026-12-18","author":"github-actions[bot]","subject":"Make the winter card a compact strip above the shelves"},
   {"sha":"40646181","date":"2026-12-18","author":"github-actions[bot]","subject":"Clean up the hunt after completion and fix badge size and winter copy"},
