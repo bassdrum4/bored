@@ -1,9 +1,9 @@
 // URL-addressable views around the existing Bored game launcher. The library remains
 // directly below Jump Back In: "All Games" scrolls there instead of loading another page.
 const $ = id => document.getElementById(id);
-const PAGES = new Set(['home', 'library', 'leaderboard', 'together', 'settings', 'poke', 'feedback']);
+const PAGES = new Set(['home', 'library', 'gift-hunt', 'leaderboard', 'together', 'settings', 'poke', 'feedback']);
 
-export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = () => {}, onPoke = () => {}, onLeavePoke = () => {}, onFeedback = () => {} }) {
+export function createHubNavigation({ togetherUI, onLeaderboard, onHunt = () => {}, onSettings = () => {}, onPoke = () => {}, onLeavePoke = () => {}, onFeedback = () => {} }) {
   let view = 'home';
 
   function setView(next, { scroll = false } = {}) {
@@ -22,12 +22,13 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     $('recent').hidden = !isHome || favoritesTakeOver || $('recent').dataset.shelf === 'empty';
     $('favorites').hidden = !isHome || !$('favorite-list').children.length;
     $('leaderboard').hidden = next !== 'leaderboard';
+    if ($('gift-hunt')) $('gift-hunt').hidden = next !== 'gift-hunt';
     $('settings').hidden = next !== 'settings';
     $('poke').hidden = next !== 'poke';
     $('feedback').hidden = next !== 'feedback';
     if (!isTogether) $('together').hidden = true;
 
-    for (const id of ['home', 'library', 'leaderboard', 'together', 'settings', 'feedback']) {
+    for (const id of ['home', 'library', 'gift-hunt', 'leaderboard', 'together', 'settings', 'feedback']) {
       const nav = $(id === 'feedback' ? 'feedback-open' : id + '-nav');
       if (!nav) continue;
       if (id === next) nav.setAttribute('aria-current', 'page');
@@ -38,6 +39,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
 
   // The multiplayer badge remains controlled by the multiplayer module.
     if (next === 'leaderboard' && view !== 'leaderboard') onLeaderboard();
+    if (next === 'gift-hunt' && view !== 'gift-hunt') onHunt();
     if (next === 'settings' && view !== 'settings') onSettings();
     if (next === 'poke' && view !== 'poke') onPoke();
     if (next === 'feedback' && view !== 'feedback') onFeedback();
@@ -60,7 +62,7 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     event.preventDefault();
     navigate('poke');
   });
-  for (const id of ['home', 'library', 'leaderboard', 'settings', 'feedback']) {
+  for (const id of ['home', 'library', 'gift-hunt', 'leaderboard', 'settings', 'feedback']) {
     const nav = $(id === 'feedback' ? 'feedback-open' : id + '-nav');
     if (!nav) continue;
     nav.addEventListener('click', event => {
@@ -78,6 +80,10 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onSettings = ()
     if (mobileMore?.open && !mobileMore.contains(event.target)) mobileMore.open = false;
   });
   // Every Together entry point (including the turn notification) reports the actual open.
+  window.addEventListener('bored:navigate', event => {
+    const page = event.detail?.page;
+    if (PAGES.has(page)) navigate(page);
+  });
   window.addEventListener('bored:together-visible', () => {
     if (document.body.dataset.boredView !== 'together') setView('together');
   });

@@ -2,7 +2,7 @@ import './hub/dialogs.js';
 import { element } from './hub/dom.js';
 import { isChatShortcut } from './hub/chat-shortcut.js';
 import { gameZeroHTML } from './hub/game-zero.js';
-import { initHunt, readHunt, huntUnlocked, mergeHunt, huntConfig, huntFrameHead, completeHunt, renderArchive } from './hub/hunt.js';
+import { initHunt, readHunt, huntUnlocked, mergeHunt, preparePresent, claimPresent, huntFound, setTogetherMatch, renderF14Marker, GIFT_SHAPE_KEY } from './hub/hunt.js';
 import {
   ORDER, EXTERNS, NEW_GAMES, freshGames, META, PAYLOAD_SLUGS, ADMIN_PREVIEWS, SANDBOXED_GAMES, loadGameDocument
 } from './games/catalog.js';
@@ -201,7 +201,7 @@ function onGetawayLoading(data) {
 /* ── State ────────────────────────────────────────────────────────────────── */
 
 let activeSlug = null;
-let activeHunt = null;
+let activeF14Hunt = null;
 let idleFrameOwner = null;
 // Validated via the existing Supabase analytics_admins role; never inferred from a handle.
 let adminPreviewAccess = false;
@@ -444,6 +444,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   $('#duel-finish').hidden = true;
   const previousTogether = activeTogether;
   activeTogether = multiplayer;
+  if (!multiplayer) setTogetherMatch(null);
   closeMatchChat();
   // Match chat is part of the game screen and rides with the player's turn.
   const chat = multiplayer?.matchChat;
@@ -479,9 +480,13 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
   if (sandboxed) gameFrame.setAttribute('sandbox', adminPreview ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-scripts');
   else gameFrame.removeAttribute('sandbox');
   activeSlug = previousSlug = slug;
-  activeHunt = huntConfig(slug, !challenge && !multiplayer && !adminPreview);
   idleFrameOwner = slug === 'poke-idle' ? activePlayerId() : null;
   const token = ++loadToken;
+  // Start this game's short-lived collection session once, in the background,
+  // so the present is ready the moment the player earns it.
+  const huntEligible = !challenge && !multiplayer && !adminPreview;
+  const huntSlugIds = { 'time-test': 'time', 'reversi': 'reversi', 'skatepark3d': 'skatepark', 'shadow-net': 'shadow', 'shapez': 'shapez', 'mancala': 'mancala' };
+  if (huntEligible && huntSlugIds[slug]) void preparePresent(huntSlugIds[slug]).catch(() => {});
   // Opening a game is what "played today" means for invite credit. One write a
   // day, and one sync so a pending recruit moves to 2 of 2 without waiting.
   if (recordPlayDay()) void syncInvite().catch(() => {});
@@ -558,15 +563,40 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
     // Keep this exception narrow: all other catalog games retain the normal
     // document injection, saving and analytics bridges.
     gameFrame.removeAttribute('srcdoc');
-    const launchUrl = slug === 'f-14' ? external + '?bored=1&release=hunt-landing-v4' + (activeHunt ? '&hunt=' + encodeURIComponent(JSON.stringify({...activeHunt,token})) : '') : external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href;
-    const draftOwner = slug === 'f-14' && new URL(launchUrl).origin === location.origin && activePlayerId();
-    if (draftOwner) {
-      // The sibling Pages app reads the mission draft from the shared origin.
-      // Let fresh browsers pull it before launch, without blocking offline play.
-      void Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))]).then(() => {
-        if (token === loadToken && activePlayerId() === draftOwner) gameFrame.src = launchUrl;
-      });
-    } else gameFrame.src = launchUrl;
+    const launchExternal = launchUrl => {
+      const draftOwner = slug === 'f-14' && new URL(launchUrl).origin === location.origin && activePlayerId();
+      if (draftOwner) {
+        // The sibling Pages app reads the mission draft from the shared origin.
+        // Let fresh browsers pull it before launch, without blocking offline play.
+        void Promise.race([restoreGameStorage(), new Promise(resolve => setTimeout(resolve, 1500))]).then(() => {
+          if (token === loadToken && activePlayerId() === draftOwner) gameFrame.src = launchUrl;
+        });
+      } else gameFrame.src = launchUrl;
+    };
+    if (slug === 'f-14') {
+      const base = external + '?bored=1&release=hunt-landing-v4';
+      activeF14Hunt = null;
+      renderF14Marker(false);
+      void (async () => {
+        let session = null;
+        if (huntEligible) {
+          try {
+            session = await Promise.race([
+              preparePresent('f14'),
+              new Promise(resolve => setTimeout(() => resolve(null), 3000))
+            ]);
+          } catch { session = null; }
+        }
+        if (token !== loadToken || activeSlug !== 'f-14') return;
+        activeF14Hunt = session || null;
+        let launchUrl = base;
+        if (session) launchUrl += '&hunt=' + encodeURIComponent(JSON.stringify({ game: 'f-14', token: session.ref, x: 10000, z: -6000 }));
+        renderF14Marker(Boolean(session && !huntFound('f14')));
+        launchExternal(launchUrl);
+      })();
+    } else {
+      launchExternal(external || new URL('./games/content/getaway-shootout.html?bored-build=20261122-external-logos-removed-v4', document.baseURI).href);
+    }
     showHint(external ? 'Internet required · use All games to return' :
       'Getaway Shootout · Esc leaves · Shift+R restarts');
   } else {
@@ -632,7 +662,6 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
         }
       }
       head += frameBadgeHead(medalLookup(), document.baseURI, medalStyleLookup(), collectibleLookup());
-      head += huntFrameHead(activeHunt, token);
       if(document.documentElement.dataset.winter)head += '<script>window.__boredWinter='+JSON.stringify(document.documentElement.dataset.winter)+';</'+'script>';
       if (slug === 'dino-runner') {
         const owner = activePlayerId();
@@ -652,7 +681,7 @@ function openGame(slug, challenge = null, origin = null, multiplayer = null) {
       gameFrame.srcdoc = injectHead(html, adminPreview
         ? previewStorageHead(slug) + head
         : sandboxed ? ANALYTICS_FRAME_BRIDGE + head
-        : resumeScript(slug, { online: !!multiplayer || !!activeHunt || !!challenge }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
+        : resumeScript(slug, { online: !!multiplayer || !!challenge }) + ANALYTICS_BRIDGE + ANALYTICS_FRAME_BRIDGE + head + gameFill);
       const ownsEsc = OWNS_ESCAPE.has(slug);
       showHint(multiplayer
         ? multiplayer.mode === 'duel' ? 'One run on the same board · Esc sends it to the other player'
@@ -761,7 +790,9 @@ function closeGame({ force = false } = {}) {
   gameFrame.removeAttribute('src');
   gameFrame.srcdoc = '';
   activeSlug = null;
-  activeHunt = null;
+  activeF14Hunt = null;
+  renderF14Marker(false);
+  setTogetherMatch(null);
   // Keep the URL aligned with the hub, including Escape and the Back button.
   if (location.hash && (location.hash === '#game-zero' || ORDER.some(([id]) => '#' + id === location.hash) || Object.hasOwn(ADMIN_PREVIEWS, location.hash.slice(1)))) {
     history.replaceState(null, '', location.pathname + location.search + (returnToPoke ? '#poke' + (pokeExtras?.center.tabHash() || '') : ''));
@@ -856,7 +887,7 @@ function syncIdleAdmin(snapshot) {
 }
 
 function captureBest({ leaving = false } = {}) {
-  if (activeHunt || activeTogether || activeChallenge) return false;
+  if (activeTogether || activeChallenge) return false;
   if (!activeSlug || playerPanel.hidden) return false;
   const raw = rawGameSnapshot();
   if (activeSlug === 'poke-idle') syncIdleAdmin(raw);
@@ -1025,7 +1056,7 @@ function mergePlayerState(data) {
   }
 
   if (data.wallet && mergeStoredWallet(data.wallet)) renderBuddy();
-  if (mergeHunt(data.hunt)) { renderArchive(); changed = true; }
+  if (mergeHunt(data.hunt)) changed = true;
   return changed;
 }
 
@@ -1171,12 +1202,13 @@ function renderBuddy() {
   const species = buddy && pokeExtras.mon(buddy.species);
   try { syncBuddy(); } catch {}
   box.hidden = !species;
-  if (!species) { box.replaceChildren(); return; }
+  if (!species) { box.replaceChildren(); window.dispatchEvent(new Event('bored:buddy-rendered')); return; }
   let hat = false;
   try { hat = readEquipped(readWallet()).hat === 'golden-top-hat' && !!readStored('bored.poke-idle.story', null)?.story?.hatOwned; } catch {}
   const label = 'Buddy: ' + (buddy.shiny ? 'shiny ' : '') + species.name + (buddy.skin ? ' (SP)' : '');
   box.replaceChildren(buddyPicture(buddy, { px: 30, hat }));
   box.title = label;
+  window.dispatchEvent(new Event('bored:buddy-rendered'));
 }
 
 // A signed-in player's buddy is also public on the leaderboard (set_buddy, see
@@ -1505,13 +1537,64 @@ window.addEventListener('bored:chat-open', event => {
 });
 
 const f14Bridge = createF14Bridge(gameFrame, () => activeSlug === 'f-14');
+// Bo's Lost Christmas: game frames only send a small event; the hub builds the
+// proof it trusts and the server validates it against a short-lived session.
+async function handleHuntProof(presentId, proof) {
+  let result;
+  try { result = await claimPresent(presentId, proof); }
+  catch { result = { ok: false, reason: 'error' }; }
+  if (presentId === 'f14' && result?.ok) renderF14Marker(false);
+  try {
+    gameFrame.contentWindow?.postMessage({
+      type: 'bored:hunt-ack', game: presentId, ok: Boolean(result?.ok),
+      already: Boolean(result?.already), reason: result?.reason || ''
+    }, '*');
+  } catch {}
+  return result;
+}
+
 addEventListener('message', event => {
   void f14Bridge(event);
   if (event.data?.type === 'bored:hunt-found') {
     const m = event.data;
-    if (activeHunt && event.source === gameFrame.contentWindow && m.token === loadToken && m.game === activeSlug &&
-        (activeSlug === 'f-14' ? event.origin === 'https://bassdrum4.github.io' : event.origin === location.origin)) {
-      completeHunt(m.game, m.event, activeSlug === "f-14" && m.crashed === true);
+    // External F-14 landing report. A crash does not count: the player has to
+    // put the jet down safely on the carrier deck.
+    if (activeSlug === 'f-14' && event.source === gameFrame.contentWindow &&
+        event.origin === 'https://bassdrum4.github.io' && m.game === 'f-14' && m.event === 'land' &&
+        activeF14Hunt && m.token === activeF14Hunt.ref) {
+      if (m.crashed === true) {
+        showGameToast('Almost! The present is still on deck — land safely to collect it.');
+      } else {
+        void handleHuntProof('f14', { game: 'f-14', event: 'land', ref: activeF14Hunt.ref }).then(result => {
+          if (result?.ok) showHint('Present recovered. It is waiting under the tree.');
+        });
+      }
+    }
+    return;
+  }
+  const huntMessages = {
+    'bored:hunt-time': { slug: 'time-test', id: 'time', proof: m => {
+      const errorMs = Number(m.errorMs);
+      return Number.isFinite(errorMs) && errorMs >= 0 ? { game: 'time-test', errorMs } : null;
+    } },
+    'bored:hunt-reversi': { slug: 'reversi', id: 'reversi', proof: m => {
+      const corner = Number(m.corner);
+      return [0, 7, 56, 63].includes(corner) ? { game: 'reversi', color: 'white', corner } : null;
+    } },
+    'bored:hunt-skatepark': { slug: 'skatepark3d', id: 'skatepark', proof: () => ({ game: 'skatepark3d', collectible: 'winter-present' }) },
+    'bored:hunt-shadow': { slug: 'shadow-net', id: 'shadow', proof: m => m.file === 'present.exe' ? { game: 'shadow-net', file: 'present.exe' } : null },
+    'bored:hunt-shapez-gift': { slug: 'shapez', id: 'shapez', token: true, proof: () => ({ game: 'shapez', shape: GIFT_SHAPE_KEY, delivered: 'true' }) },
+    'bored:hunt-mancala': { slug: 'mancala', id: 'mancala', proof: m => m.entry === 'last' ? { game: 'mancala', entry: 'last' } : null }
+  };
+  const huntMessage = huntMessages[event.data?.type];
+  if (huntMessage) {
+    const m = event.data;
+    const sameOrigin = event.origin === location.origin;
+    const fromFrame = activeSlug === huntMessage.slug && event.source === gameFrame.contentWindow;
+    const tokenOk = !huntMessage.token || m.token === loadToken;
+    if (fromFrame && sameOrigin && tokenOk && !activeTogether && !activeChallenge) {
+      const proof = huntMessage.proof(m);
+      if (proof) void handleHuntProof(huntMessage.id, proof);
     }
     return;
   }
@@ -1705,7 +1788,15 @@ bootStep('player storage', () => {
   if (id) adoptBootSignup(id, previous);
 });
 bootStep('library state', loadLibrary);
-bootStep('hunt', () => initHunt({playZero: () => openGame('game-zero'), changed: () => {requestCloudPush(); renderLibrary(); renderRecent();}, announce: clue => window.dispatchEvent(new CustomEvent('bored:hunt-discovery', {detail:clue}))}));
+let huntUI = null;
+bootStep('hunt', () => { huntUI = initHunt({
+  needAuth: () => openAuthDialog('signin'),
+  toast: message => showGameToast(message),
+  onClaim: detail => {
+    renderLibrary();
+    if (detail?.completed) void refreshMedals(true);
+  }
+}); });
 bootStep('weekly challenge', renderWeekly);
 bootStep('recent shelf', renderRecent);
 bootStep('game library', renderLibrary);
@@ -1749,6 +1840,7 @@ const togetherUI = createTogetherUI({ openAuthDialog, playMatch(match, owner, ca
     id: match.id, owner, game: match.game, kind: 'turn', yourTurn: match.turn_user === owner
   };
   openGame(match.game, null, document.querySelector('#together-nav'), player);
+  setTogetherMatch(match);
 }, playLive(game, owner, callbacks) {
   // Leaving a live game from its Menu lands on the game's title screen, not out in Bored.
   const player = createLivePlayer({ game, owner, frame: gameFrame, ...callbacks, close: closeGame, back: () => openGame(game.game, null, document.querySelector('#together-nav')), notify: showHint });
@@ -1834,8 +1926,9 @@ const navigation = createHubNavigation({
   onLeavePoke: () => { if (!activeSlug) analytics.end('close'); pokeExtras?.center.leave(); },
   // The page itself, so it takes the whole board rather than the top of it.
   onLeaderboard: () => loadLeaderboard(true, true),
+  onHunt: () => { try { huntUI?.open(); } catch {} },
   // Opening Settings is the nudge's destination: land on the invite code once.
-  onSettings: () => { renderArchive(); void renderInvites(); leadToInviteCode(); }
+  onSettings: () => { void renderInvites(); leadToInviteCode(); }
 });
 
 // The same footer link routes to the dashboard this account may actually use.

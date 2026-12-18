@@ -10,7 +10,7 @@ import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCac
 
 const onLaunchShelf = (slug, now = Date.now()) => isNewGame(slug, LAUNCHED, now);
 import { addMedal } from './invites.js';
-import { huntNote, renderHuntLibrary, renderArchive } from './hunt.js';
+import { huntSearchCard } from './hunt.js';
 
 export function createLibraryView({ state, openGame, saveLibrary, track = () => {} }) {
 const $ = selector => document.querySelector(selector);
@@ -64,7 +64,7 @@ function closeDeveloperNotes() {
   });
 }
 function addDeveloperNote(host, slug, name) {
-  const note = (DEVELOPER_NOTES[slug] || '') + huntNote(slug);
+  const note = DEVELOPER_NOTES[slug] || '';
   if (!note) return;
   host.classList.add('note-host');
   const id = 'developer-note-' + slug + (host.classList.contains('shelf-entry') ? '-shelf' : '');
@@ -399,14 +399,18 @@ function renderLibrary() {
     nextGrid.appendChild(row);
   }
 
+  const huntCard = huntSearchCard(filter, state.category);
+  if (huntCard) {
+    const huntRow = element('div', 'row hunt-search-row');
+    huntRow.append(huntCard);
+    nextGrid.appendChild(huntRow);
+  }
   gameGrid.replaceChildren(nextGrid);
-  renderHuntLibrary(gameGrid, filter, state.category);
-  renderArchive();
   $('#empty').hidden = gameGrid.children.length > 0;
   $('#empty').textContent = state.category === 'Favorites' && !state.favorites.size
     ? 'No favorites yet. Tap the star on any game and it lands here.'
     : 'Nothing matches that. Try another search, or clear the filters and start over.';
-  $('#results').textContent = entries.length + ' of ' + (ORDER.length + 1) + ' entries';
+  $('#results').textContent = (entries.length + (huntCard ? 1 : 0)) + ' of ' + (ORDER.length + 1) + ' entries';
   $('#count').textContent = ORDER.length;
   $('#random').disabled = !state.visibleGames.length;
   void gameRatings.load();

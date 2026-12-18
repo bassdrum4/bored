@@ -20,6 +20,7 @@ export const BADGES = Object.freeze([
   {id:'traveling-badge',name:'The Traveling Badge',glyph:'\u2727',color:'#b88732',rarity:'Unique',transferable:true,description:'One badge. One holder. A story written as it travels from player to player.'},
   {id:'night-owl',name:'Night Owl',glyph:'\u263d',color:'#6273b8',rarity:'Uncommon',description:'Play a game between midnight and 6 AM Eastern time.'},
   {id:'weekender',name:'Weekender',glyph:'\u263c',color:'#3978bb',rarity:'Uncommon',description:'Play a game on a Saturday or Sunday, Eastern time.'},
+  {id:'christmas-saver',name:'Christmas Saver',glyph:'\u2726',color:'#b3261e',rarity:'Limited',description:"Recover all twelve of Bo's lost presents."},
   {id:'supporter',name:'Supporter',glyph:'\u2737',color:'#c8992c',rarity:'Limited',manual:true,description:'Donated money to Bored.'}
 ]);
 export const BADGE_LOOKUP = Object.freeze(Object.fromEntries(BADGES.map(b=>[b.id,b])));

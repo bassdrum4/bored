@@ -5688,6 +5688,8 @@ function buildPark(scene) {
   addCollectible('tape', 'tape_park_hp', 12, 5.8, 10.6);
   addCollectible('duck', 'duck_bowl', BOWL.B.x, -BOWL.B.D + 0.4, BOWL.B.z, { r: 1.0 });
   addCollectible('duck', 'duck_hp', 12, 3.4, 26.2, { r: 1.0 });
+  // Bo's Lost Christmas: a visible wrapped present on the secret rooftop.
+  addCollectible('present', 'winter_present', 32.5, 5.9, 24.5, { r: 1.35 });
   // trees and benches outside the zones
   [[-38, -2], [-38, 4], [38, 12], [-14, 28], [-8, -28], [26, -6]].forEach(([x, z]) => tree(mb, x, z, 0, 0.8));
   buildParkExt(mb, scene);
@@ -8775,7 +8777,7 @@ function fmtTime(t) { t = Math.max(0, t); const m = Math.floor(t / 60), s = Math
 
 // ---------- collectibles ----------
 function buildCollectibleMeshes(scene) {
-  const mats = { letter: new THREE.MeshLambertMaterial({ color: 0xffd54a, emissive: 0x553300 }), tape: new THREE.MeshLambertMaterial({ color: 0x333a55, emissive: 0x111122 }), duck: new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x332200 }) };
+  const mats = { letter: new THREE.MeshLambertMaterial({ color: 0xffd54a, emissive: 0x553300 }), tape: new THREE.MeshLambertMaterial({ color: 0x333a55, emissive: 0x111122 }), duck: new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x332200 }), presentWrap: new THREE.MeshLambertMaterial({ color: 0xc22f38, emissive: 0x2e070b }), presentRibbon: new THREE.MeshLambertMaterial({ color: 0xf6cf68, emissive: 0x4a3208 }) };
   for (const c of Collectibles) {
     let m;
     if (c.kind === 'letter') {
@@ -8787,6 +8789,15 @@ function buildCollectibleMeshes(scene) {
     } else if (c.kind === 'tape') {
       m = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.38, 0.1), mats.tape); m.add(b);
       const l = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.11), new THREE.MeshLambertMaterial({ color: 0xff5ab4, emissive: 0x441133 })); l.position.y = 0.05; m.add(l);
+    } else if (c.kind === 'present') {
+      // Wrapped red present with a golden ribbon and bow.
+      m = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.62, 0.86), mats.presentWrap); box.position.y = -0.31; m.add(box);
+      const bandX = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.66, 0.89), mats.presentRibbon); bandX.position.y = -0.31; m.add(bandX);
+      const bandZ = new THREE.Mesh(new THREE.BoxGeometry(0.89, 0.66, 0.17), mats.presentRibbon); bandZ.position.y = -0.31; m.add(bandZ);
+      const bowL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.1), mats.presentRibbon); bowL.position.set(-0.18, 0.08, 0); bowL.rotation.z = 0.42; m.add(bowL);
+      const bowR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.1), mats.presentRibbon); bowR.position.set(0.18, 0.08, 0); bowR.rotation.z = -0.42; m.add(bowR);
+      const knot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.15), mats.presentRibbon); knot.position.set(0, 0.06, 0); m.add(knot);
     } else {
       m = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.45), mats.duck); const h = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), mats.duck); h.position.set(0, 0.22, 0.15); const bk = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.12), new THREE.MeshLambertMaterial({ color: 0xff8a1f })); bk.position.set(0, 0.2, 0.3); m.add(b, h, bk);
     }
@@ -8795,6 +8806,21 @@ function buildCollectibleMeshes(scene) {
     if (c.kind === 'duck' && SAVE.ducks.includes(c.id)) { c.taken = true; m.visible = false; }
     if (c.kind === 'letter') m.visible = false;
   }
+}
+let pendingHuntPresent = null;
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('message', event => {
+    const m = event && event.data;
+    if (!m || m.type !== 'bored:hunt-ack' || m.game !== 'skatepark') return;
+    const c = pendingHuntPresent; pendingHuntPresent = null;
+    if (!c) return;
+    if (m.ok || m.already) {
+      Toast.show(m.already ? 'That present is already home under the tree.' : 'Present recovered! Bo says thanks.');
+    } else {
+      c.taken = false; if (c.mesh) c.mesh.visible = true;
+      Toast.show(m.reason === 'signin' ? 'Sign in to save that present, then grab it again.' : 'That present slipped away — grab it again.');
+    }
+  });
 }
 function updateCollectibles(dt) {
   const S = Skater; const chest = S.state === 'ragdoll' ? null : V3(S.pos.x, S.pos.y + 1.0, S.pos.z);
@@ -8823,6 +8849,15 @@ function updateCollectibles(dt) {
       c.taken = true; c.mesh.visible = false; if (!SAVE.ducks.includes(c.id)) SAVE.ducks.push(c.id); writeSave();
       Audio2.squeak(); Toast.show('Rubber duck ' + SAVE.ducks.length + '/5');
       if (SAVE.ducks.length >= 5) Eggs.unlock('ducks');
+    } else if (c.kind === 'present') {
+      c.taken = true; c.mesh.visible = false;
+      pendingHuntPresent = c;
+      Audio2.collect(); Popup.show('A present!', '#ffd66b'); Toast.show('Sending Bo’s present home…');
+      if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'bored:hunt-skatepark', collectible: 'winter-present' }, '*');
+      } else {
+        Toast.show('Open Skatepark inside Bored to collect this present.');
+      }
     }
   }
   // COMBO letters reappear when the combo ends without all five

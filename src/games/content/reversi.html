@@ -34,6 +34,23 @@
   .rv-score .dot.b { background: var(--ink); }
   .rv-score .dot.w { background: var(--paper-light); border: 1px solid var(--border-hi); }
   .rank-note { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
+
+  /* Bo's Lost Christmas: a miniature present peeks out from a white corner. */
+  .rv-cell .rv-hunt-present { position: absolute; z-index: 4; right: -6%; bottom: -7%; width: 56%; aspect-ratio: 1.12;
+    padding: 0; border: 0; background: none; cursor: pointer; transform: rotate(-8deg);
+    animation: rvHuntPop .4s cubic-bezier(.2,1.4,.4,1) both; -webkit-tap-highlight-color: transparent; }
+  .rv-cell .rv-hunt-present:hover, .rv-cell .rv-hunt-present:focus-visible { transform: rotate(4deg) scale(1.12); outline: none; z-index: 6; }
+  .rv-cell .rv-hunt-present:focus-visible { outline: 2px solid #b3261e; outline-offset: 2px; border-radius: 4px; }
+  .rv-hunt-gift { position: relative; display: block; width: 100%; height: 100%; border-radius: 3px;
+    background: linear-gradient(90deg, transparent 41%, #f6cf68 41%, #ffe8a3 50%, #f6cf68 59%, transparent 59%),
+      linear-gradient(0deg, transparent 33%, #f6cf68 33%, #ffe8a3 42%, #f6cf68 51%, transparent 51%),
+      linear-gradient(140deg, #e24747, #b3261e 58%, #7f1620);
+    box-shadow: inset 0 1px 0 #ffffff88, inset 0 -3px 4px #00000042, 0 3px 6px #00000045, 0 0 0 2px #fffaf0aa; }
+  .rv-hunt-gift::before { content: ""; position: absolute; left: 50%; top: -26%; width: 66%; height: 40%; transform: translateX(-50%);
+    background: radial-gradient(ellipse at 26% 58%, transparent 0 38%, #f6cf68 40% 60%, transparent 62%),
+      radial-gradient(ellipse at 74% 58%, transparent 0 38%, #f6cf68 40% 60%, transparent 62%); }
+  @keyframes rvHuntPop { from { opacity: 0; transform: rotate(-8deg) scale(.4); } to { opacity: 1; transform: rotate(-8deg) scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .rv-cell .rv-hunt-present { animation: none; } }
 </style>
 </head>
 <body class="g-reversi">
@@ -108,6 +125,8 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
 
   let board, current, history, last, flipped, over, aiTimer = null, aiGen = 0;
   let cellEls = [];
+  // Bo's Lost Christmas state for this page.
+  let huntCorner = -1, huntClaimed = false, huntSent = false;
 
   // ---------- Rules ----------
 
@@ -202,6 +221,7 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
 
   function newGame() {
     cancelAI();
+    hideHuntPresent();
     board = new Array(64).fill(EMPTY);
     board[27] = WHITE; board[28] = BLACK; board[35] = BLACK; board[36] = WHITE;
     current = BLACK;
@@ -214,6 +234,7 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
   }
 
   function play(i) {
+    const before = board, mover = current;
     const res = applyMove(board, i, current);
     history.push({ board: board.slice(), current, last });
     board = res.board;
@@ -226,8 +247,69 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
     else over = true;
     if (over) finish();
     render(note);
+    // White captures a corner (by placing there or flipping one): reveal Bo's
+    // miniature present under the piece.
+    if (mover === WHITE && !huntClaimed && (mode === "local" || humanColor() === WHITE)) {
+      const corner = [0, 7, 56, 63].find(k => res.board[k] === WHITE && before[k] !== WHITE);
+      if (corner !== undefined) revealHuntPresent(corner);
+    }
     advance();
   }
+
+  function huntHost() {
+    return typeof window !== "undefined" && window.parent && window.parent !== window ? window.parent : null;
+  }
+  function hideHuntPresent() {
+    huntCorner = -1;
+    if (!cellEls) return;
+    for (const cell of cellEls) cell.querySelector?.(".rv-hunt-present")?.remove();
+  }
+  function revealHuntPresent(corner) {
+    hideHuntPresent();
+    huntCorner = corner;
+    const cell = cellEls[corner];
+    if (!cell) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rv-hunt-present";
+    btn.dataset.corner = String(corner);
+    btn.setAttribute("aria-label", "A miniature present under the white corner — click to collect it");
+    btn.innerHTML = '<span class="rv-hunt-gift" aria-hidden="true"></span>';
+    btn.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      sendHuntCorner(corner);
+    });
+    cell.append(btn);
+    statusEl.textContent = (statusEl.textContent + " A miniature present peeks out from under the corner!").trim();
+  }
+  function sendHuntCorner(corner) {
+    if (huntClaimed || huntSent || corner === -1) return;
+    const host = huntHost();
+    if (!host) {
+      statusEl.textContent = "Open Reversi inside Bored to collect this present.";
+      return;
+    }
+    huntSent = true;
+    host.postMessage({ type: "bored:hunt-reversi", corner, color: "white" }, "*");
+    statusEl.textContent = "Reaching under the corner for the present…";
+  }
+  window.addEventListener("message", event => {
+    const m = event && event.data;
+    if (!m || m.type !== "bored:hunt-ack" || m.game !== "reversi") return;
+    huntSent = false;
+    if (m.ok || m.already) {
+      huntClaimed = true;
+      hideHuntPresent();
+      statusEl.textContent = m.already ? "That present is already home under the tree." : "Present recovered! Bo says thanks.";
+    } else if (m.reason === "signin") {
+      statusEl.textContent = "Sign in to Bored to save this present, then click it again.";
+    } else if (m.reason === "closed") {
+      statusEl.textContent = "Bo’s Lost Christmas has ended for this year.";
+    } else {
+      statusEl.textContent = "The present slipped back under the disc. Click it to try again.";
+    }
+  });
 
   function finish() {
     if (twoPlayer()) return;
@@ -328,6 +410,7 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
   undoBtn.addEventListener("click", () => {
     if (!history.length || (over && mode !== "local") || mode === "online") return;
     cancelAI();
+    hideHuntPresent();
     let h;
     do { h = history.pop(); } while (mode !== "local" && history.length && h.current !== humanColor());
     if (!h) return;

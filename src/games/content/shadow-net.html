@@ -129,7 +129,9 @@ const SERVERS = {
   'relay.nexus-corp.net':{ip:'10.0.44.50',security:2,cracked:false,discovered:false,desc:'Nexus Corp relay node',pwdLen:6,maxAttempts:4},
   'vault.nexus-corp.net':{ip:'10.0.44.99',security:3,cracked:false,discovered:false,desc:'Nexus Corp secure vault',pwdLen:7,maxAttempts:4},
   'drop.vega.net':{ip:'172.16.9.7',security:3,cracked:false,discovered:false,desc:'VEGA fallback relay',pwdLen:7,maxAttempts:4},
-  'meridian.archive.net':{ip:'203.0.113.44',security:4,cracked:false,discovered:false,desc:'Meridian Holdings archive',pwdLen:8,maxAttempts:3}
+  'meridian.archive.net':{ip:'203.0.113.44',security:4,cracked:false,discovered:false,desc:'Meridian Holdings archive',pwdLen:8,maxAttempts:3},
+  // Bo's Lost Christmas: an open holiday relay on the normal network scan.
+  'winter-hunt.app':{ip:'198.51.100.23',security:0,cracked:true,discovered:false,desc:'Unsecured holiday delivery relay',pwdLen:0,maxAttempts:0}
 };
 
 // The exit thresholds live in one place: the mission text, the archive's own
@@ -162,6 +164,11 @@ const FS = {
       'passwd':'root:x:0:0:root:/root:/bin/bash\nghost:x:1000:1000::/home/ghost:/bin/zsh'
     },
     var:{log:{'system.log':'[2024-01-15 03:14:07] SHADOW.NET initialized\n[2024-01-15 03:14:08] Encrypted tunnel up\n[2024-01-15 03:14:09] Identity: ghost@shadow.net'}}
+  },
+  // The suspicious winter network: root-level files so it is quick to explore.
+  'winter-hunt.app':{
+    'readme.txt':'WINTER-HUNT DELIVERY RELAY\n==========================\n\nA parcel was pulled off Bo\'s sleigh in the snowstorm and\nstored here as present.exe.\n\nThe file is wrapped in a Caesar cipher. Use "try <shift>"\nto preview a shift for free, then "submit <shift>" to open it.\nOnce it reads clean, "download present.exe" sends it home.',
+    'present.exe':{content:'BO\'S PRESENT - DO NOT OPEN UNTIL CHRISTMAS\n\nRecovered from the winter delivery relay.\nOne of twelve lost presents. Thank you for tracking it down!',encrypted:true,shift:3}
   },
   'nexus-corp.net':{
     home:{
@@ -1383,6 +1390,12 @@ function cmdScan(){
   print('Scanning network...', 'c-info');
   slowCommand(new Promise(resolve => setTimeout(()=>{
     let found = [];
+    // Bo's suspicious winter relay shows up alongside the normal network.
+    if(!SERVERS['winter-hunt.app'].discovered){
+      SERVERS['winter-hunt.app'].discovered = true;
+      state.discoveredServers.add('winter-hunt.app');
+      found.push('winter-hunt.app (198.51.100.23) - Security: OPEN');
+    }
     // Always discover nexus-corp on first scan
     if(!SERVERS['nexus-corp.net'].discovered){
       SERVERS['nexus-corp.net'].discovered = true;
@@ -1539,9 +1552,28 @@ function cmdDownload(arg){
   }
   if(source === 'meridian.archive.net:/data/ledger/meridian_ledger.dat') state.ledgerReal = true;
   print(`Saved to /home/ghost/downloads/`, 'c-muted');
+  if(source === 'winter-hunt.app:/present.exe'){
+    print('A gift tag flutters off the file: "For Bored — handle with care."', 'c-accent');
+    if(typeof window!=='undefined' && window.parent && window.parent!==window){
+      window.parent.postMessage({type:'bored:hunt-shadow',file:'present.exe'},'*');
+    }else{
+      print('Open shadow.net inside Bored to send this present home.', 'c-muted');
+    }
+  }
 
   checkMissions();
   updateUI();
+}
+
+if(typeof window!=='undefined' && window.addEventListener){
+  window.addEventListener('message', event=>{
+    const m = event && event.data;
+    if(!m || m.type!=='bored:hunt-ack' || m.game!=='shadow') return;
+    if(m.ok || m.already) print(m.already ? 'That present is already home under the tree.' : '★ PRESENT RECOVERED ★ Bo\'s parcel is on its way to the Gift Hunt tree.', 'c-success');
+    else if(m.reason==='signin') print('Sign in to Bored to save this present.', 'c-warning');
+    else if(m.reason==='closed') print('Bo\'s Lost Christmas has ended for this year.', 'c-warning');
+    else print('The relay dropped the parcel. Download present.exe to try again.', 'c-warning');
+  });
 }
 
 function cmdAnalyze(){

@@ -38,6 +38,35 @@
   .mc-seeds i:nth-child(3n) { background: var(--accent-2); opacity: .5; }
   .mc-pit .n { font-size: clamp(.7rem, 3vw, .9rem); font-weight: 700; line-height: 1; pointer-events: none; }
   .rank-note { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
+
+  /* Mancala leaderboard with Bo's Lost Christmas present under the final entry. */
+  .mc-rank { width: min(460px, 100%); margin: 14px auto 0; padding: 12px 14px 14px;
+    background: var(--paper-given, var(--paper)); border: 1px solid var(--border-hi, var(--border));
+    border-radius: 10px; box-shadow: 0 6px 16px rgba(25, 23, 19, .06); }
+  .mc-rank h2 { margin: 0 0 2px; font-size: 1rem; line-height: 1.2; }
+  .mc-rank-sub { margin: 0 0 8px; font-size: 11px; color: var(--muted); }
+  .mc-rank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .mc-rank-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 6px; align-items: baseline;
+    padding: 6px 8px; border-radius: 6px; background: var(--panel, transparent); border: 1px solid var(--border, #8884); font-size: 13px; }
+  .mc-rank-no { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .mc-rank-name { font-weight: 600; overflow-wrap: anywhere; }
+  .mc-rank-score { font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent, #b3261e); }
+  .mc-rank-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+  .mc-hunt-slot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 4px 10px 0; min-height: 34px; }
+  .mc-hunt-note { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .mc-hunt-present { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 3px; border: 1px solid transparent; border-radius: 7px;
+    background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; animation: mcHuntBob 3.2s ease-in-out infinite; }
+  .mc-hunt-present:hover, .mc-hunt-present:focus-visible { background: var(--select, #00000010); border-color: var(--border, #8884); outline: none; transform: translateY(-2px); }
+  .mc-hunt-gift { position: relative; display: block; width: 27px; height: 23px; border-radius: 3px;
+    background: linear-gradient(90deg, transparent 40%, #f6cf68 40%, #ffe8a3 50%, #f6cf68 60%, transparent 60%),
+      linear-gradient(0deg, transparent 32%, #f6cf68 32%, #ffe8a3 42%, #f6cf68 52%, transparent 52%),
+      linear-gradient(140deg, #e24747, #b3261e 58%, #7f1620);
+    box-shadow: inset 0 1px 0 #ffffff88, inset 0 -3px 4px #00000042, 0 3px 5px #00000038; }
+  .mc-hunt-gift::before { content: ""; position: absolute; left: 50%; top: -6px; width: 18px; height: 10px; transform: translateX(-50%);
+    background: radial-gradient(ellipse at 26% 58%, transparent 0 38%, #f6cf68 40% 60%, transparent 62%),
+      radial-gradient(ellipse at 74% 58%, transparent 0 38%, #f6cf68 40% 60%, transparent 62%); }
+  @keyframes mcHuntBob { 0%, 88%, 100% { transform: rotate(0); } 92% { transform: rotate(-4deg); } 96% { transform: rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .mc-hunt-present { animation: none; } }
 </style>
 </head>
 <body class="g-mancala">
@@ -66,6 +95,12 @@
     </div>
     <p class="rank-note">The board ranks your win margin on Hard.</p>
   </div>
+  <section class="mc-rank" aria-labelledby="mc-rank-title">
+    <h2 id="mc-rank-title">Mancala leaderboard</h2>
+    <p class="mc-rank-sub" id="mc-rank-sub">Top scores · everyone on Bored</p>
+    <ol id="mc-rank-list" class="mc-rank-list"><li class="mc-rank-empty">Loading scores…</li></ol>
+    <div id="mc-hunt-slot" class="mc-hunt-slot"></div>
+  </section>
 </main>
 
 <script type="module">
@@ -450,6 +485,108 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
   applyMode();
 
   Gamekit.gridKeys(boardEl, { selector: ".mc-pit" });
+
+  // ---- Mancala leaderboard + Bo's Lost Christmas present ----
+  (function () {
+    const listEl = document.getElementById("mc-rank-list");
+    const slotEl = document.getElementById("mc-hunt-slot");
+    const subEl = document.getElementById("mc-rank-sub");
+    if (!listEl || !slotEl) return;
+    const LB_URL = "https://djdpttltfmwkofdrvkem.supabase.co/rest/v1/leaderboard?select=handle,value,updated_at&game=eq.mancala&order=value.desc,handle.asc&limit=50";
+    const LB_KEY = "sb_publishable_Ayx7pzjm55vlzQ4u8se9KA_O97WK-QZ";
+    // Same fallback for everyone if the public board cannot be reached.
+    const FALLBACK_ROWS = [{ handle: "Birdget", value: 24 }, { handle: "Ryan", value: 4 }];
+    let huntClaimed = false, huntSent = false, huntNote = "";
+
+    function huntHost() {
+      return typeof window !== "undefined" && window.parent && window.parent !== window ? window.parent : null;
+    }
+    function paintPresent() {
+      slotEl.replaceChildren();
+      if (huntClaimed) {
+        const note = document.createElement("span");
+        note.className = "mc-hunt-note";
+        note.textContent = "A small present was here. Recovered!";
+        slotEl.append(note);
+        return;
+      }
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "mc-hunt-present";
+      btn.className = "mc-hunt-present";
+      btn.setAttribute("aria-label", "A small present underneath the last leaderboard entry");
+      btn.title = "What is this?";
+      btn.innerHTML = '<span class="mc-hunt-gift" aria-hidden="true"></span>';
+      btn.addEventListener("click", () => {
+        if (huntClaimed || huntSent) return;
+        const host = huntHost();
+        if (!host) {
+          if (subEl) subEl.textContent = "Open Mancala inside Bored to collect this present.";
+          return;
+        }
+        huntSent = true;
+        host.postMessage({ type: "bored:hunt-mancala", entry: "last" }, "*");
+        if (subEl) subEl.textContent = "Reaching under the last entry…";
+      });
+      slotEl.append(btn);
+      if (huntNote) {
+        const note = document.createElement("span");
+        note.className = "mc-hunt-note";
+        note.textContent = huntNote;
+        slotEl.prepend(note);
+      }
+    }
+    function paintRows(rows) {
+      listEl.replaceChildren();
+      rows.forEach((row, index) => {
+        const li = document.createElement("li");
+        li.className = "mc-rank-row";
+        const no = document.createElement("span");
+        no.className = "mc-rank-no"; no.textContent = "#" + (index + 1);
+        const name = document.createElement("span");
+        name.className = "mc-rank-name"; name.textContent = String(row.handle || "Bored player");
+        const score = document.createElement("span");
+        score.className = "mc-rank-score"; score.textContent = String(Number(row.value) || 0);
+        li.append(no, name, score);
+        listEl.append(li);
+      });
+      paintPresent();
+    }
+    window.addEventListener("message", event => {
+      const m = event && event.data;
+      if (!m || m.type !== "bored:hunt-ack" || m.game !== "mancala") return;
+      huntSent = false;
+      if (m.ok || m.already) {
+        huntClaimed = true; huntNote = "";
+        if (subEl) subEl.textContent = m.already ? "That present is already home under the tree." : "Present recovered! Bo says thanks.";
+        paintPresent();
+      } else if (m.reason === "signin") {
+        huntNote = "Sign in to Bored to save it, then click again.";
+        if (subEl) subEl.textContent = "The leaderboard is public. Sign in to collect presents.";
+        paintPresent();
+      } else if (m.reason === "closed") {
+        huntNote = "Bo's Lost Christmas has ended.";
+        paintPresent();
+      } else {
+        huntNote = "That didn't reach the workshop. Try again.";
+        paintPresent();
+      }
+    });
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = setTimeout(() => { try { controller && controller.abort(); } catch {} }, 6000);
+    (typeof fetch === "function"
+      ? fetch(LB_URL, { headers: { apikey: LB_KEY, Authorization: "Bearer " + LB_KEY }, signal: controller ? controller.signal : undefined })
+          .then(response => { if (!response.ok) throw new Error("Leaderboard unavailable"); return response.json(); })
+          .then(rows => {
+            if (!Array.isArray(rows) || !rows.length) throw new Error("Empty leaderboard");
+            return rows.filter(row => row && typeof row.handle === "string").map(row => ({ handle: row.handle, value: Number(row.value) || 0 }));
+          })
+      : Promise.reject(new Error("No fetch")))
+      .then(rows => { if (!rows.length) throw new Error("Empty"); paintRows(rows); })
+      .catch(() => paintRows(FALLBACK_ROWS))
+      .finally(() => clearTimeout(timer));
+  })();
+
   // The board ranks `margin`, the winning spread of a finished game.
   window.__boredSnapshot = () => {
     const mine = board ? board[STORE[me()]] : 0, theirs = board ? board[STORE[1 - me()]] : 0;

@@ -1,236 +1,1322 @@
+// Bo's Lost Christmas — winter scavenger hunt (December 2026).
+//
+// The database owns progress and validation. This module only draws the event,
+// asks for short-lived claim sessions, and reports the proof a game produced.
+// Public event state never contains hidden locations or other players' finds.
+import { ANON_TOKEN, request, freshSession, hasIdentity, getHandle, safeHandle, backendReady } from './backend.js';
+import { element } from './dom.js';
+import { setBo } from './bo.js';
+import { addMedal, loadMedals } from './invites.js';
 import { readStored, writeStored } from './store.js';
 
-// One definition, one progress counter. Game adapters expose mechanics, not clues.
+export const GIFT_SHAPE_KEY = 'RrRrRrRr:RyRy----:--Ry--Ry';
+
+export const PRESENTS = Object.freeze([
+  { id: 'storm', name: 'Lost in the Storm', clue: 'I could barely see where I was going, but I think I left some footprints behind...', where: 'Homepage snow', wrap: '#b3261e', wrap2: '#7e1628', ribbon: '#f5d47a', pattern: 'stripes', gw: 54, gh: 42, gx: 9, gy: 8, rot: -8 },
+  { id: 'time', name: 'Just in Time', clue: 'I only stopped for five seconds. How did I manage to lose a present?', where: 'Time Test', wrap: '#2b6cb0', wrap2: '#184d86', ribbon: '#e8f4ff', pattern: 'dots', gw: 48, gh: 38, gx: 23, gy: 34, rot: 5 },
+  { id: 'skatepark', name: 'Over Your Head', clue: 'I remember flying over a skatepark.', where: 'Skatepark rooftop', wrap: '#2f8f6b', wrap2: '#1d6149', ribbon: '#b3261e', pattern: 'plaid', gw: 52, gh: 40, gx: 39, gy: 4, rot: -4 },
+  { id: 'shadow', name: 'Intercepted Delivery', clue: 'Someone intercepted one of my packages. I heard something about a suspicious winter network...', where: 'Shadow.net', wrap: '#1e2433', wrap2: '#0c1220', ribbon: '#62f5c8', pattern: 'snow', gw: 44, gh: 36, gx: 54, gy: 32, rot: 7 },
+  { id: 'reversi', name: 'The White Corner', clue: "Sixty-four squares, two colors, and four corners. I'm pretty sure I left it in one of them.", where: 'Reversi', wrap: '#f2f7fa', wrap2: '#c7d8e2', ribbon: '#b3261e', pattern: 'candy', gw: 46, gh: 37, gx: 69, gy: 6, rot: -3 },
+  { id: 'f14', name: 'Emergency Airdrop', clue: 'One of my presents fell into the ocean, but a passing aircraft carrier picked it up. Can you land and collect it?', where: 'F-14 carrier deck', wrap: '#5e3c8f', wrap2: '#3a2365', ribbon: '#d8b4fe', pattern: 'sheen', gw: 50, gh: 40, gx: 81, gy: 34, rot: 8 },
+  { id: 'shapez', name: 'Shipping Error', clue: 'Apparently, one of my presents got mixed up with a factory shipment. Can you reroute it?', where: 'Shapez hub', wrap: '#d99a2b', wrap2: '#a46412', ribbon: '#b3261e', pattern: 'stripes', gw: 47, gh: 39, gx: 15, gy: 48, rot: 3 },
+  { id: 'mancala', name: 'Last but Not Least', clue: "Everyone keeps looking at first place. I wonder what's at the other end.", where: 'Mancala leaderboard', wrap: '#7a4a2b', wrap2: '#4b2b17', ribbon: '#f0c36a', pattern: 'dots', gw: 43, gh: 34, gx: 32, gy: 55, rot: -5 },
+  { id: 'hat', name: 'Right Under My Nose', clue: "I've looked everywhere. I even checked my pockets twice!", where: 'Under Bo’s Santa hat', wrap: '#c72e45', wrap2: '#8e1f33', ribbon: '#fffaf4', pattern: 'snow', gw: 45, gh: 36, gx: 49, gy: 51, rot: 6 },
+  { id: 'profile', name: 'Specially for You', clue: 'Actually, I think one of those presents had your name on it.', where: 'Your profile picture', wrap: '#4e8fb8', wrap2: '#2a5f82', ribbon: '#f5d47a', pattern: 'plaid', gw: 52, gh: 42, gx: 63, gy: 56, rot: -6 },
+  { id: 'search', name: 'Lost and Found', clue: 'If only there were somewhere I could search for missing presents...', where: 'Game library search', wrap: '#34764f', wrap2: '#1b4b2f', ribbon: '#f5f5dc', pattern: 'candy', gw: 46, gh: 36, gx: 78, gy: 54, rot: 4 },
+  { id: 'together', name: 'Better Together', clue: "Maybe I've been looking for these presents alone for too long. Perhaps it's time to play with someone else.", where: 'Bored Together match', wrap: '#b82045', wrap2: '#7b102d', ribbon: '#7ee0d3', pattern: 'sheen', gw: 55, gh: 44, gx: 43, gy: 15, rot: -2 }
+]);
+
+const BY_ID = new Map(PRESENTS.map(p => [p.id, p]));
+export const BO_LINES = Object.freeze({
+  0: 'Well... this is embarrassing.',
+  3: "Maybe Christmas isn't ruined after all!",
+  6: "Halfway there! I'm never flying in a snowstorm again.",
+  9: 'Remind me to hire you next Christmas.',
+  11: "Just one more. I could've sworn I packed it...",
+  12: 'YOU SAVED CHRISTMAS!'
+});
+
+export function boLine(count) {
+  const n = Math.max(0, Math.min(12, Math.round(Number(count) || 0)));
+  // The line changes at each threshold and then stays until the next one.
+  const thresholds = [12, 11, 9, 6, 3, 0];
+  return BO_LINES[thresholds.find(t => n >= t) ?? 0];
+}
+
+/* ── Retired Game Zero helpers (kept for old saves and cloud compatibility) ── */
+
 export const HUNT_ID = 'game-zero-v1';
 export const HUNT_KEY = 'bored.hunt.' + HUNT_ID;
 export const HUNT_V2_KEY = 'bored.hunt.game-zero-v2';
-export const ROMAN = ['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII'];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
 export const STAGES = Object.freeze([
-  {game:'library',event:'start',fragment:'G',next:'Among kings and queens, a knight begins with a taste for salt.'},
-  {game:'chess',event:'opening',fragment:'A',next:'far away',config:{from:57,to:40,ply:0}},
-  {game:'f-14',event:'land',fragment:'M',next:'The battlefield hides something older than the war. Beneath a glint of gold, the earth remembers.',config:{x:10000,z:-28000}},
-  {game:'tank2',event:'land',fragment:'E',next:'Where the road rises above the earth, another path lies beyond its shadow. Only those willing to leave the road behind will find it.',config:{burialDepth:18}},
-  {game:'trackbound',event:'land',fragment:'Z',next:"In elizabeth's game, you had better be good with words.",config:{track:'overpass',link:3,side:1,offset:22,drop:9}},
-  {game:'crossword',event:'corner',fragment:'E',next:'In a world where everything comes in pairs, one forgotten face waits alone.'},
-  {game:'memory',event:'orphan',fragment:'R',next:'When the quickest hand usually wins, patience may be the only weapon that matters.'},
-  {game:'quickdraw',event:'hold',fragment:'O',next:"I've told you everything you need"},
-  {game:'library',event:'terminal',fragment:'0',next:'I speak without a mouth and answer without a voice. In the library, seek the name of what comes back to you.'},
-  {game:'library',event:'echo',fragment:'X',next:'The answer has returned, but its reflection is wrong. In the place that remembers your discoveries, find the reversed word RORRIM.'},
-  {game:'library',event:'mirror',fragment:'I',next:'Two to the power of eleven. The creator left a note there, written three letters ahead of the truth.'},
-  {game:'library',event:'signal',fragment:'V',next:'Twelve marks now remain. Read them in Roman-numeral order, then enter the whole key in the recovery terminal.'},
-  {game:'library',event:'unlock',fragment:null,next:'You found it. I wondered how long it would take.'}
+  { game: 'library', event: 'start', fragment: 'G', next: 'Among kings and queens, a knight begins with a taste for salt.' },
+  { game: 'chess', event: 'opening', fragment: 'A', next: 'far away', config: { from: 57, to: 40, ply: 0 } },
+  { game: 'f-14', event: 'land', fragment: 'M', next: 'The battlefield hides something older than the war. Beneath a glint of gold, the earth remembers.', config: { x: 10000, z: -28000 } },
+  { game: 'tank2', event: 'land', fragment: 'E', next: 'Where the road rises above the earth, another path lies beyond its shadow. Only those willing to leave the road behind will find it.', config: { burialDepth: 18 } },
+  { game: 'trackbound', event: 'land', fragment: 'Z', next: "In elizabeth's game, you had better be good with words.", config: { track: 'overpass', link: 3, side: 1, offset: 22, drop: 9 } },
+  { game: 'crossword', event: 'corner', fragment: 'E', next: 'In a world where everything comes in pairs, one forgotten face waits alone.' },
+  { game: 'memory', event: 'orphan', fragment: 'R', next: 'When the quickest hand usually wins, patience may be the only weapon that matters.' },
+  { game: 'quickdraw', event: 'hold', fragment: 'O', next: "I've told you everything you need" },
+  { game: 'library', event: 'terminal', fragment: '0', next: 'I speak without a mouth and answer without a voice. In the library, seek the name of what comes back to you.' },
+  { game: 'library', event: 'echo', fragment: 'X', next: 'The answer has returned, but its reflection is wrong. In the place that remembers your discoveries, find the reversed word RORRIM.' },
+  { game: 'library', event: 'mirror', fragment: 'I', next: 'Two to the power of eleven. The creator left a note there, written three letters ahead of the truth.' },
+  { game: 'library', event: 'signal', fragment: 'V', next: 'Twelve marks now remain. Read them in Roman-numeral order, then enter the whole key in the recovery terminal.' },
+  { game: 'library', event: 'unlock', fragment: null, next: 'You found it. I wondered how long it would take.' }
 ]);
 // Keep the old route and its integer values forever. V2 stores its own
 // counter in a tagged number; if two devices start different routes, both
 // counters survive cloud merges. Legacy completion codes 10 and 14 remain valid.
-const V2_ORDER = [0,9,10,7,6,3,5,4,11,1,2,8,12];
-export const V2_STAGES = Object.freeze(V2_ORDER.map((original,i)=>Object.freeze({
-  ...STAGES[original], fragment:STAGES[i].fragment,
-  next:i===V2_ORDER.length-1?STAGES[original].next:STAGES[V2_ORDER[i+1]-1].next
+const V2_ORDER = [0, 9, 10, 7, 6, 3, 5, 4, 11, 1, 2, 8, 12];
+export const V2_STAGES = Object.freeze(V2_ORDER.map((original, i) => Object.freeze({
+  ...STAGES[original], fragment: STAGES[i].fragment,
+  next: i === V2_ORDER.length - 1 ? STAGES[original].next : STAGES[V2_ORDER[i + 1] - 1].next
 })));
-const NOTES = {battleship:'N',trackbound:'U',pong:'L'};
-const SEARCH = Object.values(NOTES).join('').toLowerCase();
-export const ACCESS_KEY = STAGES.map(s=>s.fragment||'').join('');
+export const ACCESS_KEY = STAGES.map(s => s.fragment || '').join('');
 export const HUNT_FINISH = STAGES.length + 1;
-const TAG=100, BASE=16, V2_FINISH=V2_STAGES.length;
-const legacyDone=n=>n===10||n===HUNT_FINISH;
-export function normalizeProgress(value){
-  if(!Number.isInteger(value)||value<0)return 0;
-  if(value<=HUNT_FINISH)return value;
-  const old=Math.floor((value-TAG)/BASE),v2=(value-TAG)%BASE;
-  return old>=0&&old<=HUNT_FINISH&&v2>=1&&v2<=V2_FINISH?value:0;
+const TAG = 100, BASE = 16, V2_FINISH = V2_STAGES.length;
+const legacyDone = n => n === 10 || n === HUNT_FINISH;
+export function normalizeProgress(value) {
+  if (!Number.isInteger(value) || value < 0) return 0;
+  if (value <= HUNT_FINISH) return value;
+  const old = Math.floor((value - TAG) / BASE), v2 = (value - TAG) % BASE;
+  return old >= 0 && old <= HUNT_FINISH && v2 >= 1 && v2 <= V2_FINISH ? value : 0;
 }
-const parts=value=>{const n=normalizeProgress(value);return n<TAG?[n,0]:[Math.floor((n-TAG)/BASE),(n-TAG)%BASE];};
-const pack=(old,v2)=>v2?TAG+old*BASE+v2:old;
-export function mergeProgress(a,b){
-  const [x,y]=parts(a),[u,v]=parts(b);
-  return pack(x===14||u===14?14:x===10||u===10?10:Math.max(x,u),Math.max(y,v));
+const parts = value => { const n = normalizeProgress(value); return n < TAG ? [n, 0] : [Math.floor((n - TAG) / BASE), (n - TAG) % BASE]; };
+const pack = (old, v2) => v2 ? TAG + old * BASE + v2 : old;
+export function mergeProgress(a, b) {
+  const [x, y] = parts(a), [u, v] = parts(b);
+  return pack(x === 14 || u === 14 ? 14 : x === 10 || u === 10 ? 10 : Math.max(x, u), Math.max(y, v));
 }
-const route=n=>{const [old,v2]=parts(n);return legacyDone(old)||old&&v2!==V2_FINISH?STAGES:V2_STAGES;};
-export const huntUnlocked=(n=readHunt())=>{const [old,v2]=parts(n);return legacyDone(old)||v2===V2_FINISH;};
-const count=n=>{const [old,v2]=parts(n);return route(n)===STAGES?(old>10?old-1:old===10?9:old):v2;};
-const stageAt=n=>huntUnlocked(n)?null:route(n)[count(n)];
-export function advanceProgress(progress,game,event){
-  const n=normalizeProgress(progress),stage=stageAt(n);
-  if(stage?.game!==game||stage.event!==event)return n;
-  const [old,v2]=parts(n);
-  return route(n)===STAGES?pack(old===9?11:old+1,v2):pack(old,v2+1);
+const route = n => { const [old, v2] = parts(n); return legacyDone(old) || old && v2 !== V2_FINISH ? STAGES : V2_STAGES; };
+export const huntUnlocked = (n = readHunt()) => { const [old, v2] = parts(n); return legacyDone(old) || v2 === V2_FINISH; };
+const count = n => { const [old, v2] = parts(n); return route(n) === STAGES ? (old > 10 ? old - 1 : old === 10 ? 9 : old) : v2; };
+const stageAt = n => huntUnlocked(n) ? null : route(n)[count(n)];
+export function advanceProgress(progress, game, event) {
+  const n = normalizeProgress(progress), stage = stageAt(n);
+  if (stage?.game !== game || stage.event !== event) return n;
+  const [old, v2] = parts(n);
+  return route(n) === STAGES ? pack(old === 9 ? 11 : old + 1, v2) : pack(old, v2 + 1);
 }
-function readCounter(key){return readStored(key,0);}
-export function readHunt(){
-  const old=normalizeProgress(readCounter(HUNT_KEY)),v2=readCounter(HUNT_V2_KEY);
-  return mergeProgress(old,Number.isInteger(v2)&&v2>=1&&v2<=V2_FINISH?pack(0,v2):0);
+function readCounter(key) { return readStored(key, 0); }
+export function readHunt() {
+  const old = normalizeProgress(readCounter(HUNT_KEY)), v2 = readCounter(HUNT_V2_KEY);
+  return mergeProgress(old, Number.isInteger(v2) && v2 >= 1 && v2 <= V2_FINISH ? pack(0, v2) : 0);
 }
-function storeHunt(n){const [old,v2]=parts(n);
-  if(old)writeStored(HUNT_KEY,old);
-  if(v2)writeStored(HUNT_V2_KEY,v2);
+function storeHunt(n) {
+  const [old, v2] = parts(n);
+  if (old) writeStored(HUNT_KEY, old);
+  if (v2) writeStored(HUNT_V2_KEY, v2);
 }
-export function mergeHunt(n){const old=readHunt(),next=mergeProgress(old,n);if(next!==old)storeHunt(next);return next!==old;}
-export function huntConfig(){return null;}
-function retiredHuntConfig(slug,ordinary=true){const n=readHunt(),s=stageAt(n);return ordinary&&s?.game===slug&&slug!=='library'?{...s.config,game:slug,stage:count(n)+1}:null;}
-export function huntNote(){return "";}
-function retiredHuntNote(slug){const event=stageAt(readHunt())?.event;if(event==='signal'&&slug==='2048')return ' · [Archive: VLJQDO]';return event==='terminal'&&NOTES[slug]?' · [Archive: '+NOTES[slug]+']':'';}
+export function mergeHunt(n) { const old = readHunt(), next = mergeProgress(old, n); if (next !== old) storeHunt(next); return next !== old; }
+export function huntConfig() { return null; }
+export function huntNote() { return ''; }
 
-// Runs in the game's own document before game code, with no access to hub credentials.
-export function installHuntFrame(config,token){
-  if(!config)return;
-  let sent=false;
-  const complete=event=>{if(sent)return;sent=true;parent.postMessage({type:'bored:hunt-found',token,game:config.game,event},'*');};
-  window.__boredHunt={...config,complete,
-    // A relic inside ordinary terrain; the arena and combat are unchanged.
-    tankTarget(world,cell){
-      const x=(Math.floor(world.width/2)+.5)*cell;
-      for(let y=100;y<world.height*cell-40;y+=cell)
-        if(world.solid(x,y))return {x,y:y+config.burialDepth};
-      return null;
-    },
-    trackTarget(frame){return {x:frame.p[0]+frame.x[0]*config.offset,y:frame.p[1]-config.drop,z:frame.p[2]+frame.x[2]*config.offset};}
+/* ── Event state ────────────────────────────────────────────────────────── */
+
+let options = {};
+let hunt = {
+  active: true, closes_at: null, found: {}, found_count: 0, has_badge: false,
+  leaderboard: [], total_found: 0, completed_players: 0, completed_at: null, loaded: false
+};
+let loadFlight = null;
+let lastStateAt = 0;
+let stateGeneration = 0;
+const sessions = new Map();
+const sessionFlights = new Map();
+let ui = null;
+let profileCleared = false;
+let boLifted = false;
+let authListenerBound = false;
+
+export function huntState() { return hunt; }
+export function huntFound(id) { return Boolean(hunt.found?.[id]); }
+export function huntDone(id) { return huntFound(id); }
+export function huntActive() { return Boolean(hunt.active); }
+export function huntClosesAt() { return hunt.closes_at; }
+export function huntFoundCount() { return Object.keys(hunt.found || {}).length; }
+
+// Read the current access token without forcing a refresh here; request()
+// refreshes an almost-expired account token before it sends.
+function getSessionToken() {
+  try {
+    const raw = readStored('bored.session', null);
+    return raw?.access_token || ANON_TOKEN;
+  } catch { return ANON_TOKEN; }
+}
+
+function mergeFoundResponse(result) {
+  if (!result || typeof result !== 'object') return;
+  if (typeof result.found_count === 'number') hunt.found_count = result.found_count;
+  if (Array.isArray(result.found)) {
+    const next = {};
+    for (const row of result.found) if (row?.present_id) next[row.present_id] = row.found_at || new Date().toISOString();
+    hunt.found = next;
+    hunt.found_count = Object.keys(next).length;
+  }
+}
+
+async function fetchState(gen) {
+  if (!backendReady()) return null;
+  const token = hasIdentity() ? getSessionToken() : ANON_TOKEN;
+  let data;
+  try {
+    data = await request('/rest/v1/rpc/christmas_hunt_state', { method: 'POST', body: {}, token });
+  } catch (error) {
+    // An old restored session can fail once; try a fresh one before giving up.
+    if (hasIdentity() && error?.status === 401) {
+      try { await freshSession(); } catch {}
+      data = await request('/rest/v1/rpc/christmas_hunt_state', { method: 'POST', body: {}, token: hasIdentity() ? getSessionToken() : ANON_TOKEN });
+    } else throw error;
+  }
+  if (gen !== stateGeneration) return null;
+  if (!data || typeof data !== 'object') return null;
+  hunt = {
+    ...hunt,
+    active: data.active !== false,
+    closes_at: data.closes_at || null,
+    found: {},
+    found_count: Number(data.found_count) || 0,
+    has_badge: Boolean(data.has_badge),
+    completed_at: data.completed_at || null,
+    leaderboard: Array.isArray(data.leaderboard) ? data.leaderboard : [],
+    total_found: Number(data.total_found) || 0,
+    completed_players: Number(data.completed_players) || 0,
+    loaded: true
   };
-  if(config.game!=='crossword')return;
-  // Handcrafted interlocking crossword, independent of the daily generator.
-  const rows=['######A#T','CARRIER#A','#R####C#N','#C##TRACK','#H####D##','#I##CHESS','#V#P####C','MEMORY##O','###N####R','KNIGHT##E'];
-  const hints={ARCADE:'A room full of coin-operated games',TANK:'Armored military vehicle with tracks',CARRIER:'Warship from which aircraft take off',ARCHIVE:'Collection of preserved records',TRACK:'Course around which cars race',CHESS:'Board game with kings and queens',SCORE:'Points earned in a game',PONG:'Classic arcade game with two paddles',MEMORY:'Ability to recall information',KNIGHT:'Chess piece that moves in an L shape'};
-  const width=rows[0].length,height=rows.length,solution=rows.join('');
-  const white=i=>i>=0&&i<solution.length&&solution[i]!=='#';
-  const entries=[],numbers=new Map(),membership=new Map();
-  let number=0;
-  for(let i=0;i<solution.length;i++){
-    if(!white(i))continue;
-    const across=(i%width===0||!white(i-1))&&i%width<width-1&&white(i+1);
-    const down=!white(i-width)&&white(i+width);
-    if(!across&&!down)continue;
-    numbers.set(i,++number);
-    for(const [dir,starts] of [['across',across],['down',down]]){
-      if(!starts)continue;
-      const cells=[];let j=i;
-      while(white(j)){cells.push(j);if(dir==='across'&&j%width===width-1)break;j+=dir==='across'?1:width;}
-      const answer=cells.map(k=>solution[k]).join('');
-      const entry={number,dir,cells,hint:hints[answer]};entries.push(entry);
-      for(const k of cells){if(!membership.has(k))membership.set(k,{});membership.get(k)[dir]=entry;}
+  mergeFoundResponse({ found: Array.isArray(data.found) ? data.found : [] });
+  hunt.found_count = Object.keys(hunt.found).length;
+  lastStateAt = Date.now();
+  return hunt;
+}
+
+export async function refreshHunt({ force = false } = {}) {
+  if (loadFlight && !force) return loadFlight;
+  // Opening the Gift Hunt page right after boot should not repeat the same read.
+  if (!force && hunt.loaded && Date.now() - lastStateAt < 8000) return hunt;
+  const gen = ++stateGeneration;
+  const flight = fetchState(gen)
+    .then(() => { if (gen === stateGeneration) paintUI(); return hunt; })
+    .catch(() => { if (gen === stateGeneration && !hunt.loaded) paintUI(); return hunt; })
+    .finally(() => { if (loadFlight === flight) loadFlight = null; });
+  loadFlight = flight;
+  return flight;
+}
+
+export async function preparePresent(id, { force = false } = {}) {
+  const preset = BY_ID.get(id);
+  if (!preset) return null;
+  if (!hunt.loaded) await refreshHunt();
+  if (!hunt.active || huntFound(id)) return null;
+  if (!hasIdentity()) return null;
+  if (!force) {
+    const cached = sessions.get(id);
+    if (cached && (!cached.expires_at || Date.parse(cached.expires_at) > Date.now() + 5000)) return cached;
+    if (cached) sessions.delete(id);
+    if (sessionFlights.has(id)) return sessionFlights.get(id);
+  }
+  const flight = (async () => {
+    const start = () => request('/rest/v1/rpc/christmas_hunt_start', {
+      method: 'POST', body: { p_present: id }, token: hasIdentity() ? getSessionToken() : ANON_TOKEN
+    });
+    try {
+      let result = await start();
+      if (!result?.token) return null;
+      const session = { token: result.token, ref: Number(result.ref), expires_at: result.expires_at };
+      sessions.set(id, session);
+      return session;
+    } catch {
+      // If the token was stale, refresh and try once more.
+      try {
+        await freshSession();
+        const result = await start();
+        if (!result?.token) return null;
+        const session = { token: result.token, ref: Number(result.ref), expires_at: result.expires_at };
+        sessions.set(id, session);
+        return session;
+      } catch { return null; }
+    } finally {
+      if (sessionFlights.get(id) === flight) sessionFlights.delete(id);
+    }
+  })();
+  sessionFlights.set(id, flight);
+  return flight;
+}
+
+export async function claimPresent(id, proof = {}) {
+  const preset = BY_ID.get(id);
+  if (!preset) return { ok: false, reason: 'unknown' };
+  if (!hunt.loaded) await refreshHunt();
+  if (huntFound(id)) return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
+  if (!hasIdentity()) {
+    options.needAuth?.();
+    options.toast?.('Sign in to collect presents and save your progress.');
+    return { ok: false, reason: 'signin' };
+  }
+  if (!hunt.active) {
+    options.toast?.('Bo’s Lost Christmas has ended for this year.');
+    return { ok: false, reason: 'closed' };
+  }
+
+  let session = await preparePresent(id);
+  if (!session) {
+    options.toast?.('Couldn’t reach the workshop. Try that again in a moment.');
+    return { ok: false, reason: 'session' };
+  }
+  const send = token => request('/rest/v1/rpc/christmas_hunt_claim', {
+    method: 'POST', body: { p_token: token, p_present: id, p_proof: proof || {} }, token: getSessionToken()
+  });
+  let result;
+  try {
+    result = await send(session.token);
+  } catch (error) {
+    sessions.delete(id);
+    // Expired/used session: ask for one fresh session and retry once.
+    const message = String(error?.message || '').toLowerCase();
+    if (/session|token|expired|used|invalid/.test(message)) {
+      session = await preparePresent(id, { force: true });
+      if (session) {
+        try { result = await send(session.token); }
+        catch (again) { sessions.delete(id); result = null; if (/already|found|collected/.test(String(again?.message || '').toLowerCase())) {
+          await refreshHunt({ force: true });
+          options.toast?.('That present is already yours.');
+          return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
+        } }
+      }
     }
   }
-  document.addEventListener('DOMContentLoaded',()=>{
-    const pane=document.createElement('section');pane.id='archive-crossword';
-    pane.style.cssText='position:fixed;inset:0;z-index:10000;background:#f5f2ea;color:#29251e;overflow:auto;padding:clamp(12px,3vw,28px);font:15px/1.45 system-ui;user-select:none';
-    document.querySelector('#app')?.setAttribute('hidden','');
-    const heading=document.createElement('h2');heading.textContent='Archive crossword';
-    const desc=document.createElement('p');desc.textContent='Complete the grid. Then look where words cannot go.';desc.style.margin='4px 0 16px';
-    const content=document.createElement('div');content.style.cssText='display:flex;justify-content:center;align-items:flex-start;gap:24px;flex-wrap:wrap;max-width:850px;margin:auto';
-    const board=document.createElement('div');board.style.cssText='flex:0 1 390px;min-width:0;width:100%;max-width:390px';
-    const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat('+width+',minmax(0,1fr));gap:1px;background:#29251e;border:1px solid #29251e;width:100%';
-    const current=document.createElement('p');current.style.cssText='min-height:44px;margin:0 0 6px;font-weight:600';board.append(current,grid);
-    const fields=new Map(),clueButtons=new Map();let active=-1,dir='across',corner=null;
-    const entryAt=i=>membership.get(i)?.[dir]||membership.get(i)?.across||membership.get(i)?.down;
-    function paint(){
-      const e=entryAt(active);if(e)dir=e.dir;
-      for(const [i,f] of fields)f.style.background=i===active?'#bdd0dc':e?.cells.includes(i)?'#e4eaee':'#fffdf7';
-      for(const [clue,b] of clueButtons){b.style.background=clue===e?'#e4eaee':'transparent';b.setAttribute('aria-pressed',String(clue===e));}
-      if(e)current.textContent=e.number+' '+(e.dir==='across'?'Across':'Down')+' — '+e.hint;
-    }
-    function go(i,d=dir){const f=fields.get(i);if(!f)return;active=i;dir=d;f.focus({preventScroll:true});f.select();paint();}
-    function step(i,delta){const e=entryAt(i),j=e?.cells[e.cells.indexOf(i)+delta];if(j!==undefined)go(j,e.dir);}
-    function check(){
-      const solved=[...fields].every(([i,f])=>f.value===solution[i]);
-      corner.disabled=!solved;corner.style.background=solved?'#8f7138':'#29251e';corner.textContent=solved?'◇':'';
-      corner.setAttribute('aria-label',solved?'Investigate the dark corner':'Black square');
-      desc.textContent=solved?'The dark corner has changed.':'Complete the grid. Then look where words cannot go.';
-    }
-    function put(i,letters){
-      const e=entryAt(i);if(!e)return;let j=e.cells.indexOf(i);
-      for(const ch of letters.toUpperCase().replace(/[^A-Z]/g,'')){
-        const k=e.cells[j];if(k===undefined)break;fields.get(k).value=ch;j++;
-      }
-      go(e.cells[Math.min(j,e.cells.length-1)],e.dir);check();
-    }
-    function erase(i,back){const f=fields.get(i);if(f.value||!back)f.value='';else{step(i,-1);fields.get(active).value='';}check();}
-    function choose(e){go(e.cells.find(i=>!fields.get(i).value)??e.cells[0],e.dir);}
-    for(let i=0;i<solution.length;i++){
-      if(!white(i)){
-        if(i===0){corner=document.createElement('button');corner.type='button';corner.disabled=true;corner.setAttribute('aria-label','Black square');corner.style.cssText='aspect-ratio:1;background:#29251e;color:white;border:0;font-size:20px;padding:0';corner.onclick=()=>{if(!corner.disabled)complete('corner');};grid.append(corner);}
-        else{const block=document.createElement('div');block.style.cssText='aspect-ratio:1;background:#29251e';block.setAttribute('aria-hidden','true');grid.append(block);}
-        continue;
-      }
-      const cell=document.createElement('div');cell.style.cssText='position:relative;aspect-ratio:1;min-width:0';
-      const f=document.createElement('input');f.type='text';f.maxLength=1;f.autocomplete='off';f.autocapitalize='characters';f.spellcheck=false;
-      f.setAttribute('aria-label','Row '+(Math.floor(i/width)+1)+', column '+(i%width+1));
-      f.style.cssText='display:block;width:100%;height:100%;min-width:0;text-align:center;font:bold clamp(14px,4vw,22px) monospace;border:0;border-radius:0;padding:6px 0 0;background:#fffdf7;color:#29251e;outline:none;user-select:text';
-      fields.set(i,f);cell.append(f);grid.append(cell);
-      if(numbers.has(i)){const n=document.createElement('span');n.textContent=numbers.get(i);n.style.cssText='position:absolute;left:2px;top:0;font:10px system-ui;pointer-events:none';cell.append(n);}
-      f.onfocus=()=>{active=i;f.select();paint();};
-      f.onpointerdown=()=>{if(document.activeElement===f&&membership.get(i)?.across&&membership.get(i)?.down){dir=dir==='across'?'down':'across';paint();}};
-      f.oninput=()=>{const value=f.value.toUpperCase().replace(/[^A-Z]/g,'');if(value)put(i,value);else{f.value='';check();}};
-      f.onpaste=e=>{e.preventDefault();put(i,e.clipboardData?.getData('text')||'');};
-      f.onkeydown=e=>{
-        if(e.ctrlKey||e.metaKey||e.altKey)return;
-        const k=e.key;
-        if(/^[a-z]$/i.test(k)){e.preventDefault();put(i,k);return;}
-        if(k==='Backspace'||k==='Delete'){e.preventDefault();erase(i,k==='Backspace');return;}
-        if(k==='Enter'||k===' '){e.preventDefault();const m=membership.get(i);if(m?.across&&m?.down){dir=dir==='across'?'down':'across';paint();}return;}
-        if(k==='Tab'){e.preventDefault();const n=entries.indexOf(entryAt(i));choose(entries[(n+(e.shiftKey?-1:1)+entries.length)%entries.length]);return;}
-        const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-width,ArrowDown:width}[k];
-        if(delta){e.preventDefault();const d=Math.abs(delta)===1?'across':'down';let j=i+delta;while(j>=0&&j<solution.length&&(d==='down'||Math.floor(j/width)===Math.floor(i/width))){if(white(j)){go(j,d);return;}j+=delta;}dir=d;paint();}
-      };
-    }
-    // Do not let the normal crossword's document-wide shortcuts consume input.
-    pane.addEventListener('keydown',e=>e.stopPropagation());
-    const clues=document.createElement('div');clues.style.cssText='flex:1 1 270px;max-width:410px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:13px';
-    for(const d of ['across','down']){
-      const col=document.createElement('div'),title=document.createElement('strong');title.textContent=d==='across'?'Across':'Down';col.append(title);
-      for(const e of entries.filter(x=>x.dir===d)){
-        const b=document.createElement('button');b.type='button';b.textContent=e.number+'. '+e.hint;
-        b.setAttribute('aria-label',e.number+' '+title.textContent+': '+e.hint);
-        b.style.cssText='display:block;width:100%;text-align:left;border:0;border-radius:3px;background:transparent;color:#29251e;padding:6px 3px;margin-top:3px;font:inherit;cursor:pointer';
-        b.onclick=()=>choose(e);clueButtons.set(e,b);col.append(b);
-      }clues.append(col);
-    }
-    const help=document.createElement('p');help.textContent='Click a clue to select its word. Use arrow keys to move, Enter to switch direction, and Backspace or Delete to erase.';help.style.cssText='font-size:12px;color:#6b6558;max-width:850px;margin:12px auto 0';
-    content.append(board,clues);pane.append(heading,desc,content,help);document.body.append(pane);check();choose(entries.find(e=>e.dir==='across'));
-  },{once:true});
+  if (!result?.present_id && !result?.found_count) {
+    options.toast?.('That present slipped away. Try again in a moment.');
+    return { ok: false, reason: 'claim' };
+  }
+  sessions.delete(id);
+  if (!result.already) {
+    hunt.found[id] = result.found_at || new Date().toISOString();
+    hunt.found_count = Object.keys(hunt.found).length;
+    hunt.total_found = Number(result.total_found) || hunt.total_found;
+    hunt.completed_players = Number(result.completed_players) || hunt.completed_players;
+    if (result.completed) { hunt.completed_at = result.found_at || new Date().toISOString(); if (result.badge_awarded) hunt.has_badge = true; }
+  }
+  paintUI();
+  const finishedAll = Boolean(result.completed) && !result.already;
+  options.toast?.(result.already
+    ? (huntFound(id) ? 'That present is already home.' : 'That present is already yours.')
+    : finishedAll
+      ? 'YOU SAVED CHRISTMAS! Christmas Saver was added to your badges.'
+      : `Present recovered: ${preset.name}`);
+  options.onClaim?.({ present: preset, ...result, completed: finishedAll });
+  // Refresh totals, timestamps, and the community board from the server. This is
+  // one small request per successful claim, never on a timer.
+  await refreshHunt({ force: true });
+  return { ok: true, ...result };
 }
-export function huntFrameHead(config,token){return config?'<script>('+installHuntFrame.toString()+')('+JSON.stringify(config)+','+JSON.stringify(token)+');</'+'script>':'';}
 
-const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
-let callbacks={};
-export function initHunt(options){callbacks=options;renderArchive();}
-export function completeHunt(){return false;}
-function retiredCompleteHunt(game,event,crashed=false){
-  const old=readHunt(),next=advanceProgress(old,game,event);if(next===old)return false;
-  storeHunt(next);renderArchive();callbacks.changed?.();callbacks.announce?.(count(next));
-  if(game!=='library'||['echo','mirror','signal'].includes(event))showFragment(count(next),game==='f-14'&&crashed===true);
-  return true;
-}
-function modal(title){document.getElementById('hunt-dialog')?.remove();const d=make('dialog');d.id='hunt-dialog';d.style.cssText='max-width:min(540px,92vw);max-height:88vh;overflow:auto;background:#f5f2ea;color:#29251e;border:1px solid #b8ad95;border-radius:12px;padding:24px;font:15px/1.5 system-ui;z-index:2147483646';const close=make('button','Close');close.style.cssText='float:right';close.onclick=()=>d.close();d.append(close,make('h2',title));d.addEventListener('close',()=>d.remove(),{once:true});(document.fullscreenElement||document.webkitFullscreenElement||document.body).append(d);d.showModal();return d;}
-function showFragment(n,crashed=false){const d=modal('Fragment '+ROMAN[n]);if(crashed)d.append(make('p','Close enough.'));const stages=route(readHunt());if(stages[n-1].fragment){const s=make('p',stages[n-1].fragment);s.style.cssText='font:700 44px monospace;text-align:center;color:#8f7138';d.append(s);}d.append(make('p',stages[n-1].next),make('p','Your discoveries are saved in Settings → The Archive.'));}
-export function renderArchive(){document.getElementById("hunt-archive")?.remove();}
-function retiredRenderArchive(){
-  const panels=document.querySelector('#settings .settings-panels');if(!panels)return;
-  let panel=document.getElementById('hunt-archive');const raw=readHunt(),n=count(raw),unlocked=huntUnlocked(raw),stages=route(raw),event=stageAt(raw)?.event;
-  if(!n){panel?.remove();return;}
-  if(!panel){panel=make('section',undefined,'settings-panel');panel.id='hunt-archive';panels.append(panel);}
-  panel.replaceChildren(make('h3','The Archive'),make('p',n+' / '+stages.length+' fragments recovered'));
-  const symbols=make('div');symbols.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:12px 0';
-  for(let i=0;i<stages.length;i++){const s=make('span',ROMAN[i+1]+(i<n&&stages[i].fragment?' · '+stages[i].fragment:''));s.style.cssText='padding:5px 8px;border:1px solid #b8ad95;border-radius:4px;'+(i>=n?'opacity:.4':'');symbols.append(s);}
-  panel.append(symbols,make('p',unlocked?'Game Zero has been restored.':stages[n-1].next));
-  const details=make('details');details.append(make('summary','Recovered clues'));for(let i=0;i<n;i++)details.append(make('p',ROMAN[i+1]+' — '+stages[i].next));panel.append(details);
-  if(event==='unlock'){const open=make('button','Open recovery terminal');open.onclick=terminal;panel.append(open);}
-  if(event==='mirror'){const mirror=make('button','RORRIM');mirror.type='button';mirror.onclick=()=>completeHunt('library','mirror');panel.append(mirror);}
-  if(unlocked){const play=make('button','Play Game Zero');play.onclick=playZero;panel.append(play);}
-}
-export function renderHuntLibrary(grid,filter,category){
-  if(!huntUnlocked())return;
-  const n=readHunt(),event=stageAt(n)?.event,stages=route(n);if(category!=='All'&&!(huntUnlocked(n)&&category==='Puzzle'))return;
-  let name,detail,action;
-  if(event==='start'&&!filter){name='—';detail='An entry without a name.';action=()=>{if(completeHunt('library','start'))showFragment(1);};}
-  else if(event==='terminal'&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=()=>{if(completeHunt('library','terminal'))showFragment(count(readHunt()));};}
-  else if(event==='unlock'&&filter===SEARCH){name='[NULL]';detail='Recovered entry';action=terminal;}
-  else if(!huntUnlocked(n)&&filter===SEARCH&&stages.slice(0,count(n)).some(s=>s.event==='terminal')){name='[NULL]';detail='Recovered entry';action=()=>showFragment(stages.findIndex(s=>s.event==='terminal')+1);}
-  else if(event==='echo'&&filter==='echo'){name='[ECHO]';detail='A returning signal.';action=()=>completeHunt('library','echo');}
-  else if(event==='signal'&&filter==='signal'){name='[SIGNAL]';detail='Decoded transmission.';action=()=>completeHunt('library','signal');}
-  else if(huntUnlocked(n)&&(!filter||'game zero'.includes(filter))){name='Game Zero';detail='Restore the Archive across nineteen sectors.';action=playZero;}
-  if(!action)return;
-  const row=make('div',undefined,'row'),card=make('button',undefined,'card'),art=make('span','0','preview');art.style.cssText='display:grid;place-items:center;background:#25251f;color:#bba46d;min-width:72px;font:38px monospace';
-  const content=make('span',undefined,'text');content.append(make('span',name,'name'),make('span',detail,'detail'));card.type='button';if(huntUnlocked(n))card.dataset.slug='game-zero';card.append(art,content);card.onclick=action;row.append(card);grid.append(row);
-}
-function terminal(){if(stageAt(readHunt())?.event!=='unlock')return;const d=modal('BORED RECOVERY TERMINAL');d.append(make('p',route(readHunt())[11].next));const f=make('form'),input=make('input'),submit=make('button','Restore'),status=make('p');input.required=true;input.autocomplete='off';input.setAttribute('aria-label','Access key');submit.type='submit';f.append(input,submit,status);f.onsubmit=e=>{e.preventDefault();if(input.value.trim().toUpperCase()!==ACCESS_KEY){status.textContent='Key rejected. Check the Archive.';return;}if(completeHunt('library','unlock')){d.close();showFragment(STAGES.length);}};d.append(f);}
+/* ── Dates and rendering helpers ────────────────────────────────────────── */
 
-function playZero(){if(huntUnlocked())callbacks.playZero?.();}
+function formatWhen(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
+  } catch { return date.toLocaleString(); }
+}
+
+function formatFullWhen(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  } catch { return date.toLocaleString(); }
+}
+
+function giftArt(present) {
+  const gift = element('span', `hunt-gift-art hunt-pattern-${present.pattern}`);
+  gift.style.setProperty('--wrap', present.wrap);
+  gift.style.setProperty('--wrap2', present.wrap2);
+  gift.style.setProperty('--ribbon', present.ribbon);
+  gift.setAttribute('aria-hidden', 'true');
+  gift.append(element('span', 'hunt-gift-ribbon-v'), element('span', 'hunt-gift-ribbon-h'), element('span', 'hunt-gift-bow'));
+  return gift;
+}
+
+function boLineFor(n) { return boLine(n); }
+
+function boMood(n) {
+  if (n >= 12) return 'pleased';
+  if (n >= 3) return 'pleased';
+  if (n === 0) return 'shrug';
+  return 'bored';
+}
+
+/* ── Gift Hunt page ─────────────────────────────────────────────────────── */
+
+function buildHuntPage() {
+  const section = element('section', 'gift-hunt');
+  section.id = 'gift-hunt';
+  section.hidden = true;
+  section.setAttribute('aria-labelledby', 'hunt-title');
+
+  const hero = element('div', 'hunt-hero');
+  const copy = element('div', 'hunt-hero-copy');
+  copy.append(element('p', 'hunt-eyebrow', 'BORED / WINTER EVENT ’26'));
+  const title = element('h2', 'hunt-title');
+  title.id = 'hunt-title';
+  title.append(document.createTextNode('Bo’s Lost Christmas'));
+  title.append(element('span', 'wordmark-dot', '.'));
+  copy.append(title);
+  copy.append(element('p', 'hunt-lede', 'Bo was delivering Christmas presents when he flew into a snowstorm and scattered twelve of them across Bored. Recover them all before Christmas morning — in any order you like.'));
+  const status = element('div', 'hunt-status-row');
+  const countWrap = element('div', 'hunt-count');
+  const countNum = element('strong', '', '0'); countNum.id = 'hunt-count';
+  countWrap.append(countNum, element('span', '', ' / 12 presents recovered'));
+  const progress = element('div', 'hunt-progress');
+  progress.id = 'hunt-progress';
+  progress.setAttribute('role', 'progressbar');
+  progress.setAttribute('aria-valuemin', '0');
+  progress.setAttribute('aria-valuemax', '12');
+  progress.setAttribute('aria-valuenow', '0');
+  progress.setAttribute('aria-label', 'Presents recovered');
+  const fill = element('span', 'hunt-progress-fill'); fill.id = 'hunt-progress-fill';
+  progress.append(fill);
+  status.append(countWrap, progress);
+  copy.append(status);
+  const guestNote = element('div', 'hunt-guest-note');
+  guestNote.id = 'hunt-guest-note';
+  guestNote.hidden = true;
+  guestNote.append('You’re browsing as a guest. ');
+  const guestBtn = element('button', 'hunt-inline-button', 'Sign in or create an account');
+  guestBtn.type = 'button';
+  guestBtn.addEventListener('click', () => options.needAuth?.());
+  guestNote.append(guestBtn, ' to save presents and earn the Christmas Saver badge.');
+  copy.append(guestNote);
+  const closedNote = element('p', 'hunt-closed-note', 'Bo’s Lost Christmas has ended for this year. Presents already recovered stay in your badge collection.');
+  closedNote.id = 'hunt-closed-note';
+  closedNote.hidden = true;
+  copy.append(closedNote);
+  const badgeNote = element('p', 'hunt-badge-note');
+  badgeNote.id = 'hunt-badge-note';
+  badgeNote.hidden = true;
+  badgeNote.append(element('span', 'hunt-mini-badge', ''), ' Christmas Saver earned — all twelve presents are home.');
+  copy.append(badgeNote);
+  hero.append(copy);
+
+  const boWrap = element('div', 'hunt-bo-wrap');
+  const bo = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  bo.setAttribute('class', 'bo hunt-bo');
+  bo.setAttribute('viewBox', '0 0 48 48');
+  bo.setAttribute('aria-hidden', 'true');
+  bo.setAttribute('focusable', 'false');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', './bo.svg#shrug');
+  bo.append(use);
+  const bubble = element('p', 'hunt-bubble');
+  bubble.id = 'hunt-bo-line';
+  bubble.setAttribute('aria-live', 'polite');
+  const thanks = element('p', 'hunt-thanks');
+  thanks.id = 'hunt-thanks';
+  thanks.hidden = true;
+  boWrap.append(bo, bubble, thanks);
+  hero.append(boWrap);
+  section.append(hero);
+
+  // The tree scene: layered SVG tree, warm bulbs, snow, and twelve places for gifts.
+  const scene = element('div', 'hunt-scene');
+  scene.id = 'hunt-scene';
+  const snow = element('div', 'hunt-snow');
+  snow.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 26; i += 1) snow.append(element('i', ''));
+  scene.append(snow);
+  const glow = element('div', 'hunt-aurora'); glow.setAttribute('aria-hidden', 'true'); scene.append(glow);
+  const treeWrap = element('div', 'hunt-tree-wrap');
+  const tree = element('div', 'hunt-tree');
+  tree.setAttribute('role', 'img');
+  tree.setAttribute('aria-label', 'A large Christmas tree with warm lights, waiting for twelve presents');
+  tree.innerHTML = `
+    <svg viewBox="0 0 460 560" class="hunt-tree-svg" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="huntTreeGlow" cx="50%" cy="42%" r="58%">
+          <stop offset="0%" stop-color="#ffe9a8" stop-opacity=".42"/>
+          <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="huntTreeGreen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1d6b57"/>
+          <stop offset="100%" stop-color="#0d3d37"/>
+        </linearGradient>
+        <linearGradient id="huntTreeSnow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f8fcff"/>
+          <stop offset="100%" stop-color="#c9e1f3"/>
+        </linearGradient>
+        <filter id="huntBulbGlow" x="-150%" y="-150%" width="400%" height="400%">
+          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <circle cx="230" cy="250" r="235" fill="url(#huntTreeGlow)"/>
+      <ellipse cx="230" cy="524" rx="190" ry="24" fill="#071e33" opacity=".55"/>
+      <rect x="214" y="450" width="32" height="70" rx="6" fill="#5b3722"/>
+      <path d="M230 46 L305 160 L266 154 L338 260 L292 253 L372 370 L312 360 L404 468 L56 468 L148 360 L88 370 L168 253 L122 260 L194 154 L155 160 Z" fill="url(#huntTreeGreen)" stroke="#0a302d" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M230 46 L305 160 L266 154 L338 260 L292 253 L372 370 L312 360 L404 468 L330 468 L290 392 L312 396 L254 310 L283 316 L233 220 L262 224 L230 128 L198 224 L227 310 L156 396 L178 392 L138 468 L56 468 L88 370 L148 360 L168 253 L122 260 L194 154 L155 160 Z" fill="#174f44" opacity=".55"/>
+      <path d="M230 46 L244 76 L221 72 L230 46Z" fill="url(#huntTreeGreen)"/>
+      <g class="hunt-tree-garland" fill="none" stroke-linecap="round">
+        <path d="M150 170 Q230 214 310 170" stroke="#f5d47a" stroke-width="4" opacity=".75"/>
+        <path d="M116 272 Q230 326 344 272" stroke="#f5d47a" stroke-width="4" opacity=".75"/>
+        <path d="M92 378 Q230 436 368 378" stroke="#f5d47a" stroke-width="4" opacity=".75"/>
+      </g>
+      <g class="hunt-tree-bulbs" filter="url(#huntBulbGlow)">
+        ${[
+          [181, 164, '#ffd66b'], [222, 187, '#ff6b6b'], [263, 180, '#7ee0d3'], [286, 153, '#ffd66b'],
+          [158, 258, '#ffd66b'], [205, 286, '#7ee0d3'], [251, 292, '#ff8a8a'], [309, 257, '#ffd66b'],
+          [131, 366, '#ffd66b'], [187, 393, '#ff8a8a'], [237, 408, '#7ee0d3'], [293, 384, '#ffd66b'], [342, 353, '#ff8a8a'],
+          [109, 448, '#ffd66b'], [178, 448, '#7ee0d3'], [281, 448, '#ffd66b'], [348, 442, '#ff8a8a']
+        ].map(([cx, cy, color], i) => `<circle cx="${cx}" cy="${cy}" r="6" fill="${color}" class="hunt-bulb" style="--i:${i}"/>`).join('')}
+      </g>
+      <path d="M62 468 Q146 444 230 462 Q322 442 398 468 Q332 492 230 488 Q142 496 62 468Z" fill="url(#huntTreeSnow)"/>
+      <path d="M30 510 Q130 486 236 504 Q346 486 430 512 Q336 536 228 528 Q122 540 30 510Z" fill="#e8f4fb" opacity=".9"/>
+      <g class="hunt-tree-star" transform="translate(230 40)">
+        <path d="M0 -34 L9 -10 L35 -8 L15 8 L22 33 L0 18 L-22 33 L-15 8 L-35 -8 L-9 -10 Z" fill="#ffd66b" stroke="#fff3c4" stroke-width="2" stroke-linejoin="round"/>
+        <circle r="52" fill="#ffd66b" opacity=".13"/>
+      </g>
+      <g class="hunt-tree-snowcaps" fill="#f3fbff" opacity=".85">
+        <path d="M164 150 Q180 142 196 151 Q180 156 164 150Z"/>
+        <path d="M274 150 Q292 140 310 150 Q292 157 274 150Z"/>
+        <path d="M132 250 Q150 241 168 252 Q150 258 132 250Z"/>
+        <path d="M320 251 Q337 241 355 251 Q338 258 320 251Z"/>
+        <path d="M102 361 Q122 351 142 363 Q122 370 102 361Z"/>
+        <path d="M322 353 Q346 341 372 355 Q346 364 322 353Z"/>
+      </g>
+    </svg>`;
+  treeWrap.append(tree);
+  const presentsLayer = element('div', 'hunt-tree-presents');
+  presentsLayer.id = 'hunt-tree-presents';
+  treeWrap.append(presentsLayer);
+  scene.append(treeWrap);
+  const confetti = element('div', 'hunt-confetti');
+  confetti.id = 'hunt-confetti';
+  confetti.setAttribute('aria-hidden', 'true');
+  scene.append(confetti);
+  const sceneHint = element('p', 'hunt-scene-hint', 'Tap any present under the tree — or its silhouette — to read the clue again.');
+  scene.append(sceneHint);
+  section.append(scene);
+
+  const columns = element('div', 'hunt-columns');
+  const clues = element('section', 'hunt-clues');
+  clues.setAttribute('aria-labelledby', 'hunt-clues-heading');
+  const cluesHeading = element('h3', '', 'Twelve missing presents');
+  cluesHeading.id = 'hunt-clues-heading';
+  const cluesNote = element('p', 'hunt-section-note', 'Every present is out there right now. Pick a clue and go looking.');
+  cluesNote.id = 'hunt-clues-note';
+  clues.append(cluesHeading, cluesNote);
+  const clueList = element('div', 'hunt-clue-list'); clueList.id = 'hunt-clue-list';
+  clues.append(clueList);
+  columns.append(clues);
+
+  const community = element('section', 'hunt-community');
+  community.setAttribute('aria-labelledby', 'hunt-community-heading');
+  const commHeading = element('h3', '', 'Community rescue');
+  commHeading.id = 'hunt-community-heading';
+  community.append(commHeading);
+  const totals = element('div', 'hunt-totals');
+  const totalFound = element('div'); const tfNum = element('strong', '', '0'); tfNum.id = 'hunt-total-found';
+  totalFound.append(tfNum, element('span', '', 'presents recovered'));
+  const totalDone = element('div'); const tdNum = element('strong', '', '0'); tdNum.id = 'hunt-total-completed';
+  totalDone.append(tdNum, element('span', '', 'players saved Christmas'));
+  totals.append(totalFound, totalDone);
+  community.append(totals);
+  const boardNote = element('p', 'hunt-section-note', 'Counts only — nobody can see which presents someone else found.');
+  community.append(boardNote);
+  const board = element('ol', 'hunt-leaderboard'); board.id = 'hunt-leaderboard';
+  community.append(board);
+  const boardEmpty = element('p', 'hunt-muted', 'No presents recovered yet. Be the first to bring one home.');
+  boardEmpty.id = 'hunt-leaderboard-empty';
+  community.append(boardEmpty);
+  columns.append(community);
+  section.append(columns);
+
+  // One dialog reused for missing/recovered present details.
+  const dialog = element('dialog', 'hunt-dialog');
+  dialog.id = 'hunt-present-dialog';
+  dialog.setAttribute('aria-labelledby', 'hunt-dialog-title');
+  const dialogHead = element('div', 'hunt-dialog-head');
+  const dialogTitle = element('h2', '', 'Present'); dialogTitle.id = 'hunt-dialog-title';
+  const dialogClose = element('button', 'action', 'Close'); dialogClose.type = 'button';
+  dialogClose.addEventListener('click', () => { if (dialog.open) dialog.close(); else dialog.removeAttribute('open'); });
+  dialogHead.append(dialogTitle, dialogClose);
+  const dialogBody = element('div', 'hunt-dialog-body'); dialogBody.id = 'hunt-dialog-body';
+  dialog.append(dialogHead, dialogBody);
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  section.append(dialog);
+
+  return section;
+}
+
+function openPresentDialog(present) {
+  const dialog = document.getElementById('hunt-present-dialog');
+  const dialogBody = document.getElementById('hunt-dialog-body');
+  const dialogTitle = document.getElementById('hunt-dialog-title');
+  if (!dialog || !dialogBody) return;
+  const foundAt = hunt.found?.[present.id];
+  dialogTitle.textContent = present.name;
+  dialogBody.replaceChildren();
+  const artRow = element('div', 'hunt-dialog-art');
+  artRow.append(giftArt(present));
+  dialogBody.append(artRow);
+  const label = element('p', 'hunt-dialog-state', foundAt ? 'Recovered' : 'Still missing');
+  label.classList.toggle('is-found', Boolean(foundAt));
+  dialogBody.append(label);
+  const clue = element('blockquote', 'hunt-dialog-clue');
+  clue.append('“', element('span', '', present.clue), '”');
+  dialogBody.append(clue, element('p', 'hunt-dialog-attrib', '— Bo'));
+  if (foundAt) {
+    const where = element('p', 'hunt-dialog-where');
+    where.append('Found in ', element('strong', '', present.where), ` on ${formatFullWhen(foundAt)}.`);
+    dialogBody.append(where);
+  } else {
+    dialogBody.append(element('p', 'hunt-dialog-hint', 'Check the Gift Hunt clue above, then head out across Bored. No hints beyond this — Bo is counting on you.'));
+  }
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else dialog.setAttribute('open', '');
+}
+
+function buildTreePresents() {
+  const layer = document.getElementById('hunt-tree-presents');
+  if (!layer) return;
+  layer.replaceChildren();
+  for (const present of PRESENTS) {
+    const found = huntFound(present.id);
+    const button = element('button', `hunt-under-tree hunt-gift-${present.id}${found ? ' is-found' : ' is-missing'}`);
+    button.type = 'button';
+    button.dataset.present = present.id;
+    button.style.setProperty('--gx', `${present.gx}%`);
+    button.style.setProperty('--gy', `${present.gy}px`);
+    button.style.setProperty('--rot', `${present.rot}deg`);
+    button.style.setProperty('--gw', `${present.gw}px`);
+    button.style.setProperty('--gh', `${present.gh}px`);
+    if (found) {
+      button.append(giftArt(present));
+      button.setAttribute('aria-label', `${present.name} — recovered. Open details`);
+    } else {
+      button.append(element('span', 'hunt-gift-silhouette'));
+      button.setAttribute('aria-label', `Missing present ${PRESENTS.indexOf(present) + 1} of 12 — reveal the clue`);
+    }
+    button.addEventListener('click', () => openPresentDialog(present));
+    layer.append(button);
+  }
+}
+
+function buildClueList() {
+  const list = document.getElementById('hunt-clue-list');
+  if (!list) return;
+  list.replaceChildren();
+  PRESENTS.forEach((present, index) => {
+    const foundAt = hunt.found?.[present.id];
+    const card = element('button', `hunt-clue${foundAt ? ' is-found' : ''}`);
+    card.type = 'button';
+    card.dataset.present = present.id;
+    card.addEventListener('click', () => openPresentDialog(present));
+    const badge = element('span', 'hunt-clue-badge');
+    if (foundAt) badge.append(giftArt(present));
+    else badge.textContent = String(index + 1).padStart(2, '0');
+    const body = element('span', 'hunt-clue-body');
+    const top = element('span', 'hunt-clue-top');
+    top.append(element('strong', 'hunt-clue-name', present.name));
+    top.append(element('em', 'hunt-clue-state', foundAt ? 'Recovered' : 'Missing'));
+    body.append(top);
+    body.append(element('span', 'hunt-clue-text', `“${present.clue}”`));
+    if (foundAt) {
+      body.append(element('span', 'hunt-clue-where', `Found in ${present.where} · ${formatWhen(foundAt)}`));
+    }
+    card.append(badge, body);
+    list.append(card);
+  });
+}
+
+function buildLeaderboard() {
+  const board = document.getElementById('hunt-leaderboard');
+  const empty = document.getElementById('hunt-leaderboard-empty');
+  if (!board) return;
+  board.replaceChildren();
+  const rows = Array.isArray(hunt.leaderboard) ? [...hunt.leaderboard] : [];
+  const total = Math.max(Number(hunt.total_found) || 0, rows.reduce((sum, row) => sum + (Number(row.found_count) || 0), 0));
+  const tf = document.getElementById('hunt-total-found');
+  const td = document.getElementById('hunt-total-completed');
+  if (tf) tf.textContent = String(total);
+  if (td) td.textContent = String(Number(hunt.completed_players) || rows.filter(row => Number(row.found_count) >= 12).length || 0);
+  if (empty) empty.hidden = rows.length > 0;
+  board.hidden = rows.length === 0;
+  const me = hasIdentity() ? String(getHandle() || '').toLowerCase() : '';
+  rows.forEach((row, index) => {
+    const rawName = String(row.handle || '');
+    const name = safeHandle(rawName);
+    const foundCount = Math.max(0, Math.min(12, Number(row.found_count) || 0));
+    const completed = foundCount >= 12 || Boolean(row.completed_at);
+    const isYou = Boolean(row.is_you) || (me && rawName.toLowerCase() === me);
+    const li = element('li', `hunt-lb-row${completed ? ' is-complete' : ''}${isYou ? ' is-you' : ''}`);
+    li.dataset.participant = rawName;
+    const rank = element('span', 'hunt-lb-rank', `#${Number(row.rank) || index + 1}`);
+    const main = element('div', 'hunt-lb-main');
+    const top = element('div', 'hunt-lb-top');
+    const nameWrap = element('span', 'hunt-lb-name');
+    nameWrap.append(document.createTextNode(name));
+    try { addMedal(nameWrap, rawName); } catch {}
+    if (completed) {
+      const icon = element('span', 'hunt-lb-present', '');
+      icon.setAttribute('aria-label', 'Completed the hunt');
+      icon.title = 'Recovered all 12 presents';
+      nameWrap.append(icon);
+    }
+    if (isYou) nameWrap.append(element('span', 'hunt-lb-you', 'you'));
+    top.append(nameWrap, element('span', 'hunt-lb-count', `${foundCount} / 12`));
+    const track = element('div', 'hunt-lb-track');
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '12');
+    track.setAttribute('aria-valuenow', String(foundCount));
+    track.setAttribute('aria-label', `${name}: ${foundCount} of 12 presents`);
+    const bar = element('span', 'hunt-lb-bar');
+    bar.style.width = `${Math.round((foundCount / 12) * 100)}%`;
+    track.append(bar);
+    main.append(top, track);
+    if (completed) {
+      const when = element('span', 'hunt-lb-date', row.completed_at ? `Saved Christmas ${formatFullWhen(row.completed_at)}` : 'Saved Christmas');
+      main.append(when);
+    }
+    li.append(rank, main);
+    board.append(li);
+  });
+}
+
+let lastCompleteSignature = '';
+function paintUI() {
+  const count = Object.keys(hunt.found || {}).length;
+  hunt.found_count = count;
+  const active = hunt.active;
+  const closed = !active;
+  if (ui?.section) {
+    ui.section.classList.toggle('is-complete', count >= 12);
+    ui.section.classList.toggle('is-closed', closed);
+    const countNum = document.getElementById('hunt-count');
+    if (countNum) countNum.textContent = String(count);
+    const fill = document.getElementById('hunt-progress-fill');
+    if (fill) fill.style.width = `${Math.round((count / 12) * 100)}%`;
+    const progress = document.getElementById('hunt-progress');
+    if (progress) progress.setAttribute('aria-valuenow', String(count));
+    const line = document.getElementById('hunt-bo-line');
+    if (line) line.textContent = boLineFor(count);
+    const cluesHeading = document.getElementById('hunt-clues-heading');
+    if (cluesHeading) cluesHeading.textContent = count >= 12
+      ? 'All twelve presents are home'
+      : `${12 - count} missing present${12 - count === 1 ? '' : 's'}`;
+    const cluesNote = document.getElementById('hunt-clues-note');
+    if (cluesNote) cluesNote.textContent = count >= 12
+      ? 'Every clue is solved. Open any present to see where it was found.'
+      : count > 0
+        ? 'Pick a missing present for its clue, or open a recovered one to see where it was found.'
+        : 'Every present is out there right now. Pick a clue and go looking.';
+    const mood = boMood(count);
+    const boSvg = ui.section.querySelector('.hunt-bo');
+    try { setBo(boSvg, mood); } catch {}
+    if (boSvg) {
+      const use = boSvg.querySelector('use');
+      if (use) use.setAttribute('href', `./bo.svg#${mood}`);
+    }
+    const thanks = document.getElementById('hunt-thanks');
+    if (thanks) thanks.hidden = count < 12;
+    if (thanks && count >= 12) thanks.textContent = 'Thank you. Really. Christmas is back on — and the whole tree is glowing because of you.';
+    const guest = document.getElementById('hunt-guest-note');
+    if (guest) guest.hidden = hasIdentity() || closed;
+    const closedNote = document.getElementById('hunt-closed-note');
+    if (closedNote) closedNote.hidden = !closed;
+    const badgeNote = document.getElementById('hunt-badge-note');
+    if (badgeNote) badgeNote.hidden = count < 12;
+    buildTreePresents();
+    buildClueList();
+    buildLeaderboard();
+    if (count >= 12) celebrateTree();
+    else clearTreeCelebration();
+  }
+  renderHomeStorm();
+  renderBoHat();
+  renderProfileFrost();
+  renderSearchCardIfOpen();
+  paintTogetherPresent();
+  options.onUpdate?.(hunt);
+}
+
+function celebrateTree() {
+  const confetti = document.getElementById('hunt-confetti');
+  const scene = document.getElementById('hunt-scene');
+  if (!scene) return;
+  scene.classList.add('is-lit');
+  if (!confetti) return;
+  const sig = `${hunt.completed_at || ''}:${Object.keys(hunt.found).length}`;
+  if (lastCompleteSignature === sig && confetti.children.length) return;
+  lastCompleteSignature = sig;
+  confetti.replaceChildren();
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#ffd66b', '#ff6b6b', '#7ee0d3', '#fffaf4', '#f5d47a'];
+  for (let i = 0; i < 34; i += 1) {
+    const bit = element('i', '');
+    bit.style.setProperty('--x', `${Math.random() * 100}%`);
+    bit.style.setProperty('--delay', `${(Math.random() * 2.4).toFixed(2)}s`);
+    bit.style.setProperty('--dur', `${(3.2 + Math.random() * 2.8).toFixed(2)}s`);
+    bit.style.setProperty('--drift', `${Math.round(Math.random() * 120 - 60)}px`);
+    bit.style.setProperty('--c', colors[i % colors.length]);
+    bit.style.setProperty('--r', `${Math.round(Math.random() * 360)}deg`);
+    confetti.append(bit);
+  }
+}
+
+function clearTreeCelebration() {
+  const scene = document.getElementById('hunt-scene');
+  scene?.classList.remove('is-lit');
+  const confetti = document.getElementById('hunt-confetti');
+  confetti?.replaceChildren();
+  lastCompleteSignature = '';
+}
+
+/* ── Homepage snow trail (Lost in the Storm) ───────────────────────────── */
+
+function renderHomeStorm() {
+  const anchor = document.getElementById('home-shelves') || document.getElementById('winter-banner');
+  if (!anchor) return;
+  let trail = document.getElementById('hunt-home-snow');
+  if (!trail) {
+    trail = element('section', 'hunt-home-snow');
+    trail.id = 'hunt-home-snow';
+    trail.setAttribute('aria-label', 'A trail of footprints in the snow');
+    const copy = element('div', 'hunt-trail-copy');
+    copy.append(element('p', 'hunt-trail-eyebrow', 'Bo’s Lost Christmas'));
+    copy.append(element('p', 'hunt-trail-text', 'Small footprints wander through the snow...'));
+    const poster = element('a', 'hunt-trail-link', 'Follow the trail to the Gift Hunt →');
+    poster.href = '#gift-hunt';
+    poster.addEventListener('click', event => { event.preventDefault(); window.dispatchEvent(new CustomEvent('bored:hunt-open')); });
+    copy.append(poster);
+    const prints = element('div', 'hunt-footprints');
+    prints.setAttribute('aria-hidden', 'true');
+    prints.innerHTML = `<svg viewBox="0 0 560 80" preserveAspectRatio="none" focusable="false">
+      <g fill="#6f93ad" opacity=".62">
+        <ellipse cx="46" cy="38" rx="10" ry="6" transform="rotate(-18 46 38)"/><ellipse cx="70" cy="48" rx="9" ry="5" transform="rotate(-8 70 48)"/>
+        <ellipse cx="112" cy="34" rx="9" ry="5.5" transform="rotate(-22 112 34)"/><ellipse cx="134" cy="47" rx="8" ry="5" transform="rotate(-12 134 47)"/>
+        <ellipse cx="176" cy="40" rx="8.5" ry="5" transform="rotate(-15 176 40)"/><ellipse cx="196" cy="52" rx="8" ry="4.5" transform="rotate(-5 196 52)"/>
+        <ellipse cx="236" cy="42" rx="8" ry="4.8" transform="rotate(-14 236 42)"/><ellipse cx="255" cy="55" rx="7.5" ry="4.2" transform="rotate(-6 255 55)"/>
+        <ellipse cx="294" cy="45" rx="7.5" ry="4.5" transform="rotate(-10 294 45)"/><ellipse cx="312" cy="58" rx="7" ry="4" transform="rotate(-2 312 58)"/>
+        <ellipse cx="348" cy="46" rx="7" ry="4" transform="rotate(-8 348 46)"/><ellipse cx="366" cy="59" rx="6.5" ry="3.8" transform="rotate(0 366 59)"/>
+        <ellipse cx="398" cy="45" rx="6.5" ry="3.8" transform="rotate(-4 398 45)"/><ellipse cx="416" cy="57" rx="6" ry="3.4" transform="rotate(4 416 57)"/>
+      </g>
+    </svg>`;
+    const snowMound = element('div', 'hunt-snow-mound');
+    const presentBtn = element('button', 'hunt-snow-present');
+    presentBtn.id = 'hunt-storm-present';
+    presentBtn.type = 'button';
+    presentBtn.innerHTML = `<span class="hunt-snow-gift" aria-hidden="true"><span class="hunt-gift-art hunt-pattern-stripes" style="--wrap:#b3261e;--wrap2:#7e1628;--ribbon:#f5d47a"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span></span>`;
+    const presentLabel = element('span', 'hunt-snow-label', 'A present, half buried in the snow');
+    presentBtn.append(presentLabel);
+    presentBtn.addEventListener('click', async () => {
+      if (huntFound('storm')) { window.dispatchEvent(new CustomEvent('bored:hunt-open')); return; }
+      const result = await claimPresent('storm', { game: 'home' });
+      if (result?.ok) paintUI();
+    });
+    snowMound.append(presentBtn);
+    trail.append(copy, prints, snowMound);
+    anchor.insertAdjacentElement('afterend', trail);
+  }
+  trail.hidden = false;
+  const found = huntFound('storm');
+  trail.classList.toggle('is-found', found);
+  const btn = document.getElementById('hunt-storm-present');
+  const label = btn?.querySelector('.hunt-snow-label');
+  if (btn) {
+    btn.setAttribute('aria-label', found ? 'Recovered present from the snow — open Gift Hunt' : 'Partially buried present in the snow — click to collect');
+    btn.disabled = false;
+  }
+  if (label) label.textContent = found ? 'This present is already warm and home.' : 'A present, half buried in the snow';
+}
+
+/* ── Bo’s Santa hat (Right Under My Nose) ──────────────────────────────── */
+
+function renderBoHat() {
+  const bo = document.getElementById('bo-intro');
+  if (!bo) return;
+  const row = bo.closest('.intro-row');
+  if (!row) return;
+  const found = huntFound('hat');
+  const inactive = !hunt.active && !found;
+  let bubble = document.getElementById('hunt-bo-reaction');
+  if (!bubble) {
+    row.style.position = 'relative';
+    bubble = element('div', 'hunt-bo-reaction');
+    bubble.id = 'hunt-bo-reaction';
+    bubble.hidden = true;
+    row.append(bubble);
+  }
+  let present = document.getElementById('hunt-bo-present');
+  if (!present) {
+    present = element('button', 'hunt-bo-present');
+    present.id = 'hunt-bo-present';
+    present.type = 'button';
+    present.innerHTML = `<span class="hunt-gift-art hunt-pattern-stripes" style="--wrap:#c72e45;--wrap2:#8e1f33;--ribbon:#fffaf4" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span><span class="hunt-bo-present-label">Take it?</span>`;
+    row.append(present);
+  }
+  bo.setAttribute('role', 'button');
+  bo.setAttribute('tabindex', '0');
+  bo.setAttribute('aria-label', bo.classList.contains('is-hat-lifted') ? 'Bo with his Santa hat lifted' : 'Lift Bo’s Santa hat');
+  if (!bo.dataset.huntBound) {
+    bo.dataset.huntBound = '1';
+    const lift = () => {
+      if (!hunt.active && !huntFound('hat')) return;
+      boLifted = true;
+      bo.classList.add('is-hat-lifted');
+      bo.style.setProperty('--winter-hat', 'none');
+      const b = document.getElementById('hunt-bo-reaction');
+      if (b) {
+        b.hidden = false;
+        b.textContent = huntFound('hat')
+          ? 'You already found that one. I’d like my hat back now, please.'
+          : 'Oh. There it is. Right under my hat. Please don’t tell anyone about this.';
+      }
+      const p = document.getElementById('hunt-bo-present');
+      if (p) {
+        p.classList.add('is-visible');
+        p.hidden = false;
+        p.setAttribute('aria-label', huntFound('hat') ? 'Miniature present already recovered' : 'Take the miniature present from under Bo’s hat');
+      }
+      try { setBo(bo, 'surprised'); bo.querySelector('use')?.setAttribute('href', './bo.svg#surprised'); } catch {}
+      if (huntFound('hat')) p?.classList.add('is-found');
+    };
+    bo.addEventListener('click', lift);
+    bo.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); lift(); }
+    });
+    present.hidden = true;
+    present.addEventListener('click', async event => {
+      event.stopPropagation();
+      if (huntFound('hat')) { window.dispatchEvent(new CustomEvent('bored:hunt-open')); return; }
+      present.disabled = true;
+      const result = await claimPresent('hat', { game: 'bo' });
+      present.disabled = false;
+      if (result?.ok) {
+        present.classList.add('is-found');
+        const b = document.getElementById('hunt-bo-reaction');
+        if (b) b.textContent = 'You found it! Right under my hat the whole time. Embarrassing. Merry Christmas!';
+        const label = present.querySelector('.hunt-bo-present-label');
+        if (label) label.textContent = 'Recovered';
+        paintUI();
+      }
+    });
+    if (found || boLifted) lift();
+  }
+  // Refresh when state changes after the initial bind.
+  if (found) {
+    bo.classList.add('is-hat-lifted');
+    bo.style.setProperty('--winter-hat', 'none');
+    if (present) { present.hidden = false; present.classList.add('is-visible', 'is-found'); }
+    const label = present?.querySelector('.hunt-bo-present-label');
+    if (label) label.textContent = 'Recovered';
+    if (bubble) bubble.hidden = false;
+  } else if (!boLifted) {
+    bo.classList.remove('is-hat-lifted');
+    bo.style.removeProperty('--winter-hat');
+    present?.classList.remove('is-visible', 'is-found');
+    if (present) present.hidden = true;
+    if (bubble) bubble.hidden = true;
+    try { setBo(bo, 'bored'); bo.querySelector('use')?.setAttribute('href', './bo.svg#bored'); } catch {}
+  }
+  if (inactive) {
+    // Leave the hat resting if the event is closed and this present was never found.
+    bo.style.setProperty('--winter-hat', 'inline');
+  }
+}
+
+/* ── Profile frost (Specially for You) ─────────────────────────────────── */
+
+let frostCellsCleared = new Set();
+let frostLastCell = -1;
+let frostBound = false;
+
+function ensureProfileOverlay() {
+  const summary = document.querySelector('#profile-menu > summary');
+  if (!summary) return null;
+  let overlay = document.getElementById('hunt-profile-overlay');
+  if (!overlay) {
+    summary.style.position = 'relative';
+    let fallback = document.getElementById('hunt-profile-fallback');
+    if (!fallback) {
+      fallback = element('span', 'hunt-profile-fallback');
+      fallback.id = 'hunt-profile-fallback';
+      fallback.setAttribute('aria-hidden', 'true');
+      summary.prepend(fallback);
+    }
+    overlay = element('span', 'hunt-profile-overlay');
+    overlay.id = 'hunt-profile-overlay';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'hunt-profile-frost';
+    canvas.className = 'hunt-profile-frost';
+    canvas.width = 84; canvas.height = 84;
+    canvas.setAttribute('aria-label', 'Frost covering your profile picture. Move your cursor or swipe across it to clear the frost.');
+    canvas.setAttribute('role', 'img');
+    const present = element('button', 'hunt-profile-present');
+    present.id = 'hunt-profile-present';
+    present.type = 'button';
+    present.hidden = true;
+    const art = element('span', 'hunt-profile-gift');
+    art.innerHTML = `<span class="hunt-gift-art hunt-pattern-snow" style="--wrap:#4e8fb8;--wrap2:#2a5f82;--ribbon:#f5d47a" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span>`;
+    const tag = element('span', 'hunt-profile-tag', '');
+    tag.id = 'hunt-profile-tag';
+    present.append(art, tag);
+    present.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (huntFound('profile')) return;
+      present.disabled = true;
+      const result = await claimPresent('profile', { game: 'profile', name: getHandle() });
+      present.disabled = false;
+      if (result?.ok) paintUI();
+    });
+    overlay.append(canvas, present);
+    // The frost canvas and the recovered present let clicks reach the summary,
+    // so the avatar still opens the account menu. Only the unclaimed present
+    // button stops propagation while it is waiting to be collected.
+    summary.append(overlay);
+  }
+  return overlay;
+}
+
+function paintFrostCanvas(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width, h = canvas.height;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, w, h);
+  const grad = ctx.createRadialGradient(w * .35, h * .3, 4, w * .5, h * .5, w * .7);
+  grad.addColorStop(0, 'rgba(244,252,255,.94)');
+  grad.addColorStop(.55, 'rgba(200,230,248,.9)');
+  grad.addColorStop(1, 'rgba(150,198,226,.88)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.65)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i += 1) {
+    ctx.beginPath();
+    const x = (i * 17 + 8) % w, y = (i * 29 + 12) % h;
+    ctx.moveTo(x - 10, y - 4); ctx.lineTo(x + 12, y + 6);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  for (let i = 0; i < 26; i += 1) {
+    const x = (i * 47 + 13) % w, y = (i * 31 + 7) % h;
+    ctx.beginPath(); ctx.arc(x, y, 1.4 + (i % 3), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function frostCellAt(event, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
+  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / Math.max(1, rect.height)));
+  return { x, y, cell: Math.min(3, Math.floor(y * 4)) * 4 + Math.min(3, Math.floor(x * 4)) };
+}
+
+function wipeFrost(event) {
+  const canvas = document.getElementById('hunt-profile-frost');
+  if (!canvas || canvas.hidden) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  if (event.cancelable && event.pointerType !== 'mouse') event.preventDefault();
+  const { x, y, cell } = frostCellAt(event, canvas);
+  const scaleX = canvas.width, scaleY = canvas.height;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  const r = Math.max(18, canvas.width * .23);
+  const g = ctx.createRadialGradient(x * scaleX, y * scaleY, 2, x * scaleX, y * scaleY, r);
+  g.addColorStop(0, 'rgba(0,0,0,.96)');
+  g.addColorStop(.65, 'rgba(0,0,0,.7)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x * scaleX, y * scaleY, r, 0, Math.PI * 2); ctx.fill();
+  // Erase between the previous point and this one so quick swipes clear a clean path.
+  if (frostLastCell >= 0 && frostLastCell !== cell) {
+    const px = event.movementX ? x * scaleX - event.movementX * 2 : x * scaleX;
+    const py = event.movementY ? y * scaleY - event.movementY * 2 : y * scaleY;
+    ctx.beginPath(); ctx.arc(px, py, r * .85, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  frostCellsCleared.add(cell);
+  frostLastCell = cell;
+  if (frostCellsCleared.size >= 7) {
+    profileCleared = true;
+    paintOverlayState();
+  }
+}
+
+function ensureFrostBinding() {
+  if (frostBound) return;
+  frostBound = true;
+  const canvas = document.getElementById('hunt-profile-frost');
+  if (!canvas) return;
+  let down = false;
+  canvas.addEventListener('pointerdown', event => {
+    if (canvas.hidden) return;
+    down = true;
+    try { canvas.setPointerCapture?.(event.pointerId); } catch {}
+    wipeFrost(event);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (canvas.hidden) return;
+    if (event.pointerType === 'mouse' || down) wipeFrost(event);
+  });
+  const stop = () => { down = false; frostLastCell = -1; };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+  canvas.addEventListener('pointerleave', () => { if (!down) frostLastCell = -1; });
+  canvas.addEventListener('touchmove', event => {
+    // Touch devices that do not provide pointer events still clear the frost.
+    if (canvas.hidden) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    wipeFrost({ clientX: touch.clientX, clientY: touch.clientY, pointerType: 'touch', cancelable: true, preventDefault() {} });
+  }, { passive: false });
+}
+
+function paintOverlayState() {
+  const overlay = document.getElementById('hunt-profile-overlay');
+  if (!overlay) return;
+  const canvas = document.getElementById('hunt-profile-frost');
+  const present = document.getElementById('hunt-profile-present');
+  const fallback = document.getElementById('hunt-profile-fallback');
+  const buddy = document.getElementById('account-buddy');
+  const signedIn = hasIdentity();
+  const found = huntFound('profile');
+  const active = hunt.active;
+  const show = signedIn && (active || found);
+  overlay.hidden = !show;
+  if (fallback) {
+    const narrow = Boolean(window.matchMedia?.('(max-width: 380px)').matches);
+    const buddyShown = !narrow && buddy && !buddy.hidden && buddy.childNodes.length > 0;
+    fallback.hidden = !signedIn || Boolean(buddyShown);
+    fallback.textContent = signedIn ? (Array.from(getHandle() || '?')[0] || '?').toUpperCase() : '?';
+  }
+  if (!show) return;
+  const tag = document.getElementById('hunt-profile-tag');
+  if (tag) tag.textContent = getHandle() || 'You';
+  if (found) {
+    profileCleared = true;
+    canvas.hidden = true;
+    present.hidden = false;
+    present.classList.add('is-visible', 'is-found');
+    present.style.pointerEvents = 'none';
+    present.tabIndex = -1;
+    present.setAttribute('aria-hidden', 'true');
+    present.setAttribute('aria-label', `Present recovered — ${getHandle() || 'yours'} on the gift tag`);
+  } else if (profileCleared) {
+    canvas.hidden = true;
+    present.hidden = false;
+    present.classList.add('is-visible');
+    present.classList.remove('is-found');
+    present.style.pointerEvents = '';
+    present.tabIndex = 0;
+    present.removeAttribute('aria-hidden');
+    present.setAttribute('aria-label', `A present for ${getHandle() || 'you'} — click to collect`);
+  } else {
+    canvas.hidden = false;
+    present.hidden = true;
+    present.classList.remove('is-visible');
+    present.style.pointerEvents = '';
+    present.tabIndex = 0;
+    present.removeAttribute('aria-hidden');
+    // Keep erased frost when returning to the page, but repaint if the canvas was reset.
+    if (!canvas.dataset.painted || canvas.dataset.owner !== ownerStamp()) {
+      paintFrostCanvas(canvas);
+      canvas.dataset.painted = '1';
+      canvas.dataset.owner = String(ownerStamp());
+    }
+  }
+}
+
+function ownerStamp() {
+  try { return getHandle() || 'guest'; } catch { return 'guest'; }
+}
+
+function renderProfileFrost() {
+  const overlay = ensureProfileOverlay();
+  if (!overlay) return;
+  ensureFrostBinding();
+  // Rebind canvas listeners if paintUI rebuilt the header (it does not normally).
+  paintOverlayState();
+}
+
+/* ── Lost and Found search card ────────────────────────────────────────── */
+
+export function huntSearchMatch(query) {
+  const q = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!q) return false;
+  return /\b(presents?|gifts?)\b/.test(q) || /lost\s*(?:and|&)?\s*found/.test(q);
+}
+
+export function huntSearchCard(filter, category) {
+  if (!huntSearchMatch(filter)) return null;
+  // The hidden card belongs to the public library search; even a category filter
+  // keeps it visible so "present" always finds the surprise.
+  const card = element('button', 'card hunt-search-card');
+  card.type = 'button';
+  card.id = 'hunt-search-present';
+  card.dataset.huntSearch = 'present';
+  const found = huntFound('search');
+  card.classList.toggle('is-found', found);
+  const preview = element('span', 'game-preview hunt-search-preview');
+  const art = element('span', 'hunt-search-art');
+  art.innerHTML = `<span class="hunt-gift-art hunt-pattern-candy" style="--wrap:#34764f;--wrap2:#1b4b2f;--ribbon:#f5f5dc" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span>`;
+  preview.append(art);
+  const text = element('span', 'text');
+  text.append(element('span', 'name', found ? 'Present — recovered' : 'Present'));
+  text.append(element('span', 'detail', found
+    ? 'This one was hiding in Lost and Found.'
+    : 'A mystery game card, wrapped and waiting. Click to open it.'));
+  card.append(preview, text);
+  card.addEventListener('click', async () => {
+    if (huntFound('search')) {
+      options.toast?.('This present is already home under the tree.');
+      window.dispatchEvent(new CustomEvent('bored:hunt-open'));
+      return;
+    }
+    card.disabled = true;
+    const result = await claimPresent('search', { game: 'library' });
+    card.disabled = false;
+    if (result?.ok) {
+      card.classList.add('is-found');
+      const nameEl = card.querySelector('.name');
+      const detailEl = card.querySelector('.detail');
+      if (nameEl) nameEl.textContent = 'Present — recovered';
+      if (detailEl) detailEl.textContent = 'This one was hiding in Lost and Found.';
+    }
+  });
+  return card;
+}
+
+function renderSearchCardIfOpen() {
+  // If the library is currently showing search results, let the view rebuild the
+  // card's recovered state without forcing any navigation.
+  const q = document.getElementById('q');
+  const grid = document.getElementById('grid');
+  if (!q || !grid) return;
+  const card = document.getElementById('hunt-search-present');
+  if (!card || !huntSearchMatch(q.value)) return;
+  const found = huntFound('search');
+  card.classList.toggle('is-found', found);
+  const nameEl = card.querySelector('.name');
+  const detailEl = card.querySelector('.detail');
+  if (nameEl) nameEl.textContent = found ? 'Present — recovered' : 'Present';
+  if (detailEl) detailEl.textContent = found ? 'This one was hiding in Lost and Found.' : 'A mystery game card, wrapped and waiting. Click to open it.';
+}
+
+/* ── Together present overlay ──────────────────────────────────────────── */
+
+let togetherMatch = null;
+
+export function setTogetherMatch(match) {
+  // Called when a Bored Together match starts/loads and when it closes.
+  const id = match?.id || match?.match?.id || match?.matchId || null;
+  togetherMatch = id ? String(id) : null;
+  paintTogetherPresent();
+}
+
+function paintTogetherPresent() {
+  const host = document.getElementById('player');
+  if (!host) return;
+  let btn = document.getElementById('hunt-together-present');
+  const show = Boolean(togetherMatch) && hunt.active && !huntFound('together');
+  if (!show) {
+    if (btn) btn.remove();
+    return;
+  }
+  if (!btn) {
+    btn = element('button', 'hunt-together-present');
+    btn.id = 'hunt-together-present';
+    btn.type = 'button';
+    btn.innerHTML = `<span class="hunt-gift-art hunt-pattern-sheen" style="--wrap:#b82045;--wrap2:#7b102d;--ribbon:#7ee0d3" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span><span class="hunt-together-label">A present beside the board</span>`;
+    btn.addEventListener('click', async event => {
+      event.stopPropagation();
+      if (!togetherMatch) return;
+      btn.disabled = true;
+      const result = await claimPresent('together', { game: 'together', match_id: togetherMatch });
+      btn.disabled = false;
+      if (result?.ok) { togetherMatch = null; paintUI(); }
+    });
+    host.append(btn);
+  }
+  btn.hidden = false;
+}
+
+function clearTogetherPresent() {
+  togetherMatch = null;
+  document.getElementById('hunt-together-present')?.remove();
+}
+
+/* ── Initialization and API ────────────────────────────────────────────── */
+
+export function initHunt(opts = {}) {
+  options = opts || {};
+  if (!ui) {
+    ui = { section: buildHuntPage() };
+    const loc = document.getElementById('leaderboard');
+    if (loc?.parentNode) loc.parentNode.insertBefore(ui.section, loc);
+    else document.getElementById('hub')?.append(ui.section);
+  }
+  if (!authListenerBound) {
+    authListenerBound = true;
+    window.addEventListener('bored:identity', () => {
+      sessions.clear();
+      sessionFlights.clear();
+      profileCleared = false;
+      boLifted = false;
+      frostCellsCleared = new Set();
+      frostLastCell = -1;
+      // Drop the previous account's private progress before repainting, and
+      // invalidate any state read that was already in flight.
+      stateGeneration += 1;
+      loadFlight = null;
+      lastStateAt = 0;
+      hunt = { ...hunt, found: {}, found_count: 0, has_badge: false, completed_at: null, leaderboard: [], total_found: 0, completed_players: 0, loaded: false };
+      paintUI();
+      void refreshHunt({ force: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && ui?.section && !ui.section.hidden) void refreshHunt();
+    });
+    window.addEventListener('resize', () => { if (ui?.section && !ui.section.hidden) paintOverlayState(); });
+    window.addEventListener('bored:buddy-rendered', () => paintOverlayState());
+    window.addEventListener('bored:hunt-open', () => {
+      window.dispatchEvent(new CustomEvent('bored:navigate', { detail: { page: 'gift-hunt' } }));
+    });
+  }
+  paintUI();
+  void refreshHunt();
+  try { loadMedals?.(); } catch {}
+  return {
+    open() { if (ui?.section) { ui.section.hidden = false; paintUI(); void refreshHunt(); } },
+    close() { if (ui?.section) ui.section.hidden = true; },
+    refresh: refreshHunt,
+    claimPresent, preparePresent, setTogetherMatch, clearTogetherPresent, paintTogetherPresent
+  };
+}
+
+export function getHuntUI() { return ui?.section || null; }
+
+/* ── F-14 helper for main.js ───────────────────────────────────────────── */
+
+export function renderF14Marker(visible) {
+  const player = document.getElementById('player');
+  if (!player) return;
+  let marker = document.getElementById('hunt-f14-marker');
+  if (!visible) { marker?.remove(); return; }
+  if (!marker) {
+    marker = element('div', 'hunt-f14-marker');
+    marker.id = 'hunt-f14-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.innerHTML = '<span class="hunt-f14-pip"></span><span class="hunt-f14-label">Present carrier</span>';
+    player.append(marker);
+  }
+  marker.hidden = false;
+}
