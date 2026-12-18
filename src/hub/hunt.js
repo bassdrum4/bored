@@ -138,6 +138,13 @@ export function huntActive() { return Boolean(hunt.active); }
 export function huntClosesAt() { return hunt.closes_at; }
 export function huntFoundCount() { return Object.keys(hunt.found || {}).length; }
 
+// Presents unlock in order. The first is always open; each later one waits for the present before it.
+export function presentUnlocked(indexOrId, found = hunt.found) {
+  const index = typeof indexOrId === 'string' ? PRESENTS.findIndex(p => p.id === indexOrId) : indexOrId;
+  if (!Number.isInteger(index) || index < 0 || index >= PRESENTS.length) return false;
+  return index === 0 || Boolean(found?.[PRESENTS[index - 1].id]);
+}
+
 // Clue 1 is hidden. Every later clue unlocks only after the present before it.
 export function clueUnlocked(index, found = hunt.found) {
   if (!Number.isInteger(index) || index <= 0 || index >= PRESENTS.length) return false;
@@ -231,6 +238,7 @@ export async function preparePresent(id, { force = false } = {}) {
   if (!preset) return null;
   if (!hunt.loaded) await refreshHunt();
   if (!hunt.active || huntFound(id)) return null;
+  if (!presentUnlocked(id)) return null;
   if (!hasIdentity()) return null;
   if (!force) {
     const cached = sessions.get(id);
@@ -280,6 +288,10 @@ export async function claimPresent(id, proof = {}) {
     options.toast?.('Bo’s Lost Christmas has ended for this year.');
     return { ok: false, reason: 'closed' };
   }
+  if (!presentUnlocked(id)) {
+    options.toast?.('Find the present before this one first.');
+    return { ok: false, reason: 'locked' };
+  }
 
   let session = await preparePresent(id);
   if (!session) {
@@ -296,6 +308,11 @@ export async function claimPresent(id, proof = {}) {
     sessions.delete(id);
     // Expired/used session: ask for one fresh session and retry once.
     const message = String(error?.message || '').toLowerCase();
+    if (/before this one|locked/.test(message)) {
+      await refreshHunt({ force: true });
+      options.toast?.('Find the present before this one first.');
+      return { ok: false, reason: 'locked' };
+    }
     if (/session|token|expired|used|invalid/.test(message)) {
       session = await preparePresent(id, { force: true });
       if (session) {
@@ -614,7 +631,8 @@ function buildTreePresents() {
   layer.replaceChildren();
   PRESENTS.forEach((present, index) => {
     const found = huntFound(present.id);
-    const unlocked = clueUnlocked(index);
+    const unlocked = presentUnlocked(index);
+    if (!found && !unlocked) return;
     const button = element('button', `hunt-under-tree hunt-gift-${present.id}${found ? ' is-found' : ' is-missing'}`);
     button.type = 'button';
     button.dataset.present = present.id;
@@ -628,7 +646,7 @@ function buildTreePresents() {
       button.setAttribute('aria-label', `${present.name} — found. Open details`);
     } else {
       button.append(element('span', 'hunt-gift-silhouette'));
-      const state = index === 0 ? 'hidden' : unlocked ? 'open clue' : 'locked';
+      const state = index === 0 ? 'hidden' : 'open clue';
       button.setAttribute('aria-label', `Missing present ${index + 1} of 12 — ${state}`);
     }
     button.addEventListener('click', () => openPresentDialog(present));
@@ -851,6 +869,7 @@ function renderBoHat() {
   const row = bo.closest('.intro-row');
   if (!row) return;
   const found = huntFound('hat');
+  const unlocked = presentUnlocked('hat');
   const inactive = !hunt.active && !found;
   let bubble = document.getElementById('hunt-bo-reaction');
   if (!bubble) {
@@ -868,13 +887,21 @@ function renderBoHat() {
     present.innerHTML = `<span class="hunt-gift-art hunt-pattern-stripes" style="--wrap:#c72e45;--wrap2:#8e1f33;--ribbon:#fffaf4" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span><span class="hunt-bo-present-label">Take it?</span>`;
     row.append(present);
   }
-  bo.setAttribute('role', 'button');
-  bo.setAttribute('tabindex', '0');
-  bo.setAttribute('aria-label', bo.classList.contains('is-hat-lifted') ? 'Bo with his Santa hat lifted' : 'Lift Bo’s Santa hat');
+  const canOpen = found || (hunt.active && unlocked);
+  if (canOpen) {
+    bo.setAttribute('role', 'button');
+    bo.setAttribute('tabindex', '0');
+    bo.setAttribute('aria-label', bo.classList.contains('is-hat-lifted') ? 'Bo with his Santa hat lifted' : 'Lift Bo’s Santa hat');
+  } else {
+    bo.removeAttribute('role');
+    bo.removeAttribute('tabindex');
+    bo.removeAttribute('aria-label');
+  }
   if (!bo.dataset.huntBound) {
     bo.dataset.huntBound = '1';
     const lift = () => {
       if (!hunt.active && !huntFound('hat')) return;
+      if (!huntFound('hat') && !presentUnlocked('hat')) return;
       boLifted = true;
       bo.classList.add('is-hat-lifted');
       bo.style.setProperty('--winter-hat', 'none');
@@ -1098,7 +1125,7 @@ function paintOverlayState() {
   const signedIn = hasIdentity();
   const found = huntFound('profile');
   const active = hunt.active;
-  const show = signedIn && (active || found);
+  const show = signedIn && (found || (active && presentUnlocked('profile')));
   overlay.hidden = !show;
   if (fallback) {
     const narrow = Boolean(window.matchMedia?.('(max-width: 380px)').matches);
@@ -1165,6 +1192,7 @@ export function huntSearchMatch(query) {
 
 export function huntSearchCard(filter, category) {
   if (!huntSearchMatch(filter)) return null;
+  if (!huntFound('search') && !presentUnlocked('search')) return null;
   // The hidden card belongs to the public library search; even a category filter
   // keeps it visible so "present" always finds the surprise.
   const card = element('button', 'card hunt-search-card');
@@ -1234,7 +1262,7 @@ function paintTogetherPresent() {
   const host = document.getElementById('player');
   if (!host) return;
   let btn = document.getElementById('hunt-together-present');
-  const show = Boolean(togetherMatch) && hunt.active && !huntFound('together');
+  const show = Boolean(togetherMatch) && hunt.active && presentUnlocked('together') && !huntFound('together');
   if (!show) {
     if (btn) btn.remove();
     return;

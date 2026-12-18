@@ -149,6 +149,8 @@ window.addEventListener('message',event=>{
     if(huntLabel)huntLabel.textContent='Sign in to save this present, then click it again.';
   }else if(m.reason==='closed'){
     if(huntLabel)huntLabel.textContent='Bo’s Lost Christmas has ended for this year.';
+  }else if(m.reason==='locked'){
+    if(huntLabel)huntLabel.textContent='Find the present before this one first.';
   }else if(huntLabel)huntLabel.textContent='Couldn’t save it. Click the present to try again.';
 });
 window.__boredSnapshot=()=>({slug:'time-test',errorTicks:best??0,finished:best!==null});

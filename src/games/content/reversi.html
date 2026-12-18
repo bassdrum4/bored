@@ -306,6 +306,8 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
       statusEl.textContent = "Sign in to save this present, then click it again.";
     } else if (m.reason === "closed") {
       statusEl.textContent = "Bo’s Lost Christmas has ended for this year.";
+    } else if (m.reason === "locked") {
+      statusEl.textContent = "Find the present before this one first.";
     } else {
       statusEl.textContent = "Couldn’t save it. Click the present to try again.";
     }

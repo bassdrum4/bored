@@ -40,6 +40,22 @@ test('clues unlock only after the present before them, and the first clue stays 
   assert.equal(clueUnlocked(-1, allButLast), false);
 });
 
+test('presents unlock in order and the first one is always open', async () => {
+  const { PRESENTS, presentUnlocked } = await load();
+  assert.equal(presentUnlocked(0, {}), true);
+  assert.equal(presentUnlocked('storm', {}), true);
+  assert.equal(presentUnlocked(1, {}), false);
+  assert.equal(presentUnlocked('time', {}), false);
+  assert.equal(presentUnlocked('time', { storm: 'now' }), true);
+  assert.equal(presentUnlocked('together', { storm: 'now', time: 'now' }), false);
+  assert.equal(presentUnlocked('together', { storm: 'now', together: 'now' }), false);
+  const allButLast = Object.fromEntries(PRESENTS.slice(0, -1).map(p => [p.id, 'now']));
+  assert.equal(presentUnlocked('together', allButLast), true);
+  assert.equal(presentUnlocked(12, allButLast), false);
+  assert.equal(presentUnlocked(-1, allButLast), false);
+  assert.equal(presentUnlocked('unknown', allButLast), false);
+});
+
 test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 found presents', async () => {
   const { BO_LINES, boLine } = await load();
   assert.deepEqual(BO_LINES, {
@@ -172,4 +188,12 @@ test('hunt migration keeps tables private, validates claims and awards one badge
   assert.doesNotMatch(followUp, /insert into public\.announcements/i);
   assert.doesNotMatch(followUp, /#gift-hunt/);
   assert.doesNotMatch(followUp, /pg_advisory_xact_lock/);
+  // Every present waits for the one before it, in both start and claim.
+  assert.match(sql, /present_id = present_order\[present_index - 1\]/);
+  const orderSql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261218030000_bo_lost_christmas_order.sql'), 'utf8');
+  assert.match(orderSql, /create or replace function public\.christmas_hunt_start\(p_present text\)/);
+  assert.match(orderSql, /create or replace function public\.christmas_hunt_claim\(p_token text, p_present text, p_proof jsonb default '\{\}'::jsonb\)/);
+  assert.match(orderSql, /present_order text\[\] := array\[\s*'storm','time','skatepark','shadow','reversi','f14',\s*'shapez','mancala','hat','profile','search','together'\s*\]/);
+  assert.equal((orderSql.match(/present_id = present_order\[present_index - 1\]/g) || []).length, 2);
+  assert.doesNotMatch(orderSql, /insert into public\.announcements/i);
 });

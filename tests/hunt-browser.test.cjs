@@ -47,7 +47,10 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
   assert.equal(await page.$eval('#hunt-bo-line', el => el.textContent), 'Well... this is embarrassing.');
   assert.equal(await page.$$eval('.hunt-clue', els => els.length), 0);
   assert.equal(await page.$eval('#hunt-clues-empty', el => el.textContent), 'No clues yet.');
-  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els.length), 12);
+  // Only the first present is visible until the one before it is found.
+  assert.equal(await page.$$eval('.hunt-under-tree', els => els.length), 1);
+  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els.length), 1);
+  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els[0].dataset.present), 'storm');
   assert.equal(await page.$eval('#hunt-guest-note', el => el.hidden), false);
   assert.equal(await page.$eval('#hunt-clues-heading', el => el.textContent), 'Clues');
   assert.equal(await page.$eval('#hunt-clues-note', el => el.textContent), 'Clues unlock in order.');
@@ -68,33 +71,17 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
   assert.equal(dialog.hint, 'No clue for this one.');
   await page.evaluate(() => document.querySelector('#hunt-present-dialog').close());
 
-  await click('.hunt-under-tree.is-missing:nth-child(2)');
+  await click('.hunt-under-tree.is-missing');
   await page.waitForFunction(() => document.querySelector('#hunt-present-dialog')?.open);
-  dialog = await page.evaluate(() => ({
-    title: document.querySelector('#hunt-dialog-title')?.textContent,
-    state: document.querySelector('.hunt-dialog-state')?.textContent,
-    clue: Boolean(document.querySelector('.hunt-dialog-clue')),
-    hint: document.querySelector('.hunt-dialog-hint')?.textContent
-  }));
-  assert.equal(dialog.title, 'Locked present');
-  assert.equal(dialog.state, 'Missing');
-  assert.equal(dialog.clue, false);
-  assert.equal(dialog.hint, 'Find the previous present to unlock this clue.');
   await page.evaluate(() => document.querySelector('#hunt-present-dialog').close());
 
-  // Bo's hat lifts to show the miniature present; collecting it asks for sign-in.
+  // Locked presents stay hidden: Bo's hat and the Lost and Found card wait their turn.
   await click('#home-nav');
   await page.waitForFunction(() => document.body.dataset.boredView === 'home');
   await click('#bo-intro');
-  await page.waitForFunction(() => { const p = document.querySelector('#hunt-bo-present'); return p && !p.hidden && p.classList.contains('is-visible'); });
-  const reaction = await page.$eval('#hunt-bo-reaction', el => el.textContent);
-  assert.match(reaction, /under my hat/i);
-  await click('#hunt-bo-present');
-  await page.waitForFunction(() => document.querySelector('#auth-dialog')?.open);
-  await closeAuth();
-  assert.equal(await page.$eval('#hunt-count', el => el.textContent), '0');
-
-  // Lost and Found search card appears for present/gift/lost-and-found, not for nonsense.
+  await pause(80);
+  assert.equal(await page.evaluate(() => { const p = document.querySelector('#hunt-bo-present'); return Boolean(p && !p.hidden && p.classList.contains('is-visible')); }), false);
+  assert.equal(await page.$eval('#bo-intro', el => el.getAttribute('role')), null);
   const search = async q => {
     await page.evaluate(value => { const input = document.querySelector('#q'); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }, q);
     await pause(120);
@@ -104,16 +91,8 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
     });
   };
   assert.equal(await search('nonsense'), null);
-  for (const q of ['present', 'gift', 'lost and found']) {
-    const card = await search(q);
-    assert.ok(card, 'search card for ' + q);
-    assert.equal(card.name, 'Present');
-    assert.equal(card.detail, 'A wrapped present. Click to open it.');
-  }
-  await click('#hunt-search-present');
-  await page.waitForFunction(() => document.querySelector('#auth-dialog')?.open);
-  await closeAuth();
-  assert.equal(await page.$eval('#hunt-count', el => el.textContent), '0');
+  for (const q of ['present', 'gift', 'lost and found']) assert.equal(await search(q), null, 'locked search card for ' + q);
+  await page.evaluate(() => { const input = document.querySelector('#q'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); });
 
   // Mobile layout: Gift Hunt fits the viewport and keeps the tab reachable after entry.
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
@@ -131,7 +110,7 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
   }));
   assert.ok(mobile.overflow <= 1, 'no horizontal overflow: ' + mobile.overflow);
   assert.equal(mobile.clues, 0);
-  assert.equal(mobile.presents, 12);
+  assert.equal(mobile.presents, 1);
   assert.equal(mobile.scene, true);
   assert.equal(mobile.navVisible, true);
   assert.equal(mobile.footprintsHidden, true);

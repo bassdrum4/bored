@@ -8818,7 +8818,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
       Toast.show(m.already ? 'That present is already home.' : 'Present found! Bo says thanks.');
     } else {
       c.taken = false; if (c.mesh) c.mesh.visible = true;
-      Toast.show(m.reason === 'signin' ? 'Sign in to save it, then grab it again.' : 'Couldn\'t save it. Grab it again.');
+      Toast.show(m.reason === 'signin' ? 'Sign in to save it, then grab it again.' : m.reason === 'locked' ? 'Find the present before this one first.' : 'Couldn\'t save it. Grab it again.');
     }
   });
 }

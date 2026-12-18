@@ -567,6 +567,9 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
       } else if (m.reason === "closed") {
         huntNote = "Bo's Lost Christmas has ended for this year.";
         paintPresent();
+      } else if (m.reason === "locked") {
+        huntNote = "Find the present before this one first.";
+        paintPresent();
       } else {
         huntNote = "Couldn't save it. Try again.";
         paintPresent();

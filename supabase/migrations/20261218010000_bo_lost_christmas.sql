@@ -164,16 +164,25 @@ declare
   new_token text;
   new_ref integer;
   expires timestamptz := now() + interval '45 minutes';
+  present_order text[] := array[
+    'storm','time','skatepark','shadow','reversi','f14',
+    'shapez','mancala','hat','profile','search','together'
+  ];
+  present_index integer;
 begin
   if uid is null then raise exception 'Sign in to collect presents.' using errcode = '42501'; end if;
   if not exists (select 1 from public.profiles where id = uid) then
     raise exception 'Profile not ready. Try again.' using errcode = 'P0001';
   end if;
-  if p_present is null or p_present not in (
-    'storm','time','skatepark','shadow','reversi','f14',
-    'shapez','mancala','hat','profile','search','together'
-  ) then
+  present_index := array_position(present_order, p_present);
+  if present_index is null then
     raise exception 'Unknown present.';
+  end if;
+  if present_index > 1 and not exists (
+    select 1 from public.christmas_hunt_discoveries
+     where user_id = uid and present_id = present_order[present_index - 1]
+  ) then
+    raise exception 'Find the present before this one first.';
   end if;
   select closes_at into closes from public.christmas_hunt_settings where id;
   if now() >= closes then raise exception 'Bo''s Lost Christmas has ended.'; end if;
@@ -210,6 +219,11 @@ declare
   match_uuid uuid;
   err_ms numeric;
   ref_value integer;
+  present_order text[] := array[
+    'storm','time','skatepark','shadow','reversi','f14',
+    'shapez','mancala','hat','profile','search','together'
+  ];
+  present_index integer;
 begin
   if uid is null then raise exception 'Sign in to collect presents.' using errcode = '42501'; end if;
   if pg_column_size(proof) > 2000 then raise exception 'Invalid proof.'; end if;
@@ -223,6 +237,15 @@ begin
   end if;
   if s.used_at is not null or s.expires_at <= now() then
     raise exception 'Collection session expired. Try again.';
+  end if;
+
+  present_index := array_position(present_order, p_present);
+  if present_index is null then raise exception 'Unknown present.'; end if;
+  if present_index > 1 and not exists (
+    select 1 from public.christmas_hunt_discoveries
+     where user_id = uid and present_id = present_order[present_index - 1]
+  ) then
+    raise exception 'Find the present before this one first.';
   end if;
 
   -- Present-specific proof checks. Gameplay itself runs in each game's client,
