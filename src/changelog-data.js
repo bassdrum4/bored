@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1752,
+  "count": 1753,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"d875b4e6","date":"2026-12-18","author":"github-actions[bot]","subject":"Hide hunt clues until unlocked and remove present announcements"},
   {"sha":"83bf182b","date":"2026-12-18","author":"github-actions[bot]","subject":"Add Bo's Lost Christmas scavenger hunt"},
   {"sha":"1a8f8300","date":"2026-12-17","author":"bassdrum4","subject":"Give testers early access to candidate games and private feedback"},
   {"sha":"e2d69e10","date":"2026-12-17","author":"bassdrum4","subject":"Add winter break theme and festive Skatepark scenery"},
