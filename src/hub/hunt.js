@@ -1089,13 +1089,6 @@ function ensureProfileOverlay() {
   let overlay = document.getElementById('hunt-profile-overlay');
   if (!overlay) {
     summary.style.position = 'relative';
-    let fallback = document.getElementById('hunt-profile-fallback');
-    if (!fallback) {
-      fallback = element('span', 'hunt-profile-fallback');
-      fallback.id = 'hunt-profile-fallback';
-      fallback.setAttribute('aria-hidden', 'true');
-      summary.prepend(fallback);
-    }
     overlay = element('span', 'hunt-profile-overlay');
     overlay.id = 'hunt-profile-overlay';
     const canvas = document.createElement('canvas');
@@ -1233,19 +1226,10 @@ function paintOverlayState() {
   if (huntComplete()) { overlay.hidden = true; return; }
   const canvas = document.getElementById('hunt-profile-frost');
   const present = document.getElementById('hunt-profile-present');
-  const fallback = document.getElementById('hunt-profile-fallback');
-  const buddy = document.getElementById('account-buddy');
-  const signedIn = hasIdentity();
   const found = huntFound('profile');
   const active = hunt.active;
   const show = found || (active && presentUnlocked('profile'));
   overlay.hidden = !show;
-  if (fallback) {
-    const narrow = Boolean(window.matchMedia?.('(max-width: 380px)').matches);
-    const buddyShown = !narrow && buddy && !buddy.hidden && buddy.childNodes.length > 0;
-    fallback.hidden = !signedIn || Boolean(buddyShown);
-    fallback.textContent = signedIn ? (Array.from(getHandle() || '?')[0] || '?').toUpperCase() : '?';
-  }
   if (!show) return;
   const tag = document.getElementById('hunt-profile-tag');
   if (tag) tag.textContent = getHandle() || 'You';
