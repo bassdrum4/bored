@@ -838,7 +838,7 @@ function paintUI() {
   const closed = !active;
   const complete = huntComplete();
   if (ui?.section) {
-    ui.section.classList.toggle('is-complete', complete);
+    ui.section.classList.toggle('is-complete', count >= 12);
     ui.section.classList.toggle('is-closed', closed);
     const countNum = document.getElementById('hunt-count');
     if (countNum) countNum.textContent = String(count);
@@ -861,24 +861,19 @@ function paintUI() {
     if (thanks) thanks.hidden = count < 12;
     if (thanks && count >= 12) thanks.textContent = 'Thanks. Christmas is back on.';
     const guest = document.getElementById('hunt-guest-note');
-    if (guest) guest.hidden = complete || hasIdentity() || closed;
+    if (guest) guest.hidden = hasIdentity() || closed;
     const closedNote = document.getElementById('hunt-closed-note');
-    if (closedNote) closedNote.hidden = !closed || complete;
+    if (closedNote) closedNote.hidden = !closed;
     const badgeNote = document.getElementById('hunt-badge-note');
     if (badgeNote) {
       badgeNote.hidden = !complete;
       if (badgeNote.lastChild) badgeNote.lastChild.textContent = hasIdentity() ? ' Christmas Saver earned.' : ' Christmas Saver earned on this device.';
     }
-    if (complete) {
-      // The finished hunt leaves only the 12 / 12 count and the badge.
-      clearTreeCelebration();
-      for (const id of ['hunt-tree-presents', 'hunt-clue-list', 'hunt-leaderboard']) document.getElementById(id)?.replaceChildren();
-    } else {
-      buildTreePresents();
-      buildClueList();
-      buildLeaderboard();
-      clearTreeCelebration();
-    }
+    buildTreePresents();
+    buildClueList();
+    buildLeaderboard();
+    if (count >= 12) celebrateTree();
+    else clearTreeCelebration();
   }
   paintNav();
   renderHomeFootprints();
