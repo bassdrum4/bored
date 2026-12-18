@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1751,
-  "newest": "2026-12-17",
+  "count": 1752,
+  "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"83bf182b","date":"2026-12-18","author":"github-actions[bot]","subject":"Add Bo's Lost Christmas scavenger hunt"},
   {"sha":"1a8f8300","date":"2026-12-17","author":"bassdrum4","subject":"Give testers early access to candidate games and private feedback"},
   {"sha":"e2d69e10","date":"2026-12-17","author":"bassdrum4","subject":"Add winter break theme and festive Skatepark scenery"},
   {"sha":"d0f7350c","date":"2026-12-17","author":"Daniel Lowe","subject":"Ensure periodic lease rotation despite intervening reconnects"},
