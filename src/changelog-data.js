@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1755,
+  "count": 1756,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8fdc72b1","date":"2026-12-18","author":"github-actions[bot]","subject":"Merge guest hunt presents into the account on sign-in"},
   {"sha":"df145b29","date":"2026-12-18","author":"github-actions[bot]","subject":"Save guest hunt progress locally without sign-in"},
   {"sha":"09449385","date":"2026-12-18","author":"github-actions[bot]","subject":"Require presents to be collected in order"},
   {"sha":"d875b4e6","date":"2026-12-18","author":"github-actions[bot]","subject":"Hide hunt clues until unlocked and remove present announcements"},
