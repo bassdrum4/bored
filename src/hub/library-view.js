@@ -10,7 +10,7 @@ import { popularityRanks, sortPopularGames, isFeatured, isNewGame, popularityCac
 
 const onLaunchShelf = (slug, now = Date.now()) => isNewGame(slug, LAUNCHED, now);
 import { addMedal } from './invites.js';
-import { huntSearchCard } from './hunt.js';
+import { huntSearchCard, mancalaPreviewPresent } from './hunt.js';
 
 export function createLibraryView({ state, openGame, saveLibrary, track = () => {} }) {
 const $ = selector => document.querySelector(selector);
@@ -198,11 +198,13 @@ function cardBest(slug) {
   else line.textContent = 'No score yet';
   // Keep the personal result separate from the public top three.
   const mine = hasIdentity() ? String(getHandle() || '').toLowerCase() : '';
-  if (!top.length && !(own > 0)) return line;
+  const mancalaSlot = slug === 'mancala';
+  if (!top.length && !(own > 0) && !mancalaSlot) return line;
   const wrap = element('span', 'card-best-wrap');
   const tip = element('span', 'card-best-tip');
   tip.setAttribute('role', 'tooltip');
   if (top.length) tip.append(element('span', 'card-best-tip-title', 'Top ' + top.length + ' · ' + spec.name));
+  else if (mancalaSlot) tip.append(element('span', 'card-best-tip-title', spec.name));
   top.forEach((row, index) => {
     const item = element('span', 'card-best-tip-row');
     const shownName = safeHandle(row.handle);
@@ -216,6 +218,15 @@ function cardBest(slug) {
   const personal = element('span', 'card-best-tip-personal');
   personal.hidden = true;
   tip.append(personal);
+  if (mancalaSlot) {
+    // The Mancala present hides inside this preview leaderboard.
+    const slot = element('span', 'hunt-mancala-slot');
+    slot.dataset.huntMancalaSlot = '1';
+    const present = mancalaPreviewPresent();
+    if (present) slot.append(present);
+    else slot.hidden = true;
+    tip.append(slot);
+  }
   const showPersonal = (rank, score) => {
     personal.textContent = (rank ? '#' + rank + ' - You' : 'Your best (not ranked)') + ' - ' + score;
     personal.hidden = false;

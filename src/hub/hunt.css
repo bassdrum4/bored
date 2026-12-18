@@ -891,6 +891,37 @@
 .hunt-search-card.is-found { border-color: #62b69e !important; box-shadow: 0 0 0 2px rgba(98, 182, 158, .25); }
 .hunt-search-card.is-found .hunt-search-preview { filter: saturate(.86); }
 
+/* ── Mancala present in the card leaderboard preview ─────────────────── */
+.hunt-mancala-slot {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+.hunt-mancala-slot[hidden] { display: none !important; }
+.hunt-mancala-present {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.hunt-mancala-present:hover, .hunt-mancala-present:focus-visible {
+  background: var(--select, #00000010);
+  border-color: var(--border, #8884);
+  outline: none;
+}
+.hunt-mancala-gift { width: 22px; height: 18px; flex: 0 0 22px; }
+.hunt-mancala-gift .hunt-gift-bow { top: -18%; height: 40%; }
+.hunt-mancala-present.is-found { cursor: default; opacity: .88; }
+.hunt-mancala-present.is-found:hover { background: none; border-color: transparent; }
+
 /* ── Game overlays ────────────────────────────────────────────────────── */
 .hunt-f14-marker {
   position: fixed;

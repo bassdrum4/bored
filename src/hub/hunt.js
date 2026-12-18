@@ -19,7 +19,7 @@ export const PRESENTS = Object.freeze([
   { id: 'reversi', name: 'The White Corner', clue: "Sixty-four squares, two colors, and four corners. I'm pretty sure I left it in one of them.", where: 'Reversi', wrap: '#f2f7fa', wrap2: '#c7d8e2', ribbon: '#b3261e', pattern: 'candy', gw: 46, gh: 37, gx: 69, gy: 6, rot: -3 },
   { id: 'f14', name: 'Emergency Airdrop', clue: 'One of my presents fell in the ocean. An aircraft carrier picked it up. Can you land and grab it?', where: 'F-14 carrier deck', wrap: '#5e3c8f', wrap2: '#3a2365', ribbon: '#d8b4fe', pattern: 'sheen', gw: 50, gh: 40, gx: 81, gy: 34, rot: 8 },
   { id: 'shapez', name: 'Shipping Error', clue: 'Apparently, one of my presents got mixed up with a factory shipment. Can you reroute it?', where: 'Shapez hub', wrap: '#d99a2b', wrap2: '#a46412', ribbon: '#b3261e', pattern: 'stripes', gw: 47, gh: 39, gx: 15, gy: 48, rot: 3 },
-  { id: 'mancala', name: 'Last but Not Least', clue: "Everyone keeps looking at first place. I wonder what's at the other end.", where: 'Mancala leaderboard', wrap: '#7a4a2b', wrap2: '#4b2b17', ribbon: '#f0c36a', pattern: 'dots', gw: 43, gh: 34, gx: 32, gy: 55, rot: -5 },
+  { id: 'mancala', name: 'Top Secret', clue: "Everyone keeps looking at first place. Maybe get a closer look at whoever's on top.", where: 'Mancala top players preview', wrap: '#7a4a2b', wrap2: '#4b2b17', ribbon: '#f0c36a', pattern: 'dots', gw: 43, gh: 34, gx: 32, gy: 55, rot: -5 },
   { id: 'hat', name: 'Right Under My Nose', clue: "I've looked everywhere. I even checked my pockets twice!", where: 'Under Bo’s Santa hat', wrap: '#c72e45', wrap2: '#8e1f33', ribbon: '#fffaf4', pattern: 'snow', gw: 45, gh: 36, gx: 49, gy: 51, rot: 6 },
   { id: 'profile', name: 'Specially for You', clue: 'Actually, I think one of those presents had your name on it.', where: 'Your profile picture', wrap: '#4e8fb8', wrap2: '#2a5f82', ribbon: '#f5d47a', pattern: 'plaid', gw: 52, gh: 42, gx: 63, gy: 56, rot: -6 },
   { id: 'search', name: 'Lost and Found', clue: 'If only there were somewhere I could search for missing presents...', where: 'Game library search', wrap: '#34764f', wrap2: '#1b4b2f', ribbon: '#f5f5dc', pattern: 'candy', gw: 46, gh: 36, gx: 78, gy: 54, rot: 4 },
@@ -878,6 +878,7 @@ function paintUI() {
   renderBoHat();
   renderProfileFrost();
   renderSearchCardIfOpen();
+  renderMancalaPreviewPresent();
   paintTogetherPresent();
   options.onUpdate?.(hunt);
 }
@@ -1333,6 +1334,43 @@ function renderSearchCardIfOpen() {
   const detailEl = card.querySelector('.detail');
   if (nameEl) nameEl.textContent = found ? 'Present — found' : 'Present';
   if (detailEl) detailEl.textContent = found ? 'Found in Lost and Found.' : 'A wrapped present. Click to open it.';
+}
+
+/* ── Mancala present in the card leaderboard preview ─────────────────── */
+
+// The present hides inside the preview leaderboard that opens when a player
+// hovers (or focuses) the top player on the Mancala library card.
+export function mancalaPreviewPresent() {
+  const found = huntFound('mancala');
+  const unlocked = presentUnlocked('mancala');
+  if (!found && !(hunt.active && unlocked)) return null;
+  const btn = element('button', `hunt-mancala-present${found ? ' is-found' : ''}`);
+  btn.type = 'button';
+  btn.id = 'hunt-mancala-present';
+  btn.title = found ? 'Present found' : 'What is this?';
+  btn.setAttribute('aria-label', found
+    ? 'Mancala present — found'
+    : 'A small present in the Mancala top players list — click to collect');
+  btn.innerHTML = `<span class="hunt-mancala-gift hunt-gift-art hunt-pattern-dots" style="--wrap:#7a4a2b;--wrap2:#4b2b17;--ribbon:#f0c36a" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span><span class="hunt-mancala-label">${found ? 'Present found' : 'A small present'}</span>`;
+  if (found) { btn.disabled = true; return btn; }
+  btn.addEventListener('click', async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const result = await claimPresent('mancala', { game: 'mancala', entry: 'last' });
+    if (!result?.ok) btn.disabled = false;
+  });
+  return btn;
+}
+
+function renderMancalaPreviewPresent() {
+  for (const slot of document.querySelectorAll('[data-hunt-mancala-slot]')) {
+    slot.replaceChildren();
+    const present = mancalaPreviewPresent();
+    if (present) slot.append(present);
+    slot.hidden = !present;
+  }
 }
 
 /* ── Together present overlay ──────────────────────────────────────────── */

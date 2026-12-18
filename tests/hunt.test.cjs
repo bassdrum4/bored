@@ -97,6 +97,19 @@ test('guest finds merge into account progress in hunt order without re-claiming 
   assert.match(source, /removeStored\(GUEST_KEY\)/);
 });
 
+test('Mancala present hides in the card leaderboard preview, not the game page', () => {
+  const hunt = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'hunt.js'), 'utf8');
+  assert.match(hunt, /export function mancalaPreviewPresent\(\)/);
+  assert.match(hunt, /data-hunt-mancala-slot/);
+  assert.match(hunt, /claimPresent\('mancala', \{ game: 'mancala', entry: 'last' \}\)/);
+  const library = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'library-view.js'), 'utf8');
+  assert.match(library, /import \{[^}]*mancalaPreviewPresent[^}]*\} from '\.\/hunt\.js'/);
+  assert.match(library, /dataset\.huntMancalaSlot = '1'/);
+  const mancala = fs.readFileSync(path.join(__dirname, '..', 'src', 'games', 'content', 'mancala.html'), 'utf8');
+  assert.doesNotMatch(mancala, /mc-hunt-present|mc-hunt-slot|bored:hunt-mancala/);
+  assert.match(mancala, /id="mc-rank-list"/);
+});
+
 test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 found presents', async () => {
   const { BO_LINES, boLine } = await load();
   assert.deepEqual(BO_LINES, {
