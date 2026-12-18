@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1758,
+  "count": 1759,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ccb03e01","date":"2026-12-18","author":"github-actions[bot]","subject":"Make the winter card a compact strip above the shelves"},
   {"sha":"40646181","date":"2026-12-18","author":"github-actions[bot]","subject":"Clean up the hunt after completion and fix badge size and winter copy"},
   {"sha":"21c93a5b","date":"2026-12-18","author":"github-actions[bot]","subject":"Move the Mancala hunt present into the card leaderboard preview"},
   {"sha":"8fdc72b1","date":"2026-12-18","author":"github-actions[bot]","subject":"Merge guest hunt presents into the account on sign-in"},
