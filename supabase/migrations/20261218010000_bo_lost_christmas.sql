@@ -200,13 +200,10 @@ declare
   uid uuid := (select auth.uid());
   s public.christmas_hunt_sessions%rowtype;
   closes timestamptz;
-  handle_name text;
   proof jsonb := coalesce(p_proof, '{}'::jsonb);
   inserted integer := 0;
   found_count integer := 0;
   first_found timestamptz;
-  total_before integer := 0;
-  completed_before integer := 0;
   total_after integer := 0;
   completed_after integer := 0;
   badge_added boolean := false;
@@ -295,16 +292,6 @@ begin
     if proof->>'game' is distinct from 'library' then raise exception 'Search the library first.'; end if;
   end if;
 
-  select handle into handle_name from public.profiles where id = uid;
-  if handle_name is null then raise exception 'Profile not ready. Try again.'; end if;
-
-  -- Serialize community-wide milestone and announcement checks.
-  perform pg_advisory_xact_lock(hashtext('bo-lost-christmas-claim'));
-
-  select coalesce(sum(c), 0)::integer, count(*) filter (where c = 12)::integer
-    into total_before, completed_before
-    from (select count(*)::integer c from public.christmas_hunt_discoveries group by user_id) all_players;
-
   insert into public.christmas_hunt_discoveries(user_id, present_id)
   values (uid, p_present)
   on conflict (user_id, present_id) do nothing;
@@ -324,32 +311,6 @@ begin
                          then public.player_badge_collections.owned
                          else array_append(public.player_badge_collections.owned, 'christmas-saver') end;
       badge_added := true;
-    end if;
-
-    -- Personal milestone notices use the existing announcement system.
-    if found_count in (1, 6, 12) then
-      insert into public.announcements(title, body, audience, recipient_id, priority, kind, link_url, created_by, expires_at)
-      values (
-        case found_count when 1 then 'One present found' when 6 then 'Halfway there' else 'Christmas saved' end,
-        case found_count
-          when 1 then 'One of Bo''s lost presents is back. Eleven to go.'
-          when 6 then 'Six presents recovered. Bo is starting to believe again.'
-          else 'You recovered all twelve presents. Christmas Saver is now in your badge collection.'
-        end,
-        'selected', uid, 'normal', 'message', '#gift-hunt', uid, now() + interval '60 days'
-      );
-    end if;
-
-    -- Two small community milestones in total: first present home, first rescue.
-    if total_before = 0 then
-      insert into public.announcements(title, body, audience, recipient_id, priority, kind, link_url, created_by, expires_at)
-      values ('The first present is home', 'Someone found one of Bo''s lost presents. The tree is waiting for the rest.',
-              'everyone', null, 'normal', 'message', '#gift-hunt', uid, now() + interval '60 days');
-    end if;
-    if found_count = 12 and completed_before = 0 then
-      insert into public.announcements(title, body, audience, recipient_id, priority, kind, link_url, created_by, expires_at)
-      values ('Bo''s presents are home', replace(handle_name, '{nul}', 'A player') || ' recovered all twelve presents and saved Christmas.',
-              'everyone', null, 'important', 'message', '#gift-hunt', uid, now() + interval '60 days');
     end if;
   end if;
 

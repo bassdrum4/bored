@@ -506,7 +506,7 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
       if (huntClaimed) {
         const note = document.createElement("span");
         note.className = "mc-hunt-note";
-        note.textContent = "A small present was here. Recovered!";
+        note.textContent = "Present found.";
         slotEl.append(note);
         return;
       }
@@ -521,7 +521,7 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
         if (huntClaimed || huntSent) return;
         const host = huntHost();
         if (!host) {
-          if (subEl) subEl.textContent = "Open Mancala inside Bored to collect this present.";
+          if (subEl) subEl.textContent = "Open Mancala inside Bored to collect it.";
           return;
         }
         huntSent = true;
@@ -558,17 +558,17 @@ const Gamekit = await import(new URL(location.pathname.includes('/games/content/
       huntSent = false;
       if (m.ok || m.already) {
         huntClaimed = true; huntNote = "";
-        if (subEl) subEl.textContent = m.already ? "That present is already home under the tree." : "Present recovered! Bo says thanks.";
+        if (subEl) subEl.textContent = m.already ? "That present is already home." : "Present found! Bo says thanks.";
         paintPresent();
       } else if (m.reason === "signin") {
-        huntNote = "Sign in to Bored to save it, then click again.";
-        if (subEl) subEl.textContent = "The leaderboard is public. Sign in to collect presents.";
+        huntNote = "Sign in to save it, then click again.";
+        if (subEl) subEl.textContent = "Sign in to collect presents.";
         paintPresent();
       } else if (m.reason === "closed") {
-        huntNote = "Bo's Lost Christmas has ended.";
+        huntNote = "Bo's Lost Christmas has ended for this year.";
         paintPresent();
       } else {
-        huntNote = "That didn't reach the workshop. Try again.";
+        huntNote = "Couldn't save it. Try again.";
         paintPresent();
       }
     });

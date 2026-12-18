@@ -7,23 +7,23 @@ import { ANON_TOKEN, request, freshSession, hasIdentity, getHandle, safeHandle, 
 import { element } from './dom.js';
 import { setBo } from './bo.js';
 import { addMedal, loadMedals } from './invites.js';
-import { readStored, writeStored } from './store.js';
+import { readStored, writeStored, removeStored } from './store.js';
 
 export const GIFT_SHAPE_KEY = 'RrRrRrRr:RyRy----:--Ry--Ry';
 
 export const PRESENTS = Object.freeze([
-  { id: 'storm', name: 'Lost in the Storm', clue: 'I could barely see where I was going, but I think I left some footprints behind...', where: 'Homepage snow', wrap: '#b3261e', wrap2: '#7e1628', ribbon: '#f5d47a', pattern: 'stripes', gw: 54, gh: 42, gx: 9, gy: 8, rot: -8 },
+  { id: 'storm', name: 'Lost in the Storm', clue: '', where: 'the homepage', wrap: '#b3261e', wrap2: '#7e1628', ribbon: '#f5d47a', pattern: 'stripes', gw: 54, gh: 42, gx: 9, gy: 8, rot: -8 },
   { id: 'time', name: 'Just in Time', clue: 'I only stopped for five seconds. How did I manage to lose a present?', where: 'Time Test', wrap: '#2b6cb0', wrap2: '#184d86', ribbon: '#e8f4ff', pattern: 'dots', gw: 48, gh: 38, gx: 23, gy: 34, rot: 5 },
   { id: 'skatepark', name: 'Over Your Head', clue: 'I remember flying over a skatepark.', where: 'Skatepark rooftop', wrap: '#2f8f6b', wrap2: '#1d6149', ribbon: '#b3261e', pattern: 'plaid', gw: 52, gh: 40, gx: 39, gy: 4, rot: -4 },
   { id: 'shadow', name: 'Intercepted Delivery', clue: 'Someone intercepted one of my packages. I heard something about a suspicious winter network...', where: 'Shadow.net', wrap: '#1e2433', wrap2: '#0c1220', ribbon: '#62f5c8', pattern: 'snow', gw: 44, gh: 36, gx: 54, gy: 32, rot: 7 },
   { id: 'reversi', name: 'The White Corner', clue: "Sixty-four squares, two colors, and four corners. I'm pretty sure I left it in one of them.", where: 'Reversi', wrap: '#f2f7fa', wrap2: '#c7d8e2', ribbon: '#b3261e', pattern: 'candy', gw: 46, gh: 37, gx: 69, gy: 6, rot: -3 },
-  { id: 'f14', name: 'Emergency Airdrop', clue: 'One of my presents fell into the ocean, but a passing aircraft carrier picked it up. Can you land and collect it?', where: 'F-14 carrier deck', wrap: '#5e3c8f', wrap2: '#3a2365', ribbon: '#d8b4fe', pattern: 'sheen', gw: 50, gh: 40, gx: 81, gy: 34, rot: 8 },
+  { id: 'f14', name: 'Emergency Airdrop', clue: 'One of my presents fell in the ocean. An aircraft carrier picked it up. Can you land and grab it?', where: 'F-14 carrier deck', wrap: '#5e3c8f', wrap2: '#3a2365', ribbon: '#d8b4fe', pattern: 'sheen', gw: 50, gh: 40, gx: 81, gy: 34, rot: 8 },
   { id: 'shapez', name: 'Shipping Error', clue: 'Apparently, one of my presents got mixed up with a factory shipment. Can you reroute it?', where: 'Shapez hub', wrap: '#d99a2b', wrap2: '#a46412', ribbon: '#b3261e', pattern: 'stripes', gw: 47, gh: 39, gx: 15, gy: 48, rot: 3 },
   { id: 'mancala', name: 'Last but Not Least', clue: "Everyone keeps looking at first place. I wonder what's at the other end.", where: 'Mancala leaderboard', wrap: '#7a4a2b', wrap2: '#4b2b17', ribbon: '#f0c36a', pattern: 'dots', gw: 43, gh: 34, gx: 32, gy: 55, rot: -5 },
   { id: 'hat', name: 'Right Under My Nose', clue: "I've looked everywhere. I even checked my pockets twice!", where: 'Under Bo’s Santa hat', wrap: '#c72e45', wrap2: '#8e1f33', ribbon: '#fffaf4', pattern: 'snow', gw: 45, gh: 36, gx: 49, gy: 51, rot: 6 },
   { id: 'profile', name: 'Specially for You', clue: 'Actually, I think one of those presents had your name on it.', where: 'Your profile picture', wrap: '#4e8fb8', wrap2: '#2a5f82', ribbon: '#f5d47a', pattern: 'plaid', gw: 52, gh: 42, gx: 63, gy: 56, rot: -6 },
   { id: 'search', name: 'Lost and Found', clue: 'If only there were somewhere I could search for missing presents...', where: 'Game library search', wrap: '#34764f', wrap2: '#1b4b2f', ribbon: '#f5f5dc', pattern: 'candy', gw: 46, gh: 36, gx: 78, gy: 54, rot: 4 },
-  { id: 'together', name: 'Better Together', clue: "Maybe I've been looking for these presents alone for too long. Perhaps it's time to play with someone else.", where: 'Bored Together match', wrap: '#b82045', wrap2: '#7b102d', ribbon: '#7ee0d3', pattern: 'sheen', gw: 55, gh: 44, gx: 43, gy: 15, rot: -2 }
+  { id: 'together', name: 'Better Together', clue: "Looking for these alone is getting old. Maybe find someone to play with.", where: 'Bored Together match', wrap: '#b82045', wrap2: '#7b102d', ribbon: '#7ee0d3', pattern: 'sheen', gw: 55, gh: 44, gx: 43, gy: 15, rot: -2 }
 ]);
 
 const BY_ID = new Map(PRESENTS.map(p => [p.id, p]));
@@ -128,6 +128,8 @@ let ui = null;
 let profileCleared = false;
 let boLifted = false;
 let authListenerBound = false;
+const ENTERED_KEY = 'bored.giftHunt.entered';
+let huntEntered = false;
 
 export function huntState() { return hunt; }
 export function huntFound(id) { return Boolean(hunt.found?.[id]); }
@@ -135,6 +137,27 @@ export function huntDone(id) { return huntFound(id); }
 export function huntActive() { return Boolean(hunt.active); }
 export function huntClosesAt() { return hunt.closes_at; }
 export function huntFoundCount() { return Object.keys(hunt.found || {}).length; }
+
+// Clue 1 is hidden. Every later clue unlocks only after the present before it.
+export function clueUnlocked(index, found = hunt.found) {
+  if (!Number.isInteger(index) || index <= 0 || index >= PRESENTS.length) return false;
+  return Boolean(found?.[PRESENTS[index - 1].id]);
+}
+
+function paintNav() {
+  const show = huntEntered || huntFoundCount() > 0;
+  for (const id of ['gift-hunt-nav', 'gift-hunt-more']) {
+    const link = document.getElementById(id);
+    if (link) link.hidden = !show;
+  }
+}
+
+function markHuntEntered() {
+  if (huntEntered) return;
+  huntEntered = true;
+  writeStored(ENTERED_KEY, true);
+  paintNav();
+}
 
 // Read the current access token without forcing a refresh here; request()
 // refreshes an almost-expired account token before it sends.
@@ -250,7 +273,7 @@ export async function claimPresent(id, proof = {}) {
   if (huntFound(id)) return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
   if (!hasIdentity()) {
     options.needAuth?.();
-    options.toast?.('Sign in to collect presents and save your progress.');
+    options.toast?.('Sign in to collect presents.');
     return { ok: false, reason: 'signin' };
   }
   if (!hunt.active) {
@@ -260,7 +283,7 @@ export async function claimPresent(id, proof = {}) {
 
   let session = await preparePresent(id);
   if (!session) {
-    options.toast?.('Couldn’t reach the workshop. Try that again in a moment.');
+    options.toast?.('Couldn’t save that present. Try again.');
     return { ok: false, reason: 'session' };
   }
   const send = token => request('/rest/v1/rpc/christmas_hunt_claim', {
@@ -279,14 +302,14 @@ export async function claimPresent(id, proof = {}) {
         try { result = await send(session.token); }
         catch (again) { sessions.delete(id); result = null; if (/already|found|collected/.test(String(again?.message || '').toLowerCase())) {
           await refreshHunt({ force: true });
-          options.toast?.('That present is already yours.');
+          options.toast?.('That present is already home.');
           return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
         } }
       }
     }
   }
   if (!result?.present_id && !result?.found_count) {
-    options.toast?.('That present slipped away. Try again in a moment.');
+    options.toast?.('Couldn’t save that present. Try again.');
     return { ok: false, reason: 'claim' };
   }
   sessions.delete(id);
@@ -300,10 +323,10 @@ export async function claimPresent(id, proof = {}) {
   paintUI();
   const finishedAll = Boolean(result.completed) && !result.already;
   options.toast?.(result.already
-    ? (huntFound(id) ? 'That present is already home.' : 'That present is already yours.')
+    ? 'That present is already home.'
     : finishedAll
-      ? 'YOU SAVED CHRISTMAS! Christmas Saver was added to your badges.'
-      : `Present recovered: ${preset.name}`);
+      ? 'You saved Christmas! Christmas Saver is in your badges.'
+      : `Found: ${preset.name}`);
   options.onClaim?.({ present: preset, ...result, completed: finishedAll });
   // Refresh totals, timestamps, and the community board from the server. This is
   // one small request per successful claim, never on a timer.
@@ -366,18 +389,18 @@ function buildHuntPage() {
   title.append(document.createTextNode('Bo’s Lost Christmas'));
   title.append(element('span', 'wordmark-dot', '.'));
   copy.append(title);
-  copy.append(element('p', 'hunt-lede', 'Bo was delivering Christmas presents when he flew into a snowstorm and scattered twelve of them across Bored. Recover them all before Christmas morning — in any order you like.'));
+  copy.append(element('p', 'hunt-lede', 'Bo flew into a snowstorm and lost twelve presents across Bored. Find them before Christmas ends.'));
   const status = element('div', 'hunt-status-row');
   const countWrap = element('div', 'hunt-count');
   const countNum = element('strong', '', '0'); countNum.id = 'hunt-count';
-  countWrap.append(countNum, element('span', '', ' / 12 presents recovered'));
+  countWrap.append(countNum, element('span', '', ' / 12 presents found'));
   const progress = element('div', 'hunt-progress');
   progress.id = 'hunt-progress';
   progress.setAttribute('role', 'progressbar');
   progress.setAttribute('aria-valuemin', '0');
   progress.setAttribute('aria-valuemax', '12');
   progress.setAttribute('aria-valuenow', '0');
-  progress.setAttribute('aria-label', 'Presents recovered');
+  progress.setAttribute('aria-label', 'Presents found');
   const fill = element('span', 'hunt-progress-fill'); fill.id = 'hunt-progress-fill';
   progress.append(fill);
   status.append(countWrap, progress);
@@ -386,19 +409,19 @@ function buildHuntPage() {
   guestNote.id = 'hunt-guest-note';
   guestNote.hidden = true;
   guestNote.append('You’re browsing as a guest. ');
-  const guestBtn = element('button', 'hunt-inline-button', 'Sign in or create an account');
+  const guestBtn = element('button', 'hunt-inline-button', 'Sign in');
   guestBtn.type = 'button';
   guestBtn.addEventListener('click', () => options.needAuth?.());
   guestNote.append(guestBtn, ' to save presents and earn the Christmas Saver badge.');
   copy.append(guestNote);
-  const closedNote = element('p', 'hunt-closed-note', 'Bo’s Lost Christmas has ended for this year. Presents already recovered stay in your badge collection.');
+  const closedNote = element('p', 'hunt-closed-note', 'Bo’s Lost Christmas has ended for this year.');
   closedNote.id = 'hunt-closed-note';
   closedNote.hidden = true;
   copy.append(closedNote);
   const badgeNote = element('p', 'hunt-badge-note');
   badgeNote.id = 'hunt-badge-note';
   badgeNote.hidden = true;
-  badgeNote.append(element('span', 'hunt-mini-badge', ''), ' Christmas Saver earned — all twelve presents are home.');
+  badgeNote.append(element('span', 'hunt-mini-badge', ''), ' Christmas Saver earned.');
   copy.append(badgeNote);
   hero.append(copy);
 
@@ -496,16 +519,16 @@ function buildHuntPage() {
   confetti.id = 'hunt-confetti';
   confetti.setAttribute('aria-hidden', 'true');
   scene.append(confetti);
-  const sceneHint = element('p', 'hunt-scene-hint', 'Tap any present under the tree — or its silhouette — to read the clue again.');
+  const sceneHint = element('p', 'hunt-scene-hint', 'Tap a present.');
   scene.append(sceneHint);
   section.append(scene);
 
   const columns = element('div', 'hunt-columns');
   const clues = element('section', 'hunt-clues');
   clues.setAttribute('aria-labelledby', 'hunt-clues-heading');
-  const cluesHeading = element('h3', '', 'Twelve missing presents');
+  const cluesHeading = element('h3', '', 'Clues');
   cluesHeading.id = 'hunt-clues-heading';
-  const cluesNote = element('p', 'hunt-section-note', 'Every present is out there right now. Pick a clue and go looking.');
+  const cluesNote = element('p', 'hunt-section-note', 'Clues unlock in order.');
   cluesNote.id = 'hunt-clues-note';
   clues.append(cluesHeading, cluesNote);
   const clueList = element('div', 'hunt-clue-list'); clueList.id = 'hunt-clue-list';
@@ -514,27 +537,27 @@ function buildHuntPage() {
 
   const community = element('section', 'hunt-community');
   community.setAttribute('aria-labelledby', 'hunt-community-heading');
-  const commHeading = element('h3', '', 'Community rescue');
+  const commHeading = element('h3', '', 'Leaderboard');
   commHeading.id = 'hunt-community-heading';
   community.append(commHeading);
   const totals = element('div', 'hunt-totals');
   const totalFound = element('div'); const tfNum = element('strong', '', '0'); tfNum.id = 'hunt-total-found';
-  totalFound.append(tfNum, element('span', '', 'presents recovered'));
+  totalFound.append(tfNum, element('span', '', 'presents found'));
   const totalDone = element('div'); const tdNum = element('strong', '', '0'); tdNum.id = 'hunt-total-completed';
-  totalDone.append(tdNum, element('span', '', 'players saved Christmas'));
+  totalDone.append(tdNum, element('span', '', 'players finished'));
   totals.append(totalFound, totalDone);
   community.append(totals);
-  const boardNote = element('p', 'hunt-section-note', 'Counts only — nobody can see which presents someone else found.');
+  const boardNote = element('p', 'hunt-section-note', 'Only counts are shown.');
   community.append(boardNote);
   const board = element('ol', 'hunt-leaderboard'); board.id = 'hunt-leaderboard';
   community.append(board);
-  const boardEmpty = element('p', 'hunt-muted', 'No presents recovered yet. Be the first to bring one home.');
+  const boardEmpty = element('p', 'hunt-muted', 'No presents found yet.');
   boardEmpty.id = 'hunt-leaderboard-empty';
   community.append(boardEmpty);
   columns.append(community);
   section.append(columns);
 
-  // One dialog reused for missing/recovered present details.
+  // One dialog reused for missing/found present details.
   const dialog = element('dialog', 'hunt-dialog');
   dialog.id = 'hunt-present-dialog';
   dialog.setAttribute('aria-labelledby', 'hunt-dialog-title');
@@ -556,24 +579,29 @@ function openPresentDialog(present) {
   const dialogBody = document.getElementById('hunt-dialog-body');
   const dialogTitle = document.getElementById('hunt-dialog-title');
   if (!dialog || !dialogBody) return;
+  const index = PRESENTS.indexOf(present);
+  const unlocked = clueUnlocked(index);
   const foundAt = hunt.found?.[present.id];
-  dialogTitle.textContent = present.name;
+  dialogTitle.textContent = foundAt ? present.name : (index === 0 ? 'Hidden present' : unlocked ? present.name : 'Locked present');
   dialogBody.replaceChildren();
   const artRow = element('div', 'hunt-dialog-art');
   artRow.append(giftArt(present));
   dialogBody.append(artRow);
-  const label = element('p', 'hunt-dialog-state', foundAt ? 'Recovered' : 'Still missing');
+  const label = element('p', 'hunt-dialog-state', foundAt ? 'Found' : 'Missing');
   label.classList.toggle('is-found', Boolean(foundAt));
   dialogBody.append(label);
-  const clue = element('blockquote', 'hunt-dialog-clue');
-  clue.append('“', element('span', '', present.clue), '”');
-  dialogBody.append(clue, element('p', 'hunt-dialog-attrib', '— Bo'));
+  if (unlocked) {
+    const clue = element('blockquote', 'hunt-dialog-clue');
+    clue.append('“', element('span', '', present.clue), '”');
+    dialogBody.append(clue, element('p', 'hunt-dialog-attrib', '— Bo'));
+  }
   if (foundAt) {
     const where = element('p', 'hunt-dialog-where');
     where.append('Found in ', element('strong', '', present.where), ` on ${formatFullWhen(foundAt)}.`);
     dialogBody.append(where);
-  } else {
-    dialogBody.append(element('p', 'hunt-dialog-hint', 'Check the Gift Hunt clue above, then head out across Bored. No hints beyond this — Bo is counting on you.'));
+  }
+  if (!unlocked) {
+    dialogBody.append(element('p', 'hunt-dialog-hint', index === 0 ? 'No clue for this one.' : 'Find the previous present to unlock this clue.'));
   }
   if (typeof dialog.showModal === 'function') {
     if (!dialog.open) dialog.showModal();
@@ -584,8 +612,9 @@ function buildTreePresents() {
   const layer = document.getElementById('hunt-tree-presents');
   if (!layer) return;
   layer.replaceChildren();
-  for (const present of PRESENTS) {
+  PRESENTS.forEach((present, index) => {
     const found = huntFound(present.id);
+    const unlocked = clueUnlocked(index);
     const button = element('button', `hunt-under-tree hunt-gift-${present.id}${found ? ' is-found' : ' is-missing'}`);
     button.type = 'button';
     button.dataset.present = present.id;
@@ -596,21 +625,25 @@ function buildTreePresents() {
     button.style.setProperty('--gh', `${present.gh}px`);
     if (found) {
       button.append(giftArt(present));
-      button.setAttribute('aria-label', `${present.name} — recovered. Open details`);
+      button.setAttribute('aria-label', `${present.name} — found. Open details`);
     } else {
       button.append(element('span', 'hunt-gift-silhouette'));
-      button.setAttribute('aria-label', `Missing present ${PRESENTS.indexOf(present) + 1} of 12 — reveal the clue`);
+      const state = index === 0 ? 'hidden' : unlocked ? 'open clue' : 'locked';
+      button.setAttribute('aria-label', `Missing present ${index + 1} of 12 — ${state}`);
     }
     button.addEventListener('click', () => openPresentDialog(present));
     layer.append(button);
-  }
+  });
 }
 
 function buildClueList() {
   const list = document.getElementById('hunt-clue-list');
   if (!list) return;
   list.replaceChildren();
+  let shown = 0;
   PRESENTS.forEach((present, index) => {
+    if (!clueUnlocked(index)) return;
+    shown += 1;
     const foundAt = hunt.found?.[present.id];
     const card = element('button', `hunt-clue${foundAt ? ' is-found' : ''}`);
     card.type = 'button';
@@ -622,7 +655,7 @@ function buildClueList() {
     const body = element('span', 'hunt-clue-body');
     const top = element('span', 'hunt-clue-top');
     top.append(element('strong', 'hunt-clue-name', present.name));
-    top.append(element('em', 'hunt-clue-state', foundAt ? 'Recovered' : 'Missing'));
+    top.append(element('em', 'hunt-clue-state', foundAt ? 'Found' : 'Missing'));
     body.append(top);
     body.append(element('span', 'hunt-clue-text', `“${present.clue}”`));
     if (foundAt) {
@@ -631,6 +664,11 @@ function buildClueList() {
     card.append(badge, body);
     list.append(card);
   });
+  if (!shown) {
+    const empty = element('p', 'hunt-muted', 'No clues yet.');
+    empty.id = 'hunt-clues-empty';
+    list.append(empty);
+  }
 }
 
 function buildLeaderboard() {
@@ -664,7 +702,7 @@ function buildLeaderboard() {
     if (completed) {
       const icon = element('span', 'hunt-lb-present', '');
       icon.setAttribute('aria-label', 'Completed the hunt');
-      icon.title = 'Recovered all 12 presents';
+      icon.title = 'Found all 12 presents';
       nameWrap.append(icon);
     }
     if (isYou) nameWrap.append(element('span', 'hunt-lb-you', 'you'));
@@ -680,7 +718,7 @@ function buildLeaderboard() {
     track.append(bar);
     main.append(top, track);
     if (completed) {
-      const when = element('span', 'hunt-lb-date', row.completed_at ? `Saved Christmas ${formatFullWhen(row.completed_at)}` : 'Saved Christmas');
+      const when = element('span', 'hunt-lb-date', row.completed_at ? `Finished ${formatFullWhen(row.completed_at)}` : 'Finished');
       main.append(when);
     }
     li.append(rank, main);
@@ -705,16 +743,8 @@ function paintUI() {
     if (progress) progress.setAttribute('aria-valuenow', String(count));
     const line = document.getElementById('hunt-bo-line');
     if (line) line.textContent = boLineFor(count);
-    const cluesHeading = document.getElementById('hunt-clues-heading');
-    if (cluesHeading) cluesHeading.textContent = count >= 12
-      ? 'All twelve presents are home'
-      : `${12 - count} missing present${12 - count === 1 ? '' : 's'}`;
     const cluesNote = document.getElementById('hunt-clues-note');
-    if (cluesNote) cluesNote.textContent = count >= 12
-      ? 'Every clue is solved. Open any present to see where it was found.'
-      : count > 0
-        ? 'Pick a missing present for its clue, or open a recovered one to see where it was found.'
-        : 'Every present is out there right now. Pick a clue and go looking.';
+    if (cluesNote) cluesNote.textContent = count >= 12 ? 'All presents found.' : 'Clues unlock in order.';
     const mood = boMood(count);
     const boSvg = ui.section.querySelector('.hunt-bo');
     try { setBo(boSvg, mood); } catch {}
@@ -724,7 +754,7 @@ function paintUI() {
     }
     const thanks = document.getElementById('hunt-thanks');
     if (thanks) thanks.hidden = count < 12;
-    if (thanks && count >= 12) thanks.textContent = 'Thank you. Really. Christmas is back on — and the whole tree is glowing because of you.';
+    if (thanks && count >= 12) thanks.textContent = 'Thanks. Christmas is back on.';
     const guest = document.getElementById('hunt-guest-note');
     if (guest) guest.hidden = hasIdentity() || closed;
     const closedNote = document.getElementById('hunt-closed-note');
@@ -737,7 +767,8 @@ function paintUI() {
     if (count >= 12) celebrateTree();
     else clearTreeCelebration();
   }
-  renderHomeStorm();
+  paintNav();
+  renderHomeFootprints();
   renderBoHat();
   renderProfileFrost();
   renderSearchCardIfOpen();
@@ -777,62 +808,39 @@ function clearTreeCelebration() {
   lastCompleteSignature = '';
 }
 
-/* ── Homepage snow trail (Lost in the Storm) ───────────────────────────── */
+/* ── Homepage footprints (Lost in the Storm) ───────────────────────────── */
 
-function renderHomeStorm() {
+async function followFootprints() {
+  markHuntEntered();
+  window.dispatchEvent(new CustomEvent('bored:hunt-open'));
+  if (huntFound('storm') || !hunt.active || !hasIdentity()) return;
+  const result = await claimPresent('storm', { game: 'home' });
+  if (result?.ok) paintUI();
+}
+
+function renderHomeFootprints() {
   const anchor = document.getElementById('home-shelves') || document.getElementById('winter-banner');
   if (!anchor) return;
-  let trail = document.getElementById('hunt-home-snow');
-  if (!trail) {
-    trail = element('section', 'hunt-home-snow');
-    trail.id = 'hunt-home-snow';
-    trail.setAttribute('aria-label', 'A trail of footprints in the snow');
-    const copy = element('div', 'hunt-trail-copy');
-    copy.append(element('p', 'hunt-trail-eyebrow', 'Bo’s Lost Christmas'));
-    copy.append(element('p', 'hunt-trail-text', 'Small footprints wander through the snow...'));
-    const poster = element('a', 'hunt-trail-link', 'Follow the trail to the Gift Hunt →');
-    poster.href = '#gift-hunt';
-    poster.addEventListener('click', event => { event.preventDefault(); window.dispatchEvent(new CustomEvent('bored:hunt-open')); });
-    copy.append(poster);
-    const prints = element('div', 'hunt-footprints');
-    prints.setAttribute('aria-hidden', 'true');
-    prints.innerHTML = `<svg viewBox="0 0 560 80" preserveAspectRatio="none" focusable="false">
-      <g fill="#6f93ad" opacity=".62">
-        <ellipse cx="46" cy="38" rx="10" ry="6" transform="rotate(-18 46 38)"/><ellipse cx="70" cy="48" rx="9" ry="5" transform="rotate(-8 70 48)"/>
-        <ellipse cx="112" cy="34" rx="9" ry="5.5" transform="rotate(-22 112 34)"/><ellipse cx="134" cy="47" rx="8" ry="5" transform="rotate(-12 134 47)"/>
-        <ellipse cx="176" cy="40" rx="8.5" ry="5" transform="rotate(-15 176 40)"/><ellipse cx="196" cy="52" rx="8" ry="4.5" transform="rotate(-5 196 52)"/>
-        <ellipse cx="236" cy="42" rx="8" ry="4.8" transform="rotate(-14 236 42)"/><ellipse cx="255" cy="55" rx="7.5" ry="4.2" transform="rotate(-6 255 55)"/>
-        <ellipse cx="294" cy="45" rx="7.5" ry="4.5" transform="rotate(-10 294 45)"/><ellipse cx="312" cy="58" rx="7" ry="4" transform="rotate(-2 312 58)"/>
-        <ellipse cx="348" cy="46" rx="7" ry="4" transform="rotate(-8 348 46)"/><ellipse cx="366" cy="59" rx="6.5" ry="3.8" transform="rotate(0 366 59)"/>
-        <ellipse cx="398" cy="45" rx="6.5" ry="3.8" transform="rotate(-4 398 45)"/><ellipse cx="416" cy="57" rx="6" ry="3.4" transform="rotate(4 416 57)"/>
+  let btn = document.getElementById('hunt-home-footprints');
+  if (!btn) {
+    btn = element('button', 'hunt-home-footprints');
+    btn.id = 'hunt-home-footprints';
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Follow the footprints');
+    btn.innerHTML = `<svg viewBox="0 0 260 54" aria-hidden="true" focusable="false">
+      <g fill="currentColor">
+        <ellipse cx="22" cy="32" rx="7" ry="4.2" transform="rotate(-18 22 32)"/><ellipse cx="38" cy="39" rx="6.5" ry="3.8" transform="rotate(-8 38 39)"/>
+        <ellipse cx="68" cy="29" rx="6.5" ry="4" transform="rotate(-22 68 29)"/><ellipse cx="83" cy="38" rx="6" ry="3.6" transform="rotate(-12 83 38)"/>
+        <ellipse cx="112" cy="32" rx="6" ry="3.7" transform="rotate(-15 112 32)"/><ellipse cx="126" cy="41" rx="5.5" ry="3.3" transform="rotate(-5 126 41)"/>
+        <ellipse cx="154" cy="33" rx="5.5" ry="3.4" transform="rotate(-14 154 33)"/><ellipse cx="167" cy="42" rx="5" ry="3" transform="rotate(-6 167 42)"/>
+        <ellipse cx="194" cy="34" rx="5" ry="3.1" transform="rotate(-10 194 34)"/><ellipse cx="206" cy="42" rx="4.6" ry="2.8" transform="rotate(-2 206 42)"/>
+        <ellipse cx="232" cy="34" rx="4.6" ry="2.8" transform="rotate(-8 232 34)"/><ellipse cx="243" cy="41" rx="4.2" ry="2.5" transform="rotate(0 243 41)"/>
       </g>
     </svg>`;
-    const snowMound = element('div', 'hunt-snow-mound');
-    const presentBtn = element('button', 'hunt-snow-present');
-    presentBtn.id = 'hunt-storm-present';
-    presentBtn.type = 'button';
-    presentBtn.innerHTML = `<span class="hunt-snow-gift" aria-hidden="true"><span class="hunt-gift-art hunt-pattern-stripes" style="--wrap:#b3261e;--wrap2:#7e1628;--ribbon:#f5d47a"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span></span>`;
-    const presentLabel = element('span', 'hunt-snow-label', 'A present, half buried in the snow');
-    presentBtn.append(presentLabel);
-    presentBtn.addEventListener('click', async () => {
-      if (huntFound('storm')) { window.dispatchEvent(new CustomEvent('bored:hunt-open')); return; }
-      const result = await claimPresent('storm', { game: 'home' });
-      if (result?.ok) paintUI();
-    });
-    snowMound.append(presentBtn);
-    trail.append(copy, prints, snowMound);
-    anchor.insertAdjacentElement('afterend', trail);
+    btn.addEventListener('click', followFootprints);
+    anchor.insertAdjacentElement('afterend', btn);
   }
-  trail.hidden = false;
-  const found = huntFound('storm');
-  trail.classList.toggle('is-found', found);
-  const btn = document.getElementById('hunt-storm-present');
-  const label = btn?.querySelector('.hunt-snow-label');
-  if (btn) {
-    btn.setAttribute('aria-label', found ? 'Recovered present from the snow — open Gift Hunt' : 'Partially buried present in the snow — click to collect');
-    btn.disabled = false;
-  }
-  if (label) label.textContent = found ? 'This present is already warm and home.' : 'A present, half buried in the snow';
+  btn.hidden = false;
 }
 
 /* ── Bo’s Santa hat (Right Under My Nose) ──────────────────────────────── */
@@ -874,14 +882,14 @@ function renderBoHat() {
       if (b) {
         b.hidden = false;
         b.textContent = huntFound('hat')
-          ? 'You already found that one. I’d like my hat back now, please.'
-          : 'Oh. There it is. Right under my hat. Please don’t tell anyone about this.';
+          ? 'You already found that one. Can I have my hat back?'
+          : 'Oh. There it is. Right under my hat. Don’t tell anyone.';
       }
       const p = document.getElementById('hunt-bo-present');
       if (p) {
         p.classList.add('is-visible');
         p.hidden = false;
-        p.setAttribute('aria-label', huntFound('hat') ? 'Miniature present already recovered' : 'Take the miniature present from under Bo’s hat');
+        p.setAttribute('aria-label', huntFound('hat') ? 'Miniature present already found' : 'Take the miniature present from under Bo’s hat');
       }
       try { setBo(bo, 'surprised'); bo.querySelector('use')?.setAttribute('href', './bo.svg#surprised'); } catch {}
       if (huntFound('hat')) p?.classList.add('is-found');
@@ -900,9 +908,9 @@ function renderBoHat() {
       if (result?.ok) {
         present.classList.add('is-found');
         const b = document.getElementById('hunt-bo-reaction');
-        if (b) b.textContent = 'You found it! Right under my hat the whole time. Embarrassing. Merry Christmas!';
+        if (b) b.textContent = 'Right under my hat the whole time. Embarrassing.';
         const label = present.querySelector('.hunt-bo-present-label');
-        if (label) label.textContent = 'Recovered';
+        if (label) label.textContent = 'Found';
         paintUI();
       }
     });
@@ -914,7 +922,7 @@ function renderBoHat() {
     bo.style.setProperty('--winter-hat', 'none');
     if (present) { present.hidden = false; present.classList.add('is-visible', 'is-found'); }
     const label = present?.querySelector('.hunt-bo-present-label');
-    if (label) label.textContent = 'Recovered';
+    if (label) label.textContent = 'Found';
     if (bubble) bubble.hidden = false;
   } else if (!boLifted) {
     bo.classList.remove('is-hat-lifted');
@@ -955,7 +963,7 @@ function ensureProfileOverlay() {
     canvas.id = 'hunt-profile-frost';
     canvas.className = 'hunt-profile-frost';
     canvas.width = 84; canvas.height = 84;
-    canvas.setAttribute('aria-label', 'Frost covering your profile picture. Move your cursor or swipe across it to clear the frost.');
+    canvas.setAttribute('aria-label', 'Frost on your profile picture. Swipe to clear it.');
     canvas.setAttribute('role', 'img');
     const present = element('button', 'hunt-profile-present');
     present.id = 'hunt-profile-present';
@@ -976,7 +984,7 @@ function ensureProfileOverlay() {
       if (result?.ok) paintUI();
     });
     overlay.append(canvas, present);
-    // The frost canvas and the recovered present let clicks reach the summary,
+    // The frost canvas and the found present let clicks reach the summary,
     // so the avatar still opens the account menu. Only the unclaimed present
     // button stops propagation while it is waiting to be collected.
     summary.append(overlay);
@@ -1109,7 +1117,7 @@ function paintOverlayState() {
     present.style.pointerEvents = 'none';
     present.tabIndex = -1;
     present.setAttribute('aria-hidden', 'true');
-    present.setAttribute('aria-label', `Present recovered — ${getHandle() || 'yours'} on the gift tag`);
+    present.setAttribute('aria-label', `Found — ${getHandle() || 'yours'} on the gift tag`);
   } else if (profileCleared) {
     canvas.hidden = true;
     present.hidden = false;
@@ -1170,14 +1178,14 @@ export function huntSearchCard(filter, category) {
   art.innerHTML = `<span class="hunt-gift-art hunt-pattern-candy" style="--wrap:#34764f;--wrap2:#1b4b2f;--ribbon:#f5f5dc" aria-hidden="true"><span class="hunt-gift-ribbon-v"></span><span class="hunt-gift-ribbon-h"></span><span class="hunt-gift-bow"></span></span>`;
   preview.append(art);
   const text = element('span', 'text');
-  text.append(element('span', 'name', found ? 'Present — recovered' : 'Present'));
+  text.append(element('span', 'name', found ? 'Present — found' : 'Present'));
   text.append(element('span', 'detail', found
-    ? 'This one was hiding in Lost and Found.'
-    : 'A mystery game card, wrapped and waiting. Click to open it.'));
+    ? 'Found in Lost and Found.'
+    : 'A wrapped present. Click to open it.'));
   card.append(preview, text);
   card.addEventListener('click', async () => {
     if (huntFound('search')) {
-      options.toast?.('This present is already home under the tree.');
+      options.toast?.('That present is already home.');
       window.dispatchEvent(new CustomEvent('bored:hunt-open'));
       return;
     }
@@ -1188,8 +1196,8 @@ export function huntSearchCard(filter, category) {
       card.classList.add('is-found');
       const nameEl = card.querySelector('.name');
       const detailEl = card.querySelector('.detail');
-      if (nameEl) nameEl.textContent = 'Present — recovered';
-      if (detailEl) detailEl.textContent = 'This one was hiding in Lost and Found.';
+      if (nameEl) nameEl.textContent = 'Present — found';
+      if (detailEl) detailEl.textContent = 'Found in Lost and Found.';
     }
   });
   return card;
@@ -1197,7 +1205,7 @@ export function huntSearchCard(filter, category) {
 
 function renderSearchCardIfOpen() {
   // If the library is currently showing search results, let the view rebuild the
-  // card's recovered state without forcing any navigation.
+  // card's found state without forcing any navigation.
   const q = document.getElementById('q');
   const grid = document.getElementById('grid');
   if (!q || !grid) return;
@@ -1207,8 +1215,8 @@ function renderSearchCardIfOpen() {
   card.classList.toggle('is-found', found);
   const nameEl = card.querySelector('.name');
   const detailEl = card.querySelector('.detail');
-  if (nameEl) nameEl.textContent = found ? 'Present — recovered' : 'Present';
-  if (detailEl) detailEl.textContent = found ? 'This one was hiding in Lost and Found.' : 'A mystery game card, wrapped and waiting. Click to open it.';
+  if (nameEl) nameEl.textContent = found ? 'Present — found' : 'Present';
+  if (detailEl) detailEl.textContent = found ? 'Found in Lost and Found.' : 'A wrapped present. Click to open it.';
 }
 
 /* ── Together present overlay ──────────────────────────────────────────── */
@@ -1258,6 +1266,7 @@ function clearTogetherPresent() {
 
 export function initHunt(opts = {}) {
   options = opts || {};
+  huntEntered = Boolean(readStored(ENTERED_KEY, false));
   if (!ui) {
     ui = { section: buildHuntPage() };
     const loc = document.getElementById('leaderboard');
@@ -1267,6 +1276,9 @@ export function initHunt(opts = {}) {
   if (!authListenerBound) {
     authListenerBound = true;
     window.addEventListener('bored:identity', () => {
+      const enteredBefore = huntEntered;
+      if (hasIdentity()) huntEntered = Boolean(readStored(ENTERED_KEY, false));
+      else { huntEntered = false; removeStored(ENTERED_KEY); }
       sessions.clear();
       sessionFlights.clear();
       profileCleared = false;
@@ -1280,7 +1292,14 @@ export function initHunt(opts = {}) {
       lastStateAt = 0;
       hunt = { ...hunt, found: {}, found_count: 0, has_badge: false, completed_at: null, leaderboard: [], total_found: 0, completed_players: 0, loaded: false };
       paintUI();
-      void refreshHunt({ force: true });
+      void refreshHunt({ force: true }).then(async () => {
+        // A guest who entered through the footprints keeps that first present
+        // when they sign in from the Gift Hunt page.
+        if (enteredBefore && hasIdentity() && hunt.active && !huntFound('storm')) {
+          const result = await claimPresent('storm', { game: 'home' });
+          if (result?.ok) paintUI();
+        }
+      });
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && ui?.section && !ui.section.hidden) void refreshHunt();
@@ -1288,6 +1307,7 @@ export function initHunt(opts = {}) {
     window.addEventListener('resize', () => { if (ui?.section && !ui.section.hidden) paintOverlayState(); });
     window.addEventListener('bored:buddy-rendered', () => paintOverlayState());
     window.addEventListener('bored:hunt-open', () => {
+      markHuntEntered();
       window.dispatchEvent(new CustomEvent('bored:navigate', { detail: { page: 'gift-hunt' } }));
     });
   }
@@ -1295,7 +1315,16 @@ export function initHunt(opts = {}) {
   void refreshHunt();
   try { loadMedals?.(); } catch {}
   return {
-    open() { if (ui?.section) { ui.section.hidden = false; paintUI(); void refreshHunt(); } },
+    open() {
+      // A direct #gift-hunt link cannot skip the footprints on a fresh visit.
+      if (!huntEntered && huntFoundCount() === 0) {
+        const goHome = () => window.dispatchEvent(new CustomEvent('bored:navigate', { detail: { page: 'home' } }));
+        if (typeof queueMicrotask === 'function') queueMicrotask(goHome);
+        else setTimeout(goHome, 0);
+        return;
+      }
+      if (ui?.section) { ui.section.hidden = false; paintUI(); void refreshHunt(); }
+    },
     close() { if (ui?.section) ui.section.hidden = true; },
     refresh: refreshHunt,
     claimPresent, preparePresent, setTogetherMatch, clearTogetherPresent, paintTogetherPresent

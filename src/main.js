@@ -1563,10 +1563,10 @@ addEventListener('message', event => {
         event.origin === 'https://bassdrum4.github.io' && m.game === 'f-14' && m.event === 'land' &&
         activeF14Hunt && m.token === activeF14Hunt.ref) {
       if (m.crashed === true) {
-        showGameToast('Almost! The present is still on deck — land safely to collect it.');
+        showGameToast('Almost! Land safely to collect it.');
       } else {
         void handleHuntProof('f14', { game: 'f-14', event: 'land', ref: activeF14Hunt.ref }).then(result => {
-          if (result?.ok) showHint('Present recovered. It is waiting under the tree.');
+          if (result?.ok) showHint('Present found. It is under the tree.');
         });
       }
     }

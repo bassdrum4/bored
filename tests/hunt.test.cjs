@@ -6,14 +6,15 @@ const load = () => import('../src/hub/hunt.js');
 
 const IDS = ['storm', 'time', 'skatepark', 'shadow', 'reversi', 'f14', 'shapez', 'mancala', 'hat', 'profile', 'search', 'together'];
 
-test('Bo’s Lost Christmas has twelve distinct presents with clues and recovery labels', async () => {
+test('Bo’s Lost Christmas has twelve distinct presents with clues and found labels', async () => {
   const { PRESENTS, GIFT_SHAPE_KEY } = await load();
   assert.equal(PRESENTS.length, 12);
   assert.deepEqual(PRESENTS.map(p => p.id).sort(), [...IDS].sort());
   assert.equal(new Set(PRESENTS.map(p => p.name)).size, 12);
-  for (const present of PRESENTS) {
+  for (const [index, present] of PRESENTS.entries()) {
     assert.ok(present.name.length > 2, present.id + ' name');
-    assert.ok(present.clue.length > 15, present.id + ' clue');
+    if (index === 0) assert.equal(present.clue, '', 'first clue is hidden');
+    else assert.ok(present.clue.length > 15, present.id + ' clue');
     assert.ok(present.where.length > 2, present.id + ' where');
     assert.match(present.wrap, /^#[0-9a-f]{6}$/i, present.id + ' wrap color');
     assert.match(present.ribbon, /^#[0-9a-f]{6}$/i, present.id + ' ribbon color');
@@ -22,9 +23,24 @@ test('Bo’s Lost Christmas has twelve distinct presents with clues and recovery
   assert.equal(GIFT_SHAPE_KEY, 'RrRrRrRr:RyRy----:--Ry--Ry');
   // The Mancala clue must not name the game; players find it by the leaderboard.
   assert.doesNotMatch(PRESENTS.find(p => p.id === 'mancala').clue, /mancala/i);
+  assert.equal(PRESENTS.find(p => p.id === 'storm').where, 'the homepage');
 });
 
-test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 recovered presents', async () => {
+test('clues unlock only after the present before them, and the first clue stays hidden', async () => {
+  const { PRESENTS, clueUnlocked } = await load();
+  assert.equal(clueUnlocked(0, {}), false);
+  assert.equal(clueUnlocked(0, { storm: 'now' }), false);
+  assert.equal(clueUnlocked(1, {}), false);
+  assert.equal(clueUnlocked(1, { storm: 'now' }), true);
+  assert.equal(clueUnlocked(2, { storm: 'now' }), false);
+  assert.equal(clueUnlocked(2, { storm: 'now', time: 'now' }), true);
+  const allButLast = Object.fromEntries(PRESENTS.slice(0, -1).map(p => [p.id, 'now']));
+  assert.equal(clueUnlocked(11, allButLast), true);
+  assert.equal(clueUnlocked(12, allButLast), false);
+  assert.equal(clueUnlocked(-1, allButLast), false);
+});
+
+test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 found presents', async () => {
   const { BO_LINES, boLine } = await load();
   assert.deepEqual(BO_LINES, {
     0: 'Well... this is embarrassing.',
@@ -146,5 +162,14 @@ test('hunt migration keeps tables private, validates claims and awards one badge
   const board = sql.match(/jsonb_build_object\(\s*'rank', place, 'handle', handle, 'found_count', found_count,\s*'completed_at', completed_at, 'is_you'[\s\S]*?\)/);
   assert.ok(board, 'leaderboard row shape');
   assert.doesNotMatch(board[0], /present_id|found_at/);
-  assert.match(sql, /link_url[^\n]*#gift-hunt|'#gift-hunt'/);
+  // Finding a present never creates an announcement.
+  assert.doesNotMatch(sql, /insert into public\.announcements/i);
+  assert.doesNotMatch(sql, /#gift-hunt/);
+  assert.doesNotMatch(sql, /pg_advisory_xact_lock/);
+  const followUp = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261218020000_bo_lost_christmas_claim_no_announcements.sql'), 'utf8');
+  assert.match(followUp, /create or replace function public\.christmas_hunt_claim/);
+  assert.match(followUp, /'christmas-saver' = any/);
+  assert.doesNotMatch(followUp, /insert into public\.announcements/i);
+  assert.doesNotMatch(followUp, /#gift-hunt/);
+  assert.doesNotMatch(followUp, /pg_advisory_xact_lock/);
 });

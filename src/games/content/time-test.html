@@ -45,7 +45,7 @@
 <span class="hunt-time-gift" aria-hidden="true"><span class="hunt-time-ribbon-v"></span><span class="hunt-time-ribbon-h"></span><span class="hunt-time-bow"></span></span>
 <span class="hunt-time-ice" aria-hidden="true"></span>
 </button>
-<p id="hunt-time-label" class="hunt-time-label">A frozen present! Crack the ice and click it to collect it.</p>
+<p id="hunt-time-label" class="hunt-time-label">Click the frozen present to collect it.</p>
 </div>
 <div id="party" aria-hidden="true"></div>
 <script>
@@ -125,14 +125,14 @@ function showFrozenPresent(errorMs){
   if(huntBtn)huntBtn.disabled=false;
   const ice=huntPresent.querySelector?.('.hunt-time-ice');
   if(ice){ice.style.animation='none';void ice.offsetWidth;ice.style.animation='';}
-  if(huntLabel)huntLabel.textContent='A frozen present! Crack the ice and click it to collect it.';
+  if(huntLabel)huntLabel.textContent='Click the frozen present to collect it.';
 }
 function sendHunt(){
   if(!huntQualified||huntClaimed||huntSent)return;
   const host=huntHost();
-  if(!host){if(huntLabel)huntLabel.textContent='Open Time Test inside Bored to send this present home.';return;}
+  if(!host){if(huntLabel)huntLabel.textContent='Open Time Test inside Bored to collect it.';return;}
   huntSent=true;
-  if(huntLabel)huntLabel.textContent='Sending the present home...';
+  if(huntLabel)huntLabel.textContent='Sending it home...';
   try{host.postMessage({type:'bored:hunt-time',errorMs:huntErrorMs},'*');}catch{if(huntLabel)huntLabel.textContent='Click the present to try again.';huntSent=false;}
 }
 if(huntBtn)huntBtn.addEventListener('click',sendHunt);
@@ -144,12 +144,12 @@ window.addEventListener('message',event=>{
     huntClaimed=true;
     huntPresent?.classList?.add('is-collected');
     if(huntBtn)huntBtn.disabled=true;
-    if(huntLabel)huntLabel.textContent=m.already?'This present is already home.':'Present recovered! Bo says thanks.';
+    if(huntLabel)huntLabel.textContent=m.already?'This present is already home.':'Present found! Bo says thanks.';
   }else if(m.reason==='signin'){
-    if(huntLabel)huntLabel.textContent='Sign in to Bored to save this frozen present, then click it again.';
+    if(huntLabel)huntLabel.textContent='Sign in to save this present, then click it again.';
   }else if(m.reason==='closed'){
     if(huntLabel)huntLabel.textContent='Bo’s Lost Christmas has ended for this year.';
-  }else if(huntLabel)huntLabel.textContent='That didn’t reach the workshop. Click the present to try again.';
+  }else if(huntLabel)huntLabel.textContent='Couldn’t save it. Click the present to try again.';
 });
 window.__boredSnapshot=()=>({slug:'time-test',errorTicks:best??0,finished:best!==null});
 </script>

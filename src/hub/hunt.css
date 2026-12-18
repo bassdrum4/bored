@@ -704,97 +704,24 @@
 .hunt-dialog-where, .hunt-dialog-hint { margin: 0; font-size: 13.5px; line-height: 1.5; color: #cfe4f4; }
 .hunt-dialog-where strong { color: #ffe4a3; }
 
-/* ── Homepage snow trail ──────────────────────────────────────────────── */
-.hunt-home-snow {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 190px;
-  align-items: center;
-  gap: 14px;
-  margin: 10px 0 16px;
-  padding: 12px 16px;
-  background:
-    radial-gradient(ellipse 50% 120% at 84% 110%, #ffffff 0%, transparent 70%),
-    linear-gradient(110deg, #eff8fe, #dceef9 58%, #c6e1f2);
-  border: 1px solid #aac9dd;
-  border-radius: 6px;
-  overflow: hidden;
-  color: #21384c;
-}
-.hunt-home-snow[hidden] { display: none !important; }
-.hunt-trail-copy { position: relative; z-index: 2; min-width: 0; }
-.hunt-trail-eyebrow {
-  margin: 0 0 2px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: #a52e45;
-}
-.hunt-trail-text { margin: 0 0 4px; font: 600 15px/1.25 Georgia, serif; color: #1d3448; }
-.hunt-trail-link { font-size: 12px; font-weight: 700; color: #2a5f82; text-decoration: underline; text-underline-offset: 2px; }
-.hunt-trail-link:hover { color: #a52e45; }
-.hunt-footprints { position: relative; z-index: 1; align-self: stretch; display: flex; align-items: center; }
-.hunt-footprints svg { width: 100%; height: 66px; display: block; overflow: visible; }
-.hunt-snow-mound { position: relative; z-index: 2; height: 92px; display: flex; align-items: flex-end; justify-content: center; }
-.hunt-snow-present {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-  padding: 0;
+/* ── Homepage footprints ──────────────────────────────────────────────── */
+.hunt-home-footprints {
+  display: block;
+  margin: 2px auto 6px;
+  padding: 8px 12px;
   border: 0;
+  border-radius: 8px;
   background: none;
-  color: #294056;
-  font: inherit;
+  color: var(--dim, #6f93ad);
+  opacity: .3;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: opacity .2s ease;
 }
-.hunt-snow-present:focus-visible { outline: 2px solid #a52e45; outline-offset: 4px; border-radius: 8px; }
-.hunt-snow-gift {
-  display: block;
-  width: 60px;
-  height: 46px;
-  transform: translateY(11px) rotate(-6deg);
-  transition: transform .3s cubic-bezier(.2, 1.3, .4, 1);
-  position: relative;
-  z-index: 1;
-  clip-path: inset(0 0 22% 0);
-}
-.hunt-snow-present:hover .hunt-snow-gift, .hunt-snow-present:focus-visible .hunt-snow-gift {
-  transform: translateY(-3px) rotate(3deg);
-}
-.hunt-snow-present::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  width: 118px;
-  height: 30px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at 50% 40%, #ffffff 0%, #eff8fe 45%, #d5eaf7 100%);
-  border-radius: 50%;
-  box-shadow: 0 -2px 4px rgba(255, 255, 255, .8), inset 0 3px 6px rgba(130, 172, 202, .25);
-  z-index: 2;
-  pointer-events: none;
-}
-.hunt-snow-label {
-  position: relative;
-  z-index: 3;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(239, 248, 254, .76);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: center;
-  color: #3a566c;
-}
-.hunt-home-snow.is-found .hunt-snow-gift { transform: translateY(-4px) rotate(5deg); opacity: .82; }
-.hunt-home-snow.is-found .hunt-snow-present { cursor: pointer; }
-.hunt-home-snow.is-found .hunt-snow-present::after { opacity: .55; }
+.hunt-home-footprints:hover, .hunt-home-footprints:focus-visible { opacity: .78; outline: none; }
+.hunt-home-footprints:focus-visible { box-shadow: 0 0 0 2px #a52e45; }
+.hunt-home-footprints svg { display: block; width: min(260px, 64vw); height: auto; }
+.hunt-home-footprints[hidden] { display: none !important; }
 
 /* ── Bo's Santa hat ───────────────────────────────────────────────────── */
 #bo-intro { cursor: pointer; border-radius: 50%; transition: transform .25s ease, filter .2s ease; }
@@ -1028,8 +955,6 @@
 /* ── Responsive ───────────────────────────────────────────────────────── */
 @media (max-width: 880px) {
   .hunt-columns { grid-template-columns: 1fr; }
-  .hunt-home-snow { grid-template-columns: minmax(0, 1fr) 160px; }
-  .hunt-footprints { display: none; }
 }
 @media (max-width: 680px) {
   .gift-hunt { margin: 18px 0 30px; padding: 14px 12px 18px; border-radius: 12px; }
@@ -1049,10 +974,6 @@
   .hunt-clue { grid-template-columns: 40px minmax(0, 1fr); gap: 9px; padding: 9px 10px; }
   .hunt-clue-badge { width: 40px; height: 34px; }
   .hunt-scene-hint { font-size: 11px; margin-bottom: 9px; }
-  .hunt-home-snow { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px 0; }
-  .hunt-snow-mound { height: 78px; }
-  .hunt-snow-present::after { bottom: 18px; width: 104px; height: 24px; }
-  .hunt-snow-label { font-size: 10.5px; }
   .hunt-bo-reaction { left: 46px; top: -34px; font-size: 12px; }
   .hunt-bo-present { left: 36px; top: 17px; }
   .hunt-together-present { right: 10px; bottom: 72px; max-width: 44vw; font-size: 11px; }
@@ -1071,6 +992,7 @@
 }
 
 /* Nav tab */
+.site-nav #gift-hunt-nav[hidden] { display: none !important; }
 .site-nav #gift-hunt-nav {
   display: inline-flex;
   align-items: center;
@@ -1128,7 +1050,7 @@
 .site-nav #gift-hunt-nav[aria-current="page"] .gift-nav-icon::before {
   background: radial-gradient(ellipse at 26% 58%, transparent 0 38%, #fffaf0 40% 60%, transparent 62%), radial-gradient(ellipse at 74% 58%, transparent 0 38%, #fffaf0 40% 60%, transparent 62%);
 }
-body:not([data-bored-view="home"]):not([data-bored-view="library"]) #hunt-home-snow { display: none !important; }
+body:not([data-bored-view="home"]):not([data-bored-view="library"]) #hunt-home-footprints { display: none !important; }
 body[data-bored-view="gift-hunt"] .intro-row,
 body[data-bored-view="gift-hunt"] #home-shelves,
 body[data-bored-view="gift-hunt"] #together-home { display: none !important; }

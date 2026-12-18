@@ -70,6 +70,10 @@ export function createHubNavigation({ togetherUI, onLeaderboard, onHunt = () => 
       navigate(id);
     });
   }
+  $('gift-hunt-more')?.addEventListener('click', event => {
+    event.preventDefault();
+    navigate('gift-hunt');
+  });
   // The mobile overflow menu uses regular links so deep links work without JS.
   // Close it after choosing a page and when tapping outside it.
   const mobileMore = $('mobile-more-nav');
