@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1764,
+  "count": 1765,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"7e8e2f44","date":"2026-12-18","author":"Codebuff","subject":"Apply feedback fixes: Color Clues bots, Typing Test cursor, ticket map, Cast Net upgrades, no bonk, leaderBORED"},
   {"sha":"b24aa45a","date":"2026-12-18","author":"github-actions[bot]","subject":"Remove Flip Runner and use real gameplay preview shots for the newer games"},
   {"sha":"98ad9b23","date":"2026-12-18","author":"github-actions[bot]","subject":"Add a loading bar to Krillion and let Enter advance after a result"},
   {"sha":"b1d57358","date":"2026-12-18","author":"github-actions[bot]","subject":"Remove the initial avatar from the profile header"},
