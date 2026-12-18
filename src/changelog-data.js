@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1756,
+  "count": 1757,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"21c93a5b","date":"2026-12-18","author":"github-actions[bot]","subject":"Move the Mancala hunt present into the card leaderboard preview"},
   {"sha":"8fdc72b1","date":"2026-12-18","author":"github-actions[bot]","subject":"Merge guest hunt presents into the account on sign-in"},
   {"sha":"df145b29","date":"2026-12-18","author":"github-actions[bot]","subject":"Save guest hunt progress locally without sign-in"},
   {"sha":"09449385","date":"2026-12-18","author":"github-actions[bot]","subject":"Require presents to be collected in order"},
