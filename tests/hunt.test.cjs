@@ -80,6 +80,23 @@ test('guest hunt progress saves in local storage and ignores unknown present ids
   }
 });
 
+test('guest finds merge into account progress in hunt order without re-claiming account presents', async () => {
+  const { PRESENTS, guestMergeIds } = await load();
+  const guest = Object.fromEntries(PRESENTS.slice(0, 3).map(p => [p.id, '2026-12-18T00:00:00.000Z']));
+  assert.deepEqual(guestMergeIds(guest, {}), ['storm', 'time', 'skatepark']);
+  assert.deepEqual(guestMergeIds(guest, { storm: 'a', time: 'b' }), ['skatepark']);
+  assert.deepEqual(guestMergeIds(guest, { storm: 'a', time: 'b', skatepark: 'c' }), []);
+  assert.deepEqual(guestMergeIds({}, { storm: 'a' }), []);
+  const all = Object.fromEntries(PRESENTS.map(p => [p.id, 'now']));
+  assert.deepEqual(guestMergeIds(all, { storm: 'a' }), IDS.slice(1));
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'hunt.js'), 'utf8');
+  assert.match(source, /export function mergeGuestHunt\(\)/);
+  assert.match(source, /await mergeGuestHunt\(\)/);
+  assert.match(source, /claimPresent\(id, \{ game: 'guest-merge' \}, \{ silent: true \}\)/);
+  assert.match(source, /Your presents are saved to your account now\./);
+  assert.match(source, /removeStored\(GUEST_KEY\)/);
+});
+
 test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 found presents', async () => {
   const { BO_LINES, boLine } = await load();
   assert.deepEqual(BO_LINES, {

@@ -3,7 +3,7 @@
 // The database owns progress and validation. This module only draws the event,
 // asks for short-lived claim sessions, and reports the proof a game produced.
 // Public event state never contains hidden locations or other players' finds.
-import { ANON_TOKEN, request, freshSession, hasIdentity, getHandle, safeHandle, backendReady } from './backend.js';
+import { ANON_TOKEN, request, freshSession, hasIdentity, getSession, getHandle, safeHandle, backendReady } from './backend.js';
 import { element } from './dom.js';
 import { setBo } from './bo.js';
 import { addMedal, loadMedals } from './invites.js';
@@ -153,6 +153,12 @@ function applyGuestHunt() {
   hunt.found_count = guest.found_count;
   hunt.completed_at = guest.completed_at;
   hunt.has_badge = guest.has_badge;
+}
+
+// Guest finds to claim on the account, in hunt order. Presents the account
+// already has are skipped so the merge never touches them.
+export function guestMergeIds(guestFound = {}, accountFound = {}) {
+  return PRESENTS.filter(p => guestFound?.[p.id] && !accountFound?.[p.id]).map(p => p.id);
 }
 
 export function huntState() { return hunt; }
@@ -307,17 +313,18 @@ export async function preparePresent(id, { force = false } = {}) {
   return flight;
 }
 
-export async function claimPresent(id, proof = {}) {
+export async function claimPresent(id, proof = {}, { silent = false } = {}) {
+  const notify = message => { if (!silent) options.toast?.(message); };
   const preset = BY_ID.get(id);
   if (!preset) return { ok: false, reason: 'unknown' };
   if (!hunt.loaded) await refreshHunt();
   if (huntFound(id)) return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
   if (!hunt.active) {
-    options.toast?.('Bo’s Lost Christmas has ended for this year.');
+    notify('Bo’s Lost Christmas has ended for this year.');
     return { ok: false, reason: 'closed' };
   }
   if (!presentUnlocked(id)) {
-    options.toast?.('Find the present before this one first.');
+    notify('Find the present before this one first.');
     return { ok: false, reason: 'locked' };
   }
   if (!hasIdentity()) {
@@ -329,7 +336,7 @@ export async function claimPresent(id, proof = {}) {
     hunt.has_badge = finishedAll;
     writeStored(GUEST_KEY, { found: hunt.found });
     paintUI();
-    options.toast?.(finishedAll
+    notify(finishedAll
       ? 'You saved Christmas! Christmas Saver earned.'
       : `Found: ${preset.name}`);
     options.onClaim?.({ present: preset, present_id: id, found_at: now, found_count: hunt.found_count, completed: finishedAll, newly_completed: finishedAll, guest: true });
@@ -338,7 +345,7 @@ export async function claimPresent(id, proof = {}) {
 
   let session = await preparePresent(id);
   if (!session) {
-    options.toast?.('Couldn’t save that present. Try again.');
+    notify('Couldn’t save that present. Try again.');
     return { ok: false, reason: 'session' };
   }
   const send = token => request('/rest/v1/rpc/christmas_hunt_claim', {
@@ -353,7 +360,7 @@ export async function claimPresent(id, proof = {}) {
     const message = String(error?.message || '').toLowerCase();
     if (/before this one|locked/.test(message)) {
       await refreshHunt({ force: true });
-      options.toast?.('Find the present before this one first.');
+      notify('Find the present before this one first.');
       return { ok: false, reason: 'locked' };
     }
     if (/session|token|expired|used|invalid/.test(message)) {
@@ -362,14 +369,14 @@ export async function claimPresent(id, proof = {}) {
         try { result = await send(session.token); }
         catch (again) { sessions.delete(id); result = null; if (/already|found|collected/.test(String(again?.message || '').toLowerCase())) {
           await refreshHunt({ force: true });
-          options.toast?.('That present is already home.');
+          notify('That present is already home.');
           return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
         } }
       }
     }
   }
   if (!result?.present_id && !result?.found_count) {
-    options.toast?.('Couldn’t save that present. Try again.');
+    notify('Couldn’t save that present. Try again.');
     return { ok: false, reason: 'claim' };
   }
   sessions.delete(id);
@@ -382,7 +389,7 @@ export async function claimPresent(id, proof = {}) {
   }
   paintUI();
   const finishedAll = Boolean(result.completed) && !result.already;
-  options.toast?.(result.already
+  notify(result.already
     ? 'That present is already home.'
     : finishedAll
       ? 'You saved Christmas! Christmas Saver is in your badges.'
@@ -392,6 +399,45 @@ export async function claimPresent(id, proof = {}) {
   // one small request per successful claim, never on a timer.
   await refreshHunt({ force: true });
   return { ok: true, ...result };
+}
+
+// A guest who signs in keeps the presents they found on this device: claim each
+// one on the account in hunt order, then drop the local copy. If a claim cannot
+// be saved, the rest stays in localStorage for the next sign-in.
+let mergeFlight = null;
+export function mergeGuestHunt() {
+  if (!hasIdentity()) return Promise.resolve(0);
+  if (mergeFlight) return mergeFlight;
+  const owner = getSession()?.user?.id || '';
+  const gen = stateGeneration;
+  const sameOwner = () => hasIdentity() && gen === stateGeneration && (getSession()?.user?.id || '') === owner;
+  const flight = (async () => {
+    const guest = readGuestHunt();
+    if (!guest.found_count) return 0;
+    let merged = 0;
+    for (const id of guestMergeIds(guest.found, hunt.found)) {
+      if (!sameOwner()) return merged;
+      if (huntFound(id)) continue;
+      const result = await claimPresent(id, { game: 'guest-merge' }, { silent: true });
+      if (result?.ok) { merged += 1; continue; }
+      if (result?.reason === 'locked') continue;
+      break;
+    }
+    if (!sameOwner()) return merged;
+    // A find that the account already had also counts as merged.
+    const left = {};
+    for (const id of Object.keys(guest.found)) if (!huntFound(id)) left[id] = guest.found[id];
+    if (Object.keys(left).length) writeStored(GUEST_KEY, { found: left });
+    else removeStored(GUEST_KEY);
+    if (merged) {
+      paintUI();
+      options.toast?.('Your presents are saved to your account now.');
+    }
+    return merged;
+  })();
+  mergeFlight = flight;
+  void flight.finally(() => { if (mergeFlight === flight) mergeFlight = null; }).catch(() => {});
+  return flight;
 }
 
 /* ── Dates and rendering helpers ────────────────────────────────────────── */
@@ -1364,10 +1410,14 @@ export function initHunt(opts = {}) {
       if (!hasIdentity()) applyGuestHunt();
       paintUI();
       void refreshHunt({ force: true }).then(async () => {
+        if (!hasIdentity()) return;
+        // Presents found as a guest move to the account that signs in here.
+        await mergeGuestHunt();
+        if (!hasIdentity()) return;
         // A guest who entered through the footprints keeps that first present
         // when they sign in from the Gift Hunt page.
-        if (enteredBefore && hasIdentity() && hunt.active && !huntFound('storm')) {
-          const result = await claimPresent('storm', { game: 'home' });
+        if (enteredBefore && hunt.active && !huntFound('storm')) {
+          const result = await claimPresent('storm', { game: 'home' }, { silent: true });
           if (result?.ok) paintUI();
         }
       });
