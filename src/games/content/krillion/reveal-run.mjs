@@ -39,7 +39,7 @@ function align(book, prompts) {
   return ordered.length === ROUNDS ? { ...book, prompts: ordered } : book;
 }
 
-export function createRevealRun({ call, sheet = null }) {
+export function createRevealRun({ call, sheet = null, onProgress = null }) {
   let book = null;
   let pending = null;
   let run = null;
@@ -51,7 +51,7 @@ export function createRevealRun({ call, sheet = null }) {
         const today = await call('today');
         if (sheet) {
           try {
-            book = prepare(alignDay(today, await sheet(today.date)));
+            book = prepare(alignDay(today, await sheet(today.date, ratio => onProgress?.(ratio))));
             return book;
           } catch {
             // The mirror can be late for a new dive. The proxy below is the

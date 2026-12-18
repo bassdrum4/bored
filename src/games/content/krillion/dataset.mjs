@@ -39,10 +39,28 @@ export function parseAnswers(text) {
   return answers;
 }
 
-async function grab(request, url) {
+async function readBody(response, onProgress) {
+  if (!onProgress || !response.body?.getReader) return response.text();
+  const total = Number(response.headers?.get?.('content-length')) || 0;
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let loaded = 0, text = '';
+  onProgress(0);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    loaded += value.length;
+    text += decoder.decode(value, { stream: true });
+    onProgress(total ? Math.min(1, loaded / total) : null);
+  }
+  text += decoder.decode();
+  if (!total) onProgress(1);
+  return text;
+}
+
+async function grab(request, url, onProgress = null) {
   const response = await request(url, { signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error('Answer sheet HTTP ' + response.status);
-  const body = await response.text();
+  const body = await readBody(response, onProgress);
   if (!body || body.length > LIMIT) throw new Error('Answer sheet is empty or too large');
   return body;
 }
@@ -51,8 +69,8 @@ async function grab(request, url) {
 // Their tiers are already this game's ids, not the mirror's display names.
 const OWN_TIERS = new Set(Object.values(TIERS));
 
-async function ownDay(date, request) {
-  const sheet = JSON.parse(await grab(request, OWN + encodeURIComponent(date) + '.json'));
+async function ownDay(date, request, onProgress = null) {
+  const sheet = JSON.parse(await grab(request, OWN + encodeURIComponent(date) + '.json', onProgress));
   if (date >= STRICT_SCORING_FROM && (sheet?.date !== date || sheet.scoringVersion !== 2)) throw new Error('Unverified answer sheet scoring version');
   if (sheet?.date && sheet.date !== date) throw new Error('The answer sheet is for another day');
   const prompts = Array.isArray(sheet?.prompts) ? sheet.prompts : [];
@@ -73,9 +91,9 @@ async function ownDay(date, request) {
 }
 
 // The day as the mirror files it: meta.json names each round's text file.
-export async function datasetDay(date, request = fetch) {
+export async function datasetDay(date, request = fetch, onProgress = null) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Invalid date');
-  try { return await ownDay(date, request); } catch (error) {
+  try { return await ownDay(date, request, onProgress); } catch (error) {
     // The historical mirror is not a trusted source of estimated tiers after the cutoff.
     if (date >= STRICT_SCORING_FROM) throw error;
   }

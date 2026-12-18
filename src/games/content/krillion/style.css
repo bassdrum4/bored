@@ -250,3 +250,8 @@ body[data-phase="done"] .mascot{z-index:15}
 
 /* Practice left the meta row, so the day label no longer shares its width. */
 @media(max-width:699px){.intro-meta>span{max-width:none;text-align:center}.intro-meta{justify-content:center}}
+
+/* Loading bar under the Begin button while today's answer sheet downloads. */
+.load-bar{display:block;width:100%;max-width:320px;height:10px;margin:10px auto 0;background:#0b1526;border:1px solid #26364b;overflow:hidden}
+.load-bar[hidden]{display:none}
+.load-bar i{display:block;height:100%;width:0;background:#4de3ff;transition:width .15s linear}
