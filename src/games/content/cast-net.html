@@ -313,7 +313,9 @@ const UPGRADES = {
   speed:  { name: 'Faster net', max: 5, base: 150, step: 120, blurb: 'Wait less after every cast.', effect: level => (COOLDOWN_BASE - level * 0.15).toFixed(2) + 's cooldown' },
   bait:   { name: 'Extra bait', max: 2, base: 300, step: 260, blurb: 'Start each run with more bait.', effect: level => (BAIT_MAX + level) + ' bait each run' },
   time:   { name: 'Longer run', max: 2, base: 500, step: 400, blurb: 'Ten more seconds each run.', effect: level => (RUN_MS / 1000 + level * 10) + 's each run' },
-  luck:   { name: 'Lucky bait', max: 3, base: 450, step: 350, blurb: 'Rare fish bite more often, and gold comes sooner.', effect: level => '+' + level * 35 + '% rare, gold at ' + legendDelay(level) + 's' }
+  luck:   { name: 'Lucky bait', max: 3, base: 450, step: 350, blurb: 'Rare fish bite more often, and gold comes sooner.', effect: level => '+' + level * 35 + '% rare, gold at ' + legendDelay(level) + 's' },
+  combo:  { name: 'Steady hands', max: 2, base: 300, step: 250, blurb: 'Keep your combo alive for longer between catches.', effect: level => comboWindow(level) + 's to keep a combo' },
+  market: { name: 'Fish market', max: 3, base: 250, step: 200, blurb: 'Sell every run for more coins.', effect: level => '+' + Math.round(level * 15) + '% coins' }
 };
 
 const SAVE_KEY = {
@@ -400,6 +402,8 @@ const soundBtn = $('sound');
 function currentArea() { return AREAS[state.area]; }
 function areaUnlocked(index) { return lifetime >= AREAS[index].unlock; }
 function legendDelay(level) { return Math.max(18, 30 - level * 3); }
+function comboWindow(level = upgrades.combo) { return 6 + level * 1.5; }
+function coinMultiplier() { return 1 + upgrades.market * 0.15; }
 function cooldownSeconds() { return Math.max(1, COOLDOWN_BASE - upgrades.speed * 0.15); }
 function runLengthMs() { return RUN_MS + upgrades.time * 10000; }
 function baitMax() { return BAIT_MAX + upgrades.bait; }
@@ -840,7 +844,7 @@ function finishRun() {
     newBest = true;
     writeValue('bored.cast-net.best', state.best);
   }
-  state.coinsEarned = Math.max(0, Math.round(state.score));
+  state.coinsEarned = Math.max(0, Math.round(state.score * coinMultiplier()));
   coins += state.coinsEarned;
   saveCoins();
   saveLifetime();
@@ -1091,7 +1095,7 @@ function resolveThrow(n) {
   saveLifetime();
 
   state.combo += 1;
-  state.comboTimer = 6;
+  state.comboTimer = comboWindow();
   state.bestCombo = Math.max(state.bestCombo, state.combo);
   const mult = comboMult();
   const gain = Math.round(base * mult);
@@ -1957,7 +1961,7 @@ window.__test = {
   state, view, TYPES, AREAS, UPGRADES, upgrades, catches, CAP,
   startRun, finishRun, throwNet, dropBait, update, buyUpgrade,
   selectArea, renderAreas, renderShop, renderWall, openWall, closeWall,
-  netRadius, maxReach, cooldownSeconds, runLengthMs, baitMax, legendDelay,
+  netRadius, maxReach, cooldownSeconds, runLengthMs, baitMax, legendDelay, comboWindow, coinMultiplier,
   weightedKind, spawnWave, spawnLegend,
   net: () => net,
   bait: () => bait,

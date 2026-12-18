@@ -66,6 +66,14 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ticket-option small{display:block;color:var(--dim);font-size:9px;margin-top:2px}
 #overlayActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
 select{font:11px ui-monospace,monospace;background:#fffdf7;color:var(--ink);border:1px solid var(--ink);border-radius:3px;padding:6px 8px}
+#panel.wide{width:min(100%,820px)}
+.ticket-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:start}
+.ticket-list{display:flex;flex-direction:column;gap:6px}
+.ticket-map{border:1px solid var(--rule);border-radius:3px;background:var(--board);overflow:hidden}
+.ticket-map svg{display:block;width:100%;height:auto;aspect-ratio:800/480}
+.ticket-link{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:5 4;opacity:.6;pointer-events:none}
+.city.ticket-city circle{fill:var(--accent)}
+.city.ticket-city .city-label{font-weight:700}
 @media(max-width:560px){
   h1{font-size:16px}header p{font-size:9px}
   body{padding:5px}
@@ -77,6 +85,7 @@ select{font:11px ui-monospace,monospace;background:#fffdf7;color:var(--ink);bord
   #log{display:none}
   #panel h2{font-size:16px}#panel p{font-size:11px}
   #options{grid-template-columns:1fr}
+  .ticket-picker{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -806,8 +815,7 @@ function labelPosition(city) {
   return overrides[city.name] || (city.x > 640 ? [-8, -8, "end"] : [8, -8, "start"]);
 }
 
-function renderMap() {
-  const board = $("board");
+function mapMarkup(marks) {
   const parts = [];
   for (const route of ROUTES) {
     const a = CITY[route.a], b = CITY[route.b];
@@ -834,12 +842,24 @@ function renderMap() {
       '<line class="track" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + color + '" stroke-width="' + (owner ? 8 : 5) + '" opacity="' + (owner ? 1 : 0.55) + '" stroke-linecap="butt" ' + (dash ? 'stroke-dasharray="' + dash + '"' : "") + "/>" +
       "</g>");
   }
+  if (marks) {
+    for (const link of marks.links) {
+      const a = CITY[link.a], b = CITY[link.b];
+      if (!a || !b) continue;
+      parts.push('<line class="ticket-link" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>');
+    }
+  }
   for (const city of CITIES) {
     const [dx, dy, anchor] = labelPosition(city);
-    parts.push('<g class="city"><circle cx="' + city.x + '" cy="' + city.y + '" r="5.5" fill="#faf9f3" stroke="#1d2927" stroke-width="1.5"/>' +
+    const marked = marks && marks.cities.has(city.name);
+    parts.push('<g class="city' + (marked ? " ticket-city" : "") + '"><circle cx="' + city.x + '" cy="' + city.y + '" r="5.5" fill="#faf9f3" stroke="#1d2927" stroke-width="1.5"/>' +
       '<text class="city-label" x="' + (city.x + dx) + '" y="' + (city.y + dy) + '" text-anchor="' + anchor + '">' + city.name + "</text></g>");
   }
-  board.innerHTML = parts.join("");
+  return parts.join("");
+}
+
+function renderMap() {
+  $("board").innerHTML = mapMarkup();
 }
 
 function renderMarket() {
@@ -925,6 +945,7 @@ function render() {
 /* ── overlays ────────────────────────────────────────────────────────────── */
 
 function showOverlay(title, text) {
+  $("panel").classList.remove("wide");
   $("overlayTitle").textContent = title;
   $("overlayText").textContent = text;
   $("options").className = "";
@@ -932,7 +953,10 @@ function showOverlay(title, text) {
   $("overlayActions").replaceChildren();
   $("overlay").hidden = false;
 }
-function hideOverlay() { $("overlay").hidden = true; }
+function hideOverlay() {
+  $("overlay").hidden = true;
+  $("panel").classList.remove("wide");
+}
 
 function showTicketPicker(drawn, minimum, onDone, initial) {
   state.phase = "tickets";
@@ -940,6 +964,18 @@ function showTicketPicker(drawn, minimum, onDone, initial) {
     ? "Keep at least two of these tickets. Each completed ticket adds its points at the end; each unfinished one subtracts them."
     : "Keep at least one of these tickets. Return the rest to the bottom of the deck.");
   $("options").className = "single";
+  $("panel").classList.add("wide");
+  const layout = document.createElement("div");
+  layout.className = "ticket-picker";
+  const list = document.createElement("div");
+  list.className = "ticket-list";
+  const map = document.createElement("div");
+  map.className = "ticket-map";
+  map.innerHTML = '<svg viewBox="0 0 800 480" role="img" aria-label="Map of North America with your ticket cities marked">' +
+    mapMarkup({ cities: new Set(drawn.flatMap(ticket => [ticket.a, ticket.b])), links: drawn.map(ticket => ({ a: ticket.a, b: ticket.b })) }) +
+    "</svg>";
+  layout.append(list, map);
+  $("options").append(layout);
   const boxes = [];
   for (const ticket of drawn) {
     const label = document.createElement("label");
@@ -950,7 +986,7 @@ function showTicketPicker(drawn, minimum, onDone, initial) {
     const text = document.createElement("span");
     text.innerHTML = "<b>" + ticket.a + " – " + ticket.b + "</b><small>" + ticket.points + " points · shortest route " + aiTicketDistance(ticket) + " trains</small>";
     label.append(input, text);
-    $("options").append(label);
+    list.append(label);
     boxes.push({ input, ticket });
   }
   const confirm = document.createElement("button");

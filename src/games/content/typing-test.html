@@ -12,7 +12,7 @@ h1{margin:0;font-size:13px;font-weight:600;letter-spacing:.14em}
 h1 span{color:var(--red)}
 #hud{font-size:12px;letter-spacing:.05em;color:var(--dim);font-variant-numeric:tabular-nums}
 #hud b{color:var(--ink);font-weight:600}
-#stage{position:relative;border:1px solid var(--ink);background:#fffdf7;padding:18px 20px;min-height:186px;cursor:text}
+#stage{position:relative;border:1px solid var(--ink);background:#fffdf7;padding:18px 20px;height:186px;overflow:hidden;cursor:text}
 #line{font-size:clamp(17px,4.6vw,25px);line-height:1.65;letter-spacing:.02em;word-break:break-word}
 #line i{font-style:normal}
 #line i.ok{color:var(--ink)}
@@ -55,12 +55,13 @@ function shuffled(seed){
 // words; "Type again" cuts a fresh order rather than repeating a memorised one.
 function daySeed(){const injected=Number(window.__boredSeed&&window.__boredSeed.seed);return Number.isFinite(injected)&&injected>0?injected:4981}
 
-let words=[],index=0,typed="",started=false,finished=false,startAt=0,endsAt=0,clock=0;
+let words=[],completed=[],index=0,typed="",started=false,finished=false,startAt=0,endsAt=0,clock=0;
 let keystrokes=0,correct=0,attempt=0,wpm=0,accuracy=100;
 
 function reset(fresh){
   if(fresh&&!window.__boredWeekly)attempt++;
   words=shuffled(daySeed()+attempt*104729);
+  completed=[];
   index=0;typed="";started=false;finished=false;startAt=0;endsAt=0;
   keystrokes=0;correct=0;wpm=0;accuracy=100;
   clearInterval(clock);
@@ -85,26 +86,46 @@ function paint(){
 function render(){
   const word=current();
   const nodes=[];
-  for(let i=0;i<typed.length;i++){
-    const mark=document.createElement("i");
-    mark.className=typed[i]===word[i]?"ok":"bad";
-    mark.textContent=typed[i];
-    nodes.push(mark);
+  let caret=null;
+  for(let i=0;i<words.length;i++){
+    if(i<index){
+      const done=document.createElement("i");
+      done.className=completed[i]===false?"bad":"ok";
+      done.textContent=words[i];
+      nodes.push(done);
+    }else if(i===index){
+      for(let c=0;c<typed.length;c++){
+        const mark=document.createElement("i");
+        mark.className=typed[c]===word[c]?"ok":"bad";
+        mark.textContent=typed[c];
+        nodes.push(mark);
+      }
+      caret=document.createElement("span");
+      caret.id="caret";
+      nodes.push(caret);
+      if(typed.length<word.length){
+        const rest=document.createElement("i");
+        rest.className="rest";
+        rest.textContent=word.slice(typed.length);
+        nodes.push(rest);
+      }
+    }else{
+      const next=document.createElement("i");
+      next.className="rest";
+      next.textContent=words[i];
+      nodes.push(next);
+    }
+    const gap=document.createElement("i");
+    gap.textContent=" ";
+    nodes.push(gap);
   }
-  const caret=document.createElement("span");
-  caret.id="caret";
-  nodes.push(caret);
-  if(typed.length<word.length){
-    const rest=document.createElement("i");
-    rest.className="rest";
-    rest.textContent=word.slice(typed.length);
-    nodes.push(rest);
-  }
-  const next=document.createElement("i");
-  next.className="rest";
-  next.textContent=" "+words.slice(index+1,index+5).join(" ");
-  nodes.push(next);
   line.replaceChildren(...nodes);
+  if(caret && typeof getComputedStyle==="function"){
+    const rowHeight=parseFloat(getComputedStyle(line).lineHeight)||30;
+    const top=caret.offsetTop-line.offsetTop;
+    const shift=Number.isFinite(top)?Math.max(0,top-rowHeight):0;
+    line.style.transform="translateY(-"+shift+"px)";
+  }
   paint();
 }
 function start(){
@@ -123,6 +144,7 @@ function type(character){
   if(character===" "||character==="\n"||character==="\t"){
     if(!typed)return;
     keystrokes++;
+    completed[index%words.length]=typed===current();
     if(typed===current())correct++;
     index++;
     typed="";

@@ -200,17 +200,20 @@ describe('Cast Net', () => {
 
     await page.evaluate(() => {
       __test.grantCoins(10000);
-      for (const key of ['net', 'reach', 'speed', 'bait', 'time', 'luck']) __test.buyUpgrade(key);
+      for (const key of ['net', 'reach', 'speed', 'bait', 'time', 'luck', 'combo', 'market']) __test.buyUpgrade(key);
     });
     const bought = await page.evaluate(() => ({
       coins: __test.coins(), levels: { ...__test.upgrades }, radius: __test.netRadius(),
       cooldown: __test.cooldownSeconds(), run: __test.runLengthMs(), bait: __test.baitMax(),
       reach: __test.maxReach(), legend: __test.legendDelay(__test.upgrades.luck),
-      koiWeight: __test.weightFor('koi')
+      koiWeight: __test.weightFor('koi'), comboWindow: __test.comboWindow(),
+      coinMultiplier: __test.coinMultiplier()
     }));
 
-    assert.equal(bought.coins, 8300, 'all six first levels cost 1700 coins');
-    assert.deepEqual(bought.levels, { net: 1, reach: 1, speed: 1, bait: 1, time: 1, luck: 1 });
+    assert.equal(bought.coins, 7750, 'the first level of all eight upgrades costs 2250 coins');
+    assert.deepEqual(bought.levels, { net: 1, reach: 1, speed: 1, bait: 1, time: 1, luck: 1, combo: 1, market: 1 });
+    assert.equal(bought.comboWindow, 7.5, 'steady hands keeps the combo alive for 1.5 more seconds');
+    assert.equal(bought.coinMultiplier, 1.15, 'the fish market pays 15% more coins');
     assert.ok(bought.radius > before.radius, 'the wider net catches a larger circle');
     assert.ok(bought.reach > before.reach, 'the longer reach throws farther');
     assert.equal(bought.cooldown, 1.85, 'the faster net cuts the cooldown');
@@ -231,7 +234,7 @@ describe('Cast Net', () => {
     assert.equal(shop.visible, true);
     assert.equal(shop.level, 'Lv 1 / 4', 'the shop names the level you own');
     assert.equal(shop.nextPrice, '210 coins', 'the shop names the next price');
-    assert.equal(shop.coins, 'You have 8300 coins', 'the shop names what you can spend');
+    assert.equal(shop.coins, 'You have 7750 coins', 'the shop names what you can spend');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof window.__test === 'object');
@@ -240,10 +243,38 @@ describe('Cast Net', () => {
       levels: { ...__test.upgrades },
       keys: Object.keys(localStorage).filter(key => key.startsWith('bored.cast-net'))
     }));
-    assert.equal(saved.coins, 8300, 'the coin balance survives a reload');
+    assert.equal(saved.coins, 7750, 'the coin balance survives a reload');
     assert.deepEqual(saved.levels, bought.levels, 'the upgrade levels survive a reload');
     assert.ok(saved.keys.includes('bored.cast-net.upgrades'), 'upgrades use the cast-net storage prefix');
     assert.ok(saved.keys.includes('bored.cast-net.coins'), 'coins use the cast-net storage prefix');
+  });
+
+  // Protects the two newer upgrades: steady hands lengthens the combo window
+  // after a catch, and the fish market raises the coins a run pays out.
+  it('keeps a longer combo and pays more coins with the new upgrades', async t => {
+    const page = await openGame(t);
+    const facts = await page.evaluate(() => {
+      const t = window.__test;
+      t.grantCoins(10000);
+      const before = { comboWindow: t.comboWindow(), coinMultiplier: t.coinMultiplier() };
+      t.buyUpgrade('combo');
+      t.buyUpgrade('combo');
+      t.buyUpgrade('market');
+      t.startRun();
+      t.catchOne('minnow');
+      const comboWindow = t.comboWindow(), comboTimer = t.state.comboTimer;
+      t.state.score = 100;
+      t.finishRun();
+      return { before, comboWindow, comboTimer, coinMultiplier: t.coinMultiplier(), earned: t.state.coinsEarned, levels: { ...t.upgrades } };
+    });
+
+    assert.equal(facts.before.comboWindow, 6, 'a new player keeps a combo for six seconds');
+    assert.equal(facts.before.coinMultiplier, 1, 'a new player earns the base coin payout');
+    assert.equal(facts.levels.combo, 2, 'steady hands can be bought twice');
+    assert.equal(facts.comboWindow, 9, 'two levels add three seconds to the combo window');
+    assert.equal(facts.comboTimer, 9, 'a catch sets the longer combo timer');
+    assert.equal(facts.coinMultiplier, 1.15, 'one market level adds 15% coins');
+    assert.equal(facts.earned, 115, 'a 100 point run pays 115 coins');
   });
 
   // Protects the catch wall and its end-of-run route: caught fish keep a count,
@@ -571,7 +602,7 @@ describe('Cast Net', () => {
     assert.deepEqual(result.probe.after, { coins: 450, net: 3 }, 'the purchase spends the injected coins');
     const writes = Object.fromEntries(result.writes.map(write => [write.key, write.value]));
     assert.equal(writes['bored.cast-net.coins'], '450', 'the new coin balance is posted to the hub');
-    assert.deepEqual(JSON.parse(writes['bored.cast-net.upgrades']), { net: 3, reach: 0, speed: 0, bait: 0, time: 0, luck: 0 },
+    assert.deepEqual(JSON.parse(writes['bored.cast-net.upgrades']), { net: 3, reach: 0, speed: 0, bait: 0, time: 0, luck: 0, combo: 0, market: 0 },
       'the new upgrade levels are posted to the hub');
   });
 

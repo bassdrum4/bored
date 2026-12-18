@@ -271,13 +271,6 @@
     };
   }
 
-  function gaussian() {
-    let u = 0, v = 0;
-    while (u === 0) u = rng();
-    while (v === 0) v = rng();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-  }
-
   function clamp(value, low, high) {
     return Math.max(low, Math.min(high, value));
   }
@@ -500,20 +493,37 @@
     return { x, y };
   }
 
-  function placeBotCone(botId, guess) {
-    // Bots only know the clue, not the secret square. They guess around the
-    // clue word's square, then around the paler or deeper square for clue 2.
-    const anchor = roundData.anchor;
-    let gx = anchor.x;
-    let gy = anchor.y;
-    if (guess === 2) {
-      gx += gaussian() * 2.8;
-      gy += (roundData.modifier === 'pale' ? -2.5 : 2.5) + gaussian() * 2.8;
-    } else {
-      gx += gaussian() * 3.2;
-      gy += gaussian() * 3.2;
+  function botCandidates(anchor, modifier, guess) {
+    // The clues alone narrow the target: two or three rows paler or deeper
+    // than the clue word's square, at most one column to the side. Clue 1
+    // allows both directions; clue 2 fixes the direction.
+    const directions = guess === 2 ? [modifier] : ['pale', 'deep'];
+    const cells = [];
+    for (const direction of directions) {
+      for (const step of [2, 3]) {
+        const y = anchor.y + (direction === 'pale' ? -step : step);
+        if (y < 0 || y >= ROWS) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = anchor.x + dx;
+          if (x < 0 || x >= COLS) continue;
+          cells.push(grid[y][x]);
+        }
+      }
     }
-    const spot = findFreeCell(gx, gy);
+    return cells;
+  }
+
+  function placeBotCone(botId, guess) {
+    // Bots guess from the clues, never from the secret square.
+    const candidates = botCandidates(roundData.anchor, roundData.modifier, guess);
+    const open = candidates.filter(cell => !cell.cone);
+    if (open.length) {
+      const pick = open[Math.floor(rng() * open.length)];
+      placeCone(pick.x, pick.y, botId, guess);
+      return;
+    }
+    const fallback = candidates[Math.floor(rng() * candidates.length)] || roundData.anchor;
+    const spot = findFreeCell(fallback.x, fallback.y);
     placeCone(spot.x, spot.y, botId, guess);
   }
 
