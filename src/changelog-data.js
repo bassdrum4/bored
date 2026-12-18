@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1754,
+  "count": 1755,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"df145b29","date":"2026-12-18","author":"github-actions[bot]","subject":"Save guest hunt progress locally without sign-in"},
   {"sha":"09449385","date":"2026-12-18","author":"github-actions[bot]","subject":"Require presents to be collected in order"},
   {"sha":"d875b4e6","date":"2026-12-18","author":"github-actions[bot]","subject":"Hide hunt clues until unlocked and remove present announcements"},
   {"sha":"83bf182b","date":"2026-12-18","author":"github-actions[bot]","subject":"Add Bo's Lost Christmas scavenger hunt"},
