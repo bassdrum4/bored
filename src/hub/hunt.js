@@ -129,7 +129,31 @@ let profileCleared = false;
 let boLifted = false;
 let authListenerBound = false;
 const ENTERED_KEY = 'bored.giftHunt.entered';
+export const GUEST_KEY = 'bored.giftHunt.guest';
 let huntEntered = false;
+
+// Guest progress lives only in this browser.
+export function readGuestHunt() {
+  const raw = readStored(GUEST_KEY, null);
+  const source = raw && typeof raw === 'object' && raw.found && typeof raw.found === 'object' ? raw.found : {};
+  const found = {};
+  for (const present of PRESENTS) {
+    const when = source[present.id];
+    if (typeof when === 'string' && when) found[present.id] = when;
+  }
+  const ids = Object.keys(found);
+  const times = ids.map(id => found[id]).sort();
+  const done = ids.length >= PRESENTS.length;
+  return { found, found_count: ids.length, completed_at: done ? times[times.length - 1] || null : null, has_badge: done };
+}
+
+function applyGuestHunt() {
+  const guest = readGuestHunt();
+  hunt.found = guest.found;
+  hunt.found_count = guest.found_count;
+  hunt.completed_at = guest.completed_at;
+  hunt.has_badge = guest.has_badge;
+}
 
 export function huntState() { return hunt; }
 export function huntFound(id) { return Boolean(hunt.found?.[id]); }
@@ -215,6 +239,7 @@ async function fetchState(gen) {
     loaded: true
   };
   mergeFoundResponse({ found: Array.isArray(data.found) ? data.found : [] });
+  if (!hasIdentity()) applyGuestHunt();
   hunt.found_count = Object.keys(hunt.found).length;
   lastStateAt = Date.now();
   return hunt;
@@ -239,7 +264,15 @@ export async function preparePresent(id, { force = false } = {}) {
   if (!hunt.loaded) await refreshHunt();
   if (!hunt.active || huntFound(id)) return null;
   if (!presentUnlocked(id)) return null;
-  if (!hasIdentity()) return null;
+  if (!hasIdentity()) {
+    if (!force) {
+      const cached = sessions.get(id);
+      if (cached) return cached;
+    }
+    const session = { token: 'guest', ref: 100000 + Math.floor(Math.random() * 900000), expires_at: new Date(Date.now() + 45 * 60 * 1000).toISOString(), guest: true };
+    sessions.set(id, session);
+    return session;
+  }
   if (!force) {
     const cached = sessions.get(id);
     if (cached && (!cached.expires_at || Date.parse(cached.expires_at) > Date.now() + 5000)) return cached;
@@ -279,11 +312,6 @@ export async function claimPresent(id, proof = {}) {
   if (!preset) return { ok: false, reason: 'unknown' };
   if (!hunt.loaded) await refreshHunt();
   if (huntFound(id)) return { ok: true, already: true, present_id: id, found_count: huntFoundCount() };
-  if (!hasIdentity()) {
-    options.needAuth?.();
-    options.toast?.('Sign in to collect presents.');
-    return { ok: false, reason: 'signin' };
-  }
   if (!hunt.active) {
     options.toast?.('Bo’s Lost Christmas has ended for this year.');
     return { ok: false, reason: 'closed' };
@@ -291,6 +319,21 @@ export async function claimPresent(id, proof = {}) {
   if (!presentUnlocked(id)) {
     options.toast?.('Find the present before this one first.');
     return { ok: false, reason: 'locked' };
+  }
+  if (!hasIdentity()) {
+    const now = new Date().toISOString();
+    hunt.found = { ...(hunt.found || {}), [id]: now };
+    hunt.found_count = Object.keys(hunt.found).length;
+    const finishedAll = hunt.found_count >= PRESENTS.length;
+    hunt.completed_at = finishedAll ? now : null;
+    hunt.has_badge = finishedAll;
+    writeStored(GUEST_KEY, { found: hunt.found });
+    paintUI();
+    options.toast?.(finishedAll
+      ? 'You saved Christmas! Christmas Saver earned.'
+      : `Found: ${preset.name}`);
+    options.onClaim?.({ present: preset, present_id: id, found_at: now, found_count: hunt.found_count, completed: finishedAll, newly_completed: finishedAll, guest: true });
+    return { ok: true, present_id: id, found_at: now, found_count: hunt.found_count, completed: finishedAll, guest: true };
   }
 
   let session = await preparePresent(id);
@@ -425,11 +468,7 @@ function buildHuntPage() {
   const guestNote = element('div', 'hunt-guest-note');
   guestNote.id = 'hunt-guest-note';
   guestNote.hidden = true;
-  guestNote.append('You’re browsing as a guest. ');
-  const guestBtn = element('button', 'hunt-inline-button', 'Sign in');
-  guestBtn.type = 'button';
-  guestBtn.addEventListener('click', () => options.needAuth?.());
-  guestNote.append(guestBtn, ' to save presents and earn the Christmas Saver badge.');
+  guestNote.append('Progress saves on this device.');
   copy.append(guestNote);
   const closedNote = element('p', 'hunt-closed-note', 'Bo’s Lost Christmas has ended for this year.');
   closedNote.id = 'hunt-closed-note';
@@ -778,7 +817,10 @@ function paintUI() {
     const closedNote = document.getElementById('hunt-closed-note');
     if (closedNote) closedNote.hidden = !closed;
     const badgeNote = document.getElementById('hunt-badge-note');
-    if (badgeNote) badgeNote.hidden = count < 12;
+    if (badgeNote) {
+      badgeNote.hidden = count < 12;
+      if (badgeNote.lastChild) badgeNote.lastChild.textContent = hasIdentity() ? ' Christmas Saver earned.' : ' Christmas Saver earned on this device.';
+    }
     buildTreePresents();
     buildClueList();
     buildLeaderboard();
@@ -831,7 +873,7 @@ function clearTreeCelebration() {
 async function followFootprints() {
   markHuntEntered();
   window.dispatchEvent(new CustomEvent('bored:hunt-open'));
-  if (huntFound('storm') || !hunt.active || !hasIdentity()) return;
+  if (huntFound('storm') || !hunt.active) return;
   const result = await claimPresent('storm', { game: 'home' });
   if (result?.ok) paintUI();
 }
@@ -1125,7 +1167,7 @@ function paintOverlayState() {
   const signedIn = hasIdentity();
   const found = huntFound('profile');
   const active = hunt.active;
-  const show = signedIn && (found || (active && presentUnlocked('profile')));
+  const show = found || (active && presentUnlocked('profile'));
   overlay.hidden = !show;
   if (fallback) {
     const narrow = Boolean(window.matchMedia?.('(max-width: 380px)').matches);
@@ -1319,6 +1361,7 @@ export function initHunt(opts = {}) {
       loadFlight = null;
       lastStateAt = 0;
       hunt = { ...hunt, found: {}, found_count: 0, has_badge: false, completed_at: null, leaderboard: [], total_found: 0, completed_players: 0, loaded: false };
+      if (!hasIdentity()) applyGuestHunt();
       paintUI();
       void refreshHunt({ force: true }).then(async () => {
         // A guest who entered through the footprints keeps that first present
@@ -1339,6 +1382,7 @@ export function initHunt(opts = {}) {
       window.dispatchEvent(new CustomEvent('bored:navigate', { detail: { page: 'gift-hunt' } }));
     });
   }
+  if (!hasIdentity()) applyGuestHunt();
   paintUI();
   void refreshHunt();
   try { loadMedals?.(); } catch {}

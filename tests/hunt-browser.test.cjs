@@ -43,20 +43,24 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
   await page.waitForFunction(() => document.body.dataset.boredView === 'gift-hunt' && !document.querySelector('#gift-hunt').hidden);
   assert.equal(await visible('#gift-hunt-nav'), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('bored.giftHunt.entered')), 'true');
-  assert.equal(await page.$eval('#hunt-count', el => el.textContent), '0');
+  // A guest collects the first present with no sign-in and it saves locally.
+  await page.waitForFunction(() => document.querySelector('#hunt-count')?.textContent === '1');
   assert.equal(await page.$eval('#hunt-bo-line', el => el.textContent), 'Well... this is embarrassing.');
-  assert.equal(await page.$$eval('.hunt-clue', els => els.length), 0);
-  assert.equal(await page.$eval('#hunt-clues-empty', el => el.textContent), 'No clues yet.');
-  // Only the first present is visible until the one before it is found.
-  assert.equal(await page.$$eval('.hunt-under-tree', els => els.length), 1);
-  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els.length), 1);
-  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els[0].dataset.present), 'storm');
   assert.equal(await page.$eval('#hunt-guest-note', el => el.hidden), false);
+  assert.equal(await page.$eval('#hunt-guest-note', el => el.textContent), 'Progress saves on this device.');
+  assert.equal(await page.evaluate(() => Boolean(document.querySelector('#auth-dialog')?.open)), false);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('bored.giftHunt.guest')).found.storm ? ['storm'] : []), ['storm']);
   assert.equal(await page.$eval('#hunt-clues-heading', el => el.textContent), 'Clues');
   assert.equal(await page.$eval('#hunt-clues-note', el => el.textContent), 'Clues unlock in order.');
   assert.equal(await visible('#hunt-home-footprints'), false);
+  // Clue 1 stays hidden; finding storm unlocks clue 2 and shows the next present.
+  assert.equal(await page.$$eval('.hunt-clue', els => els.length), 1);
+  assert.equal(await page.$$eval('.hunt-under-tree', els => els.length), 2);
+  assert.equal(await page.$$eval('.hunt-under-tree.is-found', els => els.length), 1);
+  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els.length), 1);
+  assert.equal(await page.$$eval('.hunt-under-tree.is-missing', els => els[0].dataset.present), 'time');
 
-  // The first clue is hidden; later clues stay locked until the one before is found.
+  // The unlocked present opens without a lock; the first clue is still hidden.
   await click('.hunt-under-tree.is-missing');
   await page.waitForFunction(() => document.querySelector('#hunt-present-dialog')?.open);
   let dialog = await page.evaluate(() => ({
@@ -65,14 +69,10 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
     clue: Boolean(document.querySelector('.hunt-dialog-clue')),
     hint: document.querySelector('.hunt-dialog-hint')?.textContent
   }));
-  assert.equal(dialog.title, 'Hidden present');
+  assert.equal(dialog.title, 'Just in Time');
   assert.equal(dialog.state, 'Missing');
-  assert.equal(dialog.clue, false);
-  assert.equal(dialog.hint, 'No clue for this one.');
-  await page.evaluate(() => document.querySelector('#hunt-present-dialog').close());
-
-  await click('.hunt-under-tree.is-missing');
-  await page.waitForFunction(() => document.querySelector('#hunt-present-dialog')?.open);
+  assert.equal(dialog.clue, true);
+  assert.equal(dialog.hint, undefined);
   await page.evaluate(() => document.querySelector('#hunt-present-dialog').close());
 
   // Locked presents stay hidden: Bo's hat and the Lost and Found card wait their turn.
@@ -109,8 +109,8 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
     footprintsHidden: (() => { const f = document.querySelector('#hunt-home-footprints'); return !f || getComputedStyle(f).display === 'none'; })()
   }));
   assert.ok(mobile.overflow <= 1, 'no horizontal overflow: ' + mobile.overflow);
-  assert.equal(mobile.clues, 0);
-  assert.equal(mobile.presents, 1);
+  assert.equal(mobile.clues, 1);
+  assert.equal(mobile.presents, 2);
   assert.equal(mobile.scene, true);
   assert.equal(mobile.navVisible, true);
   assert.equal(mobile.footprintsHidden, true);

@@ -56,6 +56,30 @@ test('presents unlock in order and the first one is always open', async () => {
   assert.equal(presentUnlocked('unknown', allButLast), false);
 });
 
+test('guest hunt progress saves in local storage and ignores unknown present ids', async () => {
+  const { PRESENTS, GUEST_KEY, readGuestHunt } = await load();
+  assert.equal(GUEST_KEY, 'bored.giftHunt.guest');
+  const m = new Map();
+  global.localStorage = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+  try {
+    assert.deepEqual(readGuestHunt().found, {});
+    assert.equal(readGuestHunt().completed_at, null);
+    m.set(GUEST_KEY, JSON.stringify({ found: { storm: '2026-12-18T00:00:00.000Z', bogus: 'x' } }));
+    let guest = readGuestHunt();
+    assert.deepEqual(guest.found, { storm: '2026-12-18T00:00:00.000Z' });
+    assert.equal(guest.found_count, 1);
+    assert.equal(guest.has_badge, false);
+    const all = Object.fromEntries(PRESENTS.map((p, i) => [p.id, `2026-12-18T00:00:${String(i).padStart(2, '0')}.000Z`]));
+    m.set(GUEST_KEY, JSON.stringify({ found: all }));
+    guest = readGuestHunt();
+    assert.equal(guest.found_count, 12);
+    assert.equal(guest.has_badge, true);
+    assert.equal(guest.completed_at, '2026-12-18T00:00:11.000Z');
+  } finally {
+    delete global.localStorage;
+  }
+});
+
 test('Bo’s dialogue changes at 0, 3, 6, 9, 11 and 12 found presents', async () => {
   const { BO_LINES, boLine } = await load();
   assert.deepEqual(BO_LINES, {
