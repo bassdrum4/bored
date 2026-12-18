@@ -149,12 +149,6 @@ export const HIGH_SCORE_GAMES = [
     note: "Levels cleared in total"
   }),
   highScore("snowboarding", "Snowboarding", "points", { metric: "score", min: 1, max: 1000000, when: snapshot => snapshot.finished === true }),
-  highScore("flip-runner", "Flip Runner", "stars", {
-    metric: "stars", min: 1, max: 30,
-    when: snapshot => snapshot.stars > 0,
-    resumable: true,
-    note: "Best stars across all ten levels"
-  }),
   highScore("hoverboard", "Hoverboard", "coins", { metric: "coins", when: snapshot => snapshot.finished === true }),
   highScore("shapez", "Shapez", "levels", { metric: "levelsCompleted", when: snapshot => snapshot.finished === true }),
   // Bo's Kingdom keeps the best stars earned across its 12 roads (3 each).
