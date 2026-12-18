@@ -97,6 +97,24 @@ test('guest finds merge into account progress in hunt order without re-claiming 
   assert.match(source, /removeStored\(GUEST_KEY\)/);
 });
 
+test('a finished hunt leaves only the 12 / 12 count and the badge', async () => {
+  const { huntComplete } = await load();
+  assert.equal(huntComplete({}), false);
+  assert.equal(huntComplete(Object.fromEntries(IDS.slice(0, 11).map(id => [id, 'now']))), false);
+  assert.equal(huntComplete(Object.fromEntries(IDS.map(id => [id, 'now']))), true);
+  const hunt = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'hunt.js'), 'utf8');
+  assert.match(hunt, /export function huntComplete\(/);
+  assert.match(hunt, /The finished hunt leaves only the 12 \/ 12 count and the badge\./);
+  assert.match(hunt, /if \(huntComplete\(\)\) return null;/g);
+  assert.match(hunt, /if \(huntComplete\(\)\) \{ overlay\.hidden = true; return; \}/);
+  assert.match(hunt, /if \(!visible \|\| huntComplete\(\)\) \{ marker\?\.remove\(\); return; \}/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'hunt.css'), 'utf8');
+  assert.match(css, /\.gift-hunt\.is-complete \.hunt-scene,\s*\.gift-hunt\.is-complete \.hunt-columns/);
+  const badges = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'name-badges.css'), 'utf8');
+  assert.match(badges, /data-badge="christmas-saver"\] \.badge-collection-symbol\{[^}]*width:1\.7rem;height:1\.48rem/);
+  assert.doesNotMatch(badges, /data-badge="christmas-saver"\] \.badge-collection-symbol\{[^}]*width:46px/);
+});
+
 test('Mancala present hides in the card leaderboard preview, not the game page', () => {
   const hunt = fs.readFileSync(path.join(__dirname, '..', 'src', 'hub', 'hunt.js'), 'utf8');
   assert.match(hunt, /export function mancalaPreviewPresent\(\)/);

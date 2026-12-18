@@ -27,6 +27,13 @@
   box-shadow: 0 22px 50px rgba(7, 27, 49, .26), inset 0 1px 0 rgba(255, 255, 255, .1);
 }
 .gift-hunt[hidden] { display: none !important; }
+.gift-hunt.is-complete .hunt-hero { grid-template-columns: 1fr; margin-bottom: 0; }
+.gift-hunt.is-complete .hunt-lede,
+.gift-hunt.is-complete .hunt-bo-wrap,
+.gift-hunt.is-complete .hunt-scene,
+.gift-hunt.is-complete .hunt-columns,
+.gift-hunt.is-complete .hunt-guest-note,
+.gift-hunt.is-complete .hunt-closed-note { display: none !important; }
 .gift-hunt::before {
   content: "";
   position: absolute;

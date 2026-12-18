@@ -167,6 +167,7 @@ export function huntDone(id) { return huntFound(id); }
 export function huntActive() { return Boolean(hunt.active); }
 export function huntClosesAt() { return hunt.closes_at; }
 export function huntFoundCount() { return Object.keys(hunt.found || {}).length; }
+export function huntComplete(found = hunt.found) { return Object.keys(found || {}).length >= PRESENTS.length; }
 
 // Presents unlock in order. The first is always open; each later one waits for the present before it.
 export function presentUnlocked(indexOrId, found = hunt.found) {
@@ -835,8 +836,9 @@ function paintUI() {
   hunt.found_count = count;
   const active = hunt.active;
   const closed = !active;
+  const complete = huntComplete();
   if (ui?.section) {
-    ui.section.classList.toggle('is-complete', count >= 12);
+    ui.section.classList.toggle('is-complete', complete);
     ui.section.classList.toggle('is-closed', closed);
     const countNum = document.getElementById('hunt-count');
     if (countNum) countNum.textContent = String(count);
@@ -859,19 +861,24 @@ function paintUI() {
     if (thanks) thanks.hidden = count < 12;
     if (thanks && count >= 12) thanks.textContent = 'Thanks. Christmas is back on.';
     const guest = document.getElementById('hunt-guest-note');
-    if (guest) guest.hidden = hasIdentity() || closed;
+    if (guest) guest.hidden = complete || hasIdentity() || closed;
     const closedNote = document.getElementById('hunt-closed-note');
-    if (closedNote) closedNote.hidden = !closed;
+    if (closedNote) closedNote.hidden = !closed || complete;
     const badgeNote = document.getElementById('hunt-badge-note');
     if (badgeNote) {
-      badgeNote.hidden = count < 12;
+      badgeNote.hidden = !complete;
       if (badgeNote.lastChild) badgeNote.lastChild.textContent = hasIdentity() ? ' Christmas Saver earned.' : ' Christmas Saver earned on this device.';
     }
-    buildTreePresents();
-    buildClueList();
-    buildLeaderboard();
-    if (count >= 12) celebrateTree();
-    else clearTreeCelebration();
+    if (complete) {
+      // The finished hunt leaves only the 12 / 12 count and the badge.
+      clearTreeCelebration();
+      for (const id of ['hunt-tree-presents', 'hunt-clue-list', 'hunt-leaderboard']) document.getElementById(id)?.replaceChildren();
+    } else {
+      buildTreePresents();
+      buildClueList();
+      buildLeaderboard();
+      clearTreeCelebration();
+    }
   }
   paintNav();
   renderHomeFootprints();
@@ -928,6 +935,11 @@ async function followFootprints() {
 function renderHomeFootprints() {
   const anchor = document.getElementById('home-shelves') || document.getElementById('winter-banner');
   if (!anchor) return;
+  if (huntComplete()) {
+    const done = document.getElementById('hunt-home-footprints');
+    if (done) done.hidden = true;
+    return;
+  }
   let btn = document.getElementById('hunt-home-footprints');
   if (!btn) {
     btn = element('button', 'hunt-home-footprints');
@@ -960,6 +972,21 @@ function renderBoHat() {
   const found = huntFound('hat');
   const unlocked = presentUnlocked('hat');
   const inactive = !hunt.active && !found;
+  if (huntComplete()) {
+    // Put Bo's hat back and remove the hunt's leftovers from the homepage.
+    const oldPresent = document.getElementById('hunt-bo-present');
+    const oldBubble = document.getElementById('hunt-bo-reaction');
+    if (oldPresent) { oldPresent.hidden = true; oldPresent.classList.remove('is-visible', 'is-found'); }
+    if (oldBubble) oldBubble.hidden = true;
+    bo.classList.remove('is-hat-lifted');
+    bo.style.removeProperty('--winter-hat');
+    bo.removeAttribute('role');
+    bo.removeAttribute('tabindex');
+    bo.removeAttribute('aria-label');
+    boLifted = false;
+    try { setBo(bo, 'pleased'); bo.querySelector('use')?.setAttribute('href', './bo.svg#pleased'); } catch {}
+    return;
+  }
   let bubble = document.getElementById('hunt-bo-reaction');
   if (!bubble) {
     row.style.position = 'relative';
@@ -989,6 +1016,7 @@ function renderBoHat() {
   if (!bo.dataset.huntBound) {
     bo.dataset.huntBound = '1';
     const lift = () => {
+      if (huntComplete()) return;
       if (!hunt.active && !huntFound('hat')) return;
       if (!huntFound('hat') && !presentUnlocked('hat')) return;
       boLifted = true;
@@ -1207,6 +1235,7 @@ function ensureFrostBinding() {
 function paintOverlayState() {
   const overlay = document.getElementById('hunt-profile-overlay');
   if (!overlay) return;
+  if (huntComplete()) { overlay.hidden = true; return; }
   const canvas = document.getElementById('hunt-profile-frost');
   const present = document.getElementById('hunt-profile-present');
   const fallback = document.getElementById('hunt-profile-fallback');
@@ -1280,6 +1309,7 @@ export function huntSearchMatch(query) {
 }
 
 export function huntSearchCard(filter, category) {
+  if (huntComplete()) return null;
   if (!huntSearchMatch(filter)) return null;
   if (!huntFound('search') && !presentUnlocked('search')) return null;
   // The hidden card belongs to the public library search; even a category filter
@@ -1327,7 +1357,9 @@ function renderSearchCardIfOpen() {
   const grid = document.getElementById('grid');
   if (!q || !grid) return;
   const card = document.getElementById('hunt-search-present');
-  if (!card || !huntSearchMatch(q.value)) return;
+  if (!card) return;
+  if (huntComplete()) { card.remove(); return; }
+  if (!huntSearchMatch(q.value)) return;
   const found = huntFound('search');
   card.classList.toggle('is-found', found);
   const nameEl = card.querySelector('.name');
@@ -1341,6 +1373,7 @@ function renderSearchCardIfOpen() {
 // The present hides inside the preview leaderboard that opens when a player
 // hovers (or focuses) the top player on the Mancala library card.
 export function mancalaPreviewPresent() {
+  if (huntComplete()) return null;
   const found = huntFound('mancala');
   const unlocked = presentUnlocked('mancala');
   if (!found && !(hunt.active && unlocked)) return null;
@@ -1388,7 +1421,7 @@ function paintTogetherPresent() {
   const host = document.getElementById('player');
   if (!host) return;
   let btn = document.getElementById('hunt-together-present');
-  const show = Boolean(togetherMatch) && hunt.active && presentUnlocked('together') && !huntFound('together');
+  const show = Boolean(togetherMatch) && hunt.active && !huntComplete() && presentUnlocked('together') && !huntFound('together');
   if (!show) {
     if (btn) btn.remove();
     return;
@@ -1499,7 +1532,7 @@ export function renderF14Marker(visible) {
   const player = document.getElementById('player');
   if (!player) return;
   let marker = document.getElementById('hunt-f14-marker');
-  if (!visible) { marker?.remove(); return; }
+  if (!visible || huntComplete()) { marker?.remove(); return; }
   if (!marker) {
     marker = element('div', 'hunt-f14-marker');
     marker.id = 'hunt-f14-marker';
