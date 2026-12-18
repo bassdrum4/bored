@@ -17,7 +17,6 @@ storage throws; the shim lets each game start without keeping saves across reloa
 | Candy Crush | Candy Crush Clone | [TobseF/Candy-Crush-Clone](https://github.com/TobseF/Candy-Crush-Clone) | MIT | Local copy in `candy-crush-clone/` (from the project's `gh-pages` build) |
 | Subway Surfers | Subway Surfers Web | [nhut0902/subway-surfers-web](https://github.com/nhut0902/subway-surfers-web) | MIT | Hosted web demo |
 | Hill Climb Racing | Planck Racer | [pemmyz/js_climbhill](https://github.com/pemmyz/js_climbhill) | MIT | Local copy in `planck-racer/` |
-| Hill Climb Racing | Flip Runner | [markcastle/fliprunner](https://github.com/markcastle/fliprunner) | MIT | Local copy in `flip-runner/` |
 | Balatro | Pocket Aces | [achimala/pocket-aces](https://github.com/achimala/pocket-aces) | MIT code, CC BY 4.0 art | Built from source into `pocket-aces/` |
 | Balatro | Rogue Joker Cards | [liuhaisi2026212-maker/rogue-joker](https://github.com/liuhaisi2026212-maker/rogue-joker) | MIT code, SIL OFL font | Local copy in `rogue-joker/` |
 | Balatro | Not-Balatro | [Kartones/not-balatro](https://github.com/Kartones/not-balatro) | Unlicense | Local copy in `not-balatro/` |
