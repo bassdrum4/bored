@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1761,
+  "count": 1762,
   "newest": "2026-12-18",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"b1d57358","date":"2026-12-18","author":"github-actions[bot]","subject":"Remove the initial avatar from the profile header"},
   {"sha":"efafead7","date":"2026-12-18","author":"github-actions[bot]","subject":"Refresh the leaderboard top cache by diffing changed rows"},
   {"sha":"eb8b5352","date":"2026-12-18","author":"github-actions[bot]","subject":"Keep the gift hunt page unchanged after completion"},
   {"sha":"ccb03e01","date":"2026-12-18","author":"github-actions[bot]","subject":"Make the winter card a compact strip above the shelves"},
