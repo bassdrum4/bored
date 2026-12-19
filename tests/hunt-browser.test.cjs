@@ -115,12 +115,16 @@ test('Bo’s Lost Christmas: hidden footprints, sequential clues, guest browse, 
   assert.equal(mobile.navVisible, true);
   assert.equal(mobile.footprintsHidden, true);
 
-  // Losing the discovery flag hides the tab again on an identity change.
-  await page.evaluate(() => {
+  // Saved guest progress keeps both shortcuts visible even without the discovery flag.
+  const guestReentry = await page.evaluate(() => {
     localStorage.removeItem('bored.giftHunt.entered');
     window.dispatchEvent(new Event('bored:identity'));
+    return {
+      navHidden: document.querySelector('#gift-hunt-nav').hidden,
+      moreHidden: document.querySelector('#gift-hunt-more').hidden,
+      count: document.querySelector('#hunt-count').textContent
+    };
   });
-  await page.waitForFunction(() => document.querySelector('#gift-hunt-nav')?.hidden === true);
-  assert.equal(await page.$eval('#gift-hunt-nav', el => el.hidden), true);
+  assert.deepEqual(guestReentry, { navHidden: false, moreHidden: false, count: '1' });
   assert.deepEqual(errors, []);
 });
