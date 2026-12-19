@@ -82,7 +82,11 @@
 #engagement-games-chart,#engagement-visitors-chart,#engagement-together-chart,
 #history-games-chart,#history-sources-chart,#history-ui-chart,#history-cohorts-chart,
 #sessions-errors-chart,#daily-chart,#sources-chart,#actions-chart,
-#discovery-chart{margin:16px 0 22px;max-width:940px}
+#discovery-chart,#site-daily-chart,#games-chart{margin:16px 0 22px;max-width:940px}
+.analytics-range-presets{display:flex;flex-wrap:wrap;gap:6px}
+.analytics-range-presets button{padding:6px 9px;font-size:.78rem}
+#games-breakdown{margin:24px 0}
+#scoped-site h3{margin:22px 0 6px;font-size:1rem}
 #history-ui-chart .analytics-bar-row,#engagement-together-chart .analytics-bar-row{grid-template-columns:minmax(150px,245px) 1fr 80px}
 @media(max-width:650px){#history-ui-chart .analytics-bar-row,#engagement-together-chart .analytics-bar-row{grid-template-columns:minmax(100px,130px) 1fr 55px}}
 

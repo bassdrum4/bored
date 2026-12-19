@@ -167,6 +167,18 @@ export function summarizeEngagement(events, productEvents = [], survey = [], cut
   };
 }
 
+// Growth compares the selected range with the previous equal-length range.
+// A missing prior period is not reported as infinite growth.
+export function growthSummary(current, previous) {
+  const currentCount = Math.max(0, Number(current) || 0);
+  const previousCount = Math.max(0, Number(previous) || 0);
+  if (!previousCount) {
+    return { pct: null, text: '—', detail: currentCount ? 'No earlier data' : 'No players yet' };
+  }
+  const pct = Math.round((currentCount - previousCount) * 100 / previousCount);
+  return { pct, text: (pct > 0 ? '+' : '') + pct + '%', detail: currentCount + ' vs ' + previousCount + ' in the previous period' };
+}
+
 // Product analytics deliberately excludes low-value and duplicate events.
 const FEATURE_LABELS = Object.freeze({
   favorite_change: 'Favorite changes', announcement_impression: 'Announcement impressions',

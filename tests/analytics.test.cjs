@@ -241,6 +241,15 @@ test('retention cohorts, meaningful play, and returning visitor calculations', a
   assert.deepEqual(excludeAdmins([adminGuest,adminSigned],['admin']),[]);
 });
 
+test('player growth compares a range with the previous period and avoids fake infinite growth', async () => {
+  const { growthSummary } = await import('../src/hub/analytics-data.js');
+  assert.deepEqual(growthSummary(120, 100), { pct: 20, text: '+20%', detail: '120 vs 100 in the previous period' });
+  assert.deepEqual(growthSummary(80, 100), { pct: -20, text: '-20%', detail: '80 vs 100 in the previous period' });
+  assert.deepEqual(growthSummary(100, 100), { pct: 0, text: '0%', detail: '100 vs 100 in the previous period' });
+  assert.deepEqual(growthSummary(20, 0), { pct: null, text: '—', detail: 'No earlier data' });
+  assert.deepEqual(growthSummary(0, 0), { pct: null, text: '—', detail: 'No players yet' });
+});
+
 test('analytics admin accounts are dropped from reported events and time', async () => {
   const { excludeAdmins } = await import('../src/hub/analytics-data.js');
   const events = [{ user_id:'admin-a' }, { user_id:'u1' }, { user_id:null }];
@@ -525,7 +534,7 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   await page.select('#scoped-feedback-filter','released');
   assert.match(await page.$eval('#scoped-feedback-list',n=>n.textContent),/No matching feedback/);
   await page.select('#scoped-feedback-filter','');
-  await page.select('#game','thornfjord');
+  await page.select('#scoped-feedback-game','thornfjord');
   await page.waitForFunction(()=>document.querySelector('#scoped-feedback-list').textContent.includes('Feedback for thornfjord'));
   assert.doesNotMatch(await page.$eval('#scoped-feedback-list',n=>n.textContent),/Feedback for ashcrown/);
   scopedGames = [];
@@ -535,6 +544,122 @@ test('browser collects real iframe sessions; opt-out, admin denial, filtering, e
   assert.deepEqual(errors,[]);
 });
 
+
+test('creator analytics combines all games, shows site overview growth and peaks, and accepts 180 days', async t => {
+  const executablePath = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(file => fs.existsSync(file));
+  assert.ok(executablePath, 'Set CHROME_PATH or install Chrome');
+  const site = await serve(path.join(root, 'src'));
+  let browser;
+  t.after(async () => { await browser?.close(); await site.close(); });
+  browser = await puppeteer.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
+  const page = await browser.newPage(), errors = [], gameRequests = [], siteRequests = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
+  await page.setRequestInterception(true);
+  page.on('request', req => {
+    if (req.url().startsWith(site.origin)) return req.continue();
+    if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
+    const url = req.url();
+    let body = [];
+    if (url.includes('/rpc/my_analytics_access')) {
+      body = { admin: false, games: ['ashcrown', 'magma-storm'], creator: true };
+    } else if (url.includes('/rpc/game_analytics_v1')) {
+      const request = JSON.parse(req.postData());
+      gameRequests.push(request);
+      body = {
+        game: request.p_game, from: request.p_from, through: request.p_through,
+        totals: { sessions: 12, estimatedPlayers: 5, signedInAccounts: 3, guestSessions: 4, activeMs: 3600000,
+          visibleMs: 4200000, engagedSessions: 6, completedSessions: 3, endedSessions: 10, errors: 1 },
+        games: [
+          { game: 'ashcrown', sessions: 7, estimatedPlayers: 3, signedInAccounts: 2, activeMs: 2000000,
+            engagedSessions: 4, completedSessions: 2, errors: 0 },
+          { game: 'magma-storm', sessions: 5, estimatedPlayers: 2, signedInAccounts: 1, activeMs: 1600000,
+            engagedSessions: 2, completedSessions: 1, errors: 1 }
+        ],
+        daily: [{ date: '2026-12-01', sessions: 4, players: 3, activeMs: 600000, errors: 0 }],
+        sources: [{ label: 'library', count: 8 }], actions: [{ label: 'start', count: 12 }],
+        discovery: [{ label: 'favorite_change', count: 2 }]
+      };
+    } else if (url.includes('/rpc/site_analytics_v1')) {
+      const request = JSON.parse(req.postData());
+      siteRequests.push(request);
+      body = {
+        from: request.p_from, through: request.p_through,
+        totals: { sessions: 500, estimatedPlayers: 100, newPlayers: 70, returningPlayers: 30,
+          signedInAccounts: 60, guestSessions: 200, launches: 450, gamesPlayed: 9, activeMs: 72000000,
+          visibleMs: 90000000, engagedSessions: 200, completedSessions: 80, errors: 4 },
+        previous: { from: '2026-09-01', through: '2026-09-30', estimatedPlayers: 80, sessions: 400, launches: 350, activeMs: 50000000 },
+        peaks: { day: { date: '2026-12-02', players: 24, sessions: 80 },
+          hour: { date: '2026-12-02', hour: '15', players: 18, sessions: 40 }, concurrentSessions: 9 },
+        daily: [
+          { date: '2026-12-01', players: 20, newPlayers: 15, returningPlayers: 5, sessions: 40, activeMs: 600000, errors: 0 },
+          { date: '2026-12-02', players: 30, newPlayers: 20, returningPlayers: 10, sessions: 50, activeMs: 700000, errors: 1 }
+        ]
+      };
+    }
+    return req.respond({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.goto(site.url);
+  await page.evaluate(() => localStorage.setItem('bored.session', JSON.stringify({ access_token: 'scoped', refresh_token: 'scoped',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'creator-id' } })));
+  await page.goto(site.origin + '/civ-lite-analytics.html');
+  await page.waitForFunction(() => document.querySelectorAll('#site-totals strong').length === 10);
+  assert.equal(siteRequests.length, 1);
+  assert.equal(await page.$eval('#scoped-site', node => node.hidden), false);
+  assert.equal(await page.$eval('#game-filter-label', node => node.hidden), true);
+  const siteStats = await page.$$eval('#site-totals .analytics-stat', nodes => Object.fromEntries(nodes.map(node => [node.querySelector('span').textContent, node.querySelector('strong').textContent])));
+  assert.equal(siteStats['Estimated players'], '100');
+  assert.equal(siteStats['New players in range'], '70');
+  assert.equal(siteStats['Returning players'], '30');
+  assert.equal(siteStats['Growth vs previous period'], '+25%');
+  const sitePeaks = await page.$$eval('#site-peaks .analytics-stat', nodes => Object.fromEntries(nodes.map(node => [node.querySelector('span').textContent, node.querySelector('strong').textContent])));
+  assert.equal(sitePeaks['Peak concurrent sessions'], '9');
+  assert.equal(sitePeaks['Sessions on peak day'], '80');
+  assert.equal(sitePeaks['Peak daily players · 2026-12-02'], '24');
+  assert.equal(sitePeaks['Peak hour players · 2026-12-02 15:00'], '18');
+  assert.equal(await page.$$eval('#site-daily-chart .analytics-bar-row', rows => rows.length), 2);
+  assert.match(await page.$eval('#site-daily', node => node.textContent), /2026-12-01/);
+  await page.click('[data-scoped-view="activity"]');
+  await page.waitForFunction(() => document.querySelectorAll('#totals strong').length === 10);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('All my games'));
+  assert.equal(gameRequests.length, 1);
+  assert.equal(gameRequests[0].p_game, 'all');
+  assert.equal(await page.$eval('#game', node => node.value), 'all');
+  assert.equal(await page.$eval('#game-filter-label', node => node.hidden), false);
+  assert.equal(await page.$eval('#games-breakdown', node => node.hidden), false);
+  assert.equal(await page.$$eval('#games-table tbody tr', rows => rows.length), 2);
+  assert.equal(await page.$$eval('#games-chart .analytics-bar-row', rows => rows.length), 2);
+  const [rangeRequest] = await Promise.all([
+    page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/rpc/game_analytics_v1')),
+    page.click('[data-range-days="180"]')
+  ]);
+  const rangeBody = JSON.parse(rangeRequest.postData());
+  assert.equal(rangeBody.p_game, 'all');
+  assert.equal(Math.round((Date.parse(rangeBody.p_through + 'T00:00:00Z') - Date.parse(rangeBody.p_from + 'T00:00:00Z')) / 86400000) + 1, 180);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('All my games'));
+  const siteRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/rpc/site_analytics_v1'));
+  await page.click('[data-scoped-view="site"]');
+  assert.deepEqual(JSON.parse((await siteRequest).postData()), { p_from: rangeBody.p_from, p_through: rangeBody.p_through });
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Bored site overview'));
+  assert.equal(await page.$eval('#scoped-site', node => node.hidden), false);
+  await page.click('[data-scoped-view="activity"]');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('All my games'));
+  const specificRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/rpc/game_analytics_v1'));
+  await page.select('#game', 'ashcrown');
+  assert.equal(JSON.parse((await specificRequest).postData()).p_game, 'ashcrown');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Civ Lite'));
+  assert.equal(await page.$eval('#games-breakdown', node => node.hidden), true);
+  const beforeInvalid = gameRequests.length + siteRequests.length;
+  await page.evaluate(() => {
+    const input = document.querySelector('#from');
+    const previous = new Date(); previous.setDate(previous.getDate() - 200);
+    input.value = previous.toISOString().slice(0, 10);
+    document.querySelector('#filters').requestSubmit();
+  });
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('1 to 180 days'));
+  assert.equal(gameRequests.length + siteRequests.length, beforeInvalid);
+  assert.deepEqual(errors, []);
+});
 
 test('browser test telemetry is answered locally instead of reaching live analytics', async () => {
   const { respondToAnalytics, isolateAnalytics } = require('./telemetry-isolation.cjs');

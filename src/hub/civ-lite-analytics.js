@@ -1,6 +1,6 @@
 import { request, freshSession, getSession } from './backend.js';
 import { getAnalyticsAccess } from './analytics-access.js';
-import { featureEventLabel } from './analytics-data.js';
+import { featureEventLabel, growthSummary } from './analytics-data.js';
 import { FEEDBACK_STATES } from './feedback.js';
 
 import { ORDER } from '../games/catalog.js';
@@ -23,6 +23,16 @@ const shiftDay = (day, days) => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
+const parseDay = day => {
+  const ms = Date.parse(day + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day ? ms : NaN;
+};
+const validRange = (from, through) => {
+  const start = parseDay(from || ''), end = parseDay(through || '');
+  return Number.isFinite(start) && Number.isFinite(end) && start <= end &&
+    Math.round((end - start) / 86400000) + 1 <= 180;
+};
+const RANGE_ERROR = 'Choose an inclusive date range of 1 to 180 days.';
 function makeCell(tag, value) {
   const node = document.createElement(tag);
   node.textContent = String(value ?? '');
@@ -78,6 +88,23 @@ function scopedDaily(target,rows) {
   }));
   if(!data.length)root.append(makeCell('p','No recorded activity for this period.'));
 }
+function scopedStacked(target,rows) {
+  const root=$(target), data=[...rows].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const max=Math.max(1,...data.map(r=>Math.max(0,Number(r.newPlayers)||0)+Math.max(0,Number(r.returningPlayers)||0)));
+  root.replaceChildren(...data.map(r=>{
+    const fresh=Math.max(0,Number(r.newPlayers)||0), returning=Math.max(0,Number(r.returningPlayers)||0);
+    const line=document.createElement('div');line.className='analytics-bar-row';
+    const name=makeCell('span',r.date);name.className='analytics-bar-label';
+    const track=document.createElement('div');track.className='analytics-bar-track analytics-stacked';
+    track.setAttribute('aria-label','New: '+fresh+'; Returning: '+returning);
+    const first=document.createElement('div');first.className='analytics-stack-first';first.style.width=100*fresh/max+'%';
+    const second=document.createElement('div');second.className='analytics-stack-second';second.style.width=100*returning/max+'%';
+    track.append(first,second);
+    const count=makeCell('span',formatNumber(fresh+returning));count.className='analytics-bar-value';
+    line.append(name,track,count);return line;
+  }));
+  if(!data.length)root.append(makeCell('p','No recorded activity for this period.'));
+}
 function scopedDonut(target,rows) {
   const root=$(target);
   const data=rows.map(r=>({name:String(r.label),count:Math.max(0,Number(r.count)||0)}))
@@ -103,8 +130,25 @@ function scopedDonut(target,rows) {
   });
   layout.append(wheel,legend);root.replaceChildren(layout);
 }
+function statCards(target, metrics) {
+  $(target).replaceChildren(...metrics.map(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'analytics-stat';
+    item.append(makeCell('strong', value), makeCell('span', label));
+    return item;
+  }));
+}
+function renderGameBreakdown(report) {
+  const games = Array.isArray(report.games) ? report.games : [];
+  scopedBars('#games-chart', games, r => gameName(r.game), r => r.estimatedPlayers, Math.max(1, games.length));
+  renderTable('#games-table',
+    ['Game','Sessions','Estimated players','Signed-in accounts','Active time','Engaged sessions','Completed sessions','Errors'],
+    games.map(g => [gameName(g.game), formatNumber(g.sessions), formatNumber(g.estimatedPlayers),
+      formatNumber(g.signedInAccounts), formatTime(g.activeMs), formatNumber(g.engagedSessions),
+      formatNumber(g.completedSessions), formatNumber(g.errors)]));
+}
 function render(report) {
-  const t = report.totals;
+  const t = report?.totals || {};
   const metrics = [
     ['Sessions', formatNumber(t.sessions)],
     ['Estimated players', formatNumber(t.estimatedPlayers)],
@@ -117,12 +161,10 @@ function render(report) {
     ['Sessions with completion', formatNumber(t.completedSessions)],
     ['Recorded errors', formatNumber(t.errors)]
   ];
-  $('#totals').replaceChildren(...metrics.map(([label, value]) => {
-    const item = document.createElement('div');
-    item.className = 'analytics-stat';
-    item.append(makeCell('strong', value), makeCell('span', label));
-    return item;
-  }));
+  statCards('#totals', metrics);
+  const allGames = $('#game').value === 'all';
+  $('#games-breakdown').hidden = !allGames;
+  if (allGames) renderGameBreakdown(report);
   scopedDaily('#daily-chart',report.daily||[]);
   scopedDonut('#sources-chart',report.sources||[]);
   scopedBars('#actions-chart',report.actions||[],r=>r.label,r=>r.count);
@@ -137,21 +179,71 @@ function render(report) {
   renderTable('#discovery', ['Event','Count'],
     features.map(d => [featureEventLabel(d.label),formatNumber(d.count)]));
 }
+function renderSite(report) {
+  const t = report?.totals || {}, previous = report?.previous || {}, peaks = report?.peaks || {};
+  const growth = growthSummary(t.estimatedPlayers, previous.estimatedPlayers);
+  const metrics = [
+    ['Estimated players', formatNumber(t.estimatedPlayers)],
+    ['New players in range', formatNumber(t.newPlayers)],
+    ['Returning players', formatNumber(t.returningPlayers)],
+    ['Growth vs previous period', growth.text],
+    ['Sessions', formatNumber(t.sessions)],
+    ['Game launches', formatNumber(t.launches)],
+    ['Signed-in accounts', formatNumber(t.signedInAccounts)],
+    ['Active play time', formatTime(t.activeMs)],
+    ['Avg active / session', formatTime(Number(t.activeMs) / Math.max(1, Number(t.sessions)))],
+    ['Games played', formatNumber(t.gamesPlayed)]
+  ];
+  statCards('#site-totals', metrics);
+  const day = peaks.day || null, hour = peaks.hour || null;
+  statCards('#site-peaks', [
+    ['Peak daily players' + (day?.date ? ' · ' + day.date : ''), formatNumber(day?.players)],
+    ['Sessions on peak day', formatNumber(day?.sessions)],
+    ['Peak concurrent sessions', formatNumber(peaks.concurrentSessions)],
+    ['Peak hour players' + (hour?.hour ? ' · ' + (hour.date ? hour.date + ' ' : '') + hour.hour + ':00' : ''), formatNumber(hour?.players)]
+  ]);
+  const previousPlayers = Number(previous.estimatedPlayers) || 0;
+  $('#site-growth-note').textContent = 'Growth: ' + growth.detail + '. Previous period: ' +
+    (previous.from || '—') + ' through ' + (previous.through || '—') +
+    (previousPlayers ? '' : ' (no recorded play)') + '.';
+  scopedStacked('#site-daily-chart', report?.daily || []);
+  renderTable('#site-daily', ['Date','Players','New','Returning','Sessions','Active time','Errors'],
+    (report?.daily || []).map(d => [d.date, formatNumber(d.players), formatNumber(d.newPlayers),
+      formatNumber(d.returningPlayers), formatNumber(d.sessions), formatTime(d.activeMs), formatNumber(d.errors)]));
+}
 function syncGames(games) {
   const select = $('#game');
   const current = select.value;
-  select.replaceChildren(...games.map(game => {
+  const options = [];
+  if (games.length > 1) options.push({ value: 'all', label: 'All my games' });
+  games.forEach(game => options.push({ value: game, label: gameName(game) }));
+  select.replaceChildren(...options.map(item => {
+    const option = document.createElement('option');
+    option.value = item.value;
+    option.textContent = item.label;
+    return option;
+  }));
+  const values = options.map(item => item.value);
+  select.value = values.includes(current) ? current : games.length > 1 ? 'all' : (games[0] || '');
+  select.disabled = games.length < 2;
+  const feedbackGame = $('#scoped-feedback-game'), previousFeedback = feedbackGame.value;
+  feedbackGame.replaceChildren(...games.map(game => {
     const option = document.createElement('option');
     option.value = game;
     option.textContent = gameName(game);
     return option;
   }));
-  select.value = games.includes(current) ? current : games.includes('ashcrown') ? 'ashcrown' : games[0];
-  select.disabled = games.length < 2;
+  feedbackGame.value = games.includes(previousFeedback) ? previousFeedback
+    : games.includes(select.value) && select.value !== 'all' ? select.value
+    : games.includes('ashcrown') ? 'ashcrown' : (games[0] || '');
+  feedbackGame.disabled = games.length < 1;
 }
-let loading = false, epoch = 0;
+let accessState = null, activeView = 'site', accessBusy = false, accessEpoch = 0;
+let activityBusy = false, activityEpoch = 0;
+let siteBusy = false, siteEpoch = 0;
 let feedbackEpoch = 0, feedbackRows = [], feedbackGame = '', feedbackBusy = false, scopeInitialized = false;
-const feedbackScope = () => $('#scoped-feedback-scope').value === 'assigned' ? 'assigned' : $('#game').value;
+const feedbackScope = () => $('#scoped-feedback-scope').value === 'assigned'
+  ? 'assigned' : ($('#scoped-feedback-game').value || '');
 function renderFeedback() {
   const filter = $('#scoped-feedback-filter').value;
   const rows = feedbackRows.filter(row => !filter || row.status === filter);
@@ -165,6 +257,10 @@ async function loadFeedback(more = false) {
   if (more && feedbackBusy) return;
   const seq = ++feedbackEpoch, game = feedbackScope(), owner = getSession()?.user?.id;
   if (!more || game !== feedbackGame) { feedbackRows = []; feedbackGame = game; renderFeedback(); }
+  if (game !== 'assigned' && !game) {
+    $('#scoped-feedback-status').textContent = 'No game selected.';
+    return;
+  }
   feedbackBusy = true;
   $('#scoped-feedback-refresh').disabled = true;
   $('#scoped-feedback-more').hidden = true;
@@ -187,29 +283,94 @@ async function loadFeedback(more = false) {
     if (seq === feedbackEpoch) { feedbackBusy = false; $('#scoped-feedback-refresh').disabled = false; }
   }
 }
+function updateView(view, runLoad = true) {
+  activeView = view;
+  for (const tab of document.querySelectorAll('[data-scoped-view]')) tab.setAttribute('aria-pressed', String(tab.dataset.scopedView === view));
+  $('#scoped-site').hidden = view !== 'site';
+  $('#scoped-activity').hidden = view !== 'activity';
+  $('#scoped-feedback').hidden = view !== 'feedback';
+  $('#scoped-feedback-game-label').hidden = view !== 'feedback' || $('#scoped-feedback-scope').value !== 'game';
+  $('#game-filter-label').hidden = view !== 'activity';
+  if (!runLoad) return;
+  if (view === 'site') void loadSite();
+  else if (view === 'feedback') void loadFeedback();
+  else if (accessState?.games?.length) void loadActivity();
+}
+async function loadActivity() {
+  if (activityBusy) return;
+  const from = $('#from').value, through = $('#through').value, game = $('#game').value || 'all';
+  if (!validRange(from, through)) { $('#status').textContent = RANGE_ERROR; return; }
+  const owner = getSession()?.user?.id, current = ++activityEpoch;
+  activityBusy = true; $('#refresh').disabled = true;
+  $('#status').textContent = 'Loading activity…';
+  try {
+    const session = await freshSession();
+    if (!owner || session?.user?.id !== owner) throw new Error('Account changed. Reload this page.');
+    const report = await request('/rest/v1/rpc/game_analytics_v1', {
+      method: 'POST', body: { p_game: game, p_from: from, p_through: through }
+    });
+    if (current !== activityEpoch || getSession()?.user?.id !== owner) return;
+    render(report);
+    $('#status').textContent = (game === 'all' ? 'All my games' : gameName(game)) + ' · ' + from + ' through ' + through + ' · updated ' +
+      new Date().toLocaleTimeString([], { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
+  } catch (error) {
+    if (current !== activityEpoch) return;
+    if (error?.code === '42501') { accessState = null; $('#dashboard').hidden = true; $('#access').hidden = false; }
+    $('#status').textContent = error?.code === '42501'
+      ? 'This account has not been granted analytics access.'
+      : (error.message || 'Could not load analytics.');
+  } finally {
+    if (current === activityEpoch) { activityBusy = false; $('#refresh').disabled = false; }
+  }
+}
+async function loadSite() {
+  if (siteBusy) return;
+  const from = $('#from').value, through = $('#through').value;
+  if (!validRange(from, through)) { $('#status').textContent = RANGE_ERROR; return; }
+  const owner = getSession()?.user?.id, current = ++siteEpoch;
+  siteBusy = true; $('#refresh').disabled = true;
+  $('#status').textContent = 'Loading site overview…';
+  try {
+    const session = await freshSession();
+    if (!owner || session?.user?.id !== owner) throw new Error('Account changed. Reload this page.');
+    const report = await request('/rest/v1/rpc/site_analytics_v1', {
+      method: 'POST', body: { p_from: from, p_through: through }
+    });
+    if (current !== siteEpoch || getSession()?.user?.id !== owner) return;
+    renderSite(report);
+    $('#status').textContent = 'Bored site overview · ' + from + ' through ' + through + ' · updated ' +
+      new Date().toLocaleTimeString([], { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
+  } catch (error) {
+    if (current !== siteEpoch) return;
+    if (error?.code === '42501') { accessState = null; $('#dashboard').hidden = true; $('#access').hidden = false; }
+    $('#status').textContent = error?.code === '42501'
+      ? 'This account has not been granted analytics access.'
+      : (error.message || 'Could not load the site overview.');
+  } finally {
+    if (current === siteEpoch) { siteBusy = false; $('#refresh').disabled = false; }
+  }
+}
 for (const [value,label] of Object.entries(FEEDBACK_STATES)) $('#scoped-feedback-filter').append(new Option(label,value));
 $('#scoped-feedback-filter').onchange = renderFeedback;
-$('#scoped-feedback-scope').onchange = () => void loadFeedback();
+$('#scoped-feedback-scope').onchange = () => {
+  $('#scoped-feedback-game-label').hidden = $('#scoped-feedback-scope').value !== 'game';
+  void loadFeedback();
+};
+$('#scoped-feedback-game').onchange = () => void loadFeedback();
 $('#scoped-feedback-refresh').onclick = () => void loadFeedback();
 $('#scoped-feedback-more').onclick = () => void loadFeedback(true);
-for (const tab of document.querySelectorAll('[data-scoped-view]')) tab.onclick = () => {
-  const show = tab.dataset.scopedView === 'feedback';
-  for (const item of document.querySelectorAll('[data-scoped-view]')) item.setAttribute('aria-pressed',String(item === tab));
-  $('#scoped-feedback').hidden = !show; $('#scoped-activity').hidden = show;
-  if (show) void loadFeedback();
-  else void load();
-};
+for (const tab of document.querySelectorAll('[data-scoped-view]')) tab.onclick = () => updateView(tab.dataset.scopedView);
 async function load() {
-  if (loading) return;
-  loading = true;
-  const current = ++epoch;
+  if (accessBusy) return;
+  accessBusy = true;
+  const current = ++accessEpoch;
   $('#refresh').disabled = true;
   $('#status').textContent = 'Checking analytics access…';
   try {
     const session = await freshSession();
     if (!session) throw new Error('Sign in to your Bored account first.');
     const access = await getAnalyticsAccess();
-    if (current !== epoch || getSession()?.user?.id !== session.user.id) {
+    if (current !== accessEpoch || getSession()?.user?.id !== session.user.id) {
       throw new Error('Account changed. Reload this page.');
     }
     if (!access.games.length && !access.creator) {
@@ -217,6 +378,7 @@ async function load() {
       error.code = '42501';
       throw error;
     }
+    accessState = access;
     syncGames(access.games);
     const scope = $('#scoped-feedback-scope');
     scope.querySelector('[value="assigned"]').disabled = !access.creator;
@@ -225,62 +387,75 @@ async function load() {
       scope.value = access.creator ? 'assigned' : 'game';
       scopeInitialized = true;
     }
-    $('#filters').hidden = !access.games.length;
+    $('#filters').hidden = false;
     const activityTab = document.querySelector('[data-scoped-view="activity"]');
     activityTab.hidden = !access.games.length;
+    $('#idle-progress-link').hidden = !access.games.includes('poke-idle') || access.userId !== 'da33b6a3-0eae-48b9-9bd0-82d49f36c8c6';
+    $('#dashboard').hidden = false; $('#access').hidden = true; $('#refresh').hidden = false;
     if (!access.games.length) {
-      activityTab.setAttribute('aria-pressed','false');
-      document.querySelector('[data-scoped-view="feedback"]').setAttribute('aria-pressed','true');
-      $('#scoped-activity').hidden = true; $('#scoped-feedback').hidden = false;
-      $('#idle-progress-link').hidden = true;
-      $('#dashboard').hidden = false; $('#access').hidden = true; $('#refresh').hidden = false;
+      updateView('feedback', false);
       $('#status').textContent = 'Assigned feedback';
       void loadFeedback();
       return;
     }
-    $('#idle-progress-link').hidden = !access.games.includes('poke-idle') || access.userId !== 'da33b6a3-0eae-48b9-9bd0-82d49f36c8c6';
-    const game = $('#game').value;
     if (!$('#scoped-feedback').hidden) void loadFeedback();
-    const from = $('#from').value, through = $('#through').value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(through)
-      || from > through || shiftDay(from, 89) < through) {
-      throw new Error('Choose an inclusive date range of 1 to 90 days.');
-    }
-    const report = await request('/rest/v1/rpc/game_analytics_v1', {
-      method: 'POST', body: { p_game: game, p_from: from, p_through: through }
-    });
-    if (current !== epoch || getSession()?.user?.id !== session.user.id) {
-      throw new Error('Account changed. Reload this page.');
-    }
-    render(report);
-    $('#dashboard').hidden = false; $('#access').hidden = true; $('#refresh').hidden = false;
-    $('#status').textContent = gameName(game) + ' · ' + from + ' through ' + through + ' · updated ' +
-      new Date().toLocaleTimeString([], { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
+    if (activeView === 'feedback') activeView = 'activity';
+    updateView(activeView === 'site' ? 'site' : 'activity', false);
+    if (activeView === 'site') await loadSite();
+    else await loadActivity();
   } catch (error) {
-    feedbackEpoch++; feedbackRows = []; $('#scoped-feedback-list').replaceChildren();
+    accessState = null;
+    feedbackEpoch++; feedbackRows = []; feedbackGame = ''; $('#scoped-feedback-list').replaceChildren();
     $('#dashboard').hidden = true;
     $('#access').hidden = false;
     $('#status').textContent = error?.code === '42501'
       ? 'This account has not been granted analytics access.'
       : (error.message || 'Could not load analytics.');
   } finally {
-    loading = false;
-    $('#refresh').disabled = false;
+    accessBusy = false;
+    if (current === accessEpoch) $('#refresh').disabled = false;
   }
 }
 const today = formatDay(new Date());
 $('#from').value = shiftDay(today, -13);
 $('#through').value = today;
-$('#filters').onsubmit = event => { event.preventDefault(); void load(); };
+$('#filters').onsubmit = event => {
+  event.preventDefault();
+  if (activeView === 'site') void loadSite();
+  else if (activeView === 'activity') void loadActivity();
+  else if (accessState?.games?.length) void loadActivity();
+  else void loadSite();
+};
+for (const button of document.querySelectorAll('[data-range-days]')) {
+  button.onclick = () => {
+    const days = Math.min(180, Math.max(1, Number(button.dataset.rangeDays) || 14));
+    $('#through').value = formatDay(new Date());
+    $('#from').value = shiftDay($('#through').value, -(days - 1));
+    $('#filters').requestSubmit();
+  };
+}
 $('#game').onchange = () => {
+  const game = $('#game').value;
+  if (game && game !== 'all') {
+    const feedbackGameSelect = $('#scoped-feedback-game');
+    if ([...feedbackGameSelect.options].some(option => option.value === game)) feedbackGameSelect.value = game;
+  }
   feedbackEpoch++; feedbackRows = []; feedbackGame = ''; renderFeedback();
-  if (!$('#scoped-feedback').hidden) { void loadFeedback(); }
+  if (!$('#scoped-feedback').hidden) void loadFeedback();
+  else if (activeView === 'activity') void loadActivity();
+};
+$('#refresh').onclick = () => {
+  if (activeView === 'site') void loadSite();
+  else if (activeView === 'feedback') void loadFeedback();
+  else if (accessState?.games?.length) void loadActivity();
   else void load();
 };
-$('#refresh').onclick = () => void load();
 window.addEventListener('storage', event => {
   if (event.key !== 'bored.session') return;
-  epoch++; feedbackEpoch++; feedbackRows = []; $('#scoped-feedback-list').replaceChildren();
+  accessEpoch++; activityEpoch++; siteEpoch++; feedbackEpoch++;
+  accessBusy = activityBusy = siteBusy = feedbackBusy = false;
+  accessState = null; feedbackRows = []; feedbackGame = '';
+  $('#scoped-feedback-list').replaceChildren();
   $('#dashboard').hidden = true;
   $('#access').hidden = false;
   $('#status').textContent = 'Account changed. Reload to check access.';
