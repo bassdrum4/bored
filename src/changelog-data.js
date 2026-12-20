@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1767,
-  "newest": "2026-12-19",
+  "count": 1768,
+  "newest": "2026-12-20",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"f5805863","date":"2026-12-20","author":"Daniel Lowe","subject":"Wait for Civ Lite test frames and mock shared hub reads","pr":641},
   {"sha":"4b8bdbb9","date":"2026-12-19","author":"Daniel Lowe","subject":"Test Gift Hunt reentry with saved guest progress","pr":640},
   {"sha":"fab8cb26","date":"2026-12-19","author":"github-actions[bot]","subject":"Add site overview and 180-day all-games analytics to creator dashboard"},
   {"sha":"7e8e2f44","date":"2026-12-18","author":"Codebuff","subject":"Apply feedback fixes: Color Clues bots, Typing Test cursor, ticket map, Cast Net upgrades, no bonk, leaderBORED"},
