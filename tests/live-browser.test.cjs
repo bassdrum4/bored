@@ -73,6 +73,8 @@ async function harness(t) {
       const rpc = async fn => { try { return reply(await fn()); } catch (e) { return reply({ message: e.message, code: e.code }, 400); } };
       if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({admin:false,games:[]});
+      if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/christmas_hunt_state') return reply({ active: false });
+      if (req.method() === 'GET' && address.pathname === '/rest/v1/qa_preview_access') return reply([]);
       // Hub boards and badges the arcade page now loads on its own; the live games don't use them.
       if (['/rest/v1/rpc/weekly_board', '/rest/v1/rpc/weekly_winner', '/rest/v1/rpc/bored_game_rating_summaries', '/rest/v1/rpc/badge_display_board'].includes(address.pathname)) return reply([]);
       if (address.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
@@ -175,7 +177,8 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   // The hub has no room-code box of its own: joining by code happens on the
   // game's Multiplayer screen, so there is only one place to keep working.
   assert.equal(await ann.$$eval('#bt-join-code, #bt-join-go', b => b.length), 0, 'no duplicate Join with code on the Bored Together page');
-  await ann.click('#bt-game-ashcrown');
+  await waitPage(ann, () => !document.querySelector('#together').hasAttribute('aria-busy') && !!document.querySelector('#bt-game-ashcrown'));
+  await ann.evaluate(() => document.querySelector('#bt-game-ashcrown').click());
   await hubButton(ann, 'Play live instead');
   await waitPage(ann, () => document.querySelector('#bt-live-people .bt-person'));
   assert.equal(await ann.$eval('#bt-live-create', b => b.disabled), false, 'a room can be hosted with only a join code');
@@ -326,7 +329,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   await (await frameOf(ann)).evaluate(() => { [...document.querySelectorAll('#mp-people .mp-person')].find(l => l.textContent === 'BananaWizard').querySelector('input').click(); });
   await (await frameOf(ann)).select('#opt-mode', 'coop');
   await act(ann, '#btn-begin');
-  await inFrame(ann, () => !!LIVE.net && !document.getElementById('pane-setup').hidden && document.querySelectorAll('#seats .seat:not([hidden])').length === 3);
+  await inFrame(ann, () => typeof LIVE !== 'undefined' && !!LIVE.net && !document.getElementById('pane-setup').hidden && document.querySelectorAll('#seats .seat:not([hidden])').length === 3);
   const room = (await env.admin("select id, status, config from bored_live.games order by created_at desc limit 1"))[0];
   assert.equal(room.status, 'lobby');
   assert.equal(room.config.mode, 'coop', 'the setup chosen on the title screen is the room’s setup');
@@ -343,7 +346,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   assert.match(text, /just now|minute/);
   assert.ok(!text.includes('@'), 'no email on the screen');
   await act(ben, '[data-act^="mp-join:"]');
-  await inFrame(ben, () => !!LIVE.net && document.querySelectorAll('#seats .seat:not([hidden])').length === 3 && document.getElementById('seat-who-1').textContent === 'Joined');
+  await inFrame(ben, () => typeof LIVE !== 'undefined' && !!LIVE.net && document.querySelectorAll('#seats .seat:not([hidden])').length === 3 && document.getElementById('seat-who-1').textContent === 'Joined');
   await inFrame(ann, () => document.getElementById('seat-who-1').textContent === 'Joined');
   // Both reach the lobby and start.
   await act(ben, '#btn-ready');
@@ -416,7 +419,7 @@ test('Civ Lite room codes: host for two humans, join with a typed code, a third 
   const act = async (page, selector) => { await inFrame(page, sel => !!document.querySelector(sel) && !document.querySelector(sel).disabled, selector); await (await frameOf(page)).evaluate(sel => document.querySelector(sel).click(), selector); };
   const titleReady = page => inFrame(page, () => typeof G !== 'undefined' && !G && !document.getElementById('start').hidden && !document.getElementById('pane-title').hidden && !document.getElementById('btn-mp').hidden);
   const codeOf = async page => (await frameOf(page)).$eval('#room-code-text', e => e.textContent);
-  const lobby = page => inFrame(page, () => !!LIVE.net && !document.getElementById('pane-setup').hidden && !document.getElementById('room-code').hidden && document.getElementById('room-code-text').textContent.length === 6);
+  const lobby = page => inFrame(page, () => typeof LIVE !== 'undefined' && !!LIVE.net && !document.getElementById('pane-setup').hidden && !document.getElementById('room-code').hidden && document.getElementById('room-code-text').textContent.length === 6);
   const dbRoom = async () => (await env.admin('select id, status, code, retired_code, capacity from bored_live.games order by created_at desc limit 1'))[0];
   const ALPHABET = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
   // Joining with a code from the title screen: type it in the box, press Join.
