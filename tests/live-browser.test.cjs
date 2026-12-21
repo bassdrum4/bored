@@ -211,7 +211,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   await click(benGame, '#btn-ready');
   await inGame(annGame, () => !document.getElementById('btn-begin').disabled);
   await click(annGame, '#btn-begin');
-  for (const frame of [annGame, benGame]) await inGame(frame, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const frame of [annGame, benGame]) await inGame(frame, () => typeof G !== 'undefined' && G?.live && G.turn === 1 && document.getElementById('start')?.hidden === true);
   assert.equal(await annGame.evaluate('liveHash()'), await benGame.evaluate('liveHash()'));
   assert.equal(await annGame.evaluate('G.players.length'), 3);
   assert.deepEqual(await annGame.evaluate('G.players.slice(0, 2).map(p => p.civ)'), ['rome', 'celts']);
@@ -276,7 +276,7 @@ test('two accounts start a live game from Bored Together, move, end turns, lose 
   assert.match(row, /WackyPenguin[\s\S]*online/);
   await rowButton(ben, '^(Open|Rejoin)$');
   const back = await game(ben);
-  await inGame(back, () => !!G && !!G.live && G.turn >= 2 && !!document.getElementById('start').hidden);
+  await inGame(back, () => typeof G !== 'undefined' && G?.live && G.turn >= 2 && document.getElementById('start')?.hidden === true);
   await inGame(back, () => LIVE.applied === LIVE.applied && true);
   // The reopened screen and Ann's agree on the state, the unit Ben moved before leaving is where he put it, and
   // Ben's turn in this round is still open (Ann has ended hers).
@@ -352,7 +352,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   await act(ben, '#btn-ready');
   await inFrame(ann, () => !document.getElementById('btn-begin').disabled);
   await act(ann, '#btn-begin');
-  for (const page of [ann, ben]) await inFrame(page, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const page of [ann, ben]) await inFrame(page, () => typeof G !== 'undefined' && G?.live && G.turn === 1 && document.getElementById('start')?.hidden === true);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
   assert.equal(await (await frameOf(ann)).evaluate('G.teams.length > 0 && sameTeam(0, 1)'), true, 'a co-op game: Ann and Ben are teammates');
   assert.equal((await env.admin('select status from bored_live.games where id=$1', [room.id]))[0].status, 'active');
@@ -377,7 +377,7 @@ test('Civ Lite Multiplayer: host a co-op game from the title screen, join from t
   assert.match(row, /BananaWizard/);
   assert.match(row, /a CPU is playing/);
   await act(ann, '[data-act^="mp-open-game:"]');
-  await inFrame(ann, () => !!G && !!G.live && G.turn >= 1 && document.getElementById('start').hidden);
+  await inFrame(ann, () => typeof G !== 'undefined' && G?.live && G.turn >= 1 && document.getElementById('start')?.hidden === true);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
 
   // A guest and an account that has not joined Bored Together get a prompt each, and the buttons reach the hub.
@@ -507,7 +507,7 @@ test('Civ Lite room codes: host for two humans, join with a typed code, a third 
   await act(ben, '#btn-ready');
   await inFrame(ann, () => !document.getElementById('btn-begin').disabled);
   await act(ann, '#btn-begin');
-  for (const page of [ann, ben]) await inFrame(page, () => document.getElementById('start').hidden && !!G && !!G.live && G.turn === 1);
+  for (const page of [ann, ben]) await inFrame(page, () => typeof G !== 'undefined' && G?.live && G.turn === 1 && document.getElementById('start')?.hidden === true);
   assert.equal(await (await frameOf(ann)).evaluate('liveHash()'), await (await frameOf(ben)).evaluate('liveHash()'));
   for (const page of [ann, ben]) await (await frameOf(page)).evaluate('onAction("end-confirm")');
   for (const page of [ann, ben]) await inFrame(page, () => G.turn === 2);

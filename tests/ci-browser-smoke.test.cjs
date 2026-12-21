@@ -39,6 +39,8 @@ test('hub smoke: guest can load the catalog, open and close a game',async t=>{
   assert.equal(await page.$eval('#weekly-account',el=>el.hidden),false,'guests see the weekly account offer');
   await page.setViewport({width:390,height:844});
   assert.ok(await page.$eval('#weekly-account',el=>el.getBoundingClientRect().right<=window.innerWidth),'the weekly account offer fits on mobile');
+  // Center the button so the fixed page edges do not intercept the mobile click.
+  await page.$eval('#weekly-account',b=>b.scrollIntoView({block:'center'}));
   await page.click('#weekly-account');
   await page.waitForFunction(()=>document.querySelector('#auth-dialog')?.open===true);
   assert.equal(await page.$eval('#auth-title',el=>el.textContent),'Create an account');
