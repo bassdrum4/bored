@@ -57,6 +57,8 @@ async function lab(t) {
       if (req.method() === 'GET' && address.pathname === '/rest/v1/rpc/badge_display_board') return reply([]);
       if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/traveling_badge_my_expiry') return reply(null);
       if (address.pathname === '/rest/v1/rpc/my_analytics_access') return reply({ admin: false, games: [] });
+      if (req.method() === 'POST' && address.pathname === '/rest/v1/rpc/christmas_hunt_state') return reply({ active: false });
+      if (req.method() === 'GET' && address.pathname === '/rest/v1/qa_preview_access') return reply([]);
       if (address.pathname === '/rest/v1/rpc/bored_popular_games') return reply([{ game: 'trackbound', ranking: 1 }]);
       const save = /^\/rest\/v1\/rpc\/(save_(?:list|get|put|delete))$/.exec(address.pathname);
       if (save) {
