@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1770,
-  "newest": "2026-12-23",
+  "count": 1771,
+  "newest": "2026-12-24",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"ba73ee08","date":"2026-12-24","author":"Daniel Lowe","subject":"Restore the embedded Together browser regression test","pr":644},
   {"sha":"840d5ad6","date":"2026-12-23","author":"Daniel Lowe","subject":"Complete the cloud save browser fixture's hub metadata responses","pr":643},
   {"sha":"77b57b7a","date":"2026-12-21","author":"Daniel Lowe","subject":"Wait for Civ Lite game state on iframe reentry","pr":642},
   {"sha":"f5805863","date":"2026-12-20","author":"Daniel Lowe","subject":"Wait for Civ Lite test frames and mock shared hub reads","pr":641},
