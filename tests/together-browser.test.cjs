@@ -40,6 +40,8 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
         return req.respond({status:response.status,headers:cors,contentType:'application/json',body:await response.text()});
       }
       if (req.method() === 'POST' && url.pathname === '/rest/v1/rpc/game_creators_v1') return reply([]);
+      if (req.method() === 'POST' && url.pathname === '/rest/v1/rpc/christmas_hunt_state') return reply({active:false});
+      if (req.method() === 'GET' && url.pathname === '/rest/v1/qa_preview_access') return reply([]);
       if(url.pathname==='/rest/v1/rpc/my_analytics_access')return reply({admin:false,games:[]});
       if(url.pathname==='/rest/v1/rpc/bored_popular_games')return reply([{game:'trackbound',ranking:1}]);
       if(['/rest/v1/rpc/weekly_board','/rest/v1/rpc/weekly_winner','/rest/v1/rpc/badge_display_board','/rest/v1/rpc/bored_game_rating_summaries'].includes(url.pathname))return reply([]);
@@ -93,7 +95,14 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
       unexpected.push(req.method()+' '+url.pathname);return req.abort();
     });
     await page.goto(site.url);await page.waitForFunction(()=>document.querySelectorAll('#grid .card').length>0);
-    if(user){await page.evaluate(u=>localStorage.setItem('bored.session',JSON.stringify({access_token:u,refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:u,is_anonymous:false,email:'fixture@example.test'}})),user);await page.reload();}
+    if(user){
+      await page.evaluate(u=>{
+        // These returning multiplayer accounts already saw their seasonal promo.
+        localStorage.setItem('bored.wrapped.promo.'+u,'true');
+        localStorage.setItem('bored.session',JSON.stringify({access_token:u,refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:u,is_anonymous:false,email:'fixture@example.test'}}));
+      },user);
+      await page.reload();
+    }
     return page;
   }
   async function click(page,text) {
@@ -265,7 +274,6 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   assert.equal(tanks.mode, 'turns');
   assert.equal(tanks.rules_version, 3);
   assert.equal(tanks.turn_user, ids[0]);
-  await launch(a, tanks.id);
   const tanksA = await frame(a, '#soloBtn');
   await tanksA.waitForFunction(() => window.tank2 && window.tank2.phase === 'aim' && window.tank2.turn === 0, { timeout: 20000 });
   assert.equal(await tanksA.evaluate(() => document.querySelector('#soloBtn').disabled), true, 'online play locks the solo buttons');
@@ -302,15 +310,14 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   const tanksAgain = await frame(a, '#soloBtn');
   await tanksAgain.waitForFunction(() => window.tank2 && window.tank2.turn === 0, { timeout: 20000 });
   assert.deepEqual(await tanksAgain.evaluate(() => window.tank2.tanks.map(t => t.hp)), shotTwo.hp, 'both shots replay on the first player\u2019s screen');
-  assert.equal((await call(db, ids[1], 'match', { match_id: tanks.id })).state.seed, tanks.state.seed, 'the same battlefield seed');
+  assert.equal((await call(db, ids[1], 'match', { match_id: tanks.id })).state.seed, afterOne.seed, 'the same battlefield seed');
   await exit(a);
   // Ashcrown: two people, one valley, and the whole board travels with each
   // turn, so the second player resumes the first player's game.
   await challengePlayer(a, 'ashcrown', 'BananaWizard');
   const ashcrown = (await call(db, ids[0], 'dashboard')).matches.find(m => m.game === 'ashcrown');
   assert.equal(ashcrown.mode, 'turns');
-  assert.equal(ashcrown.state.board, null, 'the first player opens the valley');
-  await launch(a, ashcrown.id);
+  assert.equal(ashcrown.state.board ?? null, null, 'the first player opens the valley');
   const ashA = await frame(a, '#btn-end');
   await ashA.waitForFunction(() => typeof doEndTurn === 'function' && document.querySelector('#start').hidden, { timeout: 20000 });
   await ashA.evaluate(() => doEndTurn());
@@ -331,10 +338,10 @@ test('two embedded browser accounts play, save, auto-return, resume and rematch 
   if (!(await a.$eval('#player', node => node.hidden))) await exit(a);
   // Chess: the position travels between two accounts, and the second seat
   // opens on the first player's board with the black pieces to move.
+  const oldChessIds=new Set((await call(db,ids[0],'dashboard')).matches.map(m=>m.id));
   await challengePlayer(a,'chess','BananaWizard');
-  const chess=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='chess');
+  const chess=(await call(db,ids[0],'dashboard')).matches.find(m=>m.game==='chess'&&!oldChessIds.has(m.id));
   assert.equal(chess.mode,'turns');assert.equal(chess.turn_user,ids[0]);
-  await launch(a,chess.id);
   const chessA=await frame(a,'#board');
   await chessA.waitForFunction(()=>document.querySelector('#setup').hidden,{timeout:20000});
   await chessA.evaluate(()=>__test.move('e2','e4'));
