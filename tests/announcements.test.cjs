@@ -27,14 +27,18 @@ test('public announcement renders safely, persists guest dismissal and never tra
   await page.setRequestInterception(true);
   page.on('request', req => {
     if (req.url().startsWith(site.origin)) return req.continue();
-    if (req.url().includes('.supabase.co/rest/v1/announcements?')) {
+    if (new URL(req.url()).hostname.endsWith('.supabase.co')) {
       const headers = {
         'access-control-allow-origin': '*',
-        'access-control-allow-methods': 'GET,OPTIONS',
-        'access-control-allow-headers': 'apikey,authorization,content-type'
+        'access-control-allow-methods': 'GET,POST,OPTIONS',
+        'access-control-allow-headers': 'apikey,authorization,content-type,prefer'
       };
       if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers });
-      return req.respond({ status: 200, contentType: 'application/json', headers, body: JSON.stringify(sent) });
+      if (req.url().includes('/rest/v1/announcements?')) {
+        return req.respond({ status: 200, contentType: 'application/json', headers, body: JSON.stringify(sent) });
+      }
+      // Unrelated hub reads must not open the shared backend outage circuit.
+      return req.respond({ status: 404, contentType: 'application/json', headers, body: JSON.stringify({ message: 'Not part of the announcement fixture' }) });
     }
     return req.abort();
   });
@@ -164,6 +168,8 @@ test('a signed-in player votes in a poll and answers an open-ended question', as
     return req.abort();
   });
   await page.evaluateOnNewDocument(user => {
+    // This returning account has already seen the seasonal Wrapped dialog.
+    localStorage.setItem('bored.wrapped.promo.' + user, 'true');
     localStorage.setItem('bored.session', JSON.stringify({
       access_token: 'fixture-token', refresh_token: 'fixture-refresh',
       expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -317,7 +323,7 @@ test('admin poll composer previews, validates, publishes and resets choices', as
   await page.on('request', req => {
     if (req.url().endsWith('/hub/analytics-view.js')) return req.respond({contentType:'application/javascript', body:''});
     if (req.url().endsWith('/hub/backend.js')) return req.respond({contentType:'application/javascript', body:
-      "export const freshSession = async () => ({user:{id:'admin'}}); export async function request(path, opts) { if(opts?.method === 'POST') window.published = opts.body; return []; }"});
+      "export const getSession = () => ({user:{id:'admin'}}); export const freshSession = async () => getSession(); export async function request(path, opts) { if(opts?.method === 'POST') window.published = opts.body; return []; }"});
     return req.url().startsWith(site.origin) ? req.continue() : req.abort();
   });
   await page.goto(site.origin + '/analytics.html', {waitUntil:'domcontentloaded'});
