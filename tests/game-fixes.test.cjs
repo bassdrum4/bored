@@ -69,11 +69,12 @@ test('Mahjong requires a full timed deal for a leaderboard entry', () => {
       snapshot.total === 144 && snapshot.pairs === 72
   };
   const scoreCtx = vm.createContext({ highScoreSpec: new Map([['mahjong', scoreRule]]) });
-  vm.runInContext(extractFunction(scores, 'scoreValue'), scoreCtx);
+  vm.runInContext(extractFunction(scores, 'rawScoreValue') + '\n' + extractFunction(scores, 'scoreValue'), scoreCtx);
   assert.equal(scoreCtx.scoreValue('mahjong', completed), 120);
   assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, seconds: 3 }), 0);
   assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, pairs: 6, total: 12 }), 0);
   assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, finished: false }), 0);
+  assert.equal(scoreCtx.scoreValue('mahjong', { ...completed, slug: 'other-game' }), 0);
 });
 
 test('Wind follows eight drag headings, flows through air, pushes material, and fades', () => {
