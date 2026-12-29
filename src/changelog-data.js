@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1774,
-  "newest": "2026-12-28",
+  "count": 1775,
+  "newest": "2026-12-29",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"c812b1e1","date":"2026-12-29","author":"Daniel Lowe","subject":"Fix Poké Gacha launch and Civ Lite lobby test assumptions","pr":648},
   {"sha":"b3ce0924","date":"2026-12-28","author":"Daniel Lowe","subject":"test: keep Civ Lite diplomacy assertions badge-aware","pr":647},
   {"sha":"696ff043","date":"2026-12-27","author":"Daniel Lowe","subject":"Fix stale account and Mahjong score regression fixtures","pr":646},
   {"sha":"89c54a7a","date":"2026-12-26","author":"Daniel Lowe","subject":"Repair three stale announcement browser fixtures","pr":645},
