@@ -40,14 +40,13 @@ test('Poké Gacha opens through the hub, and every screen draws without an error
   await tab.goto(site.url);
   await tab.waitForFunction(() => typeof openGame === 'function');
 
-  // The hub's bridge: the gacha, and the tower defense engine beside it.
-  const bridge = await tab.evaluate(() => ({ gacha: typeof window.__boredGacha?.pull, td: window.__boredGacha?.td?.stages?.length || 0 }));
-  assert.equal(bridge.gacha, 'function');
-  assert.equal(bridge.td, 8, 'the hub exposes chapter 1 of tower defense');
-
   await tab.evaluate(() => openGame('poke-gacha'));
   await tab.waitForFunction(() => document.querySelector('#frame')?.contentDocument?.querySelector('#tabs .panel'));
   await tab.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true && document.querySelector('#getaway-loading')?.hidden === true);
+  // The hub loads the wallet and tower-defense bridge on first game launch.
+  const bridge = await tab.evaluate(() => ({ gacha: typeof window.__boredGacha?.pull, td: window.__boredGacha?.td?.stages?.length || 0 }));
+  assert.equal(bridge.gacha, 'function');
+  assert.equal(bridge.td, 8, 'the hub exposes chapter 1 of tower defense');
   const game = await (await tab.$('#frame')).contentFrame();
   await passStarter(game);
   const ids = await game.evaluate(() => TABS.map(([id]) => id));
