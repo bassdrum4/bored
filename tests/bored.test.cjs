@@ -253,6 +253,9 @@ test('browser regressions', async t => {
       await rouletteFrame.waitForFunction(() => typeof window.__boredSnapshot === 'function' && !document.querySelector('#lobby').hidden);
       assert.equal(await rouletteFrame.evaluate(() => getComputedStyle(document.body).visibility), 'visible');
       assert.equal(await rouletteFrame.evaluate(() => document.querySelector('#startup-error').hidden), true);
+      await rouletteFrame.waitForSelector('#pick-quick', { visible: true });
+      await rouletteFrame.click('#pick-quick');
+      await rouletteFrame.waitForSelector('#view-quick', { visible: true });
       assert.equal(await rouletteFrame.evaluate(() => document.querySelector('#mp-open').hidden), false);
       await rouletteFrame.click('button[data-mode="normal"]');
       await rouletteFrame.waitForFunction(() => /not enough tokens|sign in/i.test(document.querySelector('#lobby-note').textContent));
@@ -301,6 +304,9 @@ test('browser regressions', async t => {
       for (const mode of ['normal','hard']) {
         await directPage.reload();
         await directPage.waitForFunction(() => typeof window.__boredSnapshot === 'function' && document.querySelector('#coins').textContent === '1,000');
+        await directPage.waitForSelector('#pick-quick', { visible: true });
+        await directPage.click('#pick-quick');
+        await directPage.waitForSelector('#view-quick', { visible: true });
         await directPage.click('button[data-mode="' + mode + '"]');
         await directPage.waitForFunction(() => document.querySelector('#lobby').hidden && !document.querySelector('#hud').hidden && /Round 1/.test(document.querySelector('#round-label').textContent));
         assert.equal(await directPage.evaluate(() => window.__boredSnapshot().real), true);
@@ -315,6 +321,7 @@ test('browser regressions', async t => {
     // file: the suite checks the wiring, not the catalogue's contents.
     const catalog = await page.evaluate(async () => ({
       featured: Object.entries((await import('./games/catalog.js')).FEATURED_UNTIL || {}).filter(([, until]) => Date.parse(until) > Date.now()).map(([slug]) => slug),
+      games: ORDER.length,
       total: ORDER.length + Object.keys((await import('./games/catalog.js')).COLLECTION_HUBS).length,
       newest: FRESH_GAMES.length,
       fresh: FRESH_GAMES,
@@ -322,7 +329,7 @@ test('browser regressions', async t => {
       online: Object.keys(EXTERNS).length
     }));
     assert.equal(await page.$$eval('.card', els => els.length), catalog.total);
-    assert.equal(await text(page, '#count'), String(catalog.total));
+    assert.equal(await text(page, '#count'), String(catalog.games), 'the game count excludes collection hubs');
     // Popular is the default, but Newest preserves catalog order on demand.
     assert.equal(await page.$eval('#sort', el => el.value), 'popular');
     const unfeatured = (await page.$$eval('.card', els => els.map(el => el.dataset.slug))).filter(slug => !catalog.featured.includes(slug));
@@ -1624,6 +1631,20 @@ test('browser regressions', async t => {
           continue;
         }
         if (await page.$eval('#frame', frame => frame.hasAttribute('sandbox'))) continue;
+        // These games use a real same-origin document for their assets/workers.
+        // They do not receive an injected daily seed; verify their own launch
+        // instead, without weakening the seed assertion for srcdoc games.
+        if (slug === 'shapez' || slug === 'multiverse-chess') {
+          await page.waitForFunction(id => {
+            const frame = document.querySelector('#frame');
+            return !frame.hasAttribute('srcdoc') &&
+              frame.contentWindow.location.pathname.endsWith('/games/content/' + id + '/index.html') &&
+              frame.contentWindow.__boredSnapshot?.().slug === id &&
+              document.querySelector('#getaway-loading').hidden &&
+              (id !== 'multiverse-chess' || !frame.contentDocument.querySelector('#loadingScreen'));
+          }, { timeout: 45000 }, slug);
+          continue;
+        }
         // A populated iframe can still be the loading stand-in. Wait for the
         // current document's title and seed, not a fixed delay or live metrics
         // (some snapshot metrics are initialized only when a run starts).
@@ -1688,7 +1709,7 @@ test('browser regressions', async t => {
     });
     await restricted.goto(url);
     await restricted.waitForFunction(() => document.querySelector('#hub-loading')?.hidden === true);
-    assert.equal(await restricted.$$eval('.card', els => els.length), await page.evaluate(() => ORDER.length));
+    assert.equal(await restricted.$$eval('.card', els => els.length), await restricted.evaluate(async () => ORDER.length + Object.keys((await import('./games/catalog.js')).COLLECTION_HUBS).length));
     for (const slug of ['2048', 'memory', 'connect-four', 'aim-lab']) {
       await restricted.evaluate(id => openGame(id), slug);
       await restricted.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelector('#board')?.childElementCount > 0);
