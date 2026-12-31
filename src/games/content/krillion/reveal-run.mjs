@@ -76,7 +76,9 @@ export function createRevealRun({ call, sheet = null, onProgress = null }) {
         if (today.date >= STRICT_SCORING_FROM && (fallback.date !== today.date || fallback.prompts.some(p => !p.answers.length || p.answers.filter(a => a.tier === 'krillion').length > 3))) {
           throw new Error('Today’s answer sheet has invalid rarity tiers. Try again later.');
         }
-        book = fallback;
+        // The current official fallback also has to describe this exact dive.
+        // Otherwise a rejected estimate could be replaced by another wrong sheet.
+        book = today.date >= STRICT_SCORING_FROM ? alignDay(today, fallback) : fallback;
         return book;
       })().catch(error => {
         // A failed download is worth retrying on the next press.
