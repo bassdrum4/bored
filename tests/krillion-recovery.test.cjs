@@ -341,3 +341,82 @@ test('an inflated current official reveal fallback cannot start a run', async ()
   await assert.rejects(api('start'), /invalid rarity tiers/);
   assert.equal(starts,0);
 });
+
+test('every round must align before the sheet can score, even if six are unchanged', async () => {
+  const { alignDay } = await import('../src/games/content/krillion/dataset.mjs');
+  const date = '2026-12-31';
+  const prompts = Array.from({length:7}, (_,i) => ({id:'round-'+i, text:'Name something '+i+'!'}));
+  const today = {date,prompts};
+  const sheet = () => ({date,prompts:prompts.map((p,i) => ({
+    text: ' NAME SOMETHING '+i+'? ', answers:[{answer:'Answer '+i,tier:'krillion'}]
+  }))});
+  const aligned = alignDay(today,sheet());
+  assert.deepEqual(aligned.prompts.map(p=>p.id),prompts.map(p=>p.id));
+  assert.deepEqual(aligned.prompts.map(p=>p.text),prompts.map(p=>p.text));
+  assert.deepEqual(aligned.prompts.map(p=>p.answers[0].answer),prompts.map((_,i)=>'Answer '+i));
+  const replacement = sheet();
+  replacement.prompts[6].text = 'Name a completely different thing';
+  assert.throws(()=>alignDay(today,replacement), /not this dive/);
+  const expanded = sheet();
+  expanded.prompts[6].text += ' (including another category)';
+  assert.throws(()=>alignDay(today,expanded), /not this dive/);
+  const swapped = sheet();
+  [swapped.prompts[1],swapped.prompts[5]]=[swapped.prompts[5],swapped.prompts[1]];
+  assert.throws(()=>alignDay(today,swapped), /not this dive/);
+  const wrongId = sheet();
+  wrongId.prompts[6].id = 'wrong-round';
+  assert.throws(()=>alignDay(today,wrongId), /not this dive/);
+  const missing = sheet();
+  missing.prompts[6].text = '';
+  const blankToday = {date,prompts:prompts.map((p,i)=>i===6?{...p,text:''}:p)};
+  assert.throws(()=>alignDay(blankToday,missing), /not this dive/);
+});
+
+test('a mismatched estimated sheet cannot start; a matching official fallback can', async () => {
+  const { createRevealRun } = await import('../src/games/content/krillion/reveal-run.mjs');
+  const date = '2026-12-31';
+  const prompts = Array.from({length:7}, (_,i)=>({id:'p'+i,text:'Prompt '+i}));
+  const today = {date,prompts};
+  const book = () => ({date,prompts:prompts.map((p,i)=>({...p,answers:[{answer:'Gem '+i,tier:'krillion'}]}))});
+  const wrong = book();
+  wrong.prompts[6].text = 'Replacement question';
+  let starts = 0, fallback = wrong;
+  const api = createRevealRun({
+    sheet:async()=>wrong,
+    call:async path=>{
+      if(path==='today')return today;
+      if(path.startsWith('reveal?'))return fallback;
+      if(path==='start'){starts++;return {date,runId:'fixture',prompts};}
+      throw new Error('Unexpected request '+path);
+    }
+  });
+  await assert.rejects(api('start'), /not this dive/);
+  assert.equal(starts,0);
+  fallback=book();
+  assert.equal((await api('start')).runId,'fixture');
+  assert.equal(starts,1);
+});
+
+test('a matching estimated sheet still scores the correct round in a shuffled practice dive', async () => {
+  const { createRevealRun } = await import('../src/games/content/krillion/reveal-run.mjs');
+  const date = '2026-12-31';
+  const prompts = Array.from({length:7}, (_,i)=>({id:'p'+i,text:'Prompt '+i}));
+  const shuffled = [...prompts].reverse();
+  const state = {date,runId:'practice',mode:'practice',prompts:shuffled};
+  const api = createRevealRun({
+    sheet:async()=>({date,prompts:prompts.map((p,i)=>({
+      text:p.text,answers:[{answer:'Gem '+i,tier:'krillion'}]
+    }))}),
+    call:async (path,data)=>{
+      if(path==='today')return {date,prompts};
+      if(path==='start')return state;
+      if(path==='answer'){
+        assert.deepEqual(data.result,{answer:'Gem 6',tier:'krillion',quip:null});
+        return {state,result:{score:100}};
+      }
+      throw new Error('Unexpected request '+path);
+    }
+  });
+  await api('start',{practice:true});
+  assert.equal((await api('answer',{round:0,answer:'Gem 6'})).result.score,100);
+});

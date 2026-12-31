@@ -119,7 +119,14 @@ export function alignDay(today, day) {
   const served = Array.isArray(today?.prompts) ? today.prompts : [];
   const rows = Array.isArray(day?.prompts) ? day.prompts : [];
   if (served.length !== ROUNDS || rows.length !== ROUNDS) throw new Error('The answer sheet does not cover this dive');
-  if (rows.filter((row, index) => key(row.text) === key(served[index]?.text)).length < ROUNDS / 2) {
+  // A mostly matching sheet is still unsafe: every answer list is tied to
+  // its own round, including when the reference edits just one question.
+  if (rows.some((row, index) => {
+    const prompt = served[index];
+    const text = typeof row?.text === 'string' && key(row.text);
+    return !text || typeof prompt?.text !== 'string' || text !== key(prompt.text) ||
+      (row.id != null && String(row.id) !== String(prompt.id));
+  })) {
     throw new Error('The answer sheet is not this dive');
   }
   return {
