@@ -2,13 +2,16 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1776,
-  "newest": "2026-12-30",
+  "count": 1779,
+  "newest": "2026-12-31",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"8bd8b99e","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: krillion-recovery.test.cjs"},
+  {"sha":"27cfca07","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: reveal-run.mjs"},
+  {"sha":"53c764b6","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: dataset.mjs"},
   {"sha":"58b5b410","date":"2026-12-30","author":"Daniel Lowe","subject":"Update Quick Play, collection count and direct game launch checks"},
   {"sha":"c812b1e1","date":"2026-12-29","author":"Daniel Lowe","subject":"Fix Poké Gacha launch and Civ Lite lobby test assumptions","pr":648},
   {"sha":"b3ce0924","date":"2026-12-28","author":"Daniel Lowe","subject":"test: keep Civ Lite diplomacy assertions badge-aware","pr":647},
