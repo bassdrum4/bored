@@ -2,13 +2,14 @@
 // Rebuild with: npm run changelog
 
 export const CHANGELOG_META = {
-  "count": 1779,
-  "newest": "2026-12-31",
+  "count": 1780,
+  "newest": "2027-01-01",
   "oldest": "2026-10-04",
   "repo": "https://github.com/bassdrum4/bored"
 };
 
 export const CHANGELOG = [
+  {"sha":"16b346c4","date":"2027-01-01","author":"Daniel Lowe","subject":"Check all seven Krillion prompts throughout the day","pr":651},
   {"sha":"8bd8b99e","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: krillion-recovery.test.cjs"},
   {"sha":"27cfca07","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: reveal-run.mjs"},
   {"sha":"53c764b6","date":"2026-12-31","author":"Daniel Lowe","subject":"Validate Krillion prompt alignment: dataset.mjs"},
