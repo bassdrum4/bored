@@ -579,6 +579,9 @@ test('sound: off until turned on (M or Settings), kept per device, and pulls, ha
   assert.ok(['hatch', 'epic', 'legend'].includes(hatchHeard[6]), 'the reveal: ' + hatchHeard[6]);
   await game.evaluate(() => endHatch());
   await game.evaluate(() => { __heard = []; go('story'); chapterAt = 0; storyAt = 0; storyUpdate(); pickStage(); setSquad(S.owned.slice(0, 4)); startBattle(); battle.talk = []; battleTalk();
+    // The rare Team Thaw intro may play ice before the first deployment.
+    // Start the deployment/combat trace after the intro, not before it.
+    __heard = [];
     const b = battle.b; b.energy = 99;
     // The first squad member and tile it can take (a blocker on the path, a ranged unit up high).
     found: for (let slot = 0; slot < b.squad.length; slot++) for (let y = 0; y < b.stage.map.length; y++) for (let x = 0; x < b.stage.map[y].length; x++)
@@ -2194,8 +2197,11 @@ test('a tip\'s "More in the Wiki" opens the right page, over a battle too, and B
   const { tab, game, errors } = await openWithMons(t);
   await game.evaluate(() => { tipsSeen._skip = false; go('story'); storyAt = 0; storyMode = 'squad'; rosterCache = null; setSquad(roster().list.slice(0, 4).map(u => u.num)); squadStart(); battle.talk = []; battleTalk(); battle.paused = false;
     tip('test-shield', [{ at: () => null, wiki: ['foes', 'shields'], text: 'test' }], { force: true }); });
-  await pause(60);
-  await (await game.$('#tutor-box [data-wiki]')).click(); await pause(60);
+  // tutorPoll redraws this link every 120ms, so a cached ElementHandle can
+  // detach between lookup and the physical click. Use a retrying locator
+  // and wait for the actual navigation rather than sleeping past a redraw.
+  await game.locator('#tutor-box [data-wiki]').click();
+  await game.waitForFunction(() => !!wikiOver && !document.querySelector('#scr-wiki').hidden);
   assert.deepEqual(await game.evaluate(() => [!!wikiOver, !document.querySelector('#scr-wiki').hidden, wikiPage, battle.paused]), [true, true, 'foes', true]);
   assert.match(await game.$eval('#wiki-box .wbody', n => n.textContent), /SHIELD ICONS.*Gray shield.*Armored.*blue bar.*Shielded.*Red shield.*blocked/s);
   const t0 = await game.evaluate(() => battle.b.t); await pause(200);
