@@ -579,6 +579,9 @@ test('sound: off until turned on (M or Settings), kept per device, and pulls, ha
   assert.ok(['hatch', 'epic', 'legend'].includes(hatchHeard[6]), 'the reveal: ' + hatchHeard[6]);
   await game.evaluate(() => endHatch());
   await game.evaluate(() => { __heard = []; go('story'); chapterAt = 0; storyAt = 0; storyUpdate(); pickStage(); setSquad(S.owned.slice(0, 4)); startBattle(); battle.talk = []; battleTalk();
+    // The rare Team Thaw intro may play ice before the first deployment.
+    // Start the deployment/combat trace after the intro, not before it.
+    __heard = [];
     const b = battle.b; b.energy = 99;
     // The first squad member and tile it can take (a blocker on the path, a ranged unit up high).
     found: for (let slot = 0; slot < b.squad.length; slot++) for (let y = 0; y < b.stage.map.length; y++) for (let x = 0; x < b.stage.map[y].length; x++)
