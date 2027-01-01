@@ -420,3 +420,30 @@ test('a matching estimated sheet still scores the correct round in a shuffled pr
   await api('start',{practice:true});
   assert.equal((await api('answer',{round:0,answer:'Gem 6'})).result.score,100);
 });
+
+test('daily canary accepts presentation-only revisions and requires all seven matching rounds', async () => {
+  const { checkDaily } = await import('../scripts/krillion-check-today.mjs');
+  const date = '2027-01-01';
+  const today = {date,stale:false,prompts:Array.from({length:7},(_,i)=>({id:'p'+i,text:'Name something '+i+'!'}))};
+  const sheet = () => ({date,scoringVersion:2,prompts:today.prompts.map(({text},i)=>({text:' NAME SOMETHING '+i+'? ',answers:[['Gem','krillion']]}))});
+  assert.equal(checkDaily(today,sheet(),date),true);
+  for (const edit of [
+    s=>s.prompts[6].text+=' (including another category)',
+    s=>s.prompts[6].text='Name something else',
+    s=>[s.prompts[0],s.prompts[6]]=[s.prompts[6],s.prompts[0]],
+    s=>s.prompts[6].text='',
+    s=>s.prompts[6].id='other',
+    s=>s.prompts[6].answers=[],
+    s=>s.prompts[6].answers.push(['Extra','krillion']),
+    s=>s.scoringVersion=1,
+    s=>s.date='2026-12-31'
+  ]) {
+    const bad=sheet();edit(bad);
+    assert.throws(()=>checkDaily(today,bad,date));
+  }
+  assert.throws(()=>checkDaily({...today,stale:true},sheet(),date),/freshness/);
+  const symbols = sheet();
+  const special = {...today,prompts:today.prompts.map((p,i)=>i===6?{...p,text:'Name a 3+ letter word'}:p)};
+  symbols.prompts[6].text='Name a 3 letter word';
+  assert.throws(()=>checkDaily(special,symbols,date),/round 7/);
+});

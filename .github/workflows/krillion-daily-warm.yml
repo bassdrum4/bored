@@ -2,8 +2,9 @@ name: Warm Krillion daily
 on:
   schedule:
     # The prompts come straight from the reference site, so this is the canary:
-    # it catches a day the reference never publishes.
-    - cron: '30 6 * * *'
+    # it catches a missing sheet or an in-day prompt edit. Check hourly,
+    # excluding the UTC hours around the Eastern midnight rollover.
+    - cron: '30 0-3,6-23 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +16,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
       - name: Verify today's dive is served
         env:
           KRILLION_URL: https://djdpttltfmwkofdrvkem.supabase.co/functions/v1/krillion/today
@@ -27,13 +34,11 @@ jobs:
             # The prompts alone are not enough: the dive cannot score until
             # today's answer sheet exists too.
             if curl -fsS --connect-timeout 8 --max-time 40 -H "apikey: $KRILLION_PUBLIC_KEY" "$KRILLION_URL" -o "$RUNNER_TEMP/krillion.json" &&
-              jq -e --arg date "$expected" '.date == $date and .stale == false and (.prompts | length) == 7' "$RUNNER_TEMP/krillion.json" >/dev/null &&
               curl -fsS --connect-timeout 8 --max-time 40 "$KRILLION_SHEET_URL/$expected.json" -o "$RUNNER_TEMP/sheet.json" &&
-              jq -e --arg date "$expected" '.date == $date and .scoringVersion == 2 and (.prompts | length) == 7' "$RUNNER_TEMP/sheet.json" >/dev/null; then
-              echo "Daily book and answer sheet published for $expected"
+              node scripts/krillion-check-today.mjs "$expected" "$RUNNER_TEMP/krillion.json" "$RUNNER_TEMP/sheet.json"; then
               exit 0
             fi
             if [ "$attempt" -lt 4 ]; then sleep 45; fi
           done
-          echo "Daily book or answer sheet unavailable for $expected" >&2
+          echo "Daily book or answer sheet unavailable or mismatched for $expected" >&2
           exit 1
